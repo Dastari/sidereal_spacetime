@@ -12,7 +12,9 @@ import {
   type ZoneChange,
   type ZoneWork,
 } from "@sidereal/sim/zones";
+import { areaRules, NO_AREA_RULES } from "@sidereal/sim/area-rules";
 import type { MotionSegment } from "@sidereal/sim/collision";
+import { fieldInteriorDistance } from "@sidereal/sim/space-background";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
@@ -262,6 +264,35 @@ export function stepZones(
   );
   for (const row of plans) if (row) write(ctx, row);
   return plans.some(Boolean);
+}
+/** Reads the rules of the areas a ship is in (`ambience.rules`). Made anew for each step or view, because it
+ * reads the areas of a system once. */
+export function areaRulesReader(db: ReadContext["db"]) {
+  const ruled = new Map<string, CompiledZone[]>();
+  return ({
+    shipId,
+    systemId,
+    x,
+    y,
+  }: Pick<ShipMotionRow, "shipId" | "systemId" | "x" | "y">) => {
+    let zones = ruled.get(systemId);
+    if (!zones) {
+      zones = compiledZonesFor(systemId, [
+        ...db.systemZone.by_system.filter(systemId),
+      ]).filter((z) => z.ambience?.rules);
+      ruled.set(systemId, zones);
+    }
+    const state = zones.length && db.shipZoneState.shipId.find(shipId);
+    if (!state || state.systemId !== systemId) return NO_AREA_RULES;
+    const active = JSON.parse(state.activeJson) as string[];
+    return areaRules(
+      // The box of a belt also holds what it goes round.
+      zones.filter(
+        (z) => !z.band || fieldInteriorDistance(z, { x, y, height: 0 }) > 0,
+      ),
+      active,
+    );
+  };
 }
 export function ownShipZones(ctx: ReadContext) {
   const result = [];

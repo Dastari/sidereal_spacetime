@@ -1,9 +1,9 @@
+import { BODIES_BELOW_Y, createBodiesFirst } from "./bodies-first";
 import type { Scene } from "@babylonjs/core/scene";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
@@ -194,7 +194,7 @@ void main(){
  * so they fade while it does, whatever they are made of (#1062). It is drawn for about a second at each end of
  * a jump and at no other time.
  */
-export const JUMP_SHEET_Y = -120;
+export const JUMP_SHEET_Y = BODIES_BELOW_Y;
 const SHEET_VERTEX = `precision highp float;attribute vec3 position;
 uniform mat4 viewProjection;uniform mat4 world;uniform float drop;varying vec3 vLocal;
 void main(){vLocal=vec3(position.x,-drop,position.z);gl_Position=viewProjection*world*vec4(position,1.);}`;
@@ -318,24 +318,7 @@ export function createJumpSky(
     mesh.setEnabled(false);
     return { mesh, material: made };
   }
-  /** Clear things are drawn from far to near, and from low down a gate can be farther than the middle of the
-   * sheet. So while there is one: all of the bodies first, then the sheet, then the rest. */
-  const first = new Set<AbstractMesh>();
-  function bodiesFirst(on: boolean) {
-    if (!on) {
-      for (const mesh of first) mesh.alphaIndex = Number.MAX_VALUE;
-      first.clear();
-      return;
-    }
-    for (const mesh of sky.parent?.getChildMeshes() ?? [])
-      if (
-        mesh.alphaIndex === Number.MAX_VALUE &&
-        mesh.getBoundingInfo().boundingBox.maximumWorld.y < JUMP_SHEET_Y
-      ) {
-        mesh.alphaIndex = 0;
-        first.add(mesh);
-      }
-  }
+  const bodiesFirst = createBodiesFirst(() => sky.parent);
   function stop() {
     sheet?.mesh.setEnabled(false);
     bodiesFirst(false);

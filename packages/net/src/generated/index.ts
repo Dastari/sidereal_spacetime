@@ -472,6 +472,7 @@ import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
+import OwnShipRadiationRow from "./own_ship_radiation_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipRunningDarkRow from "./own_ship_running_dark_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
@@ -547,6 +548,7 @@ import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
+import VisibleShipLampAimsRow from "./visible_ship_lamp_aims_table";
 import VisibleShipLampsRow from "./visible_ship_lamps_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
@@ -1442,6 +1444,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipPropellantRow),
+  ownShipRadiation: __table({
+    name: 'own_ship_radiation',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipRadiationRow),
   ownShipRearm: __table({
     name: 'own_ship_rearm',
     indexes: [
@@ -1967,6 +1976,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipJumpDrivesRow),
+  visibleShipLampAims: __table({
+    name: 'visible_ship_lamp_aims',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipLampAimsRow),
   visibleShipLamps: __table({
     name: 'visible_ship_lamps',
     indexes: [

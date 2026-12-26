@@ -66,6 +66,7 @@ import { createIceMaterial } from "./environment/ice-material";
 import { createNativeIceFinish } from "./environment/native-ice-material";
 import { createNativeBasaltMaterial } from "./environment/native-volcanic-material";
 import { voxelPlanetMaterial } from "./environment/voxel-material";
+import { createRadiationRing } from "./environment/stellar-ring";
 import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
@@ -80,7 +81,13 @@ import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { createFogVolume } from "./environment/fog-volume";
+import { createAreaFog } from "./environment/area-fog";
+import { createAreaWisps } from "./environment/area-wisps";
+import { createAreaNoise } from "./environment/area-noise";
+import { createAreaSky } from "./environment/area-sky";
+import { asteroidMaterial } from "./environment/asteroid-field";
+import { createAreaBolt } from "./environment/area-bolt";
+import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { createSeePlayer, opensForShip } from "./see-player";
@@ -401,30 +408,35 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);
     createCombatBatch(scene);
-    const fog = createFogVolume(scene, root);
-    fog.setRegion({
-      center: { x: 0, y: 0, height: 0 },
-      radius: 1000,
-      backgroundId: "deep-space",
-      fields: [
-        {
-          id: "bank",
-          shape: "ellipsoid",
-          x: 0,
-          y: 0,
-          height: 0,
-          width: 500,
-          length: 300,
-          depth: 200,
-          vertices: [],
-          backgroundId: "veil-expanse",
-        },
-      ],
+    const noise = createAreaNoise(scene),
+      sky = createAreaSky(scene, root, noise),
+      fog = createAreaFog(scene, root, noise),
+      wisps = createAreaWisps(scene, root, noise),
+      bolt = createAreaBolt(scene, root, noise),
+      at = { x: 0, y: 0, age: 0 };
+    sky.update(0.5, Vector3.Zero(), at);
+    fog.update(1, scene.activeCamera, {
+      ...at,
+      fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
+      lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
-    fog.update(0, 0, 0);
+    wisps.mesh.setEnabled(true);
+    bolt.update(scene.activeCamera, {
+      ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
+      ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
+      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4] },
+    });
+    // Rocks take the light of the place with a plugin of their own.
+    CreateBox("rock", {}, scene).material = asteroidMaterial(scene);
     const { failures, glsl } = await compileScene(scene);
-    expectClean(failures, "combat and fog shaders");
-    expect(glsl).toBeGreaterThanOrEqual(2);
+    expectClean(
+      failures,
+      "combat, fog, lightning, rock and moving sky shaders",
+    );
+    expect(glsl).toBeGreaterThanOrEqual(4);
+    wisps.dispose();
+    bolt.dispose();
+    sky.dispose();
     fog.dispose();
     scene.dispose();
   });
@@ -653,8 +665,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         ...{ bodyId: id, appearance: id, radius: 9, seed: 1, sky },
         signal: new AbortController().signal,
       });
+    const ring = createRadiationRing(scene).mesh;
+    await ring.material!.forceCompilationAsync(ring);
     expectClean(harness.failures.slice(failed), "stars");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(12);
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(14);
     scene.dispose();
   });
 

@@ -1,3 +1,4 @@
+import type { AreaView } from "./environment/area-view";
 import {
   JUMP_VIEW,
   jumpDrawsBack,
@@ -69,6 +70,7 @@ import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings"
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
+import type { AmbienceMusic } from "@sidereal/content/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
@@ -563,6 +565,8 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** What space is like where the ship is, in each frame, for music and thunder. */
+  areaAudio?: (area: AreaMoment) => void;
   /** Whether any of this ship’s drone hatches are held open in this frame. */
   bayAudio?: (shipId: string | undefined, open: boolean) => void;
   /** The star that is near in each frame, for its sound. */
@@ -639,6 +643,11 @@ export type SceneState = {
   reducedFlash?: boolean;
   /** Full screen effects that somebody has a reason for, asked again for each picture. */
   screenEffects?: () => readonly ScreenEffect[];
+  lampAudio?: (
+    lamps: readonly import("./ship-lamps/ships").ShownLamp[],
+    dt: number,
+  ) => void;
+  equipmentAudio?: (effects: readonly ScreenEffect[]) => void;
   /** The player's own strength of them, 0..1. */
   screenEffectAmount?: number;
   /** A slider is tried: no soft way in and out. */
@@ -674,6 +683,16 @@ export type SceneState = {
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
 };
+export interface AreaMoment {
+  readonly music?: AmbienceMusic;
+  /** 0 to 1: how much of a storm it is there. */
+  readonly storm: number;
+  /** The lightning of now. */
+  readonly strike?: AreaView["strike"];
+  /** The ship in the system, metres. */
+  readonly x: number;
+  readonly y: number;
+}
 export type EvaSceneState = VoxelCrewEva & {
   /** Own-ship-local heading (ship convention: counter-clockwise, forward = (−sin h, cos h)). */
   localHeading: number;
@@ -1705,6 +1724,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
+    state.lampAudio?.(shown, dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(lamps, shipLamps.hasHalo);
@@ -2448,9 +2468,11 @@ async function buildWorld(
       ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
       : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
-  const initialFlightZoom = constructionFrame
-    ? Math.max(4, constructionFrame.halfExtent * 1.5)
-    : 55;
+  // The same for a ship that was there at once and for one that came later: a pilot looks ahead.
+  const initialFlightZoom = Math.max(
+    55,
+    (constructionFrame?.halfExtent ?? 0) * 1.5,
+  );
   const firstOrbit = () =>
     firstDeckOrbit(!!stationVessel, state.heading, state.berthHeading);
   let blend = 0,
@@ -3583,9 +3605,21 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
+      reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      ships: () =>
+        [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
+          ...{ x: center.x, z: center.z, radius },
+        })),
       jump: focusedBodyId ? undefined : jumpNow(),
     });
+    const { area } = environment;
+    if (area)
+      state.areaAudio?.({
+        ...{ music: area.ambience.music, strike: area.strike },
+        storm: area.ambience.storm.brightness,
+        ...{ x: displayed.x, y: displayed.y },
+      });
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -3734,7 +3768,9 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
-    screenEffects.update(effectsAsked(), dt, {
+    const requestedEffects = effectsAsked();
+    state.equipmentAudio?.(requestedEffects);
+    screenEffects.update(requestedEffects, dt, {
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,
@@ -4703,6 +4739,10 @@ async function buildWorld(
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;
+    },
+    /** What space is like where the ship is, blended for this picture, and the lightning of now. */
+    get area() {
+      return environment.area;
     },
     setVessel(input: VesselInput) {
       const source = options.construction;
