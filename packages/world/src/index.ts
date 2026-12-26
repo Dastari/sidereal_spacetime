@@ -700,6 +700,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as secondHand from "./second-hand";
+import {
+  stationSecondHand,
+  visibleSecondHandProjection,
+} from "./second-hand-tables";
 import * as stationHauls from "./station-hauls";
 import {
   stationHaul,
@@ -1355,6 +1360,7 @@ const db = schema(
     stationYard,
     stationOrder,
     stationHaul,
+    stationSecondHand,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -6353,6 +6359,22 @@ export const takeStationHaul = db.reducer(
 export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationHauls.deliverStationHaul), true),
+);
+/** Additive (#1438): the rare pieces that players sold to the shops in this room. */
+export const visibleSecondHand = db.view(
+  { name: "visible_second_hand", public: true },
+  t.array(visibleSecondHandProjection),
+  auth.gameView(secondHand.visibleSecondHand),
+);
+export const buySecondHand = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(secondHand.buySecondHand), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(
