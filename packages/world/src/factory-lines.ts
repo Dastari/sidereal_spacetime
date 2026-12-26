@@ -377,23 +377,34 @@ const setCooled = (state: Floor["state"], on: boolean) => {
   else state.cooled = false;
 };
 /** Tell the ship or the station what its line draws: its belts, and the lanes at work. A line that
- * has come to rest draws nothing; one that waits for power goes on asking for it. Without `lanes`
- * they are the same as before. */
+ * has come to rest draws nothing; one that waits for power goes on asking for it. Without `draws`
+ * it stays as it was, but never below the lanes that have a batch now, nor above all with an order. */
 function syncLoad(
   ctx: Context,
   line: LineRow,
-  on: boolean,
-  lanes?: ReadonlySet<string>,
+  { powered: on, ...state }: Floor["state"],
+  draws?: ReadonlySet<string>,
 ) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const resting = run.restMicros && run.savedMicros >= run.restMicros;
   const old = ctx.db.factoryLoad.lineId.find(line.id);
-  if (!resting && !lanes) return;
+  const { layout } = layoutOf(line.layoutJson),
+    loadOf = (lanes: Iterable<string>) =>
+      lanesLoadKw(layout, new Set(lanes)) * 1000,
+    open = lanesAtWork(state);
   const loadW =
     resting && on
       ? 0
-      : lanes && lanesLoadKw(layoutOf(line.layoutJson).layout, lanes) * 1000;
-  if (loadW === undefined || old?.loadW === loadW) return;
+      : draws
+        ? loadOf(draws)
+        : Math.min(
+            loadOf(open),
+            Math.max(
+              old?.loadW ?? Infinity,
+              loadOf(open.filter((id) => state.plants[id]!.job)),
+            ),
+          );
+  if (old?.loadW === loadW) return;
   const row = { lineId: line.id, shipId: line.instanceId, loadW };
   const write = () => {
     if (old) ctx.db.factoryLoad.lineId.update(row);
@@ -514,7 +525,7 @@ export function settleLine(
   syncLoad(
     ctx,
     line,
-    floor.state.powered,
+    floor.state,
     changed ? new Set(lanesAtWork(floor.state)) : undefined,
   );
   return floor;
@@ -612,7 +623,7 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
         : dueRepair
       : (planned ?? dueRepair);
   if (nextWake !== undefined) wakeAt(ctx, lineId, nextWake);
-  syncLoad(ctx, line, floor.state.powered, draws);
+  syncLoad(ctx, line, floor.state, draws);
   // What it made weighs other than what it took.
   if (!readStationDeckId(line.deckId))
     markShipFlightDirty(ctx, line.instanceId);
