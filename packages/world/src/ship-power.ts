@@ -80,6 +80,7 @@ import {
   stepWindow,
 } from "./world-clock";
 import { lampsAreOn, noteLampPower } from "./ship-lamps";
+import { noteCameraPower } from "./ship-screens";
 import {
   dropPowerLevel,
   isDark,
@@ -1397,7 +1398,10 @@ export function stepShipPower(
     { lastTick: fleetSolve(ctx.db)?.tick ?? 0n, admissionValid: valid },
     written,
   );
-  for (const shipId of written) noteLampPower(ctx.db, shipId);
+  for (const shipId of written) {
+    noteLampPower(ctx.db, shipId);
+    noteCameraPower(ctx.db, shipId);
+  }
 }
 /** Everything a consumer reads except when it was solved and the totals, which are in
  * `ship_running`. What each network moved is part of the totals. */

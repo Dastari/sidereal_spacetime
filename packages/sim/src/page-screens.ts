@@ -194,11 +194,18 @@ export function stationPageScreens(station: CompiledStation) {
 /** The right glass of the round desk: the power of the ship. */
 export const isShipPageScreen = (id: string) => id.endsWith("/starboard");
 export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
-  shipScreens(doc)
-    .filter(({ id }) => isShipPageScreen(id))
-    .map((s): PageScreenPlace => ({
-      ...{ id: `page:${s.id}`, page: "power", about: "", deck: s.deck },
-      ...{ room: s.room, at: s.at, facingDeg: s.facingDeg },
-      ...{ leanDeg: s.leanDeg, widthM: s.widthM, heightM: s.heightM },
-      ...{ theme: "plain", mount: "built", reachM: 1.8 },
-    }));
+  shipScreens(doc).flatMap((s): PageScreenPlace[] => {
+    const wall = !!s.page;
+    if (!wall && !isShipPageScreen(s.id)) return [];
+    return [
+      {
+        ...{ id: wall ? s.id : `page:${s.id}`, page: s.page ?? "power" },
+        ...{ about: "", deck: s.deck, room: s.room, at: s.at },
+        ...{ facingDeg: s.facingDeg, leanDeg: s.leanDeg },
+        ...{ widthM: s.widthM, heightM: s.heightM, theme: "plain" },
+        // On a wall: a panel with the cameras that its owner has wired to it.
+        mount: wall ? "panel" : "built",
+        reachM: wall ? PANEL_REACH_M : 1.8,
+      },
+    ];
+  });

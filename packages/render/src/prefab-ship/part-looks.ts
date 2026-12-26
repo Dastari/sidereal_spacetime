@@ -4,7 +4,7 @@
  * reach them as before.
  */
 import { jumpPartModel } from "@sidereal/content/jump-parts";
-import { isShipLamp, wholeLampModel } from "@sidereal/content/ship-lamps";
+import { hasShipHead, wholeHeadModel } from "@sidereal/content/ship-cameras";
 import { assetSha256 } from "../asset-digest";
 import manifest from "./part-looks.json";
 import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
@@ -42,8 +42,8 @@ export async function partLooks<
 /** The model that a ship shows for one part, for places that show the part alone: a shop, the
  * systems window. */
 export async function shownPart(definitionId: string) {
-  const jump = isShipLamp(definitionId)
-    ? wholeLampModel(definitionId)
+  const jump = hasShipHead(definitionId)
+    ? wholeHeadModel(definitionId)
     : jumpPartModel(definitionId);
   if (jump) {
     const response = await fetch(jump);

@@ -36417,6 +36417,41 @@
     ]
   },
   {
+    "id": "ship-cameras/r001/outside-camera.sm",
+    "name": "Outside camera SM",
+    "group": "Ship systems",
+    "category": "Cameras outside",
+    "path": "/assets/ship-cameras/r001/outside-camera.sm.glb",
+    "triangles": 2378,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-cameras/r001/outside-camera.sm.whole",
+    "name": "Outside camera SM, put together",
+    "group": "Ship systems",
+    "category": "Cameras outside",
+    "path": "/assets/ship-cameras/r001/outside-camera.sm.whole.glb",
+    "triangles": 1862,
+    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
     "id": "ship-components/covers-r001/ion-drive.lg",
     "name": "Ion drive lg",
     "group": "Ship systems",

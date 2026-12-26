@@ -63,6 +63,7 @@
   "warp-drive.lg": [3.75, 2.22, 2.75],
   "quantum-tank.md": [1.75, 1.37, 0.75],
   "quantum-tank.lg": [1.75, 1.37, 1.75],
+  "outside-camera.sm": [0.78, 0.92, 0.78],
   "front-light.sm": [0.78, 0.64, 0.78],
   "front-light.md": [1.17, 0.95, 1.17],
   "spot-light.sm": [0.78, 0.82, 0.78],

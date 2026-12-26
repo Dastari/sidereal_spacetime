@@ -453,6 +453,11 @@ import {
   watchNotice,
 } from "./station-arena";
 import {
+  shipPanelCameras,
+  shipScreenPicks,
+  shipWirableCameras,
+} from "./ship-screens";
+import {
   screenFeedsOf,
   shipScreensView,
   stationPanelCameras,
@@ -2513,10 +2518,13 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  /** The power page is the owner's. The crew choose among the wired cameras too. */
+  const isOnShipFor = ({ page }: PageScreenPlace) =>
+    ownsCurrentShip || (page === "cameras" && worksHere);
   screenPlaces.current = stationNow
     ? stationPageScreens(stationNow)
-    : prefabShip && ownsCurrentShip
-      ? shipPageScreens(prefabShip.doc)
+    : prefabShip
+      ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
       : [];
   const berthsHere =
     c && stationHere
@@ -2527,26 +2535,62 @@ export default function App({
             c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
         )
       : undefined;
-  const chooseCamera = (screenId: string, cameraId: string) =>
-      void perform(() =>
-        connection.current!.reducers.switchScreenCamera({
-          // A panel with a page has one picture.
-          ...{ screenId, slot: 0, cameraId },
-        }),
+  const shipId = stationNow ? undefined : ship?.id,
+    chooseCamera = (screenId: string, cameraId: string) =>
+      void perform(() => {
+        const { reducers } = connection.current!;
+        return shipId
+          ? reducers.chooseShipScreen({ shipId, screenId, cameraId })
+          : // A panel with a page has one picture.
+            reducers.switchScreenCamera({ screenId, slot: 0, cameraId });
+      }),
+    wireCamera = (screenId: string, cameraId: string, wired: boolean) =>
+      void (
+        shipId &&
+        perform(() =>
+          connection.current!.reducers.wireShipScreen({
+            ...{ shipId, screenId, cameraId, wired },
+          }),
+        )
       ),
-    panelFacts = useRef({ stationNow, berthsHere, chooseCamera });
-  panelFacts.current = { stationNow, berthsHere, chooseCamera };
+    facts = {
+      ...{ stationNow, berthsHere, chooseCamera, wireCamera, ownsCurrentShip },
+      shipDoc: stationNow ? undefined : prefabShip?.doc,
+      shipView: {
+        ...{ owned: ownsCurrentShip, crew: worksHere },
+        powered: !!shipPower?.corePowered,
+      },
+    },
+    panelFacts = useRef(facts);
+  panelFacts.current = facts;
   panelPages.current ??= createPanelPages({
     station: () => panelFacts.current.stationNow,
+    here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
     berths: () => panelFacts.current.berthsHere,
     places: () => screenPlaces.current,
     cameras(screenId) {
-      const { stationNow } = panelFacts.current,
+      const { stationNow, shipDoc, shipView } = panelFacts.current,
         db = connection.current?.db;
-      return stationNow && db
-        ? stationPanelCameras(stationNow, screenFeedsOf(db), screenId)
-        : undefined;
+      if (stationNow && db)
+        return stationPanelCameras(stationNow, screenFeedsOf(db), screenId);
+      if (!shipDoc || !db) return undefined;
+      const screens = [...db.ownShipScreens.iter()][0],
+        view = shipScreensView({ ...shipView, screens });
+      return shipPanelCameras(shipDoc, screens, view, screenId);
     },
+    wirable(screenId) {
+      const { shipDoc, ownsCurrentShip } = panelFacts.current,
+        db = connection.current?.db;
+      return shipDoc && ownsCurrentShip && db
+        ? shipWirableCameras(
+            shipDoc,
+            [...db.ownShipScreens.iter()][0],
+            screenId,
+          )
+        : [];
+    },
+    wire: (screenId, cameraId, wired) =>
+      panelFacts.current.wireCamera(screenId, cameraId, wired),
     choose: (screenId, cameraId) =>
       panelFacts.current.chooseCamera(screenId, cameraId),
     guide(room) {
@@ -2643,10 +2687,6 @@ export default function App({
     ? inventory.containers.find((c) => c.id === storageSelection.containerId)
         ?.placementId
     : undefined;
-  /** Cameras the player chose for the screens round the pilot's chair. */
-  const [shipPicks, setShipPicks] = useState<ReadonlyMap<string, string>>(
-    new Map(),
-  );
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -4203,9 +4243,9 @@ export default function App({
                 ids: shipCameras(prefabShip.doc)
                   .filter(({ part }) => ownsCurrentShip || part !== "inside")
                   .map(({ id }) => id),
-                now: [...shipPicks].find(([slot]) =>
-                  slot.endsWith("/main:0"),
-                )?.[1],
+                now: [
+                  ...shipScreenPicks([...c.db.ownShipScreens.iter()][0]),
+                ].find(([slot]) => slot.endsWith("/main:0"))?.[1],
               }
             : undefined,
         ownersOnly: worksHere
@@ -4237,15 +4277,12 @@ export default function App({
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
-      const consoles =
-        prefabShip && ownsCurrentShip
-          ? shipPageScreens(prefabShip.doc).map((place) =>
-              pageScreenTip(place, {
-                distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
-                blocked: seated,
-              }),
-            )
-          : [];
+      const consoles = screenPlaces.current.map((place) =>
+        pageScreenTip(place, {
+          distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
+          blocked: seated,
+        }),
+      );
       near = [...tips.near, ...deckSalvage, ...consoles];
       object = (id) =>
         tips.object(id) ??
@@ -5508,8 +5545,12 @@ export default function App({
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
       case "ship-screen":
-        return setShipPicks((old) =>
-          new Map(old).set(command.slot, command.cameraId),
+        return void perform(() =>
+          current.reducers.chooseShipScreen({
+            shipId: current.db.ownShipScreens.iter().next().value?.shipId ?? "",
+            screenId: command.slot.slice(0, command.slot.lastIndexOf(":")),
+            cameraId: command.cameraId,
+          }),
         );
       case "screen":
         return void perform(() =>
@@ -7626,7 +7667,7 @@ export default function App({
               owned: constructionInstance.id === ownedVesselId,
               crew: !!c && isCrewHere(c.db),
               powered: !!shipPower?.corePowered,
-              picks: shipPicks,
+              screens: c ? [...c.db.ownShipScreens.iter()][0] : undefined,
             })
           : undefined,
       watch:

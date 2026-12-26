@@ -14,7 +14,12 @@ import type {
   WorldScreen,
 } from "@sidereal/content/world-screens";
 import { isShipPageScreen, shipPageScreens } from "@sidereal/sim/page-screens";
-import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
+import {
+  cameraYaw,
+  shipCameras,
+  shipScreens,
+  type ShipCamera,
+} from "@sidereal/sim/ship-cameras";
 import type { ScreenDrawing } from "./drawing";
 import {
   attachPageScreens,
@@ -30,6 +35,8 @@ export interface ShipScreensState {
   outside: ScreenFeedRow["state"];
   /** Another camera on a part of a screen: `<screen>:<slot>` to its id. */
   picks?: ReadonlyMap<string, string>;
+  /** Mounts of outside cameras without a picture. */
+  out?: ReadonlySet<string>;
 }
 const FLOOR_M = G.deck.floorTopTexels * TEXEL;
 
@@ -55,7 +62,9 @@ export function createShipScreens(
     places: ReturnType<typeof shipPageScreens> = [],
     owner: WorldScreen["owner"] = { kind: "ship", id: "" },
     parent: TransformNode | undefined,
-    made = "";
+    made = "",
+    now = 0,
+    cameras: ReadonlyMap<string, ShipCamera> = new Map();
   function clear() {
     screens?.dispose();
     pages?.dispose();
@@ -77,7 +86,7 @@ export function createShipScreens(
         drawing: pageDrawing,
       });
     }
-    const cameras = new Map(shipCameras(doc).map((c) => [c.id, c]));
+    cameras = new Map(shipCameras(doc).map((c) => [c.id, c]));
     const drawn = (mesh: AbstractMesh) =>
       mesh.isEnabled() && mesh.isVisible && mesh.getTotalVertices() > 0;
     screens = attachScreens(
@@ -92,7 +101,7 @@ export function createShipScreens(
         pose(id) {
           const c = cameras.get(id);
           // The rooms are all there: which one matters only for who is drawn.
-          return c && { ...c, room: c.room ?? "" };
+          return c && { ...c, yaw: cameraYaw(c, now), room: c.room ?? "" };
         },
         named: (id) => cameras.get(id)?.name ?? "",
         shows: () => true,
@@ -129,24 +138,37 @@ export function createShipScreens(
         return false;
       }
       if (root !== parent || documentJson !== made) build(root, documentJson);
-      // Only who has the ship reads its figures.
+      now = f.nowMs;
+      // Only who has the ship reads its figures. Without power every glass is dark.
       const drawn = pages?.frame({
-        list:
-          state.inside === "live"
-            ? places.map((place) => pageScreen(place, owner, f.pages))
-            : [],
+        list: places
+          .filter(({ page }) =>
+            page === "cameras"
+              ? state.outside !== "no-signal"
+              : state.inside === "live",
+          )
+          .map((place) => pageScreen(place, owner, f.pages)),
         ...{ used: f.pages?.used, camera: f.camera, nowMs: f.nowMs },
         inView: () => true,
       });
       const pictures = screens?.frame({
         deck: 0,
         feeds: screens.list.flatMap((screen) =>
-          screen.slots.map(({ camera }, slot) => {
-            const cameraId = state.picks?.get(`${screen.id}:${slot}`) ?? camera;
-            return {
-              ...{ screenId: screen.id, slot, cameraId },
-              state: cameraId.startsWith("in:") ? state.inside : state.outside,
-            };
+          screen.slots.flatMap(({ camera }, slot) => {
+            const cameraId = state.picks?.get(`${screen.id}:${slot}`) ?? camera,
+              c = cameras.get(cameraId);
+            // Nothing is connected to it.
+            if (!c) return [];
+            const works = c.room ? state.inside : state.outside;
+            return [
+              {
+                ...{ screenId: screen.id, slot, cameraId },
+                state:
+                  works === "live" && c.mountId && state.out?.has(c.mountId)
+                    ? ("no-signal" as const)
+                    : works,
+              },
+            ];
           }),
         ),
         ...{ camera: f.camera, nowMs: f.nowMs, dt: f.dt },

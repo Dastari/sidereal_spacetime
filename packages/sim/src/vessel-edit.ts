@@ -27,7 +27,7 @@ import {
   mountTileRequired,
   mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import {
   buildStampedRoom,
   roomStampSize,
@@ -833,7 +833,7 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
         normal: turn ?? "fore",
       } as PrefabMount,
     };
-  if (isSideGun(spec) || (isShipLamp(what) && LAMP_SIDES.has(turn)))
+  if (isSideGun(spec) || (hasShipHead(what) && LAMP_SIDES.has(turn)))
     return {
       mount: {
         id,
