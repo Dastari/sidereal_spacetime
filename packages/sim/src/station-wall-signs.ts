@@ -43,14 +43,16 @@ export const WALL_PRINT = {
   mark: 1.05,
   gap: 0.35,
   /** Size of a print that stands high on the wall. */
-  high: 0.68,
+  high: 0.62,
 } as const;
 /** Lower edge of a print, of one high on the wall, and of the code alone there. */
 const PRINT_FOOT_M = 1.4,
   HIGH_FOOT_M = 2.05,
-  BARE_FOOT_M = 2.6;
+  BARE_FOOT_M = 2.55;
 /** Clear wall under a code that stands alone, or it seems to stand on the shelf. */
-const BARE_AIR_M = 0.1;
+const BARE_AIR_M = 0.1,
+  /** What may hide of the only code of a room. */
+  BARE_LAST_M = 0.06;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
 /** The large screens that hang at eye height cover all of the wall where something
@@ -214,13 +216,13 @@ export function stationWallPrints(
       ),
     );
     for (const facing of [0, 1, 2, 3] as const) {
-      // A hangar is open to space on the side its ships come in.
+      // A hangar, a pad or a cargo bay is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
       if (
         plan.berths.some(
           (b) =>
             b.room === room.id &&
-            b.kind === "bay" &&
+            berthOpensToSpace(b.kind) &&
             b.normal[0] === fx &&
             b.normal[1] === fy,
         )
@@ -261,7 +263,8 @@ export function stationWallPrints(
         // Behind furniture only in a room without any clear wall.
         (seen && furnish
           ? undefined
-          : (bare(BARE_FOOT_M) ?? spans.find((s) => place(own, s))));
+          : (bare(BARE_FOOT_M + BARE_LAST_M) ??
+            spans.find((s) => place(own, s))));
       // The station's name only in public rooms with wall to spare.
       const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
       if (room.access === "public" && next)
