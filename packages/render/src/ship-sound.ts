@@ -328,7 +328,10 @@ export function shipBeds(
       (dull ? side.connect(dull) : side).connect(
         stellarSounds.has(key)
           ? stars
-          : key === "mask-breath" || key === "suit"
+          : key === "mask-breath" ||
+              key === "pulse" ||
+              key === "suit" ||
+              key === "vision-hum"
             ? suit
             : output,
       );
@@ -501,6 +504,14 @@ export function shipBeds(
         if (l.distance < 60 && heard(l) > (best ? heard(best) : 0))
           near.set(l.kind, l);
       }
+      // The emergency loop already follows the oxygen reading. Never double it.
+      if (
+        (eva || s.helmetSealed) &&
+        !s.dead &&
+        s.jump !== "travel" &&
+        !near.has("mask-breath")
+      )
+        bed("mask-breath", 0.145, 0.88);
       for (const [kind, l] of near)
         bed(
           kind,
