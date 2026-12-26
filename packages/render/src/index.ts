@@ -3513,6 +3513,10 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      ships: () =>
+        [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
+          ...{ x: center.x, z: center.z, radius },
+        })),
       jump: focusedBodyId ? undefined : jumpNow(),
     });
     const { area } = environment;

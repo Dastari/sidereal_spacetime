@@ -1,6 +1,7 @@
 import { createAreaView, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
+import type { FogBody } from "./area-fog";
 import { fogShine } from "./fog-shine";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
@@ -812,6 +813,8 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
+      ships?: () => FogBody[];
       /** The own ship's jump: bends the sky and hides what is left behind. */
       jump?: JumpMoment;
     }) {
@@ -844,6 +847,14 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        ...(foggy && {
+          ships: options.ships?.(),
+          rocks: options.bodies
+            .filter((b) => b.kind === "asteroid")
+            .map(({ x, y, radius }) => ({
+              ...{ x: x - options.x, z: options.y - y, radius },
+            })),
+        }),
       });
       // Clear parts of the bodies stay behind the fog. New ones come with the levels of detail.
       foggy = seen.ambience.fog.density > 0.002 && !jumpCovers && !options.jump;

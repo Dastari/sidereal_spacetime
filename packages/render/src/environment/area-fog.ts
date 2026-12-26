@@ -21,6 +21,9 @@ import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
 export const FOG_LIGHTS = 8;
+/** So many of the nearest rocks have wisps over them, and so many of the nearest ships none. */
+const WISPS_OVER = 8,
+  WISPS_CLEAR = 6;
 /** Metres below and above the plane of the ships that hold fog. */
 const BELOW_M = 130,
   ABOVE_M = 46;
@@ -57,6 +60,8 @@ uniform vec3 fogGlow;
 uniform vec4 fogStrike; // place from the ship, how bright
 uniform vec3 fogStrikeHue;
 uniform float fogLights;
+uniform vec4 wispOver[${WISPS_OVER}];  // rocks: place from the ship, radius
+uniform vec4 wispClear[${WISPS_CLEAR}]; // other ships, the same
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${softCeiling(0.3, 2.2)}
@@ -66,8 +71,20 @@ void main(){
  // Nothing can be here: over the banks and not where wisps are. Most of the picture ends at this line.
  float most=smoothstep(fogShape.y*.55,fogShape.z,len+fogShape.z*.21+7.);
  float high=mix(-9.,${ABOVE_M.toFixed(1)},most*most*(3.-2.*most))+15.;
- float wisps=step(3.,p.y)*step(p.y,${ABOVE_M.toFixed(1)})*step(fogShape.y*.7,len)*step(.01,fogShape.w);
- if((p.y>high&&wisps<.5)||p.y<${(-BELOW_M).toFixed(1)})discard;
+ // Thin wisps cross the rocks and their edges, and keep clear of every ship.
+ float wisps=0.;
+ if(p.y>3.&&len>fogShape.y*.6){
+  for(int i=0;i<${WISPS_OVER};i++){
+   vec4 rock=wispOver[i];
+   wisps=max(wisps,smoothstep(rock.w*1.75+4.,rock.w*.9,distance(p.xz,rock.xz)));
+  }
+  for(int i=0;i<${WISPS_CLEAR};i++){
+   vec4 ship=wispClear[i];
+   wisps*=smoothstep(ship.w,ship.w+16.,distance(p.xz,ship.xz));
+  }
+  wisps*=smoothstep(fogShape.y*.6,fogShape.y*.95,len)*fogShape.w;
+ }
+ if((p.y>high&&wisps<.01)||p.y<${(-BELOW_M).toFixed(1)})discard;
  // Read without a level of detail: a browser refuses the other way after a line like that.
  vec3 ray=normalize(fromEye);
  float s=fogSize.x;
@@ -75,11 +92,11 @@ void main(){
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
- // Thin wisps before the rocks, which drift faster and another way. None over the own ship.
+ // They drift faster than the banks and another way.
  float wisp=0.;
- if(wisps>.5){
+ if(wisps>.01){
   vec4 thin=texture2DLodEXT(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
-  wisp=smoothstep(.47,.74,thin.g*.62+small.r*.38)*smoothstep(3.,14.,p.y)*smoothstep(${ABOVE_M.toFixed(1)},28.,p.y);
+  wisp=wisps*smoothstep(.45,.68,thin.g*.62+small.r*.38)*smoothstep(3.,12.,p.y);
  }
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
@@ -90,7 +107,7 @@ void main(){
  float body=smoothstep(top+7.,top-9.,p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
- sigma+=fogShape.x*fogShape.w*wisp*.026*smoothstep(fogShape.y*.7,fogShape.y*1.6,len);
+ sigma+=fogShape.x*wisp*.05;
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
@@ -106,7 +123,7 @@ void main(){
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
- c+=fogGlow*wisp*.30;
+ c+=fogGlow*wisp*.62;
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
@@ -132,7 +149,15 @@ export interface FogLight {
   readonly reach: number;
   readonly color: readonly [number, number, number];
 }
+/** A rock or a ship, in the scene, metres from the own ship. */
+export interface FogBody {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
 export interface AreaFogNow {
+  readonly rocks?: readonly FogBody[];
+  readonly ships?: readonly FogBody[];
   readonly fog: AmbienceFog;
   /** The ship in the system, metres, and seconds. */
   readonly x: number;
@@ -212,6 +237,7 @@ export function createAreaFog(
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue"],
         ...["fogLights", "fogLightAt", "fogLightHue"],
+        ...["wispOver", "wispClear"],
       ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
@@ -238,6 +264,28 @@ export function createAreaFog(
   material.setArray4("fogLightAt", at);
   material.setArray4("fogLightHue", hue);
   material.setFloat("fogLights", 0);
+  const over = new Array<number>(WISPS_OVER * 4).fill(0),
+    clear = new Array<number>(WISPS_CLEAR * 4).fill(0);
+  /** The nearest of them; an empty place lies far away and is of no size. */
+  const nearest = (
+    name: string,
+    into: number[],
+    all: readonly FogBody[] = [],
+  ) => {
+    const n = into.length / 4,
+      far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
+      kept =
+        all.length > n
+          ? [...all].sort((a, b) => far(a) - far(b)).slice(0, n)
+          : all;
+    for (let i = 0; i < n; i++) {
+      const b = kept[i];
+      into.splice(i * 4, 4, b?.x ?? 1e5, 0, b?.z ?? 1e5, b?.radius ?? 0);
+    }
+    material.setArray4(name, into);
+  };
+  nearest("wispOver", over);
+  nearest("wispClear", clear);
   return {
     mesh,
     ready: () => material.isReady(mesh),
@@ -275,6 +323,8 @@ export function createAreaFog(
         "fogShape",
         shape.set(fog.density, fog.clearM, fog.reachM, fog.lanes),
       );
+      nearest("wispOver", over, now.rocks);
+      nearest("wispClear", clear, now.ships);
       const { strike } = now,
         light = strike?.light ?? 0;
       material.setVector4("fogSize", size.set(turns, shown, now.age, light));

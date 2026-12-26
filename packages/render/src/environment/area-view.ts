@@ -24,7 +24,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
-import { createAreaFog, type FogLight } from "./area-fog";
+import { createAreaFog, type FogBody, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky } from "./area-sky";
 import type { AreaLight } from "./jump-light";
@@ -45,6 +45,8 @@ export interface AreaFrame {
   readonly quiet: boolean;
   readonly reducedFlash: boolean;
   readonly lights?: readonly FogLight[];
+  readonly rocks?: readonly FogBody[];
+  readonly ships?: readonly FogBody[];
 }
 export interface AreaView {
   readonly ambience: Ambience;
@@ -248,6 +250,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       bolt?.update(f.camera, now);
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
+        ...{ rocks: f.rocks, ships: f.ships },
         strike: struck && {
           ...{ x: center.x, y: center.y, z: center.z, light: bright, hue },
           near: struck.near,

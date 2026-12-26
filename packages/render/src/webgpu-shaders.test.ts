@@ -401,6 +401,8 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     fog.update(1, scene.activeCamera, {
       ...at,
       fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
+      rocks: [{ x: 30, z: -40, radius: 20 }],
+      ships: [{ x: 60, z: -20, radius: 12 }],
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
     bolt.update(scene.activeCamera, {
