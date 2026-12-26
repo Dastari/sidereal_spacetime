@@ -59,6 +59,7 @@ import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
+import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -1251,6 +1252,7 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    lastingSecretRow,
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
@@ -2502,6 +2504,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
+    makeLastingSecret(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
