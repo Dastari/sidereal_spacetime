@@ -490,6 +490,8 @@ export function furnitureFaults(
   plan: StationPlan,
   room: StationRoom,
   rows: readonly StationFurnishRow[] = roomRows(plan, room.id),
+  /** What else stands on the floor, from corner to corner in metres of the wing: machines. */
+  standing: readonly StationRect[] = [],
 ): FurnitureFault[] {
   if (room.kind === "void") return [];
   const faults = new Map<string, string>(),
@@ -498,7 +500,7 @@ export function furnitureFaults(
     },
     [x0, y0, x1, y1] = room.rect,
     fixed = boxesOfPlan(plan, room),
-    mine: Box[] = [],
+    mine: Box[] = standing.map((rect) => box(rect, 2, [0, 0], 0)),
     count = new Map<string, number>();
   for (const row of rows) {
     const [piece] = row,

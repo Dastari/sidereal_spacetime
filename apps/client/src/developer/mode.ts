@@ -86,6 +86,8 @@ import { EVERYTHING, inspectorPages } from "./pages";
 import { pickPressed, pickSeen, type Seen } from "./pick";
 import {
   developerScene,
+  keptDeck,
+  linesOf,
   stationDecks,
   structureOf,
   stationMiddle,
@@ -230,7 +232,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     tryingScene = false,
     systemId = me?.systemId ?? "",
     look: LookAnswer | undefined,
-    still_: Pick<LookAnswer, "bodies" | "rocks"> = {},
+    still_: Pick<LookAnswer, "bodies" | "rocks" | "lines"> = {},
     systems: readonly Found[] = [],
     lookedAt = -Infinity,
     stillAt = -Infinity,
@@ -351,10 +353,28 @@ export function openDeveloperMode(host: DeveloperHost) {
     return inside && !!kind && roomsInSight(kind, flight.pose.halfExtent);
   };
   const setPlace = (next: DeveloperPlace) => {
+    const station =
+      next.kind === "open"
+        ? undefined
+        : look?.stations.find(({ id }) => id === next.id);
+    deck = keptDeck(place, next, deck, station);
     place = next;
-    deck = undefined;
+    // Its machines come with the things that hardly move.
+    stillAt = -Infinity;
     aboardNow = "";
     host.changed("place");
+  };
+  let machines: {
+    from?: LookAnswer["lines"];
+    place?: DeveloperPlace;
+    rows: ReturnType<typeof linesOf>;
+  } = { rows: [] };
+  /** The same rows for as long as nothing new was read: the renderer goes by that. */
+  const machinesHere = () => {
+    const from = still_.lines;
+    if (machines.from !== from || machines.place !== place)
+      machines = { from, place, rows: linesOf(from, place) };
+    return machines.rows;
   };
   let aboardNow = "";
   const settleAnchor = async (now: number) => {
@@ -408,7 +428,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       if (!got || asked !== systemId) return;
       if (slow) {
         stillAt = now;
-        still_ = { bodies: got.bodies, rocks: got.rocks };
+        still_ = { bodies: got.bodies, rocks: got.rocks, lines: got.lines };
       }
       const watchedId = place.kind === "station" ? place.id : undefined;
       const prevStation = watchedId
@@ -1941,6 +1961,7 @@ export function openDeveloperMode(host: DeveloperHost) {
           deck,
           at: flight.pose,
         }),
+        factoryLines: machinesHere(),
         // What the own character feels stays behind; only what is tried here is seen.
         screenEffects: effectsTried,
         screenEffectAmount: 1,

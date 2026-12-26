@@ -59,6 +59,8 @@ export interface StationPlanViewProps {
   readonly onResizeRoom?: (roomId: string, rect: StationRect) => void;
   /** The furniture of the room somebody works in. */
   readonly furniture?: StationFurnitureProps;
+  /** What a wing is called. Left out: by its id. */
+  readonly wingName?: (id: string) => string;
   /** Something is about to be put down. Nothing else can be pressed until then. */
   readonly placing?: StationPlacingProps;
 }
@@ -225,7 +227,9 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             value: activeWing.id,
             options: wings.map((w) => ({
               value: w.id,
-              label: w.id[0] ? w.id[0].toUpperCase() + w.id.slice(1) : w.id,
+              label:
+                p.wingName?.(w.id) ??
+                (w.id[0] ? w.id[0].toUpperCase() + w.id.slice(1) : w.id),
             })),
             change: (value) => {
               currentWing = value;

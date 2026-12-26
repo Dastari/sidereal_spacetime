@@ -11,7 +11,10 @@ import {
 } from "@sidereal/sim/station-draft";
 import { expect, test } from "vitest";
 import { createStationDesigner } from "./station-designer";
-import type { StationSelection } from "./vessels-station";
+import {
+  stationPropertyGroups,
+  type StationSelection,
+} from "./vessels-station";
 
 /** A desk of its own: what is committed is done at once, as the server does it. */
 function desk() {
@@ -21,14 +24,15 @@ function desk() {
     deck = { wing: "", deck: 1 };
   const sent: StationCommand[][] = [],
     refused: (string | undefined)[] = [],
+    commit = (commands: readonly StationCommand[]) => {
+      sent.push([...commands]);
+      const res = editStation(plan, commands, { baseline: KEYSTONE_PLAN });
+      if (!res.ok) throw new Error(res.problems[0]!.text);
+      plan = res.document;
+      look();
+    },
     designer = createStationDesigner({
-      commit(commands) {
-        sent.push([...commands]);
-        const res = editStation(plan, commands, { baseline: KEYSTONE_PLAN });
-        if (!res.ok) throw new Error(res.problems[0]!.text);
-        plan = res.document;
-        look();
-      },
+      commit,
       pick(next) {
         pick = next;
         look();
@@ -43,6 +47,7 @@ function desk() {
   look();
   return {
     designer,
+    commit,
     sent,
     refused,
     plan: () => plan,
@@ -163,5 +168,46 @@ test("a walkway and a crane are put up in a hall, shown on its plan, and taken a
   ]);
   d.tool("remove-overhead");
   d.tool("remove-overhead");
+  expect(d.plan()).toEqual(KEYSTONE_PLAN);
+});
+
+test("a new wing goes to an outer wall, is turned by its number, and goes as a whole", () => {
+  const d = desk(),
+    host = KEYSTONE_PLAN.wings[0]!,
+    [x0, y0, x1, y1] = host.bounds;
+  d.choose({
+    kind: "room",
+    id: KEYSTONE_PLAN.rooms.find((r) => r.wing === host.id)!.id,
+  });
+  d.add("wing-12x8");
+  let at: readonly [number, number] | undefined;
+  for (let y = y0; y <= y1 && !at; y += 2)
+    for (let x = x0; x <= x1 && !at; x += 2) {
+      const { points, reason } = d.designer.place()!.shape([x, y]);
+      if (points.length && !reason) at = [x, y];
+    }
+  d.designer.place()!.place(at!);
+  const id = d.pick()!.id,
+    wing = d.plan().rooms.find((r) => r.id === id)!.wing,
+    angle = () => d.plan().wings.find((w) => w.id === wing)!.angleDeg,
+    was = angle();
+  expect(KEYSTONE_PLAN.wings.some((w) => w.id === wing)).toBe(false);
+  const turn = stationPropertyGroups(
+    d.plan(),
+    {} as never,
+    true,
+    d.pick(),
+    d.commit,
+    false,
+    KEYSTONE_PLAN,
+  )
+    .flatMap((g) => g.fields)
+    .find((f) => f.id === "wing-turn")!;
+  if (turn.kind !== "number") throw new Error("No number");
+  turn.onChange(5);
+  expect(angle() - was).toBeCloseTo(5);
+  d.add("sign");
+  d.choose({ kind: "room", id });
+  d.tool("remove");
   expect(d.plan()).toEqual(KEYSTONE_PLAN);
 });
