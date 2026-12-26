@@ -1053,6 +1053,35 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () =
   expect(read().heatJ).toBeCloseTo(77000 * 0.85);
 });
 
+test("Cool Hands: the pilot's guns keep their full damage 10% further out", () => {
+  /** One round of the turret on a ship so far away, and what it did there. */
+  const shoot = (metres: number, node = "") => {
+    const { ctx } = fixture(),
+      at = { x: 0, y: 0, heading: 0, systemId: "home" };
+    ctx.db.characterSkill = { by_character: { filter: () => [] } };
+    ctx.db.characterTalent = {
+      by_character: { filter: () => (node ? [{ node }] : []) },
+    };
+    ctx.db.contacts = [
+      { ...at, shipId },
+      { ...at, shipId: "target", y: metres },
+    ];
+    fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
+    return {
+      damage: ownShipDefense(ctx)[0].lastDamage,
+      distance: visibleShipMountTraces(ctx)[0].distanceM,
+    };
+  };
+  const near = shoot(150).damage,
+    plain = shoot(310),
+    skilled = shoot(310, "cool-hands");
+  // The gun and the hull stand a few metres nearer than the ships do.
+  expect(plain.distance).toBeGreaterThan(285);
+  expect(plain.distance).toBeLessThan(308);
+  expect(plain.damage).toBeLessThan(near * 0.97);
+  expect(skilled.damage).toBeCloseTo(near, 6);
+});
+
 test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {
   const { ctx, advance } = fixture(prefabById("fed.m.crest")!);
   const laser = { ...cmd, mountId: "laser", localHeading: 0 };
@@ -1798,8 +1827,10 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.defensePlatform = rows("shipId");
   ctx.db.factionStance = rows("key");
   ctx.db.systemBody = rows("id");
+  ctx.db.systemZone = { by_system: { filter: () => [] } };
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
+  ctx.db.systemZone = rows("id");
   ctx.db.stationPlanHost = rows("stationId");
   ctx.db.constructionFlightCompiled = rows("shipId");
   ctx.db.scannerMarkKey = rows("id");

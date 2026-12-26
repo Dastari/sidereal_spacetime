@@ -71,7 +71,13 @@ function world() {
       }),
     ),
   ).toBe("");
-  const lamps = shipLampPlaces(doc, catalog);
+  const lamps = shipLampPlaces(doc, catalog),
+    see = (view: "visibleShipLamps" | "visibleShipLampAims") =>
+      answer(view, w.harness.viewContext(other.auth))
+        .split("\n")
+        .filter(Boolean)
+        .map((row) => JSON.parse(row))
+        .find((row) => row.shipId === S);
   return {
     ...{ db, S, pilot, other, operator, step },
     front: lamps.filter((l) => l.spec.kind === "front").map((l) => l.mountId),
@@ -80,19 +86,19 @@ function world() {
       call(who.auth, (ctx) =>
         worldModule.setShipLamps(ctx, { shipId: S, kind, on }),
       ),
-    aim: (heading: number) =>
-      call(pilot.auth, (ctx) =>
+    aim: (heading: number, who = pilot) =>
+      call(who.auth, (ctx) =>
         worldModule.aimShipSpot(ctx, { shipId: S, heading }),
       ),
     row: () => db.shipLamps.shipId.find(S) ?? undefined,
-    seen: () =>
-      (
-        answer("visibleShipLamps", w.harness.viewContext(other.auth))?.split(
-          "\n",
-        ) ?? []
-      )
-        .map((row) => JSON.parse(row))
-        .find((row) => row.shipId === S),
+    leaveHelm: () =>
+      operator((ctx) => {
+        const seat = ctx.db.station.shipId.find(S);
+        ctx.db.station.id.update({ ...seat, occupantId: undefined });
+      }),
+    seen: () => see("visibleShipLamps"),
+    /** Where others see the spot light point. */
+    points: () => see("visibleShipLampAims")?.heading,
   };
 }
 
@@ -113,14 +119,42 @@ test("only the pilot switches the lamps, and others see them and where the spot 
 
   // A spot light that is off does not turn.
   expect(t.aim(1)).toBe("");
-  expect(t.row().heading).toBe(0);
+  t.step();
+  expect(t.set("spot", true)).toBe("");
+  t.step(20); // Until the power is shared out again the lamp has none.
+  expect(t.seen()).toMatchObject({ spot: true, out: "" });
+  expect(t.points()).toBeUndefined();
+  // Noted at once, shown with the next look of the world step: the last direction, and the note is gone.
+  const switches = t.row();
+  expect(t.aim(0.5)).toBe("");
+  expect(t.aim(1)).toBe("");
+  expect(t.points()).toBeUndefined();
+  t.step();
+  expect(t.points()).toBeCloseTo(1);
+  expect(t.db.shipLampWish.count()).toBe(0n);
+  // A trembling hand writes nothing, and a turn leaves the switches alone.
+  const aimed = t.db.shipLampAim.shipId.find(t.S);
+  expect(t.aim(1.01)).toBe("");
+  t.step();
+  expect(t.db.shipLampAim.shipId.find(t.S)).toEqual(aimed);
+  expect(t.row()).toEqual(switches);
+  expect(t.aim(2, t.other)).toMatch(/pilot/i);
+  // Whoever stands up before that look turns nothing any more.
+  expect(t.aim(2)).toBe("");
+  t.leaveHelm();
+  t.step();
+  expect(t.points()).toBeCloseTo(1);
+}, 120_000);
+
+test("nobody learns where a spot light points that is off", () => {
+  const t = world();
   expect(t.set("spot", true)).toBe("");
   expect(t.aim(1)).toBe("");
-  expect(t.seen().heading).toBeCloseTo(1);
-  expect(t.aim(1.01)).toBe("");
-  expect(t.row().heading).toBeCloseTo(1);
+  t.step();
+  expect(t.points()).toBeCloseTo(1);
   expect(t.set("spot", false)).toBe("");
-  expect(t.seen()).toMatchObject({ spot: false, heading: 0 });
+  expect(t.seen()).toMatchObject({ spot: false });
+  expect(t.points()).toBeUndefined();
 }, 120_000);
 
 test("a lamp is dark while it is broken or has no power, and the key lights lamps that were switched off", () => {
@@ -149,7 +183,7 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
           ...{ id, shipId: S, objectId, performance, hp: 0, maxHp: 40 },
           ...{ state: "destroyed", componentId: "front-light.sm" },
           ...{ catalog: "ship-components-v1@4", revision: 0n },
-          updatedMicros: 0n,
+          ...{ updatedMicros: 0n, vitalMicros: 0n },
         });
       markShipSystemsDirty(ctx, S, "damage");
     });

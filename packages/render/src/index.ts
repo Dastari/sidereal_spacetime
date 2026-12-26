@@ -47,6 +47,7 @@ import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
   buildShadersAhead,
+  framePassed,
   renderRootMeshes,
   renderRootReady,
 } from "./mesh-readiness";
@@ -404,6 +405,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -1121,10 +1123,7 @@ async function buildWorld(
       enqueueWebGPUPipelinePrewarm(scene, small, "scene");
       void buildShadersAhead(
         small,
-        () =>
-          new Promise((done) =>
-            scene.onAfterRenderObservable.addOnce(() => done()),
-          ),
+        () => framePassed(scene),
         () => !scene.isDisposed,
       );
     }
@@ -1759,7 +1758,10 @@ async function buildWorld(
     state.lampAudio?.(shown, dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
-      moved = lampModels.update(lamps);
+      moved = lampModels.update(
+        blend > 0.5 && !focusedBodyId ? withoutRoofLamps(lamps) : lamps,
+        shipLamps.hasHalo,
+      );
     const lit = shipLamps.update(
       lampSources.lamps(lamps),
       function* () {
@@ -2052,6 +2054,8 @@ async function buildWorld(
     groundItems: () => groundItems.items(),
     beltOrCrate: {
       pick: factoryScene.pickBeltOrCrate,
+      stores: factoryScene.stores,
+      pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
     blocked: selectionBlocked,
@@ -3783,6 +3787,7 @@ async function buildWorld(
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
+        performance.now() >= quietAt,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -3903,12 +3908,16 @@ async function buildWorld(
     }
     if (
       docks.update(
-        docksNow,
+        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
+        firstFrame && !docksNow?.viewer && !stationVessel
+          ? undefined
+          : docksNow,
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
         surround.complete ? "none" : insideStation ? "docked" : "all",
         padLiftM,
+        performance.now() >= quietAt,
       )
     ) {
       fastSnapshot?.invalidate();
