@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -313,7 +314,9 @@ it("lays the landing pad of the outpost from old hull plates too, over all of it
         ],
       }),
     hull = (shape: string, detail: string) =>
-      scene.getMeshByName(`berth-source:row:pad-hull:P1:${shape}:${detail}`),
+      scene.getMeshByName(
+        `berth-source:row:pad-hull:P1:${shape}:${detail}`,
+      ) as Mesh | null,
     view = await dockingView(at(TUMBE_PLAN, true));
   view.update(at(TUMBE_PLAN, true), origin, 1);
   const copies = hull("box", "near")!.thinInstanceCount;

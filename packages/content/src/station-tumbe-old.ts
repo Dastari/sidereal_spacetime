@@ -109,7 +109,7 @@ const { workshop, bay } = old.furnish as unknown as Record<
         bay: bay.high,
         workshop: open ? clear(high.workshop!, 0) : workshop.high,
       },
-      hung: { ...hung, ...(!open && { workshop: workshop.hung }) },
+      hung: open ? hung : { ...hung, workshop: workshop.hung },
     };
   };
 export const TUMBE_OLD_FURNISH = furnish(1, false),
