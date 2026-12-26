@@ -1068,6 +1068,7 @@ export function buildContainerState(
     return {
       id: item.id,
       definitionId: item.definitionId,
+      grade: item.grade ?? 1,
       x: item.x,
       y: item.y,
       rotated: item.rotated,
@@ -1441,6 +1442,7 @@ export function transferBetweenContainers(
       id: newItemId,
       characterId: destOwnerId,
       definitionId: sourceItem.definitionId,
+      grade: sourceItem.grade ?? 1,
       containerId: destAccess.container.id,
       equipmentSlot: "",
       x: plan.placement!.x,

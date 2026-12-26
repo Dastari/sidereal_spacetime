@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import { holdLift } from "@sidereal/sim/crane";
 import { placedName } from "./container-selection";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -1049,7 +1050,8 @@ export function openCargoService(
       ...db.ownReachableCargoItems.iter(),
     ].filter((i) => grids.has(i.containerId));
     const nameOf = (i: (typeof items)[number]) =>
-      itemDefinitionOf(i)?.name ?? i.definitionId;
+      (itemDefinitionOf(i)?.name ?? i.definitionId) +
+      gradeMark(i.definitionId, i.grade);
     const gridName = (id: string) => {
       const hold = holds.find((h) => h.id === id);
       return hold?.label ?? grids.get(id)?.name ?? "Storage";

@@ -255,6 +255,7 @@ test("beams, remains and cameras are told only from rooms in sight (#1786)", () 
         ...{ fromYaw: 0, goalYaw: 0, atMs: 0 },
       });
     db.inventoryItem.insert({
+      grade: 1,
       ...{ id: "remains-item", characterId: "", containerId: "remains-box" },
       ...{ definitionId: "iron-ingot", x: 0, y: 0, rotated: false },
       ...{ quantity: 1, equipmentSlot: "" },

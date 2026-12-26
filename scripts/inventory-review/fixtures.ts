@@ -124,6 +124,13 @@ export function fixtureInventory(kind: string): InventoryState {
             item("locker-canister", "resource-canister", "locker", 2, 2),
             item("locker-wrench", "wrench", "locker", 0, 4),
             item("locker-boots", "wardrobe-suit-boots", "locker", 4, 4),
+            item("iron", "iron-ingot", "crate", 0, 2, 10),
+            { ...item("iron-two", "iron-ingot", "crate", 1, 2, 8), grade: 2 },
+            { ...item("iron-pure", "iron-ingot", "crate", 2, 2, 4), grade: 3 },
+            {
+              ...item("iron-extra", "iron-ingot", "crate", 3, 2, 10),
+              grade: 2,
+            },
             item("crate-plates", "alloy-sheet", "crate", 0, 0, 60),
             item("crate-patches", "patch-kit", "crate", 1, 0, 24),
             item("crate-cell", "power-cell", "crate", 2, 0),

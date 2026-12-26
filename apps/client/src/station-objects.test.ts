@@ -121,7 +121,7 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
     expect(crate).toBeDefined();
     expect(
       crate!.stats.some(
-        (s) => s.label === "Carrying" && s.value === "IRON ORE",
+        (s) => s.label === "Carrying" && s.value === "IRON ORE · G1",
       ),
     ).toBe(true);
     expect(crate!.actions).toEqual([]);

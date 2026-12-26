@@ -92,6 +92,7 @@ export const factoryOrder = table(
     productId: t.string(),
     /** When they gave the order or last stood by it. */
     seenMicros: t.u64(),
+    grade: t.u8().default(1),
   },
 );
 /** What was paid for each piece that a player built (#699), to give it back when
