@@ -14,6 +14,7 @@ import { transaction } from "./inventory";
 import { changePack } from "./pack-goods";
 import { wakeAt } from "./factory-timer";
 import { placeOnStation } from "./station-plan-host";
+import { keepFreight } from "./station-freight";
 
 const STATION = "keystone-test";
 const LINE = STATION + "/keystone-iron";
@@ -465,6 +466,50 @@ describe("the hand machines of the hall", () => {
     expect([
       ...db().stationFreight.by_character.filter(bo.characterId),
     ]).toEqual([]);
+  });
+  test("tonnes go from the Freight exchange into a machine and back, and count as made", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    timers();
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const waits = () =>
+      [...db().stationFreight.by_character.filter(ada.characterId)]
+        .map((row) => [
+          row.definitionId,
+          row.quantity,
+          db().stationFreightOrigin.freightId.find(row.id)?.source,
+        ])
+        .sort();
+    world.harness.withReducerTx(ada.session.auth, (ctx) =>
+      keepFreight(
+        ctx as any,
+        ctx.db.character.id.find(ada.characterId)!,
+        STATION,
+        "iron-ore",
+        "common",
+        100,
+      ),
+    );
+    give(ada, { "iron-ore": 5 });
+    order(ada, "iron-ingot", 3);
+    // Three batches of ten: what the pack holds, and the rest out of the freight.
+    load(ada, 105);
+    expect(waits()).toEqual([["iron-ore", 75, undefined]]);
+    pass(180_000_000n);
+    const send = () =>
+      as(ada.session, "unloadFactoryMachine", {
+        ...once(ada),
+        ...MACHINE,
+        slot: "freight",
+      });
+    send();
+    expect(waits()).toEqual([
+      ["iron-ingot", 24, "crafted"],
+      ["iron-ore", 75, undefined],
+    ]);
+    expect(send).toThrow("Nothing lies in this slot");
   });
   test("a gun comes out with its roll and its maker, and an outdated model cannot be ordered", () => {
     operator("operatorPlaceFactoryLine", {

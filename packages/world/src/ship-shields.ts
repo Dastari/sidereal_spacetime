@@ -3,9 +3,16 @@ import {
   SHIELD_SECTORS,
   SHIELD_OFFSET_M,
   shieldSectorOf,
+  shieldCost,
   shieldResponse,
 } from "@sidereal/sim/combat-damage";
 import { shieldSide } from "@sidereal/sim/abilities";
+import {
+  SHIELD_FIELD_M2,
+  SHIP_SHIELD,
+  shieldEndurance,
+  type ShieldLoad,
+} from "@sidereal/sim/shield-endurance";
 import type world from "./index";
 import { focusedSector } from "./ability-state";
 import { ownGameShipAccess } from "./game-ship-access-authority";
@@ -198,6 +205,54 @@ export function drainShipShields(ctx: Context, shipId: string, hp: number) {
     });
   }
   return left;
+}
+
+/**
+ * A load on every square metre of the hull for `dtS` seconds: a storm, radiation. It only takes charge.
+ * The generators go on against it, so a shield with more power than the load stands for ever. A side
+ * that took a real hit waits as always, the others go on. `through` is the damage on a square metre that no shield took.
+ */
+export function loadShipShields(
+  ctx: Context,
+  shipId: string,
+  { kind, perM2S }: ShieldLoad,
+  dtS: number,
+): { through: number; holds: boolean; failsInS: number } {
+  const cost = shieldCost(kind.toLowerCase()),
+    damage = Math.max(0, perM2S * dtS),
+    wanted = damage * cost * SHIP_SHIELD.sideM2;
+  let taken = 0,
+    charge = 0,
+    recharge = 0,
+    full = true;
+  for (const bank of shieldSectorsOf(ctx, shipId)) {
+    if (!bank.powered) continue;
+    const drained = Math.min(wanted, bank.chargeHp);
+    taken += drained;
+    charge += bank.chargeHp - drained;
+    recharge += bank.rechargePerS;
+    full &&= bank.chargeHp >= bank.capacityHp;
+    if (!drained) continue;
+    wakeShipPower(ctx.db, shipId);
+    ctx.db.shieldSector.key.update({
+      ...bank,
+      chargeHp: bank.chargeHp - drained,
+    });
+  }
+  const { holds, failsInS } = shieldEndurance(
+    {
+      chargePerM2: charge / SHIELD_FIELD_M2,
+      rechargePerM2S: recharge / SHIELD_FIELD_M2,
+    },
+    { kind: kind.toLowerCase(), perM2S },
+  );
+  // It was full again, so the generators give more than this takes. They rest then: no rate to read.
+  const restored = full && charge > 0;
+  return {
+    through: Math.max(0, damage - taken / SHIELD_FIELD_M2 / cost),
+    holds: holds || restored,
+    failsInS: restored ? Infinity : failsInS,
+  };
 }
 
 /** Called only after the server has admitted a hit. The contact is anchored

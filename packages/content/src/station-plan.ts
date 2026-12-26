@@ -475,6 +475,14 @@ const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
       .filter(({ id }) => CLOSED.includes(id))
       .map(({ room }) => room),
   );
+/** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
+const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
+  "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
+  "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
+  "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
+  "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
+  "hangar-way-2": { name: "To pad P2", code: "B-F4" },
+};
 /**
  * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
  * The old halls stay as they are, shut, until somebody has a use for them. What they gave is in every own
@@ -483,15 +491,18 @@ const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
 export const KEYSTONE_CLOSED_PLAN: StationPlan = {
   ...KEYSTONE_PAD_PLAN,
   revision: 3,
-  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) =>
-    closedRooms.has(room.id)
-      ? { ...room, kind: "room", access: "staff" }
-      : room,
-  ),
+  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) => ({
+    ...room,
+    ...(closedRooms.has(room.id) && { kind: "room", access: "staff" }),
+    ...PAD_SIGNS[room.id],
+  })),
   doors: KEYSTONE_PAD_PLAN.doors.map((door) =>
-    door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
-      ? { ...door, kind: "staff" }
-      : door,
+    door.id === "hangar-way--lifts"
+      ? // As wide as the room behind it: a piece of wall beside it would hide behind the lifts.
+        { ...door, width: 12 }
+      : door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
+        ? { ...door, kind: "staff" }
+        : door,
   ),
   berths: KEYSTONE_PAD_PLAN.berths.filter(({ id }) => !CLOSED.includes(id)),
   lanes: KEYSTONE_PAD_PLAN.lanes.filter(({ id }) => id !== "refit"),
@@ -506,6 +517,12 @@ recordStationBaseRevision(
   KEYSTONE_PLAN.revision,
 );
 
+/** What a pilot reads of a berth, the same at the helm, on the map and in the list. */
+export const berthName = ({
+  id,
+  kind,
+}: Pick<StationBerth, "id"> & Partial<Pick<StationBerth, "kind">>) =>
+  `${kind === "pad" ? "Pad" : "Berth"} ${id}`;
 /** The rooms that each ship has for itself, and the pad above each. */
 export const stationHangars = (
   plan: Pick<StationPlan, "berths">,

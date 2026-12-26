@@ -53,6 +53,8 @@ declare const __PREFAB_SOURCE__: { head: string; rendererTree: string };
 declare global {
   interface Window {
     __prefabReady?: boolean;
+    /** Of the design that is shown; ship-pictures.mjs enters it beside the picture. */
+    __prefabRevision?: number;
     __prefabMetrics?: unknown;
     __prefabError?: string;
     __prefabWorld?: unknown;
@@ -690,6 +692,7 @@ async function main() {
     `${doc.id} ${interior ? "deck" : "flight"} (game renderer): ${frameDraws} draws/frame, ship ${frameDraws - withoutShip}`;
   if (q.get("overlay") === "1") addBowOverlay(scene!, doc);
   if (q.get("freeze") === "1") engine.stopRenderLoop();
+  window.__prefabRevision = doc.revision;
   window.__prefabReady = true;
   if (q.get("f3") === "1" && !perf) {
     const overlay = document.createElement("canvas");

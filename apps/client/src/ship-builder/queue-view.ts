@@ -3,6 +3,7 @@
  * Reuses existing canvas-ui vessel-designer props (`review.ts`, `screen.ts`) and
  * the existing `createRepairDroneView` (`packages/render/src/repair-drone-view.ts`).
  */
+import { BAY_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import type {
   DesignerPriceLine,
   DesignerReviewProps,
@@ -119,8 +120,7 @@ export function plainPauseReason(status: string, reason: string): string {
     return "Combat nearby. Drones wait until it is safe, then resume automatically.";
   if (status === "paused_occupied")
     return "Leave the helm or step off the ship so drones can continue.";
-  if (status === "paused_no_power")
-    return "The ship's drone bay has no power. Restore power to continue.";
+  if (status === "paused_no_power") return `${BAY_WITHOUT_POWER}.`;
   if (status === "paused_no_berth")
     return "The ship is ready, but no berth is free. It is moored as soon as one is.";
   if (status === "paused_no_room")

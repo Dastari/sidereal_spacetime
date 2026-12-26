@@ -4,6 +4,7 @@
  * whoever sits where, until one of the reasons below ends it. The rules of flight are the pilot's
  * (`packages/sim/src/autopilot.ts`); the order gives nobody a right to anything.
  */
+import { POWER_HELP } from "@sidereal/sim/power-help";
 import {
   SenderError,
   type InferSchema,
@@ -151,7 +152,7 @@ function missing(
   docks: boolean,
 ) {
   const power = ctx.db.shipPowerState.shipId.find(shipId);
-  if (power && !power.corePowered) return "No power";
+  if (power && !power.corePowered) return "No power. " + POWER_HELP;
   if (isShipOutOfFuel(ctx, shipId)) return "No fuel";
   if (definition.status !== "ready") return "Engines not ready";
   const { computer, envelope, actuators } = definition;

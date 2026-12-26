@@ -158,7 +158,7 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
     own = db.constructionLocation.characterId.find(friend.characterId)!,
     friendReaches = () => {
       harness.withReducerTx(world.operatorAuth, (ctx) =>
-        stepOutsideReach(ctx, 0n),
+        stepOutsideReach(ctx, 200_000n),
       );
       return [
         ...worldModule.ownReachableCargoContainers(

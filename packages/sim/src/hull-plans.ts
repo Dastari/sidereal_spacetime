@@ -162,6 +162,8 @@ export interface BerthedShipPlanInfo {
   readonly options: readonly BerthedShipPlanOption[];
   /** What it can do as it is now. */
   readonly facts?: ShipFacts;
+  /** The public id of its outside, for a picture of it. */
+  readonly exterior?: { readonly asset: string; readonly revision: number };
 }
 
 export interface HullPlanStatus {
