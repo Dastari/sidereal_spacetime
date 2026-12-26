@@ -52,6 +52,7 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../station-battery-lamps";
+import { attachStationCranes, cranesNow } from "../cranes";
 import {
   attachStationMachines,
   stationPiecesWithoutMachineParts,
@@ -188,7 +189,8 @@ export function createStationVessel(
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
       : undefined,
-    machines = drawBattery ? attachStationMachines(scene, view) : undefined;
+    machines = drawBattery ? attachStationMachines(scene, view) : undefined,
+    cranes = drawBattery ? attachStationCranes(scene, view) : undefined;
   const none: readonly Float32Array[] = [];
   let soft = {
     of: [none, none],
@@ -465,7 +467,17 @@ export function createStationVessel(
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || charged || moved || warned || changed;
+      const { shown, crates } = cranesNow(
+        view.station.plan,
+        state.stationWays?.cranes ?? [],
+        BigInt(Math.round(sharedMs * 1000)),
+      );
+      const carried = cranes?.update(
+        shown,
+        crates,
+        Number.isFinite(dt) ? dt : 0,
+      );
+      changed = lit || charged || moved || carried || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -605,6 +617,7 @@ export function createStationVessel(
       ways.dispose();
       view.dispose();
       machines?.dispose();
+      cranes?.dispose();
     },
   };
 }
