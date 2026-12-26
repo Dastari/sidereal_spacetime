@@ -677,7 +677,7 @@ test("no passes in a suit, on a station, in supercruise, outside the game or bef
   w.operator((ctx) => {
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: "area-station", stationId: "keystone-test" },
-      ...{ planId: "keystone", planRevision: 1, systemId, name: "Keystone" },
+      ...{ planId: "keystone", planRevision: 3, systemId, name: "Keystone" },
       ...{ factionId: "federation", heading: 0, stage: "testers" },
       ...{ x: x - 134, y: y - 170 },
     });

@@ -2,7 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import { hatchRoomId, stationHatches } from "@sidereal/sim/station-airlock";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  registerPublishedStationPlan,
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { saveCharacter } from "./character-place";
 import { putRows, takeRows } from "./developer-rows";
@@ -47,7 +51,7 @@ function pair() {
   w.harness.withReducerTx(w.operatorAuth, (ctx) => {
     operatorPlaceStation(ctx, {
       ...{ operationId: "place-keystone", stationId, planId: "keystone" },
-      ...{ planRevision: 1, name: "Keystone", factionId: "federation" },
+      ...{ planRevision: 3, name: "Keystone", factionId: "federation" },
       ...{
         systemId: ctx.db.worldAdmission.characterId.find(alice!.id)!.systemId,
       },
@@ -346,13 +350,15 @@ test("machines and gates stop feet, not eyes", () => {
 
 test("another revision of the plan makes the old rows nobody's answer and renews them", () => {
   const { alice, bob, run, harness } = pair();
+  const { plan } = stationStructure("keystone", 3)!;
+  registerPublishedStationPlan({ ...plan, revision: 4 }, 3);
   const host = harness.db.stationPlanHost.stationId.find(stationId)!;
   const revision = (planRevision: number) =>
     run((ctx) => {
       ctx.db.stationPlanHost.stationId.update({ ...host, planRevision });
       renewStationSights(ctx.db, stationId);
     });
-  expect(revision(2)).toEqual(expect.arrayContaining([alice.id, bob.id]));
+  expect(revision(4)).toEqual(expect.arrayContaining([alice.id, bob.id]));
 });
 
 const views = [
