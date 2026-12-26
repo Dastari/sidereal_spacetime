@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";

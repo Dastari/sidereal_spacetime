@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 /**
  * Fog of an area. It is cut into slices that stand across the line of sight, drawn from far to near with the
  * depth of the picture, so whatever stands in it comes out of it: rocks and hulls are dark before the light
@@ -347,9 +347,9 @@ export function createAreaFog(
       material.setVector3("up", up);
       // Draw the tail of the far-to-near index buffer. The shader integrates the
       // same depth span and optical thickness, even with fewer samples.
-      const slices=qualityOf(scene).fogSamples;
-      mesh.subMeshes[0]!.indexStart=(SLICES-slices)*6;
-      mesh.subMeshes[0]!.indexCount=slices*6;
+      const slices = qualityOf(scene).fogSamples;
+      mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
+      mesh.subMeshes[0]!.indexCount = slices * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
       material.setVector3("eye", eye);
       // Four banks and lanes to a turn of the picture. It goes on from where it is: when the size of the

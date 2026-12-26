@@ -1,4 +1,4 @@
-import {qualityOf} from "./quality-presets";
+import { qualityOf } from "./quality-presets";
 /**
  * Near or far version of a thing by its size on the screen, not by the place of
  * the player: the deck camera looks at a whole room from one height, so all of
@@ -24,7 +24,7 @@ export function dotsPerMetre(scene: Scene, distanceM: number) {
   const camera = scene.activeCamera;
   if (!camera) return Infinity;
   return (
-    qualityOf(scene).models * scene.getEngine().getRenderHeight() /
+    (qualityOf(scene).models * scene.getEngine().getRenderHeight()) /
     (2 * Math.max(0.1, distanceM) * Math.tan(camera.fov / 2))
   );
 }

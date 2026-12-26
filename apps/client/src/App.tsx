@@ -6814,8 +6814,8 @@ export default function App({
                     view.current?.setLocalLightLimit(limit);
                     refresh((v) => v + 1);
                   },
-                  readQuality:()=>view.current?.qualityControls(),
-                  qualityHint:()=>view.current?.qualityHint(),
+                  readQuality: () => view.current?.qualityControls(),
+                  qualityHint: () => view.current?.qualityHint(),
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],

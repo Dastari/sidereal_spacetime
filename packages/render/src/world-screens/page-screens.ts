@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 /**
  * Screens in the world that carry a page of the interface (#1775): their glass
  * and stand, the upload of what changed, the camera's way to the one the player
@@ -272,10 +272,18 @@ export function attachPageScreens(
   };
   /** True when something on it changed. */
   function paint({ screen, glass, drawing }: Shown, nowMs: number) {
-    const rate=qualityOf(scene).screens;
-    if(glass.painted && glass.use!=="use" && !screen.warning && !screen.alert && !glass.alert &&
-       rate!=="live" && (!rate||nowMs-(glass.lastPaint??0)<1000/rate))return false;
-    glass.lastPaint=nowMs;
+    const rate = qualityOf(scene).screens;
+    if (
+      glass.painted &&
+      glass.use !== "use" &&
+      !screen.warning &&
+      !screen.alert &&
+      !glass.alert &&
+      rate !== "live" &&
+      (!rate || nowMs - (glass.lastPaint ?? 0) < 1000 / rate)
+    )
+      return false;
+    glass.lastPaint = nowMs;
     const texture = (glass.texture ??= canvasOf(screen, glass.use)),
       context = texture.getContext() as unknown as CanvasRenderingContext2D,
       part = drawing.paint(context, texture.getSize(), screen, nowMs);

@@ -107,20 +107,18 @@ export function createHolographicDisc(
     holographicDisc: true,
     role: "effect",
   };
-  const mirror = options.reflections===false?undefined:new MirrorTexture(
-    "portrait-floor-reflection",
-    256,
-    scene,
-    false,
-  );
-  if(mirror){
-  mirror.mirrorPlane = new Plane(0, -1, 0, 0.003);
-  mirror.clearColor = new Color4(0, 0, 0, 0);
-  mirror.renderParticles = false;
-  mirror.renderList = [];
-  mirror.wrapU = mirror.wrapV = Texture.CLAMP_ADDRESSMODE;
-  mirror.activeCamera = scene.activeCamera;
-  scene.customRenderTargets.push(mirror);
+  const mirror =
+    options.reflections === false
+      ? undefined
+      : new MirrorTexture("portrait-floor-reflection", 256, scene, false);
+  if (mirror) {
+    mirror.mirrorPlane = new Plane(0, -1, 0, 0.003);
+    mirror.clearColor = new Color4(0, 0, 0, 0);
+    mirror.renderParticles = false;
+    mirror.renderList = [];
+    mirror.wrapU = mirror.wrapV = Texture.CLAMP_ADDRESSMODE;
+    mirror.activeCamera = scene.activeCamera;
+    scene.customRenderTargets.push(mirror);
   }
   const material = new ShaderMaterial(
     "portrait-holographic-light",
@@ -133,7 +131,7 @@ export function createHolographicDisc(
       needAlphaBlending: true,
     },
   );
-  if(mirror)material.setTexture("reflectionSampler", mirror);
+  if (mirror) material.setTexture("reflectionSampler", mirror);
   material.setFloat("reflectionEnabled", mirror ? 1 : 0);
   material.setFloat("time", 0);
   material.setFloat("motion", 1);
@@ -182,7 +180,7 @@ export function createHolographicDisc(
       const subjects = meshes.filter(
         (item) => !item.isDisposed() && item.getTotalVertices() > 0,
       );
-      if(mirror)mirror.renderList=subjects;
+      if (mirror) mirror.renderList = subjects;
       light.includedOnlyMeshes = [...subjects];
       if (glow) {
         for (const item of occluders) glow.removeIncludedOnlyMesh(item);
@@ -209,9 +207,11 @@ export function createHolographicDisc(
       disposed = true;
       occluders = [];
       glow?.dispose();
-      if(mirror){const index = scene.customRenderTargets.indexOf(mirror);
-      if (index >= 0) scene.customRenderTargets.splice(index, 1);
-      mirror.dispose();}
+      if (mirror) {
+        const index = scene.customRenderTargets.indexOf(mirror);
+        if (index >= 0) scene.customRenderTargets.splice(index, 1);
+        mirror.dispose();
+      }
       mesh.dispose();
       material.dispose();
       light.dispose();

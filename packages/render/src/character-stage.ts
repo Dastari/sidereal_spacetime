@@ -1,4 +1,5 @@
-import {measureHangar} from "./quality-measurement";
+import { limitedScale } from "./render-quality";
+import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -63,7 +64,7 @@ export type StageOptions = {
   adaptive?: boolean;
   /** Upper limit for drawn pixels. */
   maxPixels?: number;
-  measure?:Storage;
+  measure?: Storage;
 };
 
 const PORTRAIT = 176;
@@ -82,7 +83,8 @@ function build({
   onInvalidate,
   reducedMotion = () => false,
   adaptive = true,
-  maxPixels,measure,
+  maxPixels,
+  measure,
 }: StageOptions) {
   const canvas = document.createElement("canvas");
   const coarse =
@@ -508,8 +510,14 @@ function build({
     mirror.renderList = [...bodies, ...metal];
   }
 
-  const probe=measureHangar(engine,measure,coarse);
-  const measuring=()=>probe?.active && !busy && !lost && plateState==="ready" && !pending && !layout.moving;
+  const probe = measureHangar(engine, measure, coarse);
+  const measuring = () =>
+    probe?.active &&
+    !busy &&
+    !lost &&
+    plateState === "ready" &&
+    !pending &&
+    !layout.moving;
   let quality = 1,
     slowFrames = 0,
     lastFrame = 0,
@@ -522,11 +530,23 @@ function build({
   function fit() {
     const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
       h = Math.max(1, canvas.clientHeight || layout.viewport.h);
-    const ratio = measuring()?Math.min(globalThis.devicePixelRatio||1,Math.sqrt(12e6/(w*h))) * Math.min(1,probe!.preset.renderScale): Math.min(
-        globalThis.devicePixelRatio || 1,
-        2,
-        Math.sqrt(pixelLimit / (w * h)),
-      ) * quality;
+    const native = globalThis.devicePixelRatio || 1;
+    const ratio = measuring()
+      ? Math.min(
+          native *
+            limitedScale(
+              probe!.preset.renderScale,
+              w * native,
+              h * native,
+              engine.getCaps().maxTextureSize,
+            ),
+          Math.sqrt(12e6 / (w * h)),
+        )
+      : Math.min(
+          globalThis.devicePixelRatio || 1,
+          2,
+          Math.sqrt(pixelLimit / (w * h)),
+        ) * quality;
     const pw = Math.round(w * ratio),
       ph = Math.round(h * ratio);
     if (canvas.width === pw && canvas.height === ph) return;
@@ -613,17 +633,19 @@ function build({
       lastFrame = 0;
       return;
     }
-    if(measuring()){
-      const start=performance.now();
-      glow.isEnabled=probe!.preset.glow;
-      if(frame(start) && !dirty)probe!.frame(now,performance.now()-start);
+    if (measuring()) {
+      const label = probe!.status;
+      const start = performance.now();
+      glow.isEnabled = probe!.preset.glow;
+      if (frame(start) && !dirty) probe!.frame(now, performance.now() - start);
       else probe!.stop();
-      lastFrame=0;
+      if (label !== probe!.status) onInvalidate?.();
+      lastFrame = 0;
       return;
     }
-    if(probe){
+    if (probe) {
       probe.stop();
-      glow.isEnabled=true;
+      glow.isEnabled = true;
     }
     // Phones draw idle characters at half rate.
     if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
@@ -648,6 +670,9 @@ function build({
 
   return {
     canvas,
+    get qualityStatus() {
+      return probe?.status;
+    },
     /** For the review overlay and diagnostics only. */
     scene,
     engine,

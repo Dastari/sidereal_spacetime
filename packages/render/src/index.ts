@@ -1,5 +1,5 @@
-import {qualitySession} from "./quality-session";
-import {setSceneQuality,type QualityControls} from "./quality-presets";
+import { qualitySession } from "./quality-session";
+import { setSceneQuality, type QualityControls } from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
@@ -280,9 +280,7 @@ import {
   fogMotionNow,
   hardwareScalingForRenderScale,
   normalizeRenderQuality,
-
   RENDER_QUALITY_DEFAULTS,
-
   type RenderQuality,
 } from "./render-quality";
 import {
@@ -932,8 +930,8 @@ async function buildWorld(
     typeof window === "undefined" ? undefined : new URL(window.location.href);
   // Render-cost switches of the F3 debug window (render-quality.ts): saved preference plus review
   // URL overrides (?ao=, ?coat=, ?plastic=, ?glow=, ?renderScale=). SSAO is off by default.
-  const preferences=qualitySession(backendStorage,pageUrl);
-  let renderQuality=preferences.initial;
+  const preferences = qualitySession(backendStorage, pageUrl);
+  let renderQuality = preferences.initial;
   setMoldedClearCoat(renderQuality.clearCoat);
   setMoldedFinishEnabled(renderQuality.plastic);
   const recoveringWebGL =
@@ -985,11 +983,20 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
-  let sampleUntil=0;
-  const scaleNow=()=>limitedScale(renderQuality.renderScale,canvas.clientWidth,canvas.clientHeight,engine.getCaps().maxTextureSize,(globalThis.navigator as Navigator & {deviceMemory?:number})?.deviceMemory);
-  const installQuality=()=>{
-    setSceneQuality(scene,renderQuality);
-    engine.maxFPS=renderQuality.frameLimit||undefined;
+  let sampleUntil = 0,
+    diagnosticsOpen = false;
+  const scaleNow = () =>
+    limitedScale(
+      renderQuality.renderScale,
+      canvas.clientWidth,
+      canvas.clientHeight,
+      engine.getCaps().maxTextureSize,
+      (globalThis.navigator as Navigator & { deviceMemory?: number })
+        ?.deviceMemory,
+    );
+  const installQuality = () => {
+    setSceneQuality(scene, renderQuality);
+    engine.maxFPS = renderQuality.frameLimit || undefined;
   };
   installQuality();
   const appearances = createAppearFades(scene),
@@ -2166,7 +2173,7 @@ async function buildWorld(
     ssaoFrame: number | undefined;
   const antialiasing = createAntialiasing(scene, camera, {
     initialMode: pageUrl?.searchParams.get("aa"),
-    initial:preferences.smoothing,
+    initial: preferences.smoothing,
     temporalResetIntegrated: true,
   });
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).
@@ -2195,12 +2202,19 @@ async function buildWorld(
     },
   );
   /** Apply (live) and save the F3 render-cost switches. Presentation only. */
-  function applyRenderQuality(patch: Partial<RenderQuality>,defer=false) {
-    const next=preferences.edit(patch,renderQuality,defer);
-    transmissionLifecycle.invalidate();
+  function applyRenderQuality(patch: Partial<RenderQuality>, defer = false) {
+    const next = preferences.edit(patch, renderQuality, defer);
     const previous = renderQuality;
     renderQuality = normalizeRenderQuality(next);
     installQuality();
+    // Display cadence and budget changes do not change the shader target.
+    if (previous.ssao === next.ssao && previous.plastic === next.plastic &&
+        previous.clearCoat === next.clearCoat && previous.glow === next.glow &&
+        previous.renderScale === next.renderScale) {
+      fastSnapshot?.invalidate();
+      return;
+    }
+    transmissionLifecycle.invalidate();
     if (previous.ssao !== renderQuality.ssao) ssaoFrame = scene.getFrameId();
     contactShading.enabled = renderQuality.ssao;
     if (
@@ -2217,9 +2231,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(
-        hardwareScalingForRenderScale(scaleNow()),
-      );
+      engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2244,7 +2256,8 @@ async function buildWorld(
   let temporalAppearance = "";
   let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
-  if(preferences.lights!==undefined)localLights.setLimit(preferences.lights,false);
+  if (preferences.lights !== undefined)
+    localLights.setLimit(preferences.lights, false);
   // Vessel installation replaces the pointer. Always resolve the current
   // deck, animated doors and crew, including after EVA and furnishing edits.
   function createVesselAim(meshes: AbstractMesh[]) {
@@ -2635,9 +2648,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(
-    hardwareScalingForRenderScale(scaleNow()),
-  );
+  engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -2996,8 +3007,9 @@ async function buildWorld(
     if (resizePending) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level=hardwareScalingForRenderScale(scaleNow());
-      if(level!==engine.getHardwareScalingLevel())engine.setHardwareScalingLevel(level);
+      const level = hardwareScalingForRenderScale(scaleNow());
+      if (level !== engine.getHardwareScalingLevel())
+        engine.setHardwareScalingLevel(level);
       engine.resize();
     }
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
@@ -3768,7 +3780,11 @@ async function buildWorld(
           placement.lighting.getLocalLightSources(lightingAllowed),
         ),
       ],
-      { focus: camera.target,maxShadowLights:renderQuality.shadows==="all"?undefined:renderQuality.shadows },
+      {
+        focus: camera.target,
+        maxShadowLights:
+          renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
+      },
     );
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
@@ -3904,13 +3920,21 @@ async function buildWorld(
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     // Body effects, hazards and darkness remain at every quality.
-    screenEffects.update(renderQuality.effects?requestedEffects:requestedEffects.filter(e=>e.name!=="interference"), dt, {
-      storm: renderQuality.effects?stormInterference(area, displayed):undefined,
-      amount: state.screenEffectAmount,
-      atOnce: state.screenEffectsAtOnce,
-      calm: state.reducedFlash || state.reducedMotion,
-      areas: true,
-    });
+    screenEffects.update(
+      renderQuality.effects
+        ? requestedEffects
+        : requestedEffects.filter((e) => e.name !== "interference"),
+      dt,
+      {
+        storm: renderQuality.effects
+          ? stormInterference(area, displayed)
+          : undefined,
+        amount: state.screenEffectAmount,
+        atOnce: state.screenEffectsAtOnce,
+        calm: state.reducedFlash || state.reducedMotion,
+        areas: true,
+      },
+    );
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -4181,7 +4205,12 @@ async function buildWorld(
       camera.radius = usualRadius;
       camera.getViewMatrix(true);
     }
-    if(!firstFrame && !document.hidden)preferences.sample(frameStarted,dt,engine.getFps());
+    if (sampleUntil && frameStarted > sampleUntil) {
+      sampleUntil = 0;
+      if (!diagnosticsOpen) diagnostics.read(false);
+    }
+    if (!firstFrame && !document.hidden)
+      preferences.sample(frameStarted, dt, engine.getFps());
     const frameCpuMs = performance.now() - frameStarted;
     diagnostics.recordFrameCpu(
       frameCpuMs,
@@ -5069,11 +5098,20 @@ async function buildWorld(
       antialiasing.set(patch);
       worldPipelinePrewarm.invalidateTarget();
     },
-    qualityHint:()=>preferences.hint(performance.now()),
-    qualityControls():QualityControls{
-      sampleUntil=performance.now()+1100;
-      const stats=diagnostics.read(true);
-      return {...preferences.menu(renderQuality,patch=>applyRenderQuality(patch,true),scaleNow()),fps:stats?.fps,cpu:stats?.frameCpuMs,gpu:stats?.gpuFrameMs}
+    qualityHint: () => preferences.hint(performance.now()),
+    qualityControls(): QualityControls {
+      sampleUntil = performance.now() + 1100;
+      const stats = diagnostics.read(true);
+      return {
+        ...preferences.menu(
+          renderQuality,
+          (patch) => applyRenderQuality(patch, true),
+          scaleNow(),
+        ),
+        fps: stats?.fps,
+        cpu: stats?.frameCpuMs,
+        gpu: stats?.gpuFrameMs,
+      };
     },
     getGraphicsSettings() {
       return graphics.snapshot();
@@ -5091,7 +5129,7 @@ async function buildWorld(
       antialiasing.reset();
       worldPipelinePrewarm.invalidateTarget();
       localLights.reset();
-      applyRenderQuality({...RENDER_QUALITY_DEFAULTS},true);
+      applyRenderQuality({ ...RENDER_QUALITY_DEFAULTS }, true);
       if (backendPreference.snapshot().requested !== "auto")
         backendPreference.set("auto");
     },
@@ -5324,7 +5362,10 @@ async function buildWorld(
       return weaponTarget()?.angle;
     },
     getDiagnostics(enabled: boolean) {
-      return withSettings(diagnostics.read(enabled||performance.now()<sampleUntil));
+      diagnosticsOpen = enabled;
+      return withSettings(
+        diagnostics.read(enabled || performance.now() < sampleUntil),
+      );
     },
     frameCapture: diagnostics.controls(() =>
       withSettings(diagnostics.latest()),
@@ -5339,7 +5380,11 @@ async function buildWorld(
       antialiasing.resetHistory();
       if (key === "glow") {
         localGlow.sync();
-        renderQuality = preferences.edit({glow:debugFeatures.snapshot().glow},renderQuality,true);
+        renderQuality = preferences.edit(
+          { glow: debugFeatures.snapshot().glow },
+          renderQuality,
+          true,
+        );
         installQuality();
       }
     },

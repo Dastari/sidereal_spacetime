@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 /**
  * Rocks deep down in the fog of an area, far below the ships. They are only a picture: nothing flies there,
  * nothing can be aimed at. Everybody sees the same ones, because they come from the place alone.
@@ -53,7 +53,7 @@ export function createDeepRocks(root: TransformNode, make: RockField) {
     },
     /** `share` 0: none are there. At most one is made in a picture. */
     update(x: number, y: number, share: number, dt: number) {
-      const reach=Math.floor(REACH*qualityOf(root.getScene()).scenery);
+      const reach = Math.floor(REACH * qualityOf(root.getScene()).scenery);
       const ci = Math.floor(x / CELL_M),
         cj = Math.floor(y / CELL_M),
         want = new Map<string, DeepRock>();

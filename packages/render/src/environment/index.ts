@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
@@ -926,7 +926,7 @@ export function createSpaceEnvironment(
         notifySceneViewTransition(scene, "environment:region");
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
-      const quality=qualityOf(scene);
+      const quality = qualityOf(scene);
       seen = area.update({
         ...{ id: options.id, region, x: options.x, y: options.y, age },
         dt: Math.min(options.dt, 0.1),
@@ -993,7 +993,7 @@ export function createSpaceEnvironment(
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
       sky.position.copyFrom(camera);
       starfield.mesh.setEnabled(quality.stars);
-      if(quality.stars) starfield.update(camera, backgroundMotion(options));
+      if (quality.stars) starfield.update(camera, backgroundMotion(options));
       const jumped = jumpSky?.update(
         options.jump,
         {
@@ -1228,7 +1228,11 @@ export function createSpaceEnvironment(
           ? scene.activeCamera.getTarget()
           : Vector3.Zero();
       const dust = seen.ambience.dust;
-      const dusty = quality.particles && dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
+      const dusty =
+        quality.particles &&
+        dust > 0 &&
+        !jumpCovers &&
+        options.jump?.phase !== "travel";
       dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
       if (dusty)

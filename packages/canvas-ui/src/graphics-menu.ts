@@ -1,13 +1,10 @@
-import {
-
-  type LocalLightLimit,
-} from "@sidereal/render/local-light-budget";
+import { type LocalLightLimit } from "@sidereal/render/local-light-budget";
 import {
   GRAPHICS_DEFAULTS,
   GRAPHICS_RANGES,
   type GraphicsSettings,
 } from "@sidereal/render/graphics-settings-data";
-import {drawQuality} from "./graphics-quality";
+import { drawQuality } from "./graphics-quality";
 import type { QualityControls } from "@sidereal/render/render-quality";
 import {
   drawAntialiasingMenu,
@@ -43,8 +40,9 @@ export function drawGraphicsMenu(
     if (y > r.y) y += 20;
     y += drawSectionHeading(ui, { ...r, y, h: 18 }, title) + 12;
   };
-  if(quality)y+=drawQuality(ui,r,quality,localLimit,setLocalLimit,antialiasing);
-  else y+=drawAntialiasingMenu(ui,{...r,y},antialiasing);
+  if (quality)
+    y += drawQuality(ui, r, quality, localLimit, setLocalLimit, antialiasing);
+  else y += drawAntialiasingMenu(ui, { ...r, y }, antialiasing);
   heading("Image");
   const columns = r.w >= 520 ? 2 : 1;
   const w = (r.w - 28 * (columns - 1)) / columns;

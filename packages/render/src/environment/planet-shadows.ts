@@ -1,3 +1,4 @@
+import {qualityOf} from "../quality-presets";
 import { planetShadowCoverage } from "./planet-shadow-coverage";
 import { applyPlanetShadowDepthOffset } from "./planet-shadow-depth-offset";
 import { createPlanetShadowPreparation } from "./planet-shadow-preparation";
@@ -25,7 +26,10 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
   key.autoCalcShadowZBounds = false;
   key.specular.setAll(0.3);
   key.radius = 0.25;
-  const shadows = new ShadowGenerator(1024, key);
+  // Keep the preparation adapter for the far material even with shadows off.
+  // A single texel replaces both full-size targets in that case.
+  const tier = qualityOf(scene).shadows;
+  const shadows = new ShadowGenerator(tier === "all" ? 1024 : tier ? 256 * tier : 1, key);
   const releaseDepthOffset = applyPlanetShadowDepthOffset(
     scene.getEngine(),
     shadows,
@@ -166,20 +170,20 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
             mesh,
             signal,
             opaqueRefraction,
-            cast: mesh.metadata?.planetShadow?.cast !== false,
+            cast: tier !== 0 && mesh.metadata?.planetShadow?.cast !== false,
             variants: [
               {
                 lights: pbrLightOrder(scene, far),
                 receiveShadows: mesh.receiveShadows,
               },
-              {
+              ...(!tier ? [] : [{
                 lights: pbrLightOrder(scene, returned),
                 receiveShadows: mesh.receiveShadows,
               },
               {
                 lights: pbrLightOrder(scene, [...other, key]),
                 receiveShadows: mesh.metadata?.planetShadow?.receive !== false,
-              },
+              }]),
             ],
           });
           check();
@@ -194,6 +198,7 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
         lod: number;
       }[],
     ) {
+      if (!tier) return;
       const camera = scene.activeCamera?.globalPosition;
       let target: (typeof candidates)[number] | undefined;
       if (camera) {

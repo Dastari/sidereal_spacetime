@@ -15,8 +15,19 @@
  * URL overrides for reviews and harnesses (not saved): `ao=0|1`, `coat=0|1`, `plastic=0|1`,
  * `glow=0|1`, `renderScale=<0.5..1.5>`, `fogMotion=off|low|full`.
  */
-import {CHOICES,FEATURES,PRESETS,QUALITY,type RenderQuality} from "./quality-presets";
-export { FOG_MOTIONS, RENDER_SCALES, type RenderQuality, type FogMotion } from "./quality-presets";
+import {
+  CHOICES,
+  FEATURES,
+  PRESETS,
+  QUALITY,
+  type RenderQuality,
+} from "./quality-presets";
+export {
+  FOG_MOTIONS,
+  RENDER_SCALES,
+  type RenderQuality,
+  type FogMotion,
+} from "./quality-presets";
 import type { FogMotion } from "./quality-presets";
 export const RENDER_QUALITY_DEFAULTS = QUALITY.high;
 export const RENDER_SCALE_RANGE = [0.5, 1.5] as const;
@@ -41,12 +52,14 @@ export function normalizeRenderQuality(value: unknown): RenderQuality {
     string,
     unknown
   >;
-  const preset=PRESETS.find(p=>p===v.preset)??"high";
-  const result={...QUALITY[preset]};
-  for(const key of FEATURES){
-    if((CHOICES[key] as readonly unknown[]).includes(v[key])) Object.assign(result,{[key]:v[key]});
+  const preset = PRESETS.find((p) => p === v.preset) ?? "high";
+  const result = { ...QUALITY[preset] };
+  for (const key of FEATURES) {
+    if ((CHOICES[key] as readonly unknown[]).includes(v[key]))
+      Object.assign(result, { [key]: v[key] });
   }
-  if(v.renderScale!==undefined) result.renderScale=clampScale(v.renderScale);
+  if (v.renderScale !== undefined)
+    result.renderScale = clampScale(v.renderScale);
   return result;
 }
 /** Whoever draws fewer pixels or smooths nothing has a weak card: the fog then moves in its coarse step. */
@@ -72,15 +85,23 @@ export function applyRenderQualityQuery(
   search = "",
 ): RenderQuality {
   const q = new URLSearchParams(search);
-  const preset=PRESETS.find(p=>p===q.get("quality"));
-  const result={...(preset?QUALITY[preset]:quality)};
-  for(const key of FEATURES){
-    const raw=q.get(key==="ssao"?"ao":key==="clearCoat"?"coat":key);
-    if(raw===null)continue;
-    if(key==="renderScale"){result.renderScale=clampScale(raw);continue}
-    const choice=(CHOICES[key] as readonly unknown[]).find(value=>typeof value==="boolean"?
-      (value?["1","on"]:["0","off"]).includes(raw):String(value)===raw);
-    if(choice!==undefined)Object.assign(result,{[key]:choice});
+  const preset = PRESETS.find((p) => p === q.get("quality"));
+  const result = { ...(preset ? QUALITY[preset] : quality) };
+  for (const key of FEATURES) {
+    const raw = q.get(
+      key === "ssao" ? "ao" : key === "clearCoat" ? "coat" : key,
+    );
+    if (raw === null) continue;
+    if (key === "renderScale") {
+      result.renderScale = clampScale(raw);
+      continue;
+    }
+    const choice = (CHOICES[key] as readonly unknown[]).find((value) =>
+      typeof value === "boolean"
+        ? (value ? ["1", "on"] : ["0", "off"]).includes(raw)
+        : String(value) === raw,
+    );
+    if (choice !== undefined) Object.assign(result, { [key]: choice });
   }
   return result;
 }
@@ -106,13 +127,40 @@ export function hardwareScalingForRenderScale(scale: number) {
 
 /** Conservative allowance for colour, depth, MSAA and intermediate targets.
  * Never downscale the existing 1x view to fit a supersampling request. */
-export function limitedScale(scale:number,w:number,h:number,maxSize:number,memoryGB=4) {
- if(scale<=1||!w||!h)return scale;
- const pixels=Math.min(12,Math.max(3,memoryGB*1.5))*1e6;
- return Math.max(1,Math.min(scale,maxSize/w,maxSize/h,Math.sqrt(pixels/(w*h))));
+export function limitedScale(
+  scale: number,
+  w: number,
+  h: number,
+  maxSize: number,
+  memoryGB = 4,
+) {
+  if (scale <= 1 || !w || !h) return scale;
+  const pixels = Math.min(12, Math.max(3, memoryGB * 1.5)) * 1e6;
+  return Math.max(
+    1,
+    Math.min(scale, maxSize / w, maxSize / h, Math.sqrt(pixels / (w * h))),
+  );
 }
-export {SMOOTHING, QUALITY, PRESETS, CHOICES, LIGHTS, NEXT_LOAD, FEATURES, type QualityControls, type Feature,type Preset} from "./quality-presets";
+export {
+  SMOOTHING,
+  QUALITY,
+  PRESETS,
+  CHOICES,
+  LIGHTS,
+  NEXT_LOAD,
+  FEATURES,
+  type QualityControls,
+  type Feature,
+  type Preset,
+} from "./quality-presets";
 
-export function deviceQuality(){
- try{return applyRenderQualityQuery(readStoredRenderQuality(globalThis.localStorage),globalThis.location?.search)}catch{return RENDER_QUALITY_DEFAULTS}
+export function deviceQuality() {
+  try {
+    return applyRenderQualityQuery(
+      readStoredRenderQuality(globalThis.localStorage),
+      globalThis.location?.search,
+    );
+  } catch {
+    return RENDER_QUALITY_DEFAULTS;
+  }
 }

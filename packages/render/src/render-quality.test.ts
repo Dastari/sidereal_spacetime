@@ -1,3 +1,7 @@
+import { qualitySession } from "./quality-session";
+import { bestPreset } from "./quality-measurement";
+import { QUALITY, limitedScale } from "./render-quality";
+
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
@@ -103,4 +107,50 @@ describe("render quality switches", () => {
     expect(applyRenderQualityQuery(base, "?x=1")).toEqual(base);
     expect(base).toEqual(RENDER_QUALITY_DEFAULTS);
   });
+});
+
+it("keeps old device choices, review overrides and pending shader changes separate", () => {
+  const store = memory();
+  store.data.set(
+    RENDER_QUALITY_STORAGE_KEY,
+    JSON.stringify({ glow: false, renderScale: 0.8 }),
+  );
+  const session = qualitySession(
+    store,
+    new URL("https://example.org/?glow=1"),
+  );
+  const live = session.edit(
+    { ssao: true, frameLimit: 60 },
+    session.initial,
+    true,
+  );
+  expect(live).toMatchObject({
+    glow: true,
+    renderScale: 0.8,
+    frameLimit: 60,
+    ssao: false,
+  });
+  expect(readStoredRenderQuality(store)).toMatchObject({
+    glow: false,
+    ssao: true,
+    renderScale: 0.8,
+  });
+  expect(session.edit({ lamps: 4 }, live, false).ssao).toBe(false);
+  expect(limitedScale(QUALITY.ultra.renderScale, 3840, 2160, 8192, 2)).toBe(1);
+});
+it("chooses the highest sustained rate with CPU and GPU headroom, ignoring one outlier", () => {
+  const trial = (gpu: number) => ({
+    frames: [...Array(15).fill(16.7), 90],
+    gpu: [gpu, gpu, 90],
+    cpu: [8],
+  });
+  const all = {
+    low: trial(4),
+    medium: trial(8),
+    high: trial(12),
+    ultra: trial(15),
+  };
+  expect(bestPreset(all, 1000 / 120, false)).toBe("high");
+  expect(bestPreset(all, 1000 / 60, true)).toBe("medium");
+  expect(bestPreset(all, 1000 / 30, false)).toBe("ultra");
 });

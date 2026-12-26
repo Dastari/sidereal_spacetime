@@ -166,7 +166,7 @@ export function createAntialiasing(
     storage?: Store;
     temporalResetIntegrated?: boolean;
     initialMode?: string | null;
-    initial?:AntialiasingSettings;
+    initial?: AntialiasingSettings;
   } = {},
 ) {
   const engine = scene.getEngine();
@@ -198,7 +198,10 @@ export function createAntialiasing(
     /* corrupt preference */
   }
   // A comparison link changes the initial request without writing the device preference.
-  requested = normalizeAntialiasing({ mode: options.initialMode }, options.initial??requested);
+  requested = normalizeAntialiasing(
+    { mode: options.initialMode },
+    options.initial ?? requested,
+  );
   let active: Bundle | undefined,
     pending: Bundle | undefined,
     disposed = false,
