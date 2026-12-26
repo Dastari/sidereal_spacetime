@@ -32303,6 +32303,126 @@
       ]
     },
     {
+      "path": "assets/ci/hand-equipment-r001-lfs.tar.xz",
+      "bytes": 186076,
+      "sha256": "6069d96f7167d59e223ade5b9c3fe2e2f6131ca002782aeaaec54e83afbb551a",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "05681d9c02cf584b079e0328720cf6fed27bff573b09b68a3d725a0336b786da",
+          "bytes": 11092
+        },
+        {
+          "sha256": "0b786cd2059a9a9ce8d6c014b2e4291b95886b45170469365f2345ad88874fbc",
+          "bytes": 4246
+        },
+        {
+          "sha256": "0c3af4b4daaae22236d59ec72ff6551d1f8fc782a25a5d1ab64b6b6142a565c3",
+          "bytes": 4196
+        },
+        {
+          "sha256": "0d331b9856959eda3ec5559ba26e06c4e509ba6bc59d09207eebc42992ae2c4d",
+          "bytes": 5346
+        },
+        {
+          "sha256": "0d64946a6ed3f994367a4238e2d51bd4b2db220253f524cd45fb5c74a9676cd8",
+          "bytes": 6964
+        },
+        {
+          "sha256": "1ee8d281890cdcb7fabe0b80efbab5d2606b9b35aca2b001ba42bb46fcffb982",
+          "bytes": 6316
+        },
+        {
+          "sha256": "208094783edffa5a2113e41a51e72ada761335ec28a65a06b37769f8a09dcee1",
+          "bytes": 10992
+        },
+        {
+          "sha256": "2780c7f6095594ec3e7c66b960d1afd3942f4a6a9f3c068a605ce0c76891d002",
+          "bytes": 5728
+        },
+        {
+          "sha256": "2c566689fcb578c5b579822c908edc5518f47948f584fb9d6396397c6b1af709",
+          "bytes": 11398
+        },
+        {
+          "sha256": "35e330cbbcf913d25f4724dcaf0d30f56ceda078653ae45e48450d7a43d7063b",
+          "bytes": 4104
+        },
+        {
+          "sha256": "3c1c6f49287e4b335a69d06d14a26022fc48dfb2e0f43617b9f839d1271896d9",
+          "bytes": 5642
+        },
+        {
+          "sha256": "4b76bea753cf2401c9edff552140f2790e0b626bdffa6dc6d0ed0fb34ece7d9b",
+          "bytes": 8414
+        },
+        {
+          "sha256": "5fbdb8d9a68e2e4a62e14935384350171a3e6012d37090eb55644759628c1137",
+          "bytes": 7002
+        },
+        {
+          "sha256": "6a492b6785a1875f7df7a22ffd4f128f40b105ec803b8e5695b50e46b9b7b68e",
+          "bytes": 6400
+        },
+        {
+          "sha256": "6f069adb12c16b320280ab849e6ca79ba4bb3679d534d8b6ef7973c1b85c9056",
+          "bytes": 6212
+        },
+        {
+          "sha256": "7ea123d8dadfb42c1bb246226678ff5f1fab0f1624f0d3243e3338b089b3d5d0",
+          "bytes": 6458
+        },
+        {
+          "sha256": "8106de999618c11a2482b9e74fdbdd3559683c8793916fbd16128dc59e74e8dd",
+          "bytes": 6876
+        },
+        {
+          "sha256": "889f38d3a3bc34d5ecbd9451bfad9828924c080ccbe710db37cf13fce63068c4",
+          "bytes": 6196
+        },
+        {
+          "sha256": "897c008673e443c540a31d0149b07ddcb3df9c631ba71b52b9bb8f266e2cd213",
+          "bytes": 8166
+        },
+        {
+          "sha256": "8d5419e796989d9ccb9fe2b76fc68ae7a54481164e43aad0ae5c9661fc1ccf0b",
+          "bytes": 6764
+        },
+        {
+          "sha256": "8e493c6ebe2474da334667abafe65d6b6bf2bc696073d62dd82a791d88dd6c14",
+          "bytes": 6914
+        },
+        {
+          "sha256": "90cf0c6facb54fa690c26e7b28037aeb0b57d2244a6450890c598a1e8855f13a",
+          "bytes": 11120
+        },
+        {
+          "sha256": "b4a9f3db8cacc32cc07034a93c68f079deea75927bd35607ad4728730fc273c7",
+          "bytes": 8328
+        },
+        {
+          "sha256": "ba9736c79f715d9c9b4e2b11ae4e9c3f7a5fa050814acda4e958793cdaf24850",
+          "bytes": 6654
+        },
+        {
+          "sha256": "d1d0cb651a3d85464679f305abf2250214fc57bfeb5e65dd60bc00560ca2f2c6",
+          "bytes": 6662
+        },
+        {
+          "sha256": "e32a2c53a04ecfd68c48a80b188a25c632f399bee11fe7b6d83d8772f34ccef4",
+          "bytes": 8458
+        },
+        {
+          "sha256": "f002e2a89a465ca4856d18cbee823618cc12b7f7968f5b54cd8472a412a507b4",
+          "bytes": 4158
+        },
+        {
+          "sha256": "f7148702bf9d689dafe7d24733e4045668e5bb3d8771e84e399359958d12e64e",
+          "bytes": 5588
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-military-carbine-r001-lfs.tar.xz",
       "bytes": 191812,
       "sha256": "e15441ee888df99d90d47b4be9140f846e2f544fa27d267eddb18cadee515bfd",

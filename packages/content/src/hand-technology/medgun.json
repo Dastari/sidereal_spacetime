@@ -1,0 +1,69 @@
+{
+  "id": "medgun",
+  "bytes": 40111,
+  "sha256": "c99f9e35829db45c4aab84e9cf09cb766ca818e4c1c3a4cf838cec94c42626f1",
+  "pieces": [
+    {
+      "file": "medgun.bin",
+      "bytes": 80516,
+      "sha256": "6ac75d0fc0c342954c706663574191bf5db246b3ee881807f8bee35e7eeab55f"
+    },
+    {
+      "file": "medgun.lod1.bin",
+      "bytes": 32528,
+      "sha256": "df6b8d8ee7fc244a9b445c64ab28a46e29f95dff7970950ef67e86ebad3bcdfc"
+    },
+    {
+      "file": "medgun.t2.glb",
+      "bytes": 24180,
+      "sha256": "a81d14983f5f04f5096fad57e90c0a0ff9bbb3d8ff1e8096c482a3759b1e08e9",
+      "triangles": 1534,
+      "icon": "medgun.t2.webp"
+    },
+    {
+      "file": "medgun.t2.lod1.glb",
+      "bytes": 17008,
+      "sha256": "c8a6b9300350ca11c41fac8789a200fe43ac94b7241aa38792be22cc71b5ec85",
+      "triangles": 544
+    },
+    {
+      "file": "medgun.t3.glb",
+      "bytes": 26136,
+      "sha256": "ba86ca5c767489791d27a8da01e60df7d438cf5872b7426259da32df2fd5b23a",
+      "triangles": 1554,
+      "icon": "medgun.t3.webp"
+    },
+    {
+      "file": "medgun.t3.lod1.glb",
+      "bytes": 18492,
+      "sha256": "a96779186b622a81bfc7a9dd76d073d163f6da8eba8ab44668636a91dc38cf0f",
+      "triangles": 568
+    },
+    {
+      "file": "medgun.t4.glb",
+      "bytes": 31756,
+      "sha256": "0074952c26d4a401c7c93230fe7d5ef80b9cf6012f61400a9caa68156279271e",
+      "triangles": 1626,
+      "icon": "medgun.t4.webp"
+    },
+    {
+      "file": "medgun.t4.lod1.glb",
+      "bytes": 19248,
+      "sha256": "093c8252de655890a9876383b0e83a820c8afcc10eab228071564aba59f435f2",
+      "triangles": 568
+    },
+    {
+      "file": "medgun.t5.glb",
+      "bytes": 34880,
+      "sha256": "2e71fe4c78731ee919dc5c19dfdf43adb94d7b338ff13aa1f58d361db52ffdb0",
+      "triangles": 1666,
+      "icon": "medgun.t5.webp"
+    },
+    {
+      "file": "medgun.t5.lod1.glb",
+      "bytes": 19248,
+      "sha256": "465a4ff3297ee2cb51e1b08ad49a8a8484508ccdb591fae2f869cdc8996d91c0",
+      "triangles": 568
+    }
+  ]
+}

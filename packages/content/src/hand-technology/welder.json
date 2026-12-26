@@ -1,0 +1,69 @@
+{
+  "id": "welder",
+  "bytes": 41405,
+  "sha256": "1b9e315443ab65901e99b807742710c9c398d98c2743bf71da672eb013436195",
+  "pieces": [
+    {
+      "file": "welder.bin",
+      "bytes": 86248,
+      "sha256": "07b2587f3bf19117c19eb2803e4de6ca8f5c29b8733d7af9a33020a7bd1bb7d2"
+    },
+    {
+      "file": "welder.lod1.bin",
+      "bytes": 30340,
+      "sha256": "5a7615ef4eb16a81a66f1e78429b0ec830e39500718e8680f41265560fd06cdf"
+    },
+    {
+      "file": "welder.t2.glb",
+      "bytes": 23148,
+      "sha256": "6ed8088da535544dac6e422457f6dc1f2cf40746a2617c9da83c8b0517274f32",
+      "triangles": 1636,
+      "icon": "welder.t2.webp"
+    },
+    {
+      "file": "welder.t2.lod1.glb",
+      "bytes": 17560,
+      "sha256": "5aa1accdf99050d8fcdecc514c665dd3acb0abf41bd1fb9f9ddad40433edd6d7",
+      "triangles": 558
+    },
+    {
+      "file": "welder.t3.glb",
+      "bytes": 26128,
+      "sha256": "0f27d4c54a46e08a075b081527374a0aaadd729b322d703934e72dd8c51ac467",
+      "triangles": 1692,
+      "icon": "welder.t3.webp"
+    },
+    {
+      "file": "welder.t3.lod1.glb",
+      "bytes": 18320,
+      "sha256": "2cc7ee88592c999bf7a606af0ec398e6bef641967df7589a7ffa39d6d11cde2c",
+      "triangles": 570
+    },
+    {
+      "file": "welder.t4.glb",
+      "bytes": 29960,
+      "sha256": "92ae89e5228353e892e43e960218b3cf63097a8844392647345183b4e25f08c7",
+      "triangles": 1732,
+      "icon": "welder.t4.webp"
+    },
+    {
+      "file": "welder.t4.lod1.glb",
+      "bytes": 19840,
+      "sha256": "37c7df2864ad8d75414e4b7c9fa39f4a92c6e7663016a72110878fc23f8da123",
+      "triangles": 582
+    },
+    {
+      "file": "welder.t5.glb",
+      "bytes": 32812,
+      "sha256": "15dba19260b1688189cbaf3782d89914fd7de6f8983b0d6b51c8630b5c6f9c5a",
+      "triangles": 1768,
+      "icon": "welder.t5.webp"
+    },
+    {
+      "file": "welder.t5.lod1.glb",
+      "bytes": 19780,
+      "sha256": "efe3ebb4ec9aa04ffd029c9fedec0175f98207a232ad1777faa069078122948f",
+      "triangles": 582
+    }
+  ]
+}
