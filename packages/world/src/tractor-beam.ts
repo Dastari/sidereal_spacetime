@@ -70,6 +70,7 @@ import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { stationPlace, stationPlaceOf, stationSight } from "./station-visit";
 export {
   ownTractorBeamLinkProjection,
   visibleTractorBeamLinkProjection,
@@ -1448,6 +1449,8 @@ export function visibleTractorBeamLinks(ctx: ReadContext) {
         : undefined;
     // Resolved at the first link: it reads the position, which changes at every walking step.
     let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
+    const place = loc ? undefined : stationPlace(ctx, actor);
+    let sight: ReturnType<typeof stationSight> | undefined;
     let scanned = 0;
     for (const link of ctx.db.tractorBeamLink.by_ship.filter(actor.shipId)) {
       if (++scanned > MAX_VISIBLE_SCAN) break;
@@ -1463,6 +1466,21 @@ export function visibleTractorBeamLinks(ctx: ReadContext) {
           holder.shipId === actor.shipId &&
           visibility.isPointVisible(holder.localX, holder.localY);
         if (!holdVisible && !holderVisible) continue;
+      }
+      if (place && link.characterId !== actor.id) {
+        // On a station: who holds it or what is held is in a room in sight (#1786).
+        const holder = stationPlaceOf(ctx, link.characterId);
+        sight ??= stationSight(ctx, place);
+        if (
+          !holder ||
+          (!sight.seesPerson(holder) &&
+            !sight.seesThing({
+              deck: holder.deck,
+              x: link.holdX,
+              y: link.holdY,
+            }))
+        )
+          continue;
       }
       found.set(link.characterId, projectLink(link));
     }

@@ -15,8 +15,8 @@ import { CanvasUI } from "./toolkit";
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
 /** Where the line of the job was painted last. */
 const jobLine = vi.hoisted(() => ({ at: undefined as Rect | undefined }));
-vi.mock("./talk/quest-log", async (original) => {
-  const log = await original<typeof import("./talk/quest-log")>();
+vi.mock("./talk/quest-tracker", async (original) => {
+  const log = await original<typeof import("./talk/quest-tracker")>();
   const drawQuestTracker: typeof log.drawQuestTracker = (ui, r, ...rest) => {
     const h = log.drawQuestTracker(ui, r, ...rest);
     jobLine.at = { ...r, h };

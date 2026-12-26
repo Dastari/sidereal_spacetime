@@ -8,6 +8,7 @@ import {
   comparing,
   playViewScenario,
   show,
+  watched,
 } from "./view-scenario-test-support";
 
 /** Views read the plain rows when the database has no remembered ones, as before #498 and #512. */
@@ -21,31 +22,6 @@ const TABLES = [
   "shipPowerLevel",
   "constructionInstanceHead",
 ];
-/** Counts how often a view reads the row that changes at every walking step. */
-function watched(ctx: any, read: () => void) {
-  const real = ctx.db.character,
-    watch = (index: any, method: string) => ({
-      [method]: (key: unknown) => {
-        read();
-        return index[method](key);
-      },
-    });
-  return {
-    ...ctx,
-    db: Object.create(ctx.db, {
-      character: {
-        value: {
-          id: watch(real.id, "find"),
-          by_owner: watch(real.by_owner, "filter"),
-          by_ship: watch(real.by_ship, "filter"),
-          iter: () => (read(), real.iter()),
-          count: () => (read(), real.count()),
-        },
-      },
-    }),
-  };
-}
-
 /** Moments at which the table is emptied, as when a release adds it to a running game. */
 const UPGRADES = [
   "guest walks, step 1",
