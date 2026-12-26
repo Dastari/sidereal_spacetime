@@ -54,6 +54,10 @@ def models():
             const part = shipPart(d.id);
             return part ? [[part.id, [d.width, d.height]]] : [];
           })])));"""], cwd=ROOT))
+    # Better technologies have a picture as soon as they have a model, also while nobody can buy them yet.
+    for piece in json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"]:
+        if re.match(r"reactor\.t[2-5]\.", piece["id"]):
+            wanted.setdefault(piece["id"], wanted[re.sub(r"\.t[2-5]\.", ".", piece["id"])])
     data = gzip.decompress(KIT.read_bytes())
     pieces, at, found = json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"], MAPS, {}
     for piece in pieces:
