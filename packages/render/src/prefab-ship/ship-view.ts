@@ -305,6 +305,9 @@ export interface PrefabShipView {
   root: TransformNode;
   readonly dressed: DressedShip;
   setView(v: PrefabShipPresentation): void;
+  /** While `draw` runs, somebody outside looks at the ship: its hull and roof are
+   * closed. Only for a second picture, as lights and equipment stay as they are. */
+  withHullClosed?(draw: () => void): void;
   update(
     doc: ShipPrefabDocumentV1,
     kit?: LocalTemplate,
@@ -1921,6 +1924,21 @@ async function createPrefabShipViewImpl(
       if (v === view || options.exteriorOnly) return;
       view = v;
       if (built) apply(built);
+    },
+    withHullClosed(draw) {
+      const b = built;
+      if (!b || view === "flight") return draw();
+      const show = (v: PrefabShipPresentation) => {
+        b.authored?.showHull(v);
+        for (const { mesh, tag } of [...b.statics, ...b.decals])
+          mesh.setEnabled(shows(tag, v));
+      };
+      show("flight");
+      try {
+        draw();
+      } finally {
+        show(view);
+      }
     },
     update: (d, kit, installations) => rebuild(d, kit, installations),
     async prepareRooms(d, installations, furnishings, pause) {

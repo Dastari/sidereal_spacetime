@@ -1574,7 +1574,25 @@ async function buildWorld(
       screenCrew?.group.setEnabled(false);
     }
   }
-  const shipScreens = createShipScreens(scene, withScreenPeople);
+  /** What a camera outside sees of the own ship, while the player stands in it. */
+  function withHullClosed(draw: () => void) {
+    const open = roof.filter((mesh) => !mesh.isDisposed() && !mesh.isEnabled()),
+      close = () => {
+        for (const mesh of open) applyCutawayVisibility(mesh, 1);
+        try {
+          draw();
+        } finally {
+          for (const mesh of open) applyCutawayVisibility(mesh, 0);
+        }
+      };
+    if (prefabView) prefabView.withHullClosed(close);
+    else close();
+  }
+  const shipScreens = createShipScreens(
+    scene,
+    withScreenPeople,
+    withHullClosed,
+  );
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
