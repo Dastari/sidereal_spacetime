@@ -341,6 +341,7 @@ export function clearControls(ctx: Context, characterId: string) {
       turn: 0,
       sprint: false,
       walkOwedMicros: 0n,
+      walkDueMicros: 0n,
       updatedMicros: 0n,
     });
   clearAim(ctx, characterId);

@@ -57,6 +57,11 @@ function aboardBastion() {
     at,
     send,
     place,
+    /** Any action of the player besides walking. */
+    act: () =>
+      harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.setCrouch(ctx, { crouched: false }),
+      ),
     /** Advance `ms` without a world step. */
     wait: (ms: number) => world.advanceMicros(BigInt(ms) * 1000n),
     /** Advance `ms`, then run one production world step. */
@@ -251,6 +256,46 @@ describe("production world module: walking while the world step is late (#435)",
     ).toMatchObject({ shows: "scan" });
   });
 
+  test("repeats of a held key leave the walk to the late step, and an action of the player does not wait for it (#616)", () => {
+    const f = aboardBastion(),
+      start = f.at();
+    const late = (then: () => void) => {
+      f.place(...start);
+      f.send({ dx: 1 });
+      f.step(50);
+      const sight = f.db.characterSight.id.find(f.characterId);
+      for (let i = 0; i < 2; i++) {
+        f.wait(100);
+        f.send({ dx: 1 });
+      }
+      expect(f.at()[0]).toBeCloseTo(start[0] + WALK_STEP_M, 6);
+      expect(f.db.characterSight.id.find(f.characterId)).toEqual(sight);
+      then();
+      f.step(50);
+      expect(f.at()[0]).toBeCloseTo(start[0] + 6 * WALK_STEP_M, 6);
+      expect(f.db.input.characterId.find(f.characterId)!.walkDueMicros).toBe(
+        0n,
+      );
+      f.send({});
+      f.step(50);
+    };
+    late(() => {});
+    late(() => {
+      f.act();
+      expect(f.at()[0]).toBeCloseTo(start[0] + 5 * WALK_STEP_M, 6);
+    });
+    // Whoever may no longer walk is owed nothing either.
+    f.place(...start);
+    f.send({ dx: 1 });
+    f.wait(200);
+    f.send({ dx: 1 });
+    f.reconnect();
+    f.step(50);
+    const there = f.at();
+    f.step(50);
+    expect(f.at()).toEqual(there);
+  });
+
   test("stale commands and old sequences do not walk on their own", () => {
     const f = aboardBastion();
     f.send({ dx: 1 });
@@ -291,8 +336,8 @@ describe("production world module: walking while the world step is late (#435)",
         // The server cannot know yet that the key was still down.
         expect(f.at()[1]).toBeCloseTo(y, 6);
         for (let i = 0; i < queued; i++) f.send({ dy: 1 });
-        expect(f.at()[0]).toBe(x);
-        expect(f.at()[1]).toBeCloseTo(y + steps * WALK_STEP_M, 6);
+        // Repeats move nobody: the step does.
+        expect(f.at()).toEqual([x, y]);
         f.step(50);
         expect(f.at()[1]).toBeCloseTo(y + (steps + 1) * WALK_STEP_M, 6);
         f.send({});
