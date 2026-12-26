@@ -64,7 +64,7 @@ export function rockModel(rock: SeenRock, step: number): RockModel {
 }
 
 /** Width of its triangles in the picture, about, and by how much it may be off before it is made anew. */
-const TRIANGLE_PX = 8,
+const TRIANGLE_PX = 5.5,
   FINER_AT = 1.2,
   COARSER_AT = 0.75;
 /** Metres: the finest triangles of a rock when it is near. */

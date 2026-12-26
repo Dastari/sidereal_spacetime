@@ -395,8 +395,9 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       mining.update([], origin, 0.1, 6, false);
     }
     // The ore is drawn in many places at once with the material of the rocks.
-    const ore = scene.getMeshByName("voxel-asteroid")!.clone("ore", null)!;
-    (ore as Mesh).thinInstanceSetBuffer(
+    const ore = CreateBox("ore", {}, scene);
+    ore.material = asteroidMaterial(scene);
+    ore.thinInstanceSetBuffer(
       "matrix",
       new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
       16,

@@ -196,7 +196,13 @@ async function main() {
           if (!there && before[k]) heat[k] = 1 - (age - 1) / lasting;
         });
     }
-    const pieces: { cells: Uint8Array; x: number; y: number }[] = [];
+    const pieces: {
+      cells: Uint8Array;
+      x: number;
+      y: number;
+      /** Of a piece: its middle in the frame of the rock, and its radius. */
+      own?: { x: number; y: number; radius: number };
+    }[] = [];
     if (r.broken) {
       const parts = breakLines(left, grid.n, {
         id: `rock-${views}-${index}`,
@@ -207,19 +213,24 @@ async function main() {
       driftApart(parts, grid.n, r.radius).forEach((part, i) => {
         const cells = new Uint8Array(left.length);
         for (const k of parts[i]!) cells[k] = 1;
-        pieces.push({ cells, x: part.dx * r.broken!, y: part.dy * r.broken! });
+        pieces.push({
+          cells,
+          own: part,
+          ...{ x: part.dx * r.broken!, y: part.dy * r.broken! },
+        });
       });
     } else pieces.push({ cells: left, x: 0, y: 0 });
     let ms = 0,
       triangles = 0;
-    pieces.forEach(({ cells, x, y }, i) => {
+    pieces.forEach(({ cells, x, y, own }, i) => {
       const at = { x: r.x + x, y: r.y + y };
       if (r.look === "game") {
         const id = r.broken
           ? `rock-${views}-${index}~0.${i}`
           : `rock-${views}-${index}`;
         bodies.push({
-          ...{ id, x: at.x, y: at.y, radius: r.radius, seed: r.seed, heading },
+          ...{ id, x: at.x + (own?.x ?? 0), y: at.y + (own?.y ?? 0) },
+          ...{ radius: own?.radius ?? r.radius, seed: r.seed, heading },
           ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0 },
           height: r.height ?? 0,
           appearance: names[0]!,
@@ -229,13 +240,16 @@ async function main() {
             // So much goes with the cells that a laser takes.
             ...{
               id,
-              left: Math.round(100 - 100 * goneOf(grid.solid, left)),
+              left: own
+                ? 100
+                : Math.round(100 - 100 * goneOf(grid.solid, left)),
               total: 100,
             },
             form: {
               cellsLeft: packCells(cells),
               rockRadius: r.radius,
-              ...{ frameX: at.x, frameY: at.y, fromX: at.x, fromY: at.y },
+              ...{ frameX: at.x, frameY: at.y },
+              ...{ fromX: r.x, fromY: r.y },
               ...(massive && { minerals: r.minerals }),
             },
           });
