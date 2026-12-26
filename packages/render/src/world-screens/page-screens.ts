@@ -30,9 +30,8 @@ import {
   type ScreenMode,
 } from "./screen-material";
 
-/** How a page screen stands: on its foot on a counter, on a wall, or in a housing
- * that is there already. */
-export type ScreenMount = "desk" | "wall" | "built";
+/** How a page screen stands. */
+export type ScreenMount = PageScreenPlace["mount"];
 export interface PageScreen extends WorldScreen {
   mount: ScreenMount;
 }
@@ -62,7 +61,9 @@ const GLIDE_S = 0.55;
 /** In use, everything farther than this before the glass is left out. */
 const CLEAR_M = 0.45;
 /** The page lies so far before the glass. */
-const LIFT_M = 0.002;
+const LIFT_M = 0.006;
+/** From the glass of a panel back to its wall. */
+const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
 
@@ -250,13 +251,14 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
-    // A desk of a ship has its housing.
-    const stand = screen.mount === "built" ? undefined : standOf(screen),
+    const own = screen.mount === "desk" || screen.mount === "wall",
+      stand = own ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
         : createScreenLight(scene, `page-screen:${screen.id}:light`, {
             ...{ widthM: screen.widthM, heightM: screen.heightM },
             ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
+            ...(screen.mount === "panel" && { wallM: PANEL_M }),
           });
     if (light) light.mesh.parent = root;
     if (stand) stand.parent = root;
@@ -436,7 +438,7 @@ export function attachPageScreens(
           (nearest?.distance ?? Infinity) < hit.distance
         )
           continue;
-        const { width, height } = glass.texture.getSize();
+        const { width, height } = canvasPixels(screen, glass.use);
         nearest = {
           ...{ id: screen.id, distance: hit.distance },
           ...{ x: hit.u * width, y: hit.v * height },

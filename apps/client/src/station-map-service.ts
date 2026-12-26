@@ -25,7 +25,7 @@ import {
 export const KIOSK_REACH_M = 1.6;
 
 const known = new WeakMap<StationPlan, StationWays>();
-function waysOf(plan: StationPlan) {
+export function waysOf(plan: StationPlan) {
   let ways = known.get(plan);
   if (!ways) known.set(plan, (ways = stationWays(plan)));
   return ways;

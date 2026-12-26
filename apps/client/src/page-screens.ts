@@ -113,6 +113,7 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   machine: "Machine",
   cameras: "Camera screen",
   map: "Map screen",
+  berths: "Berths screen",
 };
 /** What the window about a screen says beside its page. */
 export const pageScreenDetails = (
@@ -153,9 +154,9 @@ export function pageScreenTip(
             place.page,
             place.page === "power"
               ? "ship-systems"
-              : place.page === "cameras"
-                ? "cameras"
-                : shopPanel(place.about),
+              : place.about
+                ? shopPanel(place.about)
+                : place.page,
           ),
         },
       },
@@ -172,12 +173,14 @@ const NO_CAMERAS: RoomPage = {
 /** What everybody in the room sees: only what is public anyway. */
 function roomPage(
   { id, shows }: WorldScreen,
-  { goods, cameras }: Pick<PageScreenOptions, "goods" | "cameras">,
+  { goods, own }: Pick<PageScreenOptions, "goods" | "own">,
 ): RoomPage {
   if (shows.kind === "page-with-feeds")
-    return cameras?.(id)?.room() ?? NO_CAMERAS;
+    return own?.(id, shows.page)?.room() ?? NO_CAMERAS;
   if (shows.kind !== "page") return { title: "", icon: "dash" };
   const { page, about = "" } = shows;
+  const panel = own?.(id, page);
+  if (panel) return panel.room();
   if (page === "power") return powerRoomPage;
   if (page === "machine") return { title: NAMES.machine, icon: "smelter" };
   return page === "jobs"
@@ -256,8 +259,8 @@ export interface PageScreenOptions {
   reducedMotion(): boolean;
   /** What a shop has on its shelves now. */
   goods(shopId: string): readonly RoomGood[];
-  /** The page of a screen with camera pictures. */
-  cameras?(screenId: string): ScreenSource | undefined;
+  /** The page of a panel that is no window of the player's. */
+  own?(screenId: string, page: string): ScreenSource | undefined;
   heard?(sound: ScreenSound, screenId: string, textTerminal?: boolean): void;
 }
 export function createPageScreens(options: PageScreenOptions) {

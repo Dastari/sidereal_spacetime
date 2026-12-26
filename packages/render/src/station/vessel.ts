@@ -559,7 +559,7 @@ export function createStationVessel(
         ...{ used: state.pageScreens?.used, camera },
         nowMs: performance.now(),
         inView: ({ id, room, mount, facingDeg }) =>
-          mount !== "wall" ||
+          (mount !== "wall" && mount !== "panel") ||
           id === state.pageScreens?.used ||
           !screens.onLowWall({ room, facingDeg }),
       });

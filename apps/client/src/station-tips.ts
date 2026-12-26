@@ -791,7 +791,7 @@ export function stationTips(
   /** The page is the window of the counter, so the same rule says who gets it. */
   function pageThing(place: PageScreenPlace): TipObject {
     const counter = counterOf(station, place.about)?.shop,
-      board = place.mount === "wall";
+      board = place.mount !== "desk";
     return pageScreenTip(place, {
       distanceM:
         counter && !board
@@ -804,7 +804,7 @@ export function stationTips(
     });
   }
   const pageThings = stationPageScreens(station).filter(
-    ({ deck }) => deck === spot.deck,
+    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
   );
 
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);

@@ -30,3 +30,20 @@ test("a room may look different from its station, and whoever runs it comes befo
   expect(placeTheme(pirates, { screenTheme: "market" })).toBe("market");
   expect(placeTheme(undefined, undefined)).toBe("plain");
 });
+
+test("every panel on the walls of both stations has a page and looks into its room", () => {
+  for (const id of ["keystone", "tumbe"]) {
+    const station = stationStructure(id, 1)!,
+      panels = stationPageScreens(station).filter((p) => p.mount === "panel");
+    expect(panels.length).toBeGreaterThan(3);
+    for (const { id, deck, room, at, facingDeg } of panels) {
+      const turn = (facingDeg * Math.PI) / 180,
+        before = station.roomAt(
+          deck,
+          at[0] + Math.sin(turn) * 0.8,
+          at[1] + Math.cos(turn) * 0.8,
+        );
+      expect(before?.id, id).toBe(room);
+    }
+  }
+});

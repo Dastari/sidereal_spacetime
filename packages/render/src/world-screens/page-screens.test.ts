@@ -1,8 +1,9 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { canvasPixels } from "@sidereal/content/screen-fit";
 import { afterEach, expect, test, vi } from "vitest";
 import { attachPageScreens, type PageScreen } from "./page-screens";
 
@@ -26,6 +27,7 @@ function setup(own: PageScreen, scaling: number) {
   const pen = new Proxy({}, { get: () => () => ({ width: 1 }) });
   vi.stubGlobal("document", {
     createElement: () => ({ width: 1, height: 1, getContext: () => pen }),
+    removeEventListener() {},
   });
   vi.stubGlobal(
     "OffscreenCanvas",
@@ -45,7 +47,7 @@ function setup(own: PageScreen, scaling: number) {
   const scene = new Scene(engine),
     camera = new ArcRotateCamera(
       "camera",
-      ...([-1.9, 0.95, 5.2, new Vector3(3.1, 1.2, -2.2), scene] as const),
+      ...([1.9, 0.95, 5.2, new Vector3(3.1, 1.2, -2.2), scene] as const),
     ),
     // The ship or station lies and turns somewhere in the world.
     parent = new TransformNode("place", scene);
@@ -101,7 +103,7 @@ test.each([
     for (const scaling of [0.5, 1, 1.7]) {
       const own = screen(more),
         { pages, camera, shown } = setup(own, scaling),
-        [w, h] = [1280, 712];
+        { width: w, height: h } = canvasPixels(own, "use");
       // The camera goes on, and the picture on the monitor is still the old one.
       camera.alpha += 0.05;
       camera.getViewMatrix(true);

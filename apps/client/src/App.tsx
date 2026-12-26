@@ -464,6 +464,7 @@ import {
   stationAirlockAction,
   stationHatchCues,
 } from "./station-airlock";
+import { createPanelPages } from "./panel-pages";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
@@ -687,12 +688,15 @@ export default function App({
     cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
+  /** Pages of wall panels that no window has. */
+  const panelPages = useRef<ReturnType<typeof createPanelPages>>(undefined);
   const pageScreens = useMemo(
     () =>
       createPageScreens({
         view: () => view.current ?? undefined,
         leave: closeServicePanel,
         goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
+        own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
     [closeServicePanel],
@@ -1351,7 +1355,10 @@ export default function App({
           );
       }
     }
-    const service = openService(c);
+    const panel = onScreen && panelPages.current?.(onScreen.id, onScreen.page),
+      service = panel
+        ? { display: undefined, page: () => panel, dispose() {} }
+        : openService(c);
     if (!service) {
       if (servicePanel === "station-map") closeServicePanel();
       return;
@@ -2496,6 +2503,27 @@ export default function App({
     : prefabShip && ownsCurrentShip
       ? shipPageScreens(prefabShip.doc)
       : [];
+  const berthsHere =
+    c && stationHere
+      ? stationBerthsNow(
+          stationHere,
+          c.db.visibleStationBerths.iter(),
+          (shipId) =>
+            c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
+        )
+      : undefined;
+  const panelFacts = useRef({ stationNow, berthsHere });
+  panelFacts.current = { stationNow, berthsHere };
+  panelPages.current ??= createPanelPages({
+    station: () => panelFacts.current.stationNow,
+    berths: () => panelFacts.current.berthsHere,
+    places: () => screenPlaces.current,
+    guide(room) {
+      const spot = stationSpot.current;
+      setStationWayLit(room && spot ? stationWayTo(spot, room) : undefined);
+    },
+    change: () => pageScreens.changed(),
+  });
   const inspectedScreen = screenPlaces.current.find(
     ({ id }) => pageScreenThing(id) === selectedObject,
   );
@@ -7164,15 +7192,7 @@ export default function App({
       rackSlots:
         c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
-      stationBerths:
-        c && deliverInterior && stationHere
-          ? stationBerthsNow(
-              stationHere,
-              c.db.visibleStationBerths.iter(),
-              (shipId) =>
-                c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
-            )
-          : undefined,
+      stationBerths: deliverInterior ? berthsHere : undefined,
       stationSupplies:
         c && deliverInterior && stationHere
           ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())

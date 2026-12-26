@@ -14,6 +14,8 @@ import {
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { stationGlass } from "@sidereal/content/station-screen-glass";
+import { stationScreens } from "@sidereal/content/station-screens";
 import {
   factionTheme,
   placeTheme,
@@ -22,7 +24,8 @@ import {
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
-export type PageKind = "shop" | "jobs" | "power" | "machine" | "cameras" | "map";
+export type PageKind =
+  "shop" | "jobs" | "power" | "machine" | "cameras" | "map" | "berths";
 export interface PageScreenPlace {
   id: string;
   page: PageKind;
@@ -37,8 +40,9 @@ export interface PageScreenPlace {
   widthM: number;
   heightM: number;
   theme: ScreenTheme;
-  mount: "desk" | "wall" | "built";
-  /** From this near it can be used. */
+  /** `built`: in a housing that is there already. `panel`: such a one on a wall. */
+  mount: "desk" | "wall" | "built" | "panel";
+  /** From this near it can be used. 0: it only shows something. */
   reachM: number;
 }
 
@@ -97,10 +101,69 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
     ];
   });
 }
+/** From so near somebody uses a panel on a wall. */
+const PANEL_REACH_M = 2.6;
+/** The panels on the walls: each has a page, so none is a
+ * dead picture. What a room is for decides which: the goods of its shop, its berths,
+ * and in turn with them the map. A new room or station has its pages at once. */
+function wallPanels(station: CompiledStation): PageScreenPlace[] {
+  const { plan, furnish } = station;
+  if (!furnish) return [];
+  const shops = new Map<string, string>(),
+    /** Glasses that have camera pictures. */
+    taken = stationScreens(plan.id),
+    turns = new Map<string, number>();
+  for (const shop of STATION_SHOPS)
+    if (shop.planId === plan.id && !shop.closed && !shop.service)
+      for (const room of shopLayout(station, shop)?.rooms ?? [])
+        shops.set(room, shop.id);
+  return stationGlass(plan, furnish)
+    .filter(({ piece }) => /^(chart|screen)\./.test(piece))
+    .flatMap((glass, i): PageScreenPlace[] => {
+      const { deck, room, facingDeg, leanDeg, widthM, heightM } = glass,
+        wing = plan.wings.find(
+          ({ id }) => id === station.rooms.get(room)?.wing,
+        );
+      if (!wing) return [];
+      const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+      if (
+        taken.some(
+          (s) => s.deck === deck && Math.hypot(s.at[0] - x, s.at[1] - y) < 1,
+        )
+      )
+        return [];
+      const shop = shops.get(room),
+        pages: PageKind[] = [
+          "map",
+          ...(shop ? (["shop"] as const) : []),
+          ...(plan.berths.some((berth) => berth.room === room)
+            ? (["berths"] as const)
+            : []),
+        ],
+        turn = turns.get(room) ?? 0,
+        page = pages[turn % pages.length]!;
+      turns.set(room, turn + 1);
+      return [
+        {
+          ...{ id: `panel:${room}:${i}`, page, about: "", deck, room },
+          ...(page === "shop" && { about: shop! }),
+          at: [x, y, glass.at[2]],
+          facingDeg: (facingDeg - wing.angleDeg + 360) % 360,
+          ...{ leanDeg, widthM, heightM, mount: "panel" },
+          theme: placeTheme(plan, station.rooms.get(room)),
+          // Goods are bought at the counter.
+          reachM: page === "shop" ? 0 : PANEL_REACH_M,
+        },
+      ];
+    });
+}
 const byStation = new WeakMap<CompiledStation, readonly PageScreenPlace[]>();
 export function stationPageScreens(station: CompiledStation) {
   let places = byStation.get(station);
-  if (!places) byStation.set(station, (places = shopScreens(station)));
+  if (!places) {
+    places = [...shopScreens(station), ...wallPanels(station)];
+    byStation.set(station, places);
+  }
   return places;
 }
 
