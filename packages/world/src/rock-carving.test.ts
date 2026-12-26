@@ -75,7 +75,13 @@ test(
       worldModule
         .nearbyRockShapes(m.view())
         .find(({ rockId }) => rockId === rock.id),
-    ).toMatchObject({ cellsLeft: "", minerals: "iron,ice" });
+    ).toMatchObject({
+      cellsLeft: "",
+      // Whole, it tells only its first ore.
+      minerals: { "iron-ore": "iron", "water-ice": "ice" }[
+        rock.veins[0]!.materialId
+      ],
+    });
     expect(now()).toBeFalsy();
     const wall = fly();
     expect(wall).toBeLessThan(-35);

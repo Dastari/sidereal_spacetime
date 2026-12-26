@@ -20,4 +20,5 @@ export default __t.row({
   hasFind: __t.bool().name("has_find"),
   findKind: __t.string().name("find_kind"),
   findClaimed: __t.bool().name("find_claimed"),
+  known: __t.bool(),
 });
