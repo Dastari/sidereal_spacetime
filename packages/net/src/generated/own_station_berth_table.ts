@@ -26,4 +26,5 @@ export default __t.row({
   phaseMicros: __t.u64().name("phase_micros"),
   expiresMicros: __t.u64().name("expires_micros"),
   revision: __t.u64(),
+  wantedBerthId: __t.string().name("wanted_berth_id"),
 });

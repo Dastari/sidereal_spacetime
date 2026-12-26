@@ -734,6 +734,17 @@ export function openStationShopService(
       ...(bulkOffers(shop!).length && {
         orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
       }),
+      atShelf,
+      used: [...(db.visibleSecondHand?.iter() ?? [])]
+        .filter((row) => row.shopId === shopId)
+        .sort((a, b) => Number(b.soldMicros - a.soldMicros))
+        .flatMap(({ itemId, definitionId, credits }) => {
+          const definition = itemDefinitionOf({ id: itemId, definitionId }) as
+            InventoryDefinition | undefined;
+          return definition
+            ? [{ itemId, definition, credits: Number(credits) }]
+            : [];
+        }),
       // The server lists what any shop would take.
       resale: [
         ...bulk,
@@ -875,6 +886,26 @@ export function openStationShopService(
           }),
         "buy",
       ),
+    buyUsed: (itemId: string, credits: number) => {
+      const row = [...(connection.db.visibleSecondHand?.iter() ?? [])].find(
+        (p) => p.itemId === itemId,
+      );
+      void order(
+        () => (
+          host.bought?.(shopId),
+          `Bought ${nameOf(inventoryDefinition(row?.definitionId ?? ""))}`
+        ),
+        () =>
+          connection.reducers.buySecondHand({
+            shopId,
+            itemId,
+            expectedCredits: BigInt(credits),
+            expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+        "buy",
+      );
+    },
     buyBulk: (definitionId: string, units: number, credits: number) =>
       void order(
         () => (

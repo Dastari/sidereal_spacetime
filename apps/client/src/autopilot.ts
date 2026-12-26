@@ -17,7 +17,7 @@ export type ShipOrder = {
   reason: string;
 };
 /** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
-type OwnStage = "Docking" | "Undocking" | "Waiting" | "Stopping";
+type OwnStage = "Docking" | "Undocking" | "Waiting" | "Queueing" | "Stopping";
 /** The pilot did this, or the docking panel says it, so it needs no notice. */
 const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
 /** It ended because it did what it was asked to. */
@@ -116,8 +116,9 @@ export function createAutopilot(now = () => performance.now()) {
   };
 }
 
-/** A goal this close to a station or gate is called by its name. */
-const NEAR_PLACE_M = 1500;
+/** A goal this close to a station or gate is called by its name. A course to a station stops 1 km
+ * before its hull; the points of a patrol lie at 1.5 km and are not the station. */
+const NEAR_PLACE_M = 1300;
 export function timeLeft(seconds: number) {
   if (!Number.isFinite(seconds)) return "";
   return seconds < 90

@@ -583,7 +583,12 @@ export function settlePeople(
       db.input.characterId.update({
         ...input,
         ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false },
-        ...{ updatedMicros: now, walkOwedMicros: 0n, walkFloorId: "" },
+        ...{
+          updatedMicros: now,
+          walkOwedMicros: 0n,
+          walkDueMicros: 0n,
+          walkFloorId: "",
+        },
       });
   }
 }

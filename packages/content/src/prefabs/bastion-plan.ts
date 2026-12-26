@@ -6,11 +6,12 @@
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
-  commandPost,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -18,6 +19,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -31,7 +33,7 @@ const crate = "cargo.standard.medium";
 
 export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.bastion-plan",
-  revision: 2,
+  revision: 3,
   name: "Bastion",
   description:
     "Frigate with a ring: two ways run round an armoured core that holds damage control, the shield and the long table.",
@@ -165,6 +167,8 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-6", "radiator.lg", [9, 3.5]),
     top("rad-5", "radiator.lg", [9, -9]),
     top("shield-e", "shield-emitter.lg", [14, -2]),
+    // Over damage control, which has a cargo grid of its own.
+    top("drones", "drone-bay.lg", [10.5, -1.5]),
     top("tractor", "tractor-projector.md", [13, -6]),
     module("reactor-p", "reactor.lg", [2, 0], "port"),
     module("reactor-s", "reactor.lg", [2, -4], "starboard"),
@@ -194,6 +198,9 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     module("fire", "console.fire-control.sm", [35, -3.5]),
     module("sensors", "console.sensor.sm", [35, 2.5]),
     module("core", "computer-core.lg", [30, 6], "starboard"),
+    ...frontLights("md", [31, 7], [31, -7]),
+    ...frontLights("sm", [27.5, 7], [27.5, -7], "-2"),
+    spotLight("md", [30, -1]),
   ],
   armed: [
     armed("rail-s", "fixed", "LG", [21, -8], "fore", "railgun.lg"),

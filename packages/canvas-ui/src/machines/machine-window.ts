@@ -1,7 +1,7 @@
 /** The one window for every factory machine. Differences between a smelter, a
  * refinery and a fabricator come from the view, never from a separate layout. */
 import { uiTheme } from "@sidereal/ui/theme";
-import type { Product } from "@sidereal/content/industry-core";
+import { besideProduct, type Product } from "@sidereal/content/industry-core";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
@@ -888,7 +888,10 @@ export function createMachineWindow(
     });
     drawText(
       ui,
-      `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
+      // With a second good in the same tank the bar is the tank, the number this good.
+      v.beside.length
+        ? `${number(v.output.count)} stored`
+        : `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
       x,
       y + 28,
       {
@@ -924,6 +927,14 @@ export function createMachineWindow(
     });
     if (v.linked && !links.length) lines.pop();
     y += head.h + 8;
+    for (const { item, count } of v.beside) {
+      drawText(ui, `Also ${number(count)} ${item.name}`, r.x + 2, y, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 22;
+    }
     const shown =
       mode === "short" && links.length > 3 ? links.slice(0, 2) : links;
     for (const link of shown) {
@@ -1617,7 +1628,12 @@ export function createMachineWindow(
       drawText(
         ui,
         shown.recipe
-          ? `Makes ${shown.recipe.output} in ${lengthText(shown.recipe.seconds)}`
+          ? `Makes ${[
+              shown.recipe.output,
+              ...besideProduct(shown.recipe, v.size).map(
+                ([id, n]) => `${n} ${v.itemOf(id).name}`,
+              ),
+            ].join(" and ")} in ${lengthText(shown.recipe.seconds)}`
           : "From a deposit",
         x + 76,
         y + 35,

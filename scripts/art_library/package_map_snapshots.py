@@ -24,7 +24,6 @@ def main():
     args = parser.parse_args()
     catalog = json.loads((ROOT/'packages/render/src/environment/reviewed-native-planet-catalog.json').read_text())
     pins = {body['id']: (body['source']['sha256'], 117) for body in catalog}
-    pins['yellow-main-sequence-r013'] = ('f651ba13ade02fb918c97dd4d3924879dd9c204527a4e43cef90c8c578505bd2', 3901)
     directory = args.source_root/'output/playwright/map-portraits-alpha'
     # Validate the entire capture set before replacing the catalog manifest.
     for asset_id, (asset_hash, seed) in pins.items():
@@ -41,7 +40,9 @@ def main():
                 raise ValueError(f'Portrait has an opaque/clipped background: {asset_id}')
     output = ROOT/'assets/reviewed-celestials/map-snapshots'
     output.mkdir(parents=True, exist_ok=True)
-    entries = {}
+    # Those of stars are drawn by scripts/prefab-render-harness/stars-capture.mjs --portraits.
+    known = json.loads((output/'manifest.json').read_text())['entries'] if (output/'manifest.json').exists() else {}
+    entries = {key: value for key, value in known.items() if key not in pins}
     for asset_id, (asset_hash, seed) in pins.items():
         source = directory/(asset_id+'.png')
         target = output/(asset_id+'-alpha-v1.webp')

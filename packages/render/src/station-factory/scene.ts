@@ -104,8 +104,14 @@ function createLine(
       root.isEnabled() && view
         ? view.pick(ray, root.computeWorldMatrix(true), maxAt)
         : undefined,
+    pickStore: (ray: Ray, maxAt: number) =>
+      root.isEnabled() && view
+        ? view.pickStore(ray, root.computeWorldMatrix(true), maxAt)
+        : undefined,
+    /** The large crates, while the line is drawn. */
+    stores: () => (root.isEnabled() && view ? layout.stores : []),
     beltOrCrateModel: (
-      sort: "belt" | "crate",
+      sort: "belt" | "crate" | "store",
       index: number,
       product: string | undefined,
       into: Matrix,
@@ -267,6 +273,23 @@ export function createFactoryScene(
           return meshes ? [{ id: `${id}#${spot.id}`, meshes }] : [];
         }),
       ),
+    /** Every large crate that is drawn now, and the nearest under the pointer (#1732). */
+    stores: () =>
+      [...lines].flatMap(([id, { line }]) =>
+        line.stores().map((spot) => `${id}#${spot.id}`),
+      ),
+    pickStore(ray: Ray, maxAt: number) {
+      let best: { id: string; at: number } | undefined;
+      for (const [id, { line }] of lines) {
+        const hit = line.pickStore(ray, best?.at ?? maxAt);
+        if (hit)
+          best = {
+            id: `${id}#${line.layout.stores[hit.index]!.id}`,
+            at: hit.at,
+          };
+      }
+      return best;
+    },
     /** Pick a single belt piece or crate on a drawn production line (#742). */
     pickBeltOrCrate(
       ray: Ray,
@@ -291,7 +314,7 @@ export function createFactoryScene(
     },
     /** Outline & portrait geometry for a picked belt piece or crate. */
     beltOrCrateModel(
-      sort: "belt" | "crate",
+      sort: "belt" | "crate" | "store",
       id: string,
       into: Matrix,
     ): StationInspectModel | undefined {
@@ -301,6 +324,13 @@ export function createFactoryScene(
         rest = id.slice(cut + 1),
         known = lines.get(lineId);
       if (!known) return undefined;
+      if (sort === "store")
+        return known.line.beltOrCrateModel(
+          "store",
+          known.line.layout.stores.findIndex((spot) => spot.id === rest),
+          undefined,
+          into,
+        );
       if (sort === "crate") {
         const sep = rest.indexOf(":");
         const index = Number(sep >= 0 ? rest.slice(0, sep) : rest),

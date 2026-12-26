@@ -19,4 +19,5 @@ export default __t.row({
   linkId: __t.string().name("link_id"),
   returnShipId: __t.string().name("return_ship_id"),
   revision: __t.u64(),
+  hangarId: __t.string().name("hangar_id"),
 });

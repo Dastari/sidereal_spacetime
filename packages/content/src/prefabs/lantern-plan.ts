@@ -11,15 +11,17 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockControls,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  furnished,
 } from "./builders";
 
 const OUTLINE: Pt[] = [
@@ -50,7 +52,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.s.patrol-plan",
-  revision: 2,
+  revision: 3,
   name: "Lantern",
   description:
     "Patrol boat of the Common Watch: a small home for two officers and one cell that opens on the lock.",
@@ -123,6 +125,8 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk", "crew-bunk.sm", [4, 3], "starboard"),
     module("helm", "console.navigation.sm", [12, -0.5]),
     module("core", "computer-core.sm", [10, -3]),
+    ...frontLights("sm", [6.5, 4], [6.5, -4]),
+    spotLight("sm", [10, -1]),
   ],
   armed: [
     armed("turret", "turret", "MD", [5, -1], "fore", "autocannon.sm"),

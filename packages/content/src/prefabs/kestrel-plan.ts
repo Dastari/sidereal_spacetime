@@ -7,11 +7,12 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
-  commandPost,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -20,6 +21,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -47,7 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.kestrel-plan",
-  revision: 2,
+  revision: 3,
   name: "Kestrel",
   description:
     "Patrol frigate: table, guns and boarding lock face each other across the way; a holding cell for those who come back with them.",
@@ -149,6 +151,9 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("command", "console.command.sm", [30.5, -0.5]),
     module("fire", "console.fire-control.sm", [32.5, -2.5]),
     module("core", "computer-core.lg", [28, 3], "starboard"),
+    ...frontLights("sm", [31.5, 4], [31.5, -4]),
+    ...frontLights("sm", [28.5, 4], [28.5, -4], "-2"),
+    spotLight("md", [30, -1]),
   ],
   armed: [
     armed("gun-a", "turret", "LG", [13, -4], "fore", "autocannon.md"),

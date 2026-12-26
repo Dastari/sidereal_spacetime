@@ -24,6 +24,7 @@ import {
 } from "./composed";
 import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
+import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
 import {
   drawKeyPrompt,
@@ -1153,6 +1154,27 @@ const hud = page("hud", "HUD instruments", (ui) => {
               for (const [angle, age] of hits)
                 drawHitDirection(ui, at, { angle, age });
             }
+          },
+        },
+        {
+          label: "Where the ship ends up when the pilot lets go now",
+          height: 90,
+          draw: (r) => {
+            drawMarker(
+              ui,
+              { kind: "exit", dx: 0, dy: 1, distance: 986, label: "Stops" },
+              r.x + 60,
+              r.y + 22,
+            );
+            drawMarker(
+              ui,
+              {
+                ...{ kind: "exit", dx: 0, dy: 1, distance: 200_300 },
+                ...{ label: "Comes out", lines: ["Let go in 4 s"] },
+              },
+              r.x + 220,
+              r.y + 22,
+            );
           },
         },
         {
