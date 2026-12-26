@@ -62,6 +62,8 @@ interface Shared {
 }
 
 const PAD = 14;
+/** What the map shows first: the kilometre round the yard is still a circle one can see (m). Farther away one zooms out. */
+const NEAR_M = 4_000;
 const number = (n: number) => n.toLocaleString("en-US");
 const NAME = /^[A-Za-z0-9 ._/-]{2,16}$/;
 const WINDS = [
@@ -155,11 +157,15 @@ export function createOwnStationPage(ui: CanvasUI) {
         });
       }
     };
-    const { farM } = OWN_STATION;
     map.draw(
       r,
       {
-        bounds: [yard.x - farM, yard.y - farM, yard.x + farM, yard.y + farM],
+        bounds: [
+          yard.x - NEAR_M,
+          yard.y - NEAR_M,
+          yard.x + NEAR_M,
+          yard.y + NEAR_M,
+        ],
         grid: 1000,
         marks: [
           ...view.blocks.map((b, i) => ({
