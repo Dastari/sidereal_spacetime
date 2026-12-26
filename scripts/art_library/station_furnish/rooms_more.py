@@ -950,6 +950,8 @@ def hq():
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[2], "top.1", "top.trays")
     r.put("chair.desk", 13.6, 15.7)
+    # The first screen that somebody sees who comes in: a live camera hangs in it.
+    r.wall("n", 14.9, ["screen.wall.2"])
     r.wall("n", 18.0, ["mug.wall.1"])
     r.put("camera.stand", 18.55, 15.3, 180)
     r.wall("e", 14.6, ["rack.duty.2"])

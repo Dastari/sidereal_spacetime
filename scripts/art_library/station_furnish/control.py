@@ -38,14 +38,73 @@ def _(p):
     p.solid()
 
 
-@fitting("chart.orbit", (4, 0.12, 2.4), "Dark wall chart of the system with orbit rings", "office")
-def _(p):
-    p.prism("metal", octagon(-2, 0, 2, 2.4, 0.16), -0.05, 0.06, "y", 0.02, 1, GRAPHITE * 1.2)
+# The large screens on the walls of stations: a deep case on two arms, its lower edge over 1 m from the floor.
+# The glass (x, z, w, h) of the two widest is the same, so that one picture or page of the game fits on either.
+GLASS = -1.88, 1.19, 3.76, 1.78
+GLASS_2 = -1.08, 1.35, 2.16, 1.215
+
+
+def wall_case(p, back, glass=GLASS):
+    """The case behind a glass with its arms and its cable. `back` is the wall. The face it returns is where the picture lies."""
+    face, skin = back - 0.305, back - 0.105
+    x, z, w, h = glass
+    top, half, run = z + h, w / 2 + 0.12, min(0.52, h * 0.3)
+    # Two arms carry it, a hand's breadth off the wall. From above one sees them, and the gap.
+    for s in (-1, 1):
+        arm = s * half * 0.56
+        p.box("dark", (arm - 0.17, arm + 0.17), (back - 0.022, back), (z + 0.25, top + 0.20), 0.008, skip="b", shade=1.7)
+        for a in (-0.11, 0.11):
+            p.box("metal", (arm + a - 0.028, arm + a + 0.028), (skin - 0.03, back - 0.015), (z + 0.32, top + 0.145), 0.010, 1, STEEL)
+        studs(p, [(arm + a, top + 0.165) for a in (-0.13, 0.0, 0.13)], back - 0.022, 0.015)
+    p.prism("metal", octagon(-half, z - 0.13, half, top + 0.10, 0.17), face + 0.035, skin, "y", 0.022, 1, GRAPHITE * 1.5)
+    # Light from its back falls on the wall all round: that is what shows from steep above that it hangs free.
     with p.pin("screen"):
-        screen(p, -1.88, 0.12, 3.76, 2.16, -0.051, "orbit")
-    bar_lamp(p, -1.4, 1.4, 2.36, -0.05, 0.04)
-    p.light(0, -0.6, 1.3, "cool", 5, 0.4)
+        for i, shade in enumerate((0.55, 0.30, 0.15, 0.07)):
+            a, b = (octagon(-half - g, z - 0.13 - g, half + g, top + 0.10 + g, 0.17 + g * 0.6) for g in (0.045 * i - 0.05, 0.045 * i - 0.005))
+            for k in range(8):
+                p.flat("emit_a", [a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]], 0, back - 0.004, shade=shade)
+    # The rim before the glass stands proud, in the colour of the room; its corners are bolted.
+    for s in (-1, 1):
+        rim = [(-0.40, -0.13), (-0.17, -0.13), (0, 0.04), (0, run), (-0.09, run - 0.08), (-0.09, 0.02), (-0.14, -0.03), (-0.30, -0.03)]
+        for end in ([(s * (half + a), z + c) for a, c in rim], [(s * (half + a), top - 0.015 - c) for a, c in rim]):
+            p.prism("primary", end, face - 0.030, face + 0.045, "y", 0.012, 1)
+        studs(p, [(s * (half - 0.045), z + run - 0.16), (s * (half - 0.045), top - run + 0.145)], face - 0.030, 0.013)
+    p.prism("dark", octagon(x - 0.025, z - 0.025, x + w + 0.025, top + 0.025, 0.05), face - 0.004, face + 0.04, "y", 0.005, 1, 0.7)
+    # The lip under the glass: lamp bar, slashes and the small light that says it is on.
+    bar_lamp(p, -half * 0.275, half * 0.275, z - 0.082, face + 0.036, 0.030)
+    slashes(p, half * 0.43, z - 0.112, 0.055, face + 0.0345, 4)
+    with p.fine():
+        p.cylinder_front("emit_b", -half * 0.43, z - 0.082, 0.014, face + 0.036, 0.010, 8)
+        for i in range(5):
+            a = -half * 0.66 - 0.10 + i * 0.07
+            p.box("dark", (a, a + 0.04), (face + 0.028, face + 0.04), (z - 0.105, z - 0.06), 0, skip="b", shade=0.5)
+    # Its long sides are not bare: a groove runs round the middle of the case.
+    for s in (-1, 1):
+        p.box("dark", (min(s * half, s * (half + 0.004)), max(s * half, s * (half + 0.004))), (skin - 0.075, skin - 0.055), (z + 0.10, top - 0.13), 0, shade=0.5)
+    # Warm air leaves at the top, where the camera of the game looks.
+    groups = int(2 * half - 0.4)
+    for a in (i + 0.02 - groups / 2 for i in range(groups)):
+        for i in range(7):
+            p.box("dark", (a + i * 0.145, a + 0.09 + i * 0.145), (face + 0.075, skin - 0.022), (top + 0.09, top + 0.104), 0, skip="d", shade=0.4)
+    # The cable runs down to its box on the wall.
+    c = half * 0.68
+    p.tube("dark", fillet([(c, skin - 0.02, z - 0.06), (c, skin - 0.02, z - 0.24), (c, back - 0.045, z - 0.36), (c, back - 0.045, 0.60)], 0.05), 0.022, 7, shade=1.5)
+    p.box("metal", (c - 0.15, c + 0.15), (back - 0.085, back), (0.36, 0.62), 0.014, 1, GRAPHITE * 1.5, skip="b")
+    p.box("emit_b", (c - 0.085, c + 0.085), (back - 0.09, back - 0.08), (0.555, 0.575), 0, skip="b")
+    studs(p, [(c + a, 0.40) for a in (-0.11, 0.11)], back - 0.085, 0.012)
+    # One centimetre before the painted picture, so that a live one covers it cleanly.
+    p.socket("screen", 0, face - 0.023, z + h / 2, [w, h])
     p.solid()
+    return face - 0.006
+
+
+@fitting("chart.orbit", (4, 0.34, 3.18), "Large wall screen at eye height, on two arms: the system with its orbits", "office")
+def _(p):
+    y = wall_case(p, 0.06)
+    x, z, w, h = GLASS
+    with p.pin("screen"):
+        screen(p, x, z, w, h, y, "system")
+    p.light(0, -0.6, z + h / 2, "cool", 5, 0.4)
 
 
 @fitting("screen.wall.1", (1.2, 0.1, 2.2), "Small wall screen in a pale frame, hung at eye height", "office")
@@ -54,6 +113,7 @@ def _(p):
     with p.pin("screen"):
         screen(p, -0.52, 1.38, 1.04, 0.68, -0.032, "list")
     p.box("emit_b", (-0.30, 0.30), (-0.034, -0.02), (1.325, 1.35), 0)
+    p.socket("screen", 0, -0.044, 1.72, [1.04, 0.68])
     p.light(0, -0.4, 1.7, "cool", 2.5, 0.3)
     p.solid()
 
@@ -193,7 +253,7 @@ def _(p):
     with p.at(0, -0.30, 0.60, 0, -0.98):
         p.prism("metal", octagon(-0.41, 0.0, 0.41, 0.46, 0.05), -0.03, 0.05, "y", 0.012, 1, GRAPHITE * 1.2)
         p.prism("dark", octagon(-0.37, 0.04, 0.37, 0.42, 0.03), -0.036, -0.026, "y", 0.004, 1, 0.7)
-        p.socket("screen", 0, -0.0385, 0.23, [0.72, 0.36])
+        p.socket("screen", 0, -0.0385, 0.23, [0.72, 0.36], 0.98)
     for x in (-0.27, 0.27):
         p.cylinder("dark", (x, -0.355), 0.045, (0.605, 0.625), 12, 0.004)
         p.tube("metal", [(x, -0.355, 0.62), (x, -0.365, 0.68)], 0.010, 6, caps=False)
@@ -227,19 +287,24 @@ def _(p):
     p.solid((-0.5, -0.45, 0.5, 0.45, 1.05))
 
 
-@fitting("screen.wall.4", (4, 0.2, 2.3), "Wall of screens in a chamfered frame: map in the middle, lists at the sides", "control")
+@fitting("screen.wall.4", (4, 0.34, 3.18), "Wall of screens at eye height, on two arms: map in the middle, lists at the sides", "control")
 def _(p):
-    p.prism("metal", octagon(-2, 0, 2, 2.3, 0.18), -0.06, 0.10, "y", 0.025, 1, GRAPHITE * 1.2)
+    y = wall_case(p, 0.10)
+    x, z, w, h = GLASS
     with p.pin("screen"):
-        for x, w, kind in ((-1.88, 0.86, "list"), (-0.94, 1.88, "map"), (1.02, 0.86, "chart")):
-            p.prism("dark", octagon(x - 0.02, 0.32, x + w + 0.02, 2.14, 0.06), -0.085, -0.055, "y", 0.008, 1)
-            screen(p, x, 0.34, w, 1.78, -0.086, kind)
-    for x in (-1.45, 1.45):
-        bar_lamp(p, x - 0.35, x + 0.35, 0.17, -0.06, 0.05)
-    slashes(p, -0.2, 0.12, 0.12, -0.0615)
-    p.socket("screen.main", 0, -0.09, 1.23, [1.8, 1.7])
-    p.light(0, -0.8, 1.3, (0.25, 0.5, 1.0), 16, 0.6)
-    p.solid()
+        for a, wide, kind in ((0, 0.92, "list"), (0.96, 1.84, "map"), (2.84, 0.92, "chart")):
+            screen(p, x + a, z, wide, h, y, kind)
+    p.socket("screen.main", 0, y - 0.017, z + h / 2, [1.84, h])
+    p.light(0, -0.8, z + h / 2, (0.25, 0.5, 1.0), 16, 0.6)
+
+
+@fitting("screen.wall.2", (2.4, 0.34, 2.78), "Wall screen at eye height, on two arms, as wide as two people: a map until a live picture is on it", "control")
+def _(p):
+    y = wall_case(p, 0.10, GLASS_2)
+    x, z, w, h = GLASS_2
+    with p.pin("screen"):
+        screen(p, x, z, w, h, y, "map")
+    p.light(0, -0.7, z + h / 2, (0.25, 0.5, 1.0), 8, 0.4)
 
 
 @fitting("kiosk.info", (0.8, 0.8, 2.0), "Information kiosk body: raked screen for the station map, amber foot; the signs lane draws the map", "public")
@@ -254,7 +319,7 @@ def _(p):
         p.prism("metal", octagon(-0.35, 0.05, 0.35, 1.19, 0.07), -0.055, -0.035, "y", 0.008, 1, GRAPHITE)
         with p.pin("screen"):
             screen(p, -0.31, 0.10, 0.62, 1.04, -0.056, "map")
-        p.socket("map", 0, -0.062, 0.62, [0.62, 1.04])
+        p.socket("map", 0, -0.062, 0.62, [0.62, 1.04], 0.26)
         for s in (-1, 1):
             with p.at(0, 0.0, 0, s * pi / 2):
                 strip(p, "emit_b", (-0.02 if s > 0 else -0.05, -0.402), (0.06 if s > 0 else 0.02, -0.402), 0.30, 0.6)
