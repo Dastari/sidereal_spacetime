@@ -84,6 +84,7 @@ import { takeStrike } from "./first-shot";
 import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { isShipCrew } from "./ship-crew-access";
 import { activeCharacterFor } from "./active-character";
 import { isQuantumTankPart } from "@sidereal/content/jump-parts";
@@ -1128,11 +1129,13 @@ export function componentDamageView(ctx: ReadContext) {
   const ships = new Set(
     [...ctx.db.ship.by_owner.filter(ctx.sender)].map((ship) => ship.id),
   );
-  // Fault Finder (#471) and the crew (#337) also read the ship of somebody else, while aboard.
+  // Fault Finder (#471) and the crew (#337) also read the ship of somebody else, while they are
+  // aboard with the leave of its owner (#1786).
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (
     actor?.shipId &&
-    (hasTalent(ctx.db, actor.id, "fault-finder") ||
+    ((hasTalent(ctx.db, actor.id, "fault-finder") &&
+      acceptedPassengerAccess(ctx, actor.id).readInterior) ||
       isShipCrew(ctx, actor, actor.shipId))
   )
     ships.add(actor.shipId);

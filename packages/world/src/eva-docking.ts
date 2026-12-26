@@ -35,7 +35,7 @@ import {
 import { isShipClamped } from "./station-berths";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipFeatureQualified } from "./ship-feature-qualification";
-import { spaceObserver } from "./shared-world-views";
+import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { grantShipPassenger } from "./construction-passenger-authority";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
@@ -342,6 +342,11 @@ export function requestShipDock(
   if (!hasShipDockAuthority(ctx, actor, args.shipId)) {
     throw new SenderError("Ship ownership or active pilot control required");
   }
+  // Nothing is said of a ship that is not in sight, not even that it is there (#1786).
+  if (!visibleShipIds(ctx).includes(args.targetShipId))
+    throw new SenderError(
+      `Ship ${args.targetShipId} is not available for docking`,
+    );
   // A request would wait for ever, and hold up a supply ship (#1441).
   const { freighter, pirateShip } = ctx.db;
   if (

@@ -34,7 +34,7 @@ export interface RuleIssue {
 }
 /** Does an id exist? The caller knows the catalogues; this package knows only the words. */
 export type KnowsId = (
-  kind: LinkKind | "currency" | "room" | "job" | "scene" | "station",
+  kind: LinkKind | "currency" | "room" | "job" | "scene" | "station" | "fact",
   id: string,
 ) => boolean;
 

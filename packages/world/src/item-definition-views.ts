@@ -8,9 +8,7 @@ import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { readGameShipInstance } from "./game-ship-access-authority";
 import { stationPlace } from "./station-visit";
-import { resolveInteriorVisibility } from "./interior-visibility";
-import { inspectableCargo } from "./scoped-inventory";
-import { readCargoBase } from "./scoped-inventory-authority";
+import { reachableCargoItems } from "./scoped-inventory-authority";
 import { groundItemsInSight } from "./inventory-operations";
 import { secondHandIds } from "./second-hand-tables";
 
@@ -49,8 +47,7 @@ export const itemPinProjection = t.row("VisibleItemDefinitionPin", {
   itemRevision: t.u64(),
   weaponRevision: t.u64(),
 });
-/** Explicit pins of the items the viewer can see, or would see beside a crate on their deck. Items
- * without a row pin revision 1 (created before X-2). */
+/** Explicit pins of the items the viewer can see. Items without a row pin revision 1 (created before X-2). */
 export function ownItemDefinitionPins(ctx: ReadContext) {
   return [...visibleItemIds(ctx)].flatMap((itemId) => {
     const pin = ctx.db.inventoryItemPin.itemId.find(itemId);
@@ -66,7 +63,7 @@ export function ownItemDefinitionPins(ctx: ReadContext) {
       : [];
   });
 }
-/** Items of the viewer's own characters, in the crates of their deck, and visible ground items. */
+/** Items of the viewer's own characters, in the crates open to them, and visible ground items. */
 export function visibleItemIds(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const character of activeCharacterListFor(ctx.db, ctx.sender))
@@ -81,60 +78,31 @@ export function visibleItemIds(ctx: ReadContext) {
     for (const id of secondHandIds(ctx, station.stationId)) ids.add(id);
   return ids;
 }
-/** Items in the crates of the viewer's deck, near or far, that would open for them. Aboard a ship
- * that is not theirs, only crates in rooms they can see into. It does not read the position, so a
- * view on it does not run at every step. */
+/** What lies in crates: all of it on the viewer's own ship, elsewhere only what they reach (#1786).
+ * Neither reads the position, so a view on it does not run at every step: the world step writes down
+ * the crates in reach when they change. */
 function deckCargoItemIds(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.shipId) return [];
-  const station = stationPlace(ctx, actor),
-    deckId =
-      station?.deckId ??
-      ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
-  if (!deckId) return [];
-  const crates = [
+  const deckId = ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+  if (
+    stationPlace(ctx, actor) ||
+    !deckId ||
+    readGameShipInstance(ctx, actor.shipId).access(deckId).readInterior !== true
+  )
+    return reachableCargoItems(ctx).map((item) => item.id);
+  return [
     ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
       actor.shipId,
       deckId,
     ]),
-  ].filter(
-    (c) => c.rootContainerId === c.containerId && c.lifecycle === "active",
-  );
-  if (!crates.length) return [];
-  let shown = crates;
-  const shipInstance = station
-    ? undefined
-    : readGameShipInstance(ctx, actor.shipId);
-  const ownerInterior =
-    !station && shipInstance!.access(deckId).readInterior === true;
-  if (!ownerInterior) {
-    const opens = inspectableCargo(
-      readCargoBase(ctx, 0n, {
-        skipSlotPolicy: true,
-        instanceOverride: shipInstance?.instance,
-      }),
+  ]
+    .filter(
+      (c) => c.rootContainerId === c.containerId && c.lifecycle === "active",
+    )
+    .flatMap((c) =>
+      [...ctx.db.inventoryItemMembership.by_root.filter(c.containerId)].map(
+        (m) => m.itemId,
+      ),
     );
-    if (!opens) return [];
-    shown = crates.filter((c) => opens(c.containerId));
-  }
-  // Ship owners see every room of their own ship, so room-visibility gating (and its
-  // character_sight dependency) is needed only for guests aboard someone else's ship (#758).
-  if (!station && !ownerInterior && shown.length) {
-    const instance = shipInstance?.instance,
-      deck = ctx.db.constructionDeck.id.find(deckId);
-    if (!instance || !deck) return [];
-    const { isPointVisible } = resolveInteriorVisibility(
-      ctx,
-      actor,
-      instance,
-      deck,
-    );
-    // Where a person stands who opens it, so always inside its room.
-    shown = shown.filter((c) => isPointVisible(c.accessX, c.accessY));
-  }
-  return shown.flatMap((c) =>
-    [...ctx.db.inventoryItemMembership.by_root.filter(c.containerId)].map(
-      (m) => m.itemId,
-    ),
-  );
 }

@@ -65,6 +65,7 @@
     "./station-hauls": "./src/station-hauls.ts",
     "./station-orders": "./src/station-orders.ts",
     "./station-alarm-rooms": "./src/station-alarm-rooms.ts",
+    "./station-readables": "./src/station-readables.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-yard": "./src/station-yard.ts",
     "./first-crate": "./src/first-crate.ts",

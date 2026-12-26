@@ -149,6 +149,7 @@ const BOOKKEEPING = new Set([
   "connectionPresence",
   // Random in every world, so never the same in two (#559).
   "scannerMarkKey",
+  "lastingSecretRow",
   // Counts how often something was written, which is less in a world that slept.
   "viewMark",
 ]);
