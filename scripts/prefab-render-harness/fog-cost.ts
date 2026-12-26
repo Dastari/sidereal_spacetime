@@ -1,16 +1,7 @@
-/**
- * What the moving fog costs on this graphics card. It measures by itself in about a minute: no fog, fog that
- * stands still and fog that moves, with three settings, at the edge of a field and in the thick of it.
- *
- * Pictures are drawn one after the other as fast as they come, each waits until the card is done with it, and
- * the clock of the game goes on by a sixtieth of a second for each. So the rate of the screen does not matter,
- * and the difference between two rows is what the fog adds to a picture at 60 a second.
- * `fog-cost-build.mjs` makes a folder of it that any web server can show.
- *   ?size=2560x1440  ?quick  ?backend=webgl|webgpu
- */
-import "@babylonjs/core/Engines/AbstractEngine/abstractEngine.timeQuery";
-import "@babylonjs/core/Engines/Extensions/engine.query";
-import "@babylonjs/core/Engines/WebGPU/Extensions/engine.query";
+/** The real game renderer, on a fixed 60 Hz flight. Build with fog-cost-build.mjs.
+ * ?size=3440x1440  ?backend=webgl|webgpu  ?quick (asset check only) */
+import { cardTimer, type TimerEngine } from "./fog-cost-timer";
+import { frameCost, median, motionCost } from "./fog-cost-stats";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AreaView } from "../../packages/render/src/environment/area-view";
 import type { RenderQuality } from "../../packages/render/src/render-quality";
@@ -54,15 +45,9 @@ interface Areas {
   change?: unknown;
   missiles: { id: string; x: number; y: number; vx: number; vy: number }[];
   show(): void;
-  hold(ms: number): void;
+  clock(s: number): void;
   readonly now?: AreaView;
 }
-type Engine = ReturnType<Scene["getEngine"]> & {
-  _gl?: WebGL2RenderingContext;
-  _device?: { queue: { onSubmittedWorkDone(): Promise<void> } };
-  captureGPUFrameTime?: (on: boolean) => void;
-  getGPUFrameTimeCounter?: () => { current: number };
-};
 const page = window as unknown as {
   __ready?: boolean;
   __error?: string;
@@ -76,81 +61,51 @@ const page = window as unknown as {
   __fogCost?: unknown;
 };
 
-const STATES = ["no fog", "still fog", "moving fog"] as const,
-  /** As the game does it: with fewer points the fog moves in its coarse step. */
-  SETTINGS = [
-    { name: "low", renderScale: 0.67 },
-    { name: "medium", renderScale: 0.85 },
+const SETTINGS = [
     { name: "high", renderScale: 1 },
-  ].slice(quick ? -1 : 0),
-  /** Metres from the middle of the dark field. */
+    { name: "medium", renderScale: 0.85 },
+    { name: "low", renderScale: 0.67 },
+  ].slice(0, quick ? 1 : 3),
   PLACES = [
-    { name: "edge of the field", x: 2290, y: -180 },
-    { name: "thick of it", x: 1480, y: -180 },
-  ],
+    { name: "thick", x: 1480, y: -180 },
+    { name: "edge", x: 2290, y: -180 },
+  ].slice(0, quick ? 1 : 2),
   STEP_MS = 1000 / 60,
-  /** Each case is measured twice, forwards and backwards, so that a card that warms up treats all alike. */
-  ROUNDS = 2,
-  PART_MS = 1000,
-  /** Milliseconds of the pictures before each part: first the fog comes or goes, which takes some seconds
-   * (`createAmbienceGlide`, a tenth at the most each time), then the ship draws its wake. */
-  SETTLE = [
-    ...Array.from({ length: 56 }, () => 100),
-    ...Array.from({ length: quick ? 4 : 30 }, () => 33),
-  ];
+  FRAMES = quick ? 4 : 16,
+  ROUNDS = quick ? 1 : 5;
+type Place = (typeof PLACES)[number];
+interface Sample {
+  cardMs: number;
+  scriptMs: number;
+  readbackMs: number;
+  fog: number | undefined;
+}
 interface Row {
   setting: string;
   place: string;
-  state: (typeof STATES)[number];
-  /** Milliseconds of each round: processor and card together, and the card alone where it tells. */
-  whole: number[];
-  card: number[];
-  fog?: number;
+  points: string;
+  still: Sample[];
+  moving: Sample[];
+  clear: Sample[];
 }
-const rows: Row[] = SETTINGS.flatMap(({ name: setting }) =>
-  PLACES.flatMap(({ name: place }) =>
-    STATES.map((state) => ({ setting, place, state, whole: [], card: [] })),
-  ),
-);
-const mean = (all: number[]) =>
-    all.length ? all.reduce((a, b) => a + b, 0) / all.length : NaN,
-  /** Without the slowest and the fastest tenth. */
-  calm = (all: number[]) => {
-    const cut = Math.floor(all.length / 10),
-      sorted = [...all].sort((a, b) => a - b);
-    return mean(sorted.slice(cut, sorted.length - cut));
-  },
-  ms = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "–"),
-  of = (setting: string, place: string, state: string) =>
-    rows.find(
-      (r) => r.setting === setting && r.place === place && r.state === state,
-    )!,
-  /** What moving adds to still fog, and how far the two rounds are apart. */
-  adds = (setting: string, place: string, from = "still fog") => {
-    const a = of(setting, place, from).whole,
-      each = of(setting, place, "moving fog").whole.map((v, i) => v - a[i]!);
-    return {
-      by: mean(each),
-      apart: each.length > 1 ? Math.abs(each[0]! - each[1]!) / 2 : NaN,
-    };
-  };
-function draw() {
+const card = (samples: Sample[]) => samples.map((s) => s.cardMs);
+const ms = (value: number) => (Number.isFinite(value) ? value.toFixed(2) : "–");
+function draw(rows: Row[]) {
   el("rows").innerHTML =
-    `<table><tr><th>Setting</th><th>Where</th><th>No fog, ms</th><th>Still fog, ms</th><th>Moving fog, ms</th><th>Moving adds, ms</th></tr>${SETTINGS.flatMap(
-      ({ name: s }) =>
-        PLACES.map(({ name: p }) => {
-          const add = adds(s, p);
-          return `<tr><td>${s}</td><td>${p}</td>${STATES.map((state) => `<td>${ms(mean(of(s, p, state).whole))}</td>`).join("")}<td><b>${ms(add.by)}</b>${Number.isFinite(add.apart) ? ` ± ${ms(add.apart)}` : ""}</td></tr>`;
-        }),
-    ).join("")}</table>`;
+    `<table><tr><th>Setting</th><th>Where</th><th>No fog, ms</th><th>Still, ms</th><th>Moving, ms</th><th>Moving adds, ms</th><th>Pairs</th></tr>${rows
+      .map((r) => {
+        const { by, spread, pairs } = motionCost(card(r.still), card(r.moving));
+        return `<tr><td>${r.setting}</td><td>${r.place}</td>${[r.clear, r.still, r.moving].map((a) => `<td>${ms(median(card(a).filter(Number.isFinite)))}</td>`).join("")}<td><b>${ms(by)}</b>${pairs > 1 ? " ± " + ms(spread) : ""}</td><td>${pairs}</td></tr>`;
+      })
+      .join("")}</table>`;
 }
 /** Everything that is drawn waits here for `picture`. */
 let waiting: FrameRequestCallback[] = [],
   clock = 4_000_000,
-  phase = 0;
+  phase = 0,
+  delta = STEP_MS;
 function picture(place: { x: number; y: number }, stepMs = STEP_MS) {
-  const { __areas: areas } = page,
-    engine = page.__scene.getEngine() as Engine;
+  const { __areas: areas } = page;
   clock += stepMs;
   phase += stepMs / 1000;
   // A circle of 110 m at 60 m/s with the engines on, and two missiles beside it.
@@ -167,107 +122,169 @@ function picture(place: { x: number; y: number }, stepMs = STEP_MS) {
       y: y + side * Math.sin(turn),
     })),
   });
-  areas.hold(clock);
+  // Leave performance.now() real. Freezing it defeats the time budgets for
+  // background work such as thinning the ship's glow masks.
+  delta = stepMs;
+  areas.clock(1_800_000_000 + clock / 1000);
   areas.show();
   const all = waiting;
   waiting = [];
   for (const run of all) run(clock);
-  if (engine._device) return engine._device.queue.onSubmittedWorkDone();
-  // Reading a point waits until the card has drawn it.
-  const gl = engine._gl!;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-  return undefined;
 }
-/** So that the page can show how far it is. */
 const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
-
 async function measure() {
-  const { __areas: areas, __world: world } = page,
-    engine = page.__scene.getEngine() as Engine,
+  const { __areas: areas, __world: world, __scene: scene } = page,
+    engine = scene.getEngine(),
     kept = world.renderQuality(),
-    timer = !!engine.getCaps().timerQuery && !!engine.captureGPUFrameTime,
-    began = now();
+    began = now(),
+    expired = () => !quick && now() - began >= 82_000,
+    timer = cardTimer(engine as unknown as TimerEngine, expired),
+    rows: Row[] = [],
+    has = () => !!scene.getMeshByName("fog-stream")?.isEnabled();
   let hidden = document.hidden,
-    done = 0;
-  const hide = () => (hidden ||= document.hidden);
+    timedOut = false;
+  const hide = () => {
+    hidden ||= document.hidden;
+  };
   document.addEventListener("visibilitychange", hide);
-  if (timer) engine.captureGPUFrameTime!(true);
-  for (const r of rows) ((r.whole = []), (r.card = []));
   el("buttons").hidden = true;
   el("big").textContent = "";
-  async function part(row: Row, place: (typeof PLACES)[number], n?: number) {
+  el("rows").textContent = "";
+  el("small").textContent = "";
+  page.__fogCost = undefined;
+  // Bound the number of outstanding pictures even during the warm-up.
+  async function run(place: Place, n: number, step = STEP_MS) {
+    for (let i = 0; i < n; i++) {
+      if (expired()) return;
+      picture(place, step);
+      if (i % 8 === 7) await breathe();
+    }
+    await breathe();
+  }
+  async function sample(place: Place): Promise<Sample> {
+    let script = 0;
+    const from = now(),
+      times = await timer!(() => {
+        const start = now();
+        picture(place);
+        script += now() - start;
+      }, FRAMES);
+    return {
+      cardMs: frameCost(times, FRAMES),
+      scriptMs: script / FRAMES,
+      readbackMs: now() - from - script,
+      fog: areas.now?.ambience.fog.density,
+    };
+  }
+  // Lightning must not fall into only one half of a pair.
+  const calm = { storm: { perMinute: 0, brightness: 0 } };
+  try {
     el("head").textContent =
-      `Measuring ${++done} of ${rows.length * ROUNDS}. Please keep this window in front.`;
-    draw();
-    areas.change = row.state === "no fog" ? { fog: { density: 0 } } : undefined;
-    world.setRenderQuality({
-      fogMotion: row.state === "moving fog" ? "full" : "off",
-    });
-    phase = -SETTLE.reduce((a, b) => a + b, 0) / 1000;
-    for (const [i, stepMs] of SETTLE.entries()) {
-      await picture(place, stepMs);
-      if (i % 10 === 9) await breathe();
-    }
-    row.fog = areas.now?.ambience.fog.density;
-    const whole: number[] = [],
-      card: number[] = [],
-      from = now();
-    for (let i = 0; n ? i < n : i < 12 || now() - from < PART_MS; i++) {
-      const start = now();
-      await picture(place);
-      whole.push(now() - start);
-      const gpu = timer ? engine.getGPUFrameTimeCounter!().current : 0;
-      if (gpu > 0) card.push(gpu / 1e6);
-      if (i % 10 === 9) await breathe();
-    }
-    row.whole.push(calm(whole));
-    if (card.length) row.card.push(calm(card));
-    return whole.length;
+      "Warming up the ship and fog. Keep this window in front.";
+    world.setRenderQuality({ fogMotion: "full", renderScale: 1 });
+    areas.change = calm;
+    const thick = PLACES[0]!;
+    await run(thick, quick ? 8 : 64, 100);
+    for (let i = 0; !has() && !expired() && i < 80; i++)
+      await run(thick, 2, 100);
+    if (!has() && !expired())
+      throw Error("The moving fog did not start on this card");
+    // Keep submitting work, without a wait after each frame.
+    while (!quick && now() - began < 4000) await run(thick, 8);
+    if (timer)
+      outer: for (const setting of SETTINGS) {
+        if (expired()) break;
+        world.setRenderQuality({ renderScale: setting.renderScale });
+        for (const place of PLACES) {
+          // Only one field transition per location. Discard the entire glide.
+          areas.change = calm;
+          await run(place, quick ? 2 : 72, 100);
+          const row: Row = {
+            setting: setting.name,
+            place: place.name,
+            points: `${engine.getRenderWidth()}x${engine.getRenderHeight()}`,
+            still: [],
+            moving: [],
+            clear: [],
+          };
+          rows.push(row);
+          for (let round = 0; round < ROUNDS; round++) {
+            el("head").textContent =
+              `${setting.name}, ${place.name} fog · round ${round + 1} of ${ROUNDS}. Keep this window in front.`;
+            for (const moving of [false, true]) {
+              if (expired()) break outer;
+              world.setRenderQuality({ fogMotion: moving ? "full" : "off" });
+              // Same approach and turn for A and B. Let the wake fade in for
+              // more than 1.6 simulated seconds, then settle at normal speed.
+              phase = -2;
+              await run(place, quick ? 3 : 19, 100);
+              await run(place, quick ? 2 : 6);
+              if (expired()) break outer;
+              if (has() !== moving)
+                throw Error("The requested fog setting did not take effect");
+              (moving ? row.moving : row.still).push(await sample(place));
+            }
+            draw(rows);
+          }
+          // Keep clear-space timings separate, outside the interleaved pairs.
+          if (!quick) {
+            areas.change = { ...calm, fog: { density: 0 } };
+            phase = -7.8;
+            await run(place, 78, 100);
+            if (expired()) break outer;
+            if ((areas.now?.ambience.fog.density ?? 1) <= 0.002)
+              row.clear.push(await sample(place));
+          }
+        }
+      }
+    timedOut = expired();
+  } finally {
+    document.removeEventListener("visibilitychange", hide);
+    world.setRenderQuality(kept);
+    areas.change = undefined;
   }
-  for (const setting of SETTINGS) {
-    world.setRenderQuality({ renderScale: setting.renderScale });
-    for (const place of PLACES) {
-      const mine = STATES.map((s) => of(setting.name, place.name, s));
-      // The same number of pictures for all three, so that they see the same.
-      let n = quick ? 6 : undefined;
-      for (const row of [...mine].reverse()) n = await part(row, place, n);
-      for (const row of mine) await part(row, place, n);
-    }
-  }
-  document.removeEventListener("visibilitychange", hide);
-  if (timer) engine.captureGPUFrameTime!(false);
-  world.setRenderQuality(kept);
-  const gl = engine.getInfo?.(),
-    most = adds("high", "thick of it"),
-    fine = "0.6 ms is the most it may cost.",
+  const first = rows[0],
+    most = motionCost(card(first?.still ?? []), card(first?.moving ?? [])),
+    valid = !hidden && !quick && most.pairs >= 3,
+    gl = engine.getInfo?.(),
     report = {
       kind: "fog-cost",
-      at: new Date(performance.timeOrigin).toISOString(),
+      at: new Date().toISOString(),
       seconds: Math.round((now() - began) / 1000),
       backend: world.getRenderBackend().active,
       card: gl,
-      points: `${engine.getRenderWidth()}x${engine.getRenderHeight()} at high`,
       hidden,
-      addsHighThickMs: +most.by.toFixed(3),
-      rows: rows.map((r) => ({
-        ...{ setting: r.setting, place: r.place, state: r.state },
-        ...{ fog: r.fog && +r.fog.toFixed(2) },
-        wholeMs: r.whole.map((v) => +v.toFixed(3)),
-        cardMs: r.card.map((v) => +v.toFixed(3)),
-      })),
+      timedOut,
+      quick,
+      timer: !!timer,
+      framesPerSample: FRAMES,
+      addsHighThickMs: valid ? most.by : null,
+      spreadMs: valid ? most.spread : null,
+      rows,
     };
   page.__fogCost = report;
-  draw();
-  el("head").textContent = hidden
-    ? "The window was hidden for a while. Please measure again."
-    : "Moving fog adds this much to a picture, high setting, in the thick of it:";
-  el("big").textContent = `${ms(most.by)} ms`;
+  draw(rows);
+  el("head").textContent =
+    "High setting, in thick fog · graphics card time per picture";
+  el("big").textContent = hidden
+    ? "The window was hidden. Please measure again."
+    : !timer
+      ? "Card timing unavailable. Try the other renderer."
+      : quick
+        ? "Asset check only"
+        : !valid
+          ? "Too few valid pairs. Please measure again."
+          : `Moving fog costs ${ms(most.by)} ms, give or take ${ms(most.spread)}.`;
   el("small").textContent =
-    `${fine} At 60 pictures a second there are 16.67 ms for each. ± is how far two rounds were apart. ${report.backend}, ${report.points}, ${gl?.renderer ?? ""}, ${report.seconds} s.`;
+    `Goal ≤ 0.60 ms. Median of paired differences ± median absolute deviation. ${report.backend}, ${first?.points ?? size} at high, ${gl?.renderer ?? ""}, ${report.seconds} s. ${timedOut ? "Time limit reached. Only completed samples are shown." : ""}`;
   el("other").textContent =
     report.backend === "webgl" ? "Measure with WebGPU" : "Measure with WebGL2";
   el("buttons").hidden = false;
+}
+function failed(error: unknown) {
+  el("head").textContent = `It stopped: ${String(error)}`;
+  page.__error = String(error);
+  if (page.__world) el("buttons").hidden = false;
 }
 async function copy() {
   const text = JSON.stringify(page.__fogCost);
@@ -290,13 +307,15 @@ async function main() {
     fit = () => {
       canvas.style.transform = `scale(${Math.max(innerWidth / canvas.clientWidth, innerHeight / canvas.clientHeight)})`;
     },
-    backend = asked.get("backend");
-  if (backend) localStorage.setItem("sidereal.render-backend.v1", backend);
+    backend = asked.get("backend") ?? "auto",
+    key = "sidereal.render-backend.v1",
+    previous = localStorage.getItem(key);
+  localStorage.setItem(key, backend);
   asked.set("w", String(width));
   asked.set("h", String(height));
   history.replaceState(null, "", `?${asked}`);
   el("copy").onclick = () => void copy();
-  el("again").onclick = () => void measure();
+  el("again").onclick = () => void measure().catch(failed);
   el("other").onclick = () => {
     const active = page.__world.getRenderBackend().active;
     location.search = new URLSearchParams({
@@ -310,21 +329,13 @@ async function main() {
     if (page.__error) throw Error(page.__error);
     await new Promise((done) => setTimeout(done, 100));
   }
+  if (previous === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, previous);
   fit();
+  page.__scene.getEngine().getDeltaTime = () => delta;
   // From here on nothing is drawn but by `picture`.
   window.requestAnimationFrame = (run) => waiting.push(run);
   while (!waiting.length) await new Promise((done) => setTimeout(done, 50));
-  // Shaders of all states and the pictures of the missiles come first.
-  page.__world.setRenderQuality({ fogMotion: "full", renderScale: 1 });
-  const has = () => page.__scene.getMeshByName("fog-stream")?.isEnabled();
-  for (let i = 0; i < 600 && (i < 60 || !has()); i++) {
-    await picture(PLACES[1]!, 50);
-    await breathe();
-  }
-  if (!has()) throw Error("The moving fog did not start on this card");
   await measure();
 }
-main().catch((error: unknown) => {
-  el("head").textContent = `It stopped: ${String(error)}`;
-  page.__error = String(error);
-});
+main().catch(failed);
