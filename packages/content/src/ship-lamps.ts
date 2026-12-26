@@ -43,8 +43,8 @@ export const shipLampSpec = (componentId: string): ShipLampSpec | undefined =>
 export const isShipLamp = (componentId: string) =>
   shipLampSpec(componentId) !== undefined;
 
-/** Warm white, linear light. */
-export const LAMP_COLOUR = [1, 0.86, 0.66] as const;
+/** Warm white, linear light: the same for the glass, the cone and what is lit. */
+export const LAMP_COLOUR = [1, 0.91, 0.78] as const;
 /** How fast the head of a spot light turns, degrees a second. */
 export const SPOT_TURN_DEG_S = 95;
 /** On the roof it turns all the way round, on a side this far to each side of straight out. */

@@ -151,7 +151,7 @@ ${fn(
 )}`;
 }
 
-/** The light in the fog at one point of a fan. */
+/** The light in the fog at one point of a fan, and the halo round the glass of a lamp. */
 export function lampHaze(gpu: boolean) {
   const v3 = gpu ? "vec3f" : "vec3",
     f = gpu ? "f32" : "float",
@@ -199,17 +199,30 @@ ${fn(
   ${set(f, "time", `${u}lampsCount.w`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
   ${set(f, "bare", `edge * edge * lampFall(far, ${u}lampsAt[i].w)`)}
-  ${set(f, "dust", "0.07 * exp(-far * 0.08)")}
+  ${set(f, "dust", "0.045 * exp(-far * 0.08) + 0.3 * exp(-far * 1.1)")}
   // Neither clouds nor shadows are worked out where nothing would be seen.
   if (bare * (dust + 0.1 * fog) * ${u}lampsLight[i].x < 0.0015) { return ${v3}(0.0); }
   ${gpu ? "var cloud: f32" : "float cloud"} = 0.0;
   if (fog > 0.0) {
     cloud = 0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06));
   }
-  // Dust shines close to the lamp even in clear space.
+  // Dust shines close to the lamp even in clear space; the start of the cone is bright.
   ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
-  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.3 * fog) * amount`)}
+  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.12 * fog) * amount`)}
   // Never burnt out to white close to the lamp.
   return light / (${v3}(1.0) + light * 0.9);`,
+)}
+${fn(
+  v3,
+  "lampHalo",
+  [
+    [gpu ? "i32" : "int", "i"],
+    [f, "off"],
+  ],
+  `
+  // Round the glass: a small white middle and a soft ring, however strong the lamp is.
+  ${set(f, "near", "max(0.0, 1.0 - off)")}
+  ${set(v3, "light", `${u}lampsLight[i].xyz`)}
+  return light / (${v3}(1.5) + light) * (near * near * near * 0.55 + smoothstep(0.75, 0.95, near) * 0.8);`,
 )}`;
 }
