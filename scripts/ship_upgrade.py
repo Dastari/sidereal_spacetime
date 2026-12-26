@@ -56,6 +56,8 @@ RUNNING_TABLES = {
     'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
     'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
     'ship_plumes', 'ship_vicinity', 'space_contacts',
+    # The keys that others hold, and whether their ship is at rest: somebody may play during an upgrade.
+    'input', 'ship_rest',
 }
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
     'local_x', 'local_y', 'local_heading', 'ref_ship_id', 'ref_vx', 'ref_vy', 'forward', 'strafe',
@@ -380,7 +382,7 @@ def verify(args):
     for name in WIPED_SHIP_TABLES:
         if name in RUNNING_TABLES:
             continue
-        if name in ('construction_location', 'world_admission', 'input'):
+        if name in ('construction_location', 'world_admission'):
             same(name, keep=lambda r: r.get('character_id') != character_id)
         elif name in ('eva_body', 'eva_airlock_cycle'):
             # EVA rows keep simulating (bodies drift and follow hulls); compare identity and state only.
