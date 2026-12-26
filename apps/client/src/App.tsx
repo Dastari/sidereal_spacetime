@@ -318,9 +318,11 @@ import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
+import { isOwnersStorage } from "@sidereal/sim/fitted-storage";
 import {
   containerSelection,
   containerSelectionForShip,
+  prefabStorageSocketKey,
   storageObjectDetails,
 } from "./container-selection";
 import { interiorScopeFor } from "./interior-scope";
@@ -2291,6 +2293,7 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const worksHere = !!c && ready && isCrewHere(c.db);
   const shipFuel =
     ready &&
     c &&
@@ -2305,9 +2308,9 @@ export default function App({
       ? buildShipFuelState(c.db, {
           shipId: actor.shipId,
           owned: ownsCurrentShip || !!gameShipAccess,
+          crew: worksHere,
         })
       : undefined;
-  const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
       ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
@@ -3825,17 +3828,26 @@ export default function App({
         piles: pilesInSpace(c.db),
         held: beamOf(c.db)?.targetId,
       });
-      const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
+      const outsideOf = (shipId: string) => {
+        const row = c.db.visibleShipDescriptions.shipId.find(shipId);
+        return (
+          row &&
+          publishedExteriorModels(
+            row.publishedExteriorAssetId,
+            row.appearanceRevision,
+          )?.ship
+        );
+      };
       const weaponBoxes = weaponStorageTips({
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) => !gunsOfStation(row.placedObjectId),
         ),
-        ship:
-          outside &&
-          publishedExteriorModels(
-            outside.publishedExteriorAssetId,
-            outside.appearanceRevision,
-          )?.ship,
+        ship: outsideOf(evaShipPose.id),
+        pose: evaShipPose,
+        other: (shipId) => {
+          const pose = c.db.visibleShipMotion.shipId.find(shipId);
+          return pose ? { pose, ship: outsideOf(shipId) } : undefined;
+        },
         at: { x: evaView.localX, y: evaView.localY },
       });
       const stationGuns = stationGunTips({
@@ -4005,6 +4017,10 @@ export default function App({
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
           !worksHere,
+        ownersOnly: worksHere
+          ? (id) =>
+              isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")
+          : undefined,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
