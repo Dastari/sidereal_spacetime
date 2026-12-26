@@ -4706,6 +4706,7 @@ export default function App({
     errorNote.again("autopilot");
     const question =
       typeof goal === "object" &&
+      "x" in goal &&
       harmQuestion(goal, live.current.observer, live.current.areas);
     if (question) return setError(question, "autopilot");
     autopilot.asked(!!goal);
