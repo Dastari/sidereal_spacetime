@@ -81009,6 +81009,86 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t2",
+    "name": "Barbican ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t2.webp",
+    "triangles": 2356,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t3",
+    "name": "Barbican ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t3.webp",
+    "triangles": 2348,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t4",
+    "name": "Barbican ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t4.webp",
+    "triangles": 2388,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t5",
+    "name": "Barbican ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t5.webp",
+    "triangles": 2444,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t2",
+    "name": "Bastion ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t2.webp",
+    "triangles": 3456,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t3",
+    "name": "Bastion ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t3.webp",
+    "triangles": 3492,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t4",
+    "name": "Bastion ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t4.webp",
+    "triangles": 3528,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t5",
+    "name": "Bastion ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t5.webp",
+    "triangles": 3604,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/baton.t2",
     "name": "Baton, technology 2",
     "group": "Equipment",
@@ -81089,6 +81169,86 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t2",
+    "name": "Bulkhead ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t2.webp",
+    "triangles": 2888,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t3",
+    "name": "Bulkhead ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t3.webp",
+    "triangles": 2932,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t4",
+    "name": "Bulkhead ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t4.webp",
+    "triangles": 2980,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t5",
+    "name": "Bulkhead ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t5.webp",
+    "triangles": 3060,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t2",
+    "name": "Buttress ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t2.webp",
+    "triangles": 2394,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t3",
+    "name": "Buttress ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t3.webp",
+    "triangles": 2418,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t4",
+    "name": "Buttress ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t4.webp",
+    "triangles": 2466,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t5",
+    "name": "Buttress ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t5.webp",
+    "triangles": 2514,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/cairn_ballistic.t2",
     "name": "Cairn ballistic, technology 2",
     "group": "Equipment",
@@ -81126,6 +81286,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t5.webp",
     "triangles": 2812,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t2",
+    "name": "Casemate ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t2.webp",
+    "triangles": 2824,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t3",
+    "name": "Casemate ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t3.webp",
+    "triangles": 2800,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t4",
+    "name": "Casemate ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t4.webp",
+    "triangles": 2860,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t5",
+    "name": "Casemate ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t5.webp",
+    "triangles": 2992,
     "materials": []
   },
   {
@@ -81369,6 +81569,86 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t2",
+    "name": "Glacis ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t2.webp",
+    "triangles": 2898,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t3",
+    "name": "Glacis ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t3.webp",
+    "triangles": 2902,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t4",
+    "name": "Glacis ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t4.webp",
+    "triangles": 3058,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t5",
+    "name": "Glacis ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t5.webp",
+    "triangles": 3198,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/grapple.t2",
+    "name": "Grapple, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t2.webp",
+    "triangles": 2158,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/grapple.t3",
+    "name": "Grapple, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t3.webp",
+    "triangles": 2266,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/grapple.t4",
+    "name": "Grapple, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t4.webp",
+    "triangles": 2262,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/grapple.t5",
+    "name": "Grapple, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t5.webp",
+    "triangles": 2322,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/hasp_ballistic.t2",
     "name": "Hasp ballistic, technology 2",
     "group": "Equipment",
@@ -81489,6 +81769,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/medgun.t2",
+    "name": "Medgun, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t2.webp",
+    "triangles": 1534,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/medgun.t3",
+    "name": "Medgun, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t3.webp",
+    "triangles": 1554,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/medgun.t4",
+    "name": "Medgun, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t4.webp",
+    "triangles": 1626,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/medgun.t5",
+    "name": "Medgun, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t5.webp",
+    "triangles": 1666,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/merlon_ballistic.t2",
     "name": "Merlon ballistic, technology 2",
     "group": "Equipment",
@@ -81566,6 +81886,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/mining_drill.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/mining-drill.t5.webp",
     "triangles": 2070,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/multi_tool.t2",
+    "name": "Multi tool, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t2.webp",
+    "triangles": 1612,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/multi_tool.t3",
+    "name": "Multi tool, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t3.webp",
+    "triangles": 1640,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/multi_tool.t4",
+    "name": "Multi tool, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t4.webp",
+    "triangles": 1724,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/multi_tool.t5",
+    "name": "Multi tool, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t5.webp",
+    "triangles": 1760,
     "materials": []
   },
   {
@@ -81729,6 +82089,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t2",
+    "name": "Portcullis ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t2.webp",
+    "triangles": 2796,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t3",
+    "name": "Portcullis ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t3.webp",
+    "triangles": 2788,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t4",
+    "name": "Portcullis ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t4.webp",
+    "triangles": 2852,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t5",
+    "name": "Portcullis ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t5.webp",
+    "triangles": 2900,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/postern_ballistic.t2",
     "name": "Postern ballistic, technology 2",
     "group": "Equipment",
@@ -81806,6 +82206,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/rail_rifle.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/rail-rifle.t5.webp",
     "triangles": 2780,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t2",
+    "name": "Redoubt ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t2.webp",
+    "triangles": 3122,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t3",
+    "name": "Redoubt ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t3.webp",
+    "triangles": 3114,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t4",
+    "name": "Redoubt ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t4.webp",
+    "triangles": 3074,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t5",
+    "name": "Redoubt ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t5.webp",
+    "triangles": 3262,
     "materials": []
   },
   {
@@ -81969,6 +82409,86 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/sample_scanner.t2",
+    "name": "Sample scanner, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t2.webp",
+    "triangles": 1416,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sample_scanner.t3",
+    "name": "Sample scanner, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t3.webp",
+    "triangles": 1416,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sample_scanner.t4",
+    "name": "Sample scanner, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t4.webp",
+    "triangles": 1492,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sample_scanner.t5",
+    "name": "Sample scanner, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t5.webp",
+    "triangles": 1476,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/scanner.t2",
+    "name": "Scanner, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t2.webp",
+    "triangles": 1018,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/scanner.t3",
+    "name": "Scanner, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t3.webp",
+    "triangles": 1098,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/scanner.t4",
+    "name": "Scanner, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t4.webp",
+    "triangles": 1118,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/scanner.t5",
+    "name": "Scanner, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t5.webp",
+    "triangles": 1170,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/shotgun.t2",
     "name": "Shotgun, technology 2",
     "group": "Equipment",
@@ -82006,6 +82526,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t5.webp",
     "triangles": 2254,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t2",
+    "name": "Sluice ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t2.webp",
+    "triangles": 2205,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t3",
+    "name": "Sluice ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t3.webp",
+    "triangles": 2189,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t4",
+    "name": "Sluice ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t4.webp",
+    "triangles": 2253,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t5",
+    "name": "Sluice ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t5.webp",
+    "triangles": 2389,
     "materials": []
   },
   {
@@ -82086,6 +82646,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/stockade_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/stockade-ballistic.t5.webp",
     "triangles": 3720,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stun_gun.t2",
+    "name": "Stun gun, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t2.webp",
+    "triangles": 1828,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stun_gun.t3",
+    "name": "Stun gun, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t3.webp",
+    "triangles": 1912,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stun_gun.t4",
+    "name": "Stun gun, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t4.webp",
+    "triangles": 1932,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stun_gun.t5",
+    "name": "Stun gun, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t5.webp",
+    "triangles": 1996,
     "materials": []
   },
   {
@@ -82289,646 +82889,6 @@
     "materials": []
   },
   {
-    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t2",
-    "name": "Wicket ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t2.webp",
-    "triangles": 1498,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t3",
-    "name": "Wicket ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t3.webp",
-    "triangles": 1418,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t4",
-    "name": "Wicket ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t4.webp",
-    "triangles": 1530,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t5",
-    "name": "Wicket ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t5.webp",
-    "triangles": 1538,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t2",
-    "name": "Barbican ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t2.webp",
-    "triangles": 2356,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t3",
-    "name": "Barbican ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t3.webp",
-    "triangles": 2348,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t4",
-    "name": "Barbican ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t4.webp",
-    "triangles": 2388,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/barbican_ballistic.t5",
-    "name": "Barbican ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/barbican_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/barbican-ballistic.t5.webp",
-    "triangles": 2444,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t2",
-    "name": "Bulkhead ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t2.webp",
-    "triangles": 2888,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t3",
-    "name": "Bulkhead ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t3.webp",
-    "triangles": 2932,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t4",
-    "name": "Bulkhead ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t4.webp",
-    "triangles": 2980,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bulkhead_ballistic.t5",
-    "name": "Bulkhead ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bulkhead_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bulkhead-ballistic.t5.webp",
-    "triangles": 3060,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t2",
-    "name": "Buttress ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t2.webp",
-    "triangles": 2394,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t3",
-    "name": "Buttress ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t3.webp",
-    "triangles": 2418,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t4",
-    "name": "Buttress ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t4.webp",
-    "triangles": 2466,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/buttress_ballistic.t5",
-    "name": "Buttress ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/buttress_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/buttress-ballistic.t5.webp",
-    "triangles": 2514,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t2",
-    "name": "Portcullis ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t2.webp",
-    "triangles": 2796,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t3",
-    "name": "Portcullis ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t3.webp",
-    "triangles": 2788,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t4",
-    "name": "Portcullis ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t4.webp",
-    "triangles": 2852,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/portcullis_ballistic.t5",
-    "name": "Portcullis ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/portcullis_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/portcullis-ballistic.t5.webp",
-    "triangles": 2900,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t2",
-    "name": "Sluice ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t2.webp",
-    "triangles": 2205,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t3",
-    "name": "Sluice ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t3.webp",
-    "triangles": 2189,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t4",
-    "name": "Sluice ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t4.webp",
-    "triangles": 2253,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sluice_ballistic.t5",
-    "name": "Sluice ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/sluice_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sluice-ballistic.t5.webp",
-    "triangles": 2389,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t2",
-    "name": "Bastion ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t2.webp",
-    "triangles": 3456,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t3",
-    "name": "Bastion ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t3.webp",
-    "triangles": 3492,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t4",
-    "name": "Bastion ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t4.webp",
-    "triangles": 3528,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/bastion_ballistic.t5",
-    "name": "Bastion ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/bastion_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/bastion-ballistic.t5.webp",
-    "triangles": 3604,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t2",
-    "name": "Casemate ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t2.webp",
-    "triangles": 2824,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t3",
-    "name": "Casemate ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t3.webp",
-    "triangles": 2800,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t4",
-    "name": "Casemate ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t4.webp",
-    "triangles": 2860,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/casemate_ballistic.t5",
-    "name": "Casemate ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/casemate_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/casemate-ballistic.t5.webp",
-    "triangles": 2992,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t2",
-    "name": "Glacis ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t2.webp",
-    "triangles": 2898,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t3",
-    "name": "Glacis ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t3.webp",
-    "triangles": 2902,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t4",
-    "name": "Glacis ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t4.webp",
-    "triangles": 3058,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/glacis_ballistic.t5",
-    "name": "Glacis ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/glacis_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/glacis-ballistic.t5.webp",
-    "triangles": 3198,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t2",
-    "name": "Redoubt ballistic, technology 2",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t2.webp",
-    "triangles": 3122,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t3",
-    "name": "Redoubt ballistic, technology 3",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t3.webp",
-    "triangles": 3114,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t4",
-    "name": "Redoubt ballistic, technology 4",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t4.webp",
-    "triangles": 3074,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/redoubt_ballistic.t5",
-    "name": "Redoubt ballistic, technology 5",
-    "group": "Equipment",
-    "category": "Firearms",
-    "path": "/assets/crew/first-guns-r001/items/tech/redoubt_ballistic.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/redoubt-ballistic.t5.webp",
-    "triangles": 3262,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/grapple.t2",
-    "name": "Grapple, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t2.webp",
-    "triangles": 2158,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/grapple.t3",
-    "name": "Grapple, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t3.webp",
-    "triangles": 2266,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/grapple.t4",
-    "name": "Grapple, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t4.webp",
-    "triangles": 2262,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/grapple.t5",
-    "name": "Grapple, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/grapple.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/grapple.t5.webp",
-    "triangles": 2322,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/medgun.t2",
-    "name": "Medgun, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t2.webp",
-    "triangles": 1534,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/medgun.t3",
-    "name": "Medgun, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t3.webp",
-    "triangles": 1554,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/medgun.t4",
-    "name": "Medgun, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t4.webp",
-    "triangles": 1626,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/medgun.t5",
-    "name": "Medgun, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/medgun.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/medgun.t5.webp",
-    "triangles": 1666,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/multi_tool.t2",
-    "name": "Multi tool, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t2.webp",
-    "triangles": 1612,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/multi_tool.t3",
-    "name": "Multi tool, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t3.webp",
-    "triangles": 1640,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/multi_tool.t4",
-    "name": "Multi tool, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t4.webp",
-    "triangles": 1724,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/multi_tool.t5",
-    "name": "Multi tool, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/multi_tool.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/multi-tool.t5.webp",
-    "triangles": 1760,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sample_scanner.t2",
-    "name": "Sample scanner, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t2.webp",
-    "triangles": 1416,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sample_scanner.t3",
-    "name": "Sample scanner, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t3.webp",
-    "triangles": 1416,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sample_scanner.t4",
-    "name": "Sample scanner, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t4.webp",
-    "triangles": 1492,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/sample_scanner.t5",
-    "name": "Sample scanner, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/sample_scanner.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/sample-scanner.t5.webp",
-    "triangles": 1476,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/scanner.t2",
-    "name": "Scanner, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t2.webp",
-    "triangles": 1018,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/scanner.t3",
-    "name": "Scanner, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t3.webp",
-    "triangles": 1098,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/scanner.t4",
-    "name": "Scanner, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t4.webp",
-    "triangles": 1118,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/scanner.t5",
-    "name": "Scanner, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/scanner.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/scanner.t5.webp",
-    "triangles": 1170,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/stun_gun.t2",
-    "name": "Stun gun, technology 2",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t2.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t2.webp",
-    "triangles": 1828,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/stun_gun.t3",
-    "name": "Stun gun, technology 3",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t3.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t3.webp",
-    "triangles": 1912,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/stun_gun.t4",
-    "name": "Stun gun, technology 4",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t4.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t4.webp",
-    "triangles": 1932,
-    "materials": []
-  },
-  {
-    "id": "crew/first-guns-r001/items/tech/stun_gun.t5",
-    "name": "Stun gun, technology 5",
-    "group": "Equipment",
-    "category": "Field equipment",
-    "path": "/assets/crew/first-guns-r001/items/tech/stun_gun.t5.glb",
-    "icon": "/assets/crew/first-guns-r001/icons/tech/stun-gun.t5.webp",
-    "triangles": 1996,
-    "materials": []
-  },
-  {
     "id": "crew/first-guns-r001/items/tech/welder.t2",
     "name": "Welder, technology 2",
     "group": "Equipment",
@@ -82966,6 +82926,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/welder.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/welder.t5.webp",
     "triangles": 1768,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t2",
+    "name": "Wicket ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t2.webp",
+    "triangles": 1498,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t3",
+    "name": "Wicket ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t3.webp",
+    "triangles": 1418,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t4",
+    "name": "Wicket ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t4.webp",
+    "triangles": 1530,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/wicket_ballistic.t5",
+    "name": "Wicket ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t5.webp",
+    "triangles": 1538,
     "materials": []
   }
 ]
