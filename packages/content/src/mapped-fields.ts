@@ -107,8 +107,12 @@ export const KEYSTONE_DEEP_FIELD: AsteroidField = {
   ...{ dangerLevel: 20, policeLevel: 30 },
 };
 
-/** From the middle of Keystone: 24 km south-south-east, where no way leads and nothing else stands. */
-const DARK = { x: 14_000, y: -19_000 };
+/**
+ * From the middle of Keystone: 24 km south-west, 2 km beside the straight way to Bise, Fastnet and the
+ * depot. Who flies there goes through the outer fog; the rocks begin some 400 m further in, and
+ * the other side is free. Far from the gate and its ways, from the ice and from the deep field.
+ */
+const DARK = { x: -16_200, y: -17_800 };
 /**
  * A field one flies through slowly: as many rocks as a field may have, up to 30 m, in thick fog with
  * lightning. Worth the way because nickel and uranium are in no other field; nobody watches over it.

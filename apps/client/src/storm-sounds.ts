@@ -28,7 +28,8 @@ export function createStormSounds(
             near: strike.near,
             // At the edge of the area the storm has only begun.
             level:
-              storm * (strike.near ? 0.52 - Math.min(0.2, metres / 1400) : 0.38),
+              storm *
+              (strike.near ? 0.52 - Math.min(0.2, metres / 1400) : 0.38),
             x: panOf(strike.x, strike.y) * (strike.near ? 0.7 : 0.4),
           });
         }

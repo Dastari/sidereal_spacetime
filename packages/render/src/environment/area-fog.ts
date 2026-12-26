@@ -19,7 +19,7 @@ import { setMeshRole } from "../mesh-roles";
 import { softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
-const SLICES = 14;
+const SLICES = 11;
 export const FOG_LIGHTS = 8;
 /** Metres below and above the plane of the ships that hold fog. */
 const BELOW_M = 130,
@@ -61,39 +61,52 @@ uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${softCeiling(0.3, 2.2)}
 void main(){
- vec3 ray=normalize(fromEye);
  vec3 p=eye+fromEye;
+ float len=length(p.xz);
+ // Nothing can be here: over the banks and not where wisps are. Most of the picture ends at this line.
+ float most=smoothstep(fogShape.y*.55,fogShape.z,len+fogShape.z*.21+7.);
+ float high=mix(-9.,${ABOVE_M.toFixed(1)},most*most*(3.-2.*most))+15.;
+ float wisps=step(3.,p.y)*step(p.y,${ABOVE_M.toFixed(1)})*step(fogShape.y*.7,len)*step(.01,fogShape.w);
+ if((p.y>high&&wisps<.5)||p.y<${(-BELOW_M).toFixed(1)})discard;
+ // Read without a level of detail: a browser refuses the other way after a line like that.
+ vec3 ray=normalize(fromEye);
  float s=fogSize.x;
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
- vec4 big=texture2D(areaNoise,at+fogPlace.zw);
+ vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
- vec4 small=texture2D(areaNoise,at*4.+bend-fogPlace.zw*2.6);
- // Thin wisps before the ship and the rocks, which drift faster and another way.
- vec4 thin=texture2D(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29);
- // The clouds of the sky behind are seen in the thick fog too.
- vec2 far=ray.xz/(abs(ray.y)+.42);
- vec4 sky=texture2D(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5);
+ vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
+ // Thin wisps before the rocks, which drift faster and another way. None over the own ship.
+ float wisp=0.;
+ if(wisps>.5){
+  vec4 thin=texture2DLodEXT(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
+  wisp=smoothstep(.47,.74,thin.g*.62+small.r*.38)*smoothstep(3.,14.,p.y)*smoothstep(${ABOVE_M.toFixed(1)},28.,p.y);
+ }
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
- float r=length(p.xz)+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
+ float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
  float top=mix(-9.,${ABOVE_M.toFixed(1)},away*away*(3.-2.*away))+(small.r-.5)*16.;
  float body=smoothstep(top+7.,top-9.,p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
- float wisp=smoothstep(.55,.82,thin.g*.62+small.r*.38)*smoothstep(3.,14.,p.y)*smoothstep(${ABOVE_M.toFixed(1)},28.,p.y);
- sigma+=fogShape.x*fogShape.w*wisp*.012*smoothstep(fogShape.y*.7,fogShape.y*1.9,r);
+ sigma+=fogShape.x*fogShape.w*wisp*.026*smoothstep(fogShape.y*.7,fogShape.y*1.6,len);
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
- float folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
+ // The clouds of the sky behind are seen in the thick fog too.
+ float folds=0.;
+ if(away>.01){
+  vec2 far=ray.xz/(abs(ray.y)+.42);
+  vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
+  folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
+ }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
- c+=fogGlow*wisp*.16;
+ c+=fogGlow*wisp*.30;
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
