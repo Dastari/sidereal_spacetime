@@ -1,0 +1,230 @@
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { Scene } from "@babylonjs/core/scene";
+import { Camera } from "@babylonjs/core/Cameras/camera";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 as V } from "@babylonjs/core/Maths/math.vector";
+import { createVoxelItemVisual } from "../../packages/render/src/equipment/voxel-items";
+import { studyItemPalette } from "../../packages/render/src/crew/voxel-held-item";
+import { crewStudyItem } from "@sidereal/content/crew-study";
+const make = (w, h) => {
+  let e = document.createElement("canvas");
+  e.width = w;
+  e.height = h;
+  return e;
+};
+import { createLampLight } from "../../packages/render/src/weapon-feel/lamp-light";
+import { gunLookKey, withLook } from "@sidereal/content/gun-looks";
+const label = (id, k) =>
+  withLook(id, gunLookKey({ skin: "", mark: 0, technology: k }));
+function studio(w = 768, h = 434) {
+  const tile = make(w, h),
+    engine = new Engine(tile, true, {
+      preserveDrawingBuffer: true,
+      alpha: true,
+      stencil: true,
+    });
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  scene.useConstantAnimationDeltaTime = true;
+  engine.getDeltaTime = () => 1000 / 60;
+  scene.clearColor = new Color4(0, 0, 0, 0);
+  const camera = new FreeCamera("cam", new V(3, 0, 0), scene);
+  camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+  camera.minZ = 0.01;
+  scene.activeCamera = camera;
+  const key = new DirectionalLight("key", new V(-0.72, -1, 0.51), scene);
+  key.diffuse = new Color3(1, 0.98, 0.95);
+  key.intensity = 2.26;
+  const fill = new HemisphericLight("fill", V.Up(), scene);
+  fill.diffuse = new Color3(0.82, 0.89, 1);
+  fill.groundColor = new Color3(0.33, 0.41, 0.58);
+  fill.intensity = 0.87;
+  const rim = new DirectionalLight("rim", new V(0.74, -0.63, -0.58), scene);
+  rim.diffuse = new Color3(0.7, 0.84, 1);
+  rim.intensity = 1.88;
+  const edge = new DirectionalLight("edge", new V(0.27, 0.5, 0.8), scene);
+  edge.intensity = 0.62;
+  const pose = (dir, point, span) => {
+    camera.position.copyFrom(point.add(new V(...dir).normalize().scale(4)));
+    camera.setTarget(point);
+    camera.orthoLeft = -span / 2;
+    camera.orthoRight = span / 2;
+    camera.orthoTop = (span * h) / w / 2;
+    camera.orthoBottom = -camera.orthoTop;
+  };
+  const parent = new TransformNode("turntable", scene);
+  return { tile, engine, scene, pose, parent };
+}
+const gun = async (s, id, t, lod = "lod0") => {
+  const a = await createVoxelItemVisual(s.scene, s.parent, label(id, t), {
+    lod,
+  });
+  a.setPalette(studyItemPalette({}, a.item));
+  if (t > 1 && !a.root.getDescendants().find((n) => n.name === "vent"))
+    throw Error("no vent " + id + " " + t);
+  return a;
+};
+export async function icons() {
+  const s = studio(780, 440),
+    out = {};
+  const board = make(2400, 1160),
+    c = board.getContext("2d");
+  c.fillStyle = "#131e2d";
+  c.fillRect(0, 0, 2400, 1160);
+  for (const [row, id] of ["rifle", "beam-rifle"].entries()) {
+    const y = row * 580;
+    c.fillStyle = row ? "#58deee" : "#ff9b4e";
+    c.font = "bold 28px DejaVu Sans";
+    c.fillText(
+      (row ? "Laser" : "Ballistic") +
+        " rifle     /     Game models     •     Near and far",
+      28,
+      y + 47,
+    );
+    for (const t of [1, 2, 3, 4, 5]) {
+      const x = (t - 1) * 480;
+      c.fillStyle = "#c9d7e3";
+      c.font = "bold 21px DejaVu Sans Mono";
+      c.fillText("T" + t, x + 26, y + 90);
+      for (const lod of ["lod0", "lod1"]) {
+        const a = await gun(s, id, t, lod);
+        s.pose([1, 0.16, -0.1], new V(0, 0.137, -0.282), 1.18);
+        await s.scene.whenReadyAsync();
+        s.scene.render();
+        s.scene.render();
+        if (lod === "lod0") {
+          c.drawImage(s.tile, x + 5, y + 103, 468, 264);
+          if (t > 1) {
+            let icon = make(256, 160),
+              q = icon.getContext("2d");
+            q.imageSmoothingQuality = "high";
+            q.drawImage(s.tile, 0, 8, 256, 144);
+            out[id + ".t" + t + ".webp"] = icon.toDataURL("image/webp", 0.93);
+          }
+        } else c.drawImage(s.tile, x + 79, y + 377, 324, 183);
+        a.dispose();
+      }
+    }
+  }
+  out["models.png"] = board.toDataURL();
+  s.scene.dispose();
+  s.engine.dispose();
+  return out;
+}
+// An inspection pose only. Nothing in the client currently signals weapon wear.
+function damaged(s, a, t, laser) {
+  const cover = a.root.getDescendants().find((n) => n.name === "vent");
+  if (cover) {
+    cover.rotationQuaternion = null;
+    cover.rotation.x = 0.39 + t * 0.013;
+    cover.rotation.z = laser ? -0.23 : 0.18;
+  }
+  const jacket = cover?.parent;
+  if (!jacket) return;
+  const y = 12.6 + (t === 4 ? 3 : 0.2);
+  const wire = (x, u, z, w, l, h, theta, c) => {
+    const m = CreateBox(
+      "torn cable",
+      { width: w / 32, depth: l / 32, height: h / 32 },
+      s.scene,
+    );
+    m.parent = jacket;
+    m.position.set(x / 32, z / 32, -u / 32);
+    m.rotation.x = theta;
+    const mat = new StandardMaterial("cable sheath", s.scene);
+    mat.diffuseColor = Color3.FromHexString(c).toLinearSpace();
+    mat.specularColor = Color3.Black();
+    m.material = mat;
+  };
+  const side = 2.09;
+  wire(side, y, 8.22, 0.3, 0.31, 3.1, 0.18, "#312127");
+  wire(side, y + 0.93, 6.1, 0.29, 0.31, 1.94, 0.84, "#382421");
+  wire(side, y + 1.86, 5.24, 0.19, 0.22, 0.82, 0.56, "#d57832");
+  for (const m of a.root.getChildMeshes()) {
+    if (!m.material?.name.endsWith("@core")) continue;
+    const pos = m.getVerticesData("position"),
+      col = m.getVerticesData("color");
+    if (!pos || !col) continue;
+    const out = new Float32Array(col),
+      stride = out.length / (pos.length / 3);
+    for (let i = 0; i < pos.length / 3; i++) {
+      const soot = Math.min(
+        1,
+        0.04 + 0.093 * Math.abs(-32 * pos[3 * i + 2] - y),
+      );
+      for (let j = 0; j < 3; j++) out[stride * i + j] *= soot;
+    }
+    m.setVerticesData("color", out, false, stride);
+  }
+}
+export async function inspection() {
+  const s = studio(780, 440),
+    board = make(2240, 1060),
+    c = board.getContext("2d");
+  c.fillStyle = "#131e2d";
+  c.fillRect(0, 0, 2240, 1060);
+  c.fillStyle = "#fff";
+  c.font = "bold 28px DejaVu Sans";
+  c.fillText(
+    "Rifle equipment     /     Heat and ammunition cues     •     Damage is an unused study pose",
+    26,
+    47,
+  );
+  for (const [i, id] of ["rifle", "beam-rifle"].entries()) {
+    for (let t = 2; t <= 5; t++) {
+      const x = (t - 2) * 560,
+        y = 69 + i * 493;
+      c.fillStyle = i ? "#58deee" : "#ff9b4e";
+      c.fillText((i ? "Laser" : "Ballistic") + "   T" + t, x + 24, y + 23);
+      for (const [j, title] of ["Hot", "Spent", "Damaged"].entries()) {
+        const a = await gun(s, id, t);
+        const lamp = createLampLight(s.scene, crewStudyItem({ id }).lights);
+        lamp.bind(a.root);
+        if (j === 0) for (let n = 0; n < 22; n++) lamp.play("fire");
+        if (j === 1) lamp.setEmpty(true);
+        if (j === 2) {
+          lamp.dispose();
+          damaged(s, a, t, i === 1);
+        }
+        s.pose(
+          [1, 0.08, -0.09],
+          new V(
+            0,
+            j === 1 ? (i ? 0.278 : 0.055) : 0.26,
+            j === 1 ? -0.156 : -0.47,
+          ),
+          j === 1 ? 0.96 : 0.86,
+        );
+        await s.scene.whenReadyAsync();
+        s.scene.render();
+        s.scene.render();
+        c.drawImage(
+          s.tile,
+          0,
+          104,
+          780,
+          230,
+          x + 115,
+          y + 44 + j * 143,
+          432,
+          127,
+        );
+        c.fillStyle = "#ccd6e4";
+        c.font = "bold 17px DejaVu Sans";
+        c.fillText(title, x + 21, y + 106 + j * 143);
+        c.font = "bold 28px DejaVu Sans";
+        if (j !== 2) lamp.dispose();
+        a.dispose();
+      }
+    }
+  }
+  s.scene.dispose();
+  s.engine.dispose();
+  return board.toDataURL();
+}

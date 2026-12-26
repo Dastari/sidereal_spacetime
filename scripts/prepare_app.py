@@ -251,6 +251,7 @@ def _collect_published_files(
                     desired[relative] = folder_path / name
         else:
             raise FileNotFoundError(f"Published runtime entry missing: {entry}")
+    desired.update(_hand_technology_assets(resolved_root, resolved_root / ".runtime/hand-technology"))
     if app == "client":
         for unused in (*DASHBOARD_ONLY_FILES, *superseded_crew_files(resolved_root)):
             desired.pop(unused, None)
@@ -355,6 +356,36 @@ def _sync_tree(target_root: Path, desired: dict[str, Path]) -> dict[str, int]:
                 except OSError:
                     pass
     return stats
+
+
+def _hand_technology_assets(root: Path, output: Path) -> dict[str, Path]:
+    """Stage one GLB per selected look and distance, with a shared sibling glTF buffer."""
+    files = {}
+    for file in sorted((root / "packages/content/src/hand-technology").glob("*.json")):
+        family = json.loads(file.read_text())
+        archive = (root / "assets/source/crew/technology" / (file.stem + ".kit.gz")).read_bytes()
+        if len(archive) != family["bytes"] or hashlib.sha256(archive).hexdigest() != family["sha256"]:
+            raise ValueError(f"Handheld archive differs from {file.name}")
+        data, cursor = gzip.decompress(archive), 0
+        for piece in family["pieces"]:
+            name = piece["file"]
+            relative = "crew/first-guns-r001/items/tech/" + name
+            if not re.fullmatch(r"[a-z0-9_]+(?:\.t[1-5])?(?:\.lod1)?\.(glb|bin)", name) or relative in files:
+                raise ValueError(f"Invalid or duplicate handheld asset {name}")
+            block = data[cursor:cursor + piece["bytes"]]
+            if len(block) != piece["bytes"] or hashlib.sha256(block).hexdigest() != piece["sha256"]:
+                raise ValueError(f"Handheld asset differs from {name}")
+            path = output / piece["sha256"] / name
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != piece["sha256"]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as staged:
+                    staged.write(block)
+                os.replace(staged.name, path)
+            files[relative] = path
+            cursor += len(block)
+        if cursor != len(data):
+            raise ValueError(f"Incomplete handheld archive {file.name}")
+    return files
 
 
 def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:

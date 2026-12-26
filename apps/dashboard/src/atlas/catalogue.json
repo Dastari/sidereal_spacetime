@@ -76644,5 +76644,85 @@
       "set": "worn",
       "id": "legend.longwatch.back"
     }
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/beam_rifle.t2",
+    "name": "Laser rifle, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/beam_rifle.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/beam-rifle.t2.webp",
+    "triangles": 2700,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/beam_rifle.t3",
+    "name": "Laser rifle, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/beam_rifle.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/beam-rifle.t3.webp",
+    "triangles": 2814,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/beam_rifle.t4",
+    "name": "Laser rifle, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/beam_rifle.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/beam-rifle.t4.webp",
+    "triangles": 2692,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/beam_rifle.t5",
+    "name": "Laser rifle, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/beam_rifle.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/beam-rifle.t5.webp",
+    "triangles": 2730,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rifle.t2",
+    "name": "Ballistic rifle, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rifle.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rifle.t2.webp",
+    "triangles": 2574,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rifle.t3",
+    "name": "Ballistic rifle, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rifle.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rifle.t3.webp",
+    "triangles": 2620,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rifle.t4",
+    "name": "Ballistic rifle, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rifle.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rifle.t4.webp",
+    "triangles": 2588,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rifle.t5",
+    "name": "Ballistic rifle, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rifle.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rifle.t5.webp",
+    "triangles": 2512,
+    "materials": []
   }
 ]

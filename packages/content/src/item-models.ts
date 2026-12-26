@@ -169,20 +169,22 @@ export function itemModel(d: {
   if (!key || !item) return undefined;
   const { silenced, ...plain } = readGunLook(look),
     // The picture in the bag is that of the bare gun.
-    pictured = gunLookKey(plain),
+    pictured = gunLookKey({ ...plain, technology: undefined }),
     silencer = silenced && silencerModel(crewItemId);
   return {
     ...(silencer && { silencer }),
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: pictured
-      ? gunLookIconUrl({ id: crewItemId, look: pictured })
-      : crated && PART_ICONS[crated]
-        ? partIconUrl(crated)
-        : ICONS[key]
-          ? itemIconUrl(key)
-          : undefined,
+    icon: item.technology
+      ? `/assets/crew/first-guns-r001/icons/tech/${crewItemId}.t${item.technology}.webp`
+      : pictured
+        ? gunLookIconUrl({ id: crewItemId, look: pictured })
+        : crated && PART_ICONS[crated]
+          ? partIconUrl(crated)
+          : ICONS[key]
+            ? itemIconUrl(key)
+            : undefined,
     item,
   };
 }

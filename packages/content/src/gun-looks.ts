@@ -1,3 +1,4 @@
+import type { Technology } from "./technology";
 import { gunCarriers, type GunFaction } from "./faction-guns";
 
 /**
@@ -35,6 +36,8 @@ export interface GunLook {
   readonly skin: string;
   /** Wears a silencer (`silencers.ts`). */
   readonly silenced?: boolean;
+  /** Authored model fit. Absent on all original looks. Independent of quality and mark. */
+  readonly technology?: Technology;
 }
 export const PLAIN_LOOK: GunLook = Object.freeze({ mark: 0, skin: "" });
 
@@ -50,8 +53,10 @@ export const isGunLook = (definitionId: string, { mark, skin }: GunLook) =>
 
 const SILENCED = "quiet";
 /** A look as text, such as `2.riftjack` or `3..quiet`; empty for a gun drawn as it always was. */
-export function gunLookKey({ mark, skin, silenced }: GunLook) {
+export function gunLookKey({ mark, skin, silenced, technology }: GunLook) {
   const m = mark || PLAIN_MARK;
+  if (technology && technology > 1)
+    return `${m}.${skin}.${silenced ? SILENCED : ""}.t${technology}`;
   return silenced
     ? `${m}.${skin}.${SILENCED}`
     : m === PLAIN_MARK && !skin
@@ -64,11 +69,14 @@ export const gunLookText = (look: { mark?: number; skin?: string }) => ({
   colours: look.skin ? (GUN_SKIN_NAMES[look.skin as GunSkin] ?? "") : "",
 });
 export function readGunLook(key: string | undefined): GunLook {
-  const [mark, skin = "", part] = (key ?? "").split(".");
+  const [mark, skin = "", part, level] = (key ?? "").split(".");
   return key
     ? {
         mark: Number(mark),
         skin,
+        ...(/^t[2-5]$/.test(level ?? "") && {
+          technology: Number(level!.slice(1)) as Technology,
+        }),
         ...(part === SILENCED && { silenced: true }),
       }
     : PLAIN_LOOK;

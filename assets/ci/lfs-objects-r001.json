@@ -32303,6 +32303,46 @@
       ]
     },
     {
+      "path": "assets/ci/hand-rifles-r001-lfs.tar.xz",
+      "bytes": 76252,
+      "sha256": "8ddd6d0f9c471ae884719b27a3e7c8e9b97987d37ad73298f3f1d049aaaa8db5",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0a7248474b5abb0b5ab0600e5f4a94f752972febbf1e4ddd749a298c065c4d5e",
+          "bytes": 10530
+        },
+        {
+          "sha256": "1fe8bbe95fb02ced353166c27e7ca40a820977e6bab706ff77555db2b9618439",
+          "bytes": 8486
+        },
+        {
+          "sha256": "6b3e8ebbc2be92d40d3fe569c8cae97a6283ce3148713c8320bd20d43b8c18c4",
+          "bytes": 9760
+        },
+        {
+          "sha256": "77e0e102b6a1db79dbe669f01c6bb6c04b27b436741e7583d3ee6823b60444b3",
+          "bytes": 9424
+        },
+        {
+          "sha256": "7eadae1e5d92fce927c5acf31387feef0919bc1b40e2a6d43ba0e48ef3ac9c62",
+          "bytes": 9522
+        },
+        {
+          "sha256": "9c0dd9e22eb87870dbc637531879339db7d0480e080697e4da6d94f1691dd5dc",
+          "bytes": 11390
+        },
+        {
+          "sha256": "c3ab3bc59f00f30445f814aac4b43191f479bee8a4a6e8a296ffa41ef0029363",
+          "bytes": 9010
+        },
+        {
+          "sha256": "fd9de3589215c3b275763f3440babfc9bcfcd248909966859314b76cbb5dbc3d",
+          "bytes": 10478
+        }
+      ]
+    },
+    {
       "path": "assets/ci/machines-r006-lfs.tar.xz",
       "bytes": 83280,
       "sha256": "1069d23b89e53446b53825cef7f6f973bbcb57bcb76d6f5359594fb24b9c7820",
