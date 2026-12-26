@@ -2408,6 +2408,7 @@ export const Input = __t.object("Input", {
   sprint: __t.bool(),
   walkOwedMicros: __t.u64(),
   walkFloorId: __t.string(),
+  walkDueMicros: __t.u64(),
 });
 export type Input = __Infer<typeof Input>;
 
@@ -4991,11 +4992,23 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLampAim = __t.object("ShipLampAim", {
+  shipId: __t.string(),
+  heading: __t.f32(),
+});
+export type ShipLampAim = __Infer<typeof ShipLampAim>;
+
+export const ShipLampWish = __t.object("ShipLampWish", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  heading: __t.f32(),
+});
+export type ShipLampWish = __Infer<typeof ShipLampWish>;
+
 export const ShipLamps = __t.object("ShipLamps", {
   shipId: __t.string(),
   front: __t.bool(),
   spot: __t.bool(),
-  heading: __t.f32(),
   out: __t.string(),
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
@@ -7744,6 +7757,15 @@ export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
 
+export const VisibleShipLampAim = __t.object("VisibleShipLampAim", {
+  shipId: __t.string(),
+  heading: __t.f32(),
+});
+export type VisibleShipLampAim = __Infer<typeof VisibleShipLampAim>;
+
+export const VisibleShipLampAims = __t.object("VisibleShipLampAims", {});
+export type VisibleShipLampAims = __Infer<typeof VisibleShipLampAims>;
+
 export const VisibleShipLamps = __t.object("VisibleShipLamps", {});
 export type VisibleShipLamps = __Infer<typeof VisibleShipLamps>;
 
@@ -7751,7 +7773,6 @@ export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
   shipId: __t.string(),
   front: __t.bool(),
   spot: __t.bool(),
-  heading: __t.f32(),
   out: __t.string(),
 });
 export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;

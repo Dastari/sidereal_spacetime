@@ -4259,6 +4259,13 @@ const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** With a large drone bay and lamps on the roof, 2 t more. */
+const BASTION_PLAN_BAY = bastionPropulsion(
+  "bastion-plan-propulsion-v2",
+  1.53,
+  5.07,
+  3.05,
+);
 /** These plans have to fly like the lighter or stronger ships they replace. */
 function planPropulsion(
   revision: string,
@@ -4356,7 +4363,39 @@ const INSTALLED = new Map([
     planPropulsion("galloper-propulsion-v1", "thrust-block.sm", 0.65, 1, 1),
   ],
 ]);
+/** From the revision with the drone bay on: drives and thrusters that carry its weight. */
+const WITH_DRONE_BAY = new Map([
+  [
+    "ind.m.mule-plan",
+    {
+      since: 4,
+      rating: planPropulsion(
+        "mule-plan-propulsion-v1",
+        "thrust-block.lg",
+        1.015,
+        1.015,
+        1.02,
+      ),
+    },
+  ],
+  [
+    "fed.l.albatross-plan",
+    {
+      since: 3,
+      rating: planPropulsion(
+        "albatross-plan-propulsion-v1",
+        "thrust-block.xl",
+        1.012,
+        1.012,
+        1.01,
+      ),
+    },
+  ],
+  ["fed.l.bastion-plan", { since: 3, rating: BASTION_PLAN_BAY }],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const bay = WITH_DRONE_BAY.get(doc.id);
+  if (bay && doc.revision >= bay.since) return bay.rating;
   const installed = INSTALLED.get(doc.id);
   if (installed) return installed;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;

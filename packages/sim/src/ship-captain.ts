@@ -254,7 +254,9 @@ export function patrolSteering(
 /** Guns and shields rest in cruise, and it needs an exact heading first: only out of their sight. */
 export const cruisesFrom = (ship: Fix, from: Fix) =>
   Math.hypot(ship.x - from.x, ship.y - from.y) > CAPTAIN.seesM;
-/** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. */
+/** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. Not
+ * with a rock in the way: the way round it turns with every metre, and cruise needs an exact heading, so
+ * a ship close to a rock never got away from it. */
 export function fleeSteering(
   ship: RouteMotion,
   from: Fix,
@@ -268,7 +270,7 @@ export function fleeSteering(
   const straight = onward(ship.x - from.x, ship.y - from.y),
     way = round(straight),
     goal = way ? onward(way.x - ship.x, way.y - ship.y) : straight;
-  if (!cruisesFrom(ship, from))
+  if (way || !cruisesFrom(ship, from))
     return holdNoseOn(ship, { ...goal, vx: 0, vy: 0 }, goal, 0, envelope);
   const { turn, throttle, sprint } = guidance(ship, goal, envelope);
   return { turn, throttle, sprint };
