@@ -26,6 +26,10 @@ export const stationSight = table(
     roomId: t.string().optional(),
     stamp: t.string(),
     roomsJson: t.string(),
+    /** Rooms (JSON) in which others see this person, and what that holds for (#1858). An empty
+     * stamp says: ask the exact position. */
+    seenStamp: t.string().default(""),
+    seenRoomsJson: t.string().default("[]"),
   },
 );
 

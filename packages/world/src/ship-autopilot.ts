@@ -44,7 +44,6 @@ import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
 import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
   massiveFieldRocksAlong,
   rockInCircle,
@@ -80,6 +79,7 @@ import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
 import { radiatingStars } from "./star-radiation";
+import { harmfulAreas } from "./zones";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
@@ -188,6 +188,8 @@ function inTheWay(
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
+  /** Where it is and where it wants to: an area that holds one of them cannot be flown round. */
+  ends: readonly { x: number; y: number }[] = [],
 ): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
@@ -210,6 +212,9 @@ function inTheWay(
     add(gate, gateRadiusM(lookOf(gate)));
   for (const { x, y, reachM } of radiatingStars(db, systemId))
     found.push({ x, y, hullM: reachM, radius: own + reachM });
+  if (ends.length)
+    for (const { x, y, radius } of harmfulAreas(db, systemId, ends))
+      found.push({ x, y, hullM: radius, radius: own + radius });
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&
@@ -312,7 +317,6 @@ function placeToStop(
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
-        FIELD_FLIGHT_PLANE_MARGIN_M,
       ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
     ];
   for (const { other, lies, hullM } of [
@@ -711,8 +715,6 @@ export function autopilotStep(
       if (stepStarts(now, 1_000_000n) && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
           ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
-          undefined,
-          FIELD_FLIGHT_PLANE_MARGIN_M,
         );
         stopping(
           order,
@@ -736,7 +738,10 @@ export function autopilotStep(
             ...rocksAhead(db, systemId, own, ship, to, brakeM),
             ...ships,
           ],
-          solid = [...inTheWay(db, systemId, shipId), ...near(goal)],
+          solid = [
+            ...inTheWay(db, systemId, shipId, undefined, [ship, goal]),
+            ...near(goal),
+          ],
           gate = gateAhead(db, systemId, shipId, goal);
         // Somebody has stopped there since the order was given: beside them then.
         if (

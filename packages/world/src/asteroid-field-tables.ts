@@ -105,6 +105,11 @@ export const nearbyRockShapeProjection = t.row("NearbyRockShape", {
   fromX: t.f64(),
   fromY: t.f64(),
   cellsLeft: t.string(),
-  /** For a rock that is carved: what its veins look like, in their order, with commas between. */
+  /** For a rock that is carved: what its veins look like, in their order, with commas between. Nothing
+   * stands there for one that nobody has seen yet. */
   minerals: t.string(),
+  /** Where its first ore comes up to the skin (`packSkin`), and which ore lies in and round the cells
+   * that were cut (`packOre`). */
+  skin: t.string(),
+  ore: t.string(),
 });

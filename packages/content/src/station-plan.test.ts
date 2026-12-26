@@ -18,8 +18,10 @@ it("can be built: on the grid, no overlaps, every room reachable", () => {
 });
 
 it("gives every room its own door code", () => {
-  const codes = KEYSTONE_PLAN.rooms.map(({ code }) => code);
-  expect(new Set(codes).size).toBe(codes.length);
+  for (const { rooms } of [KEYSTONE_PLAN, KEYSTONE_CLOSED_PLAN]) {
+    const codes = rooms.map(({ code }) => code);
+    expect(new Set(codes).size).toBe(codes.length);
+  }
 });
 
 it("reports an overlap, a door off its wall and a room nobody can reach", () => {

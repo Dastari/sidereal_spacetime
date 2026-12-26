@@ -1,9 +1,6 @@
-import {
-  asteroidMineral,
-  hostRock,
-  seams,
-  type AsteroidMineral,
-} from "../environment/asteroid-voxel";
+import type { AsteroidMineral } from "@sidereal/sim/rock-shape";
+import { mineralOf } from "./look/models";
+import { ORES, STONES } from "./look/rock";
 
 type RGB = readonly [number, number, number];
 /** The colours of the ore in a rock, a floating piece or a flying bit: the same everywhere. */
@@ -12,20 +9,24 @@ export interface OreLook {
   rock: RGB;
   vein: RGB;
 }
+/** Bits and floating pieces are small and have no light of their own shader: brighter than the rock itself,
+ * with the brightest part of the colour at `most`. */
+function bright(colour: RGB, most: number, soft: number): RGB {
+  const [r, g, b] = colour.map((c) => c ** soft) as [number, number, number],
+    k = most / Math.max(r, g, b);
+  return [r * k, g * k, b * k];
+}
 const looks = new Map<AsteroidMineral, OreLook>();
 /** Unknown ore is plain stone with paler grains. */
 export function oreLook(appearance?: string): OreLook {
-  const mineral = asteroidMineral(appearance);
+  const mineral = mineralOf(appearance);
   let look = looks.get(mineral);
   if (!look) {
-    const rock = hostRock(mineral, 4);
+    const { fresh } = STONES[mineral];
     look = {
       mineral,
-      rock,
-      vein:
-        mineral === "none"
-          ? [rock[0] * 1.9, rock[1] * 1.9, rock[2] * 1.8]
-          : seams[mineral],
+      rock: bright(fresh, 0.95 * Math.sqrt(Math.max(...fresh)), 0.8),
+      vein: bright(ORES[mineral].colour, mineral === "none" ? 0.8 : 1.4, 0.8),
     };
     looks.set(mineral, look);
   }

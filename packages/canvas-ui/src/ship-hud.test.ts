@@ -591,19 +591,22 @@ test("incoming missile warning renders in the existing weapons panel slot and cl
   expect(clearLabels).toContain("Scanning");
 });
 
-test("on-foot status hides ship speed when no vessel motion applies and hints U for nearby EVA gear", () => {
-  const { ui } = kitFixture(1280, 720);
+test("on-foot status hides ship speed when no vessel motion applies and offers the nearby EVA gear", () => {
+  const { ui } = kitFixture(1280, 720),
+    openLocker = vi.fn();
   const text = vi.spyOn(ui, "text");
   drawHudStatus(ui, playerStatusRect(1280, 720, false), {
     name: "Mira Vance",
     mode: "On foot",
     health: { health: 100, maxHealth: 100 },
-    openLocker: vi.fn(),
+    openLocker,
   });
   const labels = text.mock.calls.map(([l]) => l);
   expect(labels).not.toContain("Ship speed");
-  expect(labels).toContain("U");
-  expect(labels).not.toContain("C");
+  // U opens the character, where the gear in the locker does not show.
+  expect(labels).not.toContain("U");
+  ui.hits.find((q) => q.id === "nearby-eva-gear")!.action!();
+  expect(openLocker).toHaveBeenCalledOnce();
 
   const aboard = kitFixture(1280, 720);
   const aboardText = vi.spyOn(aboard.ui, "text");

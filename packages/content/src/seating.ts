@@ -82,6 +82,9 @@ export const STATION_SEATS = file.station as unknown as Record<
   SeatSpec
 >;
 
+/** Width of the piece `planter.ring`. The ring round a tree is drawn as wide as the plan says. */
+export const TREE_RING_M = 7.2;
+
 /** From the front edge to the backrest, or undefined without one. */
 export const seatDepth = (seat: Pick<SeatSpec, "front" | "back">) =>
   seat.back === undefined ? undefined : (seat.front ?? 0) + seat.back;

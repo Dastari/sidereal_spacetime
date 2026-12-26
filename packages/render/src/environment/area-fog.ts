@@ -21,6 +21,8 @@ import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
 export const FOG_LIGHTS = 8;
+/** Lines of glow that a strike leaves: its way in four pieces, and one arm. */
+export const FOG_TRAILS = 5;
 /** The place in the banks starts again after so many turns: each share of it that the shader reads (such as
  * 2.6 or .35) is whole by then, or the pattern would jump. */
 const WHOLE = 20;
@@ -59,6 +61,10 @@ uniform vec3 fogColor;
 uniform vec3 fogGlow;
 uniform vec4 fogStrike; // place from the ship, how bright
 uniform vec3 fogStrikeHue;
+uniform float fogStrikeWide; // how large its glow is, 1 for a strike beside the ship
+uniform vec4 fogTrailFrom[${FOG_TRAILS}]; // place from the ship, how bright
+uniform vec4 fogTrailTo[${FOG_TRAILS}]; // and how bright there
+uniform vec4 fogThreads; // colour of their light, and how many
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
@@ -88,7 +94,7 @@ void main(){
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
  float a=(1.-exp(-sigma*thick))*fogSize.y;
- if(a<.0015)discard;
+ if(a<.0015&&fogThreads.w<.001&&fogTrailTo[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
@@ -106,16 +112,58 @@ void main(){
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
   vec3 d=p-fogStrike.xyz;float gap=dot(d,d);
+  gap/=fogStrikeWide;
   c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
+ }
+ // What a strike leaves glows on along its way, also where the fog is thin. The fog tears the line, so it is no
+ // tube, and it is as wide as a slice is thick, or the slices would be seen in it.
+ vec3 left=vec3(0.);
+ if(fogTrailTo[0].w>.001){
+  vec3 torn=(vec3(small.r,big.g,small.b)-.5)*vec3(34.,18.,34.);
+  float glow=0.;float soft=thick*thick*.55;
+  for(int i=0;i<${FOG_TRAILS};i++){
+   vec3 a=p+torn-fogTrailFrom[i].xyz;vec3 b=fogTrailTo[i].xyz-fogTrailFrom[i].xyz;
+   float on=clamp(dot(a,b)/max(1.,dot(b,b)),0.,1.);
+   vec3 d=a-b*on;
+   float gap=dot(d,d);
+   glow=max(glow,mix(fogTrailFrom[i].w,fogTrailTo[i].w,on)*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft))));
+  }
+  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y;
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
+ c=ceiling(c)*a+ceiling(left);
+ // White-hot threads that crawl through the banks and tear. They lie in one sheet below the ships and one
+ // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
+ if(fogThreads.w>.001){
+  float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
+  if(gap>0.&&abs(log(gap))<=.5*thick/length(fromEye)){
+   vec2 q=(eye+fromEye*gap).xz;float far=length(q);
+   vec2 to=fogPlace.xy+q*s;
+   vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
+   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,0.);
+   vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
+   float e=1./128.;
+   vec2 here=texture2DLodEXT(areaNoise,on,0.).rg;
+   vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),0.).rg-here;
+   vec2 south=texture2DLodEXT(areaNoise,on+vec2(0.,e),0.).rg-here;
+   // Metres to the two lines, so that a thread is as thin everywhere.
+   vec2 m=abs(here-.5)/max(vec2(.012),sqrt(east*east+south*south))*e/(2.2*s);
+   vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.));
+   vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
+   float w=.16+far*.0022;
+   vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
+   vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+  }
+ }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor=vec4(ceiling(c)*a+grain/255./4.,a);
+ gl_FragColor=vec4(c+grain/255./4.,a);
 }`;
 
 /** Something that shines into the fog. */
@@ -142,7 +190,17 @@ export interface AreaFogNow {
     readonly hue: readonly [number, number, number];
     /** In the fog beside the ship: else only the glow of the sky reaches it. */
     readonly near: boolean;
+    /** How large its glow is, 1 unless set. */
+    readonly wide?: number;
   };
+  /** What strikes left behind, at most `FOG_TRAILS`: from one place to the other, and how bright. */
+  readonly trails?: readonly {
+    readonly from: Vector3;
+    readonly to: Vector3;
+    /** At the beginning, and at the end. */
+    readonly light: number;
+    readonly endLight: number;
+  }[];
   readonly lights?: readonly FogLight[];
 }
 /** The first and the last depth at which a camera can see fog. */
@@ -205,7 +263,8 @@ export function createAreaFog(
       uniforms: [
         ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
-        ...["fogStrike", "fogStrikeHue"],
+        ...["fogStrike", "fogStrikeHue", "fogThreads"],
+        ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo"],
         ...["fogLights", "fogLightAt", "fogLightHue"],
       ],
       samplers: ["areaNoise"],
@@ -226,9 +285,12 @@ export function createAreaFog(
     shape = new Vector4(),
     size = new Vector4(),
     strikeAt = new Vector4(),
+    threads = new Vector4(),
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
-    hue = new Array<number>(FOG_LIGHTS * 4).fill(0);
+    hue = new Array<number>(FOG_LIGHTS * 4).fill(0),
+    trailFrom = new Array<number>(FOG_TRAILS * 4).fill(0),
+    trailTo = new Array<number>(FOG_TRAILS * 4).fill(0);
   let last: { x: number; y: number; age: number } | undefined;
   material.setArray4("fogLightAt", at);
   material.setArray4("fogLightHue", hue);
@@ -292,9 +354,26 @@ export function createAreaFog(
           strike?.near ? light : 0,
         ),
       );
+      material.setFloat("fogStrikeWide", strike?.wide ?? 1);
+      for (let i = 0; i < FOG_TRAILS; i++) {
+        const t = now.trails?.[i];
+        t?.from.toArray(trailFrom, i * 4);
+        t?.to.toArray(trailTo, i * 4);
+        trailFrom[i * 4 + 3] = t?.light ?? 0;
+        trailTo[i * 4 + 3] = t?.endLight ?? 0;
+      }
+      material.setArray4("fogTrailFrom", trailFrom);
+      material.setArray4("fogTrailTo", trailTo);
       material.setVector3(
         "fogStrikeHue",
         color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
+      );
+      material.setVector4(
+        "fogThreads",
+        threads.set(
+          ...(fog.threadColor ?? ([1, 1, 1] as const)),
+          fog.threads ?? 0,
+        ),
       );
       const lights = now.lights ?? [],
         n = Math.min(FOG_LIGHTS, lights.length);

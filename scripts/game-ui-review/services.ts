@@ -19,8 +19,11 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import type { DbConnection } from "@sidereal/net";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
+import { craneDesks } from "@sidereal/sim/crane-desk";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { openAtmosphereService } from "../../apps/client/src/atmosphere-service";
 import { publishedExteriorModels } from "../../apps/client/src/eva";
+import { openCraneService } from "../../apps/client/src/crane-service";
 import { openEvaLinksService } from "../../apps/client/src/eva-links-service";
 import { openEvaSuitService } from "../../apps/client/src/eva-suit-service";
 import { openComponentControlService } from "../../apps/client/src/component-control-service";
@@ -517,6 +520,26 @@ function stationPanel(scene: string): Tables {
   };
 }
 
+/** The desk of the crane in the factory hall: at work, waiting for people, off,
+ * or read by a visitor who may not order. */
+const cranes = (scene: string): Tables => ({
+  visibleStationCranes: [
+    {
+      stationId: KEYSTONE_PLAN.id,
+      craneId: "factory-bridge-crane",
+      on: scene !== "off",
+      powered: scene !== "dark",
+      note: scene === "people" ? "people" : "",
+      stage: scene === "off" ? "" : "carry",
+      mayOrder: scene !== "visitor",
+      ordersJson: JSON.stringify(
+        KEYSTONE_PLAN.cranes?.find((c) => c.id === "factory-bridge-crane")
+          ?.orders ?? [],
+      ),
+    },
+  ],
+});
+
 const open = {
   atmosphere: [openAtmosphereService, atmosphere],
   "eva-suit": [openEvaSuitService, suit],
@@ -549,6 +572,14 @@ export function openReviewService(
         station: () => (onStation ? { deck: 1, x: 174, y: 92.4 } : undefined),
         clock: () => 1000,
       },
+    );
+  }
+  if (id === "crane") {
+    const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
+    return openCraneService(
+      connect(cranes(scene), reply),
+      craneDesks(station)[0]?.desk.id ?? "",
+      { close, invalidate, station: () => station },
     );
   }
   const entry = open[id as keyof typeof open];

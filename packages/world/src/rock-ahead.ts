@@ -72,26 +72,16 @@ export function rockLookout(ctx: Context, tick: bigint) {
     )
       return;
     const hullM = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
-      inStation = rockInStation(db, owner, ship.systemId),
-      far = Math.hypot(to.x - ship.x, to.y - ship.y);
+      inStation = rockInStation(db, owner, ship.systemId);
     let first: Rock | undefined,
       nearest = Infinity;
-    // Of a carved rock one line finds one place. So both sides of the hull look too.
-    for (const side of [0, -hullM, hullM]) {
-      const beside = ({ x, y }: { x: number; y: number }) => ({
-        x: x - ((to.y - ship.y) / far) * side,
-        y: y + ((to.x - ship.x) / far) * side,
-      });
-      for (const { x, y, radius } of fieldRocksForShot(
-        ...([db, ship.systemId, beside(ship), beside(to)] as const),
-        inStation,
-        side ? 0 : hullM,
-      )) {
-        const along = meets(ship, to, { x, y, radius: radius + hullM });
-        if (along === undefined || along >= nearest) continue;
-        nearest = along;
-        first = { x, y, radius };
-      }
+    for (const { x, y, radius } of fieldRocksForShot(
+      ...([db, ship.systemId, ship, to, inStation, hullM] as const),
+    )) {
+      const along = meets(ship, to, { x, y, radius: radius + hullM });
+      if (along === undefined || along >= nearest) continue;
+      nearest = along;
+      first = { x, y, radius };
     }
     return first &&
       (withinSpaceDiscovery(ship, first) || scannerReaches(ctx, ship, first))

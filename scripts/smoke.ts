@@ -30,6 +30,7 @@ import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
 import { arenaSmoke } from "./drone-smoke";
 import { factorySmoke } from "./factory-smoke";
 import { contrabandSmoke } from "./contraband-smoke";
+import { screenSmoke } from "./screen-smoke";
 import { watchSmoke } from "./watch-smoke";
 import { stationSmoke } from "./station-smoke";
 import { stationDefenceSmoke } from "./station-defence-smoke";
@@ -1276,6 +1277,15 @@ if (restore) {
         wait,
         operator,
         sqlQuery,
+      );
+    });
+
+    await runner.step("combat", "station-screens", async () => {
+      summary.station_screens = await screenSmoke(
+        client,
+        wait,
+        operator,
+        putCharacter,
       );
     });
 

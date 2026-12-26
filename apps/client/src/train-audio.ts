@@ -377,6 +377,10 @@ export function createWorkSounds(
       )
     )
       play("cutter-bite", 0.56);
+    const cellsOf = ({ shapes }: typeof w, id: string) =>
+        shapes.find(({ rockId }) => rockId === id)?.cellsLeft,
+      wasCut = (id: string) =>
+        !!cellsOf(w, id) && cellsOf(w, id) !== cellsOf(old, id);
     // Many tools may bite on the same tick. The last fracture wins over chips.
     let chip:
       | "rock-round"
@@ -387,7 +391,9 @@ export function createWorkSounds(
       | undefined;
     for (const b of old.beams) {
       const before = old.veins.find((x) => x.rockId === b.rockId);
-      if (!before || !before.remainingUnits) continue;
+      // Of a rock out of the scanner one sees the cut, and knows how much there was only after it.
+      const unknown = before?.known === false;
+      if (!before || !(before.remainingUnits || unknown)) continue;
       const after = w.veins.find((x) => x.rockId === b.rockId);
       // A depleted rock is normally removed outright. Require a new visible
       // piece in the release band of miningPiecePosition as well as loss of
@@ -396,6 +402,7 @@ export function createWorkSounds(
       const parted = partsOf(b.rockId, old, w);
       const broken =
         !after &&
+        !unknown &&
         before.remainingUnits <= MINING_LIMITS.chunkUnits &&
         !w.beams.some((x) => x.rockId === b.rockId) &&
         radius !== undefined &&
@@ -416,7 +423,12 @@ export function createWorkSounds(
         chip = parted ? "rock-shatter" : "vein-break";
         break;
       }
-      if (after && after.remainingUnits < before.remainingUnits)
+      if (
+        after &&
+        (after.remainingUnits < before.remainingUnits ||
+          ((unknown || after.totalUnits > before.totalUnits) &&
+            wasCut(b.rockId)))
+      )
         chip = "rock-laser";
     }
     const time = performance.now();
@@ -461,10 +473,7 @@ export function createWorkSounds(
         impacts.delete(id);
         continue;
       }
-      const shape = w.shapes.find((r) => r.rockId === id);
-      const chipped =
-        shape?.cellsLeft &&
-        shape.cellsLeft !== old.shapes.find((r) => r.rockId === id)?.cellsLeft;
+      const chipped = wasCut(id);
       if (partsOf(id, old, w)) chip = "rock-shatter";
       else if (
         after &&

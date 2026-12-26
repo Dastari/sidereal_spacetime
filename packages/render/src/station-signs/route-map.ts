@@ -9,6 +9,7 @@ import type {
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import { board, boardLegs } from "./overhead";
+import { PANEL_LOOKS, wayOutPage, type WayOut } from "./pages";
 import { areaTile, signColor, type SignPage, type SignQuads } from "./quads";
 
 /** Frame, heading and foot of the map board, in metres. */
@@ -55,6 +56,7 @@ export function routeMap(
   facing: StationFacing,
   floorZ: number,
   color: string,
+  way?: WayOut,
 ) {
   const [width, , top] = spec.size ?? [5.8, 0.3, 4.4];
   const { foot, head, pad } = ROUTE_MAP;
@@ -67,11 +69,13 @@ export function routeMap(
     width,
     height,
     facing,
-    signColor(color),
+    way ? TEXT : signColor(color),
     0,
     false,
+    way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
+  if (way) return wayOutPage(page, width, height, way, facing);
   page.text(
     (spec.text ?? `Deck ${spec.deck}`).toUpperCase(),
     pad - width / 2,

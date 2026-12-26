@@ -172,3 +172,34 @@ it("leaves a name on Enter, so the next key is a command and not a letter", () =
   expect(f.ui.focus).toBe("");
   expect(f.ui.blocked()).toBe(false);
 });
+
+it("shows a long help line whole, and the next setting below it", () => {
+  const f = kitFixture(480, 320),
+    grid = createPropertyGrid(f.ui, "props", { label: "Values" }),
+    help = "Drawn while it works. A ship or a station without it stops.",
+    drawn: string[] = [];
+  f.ui.ctx.fillText = (text: string) => void drawn.push(text);
+  const speed = (id: string, description?: string) => ({
+    ...{ id, label: id, value: 1, description },
+    kind: "number" as const,
+    onChange: vi.fn(),
+  });
+  f.ui.draw = () => {
+    drawn.length = 0;
+    grid.draw(
+      { x: 0, y: 0, w: 480, h: 320 },
+      {
+        groups: [
+          { id: "a", title: "A", fields: [speed("power", help), speed("b")] },
+        ],
+      },
+    );
+  };
+  f.paint();
+  const first = drawn.findIndex((text) => text.startsWith("Drawn while"));
+  expect(drawn.slice(first, first + 2).join(" ")).toBe(help);
+  const top = (id: string) => f.find(`props-a-${id}`).rect;
+  expect(top("b").y - top("power").y).toBeGreaterThanOrEqual(
+    top("power").h + 2 * 15,
+  );
+});

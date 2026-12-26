@@ -116,11 +116,42 @@ const REACH_M = 5,
   LAMP_SHARE = 0.55,
   /** Of the light from the ceiling. */
   CEILING = { floor: 0.72, walls: 0.66 };
+/** Light that a face at this place gets, in the ship's own frame: the cool lamps of its
+ * room, the warm ones, screens, and the ceiling. */
+export function cabinWeight(
+  near: readonly StructureLamp[],
+  [x, y, z]: readonly [number, number, number],
+  [nx, ny, nz]: readonly [number, number, number],
+  [ox, oy]: readonly [number, number],
+  floor = false,
+): [number, number, number, number] {
+  const light: [number, number] = [0, 0];
+  for (const { at, watts, slot } of near) {
+    const dx = oy - at[1] - x,
+      dy = at[2] - y,
+      dz = ox - at[0] - z,
+      square = dx * dx + dy * dy + dz * dz,
+      edge = 1 - square / (REACH_M * REACH_M);
+    if (edge <= 0) continue;
+    const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6),
+      lit = facing * 0.75 + 0.25;
+    if (lit > 0)
+      light[slot === "emit_a" ? 0 : 1] +=
+        (LAMP_SHARE * watts * lit * edge * edge) / (square + 1);
+  }
+  // Undersides and the foot of a wall get less light from above.
+  const ambient = floor
+    ? CEILING.floor
+    : CEILING.walls *
+      (0.63 + 0.37 * ny) *
+      (0.55 + 0.45 * Math.min(1, Math.max(0, y - 0.19) * 2.5));
+  return [light[0], light[1], 0, ambient];
+}
 function cabinWeights(
   part: Part,
   floor: boolean,
   lamps: ReadonlyMap<string, readonly StructureLamp[]>,
-  [ox, oy]: readonly [number, number],
+  origin: readonly [number, number],
 ) {
   const { positions, normals, spans } = part,
     out = new Float32Array((positions.length / 3) * 4);
@@ -128,35 +159,17 @@ function cabinWeights(
     const near = lamps.get(layer.zone) ?? [],
       end = spans[i + 1]?.start ?? positions.length / 3;
     for (let v = start; v < end; v++) {
-      const x = positions[v * 3]!,
-        y = positions[v * 3 + 1]!,
-        z = positions[v * 3 + 2]!,
-        [nx, ny, nz] = [
-          normals[v * 3]!,
-          normals[v * 3 + 1]!,
-          normals[v * 3 + 2]!,
-        ],
-        light = [0, 0];
-      for (const { at, watts, slot } of near) {
-        const dx = oy - at[1] - x,
-          dy = at[2] - y,
-          dz = ox - at[0] - z,
-          square = dx * dx + dy * dy + dz * dz,
-          edge = 1 - square / (REACH_M * REACH_M);
-        if (edge <= 0) continue;
-        const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6),
-          lit = facing * 0.75 + 0.25;
-        if (lit > 0)
-          light[slot === "emit_a" ? 0 : 1]! +=
-            (LAMP_SHARE * watts * lit * edge * edge) / (square + 1);
-      }
-      // Undersides and the foot of a wall get less light from above.
-      const ambient = floor
-        ? CEILING.floor
-        : CEILING.walls *
-          (0.63 + 0.37 * ny) *
-          (0.55 + 0.45 * Math.min(1, Math.max(0, y - 0.19) * 2.5));
-      out.set([light[0]!, light[1]!, 0, ambient], v * 4);
+      const at = v * 3;
+      out.set(
+        cabinWeight(
+          near,
+          [positions[at]!, positions[at + 1]!, positions[at + 2]!],
+          [normals[at]!, normals[at + 1]!, normals[at + 2]!],
+          origin,
+          floor,
+        ),
+        v * 4,
+      );
     }
   });
   return out;

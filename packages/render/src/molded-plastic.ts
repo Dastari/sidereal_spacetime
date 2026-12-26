@@ -475,10 +475,17 @@ interface MoldedBase {
   reflection: PBRMaterial["reflectionTexture"];
 }
 
-function captureBase(material: PBRMaterial): MoldedBase {
+function captureBase(material: PBRMaterial, f: SurfaceFinish): MoldedBase {
+  // A bare PBRMaterial (belts, crates, tools) has no response of its own to go back to: with
+  // neither value set Babylon draws a perfect mirror, which is black indoors.
+  const bare =
+    material.metallic === null &&
+    material.roughness === null &&
+    !material.reflectivityTexture &&
+    material.reflectivityColor.equals(Color3.White());
   return {
-    metallic: material.metallic,
-    roughness: material.roughness,
+    metallic: bare ? f.metallic : material.metallic,
+    roughness: bare ? f.roughness : material.roughness,
     ior: material.indexOfRefraction,
     specular: material.specularIntensity,
     specularAA: material.enableSpecularAntiAliasing,
@@ -501,7 +508,7 @@ export function applySurfaceFinish(
   const scene = material.getScene();
   const stored = material.metadata?.[MOLDED_BASE_KEY] as MoldedBase | undefined;
   const base =
-    !stored || options.recaptureBase ? captureBase(material) : stored;
+    !stored || options.recaptureBase ? captureBase(material, f) : stored;
   const { recaptureBase: _recapture, ...kept } = options;
   material.metadata = {
     ...material.metadata,

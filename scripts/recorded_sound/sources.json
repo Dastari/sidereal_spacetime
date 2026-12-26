@@ -58,7 +58,9 @@
       "ship/trip-out",
       "ship/trip-back",
       "ship/text-start",
-      "ship/text-idle"
+      "ship/text-idle",
+      "ship/crane-power-loss",
+      "ship/crane-start"
     ]
   },
   {
@@ -219,7 +221,10 @@
       "ship/guide-alert",
       "ship/guide-evacuate",
       "ship/guide-clear",
-      "ship/text-idle"
+      "ship/text-idle",
+      "ship/crane-carry",
+      "ship/crane-hold",
+      "ship/crane-resume"
     ]
   },
   {
@@ -299,7 +304,8 @@
       "ship/rock-cave",
       "ship/rock-chip",
       "ship/rock-cooling",
-      "ship/ore-arrive"
+      "ship/ore-arrive",
+      "ship/strike-rock"
     ]
   },
   {
@@ -340,7 +346,8 @@
       "ship/power-collapse",
       "ship/hull-deep",
       "ship/rock-cut-seam-metal",
-      "ship/trip-out"
+      "ship/trip-out",
+      "ship/crane-power-loss"
     ]
   },
   {
@@ -425,7 +432,8 @@
       "ship/composite_fabricator",
       "ship/fabricator_md",
       "ship/fabricator_sm",
-      "ship/polymer_plant"
+      "ship/polymer_plant",
+      "ship/arm-turn"
     ]
   },
   {
@@ -1470,7 +1478,9 @@
       "ship/plasma-surge",
       "ship/shield-strain",
       "ship/shield-fray",
-      "ship/grey-fog"
+      "ship/grey-fog",
+      "ship/crane-travel",
+      "ship/winch-up"
     ]
   },
   {
@@ -1483,7 +1493,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "130dde07a111cbd3003f5ce55df4a0863d27f9117c11d3ecc02a8a8f7bc3089f",
-    "clips": ["ship/grating"]
+    "clips": ["ship/grating", "ship/ladder-foot", "ship/ladder-hand"]
   },
   {
     "id": "399443",
@@ -1761,9 +1771,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -1898,7 +1910,10 @@
       "weapons/quiet.light",
       "weapons/quiet.light.room",
       "weapons/quiet.rifle",
-      "weapons/quiet.rifle.room"
+      "weapons/quiet.rifle.room",
+      "ship/crane-power-loss",
+      "ship/crate-set",
+      "ship/ladder-foot"
     ]
   },
   {
@@ -2414,7 +2429,10 @@
       "weapons/part.laser.vent",
       "weapons/part.plasma.vent",
       "weapons/plasma.melee",
-      "weapons/plasma.melee.room"
+      "weapons/plasma.melee.room",
+      "ship/crane-hold",
+      "ship/crane-power-loss",
+      "ship/crane-stop"
     ]
   },
   {
@@ -2509,9 +2527,10 @@
       "ship/jump-travel",
       "lightning/crack",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -2568,7 +2587,9 @@
       "weapons/part.ballistic.equip",
       "weapons/part.laser.equip",
       "weapons/part.plasma.equip",
-      "ship/note-unfold"
+      "ship/note-unfold",
+      "ship/crate-set",
+      "ship/ladder-hand"
     ]
   },
   {
@@ -2668,9 +2689,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -2823,7 +2846,11 @@
       "ship/reactor-strain",
       "ship/hull-deep",
       "ship/ore-arrive",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "ship/crane-hold",
+      "ship/crane-power-loss",
+      "ship/crate-set",
+      "ship/grab-close"
     ]
   },
   {
@@ -2864,7 +2891,8 @@
       "weapons/impact.laser.soft",
       "weapons/impact.plasma.armor",
       "weapons/impact.plasma.body",
-      "weapons/impact.plasma.soft"
+      "weapons/impact.plasma.soft",
+      "ship/crate-set"
     ]
   },
   {
@@ -3100,7 +3128,12 @@
       "ship/spot-off",
       "ship/screen-wake",
       "ship/helm-strain",
-      "ship/trip-back"
+      "ship/trip-back",
+      "ship/arm-turn",
+      "ship/crane-resume",
+      "ship/crane-stop",
+      "ship/grab-close",
+      "ship/grab-open"
     ]
   },
   {
@@ -3256,7 +3289,12 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "0e438e35862f6e3263cad84c480d97d869917c69e25fa011f0611c0ead10a16c",
-    "clips": ["ship/door-crank"]
+    "clips": [
+      "ship/door-crank",
+      "ship/grab-close",
+      "ship/grab-open",
+      "ship/ladder-hand"
+    ]
   },
   {
     "id": "712085",
@@ -3346,9 +3384,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -3832,7 +3872,11 @@
       "ship/spot-turn",
       "ship/helm-strain",
       "ship/power-collapse",
-      "ship/rock-breakaway"
+      "ship/rock-breakaway",
+      "ship/arm-turn",
+      "ship/crane-travel",
+      "ship/winch-down",
+      "ship/winch-up"
     ]
   },
   {
@@ -3974,7 +4018,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "bb7f3428744453461c72c023976ee76421a84e43c25db1a1f3960fac4468a5c4",
-    "clips": ["ship/death", "ship/grating", "ship/land", "ship/step"]
+    "clips": [
+      "ship/death",
+      "ship/grating",
+      "ship/land",
+      "ship/step",
+      "ship/ladder-foot"
+    ]
   },
   {
     "id": "807384",
@@ -4113,7 +4163,16 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "42444c1603363955200d6e2529df690ba09aab9d3a0aa7e66ce148029ef32c2d",
-    "clips": ["ship/seat"]
+    "clips": [
+      "ship/seat",
+      "ship/arm-turn",
+      "ship/crane-start",
+      "ship/crane-travel",
+      "ship/grab-close",
+      "ship/grab-open",
+      "ship/winch-down",
+      "ship/winch-up"
+    ]
   },
   {
     "id": "827945",
@@ -4272,9 +4331,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -4328,7 +4389,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "1384a577553258606c15ce81c0c935744dd3223a783f99428d504f9d0dcc01d9",
-    "clips": ["ship/bridge", "ship/lift-cabin", "ship/own-hangar"]
+    "clips": [
+      "ship/bridge",
+      "ship/lift-cabin",
+      "ship/own-hangar",
+      "ship/crane-travel",
+      "ship/winch-down"
+    ]
   },
   {
     "id": "870770",
@@ -4438,7 +4505,10 @@
       "ship/helm-strain",
       "ship/power-collapse",
       "ship/shield-fray",
-      "ship/trip-out"
+      "ship/trip-out",
+      "ship/crane-hold",
+      "ship/crane-power-loss",
+      "ship/crane-start"
     ]
   },
   {
@@ -4628,7 +4698,8 @@
       "ship/hull-deep",
       "ship/rock-cut-ice",
       "ship/rock-breakaway",
-      "ship/rock-chip"
+      "ship/rock-chip",
+      "ship/strike-rock"
     ]
   },
   {
@@ -4641,7 +4712,11 @@
     "retrieved": "2026-12-26",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "b0fc5db758c884ed597de16c9c9093d3d91741dc02891f0f02ec0485861e8546",
-    "clips": ["ship/rock-cut-ice", "ship/rock-cut-seam-crystal"]
+    "clips": [
+      "ship/rock-cut-ice",
+      "ship/rock-cut-seam-crystal",
+      "ship/strike-rock"
+    ]
   },
   {
     "id": "369982",
@@ -4705,7 +4780,8 @@
       "ship/rock-cut-stone",
       "ship/rock-breakaway",
       "ship/rock-chip",
-      "ship/ore-arrive"
+      "ship/ore-arrive",
+      "ship/strike-rock"
     ]
   },
   {
@@ -4734,7 +4810,10 @@
       "ship/guide-notice",
       "ship/guide-alert",
       "ship/guide-evacuate",
-      "ship/guide-clear"
+      "ship/guide-clear",
+      "ship/crane-carry",
+      "ship/crane-hold",
+      "ship/crane-resume"
     ]
   },
   {
@@ -4802,5 +4881,41 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "c682a726e1ab1990ebb332fbe82cff092ab512bbf6468ebc07a8dcda2359d009",
     "clips": ["ship/shield-strain"]
+  },
+  {
+    "id": "455783",
+    "title": "industrial ambience quiet factory presses steam release.flac",
+    "author": "kyles",
+    "page": "https://freesound.org/people/kyles/sounds/455783/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/455/455783_612689-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "661d777716e9593f21e949a9ab35842b008533cd37fc741505a41613e5c90909",
+    "clips": ["ship/crane-travel", "ship/winch-down", "ship/winch-up"]
+  },
+  {
+    "id": "476943",
+    "title": "Electric motor engine start stop",
+    "author": "kentspublicdomain",
+    "page": "https://freesound.org/people/kentspublicdomain/sounds/476943/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/476/476943_5583936-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "2c5196f7c9a286e5dd0f98c2a32c847eb2c5fdd81e46d2b84b9e2cb5636e2929",
+    "clips": ["ship/crane-stop"]
+  },
+  {
+    "id": "683806",
+    "title": "SFX Electric ACtuator Under Load 1.mp3",
+    "author": "mpuffenbarger",
+    "page": "https://freesound.org/people/mpuffenbarger/sounds/683806/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/683/683806_4257513-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "c1e5e51e1ad99600772b642fcc1196a085c09dc80b67f02fd8c586cbc436224b",
+    "clips": ["ship/winch-up"]
   }
 ]

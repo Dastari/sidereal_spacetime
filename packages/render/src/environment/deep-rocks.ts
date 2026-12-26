@@ -4,6 +4,7 @@
  */
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { rockHash } from "@sidereal/sim/rock-shape";
+import type { RockField } from "../mining/look/field";
 
 const CELL_M = 105,
   /** Cells to each side of the ship. */
@@ -11,7 +12,9 @@ const CELL_M = 105,
   /** Metres under the plane of the ships, for the highest and the lowest. */
   HIGH_M = 46,
   LOW_M = 104,
-  GROW_S = 2.5;
+  GROW_S = 2.5,
+  /** Behind so much fog they need no small shapes. */
+  DEEP_PX = 45;
 export interface DeepRock {
   readonly key: string;
   readonly x: number;
@@ -38,13 +41,7 @@ export function deepRockIn(
     ...{ radius, seed: Math.floor(of(6) * 1e6) },
   };
 }
-export function createDeepRocks(
-  root: TransformNode,
-  make: (
-    body: { id: string; seed: number; radius: number },
-    lod: 0 | 1 | 2,
-  ) => TransformNode,
-) {
+export function createDeepRocks(root: TransformNode, make: RockField) {
   const here = new Map<
     string,
     { node: TransformNode; rock: DeepRock; age: number }
@@ -75,10 +72,10 @@ export function createDeepRocks(
         if (!there) {
           if (made) continue;
           made = true;
-          const node = make({ id: `deep-${rock.key}`, ...rock }, 1);
+          const { node, detail } = make({ id: `deep-${rock.key}`, ...rock });
+          detail(DEEP_PX);
           node.parent = root;
           node.rotation.set(rock.seed % 7, rock.seed % 5, rock.seed % 3);
-          for (const mesh of node.getChildMeshes()) mesh.isPickable = false;
           here.set(rock.key, (there = { node, rock, age: 0 }));
         }
         there.age += dt;

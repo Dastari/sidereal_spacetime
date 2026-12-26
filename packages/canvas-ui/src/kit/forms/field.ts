@@ -1,3 +1,4 @@
+import { outlinePath } from "../../component-state";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import {
@@ -274,19 +275,7 @@ export interface TextBoxProps extends Omit<
 
 /** The kit's cut-corner outline, for parts smaller than a control. */
 export function chamfer(c: CanvasUI["ctx"], r: Rect, cut: number) {
-  const { x, y } = r,
-    right = x + r.w,
-    bottom = y + r.h;
-  c.beginPath();
-  c.moveTo(x + cut, y + 0.5);
-  c.lineTo(right - cut, y + 0.5);
-  c.lineTo(right - 0.5, y + cut);
-  c.lineTo(right - 0.5, bottom - cut);
-  c.lineTo(right - cut, bottom - 0.5);
-  c.lineTo(x + cut, bottom - 0.5);
-  c.lineTo(x + 0.5, bottom - cut);
-  c.lineTo(x + 0.5, y + cut);
-  c.closePath();
+  outlinePath(c, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, cut - 0.5);
 }
 
 /** A small control inside a field: no frame at rest, clear hover and focus. */

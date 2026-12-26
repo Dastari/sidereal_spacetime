@@ -248,9 +248,12 @@ export const WARSHIP_LOOT_LEVEL = 5;
  * armour lies in so many of them, for the same pirates come back every day. */
 export const WARSHIP_GEAR_SHARE = 0.15;
 /** What such a ship may leave in its wreck beside that: never a Unique. */
-export function warshipLootTable(seed: string): LootTableDocument {
+export function warshipLootTable(
+  seed: string,
+  { level, share } = { level: WARSHIP_LOOT_LEVEL, share: WARSHIP_GEAR_SHARE },
+): LootTableDocument {
   const table = fieldFindLootTable(
-    WARSHIP_LOOT_LEVEL,
+    level,
     "rare",
     seed,
     (id) =>
@@ -262,6 +265,6 @@ export function warshipLootTable(seed: string): LootTableDocument {
     name: "warship",
     rolls: 1,
     // Every entry weighs 1.
-    emptyWeight: table.entries.length * (1 / WARSHIP_GEAR_SHARE - 1),
+    emptyWeight: table.entries.length * (1 / share - 1),
   };
 }

@@ -9,11 +9,14 @@ import {
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
 import { kitFixture } from "./kit/test-fixture";
+import { createMapView, overlap, symbolSize } from "./kit/data/map-view";
+import { stationMapLayout } from "./station-map-layout";
 import {
   createStationMap,
   deckScene,
   guideSteps,
   mapPlaces,
+  roomMark,
   searchPlaces,
 } from "./station-map";
 
@@ -277,4 +280,255 @@ it("leads to the front of a lift or stair and away from it, never along its side
     }
   expect(seen).toBeGreaterThan(20);
   expect([...new Set(bumps)]).toEqual([]);
+});
+
+describe("a map of what one knows", () => {
+  const secret = {
+    ...plan,
+    rooms: plan.rooms.map((r) =>
+      r.id === "food" ? { ...r, secret: true } : r,
+    ),
+  };
+  const seen = new Set(["arrivals", "atrium", "promw", "vault"]);
+  const open = (
+    known = { seen, told: new Set(["medical", "hotel"]) },
+    extra: Partial<Parameters<typeof createStationMap>[1]> = {},
+    at: WayPlace | null = here,
+  ) => {
+    const f = kitFixture(1280, 720),
+      drawn: string[] = [];
+    f.ui.ctx.fillText = (text) => void drawn.push(text);
+    const guide = vi.fn(),
+      state = { plan: secret, here: at ?? undefined, known };
+    const map = createStationMap(() => state, {
+      guide,
+      close: vi.fn(),
+      reducedMotion: () => true,
+      ...extra,
+    });
+    f.ui.draw = () => map.draw(f.ui);
+    f.paint();
+    const said = () => {
+      drawn.length = 0;
+      f.paint();
+      return drawn.join("|");
+    };
+    return { f, map, guide, said, state };
+  };
+  it("draws and lists only the rooms they have seen, and signs as names at the edge", () => {
+    const { f, said } = open();
+    f.click("station-map-fit");
+    for (const id of ["arrivals", "atrium", "promw", "vault"])
+      expect(f.has(`station-map-room-${id}`), id).toBe(true);
+    for (const id of ["security", "guns", "medical", "food"])
+      expect(f.has(`station-map-room-${id}`), id).toBe(false);
+    expect(said()).toContain("MEDICAL");
+    expect(said()).not.toContain("WEAPONS");
+  });
+  it("says nothing of a secret room: no name, no find, no door, no count", () => {
+    const { f, said } = open();
+    const open_ = plan.rooms.filter(
+      (r) => r.access === "public" && r.kind !== "void",
+    ).length;
+    expect(said()).toContain(`You know 3 of ${open_ - 1} public places`);
+    f.click("station-map-search");
+    f.type("noodle");
+    expect(said()).toContain("Nothing by that name");
+    const doors = (rooms: Set<string>) =>
+      deckScene(secret, "main", 2, { seen: rooms }).lines.length;
+    // Only the door to it goes away; found, the room is there like any other.
+    const all = deckScene(plan, "main", 2, { seen }).lines.length,
+      toFood = plan.doors.filter(
+        (d) =>
+          d.kind !== "window" &&
+          ((d.a === "food" && seen.has(d.b)) ||
+            (d.b === "food" && seen.has(d.a))),
+      ).length;
+    expect(toFood).toBeGreaterThan(0);
+    expect(doors(seen)).toBe(all - toFood);
+    expect(
+      deckScene(secret, "main", 2, { seen: new Set([...seen, "food"]) }).areas,
+    ).toHaveLength(5);
+  });
+  it("leads to a place that they only read about, and through known rooms to others", () => {
+    const { f, map, guide, said } = open();
+    map.select("medical");
+    expect(said()).toContain("You only know the name");
+    f.click("Light the way on the floor");
+    expect(guide).toHaveBeenLastCalledWith("medical");
+    // Known, but no known way leads there.
+    map.select("vault");
+    expect(said()).toContain("No way there that you know");
+  });
+  it("opens as it was left", () => {
+    const places = new Map(),
+      first = open(undefined, { places });
+    first.f.click("station-map-fit");
+    first.f.click("station-map-in");
+    first.f.paint();
+    const width = () => first.f.find("station-map-room-arrivals").rect.w,
+      left = width();
+    first.map.close!();
+    const again = open(undefined, { places });
+    expect(again.f.find("station-map-room-arrivals").rect.w).toBeCloseTo(left);
+  });
+  it("shows a station from far away, without a way to it", () => {
+    const { f, map } = open(undefined, {}, null);
+    f.click("station-map-fit");
+    map.select("atrium");
+    f.paint();
+    expect(f.has("station-map-guide")).toBe(false);
+    expect(f.has("station-map-you")).toBe(false);
+  });
+});
+
+describe("windows of every shape", () => {
+  const main = plan.rooms.filter(
+      (q) => q.deck === 2 && q.wing === "main" && q.access === "public",
+    ),
+    sizes = [
+      [1280, 720],
+      [1920, 1080],
+      [3440, 1440],
+      [1700, 480],
+      [844, 390],
+      [768, 1024],
+      [390, 844],
+      [360, 640],
+    ] as const;
+  it("draws rooms with one scale, turned only where the station gets much larger", () => {
+    const turned: string[] = [];
+    for (const [w, h] of sizes) {
+      const f = kitFixture(w, h),
+        map = createStationMap(() => ({ plan, here }), {
+          guide: vi.fn(),
+          close: vi.fn(),
+          reducedMotion: () => true,
+        });
+      f.ui.draw = () => map.draw(f.ui);
+      f.paint();
+      const scales = main.flatMap(({ id, rect: [x0, y0, x1, y1] }) => {
+        const { rect } = f.find(`station-map-room-${id}`),
+          across = Math.abs(rect.w / (x1 - x0) - rect.h / (y1 - y0)) < 1e-6;
+        if (!across && !turned.includes(`${w}x${h}`)) turned.push(`${w}x${h}`);
+        return across
+          ? [rect.w / (x1 - x0), rect.h / (y1 - y0)]
+          : [rect.w / (y1 - y0), rect.h / (x1 - x0)];
+      });
+      expect(
+        Math.max(...scales) - Math.min(...scales),
+        `${w}x${h}`,
+      ).toBeLessThan(1e-6);
+    }
+    expect(turned).toEqual(["390x844"]);
+  });
+  it("gives every part its own place in the window", () => {
+    for (const [w, h] of sizes)
+      for (const station of [
+        { w: 220, h: 144 },
+        { w: 26, h: 90 },
+        { w: 300, h: 40 },
+      ])
+        for (const chosen of [false, true]) {
+          const { map, list, detail, legend } = stationMapLayout(
+              { x: 0, y: 0, w: w - 48, h: h - 80 },
+              station,
+              chosen,
+            ),
+            parts = [map, list, detail, ...(legend ? [legend] : [])],
+            what = `${w}x${h}, ${station.w}x${station.h}`;
+          for (const [i, a] of parts.entries()) {
+            expect(a.w, what).toBeGreaterThan(200);
+            expect(a.x + a.w, what).toBeLessThanOrEqual(w - 48 + 0.01);
+            expect(a.y + a.h, what).toBeLessThanOrEqual(h - 80 + 0.01);
+            for (const b of parts.slice(i + 1))
+              expect(
+                a.x + a.w <= b.x ||
+                  b.x + b.w <= a.x ||
+                  a.y + a.h <= b.y ||
+                  b.y + b.h <= a.y,
+                what,
+              ).toBe(true);
+          }
+        }
+  });
+  it("moves and zooms a turned map with the pointer", () => {
+    const f = kitFixture(400, 400),
+      view = createMapView(f.ui, "tall", {
+        label: "Tall",
+        limits: [0.01, 9],
+        reducedMotion: () => true,
+      }),
+      r = { x: 0, y: 0, w: 200, h: 400 };
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(r, { bounds: [0, 0, 80, 20] }, { turned: true });
+    };
+    f.paint();
+    // East is at the bottom and north on the right.
+    const [x, y] = frame.pixel([40, 10]);
+    expect(frame.pixel([50, 10])[1]).toBeGreaterThan(y);
+    expect(frame.pixel([40, 15])[0]).toBeGreaterThan(x);
+    expect(frame.place(...frame.pixel([33, 7]))).toEqual([
+      expect.closeTo(33),
+      expect.closeTo(7),
+    ]);
+    const plot = f.find("tall-plot"),
+      before = frame.pixel([40, 10]);
+    plot.drag!(12, -30);
+    f.paint();
+    const after = frame.pixel([40, 10]);
+    expect(after[0] - before[0]).toBeCloseTo(12);
+    expect(after[1] - before[1]).toBeCloseTo(-30);
+  });
+  it("keeps the names of rooms clear of stairs, lifts and berths", () => {
+    const f = kitFixture(1700, 1000),
+      view = createMapView(f.ui, "names", {
+        label: "Names",
+        limits: [0.01, 9],
+        reducedMotion: () => true,
+      }),
+      base = deckScene(plan, "main", 2);
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(
+        { x: 0, y: 0, w: 1300, h: 850 },
+        {
+          ...base,
+          areas: base.areas.map((area) => ({ ...area, symbol: () => {} })),
+          marks: base.marks.map((mark) => ({ ...mark, size: 22 })),
+        },
+      );
+    };
+    f.paint();
+    const hidden = [...frame.words].filter(([, box]) =>
+      base.marks
+        .filter(({ push }) => !push)
+        .some((mark) => {
+          const [x, y] = frame.pixel(mark.at);
+          return overlap(box, { x: x - 11, y: y - 11, w: 22, h: 22 }) > 12;
+        }),
+    );
+    expect(hidden.map(([id]) => id)).toEqual([]);
+  });
+  it("keeps the mark of a room's state off its symbol", () => {
+    for (const [w, h] of [
+      [30, 50],
+      [50, 80],
+      [80, 80],
+      [250, 160],
+    ] as const) {
+      const room = { x: 100, y: 100, w, h },
+        side = symbolSize(room),
+        symbol = {
+          x: 100 + (w - side) / 2,
+          y: 100 + (h - side) / 2,
+          w: side,
+          h: side,
+        },
+        mark = roomMark(room, symbol);
+      expect(overlap(mark, symbol), `${w} x ${h}`).toBe(0);
+      expect(overlap(mark, room), `${w} x ${h}`).toBeCloseTo(mark.w * mark.h);
+    }
+  });
 });

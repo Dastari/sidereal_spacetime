@@ -4,12 +4,21 @@
  * what everybody there can see. Distances are measured as the server measures
  * them, and it checks every request again.
  */
+import {
+  SCREEN_REACH_M,
+  canChoose,
+  screenCameras,
+  stationScreens,
+  turnedCamera,
+  type StationScreen,
+} from "@sidereal/content/station-screens";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
+import { DRILL_REACH_M } from "@sidereal/content/station-panels";
 import { npcProfile, shopNpc } from "@sidereal/content/npcs";
 import {
   STATION_SHOPS,
@@ -70,7 +79,13 @@ import {
   type StationSpot,
 } from "./station-arena";
 import { machineTips } from "./station-factory";
-import { KIOSK_REACH_M } from "./station-map-service";
+import { pageScreenThing, pageScreenTip } from "./page-screens";
+import {
+  type PageScreenPlace,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
+import { KIOSK_REACH_M, mapSourceDistance } from "@sidereal/sim/station-map";
+import { stationMapPanel } from "./station-map-service";
 import { seatLabel } from "./station-seat";
 import { talkOffer, talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
@@ -99,6 +114,12 @@ export interface StationTipsInput {
   ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** An evacuation drill is on. */
+  drill?: boolean;
+  /** Everybody has to leave: nobody has time to talk. */
+  evacuated?: boolean;
+  /** What the screens near the player show now. */
+  feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
 }
@@ -127,9 +148,13 @@ interface Thing {
     wares: { definitionId: string; x: number; y: number; reachM: number }[];
   };
   fixture?: CompiledStation["plan"]["fixtures"][number];
+  screen?: StationScreen;
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
 }
+const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
+const seatThingId = (seat: StationSeat) =>
+  stationThingId(seatSort(seat), seat.piece);
 /** The window with something to read: this, and the piece of furniture. */
 export const READ_PANEL = "read:";
 /** Goods of one shelf in the list: the nearest ones. */
@@ -211,7 +236,7 @@ function thingsOf(station: CompiledStation) {
     return made;
   };
   for (const seat of allStationSeats(station)) {
-    const made = thing("piece", seat.piece, seat.room);
+    const made = thing(seatSort(seat), seat.piece, seat.room);
     if (!made) continue;
     (made.seats ??= []).push(seat);
     // A long bench is as near as its nearest place.
@@ -273,13 +298,33 @@ function thingsOf(station: CompiledStation) {
   );
   for (const fixture of plan.fixtures)
     if (
-      /^(map-kiosk|power-console|berth-board|equipment:.*)$/.test(fixture.kind)
+      /^(map-kiosk|power-console|berth-board|drill-panel|equipment:.*)$/.test(
+        fixture.kind,
+      )
     ) {
       const made = thing("fixture", fixture.id, fixture.room);
       if (!made) continue;
       made.fixture = fixture;
       made.name = equipment.get(fixture.id) ?? made.name;
     }
+  for (const screen of stationScreens(plan.id)) {
+    // Only those where somebody can choose, not the ones that turn by themselves.
+    // Those with a page of the interface have the choice on it.
+    if (screen.page || !screen.slots.some(canChoose)) continue;
+    for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
+      const [x, y] = wingToStation(
+        wingOf(station.rooms.get(screen.room)!.wing),
+        [row[1], row[2]],
+      );
+      if (
+        !/^(screen|chart)\./.test(row[0]) ||
+        Math.hypot(x - screen.at[0], y - screen.at[1]) > screen.widthM / 2
+      )
+        continue;
+      const made = thing("piece", id, screen.room);
+      if (made) made.screen = screen;
+    }
+  }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
     const layout = shopLayout(station, shop);
@@ -476,21 +521,18 @@ export function stationTips(
           ? Math.hypot(fixture.at[0] - here[0], fixture.at[1] - here[1])
           : Infinity,
       elsewhere = fixture.room !== room;
+    const map = (label: string): TipOffer => ({
+      id: "map",
+      verb: "screen",
+      label,
+      distanceM: mapSourceDistance(station, fixture, spot),
+      reachM: KIOSK_REACH_M,
+      blocked: elsewhere,
+      run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
+    });
     switch (fixture.kind) {
-      case "map-kiosk": {
-        const [w, d] = stationFixtureSize(fixture)!;
-        return [
-          {
-            id: "map",
-            verb: "screen",
-            label: "Open the map",
-            distanceM: Math.max(0, middle - Math.max(w, d) / 2),
-            reachM: KIOSK_REACH_M,
-            blocked: elsewhere,
-            run: { kind: "panel", panel: "station-map" },
-          },
-        ];
-      }
+      case "map-kiosk":
+        return [map("Open the map")];
       case "power-console":
         return [
           {
@@ -502,6 +544,7 @@ export function stationTips(
             blocked: elsewhere,
             run: { kind: "panel", panel: "component-control" },
           },
+          map("Station map"),
         ];
       case "berth-board":
         return input.shuttle
@@ -514,8 +557,21 @@ export function stationTips(
                 reachM: SHUTTLE_REACH_M,
                 run: { kind: "shuttle" },
               },
+              map("Station map"),
             ]
-          : [];
+          : [map("Station map")];
+      case "drill-panel":
+        return [
+          {
+            id: "drill",
+            verb: "switch",
+            label: input.drill ? "End the drill" : "Start a drill",
+            distanceM: stationFixtureGapM(station.plan, fixture, spot),
+            reachM: DRILL_REACH_M,
+            blocked: elsewhere,
+            run: { kind: "drill", on: !input.drill },
+          },
+        ];
       default:
         return input.staff && fixture.kind.startsWith("equipment:")
           ? [
@@ -536,8 +592,45 @@ export function stationTips(
           : [];
     }
   }
+  /** Its large picture goes to the next camera, or back to the one before. */
+  function screenOffers({ screen }: Thing): TipOffer[] {
+    const slot = screen?.slots.findIndex(({ main }) => main) ?? -1,
+      now = input.feeds?.find(
+        (feed) => feed.screenId === screen?.id && feed.slot === slot,
+      )?.cameraId;
+    // Dark or too far away: there is nothing to switch.
+    if (!screen || !now) return [];
+    const { plan } = station,
+      cameras = screenCameras(
+        plan.id,
+        plan.revision,
+        screen,
+        (id) => station.rooms.get(id)?.access === "public",
+      );
+    return ([1, -1] as const).flatMap((step) => {
+      const cameraId = turnedCamera(cameras, now, step);
+      return cameraId && cameraId !== now
+        ? [
+            {
+              id: step > 0 ? "camera-next" : "camera-back",
+              verb: "switch" as const,
+              label: step > 0 ? "Next camera" : "Previous camera",
+              distanceM: away({ x: screen.at[0], y: screen.at[1] }),
+              reachM: SCREEN_REACH_M,
+              blocked: room !== screen.room,
+              run: {
+                kind: "screen" as const,
+                screenId: screen.id,
+                slot,
+                cameraId,
+              },
+            },
+          ]
+        : [];
+    });
+  }
   const under =
-    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
+    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y);
   const rackSight = {
     stationId: spot.station.stationId,
     frame: stationDeckFrame(
@@ -602,7 +695,7 @@ export function stationTips(
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
-    if (under && id === stationThingId("piece", under))
+    if (under && id === seatThingId(under))
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
       part = false;
@@ -642,6 +735,7 @@ export function stationTips(
     offers.push(
       ...shopOffers(thing),
       ...fixtureOffers(thing),
+      ...screenOffers(thing),
       ...pageOffers(thing),
     );
     return {
@@ -722,7 +816,7 @@ export function stationTips(
   }
   /** Guards and dock staff: one talks with them where they stand. */
   const persons = [...npcPlaces(station).values()].filter(
-    (npc) => !npc.shopId && npc.deck === spot.deck,
+    (npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated,
   );
   function personThing(id: string): TipObject | undefined {
     const at = persons.find((npc) => npc.pieceId === id),
@@ -759,13 +853,36 @@ export function stationTips(
       input.lines,
     ));
 
+  /** The page is the window of the counter, so the same rule says who gets it. */
+  function pageThing(place: PageScreenPlace): TipObject {
+    const counter = counterOf(station, place.about)?.shop,
+      board = place.mount !== "desk";
+    return pageScreenTip(place, {
+      distanceM:
+        counter && !board
+          ? Math.min(...counter.desks.map(away))
+          : away({ x: place.at[0], y: place.at[1] }),
+      blocked: !(board ? [place.room] : (counter?.rooms ?? [])).includes(
+        room ?? "",
+      ),
+      refusal: counter && shops?.counter(counter.shop).refusal,
+    });
+  }
+  const pageThings = stationPageScreens(station).filter(
+    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
+  );
+
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
     get near() {
       return [
         ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
           here(thing.box) <=
-          (thing.fixture?.kind === "berth-board" ? SHUTTLE_REACH_M + 1 : NEAR_M)
+          (thing.fixture?.kind === "berth-board"
+            ? SHUTTLE_REACH_M + 1
+            : thing.screen
+              ? SCREEN_REACH_M
+              : NEAR_M)
             ? [read(thing)]
             : [],
         ),
@@ -784,6 +901,9 @@ export function stationTips(
           );
         }),
         ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+        ...pageThings
+          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
+          .map(pageThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
           return person && here(person.box) <= NEAR_M ? [person] : [];
@@ -805,7 +925,12 @@ export function stationTips(
         case "link":
           return liftThing(about.id);
         case "machine":
-          return machineThings().find((machine) => machine.id === id);
+          return (
+            machineThings().find((machine) => machine.id === id) ??
+            pageThings
+              .filter((place) => pageScreenThing(place.id) === id)
+              .map(pageThing)[0]
+          );
         case "staff": {
           const counter = counterOf(station, about.id);
           return counter ? { ...read(counter), id } : personThing(about.id);

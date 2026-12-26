@@ -60,6 +60,7 @@ import {
   type EvaShipModel,
   type ShipPose,
 } from "@sidereal/sim/eva";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import {
   neighboringSpatialCells,
   spatialCell,
@@ -93,7 +94,11 @@ import {
 } from "./combat-damage";
 import { clearAim } from "./combat";
 import { freeDeckSpot } from "./character-death";
-import { visibleEquipment, visibleAppearance } from "./crew-presentation";
+import {
+  lampsWith,
+  visibleEquipment,
+  visibleAppearance,
+} from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
 import { spaceObserver } from "./shared-world-views";
 import { constructionCollision } from "./construction-doors";
@@ -523,6 +528,7 @@ export function normalizeSuit(row: SuitRow): SuitRow {
     maglockRequested: row.maglockRequested ?? true,
     lastExposureMicros: row.lastExposureMicros ?? 0n,
     nightVision: row.nightVision ?? false,
+    lamp: row.lamp ?? false,
   };
 }
 
@@ -549,6 +555,7 @@ export function defaultSuitRow(
     lastExposureMicros: 0n,
     revision: 0n,
     nightVision: false,
+    lamp: false,
   };
 }
 
@@ -736,6 +743,23 @@ export function evaSetNightVision(ctx: Context, { on }: { on: boolean }) {
   }
   // No new revision: a seal request that is on its way still fits.
   writeSuit(ctx, { ...base, nightVision: on });
+}
+/**
+ * The lamps on the helmet and on the gun, one switch for both. It stays as it is when a helmet or a gun is
+ * put away: with the next one there is light again. Off always works.
+ */
+export function evaSetLamp(ctx: Context, { on }: { on: boolean }) {
+  const actor = actorOf(ctx);
+  const existing = ctx.db.evaSuit.characterId.find(actor.id);
+  const base = existing
+    ? normalizeSuit(existing)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (base.lamp === on) return;
+  if (on && !lampsWith(ctx, actor.id).length)
+    throw new SenderError(
+      "You have no lamp with you. Space helmets have one, and so have some guns.",
+    );
+  writeSuit(ctx, { ...base, lamp: on });
 }
 
 /**
@@ -2273,7 +2297,7 @@ export function resolveEvaShot(
         if (
           rock.systemId === body.systemId &&
           // A rock below the plane of the ships stops no shot in it.
-          rock.radius > Math.abs(rock.height ?? 0) &&
+          onPlane({ ...rock, height: rock.height ?? 0 }) &&
           !inStation(rock)
         )
           circles.push({
@@ -2447,6 +2471,7 @@ export const ownEvaSuitProjection = t.row("EvaSuitStatus", {
   maglockActive: t.bool(),
   revision: t.u64(),
   nightVision: t.bool(),
+  lamp: t.bool(),
 });
 export const shipGravityProjection = t.row("ShipGravityStatus", {
   shipId: t.string().primaryKey(),
@@ -2572,6 +2597,7 @@ export function ownEvaSuit(ctx: ReadContext) {
       maglockActive,
       revision: suit.revision,
       nightVision: suit.nightVision,
+      lamp: suit.lamp,
     },
   ];
 }

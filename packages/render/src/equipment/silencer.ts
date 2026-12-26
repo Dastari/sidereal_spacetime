@@ -10,15 +10,33 @@ import { setMeshRole } from "../mesh-roles";
 export function attachSilencer(gun: AssetContainer, silencer: AssetContainer) {
   const muzzle = gun.transformNodes.find((n) => n.name === "socket.muzzle");
   if (!muzzle) return undefined;
-  silencer.addAllToScene();
-  for (const mesh of silencer.meshes) setMeshRole(mesh, "equipment");
-  for (const node of silencer.rootNodes)
+  fit(silencer, muzzle);
+  return silencer.transformNodes.find((n) => n.name === "socket.tip");
+}
+
+/** Clip a loaded lamp to the side of a loaded gun, at its place from `gun-lamp-model.ts`. */
+export function attachGunLamp(
+  gun: AssetContainer,
+  lamp: AssetContainer,
+  place: readonly number[],
+) {
+  const root = gun.rootNodes[0];
+  if (root instanceof TransformNode) fit(lamp, root, place);
+}
+
+function fit(
+  part: AssetContainer,
+  parent: TransformNode,
+  [x, y, z]: readonly number[] = [0, 0, 0],
+) {
+  part.addAllToScene();
+  for (const mesh of part.meshes) setMeshRole(mesh, "equipment");
+  for (const node of part.rootNodes)
     if (node instanceof TransformNode) {
       // Both files are in the same frame; the gun's own root has already turned it.
-      node.position.setAll(0);
+      node.position.set(x!, y!, z!);
       node.scaling.setAll(1);
       node.rotationQuaternion = Quaternion.Identity();
-      node.parent = muzzle;
+      node.parent = parent;
     }
-  return silencer.transformNodes.find((n) => n.name === "socket.tip");
 }

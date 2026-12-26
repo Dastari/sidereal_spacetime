@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { themed, uiTheme } from "@sidereal/ui/theme";
 import { alpha, chamfer } from "./kit/display/text";
 import {
   ITEM_RARITY_PALETTES,
@@ -10,8 +10,10 @@ import { type CanvasUI, palette } from "./toolkit";
 
 const { colors, surface } = uiTheme;
 /** Where a held item may go, and where it may not. */
-export const SLOT_ACCEPT = colors.signalYellow;
-export const SLOT_REJECT = colors.signalRed;
+export const slotTone = themed(() => ({
+  accept: colors.signalYellow,
+  reject: colors.signalRed,
+}));
 
 /** One cell of a storage grid. Quiet, so the items on it carry the picture. A
  * grid repaints hundreds of these, so it is one path with no gradient or blur. */
@@ -214,9 +216,9 @@ export function drawSlot(ui: CanvasUI, box: Rect, style: SlotStyle = {}) {
   const tint = disabled
     ? undefined
     : style.feedback === "reject"
-      ? SLOT_REJECT
+      ? slotTone.reject
       : style.feedback === "accept" || style.compatible
-        ? SLOT_ACCEPT
+        ? slotTone.accept
         : undefined;
   if (style.well) well(ui, box, !!style.active, tint);
   else tile(ui, box, { ...style, disabled }, tint);
@@ -235,7 +237,7 @@ export function drawForbidden(ui: CanvasUI, box: Rect) {
   c.arc(x, y, r, 0, Math.PI * 2);
   c.fillStyle = surface.scrim;
   c.fill();
-  c.strokeStyle = SLOT_REJECT;
+  c.strokeStyle = slotTone.reject;
   c.lineWidth = Math.max(2, r * 0.26);
   c.stroke();
   c.beginPath();

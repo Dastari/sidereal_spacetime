@@ -1,0 +1,120 @@
+/**
+ * What the panels of a station follow: the state of the station, and of the place behind a door.
+ * Signs, boards and wall screens read this one table, on a station and later on a ship.
+ */
+
+/** What goes on now. `notice`: something is closed or late. `alert`: something happened in one part.
+ * `evacuation`: everybody out. */
+export type StationLevel = "normal" | "notice" | "alert" | "evacuation";
+export const STATION_LEVELS: readonly StationLevel[] = [
+  "normal",
+  "notice",
+  "alert",
+  "evacuation",
+];
+
+export type PlaceState =
+  | "open"
+  | "way-out"
+  | "staff"
+  | "in-use"
+  | "closed"
+  | "no-power"
+  | "locked"
+  | "cycling"
+  | "no-air"
+  | "danger";
+
+export interface PlaceLook {
+  /** The highest that is true is shown, alone. */
+  rank: number;
+  /** Colour, words and picture say it together: nobody needs to see red. */
+  color: string;
+  word: string;
+  short: string;
+  /** A picture or mark of the sign atlas. */
+  mark: string;
+  /** A filled plate. What is open stays quiet. */
+  loud: boolean;
+}
+const GREEN = "#46d17a",
+  AMBER = "#f2b52c",
+  RED = "#ff5148",
+  GREY = "#b9c3cf";
+export const PLACE_LOOKS: Record<PlaceState, PlaceLook> = {
+  open: {
+    ...{ rank: 0, color: GREEN, word: "OPEN", short: "OPEN" },
+    ...{ mark: "tick", loud: false },
+  },
+  "way-out": {
+    ...{ rank: 1, color: GREEN, word: "WAY OUT", short: "EXIT" },
+    ...{ mark: "run", loud: false },
+  },
+  staff: {
+    ...{ rank: 2, color: AMBER, word: "CREW ONLY", short: "CREW" },
+    ...{ mark: "icon-key", loud: false },
+  },
+  "in-use": {
+    ...{ rank: 3, color: "#8fd0ff", word: "IN USE", short: "IN USE" },
+    ...{ mark: "hourglass", loud: false },
+  },
+  closed: {
+    ...{ rank: 4, color: GREY, word: "CLOSED", short: "CLOSED" },
+    ...{ mark: "no-entry", loud: true },
+  },
+  "no-power": {
+    ...{ rank: 5, color: AMBER, word: "NO POWER", short: "NO POWER" },
+    ...{ mark: "icon-bolt", loud: true },
+  },
+  locked: {
+    ...{ rank: 6, color: RED, word: "LOCKED", short: "LOCKED" },
+    ...{ mark: "icon-lock", loud: true },
+  },
+  cycling: {
+    ...{ rank: 7, color: AMBER, word: "PLEASE WAIT", short: "WAIT" },
+    ...{ mark: "cycle", loud: true },
+  },
+  "no-air": {
+    ...{ rank: 8, color: RED, word: "NO AIR", short: "NO AIR" },
+    ...{ mark: "icon-helmet", loud: true },
+  },
+  danger: {
+    ...{ rank: 9, color: RED, word: "DANGER", short: "DANGER" },
+    ...{ mark: "warn", loud: true },
+  },
+};
+/** One line only: the worst of what is true. */
+export const worstPlace = (states: Iterable<PlaceState>): PlaceState => {
+  let worst: PlaceState = "open";
+  for (const state of states)
+    if (PLACE_LOOKS[state].rank > PLACE_LOOKS[worst].rank) worst = state;
+  return worst;
+};
+
+/** A place that a guide may name, and why nobody can go there now. */
+export interface ClosedPlace {
+  /** Id of a room, a lift or a berth. */
+  place: string;
+  why: PlaceState;
+}
+export interface StationNow {
+  level: StationLevel;
+  /** Rooms that no way may lead through. */
+  danger: readonly string[];
+  closed: readonly ClosedPlace[];
+  /** Server milliseconds at which it became so. */
+  sinceMs: number;
+  /** Only practice: the panels say so. */
+  drill: boolean;
+}
+/** Whoever stands this near to it may use it, metres. */
+export const DRILL_REACH_M = 2.6;
+/** Metres of the panel that starts a drill: width, height, and clear floor under it. */
+export const DRILL_PANEL = { width: 1.7, height: 0.96, foot: 0.96 } as const;
+export const STATION_AT_REST: StationNow = {
+  level: "normal",
+  danger: [],
+  closed: [],
+  sinceMs: 0,
+  drill: false,
+};

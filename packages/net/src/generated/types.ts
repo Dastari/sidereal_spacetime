@@ -683,6 +683,19 @@ export const CharacterSkill = __t.object("CharacterSkill", {
 });
 export type CharacterSkill = __Infer<typeof CharacterSkill>;
 
+export const CharacterStationMap = __t.object("CharacterStationMap", {
+  key: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type CharacterStationMap = __Infer<typeof CharacterStationMap>;
+
 export const CharacterStruck = __t.object("CharacterStruck", {
   characterId: __t.string(),
   hitMicros: __t.u64(),
@@ -2084,6 +2097,7 @@ export const EvaSuit = __t.object("EvaSuit", {
   maglockRequested: __t.bool(),
   lastExposureMicros: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
 
@@ -2111,6 +2125,7 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   maglockActive: __t.bool(),
   revision: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
 
@@ -2961,6 +2976,7 @@ export const NearbyFieldRockVeinStatus = __t.object("NearbyFieldRockVeinStatus",
   hasFind: __t.bool(),
   findKind: __t.string(),
   findClaimed: __t.bool(),
+  known: __t.bool(),
 });
 export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus>;
 
@@ -2978,6 +2994,8 @@ export const NearbyRockShape = __t.object("NearbyRockShape", {
   fromY: __t.f64(),
   cellsLeft: __t.string(),
   minerals: __t.string(),
+  skin: __t.string(),
+  ore: __t.string(),
 });
 export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
 
@@ -3674,6 +3692,18 @@ export const OwnSceneRow = __t.object("OwnSceneRow", {
 });
 export type OwnSceneRow = __Infer<typeof OwnSceneRow>;
 
+export const OwnScreenFeed = __t.object("OwnScreenFeed", {
+  id: __t.string(),
+  screenId: __t.string(),
+  slot: __t.i32(),
+  cameraId: __t.string(),
+  state: __t.string(),
+});
+export type OwnScreenFeed = __Infer<typeof OwnScreenFeed>;
+
+export const OwnScreenFeeds = __t.object("OwnScreenFeeds", {});
+export type OwnScreenFeeds = __Infer<typeof OwnScreenFeeds>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -3757,6 +3787,18 @@ export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
 
 export const OwnShipRunningDark = __t.object("OwnShipRunningDark", {});
 export type OwnShipRunningDark = __Infer<typeof OwnShipRunningDark>;
+
+export const OwnShipScreens = __t.object("OwnShipScreens", {});
+export type OwnShipScreens = __Infer<typeof OwnShipScreens>;
+
+export const OwnShipScreensRow = __t.object("OwnShipScreensRow", {
+  shipId: __t.string(),
+  out: __t.string(),
+  get panels() {
+    return __t.array(ShipScreenChoice);
+  },
+});
+export type OwnShipScreensRow = __Infer<typeof OwnShipScreensRow>;
 
 export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
 export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
@@ -3878,6 +3920,19 @@ export type OwnStationCautions = __Infer<typeof OwnStationCautions>;
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
+export const OwnStationMap = __t.object("OwnStationMap", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type OwnStationMap = __Infer<typeof OwnStationMap>;
+
+export const OwnStationMaps = __t.object("OwnStationMaps", {});
+export type OwnStationMaps = __Infer<typeof OwnStationMaps>;
+
 export const OwnStationNotice = __t.object("OwnStationNotice", {
   id: __t.string(),
   group: __t.string(),
@@ -3900,6 +3955,22 @@ export type OwnStationPower = __Infer<typeof OwnStationPower>;
 
 export const OwnStationRole = __t.object("OwnStationRole", {});
 export type OwnStationRole = __Infer<typeof OwnStationRole>;
+
+export const OwnStationState = __t.object("OwnStationState", {});
+export type OwnStationState = __Infer<typeof OwnStationState>;
+
+export const OwnStationStateRow = __t.object("OwnStationStateRow", {
+  stationId: __t.string(),
+  level: __t.string(),
+  before: __t.string(),
+  danger: __t.array(__t.string()),
+  get closed() {
+    return __t.array(StationClosedPlace);
+  },
+  sinceMs: __t.f64(),
+  drill: __t.bool(),
+});
+export type OwnStationStateRow = __Infer<typeof OwnStationStateRow>;
 
 export const OwnStationVisit = __t.object("OwnStationVisit", {});
 export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
@@ -4114,6 +4185,7 @@ export const PirateNotice = __t.object("PirateNotice", {
   stageMicros: __t.u64(),
   attackMicros: __t.u64(),
   fromLevel: __t.u32(),
+  tooSmall: __t.bool(),
 });
 export type PirateNotice = __Infer<typeof PirateNotice>;
 
@@ -4528,6 +4600,16 @@ export const ScrapPending = __t.object("ScrapPending", {
   debris: __t.string(),
 });
 export type ScrapPending = __Infer<typeof ScrapPending>;
+
+export const ScreenPerson = __t.object("ScreenPerson", {
+  characterId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  elevationM: __t.f64(),
+  sprinting: __t.bool(),
+  crouched: __t.bool(),
+});
+export type ScreenPerson = __Infer<typeof ScreenPerson>;
 
 export const SharedAdmissionProjection = __t.object("SharedAdmissionProjection", {
   characterId: __t.string(),
@@ -5221,6 +5303,21 @@ export const ShipLamps = __t.object("ShipLamps", {
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
 
+export const ShipLightning = __t.object("ShipLightning", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+  damage: __t.f64(),
+});
+export type ShipLightning = __Infer<typeof ShipLightning>;
+
 export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5833,6 +5930,22 @@ export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
   loadItems: __t.u32(),
 });
 export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
+
+export const ShipScreen = __t.object("ShipScreen", {
+  shipId: __t.string(),
+  out: __t.string(),
+  get panels() {
+    return __t.array(ShipScreenChoice);
+  },
+});
+export type ShipScreen = __Infer<typeof ShipScreen>;
+
+export const ShipScreenChoice = __t.object("ShipScreenChoice", {
+  screenId: __t.string(),
+  wired: __t.array(__t.string()),
+  chosen: __t.string(),
+});
+export type ShipScreenChoice = __Infer<typeof ShipScreenChoice>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -6515,6 +6628,12 @@ export const StationCaution = __t.object("StationCaution", {
 });
 export type StationCaution = __Infer<typeof StationCaution>;
 
+export const StationClosedPlace = __t.object("StationClosedPlace", {
+  place: __t.string(),
+  why: __t.string(),
+});
+export type StationClosedPlace = __Infer<typeof StationClosedPlace>;
+
 export const StationCommerceReceipt = __t.object("StationCommerceReceipt", {
   id: __t.string(),
   actorId: __t.string(),
@@ -6618,6 +6737,60 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
   createdMicros: __t.u64(),
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
+
+export const StationCrane = __t.object("StationCrane", {
+  id: __t.string(),
+  stationId: __t.string(),
+  craneId: __t.string(),
+  stage: __t.string(),
+  restX: __t.f64(),
+  restY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+  note: __t.string(),
+  nextMicros: __t.u64(),
+  fromId: __t.string(),
+  toId: __t.string(),
+  goods: __t.string(),
+  loadJson: __t.string(),
+  turn: __t.u32(),
+  revision: __t.u64(),
+});
+export type StationCrane = __Infer<typeof StationCrane>;
+
+export const StationCraneOrders = __t.object("StationCraneOrders", {
+  id: __t.string(),
+  stationId: __t.string(),
+  on: __t.bool(),
+  ordersJson: __t.string(),
+  revision: __t.u64(),
+});
+export type StationCraneOrders = __Infer<typeof StationCraneOrders>;
+
+export const StationCraneStatus = __t.object("StationCraneStatus", {
+  id: __t.string(),
+  stationId: __t.string(),
+  craneId: __t.string(),
+  stage: __t.string(),
+  restX: __t.f64(),
+  restY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+  note: __t.string(),
+  on: __t.bool(),
+  powered: __t.bool(),
+  mayOrder: __t.bool(),
+  ordersJson: __t.string(),
+});
+export type StationCraneStatus = __Infer<typeof StationCraneStatus>;
 
 export const StationCrate = __t.object("StationCrate", {
   containerId: __t.string(),
@@ -7084,6 +7257,33 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
 
+export const StationScreenPick = __t.object("StationScreenPick", {
+  id: __t.string(),
+  stationId: __t.string(),
+  screenId: __t.string(),
+  slot: __t.i32(),
+  cameraId: __t.string(),
+  chosenMicros: __t.i64(),
+});
+export type StationScreenPick = __Infer<typeof StationScreenPick>;
+
+export const StationScreenRoom = __t.object("StationScreenRoom", {
+  id: __t.string(),
+  stationId: __t.string(),
+  peopleJson: __t.string(),
+});
+export type StationScreenRoom = __Infer<typeof StationScreenRoom>;
+
+export const StationScreenWatch = __t.object("StationScreenWatch", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  feedsJson: __t.string(),
+  rooms: __t.array(__t.string()),
+  people: __t.array(__t.string()),
+});
+export type StationScreenWatch = __Infer<typeof StationScreenWatch>;
+
 export const StationSecondHand = __t.object("StationSecondHand", {
   itemId: __t.string(),
   stationId: __t.string(),
@@ -7140,8 +7340,25 @@ export const StationSight = __t.object("StationSight", {
   roomId: __t.option(__t.string()),
   stamp: __t.string(),
   roomsJson: __t.string(),
+  seenStamp: __t.string(),
+  seenRoomsJson: __t.string(),
 });
 export type StationSight = __Infer<typeof StationSight>;
+
+export const StationState = __t.object("StationState", {
+  stationId: __t.string(),
+  level: __t.string(),
+  before: __t.string(),
+  danger: __t.array(__t.string()),
+  get closed() {
+    return __t.array(StationClosedPlace);
+  },
+  sinceMs: __t.f64(),
+  drill: __t.bool(),
+  by: __t.string(),
+  untilMs: __t.f64(),
+});
+export type StationState = __Infer<typeof StationState>;
 
 export const StationStockChange = __t.object("StationStockChange", {
   id: __t.string(),
@@ -7923,6 +8140,12 @@ export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
 export const VisibleSalvageItems = __t.object("VisibleSalvageItems", {});
 export type VisibleSalvageItems = __Infer<typeof VisibleSalvageItems>;
 
+export const VisibleScreenLooks = __t.object("VisibleScreenLooks", {});
+export type VisibleScreenLooks = __Infer<typeof VisibleScreenLooks>;
+
+export const VisibleScreenPeople = __t.object("VisibleScreenPeople", {});
+export type VisibleScreenPeople = __Infer<typeof VisibleScreenPeople>;
+
 export const VisibleSecondHand = __t.object("VisibleSecondHand", {});
 export type VisibleSecondHand = __Infer<typeof VisibleSecondHand>;
 
@@ -8003,6 +8226,23 @@ export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
   out: __t.string(),
 });
 export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;
+
+export const VisibleShipLightning = __t.object("VisibleShipLightning", {});
+export type VisibleShipLightning = __Infer<typeof VisibleShipLightning>;
+
+export const VisibleShipLightningProjection = __t.object("VisibleShipLightningProjection", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+});
+export type VisibleShipLightningProjection = __Infer<typeof VisibleShipLightningProjection>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
@@ -8103,6 +8343,9 @@ export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
 
 export const VisibleStationCargo = __t.object("VisibleStationCargo", {});
 export type VisibleStationCargo = __Infer<typeof VisibleStationCargo>;
+
+export const VisibleStationCranes = __t.object("VisibleStationCranes", {});
+export type VisibleStationCranes = __Infer<typeof VisibleStationCranes>;
 
 export const VisibleStationDeliveries = __t.object("VisibleStationDeliveries", {});
 export type VisibleStationDeliveries = __Infer<typeof VisibleStationDeliveries>;
