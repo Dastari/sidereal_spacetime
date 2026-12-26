@@ -33,6 +33,7 @@ import {
   lay,
   swap,
 } from "./factory-floor-demo";
+import { handDesign } from "./hand-machines";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -686,7 +687,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
   },
 ];
 export const lineDesign = (id: string) =>
-  LINE_DESIGNS.find((design) => design.id === id);
+  LINE_DESIGNS.find((design) => design.id === id) ?? handDesign(id);
 
 /** The room of a station that a design is made for. */
 export function lineRoom(designId: string) {

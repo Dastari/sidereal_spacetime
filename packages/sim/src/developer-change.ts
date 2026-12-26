@@ -2,7 +2,9 @@
  * What somebody may ask developer mode to change in the running world (#876). The client builds
  * these and the server reads them again from text: nothing in here is believed before it is checked.
  */
+import type { Facility } from "@sidereal/content/industry-core";
 import { readEconomyEdits, type EconomyEdit } from "./economy-edit";
+import { isHandMachine, type HandTurns } from "./hand-machines";
 
 export interface SpacePlace {
   readonly systemId: string;
@@ -51,6 +53,21 @@ export type DeveloperChange =
       readonly to: SpacePlace;
     }
   | { readonly do: "stand"; readonly id: string; readonly to: FloorPlace }
+  | {
+      /** A small machine for everybody, on the floor of a station. */
+      readonly do: "machine";
+      /** The station. */
+      readonly id: string;
+      readonly facility: Facility;
+      readonly at: FloorPlace;
+      readonly turns: HandTurns;
+    }
+  | {
+      /** The small machine that stands there goes. */
+      readonly do: "no-machine";
+      readonly id: string;
+      readonly at: FloorPlace;
+    }
   | {
       readonly do: "make";
       readonly kind: VesselKind;
@@ -290,6 +307,16 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     to: space(v.to),
   }),
   stand: (v) => ({ do: "stand", id: id(v.id), to: floor(v.to) }),
+  machine: (v) => ({
+    ...{ do: "machine", id: id(v.id), at: floor(v.at) },
+    facility: isHandMachine(v.facility)
+      ? v.facility
+      : refuse("Invalid machine"),
+    turns: [0, 1, 2, 3].includes(v.turns as number)
+      ? (v.turns as HandTurns)
+      : refuse("Invalid turn"),
+  }),
+  "no-machine": (v) => ({ do: "no-machine", id: id(v.id), at: floor(v.at) }),
   make: (v) => ({
     do: "make",
     kind: vessel(v.kind),

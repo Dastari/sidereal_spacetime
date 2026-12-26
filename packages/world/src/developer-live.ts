@@ -98,6 +98,12 @@ import {
 } from "./eva-docking";
 import { LINE_ABOARD } from "./factory-floor-space";
 import {
+  addMachine,
+  takeMachine,
+  undoMachine,
+  type MachineEffect,
+} from "./developer-machines";
+import {
   installPrefabShip,
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
@@ -154,6 +160,7 @@ type Effect =
       claimOf?: string;
     }
   | { did: "stood"; id: string; from: FloorPlace }
+  | MachineEffect
   | { did: "made"; kind: VesselKind; id: string }
   | { did: "gone"; kind: VesselKind; id: string }
   | {
@@ -1274,6 +1281,8 @@ function undo(w: Work, operationId: string): Effect {
         : moveStation(w, effect.id, effect.from);
     case "stood":
       return standPerson(w, effect.id, effect.from);
+    case "machine":
+      return undoMachine(w, effect);
     case "made":
       return effect.kind === "ship"
         ? removeShip(w, effect.id)
@@ -1346,6 +1355,10 @@ function perform(w: Work, change: DeveloperChange): Effect {
         : moveStation(w, change.id, change.to);
     case "stand":
       return standPerson(w, change.id, change.to);
+    case "machine":
+      return addMachine(w, change);
+    case "no-machine":
+      return takeMachine(w, change);
     case "make": {
       if (change.kind === "ship")
         return makeShip(w, change.design, change.name, change.to);
@@ -1558,6 +1571,7 @@ export function developerHistory(ctx: Context): string {
   );
 }
 const KIND_OF: Readonly<Record<string, string>> = {
+  machine: "station",
   stood: "person",
   swapped: "ship",
   named: "ship",
