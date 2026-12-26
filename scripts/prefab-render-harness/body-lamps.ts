@@ -139,20 +139,35 @@ async function main() {
     async show(t: Take) {
       cam = t.cam;
       zoomTo(t.zoom ?? 1);
-      const from = Date.now();
+      const from = Date.now(),
+        engine = scene!.getEngine(),
+        people = () =>
+          scene!.meshes.filter((m) => m.metadata?.role === "crew").length;
+      // Software draws slowly: small until the end.
+      engine.setSize(160, 90);
+      const late = () => Date.now() - from;
+      let drawn = 0;
+      // One frame, drawn to its end: software falls behind without it.
+      const draw = async () => {
+        world.update(stateOf(t));
+        tick(33);
+        await engine.readPixels(0, 0, 1, 1);
+        Object.assign(window, { __drawn: [++drawn, late(), people()] });
+      };
       // Models and shaders arrive in real time.
       do {
-        world.update(stateOf(t));
-        tick(33);
-        await new Promise((r) => setTimeout(r, 5));
-      } while (Date.now() - from < (t.settleMs ?? 9000));
-      for (let i = 0; i < 40; i++) {
-        world.update(stateOf(t));
-        tick(33);
-      }
+        await draw();
+        await new Promise((r) => setTimeout(r, 200));
+      } while (
+        late() < (t.settleMs ?? 9000) ||
+        (people() < 2 && late() < 90_000)
+      );
+      for (let i = 0; i < 25; i++) await draw();
+      engine.setSize(canvas.clientWidth, canvas.clientHeight);
+      for (let i = 0; i < 2; i++) await draw();
       // The page is pictured later; what was drawn last must still be there.
       await new Promise((r) => setTimeout(r, 50));
-      return scene!.getEngine().getRenderWidth();
+      return [people(), late()];
     },
   };
   Object.assign(window, { __lamps: lamps, __ready: true });

@@ -13,9 +13,9 @@ export interface BodyLampSpec {
 }
 export const BODY_LAMPS = {
   /** Wide, for walking and working. */
-  helmet: { inner: 14, outer: 36, reach: 15, strength: 3 },
+  helmet: { inner: 14, outer: 36, reach: 16, strength: 9 },
   /** Narrow, for a corridor. */
-  gun: { inner: 6, outer: 13, reach: 28, strength: 5 },
+  gun: { inner: 6, outer: 13, reach: 28, strength: 15 },
 } as const satisfies Record<string, BodyLampSpec>;
 export type BodyLampKind = keyof typeof BODY_LAMPS;
 

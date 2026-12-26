@@ -62,8 +62,8 @@ export async function createVoxelItemVisual(
     fitted = readGunLook(item.look).silenced
       ? silencerModel(item.id)
       : undefined,
-    // Too small to be seen on the coarse model.
-    lampAt = lod === "lod0" ? gunLampPlace(item) : undefined;
+    // Too small to be seen on the coarse model, and none where the caller brings the file.
+    lampAt = lod === "lod0" && !options.source ? gunLampPlace(item) : undefined;
   const [container, silencer, lamp] = await Promise.all([
     SceneLoader.LoadAssetContainerAsync(
       "",

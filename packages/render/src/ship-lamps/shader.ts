@@ -168,7 +168,8 @@ ${fn(
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         sum = sum + light * face;
-        gleam = gleam + light * shine;
+        // The lamps of people are so near that their shine would be a white spot.
+        gleam = gleam + light * shine * mix(0.1 / (1.0 + light.x * shine), 1.0, step(60.0, ${u}lampsAt[i].w));
         flood = flood + max(light.x, max(light.y, light.z));
       }
     }`,
@@ -232,7 +233,7 @@ ${fn(
   ${set(f, "time", `${u}lampsCount.w`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
   ${set(f, "bare", `edge * edge * lampFall(far, ${u}lampsAt[i].w)`)}
-  ${set(f, "dust", "0.045 * exp(-far * 0.08) + 0.3 * exp(-far * 1.1)")}
+  ${set(f, "dust", `0.045 * exp(-far * 0.08) + 0.3 * min(1.0, ${u}lampsAt[i].w / 60.0) * exp(-far * 1.1)`)}
   // Neither clouds nor shadows are worked out where nothing would be seen.
   if (bare * (dust + 0.1 * fog) * ${u}lampsLight[i].x < 0.0015) { return ${v3}(0.0); }
   ${gpu ? "var cloud: f32" : "float cloud"} = 0.0;
@@ -256,7 +257,7 @@ ${fn(
     }
     whole = whole + ${v3}(crowd * 0.16 * fog);
   }
-  // A rock behind it stays a solid thing: it is lit itself.
+  // A rock behind it stays a solid thing: it is lit itself. A rock is no exact ball, so without an edge.
   ${gpu ? "var over: f32" : "float over"} = 1.0;
   ${set(v3, "look", `normalize(at - ${u}vEyePosition.xyz)`)}
   for (${gpu ? "var b: i32" : "int b"} = 0; b < ${MOST_BALLS}; b++) {
@@ -265,7 +266,7 @@ ${fn(
     ${set(f, "size", `${u}lampsBall[b].w`)}
     ${set(f, "deep", "dot(rock, look)")}
     ${set(f, "cover", "1.0 - (dot(rock, rock) - deep * deep) / (size * size)")}
-    if (deep > -size) { over = min(over, 1.0 - 0.7 * smoothstep(0.0, 0.25, cover)); }
+    if (deep > -size) { over = min(over, 1.0 - 0.7 * smoothstep(0.1, 0.85, cover)); }
   }
   // Never burnt out to white close to the lamp.
   return light * over / (${v3}(1.0) + whole);`,

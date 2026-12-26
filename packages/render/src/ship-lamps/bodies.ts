@@ -24,7 +24,7 @@ const FORE_M = 0.2,
   /** Without a skeleton, as on the simple bodies far away. */
   HEAD_M = 1.6;
 /** Looks this much down, so that the floor before the feet is lit. */
-const DIP = 0.16;
+const DIP = 0.3;
 
 const ahead = new Vector3(0, 0, -1),
   local = new Vector3(),
