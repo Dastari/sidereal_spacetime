@@ -1,4 +1,5 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
+import type { SignPainter } from "./print";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -89,12 +90,37 @@ export class SignQuads {
   turn = -1;
   /** Set by the test that measures the panels: every piece on them is written down here. */
   ink?: SignInk[];
-  constructor(readonly atlas: SignAtlas) {}
+  constructor(
+    readonly atlas: SignAtlas,
+    readonly painter?: SignPainter,
+  ) {}
   get empty() {
     return this.indices.length === 0;
   }
   get triangles() {
     return this.indices.length / 3;
+  }
+  /** A vertex in wing coordinates. Only paint needs a second UV for wear. */
+  vertex(
+    x: number,
+    y: number,
+    z: number,
+    u: number,
+    v: number,
+    color: Rgba,
+    normal: Vec3,
+    along?: number,
+  ) {
+    this.positions.push(x, z, -y);
+    this.normals.push(normal[0], normal[2], -normal[1]);
+    this.uvs.push(u, v);
+    if (!this.painter) this.uvs2.push(x / 5.3, y / 5.3);
+    this.colors.push(color[0], color[1], color[2], color[3]);
+    this.display.push(
+      along ?? 0,
+      along === undefined ? NEVER : this.cameOn,
+      this.turn,
+    );
   }
   /** Corners anticlockwise from bottom left as the reader sees them. */
   quad(
@@ -106,19 +132,18 @@ export class SignQuads {
   ) {
     const base = this.positions.length / 3;
     const [u0, v0, u1, v1] = uv;
-    corners.forEach(([x, y, z], i) => {
-      this.positions.push(x, z, -y);
-      this.normals.push(normal[0], normal[2], -normal[1]);
-      this.uvs.push(i === 0 || i === 3 ? u0 : u1, i < 2 ? v0 : v1);
-      // World scale for wear, the same on every piece.
-      this.uvs2.push(x / 5.3, y / 5.3);
-      this.colors.push(...color);
-      this.display.push(
-        along?.[i] ?? 0,
-        along ? this.cameOn : NEVER,
-        this.turn,
-      );
-    });
+    corners.forEach(([x, y, z], i) =>
+      this.vertex(
+        x,
+        y,
+        z,
+        i === 0 || i === 3 ? u0 : u1,
+        i < 2 ? v0 : v1,
+        color,
+        normal,
+        along?.[i],
+      ),
+    );
     for (const [i, j] of [
       [1, 2],
       [2, 3],
@@ -197,16 +222,32 @@ export class SignPage {
     layer = 0,
     turn = 0,
   ) {
-    const c = Math.cos(turn),
+    // Rectangular glyphs and markers always face forward. Emit the four
+    // vertices directly, without allocating corner arrays or testing folds.
+    const { out, origin: o, right: r, up: u, normal: n, width } = this,
+      base = out.positions.length / 3,
+      z = layer * this.lift,
+      c = Math.cos(turn),
       s = Math.sin(turn);
-    const p = (dx: number, dy: number) =>
-      [x + dx * c + dy * s, y - dx * s + dy * c] as const;
-    this.four(
-      [p(-w / 2, -h / 2), p(w / 2, -h / 2), p(w / 2, h / 2), p(-w / 2, h / 2)],
-      layer,
-      uv,
-      color,
-    );
+    for (let i = 0; i < 4; i++) {
+      const left = i === 0 || i === 3,
+        low = i < 2,
+        dx = (left ? -w : w) / 2,
+        dy = (low ? -h : h) / 2,
+        a = x + dx * c + dy * s,
+        b = y - dx * s + dy * c;
+      out.vertex(
+        o[0] + r[0] * a + u[0] * b + n[0] * z,
+        o[1] + r[1] * a + u[1] * b + n[1] * z,
+        o[2] + r[2] * a + u[2] * b + n[2] * z,
+        uv[left ? 0 : 2],
+        uv[low ? 1 : 3],
+        color,
+        n,
+        width ? a / width + 0.5 : undefined,
+      );
+    }
+    out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
   /** For the test that measures the panels. */
   note(kind: SignInk["kind"], what: string, box: SignInk["box"], cut?: number) {
@@ -246,7 +287,8 @@ export class SignPage {
     layer = 0,
   ) {
     const half = size * 0.46;
-    this.note("picture", name, [x - half, y - half, x + half, y + half]);
+    if (this.out.ink)
+      this.note("picture", name, [x - half, y - half, x + half, y + half]);
     this.box(this.out.atlas.icon(name), x, y, size, size, color, layer);
   }
   /** Rectangle with its corners cut at 45 degrees. */
@@ -324,12 +366,13 @@ export class SignPage {
     const width = signTextWidth(text, capM, metrics) * stretch;
     let pen =
       align === "left" ? x : align === "right" ? x - width : x - width / 2;
-    this.note("text", text, [
-      pen,
-      y - (DEEP_INK.test(text) ? capM * INK_BELOW : 0),
-      pen + width,
-      y + capM * (TALL_INK.test(text) ? 1 + INK_ABOVE : 1),
-    ]);
+    if (this.out.ink)
+      this.note("text", text, [
+        pen,
+        y - (DEEP_INK.test(text) ? capM * INK_BELOW : 0),
+        pen + width,
+        y + capM * (TALL_INK.test(text) ? 1 + INK_ABOVE : 1),
+      ]);
     for (const char of text) {
       const glyph = atlas.glyph(font, char);
       if (glyph)

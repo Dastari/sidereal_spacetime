@@ -41,6 +41,12 @@ export function uniquesSign(
     color,
     LEAN,
   );
+  if (out.painter)
+    return out.painter.paint(page, WIDTH_M, HEIGHT_M, color, {
+      kind: "name",
+      name: faction ? publicFactionName(faction) : "Reserved",
+      emblem: sign ? `faction-${sign.emblem}` : undefined,
+    });
   if (!faction || !sign) {
     const words = faction ? publicFactionName(faction) : "Reserved";
     page.text(words.toUpperCase(), 0, -0.07, 0.14, QUIET, {
