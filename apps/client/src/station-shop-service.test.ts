@@ -753,6 +753,35 @@ it("lists the parts of the Ship Hall in a small shop, but not for sale (#917)", 
   ).toMatch(/^Buy .+ \(3 × 3 tiles, 2\.7 × 2\.2 m\), 22,?000/);
   expect(things.ware(stationShop("power")!, "part.reactor.md")).toBeUndefined();
 });
+it("keeps a full ship in the freight list and blocks its loads (#2143)", async () => {
+  const f = world("freight", {
+    ownStationFreight: [
+      { id: "f1", stationId: "s1", definitionId: "part.rcs.sm", quantity: 2 },
+    ],
+  });
+  vi.spyOn(f.connection.procedures, "shopDelivery").mockResolvedValue(
+    JSON.stringify({
+      stationId: "s1",
+      selectedShipId: "",
+      chosenShipId: "wren",
+      ships: [{ id: "wren", name: "Wren", full: true, loadable: [] }],
+    }),
+  );
+  windows.read();
+  await settled();
+  expect(windows.read()).toMatchObject({
+    ship: "Morning Star",
+    delivery: {
+      blocked: true,
+      explanation: "No room aboard WREN",
+      choices: [
+        { disabled: true, chosen: true, reason: "No room aboard WREN" },
+      ],
+    },
+  });
+  windows.actions.load("f1");
+  expect(f.loadStationFreight).not.toHaveBeenCalled();
+});
 it("lists what waits at this station and loads it into the ship docked here", async () => {
   const goods = [
     {

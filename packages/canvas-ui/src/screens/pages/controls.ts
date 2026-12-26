@@ -19,7 +19,7 @@ import type { ScreenSource } from "../sheet-view";
 type Options = { window: () => void; change: () => void };
 const full = (options: Options) => ({
   id: "window",
-  label: "Full window",
+  label: "Window",
   icon: "expand" as const,
   run: options.window,
 });

@@ -812,6 +812,37 @@ describe("station shops", () => {
         { definitionId: ENGINE, quantity: 1 },
       ]);
     });
+    it("quotes waiting freight by the first stack that can load, including partial loads (#2143)", () => {
+      f.buy("engines", ENGINE, 1, 5500);
+      f.refill();
+      f.buy("engines", ENGINE, 1, 5500);
+      dock();
+      offGrid("locker");
+      dock(440, "second");
+      const quote = () =>
+        JSON.parse(
+          shopDelivery(f.ctx, {
+            shopId: "freight",
+            definitionId: "",
+            quantity: 1,
+          }),
+        );
+      const [waiting] = ownStationFreight(f.ctx);
+      expect(quote().ships).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "wren", full: true }),
+          expect.objectContaining({
+            id: "second",
+            full: false,
+            loadable: [waiting!.id],
+          }),
+        ]),
+      );
+      expect(f.items(ENGINE)).toHaveLength(0);
+      load("partial", "second");
+      expect(ownStationFreight(f.ctx)[0]!.quantity).toBe(1);
+      expect(quote().ships.every((s: { full: boolean }) => s.full)).toBe(true);
+    });
     it("wait at the Freight exchange while no ship is docked", () => {
       f.buy("engines", ENGINE, 1, 5500);
       f.refill();

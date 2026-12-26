@@ -367,7 +367,14 @@ function placeToStop(
     ...shipsNear(db, ship, wanted, own + 200),
     ...looseRocksNear(db, systemId, wanted, own + 1_000),
   ])
-    if (lies && (!visible || visible(other)))
+    // Only what the eye reaches: a goal that moves would tell of a far ship nobody has seen. The
+    // flight looks again on the way and stops beside whatever lies there (#2098).
+    if (
+      lies &&
+      Math.hypot(other.x - ship.x, other.y - ship.y) <=
+        SPACE_DISCOVERY_RADIUS_METERS &&
+      (!visible || visible(other))
+    )
       solid.push({ x: other.x, y: other.y, hullM });
   return freeStop(ship, wanted, solid, own);
 }

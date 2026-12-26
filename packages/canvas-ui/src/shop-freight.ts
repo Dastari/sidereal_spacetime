@@ -6,7 +6,7 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import {
@@ -32,6 +32,7 @@ export interface FreightView extends ShopFront {
     readonly definition: InventoryDefinition;
     readonly quantity: number;
     readonly grade?: number;
+    readonly noRoom?: boolean;
   }[];
   /** Sealed crates for other stations, and those of the player on the way (#1438). */
   readonly hauls: readonly ShopOrder[];
@@ -72,6 +73,7 @@ export function createFreightWindow(
     const view = read();
     if (!ui.phone)
       drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
+    const ship = view.ship && nameText(view.ship);
     const pick =
       view.delivery?.retry ??
       (view.delivery?.choose
@@ -80,8 +82,12 @@ export function createFreightWindow(
     const status = view.notice ?? {
       text:
         view.closed ??
+        view.delivery?.explanation ??
+        (view.delivery?.blocked && !view.delivery.choices
+          ? view.delivery.label
+          : undefined) ??
         (view.ship
-          ? `${view.ship} is docked and can be loaded`
+          ? `${ship} is docked`
           : "Dock your ship at this station to load"),
       tone: undefined,
     };
@@ -102,7 +108,7 @@ export function createFreightWindow(
           : status.tone === "danger"
             ? palette.red
             : palette.muted,
-        view.ship,
+        ship,
         pick,
         view.pending,
       );
@@ -126,7 +132,7 @@ export function createFreightWindow(
         drawButton(
           ui,
           "freight-next-ship",
-          `Into ${view.ship ?? "your ship"}`,
+          `Into ${ship ?? "your ship"}`,
           {
             ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
             ...{ w: choice - 8, h: tabH },
@@ -135,7 +141,7 @@ export function createFreightWindow(
           {
             icon: "ship",
             disabled: view.pending,
-            description: `Loads into ${view.ship}. Choose a ship`,
+            description: `Choose a ship. Current ship: ${ship}`,
           },
         );
       drawTabs(
@@ -209,10 +215,16 @@ export function createFreightWindow(
     }
     const block = !view.connected
       ? "Offline"
-      : (view.closed ?? (view.ship ? undefined : "No ship docked"));
+      : (view.closed ??
+        (view.delivery?.blocked
+          ? (view.delivery.explanation ?? view.delivery.label)
+          : view.ship
+            ? undefined
+            : "No ship docked"));
     const h = ui.phone ? 48 : controlHeight(ui, "md");
     list.draw(area, (page) => {
-      view.goods.forEach(({ id, definition: d, quantity, grade }, i) => {
+      view.goods.forEach((good, i) => {
+        const { id, definition: d, quantity, grade, noRoom } = good;
         const row = {
           x: page.x,
           y: page.y + i * (ROW + 8),
@@ -258,8 +270,8 @@ export function createFreightWindow(
           {
             variant: "primary",
             pending: view.pending,
-            disabled: !!block,
-            reason: block,
+            disabled: !!block || noRoom,
+            reason: block ?? (noRoom ? "No room for this item" : undefined),
             description: `Load ${d.name}`,
           },
         );

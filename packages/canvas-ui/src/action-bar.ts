@@ -129,11 +129,17 @@ export function contextHudRects(
 /** A panel at the right edge over the prompt of the keys, clear of the bar with the quick slots. */
 export function sidePanelRect(
   screenWidth: number,
-  { interaction, bar }: { interaction: Rect; bar: Rect },
+  {
+    interaction,
+    bar,
+    between,
+  }: { interaction: Rect; bar: Rect; between?: Pick<Rect, "x" | "w"> },
   top: number,
   { w, h }: Pick<Rect, "w" | "h">,
 ): Rect {
-  const x = screenWidth - STATUS_EDGE - w,
+  const x = between
+      ? between.x + (between.w - w) / 2
+      : screenWidth - STATUS_EDGE - w,
     bottom = Math.min(
       interaction.y - 10,
       x < bar.x + bar.w + 8 ? bar.y - 8 : Infinity,

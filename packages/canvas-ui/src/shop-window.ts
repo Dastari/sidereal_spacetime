@@ -275,6 +275,10 @@ export function createShopWindow(
     });
   }
 
+  function pickerHeight(ui: CanvasUI) {
+    return ui.pointerType === "touch" ? 180 : 150;
+  }
+
   function details(ui: CanvasUI, r: Rect, view: ShopView, good: ShopGood) {
     const d = good.definition;
     const h = ui.phone ? 48 : controlHeight(ui, "lg");
@@ -288,11 +292,30 @@ export function createShopWindow(
       : undefined;
     const split = !!ui.phone && (several || delivers) && r.w >= 550;
     const reasonH = destination?.explanation ? 21 : 0;
-    const actionsH =
-      reasonH + h + 8 + (several ? 150 : 0) + (delivers ? h + 6 : 0);
+    const buttonsH = reasonH + h + 8 + (delivers ? h + 6 : 0);
+    const pickerH = pickerHeight(ui);
+    // In a short column, scroll the quantity and item together. Keep the
+    // selected ship, any refusal and the price visible throughout.
+    const scrollAmount = several && !split && r.h - buttonsH - pickerH - 6 < 80;
+    const actionsH = buttonsH + (several && !scrollAmount ? pickerH : 0);
+    const drawAmount = (at: Pick<Rect, "x" | "y" | "w">) =>
+      amount.draw(
+        { ...at, h: 0 },
+        {
+          label: bulk ? "How much" : "How many",
+          value: quantity,
+          max,
+          ...(bulk && { unit: "kg" }),
+          limit: max ? undefined : buyBlock(view, good),
+          change: (n) => {
+            quantity = n;
+            ui.invalidate();
+          },
+        },
+      );
     const area = split
       ? { ...r, w: r.w * 0.49 }
-      : { ...r, h: Math.max(80, r.h - actionsH - 6) };
+      : { ...r, h: Math.max(0, r.h - actionsH - 6) };
     if (split) r = { ...r, x: r.x + area.w + 16, w: r.w - area.w - 16 };
     if (trying && wearable(d)) {
       figure ??= createCrewFigure(ui, "shop-figure");
@@ -340,7 +363,7 @@ export function createShopWindow(
             `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
           ],
         });
-        let y = 0;
+        let y = scrollAmount ? drawAmount(page) + 8 : 0;
         const line = (text: string, color: string = palette.muted) => {
           drawText(ui, text, page.x + 2, page.y + y, {
             size: 14,
@@ -438,22 +461,9 @@ export function createShopWindow(
       });
     }
     let y = r.y + r.h - actionsH;
-    if (several) {
-      amount.draw(
-        { x: r.x, y, w: r.w, h: 0 },
-        {
-          label: bulk ? "How much" : "How many",
-          value: quantity,
-          max,
-          ...(bulk && { unit: "kg" }),
-          limit: max ? undefined : buyBlock(view, good),
-          change: (n) => {
-            quantity = n;
-            ui.invalidate();
-          },
-        },
-      );
-      y += 150;
+    if (several && !scrollAmount) {
+      drawAmount({ ...r, y });
+      y += pickerH;
     }
     if (delivers) {
       const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
@@ -537,7 +547,7 @@ export function createShopWindow(
     const h = ui.phone ? 48 : controlHeight(ui, "lg");
     const { bulk } = item;
     const units = bulk && Math.max(1, Math.min(weight ?? bulk.most, bulk.most));
-    const picking = bulk && !item.refusal ? 150 : 0;
+    const picking = bulk && !item.refusal ? pickerHeight(ui) : 0;
     about.draw({ ...r, h: r.h - h - 14 - picking }, (page) => {
       // Where it lies comes first: it decides whether it can be sold.
       let y = 0;
@@ -870,6 +880,11 @@ export function createShopWindow(
         { x: r.x, y, w: r.w },
       );
     }
+    // On a short, wide screen trade news fits above the shelves, leaving
+    // the whole height beside it for the order.
+    const besideTrade = wide && mode === "buy" && r.y + r.h - y < 320;
+    const tradeY = y;
+    const shelfW = wide ? r.w - PANEL_W - 17 : r.w;
     // On a narrow screen the details take all the room there is.
     if (
       !splitStore &&
@@ -878,17 +893,29 @@ export function createShopWindow(
       (wide || !opened)
     )
       y +=
-        drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
-          low,
-          call: view.allowance ? actions.callShip : undefined,
-          callBlocked: view.pending || !view.connected,
-        }) + 8;
+        drawShopTrade(
+          ui,
+          { x: r.x, y, w: besideTrade ? shelfW : r.w },
+          view.trade,
+          mode,
+          {
+            low,
+            call: view.allowance ? actions.callShip : undefined,
+            callBlocked: view.pending || !view.connected,
+          },
+        ) + 8;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
     const panel = wide ? PANEL_W : r.w;
-    const left = wide ? { ...body, w: body.w - panel - 17 } : body;
+    const left = { ...body, w: shelfW };
     const under = { y: body.y + control + 8, h: body.h - control - 8 };
+    const rightY = besideTrade ? tradeY : body.y;
     const right = wide
-      ? { ...body, x: body.x + body.w - panel, w: panel }
+      ? {
+          x: body.x + body.w - panel,
+          w: panel,
+          y: rightY,
+          h: r.y + r.h - rightY,
+        }
       : { ...body, ...(low ? {} : under) };
     /** The row with the way back and the choice of quality. */
     const barX = wide ? right.x : low ? modes.x + modes.w + 8 : body.x;

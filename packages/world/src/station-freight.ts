@@ -282,12 +282,46 @@ export function deliveryOptions(
 ) {
   const { ships, selectedShipId } = stationShips(ctx, actor, stationId);
   const defs = itemDefinitions(ctx);
+  if (!definitionId) {
+    // At the exchange the loader may stop after one stack. Ask the same
+    // planner about the first stack of each of this actor's waiting rows.
+    const waiting = [
+      ...ctx.db.stationFreight.by_character.filter(actor.id),
+    ].filter((row) => row.stationId === stationId);
+    const options = ships.map((ship) => ({
+      ...ship,
+      loadable: waiting
+        .filter(
+          (row) =>
+            loadShip(
+              ctx,
+              actor,
+              defs,
+              ship.id,
+              row.definitionId,
+              Math.min(
+                row.quantity,
+                defs.preview(row.definitionId).maxStack ?? 1,
+              ),
+              "",
+              SHOP_ITEM_SOURCE,
+              row.grade ?? 1,
+              true,
+            ) > 0,
+        )
+        .map((row) => row.id),
+    }));
+    return deliveryList(stationId, options, selectedShipId, (id) =>
+      waiting.length
+        ? !!options.find((ship) => ship.id === id)?.loadable.length
+        : gridStorageOf(ctx.db, id).length > 0,
+    );
+  }
   return deliveryList(
     stationId,
     ships,
     selectedShipId,
     (id) =>
-      !definitionId ||
       loadShip(
         ctx,
         actor,
