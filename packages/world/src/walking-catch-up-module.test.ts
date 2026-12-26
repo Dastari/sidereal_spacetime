@@ -12,9 +12,10 @@ import {
 const WALK_STEP_M = 4.8 * 0.05;
 type Move = { dx?: number; dy?: number; sprint?: boolean };
 
-function aboardBastion() {
+function aboardBastion(pin?: typeof FED_BASTION_PIN | null) {
   const world = createWorldTestContext();
-  world.configureStarterPrefab(FED_BASTION_PIN);
+  if (pin === null) world.configureStarterPrefab();
+  else world.configureStarterPrefab(pin ?? FED_BASTION_PIN);
   let session = world.connectDevPlayer("walker");
   const { characterId, shipId } = world.enterPlayer(session, "Walker");
   const { harness } = world,
@@ -132,6 +133,29 @@ describe("production world module: walking while the world step is late (#435)",
     );
     expect(shift).toBeGreaterThan(0);
     expect(shift).toBeLessThan(0.01);
+  });
+
+  test("a small ship that lies still is not weighed again for every few steps of its crew (#616)", () => {
+    const f = aboardBastion(null),
+      compiled = () =>
+        f.db.constructionFlightCompiled.shipId.find(f.shipId)!.revision;
+    f.world.stepWorldTicks(30);
+    expect(f.db.shipRest.shipId.find(f.shipId)!.flight).toBe(true);
+    const before = compiled(),
+      from = f.at();
+    const walked = () => Math.hypot(f.at()[0] - from[0], f.at()[1] - from[1]);
+    for (const move of [{ dy: 1 }, { dy: -1 }, { dx: 1 }, { dx: -1 }])
+      if (walked() < 1.5) f.hold(move, 1_000, 50);
+    expect(walked()).toBeGreaterThan(1.5);
+    f.send({});
+    f.step(50);
+    expect(compiled()).toBe(before);
+    // Anything that matters for flying weighs the crew where they are.
+    f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) =>
+      markShipFlightDirty(ctx, f.shipId),
+    );
+    f.step(50);
+    expect(compiled()).toBeGreaterThan(before);
   });
 
   test("5 Hz keeps the 20 Hz speed with a held key and 100 ms heartbeats", () => {
