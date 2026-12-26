@@ -9,6 +9,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { prefabById } from "@sidereal/content/prefabs";
+import { prefabExteriorAssetIdForDocument } from "@sidereal/sim/ship-exterior";
 import { createLegacyPrefabShipView as createPrefabShipView } from "./ship-view";
 import { prefabNozzleLayout } from "./exhaust";
 import {
@@ -538,6 +539,26 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     ).toBe(true);
     remote.dispose();
   });
+  it("keeps the engine plumes when another pilot fits a technology 2 radiator (#2092)", () => {
+    const wren = prefabById("fed.s.wren")!;
+    const asset = prefabExteriorAssetIdForDocument(wren, {
+      ...wren,
+      mounts: wren.mounts.map((mount) =>
+        mount.id === "rad-b"
+          ? { ...mount, component: "radiator.t2.md" }
+          : mount,
+      ),
+    });
+    const { doc, catalog } = resolvePublishedExterior(
+      asset,
+      BigInt(wren.revision),
+    )!;
+    expect(doc.mounts.some((m) => m.component === "radiator.t2.md")).toBe(true);
+    expect(prefabNozzleLayout(doc, catalog)).toEqual(
+      prefabNozzleLayout(wren, defaultPrefabComponentCatalog()),
+    );
+  });
+
   it("resolves a published prefab exterior to the bundled developer prefab only", () => {
     const wren = prefabById("fed.s.wren")!;
     expect(

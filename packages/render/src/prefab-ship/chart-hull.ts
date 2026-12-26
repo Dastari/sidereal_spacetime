@@ -8,7 +8,11 @@ import {
   prefabById,
   publishedPrefab,
 } from "@sidereal/content/prefabs";
-import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  defaultPrefabComponentCatalog,
+  prefabComponentCatalogAt,
+} from "@sidereal/content/ship-prefab-catalog";
+import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -47,7 +51,7 @@ export function publishedChartHull(
   if (doc)
     return chartHull(
       "ship",
-      { doc, catalog: (chartCatalog ??= defaultPrefabComponentCatalog()) },
+      { doc, catalog: prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION) },
       px,
     );
 }
