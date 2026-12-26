@@ -106,6 +106,7 @@ import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
 import { endHangarPasses } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
+import { dropBerthClaim, saveBerthClaim } from "./station-sight-changes";
 import { stationPeople } from "./station-visit";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
@@ -217,12 +218,12 @@ export function reserve(
 }
 function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   const row = { ...claim, ...change, revision: claim.revision + 1n };
-  ctx.db.stationBerthClaim.shipId.update(row);
+  saveBerthClaim(ctx.db, row);
   wakeShip(ctx.db, claim.shipId);
   return row;
 }
 function dropClaim(ctx: Context, shipId: string) {
-  ctx.db.stationBerthClaim.shipId.delete(shipId);
+  dropBerthClaim(ctx.db, shipId);
   wakeShip(ctx.db, shipId);
 }
 /** Reservations and places in the queue end by themselves: "gone" when this one just did. */
@@ -250,7 +251,7 @@ function pilotWaits(
     return "gone";
   }
   if (ends !== claim.expiresMicros)
-    ctx.db.stationBerthClaim.shipId.update({ ...claim, expiresMicros: ends });
+    saveBerthClaim(ctx.db, { ...claim, expiresMicros: ends });
   return here ? "here" : "absent";
 }
 export const fitOf = (
@@ -371,8 +372,7 @@ export function moorShip(
     claim = motion && berthReadyFor(ctx, host, shipId, characterId);
   if (!claim) return;
   // What it had asked for elsewhere is over.
-  ctx.db.stationBerthClaim.shipId.delete(shipId);
-  ctx.db.stationBerthClaim.insert({
+  saveBerthClaim(ctx.db, {
     ...claim,
     // Below, the pad stays free.
     ...(claim.kind === "pad" && { berthKey: belowKey(shipId) }),
@@ -495,12 +495,10 @@ export function requestStationBerth(
     if (waiting >= STATION_DOCKING.holdLimit)
       fail("Too many ships are waiting. Try again later");
   }
-  if (old)
-    ctx.db.stationBerthClaim.shipId.update({
-      ...claim,
-      revision: old.revision + 1n,
-    });
-  else ctx.db.stationBerthClaim.insert(claim);
+  saveBerthClaim(
+    ctx.db,
+    old ? { ...claim, revision: old.revision + 1n } : claim,
+  );
   wakeShip(ctx.db, shipId);
   writeReceipt(
     ctx,

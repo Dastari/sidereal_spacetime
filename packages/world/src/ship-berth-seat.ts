@@ -20,6 +20,7 @@ import { updateShipWorldPose } from "./eva-docking";
 import { shipMotionOf } from "./ship-motion";
 import { berthClaimOf } from "./station-berths";
 import { stationStructureFor } from "./station-plans";
+import { saveBerthClaim } from "./station-sight-changes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -100,7 +101,7 @@ export function reseatInBerth(
           omega: 0,
         });
       }
-      db.stationBerthClaim.shipId.update({
+      saveBerthClaim(db, {
         ...claim,
         entryId: fit.entryId,
         collarM: fit.collarM,
@@ -112,7 +113,7 @@ export function reseatInBerth(
         revision: claim.revision + 1n,
       });
     } else {
-      db.stationBerthClaim.shipId.update({
+      saveBerthClaim(db, {
         ...claim,
         doorOpened: false,
         revision: claim.revision + 1n,

@@ -73,6 +73,8 @@ import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { startOutlook } from "./station-outlook";
 import { endAreaReady } from "./ship-area";
 import { distanceToStation, stationKnownTo } from "./station-near";
+import { renewStationSights } from "./station-sight-changes";
+import { syncStationSight } from "./station-ways";
 
 export { distanceToStation, stationKnownTo };
 
@@ -274,8 +276,12 @@ export function writeStation(ctx: Context, args: Placed) {
     revision: (old?.revision ?? 0n) + 1n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   };
-  if (old) db.stationPlanHost.stationId.update(row);
-  else db.stationPlanHost.insert(row);
+  if (old) {
+    db.stationPlanHost.stationId.update(row);
+    // Rows for another revision of the plan are nobody's answer.
+    if (old.planRevision !== row.planRevision)
+      renewStationSights(db, row.stationId);
+  } else db.stationPlanHost.insert(row);
   return { old, row };
 }
 /** Let the account of one character see stations that are not public yet. */
@@ -706,7 +712,7 @@ export function stepStationActor(
     next.z !== visit.z ||
     next.linkId !== visit.linkId ||
     hangarId !== place.hangarId
-  )
+  ) {
     ctx.db.stationVisit.characterId.update({
       ...visit,
       ...next,
@@ -715,6 +721,10 @@ export function stepStationActor(
           ? visit.revision
           : visit.revision + 1n,
     });
+    // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
+    if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+      syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
+  }
   return true;
 }
 /** Once per world step, before anybody walks. Empty stations cost nothing. */
