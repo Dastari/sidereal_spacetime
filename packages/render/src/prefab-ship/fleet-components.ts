@@ -35,8 +35,9 @@ const models = new Map(
     return key ? [[key, p] as const] : [];
   }),
 );
+/** A better technology shows its own model, or that of the plain part until it has one. */
 export const fleetModel = (definitionId: string) =>
-  models.get(plainPartId(definitionId));
+  models.get(definitionId) ?? models.get(plainPartId(definitionId));
 /** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
   `/assets/ship-components/fleet/plain/${sha256}.bin`;
@@ -106,7 +107,7 @@ export async function fleetComponents(
   portals: ReadonlySet<string> = new Set(),
   roof?: ReadonlySet<string>,
 ): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
-  const ids = new Set<string>();
+  const wanted = new Set<(typeof pins.pieces)[number]>();
   for (const { component, placement } of dressed.components) {
     if (
       placement.mount.attach === "edge" ||
@@ -117,13 +118,14 @@ export async function fleetComponents(
       hasShipHead(component)
     )
       continue;
-    if (models.has(component)) ids.add(component);
+    const model = fleetModel(component);
+    if (model) wanted.add(model);
   }
   if (
     !exteriorOnly &&
     dressed.objects.some((o) => o.designId === "shipyard.equipment.reactor")
   )
-    ids.add("reactor.lg");
+    wanted.add(models.get("reactor.lg")!);
   const glazing = canopy
     ? pins.pieces.filter(
         (p) =>
@@ -138,16 +140,12 @@ export async function fleetComponents(
   const panels = roof
     ? [...fleetRoof.values()].filter((p) => roof.has(p.id))
     : [];
-  if (!ids.size && !glazing.length && !frames.length && !panels.length) return;
+  if (!wanted.size && !glazing.length && !frames.length && !panels.length)
+    return;
   const [maps, entries] = await Promise.all([
     fleetSurface(),
     Promise.all(
-      [
-        ...Array.from(ids, (id) => models.get(id)!),
-        ...glazing,
-        ...frames,
-        ...panels,
-      ].map(async (pin) => {
+      [...wanted, ...glazing, ...frames, ...panels].map(async (pin) => {
         return [
           pin.id,
           { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },

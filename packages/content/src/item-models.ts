@@ -92,9 +92,11 @@ const PART_ICONS: Readonly<Record<string, { sha256: string }>> =
 const partIconUrl = (id: string) =>
   `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
 
+/** A better technology has the picture of the plain part until it has its own. */
+const shownAs = (id: string) => (PART_ICONS[id] ? id : plainPartId(id));
 /** The picture of a ship part, for lists of parts that are not items. */
 export const shipPartIcon = (id: string) =>
-  PART_ICONS[plainPartId(id)] ? partIconUrl(plainPartId(id)) : undefined;
+  PART_ICONS[shownAs(id)] ? partIconUrl(shownAs(id)) : undefined;
 /** The same for the furniture of ships, from the models that a ship shows. */
 export const cabinIcon = (id: string) => {
   const icon = (
@@ -149,8 +151,7 @@ export function itemModel(d: {
   }
   const cover = shipCoverItem(d.id),
     part = shipPart(d.id),
-    // Every technology of a part has the picture of its plain one until it has its own.
-    crated = cover ? `cover.${cover.kind}` : part && plainPartId(part.id);
+    crated = cover ? `cover.${cover.kind}` : part && shownAs(part.id);
   const goods = GOODS.get(d.id) ?? (crated ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
   const [crewItemId, look] = splitLook(

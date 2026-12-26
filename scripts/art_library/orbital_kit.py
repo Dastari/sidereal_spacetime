@@ -544,7 +544,9 @@ def export(part, folder):
         lo, hi = (mounts | bays)[part.name]
         source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
     if part.name.startswith("reactor."):
-        spec = next(s for s in COMPONENTS if s["id"] == part.name)
+        # A better technology takes the same place (orbital_reactor_levels.py).
+        size = part.name.split(".")[-1]
+        spec = next(s for s in COMPONENTS if s["id"] == "reactor." + size)
         lo, hi = spec["mount"]["envelopeM"]
         for i, cells in enumerate(spec["mount"]["cells"]):
             radius = cells / 2 - 0.125
@@ -552,7 +554,7 @@ def export(part, folder):
         source = dict(
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)],
             # As drawn: ship_parts_unseen.py then takes about a third away. XXL has two drums, XL three rows of collars.
-            triangles={"reactor.xxl": 42000, "reactor.xl": 17000}.get(part.name, 16000),
+            triangles={"xxl": 46000, "xl": 18000}.get(size, 16000),
         )
     if part.name == "medical.infusion":
         source = dict(
@@ -660,6 +662,9 @@ def main():
     from orbital_reactor import reactor
 
     parts += [reactor(Block, s) for s in ("sm", "md", "lg", "xl", "xxl")]
+    from orbital_reactor_levels import level
+
+    parts += [level(Block, s, t) for t in (2, 3, 4, 5) for s in ("sm", "md", "lg", "xl", "xxl")]
     from orbital_drives import drive
     from orbital_lift import lift
     from orbital_sensors import sensors
