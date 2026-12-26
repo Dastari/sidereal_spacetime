@@ -2747,18 +2747,25 @@ export function createGameUI(
           phase = quests.some((q) => q.lesson && q.tracked)
             ? currentActions.berthPhase?.()
             : undefined,
-          // On a small screen not over the ship's own buttons.
-          x =
-            top < topHud.bottom
-              ? Math.max(questX, topHud.vessel.x + topHud.vessel.w + 8)
-              : questX,
+          // On a small screen not over the ship's own buttons: beside them, or under them and the
+          // warheads.
+          beside = topHud.vessel.x + topHud.vessel.w + 8,
+          over = top < topHud.bottom && beside > questX,
+          narrowed = over && questX + questW - beside >= 140,
+          x = narrowed ? beside : questX,
+          below = Math.max(
+            over && !narrowed ? topHud.bottom + 8 : top,
+            thumbs && payload && payload.y < topHud.bottom + 10
+              ? payload.y + payload.h + 8
+              : 0,
+          ),
           rect = {
             x,
             // A narrow screen has no room beside the notice.
             y:
               contextPlate && contextPlate.x + contextPlate.w > questX
-                ? Math.max(top, contextPlate.y + contextPlate.h + 8)
-                : top,
+                ? Math.max(below, contextPlate.y + contextPlate.h + 8)
+                : below,
             w: questX + questW - x,
             h: 0,
           },
@@ -3104,12 +3111,22 @@ export function createGameUI(
         covered ? room!.y + room!.h + 6 : upright,
       ),
       troublePanel: Rect | undefined;
+    // Upright the panels follow the job; across they end beside it.
+    if (thumbs && !low && questPanel && questPanel.x < 12 + SHIP_TROUBLE_W)
+      leftTop = Math.max(leftTop, questPanel.y + questPanel.h + 8);
     /** What is left there for a panel this wide: down to the status, or to a thumb. */
     const leftArea = (wide: number, beside?: Rect): Rect => {
       const x = low?.x ?? 12;
       return {
         ...{ x, y: leftTop },
-        w: low ? (beside ? beside.x - 8 - x : low.w) : w - 24,
+        w: low
+          ? Math.min(
+              low.w,
+              ...[beside, questPanel].flatMap((r) =>
+                r && r.y + r.h > leftTop ? [r.x - 8 - x] : [],
+              ),
+            )
+          : w - 24,
         h:
           Math.min(
             status.y,
