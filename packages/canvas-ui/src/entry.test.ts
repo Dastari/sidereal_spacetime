@@ -241,13 +241,20 @@ const readyStage: EntryStage = {
 
 it("shows the changing place and lets the player cancel on a phone", () => {
   const cancel = vi.fn();
-  const f = create(390, 844, { kind: "waiting", place: 12, cancel });
-  expect(f.shown("number 12")).toBe(true);
+  const f = create(390, 844, {
+    kind: "waiting",
+    place: 12,
+    total: 17,
+    paused: false,
+    cancel,
+  });
+  expect(f.shown("You are number 12 of 17")).toBe(true);
   const rect = f.control("cancel-line")!.rect;
   expect(rect.y + rect.h).toBeLessThanOrEqual(f.ui.layout.viewport.h);
   f.press("cancel-line");
-  f.set({ kind: "waiting", place: 1, cancel });
-  expect(f.shown("next in line")).toBe(true);
+  f.set({ kind: "waiting", place: 1, total: 2, paused: true, cancel });
+  expect(f.shown("You are number 1 of 2")).toBe(true);
+  expect(f.shown("Entry paused")).toBe(true);
   f.key("Escape");
   expect(cancel).toHaveBeenCalledTimes(2);
   f.ui.dispose();

@@ -1,6 +1,6 @@
 /** The real entry screen and 3D stage on invented data: no sign-in, server or world.
  *
- * ?state=select|sign-in|loading|reconnecting|failed  ?count=0..4  ?mode=create|customize
+ * ?state=select|sign-in|waiting|loading|reconnecting|failed  ?count=0..4  ?mode=create|customize
  * ?crew=mixed|sets  ?clock steps time by hand, for videos.  ?tab=body|face|hair|outfit|colors  ?fail=stage|character|reject  ?grid  ?live
  */
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -45,6 +45,14 @@ const base = (stage: string): EntryState & { kind: "loading" } => ({
 });
 const read = (): EntryState => {
   if (override) return override;
+  if (kind === "waiting")
+    return {
+      kind,
+      place: 3,
+      total: 7,
+      paused: query.has("paused"),
+      cancel: () => log.push("cancel-line"),
+    };
   if (kind === "sign-in")
     return {
       kind,
@@ -172,7 +180,7 @@ const ui = createCanvasEntryUI(
           : stage),
 );
 const live = query.has("live");
-const wanted = kind !== "sign-in" && fail !== "stage";
+const wanted = kind !== "waiting" && kind !== "sign-in" && fail !== "stage";
 function mountStage() {
   stage = createCharacterStage({
     layout: ui.layout,
