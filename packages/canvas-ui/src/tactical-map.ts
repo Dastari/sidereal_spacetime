@@ -905,10 +905,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     exitBar(c);
     c.stroke();
     c.restore();
-    drawText(ui, at.label, p.x + 16, p.y - 8, {
-      size: 13,
-      color,
-    });
+    // So near, the name of the ship stands there.
+    if (far > 70)
+      drawText(ui, at.label, p.x + 16, p.y - 8, {
+        size: 13,
+        color,
+      });
   }
   function drawGoal(goal: Point, chart: Chart, beacon?: Rect) {
     const c = ui.ctx,
