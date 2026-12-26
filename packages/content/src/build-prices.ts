@@ -1,7 +1,7 @@
 /** What things cost that players build in place (owner decision 2026-12-23): metal
  * bars by size, all of it given back when the thing is taken away. The table is on
  * the wiki page "Art/Art Bible/Production Costs". Looks never change a price. */
-import { MACHINE_HEIGHT_M } from "./conveyor";
+import { MACHINE_HEIGHT_M, TANK } from "./conveyor";
 import { FACTORY_PROFILES, MACHINE_SIZES, type MachineSize } from "./factory";
 import type { Bill, Facility } from "./industry-core";
 
@@ -43,6 +43,8 @@ export const OWNER_BUILD_PRICES = {
   junction: { "iron-ingot": 4 },
 } as const satisfies Record<string, Bill>;
 
+/** A liquid tank of a production line, on one square metre. */
+export const TANK_BUILD_PRICE = buildPrice("storage", TANK.heightM);
 /** A machine: a larger one costs the small one once for each lane. */
 export function machineBuildPrice(facility: Facility, size: MachineSize): Bill {
   const { widthM, depthM } = FACTORY_PROFILES[facility];

@@ -1,8 +1,8 @@
 import {
+  cruiseBrakes,
   isMainDrive,
   overdrive,
   scaleThrust,
-  shouldBrakeCruise,
   stepEngineHeat,
   type OverdriveMode,
 } from "@sidereal/sim/afterburner";
@@ -61,6 +61,7 @@ export function applyOverdrive(
       .map((a) => a.id),
   );
   let mode: OverdriveMode = "";
+  const brakes = input.sprint ? [] : cruiseBrakes(motion, ordinaryLimit);
   if (control.enabled) {
     if (
       row?.requested &&
@@ -72,10 +73,9 @@ export function applyOverdrive(
       hooks.supplied(control.bodyId)
     )
       mode = "burn";
-    else if (!input.sprint && shouldBrakeCruise(motion, ordinaryLimit))
-      mode = "brake";
+    else if (brakes.length) mode = "brake";
   }
-  const next = overdrive(control, mode, control.mass.massKg);
+  const next = overdrive(control, mode, control.mass.massKg, brakes);
   return {
     control:
       mode === "burn"

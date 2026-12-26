@@ -67,6 +67,10 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "character_fact",
+  "character_lead",
+  "active_reading",
+  "active_hearing",
   "ship",
   "character",
   "construction_instance",
@@ -79,6 +83,7 @@ const PRIVATE_TABLES = [
   "ship_world_motion",
   "station_camera_watch",
   "ship_place",
+  "ship_rock_ahead",
   "space_contacts",
   "ship_vicinity",
   "view_mark",

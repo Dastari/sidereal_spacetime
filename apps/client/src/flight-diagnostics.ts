@@ -17,7 +17,7 @@ import {
   addComponentSignature,
   hullSignature,
 } from "@sidereal/sim/sensor-signature";
-import type { FlightEnvelope } from "@sidereal/sim/ifcs";
+import { steerableTurnRate, type FlightEnvelope } from "@sidereal/sim/ifcs";
 import type { FlightReading } from "@sidereal/canvas-ui";
 
 type Design = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
@@ -51,7 +51,7 @@ export function turnTime(angle: number, positive: number, negative: number) {
   if (!(a > 0 && b > 0)) return;
   const inverse = 1 / a + 1 / b;
   const peak = Math.min(
-    profile.maxAngularSpeed,
+    steerableTurnRate(profile, { angularPositive: a, angularNegative: b }),
     Math.sqrt((2 * angle) / inverse),
   );
   return angle / peak + (peak * inverse) / 2;

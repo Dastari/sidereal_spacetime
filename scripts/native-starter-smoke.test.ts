@@ -6,8 +6,8 @@ const probe = vi.hoisted(() => ({
   firstReady: false,
   waitCalls: 0,
 }));
-vi.mock("./traversal-smoke", () => ({
-  traversalWait: async (ready: () => boolean) => {
+vi.mock("./smoke-wait", () => ({
+  waitUntil: async (ready: () => boolean) => {
     probe.waitCalls++;
     probe.firstReady = ready();
     if (probe.firstReady) return;

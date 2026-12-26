@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import {
+  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PLAN,
+  TUMBE_PLAN,
   stationPlanErrors,
   stationRoomAt,
   type StationPlan,
@@ -79,4 +81,23 @@ it("reports glass where there is no space outside", () => {
     "guns has glass on side n without space there",
     "atrium has a glass roof under another room",
   ]);
+});
+
+it("lets no new station have a floor that opens round a ship", () => {
+  const errors = stationPlanErrors({ ...KEYSTONE_PLAN, id: "new" });
+  expect(errors).toHaveLength(5);
+  expect(errors[0]).toMatch("no floor opens round a ship");
+  // The plans to come have none.
+  for (const { id, berths } of [KEYSTONE_CLOSED_PLAN, TUMBE_PLAN])
+    expect(
+      berths.filter(({ kind }) => kind === "bay"),
+      id,
+    ).toEqual([]);
+});
+
+it("names a landing pad on the signs of its bay and of the hangar below", () => {
+  for (const { rooms, berths } of [KEYSTONE_CLOSED_PLAN, TUMBE_PLAN])
+    for (const { id, room, hangar } of berths.filter((b) => b.kind === "pad"))
+      for (const at of [room, hangar])
+        expect(rooms.find((r) => r.id === at)!.code).toMatch(RegExp(`-${id}$`));
 });

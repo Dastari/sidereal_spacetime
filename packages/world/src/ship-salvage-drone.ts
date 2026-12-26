@@ -38,8 +38,7 @@ import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
-import { loadRig, pilot } from "./ship-mount-activation";
-import { mountDisabled } from "./ship-shields";
+import { mountWithoutPower, pilot } from "./ship-mount-activation";
 import { isShipLockedInTransit } from "./transit-gate";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -87,10 +86,7 @@ function idleBay(ctx: Context, shipId: string, mountId: string) {
     "destroyed"
   )
     return "The drone bay is destroyed";
-  return mountDisabled(ctx, shipId, mountId) ||
-    !loadRig(ctx, shipId)?.ready(mountId)
-    ? "The drone bay has no power"
-    : undefined;
+  return mountWithoutPower(ctx, shipId, mountId, "drone bay");
 }
 
 /** True when a hostile ship is within threat radius of the ship or the pile. */

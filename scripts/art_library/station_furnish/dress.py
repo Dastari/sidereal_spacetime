@@ -29,7 +29,7 @@ AHEAD_M = 6  # straight on from a big door, a stair or a lift
 CHECKS = {"security", "fcheck"}
 TREE_HIGH = 9
 # Pieces that go when their wall is cut low: what hangs clear of the floor, and flat panels.
-CUT_CLEAR, PANELS = 0.25, {"slats.2", "chart.orbit", "screen.wall.4", "plant.hang"}
+CUT_CLEAR, PANELS = 0.25, {"slats.2", "plant.hang"}
 # Pieces made to go under or round a machine of the plan.
 ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
@@ -421,7 +421,13 @@ def check(room, placed, facts, rows=None, check_snap=None):
             if cx + ex > a - m and cx - ex < e + m and cy + ey > b - m and cy - ey < f + m:
                 bad.append(f"a box stands at {name} ({cx:.1f},{cy:.1f})")
     for b in PLAN["berths"]:
-        if b["room"] == room and b["kind"] != "bay":
+        if b.get("hangar") == room:  # 4 m of floor round the plate that a ship stands on (LANDING_PAD.hangarEdgeM)
+            for cx, cy, hw, hd, c, s, _ in mine:
+                ex, ey = hw * abs(c) + hd * abs(s), hw * abs(s) + hd * abs(c)
+                x0, x1 = (4, w - 4) if b["normal"][0] == 0 else ((3, w - 5) if b["normal"][0] < 0 else (5, w - 3))
+                if cx + ex > x0 and cx - ex < x1 and cy + ey > 4 and cy - ey < d - 4:
+                    bad.append(f"furniture stands where a ship comes down at {cx:.1f},{cy:.1f}")
+        if b["room"] == room and b["kind"] not in ("bay", "pad"):
             x, y = b["at"][0] - r["rect"][0] - 1.5 * b["normal"][0], b["at"][1] - r["rect"][1] - 1.5 * b["normal"][1]
             if hits(mine, x, y, 1.4):
                 bad.append(f"furniture stands in front of berth {b['id']} at {x:.1f},{y:.1f}")

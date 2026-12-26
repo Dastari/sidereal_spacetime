@@ -86,6 +86,29 @@ export const ActiveEffect = __t.object("ActiveEffect", {
 });
 export type ActiveEffect = __Infer<typeof ActiveEffect>;
 
+export const ActiveHearing = __t.object("ActiveHearing", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  talk: __t.string(),
+  startedMicros: __t.u64(),
+  line: __t.u32(),
+  whole: __t.bool(),
+});
+export type ActiveHearing = __Infer<typeof ActiveHearing>;
+
+export const ActiveReading = __t.object("ActiveReading", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  piece: __t.string(),
+  state: __t.string(),
+  startedMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  text: __t.string(),
+  briefing: __t.string(),
+  facts: __t.array(__t.string()),
+});
+export type ActiveReading = __Infer<typeof ActiveReading>;
+
 export const ActiveScene = __t.object("ActiveScene", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -521,6 +544,19 @@ export const CharacterCurrency = __t.object("CharacterCurrency", {
 });
 export type CharacterCurrency = __Infer<typeof CharacterCurrency>;
 
+export const CharacterFact = __t.object("CharacterFact", {
+  id: __t.string(),
+  characterId: __t.string(),
+  fact: __t.string(),
+  text: __t.string(),
+  sure: __t.string(),
+  sourceKind: __t.string(),
+  sourceId: __t.string(),
+  source: __t.string(),
+  learnedMicros: __t.u64(),
+});
+export type CharacterFact = __Infer<typeof CharacterFact>;
+
 export const CharacterHullPlan = __t.object("CharacterHullPlan", {
   characterId: __t.string(),
   highestPlan: __t.string(),
@@ -548,6 +584,20 @@ export const CharacterJob = __t.object("CharacterJob", {
   paidCount: __t.u32(),
 });
 export type CharacterJob = __Infer<typeof CharacterJob>;
+
+export const CharacterLead = __t.object("CharacterLead", {
+  id: __t.string(),
+  characterId: __t.string(),
+  topic: __t.string(),
+  state: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radiusM: __t.f64(),
+  step: __t.u32(),
+  changedMicros: __t.u64(),
+});
+export type CharacterLead = __Infer<typeof CharacterLead>;
 
 export const CharacterPastPay = __t.object("CharacterPastPay", {
   characterId: __t.string(),
@@ -596,6 +646,8 @@ export const CharacterQuest = __t.object("CharacterQuest", {
   finishedMs: __t.f64(),
   endsMicros: __t.u64(),
   failed: __t.string(),
+  lostMs: __t.f64(),
+  givenUp: __t.bool(),
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
@@ -3272,6 +3324,19 @@ export type OwnHangarStatus = __Infer<typeof OwnHangarStatus>;
 export const OwnHangars = __t.object("OwnHangars", {});
 export type OwnHangars = __Infer<typeof OwnHangars>;
 
+export const OwnHearing = __t.object("OwnHearing", {});
+export type OwnHearing = __Infer<typeof OwnHearing>;
+
+export const OwnHearingRow = __t.object("OwnHearingRow", {
+  talk: __t.string(),
+  npcId: __t.string(),
+  text: __t.string(),
+  line: __t.u32(),
+  lines: __t.u32(),
+  whole: __t.bool(),
+});
+export type OwnHearingRow = __Infer<typeof OwnHearingRow>;
+
 export const OwnHullPlans = __t.object("OwnHullPlans", {});
 export type OwnHullPlans = __Infer<typeof OwnHullPlans>;
 
@@ -3347,6 +3412,23 @@ export type OwnJob = __Infer<typeof OwnJob>;
 export const OwnJobs = __t.object("OwnJobs", {});
 export type OwnJobs = __Infer<typeof OwnJobs>;
 
+export const OwnKnowledge = __t.object("OwnKnowledge", {});
+export type OwnKnowledge = __Infer<typeof OwnKnowledge>;
+
+export const OwnKnowledgeRow = __t.object("OwnKnowledgeRow", {
+  fact: __t.string(),
+  topic: __t.string(),
+  topicName: __t.string(),
+  topicKind: __t.string(),
+  text: __t.string(),
+  sure: __t.string(),
+  sourceKind: __t.string(),
+  source: __t.string(),
+  learnedMicros: __t.u64(),
+  changes: __t.bool(),
+});
+export type OwnKnowledgeRow = __Infer<typeof OwnKnowledgeRow>;
+
 export const OwnLawCase = __t.object("OwnLawCase", {});
 export type OwnLawCase = __Infer<typeof OwnLawCase>;
 
@@ -3363,6 +3445,24 @@ export const OwnLawCaseRow = __t.object("OwnLawCaseRow", {
   waitLeftMs: __t.u32(),
 });
 export type OwnLawCaseRow = __Infer<typeof OwnLawCaseRow>;
+
+export const OwnLeadRow = __t.object("OwnLeadRow", {
+  topic: __t.string(),
+  name: __t.string(),
+  kind: __t.string(),
+  state: __t.string(),
+  text: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radiusM: __t.f64(),
+  smaller: __t.bool(),
+  changedMicros: __t.u64(),
+});
+export type OwnLeadRow = __Infer<typeof OwnLeadRow>;
+
+export const OwnLeads = __t.object("OwnLeads", {});
+export type OwnLeads = __Infer<typeof OwnLeads>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
@@ -3440,6 +3540,25 @@ export const OwnQuest = __t.object("OwnQuest", {
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
+export const OwnQuestPast = __t.object("OwnQuestPast", {});
+export type OwnQuestPast = __Infer<typeof OwnQuestPast>;
+
+export const OwnQuestPastRow = __t.object("OwnQuestPastRow", {
+  questId: __t.string(),
+  name: __t.string(),
+  summary: __t.string(),
+  giver: __t.string(),
+  level: __t.u32(),
+  get reward() {
+    return QuestRewardRow;
+  },
+  state: __t.string(),
+  endedMicros: __t.u64(),
+  times: __t.u32(),
+  againMicros: __t.u64(),
+});
+export type OwnQuestPastRow = __Infer<typeof OwnQuestPastRow>;
+
 export const OwnQuests = __t.object("OwnQuests", {});
 export type OwnQuests = __Infer<typeof OwnQuests>;
 
@@ -3465,6 +3584,20 @@ export type OwnReaction = __Infer<typeof OwnReaction>;
 
 export const OwnReactions = __t.object("OwnReactions", {});
 export type OwnReactions = __Infer<typeof OwnReactions>;
+
+export const OwnReading = __t.object("OwnReading", {});
+export type OwnReading = __Infer<typeof OwnReading>;
+
+export const OwnReadingRow = __t.object("OwnReadingRow", {
+  piece: __t.string(),
+  state: __t.string(),
+  startedMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  text: __t.string(),
+  briefing: __t.string(),
+  facts: __t.array(__t.string()),
+});
+export type OwnReadingRow = __Infer<typeof OwnReadingRow>;
 
 export const OwnRearmStation = __t.object("OwnRearmStation", {});
 export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
@@ -3515,6 +3648,9 @@ export const OwnResearchRow = __t.object("OwnResearchRow", {
   readyMicros: __t.i64(),
 });
 export type OwnResearchRow = __Infer<typeof OwnResearchRow>;
+
+export const OwnRockAhead = __t.object("OwnRockAhead", {});
+export type OwnRockAhead = __Infer<typeof OwnRockAhead>;
 
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
@@ -3977,6 +4113,7 @@ export const PirateNotice = __t.object("PirateNotice", {
   stage: __t.string(),
   stageMicros: __t.u64(),
   attackMicros: __t.u64(),
+  fromLevel: __t.u32(),
 });
 export type PirateNotice = __Infer<typeof PirateNotice>;
 
@@ -4143,6 +4280,14 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
   linkedMicros: __t.u64(),
 });
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
+
+export const RockAhead = __t.object("RockAhead", {
+  shipId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type RockAhead = __Infer<typeof RockAhead>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
@@ -5602,6 +5747,15 @@ export const ShipRest = __t.object("ShipRest", {
   checkedTick: __t.u64(),
 });
 export type ShipRest = __Infer<typeof ShipRest>;
+
+export const ShipRockAhead = __t.object("ShipRockAhead", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 
 export const ShipRun = __t.object("ShipRun", {
   id: __t.u32(),

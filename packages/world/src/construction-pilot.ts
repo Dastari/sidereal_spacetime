@@ -1,3 +1,4 @@
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import { SenderError } from "spacetimedb/server";
 import {
   qualifyPilotGeometry,
@@ -117,7 +118,7 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
       );
     if (failure === "broken-helm") throw new SenderError(HELM_BROKEN_ERROR);
     if (failure === "unpowered")
-      throw new SenderError("Ship flight computer is unpowered");
+      throw new SenderError(`${SHIP_WITHOUT_POWER}. ${POWER_HELP}`);
     throw new SenderError("Operational flight definition required");
   }
   const seat = db.seat(a.id),

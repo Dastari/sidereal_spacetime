@@ -126,6 +126,20 @@ export function contextHudRects(
   const airlock = { ...interaction, y: interaction.y - 47, h: 43 };
   return { interaction, weapon, airlock };
 }
+/** A panel at the right edge over the prompt of the keys, clear of the bar with the quick slots. */
+export function sidePanelRect(
+  screenWidth: number,
+  { interaction, bar }: { interaction: Rect; bar: Rect },
+  top: number,
+  { w, h }: Pick<Rect, "w" | "h">,
+): Rect {
+  const x = screenWidth - STATUS_EDGE - w,
+    bottom = Math.min(
+      interaction.y - 10,
+      x < bar.x + bar.w + 8 ? bar.y - 8 : Infinity,
+    );
+  return { x, y: Math.max(top, bottom - h), w, h };
+}
 function drawActionWell(
   ui: CanvasUI,
   box: Rect,
