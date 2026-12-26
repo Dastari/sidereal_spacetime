@@ -1,5 +1,7 @@
 // Draft plant settings for the production planner. The repair bay keeps its
 // separate, pinned onboard recipes and does not acquire new utility drains.
+import { OPEN_TECHNOLOGY } from "./technology-open";
+import type { Technology } from "./technology";
 import type { Facility, Product } from "./industry-core";
 import type { ShipThemeId } from "./ship-prefab";
 import { SHOP_CARRY_MAX_KG } from "./station-shops";
@@ -151,13 +153,41 @@ const PIPE_OFFSET_M = 0.84;
  * one belt inlet and one pipe inlet per lane, side by side on the intake face. */
 /** Drawn with fewer triangles, the same to look at, since R006 (#778). */
 const LIGHTER = new Set<Facility>(["recycler", "chemical_refinery"]);
+/** Technology models live in the runtime factory directory. A theme paints
+ * a shared mesh. Unknown and locked levels retain the existing machine. */
+export function machineTechnology(
+  id: Facility,
+  level: Technology = 1,
+): Technology {
+  return (id === "smelter" || id === "fabricator_md") &&
+    Number.isInteger(level) &&
+    level > 1 &&
+    level <= OPEN_TECHNOLOGY
+    ? level
+    : 1;
+}
+export function machineTechnologyIcon(
+  id: Facility,
+  size: MachineSize,
+  level: Technology,
+) {
+  const t = machineTechnology(id, level);
+  return t === 1
+    ? undefined
+    : `/assets/factory/technology/r001/${id}/${id}.t${t}.${size}.png`;
+}
 /** The model of a machine, below `assets/art-library/` and `/assets/factory/`.
  * Only small machines have belt gates over their hand trays, since R005. */
 export const machineModelPath = (
   id: Facility,
   theme: string,
   size: MachineSize,
+  level: Technology = 1,
+  far = false,
 ) => {
+  const t = machineTechnology(id, level);
+  if (t > 1)
+    return `technology/r001/${id}/${id}.t${t}.${size}${far ? "-far" : ""}.glb`;
   const revision = LIGHTER.has(id) ? "r006" : size === "sm" ? "r005" : "r004";
   return `industry/${revision}/${id}/${theme}-${size}.glb`;
 };
