@@ -16,6 +16,7 @@ import { drawText, nameLines, textWidth, toneColor } from "../kit/display/text";
 import { drawGlassFocusRing } from "../glass-focus";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
+import { laneColor } from "./lanes";
 import {
   findBottleneck,
   stopLine,
@@ -135,11 +136,16 @@ export function createLineOverview(
       color,
       width: right - r.x - pad - 19,
     });
-    drawMeterBar(
-      ui,
-      { x: r.x + pad, y: r.y + r.h - 11, w: r.w - pad * 2, h: 4 },
-      machineProgress(v),
-      color,
+    // One bar for each lane, side by side.
+    const lanes = s.lanes ?? [v];
+    const w = (r.w - pad * 2 - 4 * (lanes.length - 1)) / lanes.length;
+    lanes.forEach((lane, i) =>
+      drawMeterBar(
+        ui,
+        { x: r.x + pad + i * (w + 4), y: r.y + r.h - 11, w, h: 4 },
+        machineProgress(lane),
+        s.lanes ? laneColor(lane) : color,
+      ),
     );
   }
   function store(r: Rect, s: LineStore, tight: boolean) {

@@ -10,7 +10,11 @@ interface Stop {
 }
 export interface LineMachine extends Stop {
   readonly kind: "machine";
+  /** Of a machine with several lanes, the one that says most: one that stands still before one
+   * that works, and that before one without an order. */
   readonly view: MachineView;
+  /** All of them, when there is more than one. */
+  readonly lanes?: readonly MachineView[];
 }
 export interface LineStore extends Stop {
   readonly kind: "store";
@@ -54,6 +58,13 @@ export interface LineFinding extends MachineStop {
 
 const machines = (line: LineView) =>
   line.stops.filter((s): s is LineMachine => s.kind === "machine");
+/** The lanes of a machine that have an order. */
+const working = ({ view, lanes }: LineMachine) => {
+  const active = lanes?.filter((v) => v.order?.active) ?? [];
+  return active.length ? active : [view];
+};
+const makes = (m: LineMachine, product: string) =>
+  working(m).filter((v) => v.product.id === product);
 const stockOf = (s: LineStore) => s.stock.reduce((n, x) => n + x.count, 0);
 const list = (names: readonly string[]) =>
   names.length < 3
@@ -92,11 +103,12 @@ export function neighbours(
 export function lineLoad(line: LineView) {
   const all = machines(line);
   const load = new Map<string, number>();
-  const speed = ({ view }: LineMachine) => view.output.batch / view.seconds;
+  const speed = (m: LineMachine, product: string) =>
+    makes(m, product).reduce((sum, v) => sum + v.output.batch / v.seconds, 0);
   const makers = (m: LineMachine, product: string) =>
     neighbours(line, m.id, product).filter(
       (s): s is LineMachine =>
-        s.kind === "machine" && s.view.product.id === product,
+        s.kind === "machine" && !!makes(s, product).length,
     );
   const next = new Map(
     all.map((m) => [
@@ -116,13 +128,14 @@ export function lineLoad(line: LineView) {
     const users = next.get(m.id)!;
     let share = users.length ? 0 : 1;
     for (const user of users) {
-      const need = user.view.inputs.find(
-        (i) => i.item.id === m.view.product.id,
-      );
+      const need = working(user).reduce((sum, v) => {
+        const part = v.inputs.find((i) => i.item.id === m.view.product.id);
+        return sum + (part ? part.batch / v.seconds : 0);
+      }, 0);
       if (!need) continue;
-      const wanted = (work(user) * need.batch) / user.view.seconds;
+      const wanted = work(user) * need;
       const total = makers(user, m.view.product.id).reduce(
-        (sum, x) => sum + speed(x),
+        (sum, x) => sum + speed(x, m.view.product.id),
         0,
       );
       if (total) share += wanted / total;
@@ -251,13 +264,17 @@ export function findBottleneck(line: LineView): LineFinding | undefined {
   if (!(most > 0) || all.length < 2) return undefined;
   const slow = all.filter((m) => load.get(m.id)! > most - 0.001);
   const names = list(slow.map((m) => m.name));
+  const spare = slow.find(
+    ({ lanes = [] }) => lanes.length > 1 && lanes.some((v) => !v.order?.active),
+  );
   return {
     kind: "limit",
     at: slow.map((m) => m.id),
     tone: "primary",
     title: `${names} ${slow.length > 1 ? "set" : "sets"} the pace`,
-    advice:
-      most > 1.001
+    advice: spare
+      ? `${spare.name} has a lane without an order. Give it one for more ${inSentence(spare.view.output.item.name)}.`
+      : most > 1.001
         ? `The rest of the line could run ${Math.round(most * 10) / 10} times as fast. Add another machine for ${inSentence(slow[0].view.output.item.name)}.`
         : "Every other machine has time to spare. For more, add another one of these.",
   };

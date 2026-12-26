@@ -77,7 +77,7 @@ test("the last minute does not count goods from before a change of recipe (#1588
   live.update(row(), now);
   expect(made()).toBeGreaterThan(0);
   floor.state.plants.smelter.target = "copper-cathode";
-  floor.state.orders = { smelter: { batches: 0, done: 0, stopped: true } };
+  floor.state.orders!.smelter = { batches: 0, done: 0, stopped: true };
   delete floor.state.plants.smelter.job;
   live.update(row(), now);
   expect(made()).toBe(0);

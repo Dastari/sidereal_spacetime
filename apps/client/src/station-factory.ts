@@ -13,6 +13,7 @@ import {
 import {
   MACHINE_MAX_HP,
   MACHINE_REPAIR_HP_PER_KIT,
+  lanesOf,
   recipeOf,
   type Floor,
 } from "@sidereal/sim/factory-floor";
@@ -343,9 +344,12 @@ export function openMachineService(
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
   let line: ReturnType<typeof createFloorLine> | undefined;
-  let recipes: MachineSnapshot["recipes"];
+  let recipes: MachineSnapshot["recipes"],
+    recipesOf = "";
   let draft: Draft | undefined;
-  let of = "";
+  let of = "",
+    /** The lane of the machine that the window is about. */
+    lane = "";
   let pending: string | undefined;
   let refused: string | undefined;
   let crates: ReturnType<typeof watchRoomCrates> | undefined;
@@ -365,6 +369,7 @@ export function openMachineService(
     () => {
       if (of !== open()) {
         of = open();
+        lane = "";
         draft = line = refused = undefined;
       }
       const [lineId, machine] = of.split("#");
@@ -376,20 +381,24 @@ export function openMachineService(
         .get(row.id)!;
       last = now;
       const { floor } = state;
-      if (line?.floor !== floor) {
-        const own = floor.state.plants[machine];
+      if (!lanesOf(floor.state, machine).includes(lane)) lane = machine;
+      // Orders are for one lane; what lies in the machine is one storage.
+      const laneId = lane;
+      if (line?.floor !== floor || recipesOf !== laneId) {
+        recipesOf = laneId;
+        const own = floor.state.plants[laneId];
         recipes = [...floor.catalog.values()]
           .filter(
             ({ id, recipe }) =>
               id === own?.target ||
-              (recipe && !orderLimit(floor, machine, id, isInventoryItem)),
+              (recipe && !orderLimit(floor, laneId, id, isInventoryItem)),
           )
           .map((p) => (own ? madeIn(p, own.facility) : p));
         line = namedLine(floor, row);
       }
       const { powered, cooled, plants, tick, orders } = floor.state;
-      const order = orders?.[machine];
-      const plant = plants[machine];
+      const order = orders?.[laneId];
+      const plant = plants[laneId];
       // What it is doing comes before what somebody is putting together.
       const waits = !!plant && !plant.job && !orderOpen(order);
       const set: Draft = draft ?? {
@@ -404,7 +413,7 @@ export function openMachineService(
         send("One moment", () =>
           connection.reducers.changeFactoryOrder({
             lineId: row.id,
-            machineId: machine,
+            machineId: laneId,
             change,
           }),
         );
@@ -417,7 +426,7 @@ export function openMachineService(
               try {
                 await connection.reducers.setFactoryRecipe({
                   lineId: row.id,
-                  machineId: machine,
+                  machineId: laneId,
                   productId: product,
                 });
               } catch (error) {
@@ -434,7 +443,7 @@ export function openMachineService(
             const { product, batches, endless } = chosen();
             await connection.reducers.orderFactoryMachine({
               lineId: row.id,
-              machineId: machine,
+              machineId: laneId,
               productId: product ?? plant!.target,
               batches: endless ? 0 : batches,
             });
@@ -532,6 +541,11 @@ export function openMachineService(
       return {
         name: row.name,
         machine,
+        lane: laneId,
+        pickLane: (id) => {
+          lane = id;
+          draft = refused = undefined;
+        },
         actions:
           plant && (row.mayOrder || row.mayUse)
             ? {
@@ -556,7 +570,7 @@ export function openMachineService(
                   coolant: cooled !== false,
                   fuel: true,
                 },
-                ...(id === machine && {
+                ...(id === laneId && {
                   recipes,
                   pending,
                   refused,

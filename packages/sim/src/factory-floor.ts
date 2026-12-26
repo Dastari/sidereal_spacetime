@@ -31,8 +31,15 @@ import {
   type PieceFault,
   type PieceState,
 } from "./conveyor-network";
-import { partHeld, partRoom, stepFactory, type Plant } from "./factory";
-import { orderRuns, type Order } from "./factory-orders";
+import {
+  laneIds,
+  machineOfLane,
+  partHeld,
+  partRoom,
+  stepFactory,
+  type Plant,
+} from "./factory";
+import { orderOpen, orderRuns, type Order } from "./factory-orders";
 
 export type PlantStatus =
   | "working"
@@ -70,13 +77,14 @@ export type FloorState = {
   /** False while nothing carries the heat of its machines away. */
   cooled?: false;
   layout: FactoryLayout;
+  /** By lane, see `laneIds`: a small machine is one lane. */
   plants: Record<string, Plant>;
-  /** Orders by machine. One without an entry makes its target without end. */
+  /** Orders by lane. One without an entry makes its target without end. */
   orders?: Record<string, Order>;
   status: Record<string, PlantStatus>;
   bins: Record<string, Bin>;
   faults: Record<string, PieceFault>;
-  /** Machines out of order. A batch waits in them until the repair. */
+  /** Machines out of order, with all their lanes. A batch waits in them until the repair. */
   broken?: string[];
   /** Remaining HP for damaged machines (omitted = full health). */
   health?: Record<string, number>;
@@ -101,9 +109,28 @@ const newPlant = (m: MachineSpot, target: string): Plant => ({
   placement: { x: m.x, y: m.y, z: 0, turns: m.turns },
 });
 
+/** Lanes that nobody has given an order wait beside the first one. Lines from before there were
+ * lanes get theirs here, and what their machines had begun goes on in the first. */
+export function addLanes({
+  layout,
+  state,
+}: {
+  layout: Pick<FactoryLayout, "machines">;
+  state: Pick<FloorState, "plants" | "orders" | "status">;
+}) {
+  for (const m of layout.machines)
+    for (const id of laneIds(m)) {
+      if (state.plants[id]) continue;
+      state.plants[id] = newPlant(m, state.plants[m.id]!.target);
+      (state.orders ??= {})[id] = { batches: 0, done: 0, stopped: true };
+      state.status[id] = "idle";
+    }
+}
+
 export function createFloor(
   catalog: ReadonlyMap<string, Product>,
   layout: FactoryLayout,
+  /** What each machine makes in its first lane, or a lane by its own id. */
   orders: Record<string, string>,
   bins: Record<string, Bin>,
   speed: BeltSpeed = "standard",
@@ -113,7 +140,8 @@ export function createFloor(
   for (const m of layout.machines) {
     const target = orders[m.id];
     if (!target) throw Error("Machine without an order " + m.id);
-    plants[m.id] = newPlant(m, target);
+    for (const id of laneIds(m))
+      if (orders[id]) plants[id] = newPlant(m, orders[id]);
   }
   for (const s of layout.stores)
     if (!bins[s.id]) throw Error("Missing stock bin " + s.id);
@@ -129,7 +157,7 @@ export function createFloor(
       throw Error("A tank needs a liquid " + id);
   }
   const net = compileNetwork(layout);
-  return {
+  const floor: Floor = {
     catalog,
     net,
     state: {
@@ -141,7 +169,7 @@ export function createFloor(
       layout,
       plants,
       status: Object.fromEntries(
-        layout.machines.map((m) => [m.id, "starved" as const]),
+        Object.keys(plants).map((id) => [id, "starved" as const]),
       ),
       bins,
       faults: {},
@@ -149,6 +177,68 @@ export function createFloor(
       belts: emptyState(net),
     },
   };
+  addLanes({ layout, state: floor.state });
+  return floor;
+}
+
+/** The ids of the lanes of a machine, or of the machine that this lane is part of. */
+export function lanesOf(
+  { plants }: Pick<FloorState, "plants">,
+  machineId: string,
+) {
+  const id = machineOfLane(machineId),
+    plant = plants[id];
+  return plant ? laneIds({ id, size: plant.size }) : [];
+}
+/** The lane that a port belongs to: zero for the first belt or pipe. */
+export const laneOf = (port: Pick<FloorPort, "name" | "ownerKind">) =>
+  Number(port.name.split("_")[port.ownerKind === "store" ? 1 : 2] ?? 1) - 1;
+/** Has work, or something of it left. */
+const busy = (
+  { plants, orders }: Pick<FloorState, "plants" | "orders">,
+  id: string,
+) =>
+  orderOpen(orders?.[id]) ||
+  !!plants[id]!.job ||
+  Object.values(plants[id]!.output).some((n) => n);
+/** The lanes whose goods leave by this outlet: its own, those that have no belt of their own, and
+ * all that make the same while its own lane rests. */
+export function lanesLeavingBy(
+  { net, state }: Pick<Floor, "net" | "state">,
+  port: Pick<FloorPort, "owner" | "name" | "ownerKind">,
+) {
+  const ids = lanesOf(state, port.owner),
+    own = ids[laneOf(port)] ?? ids[0]!;
+  if (ids.length < 2) return ids;
+  const wired = new Set(
+    net.sources.flatMap((p) => (p.owner === port.owner ? [laneOf(p)] : [])),
+  );
+  const rests = !busy(state, own),
+    { target } = state.plants[own]!;
+  return [
+    own,
+    ...ids.filter(
+      (id, i) =>
+        id !== own &&
+        (!wired.has(i) || (rests && state.plants[id]!.target === target)),
+    ),
+  ];
+}
+/** What can leave by this outlet of a machine now. */
+export function goodsLeavingBy(
+  floor: Pick<Floor, "net" | "state">,
+  port: Pick<FloorPort, "owner" | "name" | "ownerKind">,
+): string[] {
+  const { state } = floor,
+    lanes = lanesLeavingBy(floor, port),
+    active = lanes.filter((id) => busy(state, id));
+  return [
+    ...new Set(
+      (active.length ? active : lanes.slice(0, 1)).map(
+        (id) => state.plants[id]!.target,
+      ),
+    ),
+  ];
 }
 
 /** What a machine is set to make, by the recipe of its kind. */
@@ -160,10 +250,10 @@ export const recipeOf = (
   return product && madeIn(product, facility).recipe;
 };
 
-/** The tanks that feed a machine. */
+/** The tanks that feed a machine, all its lanes. */
 export const tanksOf = ({ layout, tanks }: FloorState, machineId: string) =>
   (layout.tanks ?? []).flatMap(({ id, machine }) =>
-    machine === machineId && tanks[id] ? [tanks[id]] : [],
+    machine === machineOfLane(machineId) && tanks[id] ? [tanks[id]] : [],
   );
 /** Which empty tank would take which liquid of a recipe, and the liquids that have none. */
 export function fitTanks(
@@ -199,7 +289,15 @@ const add = (bill: Bill, id: string, n: number) => {
   else delete bill[id];
 };
 
-/** A machine takes only what its next batch still needs, as `stepFactory` does. */
+/** The lanes of a machine that take goods in, beginning with the one at this inlet. The belts and
+ * pipes of a machine serve all its lanes; one of a larger machine without an order takes nothing. */
+function lanesFed({ plants, orders }: FloorState, owner: string, lane: number) {
+  const ids = lanesOf({ plants }, owner);
+  return [...ids.slice(lane), ...ids.slice(0, lane)].filter(
+    (id) => ids.length < 2 || orderOpen(orders?.[id]),
+  );
+}
+/** A machine takes only what its next batches still need, as `stepFactory` does. */
 function accept(floor: Floor, port: FloorPort, load: Load) {
   const { state, catalog } = floor;
   if (port.ownerKind === "store") {
@@ -208,17 +306,20 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
     add(bin.stock, load.product, 1);
     return true;
   }
-  const plant = state.plants[port.owner];
-  const need = recipeOf(catalog, plant)?.inputs[load.product] ?? 0;
-  if (!partRoom(plant, load.product, need)) return false;
-  add(plant.input, load.product, 1);
-  return true;
+  for (const id of lanesFed(state, port.owner, laneOf(port))) {
+    const plant = state.plants[id]!;
+    const need = recipeOf(catalog, plant)?.inputs[load.product] ?? 0;
+    if (!partRoom(plant, load.product, need)) continue;
+    add(plant.input, load.product, 1);
+    return true;
+  }
+  return false;
 }
 function supply(floor: Floor, port: FloorPort): Load | undefined {
   const { state, catalog } = floor;
-  const lane =
-    Number(port.name.split("_")[port.ownerKind === "store" ? 1 : 2] ?? 1) - 1;
-  let bill: Bill, product: string | undefined;
+  const lane = laneOf(port);
+  let bill: Bill = {},
+    product: string | undefined;
   if (port.ownerKind === "store") {
     const bin = state.bins[port.owner];
     const offers = bin.lanes?.[lane] ?? [];
@@ -231,31 +332,42 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
       next[lane] = (at + 1) % offers.length;
     }
   } else {
-    bill = state.plants[port.owner].output;
-    product = Object.keys(bill)
-      .sort()
-      .find((id) => bill[id] > 0 && transportFor(catalog.get(id)!) === "belt");
+    // Of several lanes the fullest goes first, so none of them has to wait long.
+    let most = 0;
+    for (const id of lanesLeavingBy(floor, port)) {
+      const { output } = state.plants[id]!;
+      const goods = Object.keys(output)
+        .sort()
+        .find((g) => output[g] > 0 && transportFor(catalog.get(g)!) === "belt");
+      if (!goods || output[goods]! <= most) continue;
+      most = output[goods]!;
+      [bill, product] = [output, goods];
+    }
   }
   if (!product) return;
   add(bill, product, -1);
   return { id: state.nextLoad++, product };
 }
 
-/** Pipes top each machine up to its next batch and no further. */
+/** Pipes top each lane up to its next batch and no further. */
 function pump({ state, catalog }: Floor) {
-  for (const { id, machine } of state.layout.tanks ?? []) {
+  for (const { id, machine, lane = 0 } of state.layout.tanks ?? []) {
     const tank = state.tanks[id];
-    const plant = state.plants[machine];
-    const need = recipeOf(catalog, plant)?.inputs[tank.product] ?? 0;
-    const n = Math.min(
-      PIPE_UNITS,
-      tank.stock,
-      need - (plant.input[tank.product] ?? 0),
-      FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
-    );
-    if (n <= 0) continue;
-    tank.stock -= n;
-    add(plant.input, tank.product, n);
+    let flow = PIPE_UNITS;
+    for (const laneId of lanesFed(state, machine, lane)) {
+      const plant = state.plants[laneId]!;
+      const need = recipeOf(catalog, plant)?.inputs[tank.product] ?? 0;
+      const n = Math.min(
+        flow,
+        tank.stock,
+        need - (plant.input[tank.product] ?? 0),
+        FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+      );
+      if (n <= 0) continue;
+      flow -= n;
+      tank.stock -= n;
+      add(plant.input, tank.product, n);
+    }
   }
 }
 
@@ -271,7 +383,7 @@ export function stepFloor(floor: Floor, rivals?: () => void) {
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
         id,
-        state.powered && !state.broken?.includes(id)
+        state.powered && !state.broken?.includes(machineOfLane(id))
           ? { powerKj: 1e6, coolingKj, fuelKj: 1e6 }
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
@@ -292,7 +404,7 @@ export function stepFloor(floor: Floor, rivals?: () => void) {
       if (orders?.[id] && result[id] === "completed") orders[id].done++;
     if (!state.powered)
       for (const id of Object.keys(state.status)) state.status[id] = "power";
-    for (const id of state.broken ?? []) state.status[id] = "damaged";
+    for (const id of state.broken ?? []) setStatus(state, id, "damaged");
   }
   if (state.tick % BELT_SPEEDS[state.speed] === 0)
     stepNetwork(floor.net, state.belts, {
@@ -302,6 +414,21 @@ export function stepFloor(floor: Floor, rivals?: () => void) {
       rivals,
     });
 }
+/** For all lanes of a machine. */
+const setStatus = (state: FloorState, machineId: string, to: PlantStatus) => {
+  for (const id of lanesOf(state, machineId)) state.status[id] = to;
+};
+/** The lanes that ask for power now: with work to do, in a machine that is whole. */
+export const lanesAtWork = ({
+  plants,
+  orders,
+  broken,
+}: Pick<FloorState, "plants" | "orders" | "broken">) =>
+  Object.keys(plants).filter(
+    (id) =>
+      orderRuns(orders?.[id], plants[id]!) &&
+      !broken?.includes(machineOfLane(id)),
+  );
 const faultOf = (state: FloorState, id: string): PieceFault | undefined =>
   state.faults[id] ?? (state.powered ? undefined : "unpowered");
 /** Part of the current beat that has passed, for drawing. */
@@ -326,7 +453,7 @@ export function plantGoods({ input, output, staged, job }: Plant): Bill {
     for (const [id, n] of Object.entries(bill ?? {})) if (n) add(goods, id, n);
   return goods;
 }
-/** Take everything out of a machine and end its order. */
+/** Take everything out of a lane and end its order. */
 export function clearPlant({ state }: Floor, machineId: string): Bill {
   const plant = state.plants[machineId];
   if (!plant) return {};
@@ -356,7 +483,7 @@ export function rebuildFloor(
   const { state } = floor;
   const machines = new Map(layout.machines.map((m) => [m.id, m]));
   for (const [id, plant] of Object.entries(state.plants)) {
-    if (machines.has(id)) continue;
+    if (machines.has(machineOfLane(id))) continue;
     for (const [id, n] of Object.entries(plantGoods(plant))) add(goods, id, n);
     delete state.plants[id];
     delete state.status[id];
@@ -374,6 +501,7 @@ export function rebuildFloor(
     };
     state.status[id] = "idle";
   }
+  addLanes({ layout, state });
   const stores = new Set(layout.stores.map(({ id }) => id));
   for (const id of Object.keys(state.bins))
     if (!stores.has(id)) delete state.bins[id];
@@ -571,7 +699,7 @@ export function damageMachineInFloor(
     (state.health ??= {})[machineId] = nextHp;
     const others = (state.broken ?? []).filter((id) => id !== machineId);
     state.broken = [...others, machineId];
-    state.status[machineId] = "damaged";
+    setStatus(state, machineId, "damaged");
     return { applied, destroyed: false, hp: nextHp, maxHp, dropped: {} };
   }
 
@@ -579,7 +707,7 @@ export function damageMachineInFloor(
     (state.health ??= {})[machineId] = 0;
     const others = (state.broken ?? []).filter((id) => id !== machineId);
     state.broken = [...others, machineId];
-    state.status[machineId] = "damaged";
+    setStatus(state, machineId, "damaged");
     const repairAt =
       state.repairAtMs?.[machineId] ??
       (options.nowMs ?? 0) + STATION_MACHINE_REPAIR_MS;
@@ -603,9 +731,13 @@ export function damageMachineInFloor(
       if (qty > 0) add(dropped, id, qty);
     }
   };
-  put(plant.input);
-  put(plant.output);
-  put(plant.staged?.inputs);
+  const lanes = lanesOf(state, machineId);
+  for (const id of lanes) {
+    const { input, output, staged } = state.plants[id]!;
+    put(input);
+    put(output);
+    put(staged?.inputs);
+  }
   put(buildCost, MACHINE_DESTROY_DROP_SHARE);
   // Its tanks go with it, and what was in them.
   for (const { id, machine } of state.layout.tanks ?? []) {
@@ -621,9 +753,11 @@ export function damageMachineInFloor(
     tanks: state.layout.tanks?.filter((t) => t.machine !== machineId),
   };
   editFloor(floor, nextLayout);
-  delete state.plants[machineId];
-  delete state.status[machineId];
-  delete state.orders?.[machineId];
+  for (const id of lanes) {
+    delete state.plants[id];
+    delete state.status[id];
+    delete state.orders?.[id];
+  }
   if (state.broken) {
     state.broken = state.broken.filter((b) => b !== machineId);
     if (!state.broken.length) delete state.broken;
@@ -663,9 +797,18 @@ export function repairMachineInFloor(
     delete state.repairAtMs[machineId];
     if (!Object.keys(state.repairAtMs).length) delete state.repairAtMs;
   }
-  if (state.status[machineId] === "damaged")
-    state.status[machineId] = plant.job ? "working" : "starved";
+  wakeRepaired(state, machineId);
   return { repaired: true, maxHp };
+}
+/** What the lanes of a machine say until their next second of work. */
+export function wakeRepaired(state: FloorState, machineId: string) {
+  for (const id of lanesOf(state, machineId))
+    if (state.status[id] === "damaged")
+      state.status[id] = state.plants[id]!.job
+        ? "working"
+        : orderOpen(state.orders?.[id])
+          ? "starved"
+          : "idle";
 }
 
 export function saveFloor(floor: Floor) {
@@ -680,6 +823,7 @@ export function loadFloor(
   const net = compileNetwork(state.layout);
   if (state.belts.loads.length !== net.slots.length)
     throw Error("Factory save does not match its layout");
+  addLanes({ layout: state.layout, state });
   return { catalog, net, state };
 }
 
@@ -710,8 +854,12 @@ export type FloorReport = {
   powered: boolean;
   loads: number;
   pieces: { id: string; state: PieceState }[];
+  /** One entry for each lane. */
   machines: {
     id: string;
+    machine: string;
+    /** 1 for the first. */
+    lane: number;
     /** What it makes. */
     order: string;
     /** How much of it, when somebody said so. */
@@ -740,6 +888,19 @@ export function floorReport(floor: Floor): FloorReport {
     const { owner } = net.sinks[sink];
     atInlet.set(owner, [...(atInlet.get(owner) ?? []), load.product]);
   });
+  const lanes = state.layout.machines.flatMap((m) =>
+    laneIds(m).map((id, i) => ({ machine: m.id, id, lane: i + 1 })),
+  );
+  /** Still missing for the next batch of a lane. */
+  const lacks = (laneId: string) => {
+    const plant = state.plants[laneId]!,
+      missing: Bill = {};
+    for (const [id, n] of Object.entries(
+      recipeOf(catalog, plant)?.inputs ?? {},
+    ))
+      if (partHeld(plant, id) < n) missing[id] = n - partHeld(plant, id);
+    return missing;
+  };
   return {
     powered: state.powered,
     loads: loadsOn(net, state.belts).length,
@@ -747,19 +908,19 @@ export function floorReport(floor: Floor): FloorReport {
       id: p.id,
       state: pieceState(net, state.belts, i, faultOf(state, p.id)),
     })),
-    machines: state.layout.machines.map((m) => {
-      const plant = state.plants[m.id];
+    machines: lanes.map(({ machine, id, lane }) => {
+      const plant = state.plants[id]!;
       const recipe = recipeOf(catalog, plant);
       const length = (recipe?.seconds ?? 1) * 1000;
       const remainingMs = plant.job?.remainingMs ?? 0;
-      const missing: Bill = {};
-      for (const [id, n] of Object.entries(recipe?.inputs ?? {}))
-        if (partHeld(plant, id) < n) missing[id] = n - partHeld(plant, id);
+      const missing = lacks(id);
       return {
-        id: m.id,
+        id,
+        machine,
+        lane,
         order: plant.target,
-        job: state.orders?.[m.id],
-        status: state.status[m.id],
+        job: state.orders?.[id],
+        status: state.status[id],
         progress: plant.job ? 1 - remainingMs / length : 0,
         remainingMs,
         input: {
@@ -775,8 +936,18 @@ export function floorReport(floor: Floor): FloorReport {
         output: { ...plant.output },
         missing,
         refused:
-          state.status[m.id] === "starved"
-            ? (atInlet.get(m.id) ?? []).filter((id) => !missing[id])
+          state.status[id] === "starved"
+            ? (atInlet.get(machine) ?? []).filter(
+                (goods) =>
+                  !missing[goods] &&
+                  // Another lane takes it as soon as it has room.
+                  !lanes.some(
+                    (other) =>
+                      other.machine === machine &&
+                      orderOpen(state.orders?.[other.id]) &&
+                      lacks(other.id)[goods],
+                  ),
+              )
             : [],
       };
     }),

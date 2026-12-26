@@ -33,6 +33,7 @@ import {
   lay,
   swap,
 } from "./factory-floor-demo";
+import { laneIds } from "./factory";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -699,8 +700,22 @@ export const lineLoadKw = ({
   machines,
   pieces,
 }: Pick<FactoryLayout, "machines" | "pieces">) =>
-  machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
-  pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
+  machines.reduce(
+    (sum, m) => sum + FACILITIES[m.facility][0] * laneIds(m).length,
+    0,
+  ) + pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
+/** The same with only these lanes at work. */
+export const lanesLoadKw = (
+  { machines, pieces }: Pick<FactoryLayout, "machines" | "pieces">,
+  lanes: ReadonlySet<string>,
+) =>
+  machines.reduce(
+    (sum, m) =>
+      sum +
+      FACILITIES[m.facility][0] *
+        laneIds(m).filter((id) => lanes.has(id)).length,
+    lineLoadKw({ machines: [], pieces }),
+  );
 
 /** Empty weight of what stands there without its crates, which weigh
  * `LINE_CRATE_TARE_KG` each with their goods. */

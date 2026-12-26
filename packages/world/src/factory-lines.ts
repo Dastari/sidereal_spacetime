@@ -25,23 +25,27 @@ import {
   clearPlant,
   createFloor,
   damageMachineInFloor,
+  lanesAtWork,
+  lanesOf,
   machineRepairPatchKits,
   nextScheduledRepairMicros,
   plantGoods,
   rebuildFloor,
   recipeOf,
   repairMachineInFloor,
+  wakeRepaired,
   type Floor,
 } from "@sidereal/sim/factory-floor";
+import { machineOfLane } from "@sidereal/sim/factory";
 import {
   advanceFloor,
   loadLine,
+  lookAhead,
   saveLine,
   STEP_BUDGET,
   wakeBudget,
   TICK_MICROS,
   ticksBetween,
-  ticksToRest,
   type Finished,
   type LineStock,
 } from "@sidereal/sim/factory-line";
@@ -50,7 +54,7 @@ import {
   LINE_CRATE,
   machineGapM,
   lineDesign,
-  lineLoadKw,
+  lanesLoadKw,
   lineObstacles,
   lineTanks,
   type LineDesign,
@@ -371,15 +375,24 @@ const setCooled = (state: Floor["state"], on: boolean) => {
   if (on) delete state.cooled;
   else state.cooled = false;
 };
-/** Tell the ship or the station what its line draws. A line that has come to rest
- * draws nothing; one that waits for power goes on asking for it. */
-function syncLoad(ctx: Context, line: LineRow, on: boolean) {
+/** Tell the ship or the station what its line draws: its belts, and the lanes at work. A line that
+ * has come to rest draws nothing; one that waits for power goes on asking for it. Without `lanes`
+ * they are the same as before. */
+function syncLoad(
+  ctx: Context,
+  line: LineRow,
+  on: boolean,
+  lanes?: ReadonlySet<string>,
+) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const resting = run.restMicros && run.savedMicros >= run.restMicros;
-  const loadW =
-    resting && on ? 0 : lineLoadKw(layoutOf(line.layoutJson).layout) * 1000;
   const old = ctx.db.factoryLoad.lineId.find(line.id);
-  if (old?.loadW === loadW) return;
+  if (!resting && !lanes) return;
+  const loadW =
+    resting && on
+      ? 0
+      : lanes && lanesLoadKw(layoutOf(line.layoutJson).layout, lanes) * 1000;
+  if (loadW === undefined || old?.loadW === loadW) return;
   const row = { lineId: line.id, shipId: line.instanceId, loadW };
   const write = () => {
     if (old) ctx.db.factoryLoad.lineId.update(row);
@@ -485,6 +498,7 @@ export function settleLine(
   change?.(floor);
   for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
     fillMachineBox(ctx, defs, floor, machine.id, id);
+  const changed = !!change || turned || behind || autoRepaired;
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
@@ -492,12 +506,16 @@ export function settleLine(
     savedMicros: at,
     turns,
     coolTurns,
-    restMicros:
-      change || turned || behind || autoRepaired ? 0n : run.restMicros,
+    restMicros: changed ? 0n : run.restMicros,
   });
-  if (change || turned || behind || autoRepaired)
-    wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
-  syncLoad(ctx, line, floor.state.powered);
+  if (changed) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  // Every lane with an order, until the timer has found out which of them really work.
+  syncLoad(
+    ctx,
+    line,
+    floor.state.powered,
+    changed ? new Set(lanesAtWork(floor.state)) : undefined,
+  );
   return floor;
 }
 
@@ -573,7 +591,10 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
   const line = ctx.db.factoryLine.id.find(lineId)!;
-  const ticks = ticksToRest(openLine(ctx, line, run).floor, budget);
+  const { rest: ticks, draws } = lookAhead(
+    openLine(ctx, line, run).floor,
+    budget,
+  );
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
   ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
@@ -590,7 +611,7 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
         : dueRepair
       : (planned ?? dueRepair);
   if (nextWake !== undefined) wakeAt(ctx, lineId, nextWake);
-  syncLoad(ctx, line, floor.state.powered);
+  syncLoad(ctx, line, floor.state.powered, draws);
   // What it made weighs other than what it took.
   if (!readStationDeckId(line.deckId))
     markShipFlightDirty(ctx, line.instanceId);
@@ -747,6 +768,7 @@ function payOrders(
     );
   }
 }
+/** Orders are kept by lane; the first lane has the id of its machine. */
 const orderIdOf = (lineId: string, machineId: string) =>
   `${lineId}#${machineId}`;
 type LineOwner = Pick<LineRow, "deckId" | "instanceId" | "designId">;
@@ -779,16 +801,22 @@ function checkTurn(
   actor: { id: string },
   hands: boolean,
 ) {
-  const holder = ctx.db.factoryOrder.id.find(
-    orderIdOf(lineId, machineId),
-  )?.characterId;
-  if (holder === actor.id) return;
   const run = ctx.db.factoryRun.lineId.find(lineId);
-  const plant =
-    run && (JSON.parse(run.stateJson) as Floor["state"]).plants[machineId];
-  if (plant && sumOf(plantGoods(plant)))
-    fail("Somebody else's goods are in this machine");
-  if (hands) fail("Choose what it makes first");
+  const plants = run
+    ? (JSON.parse(run.stateJson) as Floor["state"]).plants
+    : {};
+  let mine = false;
+  // Hands reach into all lanes, an order is for one of them.
+  for (const id of hands ? lanesOf({ plants }, machineId) : [machineId]) {
+    const holder = ctx.db.factoryOrder.id.find(
+      orderIdOf(lineId, id),
+    )?.characterId;
+    const plant = plants[id];
+    if (holder === actor.id) mine = true;
+    else if (plant && sumOf(plantGoods(plant)))
+      fail("Somebody else's goods are in this machine");
+  }
+  if (hands && !mine) fail("Choose what it makes first");
 }
 /** Nobody keeps a public machine for ever (coordinator, 2026-12-25): a day after its
  * holder last stood by it, their goods go to the Freight exchange of the station,
@@ -840,7 +868,7 @@ function machineWithin(
   return reachM !== undefined && gap <= reachM;
 }
 /** The line and machine that a person stands at and may command. `hands`: only
- * to put goods in or take them out. */
+ * to put goods in or take them out. Orders name a lane of it. */
 export function commanded(
   ctx: Context,
   { lineId, machineId }: { lineId: string; machineId: string },
@@ -854,7 +882,7 @@ export function commanded(
       fail("You need access to the cargo of this ship");
   } else if (!mayOrder(ctx, line))
     fail("Only the owner can give this machine orders");
-  if (!machineWithin(ctx, line, machineId, actor))
+  if (!machineWithin(ctx, line, machineOfLane(machineId), actor))
     fail("Go to the machine first");
   freeMachines(ctx, line);
   if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
@@ -863,7 +891,7 @@ export function commanded(
 /** What a player can hold and a crate can take. */
 const isItem = isInventoryItem;
 
-/** Tell a machine what to make and how much; 0 batches is until it is stopped. */
+/** Tell a lane of a machine what to make and how much; 0 batches is until it is stopped. */
 export function orderFactoryMachine(
   ctx: Context,
   args: {
@@ -1355,7 +1383,7 @@ export function placeFactoryLine(
     // Each person says for themselves what a public machine makes.
     if (design.public)
       floor.state.orders = Object.fromEntries(
-        design.layout.machines.map(({ id }) => [
+        Object.keys(floor.state.plants).map((id) => [
           id,
           { batches: 0, done: 0, stopped: true },
         ]),
@@ -1518,11 +1546,10 @@ export function setFactoryMachineDamaged(
       if (!state.plants[args.machineId]) fail("No such machine");
       const others = (state.broken ?? []).filter((id) => id !== args.machineId);
       state.broken = args.damaged ? [...others, args.machineId] : others;
-      if (args.damaged) state.status[args.machineId] = "damaged";
-      else if (state.status[args.machineId] === "damaged")
-        state.status[args.machineId] = state.plants[args.machineId].job
-          ? "working"
-          : "starved";
+      if (!args.damaged) wakeRepaired(state, args.machineId);
+      else
+        for (const id of lanesOf(state, args.machineId))
+          state.status[id] = "damaged";
     });
     if (!floor) fail("No such line");
     return { machine: args.machineId, damaged: args.damaged };
@@ -1558,7 +1585,9 @@ export function damageFactoryMachineByShot(
 
   let outcome: ReturnType<typeof damageMachineInFloor>;
   let nextLayout: FactoryLayout | undefined;
+  let lanes: string[] = [];
   settleLine(ctx, lineId, (floor) => {
+    lanes = lanesOf(floor.state, machineId);
     outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
       keepDestroyed: isStationOwned,
       nowMs: Number(nowOf(ctx) / 1000n),
@@ -1577,7 +1606,8 @@ export function damageFactoryMachineByShot(
     shotAtStationProperty(ctx, cause.actorId);
 
   if (outcome.destroyed && nextLayout) {
-    ctx.db.factoryOrder.id.delete(orderIdOf(lineId, machineId));
+    for (const id of lanes)
+      ctx.db.factoryOrder.id.delete(orderIdOf(lineId, id));
     if (buildRow) {
       delete paid[machineId];
       ctx.db.factoryBuild.lineId.update({
