@@ -1,4 +1,4 @@
-import { powerJoint } from "./power-parts";
+import { originalCooler, powerJoint } from "./power-parts";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -150,6 +150,11 @@ function jointDrive(
     ? shieldJoint(tag, meshes, yaw, radial, span, controls)
     : undefined;
   const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
+  const loose =
+    (tag === "fan0" || tag === "vent0") &&
+    originalCooler.test(
+      meshes[0].metadata?.authoredStudy?.placementRanges?.[0]?.piece ?? "",
+    );
   const power = tag.startsWith("power")
     ? powerJoint(tag, meshes, span, pitch, yaw, roll)
     : undefined;
@@ -168,6 +173,11 @@ function jointDrive(
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
 
+    if (loose && machine) {
+      const lost = machine.phase === "broken";
+      for (const mesh of meshes)
+        if (mesh.isEnabled(false) === lost) mesh.setEnabled(!lost);
+    }
     if (power && machine) power(machine, time, rotation, offset);
     if (tag.startsWith("casing")) {
       const loss = machine?.damage ?? 0;
@@ -380,10 +390,12 @@ export function articulateParts(
     for (const target of instancedTargets) {
       for (let i = 0; i < target.slots.length; i++) {
         const slot = target.slots[i];
+        const loose = slot.tag === "fan0" && originalCooler.test(slot.piece);
         const offset = i * 16;
         const axis = slot.kind === "fan" ? up : right;
         const sign = slot.index % 2 ? -1 : 1;
         const id = slot.object.replace(/^(propulsion|core):/, "mount:");
+        if (originalCooler.test(slot.piece)) cooling.add(id);
         const bank = banks.get(id) ?? [];
         bank.push(
           (
@@ -399,6 +411,9 @@ export function articulateParts(
           ) => {
             if (off) {
               slot.baseMatrix.copyToArray(target.matrices, offset);
+              // Collapse only the detached fan in a shared instance buffer.
+              if (loose && machine?.phase === "broken")
+                target.matrices.fill(0, offset, offset + 12);
             } else {
               const angle =
                 slot.kind === "fan"

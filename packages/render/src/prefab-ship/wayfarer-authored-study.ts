@@ -1,3 +1,4 @@
+import { originalCoolingJoint } from "../power-parts";
 import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
 import { shieldPart } from "../shield-motion";
@@ -762,15 +763,11 @@ export async function loadAuthoredStudy(
         const data = part.data;
         // Keep only rigid subassemblies separate per mount. Static casings
         // retain their normal opaque batching and material pooling.
-        // The original accumulator has separate vent lids. Keep their paint
-        // and let only the untagged horizontal heat plates become hot.
         const joint =
-          /^module\.heat-sink\.(sm|md)$/.test(piece.id) &&
-          original.name === "metal"
-            ? "powerFin0"
-            : /^(module|drive)\./.test(piece.id)
-              ? original.name.split("~")[1]
-              : undefined;
+          originalCoolingJoint(piece.id, original.name) ??
+          (/^(module|drive)\./.test(piece.id)
+            ? original.name.split("~")[1]
+            : undefined);
         const paint =
           options.paintKit &&
           !ownedEmission &&
@@ -852,6 +849,7 @@ export async function loadAuthoredStudy(
           const chargeLamp =
             fitted &&
             (joint?.startsWith("powerFin") ||
+              joint?.startsWith("powerEdge") ||
               isChargeLamp(piece.id, original.name));
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);

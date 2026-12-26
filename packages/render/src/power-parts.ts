@@ -5,6 +5,18 @@ import { markPulsing, setGlowStrength } from "./glow-strength";
 import type { MachineState } from "./machine-state";
 import { barsLit } from "./prefab-ship/store-lights";
 
+/** Original cooling equipment predates the named power joints. Keep the
+ * metal lids painted and light just the sink plates and indicator faces. */
+export const originalCooler =
+  /^module\.(?:coolant-pump|heat-sink|radiator)\.(?:sm|md|lg)$/;
+export function originalCoolingJoint(piece: string, name: string) {
+  if (!originalCooler.test(piece)) return;
+  if (name === "emit_a") return "powerEdge0";
+  if (name === "emit_b") return "powerEdge1";
+  if (name === "metal" && piece.startsWith("module.heat-sink."))
+    return "powerFin0";
+}
+
 /** One local assembly on one mount. A falling observed charge sends a wave up
  * through the windings. A loss of power leaves the cartridges attached. */
 export function powerJoint(

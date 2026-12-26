@@ -44,9 +44,15 @@ class Plant(Machine):
             count = len(p.verts)
             p.verts = [(x + a * step, y, z) for a in (-1, 1) for x, y, z in p.verts]
             p.faces.extend([[i + count for i in f] for f in p.faces])
-            p.slots.extend(
-                [s.replace("~fan0", "~fan2").replace("~fan1", "~fan3") for s in p.slots]
-            )
+
+            def opposite(slot):
+                # Each impeller turns and each leaf folds around its own centre.
+                if "~powerGate" in slot:
+                    base, blade = slot.split("~powerGate")
+                    return base + "~powerGate" + str(8 + int(blade))
+                return slot.replace("~fan0", "~fan2").replace("~fan1", "~fan3")
+
+            p.slots.extend([opposite(s) for s in p.slots])
         mount = self.spec["mount"]
         w, d, h = mount["envelopeM"][1]
         if mount["frame"] == "interior":
