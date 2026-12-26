@@ -239,15 +239,11 @@ export async function createMachine(
       overheated?: boolean,
     ) {
       motion?.advance(seconds, status, damage, overheated);
-      // Plain models have a power-down clip but no broken joint. Older
-      // lines may report a stoppage without giving the remaining HP.
-      const next = motion
-        ? 0
-        : damage === 1 || (damage === undefined && status === "damaged")
-          ? 2
-          : damage
-            ? 1
-            : 0;
+      // Plain models have a power-down clip but no broken joint. A stoppage
+      // without the remaining HP counts as half damaged, as in technology.ts:
+      // the warning lamp stays on.
+      const lost = damage ?? (status === "damaged" ? 0.5 : 0);
+      const next = motion || !lost ? 0 : lost === 1 ? 2 : 1;
       const phase = next === 2 ? "broken" : motion?.state.phase;
       const clip =
         phase === "broken"

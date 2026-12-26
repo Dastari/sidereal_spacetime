@@ -6,6 +6,7 @@ import {
 } from "@sidereal/sim/station-hosting";
 import { hasGameReadAccess } from "./game-read-access";
 import { activeCharacterFor } from "./active-character";
+import { sharedCrew } from "./crew-passes";
 import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -360,8 +361,20 @@ export function visibleBodiesToDraw(ctx: Context) {
 export function currentInteriorCrew(ctx: Context) {
   const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
+  const shared = sharedCrew(ctx);
+  return crewRows(
+    ctx,
+    shared
+      ? visible.bodies.filter(({ body }) => !shared.has(body.id))
+      : visible.bodies,
+  );
+}
+export function crewRows(
+  ctx: Pick<Context, "db">,
+  bodies: NonNullable<ReturnType<typeof visibleBodiesToDraw>>["bodies"],
+) {
   const out = [];
-  for (const { body, location, standingElevationM } of visible.bodies) {
+  for (const { body, location, standingElevationM } of bodies) {
     try {
       const vitals = ctx.db.characterVitals.characterId.find(body.id);
       const dead = vitals?.state === "dead" || vitals?.state === "downed";
