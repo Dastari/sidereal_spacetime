@@ -7,10 +7,12 @@ import {
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { presentationLook } from "../crewmates";
 import { seatOnStation } from "../station-seat";
 import type {
   LookAnswer,
+  LookLine,
   LookPerson,
   LookStation,
   VesselAnswer,
@@ -190,6 +192,21 @@ export function peopleAboard(
       };
     });
 }
+
+/** The machines of a vessel as the renderer reads them. Nobody works at them from here. */
+export const linesOf = (
+  lines: readonly LookLine[] = [],
+  place: DeveloperPlace,
+): FactoryLineRow[] =>
+  place.kind === "open"
+    ? []
+    : lines
+        .filter(({ instanceId }) => instanceId === place.id)
+        .map((line) => ({
+          ...line,
+          savedMicros: BigInt(line.savedMicros),
+          ...{ cratesJson: "{}", mayOrder: false },
+        }));
 
 /** The state the renderer draws while the tool is open. */
 export function developerScene(

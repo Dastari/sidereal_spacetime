@@ -638,6 +638,18 @@ describe("stations and people", () => {
     expect(put.lines.join()).toMatch(
       /small smelter stands in .* for everybody/i,
     );
+    // Whoever looks at the station from developer mode sees it, wherever their character is.
+    grant(admin, "developer.inspect");
+    const host = db().stationPlanHost.stationId.find(id!),
+      seen = readDeveloperAnswer<{
+        lines: { id: string; layoutJson: string }[];
+      }>(
+        worldModule.developerLook(asked(admin), {
+          ...{ systemId: host.systemId, x: 0, y: 0, radiusM: 1e8 },
+          ...{ vesselId: id!, still: true },
+        }),
+      ).lines;
+    expect(seen.map((l) => l.id)).toEqual([line.id]);
     // Nothing else goes there now, not even half.
     expect(refused(machine({ ...free!, x: free!.x + 1 }))).toMatch(
       /way there$/,
