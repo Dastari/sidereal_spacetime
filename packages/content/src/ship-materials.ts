@@ -92,7 +92,8 @@ const PANE = shares("screen", "Screens and cameras", {
   "metal-frame": 1,
   glass: 1,
 });
-/** The crystal in a jump drive: 200 kg in one of 6.5 t. */
+/** Authored factory recipe basis, 200 kg in 6.5 t. The recipe editor changes
+ * kilograms per batch independently of the shipyard shares below. */
 const CRYSTAL_PARTS = 2,
   JUMP_DRIVE_PARTS = 65;
 export const jumpDriveCrystalKg = (massKg: number) =>
@@ -132,7 +133,7 @@ const materialMix = (name: string, mix: Mix): Mix =>
   tunedBill("mix-" + name, "Ship materials", name, mix, "parts");
 const mixOf = new Map(
   (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) => {
-    const materials = mix === "jump" ? MIX.jump : materialMix(mix, MIX[mix]);
+    const materials = materialMix(mix, MIX[mix]);
     return KINDS[mix].split(" ").map((kind) => [kind, materials] as const);
   }),
 );

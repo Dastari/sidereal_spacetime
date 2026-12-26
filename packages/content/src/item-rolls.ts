@@ -1,8 +1,7 @@
 import { tunedRow } from "./economy-factors";
 /**
- * Every number of rolled items: the stat budget, what each quality adds, stat prices and limits,
- * quality odds, and which models are Uniques. The rules that read them are in
- * `@sidereal/sim/item-rolls`; only the server makes a roll. The model never decides quality or
+ * Rolled item budgets, prices, limits and Unique models. Only the world loads the odds from
+ * economy-private and rolls items using `@sidereal/sim/item-rolls`. The model never decides quality or
  * stats (owner, 2026-12-23). Wiki: Design/Features/Proposed/RPG Item Rolls and Uniques.
  */
 export const ITEM_ROLL_REVISION = 1;

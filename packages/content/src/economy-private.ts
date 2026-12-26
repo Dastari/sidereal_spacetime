@@ -5,10 +5,26 @@ import {
   type SettingDefinition,
 } from "./economy-factors";
 
+import { FIELD_RECOVERY } from "./asteroid-fields";
+import {
+  ITEM_QUALITIES,
+  type ItemQuality,
+  type QualityWeights,
+  type RollSource,
+} from "./item-rolls";
+
+const findsByRarity = tunedRow(
+  "field-rarity",
+  "Rarity",
+  { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
+  Object.fromEntries(
+    ITEM_QUALITIES.map((q) => [q, ["Field find · " + q, "×", 0, 10, 3]]),
+  ),
+);
 export const FIELDS = tunedRow(
   "fields",
   "Asteroid fields",
-  { respawn: 1, richness: 1, veins: 1, finds: 1 },
+  { respawn: 1, richness: 1, veins: 1, finds: 1, findsByRarity },
   {
     respawn: ["Time for rocks to return", "×", 0.01, 10, 3],
     richness: ["Ore per vein", "×", 0.01, 10, 3],
@@ -55,13 +71,6 @@ export const RESTRICTED_TRADE = tunedRow(
   },
 );
 
-import { FIELD_RECOVERY } from "./asteroid-fields";
-import {
-  ITEM_QUALITIES,
-  type ItemQuality,
-  type QualityWeights,
-  type RollSource,
-} from "./item-rolls";
 /** Chances out of their own sum. */
 export const QUALITY_ODDS = {
   found: { common: 600, uncommon: 260, rare: 110, epic: 27, legendary: 3 },
@@ -110,7 +119,7 @@ export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
   .filter(({ id }) =>
-    /^setting:(contacts|fields|finds|scrap-quality|rarity-found|rarity-crafted):/.test(
+    /^setting:(contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
       id,
     ),
   )
