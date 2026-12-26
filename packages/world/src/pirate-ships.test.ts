@@ -228,7 +228,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
       ...{ id: `${questId}|${characterId}`, questId, characterId },
       ...{ ref: runningQuest(ctx, questId)!.ref, open: true, waits: "deed" },
       ...{ step: 0, have: 0, startedMs: 0, finished: 0, finishedMs: 0 },
-      ...{ endsMicros: 0n, failed: "" },
+      ...{ endsMicros: 0n, failed: "", lostMs: 0, givenUp: false },
     });
   });
   hitBy(v, warned.shipId);

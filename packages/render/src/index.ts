@@ -5259,6 +5259,10 @@ async function buildWorld(
     holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
       stationVessel?.holdPerson(...hold);
     },
+    /** Lets somebody on the station say a line of a talk that the server runs. */
+    tellPerson(next?: Parameters<StationVessel["tellPerson"]>[0]) {
+      stationVessel?.tellPerson(next);
+    },
     /** What people on the station say now: where above their heads on the
      * canvas, in CSS pixels. */
     speech() {

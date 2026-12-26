@@ -43,6 +43,7 @@ const LEFT_OUT = new Set([
   "shipPowerClock",
   "shipPowerLevel",
   "scannerMarkKey",
+  "lastingSecretRow",
   "shipPowerState",
   // Only a reminder of what may be skipped (#943); all that follows from it is compared.
   "shipRest",
