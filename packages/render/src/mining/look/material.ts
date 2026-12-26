@@ -72,12 +72,31 @@ class RockGrain extends MaterialPluginBase {
   override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
     const { share, rim, strikeAt, strike } = rockPlace(scene);
     buffer.updateFloat4("rockClock", this.now, 0, 0, 0);
-    const { x, z, radius } = this.open;
-    buffer.updateFloat4("rockOpen", x, z, radius, 0);
-    const { aim } = this;
-    buffer.updateFloat4("rockAim", aim.x, aim.z, aim.radius, aim.strength);
+    // In the shader a place is counted from the eye.
+    const { open, aim } = this,
+      eye = scene.floatingOriginOffset;
+    buffer.updateFloat4(
+      "rockOpen",
+      open.x - eye.x,
+      open.z - eye.z,
+      open.radius,
+      0,
+    );
+    buffer.updateFloat4(
+      "rockAim",
+      aim.x - eye.x,
+      aim.z - eye.z,
+      aim.radius,
+      aim.strength,
+    );
     buffer.updateFloat4("placeSky", ...rim, share);
-    buffer.updateFloat4("placeStrikeAt", ...strikeAt, 0);
+    buffer.updateFloat4(
+      "placeStrikeAt",
+      strikeAt[0] - eye.x,
+      0,
+      strikeAt[2] - eye.z,
+      0,
+    );
     buffer.updateFloat4("placeStrike", ...strike, 0);
   }
   override getCustomCode(
@@ -215,6 +234,8 @@ class RockGrain extends MaterialPluginBase {
         surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(0.8,0.86,0.86)/(1.0+7.0*dot(surfaceAlbedo,${v3}(0.33))),${uniform}placeSky.w);
         // While a strike shines near by, only its light counts: one side bright, the other black.
         ${set(v3, "placeGap", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
+        // Counted along the plane, from a strike 200 m high, so that it is the same however far away one looks.
+        placeGap.y=200.0;
         ${set(f, "placeNow", `min(1.0,2.6*max(${uniform}placeStrike.x,max(${uniform}placeStrike.y,${uniform}placeStrike.z)))/(1.0+dot(placeGap,placeGap)*dot(placeGap,placeGap)/400000000.0)`)}
         surfaceAlbedo=surfaceAlbedo*(1.0-0.42*placeNow);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
