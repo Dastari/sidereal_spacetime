@@ -32,6 +32,7 @@ export interface FreightView extends ShopFront {
     readonly definition: InventoryDefinition;
     readonly quantity: number;
     readonly grade?: number;
+    readonly noRoom?: boolean;
   }[];
   /** Sealed crates for other stations, and those of the player on the way (#1438). */
   readonly hauls: readonly ShopOrder[];
@@ -80,8 +81,12 @@ export function createFreightWindow(
     const status = view.notice ?? {
       text:
         view.closed ??
+        view.delivery?.explanation ??
+        (view.delivery?.blocked && !view.delivery.choices
+          ? view.delivery.label
+          : undefined) ??
         (view.ship
-          ? `${view.ship} is docked and can be loaded`
+          ? `${view.ship} is docked`
           : "Dock your ship at this station to load"),
       tone: undefined,
     };
@@ -135,7 +140,7 @@ export function createFreightWindow(
           {
             icon: "ship",
             disabled: view.pending,
-            description: `Loads into ${view.ship}. Choose a ship`,
+            description: `Choose a ship. Current ship: ${view.ship}`,
           },
         );
       drawTabs(
@@ -209,10 +214,16 @@ export function createFreightWindow(
     }
     const block = !view.connected
       ? "Offline"
-      : (view.closed ?? (view.ship ? undefined : "No ship docked"));
+      : (view.closed ??
+        (view.delivery?.blocked
+          ? (view.delivery.explanation ?? view.delivery.label)
+          : view.ship
+            ? undefined
+            : "No ship docked"));
     const h = ui.phone ? 48 : controlHeight(ui, "md");
     list.draw(area, (page) => {
-      view.goods.forEach(({ id, definition: d, quantity, grade }, i) => {
+      view.goods.forEach((good, i) => {
+        const { id, definition: d, quantity, grade, noRoom } = good;
         const row = {
           x: page.x,
           y: page.y + i * (ROW + 8),
@@ -258,8 +269,8 @@ export function createFreightWindow(
           {
             variant: "primary",
             pending: view.pending,
-            disabled: !!block,
-            reason: block,
+            disabled: !!block || noRoom,
+            reason: block ?? (noRoom ? "No room for this item" : undefined),
             description: `Load ${d.name}`,
           },
         );

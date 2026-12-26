@@ -469,7 +469,7 @@ function deliveryAt(
     stationId: string;
     selectedShipId: string;
     chosenShipId: string;
-    ships: { id: string; name: string; full: boolean }[];
+    ships: { id: string; name: string; full: boolean; loadable?: string[] }[];
   };
   let current: { key: string; quote?: Quote; error?: string } | undefined;
   const clear = () => {
@@ -517,6 +517,8 @@ function deliveryAt(
             ? "Choose a ship"
             : "Station freight",
         shipId: selectedShipId,
+        chosenShipId,
+        loadable: chosen?.loadable,
         explanation: chosen?.full
           ? "No room aboard " + nameText(chosen.name)
           : undefined,
@@ -524,7 +526,11 @@ function deliveryAt(
           value: s.id,
           label: nameText(s.name),
           disabled: s.full,
-          reason: s.full ? "No room for this order" : undefined,
+          reason: s.full
+            ? definitionId
+              ? "No room for this order"
+              : "No room aboard " + nameText(s.name)
+            : undefined,
           chosen: s.id === chosenShipId,
         })),
         choose:
@@ -547,7 +553,7 @@ function deliveryAt(
                 });
               }
             : undefined,
-        blocked: bulk && !selected,
+        blocked: (bulk || !definitionId) && !selected,
       };
     },
   };
@@ -570,14 +576,25 @@ function openFreight(
   const read = (): FreightView => {
     const { row, ...front } = frontOf(connection, shop, host);
     const destination = destinations.read();
-    const shipId = destination.shipId;
+    const shipId = destination.chosenShipId;
     return {
       ...front,
       ...orders.state(),
       goods: waiting(row?.stationId).flatMap(
         ({ id, definitionId, quantity, grade }) => {
           const definition = inventoryDefinition(definitionId);
-          return definition ? [{ id, definition, quantity, grade }] : [];
+          return definition
+            ? [
+                {
+                  id,
+                  definition,
+                  quantity,
+                  grade,
+                  noRoom:
+                    destination.loadable && !destination.loadable.includes(id),
+                },
+              ]
+            : [];
         },
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
@@ -588,7 +605,8 @@ function openFreight(
   const display = createFreightWindow(read, {
     load(freightId) {
       const { row } = frontOf(connection, shop);
-      const shipId = destinations.read().shipId;
+      const { shipId, loadable } = destinations.read();
+      if (loadable && !loadable.includes(freightId)) return;
       const before = waiting(row?.stationId).find((g) => g.id === freightId);
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
@@ -603,11 +621,13 @@ function openFreight(
           );
         },
         () =>
-          connection.reducers.loadStationFreight({
-            freightId,
-            shipId,
-            operationId: createOperationId(),
-          }),
+          connection.reducers
+            .loadStationFreight({
+              freightId,
+              shipId,
+              operationId: createOperationId(),
+            })
+            .finally(destinations.clear),
         "loader-seat",
       );
     },
