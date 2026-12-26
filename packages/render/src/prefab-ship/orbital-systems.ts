@@ -36,6 +36,7 @@ export interface ShipSystems {
   };
   /** Which reactors run, and what the stores hold, by object id. */
   reactors?: ReadonlyMap<string, boolean>;
+  instruments?: Playback["instruments"];
   stores?: ReadonlyMap<string, StoreCharge>;
   shields?: readonly ShieldBank[];
   /** Parts that are switched off or get no power, by object id: they stand still and dark. */
@@ -117,6 +118,7 @@ export function shipSystems(
       mesh.metadata?.driveSource ||
       mesh.metadata?.gunLamp ||
       mesh.metadata?.shieldLamp ||
+      mesh.metadata?.instrumentLamp ||
       mesh.metadata?.chargeLamp
     )
       continue;
@@ -237,6 +239,10 @@ export function shipSystems(
             break;
           }
         }
+      }
+      if (controls.instruments !== state?.instruments) {
+        controls.instruments = state?.instruments;
+        shown = true;
       }
       health.clear();
       faults.clear();

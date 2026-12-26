@@ -1,5 +1,5 @@
 /** The screens round the pilot's chair (#1761): cameras of the own ship. They show
- * what this client has anyway, so nothing is asked of the server. */
+ * the rooms the server supplies while the crew member is at the glass. */
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -34,6 +34,7 @@ export interface ShipScreensState {
   /** Only the owner has every room of the ship in view; a guest sees neither. */
   inside: ScreenFeedRow["state"];
   outside: ScreenFeedRow["state"];
+  insideScreens?: ReadonlySet<string>;
   /** Another camera on a part of a screen: `<screen>:<slot>` to its id. */
   picks?: ReadonlyMap<string, string>;
   /** Mounts of outside cameras without a picture. */
@@ -174,7 +175,10 @@ export function createShipScreens(
               c = cameras.get(cameraId);
             // Nothing is connected to it.
             if (!c) return [];
-            const works = c.room ? state.inside : state.outside;
+            const works =
+              c.room && !state.insideScreens?.has(screen.id)
+                ? state.inside
+                : state.outside;
             return [
               {
                 ...{ screenId: screen.id, slot, cameraId },

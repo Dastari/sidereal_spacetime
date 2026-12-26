@@ -87,6 +87,7 @@ import {
   shipBurnerShown,
   shipFuelMeter,
   shipPowerMeter,
+  shipInstruments,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
@@ -1284,6 +1285,7 @@ const db = schema(
     shipFuelShown,
     shipFuelMeter,
     shipPowerMeter,
+    shipInstruments,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
@@ -3503,6 +3505,11 @@ export const ownShipPowerDevices = db.view(
   { name: "own_ship_power_devices", public: true },
   t.array(shipPower.powerDeviceProjection),
   auth.gameView(shipPower.ownShipPowerDevices),
+);
+export const ownShipInstruments = db.view(
+  { name: "own_ship_instruments", public: true },
+  t.array(shipPower.instrumentProjection),
+  auth.gameView(shipPower.ownShipInstruments),
 );
 export const ownShipSwitches = db.view(
   { name: "own_ship_switches", public: true },

@@ -406,6 +406,7 @@ export function createStationSounds(
     localAlert = call;
     if (!way || !audible) return;
     play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
+      speechMetres: way.metres,
       stillActive: () => localAlert === call && call.audible,
     });
   }

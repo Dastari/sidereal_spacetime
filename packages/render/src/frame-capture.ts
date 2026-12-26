@@ -86,6 +86,9 @@ export function summarizeFrames(frames: Frame[]) {
     frames: frames.length,
     fps: round((frames.length * 1000) / CAPTURE_MS),
     over50ms: frames.filter((f) => (f.intervalMs ?? 0) > 50).length,
+    // End to end: the work of this frame belongs to the gap that ends
+    // with it. The existing intervalMs is measured start to start.
+    longFrames: frames.filter((f) => (f.completionGapMs ?? 0) > 50).slice(-20),
     metrics,
     timeline,
     worst,
@@ -158,6 +161,23 @@ export function createFrameCapture(
   let read: (() => RenderDiagnostics | undefined) | undefined;
   let previous: number | undefined;
   let previousEnd: number | undefined;
+  let shaders = 0,
+    textures = 0,
+    lastPipelines = 0;
+  // Babylon counts both synchronous misses and completed async builds
+  // across WebGPU engines on this page. Avoid loading WebGPU on WebGL.
+  const pipelineCount = () =>
+    (
+      engine as unknown as {
+        _cacheRenderPipeline?: { constructor: { NumCacheMiss?: number } };
+      }
+    )._cacheRenderPipeline?.constructor.NumCacheMiss;
+  const shader = () => {
+    shaders++;
+  };
+  const texture = () => {
+    textures++;
+  };
   const gpu = engine as typeof engine & {
     getGPUFrameTimeCounter?: () => { count: number; current: number };
   };
@@ -188,6 +208,8 @@ export function createFrameCapture(
     if (timer === undefined) return;
     clearTimeout(timer);
     timer = undefined;
+    engine.onBeforeShaderCompilationObservable.removeCallback(shader);
+    scene.onNewTextureAddedObservable.removeCallback(texture);
     passes?.stop();
     passes = undefined;
     if (typeof document !== "undefined")
@@ -263,6 +285,10 @@ export function createFrameCapture(
       if (timer !== undefined || scene.isDisposed) return;
       report = undefined;
       previous = previousEnd = undefined;
+      shaders = textures = 0;
+      lastPipelines = pipelineCount() ?? 0;
+      engine.onBeforeShaderCompilationObservable.add(shader);
+      scene.onNewTextureAddedObservable.add(texture);
       instrument = i;
       read = snapshot;
       before = captureSettings(snapshot());
@@ -309,7 +335,14 @@ export function createFrameCapture(
           ? counter.current / 1e6
           : undefined;
       gpuCount = counter?.count ?? gpuCount;
+      const pipelines = pipelineCount();
       frames.push({
+        completionGapMs:
+          previousEnd === undefined ? undefined : start + cpuMs - previousEnd,
+        shaderCompilations: shaders,
+        texturesAdded: textures,
+        webgpuPipelinesBuilt:
+          pipelines === undefined ? undefined : pipelines - lastPipelines,
         atMs: start - begin,
         intervalMs: previous === undefined ? undefined : start - previous,
         betweenFramesMs:
@@ -335,6 +368,8 @@ export function createFrameCapture(
         flightTargetMs: flight?.targetMs,
         flightHeld: flight && Number(flight.held),
       });
+      shaders = textures = 0;
+      lastPipelines = pipelines ?? 0;
       previous = start;
       previousEnd = start + cpuMs;
     },

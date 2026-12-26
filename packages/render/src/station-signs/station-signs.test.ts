@@ -3,6 +3,7 @@ import { stationSigns } from "@sidereal/content/station-wayfinding";
 import type { StationNow } from "@sidereal/content/station-panels";
 import { panelsNow } from "./now";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { STATION_AT_REST } from "@sidereal/content/station-panels";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -31,6 +32,27 @@ function sceneOf() {
   engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
   return new Scene(engine);
 }
+
+it("prepares the lit route behind the hatch before a destination is set", async () => {
+  const scene = sceneOf();
+  const parent = new TransformNode("staged", scene);
+  parent.setEnabled(false);
+  const signs = createStationSigns(scene, KEYSTONE_PLAN, { parent });
+  const strip = scene.getMeshByName("guide-preparation")!;
+  const check = vi.spyOn(strip, "isReady").mockReturnValue(true);
+  for (let i = 0; i < 4; i++) {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await Promise.resolve();
+  }
+  expect(check).toHaveBeenCalledWith(true);
+  expect(strip.material?.name).toBe("station-guide-line");
+  parent.setEnabled(true);
+  expect(strip.isEnabled()).toBe(false);
+  signs.dispose();
+  expect(strip.isDisposed()).toBe(true);
+  vi.unstubAllGlobals();
+  scene.getEngine().dispose();
+});
 
 it("turns every panel red and back again, also where nobody was when it began", () => {
   const signs = createStationSigns(sceneOf(), KEYSTONE_PLAN),

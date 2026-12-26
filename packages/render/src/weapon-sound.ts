@@ -88,6 +88,7 @@ export function createWeaponSound(
   output: AudioNode,
   random: () => number = Math.random,
   bank = sampleBank(ctx),
+  blast?: (when: number, metres: number, obstruction?: number) => void,
 ) {
   let disposed = false;
   let space: Space = "interior";
@@ -213,8 +214,19 @@ export function createWeaponSound(
       nodes.push(far);
       head = source.connect(far);
     }
+    // Preserve the front of a pressure wave. The automatic-fire compressor
+    // would level it with a pistol. The common master limiter still applies.
+    const wave = order === "blast" && !options.muffled;
+    if (wave) {
+      const bass = ctx.createBiquadFilter();
+      bass.type = "lowshelf";
+      bass.frequency.value = 125;
+      bass.gain.value = 9;
+      nodes.push(bass);
+      head = head.connect(bass);
+    }
     head.connect(volume).connect(side);
-    side.connect(options.muffled ? suit : mix);
+    side.connect(options.muffled ? suit : wave ? out : mix);
     const at =
       ctx.currentTime + Math.min(4, Math.max(0, options.delay ?? 0) || 0);
     const voice: Voice = {
@@ -237,6 +249,7 @@ export function createWeaponSound(
     // Ten ms of guard ahead of each onset, twenty after. Offset is in buffer seconds.
     const stride = buffer.duration / count;
     source.start(at, index * stride + 0.009, stride - 0.019);
+    if (order === "blast") blast?.(at, place.distance, place.muffle);
   }
   const spread = (amount: number) => 1 + (random() * 2 - 1) * amount;
 
@@ -405,7 +418,17 @@ export function createWeaponSound(
     else if (cue.kind === "pass") {
       if (!vacuum) start(sound(name), place, "pass", 1 / (1 + d / 1.6), base);
     } else if (cue.kind === "blast")
-      start(sound(name), place, "blast", 1 / (1 + d / 12), base);
+      start(
+        sound(name),
+        place,
+        "blast",
+        vacuum ? 1 / (1 + d / 12) : 2.2 / (1 + (d / 8) ** 1.65),
+        {
+          ...base,
+          cutoff: Math.min(base.cutoff || Infinity, 16000 / (1 + (d / 7) ** 2)),
+          delay: delay + Math.min(0.35, d / 340),
+        },
+      );
     else {
       const { part } = cue;
       const small = part === "casing" || part === "eject" || part === "drop";

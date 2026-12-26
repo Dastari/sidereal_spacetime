@@ -36,6 +36,7 @@ import {
   type StructureFrame,
   type StructureSlot,
 } from "@sidereal/sim/structure/layers";
+import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { ShipFinishes } from "../prefab-ship/ship-finishes";
 import { drawLayers } from "./draw";
@@ -232,7 +233,9 @@ export function createShipLanding(
       shipLanding: kind,
       ...(kind !== "paint" && { haloGain: 4 }),
     };
-    setMeshRole(mesh, "equipment");
+    // The very same gear is drawn under a fade-capable exterior once
+    // the pilot steps ashore. Keep that shader while still aboard.
+    canAppear(setMeshRole(mesh, "equipment"));
     mesh.setEnabled(false);
     return {
       kind,

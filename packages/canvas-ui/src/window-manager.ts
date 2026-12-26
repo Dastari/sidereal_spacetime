@@ -9,7 +9,7 @@
  */
 import { createContextMenu, type ContextMenuOpenRequest } from "./item-actions";
 import { drawTabs, type TabsProps } from "./kit/overlays/tabs";
-import { createDesktop } from "./kit/overlays/window-desktop";
+import { createDesktop, scrollWindow } from "./kit/overlays/window-desktop";
 import type { PlacementStore } from "./kit/overlays/window-geometry";
 import { contains, type Rect } from "./layout";
 import type { KitIcon } from "./kit/overlays/parts";
@@ -303,10 +303,11 @@ export function createWindowManager(
       h: ui.height,
     };
     lastBounds = bounds;
-    const touch = drawOptions.touch ?? ui.pointerType === "touch";
+    const phone = ui.phone;
+    const touch = !!phone || (drawOptions.touch ?? ui.pointerType === "touch");
     const compactBreakpoint =
       drawOptions.compactBreakpoint ?? options.compactBreakpoint ?? 540;
-    const compact = bounds.w < compactBreakpoint || bounds.h < 340;
+    const compact = !!phone || bounds.w < compactBreakpoint || bounds.h < 340;
     const openSpecs = stack.windows.filter(
       (win) => specMap.has(win.id) && !desktop.isMinimised(win.id),
     );
@@ -325,7 +326,7 @@ export function createWindowManager(
 
     let workspace = bounds;
     // A dock already lists the windows, so the phone tabs would repeat it.
-    if (compact && openSpecs.length > 1 && !options.dockId) {
+    if (!phone && compact && openSpecs.length > 1 && !options.dockId) {
       const tabH = touch ? 44 : 38;
       const tabRect: Rect = {
         x: bounds.x + 6,
@@ -405,17 +406,31 @@ export function createWindowManager(
 
     for (const win of toRender) {
       const spec = specMap.get(win.id)!;
-      const r: Rect = compact
-        ? {
-            x: workspace.x + 6,
-            y: workspace.y + 4,
-            w: Math.max(1, workspace.w - 12),
-            h: Math.max(1, workspace.h - 8),
-          }
-        : win.rect;
+      const r: Rect = phone
+        ? bounds
+        : compact
+          ? {
+              x: workspace.x + 6,
+              y: workspace.y + 4,
+              w: Math.max(1, workspace.w - 12),
+              h: Math.max(1, workspace.h - 8),
+            }
+          : win.rect;
       renderedRects.set(win.id, r);
       const focused = win.id === topId;
       const firstHit = ui.hits.length;
+      if (phone) {
+        const viewport = phone.frame(ui, spec, () => close(win.id), bounds);
+        scrollWindow(
+          ui,
+          win,
+          viewport,
+          (content) =>
+            spec.draw(context(win, r, viewport, content, focused)) || 0,
+        );
+        own(win, firstHit);
+        continue;
+      }
       win.rect = r;
       desktop.drawWindow(
         win,

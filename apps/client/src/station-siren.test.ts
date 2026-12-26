@@ -41,6 +41,7 @@ it("calls once within reach, invalidates a pending call on departure and rearms 
     1,
     expect.anything(),
   );
+  expect(play.mock.calls[0]![5].speechMetres).toBe(0);
   const current = play.mock.calls[0]![5].stillActive;
   expect(current()).toBe(true);
   hear(80, alarm);
