@@ -23,6 +23,7 @@ import {
   type Plant,
   type Services,
 } from "@sidereal/sim/factory";
+import { recipeOf } from "@sidereal/sim/factory-floor";
 import type { SlotStack } from "../slot-grid";
 import {
   factoryLinks,
@@ -203,6 +204,17 @@ export const sampleCatalog: ReadonlyMap<string, Product> = new Map([
   ...RESOURCES.map(([id, name, source]) => product(id, name, { source })),
   ...RECIPES.map(([id, name, facility, seconds, output, bill, waste]) =>
     product(id, name, {
+      recycled:
+        id === "iron-ingot"
+          ? {
+              id: "recycle:iron-ingot",
+              facility: "recycler",
+              seconds: 10,
+              output: 7,
+              energyKj: 10 * FACILITIES.recycler[0],
+              inputs: { "raw-scrap": 10 },
+            }
+          : undefined,
       recipe: {
         id: "make:" + id,
         facility,
@@ -324,7 +336,7 @@ export function createMachineBench(o: BenchOptions) {
   const give = (id: string, n: number) => {
     if (n) bag[id] = (bag[id] ?? 0) + n;
   };
-  const recipe = () => catalog.get(plant.target)!.recipe!;
+  const recipe = () => recipeOf(catalog, plant)!;
   const used = (bin: Bill) => Object.values(bin).reduce((a, b) => a + b, 0);
   /** Batches the loaded stock and the free output allow. A recipe with several
    * ingredients can be loaded while it runs. */
@@ -555,7 +567,7 @@ export const MACHINE_BENCHES = {
   recycler: {
     facility: "recycler",
     size: "md",
-    target: "reclaimed-alloy",
+    target: "iron-ingot",
     feeds: [{ product: "raw-scrap", name: "Salvage extractor" }],
     sink: { target: "alloy-sheet", name: "Sheet fabricator" },
   },
