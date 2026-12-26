@@ -1,3 +1,8 @@
+import { RECOVERY } from "@sidereal/content/recycling";
+import { SKILL_RANKS } from "@sidereal/content/progression";
+import { access } from "./inventory";
+import { weaponLevel } from "@sidereal/content/material-grades";
+import { characterLevel } from "./item-gear";
 import {
   itemKey,
   stockId,
@@ -24,7 +29,7 @@ import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { FACILITY_NAMES } from "@sidereal/content/factory";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
-import type { Bill } from "@sidereal/content/industry-core";
+import { REPAIRS, type Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   applyScheduledMachineRepairs,
@@ -79,10 +84,15 @@ import {
   serveOrders,
   setRecipe,
   startOrder,
+  resolveWork,
+  offeredStock,
   type Returned,
 } from "@sidereal/sim/factory-orders";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
-import { isInventoryItem } from "@sidereal/content/inventory";
+import {
+  isInventoryItem,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -892,19 +902,18 @@ function payOrders(
       ctx,
       order.characterId,
       order.productId,
-      (catalog().get(order.productId)?.name ?? order.productId).toLowerCase(),
+      (
+        catalog().get(stockId(order.productId))?.name ?? order.productId
+      ).toLowerCase() + gradeMark(order.productId),
       parts,
       order.seenMicros,
     );
     noteShipGoodsMade(
       ctx,
       order.characterId,
-      order.productId,
+      stockId(order.productId),
       parts.reduce((sum, { count }) => sum + count, 0) *
-        (recipeOf(catalog(), {
-          target: order.productId,
-          facility: plants[machine]!.facility,
-        })?.output ?? 0),
+        (recipeOf(catalog(), plants[machine]!)?.output ?? 0),
     );
   }
 }
@@ -1042,8 +1051,15 @@ export function orderFactoryMachine(
     batches: number;
   },
 ) {
-  tellMachine(ctx, args, (floor) =>
-    startOrder(floor, args.machineId, args.productId, args.batches, isItem),
+  tellMachine(ctx, args, (floor, work) =>
+    startOrder(
+      floor,
+      args.machineId,
+      work?.id ?? args.productId,
+      args.batches,
+      isItem,
+      work,
+    ),
   );
 }
 /** Choose what a waiting machine makes, so that goods for it can be put in before
@@ -1052,22 +1068,65 @@ export function setFactoryRecipe(
   ctx: Context,
   args: { lineId: string; machineId: string; productId: string },
 ) {
-  tellMachine(ctx, args, (floor) =>
-    setRecipe(floor, args.machineId, args.productId, isItem),
+  tellMachine(ctx, args, (floor, work) =>
+    setRecipe(floor, args.machineId, work?.id ?? args.productId, isItem, work),
   );
 }
 function tellMachine(
   ctx: Context,
   args: { lineId: string; machineId: string; productId: string },
-  tell: (floor: Floor) => Returned,
+  tell: (floor: Floor, work: ReturnType<typeof resolveWork>) => Returned,
 ) {
-  const { lineId, machineId, productId } = args;
+  const { lineId, machineId } = args;
+  const productId = args.productId.split("|")[0]!;
   const { actor } = commanded(ctx, args);
   assertTechnologyPlan(ctx, actor.id, productId);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
-      back = tell(now);
+      const owner = args.productId.includes("workshop/accept/")
+        ? access(ctx, ctx.timestamp.microsSinceUnixEpoch)
+        : undefined;
+      const work = resolveWork(
+        now,
+        machineId,
+        args.productId,
+        ctx.db.characterSkill?.by_character.filter(actor.id) ?? [],
+        owner && now.state.plants[machineId]?.size === "sm"
+          ? offeredStock(
+              now.state.plants[machineId]!,
+              owner.data.items.filter(
+                (i) =>
+                  !i.equipmentSlot && owner.carriedContainer(i.containerId),
+              ),
+            )
+          : undefined,
+        SKILL_RANKS,
+      );
+      const plant = now.state.plants[machineId];
+      if (
+        plant &&
+        Object.keys(plant.output).some(
+          (id) => id.startsWith("item:") && plant.output[id]! > 0,
+        )
+      )
+        fail("Collect the finished equipment first");
+      back = tell(now, work);
+      if (plant) {
+        delete plant.madeLevel;
+        const item = handmadeOf(productId);
+        if (item && inventoryDefinition(item).category === "weapon")
+          plant.madeLevel = weaponLevel(characterLevel(ctx, actor.id), 1);
+        if (work?.recipe?.id.startsWith("workshop/weapon/"))
+          plant.madeLevel = weaponLevel(
+            characterLevel(ctx, actor.id),
+            Math.min(
+              ...Object.keys(work.recipe.inputs)
+                .filter((key) => key.includes("#G"))
+                .map(stockGrade),
+            ),
+          );
+      }
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -1765,6 +1824,8 @@ export function damageFactoryMachineByShot(
     lanes = lanesOf(floor.state, machineId);
     outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
       keepDestroyed: isStationOwned,
+      repairMs: REPAIRS.wait * 60000,
+      recoverShare: RECOVERY.machine,
       nowMs: Number(nowOf(ctx) / 1000n),
     });
     if (outcome?.destroyed) nextLayout = floor.state.layout;
@@ -1959,7 +2020,11 @@ export function repairFactoryMachine(
   const current = settleLine(ctx, args.lineId);
   if (!current) return fail("Unable to repair machine");
   if (!current.state.plants[args.machineId]) return fail("No such machine");
-  const kitsNeeded = machineRepairPatchKits(current, args.machineId);
+  const kitsNeeded = machineRepairPatchKits(
+    current,
+    args.machineId,
+    REPAIRS.machine,
+  );
   if (kitsNeeded <= 0) return fail("Machine is not damaged");
 
   consumePatchKits(ctx, {

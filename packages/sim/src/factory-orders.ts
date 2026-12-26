@@ -1,3 +1,20 @@
+import { RANK_DEFAULTS } from "@sidereal/content/progression";
+import {
+  allocateStock,
+  itemKey,
+  stockGrade,
+} from "@sidereal/content/material-stock";
+import { partProduct } from "@sidereal/content/material-grades";
+import { isGoodOpen, technologyOf } from "@sidereal/content/technology";
+import { stockKey, gradedMaterial } from "@sidereal/content/material-stock";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  workshopLimits,
+  workshopProducts,
+  orderChoice,
+} from "@sidereal/content/material-grades";
+import { skillProgress } from "./progression";
+import { stockId } from "@sidereal/content/material-stock";
 /** What a machine on a line is told to make, how much, and what that asks of the
  * belts and crates around it (#698). Rules only: the server decides who may
  * give an order, and moves the goods that come back. */
@@ -32,6 +49,125 @@ import {
   type Plant,
 } from "./factory";
 
+export function limitsAt(
+  floor: Floor,
+  lane: string,
+  skills: Iterable<{ skill: string; experience: number | bigint }>,
+  ranks = RANK_DEFAULTS,
+) {
+  const rank = { industry: 0, engineering: 0 };
+  for (const row of skills)
+    if (row.skill === "industry" || row.skill === "engineering")
+      rank[row.skill] = skillProgress(Number(row.experience), ranks).rank;
+  const machine = floor.state.layout.machines.find(
+    (m) => m.id === machineOfLane(lane),
+  );
+  return workshopLimits(machine?.technology ?? 1, rank);
+}
+/** Count an offered stack once, including what was already put into the hand slot.
+ * Only the server's normal load transaction can move any of it. */
+export function offeredStock(
+  plant: Plant,
+  items: readonly { definitionId: string; grade?: number; quantity?: number }[],
+) {
+  const stock: Bill = { ...plant.input };
+  for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
+    put(stock, id, n);
+  for (const item of items)
+    if (gradedMaterial(item.definitionId))
+      put(stock, itemKey(item), item.quantity ?? 1);
+  return stock;
+}
+/** A distinct, one-batch quote. Keep the exact keys for refunds and replay. */
+function offerBetter(p: Product, held?: Bill): Product[] {
+  const r = p.recipe;
+  if (
+    !held ||
+    !r ||
+    gradedMaterial(p.id) ||
+    p.id.startsWith("item:") ||
+    !Object.keys(r.inputs).some((key) => gradedMaterial(stockId(key)))
+  )
+    return [p];
+  const { used, missing } = allocateStock(held, r.inputs, true);
+  if (
+    !Object.keys(used).some(
+      (key) => stockGrade(key) > 1 && used[key] > (r.inputs[key] ?? 0),
+    )
+  )
+    return [p];
+  for (const [id, n] of Object.entries(missing)) put(used, id, n);
+  return [
+    p,
+    { ...p, recipe: { ...r, id: "workshop/accept/" + r.id, inputs: used } },
+  ];
+}
+export function workChoices(
+  p: Product,
+  catalog: Floor["catalog"],
+  limits: ReturnType<typeof workshopLimits>,
+  held?: Bill,
+) {
+  if (!isGoodOpen(p.id)) return [];
+  if (p.id.startsWith("component:") && technologyOf(p.id) > 1) {
+    const part = partProduct(p, catalog, limits);
+    return part ? offerBetter(part, held) : [];
+  }
+  const out = [...offerBetter(p, held), ...workshopProducts(p, limits)];
+  const gun = handmadeOf(p.id);
+  if (
+    p.recipe &&
+    (p.id === "metal-frame" ||
+      p.id === "barrel" ||
+      (gun && inventoryDefinition(gun).category === "weapon"))
+  ) {
+    for (let g = 2; g <= limits.grade; g++) {
+      const inputs = Object.fromEntries(
+        Object.entries(p.recipe.inputs).map(([key, n]) => [
+          gradedMaterial(key) ? stockKey(key, g) : key,
+          n,
+        ]),
+      );
+      if (!Object.keys(inputs).some((key) => key.includes("#G"))) continue;
+      out.push({
+        ...p,
+        id: gun ? p.id : stockKey(p.id, g),
+        recipe: {
+          ...p.recipe,
+          id: "workshop/" + (gun ? "weapon" : "stock") + "/" + g + "/" + p.id,
+          inputs,
+        },
+      });
+    }
+  }
+  return out;
+}
+
+export function resolveWork(
+  floor: Floor,
+  lane: string,
+  choice: string,
+  skills: Iterable<{ skill: string; experience: number | bigint }>,
+  held?: Bill,
+  ranks = RANK_DEFAULTS,
+) {
+  const [id] = choice.split("|");
+  const p = floor.catalog.get(stockId(id));
+  if (!p || !isGoodOpen(p.id)) throw Error("This machine cannot make that");
+  if (
+    choice === p.id &&
+    !(p.id.startsWith("component:") && technologyOf(p.id) > 1)
+  )
+    return undefined;
+  const work = workChoices(
+    p,
+    floor.catalog,
+    limitsAt(floor, lane, skills, ranks),
+    held,
+  ).find((candidate) => orderChoice(candidate) === choice);
+  if (!work) throw Error("The order has changed. Choose the recipe again");
+  return work;
+}
 export type Order = {
   /** 0: until somebody stops it. */
   batches: number;
@@ -77,7 +213,7 @@ const after = (net: Network, s: number) => {
 };
 /** Machine and crate ports that can be reached from a slot. Filters of sorters
  * are not looked at. */
-function sinksFrom(net: Network, start: number): FloorPort[] {
+export function sinksFrom(net: Network, start: number): FloorPort[] {
   const seen = new Set([start]);
   const out: FloorPort[] = [];
   for (const s of seen) {
@@ -90,7 +226,7 @@ function sinksFrom(net: Network, start: number): FloorPort[] {
 type Route = { from: FloorPort; to: FloorPort[] };
 const known = new WeakMap<Network, Route[]>();
 /** Where the goods of each outlet can end up. */
-function routesOf(net: Network): Route[] {
+export function routesOf(net: Network): Route[] {
   let routes = known.get(net);
   if (!routes) {
     routes = net.slots.flatMap(({ source }, s) =>
@@ -207,8 +343,10 @@ function planFor(
   const recipe = plant && product && madeIn(product, plant.facility).recipe;
   if (!plant || !product || recipe?.facility !== plant.facility)
     return "This machine cannot make that";
-  const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
+  const nameOf = (id: string) =>
+    (catalog.get(stockId(id))?.name ?? id).toLowerCase();
   const { bufferUnits } = machineNumbers(plant.facility);
+  const tooling = recipe.id.includes("workshop/part/");
   const byHand = plant.size === "sm";
   const owner = machineOfLane(machineId);
   const beside = lanesBeside(state, machineId);
@@ -218,7 +356,7 @@ function planFor(
   // People collect liquids and finished equipment at every size. A connected
   // output belt still cannot carry these, and only small machines accept hand feeds.
   if (
-    !(isItem(product.id) || ofHands(product.id)) ||
+    !(isItem(stockId(product.id)) || ofHands(product.id)) ||
     ((ofHands(product.id) || transportFor(product) !== "belt") && beltedOut)
   )
     return "A belt cannot take that away";
@@ -226,15 +364,16 @@ function planFor(
   const inputs = allInputs(floor, machineId, recipe.inputs);
   const { without } = fitTanks(floor, machineId, inputs);
   for (const id of Object.keys(inputs).sort()) {
-    const via = transportFor(catalog.get(id)!);
-    if (via === "belt" && isItem(id)) parts.push(id);
-    else if (byHand && isItem(id)) continue;
+    const via = transportFor(catalog.get(stockId(id))!);
+    if (via === "belt" && isItem(stockId(id))) parts.push(id);
+    else if (byHand && isItem(stockId(id))) continue;
     else if (via !== "liquid" || without.has(id))
       return `Nothing brings ${nameOf(id)} to this machine`;
   }
   if (
     recipe.output > bufferUnits ||
-    Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) > bufferUnits
+    (!tooling &&
+      Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) > bufferUnits)
   )
     return "One batch is too large for this machine";
   const routes = routesOf(net);
@@ -242,6 +381,18 @@ function planFor(
     .filter((port) => port.owner === owner)
     .sort((a, b) => laneOf(a) - laneOf(b));
   const more = `${beside.length ? "With its other lanes it needs" : "Needs"} ${parts.length} belts, one for each part`;
+  if (tooling && parts.length > ports.length && !byHand) {
+    // A dedicated snapped crate can supply successive materials on the same belt.
+    const lanes: Plan["lanes"] = [];
+    for (const { from, to } of routes) {
+      if (!to.some((port) => ports.includes(port))) continue;
+      if (from.ownerKind !== "store" || to.some((p) => p.owner !== owner))
+        return "Connect a dedicated supply crate";
+      for (const product of parts)
+        lanes.push({ store: from.owner, lane: laneOf(from), product });
+    }
+    return lanes.length ? { lanes } : "Connect a dedicated supply crate";
+  }
   if (parts.length > ports.length && !byHand)
     return parts.length > 1 ? more : `Needs a belt with ${nameOf(parts[0]!)}`;
   // The goods of this lane leave beside those of the others.
@@ -303,8 +454,14 @@ export function orderLimit(
   machineId: string,
   productId: string,
   isItem: (id: string) => boolean,
+  work?: Product,
 ): string | undefined {
-  const plan = planFor(floor, machineId, floor.catalog.get(productId), isItem);
+  const plan = planFor(
+    floor,
+    machineId,
+    work ?? floor.catalog.get(productId),
+    isItem,
+  );
   return typeof plan === "string" ? plan : undefined;
 }
 
@@ -395,15 +552,26 @@ function setLanes({ net, state }: Floor, { lanes: wanted }: Plan) {
         : [],
     );
   }
-  for (const { store, lane, product } of wanted)
-    state.bins[store].lanes![lane] = [product];
+  for (const { store, lane } of wanted)
+    state.bins[store].lanes![lane] = [
+      ...new Set(
+        wanted
+          .filter((l) => l.store === store && l.lane === lane)
+          .map((l) => l.product),
+      ),
+    ];
 }
 /** After belts changed: the crates serve the machines that have work. */
 export function serveOrders(floor: Floor, isItem: (id: string) => boolean) {
   const { state, catalog } = floor;
   for (const [id, { target }] of Object.entries(state.plants)) {
     if (!orderOpen(state.orders?.[id])) continue;
-    const plan = planFor(floor, id, catalog.get(target), isItem);
+    const plan = planFor(
+      floor,
+      id,
+      state.plants[id]?.work ?? catalog.get(target),
+      isItem,
+    );
     if (typeof plan !== "string") setLanes(floor, plan);
   }
 }
@@ -423,11 +591,17 @@ function planIdle(
   machineId: string,
   productId: string,
   isItem: (id: string) => boolean,
+  work?: Product,
 ): Plan {
   const { state, catalog } = floor;
   const plant = state.plants[machineId];
   if (!plant) throw Error("No such machine");
-  const plan = planFor(floor, machineId, catalog.get(productId), isItem);
+  const plan = planFor(
+    floor,
+    machineId,
+    work ?? catalog.get(productId),
+    isItem,
+  );
   if (typeof plan === "string") throw Error(plan);
   if (orderOpen(state.orders?.[machineId])) throw Error("Stop its order first");
   if (plant.job) throw Error("The last batch is not finished yet");
@@ -442,13 +616,19 @@ export function setRecipe(
   machineId: string,
   productId: string,
   isItem: (id: string) => boolean,
+  work?: Product,
 ): Returned {
-  planIdle(floor, machineId, productId, isItem);
+  planIdle(floor, machineId, productId, isItem, work);
   const plant = floor.state.plants[machineId];
   const goods: Bill = {};
-  if (plant.target !== productId) {
+  if (
+    plant.target !== productId ||
+    JSON.stringify(plant.work?.recipe) !== JSON.stringify(work?.recipe)
+  ) {
+    if (work) plant.work = work;
+    else delete plant.work;
     const { inputs } = madeIn(
-      floor.catalog.get(productId)!,
+      work ?? floor.catalog.get(productId)!,
       plant.facility,
     ).recipe!;
     for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
@@ -483,12 +663,15 @@ export function startOrder(
   productId: string,
   batches: number,
   isItem: (id: string) => boolean,
+  work?: Product,
 ): Returned {
   const { state } = floor;
   if (!Number.isSafeInteger(batches) || batches < 0 || batches > MAX_BATCHES)
     throw Error("Choose between 1 and " + MAX_BATCHES + " batches");
-  const plan = planIdle(floor, machineId, productId, isItem);
-  const { store, goods } = setRecipe(floor, machineId, productId, isItem);
+  if (work?.recipe?.id.startsWith("workshop/accept/") && batches !== 1)
+    throw Error("Confirm better stock for one batch at a time");
+  const plan = planIdle(floor, machineId, productId, isItem, work);
+  const { store, goods } = setRecipe(floor, machineId, productId, isItem, work);
   setLanes(floor, plan);
   state.orders = { ...state.orders, [machineId]: { batches, done: 0 } };
   for (const cleared of [

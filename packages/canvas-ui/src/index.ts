@@ -768,6 +768,7 @@ export type GameUIActions = FireActions &
       allowed: boolean,
     ) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
+    frameReport?: { label(): string; start(): boolean };
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
     diagnosticsReset?: () => void;
@@ -860,6 +861,8 @@ export function createGameUI(
     actions.diagnosticsToggle || actions.diagnosticsReset
       ? {
           capture: actions.frameCapture,
+          frameReport: () =>
+            state.isAdmin ? currentActions.frameReport : undefined,
           toggle: actions.diagnosticsToggle,
           reset: actions.diagnosticsReset,
           quality: actions.diagnosticsQuality,
@@ -1825,6 +1828,7 @@ export function createGameUI(
   };
   ui.near = actions.nearPage;
   ui.frameRevision = () => {
+    if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
     actions.eachFrame?.();
     helmAim = undefined;

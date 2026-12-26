@@ -1,3 +1,4 @@
+import { technologyOf } from "@sidereal/content/technology";
 import { describe, expect, it } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { module } from "@sidereal/content/prefabs/builders";
@@ -179,6 +180,12 @@ describe("ship build queue timing and rules (#986)", () => {
             0,
           ).durationMicros,
         );
+      if (technologyOf(id) > 1) {
+        expect(seconds(0), id).toBe(built);
+        expect(seconds(0, 1), id).toBe(built);
+        expect(seconds(1), id).toBeGreaterThan(0);
+        continue;
+      }
       expect(seconds(0), id).toBeLessThanOrEqual(built);
       expect(seconds(1), id).toBeLessThanOrEqual(built);
       expect(seconds(0, 1), id).toBeLessThan(seconds(0));

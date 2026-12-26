@@ -211,6 +211,11 @@
       "model": "1989ace3dd8164cccd50dd5be59e06c85d3f0eb5327a679a348eb25456437d06",
       "cells": [1, 1]
     },
+    "item.part_charged_crystal": {
+      "sha256": "ed3fbed93ccc9ba7394a2e520fb7f68d329213c001fa3479dfd7b85afa4984d4",
+      "model": "ba1c4155436388779b53df28a71fd2d94b0139f99ded87337d5436ff87b3effc",
+      "cells": [1, 1]
+    },
     "item.part_coil": {
       "sha256": "35eb3180996dfc25742effa180259954c273d42252a9436c38cc636d38e92202",
       "model": "37794ccf08d2bc06884d826ac3be2f5cd9670e57282141e8f553955b4db62589",
@@ -394,6 +399,11 @@
     "item.part_titanium_ore": {
       "sha256": "5824d307d3ae7cf76238b01f27d839b0b1d504560f7434128936c9bd277db70a",
       "model": "607e5760315e57f54bd6792b39bc49a7bfab430df8288c23cbab5769147cf82d",
+      "cells": [1, 1]
+    },
+    "item.part_titanium_sponge": {
+      "sha256": "9437624ac272dd77d6d243cebdce958313659c6d7aa06a6fac8d956f38c11102",
+      "model": "2da9940ca0d2bf12bd2262e888995daabcba8c183b9c29f748af56e02b1daac2",
       "cells": [1, 1]
     },
     "item.part_uraninite": {

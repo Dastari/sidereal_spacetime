@@ -1,3 +1,7 @@
+import {
+  workshopLimits,
+  workshopProducts,
+} from "@sidereal/content/material-grades";
 /** Factory machines on local stock, for the galleries and tests. They run the real
  * factory rules and never touch a character's inventory.
  *
@@ -67,7 +71,15 @@ const RECIPES: readonly (readonly [
     { slag: 2 },
   ],
   ["aluminum-ingot", "Aluminum Ingot", "smelter", 14, 7, "bauxite:12"],
-  ["titanium-sponge", "Titanium Sponge", "smelter", 18, 6, "titanium-ore:12"],
+  [
+    "titanium-sponge",
+    "Titanium Sponge",
+    "smelter",
+    18,
+    6,
+    "titanium-ore:12",
+    { slag: 6 },
+  ],
   ["chromium-metal", "Chromium Metal", "smelter", 16, 6, "chromite-ore:10"],
   ["glass", "Glass", "smelter", 9, 9, "silica:10"],
   [
@@ -234,6 +246,7 @@ export const sampleCatalog: ReadonlyMap<string, Product> = new Map([
 ]);
 
 export interface BenchOptions {
+  readonly refine?: boolean;
   readonly facility: Facility;
   readonly size: MachineSize;
   readonly target: string;
@@ -265,10 +278,17 @@ export function createMachineBench(o: BenchOptions) {
   const catalog = sampleCatalog;
   const profile = FACTORY_PROFILES[o.facility];
   const [powerKw] = FACILITIES[o.facility];
+  const work = o.refine
+    ? workshopProducts(
+        catalog.get(o.target)!,
+        workshopLimits(1, { industry: 4, engineering: 0 }, 5),
+      ).find((p) => p.recipe!.inputs[o.target])
+    : undefined;
   const plant: Plant = {
     facility: o.facility,
+    work,
     size: o.size,
-    target: o.target,
+    target: work?.id ?? o.target,
     input: { ...o.input },
     output: { ...o.output },
   };
@@ -426,6 +446,7 @@ export function createMachineBench(o: BenchOptions) {
           if (asked || id === plant.target) return;
           unload();
           collect();
+          delete plant.work;
           plant.target = id;
           history.length = 0;
         },
@@ -513,6 +534,13 @@ export type MachineBench = ReturnType<typeof createMachineBench>;
 
 /** The machines shown in the galleries. */
 export const MACHINE_BENCHES = {
+  "grade-pass": {
+    facility: "smelter",
+    size: "sm",
+    target: "iron-ingot",
+    refine: true,
+    input: { "iron-ingot": 10 },
+  },
   "small-smelter": {
     facility: "smelter",
     size: "sm",

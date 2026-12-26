@@ -4,7 +4,7 @@
  * `developer-live.ts`, which tries them out first, writes them down and takes them back.
  */
 import { SenderError } from "spacetimedb/server";
-import { SHOP_STOCK } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, SHOP_STOCK } from "@sidereal/content/shop-economy";
 import { PUMP_ID } from "@sidereal/content/service-depots";
 import { stationShop } from "@sidereal/content/station-shops";
 import type {
@@ -36,6 +36,7 @@ const nowOn = (ctx: Context, stationId: string, shelf: Shelf) =>
     shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
     shelf,
     ctx.timestamp.microsSinceUnixEpoch,
+    SHOP_TERMS,
   ).quantity;
 /** A shop takes no more than this from players and ships either. */
 const mostOn = ({ offer }: Shelf) => offer.full * SHOP_STOCK.most;

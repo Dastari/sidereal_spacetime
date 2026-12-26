@@ -227,7 +227,10 @@ export function syncStationSight(
   const place = stationPlace(ctx, actor);
   const old = table.characterId.find(actor.id);
   if (!place) {
-    if (old) table.characterId.delete(actor.id);
+    if (old) {
+      table.characterId.delete(actor.id);
+      db.stationSeen?.characterId.delete(actor.id);
+    }
     return;
   }
   const { stationId, deck } = place;
@@ -235,16 +238,18 @@ export function syncStationSight(
       db: ctx.db,
       sightDoors: known ?? openForSight(db, stationId, place.station),
     },
-    stamp = sightStamp(place);
+    stamp = sightStamp(place),
+    rooms = stationRoomsInView(seen, place),
+    seenRooms = stationPersonRooms(seen, place);
   const next = {
     characterId: actor.id,
     stationId,
     deck,
     roomId: place.room,
     stamp,
-    roomsJson: JSON.stringify([...stationRoomsInView(seen, place)].sort()),
+    roomsJson: JSON.stringify([...rooms].sort()),
     seenStamp: stamp,
-    seenRoomsJson: JSON.stringify(stationPersonRooms(seen, place)),
+    seenRoomsJson: JSON.stringify(seenRooms),
   };
   if (!old) table.insert(next);
   else if (
@@ -257,6 +262,43 @@ export function syncStationSight(
     old.seenRoomsJson !== next.seenRoomsJson
   )
     table.characterId.update(next);
+  if (!db.stationSeen || !db.crewPassSwitch?.id.find(0)) return;
+  const { characterId, roomId, seenStamp, seenRoomsJson } = next;
+  const sharedRoom =
+    roomId &&
+    rooms.has(roomId) &&
+    seenRooms.length === 1 &&
+    seenRooms[0] === roomId
+      ? roomId
+      : "";
+  const row = {
+    characterId,
+    stationId,
+    deck,
+    seenStamp,
+    seenRoomsJson,
+    sharedRoom,
+  };
+  const prev = db.stationSeen.characterId.find(characterId);
+  if (!prev) db.stationSeen.insert(row);
+  else if (
+    prev.stationId !== stationId ||
+    prev.deck !== deck ||
+    prev.seenStamp !== seenStamp ||
+    prev.seenRoomsJson !== seenRoomsJson ||
+    prev.sharedRoom !== sharedRoom
+  )
+    db.stationSeen.characterId.update(row);
+}
+
+/** Same plan, deck and link guard as rememberedSight. */
+export function stationSeenAt(ctx: WaysContext, at: Whereabouts) {
+  const row = ctx.db.stationSeen?.characterId.find(at.visit.characterId);
+  return row?.stationId === at.stationId &&
+    row.deck === at.deck &&
+    row.seenStamp === sightStamp(at)
+    ? row
+    : undefined;
 }
 
 /** `stationPersonRooms` for a view that shows other people: it reads their exact position only
@@ -269,11 +311,8 @@ export function stationRoomsOfPerson(
   },
 ): string[] {
   const { deck, visit } = person;
-  const row = rememberedSight(
-    ctx,
-    { station, stationId, deck, visit },
-    "seenStamp",
-  );
+  const at = { station, stationId, deck, visit };
+  const row = stationSeenAt(ctx, at) ?? rememberedSight(ctx, at, "seenStamp");
   if (row) return JSON.parse(row.seenRoomsJson) as string[];
   const { x, y } = person;
   return stationPersonRooms(ctx, { station, stationId, deck, x, y, visit });
@@ -299,8 +338,10 @@ export function checkStationSights(db: Context["db"]) {
     if (
       !db.stationVisit.characterId.find(characterId) ||
       !db.character.id.find(characterId)
-    )
+    ) {
       db.stationSight.characterId.delete(characterId);
+      db.stationSeen?.characterId.delete(characterId);
+    }
 }
 
 /** Only ordinary station views share this range. The map and the outlook

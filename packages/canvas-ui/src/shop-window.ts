@@ -91,6 +91,7 @@ export function createShopWindow(
 ) {
   const sectionOf = (id?: string) =>
     (id && read().goods.find((g) => g.definition.id === id)?.section) || ALL;
+  let storeInfo = false;
   let owner: CanvasUI | undefined;
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
@@ -619,7 +620,9 @@ export function createShopWindow(
     );
   }
 
+  let planSection = "Next";
   function go(to: typeof mode) {
+    storeInfo = false;
     mode = to;
     opened = false;
     dropping = "";
@@ -634,6 +637,48 @@ export function createShopWindow(
     if (mode === "used" && !view.used?.length) mode = "buy";
     const control = ui.phone ? 48 : controlHeight(ui);
     const wide = !ui.phone && r.w >= 700;
+    const displayPlans = (body: Rect) => {
+      if (!view.hullPlans) return;
+      figure?.release();
+      const plans = view.hullPlans;
+      board.draw(body, (page) => ({
+        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          section: ui.phone ? planSection : undefined,
+          selectedTrialDef: trialDefId,
+          onSelectTrialDef: (defId) => {
+            trialDefId = defId;
+            ui.invalidate();
+          },
+          selectedResize: resizeChoice,
+          onSelectResize: (shipId, plan) => {
+            resizeChoice = { ...resizeChoice, [shipId]: plan };
+            ui.invalidate();
+          },
+          claim: actions.hullPlans?.claim,
+          deliverTrial: actions.hullPlans?.deliverTrial,
+          resizeShip: actions.hullPlans?.resizeShip,
+          build: view.service?.run,
+          skills: view.skills,
+        }),
+      }));
+      return;
+    };
+    if (ui.phone && mode === "plans" && view.hullPlans)
+      return displayPlans(
+        ui.phone.pageLinks(
+          ui,
+          "plan-page",
+          r,
+          ["Next", "Sizes", "Ships", "Guide"],
+          planSection,
+          (id) => {
+            planSection = id;
+            board.scrollTo({ y: 0 });
+          },
+        ),
+      );
     const itemPage = !!ui.phone && opened;
     if (itemPage) {
       if (mode === "sell") {
@@ -669,6 +714,8 @@ export function createShopWindow(
     }
     // A phone held sideways: every row counts, so two of them share one.
     const low = r.h < 360 && r.w >= 560;
+    const splitStore = !!ui.phone && ui.height < 366;
+    if (!splitStore) storeInfo = false;
     const front = {
       x: r.x,
       y: r.y,
@@ -676,7 +723,9 @@ export function createShopWindow(
       h: low ? (ui.phone ? 48 : 44) : 52,
     };
     const frontH =
-      ui.phone && !view.talk && !view.service && !view.allowance
+      ui.phone &&
+      !storeInfo &&
+      (splitStore || (!view.talk && !view.service && !view.allowance))
         ? 0
         : drawShopFront(
             ui,
@@ -687,8 +736,17 @@ export function createShopWindow(
             view.allowance && !view.faction ? actions.allowance : undefined,
           );
     let y = front.y + (ui.phone && !frontH ? 0 : frontH + 8);
-    if (view.faction)
+    if (view.faction && (!splitStore || storeInfo))
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
+    if (splitStore && storeInfo) {
+      if (view.trade && (mode === "buy" || mode === "sell"))
+        drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
+          low: false,
+          call: view.allowance ? actions.callShip : undefined,
+          callBlocked: view.pending || !view.connected,
+        });
+      return;
+    }
     const tabItems = [
       { id: "buy", label: "Buy", icon: iconPainter("cart") },
       ...(view.used?.length
@@ -774,7 +832,12 @@ export function createShopWindow(
       );
     }
     // On a narrow screen the details take all the room there is.
-    if (view.trade && (mode === "buy" || mode === "sell") && (wide || !opened))
+    if (
+      !splitStore &&
+      view.trade &&
+      (mode === "buy" || mode === "sell") &&
+      (wide || !opened)
+    )
       y +=
         drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
           low,
@@ -821,32 +884,7 @@ export function createShopWindow(
           detail,
         },
       );
-    if (mode === "plans" && view.hullPlans) {
-      figure?.release();
-      const plans = view.hullPlans;
-      board.draw(body, (page) => ({
-        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
-          block: !view.connected ? "Offline" : view.closed,
-          pending: view.pending,
-          selectedTrialDef: trialDefId,
-          onSelectTrialDef: (defId) => {
-            trialDefId = defId;
-            ui.invalidate();
-          },
-          selectedResize: resizeChoice,
-          onSelectResize: (shipId, plan) => {
-            resizeChoice = { ...resizeChoice, [shipId]: plan };
-            ui.invalidate();
-          },
-          claim: actions.hullPlans?.claim,
-          deliverTrial: actions.hullPlans?.deliverTrial,
-          resizeShip: actions.hullPlans?.resizeShip,
-          build: view.service?.run,
-          skills: view.skills,
-        }),
-      }));
-      return;
-    }
+    if (mode === "plans" && view.hullPlans) return displayPlans(body);
     if (mode === "ships" && (view.yard?.length || view.ownStation)) {
       figure?.release();
       const { yard = [], ownStation } = view,
@@ -1137,7 +1175,13 @@ export function createShopWindow(
   }
 
   function close() {
+    if (owner?.phone && storeInfo && !read().pending) {
+      storeInfo = false;
+      owner.invalidate();
+      return;
+    }
     if (read().pending) return;
+    if (owner?.phone && mode === "plans") return go("buy");
     if (owner?.phone && opened) {
       opened = false;
       figure?.release();
@@ -1206,6 +1250,17 @@ export function createShopWindow(
         [
           {
             id: "shop",
+            headerAction:
+              ui.phone && ui.height < 366 && !opened && mode !== "plans"
+                ? {
+                    id: "shop-info",
+                    label: storeInfo ? "Stock" : "Store",
+                    onActivate: () => {
+                      storeInfo = !storeInfo;
+                      ui.invalidate();
+                    },
+                  }
+                : undefined,
             title:
               ui.phone &&
               (opened || (!view.talk && !view.service && !view.allowance)) &&

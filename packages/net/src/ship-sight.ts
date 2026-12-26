@@ -79,7 +79,7 @@ const same = (a: unknown, b: unknown): boolean => {
 };
 
 /** One table out of two sources. `settle` decides about a ship that has no row left. */
-class JoinedRows<R extends { shipId: string }> {
+export class JoinedRows<R> {
   private near = new Map<string, R>();
   private area = new Map<string, R[]>();
   readonly shown = new Map<string, R>();
@@ -88,6 +88,7 @@ class JoinedRows<R extends { shipId: string }> {
   private deletes = new Set<OnRow<R>>();
 
   constructor(
+    private readonly keyOf: (row: R) => string,
     /** Undefined: the one that came last. */
     private readonly newer: ((a: R, b: R) => boolean) | undefined,
     private readonly described: (shipId: string) => boolean,
@@ -96,7 +97,7 @@ class JoinedRows<R extends { shipId: string }> {
   ) {}
 
   listen(near: Source<R>, area: Source<R>): (() => void)[] {
-    for (const row of near.iter()) this.near.set(row.shipId, row);
+    for (const row of near.iter()) this.near.set(this.keyOf(row), row);
     for (const row of area.iter()) this.put(row);
     for (const id of new Set([...this.near.keys(), ...this.area.keys()])) {
       const row = this.best(id);
@@ -106,62 +107,63 @@ class JoinedRows<R extends { shipId: string }> {
       listen(
         near,
         (context, row) => {
-          this.near.set(row.shipId, row);
-          this.changed(row.shipId, context);
+          this.near.set(this.keyOf(row), row);
+          this.changed(this.keyOf(row), context);
         },
-        (context, { shipId }) => {
-          this.near.delete(shipId);
-          this.lost(shipId, context);
+        (context, row) => {
+          const id = this.keyOf(row);
+          this.near.delete(id);
+          this.lost(id, context);
         },
       ),
       listen(
         area,
         (context, row) => {
           this.put(row);
-          this.changed(row.shipId, context);
+          this.changed(this.keyOf(row), context);
         },
         (context, row) => {
-          const rows = this.area.get(row.shipId),
+          const rows = this.area.get(this.keyOf(row)),
             at = rows?.findIndex((r) => same(r, row)) ?? -1;
           if (!rows || at < 0) return;
           rows.splice(at, 1);
-          if (!rows.length) this.area.delete(row.shipId);
-          this.lost(row.shipId, context);
+          if (!rows.length) this.area.delete(this.keyOf(row));
+          this.lost(this.keyOf(row), context);
         },
       ),
     ];
   }
   private put(row: R) {
-    const rows = this.area.get(row.shipId);
+    const rows = this.area.get(this.keyOf(row));
     if (rows) rows.push(row);
-    else this.area.set(row.shipId, [row]);
+    else this.area.set(this.keyOf(row), [row]);
   }
   /** The server said by itself that this player sees the ship; an area row needs its description. */
-  best(shipId: string): R | undefined {
-    let best = this.near.get(shipId);
-    if (this.described(shipId))
-      for (const row of this.area.get(shipId) ?? [])
+  best(id: string): R | undefined {
+    let best = this.near.get(id);
+    if (this.described(id))
+      for (const row of this.area.get(id) ?? [])
         if (!best || !this.newer || this.newer(row, best)) best = row;
     return best;
   }
-  show(shipId: string, row: R, context: Context) {
-    const old = this.shown.get(shipId);
+  show(id: string, row: R, context: Context) {
+    const old = this.shown.get(id);
     if (old && same(old, row)) return;
-    this.shown.set(shipId, row);
+    this.shown.set(id, row);
     if (old) for (const fn of [...this.updates]) fn(context, old, row);
     else for (const fn of [...this.inserts]) fn(context, row);
   }
-  hide(shipId: string, context: Context) {
-    const old = this.shown.get(shipId);
+  hide(id: string, context: Context) {
+    const old = this.shown.get(id);
     if (!old) return;
-    this.shown.delete(shipId);
+    this.shown.delete(id);
     for (const fn of [...this.deletes]) fn(context, old);
   }
   readonly table = {
     iter: () => this.shown.values(),
     [Symbol.iterator]: () => this.shown.values(),
     count: () => BigInt(this.shown.size),
-    shipId: { find: (shipId: string) => this.shown.get(shipId) ?? null },
+
     onInsert: (fn: OnRow<R>) => void this.inserts.add(fn),
     onUpdate: (fn: OnUpdate<R>) => void this.updates.add(fn),
     onDelete: (fn: OnRow<R>) => void this.deletes.add(fn),
@@ -255,12 +257,14 @@ function createShipSight(connection: SightConnection) {
     else if (exhaust.shown.has(shipId)) settleLater(shipId, context);
   };
   const motion = new JoinedRows<ShipMotionRow>(
+    (row) => row.shipId,
     (a, b) => a.serverTick > b.serverTick,
     described,
     changed,
     settleLater,
   );
   const exhaust = new JoinedRows<ShipExhaustRow>(
+    (row) => row.shipId,
     undefined,
     described,
     changed,
@@ -337,8 +341,20 @@ function createShipSight(connection: SightConnection) {
     string,
     PropertyDescriptor
   >;
-  properties.visibleShipMotion = { enumerable: true, value: motion.table };
-  properties.visibleShipExhaust = { enumerable: true, value: exhaust.table };
+  properties.visibleShipMotion = {
+    enumerable: true,
+    value: {
+      ...motion.table,
+      shipId: { find: (id: string) => motion.shown.get(id) ?? null },
+    },
+  };
+  properties.visibleShipExhaust = {
+    enumerable: true,
+    value: {
+      ...exhaust.table,
+      shipId: { find: (id: string) => exhaust.shown.get(id) ?? null },
+    },
+  };
   for (const key of PARTS)
     properties[key] = {
       get() {

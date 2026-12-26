@@ -1,3 +1,4 @@
+import { plainPartId } from "./technology";
 import { describe, expect, it } from "vitest";
 import { STATION_TRADE } from "./station-trade";
 import { ARSENAL_PARTS } from "./crew-arsenal";
@@ -93,7 +94,8 @@ describe("station shops", () => {
     // themselves wait at the exchange (#1203, #1435).
     const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
     for (const part of SHIP_PART_DEFINITIONS) {
-      if (part.id === "part.warp-drive.lg" || isMadeOnly(part.id)) continue;
+      if (plainPartId(part.id) === "part.warp-drive.lg" || isMadeOnly(part.id))
+        continue;
       expect(part.width, part.id).toBeLessThanOrEqual(crate.gridWidth);
       expect(part.height, part.id).toBeLessThanOrEqual(crate.gridHeight);
       expect(part.massKg, part.id).toBeLessThanOrEqual(crate.maxMassKg);
@@ -467,7 +469,6 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // Seventeen big ones, the four of its cabin and bridge section, and two lamps.
     expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(23);
     expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
     expect(sellers("quantum-canister")).toEqual(["power"]);

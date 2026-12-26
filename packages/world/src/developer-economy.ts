@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * The factors of the economy on the server (#876). Every reducer, and every view that says a price,
  * calls `readEconomy` first: it compares one short key and reads the table only when somebody changed
@@ -222,6 +223,7 @@ export function developerEconomy(ctx: Context): string {
                     shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
                     shelf,
                     now,
+                    SHOP_TERMS,
                   ).quantity,
                 ] as const,
             ),

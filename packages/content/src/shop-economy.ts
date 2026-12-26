@@ -54,57 +54,42 @@ export const stockKind = (
               ? "metal"
               : "ordinary";
 
+const stock = {
+  /** Basics come back to this share of a full shelf within this time. */
+  reserveShare: 0.25,
+  reserveMinutes: 30,
+  /** A shop takes goods from players up to this many full shelves. */
+  most: 2,
+};
 export const SHOP_STOCK = tunedRow(
   "shop_stock",
   "Stock",
+  stock,
   {
-    /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
-    emptyShare: 0.15,
-    leastShare: 0.4,
-    /** Basics come back to this share of a full shelf within this time. */
-    reserveShare: 0.25,
-    reserveMinutes: 30,
-    /** A shop takes goods from players up to this many full shelves. */
-    most: 2,
-  },
-  {
-    emptyShare: ["Empty at opening", "share", 0, 1, 3],
-    leastShare: ["Least at opening", "share", 0, 1, 3],
     reserveShare: ["Basic reserve", "share", 0.01, 1, 3],
     reserveMinutes: ["Reserve refill", "min", 1, 1440],
     most: ["Space per shelf", "shelves", 2, 10],
   },
-  false,
-);
-
-/** Rare pieces that players sold and that have no shelf (#1438). */
-export const SECOND_HAND = tunedRow(
-  "second_hand",
-  "Stock",
-  {
-    /** So many lie in the corner of one shop. For the next one the oldest goes. */
-    most: 12,
-  },
-  { most: ["Used goods per shop", "units", 1, 100] },
-  false,
+  true,
 );
 
 /** What the shops of one station can pay out to players together, credits. */
+const purse = {
+  aDay: 8_000,
+  /** Share of what players spend that comes on top. */
+  spentShare: 0.25,
+  most: 24_000,
+};
 export const SHOP_PURSE = tunedRow(
   "shop_purse",
   "Shop funds",
-  {
-    aDay: 8_000,
-    /** Share of what players spend that comes on top. */
-    spentShare: 0.25,
-    most: 24_000,
-  },
+  purse,
   {
     aDay: ["Daily funds", "credits", 1, 10000000],
     spentShare: ["Share of sales kept", "share", 0, 1, 3],
     most: ["Station purse limit", "credits", 1, 100000000],
   },
-  false,
+  true,
 );
 
 /** Times the price of a full shelf. The gap between the two keeps every circle of buying and
@@ -119,11 +104,17 @@ export const BUY_BACK = tunedRow(
   },
   true,
 );
+export const SHOP_DEFAULTS = {
+  stock,
+  purse,
+  ask: { empty: 1.5, full: 1, least: 0.9 },
+  pay: { empty: 0.55, full: 0.4, least: 0.1 },
+};
 export const SHOP_PRICES = {
   ask: tunedRow(
     "ask",
     "Shop prices",
-    { empty: 1.5, full: 1, least: 0.9 },
+    SHOP_DEFAULTS.ask,
     {
       empty: ["Asking price when empty", "×", 1, 5, 2],
       least: ["Lowest asking price", "×", 0.9, 1, 2],
@@ -134,7 +125,7 @@ export const SHOP_PRICES = {
   pay: tunedRow(
     "pay",
     "Resale",
-    { empty: 0.55, full: 0.4, least: 0.1 },
+    SHOP_DEFAULTS.pay,
     {
       empty: ["Buy back when empty", "share", 0.01, 0.55, 3],
       full: ["Buy back when full", "share", 0.01, 0.55, 3],
@@ -143,6 +134,13 @@ export const SHOP_PRICES = {
     true,
   ),
 } as const;
+
+/** Pass the current rates at the point of sale. No live lookup in the quote arithmetic. */
+export const SHOP_TERMS = {
+  stock: SHOP_STOCK,
+  purse: SHOP_PURSE,
+  ...SHOP_PRICES,
+};
 
 export type DeliveryRoute = "supply" | "parts" | "metal";
 export interface DeliveryRule {

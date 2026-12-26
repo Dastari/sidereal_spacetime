@@ -49,6 +49,8 @@ import {
   type Carried,
 } from "./carry";
 import { HAND_MACHINES, handMachineName } from "@sidereal/sim/hand-machines";
+import { machineTechnology } from "@sidereal/content/factory";
+import { technologyLimit, type Technology } from "@sidereal/content/technology";
 import type { Facility } from "@sidereal/content/industry-core";
 import type { DeveloperKind } from "./answers";
 
@@ -408,19 +410,23 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     failed("Look inside first", "Open the rooms of this station, then add");
     return undefined;
   };
+  let tooling: Technology = 1;
+  const selectedLevel = (facility: Facility) =>
+    machineTechnology(facility, tooling <= technologyLimit() ? tooling : 1);
   const placeMachine = (id: string, facility: Facility) => {
+    const technology = selectedLevel(facility);
     const floor = floorOf(id);
     if (floor)
       carry({
         kind: "machine",
         ...{ facility, systemId: host.systemId() },
-        title: `Placing a ${handMachineName(facility).toLowerCase()}`,
+        title: `Placing a T${technology} ${handMachineName(facility).toLowerCase()}`,
         ...{ outline: machineOutline(facility), heading: floor.heading },
         change: (to) => {
           const on = host.floor();
           return on?.id === id
             ? {
-                ...{ do: "machine" as const, id, facility },
+                ...{ do: "machine" as const, id, facility, technology },
                 at: floorPlace(on, on.deck, to),
                 turns: quarters(to.heading, on),
               }
@@ -729,9 +735,21 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
               icon: iconPainter("wrench"),
               priority: 2,
               entries: [
+                {
+                  id: "machine-technology",
+                  label:
+                    "Technology T" +
+                    (tooling <= technologyLimit() ? tooling : 1) +
+                    " · change",
+                  action: () => {
+                    tooling = (
+                      tooling >= technologyLimit() ? 1 : tooling + 1
+                    ) as Technology;
+                  },
+                },
                 ...HAND_MACHINES.map((facility) => ({
                   id: `machine-${facility}`,
-                  label: `Place a ${handMachineName(facility).toLowerCase()}`,
+                  label: `Place a T${selectedLevel(facility)} ${handMachineName(facility).toLowerCase()}`,
                   action: () => placeMachine(id, facility),
                 })),
                 {

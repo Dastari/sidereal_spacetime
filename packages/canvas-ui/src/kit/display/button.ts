@@ -117,7 +117,10 @@ export function drawButton(
     },
     content: ({ style, offset }) => {
       const y = r.y + offset;
-      const pad = Math.max(8, Math.min(14, r.h * 0.3));
+      const pad =
+        ui.phone && r.w < 110 && !options.icon
+          ? Math.max(4, r.w * 0.08)
+          : Math.max(8, Math.min(14, r.h * 0.3));
       const middle = (h: number) => y + (r.h - h) / 2;
       const lead = !!(options.icon || options.pending);
       const drawLead = (x: number, s: number, weight?: number) => {

@@ -1,7 +1,10 @@
+import { publications, rememberFrameSource } from "./frame-work";
+export { observeRowWork } from "./frame-work";
 import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
+import { crewSight } from "./crew-sight";
 import { shipSight } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
@@ -449,6 +452,7 @@ export function bindGameTableRevisions(options: {
       onItemPresentationChanged?.();
     }
     if (pendingDomains.size === 0) return;
+    const finish = publications.get(db)?.();
     const changed = new Set(pendingDomains);
     pendingDomains.clear();
     const current = readRevisions();
@@ -465,6 +469,7 @@ export function bindGameTableRevisions(options: {
       }
     }
     onChange?.(changed);
+    finish?.();
   }
 
   function bump(
@@ -517,6 +522,8 @@ export function bindGameTableRevisions(options: {
   }
 
   for (const key of gameViewKeys(constructionReview)) {
+    // Diagnostics poll this view directly. Its clock must not invalidate the world.
+    if (key === "ownSimulationStats") continue;
     const domain = GAME_TABLE_DOMAINS[key];
     if (key === "componentCatalogSnapshots") {
       attachTable(db[key], domain, {
@@ -748,7 +755,9 @@ export function connect(
     },
   });
   // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
+  rememberFrameSource(connection);
   shipSight(connection);
+  crewSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,

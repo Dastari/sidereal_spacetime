@@ -1,3 +1,4 @@
+import { QUALITY_ODDS } from "@sidereal/content/economy-private";
 import { expect, test } from "vitest";
 import {
   ITEM_QUALITIES,
@@ -89,8 +90,8 @@ test("the best full set stays inside every limit, and no figure is above it", ()
 test("a seed always gives the same item, and the chain never repeats a seed", () => {
   const a = chainStep("", "item-1", 5n),
     b = chainStep(a.link, "item-1", 5n);
-  expect(rollItem(a.seed, "carbine", 10, "found")).toEqual(
-    rollItem(a.seed, "carbine", 10, "found"),
+  expect(rollItem(a.seed, "carbine", 10, "found", QUALITY_ODDS.found)).toEqual(
+    rollItem(a.seed, "carbine", 10, "found", QUALITY_ODDS.found),
   );
   expect(new Set([a.seed, a.link, b.seed, b.link]).size).toBe(4);
 });
@@ -99,7 +100,7 @@ test("quality follows the odds, and crafting never makes a legendary", () => {
   const count = (source: "found" | "crafted") => {
     const n: Record<string, number> = {};
     for (let i = 0; i < 10_000; i++) {
-      const q = rollQuality(i / 10_000, source);
+      const q = rollQuality(i / 10_000, QUALITY_ODDS[source]);
       n[q] = (n[q] ?? 0) + 1;
     }
     return n;
@@ -168,7 +169,7 @@ test("every Unique gun and piece has fixed stats of its own quality", () => {
     const item = uniqueItem(id, 30, "found")!;
     expect([id, item?.quality]).toEqual([id, uniqueQuality(id)]);
     expect(uniqueItem(id, 30, "found")).toEqual(item);
-    expect(rollItem("s", id, 30, "found")).toBeUndefined();
+    expect(rollItem("s", id, 30, "found", QUALITY_ODDS.found)).toBeUndefined();
   }
   expect(uniqueItem("carbine", 30, "found")).toBeUndefined();
 });

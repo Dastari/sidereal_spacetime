@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /** What conditions may ask about a player (#879). Every answer comes from the code that owns it. */
 import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
@@ -73,6 +74,7 @@ export function factsOf(
           ctx.db.characterProgress.characterId.find(characterId)?.experience ??
             0n,
         ),
+        LEVELS,
       ).level,
     earned: (faction) =>
       Object.hasOwn(CHIT_FACTIONS, faction)

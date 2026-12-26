@@ -1,3 +1,4 @@
+import { frameWork } from "./interface-work";
 import type { FlightMetrics } from "./flight-motion";
 import { createFrameCapture, type CaptureControls } from "./frame-capture";
 export type { CaptureControls };
@@ -187,7 +188,7 @@ export function createRenderDiagnostics(
   const capture = createFrameCapture(
     scene,
     () => {
-      if (!open) stop();
+      if (!open && !frameWork.has(scene)) stop();
     },
     {
       effectErrors: () => effectErrors.snapshot(),
@@ -317,6 +318,8 @@ export function createRenderDiagnostics(
     ) {
       if (capture.active && start !== undefined && renderMs !== undefined)
         capture.record(start, totalMs, updateMs, renderMs, flight);
+      if (instrument && !open && !capture.active && !frameWork.has(scene))
+        stop();
       frameCpuMs =
         frameCpuMs === undefined ? totalMs : frameCpuMs * 0.9 + totalMs * 0.1;
       updateCpuMs =
@@ -327,7 +330,7 @@ export function createRenderDiagnostics(
     read(enabled: boolean): RenderDiagnostics | undefined {
       open = enabled && !scene.isDisposed;
       if (!open) {
-        if (!capture.active) stop();
+        if (!capture.active && !frameWork.has(scene)) stop();
         return undefined;
       }
       if (!instrument) {

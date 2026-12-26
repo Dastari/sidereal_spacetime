@@ -278,6 +278,9 @@ export function drawShopFront(
   id: string,
   allowance?: () => void,
 ) {
+  const stacked =
+    !!ui.phone && r.w < 520 && !!(view.talk || view.service || allowance);
+  if (stacked) r = { ...r, h: r.h + 38 };
   const c = ui.ctx;
   const color = accentColor(view.accent);
   c.save();
@@ -293,7 +296,8 @@ export function drawShopFront(
   const purse =
     view.balance === undefined ? "—" : priceText(view, view.balance);
   const right = r.x + r.w - 10;
-  const cy = r.y + r.h / 2;
+  const cy = r.y + r.h / 2 + (stacked ? 19 : 0),
+    signY = stacked ? r.y + 20 : cy;
   const purseW = view.free
     ? 0
     : drawMoney(
@@ -338,9 +342,10 @@ export function drawShopFront(
     const label = r.w < 520 ? "Test credits" : "Get test credits";
     const w = textWidth(ui, label, labelSize(h)) + 28;
     const next = end - w - 12;
-    const room =
-      textWidth(ui, view.sign, SIGN_LEAST, "label", SIGN_TRACKING) <=
-      next - signX;
+    const room = stacked
+      ? next >= r.x
+      : textWidth(ui, view.sign, SIGN_LEAST, "label", SIGN_TRACKING) <=
+        next - signX;
     if (room) end = next;
     else used += 8 + h;
     drawButton(
@@ -357,10 +362,15 @@ export function drawShopFront(
   c.save();
   c.shadowColor = color;
   c.shadowBlur = uiTheme.glow.strong;
-  drawIcon(ui, { x: r.x + 14, y: cy - mark / 2, w: mark, h: mark }, view.icon, {
-    color,
-  });
-  const width = Math.max(0, end - signX);
+  drawIcon(
+    ui,
+    { x: r.x + 14, y: signY - mark / 2, w: mark, h: mark },
+    view.icon,
+    {
+      color,
+    },
+  );
+  const width = Math.max(0, (stacked ? right : end) - signX);
   const sign = signLines(ui, view.sign, width, size);
   const pitch = sign.size + 3;
   sign.lines.forEach((line, i) =>
@@ -368,7 +378,7 @@ export function drawShopFront(
       ui,
       line,
       signX,
-      cy - (sign.lines.length * pitch - 3) / 2 + i * pitch,
+      signY - (sign.lines.length * pitch - 3) / 2 + i * pitch,
       { size: sign.size, color, tracking: SIGN_TRACKING, width },
     ),
   );

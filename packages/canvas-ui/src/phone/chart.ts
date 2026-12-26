@@ -7,6 +7,29 @@ import type { MenuEntry } from "../kit/overlays/menu";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { rect } from "./play";
+const stripHeight = (a: Rect) => (a.h > a.w ? 162 : 106);
+/** Fit once on selection or rotation. Subsequent drags and zooms belong to the player. */
+export function selectionCamera(
+  a: Rect,
+  screen: Rect,
+  ship: { x: number; y: number },
+  place: { x: number; y: number },
+  current: number,
+) {
+  const clear = rect(a.x, a.y + 56, a.w - 60, a.h - 64 - stripHeight(a));
+  const padX = Math.min(42, clear.w / 4),
+    padY = Math.min(44, clear.h / 3);
+  const scale = Math.max(
+    current,
+    Math.abs(place.x - ship.x) / Math.max(1, clear.w - 2 * padX),
+    Math.abs(place.y - ship.y) / Math.max(1, clear.h - 2 * padY),
+  );
+  return {
+    x: (ship.x + place.x) / 2 + (screen.w / 2 - clear.x - clear.w / 2) * scale,
+    y: (ship.y + place.y) / 2 - (screen.h / 2 - clear.y - clear.h / 2) * scale,
+    scale,
+  };
+}
 export function chartReserved(ui: CanvasUI, selected: boolean) {
   const a = room(ui);
   return [
@@ -14,9 +37,9 @@ export function chartReserved(ui: CanvasUI, selected: boolean) {
     rect(a.x + a.w - 60, a.y + 56, 60, a.h - 56),
     rect(
       0,
-      a.y + a.h - (selected ? (a.h > a.w ? 170 : 114) : 56),
+      a.y + a.h - (selected ? stripHeight(a) + 8 : 56),
       ui.width,
-      selected ? (a.h > a.w ? 170 : 114) : 56,
+      selected ? stripHeight(a) + 8 : 56,
     ),
   ];
 }
@@ -41,29 +64,47 @@ export function chartHeader(
   const a = room(ui),
     b = a.y + a.h,
     right = a.x + a.w,
-    tall = a.w < 500;
-  drawButton(ui, "chart-exit", "Back", rect(a.x, a.y, 92, 48), opts.close, {
-    icon: "arrow-left",
-    fontSize: 17,
-  });
+    tall = a.w < 500,
+    small = a.w < 320,
+    unit = (a.w - 16) / 3;
+  drawButton(
+    ui,
+    "chart-exit",
+    "Back",
+    rect(a.x, a.y, small ? unit : 92, 48),
+    opts.close,
+    {
+      icon: small ? undefined : "arrow-left",
+      fontSize: 17,
+    },
+  );
   drawButton(
     ui,
     "chart-center",
-    opts.onFoot ? "You" : "My ship",
-    rect(a.x + 102, a.y, 104, 48),
+    opts.onFoot ? "You" : small ? "Ship" : "My ship",
+    rect(a.x + (small ? unit + 8 : 102), a.y, small ? unit : 104, 48),
     opts.home,
-    { icon: "locate", fontSize: 16 },
+    { icon: small ? undefined : "locate", fontSize: 16 },
   );
   if (opts.station || opts.scan)
     drawButton(
       ui,
       "chart-range",
       opts.station ? "Station" : "Scan",
-      rect(a.x + 216, a.y, Math.min(a.w - 216, 126), 48),
+      rect(
+        a.x + (small ? 2 * (unit + 8) : 216),
+        a.y,
+        small ? unit : Math.min(a.w - 216, 126),
+        48,
+      ),
       (opts.station ?? opts.scan)!,
-      { icon: opts.station ? "station" : "radar", fontSize: 16 },
+      {
+        icon: small ? undefined : opts.station ? "station" : "radar",
+        fontSize: 16,
+      },
     );
   const top = a.y + 58;
+  const row = (a.h < 330 && opts.selected) || (a.h < 270 && !!opts.goal);
   drawIconButton(
     ui,
     "chart-in",
@@ -77,7 +118,7 @@ export function chartHeader(
     "chart-out",
     "zoom-out",
     "Zoom out",
-    rect(right - 48, top + 56, 48),
+    rect(right - (row ? 104 : 48), top + (row ? 0 : 56), 48),
     () => opts.zoom(2),
   );
   drawIconButton(
@@ -85,7 +126,7 @@ export function chartHeader(
     "chart-fit",
     "fullscreen",
     "Show all",
-    rect(right - 48, top + 112, 48),
+    rect(right - (row ? 160 : 48), top + (row ? 0 : 112), 48),
     opts.fit,
   );
   if (opts.selected) return;
@@ -127,7 +168,7 @@ export function placeStrip(
   close: () => void,
 ) {
   const a = room(ui),
-    y = a.y + a.h - (a.h > a.w ? 162 : 106);
+    y = a.y + a.h - stripHeight(a);
   const captions = entries.flatMap((e) =>
     e.kind === "label" ? [e.label] : [],
   );
@@ -137,7 +178,7 @@ export function placeStrip(
     s.title = title;
     s.scroll.offset = 0;
   }
-  drawPlate(ui, rect(a.x, y, a.w, a.h > a.w ? 162 : 106), { opacity: 0.96 });
+  drawPlate(ui, rect(a.x, y, a.w, stripHeight(a)), { opacity: 0.96 });
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,
@@ -222,10 +263,23 @@ export function stationPage(
     48,
   );
   if (nav.places) {
-    draw.list(rect(r.x, r.y, r.w - 106, r.h));
+    if (r.w < 300) draw.list(rect(r.x, r.y + 56, r.w, r.h - 56));
+    else draw.list(rect(r.x, r.y, r.w - 106, r.h));
     drawButton(ui, "station-places", "Map", toggle, change, {
       icon: "map-pin",
     });
+    return;
+  }
+  if (selected && r.h < 204) {
+    draw.details(r);
+    drawIconButton(
+      ui,
+      "station-clear",
+      "close",
+      "Clear room",
+      rect(right - 54, r.y + 2, 48),
+      draw.clear,
+    );
     return;
   }
   const tall = r.h > r.w,

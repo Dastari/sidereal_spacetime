@@ -87,7 +87,11 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
       for (const mesh of scene.meshes) {
         take(mesh.uniqueId);
         take(mesh.parent?.uniqueId);
-        take(mesh.isEnabled());
+        const enabled = mesh.isEnabled();
+        take(enabled);
+        // Enabling a hidden branch changes the revision before the next cull.
+        // A source may still supply live instances while disabled.
+        if (!enabled && !mesh.hasInstances && !mesh.hasThinInstances) continue;
         take(mesh.isVisible);
         take(mesh.metadata?.role);
         take(mesh.metadata?.partId);
@@ -104,7 +108,7 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
         take(mesh.skeleton?.uniqueId);
         take(mesh.morphTargetManager?.uniqueId);
         take((mesh as Mesh).thinInstanceCount);
-        if (mesh.isEnabled()) {
+        if (enabled) {
           matrix(mesh.computeWorldMatrix().m);
           if (mesh.getTotalVertices() > 0) {
             const bounds = mesh.getBoundingInfo();

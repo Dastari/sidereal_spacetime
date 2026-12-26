@@ -166,6 +166,7 @@ import OperatorBringBelowReducer from "./operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
+import OperatorGradeRolloutReducer from "./operator_grade_rollout_reducer";
 import OperatorGrantCurrencyReducer from "./operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
@@ -188,6 +189,7 @@ import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
 import OperatorSetAreaPassesReducer from "./operator_set_area_passes_reducer";
+import OperatorSetCrewPassesReducer from "./operator_set_crew_passes_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
@@ -254,6 +256,7 @@ import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
 import SayAreasReadyReducer from "./say_areas_ready_reducer";
+import SayCrewReadyReducer from "./say_crew_ready_reducer";
 import ScrapInMachineReducer from "./scrap_in_machine_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
@@ -340,6 +343,7 @@ import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UpgradeChangedShipReducer from "./upgrade_changed_ship_reducer";
 import UseAbilityReducer from "./use_ability_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
+import UseOrdinaryStockReducer from "./use_ordinary_stock_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
 import VaultReducer from "./vault_reducer";
@@ -417,6 +421,7 @@ import OwnConstructionLocationRow from "./own_construction_location_table";
 import OwnConstructionNativePressureRow from "./own_construction_native_pressure_table";
 import OwnConstructionSeatRow from "./own_construction_seat_table";
 import OwnContrabandOffersRow from "./own_contraband_offers_table";
+import OwnCrewPassRow from "./own_crew_pass_table";
 import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
 import OwnDialogueRow from "./own_dialogue_table";
@@ -544,6 +549,7 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
+import RoomCrewRow from "./room_crew_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -973,6 +979,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnContrabandOffersRow),
+  ownCrewPass: __table({
+    name: 'own_crew_pass',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCrewPassRow),
   ownCurrencies: __table({
     name: 'own_currencies',
     indexes: [
@@ -1862,6 +1875,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
+  roomCrew: __table({
+    name: 'room_crew',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomCrewRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2516,6 +2536,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
+  __reducerSchema("operator_grade_rollout", OperatorGradeRolloutReducer),
   __reducerSchema("operator_grant_currency", OperatorGrantCurrencyReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
@@ -2538,6 +2559,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
   __reducerSchema("operator_set_area_passes", OperatorSetAreaPassesReducer),
+  __reducerSchema("operator_set_crew_passes", OperatorSetCrewPassesReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_developer_grant", OperatorSetDeveloperGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
@@ -2604,6 +2626,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
   __reducerSchema("say_areas_ready", SayAreasReadyReducer),
+  __reducerSchema("say_crew_ready", SayCrewReadyReducer),
   __reducerSchema("scrap_in_machine", ScrapInMachineReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
@@ -2690,6 +2713,7 @@ const reducersSchema = __reducers(
   __reducerSchema("upgrade_changed_ship", UpgradeChangedShipReducer),
   __reducerSchema("use_ability", UseAbilityReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
+  __reducerSchema("use_ordinary_stock", UseOrdinaryStockReducer),
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),
   __reducerSchema("vault", VaultReducer),
@@ -2725,7 +2749,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion"],
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_crew"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

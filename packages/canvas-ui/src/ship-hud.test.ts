@@ -56,6 +56,21 @@ function paint(
     hit: (name: string) => ui.hits.find((h) => h.id === "ship-" + name)!,
   };
 }
+test("leaves room for the ship name and icon above every navigation key", () => {
+  for (const [w, h] of [
+    [768, 432],
+    [1024, 576],
+  ]) {
+    const { ui } = kitFixture(w, h);
+    const { navigation: r } = shipActionRects(w, h);
+    drawShipNavigation(ui, r, "Teal", ship, {});
+    expect(ui.hits.length).toBe(8);
+    for (const { rect } of ui.hits) {
+      expect(rect.y).toBeGreaterThanOrEqual(r.y + 8 + 24 + 4);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(r.y + r.h - 4);
+    }
+  }
+});
 test("ship actions without a helm only offer navigation and installed services", () => {
   const navigation = vi.fn(),
     systems = vi.fn(),

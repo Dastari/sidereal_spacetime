@@ -165,7 +165,7 @@ export function drawStateStrip(
   const color = toneColor(p.tone);
   const mark = 24,
     left = r.x + 14 + mark + 12;
-  const bh = controlHeight(ui, "md");
+  const bh = ui.phone ? 48 : controlHeight(ui, "md");
   const bw = p.action
     ? buttonWidth(ui, p.action.label, { icon: p.action.icon })
     : 0;

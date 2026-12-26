@@ -60,18 +60,24 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
   },
 ]);
 
+export const LEVEL_DEFAULTS = Object.freeze<{
+  max: number;
+  base: number;
+  perLevel: number;
+  pointsPerLevel: number;
+}>({
+  max: 50,
+  /** The step from level L to L + 1 costs `base + perLevel * L`. */
+  base: 300,
+  perLevel: 80,
+  /** Skill points at level 1, and for each level after it. */
+  pointsPerLevel: 1,
+});
 export const LEVELS = Object.freeze(
   tunedRow(
     "progression",
     "Level curve",
-    {
-      max: 50,
-      /** The step from level L to L + 1 costs `base + perLevel * L`. */
-      base: 300,
-      perLevel: 80,
-      /** Skill points at level 1, and for each level after it. */
-      pointsPerLevel: 1,
-    },
+    LEVEL_DEFAULTS,
     {
       base: ["First step base", "XP", 1, 10000],
       perLevel: ["Extra per level", "XP", 1, 2000],
@@ -79,29 +85,36 @@ export const LEVELS = Object.freeze(
     true,
   ),
 );
+export const RANK_DEFAULTS = Object.freeze<{ max: number; perRank: number }>({
+  max: 10,
+  /** Rank N costs `perRank * N` experience in that skill. */
+  perRank: 1000,
+});
 export const SKILL_RANKS = Object.freeze(
   tunedRow(
     "progression",
     "Level curve",
-    {
-      max: 10,
-      /** Rank N costs `perRank * N` experience in that skill. */
-      perRank: 1000,
-    },
+    RANK_DEFAULTS,
     { perRank: ["Cost per skill rank", "XP", 10, 100000] },
     true,
   ),
 );
 
+export const PAY_DEFAULTS = Object.freeze<{
+  hourlyLimit: number;
+  dailyBonus: number;
+}>({
+  /** The first experience of each UTC day counts double towards the level. */
+  dailyBonus: 1000,
+  /** Most experience one hour can pay, before the daily bonus. */
+  hourlyLimit: 1200,
+});
 export const EXPERIENCE = Object.freeze(
   tunedRow(
     "progression",
     "Experience",
     {
-      /** The first experience of each UTC day counts double towards the level. */
-      dailyBonus: 1000,
-      /** Most experience one hour can pay, before the daily bonus. */
-      hourlyLimit: 1200,
+      ...PAY_DEFAULTS,
       mapArea: 5,
       /** New map areas pay only while the player has steered or walked in this time. */
       mapActiveMs: 600_000,

@@ -1,3 +1,4 @@
+import { OPENING_STOCK } from "@sidereal/content/economy-private";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   DELIVERY_LEAD_HOURS,
@@ -29,7 +30,7 @@ const massOf = (id: string) => inventoryDefinition(id).massKg;
 function place(planId: string) {
   const shelves = tradedShelves(planId).map((shelf) => ({
       ...shelf,
-      quantity: openingAmount(planId, shelf),
+      quantity: openingAmount(planId, shelf, OPENING_STOCK),
     })),
     aboard = new Map<DeliveryRoute, DeliveryLine[]>();
   const row = ({ shop, offer }: Shelf) =>

@@ -212,6 +212,7 @@ export function createDiagnosticsUI(
   controls?: {
     metricsOnly?: boolean;
     capture?: CaptureControls;
+    frameReport?: () => { label(): string; start(): boolean } | undefined;
     toggle?: (key: DebugFeature) => void;
     reset?: () => void;
     quality?: (patch: Partial<RenderQuality>) => void;
@@ -501,6 +502,25 @@ export function createDiagnosticsUI(
               if (tabs && tab === "visuals") visuals(at, data);
               else {
                 if (controls?.capture) report(at, controls.capture);
+                const frames = controls?.frameReport?.();
+                if (frames) {
+                  drawButton(
+                    ui,
+                    "diagnostics-frame-report",
+                    frames.label(),
+                    { x: at.x, y: at.y, w: at.w, h: 32 },
+                    () => {
+                      if (controls?.frameReport?.()?.start()) close();
+                      else ui.invalidate();
+                    },
+                    { fontSize: 14 },
+                  );
+                  at.y += 38;
+                  write(
+                    at,
+                    "Closes F3 and copies the next 300 frames. Reopen F3 to check or retry.",
+                  );
+                }
                 for (const [title, facts] of measured(
                   data,
                   controls?.backend?.(),

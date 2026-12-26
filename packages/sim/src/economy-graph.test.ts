@@ -70,6 +70,12 @@ it("follows the chains of mining and quantum fuel", () => {
     uses: ["Fuels a jump drive"],
   });
   expect(of("phase-quartz-lattice").uses).toContain("quantum-canister");
+  expect(of("phase-quartz-lattice").uses).toContain("charged-crystal");
+  expect(of("charged-crystal")).toMatchObject({
+    sources: ["made"],
+    reached: true,
+  });
+  expect(madeByPlayers()).toContain("charged-crystal");
   // The six goods of ships can all be made by a player with small machines.
   for (const id of ["alloy-sheet", "metal-frame", "wire", "glass"].concat([
     "pressure-seal",

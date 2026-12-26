@@ -1,9 +1,15 @@
+import {
+  hasTechnology,
+  technologyPartId,
+  TECHNOLOGIES,
+  OPEN_TECHNOLOGY,
+} from "./technology";
 import type { FlightPhysicalDefinition } from "@sidereal/sim/flight-definition";
 import { ARSENAL_WEARABLES } from "./crew-arsenal";
 /** Explicit v1 item unit masses and liquid kg/litre definitions. Snapshot of the
  * accepted inventory definitions; future gameplay/visual edits cannot silently
  * retune installed flight mass. Roots supply quantities and actual positions. */
-export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[] =
+const ORDINARY_INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[] =
   [
     ...Object.entries({
       "ship-ammo-pd-20mm": 0.12,
@@ -1771,6 +1777,9 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "copper-cathode": 1,
       "nickel-ore": 1,
       "nickel-ingot": 1,
+      "titanium-ore": 1,
+      "titanium-sponge": 1,
+      "charged-crystal": 1,
       silica: 1,
       "carbonaceous-rock": 1,
       "plastics-feedstock": 1,
@@ -1845,6 +1854,15 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.resonance-drive.aurelian.md": 720,
       "part.rcs.sm": 60,
       "part.rcs.md": 160,
+      "part.torpedo-launcher.md": 1100,
+      "part.torpedo-launcher.lg": 2400,
+      "part.side-cannon.sm": 220,
+      "part.side-cannon.md": 520,
+      "part.side-cannon.lg": 1200,
+      "part.scanner-mast.sm": 90,
+      "part.scanner-mast.md": 220,
+      "part.oxygen-tank.sm": 120,
+      "part.oxygen-tank.md": 350,
       "part.reactor.sm": 600,
       "part.reactor.md": 1500,
       "part.battery.sm": 180,
@@ -2010,66 +2028,66 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
         [
           1.1,
           `
-        aegis-wicket aurelian-wicket corsair-hasp covert-postern crystalline-wicket
-        federation-postern helix-wicket industrial-hasp riftjack-hasp security-postern
-        umbra-hasp verdant-postern`,
+          aegis-wicket aurelian-wicket corsair-hasp covert-postern crystalline-wicket
+          federation-postern helix-wicket industrial-hasp riftjack-hasp security-postern
+          umbra-hasp verdant-postern`,
         ],
         [
           1.8,
           `
-        aegis-tenon aurelian-tenon corsair-mandrel covert-mandrel crystalline-mandrel
-        federation-tenon helix-tenon industrial-tenon riftjack-mandrel security-mandrel
-        umbra-tenon verdant-mandrel`,
+          aegis-tenon aurelian-tenon corsair-mandrel covert-mandrel crystalline-mandrel
+          federation-tenon helix-tenon industrial-tenon riftjack-mandrel security-mandrel
+          umbra-tenon verdant-mandrel`,
         ],
         [
           2.6,
           `
-        aegis-drover aurelian-gantry corsair-turnstile covert-turnstile crystalline-drover
-        federation-drover helix-gantry industrial-gantry riftjack-turnstile security-gantry
-        umbra-turnstile verdant-drover`,
+          aegis-drover aurelian-gantry corsair-turnstile covert-turnstile crystalline-drover
+          federation-drover helix-gantry industrial-gantry riftjack-turnstile security-gantry
+          umbra-turnstile verdant-drover`,
         ],
         [
           3.2,
           `
-        aegis-outrider aurelian-sally corsair-culvert covert-culvert crystalline-sally
-        federation-sally helix-sally industrial-culvert riftjack-culvert security-outrider
-        umbra-outrider verdant-outrider`,
+          aegis-outrider aurelian-sally corsair-culvert covert-culvert crystalline-sally
+          federation-sally helix-sally industrial-culvert riftjack-culvert security-outrider
+          umbra-outrider verdant-outrider`,
         ],
         [
           3.6,
           `
-        aegis-bulkhead aurelian-sluice corsair-barbican covert-portcullis crystalline-barbican
-        federation-portcullis helix-bulkhead industrial-buttress riftjack-sluice
-        security-bulkhead umbra-portcullis verdant-buttress`,
+          aegis-bulkhead aurelian-sluice corsair-barbican covert-portcullis crystalline-barbican
+          federation-portcullis helix-bulkhead industrial-buttress riftjack-sluice
+          security-bulkhead umbra-portcullis verdant-buttress`,
         ],
         [
           3.8,
           `
-        aegis-stockade aurelian-escarp corsair-abutment crystalline-revet federation-escarp
-        helix-traverse umbra-traverse`,
+          aegis-stockade aurelian-escarp corsair-abutment crystalline-revet federation-escarp
+          helix-traverse umbra-traverse`,
         ],
         [
           4,
           `
-        covert-traverse industrial-revet riftjack-abutment security-stockade verdant-stockade`,
+          covert-traverse industrial-revet riftjack-abutment security-stockade verdant-stockade`,
         ],
         [
           4.4,
           `
-        aegis-palisade aurelian-parapet corsair-embrasure covert-palisade industrial-cairn
-        riftjack-embrasure verdant-parapet`,
+          aegis-palisade aurelian-parapet corsair-embrasure covert-palisade industrial-cairn
+          riftjack-embrasure verdant-parapet`,
         ],
         [
           5.2,
           `
-        crystalline-cairn federation-vantage helix-vantage security-merlon umbra-merlon`,
+          crystalline-cairn federation-vantage helix-vantage security-merlon umbra-merlon`,
         ],
         [
           9.5,
           `
-        aegis-casemate aurelian-glacis corsair-casemate covert-bastion crystalline-casemate
-        federation-redoubt helix-bastion industrial-glacis riftjack-redoubt security-glacis
-        umbra-redoubt verdant-bastion`,
+          aegis-casemate aurelian-glacis corsair-casemate covert-bastion crystalline-casemate
+          federation-redoubt helix-bastion industrial-glacis riftjack-redoubt security-glacis
+          umbra-redoubt verdant-bastion`,
         ],
       ] as const
     ).flatMap(([massKg, guns]) =>
@@ -2106,3 +2124,17 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       inertiaKgM2: 0,
     })),
   ];
+
+/** Better technology keeps the pinned mass and inertia of the original model. */
+export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[] =
+  ORDINARY_INVENTORY_PHYSICAL_DEFINITIONS.flatMap((row) => {
+    if (
+      !row.id.startsWith("inventory:part.") ||
+      row.id.includes(".salvaged.") ||
+      !hasTechnology(row.id.split(".")[1]!)
+    )
+      return [row];
+    return TECHNOLOGIES.filter((t) => t <= OPEN_TECHNOLOGY).map((t) =>
+      t === 1 ? row : { ...row, id: technologyPartId(row.id, t) },
+    );
+  });

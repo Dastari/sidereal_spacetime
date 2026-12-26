@@ -1,3 +1,4 @@
+import { crewSight } from "./crew-sight";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DbConnection } from "./generated";
 import { createConnectionResources } from "./connection-resources";
@@ -64,6 +65,9 @@ type Asked = {
 };
 function world() {
   const raw: Record<string, Table> = {
+    currentInteriorCrew: table("characterId"),
+    roomCrew: table(),
+    ownCrewPass: table("pass"),
     nearShipMotion: table("shipId"),
     nearShipExhaust: table("shipId"),
     areaShipMotion: table(),
@@ -93,6 +97,7 @@ function world() {
   const connection = {
     isActive: true,
     reducers: {
+      sayCrewReady: async ({ pass }: { pass: string }) => void ready.push(pass),
       sayAreasReady: async (what: Record<string, bigint>) =>
         void ready.push(`${what.since}@${what.cellX}/${what.cellY}`),
     },
@@ -415,4 +420,45 @@ test("nobody can read a part by mistake", () => {
   const { db } = world();
   for (const part of ["nearShipMotion", "areaShipMotion"] as const)
     expect(() => db[part]).toThrow(/visibleShipMotion/);
+});
+
+test("one crew update across handover, no late acknowledgement or retained body on room loss", async () => {
+  const w = world(),
+    c = w.connection as unknown as DbConnection;
+  const sight = crewSight(c)!;
+  sight.start(w.resources);
+  const seen: string[] = [],
+    crew = c.db.currentInteriorCrew;
+  crew.onInsert(() => seen.push("+"));
+  crew.onUpdate(() => seen.push("="));
+  crew.onDelete(() => seen.push("-"));
+  const body = { characterId: "a", localX: 1 },
+    moved = { ...body, localX: 2 };
+  await w.tx([["currentInteriorCrew", "+", body]]);
+  await w.asked.at(-1)!.answer([["ownCrewPass", "+", { pass: "old" }]]);
+  const late = w.asked.at(-1)!;
+  await w.tx([
+    ["ownCrewPass", "-", { pass: "old" }],
+    ["ownCrewPass", "+", { pass: "next" }],
+  ]);
+  await late.answer();
+  expect(late.open).toBe(false);
+  expect(w.ready).not.toContain("old");
+  await w.asked.at(-1)!.answer([["roomCrew", "+", body]]);
+  expect(w.ready.at(-1)).toBe("next");
+  await w.tx([["currentInteriorCrew", "-", body]]);
+  await w.tx([
+    ["roomCrew", "-", body],
+    ["roomCrew", "+", moved],
+  ]);
+  expect(crew.characterId.find("a")).toEqual(moved);
+  await w.tx([
+    ["ownCrewPass", "-", { pass: "next" }],
+    ["roomCrew", "-", moved],
+  ]);
+  expect(crew.count()).toBe(0n);
+  expect(seen).toEqual(["+", "=", "-"]);
+  w.resources.dispose();
+  for (const key of ["ownCrewPass", "currentInteriorCrew", "roomCrew"])
+    expect(w.raw[key]!.listeners()).toBe(0);
 });

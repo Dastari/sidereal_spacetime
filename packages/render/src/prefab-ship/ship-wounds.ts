@@ -373,6 +373,8 @@ export function createShipWoundLayer(
   options: {
     view?: "deck" | "flight";
     exteriorOnly?: boolean;
+    /** Returns only the losses that need a replacement frame. */
+    outside?: (lost: readonly string[]) => readonly string[];
     /** Leaves lost parts out of the ship, where its model can do that. */
     hide?: (mountIds: readonly string[]) => boolean;
   } = {},
@@ -594,7 +596,12 @@ export function createShipWoundLayer(
         const first = wanted === undefined;
         const before = new Set(wounds.lost);
         wanted = text;
-        wounds = readShipWounds(text);
+        const next = readShipWounds(text);
+        // On the local ship an identified machine can keep its own torn
+        // casing. Remote hulls still use the public, shared wreckage model.
+        wounds = options.outside
+          ? { ...next, lost: options.outside(next.lost) }
+          : next;
         // What was broken before the ship came into view does not break again.
         plan(
           new Set(

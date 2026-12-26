@@ -74,6 +74,7 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
@@ -272,6 +273,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
+import { gradeRollout } from "./grade-rollout";
 import { applySystemFields, removeSystemField } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
@@ -286,8 +288,7 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
-  noteSteering,
-  steeredJustNow,
+  canRepeatSteering,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -1283,6 +1284,9 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    crewPassSwitch: crewPasses.crewPassSwitch,
+    crewReady: crewPasses.crewReady,
+    stationSeen: crewPasses.stationSeen,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -2048,17 +2052,27 @@ export const setIntent = db.reducer(
       actor.shipId,
     );
     const repeats =
+      (args.throttle !== 0 || args.turn !== 0) &&
+      !command.dx &&
+      !command.dy &&
       command.throttle === args.throttle &&
       command.turn === args.turn &&
       command.sprint === (args.sprint && args.throttle > 0) &&
       !args.dx &&
       !args.dy;
     const controlled =
+      !!(args.throttle || args.turn || args.dx || args.dy) &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
       (!boundFlight ||
-        (repeats && steeredJustNow(ctx, actor.id, actor.shipId)) ||
+        (repeats &&
+          canRepeatSteering(
+            ctx,
+            actor.id,
+            actor.shipId,
+            command.updatedMicros,
+          )) ||
         canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
@@ -2072,7 +2086,13 @@ export const setIntent = db.reducer(
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
-    if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    // The update below commits the validated sequence with the controls.
+    // Only walking can have changed the lease since canRecordInput above.
+    if (
+      (command.dx || command.dy) &&
+      !inputControl.canRecordInput(ctx, actor.id, args.sequence)
+    )
+      return;
     if (controlled && (args.throttle !== 0 || args.turn !== 0))
       endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
@@ -2935,7 +2955,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           stepZones(ctx, systemId, ships, trace, tick),
         canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
-          const able =
+          return (
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
             !(lockedTransitShips
@@ -2960,9 +2980,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                         !!powerOf(shipId)?.corePowered,
                     }
                   : undefined,
-              ));
-          noteSteering(ctx, characterId, actor?.shipId ?? "", able);
-          return able;
+              ))
+          );
         },
       });
     };
@@ -3219,6 +3238,16 @@ export const pickupGroundItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(inventoryOperations.pickupGroundItem)),
+);
+export const useOrdinaryStock = db.reducer(
+  {
+    itemId: t.string(),
+    fromGrade: t.u8(),
+    grade: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.useOrdinaryStock)),
 );
 export const splitInventoryStack = db.reducer(
   {
@@ -5409,6 +5438,25 @@ export const currentPassengerInterior = db.view(
   auth.gameView(passengerViews.currentPassengerInterior),
 );
 
+export const operatorSetCrewPasses = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  crewPasses.setCrewPasses,
+);
+export const sayCrewReady = db.reducer(
+  { pass: t.string() },
+  auth.gameAction(crewPasses.sayCrewReady),
+);
+export const ownCrewPass = db.view(
+  { name: "own_crew_pass", public: true },
+  t.array(crewPasses.passRow),
+  auth.gameView(crewPasses.ownCrewPass),
+);
+export const roomCrew = db.anonymousView(
+  { name: "room_crew", public: true },
+  { pass: t.string() },
+  t.array(passengerViews.interiorCrewProjection),
+  crewPasses.roomCrew,
+);
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },
   t.array(passengerViews.interiorCrewProjection),
@@ -6853,6 +6901,15 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+export const operatorGradeRollout = db.reducer(
+  {
+    operationId: t.string(),
+    action: t.string(),
+    expectedRevision: t.u64(),
+    expectedTechnology: t.u32(),
+  },
+  gradeRollout,
 );
 /** Release step: the asteroid fields of a star system onto its live map (#1180). */
 export const operatorApplySystemFields = db.reducer(

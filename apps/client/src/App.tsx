@@ -1,3 +1,4 @@
+import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -492,7 +493,7 @@ import {
 import { createPanelPages } from "./panel-pages";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
-import { stationWaysView } from "./station-ways";
+import { brokenEquipment, stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
@@ -623,6 +624,8 @@ export default function App({
   accountName?: string;
   onSignOut?: () => void;
 }) {
+  const [frames] = useState(createFrameReport);
+  const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
     new URLSearchParams(location.search).has("sharedWorldReview"),
   );
@@ -2422,6 +2425,7 @@ export default function App({
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
+          brokenEquipment: brokenEquipment(c.db, stationHere.stationId),
           cranes: c.db.visibleStationCranes.iter(),
           way: stationWayLit,
         })
@@ -3143,6 +3147,7 @@ export default function App({
       }
     : undefined;
   const isAdmin = developer.allowed;
+  useLayoutEffect(() => frames.reset, [frames, c, isAdmin]);
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
@@ -6768,6 +6773,23 @@ export default function App({
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
+                  frameReport: {
+                    label: frames.label,
+                    start() {
+                      const conn = connection.current;
+                      return (
+                        !!conn &&
+                        frames.start(
+                          scene,
+                          conn,
+                          () =>
+                            connection.current === conn &&
+                            conn.isActive &&
+                            !!live.current.uiState.isAdmin,
+                        )
+                      );
+                    },
+                  },
                   frameCapture: {
                     start: () => view.current?.frameCapture.start(),
                     remainingMs: () =>
@@ -7183,6 +7205,15 @@ export default function App({
                             }),
                         }
                       : undefined,
+                    useOrdinaryStock: (itemId, fromGrade, grade) =>
+                      void perform(() =>
+                        connection.current!.reducers.useOrdinaryStock({
+                          itemId,
+                          fromGrade,
+                          grade,
+                          ...inventoryCommand(),
+                        }),
+                      ),
                     destroyItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.destroyInventoryItem({
@@ -9330,6 +9361,7 @@ export default function App({
     cargoDeckId,
     placementBinding,
   ]);
+  if (appStarted !== undefined) frames.app(performance.now() - appStarted);
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&
     c?.isActive &&

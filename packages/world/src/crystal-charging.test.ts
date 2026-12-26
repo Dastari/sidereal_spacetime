@@ -6,6 +6,8 @@ import {
 } from "@sidereal/content/system-map";
 import { expect, test, vi } from "vitest";
 vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 5 }));
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
+setEconomyFactors({ "setting:workshop:technology": { price: 5 } });
 
 import { addToCrate, itemsIn } from "./factory-lines";
 import { gridStorageOf } from "./grid-storage";

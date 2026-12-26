@@ -7,7 +7,11 @@
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { isContraband } from "@sidereal/content/contraband";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
-import { besideProduct, type Bill } from "@sidereal/content/industry-core";
+import {
+  PLASMA_STORM,
+  besideProduct,
+  type Bill,
+} from "@sidereal/content/industry-core";
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
@@ -31,7 +35,7 @@ import {
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { SCRAP, scrapOf, scrapShare } from "@sidereal/content/recycling";
-import { SHOP_PRICES } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { silencerItem } from "@sidereal/content/silencers";
 import { strippedParts } from "@sidereal/content/taking-apart";
 import {
@@ -179,23 +183,37 @@ export function economyThings(): readonly EconomyThing[] {
   });
 }
 
-/** What a player can make today with the machines they can put up, from things they can hold. */
+/** What a player can make today in a storm or with the machines they can put up, from things they can hold. */
 export function madeByPlayers(): readonly string[] {
   const facilities = new Set(
     Object.values(BUILD_MACHINES).map(({ facility }) => facility),
   );
   const held = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
-  return [...keptProducts()].flatMap(([id, { id: product, recipe }]) => {
-    if (!recipe || !facilities.has(recipe.facility) || !held.has(id)) return [];
-    // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
-    if (product.startsWith("item:") && !isHandmade(id)) return [];
-    const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
-    return Object.keys(recipe.inputs).every((part) => held.has(nameOf(part))) &&
-      recipe.output <= bufferUnits &&
-      Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) <= bufferUnits
-      ? [id]
-      : [];
-  });
+  return [...keptProducts()].flatMap(
+    ([id, { id: product, recipe, source, charged }]) => {
+      if (!held.has(id)) return [];
+      // On a cargo grid the storm supplies the energy, with no machine or input buffer.
+      if (
+        charged &&
+        source === PLASMA_STORM &&
+        charged.output > 0 &&
+        Object.keys(charged.inputs).every((part) => held.has(nameOf(part)))
+      )
+        return [id];
+      if (!recipe || !facilities.has(recipe.facility)) return [];
+      // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
+      if (product.startsWith("item:") && !isHandmade(id)) return [];
+      const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
+      return Object.keys(recipe.inputs).every((part) =>
+        held.has(nameOf(part)),
+      ) &&
+        recipe.output <= bufferUnits &&
+        Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) <=
+          bufferUnits
+        ? [id]
+        : [];
+    },
+  );
 }
 
 /** How far a skill or a talent can change amounts or prices, as a share. Every effect is here, so a new
@@ -248,7 +266,7 @@ export function economyRules(planId?: string): EconomyRules {
     buy.set(id, Math.min(buy.get(id) ?? Infinity, credits * cheaper));
   const items = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
   const best = (worth: bigint | undefined) =>
-    worth ? Number(payPrice(worth, { quantity: 0, full: 1 })) : 0;
+    worth ? Number(payPrice(worth, { quantity: 0, full: 1 }, SHOP_TERMS)) : 0;
   const taken = (d: InventoryDefinition) =>
     shops.some((shop) => shopTakesBack(shop, d));
   // The yard weighs material out without rounding, and orders what no shop has.
@@ -260,12 +278,12 @@ export function economyRules(planId?: string): EconomyRules {
     for (const { definitionId, price, swing } of bulkOffers(shop)) {
       bulk.set(definitionId, shop);
       // By the kilogram nothing is rounded.
-      if (price) cheapest(definitionId, price * askTimes(2, swing));
+      if (price) cheapest(definitionId, price * askTimes(2, swing, SHOP_TERMS));
     }
     // A quartermaster sells for Chits, which nobody can buy, and binds what is sold.
     if (shop.faction) continue;
     for (const offer of shopOffers(shop)) {
-      const paid = askPrice({ shop, offer }, 2 * offer.full);
+      const paid = askPrice({ shop, offer }, 2 * offer.full, SHOP_TERMS);
       cheapest(offer.definitionId, paid);
       const d = items.get(offer.definitionId)!;
       const gets = taken(d)

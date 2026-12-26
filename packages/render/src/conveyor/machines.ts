@@ -15,6 +15,7 @@ import {
 import type { MachineSpot } from "@sidereal/sim/conveyor-layout";
 import type { PlantStatus } from "@sidereal/sim/factory-floor";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
+import { machineCover } from "../machine-damage";
 import { factoryMotion, paintMachine } from "./technology";
 import type { AssetUrl } from "./assets";
 
@@ -189,13 +190,16 @@ export async function createMachine(
     lamps.push({ ready, wait });
   }
   // Join everything that never moves, one mesh per material.
+  function stationary(mesh: Mesh) {
+    let part: { parent: unknown } | null = mesh;
+    while (part && !moving.has(part)) part = part.parent as typeof part;
+    return !part;
+  }
   const still = new Map<PBRMaterial, Mesh[]>();
   for (const mesh of meshes) {
     if (!mesh.getTotalVertices() || !(mesh.material instanceof PBRMaterial))
       continue;
-    let part: { parent: unknown } | null = mesh;
-    while (part && !moving.has(part)) part = part.parent as typeof part;
-    if (part) continue;
+    if (!stationary(mesh)) continue;
     still.set(mesh.material, [...(still.get(mesh.material) ?? []), mesh]);
   }
   for (const group of still.values()) {
@@ -211,6 +215,8 @@ export async function createMachine(
   for (const m of meshes) m.isPickable = false;
   if (hall) root.parent = hall;
 
+  let cover: Mesh | undefined,
+    loss = 0;
   let shown: Clip | undefined;
   let since = 0;
   const pose = (clip: Clip, part: number) => {
@@ -233,7 +239,12 @@ export async function createMachine(
       overheated?: boolean,
     ) {
       motion?.advance(seconds, status, damage, overheated);
-      const phase = motion?.state.phase;
+      // Plain models have a power-down clip but no broken joint. A stoppage
+      // without the remaining HP counts as half damaged, as in technology.ts:
+      // the warning lamp stays on.
+      const lost = damage ?? (status === "damaged" ? 0.5 : 0);
+      const next = motion || !lost ? 0 : lost === 1 ? 2 : 1;
+      const phase = next === 2 ? "broken" : motion?.state.phase;
       const clip =
         phase === "broken"
           ? "off"
@@ -269,6 +280,13 @@ export async function createMachine(
             ? 0
             : 1,
         );
+      if (next !== loss) {
+        cover?.dispose();
+        loss = next;
+        cover = loss
+          ? machineCover(root, meshes.filter(stationary), loss === 2, spot.id)
+          : undefined;
+      }
       const lamp = clip === "idle" ? readyLampFor(status, seconds) : "ready";
       for (const { ready, wait } of lamps) {
         wait.scaling.setAll(lamp === "wait" ? 1 : 0);
