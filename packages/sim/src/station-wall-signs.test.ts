@@ -4,6 +4,7 @@ import {
   stationDoorSigns,
   stationSigns,
 } from "@sidereal/content/station-wayfinding";
+import { STATION_PIECES } from "@sidereal/content/station-furnish-pieces";
 import { stationStructure } from "./station-structure";
 import { wallPrintsOf } from "./station-wall-signs";
 
@@ -19,6 +20,45 @@ it("prints nothing behind a large wall screen", () => {
     ).map(() => p.id);
   });
   expect(behind).toEqual([]);
+});
+
+it("no furniture covers what is printed on a wall", () => {
+  const covered = ["keystone", "tumbe"].flatMap((id) => {
+    const { plan, furnish } = stationStructure(id, 1)!;
+    const all = wallPrintsOf(plan, furnish);
+    return all.flatMap((p) => {
+      const [x0, y0, x1, y1] = plan.rooms.find((r) => r.id === p.room)!.rect,
+        along = p.facing % 2 ? 1 : 0,
+        // A code alone does not stand right on a shelf, if the room has another.
+        lone = !all.some((q) => q.room === p.room && q !== p),
+        foot = p.bare ? (lone ? 2.6 : 2.5) : p.high ? 2.05 : 1.6;
+      return furnish!.rooms[p.room]!.filter(([piece, x, y, z, turn]) => {
+        const [ax, ay, , bx, by, top] = STATION_PIECES.get(piece)!.bounds,
+          [c, s] = [Math.cos, Math.sin].map((f) => f((turn * Math.PI) / 180)),
+          corners = [ax, bx].flatMap((a) =>
+            [ay, by].map((b) => [x + a * c! - b * s!, y + a * s! + b * c!]),
+          ),
+          [us, vs] = [0, 1].map((k) => corners.map((q) => q[k]!)),
+          side = [us!, vs!][along]!,
+          // Seen from above, a thing hides less the further it is from the wall's face.
+          off = Math.max(
+            0,
+            [
+              y1 - Math.max(...vs!),
+              x1 - Math.max(...us!),
+              Math.min(...vs!) - y0,
+              Math.min(...us!) - x0,
+            ][p.facing]! - 0.2,
+          );
+        return (
+          Math.min(Math.max(...side), p.at[along]! + p.width / 2) -
+            Math.max(Math.min(...side), p.at[along]! - p.width / 2) >
+            0.1 && z + top - off * Math.SQRT1_2 > foot + 0.05
+        );
+      }).map(([piece]) => `${id} ${p.id} ${piece}`);
+    });
+  });
+  expect(covered).toEqual([]);
 });
 
 it("prints no room name across the way to a ship or to the next wing", () => {
