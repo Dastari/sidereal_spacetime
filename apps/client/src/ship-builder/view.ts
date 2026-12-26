@@ -27,7 +27,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
-  isSideGun,
+  isSidePart,
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
@@ -1003,7 +1003,7 @@ export function worldView(
     holdingSideGun =
       !!held &&
       !!design.catalog.get(held.what) &&
-      isSideGun(design.catalog.get(held.what)!),
+      isSidePart(design.catalog.get(held.what)!),
     holdingEngine =
       !!held && design.catalog.get(held.what)?.category === "propulsion",
     holdingRoof =
@@ -1191,7 +1191,7 @@ export function pieceView(
     const roomTool = !!held.roomFrom || isRoomTool(held.what);
     const isSide =
       !!design.catalog.get(held.what) &&
-      isSideGun(design.catalog.get(held.what)!);
+      isSidePart(design.catalog.get(held.what)!);
     const isEngine = design.catalog.get(held.what)?.category === "propulsion";
     const { roof } = held,
       { otherMount } = design;
@@ -1325,7 +1325,7 @@ export function pieceView(
   const inside = selected.kind === "part" || selected.kind === "furniture";
   const selectedSpec = design.catalog.get(selected.what);
   const sideGun =
-    selected.kind === "side" && !!selectedSpec && isSideGun(selectedSpec);
+    selected.kind === "side" && !!selectedSpec && isSidePart(selectedSpec);
   const engine =
     selected.kind === "side" && selectedSpec?.category === "propulsion";
   const editableOutside = sideGun || engine || selected.kind === "roof";

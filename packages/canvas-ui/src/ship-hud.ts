@@ -69,6 +69,8 @@ export type ShipHudState = {
   };
   /** Present at the helm. The row comes with the first time that this ship runs dark. */
   dark?: { row?: DarkState & { ended: string } };
+  /** Present at the helm, with the kinds of lamps that this ship has. */
+  lamps?: { front?: boolean; spot?: boolean };
   /** Server-confirmed guided missiles currently targeting this ship. */
   incomingMissiles?: number;
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
@@ -568,6 +570,7 @@ type ShipActions = FireActions & {
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   dark?: () => void;
+  lamps?: (kind: "front" | "spot") => void;
   cruise?: () => void;
   supercruise?: () => void;
   systems?: () => void;
@@ -967,8 +970,41 @@ export function drawShipActions(
       note: refusal || "Run dark. Harder to find, weapons and shields off",
       action: dark && !refusal ? actions.dark : undefined,
     },
+    ...lampSlots(state.lamps, actions.lamps),
   ];
   drawSlots(ui, r, slots);
+}
+
+/** Only the lamps that this ship has. */
+function lampSlots(
+  lamps: ShipHudState["lamps"],
+  turn: ShipActions["lamps"],
+): Slot[] {
+  const slot = (kind: "front" | "spot", more: Omit<Slot, "id">): Slot[] =>
+    lamps?.[kind] === undefined
+      ? []
+      : [
+          {
+            ...more,
+            id: "ship-lamp-" + kind,
+            active: lamps[kind],
+            action: turn && (() => turn(kind)),
+          },
+        ];
+  return [
+    ...slot("front", {
+      key: "O",
+      label: "Lights",
+      icon: "headlights",
+      note: "Front lights",
+    }),
+    ...slot("spot", {
+      key: "8",
+      label: "Spot",
+      icon: "spotlight",
+      note: "Spot light. It follows your aim",
+    }),
+  ];
 }
 
 function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {

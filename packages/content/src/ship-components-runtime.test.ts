@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { isShipLamp } from "./ship-lamps";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS } from "./prefabs/index";
@@ -39,7 +40,10 @@ describe("published ship component GLBs", () => {
     const published = new Set(manifest.components.map((c) => c.id));
     const used = [
       ...new Set(PREFAB_SHIPS.flatMap((p) => p.mounts.map((m) => m.component))),
-    ].sort();
+    ]
+      // Lamps outside have models of their own.
+      .filter((id) => !isShipLamp(id))
+      .sort();
     expect(used.filter((id) => !published.has(id))).toEqual([]);
     for (const id of used) {
       expect(existsSync(resolve(runtime, `${id}.glb`)), id).toBe(true);

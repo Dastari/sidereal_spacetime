@@ -2225,6 +2225,52 @@ const droneBaySpec: KindSpec = {
     "Launch hatch plus drone cradles. Drones and their stats are not modelled yet; each drone uses a control slot.",
 };
 
+/** Lamps outside (#1717): what their light does is in `ship-lamps.ts`. They stand on the side of a hull or on its
+ * roof; the head is always upright. */
+const lampSpec = (
+  kind: "front-light" | "spot-light",
+  name: string,
+  values: Pick<KindSpec, "massKg" | "power" | "heat" | "cost" | "buildTimeS">,
+  notes: string,
+): KindSpec => ({
+  kind,
+  name,
+  family: "utility",
+  sizes: SMMD,
+  sockets: ["face", "top"],
+  envelope: (i) => outward([0.8, 1.2][i], [0.8, 1.2][i], [0.9, 1.35][i]),
+  hp: [40, 90],
+  crew: { automation: "manual", station: "pilot" },
+  techTier: [1, 1],
+  notes,
+  ...values,
+});
+const frontLightSpec = lampSpec(
+  "front-light",
+  "Front light",
+  {
+    massKg: [18, 45],
+    // On, it always draws the same: a lamp of a ship without power is dark.
+    power: { idle: [0.4, 0.9], active: [0.4, 0.9] },
+    heat: { idle: [0, 0], active: [0.1, 0.2] },
+    cost: [320, 760],
+    buildTimeS: [30, 70],
+  },
+  "Shines ahead of the ship, whichever side of the hull it stands on.",
+);
+const spotLightSpec = lampSpec(
+  "spot-light",
+  "Spot light",
+  {
+    massKg: [26, 64],
+    power: { idle: [0.6, 1.4], active: [0.6, 1.4] },
+    heat: { idle: [0, 0], active: [0.1, 0.3] },
+    cost: [560, 1250],
+    buildTimeS: [45, 95],
+  },
+  "Its head turns to where the pilot looks.",
+);
+
 // ----------------------------------------------------------- structure/edge
 const access = (a: NonNullable<ShipComponentDefinition["access"]>) => ({
   access: a,
@@ -2732,6 +2778,8 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   clampSpec,
   miningSpec,
   droneBaySpec,
+  frontLightSpec,
+  spotLightSpec,
   cargoDoorSpec,
   ...airlockSpecs,
   ...hatchSpecs,

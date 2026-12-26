@@ -140,3 +140,35 @@ it("applies a typed text before the control that is pressed next, however quick 
   f.click("props-main-on");
   expect(story).toEqual({ name: "New", on: true });
 });
+
+it("leaves a name on Enter, so the next key is a command and not a letter", () => {
+  const f = kitFixture(480, 320),
+    grid = createPropertyGrid(f.ui, "props", { label: "Values" });
+  let name = "Hangar 1";
+  f.ui.draw = () =>
+    grid.draw(
+      { x: 0, y: 0, w: 480, h: 320 },
+      {
+        groups: [
+          {
+            ...{ id: "room", title: "Room" },
+            fields: [
+              {
+                ...{ id: "name", label: "Name", value: name },
+                kind: "text",
+                onChange: (next) => (name = next),
+              },
+            ],
+          },
+        ],
+      },
+    );
+  f.paint();
+  f.click("props-room-name");
+  expect(f.ui.focus).toBe("props-room-name");
+  f.type("x");
+  f.key("Enter");
+  expect(name).toContain("x");
+  expect(f.ui.focus).toBe("");
+  expect(f.ui.blocked()).toBe(false);
+});
