@@ -204,3 +204,43 @@ test("Ship systems Hull tab shows severed conduit cost, refusal, and splice acti
     true,
   );
 });
+
+test("the Mounts tab opens a drone bay that stands on the roof, and pauses its drones (#1241)", () => {
+  const { ui } = kitFixture(1280, 800);
+  ui.width = 1280;
+  ui.height = 800;
+  const openRepairBay = vi.fn(),
+    switchRepairBay = vi.fn();
+  let inReach = false;
+  const view = createShipSystemsWindow(
+    (): ShipSystemsState => ({
+      ...{ ready: true, name: "Rinsey", status: "", error: "", pending: "" },
+      ...{ budget: [], issues: [], engines: [], canInspect: false },
+      directoryKey: "k",
+      directory: [
+        {
+          ...{ id: "mount:drones", group: "Mounts", name: "Drone bay MD" },
+          ...{ status: "Works", details: [], links: [], ports: [] },
+          repairBay: { deviceId: "bay", enabled: true, patches: 2, inReach },
+        },
+      ],
+    }),
+    {
+      ...{ close: vi.fn(), inspect: vi.fn(), power: vi.fn() },
+      ...{ openRepairBay, switchRepairBay },
+    },
+    { initialGroup: "Mounts" },
+  );
+  const hit = (id: string) => {
+    ui.hits = [];
+    view.draw(ui);
+    return ui.hits.find((h) => h.id === id);
+  };
+  expect(hit("repair-bay-open-bay")?.disabled).toBe(true);
+  hit("repair-bay-switch-bay")?.action?.();
+  expect(switchRepairBay).toHaveBeenCalledWith("bay", false);
+  inReach = true;
+  expect(hit("repair-bay-open-bay")?.disabled).toBeFalsy();
+  hit("repair-bay-open-bay")?.action?.();
+  expect(openRepairBay).toHaveBeenCalledWith("bay");
+});

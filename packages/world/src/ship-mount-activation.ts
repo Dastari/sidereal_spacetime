@@ -316,7 +316,18 @@ export function loadRig(ctx: Context, shipId: string) {
       ),
     );
   }
-  return { ...binding, ready, lack };
+  // Cool Hands: the guns of whoever sits at the helm hit in full further out, also those that fire by themselves.
+  const { gunRange } = effectsOf(ctx.db, occupantOf(ctx, shipId)),
+    arcs =
+      gunRange === 1
+        ? binding.arcs
+        : binding.arcs.map((arc) => {
+            const weapon = binding.installed(arc.mount)?.weapon;
+            return weapon && weapon.class !== "missile"
+              ? { ...arc, reach: gunRange }
+              : arc;
+          });
+  return { ...binding, arcs, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -2288,8 +2299,9 @@ export function ownScannerPlot(ctx: ReadContext) {
     const { boresightRad, arcDeg, rangeM } = arc;
     return { x, y, boresightRad, arcDeg, rangeM };
   });
-  // An area of the map may let scanners reach less far.
-  const share = areaRulesReader(ctx.db)(at).sensorShare;
+  // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
+  // the position of `at` changes at every step, and the plot would run again with it.
+  const share = areaRulesReader(ctx.db)(source).sensorShare;
   const receivers = scan.map((arc) => ({
     arc,
     sensitivity:

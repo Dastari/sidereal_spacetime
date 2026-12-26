@@ -1,10 +1,16 @@
+import { overlaps } from "../layout";
 import { afterEach, expect, it, vi } from "vitest";
 import { ACTION_IDS, actionRow, type Situation } from "./actions";
 import { CONTROLS_STORE, createBindings } from "./bindings";
 import { createPlayerControls, type ActionPress } from "./controls";
 import { nextInDirection } from "./focus-direction";
 import { createPadPointer } from "./pad-pointer";
-import { touchHudRects, touchLayout, touchRects } from "./touch-controls";
+import {
+  touchHudRects,
+  touchLayout,
+  touchRects,
+  touchWindowRoom,
+} from "./touch-controls";
 import { edgeLayout, markerBounds } from "../edge-markers";
 import { actionBarRect, helmBarRect } from "../action-bar";
 
@@ -218,6 +224,25 @@ it.each([
           r.y + r.h <= hud.skills.y,
       ).toBe(true);
   }
+});
+
+it("gives windows the side of the stick, for the left hand too", () => {
+  for (const [w, h] of [
+    [390, 844],
+    [844, 390],
+  ])
+    for (const leftHanded of [false, true]) {
+      const now = { situation: "helm" as const, aiming: true },
+        settings = { leftHanded, touchSize: 1 },
+        hud = touchHudRects(helmBarRect(w, h), 116, w, now, settings),
+        rims = touchRects(hud.area, now, settings),
+        room = touchWindowRoom({ w, h }, 116, rims, hud.interaction, w - 180);
+      expect(room.x).toBeGreaterThanOrEqual(8);
+      expect(room.x + room.w).toBeLessThanOrEqual(w - 8);
+      expect(room.h).toBeGreaterThan(140);
+      expect(rims.filter((r) => overlaps(r, room))).toEqual([]);
+      if (w > h) expect(room.x === 8).toBe(!leftHanded);
+    }
 });
 
 it("keeps the waypoint at the edge of the picture clear of the thumbs", () => {

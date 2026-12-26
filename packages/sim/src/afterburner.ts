@@ -162,6 +162,57 @@ const pushes = {
   left: (a: Actuator) => Math.sin(a.rotation) > 0.999999,
   right: (a: Actuator) => Math.sin(a.rotation) < -0.999999,
 };
+/** One list for each compiled ship: the allocator keeps its preparation by the list. */
+const pushedJets = new WeakMap<
+  ThrustControl["actuators"],
+  { scale: number; actuators: ThrustControl["actuators"] }
+>();
+/** Light Touch (#471): everything but the main drives pushes harder, so the ship brakes, slides and
+ * turns harder. Its top speeds stay. One that turns only as fast as it can stop turns a little faster. */
+export function pushJets<T extends ThrustControl>(
+  control: T,
+  scale: number,
+): T {
+  const e = control.envelope;
+  if (scale === 1 || !e) return control;
+  let jets = pushedJets.get(control.actuators);
+  if (jets?.scale !== scale) {
+    jets = {
+      scale,
+      actuators: control.actuators.map((a) =>
+        isMainDrive(a) ? a : { ...a, maxThrustN: a.maxThrustN * scale },
+      ),
+    };
+    pushedJets.set(control.actuators, jets);
+  }
+  // The jets of a small ship can do more than its flight computer asks of them. A tenth more is a
+  // tenth more than the ship did before, so the computer asks for that much more as well.
+  const { profile } = control,
+    { maxAcceleration: most, maxAngularAcceleration: mostTurn } = profile,
+    harder = (has: number, asked: number) => Math.min(has, asked) * scale,
+    envelope = {
+      ...e,
+      reverse: harder(e.reverse, most),
+      left: harder(e.left, most),
+      right: harder(e.right, most),
+      angularPositive: harder(e.angularPositive, mostTurn),
+      angularNegative: harder(e.angularNegative, mostTurn),
+    };
+  return {
+    ...control,
+    actuators: jets.actuators,
+    envelope,
+    profile: {
+      ...profile,
+      maxAcceleration: Math.max(
+        ...[most, envelope.reverse, envelope.left, envelope.right],
+      ),
+      maxAngularAcceleration: Math.max(
+        ...[mostTurn, envelope.angularPositive, envelope.angularNegative],
+      ),
+    },
+  };
+}
 
 export function overdrive<T extends ThrustControl>(
   control: T,

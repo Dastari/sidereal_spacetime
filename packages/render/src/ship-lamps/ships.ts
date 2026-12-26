@@ -165,6 +165,10 @@ function hullBoxes(doc: ShipPrefabDocumentV1) {
   return boxes;
 }
 
+/** With the roof of the own ship cut away for whoever is aboard, its roof lamps go too. They still shine. */
+export const withoutRoofLamps = (shown: readonly ShownLamp[]) =>
+  shown.filter(({ ship, place }) => !ship.own || place.out !== undefined);
+
 export function createShipLampSources() {
   const catalog = defaultPrefabComponentCatalog();
   /** The heads that have been turned, by ship and mount. */
