@@ -583,8 +583,8 @@ it("knows which hatches of a docked ship open into the station", () => {
   expect(open({ phase: "departing" })).toEqual([]);
   const of = (kind: string) =>
     plan.berths.find((berth) => berth.kind === kind)!.id;
-  // A hangar has air all around the ship, a cargo bay has none.
-  expect(open({ berthId: of("bay") })).toEqual(["lock", "other"]);
+  // Its own hangar has air all around the ship, a cargo bay has none.
+  expect(open({ berthId: of("pad") })).toEqual(["lock", "other"]);
   expect(open({ berthId: of("cargo") })).toEqual([]);
 });
 

@@ -327,7 +327,7 @@ it("lights one power section by itself, with all that stands in it", () => {
 it("draws the outside only for people who are not in it", () => {
   const { scene, engine } = setup();
   const roofs = stationRoofs(station()).map(({ room }) => room.id);
-  expect(roofs).toContain("h1");
+  expect(roofs).toContain("pad-bay-P1");
   const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
   const outside = createStationExteriors(scene, { glassFadeMs: 0 });
   const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
@@ -339,16 +339,16 @@ it("draws the outside only for people who are not in it", () => {
   expect(show()).toBe(false);
   expect(near()).toContain("station-exterior:shell");
   expect(near()).not.toContain("station-exterior:far");
-  outside.setOpenRoofs("k", new Set(["h1"]));
+  outside.setOpenRoofs("k", new Set(["pad-bay-P1"]));
   show();
-  expect(near()).not.toContain("station-exterior:roof:h1");
+  expect(near()).not.toContain("station-exterior:roof:pad-bay-P1");
   // A floor lies under it, and it goes away with the roof back on.
-  expect(near()).toContain("station:h1:floor");
+  expect(near()).toContain("station:pad-bay-P1:floor");
   outside.setOpenRoofs("k", new Set());
   show();
-  expect(near()).toContain("station-exterior:roof:h1");
-  expect(near()).not.toContain("station:h1:floor");
-  outside.setOpenRoofs("k", new Set(["h1"]));
+  expect(near()).toContain("station-exterior:roof:pad-bay-P1");
+  expect(near()).not.toContain("station:pad-bay-P1:floor");
+  outside.setOpenRoofs("k", new Set(["pad-bay-P1"]));
   show();
   camera.position.y = 9000;
   camera.computeWorldMatrix();
@@ -405,11 +405,11 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
     },
     mesh = (name: string) => scene.getMeshByName(name)!;
   at(5000);
-  const roof = mesh("station-exterior:roof:h1");
-  outside.setOpenRoofs("k", new Set(["h1"]));
+  const roof = mesh("station-exterior:roof:pad-bay-P1");
+  outside.setOpenRoofs("k", new Set(["pad-bay-P1"]));
   at(6000);
   expect(roof.isEnabled()).toBe(true);
-  expect(mesh("station:h1:floor").isEnabled()).toBe(true);
+  expect(mesh("station:pad-bay-P1:floor").isEnabled()).toBe(true);
   expect(at(6400)).toBe(true);
   expect(roof.visibility).toBeCloseTo(0.6);
   // Turned back halfway, it goes on from there.
@@ -417,7 +417,7 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
   at(6400);
   at(6600);
   expect(roof.visibility).toBeCloseTo(0.8);
-  outside.setOpenRoofs("k", new Set(["h1"]));
+  outside.setOpenRoofs("k", new Set(["pad-bay-P1"]));
   at(6600);
   at(7500);
   expect(roof.isEnabled()).toBe(false);
@@ -427,12 +427,12 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
   at(9100);
   expect(roof.isEnabled()).toBe(true);
   expect(roof.visibility).toBe(1);
-  expect(mesh("station:h1:floor").isEnabled()).toBe(false);
+  expect(mesh("station:pad-bay-P1:floor").isEnabled()).toBe(false);
   // A station that comes into view with the hangar open shows it open.
   outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
-  outside.setOpenRoofs("k", new Set(["h1"]));
+  outside.setOpenRoofs("k", new Set(["pad-bay-P1"]));
   at(10000);
-  expect(mesh("station-exterior:roof:h1").isEnabled()).toBe(false);
+  expect(mesh("station-exterior:roof:pad-bay-P1").isEnabled()).toBe(false);
   clock.mockRestore();
   outside.dispose();
   engine.dispose();
@@ -440,7 +440,7 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
 
 it("opens a bay two storeys high from its floor to its roof", () => {
   const { scene, engine } = setup(),
-    { plan } = stationStructure("keystone", 2)!,
+    { plan } = stationStructure("keystone", 3)!,
     compiled = stationStructure(plan.id, plan.revision)!,
     pads = plan.berths.filter(({ kind }) => kind === "pad");
   // Nothing crosses the mouth halfway up: only the beam at its very top does.
@@ -465,7 +465,7 @@ it("opens a bay two storeys high from its floor to its roof", () => {
     camera = new FreeCamera("c", new Vector3(30, 200, 30), scene),
     names = () => {
       outside.update(
-        [{ id: "k", planId: plan.id, planRevision: 2, x: 0, y: 0, heading: 0 }],
+        [{ id: "k", planId: plan.id, planRevision: 3, x: 0, y: 0, heading: 0 }],
         { x: 0, y: 0 },
         undefined,
         camera,

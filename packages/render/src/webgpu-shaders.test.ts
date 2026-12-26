@@ -294,7 +294,7 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     surround.update(
       {
         station: stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
-        visible: new Set(["wharf", "h1", "atrium"]),
+        visible: new Set(["wharf", "pad-bay-P1", "atrium"]),
         open: new Set(),
       },
       new TransformNode("station", scene),
