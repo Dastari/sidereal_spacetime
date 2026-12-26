@@ -1086,6 +1086,7 @@ export function tryBoardFromStation(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: 0n,
     },
     [x, y],

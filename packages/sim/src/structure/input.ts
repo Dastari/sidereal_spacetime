@@ -68,6 +68,7 @@ export interface StructureMount {
   engine?: true;
 }
 export interface StructureInput {
+  tallHold?: boolean;
   id: string;
   /** Always there, also while every ship has one deck. */
   deck: number;

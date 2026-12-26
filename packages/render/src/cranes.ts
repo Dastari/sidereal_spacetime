@@ -111,6 +111,14 @@ type Part =
   | "jib-grab"
   | "lamp"
   | "ground";
+export const BRIDGE_PIECES = [
+  PIECES.truck,
+  PIECES.girder,
+  PIECES.trolley,
+  PIECES.grab,
+  PIECES.rope,
+  PIECES.crate,
+];
 const PARTS_OF: Record<Crane["kind"], readonly Part[]> = {
   bridge: ["truck", "girder", "trolley", "grab", "rope", "lamp", "ground"],
   jib: ["jib", "jib-trolley", "grab", "rope", "lamp", "ground"],
@@ -194,18 +202,23 @@ function lampMesh(scene: Scene) {
 
 export function attachStationCranes(
   scene: Scene,
-  view: Pick<StationView, "input" | "station" | "rooms" | "materials">,
+  view: {
+    station: { plan: StationPlan };
+    rooms: Pick<StationView["rooms"], "node" | "visible">;
+    materials: Pick<StationView["materials"], "solid">;
+  },
   read: (id: string) => Promise<StationKitPiece | undefined> = (id) =>
     stationFurnishPiece(id),
   plant?: StationPlant,
+  fitted?: ReturnType<typeof createStationKit>,
 ) {
   const { plan } = view.station,
     rooms = new Map<string, Crane[]>();
   for (const crane of plan.cranes ?? [])
     rooms.set(crane.room, [...(rooms.get(crane.room) ?? []), crane]);
-  const kit = createStationKit([], stationFurnishRow);
-  let asked = false,
-    loaded = false,
+  const kit = fitted ?? createStationKit([], stationFurnishRow);
+  let asked = !!fitted,
+    loaded = !!fitted,
     seconds = 0;
   const light: Partial<Record<"ground" | "lamp", StandardMaterial>> = {};
   const glowing = (kind: "ground" | "lamp") => {
