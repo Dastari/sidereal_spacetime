@@ -1250,8 +1250,12 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       numbered("slot", 5)
     ) {
-      if (actions.inventory)
-        liveInventoryActions.activateHotbar(numbered("slot", 5)! - 1);
+      const slot = numbered("slot", 5)! - 1;
+      if (!actions.inventory) return true;
+      // An empty one opens the bag to fill it, as a click on it does.
+      if (state.inventory?.hotbar.some((h) => h.slot === slot && h.itemId))
+        liveInventoryActions.activateHotbar(slot);
+      else inventory.open("inventory");
       return true;
     }
     if (
@@ -2250,7 +2254,10 @@ export function createGameUI(
     const progress = progressState() && progressSummary(progressState()!);
     const menuWidth = narrow ? 44 : 104;
     const levelLabel =
-      progress && `${narrow ? "Lv" : "Level"} ${progress.level}`;
+      progress &&
+      `${narrow ? "Lv" : "Level"} ${progress.level}` +
+        // Points that wait to be spent: a star alone says that to nobody.
+        (progress.free && !narrow ? ` · +${progress.free}` : "");
     const levelIcon = progress?.free ? ("star" as const) : undefined;
     const buttonWidths = levelLabel
       ? [

@@ -18,4 +18,5 @@ export default __t.row({
   radius: __t.f64(),
   height: __t.f64(),
   name: __t.string(),
+  starJson: __t.string().name("star_json"),
 });
