@@ -123,7 +123,7 @@ describe("the outpost Tumbe", () => {
       [26, 1.6],
       [26, 38.4],
       [50, 20],
-    ] as const)
+    ] as StationPoint[])
       expect(below(wingToStation(wing("pad"), at)), `${at}`).toBe(true);
     const shops = STATION_SHOPS.filter(({ planId }) => planId === plan.id);
     expect(shops).toHaveLength(2);
