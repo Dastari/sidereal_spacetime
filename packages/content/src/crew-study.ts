@@ -218,6 +218,11 @@ const handModelsById = new Set([
   "buttress-ballistic",
   "barbican-ballistic",
 
+  "bastion-ballistic",
+  "redoubt-ballistic",
+  "glacis-ballistic",
+  "casemate-ballistic",
+
   "drover-ballistic",
   "turnstile-ballistic",
   "outrider-ballistic",

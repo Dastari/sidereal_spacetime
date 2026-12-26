@@ -37512,6 +37512,78 @@
           "bytes": 8996
         }
       ]
+    },
+    {
+      "path": "assets/ci/hand-military-heavy-r001-lfs.tar.xz",
+      "bytes": 131456,
+      "sha256": "8da51995cd2e1f046744738f9c85cbe2e90baa8df09527eea5e8183df3448612",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0dcc054fbd7cf1fd997235dc7bdb6be80f8209556e1251ab2a3c06a6a3c0f7cc",
+          "bytes": 8314
+        },
+        {
+          "sha256": "1661680b2889f810f3f99dc7110d262d40a7a19512e44efe39ab2ac2766289e5",
+          "bytes": 7996
+        },
+        {
+          "sha256": "17af636a54f4e98a741caa1780bfb44d9f4dad6ee7940eb1d6b9373eef4ab10a",
+          "bytes": 8088
+        },
+        {
+          "sha256": "27868132d6c803f875217c133e01535a0dfdb51438cabf41c20f95b25a4904cf",
+          "bytes": 7804
+        },
+        {
+          "sha256": "279059c90f38be014ee6ddce00504e264ce2238ce04db13a24417c01146130e8",
+          "bytes": 8948
+        },
+        {
+          "sha256": "42e396351facbc5a348c4dd7eed0c0d4f77156532cb29e2b08382d5d8682dfd1",
+          "bytes": 9046
+        },
+        {
+          "sha256": "4d1ce76df40e959ba5e95f34a138242258bd88ac794a6c91bd16d77d2eb07b05",
+          "bytes": 8302
+        },
+        {
+          "sha256": "4d3c4246c01994b794358425712965d756c654129e986c49454d94856c9eae8e",
+          "bytes": 9100
+        },
+        {
+          "sha256": "77ca33518a67583e27754492b0e4db6b618d09843d3f52087e91581c077b678e",
+          "bytes": 9316
+        },
+        {
+          "sha256": "84aaaf7ac9ac8182633f110a0369e281dd7c7bfc149320300af1811d31a1ccef",
+          "bytes": 9256
+        },
+        {
+          "sha256": "9b4e66abb425480e95e11aefc3b766ea00fde3b57829fe564eac78d801d9e7be",
+          "bytes": 9014
+        },
+        {
+          "sha256": "c7db8392945c8f2c710a6b3891d9114c931a1e3a686e0b13fc3417bcfb641734",
+          "bytes": 7946
+        },
+        {
+          "sha256": "e10f8c57e4cac89aaf6da98beb1c913b915cd5b6f7e13ac3731bb0c7b19f4c34",
+          "bytes": 7744
+        },
+        {
+          "sha256": "ef095bdaa058a0d0545027c936f963452367d98e1f473d57950b5d5af6f6e67f",
+          "bytes": 8946
+        },
+        {
+          "sha256": "f1a98596c45b5189a64b9b09c2e3525ce90afe4339509fa5a725736cf08e048f",
+          "bytes": 9016
+        },
+        {
+          "sha256": "ff70c41fb9d66aed004fb865d1d8876113fa61f4c5fd879c90a2d003df0670d8",
+          "bytes": 8356
+        }
+      ]
     }
   ]
 }
