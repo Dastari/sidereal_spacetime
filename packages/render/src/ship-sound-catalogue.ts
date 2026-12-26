@@ -201,6 +201,30 @@ export const takes = {
   "static-burst": 4,
   "vision-off": 4,
   "vision-on": 4,
+  "computer-strain": 4,
+  "helm-strain": 4,
+  "hull-deep": 4,
+  "knowledge-fact": 4,
+  "knowledge-lead": 4,
+  "note-unfold": 4,
+  "ore-arrive": 4,
+  "pad-read": 4,
+  "panel-key": 4,
+  "power-collapse": 4,
+  "power-stutter": 4,
+  "reactor-strain": 4,
+  "rock-breakaway": 4,
+  "rock-chip": 4,
+  "rock-cooling": 4,
+  "rock-cut-ice": 4,
+  "rock-cut-seam-crystal": 4,
+  "rock-cut-seam-metal": 4,
+  "rock-cut-stone": 4,
+  "screen-broken": 4,
+  "screen-no-signal": 4,
+  "screen-page": 4,
+  "screen-wake": 4,
+  "terminal-seek": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -256,8 +280,12 @@ export type ShipLoop =
   | "reactor"
   | "recycler"
   | "rock-beam"
+  | "rock-cave"
   | "rollers"
   | "rush"
+  | "screen-large"
+  | "screen-medium"
+  | "screen-small"
   | "smelter"
   | "spot-turn"
   | "star-body"
@@ -279,6 +307,10 @@ const periods: Partial<Record<ShipLoop, number>> = {
   pulse: 4.0,
   "radiation-shower": 24.0,
   "radiation-ticks": 24.0,
+  "rock-cave": 21.0,
+  "screen-large": 14.0,
+  "screen-medium": 11.0,
+  "screen-small": 9.0,
   "spot-turn": 4.0,
   "star-body": 36.0,
   "star-fire": 36.0,
@@ -286,6 +318,36 @@ const periods: Partial<Record<ShipLoop, number>> = {
   "storm-bed": 24.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const fieldSounds = new Set<string>([
+  "computer-strain",
+  "helm-strain",
+  "hull-deep",
+  "knowledge-fact",
+  "knowledge-lead",
+  "note-unfold",
+  "ore-arrive",
+  "pad-read",
+  "panel-key",
+  "power-collapse",
+  "power-stutter",
+  "reactor-strain",
+  "rock-breakaway",
+  "rock-cave",
+  "rock-chip",
+  "rock-cooling",
+  "rock-cut-ice",
+  "rock-cut-seam-crystal",
+  "rock-cut-seam-metal",
+  "rock-cut-stone",
+  "screen-broken",
+  "screen-large",
+  "screen-medium",
+  "screen-no-signal",
+  "screen-page",
+  "screen-small",
+  "screen-wake",
+  "terminal-seek",
+]);
 export const equipmentSounds = new Set<string>([
   "come-round",
   "fade-out",
@@ -517,6 +579,30 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "static-burst": [25757, 28580],
   "vision-off": [18722, 16100],
   "vision-on": [24644, 20900],
+  "computer-strain": [42739, 43460],
+  "helm-strain": [37390, 47060],
+  "hull-deep": [65320, 59060],
+  "knowledge-fact": [15921, 14420],
+  "knowledge-lead": [26850, 27860],
+  "note-unfold": [39839, 42980],
+  "ore-arrive": [25528, 23060],
+  "pad-read": [26381, 22580],
+  "panel-key": [8289, 6500],
+  "power-collapse": [72055, 81380],
+  "power-stutter": [29665, 30740],
+  "reactor-strain": [58012, 73460],
+  "rock-breakaway": [138327, 141332],
+  "rock-chip": [38935, 32900],
+  "rock-cooling": [108571, 143780],
+  "rock-cut-ice": [38023, 32660],
+  "rock-cut-seam-crystal": [28136, 29300],
+  "rock-cut-seam-metal": [22238, 23780],
+  "rock-cut-stone": [28851, 24500],
+  "screen-broken": [34979, 36980],
+  "screen-no-signal": [26374, 26180],
+  "screen-page": [11934, 10100],
+  "screen-wake": [32206, 30260],
+  "terminal-seek": [42058, 44660],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",
