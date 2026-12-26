@@ -32,6 +32,7 @@ import {
   stationNeons,
 } from "@sidereal/sim/station-sign-shadow";
 import { ARMOURY_ROOM, uniquesRacks } from "@sidereal/sim/station-armoury";
+import { stationSignKit } from "@sidereal/canvas-ui/screens";
 import { expect, it } from "vitest";
 import { drawSignAtlas } from "./atlas";
 import { panelsNow } from "./now";
@@ -80,9 +81,22 @@ const within = (a: Box, b: Box, by = 0) =>
   a[3] <= b[3] - by;
 const EPS = 1e-4;
 
-/** What is wrong with the panels that `draw` makes. */
-function faults(draw: (out: SignQuads) => void, { map = false } = {}) {
-  const out = new SignQuads(atlas),
+/** Compare the renderer fallback and both kinds of themed sign with the same ruler. */
+function faults(
+  draw: (out: SignQuads) => void,
+  options: { map?: boolean } = {},
+) {
+  return (["legacy", "federation", "riftjack"] as const).flatMap((theme) => {
+    const painter = theme === "legacy" ? undefined : stationSignKit(theme);
+    return measure(draw, painter, options).map((fault) => theme + " " + fault);
+  });
+}
+function measure(
+  draw: (out: SignQuads) => void,
+  painter: SignQuads["painter"],
+  { map = false } = {},
+) {
+  const out = new SignQuads(atlas, painter),
     wrong: string[] = [];
   out.ink = [];
   draw(out);
@@ -181,6 +195,7 @@ for (const [name, plan, furnish] of [
       ].map(([x, y], i) => ({
         at,
         aim: [at[0] + x!, at[1] + y!] as WayOut["at"],
+        toDeck: i === 2 ? 3 : undefined,
         metres: i % 2 ? 5 : 195,
         exit: i % 2 ? "N2" : "AIRLOCK",
         drill: i !== 1,
@@ -238,14 +253,57 @@ for (const [name, plan, furnish] of [
     };
     const berths = new Map<string, BerthNow>();
     if (plan.fixtures.some(({ kind }) => kind === "berth-board"))
-      for (const spec of stationBerthBoards(plan, stationWays(plan)))
+      for (const spec of stationBerthBoards(plan, stationWays(plan))) {
+        for (const { berth } of spec.rows)
+          berths.set(berth, {
+            berthId: berth,
+            shipName: "Second breakfast",
+            state: "arriving",
+            lines: ["Arriving"],
+            tone: "warn",
+          });
         check(spec.id, spec.at, spec.rotationDeg, (page, facing, way) =>
-          berthBoard(page, spec, facing, 0, "#ffffff", plan.name, berths, way),
+          berthBoard(
+            page,
+            spec,
+            facing,
+            0,
+            "#ffffff",
+            plan.name,
+            page.painter ? berths : new Map(),
+            way,
+          ),
         );
+      }
     for (const spec of plan.fixtures)
       if (spec.kind === "supply-board")
         check(spec.id, spec.at, spec.rotationDeg, (page, facing, way) =>
-          supplyBoard(page, spec, facing, 0, "#ffffff", plan.name, [], way),
+          supplyBoard(
+            page,
+            spec,
+            facing,
+            0,
+            "#ffffff",
+            plan.name,
+            page.painter
+              ? [
+                  {
+                    route: "supply",
+                    name: "Supply ship",
+                    when: "in 2 h 10 min",
+                    news: "late",
+                    brings: ["Food", "Water"],
+                  },
+                  {
+                    route: "metal",
+                    name: "Metal ship",
+                    when: "in 3 h",
+                    news: "lost",
+                  },
+                ]
+              : [],
+            way,
+          ),
         );
       else if (spec.kind === "drill-panel")
         check(spec.id, spec.at, spec.rotationDeg, (page, facing, way) =>
@@ -319,4 +377,72 @@ it("only a shop that nobody may enter loses its neon", () => {
     "no-air",
     "danger",
   ]);
+});
+
+it("the west lift sign keeps WAY OUT at full size and prints the stop chosen around the atrium", () => {
+  const plan = KEYSTONE_PLAN,
+    sign = stationSigns(plan).find((s) => s.room === "wlobby")!,
+    room = plan.rooms.find((r) => r.id === sign.room)!,
+    now = panelsNow(
+      plan,
+      { ...STATION_AT_REST, level: "evacuation", danger: ["atrium"] },
+      new Set(),
+    ).guide(sign);
+  function print(kit: boolean) {
+    const out = new SignQuads(
+      atlas,
+      kit ? stationSignKit("federation") : undefined,
+    );
+    out.ink = [];
+    overheadSign(
+      out,
+      sign,
+      room.rect,
+      0,
+      "#ffffff",
+      () => "",
+      undefined,
+      kit ? now : { way: { ...now.way!, toDeck: undefined } },
+    );
+    return out.ink;
+  }
+  const height = (ink: SignInk[]) => {
+    const { box } = ink.find((i) => i.what === "WAY OUT")!;
+    return box[3] - box[1];
+  };
+  const ink = print(true);
+  expect(ink.map((i) => i.what)).toContain("DECK 3");
+  expect(height(ink)).toBeGreaterThanOrEqual(height(print(false)) - EPS);
+});
+
+it("uses the full width over the Cargo bay for the way, metres and exit", () => {
+  const plan = KEYSTONE_PLAN,
+    door = stationDoorSigns(plan).find(
+      (d) => d.from === "street" && d.name === "Cargo bay",
+    )!,
+    way = panelsNow(
+      plan,
+      { ...STATION_AT_REST, level: "evacuation", danger: ["atrium"] },
+      new Set(),
+    ).way(door.from, doorSignReader(door))!,
+    out = new SignQuads(atlas, stationSignKit("federation"));
+  out.ink = [];
+  doorSign(out, door, 0, false, {
+    neon: 0,
+    icon: "",
+    state: "open",
+    way,
+    room: plan.rooms.find((r) => r.id === door.from)!.rect,
+    cutHeight: 1,
+  });
+  const words = out.ink.filter((i) => i.kind === "text");
+  expect(words.map((i) => i.what)).toEqual([
+    "WAY OUT",
+    expect.stringMatching(/^\d+ m$/),
+    "N4",
+  ]);
+  for (const [i, { box }] of words.entries()) {
+    expect(box[3] + box[1]).toBeCloseTo(0);
+    expect(box[3] - box[1]).toBeGreaterThanOrEqual(i ? 0.425 : 0.5);
+  }
 });

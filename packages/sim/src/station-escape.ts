@@ -44,6 +44,8 @@ export interface StationBlocks {
 export interface StationStep {
   /** The next door, lift or joint. None: the goal is in this room. */
   node?: WayNode;
+  /** Stop selected by the route, including lifts which skip a dangerous deck. */
+  toDeck?: number;
   /** What an arrow points at. */
   aim: StationPoint;
   /** Metres left. */
@@ -221,6 +223,8 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
       if (node.kind !== "door" && !jumps(node, on)) continue;
       take({
         node,
+        toDeck:
+          node.link && on.onward ? ways.nodes.get(on.onward)?.deck : undefined,
         aim: aimAt(from.at, node, rooms.get(here)),
         distance: leg(here, from.at, node.at) + on.cost,
         goal: on.goal,

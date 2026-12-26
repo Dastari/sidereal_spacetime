@@ -425,7 +425,7 @@ import {
   readScreenPanel,
   type ScreenStand,
 } from "./page-screens";
-import type { ScreenSource } from "@sidereal/canvas-ui/screens";
+import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
 import {
   type PageScreenPlace,
   shipPageScreens,
@@ -6060,6 +6060,7 @@ export default function App({
           {
             signal: abort.signal,
             pageDrawing: pageScreens.drawing,
+            signKit: stationSignKit,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
