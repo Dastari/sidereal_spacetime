@@ -37,7 +37,7 @@ export function createGuideLine(
   color: string,
   atlas: SignAtlas,
   material: StandardMaterial,
-  floorZ: (deck: number) => number,
+  floorZ: (deck: number, room: string) => number,
   /** The wing of a room: the ways are in its frame. */
   parentOf: (room: string) => TransformNode,
 ) {
@@ -59,7 +59,7 @@ export function createGuideLine(
         );
         const length = wayLength(points);
         if (length < 0.2) continue;
-        const z = floorZ(leg.deck);
+        const z = floorZ(leg.deck, leg.room);
         const room = rooms.get(leg.room) ?? {
           out: new SignQuads(atlas),
           arrows: [],
