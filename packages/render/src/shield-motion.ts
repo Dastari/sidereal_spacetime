@@ -120,7 +120,11 @@ export function shieldJoint(
       {
         m,
         normal: undefined as Color3 | undefined,
-        ratio: m.name.includes("@low") ? 0.53 : 1,
+        ratio: m.name.includes("@dim")
+          ? 0.055
+          : m.name.includes("@low")
+            ? 0.28
+            : 1,
       },
     ];
   });
@@ -200,7 +204,7 @@ export function shieldJoint(
           : Math.max(0, Math.min(1, 5 * charge * speed - lampIndex));
       // Each unlit lens has a dark pigment rather than the bright source swatch.
       m.emissiveColor.scaleToRef(
-        0.033 + 0.12 * level * Math.min(1, amount),
+        0.033 + 0.12 * ratio * level * Math.min(1, amount),
         m.albedoColor,
       );
       m.emissiveIntensity = level * ratio * amount * 2.3;

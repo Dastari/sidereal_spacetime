@@ -43,6 +43,28 @@ it("keeps a drive, charge indicator and removable cover on every shield, includi
     expect(tags.has("casing0") || tags.has("petal1"), id).toBe(true);
     if (id.includes("generator"))
       for (let i = 0; i < 5; i++) expect(tags.has("gauge" + i), id).toBe(true);
+    if (id.includes("emitter")) {
+      const materials = doc.meshes[0].primitives.map(
+        (p: { material: number }) => doc.materials[p.material].name,
+      );
+      expect(materials, id).toEqual(
+        expect.arrayContaining([
+          "accent",
+          "emit_a~field",
+          "emit_a@low~field",
+          "emit_a@dim~field",
+        ]),
+      );
+      if (id.includes(".t5."))
+        for (const ring of ["iris", "returnRing"])
+          expect(materials, id).toEqual(
+            expect.arrayContaining([
+              "metal~" + ring,
+              "accent~" + ring,
+              "emit_a~" + ring,
+            ]),
+          );
+    }
     if (id.includes(".t5."))
       expect(tags.has("returnRing") && tags.has("iris"), id).toBe(true);
   }
@@ -120,6 +142,11 @@ it("drives packed shields from the current ship, isolates faults and restores th
     expect(lamp(1)).not.toBe(lamp(2));
     const ready = lamp(1).emissiveIntensity;
     expect(ready).toBeGreaterThan(0);
+    const mid = lamp(1, "emit_a@low~field").emissiveIntensity;
+    const dim = lamp(1, "emit_a@dim~field").emissiveIntensity;
+    expect(mid).toBeLessThan(ready / 2);
+    expect(dim).toBeLessThan(mid / 2);
+    expect(dim).toBeGreaterThan(0);
     expect(
       mesh(1, "iris").rotationQuaternion!.y *
         mesh(1, "returnRing").rotationQuaternion!.y,

@@ -343,6 +343,38 @@ interface AuthoredSource {
   identities: Map<JsonObject, Map<SurfaceFamily, string>>;
 }
 
+// T1 has a single blue socket and octagonal crystal. Partition its glass
+// between the three existing materials without editing the cached source,
+// changing its silhouette, or adding another draw per fitted emitter.
+function crystalFacets(parts: AuthoredSource["primitives"]) {
+  const light = parts.find((p) => p.material.name === "emit_a~field");
+  const half = parts.find((p) => p.material.name === "emit_a@low~field");
+  const dark = parts.find((p) => p.material.name === "blue~field");
+  if (!light || !half || !dark) return parts;
+  return parts.flatMap((part) => {
+    if (part !== light && part !== half && part !== dark) return [part];
+    const { positions, indices } = part.data;
+    const faces: number[][] = [[], [], []];
+    for (let i = 0; i < indices.length; i += 3) {
+      // Each flat occupies 45 degrees. Centroids stay away from seams
+      // and give both triangles the same value even on smoothed glass.
+      const a = indices[i] * 3,
+        b = indices[i + 1] * 3,
+        c = indices[i + 2] * 3;
+      const x = positions[a] + positions[b] + positions[c];
+      const z = positions[a + 2] + positions[b + 2] + positions[c + 2];
+      const facet = Math.floor((4 * Math.atan2(z, x)) / Math.PI);
+      const tone = [0, 2, 1, 2][facet & 3];
+      faces[tone].push(indices[i], indices[i + 1], indices[i + 2]);
+    }
+    return [light, half, dark].flatMap(({ material }, i) =>
+      faces[i].length
+        ? [{ ...part, material, data: { ...part.data, indices: faces[i] } }]
+        : [],
+    );
+  });
+}
+
 // Only verified public source assets survive a visit. Placement batches, private
 // furnishing state and mutable material policy remain owned by each consumer.
 const authoredSources = new WeakMap<
@@ -641,7 +673,10 @@ export async function loadAuthoredStudy(
       const placements = instances.filter((row) => row.piece === piece.id);
       if (!placements.length)
         throw Error(`Unplaced authored piece: ${piece.id}`);
-      for (const part of source.primitives) {
+      const parts = /^module\.shield-emitter\.(sm|md|lg)$/.test(piece.id)
+        ? crystalFacets(source.primitives)
+        : source.primitives;
+      for (const part of parts) {
         if (step.due()) {
           await step.rest();
           ensureActive();
