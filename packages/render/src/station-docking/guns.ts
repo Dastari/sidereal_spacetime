@@ -15,6 +15,8 @@ import type { StationPlan } from "@sidereal/content/station-plan";
 import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   createGunMaterials,
+  plasmaTurret,
+  type GunMaterials,
   gunKitPiece,
   loadGunKitPiece,
   turretFor,
@@ -73,6 +75,7 @@ export function createStationGuns(
   const root = new TransformNode("station-guns", scene);
   root.parent = parent;
   const materials = createGunMaterials(scene, factionId);
+  let plasmaMaterials: GunMaterials | undefined;
   interface Gun {
     id: string;
     component: string;
@@ -155,16 +158,20 @@ export function createStationGuns(
   /** The copies of a gun for a look, or none while its files are on the way. */
   function copies(gun: Gun, state: GunState, far: boolean) {
     const out: InstancedMesh[] = [];
+    const plasma = plasmaTurret(gun.component);
     for (const piece of [gun.component, gun.mount]) {
       if (!piece) continue;
       const parts = loaded.get(`${piece}:${far}`);
       if (!parts) return;
       for (const [node, mesh] of parts) {
-        const key = `${piece}:${far}:${node}:${state}`;
+        const key = `${plasma ? "plasma:" : ""}${piece}:${far}:${node}:${state}`;
         let source = lit.get(key);
         if (!source) {
           source = mesh.clone(key, null)!;
-          source.material = materials.of(state);
+          const palette = plasma
+            ? (plasmaMaterials ??= createGunMaterials(scene, factionId, true))
+            : materials;
+          source.material = palette.of(state);
           source.isVisible = false;
           source.isPickable = false;
           source.layerMask = 0x0fffffff;
@@ -315,6 +322,7 @@ export function createStationGuns(
       for (const mesh of lit.values()) mesh.dispose();
       for (const parts of loaded.values())
         for (const mesh of parts.values()) mesh.dispose();
+      plasmaMaterials?.dispose();
       materials.dispose();
     },
   };

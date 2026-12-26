@@ -4,8 +4,9 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { gunKitPiece, turretFor, type GunKitNode } from "../gun-kit";
+import * as origins from "../station-gun-origins";
 import { stationGunOrigins } from "../station-gun-origins";
 import { createStationGuns } from "./guns";
 
@@ -64,6 +65,31 @@ it("puts a gun and its ring on every mount, and takes all of it away", async () 
   expect(
     scene.textures.filter(({ name }) => name.startsWith("gun-")),
   ).toHaveLength(0);
+});
+
+it("keeps same-size station rings on their own gun's palette", async () => {
+  const sample = stationGunOrigins(plan).get(id)!;
+  const spy = vi.spyOn(origins, "stationGunOrigins").mockReturnValueOnce(
+    new Map([
+      ["warm", { ...sample, component: "plasma-turret.t5.md" }],
+      ["standard", { ...sample, component: "autocannon.md" }],
+    ]),
+  );
+  const guns = make();
+  spy.mockRestore();
+  await settle();
+  guns.update(0, false);
+  const palette = (gun: string) => {
+    const copies = scene.meshes.filter(
+      (m) => m.isAnInstance && m.name.startsWith("station-gun:" + gun + ":"),
+    );
+    expect(copies).toHaveLength(3);
+    expect(new Set(copies.map((m) => m.material)).size).toBe(1);
+    return copies[0].material;
+  };
+  expect(palette("warm")).not.toBe(palette("standard"));
+  guns.dispose();
+  expect(scene.materials).toHaveLength(0);
 });
 
 it("lights its lamps by what it does", async () => {

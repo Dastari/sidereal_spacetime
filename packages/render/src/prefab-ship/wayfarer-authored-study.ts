@@ -31,6 +31,7 @@ import {
   SURFACE_FAMILIES,
   type SurfaceFamily,
 } from "../molded-plastic";
+import { plasmaLamp } from "../gun-kit/pieces";
 import { shieldEmitterSurface } from "@sidereal/content/ship-component-paint";
 import { isRotor, reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
@@ -722,6 +723,7 @@ export async function loadAuthoredStudy(
           ...(original.name === "ion" && piece.id.startsWith("reactor.")
             ? ["reactor"]
             : []),
+          ...(plasmaLamp(piece.id, original.name) ? ["plasma-lamp"] : []),
           ...(shieldEmitterSurface(piece.id, original.name)
             ? ["shield-emitter"]
             : []),

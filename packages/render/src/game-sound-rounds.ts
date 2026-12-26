@@ -1,3 +1,4 @@
+import { voiceLimit } from "./sound-engine";
 import type { shipSamples } from "./ship-sound";
 
 // Unrebased renderer coordinates, exactly as sampled at tracer release.
@@ -91,7 +92,7 @@ export function createRoundAudio(
     delay = 0,
   ) {
     const bank = travel ? passes : muzzles;
-    if (bank.size >= (local ? 32 : 16)) return;
+    if (bank.size >= (local ? voiceLimit.round : voiceLimit.remote)) return;
     const sample = samples.sample(cue);
     if (!sample) return;
     const { buffer, offset, duration } = sample;

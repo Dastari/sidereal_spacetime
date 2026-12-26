@@ -1,0 +1,69 @@
+{
+  "id": "utility-cutter",
+  "bytes": 15803,
+  "sha256": "a1568a4f28dd5d2aec24c348f55714432e02ac14709dcdc79838cacf0facbce3",
+  "pieces": [
+    {
+      "file": "utility_cutter.bin",
+      "bytes": 11284,
+      "sha256": "218f3bf840861d663950bb5c136ec56d48bce3e13f452ce0e7615f1dc9c1db4f"
+    },
+    {
+      "file": "utility_cutter.lod1.bin",
+      "bytes": 10000,
+      "sha256": "eaf9b3849e90046854704fbbc2f86f65a6551bb1d46874d4de0cf1c6b4ae1807"
+    },
+    {
+      "file": "utility_cutter.t2.glb",
+      "bytes": 16288,
+      "sha256": "9c369dc377b748da5f2dd755ef6bcf24f4b88123b36cb55ad7cf300173bd11c7",
+      "triangles": 282,
+      "icon": "utility-cutter.t2.webp"
+    },
+    {
+      "file": "utility_cutter.t2.lod1.glb",
+      "bytes": 14044,
+      "sha256": "c88162fc6f531dafd18f8bde377b57b90d6d05ef95656555c45c0d2c50df98c1",
+      "triangles": 212
+    },
+    {
+      "file": "utility_cutter.t3.glb",
+      "bytes": 24164,
+      "sha256": "19ae4a13ff44049242f0660932ba0b069b4a50e6c9248e0997f8fe53dba0617f",
+      "triangles": 390,
+      "icon": "utility-cutter.t3.webp"
+    },
+    {
+      "file": "utility_cutter.t3.lod1.glb",
+      "bytes": 16076,
+      "sha256": "50c6b615b6c8b853146b2ff10e1bd740aac87df42421b806fedf33541184e216",
+      "triangles": 232
+    },
+    {
+      "file": "utility_cutter.t4.glb",
+      "bytes": 22204,
+      "sha256": "3d034a2b8d72af21db1cfa058b37365845a94d2b833dfb569788cdd48753a808",
+      "triangles": 354,
+      "icon": "utility-cutter.t4.webp"
+    },
+    {
+      "file": "utility_cutter.t4.lod1.glb",
+      "bytes": 19244,
+      "sha256": "9e67f65d217847155e38a24c3209397fb0834a2abf5c94be804bc751d4db9354",
+      "triangles": 260
+    },
+    {
+      "file": "utility_cutter.t5.glb",
+      "bytes": 34248,
+      "sha256": "391b577e0e77692c61698d2856470bda4fc5d6d6b1492c239ee8f1be3230b300",
+      "triangles": 538,
+      "icon": "utility-cutter.t5.webp"
+    },
+    {
+      "file": "utility_cutter.t5.lod1.glb",
+      "bytes": 18764,
+      "sha256": "2beabd59cdddd8d6cb4edb6d794337375281320a68bcf8d2ac1e33766c03a335",
+      "triangles": 264
+    }
+  ]
+}

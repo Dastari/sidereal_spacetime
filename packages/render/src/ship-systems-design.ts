@@ -36,7 +36,12 @@ import {
   type PrefabShipView,
 } from "./prefab-ship/ship-view";
 import { loadPreverifiedOwnedGlbGeometry } from "./prefab-ship/glb-library";
-import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
+import { plasmaTurret } from "./gun-kit/pieces";
+import {
+  plasmaLightMaterial,
+  roleSlotMaterial,
+  slotOfMaterialName,
+} from "./prefab-ship/materials";
 import {
   HULL_ACCESS_DOORS,
   isWayfarerHullAccessProfile,
@@ -470,12 +475,15 @@ function buildView(
           v.indices = componentIndicesToRender(c, p.indices);
           if (p.uvs) v.uvs = Float32Array.from(p.uvs);
           v.applyToMesh(m);
-          m.material = roleSlotMaterial(
-            scene,
-            doc.theme,
-            systemsMaterialSlot(p.material),
-            "equipment",
-          );
+          m.material =
+            plasmaTurret(c.definition.id) && p.material?.startsWith("emit_")
+              ? plasmaLightMaterial(scene, p.material.startsWith("emit_c"))
+              : roleSlotMaterial(
+                  scene,
+                  doc.theme,
+                  systemsMaterialSlot(p.material),
+                  "equipment",
+                );
           m.metadata = { componentId: c.id };
           m.setEnabled(!belowOnly || c.belowDeck);
           parts.push(m);
