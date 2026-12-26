@@ -263,6 +263,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "constructionPassengerVisit",
   "shipInventoryGrant",
   "shipCover",
+  "shipScreen",
   "shipJumpDrive",
   "shipIssue",
   "shipRockAhead",

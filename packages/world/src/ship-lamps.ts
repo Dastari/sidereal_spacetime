@@ -88,18 +88,13 @@ function lampsOf(
   return kinds[kind];
 }
 
-/** After a power solve that changed: which lamps have what they need. Damage and switches wake the power
- * step, so it is always asked again. */
-export function noteLampPower(db: Context["db"] & LampDb, shipId: string) {
-  if (!db.shipLamps) return;
-  const state = stateOf(db, shipId),
-    mounts = (["front", "spot"] as const).flatMap((kind) =>
-      state[kind] ? lampsOf(db, shipId, kind) : [],
-    );
-  if (!mounts.length) {
-    save(db, shipId, { out: "" });
-    return;
-  }
+/** Which of these small outside parts do nothing: broken, without power or switched off. Sorted. */
+export function mountsOut(
+  db: Context["db"],
+  shipId: string,
+  mounts: readonly string[],
+): string[] {
+  if (!mounts.length) return [];
   const solved = db.shipPowerState.shipId.find(shipId),
     supply: Record<string, number> = solved
       ? JSON.parse(solved.supplyJson)
@@ -109,8 +104,9 @@ export function noteLampPower(db: Context["db"] & LampDb, shipId: string) {
       [...db.shipComponentDamage.by_ship.filter(shipId)].flatMap((r) =>
         r.performance <= 0 ? [r.objectId] : [],
       ),
-    ),
-    out = mounts.filter((id) => {
+    );
+  return mounts
+    .filter((id) => {
       const mount = `mount:${id}`,
         device = devices.get(mount);
       return (
@@ -119,8 +115,18 @@ export function noteLampPower(db: Context["db"] & LampDb, shipId: string) {
         broken.has(mount) ||
         db.shipDeviceSwitch.deviceId.find(device)?.enabled === false
       );
-    });
-  save(db, shipId, { out: out.sort().join() });
+    })
+    .sort();
+}
+/** After a power solve that changed: which lamps have what they need. Damage and switches wake the power
+ * step, so it is always asked again. */
+export function noteLampPower(db: Context["db"] & LampDb, shipId: string) {
+  if (!db.shipLamps) return;
+  const state = stateOf(db, shipId),
+    mounts = (["front", "spot"] as const).flatMap((kind) =>
+      state[kind] ? lampsOf(db, shipId, kind) : [],
+    );
+  save(db, shipId, { out: mountsOut(db, shipId, mounts).join() });
 }
 
 /** Switches of single lamps of this kind that stand on off. */

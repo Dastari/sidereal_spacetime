@@ -58,6 +58,8 @@ type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
 export interface PrefabShipViewHandle {
   setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
+  /** While `draw` runs, hull and roof are closed: see `PrefabShipView`. */
+  withHullClosed(draw: () => void): void;
   setDormant(dormant: boolean): void;
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
@@ -685,6 +687,8 @@ export async function loadPrefabShipPresentation(
         }
         return warmBank(budget);
       },
+      withHullClosed: (draw) =>
+        view.withHullClosed ? view.withHullClosed(draw) : draw(),
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;

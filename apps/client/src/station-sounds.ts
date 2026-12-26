@@ -95,6 +95,18 @@ const CAMERA_FAULTS = {
 } satisfies Record<string, { cue: SoundCue; level: number; rate: number }>;
 const CAMERA_CUES = Object.values(CAMERA_FAULTS).map(({ cue }) => cue);
 
+/** The calls of the panels (#1816). They hang everywhere, so a call comes from no side. */
+const CALLS = {
+  /** Everybody out: again after so many seconds. */
+  againS: 8,
+  level: 0.398,
+  /** Later ones are softer: by then everybody knows. */
+  later: 0.25,
+  laterS: 40,
+  /** Under it the panels turn their page. */
+  turn: 0.16,
+} as const;
+
 export const falloff = (metres: number) => 1 / (1 + metres / 8);
 const since = (now: bigint, then: bigint) => Number(now - then) / 1e6;
 const fit = (clip: number, real: number) =>
@@ -128,7 +140,10 @@ export function createStationSounds(
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
     easedAt = 0,
-    localAlert: { sinceMs: number; audible: boolean } | undefined;
+    localAlert: { sinceMs: number; audible: boolean } | undefined,
+    /** What the panels said last. */
+    called: { level: string; atS: number } | undefined,
+    callAt = Infinity;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
@@ -379,8 +394,38 @@ export function createStationSounds(
     });
   }
 
+  /** One call when the panels change, and one again and again while everybody has to leave. Whoever
+   * arrives later hears only that one. */
+  function panelCalls({ stationState: row, stationAlarm }: SceneState) {
+    const time = steady(),
+      level = row?.level ?? "normal",
+      before = called;
+    const say = (cue: SoundCue, loud: number) => {
+      const now = called;
+      play(cue, loud, 0, 0, 1, { stillActive: () => called === now });
+    };
+    if (before?.level !== level) {
+      called = { level, atS: time };
+      callAt = level === "evacuation" ? time : Infinity;
+      if (before) {
+        say("guide-turn", CALLS.turn);
+        if (before.level === "evacuation") say("guide-clear", CALLS.level);
+        // Where the alarm is, its own call sounds.
+        else if (level === "notice" || (level === "alert" && !stationAlarm))
+          say("guide-notice", CALLS.later);
+      }
+    }
+    if (time < callAt || !called) return;
+    callAt = time + CALLS.againS;
+    say(
+      "guide-evacuate",
+      time - called.atS < CALLS.laterS ? CALLS.level : CALLS.later,
+    );
+  }
+
   function clear() {
-    localAlert = undefined;
+    localAlert = called = undefined;
+    callAt = Infinity;
     place = "";
     stair = ladder = false;
     craneRows = [];
@@ -476,6 +521,7 @@ export function createStationSounds(
         return {};
       }
       alertNearby(s);
+      panelCalls(s);
       craneRows = s.stationWays.cranes ?? [];
       const loops = [...cabins, ...cranes.loops(), ...flyDrones(s)];
       if (privateBay)

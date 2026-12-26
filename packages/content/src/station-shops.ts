@@ -600,7 +600,11 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Shields", goods: ["shield"], parts: "small" },
       {
         section: "Sensors",
-        ids: ["part.sensor-dish.sm", "part.radar-array.md"],
+        ids: [
+          "part.sensor-dish.sm",
+          "part.radar-array.md",
+          "part.outside-camera.sm",
+        ],
       },
       {
         section: "Mining",

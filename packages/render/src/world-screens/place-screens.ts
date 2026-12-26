@@ -80,7 +80,7 @@ const LEAST_PX = 22;
 const CLOSE_PX = { from: 320, until: 250 } as const;
 /** So long before a cut the next camera takes its first picture. */
 const AHEAD_MS = 1500;
-/** From the glass of a screen on a wall back to the wall, metres. */
+/** From the glass of a screen back to its wall, where it does not say so. */
 const WALL_M = 0.17;
 
 /** Lines of the tube: two rows of the picture each. */
@@ -207,7 +207,7 @@ export function attachScreens(
       light: screen.hung
         ? createScreenLight(scene, `world-screen:${screen.id}:light`, {
             ...{ widthM: screen.widthM, heightM: screen.heightM },
-            ...{ wallM: WALL_M, floorM: screen.at[2] },
+            ...{ wallM: screen.wallM ?? WALL_M, floorM: screen.at[2] },
           })
         : undefined,
     };
