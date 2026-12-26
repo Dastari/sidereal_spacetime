@@ -206,6 +206,7 @@ function fixture() {
     ],
     retiredIdentity: ["source"],
     stationPlanHost: ["stationId", { by_system: "systemId" }],
+    transitGateStructure: ["gateId", { by_system: "systemId" }],
     stationTester: ["owner"],
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
