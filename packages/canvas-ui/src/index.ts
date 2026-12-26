@@ -2562,6 +2562,7 @@ export function createGameUI(
       topHud.bottom + 8,
       contextPlate ? contextPlate.y + contextPlate.h + 8 : 0,
     );
+    let belowSuitWarning = 0;
     const warning = state.suitWarning;
     if (
       warning &&
@@ -2582,7 +2583,10 @@ export function createGameUI(
           : "Unsafe for EVA";
       const wide = zoneSpace >= 252;
       const width = Math.min(330, wide ? zoneSpace : w - 24);
-      if (!wide) messageTop += 44;
+      if (!wide) {
+        messageTop += 44;
+        belowSuitWarning = messageTop;
+      }
       const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       );
@@ -2972,28 +2976,31 @@ export function createGameUI(
             stationNotice,
           ) + 6;
       }
+      const questTop = Math.max(
+        underButtons + (small ? 8 : 14),
+        belowSuitWarning,
+      );
       const windowOver =
         !!room &&
         (comms.isOpen() || !!objectDetails?.isOpen()) &&
-        overlaps(room, { x: questX, y: underButtons + 8, w: questW, h: 40 });
+        overlaps(room, { x: questX, y: questTop, w: questW, h: 40 });
       if (
         questsShown &&
         !windowOver &&
         !(stepRect && stepRect.x + stepRect.w + 8 > questX)
       ) {
-        const top = underButtons + (small ? 8 : 14),
-          berthing = quests.some((q) => q.lesson && q.tracked)
+        const berthing = quests.some((q) => q.lesson && q.tracked)
             ? currentActions.berth?.()
             : undefined,
           phase = berthing?.phase,
           // On a small screen not over the ship's own buttons: beside them, or under them and the
           // warheads.
           beside = topHud.vessel.x + topHud.vessel.w + 8,
-          over = top < topHud.bottom && beside > questX,
+          over = questTop < topHud.bottom && beside > questX,
           narrowed = over && questX + questW - beside >= 140,
           x = narrowed ? beside : questX,
           below = Math.max(
-            over && !narrowed ? topHud.bottom + 8 : top,
+            over && !narrowed ? topHud.bottom + 8 : questTop,
             thumbs && payload && payload.y < topHud.bottom + 10
               ? payload.y + payload.h + 8
               : 0,
@@ -3285,6 +3292,8 @@ export function createGameUI(
       !talk &&
       !docked &&
       ui.pointerType !== "touch" &&
+      // A keyboard on a phone can bring this hint back over the visor control.
+      !(thumbs && belowSuitWarning) &&
       state.connected &&
       state.interior &&
       !state.seated &&
