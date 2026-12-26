@@ -5,6 +5,7 @@ import {
   SHARED_SYSTEM_SEED,
   SHARED_SYSTEM_SEED_SHA256,
   SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+  SYSTEM_FULL,
   SOLAR_SYSTEM_BODY_LIMIT,
   solarBodyForLegacyKey,
 } from "@sidereal/content/shared-system";
@@ -311,7 +312,7 @@ export function reserveBerth(
   owner?: Identity,
 ) {
   if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
-    throw new SenderError("Shared contact island is full");
+    throw new SenderError(SYSTEM_FULL);
   const berth = freeBerth(db, systemId, ownRadiusM, owner);
   if (!berth) throw new SenderError("No safe shared-system berth available");
   return berth;

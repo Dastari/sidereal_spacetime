@@ -8,12 +8,14 @@ export type GameAuthentication = {
   /** Called when reconnect or session proof terminates on auth/identity failure. */
   onAuthExpired?: (reason: string) => void;
 };
-export type ConnectionStatus = "connecting" | "ready" | "offline";
+export type PlayerLine = { place: number; cancel: () => Promise<void> };
+export type ConnectionStatus = "waiting" | "connecting" | "ready" | "offline";
 /** How long an active connection may stay in SDK "connecting" before opening a fresh socket (#574). */
 export const RECONNECT_STALL_MS = 20_000;
 export type ConnectionStatusOptions = {
   /** Terminal auth/identity failure: stop retrying until fresh credentials arrive. */
   terminal?: boolean;
+  line?: PlayerLine;
   /** The token that the server accepted last, for the connection that follows. */
   token?: string;
 };
@@ -35,7 +37,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
     auth?: GameAuthentication,
   ) => T,
   onConnection: (connection: T | null) => void,
-  onStatus: (state: Status, error?: string) => void,
+  onStatus: (state: Status, error?: string, line?: PlayerLine) => void,
   onChange: () => void,
   initialAuth?: GameAuthentication,
 ) {
@@ -84,13 +86,36 @@ export function createConnectionSession<T extends { disconnect(): void }>(
     pending = undefined;
     previousPending?.disconnect();
     const run = ++generation;
+    let inLine = false;
+    const startTimeout = () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        if (disposed || pending !== candidate) return;
+        pending = undefined;
+        candidate.disconnect();
+        onStatus(
+          current ? "connecting" : "offline",
+          "Account connection timed out; retrying.",
+        );
+        retry();
+      }, 15_000);
+    };
     const candidate = open(
       () => {
         if (!disposed && current === candidate) onChange();
       },
       (state, error, options) => {
         if (disposed || (run !== generation && candidate !== current)) return;
-        if (state === "ready" && pending === candidate) {
+        if (state === "waiting" && pending === candidate) {
+          // Waiting is a healthy connection. The world has no reason to reply yet.
+          inLine = true;
+          clearTimeout(timeout);
+          onStatus(state, undefined, options?.line);
+        } else if (inLine && state === "connecting" && pending === candidate) {
+          inLine = false;
+          startTimeout();
+          onStatus(state, error);
+        } else if (state === "ready" && pending === candidate) {
           clearTimeout(timeout);
           clearReconnectTimeout();
           pending = undefined;
@@ -150,16 +175,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
       auth,
     );
     pending = candidate;
-    timeout = setTimeout(() => {
-      if (disposed || pending !== candidate) return;
-      pending = undefined;
-      candidate.disconnect();
-      onStatus(
-        current ? "connecting" : "offline",
-        "Account connection timed out; retrying.",
-      );
-      retry();
-    }, 15_000);
+    startTimeout();
   }
   replace();
   return {

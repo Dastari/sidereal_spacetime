@@ -161,7 +161,7 @@ describe("canonical shared-system seed and explicit admission", () => {
         x: 10000 + i * 50,
         y: 10000,
       });
-    expect(() => joinSharedSystem(ctx(), args())).toThrow(/full/);
+    expect(() => joinSharedSystem(ctx(), args())).toThrow(/no room/);
     expect(db.worldAdmission.rows.size).toBe(0);
     expect(() =>
       joinSharedSystem(ctx(), { ...args(), operationId: "bad" }),
