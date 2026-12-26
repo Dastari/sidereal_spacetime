@@ -492,8 +492,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "66a6b86740f195522a0fd335b0650af8766029572cf0c2015e2f1f785eeac9a6",
-    "1f89ea5edfb3080f02b3b8763fdb76c903270643d9ec8519fbb7513b48682933",
+    "b68f2d69f849ee0afd6985503f3742fff11941027c1db9f25eb44a3b059eace4",
+    "df85a9c9031e08b4539151da72be35fbd50e09d02526860c7a4094b43a243307",
     "Albatross (Orion Crest freighter, size L, plan r4)",
     "suit/cabin.locker.suit",
   ),

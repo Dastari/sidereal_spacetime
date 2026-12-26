@@ -135,7 +135,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-a", "radiator.lg", [2, 3]),
     top("rad-b", "radiator.lg", [2, -6]),
     top("rad-c", "radiator.lg", [2, -1.5]),
-    top("shield-a", "shield-emitter.sm", [6, -2]),
+    top("shield-a", "shield-emitter.md", [5, -3]),
     top("tractor-s", "tractor-projector.sm", [17, -9]),
     top("tractor-p", "tractor-projector.sm", [17, 8]),
     top("clamp", "docking-clamp.md", [31, 4]),
@@ -148,7 +148,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("coolant", "coolant-pump.lg", [4, -7], "port"),
     module("coolant-b", "coolant-pump.md", [6, -7], "port"),
     // Between the doors of the loaders' way and the starboard hold.
-    module("shield", "shield-generator.sm", [6, -2], "aft"),
+    module("shield", "shield-generator.md", [5, -3], "aft"),
     module("life", "life-support.md", [1, -3], "starboard"),
     module("oxygen", "oxygen-tank.md", [5, 6], "starboard"),
     module("engineer", "console.engineering.sm", [4, 6], "port"),
