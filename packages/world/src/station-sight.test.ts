@@ -5,7 +5,10 @@ import { createWorldTestContext } from "./module-test-harness";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { stationPlaceOf } from "./station-visit";
 import {
+  checkStationSights,
+  stationPersonRooms,
   stationRoomInView,
+  stationRoomsOfPerson,
   stationRoomsToSend,
   stationRoomsInView,
 } from "./station-ways";
@@ -47,6 +50,9 @@ test("Keystone room and sight match the exact position through a doorway and on 
       expect(stationRoomInView(ctx, place)).toBe(place.room);
       expect(stationRoomsToSend(ctx, place)).toEqual(
         stationRoomsInView(ctx, place),
+      );
+      expect(stationRoomsOfPerson(ctx, place, place)).toEqual(
+        stationPersonRooms(ctx, place),
       );
     };
     const move = (localX: number, localY: number) => {
@@ -206,4 +212,187 @@ test("the world step fills a missing row and leaving the station removes it imme
     expect(returnToShip(ctx, characterId)).toBe(true);
   });
   expect(sight()).toBeFalsy();
+});
+
+/** `raw` with every exact position that a view reads counted. */
+function countingPositions(
+  raw: ReturnType<ReturnType<typeof visitor>["view"]>,
+) {
+  const read: string[] = [];
+  const ctx = {
+    ...raw,
+    db: Object.create(raw.db, {
+      character: {
+        value: {
+          ...raw.db.character,
+          id: {
+            find: (id: string) => {
+              read.push(id);
+              return raw.db.character.id.find(id);
+            },
+          },
+        },
+      },
+    }),
+  };
+  return { read, ctx };
+}
+const crewViews = [
+  "visibleCrewPresentation",
+  "visibleCombatActions",
+  "visibleActiveEffects",
+  "visibleCrewStance",
+];
+
+test("looks, actions and effects of people on a station are the same as from their exact places, without reading them (#1858)", () => {
+  const w = visitor(),
+    { harness, operatorAuth, characterId: alice, view } = w;
+  const [bob, cat] = ["Bob", "Cat"].map(
+    (name) => w.enterPlayer(w.connectDevPlayer(name), name).characterId,
+  ) as [string, string];
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const place = (id: string, room: string) =>
+      expect(placeInStationRoom(ctx, id, stationId, room)).toBe(true);
+    place(alice, "lobby");
+    place(bob, "lobby");
+    place(cat, "factory");
+    for (const id of [bob, cat]) {
+      ctx.db.activeEffect.insert({
+        id: `${id}|burning`,
+        targetId: id,
+        arenaId: "",
+        effect: "burning",
+        sourceId: "",
+        weaponId: "",
+        startedMicros: 1n,
+        untilMicros: 2n,
+        amount: 0,
+        readyMicros: 0n,
+        stepMicros: 0n,
+      });
+      ctx.db.crewStance.insert({
+        characterId: id,
+        shipId: stationId,
+        crouched: true,
+        vaultMicros: 0n,
+        fromX: 0,
+        fromY: 0,
+        toX: 0,
+        toY: 0,
+        nearM: 0,
+        farM: 0,
+        heightM: 0,
+        highNearM: 0,
+        highFarM: 0,
+        quick: false,
+      });
+    }
+  });
+  const check = () => {
+    const raw = view(),
+      exact = {
+        ...raw,
+        db: Object.create(raw.db, { stationSight: { value: undefined } }),
+      };
+    for (const name of crewViews) {
+      const { read, ctx } = countingPositions(raw);
+      expect(show(name, ctx), name).toBe(show(name, exact));
+      expect(read, name).toEqual([]);
+    }
+    return show("visibleCrewPresentation", raw);
+  };
+  const walk = (id: string, localX: number, localY: number) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id)!,
+        localX,
+        localY,
+      }),
+    );
+  expect(check()).toContain(bob);
+  expect(check()).not.toContain(cat);
+  expect(show("visibleActiveEffects", view())).toContain(bob);
+
+  // Bob walks through the door to the atrium, first shut and then open, and is seen or not.
+  const seen: boolean[] = [];
+  for (const open of [false, true]) {
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const id = stationId + "/atrium--lobby";
+      if (open)
+        ctx.db.stationDoorState.insert({
+          id,
+          stationId,
+          wayId: "atrium--lobby",
+          open: true,
+          fromOpen: 0,
+          sinceMicros: 0n,
+          locked: false,
+          refused: false,
+          clearedMicros: 0n,
+        });
+      checkStationSights(ctx.db);
+    });
+    for (let y = 53; y <= 67; y += 0.5) {
+      walk(bob, 134, y);
+      seen.push(check().includes(bob));
+    }
+  }
+  expect(new Set(seen).size).toBe(2);
+});
+
+test("a remembered place of somebody else counts only for the deck, lift and plan it was made for", () => {
+  const w = visitor(),
+    { harness, operatorAuth, view } = w;
+  const { characterId: bob } = w.enterPlayer(w.connectDevPlayer("bob"), "Bob");
+  const sees = () => show("visibleCrewPresentation", view()).includes(bob);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    placeInStationRoom(ctx, bob, stationId, "factory");
+  });
+  expect(sees()).toBe(false);
+  // An old answer that says he is in Alice's room must not show him.
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const row = ctx.db.stationSight.characterId.find(bob)!;
+    const stamp = JSON.parse(row.seenStamp) as unknown[];
+    const lie = (seenStamp: string, deck = row.deck) =>
+      ctx.db.stationSight.characterId.update({
+        ...row,
+        deck,
+        seenStamp,
+        seenRoomsJson: '["general"]',
+      });
+    const old = (at: number, value: unknown) =>
+      JSON.stringify(stamp.map((v, i) => (i === at ? value : v)));
+    for (const args of [
+      [""],
+      [old(1, -1)],
+      [old(2, "l1-lift-2")],
+      [row.seenStamp, row.deck + 1],
+    ] as [string, number?][]) {
+      lie(...args);
+      const place = stationPlaceOf(ctx, bob)!;
+      expect(stationRoomsOfPerson(ctx, place, place)).toEqual(
+        stationPersonRooms(ctx, place),
+      );
+    }
+  });
+});
+
+test("a door that opens renews what everybody on the station sees at once", () => {
+  const { harness, operatorAuth, characterId, stepWorldTicks } = visitor();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    placeInStationRoom(ctx, characterId, stationId, "lobby");
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: 134,
+      localY: 58.5,
+    });
+  });
+  const stamp = () =>
+    harness.db.stationSight.characterId.find(characterId)!.stamp;
+  const before = stamp();
+  stepWorldTicks(1);
+  expect([...harness.db.stationDoorState.iter()].some((d) => d.open)).toBe(
+    true,
+  );
+  expect(stamp()).not.toBe(before);
 });
