@@ -1,3 +1,4 @@
+import { AMBIENCE_LOOKS } from "@sidereal/content/ambience";
 import { expect, it, vi } from "vitest";
 import type { DeveloperSystemProps } from "@sidereal/canvas-ui/developer";
 import { newSystemMap } from "@sidereal/content/system-map";
@@ -258,7 +259,9 @@ it("shows an area in the world while it is changed, and a slider is one step", a
   field("ambience-look").onChange("dark-field");
   await b.settle();
   expect(fog()).toEqual({ look: "dark-field", sky: "green-storm" });
-  expect(field("ambience-fog-density").value).toBe(0.9);
+  expect(field("ambience-fog-density").value).toBe(
+    AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
+  );
 
   const steps = b.calls.draftChange.mock.calls.length;
   vi.useFakeTimers();
