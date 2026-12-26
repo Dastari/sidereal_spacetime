@@ -13,4 +13,6 @@ import {
 export default __t.row({
   id: __t.string().primaryKey(),
   place: __t.u32(),
+  total: __t.u32(),
+  paused: __t.bool(),
 });

@@ -2,7 +2,6 @@
  * live separately so the world step never has to scan them with active players. */
 import {
   Range,
-  SenderError,
   t,
   table,
   type InferSchema,
@@ -13,20 +12,19 @@ import type { Identity } from "spacetimedb";
 import type world from "./index";
 import { syncGameReadAccess } from "./game-read-access";
 import { rightsOf } from "./developer-safety";
+import { resolveShipOperator } from "./ship-operator";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import {
-  archiveJson,
-  priorOperation,
-  requireShipOperator,
-  resolveShipOperator,
-} from "./ship-operator";
+  playerCapacity,
+  reconnectSeconds,
+  slowStepMs,
+  lateSeconds,
+} from "@sidereal/content/economy-private";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
-
-/** Until the operator says otherwise. */
-export const DEFAULT_PLAYER_LIMIT = 200;
-/** Whoever lost the connection finds the place free for so long, in the game and in the line. */
-export const PLACE_HELD_MICROS = 180_000_000n;
-/** The setting of the operator, one row "players". */
+const SECOND = 1_000_000n;
+const LINE_HOLD = 60n * SECOND;
+/** The old operator setting stays readable on upgrade. */
 export const playerLimit = table(
   { name: "player_limit" },
   {
@@ -62,16 +60,43 @@ export const waitingProof = table(
     expiresMicros: t.u64(),
   },
 );
+// Line subscribers only read this summary and their own key. A developing
+// slowdown must not invalidate anyone's position on every sample.
+export const playerLineState = table(
+  { name: "player_line_state" },
+  { id: t.u8().primaryKey(), total: t.u32(), paused: t.bool() },
+);
+export const slowSteps = table(
+  { name: "slow_steps" },
+  { id: t.u8().primaryKey(), since: t.u64() },
+);
 const connected = 18446744073709551615n;
 export const ownPlayerPlaceProjection = t.row("PlayerLinePosition", {
   id: t.string().primaryKey(),
   place: t.u32(),
+  total: t.u32(),
+  paused: t.bool(),
 });
 export function ownPlayerPlace(ctx: ViewCtx<InferSchema<typeof world>>) {
   const row = ctx.db.playerPlace.owner.find(ctx.sender);
-  return row?.place && row.untilMicros === connected
-    ? [{ id: "own", place: row.place }]
-    : [];
+  if (!row?.place || row.untilMicros !== connected) return [];
+  const line = ctx.db.playerLineState.id.find(0);
+  return [
+    {
+      id: "own",
+      place: row.place,
+      total: line?.total ?? row.place,
+      paused: line?.paused ?? false,
+    },
+  ];
+}
+function publishLine(ctx: Context, total: number, paused?: boolean) {
+  const line = ctx.db.playerLineState,
+    old = line.id.find(0);
+  const next = { id: 0, total, paused: paused ?? old?.paused ?? false };
+  if (!old) line.insert(next);
+  else if (old.total !== total || old.paused !== next.paused)
+    line.id.update(next);
 }
 
 /** The operator, developers and those who care for the catalogues never wait. */
@@ -96,8 +121,6 @@ function isStaff(ctx: Context, owner: Identity, kind: string) {
     )
   );
 }
-const limitOf = (ctx: Context) =>
-  ctx.db.playerLimit.id.find("players")?.places ?? DEFAULT_PLAYER_LIMIT;
 
 function occupancy(ctx: Context) {
   // A maintenance call also runs the connection lifecycle. It must not
@@ -108,8 +131,15 @@ function occupancy(ctx: Context) {
     if (s.game) online.add(s.owner.toHexString());
   if (operator.ok) online.delete(operator.identity);
   const held = [...ctx.db.playerPlace.by_place.filter(0)].length;
+  const limit = playerCapacity.read(economyFactors());
+  // Even on a very slow development machine the first player can get in.
+  const open = ctx.db.playerLineState.id.find(0)?.paused
+    ? online.size
+      ? 0
+      : 1
+    : Infinity;
   return {
-    free: limitOf(ctx) - online.size - held,
+    free: Math.min(open, limit ? limit - online.size - held : Infinity),
     waiting: Number(ctx.db.playerPlace.count()) - held,
   };
 }
@@ -129,9 +159,9 @@ function admitProofs(ctx: Context, owner: Identity) {
 
 /** Only run after a departure, an expired hold or a change to the limit. A
  * disconnected head of line can move up without losing the original deadline. */
-function movePlaces(ctx: Context) {
+export function movePlaces(ctx: Context) {
   const places = ctx.db.playerPlace;
-  if (!places.count()) return;
+  if (!places.count()) return publishLine(ctx, 0);
   let { free } = occupancy(ctx),
     next = 1;
   const queue = [...places.iter()]
@@ -148,6 +178,32 @@ function movePlaces(ctx: Context) {
       if (row.place !== next) places.owner.update({ ...row, place: next });
       next++;
     }
+  }
+  publishLine(ctx, next - 1);
+}
+
+/** Use the existing 20-step samples. Sleeping batches and a single long stall
+ * cannot by themselves start and finish a period of sustained pressure. */
+export function noteStepTime(ctx: Context, meanMs: number, count: number) {
+  const factors = economyFactors(),
+    delay = lateSeconds.read(factors);
+  const clock = ctx.db.slowSteps,
+    since = clock.id.find(0)?.since;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const line = ctx.db.playerLineState.id.find(0);
+  if (!delay || meanMs <= slowStepMs.read(factors)) {
+    if (since !== undefined) clock.id.delete(0);
+    if (line?.paused) {
+      publishLine(ctx, line.total, false);
+      movePlaces(ctx);
+    }
+  } else if (since === undefined) {
+    clock.insert({
+      id: 0,
+      since: now - BigInt(Math.round(meanMs * count * 1000)),
+    });
+  } else if (!line?.paused && now - since >= BigInt(delay) * SECOND) {
+    publishLine(ctx, line?.total ?? 0, true);
   }
 }
 
@@ -181,9 +237,10 @@ export function waitForPlace(
     }
     return false;
   }
-  if (!prior)
+  if (!prior) {
     places.insert({ owner, place: waiting + 1, untilMicros: connected });
-  else if (prior.untilMicros !== connected)
+    publishLine(ctx, waiting + 1);
+  } else if (prior.untilMicros !== connected)
     places.owner.update({ ...prior, untilMicros: connected });
   const pending = ctx.db.waitingProof;
   const old = pending.connectionId.find(connectionId);
@@ -208,7 +265,11 @@ export function holdPlace(ctx: Context, owner: Identity) {
     return;
   const places = ctx.db.playerPlace,
     old = places.owner.find(owner);
-  const untilMicros = ctx.timestamp.microsSinceUnixEpoch + PLACE_HELD_MICROS;
+  const grace = old?.place
+    ? LINE_HOLD
+    : BigInt(reconnectSeconds.read(economyFactors())) * SECOND;
+  if (!grace) return movePlaces(ctx);
+  const untilMicros = ctx.timestamp.microsSinceUnixEpoch + grace;
   if (!old) places.insert({ owner, place: 0, untilMicros });
   else if (old.untilMicros === connected)
     places.owner.update({ ...old, untilMicros });
@@ -240,33 +301,4 @@ export function cancelPlayerLine(ctx: Context) {
     ctx.db.waitingProof.connectionId.delete(proof.connectionId);
   ctx.db.playerPlace.owner.delete(ctx.sender);
   movePlaces(ctx);
-}
-
-/** Nobody is sent away by a smaller number; it only lets nobody new in. */
-export function operatorSetPlayerLimit(
-  ctx: Context,
-  { operationId, places }: { operationId: string; places: number },
-) {
-  requireShipOperator(ctx);
-  if (places > 10_000)
-    throw new SenderError("Use a number of places between 0 and 10,000");
-  const kind = "player-limit",
-    request = JSON.stringify({ places });
-  if (priorOperation(ctx.db, ctx.sender, operationId, kind, request)) return;
-  const now = ctx.timestamp.microsSinceUnixEpoch,
-    row = { id: "players", places, updatedMicros: now },
-    before = ctx.db.playerLimit.id.find("players");
-  if (before?.places !== places) {
-    if (before) ctx.db.playerLimit.id.update(row);
-    else ctx.db.playerLimit.insert(row);
-    movePlaces(ctx);
-  }
-  ctx.db.shipOperatorOperation.insert({
-    operationId,
-    principal: ctx.sender,
-    kind,
-    request,
-    summaryJson: archiveJson({ before: before?.places, places }),
-    createdMicros: now,
-  });
 }

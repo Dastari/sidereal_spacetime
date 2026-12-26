@@ -86,6 +86,8 @@ const PRIVATE_TABLES = [
   "station_attack_report",
   "station_found",
   "player_limit",
+  "player_line_state",
+  "slow_steps",
   "player_place",
   "waiting_proof",
   "character_fact",
