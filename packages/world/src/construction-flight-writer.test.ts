@@ -158,7 +158,7 @@ test("trusted explicit-at flight installation cannot bypass the total-system shi
       systemId: f.plan.motion.systemId,
     });
   expect(() => insertQualifiedFlightPlan(f.ctx, f.plan)).toThrow(
-    "Shared contact island is full",
+    "This star system has no room for another ship",
   );
   expect(f.rows.ship).toHaveLength(0);
   expect(f.rows.constructionFlightBinding).toHaveLength(0);

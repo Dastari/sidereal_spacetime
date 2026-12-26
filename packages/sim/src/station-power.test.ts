@@ -4,7 +4,7 @@ import {
   KEYSTONE_SERVICES,
   type StationServices,
 } from "@sidereal/content/station-services";
-import { LINE_DESIGNS, lineLoadKw } from "./factory-line-designs";
+import { LINE_DESIGNS, lanesLoadKw, lineLoadKw } from "./factory-line-designs";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
 import {
   advanceStationPower,
@@ -20,19 +20,18 @@ import { stationPowerAnswers, stationSections } from "./station-sections";
 
 const net = compileStationPower(KEYSTONE_PLAN, KEYSTONE_SERVICES);
 const fresh = freshStationPower(net);
-/** Every line of the hall at work. */
-const busy: StationPowerState = {
+const lines = LINE_DESIGNS.filter(({ place }) => "room" in place);
+const works = (loadKw: (line: (typeof lines)[number]) => number) => ({
   ...fresh,
-  linesW: new Map([
-    [
-      "works",
-      LINE_DESIGNS.filter(({ place }) => "room" in place).reduce(
-        (sum, { layout }) => sum + lineLoadKw(layout) * 1000,
-        0,
-      ),
-    ],
-  ]),
-};
+  linesW: new Map([["works", sumOf(lines.map(loadKw)) * 1000]]),
+});
+const sumOf = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+/** Every lane of every machine of the hall at work. */
+const busy: StationPowerState = works(({ layout }) => lineLoadKw(layout));
+/** The lines as they are set up: one lane of each machine has an order. */
+const usual: StationPowerState = works(({ layout, orders }) =>
+  lanesLoadKw(layout, new Set(Object.keys(orders))),
+);
 const REACTORS = ["reactor-1", "reactor-2", "reactor-3"];
 const SECTIONS = KEYSTONE_SERVICES.sections.map(({ id }) => id);
 const boards = new Set(KEYSTONE_SERVICES.nodes.map(({ id }) => id));
@@ -172,7 +171,7 @@ describe("station power", () => {
   });
 
   it("lets batteries carry a lost reactor, then sheds, then recovers", () => {
-    const lost = after({ off: REACTORS.slice(0, 2) }, busy);
+    const lost = after({ off: REACTORS.slice(0, 2) }, usual);
     const first = solveStationPower(net, lost);
     expect(first.devices.get("battery-1")!.rateW).toBeLessThan(0);
     expect([...first.sections.values()].every((s) => s.level === "mains")).toBe(

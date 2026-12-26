@@ -1,3 +1,4 @@
+import { driveProfiles } from "./prefab-ship/drive-technology";
 import { batchDriveLights } from "./prefab-ship/formation-lights";
 import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
@@ -209,6 +210,15 @@ export async function loadPrefabShipPresentation(
     const controls = playback();
     const thrustByMount = new Map<string, number>();
     controls.thrustByMount = thrustByMount;
+    // The same achieved output drives the plume and the joint clock. A missing
+    // actuator row clears its old load, including all extra nozzles in a bank.
+    const drives = [...driveProfiles(doc.mounts).keys()].map((source) => ({
+      source,
+      key: "mount:" + source.slice(6),
+      signals: { load: 0, overheated: false },
+    }));
+    if (drives.length)
+      controls.machines = new Map(drives.map((m) => [m.key, m.signals]));
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     if (!visualVariant && !local) controls.plume = engineLight(scene, doc);
@@ -235,6 +245,7 @@ export async function loadPrefabShipPresentation(
       doc.theme,
       {
         plume: controls.plume,
+        mounts: doc.mounts,
         onGlowMesh(mesh) {
           includeGlowMesh(mesh);
         },
@@ -739,6 +750,11 @@ export async function loadPrefabShipPresentation(
           const mount = index < 0 ? jet.id : jet.id.slice(0, index);
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))
             thrustByMount.set(mount, jet.throttle);
+        }
+        for (const drive of drives) {
+          drive.signals.load = thrustByMount.get(drive.source) ?? 0;
+          drive.signals.overheated =
+            !!controls.redline && drive.signals.load > 0;
         }
         exhaust.update(jets, nowMs, controls.redline, controls.dark);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).

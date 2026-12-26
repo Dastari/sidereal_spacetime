@@ -524,6 +524,7 @@ import {
   identityLink,
 } from "./auth-tables";
 import { connectionPresence, connected, lastDisconnected } from "./presence";
+import * as playerLine from "./player-line";
 import {
   characterAppearance,
   appearanceReceipt,
@@ -1159,6 +1160,9 @@ const db = schema(
     connectionPresence,
     authSession,
     gameReadAccess,
+    playerLimit: playerLine.playerLimit,
+    playerPlace: playerLine.playerPlace,
+    waitingProof: playerLine.waitingProof,
     retiredIdentity,
     identityLink,
     characterAppearance,
@@ -2548,6 +2552,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
     constructionInteractions.recoverConstructionSeats(ctx);
@@ -4840,6 +4845,17 @@ export const setExplorationFocus = db.reducer(
   { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },
   auth.gameAction(exploration.setExplorationFocus),
 );
+/** Outside `gameView`: also whoever waits in line reads the own place (#1762). */
+export const ownPlayerPlace = db.view(
+  { name: "own_player_place", public: true },
+  t.array(playerLine.ownPlayerPlaceProjection),
+  playerLine.ownPlayerPlace,
+);
+export const cancelPlayerLine = db.reducer(playerLine.cancelPlayerLine);
+export const operatorSetPlayerLimit = db.reducer(
+  { operationId: t.string(), places: t.u32() },
+  playerLine.operatorSetPlayerLimit,
+);
 export const ownWorldAdmission = db.view(
   { name: "own_world_admission", public: true },
   t.array(sharedViews.ownWorldAdmissionProjection),
@@ -6218,6 +6234,21 @@ export const startStudy = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(research.startStudy), true),
+);
+/** Additive: plans for ship parts of a better technology, from a spare part. */
+export const ownSpareShipParts = db.view(
+  { name: "own_spare_ship_parts", public: true },
+  t.array(researchTables.ownSpareShipPartProjection),
+  auth.gameView(research.ownSpareShipParts),
+);
+export const startPlanStudy = db.reducer(
+  {
+    planId: t.string(),
+    partId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startPlanStudy), true),
 );
 export const startMaking = db.reducer(
   {

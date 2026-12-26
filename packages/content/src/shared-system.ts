@@ -39,6 +39,9 @@ export const SHARED_SYSTEM_SEED_SHA256 =
 export const SHARED_SYSTEM_MAX_SHIPS = 60;
 /** Hard upper bound on total admitted ships (resting + active) in one star system (#361). */
 export const SHARED_SYSTEM_MAX_TOTAL_SHIPS = 256;
+/** What a player reads when no ship can come into the system any more (#1762). */
+export const SYSTEM_FULL =
+  "This star system has no room for another ship. Try again when a ship has left it.";
 
 /** Public stock exterior payload pinned from the installed approved stock assets.
  * This identifies presentation only, never an account-private assembly or collision. */

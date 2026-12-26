@@ -15,6 +15,9 @@ export interface MachineServiceState {
   readonly name: string;
   /** The machine the character opened. */
   readonly machine: string;
+  /** Which lane of it `actions` are for, and a way to choose another one. */
+  readonly lane?: string;
+  readonly pickLane?: (laneId: string) => void;
   /** What this person may do with it. */
   readonly actions?: Omit<MachineActions, "showLine">;
 }
@@ -36,7 +39,9 @@ export function createMachineService(
     overview: ReturnType<typeof createLineOverview>;
   /** The machine shown; undefined is the whole line. */
   let shown: string | undefined,
-    opened = "";
+    opened = "",
+    /** The lane shown of another machine of the line. */
+    looked = 0;
   const close = () => {
     onClose();
     return true;
@@ -62,10 +67,19 @@ export function createMachineService(
       if (opened !== state.machine) shown = opened = state.machine;
       const show = (id: string | undefined) => {
         shown = id;
+        looked = 0;
         ui.invalidate();
       };
       const stop = state.line.stops.find(({ id }) => id === shown);
       const machine = stop?.kind === "machine" ? stop : undefined;
+      const views = machine?.lanes ?? (machine ? [machine.view] : []);
+      const own = shown === state.machine && !!state.pickLane;
+      const lane = own
+        ? Math.max(
+            0,
+            views.findIndex(({ id }) => id === state.lane),
+          )
+        : Math.min(looked, views.length - 1);
       const touch = ui.pointerType === "touch" || ui.width < 540;
       const room = { w: ui.width - 2 * EDGE, h: ui.height - TOP - EDGE };
       const size = machine
@@ -89,11 +103,24 @@ export function createMachineService(
             onClose: close,
             draw: ({ content }) => {
               if (machine)
-                window.draw(content, machine.view, {
-                  // They belong to the machine the character stands at.
-                  ...(shown === state.machine && state.actions),
-                  showLine: () => show(undefined),
-                });
+                window.draw(
+                  content,
+                  views[lane]!,
+                  {
+                    // They belong to the machine the character stands at.
+                    ...(shown === state.machine && state.actions),
+                    showLine: () => show(undefined),
+                  },
+                  {
+                    views,
+                    shown: lane,
+                    pick: (i) => {
+                      if (own) state.pickLane!(views[i]!.id);
+                      else looked = i;
+                      ui.invalidate();
+                    },
+                  },
+                );
               else overview.draw(content, state.line, { open: show });
               return content.h;
             },

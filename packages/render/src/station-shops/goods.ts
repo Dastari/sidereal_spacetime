@@ -141,7 +141,7 @@ function modelOf(
 ): string | Promise<Uint8Array> | undefined {
   const part = shipPart(d.id);
   if (part && fleetModel(part.id))
-    return shownPart(part.id).then(({ data }) => data);
+    return shownPart(part.id, true).then(({ data }) => data);
   return foldedColors(d) ? undefined : groundItemMeshUrl(d);
 }
 

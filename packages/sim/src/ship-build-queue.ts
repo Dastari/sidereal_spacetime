@@ -25,11 +25,12 @@ import {
   STRUCTURE_MATERIALS,
 } from "@sidereal/content/ship-materials";
 import {
-  isMadeOnly,
+  isLargePart,
   shipPart,
   shipPartItemId,
 } from "@sidereal/content/ship-part-items";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
+import { technologyOf } from "@sidereal/content/technology";
 import {
   fixtureDesignTexels,
   placeMount,
@@ -307,6 +308,8 @@ export function pieceMaterialBill(
     const [w, d, h] = fixtureDesignTexels(what as PrefabFixtureDesign);
     return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, what) };
   }
+  // Drones put a better technology in. They do not make it: that takes a plan and a machine.
+  if (technologyOf(what) > 1) return { [shipPartItemId(what)]: 1 };
   const massKg = catalog.get(what)?.massKg ?? 0;
   return { ...partMaterials(what, massKg) };
 }
@@ -314,7 +317,7 @@ export function pieceMaterialBill(
 /** Away from a station nothing can hold a large part, so what comes off the ship is its material. */
 export function breakUpLargeParts(back: Bill) {
   for (const [id, n] of Object.entries(back)) {
-    const part = isMadeOnly(id) && shipPart(id);
+    const part = isLargePart(id) && shipPart(id);
     if (!part) continue;
     delete back[id];
     addBill(back, partMaterials(part.id, part.massKg), n);

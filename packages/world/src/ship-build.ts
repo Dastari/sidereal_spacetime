@@ -128,6 +128,7 @@ import { berthClaimOf } from "./station-berths";
 import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { assertShipSizeAllowed, hullPlanStatusFor } from "./hull-plans";
+import { assertTechnologyAllowed } from "./ship-technology";
 import {
   availableMaterialSources,
   buildDronesForShip,
@@ -863,6 +864,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const commands = readOrder(args.commandsJson, revision);
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
+  assertTechnologyAllowed(ctx, actor.id, design, after);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
   if (changesNothing(order, design, after)) fail("Nothing would change");

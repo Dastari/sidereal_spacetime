@@ -1,0 +1,75 @@
+{
+  "id": "pistol",
+  "bytes": 47630,
+  "sha256": "da6b37da374baaf7b35eb86f45bf9fd68a8ec974cf712cce5cd7ddf73a3e3c75",
+  "pieces": [
+    {
+      "file": "pistol.bin",
+      "bytes": 45900,
+      "sha256": "47d35223d25cdb2021c7123d79d61eef01090f7af6b667cc55f6d3571bb4a5a9"
+    },
+    {
+      "file": "pistol.lod1.bin",
+      "bytes": 10724,
+      "sha256": "b803152dfae5e5fe1d5a81a44e865b887af8f0f8f93219e7e854454be1f7a166"
+    },
+    {
+      "file": "pistol.t1.lod1.glb",
+      "bytes": 25924,
+      "sha256": "b38f2dff0ae6a33ae828cd264c7c36db38403de5df6a87fefae2e661a92f5fae",
+      "triangles": 400
+    },
+    {
+      "file": "pistol.t2.glb",
+      "bytes": 30436,
+      "sha256": "eccf81c93aafad10f822995d01285372efbd341129fca6dd9d3312f2e3eefef9",
+      "triangles": 1086,
+      "icon": "pistol.t2.webp"
+    },
+    {
+      "file": "pistol.t2.lod1.glb",
+      "bytes": 21432,
+      "sha256": "00c76244cdb9c3f379bca44ed74bf13b9bc08d373bcfad1acbe62162be8e67d8",
+      "triangles": 286
+    },
+    {
+      "file": "pistol.t3.glb",
+      "bytes": 35608,
+      "sha256": "34a2adad46c59c655c939a4bb07b10a63f02dac91a25766b88753acfaa5847aa",
+      "triangles": 1170,
+      "icon": "pistol.t3.webp"
+    },
+    {
+      "file": "pistol.t3.lod1.glb",
+      "bytes": 20452,
+      "sha256": "93ec6d7aa9cfeda067e1c44420c2b71695a743eee1e2679b0b379916a85bc22f",
+      "triangles": 274
+    },
+    {
+      "file": "pistol.t4.glb",
+      "bytes": 41948,
+      "sha256": "4183619e0fdbb4ae7f8058c655fd18d6c953067fa356d5d5d25ae79b0c401f74",
+      "triangles": 1250,
+      "icon": "pistol.t4.webp"
+    },
+    {
+      "file": "pistol.t4.lod1.glb",
+      "bytes": 26188,
+      "sha256": "fc389b2dd64a3506daa1809d02add7a0a2c5f0562eae688daa432e7150098f83",
+      "triangles": 334
+    },
+    {
+      "file": "pistol.t5.glb",
+      "bytes": 50484,
+      "sha256": "a08d5587be7dcf6a08b232383245c0301c2ba85d15c41cd5424630aa54f86f4a",
+      "triangles": 1382,
+      "icon": "pistol.t5.webp"
+    },
+    {
+      "file": "pistol.t5.lod1.glb",
+      "bytes": 29528,
+      "sha256": "b80cb7c25bcbd5fc92eb62b4041665d1976d723843f2715a386135c3e5ba6fcc",
+      "triangles": 370
+    }
+  ]
+}

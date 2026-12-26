@@ -1,4 +1,5 @@
 import sizes from "./ship-part-sizes.json";
+import { plainPartId } from "./technology";
 
 /**
  * How large a ship part is drawn, in metres (#917): along its longest side, up,
@@ -8,7 +9,9 @@ import sizes from "./ship-part-sizes.json";
  */
 export type DrawnSize = readonly [along: number, up: number, across: number];
 export const drawnSizeM = (componentId: string) =>
-  (sizes as unknown as Record<string, DrawnSize | undefined>)[componentId];
+  (sizes as unknown as Record<string, DrawnSize | undefined>)[
+    plainPartId(componentId)
+  ];
 
 /** The largest part a small shop has room for: floor in square metres, and
  * height in metres. */

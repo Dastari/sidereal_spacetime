@@ -176,14 +176,20 @@ export function startCanvasClient(parent: HTMLElement) {
         view.characterStatus(id) === "ready" ? "ready" : "error",
     };
   };
+  const stopped = () => state.kind === "loading" && !!state.error;
   const update = () => {
     if (disposed) return;
-    const before = state.kind;
+    const before = state.kind,
+      wasStopped = stopped();
     show();
     showOutage();
     stage?.setBusy(state.kind === "loading");
     if (state.kind === "loading" && before !== "loading") progress.restart();
-    if (state.kind === "world" && before !== "world") progress.finish();
+    if (!wasStopped && stopped()) void release.recoverLoad(stopped);
+    if (state.kind === "world" && before !== "world") {
+      progress.finish();
+      release.enteredWorld();
+    }
   };
   let lost: ReturnType<typeof mountConnectionLost> | undefined;
   /** Over the world and its windows while the connection is gone. */
@@ -332,6 +338,7 @@ export function startCanvasClient(parent: HTMLElement) {
               "The game itself did not arrive. Check your connection and try again.",
           };
           ui.invalidate();
+          void release.recoverLoad(stopped);
         });
     } else if (running) {
       running = false;

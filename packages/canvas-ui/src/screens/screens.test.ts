@@ -319,3 +319,13 @@ test("what one gets and what one can do stay together on a glass of any shape", 
     expect(page.faults).toEqual([]);
   }
 });
+
+test("the panel of a larger machine works for the lane that is chosen", () => {
+  const { said, press, keys } = open("machine-lanes", SAMPLE_SIZES[2], "plain");
+  expect(said).toEqual(expect.arrayContaining(["Lane 1", "Lane 2"]));
+  const [lane] = keys().filter((id) => id.endsWith("lane-2"));
+  const first = keys();
+  press(lane!);
+  expect(said).toContain("No order");
+  expect(keys()).not.toEqual(first);
+});

@@ -14,13 +14,18 @@ import {
   type PieceKind,
 } from "@sidereal/content/conveyor";
 import type { Bill, Facility } from "@sidereal/content/industry-core";
-import { machineLayout, type MachineSize } from "@sidereal/content/factory";
+import {
+  machineLayout,
+  MACHINE_SIZES,
+  type MachineSize,
+} from "@sidereal/content/factory";
 import {
   deckApproachZones,
   deriveInterior,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import type { HullPlanId } from "@sidereal/content/hull-plans";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   canOccupyDeck,
@@ -61,61 +66,87 @@ import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 
 // ------------------------------------------------------------ pieces and prices
 
+/** Only facilities with a player production chain aboard. The size in a fabricator's
+ * facility id is the size of its products, independent of its number of lanes. */
+const MACHINES = {
+  smelter: ["smelter", "iron-ingot"],
+  press: ["advanced_alloy_forge", "alloy-sheet"],
+  refinery: ["chemical_refinery", "hull-paint"],
+  polymer: ["polymer_plant", "polymer-resin"],
+  fabricator: ["fabricator_sm", "wire"],
+  moduleFabricator: ["fabricator_md", "component:quantum-tank.md"],
+  heavyFabricator: ["fabricator_lg", "component:quantum-tank.lg"],
+  recycler: ["recycler", "iron-ingot"],
+  composite: ["composite_fabricator", "armor-liner"],
+  vat: ["biotech_vat", "greens"],
+} as const satisfies Record<string, readonly [Facility, string]>;
+type Family = keyof typeof MACHINES;
+type MachineKind = Family | `${"medium" | "large" | "xl"}${Capitalize<Family>}`;
+const prefix = { sm: "", md: "medium", lg: "large", xl: "xl" } as const;
+const plan = { sm: "S", md: "M", lg: "L", xl: "XL" } as const satisfies Record<
+  MachineSize,
+  HullPlanId
+>;
+/** Keep the original ids on the wire, including mediumRefinery. */
+export const BUILD_MACHINES = Object.fromEntries(
+  MACHINE_SIZES.flatMap((size) =>
+    (Object.keys(MACHINES) as Family[]).map((family) => {
+      const [facility, first] = MACHINES[family];
+      const target =
+        family === "refinery" && size !== "sm" ? "liquid-oxygen" : first;
+      const id =
+        size === "sm"
+          ? family
+          : prefix[size] + family[0]!.toUpperCase() + family.slice(1);
+      return [
+        id,
+        { facility, size, target, family, plan: plan[size] },
+      ] as const;
+    }),
+  ),
+) as Readonly<
+  Record<
+    MachineKind,
+    {
+      facility: Facility;
+      size: MachineSize;
+      target: string;
+      family: Family;
+      plan: HullPlanId;
+    }
+  >
+>;
+const machineKinds = Object.keys(BUILD_MACHINES) as MachineKind[];
+export const isMachineKind = (kind: string): kind is MachineKind =>
+  Object.hasOwn(BUILD_MACHINES, kind);
+const fittings = {
+  belt: OWNER_BUILD_PRICES.belt,
+  ramp: OWNER_BUILD_PRICES.ramp,
+  splitter: OWNER_BUILD_PRICES.junction,
+  merger: OWNER_BUILD_PRICES.junction,
+  crate: OWNER_BUILD_PRICES.crate,
+  tank: TANK_BUILD_PRICE,
+};
 export const BUILD_KINDS = [
   "belt",
   "ramp",
   "splitter",
   "merger",
   "crate",
-  "smelter",
-  "press",
-  "refinery",
-  "polymer",
-  "fabricator",
-  "moduleFabricator",
-  "heavyFabricator",
-  "recycler",
-  "composite",
-  "vat",
-  "mediumRefinery",
+  ...machineKinds,
   "tank",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
-/** What a piece costs. The line remembers what was paid, so a price can change
- * without anybody losing or winning by it. */
+/** Removal returns the recorded bill, even if the price has changed. */
 export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
-  belt: OWNER_BUILD_PRICES.belt,
-  ramp: OWNER_BUILD_PRICES.ramp,
-  splitter: OWNER_BUILD_PRICES.junction,
-  merger: OWNER_BUILD_PRICES.junction,
-  crate: OWNER_BUILD_PRICES.crate,
-  smelter: machineBuildPrice("smelter", "sm"),
-  press: machineBuildPrice("advanced_alloy_forge", "sm"),
-  refinery: machineBuildPrice("chemical_refinery", "sm"),
-  polymer: machineBuildPrice("polymer_plant", "sm"),
-  fabricator: machineBuildPrice("fabricator_sm", "sm"),
-  moduleFabricator: machineBuildPrice("fabricator_md", "sm"),
-  heavyFabricator: machineBuildPrice("fabricator_lg", "sm"),
-  recycler: machineBuildPrice("recycler", "sm"),
-  composite: machineBuildPrice("composite_fabricator", "sm"),
-  vat: machineBuildPrice("biotech_vat", "sm"),
-  mediumRefinery: machineBuildPrice("chemical_refinery", "md"),
-  tank: TANK_BUILD_PRICE,
+  ...fittings,
+  ...(Object.fromEntries(
+    machineKinds.map((kind) => {
+      const { facility, size } = BUILD_MACHINES[kind];
+      return [kind, machineBuildPrice(facility, size)];
+    }),
+  ) as Record<MachineKind, Bill>),
 };
-type MachineKind =
-  | "smelter"
-  | "press"
-  | "refinery"
-  | "polymer"
-  | "fabricator"
-  | "moduleFabricator"
-  | "heavyFabricator"
-  | "recycler"
-  | "composite"
-  | "vat"
-  | "mediumRefinery";
-export const isMachineKind = (kind: string): kind is MachineKind =>
-  Object.hasOwn(BUILD_MACHINES, kind);
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
 const isJoint = (kind: unknown): kind is JointKind =>
@@ -133,61 +164,6 @@ const PIECE_AS: Readonly<Record<PieceKind, BuildKind>> = {
   splitter: "splitter",
   sorter: "splitter",
   merger: "merger",
-};
-/** `target`: what it is set to make until somebody gives it an order. */
-export const BUILD_MACHINES: Readonly<
-  Record<MachineKind, { facility: Facility; size: MachineSize; target: string }>
-> = {
-  smelter: { facility: "smelter", size: "sm", target: "iron-ingot" },
-  press: {
-    facility: "advanced_alloy_forge",
-    size: "sm",
-    target: "alloy-sheet",
-  },
-  refinery: {
-    facility: "chemical_refinery",
-    size: "sm",
-    target: "hull-paint",
-  },
-  polymer: {
-    facility: "polymer_plant",
-    size: "sm",
-    target: "polymer-resin",
-  },
-  fabricator: {
-    facility: "fabricator_sm",
-    size: "sm",
-    target: "wire",
-  },
-  // They build ship parts of the middle and the large size (#1251). By hand like the
-  // others: nobody lays a belt for a part that weighs half a ton.
-  moduleFabricator: {
-    facility: "fabricator_md",
-    size: "sm",
-    target: "component:quantum-tank.md",
-  },
-  heavyFabricator: {
-    facility: "fabricator_lg",
-    size: "sm",
-    target: "component:quantum-tank.lg",
-  },
-  /** Scrap and worn things back into metal (#1045). */
-  recycler: { facility: "recycler", size: "sm", target: "iron-ingot" },
-  /** Lining for armour, clothes and drones (#422). */
-  composite: {
-    facility: "composite_fabricator",
-    size: "sm",
-    target: "armor-liner",
-  },
-  /** Plants for food and medicine (#1437). */
-  vat: { facility: "biotech_vat", size: "sm", target: "greens" },
-  /** It keeps both halves of the water it splits (#1757). Belts bring it solid goods, a tank its
-   * liquids. */
-  mediumRefinery: {
-    facility: "chemical_refinery",
-    size: "md",
-    target: "liquid-oxygen",
-  },
 };
 /** For all lines of one ship together. Room, power and cooling are the limit of a
  * ship (#1353); this only keeps the server and the picture quick. Measured with 4, 8,
@@ -247,7 +223,7 @@ export function readBuildEdits(json: string): BuildEdit[] {
     )
       return { do: what, x, y, level, turns };
     if (
-      (what === "crate" || Object.hasOwn(BUILD_MACHINES, what)) &&
+      (what === "crate" || (typeof what === "string" && isMachineKind(what))) &&
       whole(x, 0.5) &&
       whole(y, 0.5) &&
       [0, 1, 2, 3].includes(turns)
@@ -385,7 +361,7 @@ export const machineKindOf = (
   facility: Facility,
   size: MachineSize,
 ): MachineKind => {
-  const kinds = (Object.keys(BUILD_MACHINES) as MachineKind[]).filter(
+  const kinds = machineKinds.filter(
     (k) => BUILD_MACHINES[k].facility === facility,
   );
   return (
@@ -690,31 +666,95 @@ export function createBuildSite(input: {
     );
     if (text) return { what: "ship", text };
     const planned = { ...layout, taken, walkways: [...doorways, ...crowd] };
-    for (const turns of [0, 1] as const)
-      for (let x = bounds.x0 * 2; x <= bounds.x1 * 2; x++)
-        for (let y = bounds.y0 * 2; y <= bounds.y1 * 2; y++) {
-          const edit: BuildEdit = { do: kind, x: x / 2, y: y / 2, turns };
+    const { facility, size } = BUILD_MACHINES[kind];
+    const { widthM, depthM } = machineLayout(facility, size);
+    // A turn through 180 degrees changes which wall the inlets face.
+    for (const turns of [0, 1, 2, 3] as const) {
+      const [firstX, firstY] = snapFixture(
+        kind,
+        turns,
+        [bounds.x0, bounds.y0],
+        bounds,
+      );
+      const [w, d] = turns % 2 ? [depthM, widthM] : [widthM, depthM];
+      for (let x = firstX; x + w / 2 <= bounds.x1; x++)
+        for (let y = firstY; y + d / 2 <= bounds.y1; y++) {
+          const edit: BuildEdit = { do: kind, x, y, turns };
           if (typeof apply(planned, edit, () => "new") === "string") continue;
           if (!draft([...edits, edit]).problem) return undefined;
         }
-    const { widthM, depthM } = machineLayout(
-      BUILD_MACHINES[kind].facility,
-      BUILD_MACHINES[kind].size,
-    );
+    }
     return {
       what: "room",
       text: `No room for it here: it needs ${widthM} × ${depthM} m and a way to walk up to it.`,
     };
   }
+  /** Leave a usable intake even if the player builds the machine first. Lanes
+   * share feeds. A belt or tank already snapped to the inlet also counts. */
+  function intakeProblem(
+    layout: FactoryLayout,
+    index: FloorIndex,
+    m: MachineSpot,
+  ) {
+    const free = (x: number, y: number) =>
+      x >= bounds.x0 &&
+      y >= bounds.y0 &&
+      x < bounds.x1 &&
+      y < bounds.y1 &&
+      !index.walkway(x, y) &&
+      !why.get(cellKey({ x, y }))?.high;
+    const belts = machinePorts(m)!.filter((p) => {
+      if (p.direction !== "in") return false;
+      const [dx, dy] = HEADINGS[p.heading];
+      const x = (p.fx + dx - 1) / 2,
+        y = (p.fy + dy - 1) / 2;
+      return (
+        index.mate(p)?.ownerKind === "piece" ||
+        (free(x, y) && !index.block(x, y) && !index.piece(x, y, 0))
+      );
+    }).length;
+    const tank = () =>
+      layout.tanks?.some((t) => t.machine === m.id) ||
+      freeInlets(layout).some(
+        ({ machine, lane, x, y }) =>
+          machine === m.id &&
+          free(x, y) &&
+          !checkTank(layout, { id: "new", machine, lane }).length,
+      );
+    // A refinery can start with just water or just ore. Resin and plants
+    // always need a liquid. Ship parts need at least two different solids.
+    if (m.facility === "chemical_refinery" && tank()) return;
+    if (
+      [
+        "polymer_plant",
+        "composite_fabricator",
+        "biotech_vat",
+        "fabricator_sm",
+      ].includes(m.facility) &&
+      !tank()
+    )
+      return "Turn the machine or leave a free tile for a tank at a pipe inlet.";
+    if (m.facility === "polymer_plant") return;
+    if (["fabricator_md", "fabricator_lg"].includes(m.facility) && belts < 2)
+      return "Leave room for two belts at the inlets of this fabricator.";
+    if (!belts)
+      return "Turn the machine or leave a free tile for an input belt.";
+  }
   /** What is only wrong with all pieces in place. */
   function together({ layout, added, access }: BuildDraft): string | undefined {
-    const [wrong] = new FloorIndex(layout).problems();
+    const index = new FloorIndex(layout);
+    const [wrong] = index.problems();
     if (wrong) return wrong.message;
     const fixed = ({ kind }: { kind: BuildKind }) =>
       isMachineKind(kind) || kind === "crate" || kind === "tank";
     if (added.some(({ kind }) => isMachineKind(kind))) {
       const short = shipProblem(layout, added);
       if (short) return short;
+      for (const m of layout.machines) {
+        if (m.size === "sm" || !added.some((a) => a.id === m.id)) continue;
+        const blocked = intakeProblem(layout, index, m);
+        if (blocked) return blocked;
+      }
     }
     const belts = [layout, ...elsewhere].reduce(
       (n, { pieces }) => n + pieces.length,
@@ -778,7 +818,7 @@ export function createBuildSite(input: {
         (at) => at.x === edit.x && at.y === edit.y,
       );
       if (!spot)
-        return "A tank stands in front of a pipe inlet of a medium machine.";
+        return "Place the tank at a pipe inlet of a medium or larger machine.";
       const { machine, lane } = spot;
       const tank: TankSpot = { id: newId(), machine, ...(lane && { lane }) };
       const [wrong] = checkTank({ ...layout, walkways: [] }, tank);
@@ -936,34 +976,28 @@ export function snapFixture(
   [x, y]: StationPoint,
   room?: Box,
 ): StationPoint {
-  const fits = ([px, py]: StationPoint) =>
+  const { widthM, depthM, lanes } =
     kind === "crate"
-      ? Number.isInteger(px) && Number.isInteger(py)
-      : !!machinePorts({ id: "", ...machineOf(kind), x: px, y: py, turns });
-  const inside = ([px, py]: StationPoint) => {
-    const spot = { id: "", x: px, y: py, turns };
-    const cells =
-      kind === "crate"
-        ? storeCells(spot)
-        : machineCells({ ...spot, ...machineOf(kind) });
-    return cells.every(
-      (c) =>
-        c.x >= room!.x0 && c.y >= room!.y0 && c.x < room!.x1 && c.y < room!.y1,
-    );
+      ? STORE
+      : machineLayout(BUILD_MACHINES[kind].facility, BUILD_MACHINES[kind].size);
+  // Solid ports sit on tile edges, halfway along each tile. Even lane
+  // spacing puts the centre half a tile off the bounding box's grid.
+  const offset = kind !== "crate" && (depthM / lanes) % 2 === 0 ? 0.5 : 0;
+  const [a, b] =
+    turns % 2
+      ? [depthM / 2 + offset, widthM / 2]
+      : [widthM / 2, depthM / 2 + offset];
+  const snap = (v: number, half: number, lo: number, hi: number) => {
+    // On a tie keep the previous low-coordinate choice, away from the upper wall.
+    const at = Math.ceil(v - half - 0.5) + half;
+    return hi - lo >= 2 * half
+      ? Math.max(lo + half, Math.min(hi - half, at))
+      : at;
   };
-  /** Half metres on both sides: past the half of the largest small machine. */
-  const steps = room ? 6 : 2;
-  const near = (n: number) =>
-    Array.from(
-      { length: 2 * steps + 1 },
-      (_, i) => Math.round(n * 2) / 2 + (i - steps) / 2,
-    );
-  const all = near(x).flatMap((px) =>
-    near(y).map((py): StationPoint => [px, py]),
-  );
-  const away = ([px, py]: StationPoint) => Math.hypot(px - x, py - y);
-  const spots = all.filter(fits).sort((a, b) => away(a) - away(b));
-  return (room && spots.find(inside)) ?? spots[0]!;
+  return [
+    snap(x, a, room?.x0 ?? -Infinity, room?.x1 ?? Infinity),
+    snap(y, b, room?.y0 ?? -Infinity, room?.y1 ?? Infinity),
+  ];
 }
 
 /** What fits into a room as it is now. The window says so before anybody carries

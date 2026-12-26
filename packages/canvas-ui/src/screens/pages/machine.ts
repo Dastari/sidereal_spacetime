@@ -1,5 +1,6 @@
 /** The panel of a machine: what it makes, how far it is, and its two or three keys. */
 import type { MachineActions, MachineView } from "../../machines/view";
+import { laneBusy, laneLine, type MachineLanes } from "../../machines/lanes";
 import { MACHINE_STATES } from "../../machines/status";
 import { drawItemArt, type MachineArt } from "../../machines/parts";
 import { nameText } from "../../kit/display/text";
@@ -23,7 +24,12 @@ const TONES: Partial<Record<string, ScreenTone>> = {
 
 export function createMachineSource(
   /** The machine as it is now, and what this person may do with it. */
-  look: () => { readonly view: MachineView; readonly actions: MachineActions },
+  look: () => {
+    readonly view: MachineView;
+    readonly actions: MachineActions;
+    /** Of a larger machine; the view and the actions are those of the shown one. */
+    readonly lanes?: MachineLanes;
+  },
   art: (ui: CanvasUI) => MachineArt,
   options: { readonly window?: () => void; readonly change: () => void },
 ): ScreenSource {
@@ -112,9 +118,13 @@ export function createMachineSource(
         ]
       : collect;
   }
-  function home(v: MachineView, actions: MachineActions): ScreenSheet {
+  function home(
+    v: MachineView,
+    actions: MachineActions,
+    lanes?: MachineLanes,
+  ): ScreenSheet {
     const state = MACHINE_STATES[v.state],
-      tiles: ScreenTile[] = v.inputs.map((input) => {
+      parts: ScreenTile[] = v.inputs.map((input) => {
         const stack = v.carried?.find(
             ({ definitionId }) => definitionId === input.item.id,
           ),
@@ -131,6 +141,26 @@ export function createMachineSource(
             }),
         };
       });
+    const tiles =
+      lanes && lanes.views.length > 1
+        ? [
+            ...lanes.views.map((lane, i): ScreenTile => ({
+              ...{ id: `lane-${i + 1}`, label: `Lane ${i + 1}` },
+              value: laneBusy(lane)
+                ? MACHINE_STATES[lane.state].label
+                : laneLine(lane),
+              chosen: i === lanes.shown,
+              tone: laneBusy(lane)
+                ? TONES[lane.stop?.tone ?? MACHINE_STATES[lane.state].tone]
+                : "quiet",
+              run: () => {
+                lanes.pick(i);
+                options.change();
+              },
+            })),
+            ...parts,
+          ]
+        : parts;
     if (actions.choose && v.recipes.length > 1)
       tiles.push({
         ...{ id: "choose", label: "Make other", art: "list-ordered" },
@@ -160,8 +190,8 @@ export function createMachineSource(
       return share(v) === undefined ? undefined : 500;
     },
     sheet() {
-      const { view: v, actions } = look();
-      if (!choosing) return home(v, actions);
+      const { view: v, actions, lanes } = look();
+      if (!choosing) return home(v, actions, lanes);
       return {
         ...{ id: "choose", title: "Make", icon: "list-ordered", back },
         tiles: v.recipes.map((product) => {

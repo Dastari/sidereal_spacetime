@@ -28,6 +28,7 @@ export function orbitalNozzles(
   catalog: PrefabComponentCatalog,
   plan: TemplatePropulsionPlan,
   view: "deck" | "flight",
+  includeSteering = false,
 ) {
   const pieces = new Map(plan.pieces.map((p) => [p.id, p]));
   const origin = prefabOrigin(doc);
@@ -40,7 +41,9 @@ export function orbitalNozzles(
     const pod = pieces.get(row.piece);
     if (!pod) return [];
     const id = row.object.replace(/^propulsion:/, "mount-");
-    if (prefabExhaustActuator(id, doc, catalog)?.kind !== "main") return [];
+    const steering = includeSteering && /^drive\.rcs\.t[2-5]\./.test(pod.id);
+    if (!steering && prefabExhaustActuator(id, doc, catalog)?.kind !== "main")
+      return [];
     const fit = Matrix.FromArray(
       authoredInstanceMatrix(pod.frame, row.matrix, origin),
     );
@@ -114,12 +117,15 @@ export function mountExhaust(
     string,
     { nozzleX: number; nozzleY: number; height: number; radius: number }[]
   >();
-  for (const { id, center, radius } of orbitalNozzles(
+  const axes = new Map<string, Vector3>();
+  for (const { id, center, radius, outward } of orbitalNozzles(
     doc,
     catalog,
     plan,
     "flight",
+    true,
   )) {
+    axes.set(id, outward);
     const group = bySource.get(id) ?? [];
     group.push({
       nozzleX: center.x,
@@ -136,8 +142,15 @@ export function mountExhaust(
         const exits = bySource.get(jet.id.replace(/#.*/, ""));
         return [exits ? insideDrive(jet, exits) : jet];
       }
-      const bank = bySource.get(jet.id);
-      if (!bank || jet.kind !== "main") return [jet];
+      // The centre actuator feeds every forward-facing port of a steering
+      // cluster. The lateral jets keep their own fixed, along-face positions.
+      const id = jet.kind === "rcs" ? jet.id.split("#", 1)[0]! : jet.id;
+      const bank = bySource.get(id);
+      if (!bank) return [jet];
+      if (jet.kind === "rcs") {
+        const axis = axes.get(id)!;
+        if (axis.x * jet.exhaustX - axis.z * jet.exhaustY < 0.99) return [jet];
+      }
       return bank.map((port, index) => ({
         ...jet,
         ...port,

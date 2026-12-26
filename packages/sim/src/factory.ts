@@ -2,6 +2,7 @@
  * and supplies metered power, fuel energy and cooling at each underfloor tap. */
 import {
   FACTORY_PROFILES,
+  MACHINE_SIZES,
   machineLayout,
   type MachinePort,
   type MachineSize,
@@ -69,6 +70,16 @@ export type Link = {
   toLane?: number;
   path?: readonly Point3[];
 };
+/** Each lane of a larger machine works by itself, as a plant of its own (owner, 2026-12-26). The
+ * first has the id of its machine, so a line saved before there were lanes reads the same. */
+const LANE_MARK = "~";
+export const laneIds = ({ id, size }: { id: string; size: MachineSize }) =>
+  Array.from({ length: MACHINE_SIZES.indexOf(size) + 1 }, (_, i) =>
+    i ? id + LANE_MARK + (i + 1) : id,
+  );
+/** The machine that a lane is part of. */
+export const machineOfLane = (laneId: string) => laneId.split(LANE_MARK)[0]!;
+
 const throughput = { belt: 4, gantry: 1, gas: 12, liquid: 8 };
 
 function count(n: number) {

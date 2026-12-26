@@ -6,6 +6,10 @@ import {
   type StationPoint,
 } from "@sidereal/content/station-plan";
 import {
+  KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
+} from "@sidereal/content/station-furnish";
+import {
   doorSignReader,
   middle,
   stationDoorSigns,
@@ -226,3 +230,53 @@ it("runs every line on the floor towards the way out", () => {
     if (kind !== "void") expect([id, rooms.has(id)]).toEqual([id, true]);
   for (const { fromM, distance } of lines) expect(fromM).toBe(-distance);
 });
+
+it.each([
+  ["Keystone", KEYSTONE_PLAN, KEYSTONE_FURNISH],
+  ["Tumbe", TUMBE_PLAN, TUMBE_FURNISH],
+] as const)(
+  "%s: the lines keep a metre off the walls and round what stands there",
+  (_name, plan, furnish) => {
+    const lines = stationRoutes(plan).lines(furnish),
+      plain = stationRoutes(plan).lines(),
+      tight: string[] = [];
+    for (const [i, { legs }] of lines.entries()) {
+      const { room, points } = legs[0]!,
+        { rect } = plan.rooms.find(({ id }) => id === room)!;
+      // It still leads from the same door to the same one.
+      expect(points[0]).toEqual(plain[i]!.legs[0]!.points[0]);
+      expect(points.at(-1)).toEqual(plain[i]!.legs[0]!.points.at(-1));
+      let wall = 0,
+        under = 0;
+      for (const [k, b] of points.slice(1).entries()) {
+        const a = points[k]!,
+          long = Math.hypot(b[0] - a[0], b[1] - a[1]),
+          along = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 1 : 0;
+        for (let s = 0; s < long; s += 0.25) {
+          const at = [0, 1].map((n) => a[n]! + ((b[n]! - a[n]!) * s) / long),
+            v = at[along]!;
+          // Half of the line itself is 0.37 m.
+          if (Math.min(v - rect[along]!, rect[along + 2]! - v) < 1.37)
+            wall += 0.25;
+          if (
+            (furnish.blockers[room] ?? []).some(([x, y, w, d, , turn = 0]) => {
+              const r = (turn * Math.PI) / 180,
+                [dx, dy] = [at[0]! - x, at[1]! - y];
+              return (
+                Math.abs(dx * Math.cos(r) + dy * Math.sin(r)) < w / 2 &&
+                Math.abs(dy * Math.cos(r) - dx * Math.sin(r)) < d / 2
+              );
+            })
+          )
+            under += 0.25;
+        }
+      }
+      // In the workshops the only short way leads behind a lift that stands a metre from the wall.
+      if (wall > 2 && room !== "shops")
+        tight.push(`${room}: ${wall} m along a wall`);
+      // Behind a counter, and where a line begins in the middle of a full room.
+      if (under > 1.5) tight.push(`${room}: ${under} m under things`);
+    }
+    expect(tight).toEqual([]);
+  },
+);

@@ -5,6 +5,7 @@
  */
 import icons from "./item-icons.catalog.json";
 import cabinIcons from "./cabin-icons.catalog.json";
+import { technologyIcons } from "./technology-art";
 import partIcons from "./ship-part-icons.catalog.json";
 import {
   CREW_STUDY,
@@ -26,13 +27,14 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { FACTORY_GOODS_DEFINITIONS } from "./factory-goods";
 import { PROVISIONS } from "./provisions";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { gunLookKey, readGunLook, splitLook } from "./gun-looks";
 import { SILENCERS, silencerFor, silencerModelKey } from "./silencers";
 import { shipPart } from "./ship-part-items";
 import { shipCoverItem } from "./ship-covers";
+import { plainPartId } from "./technology";
 
 export interface ItemModel {
   /** Entry in the picture catalogue and, for all but the backpack, in `CREW_STUDY.items`. */
@@ -46,6 +48,9 @@ export interface ItemModel {
   silencer?: { near: string; far: string };
 }
 
+const partModel = (id: string) => ({
+  key: `item.part_${id.replace(/-/g, "_")}`,
+});
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. */
 const GOODS = new Map<string, { key: string }>([
@@ -72,8 +77,10 @@ const GOODS = new Map<string, { key: string }>([
   ...PROVISIONS.map(
     ({ id }) => [id, { key: `item.${id.replace(/-/g, "_")}` }] as const,
   ),
-  ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
-    (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
+  ...REPAIR_STOCK_ITEM_IDS.map((id) => [id, partModel(id)] as const),
+  // A good without a model of its own shows the one of a good like it.
+  ...FACTORY_GOODS_DEFINITIONS.map(
+    ({ id, assetId }) => [id, partModel(assetId)] as const,
   ),
 ]);
 /** A ship part travels in a crate. Its picture and the shops show the part itself. */
@@ -81,14 +88,18 @@ const CRATED = { key: "item.cargo_box" };
 const HELD_AS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.crewItemId]));
 const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
 /** Pictures of ship parts, baked by scripts/build_ship_part_icons.py from the models of the ships. */
-const PART_ICONS: Readonly<Record<string, { sha256: string }>> =
-  partIcons.parts;
+const PART_ICONS: Readonly<Record<string, { sha256: string }>> = {
+  ...partIcons.parts,
+  ...technologyIcons,
+};
 const partIconUrl = (id: string) =>
   `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
 
+/** A better technology has the picture of the plain part until it has its own. */
+const shownAs = (id: string) => (PART_ICONS[id] ? id : plainPartId(id));
 /** The picture of a ship part, for lists of parts that are not items. */
 export const shipPartIcon = (id: string) =>
-  PART_ICONS[id] ? partIconUrl(id) : undefined;
+  PART_ICONS[shownAs(id)] ? partIconUrl(shownAs(id)) : undefined;
 /** The same for the furniture of ships, from the models that a ship shows. */
 export const cabinIcon = (id: string) => {
   const icon = (
@@ -142,7 +153,8 @@ export function itemModel(d: {
     return { key, near: url, far: url, icon: ICONS[key] && itemIconUrl(key) };
   }
   const cover = shipCoverItem(d.id),
-    crated = cover ? `cover.${cover.kind}` : shipPart(d.id)?.id;
+    part = shipPart(d.id),
+    crated = cover ? `cover.${cover.kind}` : part && shownAs(part.id);
   const goods = GOODS.get(d.id) ?? (crated ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
   const [crewItemId, look] = splitLook(
@@ -157,20 +169,22 @@ export function itemModel(d: {
   if (!key || !item) return undefined;
   const { silenced, ...plain } = readGunLook(look),
     // The picture in the bag is that of the bare gun.
-    pictured = gunLookKey(plain),
+    pictured = gunLookKey({ ...plain, technology: undefined }),
     silencer = silenced && silencerModel(crewItemId);
   return {
     ...(silencer && { silencer }),
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: pictured
-      ? gunLookIconUrl({ id: crewItemId, look: pictured })
-      : crated && PART_ICONS[crated]
-        ? partIconUrl(crated)
-        : ICONS[key]
-          ? itemIconUrl(key)
-          : undefined,
+    icon: item.technology
+      ? `/assets/crew/first-guns-r001/icons/tech/${crewItemId}.t${item.technology}.webp`
+      : pictured
+        ? gunLookIconUrl({ id: crewItemId, look: pictured })
+        : crated && PART_ICONS[crated]
+          ? partIconUrl(crated)
+          : ICONS[key]
+            ? itemIconUrl(key)
+            : undefined,
     item,
   };
 }

@@ -201,12 +201,39 @@ describe("shared world SDK aggregate binding", () => {
     expect(f.store.getSnapshot().shipMotion).toEqual([]);
     expect(f.subscriptions.getState().handles).toBe(1);
   });
-  it("rebinds and hydrates on admission revision without replaying old epoch callbacks", async () => {
+  it("keeps the ship in every picture on reboarding, including while renewing admission", async () => {
+    const f = fixture(true);
+    const presentation = createSharedWorldPresentation();
+    presentation.select(f.store);
+    await flush();
+    const epoch = presentation.store.getEpoch();
+    const seen: string[][] = [];
+    presentation.store.subscribe(() =>
+      seen.push(
+        presentation.store.getSnapshot().shipMotion.map((r) => r.shipId),
+      ),
+    );
+    f.db.ownWorldAdmission.put({ ...admission, revision: 2n });
+    await flush();
+    expect(seen).toEqual([[admission.shipId]]);
+    expect(presentation.store.getEpoch()).toBe(epoch);
+    expect(presentation.store.getSnapshot().admission[0].revision).toBe(2n);
+    expect(f.subscriptions.acceptObserver(admission)).toBe(false);
+    expect(f.queries).toHaveLength(3);
+    for (const q of f.queries) expect(q.unsubscribe).not.toHaveBeenCalled();
+    presentation.dispose();
+    f.dispose();
+  });
+  it("rebinds and hydrates on ship replacement without replaying old epoch callbacks", async () => {
     const f = fixture(true);
     await flush();
     const oldInsert = [...f.db.visibleShipMotion.inserts][0];
     const epoch = f.store.getEpoch();
-    f.db.ownWorldAdmission.put({ ...admission, revision: 2n });
+    f.db.ownWorldAdmission.put({
+      ...admission,
+      shipId: "57eec72d-c53f-4df1-893a-adb83c25ba83",
+      revision: 2n,
+    });
     await flush();
     expect(f.store.getEpoch()).toBeGreaterThan(epoch);
     expect(f.store.getSnapshot().admission[0].revision).toBe(2n);

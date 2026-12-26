@@ -1,0 +1,69 @@
+{
+  "id": "vantage-ballistic",
+  "bytes": 115081,
+  "sha256": "019d38471f07c31eccac867386a0986fbe43a528437cc9476c88e1f4d1608fc7",
+  "pieces": [
+    {
+      "file": "vantage_ballistic.bin",
+      "bytes": 112332,
+      "sha256": "6deb5241a7b17fa630a44ddbe9bf89e4ce153be25d5523ed7bf9552c6cd55531"
+    },
+    {
+      "file": "vantage_ballistic.lod1.bin",
+      "bytes": 28800,
+      "sha256": "c6f7a42d0ec7998719264491f7203be512b1c0cb659f7e4a56e73c9fa298bbf1"
+    },
+    {
+      "file": "vantage_ballistic.t2.glb",
+      "bytes": 83864,
+      "sha256": "6e973b73801087f91833a8bfd9e7997db84d1e988b08178af08a6dc854fb8798",
+      "triangles": 2982,
+      "icon": "vantage-ballistic.t2.webp"
+    },
+    {
+      "file": "vantage_ballistic.t2.lod1.glb",
+      "bytes": 35676,
+      "sha256": "f5d0b0aad1bc783c9f3de34967d2e44a22ab3c7c563bac7030d6ab50f98a286f",
+      "triangles": 716
+    },
+    {
+      "file": "vantage_ballistic.t3.glb",
+      "bytes": 88964,
+      "sha256": "2266b4533069095669d35b1973ef7b75596f7709b7f355a4314f76e4599ebfc2",
+      "triangles": 3070,
+      "icon": "vantage-ballistic.t3.webp"
+    },
+    {
+      "file": "vantage_ballistic.t3.lod1.glb",
+      "bytes": 33924,
+      "sha256": "7526c9be7ff74eb379701fa6469326ee70b06d3f53d1ff9e7074e8c80bf83046",
+      "triangles": 688
+    },
+    {
+      "file": "vantage_ballistic.t4.glb",
+      "bytes": 95464,
+      "sha256": "d5a66c407c7f7bbf4e699baabfc76ef9079e26efb164043041ddfefc093353b5",
+      "triangles": 3154,
+      "icon": "vantage-ballistic.t4.webp"
+    },
+    {
+      "file": "vantage_ballistic.t4.lod1.glb",
+      "bytes": 34812,
+      "sha256": "4162c6dfc63d801463533ad559be431740233bde752d2bc1335d6af7f6837378",
+      "triangles": 692
+    },
+    {
+      "file": "vantage_ballistic.t5.glb",
+      "bytes": 101360,
+      "sha256": "a55dc78fa1f91132aa8fd8a41ce6394690a098cf87174867c3e5f3763f089498",
+      "triangles": 3234,
+      "icon": "vantage-ballistic.t5.webp"
+    },
+    {
+      "file": "vantage_ballistic.t5.lod1.glb",
+      "bytes": 37908,
+      "sha256": "f183f3a4c66eae2af006a5ddc30359353bef1db05fca5fde9ab0642b2c1e8b48",
+      "triangles": 716
+    }
+  ]
+}

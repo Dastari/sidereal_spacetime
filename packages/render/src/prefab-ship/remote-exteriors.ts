@@ -1596,7 +1596,10 @@ export function createRemoteShipExteriors(
             scene,
             entry.root,
             entry.prototype.theme,
-            { plume: entry.prototype.plume },
+            {
+              plume: entry.prototype.plume,
+              mounts: entry.prototype.nativeAccess?.doc.mounts,
+            },
           );
           const active = jetsFromLayout(
             entry.prototype.nozzles,

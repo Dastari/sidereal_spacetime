@@ -539,10 +539,27 @@ test("the tank of a medium refinery is filled in the storage window, and weighs 
       stow(id, metal);
     }
   put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
-  build([
-    { do: "mediumRefinery", x: 2.5, y: 2.5, turns: 0 },
-    { do: "tank", x: 0, y: 2 },
-  ]);
+  const refinery = { do: "mediumRefinery", x: 2.5, y: 2.5, turns: 0 } as const;
+  expect(() => build([refinery])).toThrow(/hull plan M/);
+  expect(lineRow()).toBeUndefined();
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const table = ctx.db.characterHullPlan.characterId;
+    const existing = table.find(owner.id);
+    if (existing) table.update({ ...existing, highestPlan: "M" });
+    else
+      ctx.db.characterHullPlan.insert({
+        characterId: owner.id,
+        highestPlan: "M",
+        planXpSinceUnlock: 0n,
+        trialDeliveredKg: 0n,
+        researchDelivered: 0n,
+        revision: 1n,
+        updatedMicros: 0n,
+        waysJson: "{}",
+        madeKg: 0n,
+      });
+  });
+  build([refinery, { do: "tank", x: 0, y: 2 }]);
   expect([holds(metal), carried(owner)]).toEqual([0, {}]);
   const { id: lineId, x, y } = lineRow()!;
   const machine = { lineId, machineId: "p1" };

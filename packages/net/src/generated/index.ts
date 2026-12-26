@@ -67,6 +67,7 @@ import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
 import CancelHandRepairReducer from "./cancel_hand_repair_reducer";
 import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
+import CancelPlayerLineReducer from "./cancel_player_line_reducer";
 import CancelShipBuildQueueReducer from "./cancel_ship_build_queue_reducer";
 import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
@@ -192,6 +193,7 @@ import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_p
 import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
+import OperatorSetPlayerLimitReducer from "./operator_set_player_limit_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetShipBuildModeReducer from "./operator_set_ship_build_mode_reducer";
 import OperatorSetShipJumpDriveReducer from "./operator_set_ship_jump_drive_reducer";
@@ -300,6 +302,7 @@ import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartNewShipReducer from "./start_new_ship_reducer";
+import StartPlanStudyReducer from "./start_plan_study_reducer";
 import StartReactorByHandReducer from "./start_reactor_by_hand_reducer";
 import StartShipAutopilotReducer from "./start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
@@ -451,6 +454,7 @@ import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
+import OwnPlayerPlaceRow from "./own_player_place_table";
 import OwnProgressRow from "./own_progress_table";
 import OwnQuestPastRow from "./own_quest_past_table";
 import OwnQuestsRow from "./own_quests_table";
@@ -505,6 +509,7 @@ import OwnShipsRow from "./own_ships_table";
 import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
+import OwnSpareShipPartsRow from "./own_spare_ship_parts_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
@@ -1266,6 +1271,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnPirateNoticesRow),
+  ownPlayerPlace: __table({
+    name: 'own_player_place',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnPlayerPlaceRow),
   ownProgress: __table({
     name: 'own_progress',
     indexes: [
@@ -1644,6 +1656,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSpaceBodiesRow),
+  ownSpareShipParts: __table({
+    name: 'own_spare_ship_parts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSpareShipPartsRow),
   ownStationAdmission: __table({
     name: 'own_station_admission',
     indexes: [
@@ -2416,6 +2435,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
   __reducerSchema("cancel_hand_repair", CancelHandRepairReducer),
   __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
+  __reducerSchema("cancel_player_line", CancelPlayerLineReducer),
   __reducerSchema("cancel_ship_build_queue", CancelShipBuildQueueReducer),
   __reducerSchema("cancel_ship_jump_drive", CancelShipJumpDriveReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
@@ -2541,6 +2561,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
+  __reducerSchema("operator_set_player_limit", OperatorSetPlayerLimitReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_ship_build_mode", OperatorSetShipBuildModeReducer),
   __reducerSchema("operator_set_ship_jump_drive", OperatorSetShipJumpDriveReducer),
@@ -2649,6 +2670,7 @@ const reducersSchema = __reducers(
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_new_ship", StartNewShipReducer),
+  __reducerSchema("start_plan_study", StartPlanStudyReducer),
   __reducerSchema("start_reactor_by_hand", StartReactorByHandReducer),
   __reducerSchema("start_ship_autopilot", StartShipAutopilotReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
