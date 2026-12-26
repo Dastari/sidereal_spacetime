@@ -64,6 +64,27 @@ test("a step that breaks a rule is refused with its reason", () => {
   );
 });
 
+test("a star can be of another kind, as warm and as old as somebody says", () => {
+  const sun = home.bodies.find((b) => b.kind === "star")!,
+    put = (more: object, item: object = sun) =>
+      step(home, { do: "put", list: "bodies", item: { ...item, ...more } });
+  const { document } = put({
+    ...{ appearance: "star-red-giant-r001", seed: 5 },
+    star: { temperatureK: 5200, ageGyr: 9, owner: "me" },
+  });
+  expect(document.bodies.find((b) => b.id === sun.id)).toMatchObject({
+    appearance: "star-red-giant-r001",
+    star: { temperatureK: 5200, ageGyr: 9 },
+  });
+  expect(systemDifference(home, document)).toEqual([
+    `${sun.name} looks like Red giant and burns another way`,
+  ]);
+  expect(JSON.stringify(document)).not.toContain("owner");
+  expect(() => put({ star: { temperatureK: 3 } })).toThrow("Star temperature");
+  expect(() => put({ star: { colour: "blue" } })).toThrow("star colour");
+  expect(() => put({ star: { ageGyr: 1 } }, planet)).toThrow("is not a star");
+});
+
 test("nothing that was not asked for gets into a map", () => {
   const { document } = step(home, {
     ...{ do: "put", list: "bodies" },

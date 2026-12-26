@@ -313,6 +313,7 @@ function genesisFixture() {
     seed: 117,
     massKg: 1234,
     charted: true,
+    starJson: "",
   };
   const motion = {
     bodyId: "planet",
@@ -374,6 +375,30 @@ test("Genesis changes the same live native instance atomically and preserves mot
   expect(() =>
     applySystemMap(f.ctx, { ...args, operationId: "stale-genesis" }),
   ).toThrow("revision");
+});
+test("a star keeps what is its own, and one without it stays the same text", () => {
+  const f = genesisFixture();
+  f.db.systemBody.insert({
+    ...{ ...f.body, id: "sun", kind: "star", authoredKey: "Sun", seed: 3901 },
+    ...{ appearance: "yellow-main-sequence-r013", height: -200 },
+  });
+  f.db.bodyWorldMotion.insert({ ...f.motion, bodyId: "sun", x: 0, y: 0 });
+  const view = ownMaps(f.ctx)[0]!,
+    doc = JSON.parse(view.documentJson),
+    sun = doc.bodies.find((b: any) => b.id === "sun");
+  expect(sun).not.toHaveProperty("star");
+  sun.appearance = "star-red-giant-r001";
+  sun.star = { temperatureK: 40000, colour: "#2f6dff" };
+  applySystemMap(f.ctx, {
+    ...{ ...f.args, sourceFingerprint: view.sourceFingerprint },
+    documentJson: JSON.stringify(doc),
+  });
+  expect(f.db.systemBody.id.find("sun")).toMatchObject({
+    appearance: "star-red-giant-r001",
+    starJson: JSON.stringify(sun.star),
+  });
+  const after = JSON.parse(ownMaps(f.ctx)[0]!.documentJson);
+  expect(after.bodies.find((b: any) => b.id === "sun").star).toEqual(sun.star);
 });
 test("Genesis rejects unapproved/type-mismatched assets and radius growth into a ship before writes", () => {
   for (const appearance of ["untrusted-asset", "yellow-main-sequence-r013"]) {
