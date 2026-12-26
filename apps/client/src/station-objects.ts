@@ -1,3 +1,4 @@
+import { gradeMark, stockId } from "@sidereal/content/material-stock";
 import { nameText } from "@sidereal/canvas-ui/kit";
 /**
  * The details window for things on a station (#727). Everybody reads the same
@@ -168,9 +169,11 @@ function linePart(
     part = id.slice(cut + 1);
   if (!line) return undefined;
   const layout = JSON.parse(line.layoutJson) as FactoryLayout,
-    itemName = (item: string) =>
-      manufacturingCatalog().get(item)?.name ??
-      safeInventoryDefinition(item)?.name;
+    itemName = (item: string) => {
+     const id=stockId(item);
+     const name=manufacturingCatalog().get(id)?.name ?? safeInventoryDefinition(id)?.name;
+     return name && name+gradeMark(item);
+    };
   switch (sort) {
     case "machine": {
       const machine = layout.machines.find((m) => m.id === part);

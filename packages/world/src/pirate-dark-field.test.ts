@@ -38,6 +38,7 @@ function visit(subject: string, pin = FED_WREN_PLAN_PIN, level = 12) {
     });
     addGridCrate(ctx.db, shipId, `${subject}-crate`);
     ctx.db.inventoryItem.insert({
+      grade: 1,
       ...{ id: `${subject}-ore`, characterId: "", quantity: 20 },
       ...{ containerId: `${subject}-crate`, definitionId: "iron-ore" },
       ...{ equipmentSlot: "", x: 0, y: 0, rotated: false },

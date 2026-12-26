@@ -147,6 +147,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       ].find((c) => c.carried && !c.parentItemId)!;
       const bagKitId = "kit-bag-1";
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: bagKitId,
         characterId: actor.id,
         definitionId: PATCH_KIT_DEFINITION_ID,
@@ -218,6 +219,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         updatedMicros: now,
       });
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: "kit-bag-2",
         characterId: actor.id,
         definitionId: PATCH_KIT_DEFINITION_ID,
@@ -229,6 +231,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         quantity: 1,
       });
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: "kit-crate-1",
         characterId: "",
         definitionId: PATCH_KIT_DEFINITION_ID,
@@ -676,6 +679,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       // A kit in a crate beside the cargo grid stays where it is (#1241).
       const crate = addGridCrate(harness.db, shipId, "kit-crate", -100);
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: "stored-kit",
         characterId: "",
         definitionId: PATCH_KIT_DEFINITION_ID,
@@ -732,6 +736,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       worldCtx.stepWorldTicks(4);
       const crate = addGridCrate(db, shipId, "kit-crate");
       db.inventoryItem.insert({
+        grade: 1,
         id: "stored-kit",
         characterId: "",
         definitionId: PATCH_KIT_DEFINITION_ID,

@@ -1,3 +1,9 @@
+import {
+  itemKey,
+  stockId,
+  stockGrade,
+  gradeMark,
+} from "@sidereal/content/material-stock";
 /**
  * Machines and belts that work while nobody is there (#565).
  *
@@ -199,21 +205,28 @@ function stockOf(
 ): LineStock[string] {
   const stock: Record<string, number> = {};
   const other: Record<string, number> = {};
-  for (const { definitionId: id, quantity } of crate.items)
+  for (const item of crate.items) {
+    const id = itemKey(item),
+      quantity = item.quantity;
     if (!goods.includes(id)) other[id] = (other[id] ?? 0) + (quantity ?? 1);
+  }
   // A crate that nothing goes through.
   if (!goods.length) return { stock, capacity: 0, other };
   let room = 0;
   for (const id of goods) {
-    const { maxStack = 1 } = defs.preview(id);
-    const mine = crate.items.filter((item) => item.definitionId === id);
+    const { maxStack = 1 } = defs.preview(stockId(id));
+    const mine = crate.items.filter((item) => itemKey(item) === id);
     const held = mine.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
     if (held) stock[id] = held;
     // With one kind of goods, stacks that are not full count as well.
     if (goods.length === 1) room += mine.length * maxStack - held;
   }
-  const stack = Math.min(...goods.map((id) => defs.preview(id).maxStack ?? 1));
-  const heavy = Math.max(...goods.map((id) => defs.preview(id).massKg));
+  const stack = Math.min(
+    ...goods.map((id) => defs.preview(stockId(id)).maxStack ?? 1),
+  );
+  const heavy = Math.max(
+    ...goods.map((id) => defs.preview(stockId(id)).massKg),
+  );
   room += Math.max(0, crate.free - (goods.length - 1)) * stack;
   room = Math.min(room, Math.floor(crate.spareKg / heavy + 1e-6));
   const total = Object.values(stock).reduce((sum, n) => sum + n, 0);
@@ -234,7 +247,7 @@ function writeCrate(
     ctx.db.inventoryItem.id.update({ ...item, quantity });
   for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
     let change = (after[id] ?? 0) - (before[id] ?? 0);
-    const mine = items.filter((item) => item.definitionId === id);
+    const mine = items.filter((item) => itemKey(item) === id);
     if (change < 0) {
       // Small stacks go first, so that cells come free.
       mine.sort((a, b) => (a.quantity ?? 1) - (b.quantity ?? 1));
@@ -253,7 +266,7 @@ function writeCrate(
       continue;
     }
     if (!change) continue;
-    const { maxStack = 1 } = defs.preview(id);
+    const { maxStack = 1 } = defs.preview(stockId(id));
     for (const item of mine) {
       const n = Math.min(change, maxStack - (item.quantity ?? 1));
       if (n > 0) {
@@ -276,11 +289,12 @@ function writeCrate(
         const quantity = Math.min(change, maxStack);
         change -= quantity;
         const itemId = ctx.newUuidV4().toString();
-        defs.stage(itemId, id);
+        defs.stage(itemId, stockId(id));
         ctx.db.inventoryItem.insert({
           id: itemId,
           characterId: "",
-          definitionId: id,
+          definitionId: stockId(id),
+          grade: stockGrade(id),
           containerId: container.id,
           equipmentSlot: "",
           x,
@@ -363,19 +377,22 @@ export function craneLoad(
   const [rests] = lines.map((line) => bringUpToDate(ctx, line!));
   const takes = crateTakes(ctx, toId),
     held = new Map<string, number>();
-  for (const { definitionId: id, quantity } of itemsIn(ctx, fromId))
+  for (const item of itemsIn(ctx, fromId)) {
+    const id = itemKey(item),
+      quantity = item.quantity;
     if (
-      FACTORY_GOODS_IDS.includes(id) &&
-      takes.includes(id) &&
-      (!only || id === only)
+      FACTORY_GOODS_IDS.includes(stockId(id)) &&
+      (takes === FACTORY_GOODS_IDS || takes.includes(id)) &&
+      (!only || stockId(id) === only)
     )
       held.set(id, (held.get(id) ?? 0) + (quantity ?? 1));
+  }
   if (!held.size) return undefined;
   const defs = itemDefinitions(ctx),
     to = crateOf(ctx, defs, toId);
   let best: { id: string; n: number; kg: number } | undefined;
   for (const [id, count] of held) {
-    const { massKg } = defs.preview(id),
+    const { massKg } = defs.preview(stockId(id)),
       { stock, capacity } = stockOf(to, defs, [id]),
       n = Math.min(
         count,
@@ -398,7 +415,7 @@ export function takeLoad(
   const lots = new Map<boolean, number>();
   let left = n;
   for (const item of itemsIn(ctx, containerId)) {
-    if (item.definitionId !== id || !left) continue;
+    if (itemKey(item) !== id || !left) continue;
     const held = item.quantity ?? 1,
       out = Math.min(left, held),
       crafted =
@@ -966,11 +983,12 @@ function freeMachines(ctx: Context, line: LineRow) {
         ctx,
         holder,
         line.instanceId,
-        ofHands(id) ?? id,
+        ofHands(id) ?? stockId(id),
         "common",
         n,
         Infinity,
         id === made ? CRAFTED_ITEM_SOURCE : undefined,
+        stockGrade(id),
       );
   }
 }
@@ -1012,7 +1030,7 @@ export function commanded(
   return { actor, line };
 }
 /** What a player can hold and a crate can take. */
-const isItem = isInventoryItem;
+const isItem = (id: string) => isInventoryItem(stockId(id));
 
 /** Tell a lane of a machine what to make and how much; 0 batches is until it is stopped. */
 export function orderFactoryMachine(
@@ -1064,7 +1082,7 @@ function tellMachine(
     id,
     lineId,
     characterId: actor.id,
-    productId,
+    productId, grade:stockGrade(productId),
     seenMicros: nowOf(ctx),
   });
 }
@@ -1083,7 +1101,10 @@ function putBack(ctx: Context, lineId: string, { store, goods }: Returned) {
     fail(
       `Make room in the ${crate.container.name.toLowerCase()} first: ` +
         ids
-          .map((id) => `${goods[id]} × ${defs.preview(id).name.toLowerCase()}`)
+          .map(
+            (id) =>
+              `${goods[id]} × ${defs.preview(stockId(id)).name.toLowerCase()}${gradeMark(id)}`,
+          )
           .join(" and ") +
         " must go back into it",
     );

@@ -2181,6 +2181,7 @@ export const FactoryOrder = __t.object("FactoryOrder", {
   characterId: __t.string(),
   productId: __t.string(),
   seenMicros: __t.u64(),
+  grade: __t.u8(),
 });
 export type FactoryOrder = __Infer<typeof FactoryOrder>;
 
@@ -2575,6 +2576,7 @@ export const InventoryItem = __t.object("InventoryItem", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type InventoryItem = __Infer<typeof InventoryItem>;
 
@@ -3201,6 +3203,7 @@ export const OwnFreightGoods = __t.object("OwnFreightGoods", {
   definitionId: __t.string(),
   quality: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type OwnFreightGoods = __Infer<typeof OwnFreightGoods>;
 
@@ -4536,6 +4539,7 @@ export const ScopedCargoItemStatus = __t.object("ScopedCargoItemStatus", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   revision: __t.u64(),
 });
 export type ScopedCargoItemStatus = __Infer<typeof ScopedCargoItemStatus>;
@@ -6854,6 +6858,7 @@ export const StationFreight = __t.object("StationFreight", {
   quality: __t.string(),
   quantity: __t.u32(),
   updatedMicros: __t.i64(),
+  grade: __t.u8(),
 });
 export type StationFreight = __Infer<typeof StationFreight>;
 
@@ -7851,6 +7856,7 @@ export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   localX: __t.f64(),
   localY: __t.f64(),
   reachable: __t.bool(),
@@ -7922,6 +7928,7 @@ export const VisibleInventoryItem = __t.object("VisibleInventoryItem", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type VisibleInventoryItem = __Infer<typeof VisibleInventoryItem>;
 
@@ -8068,6 +8075,7 @@ export const VisibleSalvageItemStatus = __t.object("VisibleSalvageItemStatus", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
 
@@ -8096,6 +8104,7 @@ export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   containerId: __t.string(),
   containerRevision: __t.u64(),
   localX: __t.f64(),

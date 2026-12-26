@@ -1,3 +1,4 @@
+import { gradeMark, stockId, stockGrade } from "@sidereal/content/material-stock";
 /**
  * Server-authoritative lootable corpses & ship wrecks (issue #186).
  *
@@ -544,7 +545,7 @@ function insertGoods(
   ctx: Context,
   defs: ReturnType<typeof itemDefinitions> | undefined,
   containerId: string,
-  goods: { itemId: string; quantity: number },
+  goods: { itemId: string; quantity: number; grade?: number },
   slot: { x: number; y: number; rotated: boolean },
 ) {
   const itemId = ctx.newUuidV4().toString();
@@ -570,6 +571,7 @@ function insertGoods(
     y: slot.y,
     rotated: slot.rotated,
     quantity: goods.quantity,
+    grade: goods.grade ?? 1,
   });
   if (ctx.db.inventoryItemMembership)
     ctx.db.inventoryItemMembership.insert({
@@ -656,7 +658,12 @@ export function layScrap(
     const stack = def.maxStack ?? 1;
     let left = units;
     for (const item of inside) {
-      if (item.definitionId !== definitionId || item.characterId) continue;
+      if (
+        item.definitionId !== definitionId ||
+        (item.grade ?? 1) !== 1 ||
+        item.characterId
+      )
+        continue;
       const add = Math.min(left, stack - item.quantity);
       if (add <= 0) continue;
       ctx.db.inventoryItem.id.update({
@@ -920,7 +927,7 @@ export function spawnDeckSalvageGoods(
     ([id, n]) =>
       Number.isSafeInteger(n) &&
       n > 0 &&
-      !!defs.find({ id: "", definitionId: id }),
+      !!defs.find({ id: "", definitionId: stockId(id) }),
   );
   if (!entries.length) return undefined;
 
@@ -951,7 +958,7 @@ export function spawnDeckSalvageGoods(
 
   const occupied: { x: number; y: number; w: number; h: number }[] = [];
   let inserted = 0;
-  for (const [definitionId, total] of entries) {
+  for (const [key, total] of entries) { const definitionId = stockId(key);
     const def = defs.find({ id: "", definitionId });
     if (!def) continue;
     const stackLimit = Math.max(1, def.maxStack ?? 1);
@@ -981,6 +988,7 @@ export function spawnDeckSalvageGoods(
         });
       }
       ctx.db.inventoryItem.insert({
+        grade: stockGrade(key),
         id: itemId,
         characterId: "",
         definitionId,
@@ -1228,7 +1236,7 @@ function plainStack(ctx: Pick<Context, "db">, item: ItemRow) {
   if (ctx.db.itemRoll?.itemId.find(item.id) || isTestCopy(ctx, item.id))
     return undefined;
   const pin = ctx.db.inventoryItemPin?.itemId.find(item.id);
-  return `${item.definitionId}:${pin?.itemRevision ?? ""}:${pin?.weaponRevision ?? ""}`;
+  return `${item.definitionId}:${item.grade ?? 1}:${pin?.itemRevision ?? ""}:${pin?.weaponRevision ?? ""}`;
 }
 /** How much of an item joins the open stacks of a container, and which. */
 function openStacks(
@@ -1419,6 +1427,7 @@ export function spawnMiningPiece(
     materialId: string;
     materialName: string;
     units: number;
+    grade?: number;
     systemId: string;
     x: number;
     y: number;
@@ -1449,8 +1458,10 @@ export function spawnMiningPiece(
       )
         continue;
       const item = itemsInContainer(ctx, lump.containerId).find(
-        ({ definitionId, quantity }) =>
-          definitionId === input.materialId && quantity + input.units <= most,
+        ({ definitionId, quantity, grade }) =>
+          (grade ?? 1) === (input.grade ?? 1) &&
+          definitionId === input.materialId &&
+          quantity + input.units <= most,
       );
       if (!item) continue;
       ctx.db.inventoryItem.id.update({
@@ -1465,7 +1476,7 @@ export function spawnMiningPiece(
   const pile = newPile(ctx, {
     kind: "ore_chunk",
     sourceId: input.rockId,
-    sourceName: input.materialName,
+    sourceName: input.materialName + gradeMark(input.materialId,input.grade),
     systemId: input.systemId,
     x: input.x,
     y: input.y,
@@ -1490,7 +1501,7 @@ export function spawnMiningPiece(
       ctx,
       defs,
       pile.containerId,
-      { itemId: input.materialId, quantity },
+      { itemId: input.materialId, quantity, grade: input.grade },
       slot,
     );
     occupied.push({
@@ -2116,6 +2127,7 @@ export function visibleSalvageItems(ctx: ReadContext) {
     y: number;
     rotated: boolean;
     quantity: number;
+    grade: number;
   }[] = [];
 
   let scanned = 0;
@@ -2135,6 +2147,7 @@ export function visibleSalvageItems(ctx: ReadContext) {
           y: item.y,
           rotated: item.rotated,
           quantity: item.quantity ?? 1,
+          grade: item.grade ?? 1,
         });
       }
     }
@@ -2158,6 +2171,7 @@ export function visibleSalvageItems(ctx: ReadContext) {
         y: item.y,
         rotated: item.rotated,
         quantity: item.quantity ?? 1,
+        grade: item.grade ?? 1,
       });
     }
   }

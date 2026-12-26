@@ -1,3 +1,4 @@
+import { stockId, stockGrade, itemKey } from "@sidereal/content/material-stock";
 /**
  * Players build production lines in the cargo rooms of their ship (#699), and use
  * the hand slots of small machines. The client sends what it wants to change; the
@@ -406,13 +407,14 @@ export function scrapInMachine(
       if (reason) fail(reason);
       const units = (id: string, n?: number) =>
         scrapOf(id, n) || fail("There is too little metal in this");
-      const { definitionId: id = "", quantity = 1 } =
-        a.data.items.find((i) => i.id === itemId) ?? {};
+      const chosen = a.data.items.find((i) => i.id === itemId);
+      const { definitionId: id = "", quantity = 1 } = chosen ?? {};
       if (id && (inventoryDefinition(id).maxStack ?? 1) > 1) {
-        let n = Math.min(quantity, carriedGoods(ctx, a, id));
+        const key = itemKey(chosen!);
+        let n = Math.min(quantity, carriedGoods(ctx, a, key));
         units(id, n);
         while (n > 1 && scrapOf(id, n) > room) n--;
-        changePack(ctx, a, { [id]: -n }, "scrapped");
+        changePack(ctx, a, { [key]: -n }, "scrapped");
         handLoad(now, machineId, SCRAP, units(id, n));
         return;
       }
@@ -449,11 +451,12 @@ function sendToFreight(
         ctx,
         actor,
         stationId,
-        good,
+        stockId(good),
         "common",
         n,
         undefined,
         CRAFTED_ITEM_SOURCE,
+        stockGrade(good),
       );
       handTake(now, machineId, "out", { [id]: n });
     }

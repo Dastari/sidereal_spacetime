@@ -16,4 +16,5 @@ export default __t.row({
   definitionId: __t.string().name("definition_id"),
   quality: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
