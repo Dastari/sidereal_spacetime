@@ -1771,10 +1771,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock"
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -2526,9 +2527,10 @@
       "ship/jump-travel",
       "lightning/crack",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
-      "ship/strike-hull"
+      "ship/strike-hull",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -2687,10 +2689,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock"
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -3381,10 +3384,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock"
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
@@ -4327,10 +4331,11 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock"
+      "ship/strike-rock",
+      "lightning/body",
+      "lightning/swell"
     ]
   },
   {
