@@ -90,6 +90,8 @@ export const stationVisit = table(
     returnY: t.f64(),
     /** Changes when the server puts the body somewhere: arrival, deck change. */
     revision: t.u64(),
+    /** In a hangar that each ship has for itself: whose. "" in the part that everybody shares. */
+    hangarId: t.string().default(""),
   },
 );
 export const visibleStationProjection = t.row("StationInView", {
@@ -121,4 +123,5 @@ export const ownStationVisitProjection = t.row("StationVisitStatus", {
   linkId: t.string(),
   returnShipId: t.string(),
   revision: t.u64(),
+  hangarId: t.string(),
 });

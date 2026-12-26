@@ -7,7 +7,7 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   addBill,
   partMaterials,
-  SHIP_MATERIAL_PRICE,
+  shipMaterialPrice,
   type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
@@ -109,7 +109,7 @@ export function quoteShipOrder(
     const own = Math.min(needed, ownOf(definitionId));
     if (own) quote.own[definitionId] = own;
     let left = needed - own;
-    const loose = SHIP_MATERIAL_PRICE[definitionId as ShipMaterial];
+    const loose = shipMaterialPrice(definitionId);
     const shelves = planShelves(planId)
       .filter(
         ({ shop, offer }) =>

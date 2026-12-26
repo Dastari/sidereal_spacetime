@@ -216,7 +216,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "combat",
     name: "Last Stand",
     cost: 5,
-    text: "A hit that would kill you leaves you at 10 health, once in 10 minutes. You cannot shoot for 3 seconds.",
+    text: "A hit that would kill you leaves you at 10 health, once in 10 minutes. For 1 second no hit harms you, and for 3 seconds you cannot shoot.",
     why: "A second chance that needs a friend or an exit.",
     needs: ["half-load+"],
     final: true,
@@ -926,8 +926,10 @@ export const ABILITY_RULES = Object.freeze({
   coverShare: 0.5,
   covers: 1,
   coversMastered: 3,
-  /** Last Stand: the health a killing hit leaves, how long the gun is down, and the wait. */
+  /** Last Stand: the health a killing hit leaves, how long no hit harms, how long the gun is down,
+   * and the wait. */
   lastStandHealth: 10,
+  lastStandSafeMs: 1_000,
   lastStandMs: 3_000,
   lastStandWaitMs: 600_000,
   /** Things a player sets down on a deck: how far in front of them, their size, and their health. A
