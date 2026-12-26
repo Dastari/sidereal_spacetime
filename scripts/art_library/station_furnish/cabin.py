@@ -1184,18 +1184,8 @@ def shard(p, x, y, z, r, h, lean=(0.0, 0.0), slot="emit_a", shade=1.0, sides=6, 
         p.face(slot, [rings[1][i], rings[1][j], tip], shade=0.45 * shade if i % 2 else shade)
 
 
-@fitting("cabin.finds", (1.5, 0.5, 1.25), "Shelf of finds from the journey: stones, a shell, a glowing crystal, a fossil", "cabin")
-def _(p):
-    b = 0.24
-    for x in (-0.735, -0.245, 0.245, 0.735):
-        p.box("primary", (x - 0.014, x + 0.014), (-0.22, b), (0, 0.96), 0.006)
-    p.box("secondary", (-0.735, 0.735), (b - 0.02, b), (0.04, 0.95), 0, 1, BLUE * 1.2)
-    with p.pin("wood"):
-        for z in (0.05, 0.50):
-            p.box("primary", (-0.722, 0.722), (-0.22, b - 0.018), (z, z + 0.028), 0.004)
-        p.box("primary", (-0.75, 0.75), (-0.235, b + 0.002), (0.945, 0.985), 0.010, 2, 1.05)
-    for z in (0.485, 0.932):
-        p.box("emit_b", (-0.70, 0.70), (-0.20, -0.18), (z, z + 0.012), 0)
+def found(p):
+    """What a journey brings home, on the two boards."""
     # Lower row: a chest, a fossil slab, a round stone.
     with p.pin("wood"):
         p.box("secondary", (-0.66, -0.32), (-0.16, 0.14), (0.078, 0.26), 0.010, shade=1.6)
@@ -1230,6 +1220,23 @@ def _(p):
         rock(p, 21, 0.52, 0.0, 0.528, 0.065, "accent", 1.0)
     with p.pin("cargo:amber"):
         rock(p, 23, 0.64, 0.06, 0.528, 0.055, "primary", 1.1)
+
+
+@fitting("cabin.finds", (1.5, 0.5, 1.25), "Shelf of finds from the journey: stones, a shell, a glowing crystal, a fossil", "cabin")
+def finds(p, bare=False):
+    """bare: its six places are free, for a ship, where the things of the player stand there."""
+    b = 0.24
+    for x in (-0.735, -0.245, 0.245, 0.735):
+        p.box("primary", (x - 0.014, x + 0.014), (-0.22, b), (0, 0.96), 0.006)
+    p.box("secondary", (-0.735, 0.735), (b - 0.02, b), (0.04, 0.95), 0, 1, BLUE * 1.2)
+    with p.pin("wood"):
+        for z in (0.05, 0.50):
+            p.box("primary", (-0.722, 0.722), (-0.22, b - 0.018), (z, z + 0.028), 0.004)
+        p.box("primary", (-0.75, 0.75), (-0.235, b + 0.002), (0.945, 0.985), 0.010, 2, 1.05)
+    for z in (0.485, 0.932):
+        p.box("emit_b", (-0.70, 0.70), (-0.20, -0.18), (z, z + 0.012), 0)
+    if not bare:
+        found(p)
     # On top: a brass sky ring, a plant, a stone.
     p.lathe("metal", [(0.06, 0.985), (0.06, 0.995), (0.012, 1.005), (0.010, 1.03)], (-0.45, 0.02), 14)
     with p.pin("cargo:amber"):

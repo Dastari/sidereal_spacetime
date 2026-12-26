@@ -11,6 +11,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
+import { hangarWayUp } from "./station-docking";
 
 /** From here on a ship that is not there yet is loaded for somebody ashore (m). */
 const NEAR_HATCH_M = 40;
@@ -71,7 +72,8 @@ function floatingAhead(
   }
   return best;
 }
-/** In front of the hatch behind which the ship of somebody ashore is docked. */
+/** In front of the hatch behind which the ship of somebody ashore is docked, or of its stairs when they
+ * stand beside it in its hangar. */
 export function ownShipDoor(db: DbConnection["db"]) {
   const actor = activeCharacter(db),
     visit = [...db.ownStationVisit.iter()].find(
@@ -85,7 +87,10 @@ export function ownShipDoor(db: DbConnection["db"]) {
         ? db.visibleStations.stationId.find(claim.stationId)
         : undefined,
     station = host && hostedStation(host),
-    point = station && claim && berthDoorstep(station, claim.berthId);
+    point =
+      station &&
+      claim &&
+      (hangarWayUp(db, claim.shipId) ?? berthDoorstep(station, claim.berthId));
   return point
     ? { deck: berthDoorDeck(station, claim!.berthId), x: point[0], y: point[1] }
     : undefined;

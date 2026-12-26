@@ -2,8 +2,6 @@ import { derivePrefabStructure } from "./prefab-structure";
 import { CONSTRUCTION_INSET_VISUAL_PIN } from "@sidereal/content/construction-inset-visuals";
 import { planPinnedInsetBoundaries } from "./construction-inset-boundaries";
 import { readNativeAirlockDocument } from "./construction-airlock-document";
-import { validateNativeStairRoomDocument } from "./construction-stairs-document";
-import { validateNativeTraversalRoomDocument } from "./construction-traversal-document";
 import { validateNativePressureRoomDocument } from "./construction-pressure-document";
 import { CONSTRUCTION_BOUNDARY_FAMILY_PIN } from "@sidereal/content/construction-boundary-family";
 import { planPinnedBoundaryFamily } from "./construction-boundary-family";
@@ -164,8 +162,6 @@ export function readConstructionDraft(
           "boundaryKit",
           "roofKit",
           "pressureRoom",
-          "traversalRoom",
-          "stairRoom",
           "airlockRoom",
           "prefab",
         ].includes(k),
@@ -244,20 +240,6 @@ export function readConstructionDraft(
     );
     normalized.airlockRoom!.roofTileIds.sort(compareText);
     normalized.airlockRoom!.exteriorTileIds.sort(compareText);
-  }
-  if (input.stairRoom !== undefined) {
-    validateNativeStairRoomDocument(normalized);
-    for (const bindings of [
-      normalized.stairRoom!.parts,
-      normalized.stairRoom!.apertures,
-      normalized.stairRoom!.supports,
-    ])
-      bindings.sort((a, b) => compareText(a.id, b.id));
-  }
-  if (input.traversalRoom !== undefined) {
-    validateNativeTraversalRoomDocument(normalized);
-    normalized.traversalRoom!.parts.sort((a, b) => compareText(a.id, b.id));
-    normalized.traversalRoom!.apertures.sort((a, b) => compareText(a.id, b.id));
   }
   for (const key of [
     "decks",
@@ -396,9 +378,7 @@ export function compileConstruction(
         .map((d) => d.code)
         .join(", "),
     );
-  if (input.stairRoom) validateNativeStairRoomDocument(input);
   if (input.pressureRoom) validateNativePressureRoomDocument(input);
-  if (input.traversalRoom) validateNativeTraversalRoomDocument(input);
   if (inset)
     for (const deck of layout.decks) planPinnedInsetBoundaries(input, deck.id);
   else if (input.boundaryKit?.revision === "r004")

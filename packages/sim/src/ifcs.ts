@@ -134,6 +134,34 @@ export function actuatorWrench(a: Actuator, mass: MassProperties): Wrench {
   };
 }
 
+/** Whoever lets go of a turn stands after at most this angle: the flight computer turns no ship faster
+ * than its jets can stop. `Infinity` gives back the turning before release 51. */
+export const TURN_SWING_RAD = Math.PI / 4;
+/** Even a ship whose jets can hardly stop it turns this fast, rad/s. */
+const LEAST_TURN_RATE = 0.12;
+
+/** The fastest turn that this ship can stop within `swing`. */
+export function steerableTurnRate(
+  profile: FlightProfile,
+  envelope: Pick<FlightEnvelope, "angularPositive" | "angularNegative">,
+  swing = TURN_SWING_RAD,
+): number {
+  const most = profile.maxAngularSpeed;
+  if (!Number.isFinite(swing)) return most;
+  const braking = Math.min(
+      profile.maxAngularAcceleration,
+      envelope.angularPositive,
+      envelope.angularNegative,
+    ),
+    // Below this rate the loop no longer asks for the full push.
+    fade = profile.angularGain > 0 ? braking / profile.angularGain : 0;
+  return clamp(
+    Math.sqrt(Math.max(0, 2 * braking * swing - fade ** 2)),
+    Math.min(LEAST_TURN_RATE, most),
+    most,
+  );
+}
+
 /** Safe yaw rate toward a signed shortest-angle error. Leave room for the
  * angular rate loop and any command delay before full counter-torque takes
  * effect: |error| >= rate * delay + rate² / (2 * opposing acceleration). */
@@ -681,6 +709,8 @@ export function pilotDesiredMotion(
   maxForwardSpeed: number,
   maxReverseSpeed: number,
   maxAngularSpeed: number,
+  /** `steerableTurnRate` of the ship. */
+  turnRate = maxAngularSpeed,
 ): DesiredMotion {
   finite([
     intent.throttle,
@@ -693,7 +723,11 @@ export function pilotDesiredMotion(
     throw new Error("Invalid pilot flight envelope");
   const throttle = clamp(intent.throttle, -1, 1);
   const speed = throttle * (throttle >= 0 ? maxForwardSpeed : maxReverseSpeed);
-  const angularVelocity = clamp(intent.turn, -1, 1) * maxAngularSpeed;
+  const angularVelocity = clamp(
+    clamp(intent.turn, -1, 1) * maxAngularSpeed,
+    -turnRate,
+    turnRate,
+  );
   return {
     vx: -Math.sin(state.heading) * speed,
     vy: Math.cos(state.heading) * speed,

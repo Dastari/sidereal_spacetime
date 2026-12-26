@@ -39,6 +39,7 @@ export const WIPED_SHIP_TABLES = [
   "shipTow",
   "rescueSuit",
   "shipAutopilot",
+  "shipRockAhead",
   "pirateShip",
   "freighter",
   "patrolShip",

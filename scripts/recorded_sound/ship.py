@@ -678,20 +678,6 @@ def klaxon(m, k, r):  # incoming fire: the real diving alarm of a submarine
     m.add(strike(0), 0, -10)
 
 
-def deep_horn(m, k, r):  # reactor: an oil rig air horn, very low, over a groaning frame
-    x = cut("131930", 0.42, 1.5, 0.02, 0.2)
-    n = int(2.2 * SR)
-    y = np.zeros(n)
-    for f, g in ((0.5, 1), (0.75, 0.4)):
-        w = smooth(np.random.default_rng(int(f * 1000)).normal(size=n), 12)
-        y += g * norm(tidy(vari(x, f * (1 + 0.005 * w / w.std())), 5))
-    m.add(lp(sat(fade(norm(y), 0.03, 0.5), 1.8), 3000, 1), 0, 0)
-    m.add(blare(0.7, 0.42), 0, -5)
-    m.add(blare(0.7, 0.42), 1.0, -6)
-    m.add(groan(30, 2.0, 0.4, 420), 0, -10)
-    m.add(strike(1), 0, -9)
-
-
 def breach_tail(m):
     m.add(fade(openlp(loop("504865", 0.7, 4.2, 2.1, 1, ch=1), np.linspace(0.55, 0.25, int(2.1 * SR))), 0.05, 0.8), 0.05, 6)
     s = sat(norm(cut("336640", 30, 2.1, 0.3, 0.8)), 2.5)
@@ -716,7 +702,6 @@ ALARMS = dict(
     docking=(pattern([(0, 0.5, 0.36, -1), (0.75, 0.24, 0.36, -2)]), 1.4),
 )
 ALARMS["incoming"] = (klaxon, 1.6)
-ALARMS["reactor-alarm"] = (deep_horn, 2.4)
 
 
 # ---- interface -------------------------------------------------------------------

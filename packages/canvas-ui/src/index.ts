@@ -266,7 +266,11 @@ import {
   hangarPanelHeight,
   type HangarPanelState,
 } from "./hangar-panel";
-import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
+import {
+  breathCount,
+  hasNearbyEvaGear,
+  type EvaReserves,
+} from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -489,6 +493,8 @@ export type GameUIState = {
     danger: boolean;
     due: bigint;
     note?: boolean;
+    /** Seconds this character can hold their breath. */
+    breathS?: number;
   };
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
@@ -925,6 +931,8 @@ export function createGameUI(
     () => state.reducedMotion,
   );
   let navVisible = false;
+  /** On an upright phone the list of the damage opens with a tap. */
+  let troubleOpen = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
     ? createInventoryUI(ui, liveInventoryActions, {
@@ -2423,19 +2431,12 @@ export function createGameUI(
       state.connected &&
       !menu
     ) {
-      const left = Number(warning.due) / 1e6 - Date.now() / 1000;
-      // The owner projection stays unchanged while the breath clock runs.
-      // Wake only on a label boundary, including on an otherwise idle deck.
-      if (left > 0.25 && left <= 6) {
-        const next = Math.max(0.25, Math.ceil(left) - 1);
-        breathTimer = setTimeout(
-          () => ui.invalidate(),
-          Math.ceil((left - next) * 1000) + 1,
-        );
-      }
+      const breath = breathCount(warning, Date.now());
+      if (breath)
+        breathTimer = setTimeout(() => ui.invalidate(), breath.nextMs);
       const text = warning.danger
-        ? left > 0.25
-          ? "Holding breath · " + Math.min(5, Math.ceil(left)) + " s"
+        ? breath
+          ? `Holding breath · ${breath.seconds} s`
           : "No air"
         : warning.note
           ? ""
@@ -3193,8 +3194,20 @@ export function createGameUI(
           open: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
+          // Upright the list would lie on the own ship.
+          fold:
+            thumbs && !low && w < 600
+              ? {
+                  open: troubleOpen,
+                  set(open) {
+                    troubleOpen = open;
+                    change();
+                  },
+                }
+              : undefined,
         },
       );
+      if (!state.shipTrouble?.items.length) troubleOpen = false;
       if (trouble) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }

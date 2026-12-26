@@ -30,9 +30,7 @@ import {
   type HingedDoorFrame,
 } from "@sidereal/sim/construction-door-motion";
 import { nativePressureRoomCollision } from "@sidereal/sim/construction-pressure-document";
-import { nativeStairRoomCollision } from "@sidereal/sim/construction-stairs-document";
 import { compileShownShip } from "@sidereal/sim/visitor-document";
-import { nativeTraversalRoomCollision } from "@sidereal/sim/construction-traversal-document";
 import { prefabConstructionObstacles } from "@sidereal/sim/prefab-deck-objects";
 import type { ConstructionRenderInput } from "./construction-instance";
 import type { ShipCargoPlacement } from "./ship-cargo";
@@ -205,15 +203,11 @@ export function createDebugCollisionSource(
     );
     const obstacles = prefab
       ? prefab
-      : d.stairRoom
-        ? nativeStairRoomCollision(d, deckId)
-        : d.traversalRoom
-          ? nativeTraversalRoomCollision(d, deckId)
-          : d.pressureRoom
-            ? nativePressureRoomCollision(d, deckId)
-            : d.boundaryKit?.revision === "r004"
-              ? pinnedFamilyCollision(d.layout, deckId)
-              : [];
+      : d.pressureRoom
+        ? nativePressureRoomCollision(d, deckId)
+        : d.boundaryKit?.revision === "r004"
+          ? pinnedFamilyCollision(d.layout, deckId)
+          : [];
     const width = d.boundaryKit?.revision === "r001" ? 0.0625 : 0;
     const base = compileDeckCollision(d.layout, deckId, {
       shipId: input!.instanceId,
