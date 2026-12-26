@@ -33,7 +33,7 @@ import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { grantShipPassenger } from "./construction-passenger-authority";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -148,10 +148,7 @@ function hasShipDockAuthority(
   const ship = ctx.db.ship.id.find(shipId);
   if (!ship) return false;
   if (ship.owner.toHexString() === actor.owner.toHexString()) return true;
-  if (actor.shipId === shipId && canConsumeConstructionPilot(ctx, actor.id)) {
-    return true;
-  }
-  return false;
+  return pilotHoldsHelm(ctx, actor.id, shipId);
 }
 
 function loadDockableShip(db: Db, shipId: string, entryId: string) {

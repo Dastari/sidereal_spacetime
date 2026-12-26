@@ -11,12 +11,13 @@
  * it, whoever writes it. So a lost right counts at once: the views read the marks, run again, and ask anew.
  *
  * Only a "yes" is ever remembered, only in views, and only while both marks exist. Reducers always ask
- * the rows themselves. A row that an operator changes by hand moves no mark: `checkAccess` compares the
- * rows of everybody in the game every ten seconds.
+ * the rows themselves. A row that somebody changes by hand moves no mark: `checkAccess` compares everything
+ * that is remembered with the database once a second.
  */
 import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { CHECK_STEPS, sameRows } from "./ship-parts-kept";
 import { remembers } from "./ship-place";
 import { oncePerRun } from "./view-run";
 import { noteChange } from "./view-marks";
@@ -175,9 +176,11 @@ export function watchedContext<
  * The rows themselves, for views: the same row until its mark moves. A hundred views of one person ask for
  * them at every step, and then only read the two marks. A row that is missing is remembered as well.
  */
+type Read<R> = (db: Db) => R;
 interface Rows {
   mark: bigint;
-  known: Map<string, unknown>;
+  /** Each with the way to read it, which `checkAccess` uses again. */
+  known: Map<string, { row: unknown; read: Read<unknown> }>;
   /** The characters that belong to this person as long as the mark stands. */
   people: Set<string>;
 }
@@ -199,21 +202,20 @@ export function rowMemory(db: object) {
     }
     return rows;
   };
-  const remember = <R>(rows: Rows | undefined, key: string, read: () => R) => {
-    if (!rows) return read();
-    const { known } = rows;
-    if (known.has(key)) return known.get(key) as R;
-    const found = read();
-    if (found && typeof found === "object") Object.freeze(found);
-    known.set(key, found);
-    return found;
+  const remember = <R>(rows: Rows | undefined, key: string, read: Read<R>) => {
+    const had = rows?.known.get(key);
+    if (had) return had.row as R;
+    const row = read(db as Db);
+    if (row && typeof row === "object") Object.freeze(row);
+    rows?.known.set(key, { row, read });
+    return row;
   };
   return {
-    ofOwner: <R>(table: string, owner: Identity, read: () => R) =>
+    ofOwner: <R>(table: string, owner: Identity, read: Read<R>) =>
       remember(under(whoTopic(owner)), table, read),
-    ofShip: <R>(table: string, shipId: string, read: () => R) =>
+    ofShip: <R>(table: string, shipId: string, read: Read<R>) =>
       remember(under(aboardTopic(shipId)), table, read),
-    ofCharacter<R>(table: string, id: string, read: () => R) {
+    ofCharacter<R>(table: string, id: string, read: Read<R>) {
       const topic = topicOfCharacter.get(id),
         rows = topic === undefined ? undefined : under(topic);
       return remember(
@@ -225,11 +227,11 @@ export function rowMemory(db: object) {
     /** All places of one owner, which also says whose the characters are. */
     placesOf<P extends { id: string; owner: Identity }>(
       owner: Identity,
-      read: () => Iterable<P>,
+      read: Read<Iterable<P>>,
     ) {
       const topic = whoTopic(owner),
         rows = under(topic),
-        places = remember(rows, "places", () => [...read()]);
+        places = remember(rows, "places", (db) => [...read(db)]);
       if (rows && rows.people.size < places.length) {
         if (topicOfCharacter.size >= 4096) topicOfCharacter.clear();
         for (const { id } of places) {
@@ -301,72 +303,83 @@ export function rememberedAccess<T extends object>(
   return value;
 }
 
-/** What the rows behind a person's answers say, for `checkAccess`. */
+/** Every row that a person's answers rest on. Those of the ship come last. */
 function rowsOf(db: Db, actor: { id: string; owner: Identity }) {
   const admission = db.worldAdmission.characterId.find(actor.id),
     location = db.constructionLocation.characterId.find(actor.id),
-    visit = db.stationVisit.characterId.find(actor.id),
-    place = db.characterPlace.id.find(actor.id),
-    shipId = admission?.shipId ?? "",
-    ship = db.ship.id.find(shipId),
-    access = db.gameShipAccess.shipId.find(shipId),
-    binding = db.constructionFlightBinding.shipId.find(shipId),
-    head = db.constructionInstanceHead.id.find(shipId),
-    deck = location && db.constructionDeck.id.find(location.deckId);
-  const text = (...rows: unknown[]) =>
-    JSON.stringify(rows, (_, v) =>
-      typeof v === "bigint" ? v.toString() : (v ?? 0),
-    );
+    shipId = admission?.shipId ?? "";
   return {
     shipId,
-    who: text(
-      db.gameReadAccess.owner.find(actor.owner),
-      db.activeCharacterSession.owner.find(actor.owner)?.characterId,
+    who: [
       admission,
       location,
-      visit?.stationId,
-      visit?.returnShipId,
-      place,
-    ),
-    aboard: text(
-      ship?.owner,
-      access,
-      binding,
-      head,
-      deck,
+      db.stationVisit.characterId.find(actor.id),
+      db.gameReadAccess.owner.find(actor.owner),
+      db.activeCharacterSession.owner.find(actor.owner),
+      db.characterPlace.id.find(actor.id),
+    ],
+    aboard: [
+      db.ship.id.find(shipId),
       db.shipPlace.shipId.find(shipId),
-    ),
+      db.gameShipAccess.shipId.find(shipId),
+      db.constructionFlightBinding.shipId.find(shipId),
+      db.constructionInstanceHead.id.find(shipId),
+      location && db.constructionDeck.id.find(location.deckId),
+    ],
   };
 }
-const CHECK_EVERY = 10;
+const list = (rows: unknown) =>
+  (Array.isArray(rows) ? rows : [rows]).map((row: unknown) => row ?? {});
+const sameAs = (a: unknown, b: unknown) =>
+  // Both ways: a row that was missing equals only one that still is.
+  sameRows(list(a), list(b)) && sameRows(list(b), list(a));
 const checked = new Map<
   string,
-  { marks: string; who: string; aboard: string }
+  { marks: string; who: unknown[]; aboard: unknown[] }
 >();
-/** Once a second from the world step, for everybody in the game: makes the marks that are missing after an
- * upgrade, and every ten seconds finds rows that were changed without a mark, by hand. */
+/**
+ * World step: makes the marks that are missing after an upgrade, and finds what somebody changed by hand,
+ * with SQL, which moves no mark. Everything that is remembered is read again once a second, a part of it at
+ * each step, and a difference moves the mark. It needs no list of who writes what.
+ */
 export function checkAccess(
   db: Db,
   people: readonly { id: string; owner: Identity }[],
-  second: number,
+  tick: number,
 ) {
+  const now = tick % CHECK_STEPS,
+    markOf = (topic: string) => db.viewMark.id.find(topic)?.mark,
+    changed = (topic: string) => {
+      console.warn("[access-marks] a row was changed without a mark");
+      move(db, topic);
+    };
+  let at = 0;
+  for (const [topic, { mark, known }] of rowsUnder) {
+    if (at++ % CHECK_STEPS !== now || markOf(topic) !== mark) continue;
+    for (const { row, read } of known.values())
+      if (!sameAs(row, read(db))) {
+        changed(topic);
+        break;
+      }
+  }
   if (checked.size > 4 * people.length + 64) checked.clear();
   for (const [i, actor] of people.entries()) {
-    if (checked.has(actor.id) && (second + i) % CHECK_EVERY) continue;
-    const { shipId, ...rows } = rowsOf(db, actor),
+    if (checked.has(actor.id) && i % CHECK_STEPS !== now) continue;
+    const { shipId, who, aboard } = rowsOf(db, actor),
       topics = [whoTopic(actor.owner), aboardTopic(shipId)],
-      read = () =>
-        topics.map((topic) => db.viewMark.id.find(topic)?.mark ?? "").join();
+      read = () => topics.map((topic) => markOf(topic) ?? "").join();
     if (!shipId || !db.ship.id.find(shipId)) continue;
     for (const topic of topics)
-      if (!db.viewMark.id.find(topic)) move(db, topic);
+      if (markOf(topic) === undefined) move(db, topic);
     const old = checked.get(actor.id);
-    // Nothing to compare with since the last change: whatever was remembered meanwhile is asked again.
-    if (old?.marks !== read()) answers.delete(actor.owner.__identity__);
-    else if (old.who !== rows.who || old.aboard !== rows.aboard) {
-      console.warn("[access-marks] rows of a player changed without a mark");
-      for (const topic of topics) move(db, topic);
+    if (old?.marks !== read()) {
+      // Nothing to compare with since the last change: whatever was remembered meanwhile is asked again.
+      answers.delete(actor.owner.__identity__);
+      if (old) move(db, topics[0]);
+    } else {
+      if (!sameAs(old.who, who)) changed(topics[0]);
+      if (!sameAs(old.aboard, aboard)) changed(topics[1]);
     }
-    checked.set(actor.id, { marks: read(), ...rows });
+    checked.set(actor.id, { marks: read(), who, aboard });
   }
 }

@@ -1586,7 +1586,12 @@ export default function App({
       : undefined;
   const evaReturnShipId =
     evaBody && !constructionScene.egress ? ownedVesselId : undefined;
+  // Missing pieces of the place have come: it is built again, but not under a
+  // player who flies or fights.
+  const [vesselOutdated, setVesselOutdated] = useState(0),
+    [vesselBuilt, setVesselBuilt] = useState(0);
   const keyNow = JSON.stringify([
+    vesselBuilt,
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
     c?.identity?.toHexString(),
@@ -5295,6 +5300,9 @@ export default function App({
           },
           {
             signal: abort.signal,
+            onVesselOutdated: () => {
+              if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
+            },
             onStationShown: (id) => {
               if (!lifecycle.disposed) setShownStation(id);
             },
@@ -6510,6 +6518,9 @@ export default function App({
       installedSceneKey.current = undefined;
     };
   }, [worldKey, worldStarted]);
+  useEffect(() => {
+    if (!uiState.seated && !combatEnabled) setVesselBuilt(vesselOutdated);
+  }, [vesselOutdated, uiState.seated, combatEnabled]);
   useLayoutEffect(() => {
     const renderer = view.current;
     if (!renderer) return;

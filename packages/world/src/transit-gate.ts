@@ -12,7 +12,7 @@
  *   service faults/power loss/recovery.
  * - Ship ownership grants NO piloting or transit initiation; only an admitted,
  *   alive pilot occupying a valid operational control station (checked via
- *   `canConsumeConstructionPilot` for construction-flight ships) may request
+ *   `pilotHoldsHelm`) may request
  *   ship transit.
  * - Ship geometry, distance, heading alignment, and speed are computed strictly
  *   from server tables (`shipWorldMotion`, `shipPrefabBinding`, `ship`) — never
@@ -69,7 +69,7 @@ import {
 import { requireGame } from "./auth";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipsActivelyDocked } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 export { isShipLockedInTransit };
@@ -687,37 +687,6 @@ export function isShipActivelyDocked(
     }
   }
   return false;
-}
-
-/**
- * Validates active pilot authority for `shipId`.
- * Ship ownership grants NO piloting; only an alive, connected character
- * occupying an operational control station (and passing
- * `canConsumeConstructionPilot` when the ship has a construction flight
- * binding) is authorized.
- */
-function isAuthorizedActivePilot(
-  ctx: Context,
-  actorId: string,
-  shipId: string,
-): boolean {
-  const actor = ctx.db.character.id.find(actorId);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
-  if (actor.shipId !== shipId) return false;
-  if (isDead(ctx, actorId)) return false;
-  if (ctx.db.evaBody?.characterId?.find(actorId)) return false;
-  if (ctx.db.stationVisitorAdmission?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionStairWalk?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionTraversal?.characterId?.find(actorId)) return false;
-
-  const seat = ctx.db.station.shipId.find(shipId);
-  if (!seat?.operational || seat.occupantId !== actorId) return false;
-
-  const boundFlight = !!ctx.db.constructionFlightBinding?.shipId?.find(shipId);
-  if (boundFlight) {
-    return canConsumeConstructionPilot(ctx, actorId);
-  }
-  return true;
 }
 
 function isDestinationReady(
@@ -1770,7 +1739,7 @@ export function requestShipTransit(
   if (receipt.replay) return;
 
   // Ship ownership grants NO piloting; an occupied operational control station is mandatory.
-  if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
+  if (!pilotHoldsHelm(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to initiate ship transit");
   }
   requireMovable(ctx.db, args.shipId);
@@ -1978,7 +1947,7 @@ export function cancelShipTransit(
   if (!operator) {
     if (
       !stateRow.activeShipId ||
-      !isAuthorizedActivePilot(ctx, callingCharacterId, stateRow.activeShipId)
+      !pilotHoldsHelm(ctx, callingCharacterId, stateRow.activeShipId)
     ) {
       fail(
         "Active pilot of the transiting ship or deployment operator required",
