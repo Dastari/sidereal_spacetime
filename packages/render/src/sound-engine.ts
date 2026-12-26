@@ -1,3 +1,4 @@
+import { createBlastResponse } from "./blast-response";
 import { starShade } from "./star-sound";
 import { COMPARTMENT_PRESSURE as pressure } from "@sidereal/sim/compartment-pressure";
 import { createRoomEcho } from "./room-echo";
@@ -273,8 +274,9 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     feed.connect(tone).connect(output);
     return { feed, tone };
   }
-  const outside = medium(buses.effects),
-    background = medium(buses.ambience);
+  const blast = createBlastResponse(ctx, buses.effects, buses.ambience);
+  const outside = medium(blast.world),
+    background = medium(blast.background);
   const score = starShade(ctx, buses.music),
     shade = starShade(ctx, background.feed);
   const stellar = ctx.createGain();
@@ -299,7 +301,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   // breathing on Ambience and one's own footsteps on Effects.
   const boots = ctx.createGain(),
     breath = ctx.createGain();
-  boots.connect(buses.effects);
+  boots.connect(blast.world);
   breath.connect(buses.ambience);
   const scene = filtered(world, true),
     contact = filtered(outside.tone, true),
@@ -328,6 +330,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     lastTone = 0;
   return {
     echoReady: echo.ready,
+    blast,
     world,
     contact,
     vacuum: () => vacuum,
@@ -361,6 +364,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       const oxygen = active && !!s.lowOxygen;
       const coupled = active && !!s.hullContact;
       const empty = fraction <= 0.005;
+      blast.update(active && (!empty || coupled));
       if (
         air !== fraction ||
         closed !== sealed ||
@@ -431,6 +435,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         foot.delay,
       ])
         n.disconnect();
+      blast.dispose();
       echo.dispose();
       score.dispose();
       shade.dispose();
