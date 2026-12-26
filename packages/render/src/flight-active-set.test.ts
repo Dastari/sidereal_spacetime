@@ -43,7 +43,14 @@ test("Flight caches the real active list without freezing mesh transforms and dr
   mesh.setEnabled(false);
   frame();
   expect(scene.getActiveMeshes().length).toBe(0);
+  const revision = createActiveSetRevision();
+  const hidden = revision.capture(scene);
+  material.alpha = 0.5;
+  expect(revision.capture(scene)).toBe(hidden);
   mesh.setEnabled(true);
+  expect(revision.capture(scene)).not.toBe(hidden);
+  revision.dispose();
+  material.alpha = 1;
   for (let i = 0; i < 5; i++) frame();
   expect(owner.snapshot().frozen).toBe(true);
   frame(false);

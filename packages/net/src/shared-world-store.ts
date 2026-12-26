@@ -1,3 +1,4 @@
+import { publications } from "./frame-work";
 /** Client cache for authorized shared-world projections. It does not grant visibility
  * or write simulation state. Bind SDK insert/update/delete events; reset the epoch
  * on disconnect/admission replacement before accepting a new socket's callbacks. */
@@ -264,6 +265,7 @@ export class SharedWorldStore {
   private flush() {
     this.deferredFlush = false;
     if (this.disposed || !this.dirty.size) return;
+    const finish = publications.get(this)?.();
     const changed = [...this.dirty];
     this.dirty.clear();
     const next = { ...this.snapshot, epoch: this.epoch };
@@ -307,6 +309,7 @@ export class SharedWorldStore {
     for (const table of changed)
       for (const listener of [...this.tableListeners.get(table)!]) listener();
     for (const listener of [...this.listeners]) listener();
+    finish?.();
   }
   upsert<K extends SharedWorldTable>(
     table: K,

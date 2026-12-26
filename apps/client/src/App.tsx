@@ -1,3 +1,4 @@
+import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -623,6 +624,8 @@ export default function App({
   accountName?: string;
   onSignOut?: () => void;
 }) {
+  const [frames] = useState(createFrameReport);
+  const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
     new URLSearchParams(location.search).has("sharedWorldReview"),
   );
@@ -3144,6 +3147,7 @@ export default function App({
       }
     : undefined;
   const isAdmin = developer.allowed;
+  useLayoutEffect(() => frames.reset, [frames, c, isAdmin]);
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
@@ -6769,6 +6773,23 @@ export default function App({
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
+                  frameReport: {
+                    label: frames.label,
+                    start() {
+                      const conn = connection.current;
+                      return (
+                        !!conn &&
+                        frames.start(
+                          scene,
+                          conn,
+                          () =>
+                            connection.current === conn &&
+                            conn.isActive &&
+                            !!live.current.uiState.isAdmin,
+                        )
+                      );
+                    },
+                  },
                   frameCapture: {
                     start: () => view.current?.frameCapture.start(),
                     remainingMs: () =>
@@ -9340,6 +9361,7 @@ export default function App({
     cargoDeckId,
     placementBinding,
   ]);
+  if (appStarted !== undefined) frames.app(performance.now() - appStarted);
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&
     c?.isActive &&
