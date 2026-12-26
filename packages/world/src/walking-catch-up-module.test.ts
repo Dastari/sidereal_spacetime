@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { FED_BASTION_PIN, FED_SHUTTLE_PIN } from "./prefab-ship-pins";
 import {
   logicDeviceState,
   openExteriorDoors,
@@ -12,7 +12,9 @@ import {
 const WALK_STEP_M = 4.8 * 0.05;
 type Move = { dx?: number; dy?: number; sprint?: boolean };
 
-function aboardBastion(pin?: typeof FED_BASTION_PIN | null) {
+function aboardBastion(
+  pin?: typeof FED_BASTION_PIN | typeof FED_SHUTTLE_PIN | null,
+) {
   const world = createWorldTestContext();
   if (pin === null) world.configureStarterPrefab();
   else world.configureStarterPrefab(pin ?? FED_BASTION_PIN);
@@ -136,7 +138,8 @@ describe("production world module: walking while the world step is late (#435)",
   });
 
   test("a small ship that lies still is not weighed again for every few steps of its crew (#616)", () => {
-    const f = aboardBastion(null),
+    // Light enough: 1 m of one person moves its centre by more than a centimetre.
+    const f = aboardBastion(FED_SHUTTLE_PIN),
       compiled = () =>
         f.db.constructionFlightCompiled.shipId.find(f.shipId)!.revision;
     f.world.stepWorldTicks(30);
