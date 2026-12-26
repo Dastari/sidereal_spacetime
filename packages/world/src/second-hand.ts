@@ -4,7 +4,7 @@
  */
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { CREDITS } from "@sidereal/content/currencies";
-import { SECOND_HAND } from "@sidereal/content/shop-economy";
+import { SECOND_HAND } from "@sidereal/content/economy-private";
 import type { StationShop } from "@sidereal/content/station-shops";
 import {
   secondHandPrice,

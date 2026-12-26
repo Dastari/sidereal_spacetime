@@ -1,3 +1,5 @@
+import { RECOVERY } from "@sidereal/content/recycling";
+import { SKILL_RANKS } from "@sidereal/content/progression";
 import { access } from "./inventory";
 import { weaponLevel } from "@sidereal/content/material-grades";
 import { characterLevel } from "./item-gear";
@@ -27,7 +29,7 @@ import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { FACILITY_NAMES } from "@sidereal/content/factory";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
-import type { Bill } from "@sidereal/content/industry-core";
+import { REPAIRS, type Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   applyScheduledMachineRepairs,
@@ -1096,6 +1098,7 @@ function tellMachine(
               ),
             )
           : undefined,
+        SKILL_RANKS,
       );
       const plant = now.state.plants[machineId];
       if (
@@ -1815,6 +1818,8 @@ export function damageFactoryMachineByShot(
     lanes = lanesOf(floor.state, machineId);
     outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
       keepDestroyed: isStationOwned,
+      repairMs: REPAIRS.wait * 60000,
+      recoverShare: RECOVERY.machine,
       nowMs: Number(nowOf(ctx) / 1000n),
     });
     if (outcome?.destroyed) nextLayout = floor.state.layout;
@@ -2009,7 +2014,11 @@ export function repairFactoryMachine(
   const current = settleLine(ctx, args.lineId);
   if (!current) return fail("Unable to repair machine");
   if (!current.state.plants[args.machineId]) return fail("No such machine");
-  const kitsNeeded = machineRepairPatchKits(current, args.machineId);
+  const kitsNeeded = machineRepairPatchKits(
+    current,
+    args.machineId,
+    REPAIRS.machine,
+  );
   if (kitsNeeded <= 0) return fail("Machine is not damaged");
 
   consumePatchKits(ctx, {

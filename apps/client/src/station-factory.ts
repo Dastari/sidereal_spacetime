@@ -1,3 +1,5 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
@@ -366,7 +368,8 @@ export function openMachineService(
   let line: ReturnType<typeof createFloorLine> | undefined;
   let hint: string | undefined;
   let recipes: MachineSnapshot["recipes"],
-    recipesOf = "";
+    recipesOf = "",
+    recipeFactors = economyFactors();
   let draft: Draft | undefined;
   let of = "",
     /** The lane of the machine that the window is about. */
@@ -404,13 +407,19 @@ export function openMachineService(
     if (!lanesOf(floor.state, machine).includes(lane)) lane = machine;
     // Orders are for one lane; what lies in the machine is one storage.
     const laneId = lane;
-    if (line?.floor !== floor || recipesOf !== laneId) {
+    if (
+      line?.floor !== floor ||
+      recipesOf !== laneId ||
+      recipeFactors !== economyFactors()
+    ) {
+      recipeFactors = economyFactors();
       recipesOf = laneId;
       const own = floor.state.plants[laneId];
       const limits = limitsAt(
         floor,
         laneId,
         connection.db.ownSkills?.iter() ?? [],
+        SKILL_RANKS,
       );
       hint =
         own &&

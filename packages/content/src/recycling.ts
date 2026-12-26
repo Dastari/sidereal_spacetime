@@ -13,10 +13,11 @@ import { shipPart } from "./ship-part-items";
 export const SCRAP = "raw-scrap";
 /** Kept of the metal in a thing. */
 export const SCRAP_SHARE = 0.75;
+export const MACHINE_RECOVERY = 0.5;
 export const RECOVERY = tunedRow(
   "recovery",
   "Recycling",
-  { kept: SCRAP_SHARE, machine: 0.5, hull: 0.1 },
+  { kept: SCRAP_SHARE, machine: MACHINE_RECOVERY, hull: 0.1 },
   {
     kept: ["Metal kept by recycler", "share", 0.01, 1, 3],
     machine: ["Destroyed machine", "share", 0, 1, 3],

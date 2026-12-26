@@ -261,7 +261,10 @@ function readFields(
       })),
       finds: field.finds?.map((f) => ({
         ...f,
-        chancePct: Math.min(100, f.chancePct * FIELD_RULES.finds),
+        chancePct: Math.min(
+          100,
+          f.chancePct * FIELD_RULES.finds * FIELD_RULES.findsByRarity[f.rarity],
+        ),
       })),
     };
     fields.push({ field: adjusted, bounds: fieldWorldBounds(field, bodies) });

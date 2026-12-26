@@ -32,7 +32,11 @@ import {
   REPAIR_STOCK_ITEM_IDS,
   REPAIR_STOCK_MAX_STACK,
 } from "@sidereal/content/inventory";
-import { REPAIR_RECIPES, type Bill } from "@sidereal/content/industry-core";
+import {
+  REPAIRS,
+  REPAIR_RECIPES,
+  type Bill,
+} from "@sidereal/content/industry-core";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
   canOccupyDeck,
@@ -835,7 +839,10 @@ function targets(
         ctx,
         shipId,
         r,
-        repairPatchKitsForIntegrity(Math.max(0.01, 1 - r.integrity)),
+        repairPatchKitsForIntegrity(
+          Math.max(0.01, 1 - r.integrity),
+          REPAIRS.cell,
+        ),
       );
       invalidateShipVoxelBreaches(shipId);
       touchShipAtmosphere(ctx, shipId);
@@ -852,7 +859,7 @@ function targets(
     );
     if (!mount || !r.objectId.startsWith("mount:")) continue;
     const key = "m/" + r.id + "/" + r.updatedMicros + "/" + r.revision;
-    const kits = repairPatchKitsForComponent(r.hp, r.maxHp);
+    const kits = repairPatchKitsForComponent(r.hp, r.maxHp, REPAIRS.component);
     const [vx, vy, vz] = mount.position.map(metresToVoxel);
     ship.damage[key] = {
       cell: { vx, vy, vz, deckIndex: 0 },
@@ -911,6 +918,7 @@ function targets(
         damaged = damagedMachinesInFloorState(
           layoutOf(line.layoutJson).layout,
           JSON.parse(run.stateJson),
+          REPAIRS.machine,
         );
       } catch {
         continue;
@@ -1153,6 +1161,7 @@ export function prepareRepairBays(
               ? 0
               : 2;
           },
+          REPAIRS.cell,
         );
         for (const key of previous)
           if (key && !ship.damage[key]) {

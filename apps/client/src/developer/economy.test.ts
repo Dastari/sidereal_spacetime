@@ -103,6 +103,17 @@ it("changes a class by a percentage, and one of it by hand after that", async ()
 it("edits a setting in its own unit and previews a whole group without writing", async () => {
   const { room, view, live, line, set } = await bench();
   view().openTab("settings");
+  expect(view().lines.length).toBeGreaterThanOrEqual(20);
+  expect(view().lines.length).toBeLessThanOrEqual(30);
+  expect(line("setting:recovery:kept").decimals).toBe(3);
+  const recipe = "setting:make:iron-ingot:seconds";
+  expect(line(recipe)).toBeUndefined();
+  expect(view().sections!.searchRows!().some((row) => row.id === recipe)).toBe(
+    true,
+  );
+  view().sections!.change("Recipes");
+  expect(line(recipe).values.price).toBe(8);
+  view().sections!.change("Jobs");
   const id = "setting:patrol-wait";
   expect(line(id).values).toMatchObject({ unit: "min", base: 15, price: 15 });
   view().select(id);

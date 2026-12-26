@@ -1,3 +1,4 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { expect, test } from "vitest";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
@@ -151,9 +152,13 @@ test(
           makerId: characterId,
         });
       });
-    make("made-1");
+    withEconomyFactors({ "setting:rarity-crafted:rare": { price: 0 } }, () =>
+      make("made-1"),
+    );
+    check();
     expect(db.itemRoll.itemId.find("made-1")).toMatchObject({
       makerName: "Alice",
+      qualityChosen: true,
       itemLevel: 3,
     });
     expect(() => make("made-2")).toThrow(/already/);

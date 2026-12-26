@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server-authoritative drone build queue for player ship edits (#986).
  *
@@ -11,7 +12,7 @@
  * - Stopping returns 100% of all unbuilt reserved materials/parts.
  */
 import { BAY_WITHOUT_POWER } from "@sidereal/sim/power-help";
-import { SHOP_PURSE } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { ScheduleAt } from "spacetimedb";
 import {
   SenderError,
@@ -1658,6 +1659,7 @@ function repairWork(
     drone,
     count,
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
+    REPAIRS,
   );
   const broken = new Set([
     ...voxels.filter((v) => isVoxelBreached(v.integrity)).map((v) => v.id),
@@ -1880,6 +1882,7 @@ const materialShelves = (
               shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
               shelf,
               now,
+              SHOP_TERMS,
             ).quantity,
           },
         ]

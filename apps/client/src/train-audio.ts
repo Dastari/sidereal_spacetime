@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /** Private accepted rows and the same projected build stages as the picture.
  * One listener, one swarm. Never infer a discovery from a row going away. */
 import type { DbConnection } from "@sidereal/net";
@@ -33,7 +34,7 @@ export function workReadings(
     progress: progress && {
       characterId: progress.characterId,
       sequence: progress.gainSequence,
-      ...levelProgress(Number(progress.experience)),
+      ...levelProgress(Number(progress.experience), LEVELS),
     },
     research: research?.kind === "study" ? research : undefined,
     pirates: [...db.ownPirateNotices.iter()],

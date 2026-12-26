@@ -274,7 +274,12 @@ test("placing something can be turned and stopped, and its strip is no world", (
   }
 });
 
-function definitionsRoom(width = 1400, over: object = {}, height = 800) {
+function definitionsRoom(
+  width = 1400,
+  over: object = {},
+  height = 800,
+  sections?: DeveloperDefinitionsProps["sections"],
+) {
   const f = kitFixture(width, height),
     screen = createDeveloperScreen(f.ui),
     view = createDeveloperDefinitions(f.ui, "defs");
@@ -287,6 +292,7 @@ function definitionsRoom(width = 1400, over: object = {}, height = 800) {
       { id: "weapon", label: "Weapons" },
       { id: "item", label: "Items" },
     ],
+    sections,
     ...{ tab: "weapon", openTab: calls.openTab, select: calls.select },
     ...{ title: "Weapons", icon: "rifle", detail: "" },
     columns: [{ id: "damage", title: "Damage", number: true }],
@@ -331,6 +337,20 @@ function definitionsRoom(width = 1400, over: object = {}, height = 800) {
   f.paint();
   return { ...f, calls };
 }
+test("a section inside a definition tab can be chosen without opening an item", () => {
+  const change = vi.fn();
+  const f = definitionsRoom(1400, {}, 800, {
+    items: [
+      { id: "common", label: "Common" },
+      { id: "all", label: "All" },
+    ],
+    value: "common",
+    change,
+  });
+  f.click("defs-sections-all");
+  expect(change).toHaveBeenCalledWith("all");
+  expect(f.calls.select).not.toHaveBeenCalled();
+});
 test("a definition is published, thrown away and closed from its form", () => {
   const f = definitionsRoom();
   f.click("defs-publish");

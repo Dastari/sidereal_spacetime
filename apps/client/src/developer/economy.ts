@@ -82,6 +82,93 @@ const TABS = {
   changed: "Changed",
 } as const;
 type Tab = keyof typeof TABS;
+// A starting point for balance passes. IDs reference real rows and never copy a price.
+const COMMON = [
+  "sum:patrol-federation:credits",
+  "setting:patrol-wait",
+  "sum:new-character",
+  "sum:gate-fare",
+  "sum:chit",
+  "ship-fuel-litre",
+  "setting:fuel:use",
+  "setting:fuel:free",
+  "setting:fuel:litres",
+  "setting:mining:chunkUnits",
+  "setting:mining:rate",
+  "setting:fields:respawn",
+  "setting:fields:richness",
+  "setting:repairs:cell",
+  "setting:repairs:component",
+  "setting:recovery:kept",
+  "setting:build-prices:structure",
+  "setting:build-prices:machine",
+  "setting:yard-ships:kgAnHour",
+  "setting:workshop:technology",
+  "setting:workshop:time",
+  "setting:lab:study",
+  "setting:lab:make",
+  "setting:progression:base",
+  "setting:progression:perLevel",
+  "setting:progression:hourlyLimit",
+  "setting:progression:patrol",
+  "setting:supply:everyHours",
+  "setting:shop_purse:aDay",
+];
+const SECTIONS: Record<string, readonly string[]> = {
+  Jobs: ["Jobs", "Pay and fees", "Arena", "Fines"],
+  Fuel: ["Fuel"],
+  Mining: ["Mining", "Asteroid fields"],
+  Repairs: ["Repairs", "Recycling", "Build drones"],
+  Recipes: [
+    "Recipe inputs",
+    "Recipe outputs",
+    "Recipe times",
+    "Recipe waste",
+    "Crafting times",
+  ],
+  Technology: [
+    "Technology",
+    "Grades",
+    "Technology plans",
+    "Materials and technology",
+  ],
+  Building: [
+    "Building",
+    "Buildings",
+    "Factory building",
+    "Ship materials",
+    "Shipyard",
+    "Structure",
+    "Cranes",
+    "Service lines",
+    "Gantries",
+  ],
+  Trade: [
+    "Shop prices",
+    "Shop funds",
+    "Resale",
+    "Stock",
+    "Shop orders",
+    "Haul contracts",
+    "Restricted trade",
+    "Residents",
+    "Quality prices",
+  ],
+  Supply: [
+    "Deliveries",
+    "Workshop deliveries",
+    "Station smelter",
+    "Station workshops",
+  ],
+  Research: ["Hull plans", "Research", "Study materials", "Armour materials"],
+  Progress: ["Level curve", "Experience", "Ship rewards"],
+  Loot: ["Loot", "Rarity", "Salvage"],
+};
+const sectionOf = (group: string) =>
+  Object.keys(SECTIONS).find((name) => SECTIONS[name]!.includes(group)) ??
+  group;
+const priorities = new Map(COMMON.map((id, n) => [id, n]));
+
 const NUMBER = { number: true } as const;
 const scopeKey = (of: EconomyScope) =>
   "all" in of ? "all" : "class" in of ? `class:${of.class}` : `good:${of.good}`;
@@ -165,8 +252,38 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     reason = "",
     asking = false,
     timer: ReturnType<typeof setInterval> | undefined;
-  const lines = new Map<Tab, readonly DefinitionLine[]>();
+  let section = "Common";
+  const lines = new Map<string, readonly DefinitionLine[]>();
+  // Index metadata once per catalogue. A visit to Common builds only the displayed rows.
+  const grouped = new Map<string, string[]>();
+  const indexSettings = () => {
+    grouped.clear();
+    const groups = new Map<string, string>();
+    for (const [id] of economyGoods())
+      if (id.startsWith("sum:")) groups.set(id, "Pay and fees");
+    groups.set("ship-fuel-litre", "Fuel");
+    for (const setting of economySettings.values())
+      groups.set(setting.id, setting.group);
+    for (const [id, g] of groups) {
+      const name = sectionOf(g);
+      if (!grouped.has(name)) grouped.set(name, []);
+      grouped.get(name)!.push(id);
+    }
+    grouped.set(
+      "Common",
+      COMMON.filter((id) => groups.has(id)),
+    );
+  };
 
+  // The section can cover several independently adjustable groups.
+  const firstGroup = () => {
+    if (section !== "Common")
+      for (const id of grouped.get(section) ?? []) {
+        const setting = economySettings.get(id);
+        if (setting) return setting.group;
+      }
+    return "Jobs";
+  };
   const reckon = () => {
     lines.clear();
     try {
@@ -185,7 +302,10 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       const next = await host.ask<EconomyAnswer>((c) => c.economy());
       if (next && timer && host.may()) {
         economyGoods();
-        removePrivate ??= includeEditorSettings(next.privateSettings ?? []);
+        if (!removePrivate) {
+          removePrivate = includeEditorSettings(next.privateSettings ?? []);
+          indexSettings();
+        }
         answer = next;
         trouble = "";
         reckon();
@@ -202,6 +322,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     timer = undefined;
     removePrivate?.();
     removePrivate = undefined;
+    grouped.clear();
     answer = undefined;
     draft = {};
     lines.clear();
@@ -250,8 +371,8 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       ? [
           { id: "price", title: "Value", ...NUMBER, width: 112 },
           { id: "base", title: "Default", ...NUMBER, width: 96 },
-          { id: "unit", title: "Unit", width: 80 },
-          { id: "class", title: "Group", choice: true, width: 154 },
+          { id: "unit", title: "Unit", width: 100 },
+          { id: "class", title: "Group", choice: true, width: 208 },
         ]
       : [
           { id: "class", title: "Class", choice: true, width: 196 },
@@ -285,13 +406,23 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       ...{ came: sum(places, "came"), went: sum(places, "went") },
     };
   };
-  const linesOf = (of: Tab): readonly DefinitionLine[] => {
-    const known = lines.get(of);
+  const linesOf = (of: Tab, which = section): readonly DefinitionLine[] => {
+    const key = of === "settings" ? "settings:" + which : of;
+    const known = lines.get(key);
     if (known || !answer) return known ?? [];
     const { factors } = answer;
+    const subset =
+      of === "settings" && which !== "*"
+        ? (grouped.get(which) ?? [])
+        : undefined;
     const goods =
       of === "settings"
-        ? []
+        ? (
+            subset ??
+            [...economyGoods().keys()].filter(
+              (id) => id.startsWith("sum:") || id === "ship-fuel-litre",
+            )
+          ).flatMap((id) => economyGoods().get(id) ?? [])
         : [...economyGoods().values()].filter(({ id, class: kind }) =>
             of === "all"
               ? true
@@ -333,7 +464,10 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       };
     });
     if (of === "settings" || of === "changed") {
-      for (const setting of economySettings.values()) {
+      const settings = subset
+        ? subset.flatMap((id) => economySettings.get(id) ?? [])
+        : economySettings.values();
+      for (const setting of settings) {
         const { id, name, unit, base, group } = setting;
         if (of === "changed" && !draft[id] && !factors[id]) continue;
         const was = setting.read(factors),
@@ -341,6 +475,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         made.push({
           id,
           name,
+          decimals: setting.decimals,
           values: { price, base, unit, class: group },
           ...(was !== price && { before: { price: was, base } }),
           state:
@@ -351,13 +486,16 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
                 : { label: "As written", tone: "neutral" },
         });
       }
-      made.sort(
-        (a, b) =>
-          String(a.values.class).localeCompare(String(b.values.class)) ||
-          a.name.localeCompare(b.name),
-      );
+      if (of === "settings" && which === "Common")
+        made.sort((a, b) => priorities.get(a.id)! - priorities.get(b.id)!);
+      else
+        made.sort(
+          (a, b) =>
+            String(a.values.class).localeCompare(String(b.values.class)) ||
+            a.name.localeCompare(b.name),
+        );
     }
-    lines.set(of, made);
+    lines.set(key, made);
     return made;
   };
 
@@ -755,13 +893,54 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           tab,
           title: "Economy",
           icon: "credits",
-          things: tab === "settings" ? "settings" : "goods",
+          things:
+            tab === "settings"
+              ? section === "Common"
+                ? "all settings"
+                : "this group"
+              : "goods",
         },
         openTab: (id) => {
+          if (tab !== id) scope = undefined;
           tab = id as Tab;
           ui.invalidate();
         },
-        detail: `${shown.length} ${tab === "settings" ? "settings" : "goods"}`,
+        ...(tab === "settings" &&
+          answer && {
+            sections: {
+              value: section,
+              items: [
+                ...new Set([
+                  "Common",
+                  ...Object.keys(SECTIONS),
+                  ...grouped.keys(),
+                ]),
+              ].flatMap((id) =>
+                grouped.has(id)
+                  ? [
+                      {
+                        id,
+                        label: id,
+                        ...(id === "Common" && {
+                          count: grouped.get(id)!.length,
+                        }),
+                      },
+                    ]
+                  : [],
+              ),
+              change: (id: string) => {
+                section = id;
+                choose(undefined);
+              },
+              ...(section === "Common" && {
+                searchRows: () => linesOf("settings", "*"),
+              }),
+            },
+          }),
+        detail:
+          tab === "settings"
+            ? `${section} · ${shown.length}`
+            : `${shown.length} goods`,
         ...{ columns: columns(), lines: shown },
         selected: scope && "good" in scope ? scope.good : undefined,
         select: (id) => choose(id === undefined ? undefined : { good: id }),
@@ -780,7 +959,11 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
             label: "Change a group",
             run: () =>
               choose(
-                tab === "settings" ? { class: "settings:Jobs" } : { all: true },
+                tab === "settings"
+                  ? {
+                      class: `settings:${firstGroup()}`,
+                    }
+                  : { all: true },
               ),
           },
         }),

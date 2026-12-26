@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import {
@@ -69,6 +70,7 @@ export function openResearchService(
       row = mine(),
       level = levelProgress(
         Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
+        LEVELS,
       ).level,
       loose = items.filter((i) => !i.equipmentSlot),
       custom = [...db.ownTalents.iter()].some((t) => t.node === "custom-order");
