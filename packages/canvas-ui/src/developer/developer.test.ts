@@ -333,12 +333,14 @@ test("what cannot be published yet has a button that does nothing", () => {
   expect(f.has("defs-publish") && f.calls.publish.mock.calls.length).toBe(0);
 });
 test("a phone keeps the values of a draft in reach", () => {
-  const f = definitionsRoom(
-    844,
-    { tools: [{ id: "revisions", label: "Revisions" }], problems: ["Wrong"] },
-    390,
-  );
-  expect(f.has("defs-fields-values-damage")).toBe(true);
+  const field = (width: number, height: number) =>
+    definitionsRoom(
+      width,
+      { tools: [{ id: "revisions", label: "Revisions" }], problems: ["Wrong"] },
+      height,
+    ).find("defs-fields-values-damage").rect.h;
+  // The whole field, not the strip that the list of changes would leave of it.
+  expect(field(844, 390)).toBe(field(1400, 800));
 });
 test("the room covers the world, and a small screen shows one part at a time", () => {
   const { ui, pointer } = definitionsRoom();
