@@ -43,7 +43,11 @@ interface Moment {
   stock?: { shopId: string; definitionId: string; left: number }[];
   /** What the player bought last, once the server has said yes. */
   purchase?: SceneState["shopPurchase"];
+  /** Other players, in the same clothes as the own one. */
   mates?: SceneState["crewmates"];
+  /** Doors that stand open; all others are shut. With it `mates` are sent by the server's own rule:
+   * those in rooms in sight, and a little ahead of it (#1841). */
+  open?: readonly string[];
   /** Where something happened, for the alarm (#879). */
   alarm?: SceneState["stationAlarm"];
 }
@@ -64,6 +68,8 @@ async function main() {
   const { characterEquipmentFromInventory, inventoryDefinition } =
     await import("@sidereal/content/inventory");
   const { KEYSTONE_PLAN } = await import("@sidereal/content/station-plan");
+  const { STATION_SEND_SIGHT_M, visibleStationRooms } =
+    await import("@sidereal/sim/station-visibility");
   const { stationDeckId, stationStructure } =
     await import("@sidereal/sim/station-structure");
 
@@ -135,8 +141,33 @@ async function main() {
     }) as never,
   );
   const now: Moment & { deck: number } = { at: [0, 0], deck: 2 };
+  const doors = new Map<
+    string,
+    NonNullable<SceneState["stationWays"]>["doors"][number]
+  >();
   const push = () => {
-    const [x, y] = now.at!;
+    const [x, y] = now.at!,
+      open = now.open && new Set(now.open);
+    for (const wayId of new Set([...doors.keys(), ...(open ?? [])]))
+      if (doors.get(wayId)?.open !== open?.has(wayId))
+        doors.set(wayId, {
+          ...{
+            wayId,
+            open: !!open?.has(wayId),
+            fromOpen: open?.has(wayId) ? 0 : 1,
+          },
+          ...{ sinceMicros: BigInt(Math.round(Date.now() * 1000)) },
+          ...{ locked: false, refused: false },
+        });
+    const look = {
+      bodyType: "male",
+      weapon: "none",
+      equippedComponents: worn,
+    } as never;
+    const mates = now.mates?.map((mate) => ({ ...mate, appearance: look }));
+    const rooms =
+      open &&
+      visibleStationRooms(station, now.deck, x, y, open, STATION_SEND_SIGHT_M);
     world.update({
       heading: 0,
       x: 0,
@@ -150,18 +181,22 @@ async function main() {
       seated: false,
       selfCharacterId: "self",
       heldItem: null,
-      crewAppearance: {
-        bodyType: "male",
-        weapon: "none",
-        equippedComponents: worn,
-      } as never,
+      crewAppearance: look,
       constructionDeckId: stationDeckId("review", now.deck),
       constructionSupportElevation: station.decks.get(now.deck)!.elevationM,
       reducedMotion: now.reducedMotion,
       shopStock: now.stock,
       shopPurchase: now.purchase ?? { shopId: "", count: 0 },
       stationTalk: { busy: now.busy, quiet: now.quiet },
-      crewmates: now.mates,
+      crewmates: rooms
+        ? mates?.filter(({ localX, localY }) =>
+            rooms.has(station.roomAt(now.deck, localX, localY)?.id ?? ""),
+          )
+        : mates,
+      stationWays: open && {
+        ...{ visit: "review", deck: now.deck },
+        ...{ doors: [...doors.values()], lifts: [], gates: [] },
+      },
       stationAlarm: now.alarm,
     });
   };

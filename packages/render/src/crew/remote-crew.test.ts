@@ -10,6 +10,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { createAppearFades, shareOf } from "../appear-fade";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import {
   instantiateSharedCrewBody,
@@ -206,6 +207,28 @@ describe("remote crew", () => {
     }
   });
 
+  it("draws nobody before their clothes and hair are there", async () => {
+    const s = scene();
+    const remote = createRemoteCrew(s, new TransformNode("ship", s), {
+      assetUrl: bodyUrl,
+      now: () => 0,
+    });
+    remote.sync([mate()], { x: 0, y: 0 });
+    await vi.waitFor(() => expect(remote.diagnostics()[0].loaded).toBe(true));
+    remote.frame(true);
+    const bare = remote.meshes().length;
+    expect(remote.diagnostics()[0].enabled).toBe(false);
+    await vi.waitFor(
+      () => {
+        remote.frame(true);
+        expect(remote.diagnostics()[0].enabled).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    expect(remote.meshes().length).toBeGreaterThan(bare);
+    remote.dispose();
+  });
+
   it("draws, poses, clips the beam at and removes other bodies", async () => {
     const s = scene();
     const ship = new TransformNode("ship", s);
@@ -361,4 +384,119 @@ describe("remote crew", () => {
     expect(markers.every((m) => m.isEnabled())).toBe(true);
     remote.dispose();
   });
+});
+
+describe("people who come into and go out of view", () => {
+  const setup = async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const fades = createAppearFades(s);
+    let now = 0;
+    const crew = (name: string) =>
+      createRemoteCrew(s, new TransformNode(name, s), {
+        fullBodies: 0,
+        now: () => now,
+      });
+    const aboard = crew("aboard"),
+      outside = crew("outside");
+    let shows = true;
+    const pass = (ms: number) => {
+      for (const end = now + ms; now < end;) {
+        now = Math.min(end, now + 50);
+        for (const one of [aboard, outside])
+          one.frame(true, { shows: () => shows });
+        fades.step(now);
+      }
+    };
+    const drawn = () =>
+      [aboard, outside].flatMap(
+        ({ group }) =>
+          group
+            .getChildMeshes()
+            .find((m) => m.name === "crowd-marker-mate" && m.isEnabled()) ?? [],
+      );
+    /** How much of the one person is drawn. */
+    const share = () => {
+      const [a = 0, b = 0] = drawn().map((node) => {
+        node.computeWorldMatrix(true);
+        return (
+          shareOf(node) * Math.sign(node.getWorldMatrix().m[15]! - 0.9999999)
+        );
+      });
+      // Bodies with opposite signs show opposite dots, others the same ones.
+      return a * b < 0
+        ? Math.min(1, Math.abs(a) + Math.abs(b))
+        : Math.max(Math.abs(a), Math.abs(b));
+    };
+    const here = { x: 0, y: 0 };
+    // The shader of a body is there before the first of them comes.
+    aboard.sync([mate({ id: "warm" })], here);
+    aboard.frame(true);
+    await vi.waitFor(() =>
+      expect(aboard.group.getChildMeshes().every((m) => m.isReady(true))).toBe(
+        true,
+      ),
+    );
+    aboard.sync([], here);
+    fades.settle();
+    pass(1100);
+    return {
+      ...{ aboard, outside, pass, share },
+      in: (one: typeof aboard, ...who: RemoteCrewState[]) =>
+        one.sync(who, here),
+      room: (drawn: boolean) => (shows = drawn),
+    };
+  };
+  const one = mate({ id: "mate" });
+
+  it("fade in and out indoors, and nobody finds who has left", async () => {
+    const t = await setup();
+    t.in(t.aboard, one);
+    t.pass(300);
+    expect(t.share()).toBeGreaterThan(0.2);
+    expect(t.share()).toBeLessThan(0.8);
+    t.pass(400);
+    expect(t.share()).toBe(1);
+    t.in(t.aboard);
+    t.pass(250);
+    expect(t.share()).toBeGreaterThan(0.2);
+    expect(t.share()).toBeLessThan(0.8);
+    expect(t.aboard.standing()).toEqual([]);
+    t.pass(400);
+    expect(t.aboard.count).toBe(0);
+  });
+
+  it("come and go with their room, however much of them is left", async () => {
+    const t = await setup();
+    t.room(false);
+    t.in(t.aboard, one);
+    t.pass(800);
+    expect(t.share()).toBe(0);
+    t.room(true);
+    t.pass(50);
+    expect(t.share()).toBe(1);
+    t.in(t.aboard);
+    t.pass(100);
+    expect(t.aboard.count).toBe(1);
+    t.room(false);
+    t.pass(50);
+    expect(t.aboard.count).toBe(0);
+  });
+
+  it.each([true, false])(
+    "are one whole person on the way through a lock (left first: %s)",
+    async (first) => {
+      const t = await setup();
+      t.in(t.aboard, one);
+      t.pass(800);
+      if (first) t.in(t.aboard);
+      t.in(t.outside, one);
+      if (!first) t.in(t.aboard);
+      for (let i = 0; i < 14; i++) {
+        t.pass(50);
+        expect(t.share()).toBeGreaterThan(0.95);
+      }
+      expect(t.aboard.count).toBe(0);
+    },
+  );
 });

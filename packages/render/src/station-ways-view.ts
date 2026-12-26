@@ -14,6 +14,7 @@ import {
   type StationPoint,
   type StationSide,
 } from "@sidereal/content/station-plan";
+import { gantryTread } from "@sidereal/sim/gantry";
 import type { StationGateState } from "@sidereal/sim/station-checkpoint";
 import { stationDoorFraction } from "@sidereal/sim/station-door";
 import { stationLiftDoor, stationLiftHeight } from "@sidereal/sim/station-lift";
@@ -116,6 +117,39 @@ export function stationGroundNear(
     const ground = stationStairGround(ways, id)!;
     // The body is on the slope, up to one step above the tread.
     if (Math.abs(ground(x, -y) - z) < 0.4) return ground;
+  }
+  return gantryGroundNear(ways, x, y, z);
+}
+/** The same for the stairs of gantries. */
+function gantryGroundNear(ways: StationWays, x: number, y: number, z: number) {
+  for (const { gantry } of ways.gantries.values()) {
+    const wing = ways.plan.wings.find((w) => w.id === gantry.wing)!,
+      [px, py] = stationToWing(wing, [x, y]);
+    for (const [i, { kind, rect, up }] of gantry.stairs.entries()) {
+      if (kind === "ladder") continue;
+      const [x0, y0, x1, y1] = rect,
+        along = up === "n" || up === "s",
+        nearX = along ? 0 : STAIR_NEAR_M,
+        nearY = along ? STAIR_NEAR_M : 0;
+      if (
+        px < x0 - nearX ||
+        px > x1 + nearX ||
+        py < y0 - nearY ||
+        py > y1 + nearY
+      )
+        continue;
+      let known = grounds.get(ways);
+      if (!known) grounds.set(ways, (known = new Map()));
+      const key = `${gantry.id}:${i}`;
+      let ground = known.get(key);
+      if (!ground) {
+        const floor = (gantry.deck - ways.zeroDeck) * ways.plan.deckPitchM;
+        ground = (sx, sz) =>
+          floor + gantryTread(gantry, i, ...stationToWing(wing, [sx, -sz]));
+        known.set(key, ground);
+      }
+      if (Math.abs(ground(x, -y) - z) < 0.4) return ground;
+    }
   }
   return undefined;
 }

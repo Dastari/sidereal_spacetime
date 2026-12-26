@@ -224,6 +224,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import { openCraneService } from "./crane-service";
 import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
@@ -443,6 +444,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
@@ -1375,6 +1377,15 @@ export default function App({
             invalidate,
             inventory: () => inventoryView(connection, live.current.ready),
           });
+        case "crane": {
+          const station = () =>
+            stationSpot.current && hostedStation(stationSpot.current.station);
+          return openCraneService(connection, fixture.current!.id, {
+            close: closeServicePanel,
+            invalidate,
+            station,
+          });
+        }
         case "research":
           return openResearchService(connection, {
             close: closeServicePanel,
@@ -1504,6 +1515,7 @@ export default function App({
                 "machine",
                 "contraband",
                 "research",
+                "crane",
                 "law",
                 "wallet",
                 "quests",
@@ -2358,6 +2370,7 @@ export default function App({
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
+          cranes: c.db.visibleStationCranes.iter(),
           way: stationWayLit,
         })
       : undefined;
@@ -4270,6 +4283,10 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          drill: [...c.db.ownStationState.iter()].some(({ drill }) => drill),
+          evacuated: [...c.db.ownStationState.iter()].some(
+            ({ level }) => level === "evacuation",
+          ),
           feeds: [...c.db.ownScreenFeeds.iter()],
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
@@ -5673,6 +5690,10 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "drill":
+        return void perform(() =>
+          current.reducers.setStationDrill({ on: command.on }),
+        );
       case "ship-screen":
         return void perform(() =>
           current.reducers.chooseShipScreen({
@@ -6843,7 +6864,13 @@ export default function App({
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
-                      ? reactionWarning(connection.current.db)
+                      ? (reactionWarning(connection.current.db) ??
+                        evacuationWarning(
+                          connection.current.db,
+                          stationSpot.current &&
+                            hostedStation(stationSpot.current.station),
+                          stationSpot.current,
+                        ))
                       : undefined,
                   scene: () => scenePlayer.overlay(),
                   talk: {
@@ -7877,6 +7904,7 @@ export default function App({
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
+      stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

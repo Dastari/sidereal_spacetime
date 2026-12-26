@@ -54,6 +54,7 @@ import { PanelCoating } from "./prefab-ship/panel-coating";
 import { ShipFinishes } from "./prefab-ship/ship-finishes";
 import { createLinePlan } from "./station-factory/plan";
 import { ShipSkin } from "./structure/skin";
+import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -401,6 +402,23 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, glsl } = await compileScene(scene);
     expectClean(failures, "Orbital display batch");
     expect(glsl).toBeGreaterThanOrEqual(2);
+    scene.dispose();
+  });
+  it("compiles the panels of a station, whose arrows run in the shader", async () => {
+    const scene = sceneWithCamera(),
+      panel = new StandardMaterial("panel", scene, true),
+      mesh = CreateBox("panel", {}, scene);
+    new SignDisplay(panel);
+    mesh.material = panel;
+    mesh.setVerticesData(
+      DISPLAY_ATTRIBUTE,
+      new Float32Array(mesh.getTotalVertices() * 3),
+      false,
+      3,
+    );
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "station panels");
+    expect(glsl).toBeGreaterThan(0);
     scene.dispose();
   });
   it("detects the sampler-parameter failure that broke WebGPU (control)", async () => {

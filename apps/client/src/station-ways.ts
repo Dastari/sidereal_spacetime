@@ -9,6 +9,7 @@ import type {
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import type {
   StationBatteryRow,
+  StationCraneRow,
   StationMachineRow,
   StationWaysState,
 } from "@sidereal/render";
@@ -47,7 +48,7 @@ import type { TipOffer } from "./object-tip";
 export interface StationWaysInput {
   characterId: string;
   station: { stationId: string; planId: string; planRevision: number };
-  visit: { visitId: string; deck: number };
+  visit: { visitId: string; deck: number; linkId?: string };
   at: { x: number; y: number };
   doors: Iterable<StationDoorRow>;
   lifts: Iterable<StationLiftRow>;
@@ -62,6 +63,8 @@ export interface StationWaysInput {
   batteries?: Iterable<StationBatteryRow>;
   /** Which of its other machines run. */
   machines?: Iterable<StationMachineRow>;
+  /** What its cranes do. */
+  cranes?: Iterable<StationCraneRow>;
   /** The lit way of this player. */
   way?: StationGuide;
   /** Milliseconds, about the server's time. */
@@ -106,9 +109,11 @@ export function stationWaysView(
       scene: {
         visit: `${input.characterId}/${row.stationId}/${visit.visitId}`,
         deck: visit.deck,
+        linkId: visit.linkId,
         ...rows,
         batteries: [...(input.batteries ?? [])],
         machines: [...(input.machines ?? [])],
+        cranes: [...(input.cranes ?? [])],
       },
       near,
       door: () => undefined,
@@ -116,7 +121,13 @@ export function stationWaysView(
     };
   const live = stationLiveOfRows(rows),
     ways = stationWaysOf(station),
-    feet = settleStationWalk(station, live, { deck: visit.deck, ...at }, 0n),
+    feet = settleStationWalk(
+      station,
+      live,
+      { deck: visit.deck, ...at },
+      0n,
+      visit.linkId,
+    ),
     place = wingPlace(station, { deck: feet.deck, ...at }, feet.linkId);
   if (!place) return view;
   const sections = new Map(rows.sections.map((s) => [s.sectionId, s])),

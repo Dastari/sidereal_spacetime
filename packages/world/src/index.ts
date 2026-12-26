@@ -776,6 +776,8 @@ import * as stationAirlock from "./station-airlock";
 import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
+import * as stationCranes from "./station-cranes";
+import * as stationCranesTables from "./station-cranes-tables";
 import { isShipClamped } from "./station-berths";
 import { collectArenaPrize as collectPrize } from "./arena-prize-desk";
 import { ownArenaPrizes as readArenaPrizes } from "./arena-prizes";
@@ -789,6 +791,8 @@ import * as screenFeedTables from "./screen-feed-tables";
 import * as screenFeeds from "./screen-feeds";
 import * as stationAlarm from "./station-alarm";
 import * as stationMap from "./station-map";
+import * as stationState from "./station-state";
+import * as stationStateTables from "./station-state-tables";
 import {
   characterStationMap,
   ownStationMapProjection,
@@ -1326,6 +1330,8 @@ const db = schema(
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
     stationCrate: stationCargoTables.stationCrate,
+    stationCrane: stationCranesTables.stationCrane,
+    stationCraneOrders: stationCranesTables.stationCraneOrders,
     droneArena: droneTables.droneArena,
     droneGroup: droneTables.droneGroup,
     arenaPrize: droneTables.arenaPrize,
@@ -1340,6 +1346,7 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
     characterStationMap,
+    stationState: stationStateTables.stationState,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     stationScreenPick: screenFeedTables.stationScreenPick,
     stationScreenWatch: screenFeedTables.stationScreenWatch,
@@ -2951,6 +2958,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     evaDocking.stepDockedShips(ctx);
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
+    stationCranes.stepStationCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
       ctx,
@@ -5738,6 +5746,21 @@ export const visibleStationCargo = db.view(
   t.array(stationCargoTables.visibleStationCargoProjection),
   auth.gameView(stationCargo.visibleStationCargo),
 );
+export const visibleStationCranes = db.view(
+  { name: "visible_station_cranes", public: true },
+  t.array(stationCranesTables.visibleStationCraneProjection),
+  auth.gameView(stationCranes.visibleStationCranes),
+);
+export const setStationCrane = db.reducer(
+  {
+    stationId: t.string(),
+    craneId: t.string(),
+    on: t.bool(),
+    ordersJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationCranes.setStationCrane), true),
+);
 export const ownStationCargo = db.view(
   { name: "own_station_cargo", public: true },
   t.array(stationCargoTables.ownStationCargoProjection),
@@ -6016,6 +6039,15 @@ export const ownStationAlarm = db.view(
   { name: "own_station_alarm", public: true },
   t.array(stationSightTables.stationAlarmProjection),
   auth.gameView(stationAlarm.ownStationAlarm),
+);
+export const ownStationState = db.view(
+  { name: "own_station_state", public: true },
+  t.array(stationStateTables.ownStationStateProjection),
+  auth.gameView(stationState.ownStationState),
+);
+export const setStationDrill = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(stationState.setStationDrill), true),
 );
 // What the character who plays now knows of each station they have been on (#1808).
 export const ownStationMaps = db.view(

@@ -14,7 +14,11 @@ import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
+import {
+  STATION_AT_REST,
+  type StationNow,
+} from "@sidereal/content/station-panels";
 import {
   stationGuide,
   stationWays,
@@ -38,7 +42,7 @@ import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 
 const params = new URLSearchParams(location.search);
-const plan = KEYSTONE_PLAN;
+const plan = params.has("tumbe") ? TUMBE_PLAN : KEYSTONE_PLAN;
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
 const scene = new Scene(engine);
@@ -137,6 +141,8 @@ interface Look {
   lockedDoors?: string[];
   /** Sections without all their power, by id of the section. */
   power?: Record<string, "low" | "emergency">;
+  /** The state of the station: notice, alert or evacuation, and what is closed. */
+  now?: Partial<StationNow>;
   /** The station from outside, as from a ship. */
   outside?: boolean;
 }
@@ -156,6 +162,7 @@ function look({
   shutGates = [],
   lockedDoors = [],
   power = {},
+  now,
   outside = false,
 }: Look) {
   extras?.dispose(false, false);
@@ -239,6 +246,10 @@ function look({
         plan.rooms.filter((r) => alarm.includes(r.district)).map((r) => r.id),
       ),
   );
+  signs.setStation?.({ ...STATION_AT_REST, ...now }, { deck, at: [x, y] });
+  // Every page has turned before the picture is taken.
+  if (!params.has("live"))
+    for (let i = 0; i < 200; i++) signs.update(frame, i - 1000, true);
   // On the side `toCamera` says: renderer z runs south.
   camera.alpha = Math.PI / 2 + a;
   camera.beta = RPG_BETA;

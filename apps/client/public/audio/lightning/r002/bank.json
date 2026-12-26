@@ -1,0 +1,28 @@
+{
+  "body": {
+    "count": 5,
+    "frames": 228000,
+    "channels": 1,
+    "opus": {
+      "sha256": "a607ec9fa21d8d50fcace2209737bd24bb21b1b92ef3314cf992cc5ededd8f9c",
+      "bytes": 253971
+    },
+    "mp3": {
+      "sha256": "ee2312c69a7584bf0485eb793dafbf3c2e9b6e8546fc3ac662752493f3d4c601",
+      "bytes": 238100
+    }
+  },
+  "swell": {
+    "count": 5,
+    "frames": 262080,
+    "channels": 1,
+    "opus": {
+      "sha256": "19b27b73d919ce1e089596ca761f8da7f5e6c0960ac7ed011641f04bae1e77a5",
+      "bytes": 280808
+    },
+    "mp3": {
+      "sha256": "e7b3905203274985a233111750c650faa7136aa4c4636ca0b28c5d54ad20168a",
+      "bytes": 273620
+    }
+  }
+}
