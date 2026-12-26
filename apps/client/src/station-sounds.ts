@@ -99,12 +99,14 @@ const CAMERA_CUES = Object.values(CAMERA_FAULTS).map(({ cue }) => cue);
 const CALLS = {
   /** Everybody out: again after so many seconds. */
   againS: 8,
-  level: 0.398,
+  out: 0.466,
   /** Later ones are softer: by then everybody knows. */
-  later: 0.25,
+  outLater: 0.29,
   laterS: 40,
+  clear: 0.453,
+  notice: 0.389,
   /** Under it the panels turn their page. */
-  turn: 0.16,
+  turn: 0.32,
 } as const;
 
 export const falloff = (metres: number) => 1 / (1 + metres / 8);
@@ -380,15 +382,19 @@ export function createStationSounds(
       return;
     }
     const way = paths.from(alarm.x, alarm.y, alarm.deck);
-    const audible = !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
+    // While everybody has to leave, only the call for that is heard, and this one is not made up for.
+    const leaving = s.stationState?.level === "evacuation",
+      audible =
+        !leaving && !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
     if (localAlert?.sinceMs === alarm.sinceMs) {
       localAlert.audible = audible;
       return;
     }
     localAlert = undefined;
-    if (!audible) return;
+    if (!audible && !leaving) return;
     const call = { sinceMs: alarm.sinceMs, audible };
     localAlert = call;
+    if (leaving) return;
     play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
       stillActive: () => localAlert === call && call.audible,
     });
@@ -409,17 +415,17 @@ export function createStationSounds(
       callAt = level === "evacuation" ? time : Infinity;
       if (before) {
         say("guide-turn", CALLS.turn);
-        if (before.level === "evacuation") say("guide-clear", CALLS.level);
+        if (before.level === "evacuation") say("guide-clear", CALLS.clear);
         // Where the alarm is, its own call sounds.
         else if (level === "notice" || (level === "alert" && !stationAlarm))
-          say("guide-notice", CALLS.later);
+          say("guide-notice", CALLS.notice);
       }
     }
     if (time < callAt || !called) return;
     callAt = time + CALLS.againS;
     say(
       "guide-evacuate",
-      time - called.atS < CALLS.laterS ? CALLS.level : CALLS.later,
+      time - called.atS < CALLS.laterS ? CALLS.out : CALLS.outLater,
     );
   }
 
