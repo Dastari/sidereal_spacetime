@@ -2,6 +2,7 @@ import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
+import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
@@ -71,6 +72,27 @@ test("somebody with a job comes before the bar stool, and only then", () => {
   expect(first(new Set(), new Set(["keystone.zenith-bar"]))).toMatch(
     /^Talk with /,
   );
+});
+
+test("one can sit down on the ring round the tree of the atrium", () => {
+  const station = stationStructure("keystone", 1)!,
+    seat = stationSeat(station, "tree-127/1")!,
+    out = stationSeatExits(station, seat)[0]!;
+  const tips = stationTips(station, {
+    spot: {
+      station: { stationId: "s", planId: "keystone", planRevision: 1 },
+      deck: seat.deck,
+      ...out,
+    },
+    people: [],
+    lines: [],
+  });
+  const [sit] = tips.object("station:fixture:tree-127")!.offers;
+  expect(sit).toMatchObject({
+    label: "Sit on TREE RING",
+    run: { kind: "seat", objectId: "s/seat/tree-127/1" },
+  });
+  expect([sit!.blocked, sit!.refusal]).toEqual([false, undefined]);
 });
 
 test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {

@@ -9,6 +9,7 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
+import { stationGantries, type GantryModel } from "./gantry";
 import { beamHeightBand, type PrefabBeamModel } from "./prefab-beam";
 import {
   STATION_BODY_RADIUS_M,
@@ -16,6 +17,7 @@ import {
   stationDeckId,
   stationLinkKey,
   stationOpeningAlwaysOpen,
+  wingToStation,
   type CompiledStation,
   type CompiledStationDeck,
   type StationOpening,
@@ -49,7 +51,46 @@ const obstacleEdges = (o: DeckObstacle): DeckColliderSegment[] =>
     b: o.vertices[(i + 1) % o.vertices.length]!,
     halfWidthM: 0,
   }));
-function indexOf(deck: CompiledStationDeck): Index {
+/** What a gantry has in the way, in the frame of the station. */
+function gantrySegments(
+  station: CompiledStation,
+  { gantry }: GantryModel,
+  segments: readonly DeckColliderSegment[],
+): DeckColliderSegment[] {
+  const wing = station.plan.wings.find(({ id }) => id === gantry.wing)!;
+  return segments.map((s) => ({
+    ...s,
+    a: wingToStation(wing, s.a),
+    b: wingToStation(wing, s.b),
+  }));
+}
+const upstairs = new WeakMap<
+  GantryModel,
+  Pick<DeckCollisionFrame, "floors" | "segments">
+>();
+/** The frame for somebody up on a gantry: its floors and rails, and nothing of the room below. */
+function gantryFrame(station: CompiledStation, model: GantryModel) {
+  let known = upstairs.get(model);
+  if (!known) {
+    const wing = station.plan.wings.find(({ id }) => id === model.gantry.wing)!;
+    known = {
+      floors: model.walk.floors.map(([x0, y0, x1, y1]) =>
+        (
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ] as StationPoint[]
+        ).map((p) => wingToStation(wing, p)),
+      ),
+      segments: gantrySegments(station, model, model.walk.segments),
+    };
+    upstairs.set(model, known);
+  }
+  return known;
+}
+function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
   let index = indexes.get(deck);
   if (!index)
     indexes.set(
@@ -58,12 +99,17 @@ function indexOf(deck: CompiledStationDeck): Index {
         cells: new Map(),
         whole: {
           floors: deck.rooms.flatMap((room) => room.floors),
-          segments: deck.walls.map(({ id, a, b, kind }) => ({
-            id,
-            a,
-            b,
-            halfWidthM: kind === "rail" ? 0.05 : STATION_WALL_HALF_M,
-          })),
+          segments: [
+            ...deck.walls.map(({ id, a, b, kind }) => ({
+              id,
+              a,
+              b,
+              halfWidthM: kind === "rail" ? 0.05 : STATION_WALL_HALF_M,
+            })),
+            ...[...stationGantries(station.plan).values()]
+              .filter(({ gantry }) => gantry.deck === deck.deck)
+              .flatMap((model) => gantrySegments(station, model, model.ground)),
+          ],
           obstacles: deck.blockers.map(
             ({ id, kind, polygon, heightM, notOver, runs }) => ({
               id,
@@ -123,10 +169,22 @@ export function stationDeckFrame(
   deckNumber: number,
   passages: StationPassages,
   at?: { x: number; y: number },
+  /** The link of who walks: on a gantry another floor and other rails count. */
+  link = "",
 ): DeckCollisionFrame | undefined {
   const deck = station.decks.get(deckNumber);
   if (!deck) return undefined;
-  const index = indexOf(deck),
+  const gantry = link ? stationGantries(station.plan).get(link) : undefined;
+  if (gantry?.gantry.deck === deckNumber)
+    return {
+      shipId: stationId,
+      deckId: stationDeckId(stationId, deckNumber),
+      fingerprint: `${station.plan.id}@${station.plan.revision}`,
+      elevationM: deck.elevationM,
+      ...gantryFrame(station, gantry),
+      obstacles: [],
+    };
+  const index = indexOf(station, deck),
     part = at ? near(index, at.x, at.y) : index.whole;
   const extra = passages.extra?.(deckNumber, at);
   const more = [
@@ -176,6 +234,8 @@ export function stationBeamModel(
   station: CompiledStation,
   deckNumber: number,
   passages: StationPassages,
+  /** How high over the floor of the deck the shot begins: what is lower does not stop it. */
+  fromM = 0,
 ): PrefabBeamModel | undefined {
   const deck = station.decks.get(deckNumber);
   if (!deck) return undefined;
@@ -197,7 +257,7 @@ export function stationBeamModel(
         .map(({ id, a, b }) => segment(id, a, b)),
     ],
     objects: deck.blockers
-      .filter(({ heightM }) => heightM > 0)
+      .filter(({ heightM }) => heightM > fromM)
       .map(({ id, polygon, heightM }) => ({
         id,
         polygon,

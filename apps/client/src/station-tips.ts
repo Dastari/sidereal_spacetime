@@ -152,6 +152,9 @@ interface Thing {
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
 }
+const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
+const seatThingId = (seat: StationSeat) =>
+  stationThingId(seatSort(seat), seat.piece);
 /** The window with something to read: this, and the piece of furniture. */
 export const READ_PANEL = "read:";
 /** Goods of one shelf in the list: the nearest ones. */
@@ -233,7 +236,7 @@ function thingsOf(station: CompiledStation) {
     return made;
   };
   for (const seat of allStationSeats(station)) {
-    const made = thing("piece", seat.piece, seat.room);
+    const made = thing(seatSort(seat), seat.piece, seat.room);
     if (!made) continue;
     (made.seats ??= []).push(seat);
     // A long bench is as near as its nearest place.
@@ -627,7 +630,7 @@ export function stationTips(
     });
   }
   const under =
-    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
+    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y);
   const rackSight = {
     stationId: spot.station.stationId,
     frame: stationDeckFrame(
@@ -692,7 +695,7 @@ export function stationTips(
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
-    if (under && id === stationThingId("piece", under))
+    if (under && id === seatThingId(under))
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
       part = false;

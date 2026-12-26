@@ -1,21 +1,24 @@
 /** The shields of a ship in the few words that Ship systems and the ship builder have for them. */
+import { ambienceLook } from "@sidereal/content/ambience";
 import {
-  PLASMA_STORM,
   shieldEndurance,
   type ShieldStrength,
 } from "@sidereal/sim/shield-endurance";
 import type { PlannedShield } from "@sidereal/sim/ship-outer-area";
 
+/** The plasma storm as the server knows it, so that these words never say something else. */
+const { kind, perM2S, edge } =
+  ambienceLook("plasma-storm")!.ambience.hazards!.harm!;
+const STORM = { edge: perM2S * edge, heart: perM2S };
 const NONE: ShieldStrength = { chargePerM2: 0, rechargePerM2S: 0 };
 export const shieldPerM2 = ({ chargePerM2 }: ShieldStrength) =>
   chargePerM2 ? `${chargePerM2.toFixed(1)} per m²` : "None";
 
 /** How long it stands at one place in a plasma storm: "Stands", "30 s". */
 export function stormTime(shield: ShieldStrength, place: "edge" | "heart") {
-  const { kind } = PLASMA_STORM,
-    { holds, failsInS } = shieldEndurance(shield, {
-      ...{ kind, perM2S: PLASMA_STORM[place] },
-    });
+  const { holds, failsInS } = shieldEndurance(shield, {
+    ...{ kind, perM2S: STORM[place] },
+  });
   return holds
     ? "Stands"
     : !failsInS

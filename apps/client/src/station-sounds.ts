@@ -2,7 +2,11 @@ import { inHangarRoom } from "@sidereal/sim/station-pad";
 /** Doors, lifts and combat drones of the station the player is on (#490). The
  * renderer hands over what moves in each frame, so sound and picture start
  * together; the drones come with the accepted rows. Nothing here decides. */
-import type { SceneState, StationMoment } from "@sidereal/render";
+import type {
+  SceneState,
+  StationCraneRow,
+  StationMoment,
+} from "@sidereal/render";
 import type {
   SoundCue,
   SoundFrom,
@@ -20,10 +24,12 @@ import {
   type StationLiftState,
 } from "@sidereal/sim/station-lift";
 import {
+  stationToWing,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import type { StationDoorway, StationShaft } from "@sidereal/sim/station-ways";
+import { createCraneSounds } from "./station-crane-sounds";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import {
   createSoundPaths,
@@ -111,6 +117,8 @@ export function createStationSounds(
 ) {
   let place = "",
     stair = false,
+    ladder = false,
+    craneRows: readonly StationCraneRow[] = [],
     privateBay = false,
     loadAt = 0,
     ways: SoundCue[] = [],
@@ -125,7 +133,8 @@ export function createStationSounds(
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
     drones = new Map<string, string>(),
-    droneSaid = new Map<string, number>();
+    droneSaid = new Map<string, number>(),
+    cranes = createCraneSounds(play);
 
   /** How loud a sound arrives, on which side, and through what. */
   function arrives(way: SoundWay | undefined) {
@@ -287,7 +296,10 @@ export function createStationSounds(
       cues.add(`${kind}-open`).add(`${kind}-close`);
       if (shaft.spec.capacity) cues.add("lift-arrive").add("cabin-stop");
     }
-    if (all.stairs.size) cues.add("grating");
+    if (all.stairs.size || all.gantries.size) cues.add("grating");
+    for (const { gantry } of all.gantries.values())
+      if (gantry.stairs.some(({ kind }) => kind === "ladder"))
+        cues.add("ladder-hand").add("ladder-foot");
     ways = [...cues];
   }
 
@@ -370,7 +382,9 @@ export function createStationSounds(
   function clear() {
     localAlert = undefined;
     place = "";
-    stair = false;
+    stair = ladder = false;
+    craneRows = [];
+    cranes.clear();
     privateBay = false;
     ways = [];
     cabins = [];
@@ -394,6 +408,7 @@ export function createStationSounds(
       return best;
     },
     onStair: () => stair,
+    onLadder: () => ladder,
     /** For each frame on a station with live doors. True when a cabin started or
      * stopped or a door is on its way: that must not wait for the next accepted
      * state. */
@@ -411,7 +426,18 @@ export function createStationSounds(
         paths = createSoundPaths(planOf(m.station));
       }
       paths!.listen(m, ({ id }) => shutOf(m, id));
-      stair = all.stairs.has(m.linkId);
+      // Stairs and gantries are both open steel grating.
+      stair = all.stairs.has(m.linkId) || all.gantries.has(m.linkId);
+      ladder = !!all.gantries.get(m.linkId)?.gantry.stairs.some((s) => {
+        if (s.kind !== "ladder") return false;
+        const { wing } = all.gantries.get(m.linkId)!.gantry,
+          [x, y] = stationToWing(
+            m.station.plan.wings.find(({ id }) => id === wing)!,
+            [m.x, m.y],
+          ),
+          [x0, y0, x1, y1] = s.rect;
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      });
       const wasPrivate = privateBay;
       privateBay = inHangarRoom(m.station, m);
       if (time >= loadAt) {
@@ -430,7 +456,15 @@ export function createStationSounds(
         if (level)
           play(fault.cue, level * fault.level, pan, 0, fault.rate, { muffle });
       }
-      if (privateBay !== wasPrivate || cabins.length !== running) return true;
+      const motors = cranes.moment(
+        m.station.plan.cranes ?? [],
+        craneRows,
+        m.now,
+        time,
+        (crane, at) => heard(m, crane.wing, at, crane.deck, crane.room),
+      );
+      if (motors || privateBay !== wasPrivate || cabins.length !== running)
+        return true;
       if (time > movesUntil || time < easedAt + EASE_S) return false;
       easedAt = time;
       return true;
@@ -442,10 +476,11 @@ export function createStationSounds(
         return {};
       }
       alertNearby(s);
-      const loops = [...cabins, ...flyDrones(s)];
+      craneRows = s.stationWays.cranes ?? [];
+      const loops = [...cabins, ...cranes.loops(), ...flyDrones(s)];
       if (privateBay)
         loops.push({ kind: "own-hangar", level: 0.245, distance: 0, pan: 0 });
-      const soon = [...ways, ...CAMERA_CUES];
+      const soon = [...ways, ...CAMERA_CUES, ...cranes.soon()];
       if (s.arenaBoard || s.drones?.length) soon.push(...DRONE_CUES);
       return { loops, soon };
     },

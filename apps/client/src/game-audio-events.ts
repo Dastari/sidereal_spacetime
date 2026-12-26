@@ -1235,9 +1235,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ((s.interior && prev.interior) || eva?.walking) &&
       delta < 2
     ) {
-      stride += delta;
+      const ladder = !eva && onStation.onLadder();
+      // One climbs far more than one goes forward.
+      stride += delta * (ladder ? 3 : 1);
       const length = strideOf(s.sprinting);
-      if (stride >= length) {
+      if (ladder && stride >= length) {
+        stride %= length;
+        play("ladder-foot", 0.55);
+        play("ladder-hand", 0.4, 0, 0.16);
+      } else if (stride >= length) {
         stride %= length;
         const carpet = !eva && cabin?.carpet(s.localX, s.localY);
         play(
