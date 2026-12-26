@@ -27,6 +27,7 @@ import {
   canStartTalk,
   npcPlaces,
 } from "@sidereal/sim/npc-places";
+import { stationEvacuated } from "../station-state";
 import { shelvesTold } from "@sidereal/sim/station-economy";
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
@@ -155,6 +156,8 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
     throw new SenderError("Stand up first");
   if (isDead(ctx, own.id) || watchCaseOf(ctx, own.id, stationId)?.attacked)
     throw new SenderError("Nobody talks to you now");
+  if (stationEvacuated(ctx, stationId))
+    throw new SenderError("Everybody is on the way out. Talk to them later");
   const one = dialogueOf(ctx, npcId);
   if (!one) throw new SenderError(SILENT);
   // First, so that a quest which only asked for this talk can be handed in within it.

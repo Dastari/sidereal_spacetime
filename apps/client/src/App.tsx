@@ -3942,6 +3942,9 @@ export default function App({
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
           drill: [...c.db.ownStationState.iter()].some(({ drill }) => drill),
+          evacuated: [...c.db.ownStationState.iter()].some(
+            ({ level }) => level === "evacuation",
+          ),
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
             return rack

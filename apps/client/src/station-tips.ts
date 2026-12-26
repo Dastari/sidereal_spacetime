@@ -97,6 +97,8 @@ export interface StationTipsInput {
   shuttle?: boolean;
   /** An evacuation drill is on. */
   drill?: boolean;
+  /** Everybody has to leave: nobody has time to talk. */
+  evacuated?: boolean;
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
 }
@@ -693,7 +695,7 @@ export function stationTips(
   }
   /** Guards and dock staff: one talks with them where they stand. */
   const persons = [...npcPlaces(station).values()].filter(
-    (npc) => !npc.shopId && npc.deck === spot.deck,
+    (npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated,
   );
   function personThing(id: string): TipObject | undefined {
     const at = persons.find((npc) => npc.pieceId === id),

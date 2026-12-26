@@ -244,15 +244,15 @@ export function createStationSigns(
   /** Shut on one side at least: what the ways of the panels go round. */
   const shutDoors = () => new Set([...locked].map(({ door }) => door));
   let station = panelsNow(plan, STATION_AT_REST, new Set());
-  /** Doors of an air lock that wait for the other one. */
-  let waiting: ReadonlySet<string> = new Set();
+  /** Sides of an air lock that wait until the other one is shut. */
+  let waiting: ReadonlySet<StationDoorSign> = new Set();
   /** The one worst thing that is true behind a door. */
   const doorState = (sign: StationDoorSign): PlaceState => {
-    const { door, access, from, to } = sign,
+    const { access, from, to } = sign,
       states: PlaceState[] = [];
     if (access === "staff") states.push("staff");
     if (locked.has(sign)) states.push("locked");
-    if (waiting.has(door)) states.push("cycling");
+    if (waiting.has(sign)) states.push("cycling");
     for (const why of [noTrade(to), station.why(to)]) if (why) states.push(why);
     if (!states.length && noTrade(from) && !shopIn.has(to)) return "way-out";
     return worstPlace(states);
@@ -744,8 +744,8 @@ export function createStationSigns(
       gateShut,
     }: {
       doorShut: (door: string, from: string) => boolean;
-      /** A door of an air lock while the other one is open. */
-      doorWaits?: (door: string) => boolean;
+      /** This side of an air lock while the other one is open. */
+      doorWaits?: (door: string, from: string) => boolean;
       gateShut: (gate: string) => boolean;
     }) {
       const before = shutDoors();
@@ -753,7 +753,7 @@ export function createStationSigns(
         if (doorShut(sign.door, sign.from)) locked.add(sign);
         else locked.delete(sign);
       waiting = new Set(
-        doors.flatMap(({ door }) => (doorWaits?.(door) ? [door] : [])),
+        doors.filter(({ door, from }) => doorWaits?.(door, from)),
       );
       restate();
       const after = shutDoors();

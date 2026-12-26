@@ -106,6 +106,14 @@ export function attachStationSigns(
               from !== ways.doorways.get(id)?.inner
             );
           },
+          // The lock stands in the second room of its door: `~b` are the leaves on that side.
+          doorWaits: (id, from) =>
+            ways.doorways.has(`${id}~b`) &&
+            !!live.door(
+              view.station.plan.doors.find((door) => door.id === id)?.a === from
+                ? `${id}~b`
+                : id,
+            )?.open,
           gateShut: (id) => stationGateRed(live.gate(id)),
         });
       }
