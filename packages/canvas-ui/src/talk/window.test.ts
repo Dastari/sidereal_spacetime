@@ -60,6 +60,21 @@ it("answers by mouse and by number, never with a locked one", () => {
   expect(choose).toHaveBeenCalledTimes(2);
   expect(words).toContain("Earn more");
 });
+it("starts at the answer that pays, else at the first one", () => {
+  talk.key("Enter");
+  expect(choose).toHaveBeenLastCalledWith(1);
+  view = {
+    ...view,
+    key: "b",
+    choices: [
+      { n: 1, kind: "ask", text: "Show me the stores." },
+      { n: 2, kind: "ask", text: "Patrol done.", hint: "reward" },
+    ],
+  };
+  kit.paint();
+  talk.key("Enter");
+  expect(choose).toHaveBeenLastCalledWith(2);
+});
 it("sends nothing while an answer is on its way or the line is gone", () => {
   for (const change of [{ pending: true }, { connected: false }]) {
     view = { ...view, pending: false, connected: true, ...change };

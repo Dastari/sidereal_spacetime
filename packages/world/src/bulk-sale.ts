@@ -314,6 +314,7 @@ export function sellBulkGoods(
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const shelf = {
     full: offer.full,
+    swing: offer.swing,
     quantity: shelfNow(
       shelfRow(ctx, stationId, shop.id, offer),
       { shop, offer },

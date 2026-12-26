@@ -40,6 +40,7 @@ import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
 import { createStorm } from "./jump-gate/wild";
 import "./environment/jump-wave-pass";
+import "./screen-effects/shader";
 import "./jump-drive/lens";
 import { askBrowser, browserWanted } from "./webgpu-browser-check";
 import { createCargoPreview } from "./cargo-preview";

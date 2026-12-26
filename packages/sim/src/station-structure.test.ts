@@ -428,6 +428,7 @@ it("keeps a readable deck id", () => {
   expect(readStationDeckId(stationDeckId("keystone-sol", -1))).toEqual({
     stationId: "keystone-sol",
     deck: -1,
+    hangarId: "",
   });
   expect(readStationDeckId("deck-main")).toBeUndefined();
 });

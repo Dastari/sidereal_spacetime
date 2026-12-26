@@ -41,8 +41,14 @@ import type {
   SystemBodyRow,
   AdmissionRow,
 } from "./shared-world";
-import { shipMotionOf, shipMotionsAt, shipsForViews } from "./ship-motion";
+import {
+  shipsBelow,
+  shipMotionOf,
+  shipMotionsAt,
+  shipsForViews,
+} from "./ship-motion";
 import { sightFromStation } from "./space-sight";
+import { shipsInHangarsOf } from "./station-hangars";
 export interface SharedViewContext {
   sender: Identity;
   db: SharedWorldReadDatabase &
@@ -337,10 +343,12 @@ export function spaceObserver(ctx: SharedViewContext) {
     outside || !aboard
       ? undefined
       : sightFromStation(ctx.db as object, aboard, admitted.characterId);
+  // From a ship down in its own hangar nobody sees space.
+  const below = !from && shipsBelow(ctx.db).has(admitted.shipId);
   const seesShip = (ship: { shipId: string; x: number; y: number }) =>
-      !sight || sight.ship(ship),
+      !below && (!sight || sight.ship(ship)),
     sees = (at: { x: number; y: number }, reachM?: number) =>
-      !sight || sight.thing(at, reachM),
+      !below && (!sight || sight.thing(at, reachM)),
     named = () => sight?.named() ?? [];
   const cell = from ? undefined : placedCellOf(center);
   if (cell)
@@ -378,6 +386,12 @@ export function spaceObserver(ctx: SharedViewContext) {
   }
 }
 const observer = spaceObserver;
+const hangarShipIds = (ctx: SharedViewContext) => {
+  const admitted = admission(ctx);
+  return admitted ? shipsInHangarsOf(ctx.db, admitted.characterId) : [];
+};
+const sorted = (ids: Iterable<string>) =>
+  [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 /** Caller-supplied SQL never participates in these authority predicates. */
 function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
   const origin = observer(ctx);
@@ -413,6 +427,10 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       }
     }
   found.set(center.shipId, center);
+  for (const id of hangarShipIds(ctx)) {
+    const motion = !found.has(id) && shipMotionOf<ShipMotionRow>(ctx.db, id);
+    if (motion && motion.systemId === systemId) found.set(id, motion);
+  }
   return [...found.values()].sort((a, b) =>
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
   );
@@ -432,17 +450,20 @@ export function visibleShipIds(ctx: SharedViewContext): string[] {
   const origin = observer(ctx),
     ids = origin && contactsFrom(ctx, origin)?.ships();
   if (!origin || !ids) return shipContacts(ctx).map((m) => m.shipId);
-  const own = origin.center.shipId;
-  return ids.includes(own)
-    ? ids
-    : [...ids, own].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const more = [origin.center.shipId, ...hangarShipIds(ctx)];
+  return more.every((id) => ids.includes(id)) ? ids : sorted([...ids, ...more]);
 }
 /** Of these, the ships whose public hatch state can be read. */
 export function hatchShipIds(ctx: SharedViewContext): string[] {
   const origin = observer(ctx);
   if (!origin) return [];
   const near = contactsFrom(ctx, origin)?.near();
-  if (near && near.length <= HATCH_SHIP_LIMIT) return near;
+  if (near && near.length <= HATCH_SHIP_LIMIT) {
+    const below = hangarShipIds(ctx);
+    return below.every((id) => near.includes(id))
+      ? near
+      : sorted([...near, ...below]);
+  }
   return shipContacts(ctx)
     .map((motion) => ({
       motion,

@@ -36,6 +36,7 @@ import {
   WARNING_H,
   type TalkChoice,
 } from "./talk";
+import { drawHangarPanel, hangarPanelHeight } from "./hangar-panel";
 import { createResearchDesk } from "./research-desk";
 import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
@@ -327,7 +328,9 @@ const lift: KitPage = {
   title: "Lift and doors",
   create: (ui) => {
     let called = 1,
-      shut = false;
+      shut = false,
+      into = "own",
+      inside = ["Aisha Moreau"];
     return ({ area }) =>
       drawSpecimens(ui, area, [
         {
@@ -357,12 +360,50 @@ const lift: KitPage = {
             ),
         },
         {
+          label: "At the lock of an own hangar",
+          height: 300,
+          draw: (r) => {
+            const people = ["Aisha Moreau", "Ahmed Marrero"].map((name) => ({
+                id: name,
+                name,
+              })),
+              state = {
+                hangars: [
+                  { shipId: "own", shipName: "Wren", enters: into === "own" },
+                  {
+                    ...{ shipId: "friend", shipName: "Heron" },
+                    ownerName: "Ahmed Marrero",
+                    enters: into === "friend",
+                  },
+                ],
+                own: {
+                  shipId: "own",
+                  waiting: people.filter(({ id }) => !inside.includes(id)),
+                  guests: people.filter(({ id }) => inside.includes(id)),
+                },
+              };
+            drawHangarPanel(ui, { ...r, h: hangarPanelHeight(state) }, state, {
+              choose: (id) => {
+                into = id;
+                ui.invalidate();
+              },
+              letIn: (_, id, allowed) => {
+                inside = allowed
+                  ? [...inside, id]
+                  : inside.filter((other) => other !== id);
+                ui.invalidate();
+              },
+            });
+          },
+        },
+        {
           label: "What a closed door says",
-          height: 560,
+          height: 630,
           draw: (r) => {
             let { y } = r;
             for (const notice of [
               { kind: "staff-only" },
+              { kind: "no-ship" },
               { kind: "no-power", way: "door" },
               { kind: "gate", reasons: ["weapon-drawn"] },
               { kind: "watch", stage: "wary" },
