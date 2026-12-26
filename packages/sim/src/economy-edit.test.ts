@@ -172,7 +172,7 @@ it("changes pay and fees on their own, and asks before somebody gets much more",
   });
   expect(economyFaults({}, next, [])).toEqual({ refused: [], warnings: [] });
   expect(economyFaults({}, after(of(pay, 3)), []).warnings.join()).toMatch(
-    `${job!.name}, pay: ${job!.pay.credits * 3} credits`,
+    `Pay, patrol around the station: ${job!.pay.credits * 3} credits`,
   );
   // All goods a tenth dearer is no rise in pay, and a sum has no shelf.
   const all = after({ of: { all: true }, field: "price", times: 1.1 });

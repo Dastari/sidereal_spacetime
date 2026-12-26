@@ -16,17 +16,19 @@ export interface EconomySum {
   /** Players get it. With much more of it than was written, somebody has to agree. */
   readonly paid?: true;
 }
+/** What it is comes first: a list cuts off the end of a long name. */
+const lower = (name: string) => name[0]!.toLowerCase() + name.slice(1);
 export const ECONOMY_SUMS: readonly EconomySum[] = [
   ...STATION_JOBS.flatMap((job): EconomySum[] => [
     {
       id: `sum:${job.id}:credits`,
-      name: `${job.name}, pay`,
+      name: `Pay, ${lower(job.name)}`,
       note: `Everybody can do it again after ${job.waitMs / 60_000} minutes.`,
       ...{ unit: "credits", now: () => jobWages(job).credits, paid: true },
     },
     {
       id: `sum:${job.id}:chits`,
-      name: `${job.name}, Chits`,
+      name: `Chits, ${lower(job.name)}`,
       note: "The quartermaster sells only for Chits.",
       ...{ unit: "Chits", now: () => jobWages(job).chits, paid: true },
     },
