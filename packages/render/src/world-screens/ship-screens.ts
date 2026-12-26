@@ -4,6 +4,7 @@ import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { cameraLook } from "@sidereal/content/camera-looks";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import {
   readShipPrefab,
@@ -113,6 +114,7 @@ export function createShipScreens(
             }
           );
         },
+        look: () => cameraLook(doc, doc.theme),
         named: (id) => cameras.get(id)?.name ?? "",
         shows: () => true,
         isLow: () => false,
