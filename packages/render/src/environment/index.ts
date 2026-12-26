@@ -1,4 +1,4 @@
-import { createAreaView, type AreaView } from "./area-view";
+import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
 import type { FogBody } from "./area-wisps";
@@ -849,6 +849,9 @@ export function createSpaceEnvironment(
       bodies: readonly SpaceBodyState[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
+      /** Lightning that goes for a ship, and the drawn ship to which one belongs. */
+      strikes?: AreaFrame["strikes"];
+      rootOf?: AreaFrame["rootOf"];
       /** The own ship's jump: bends the sky and hides what is left behind. */
       jump?: JumpMoment;
     }) {
@@ -881,6 +884,7 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
           rocks: options.bodies

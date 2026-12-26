@@ -15,6 +15,7 @@ import {
   shieldEndurance,
   type ShieldStrength,
 } from "@sidereal/sim/shield-endurance";
+import type { ShipStrike } from "@sidereal/render";
 import type { BackgroundField } from "@sidereal/sim/space-background";
 import { radiationShare, starHazard } from "@sidereal/sim/stellar-radiation";
 import { serverSeconds } from "./station-docking";
@@ -87,6 +88,30 @@ export function chartedHarms(
       },
     ];
   });
+}
+/** Before the server flies a ship into an area that harms it, its pilot is asked: the same order again,
+ * soon, is the yes. Stars need no question, the autopilot stops before their radiation. */
+export function createHarmQuestion(againMs = 12_000) {
+  let asked: { x: number; y: number; at: number } | undefined;
+  return (
+    goal: { x: number; y: number },
+    ship: { x: number; y: number } | undefined,
+    zones: Parameters<typeof knownHazards>[1],
+    now = performance.now(),
+  ): string | undefined => {
+    const area = knownHazards([], zones).find(
+      (h) => h.depth(goal) > 0 && !(ship && h.depth(ship) > 0),
+    );
+    if (!area) return void (asked = undefined);
+    if (
+      asked &&
+      now - asked.at < againMs &&
+      Math.hypot(goal.x - asked.x, goal.y - asked.y) < 50
+    )
+      return void (asked = undefined);
+    asked = { x: goal.x, y: goal.y, at: now };
+    return `${area.title}: ${area.harm ? "it wears your shield down all the time" : "lightning strikes ships there"}. Give the order again to fly in`;
+  };
 }
 /** What the shield of the own ship has now. A full one rests, and then its recharge is not known. */
 export function shieldNow(
@@ -168,3 +193,28 @@ export function hazardWarning(
     },
   };
 }
+
+/** Lightning that goes for ships in view, by the clock of this computer. It is drawn as soon as it is told,
+ * so that the thin leader has its whole time. */
+export const shipLightning = (
+  rows: Iterable<{
+    shipId: string;
+    seed: number;
+    startMicros: bigint;
+    hitMicros: bigint;
+    localX: number;
+    localY: number;
+    caught: boolean;
+    x: number;
+    y: number;
+  }>,
+): ShipStrike[] =>
+  [...rows].map(({ startMicros, hitMicros, ...row }) => {
+    const startMs =
+      Date.now() +
+      (Number(startMicros) / 1e6 - serverSeconds([startMicros])) * 1000;
+    return {
+      ...{ ...row, startMs },
+      hitMs: startMs + Number(hitMicros - startMicros) / 1000,
+    };
+  });

@@ -1,3 +1,4 @@
+import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
 import {
   JUMP_VIEW,
@@ -356,6 +357,7 @@ import {
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 export type { SpaceBodyState };
+export type { ShipStrike };
 import {
   createStationExteriors,
   type StationPersonSeen,
@@ -547,6 +549,8 @@ export type SceneState = {
   /** Launchers that are not full. */
   loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** Lightning that goes for ships in view (`visible_ship_lightning`). */
+  shipLightning?: readonly ShipStrike[];
   repairBays?: readonly {
     shipId: string;
     deviceId: string;
@@ -691,6 +695,16 @@ export interface AreaMoment {
   readonly storm: number;
   /** The lightning of now. */
   readonly strike?: AreaView["strike"];
+  /** Lightning that goes for a ship: from the thin leader (`inS` counts down) to a moment after it hit
+   * (`inS` below 0) at `x`, `y` in the system. A rock may catch it. */
+  readonly shipStrike?: {
+    readonly seed: number;
+    readonly own: boolean;
+    readonly caught: boolean;
+    readonly inS: number;
+    readonly x: number;
+    readonly y: number;
+  };
   /** The ship in the system, metres. */
   readonly x: number;
   readonly y: number;
@@ -3616,11 +3630,23 @@ async function buildWorld(
           ...{ x: center.x, z: center.z, radius },
         })),
       jump: focusedBodyId ? undefined : jumpNow(),
+      strikes: state.shipLightning,
+      rootOf: (id) =>
+        id === state.mountShipId
+          ? shipRoot
+          : remoteShips?.activationTarget(id)?.root,
     });
     const { area } = environment;
     if (area)
       state.areaAudio?.({
         ...{ music: area.ambience.music, strike: area.strike },
+        shipStrike: area.shipStrike && {
+          ...{ seed: area.shipStrike.seed, caught: area.shipStrike.caught },
+          own: area.shipStrike.shipId === state.mountShipId,
+          inS: area.shipStrike.inS,
+          x: displayed.x + area.shipStrike.at.x,
+          y: displayed.y - area.shipStrike.at.z,
+        },
         storm: area.ambience.storm.brightness,
         ...{ x: displayed.x, y: displayed.y },
       });

@@ -27,6 +27,11 @@ import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
 import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky, mixSkies } from "./area-sky";
+import {
+  createAreaStrike,
+  type ShipStrike,
+  type ShipStrikeNow,
+} from "./area-strike";
 import { createAreaWisps, type FogBody } from "./area-wisps";
 import type { AreaLight } from "./jump-light";
 import { createViewAxes } from "./jump-wave-pass";
@@ -48,6 +53,9 @@ export interface AreaFrame {
   readonly lights?: readonly FogLight[];
   readonly rocks?: readonly FogBody[];
   readonly ships?: readonly FogBody[];
+  /** Lightning that goes for a ship in view, and the drawn ship to which one belongs. */
+  readonly strikes?: readonly ShipStrike[];
+  readonly rootOf?: (shipId: string) => TransformNode | undefined;
 }
 export interface AreaView {
   readonly ambience: Ambience;
@@ -56,6 +64,8 @@ export interface AreaView {
   readonly light: AreaLight;
   /** The strike of now, for what shows or sounds with it. */
   readonly strike?: AreaStrike;
+  /** Lightning that goes for a ship now, from its thin leader on. */
+  readonly shipStrike?: ShipStrikeNow;
 }
 /** A place in the system: metres, height over the plane of the ships, and seconds after the strike began. */
 export interface StrikePoint {
@@ -97,6 +107,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     fog: ReturnType<typeof createAreaFog> | undefined,
     bolt: ReturnType<typeof createAreaBolt> | undefined,
     wisps: ReturnType<typeof createAreaWisps> | undefined,
+    goesFor: ReturnType<typeof createAreaStrike> | undefined,
     strikes = -1,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
@@ -117,6 +128,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
   const theWisps = () => (wisps ??= createAreaWisps(scene, root, picture()));
   const theBolt = () => (bolt ??= createAreaBolt(scene, root, picture()));
+  const theStrike = () =>
+    (goesFor ??= createAreaStrike(scene, root, picture()));
   /** Where a strike is seen: somewhere in the view of its first moment, else most of them would be behind
    * one's back. A near one stands in the fog, a far one in the sky. It keeps its place in the system. */
   function place(s: AmbienceStrike, f: AreaFrame) {
@@ -174,6 +187,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     const l = Math.hypot(center.x, center.z) || 1;
     return { x: (center.x / l) * 0.86, y: 0.5, z: (center.z / l) * 0.86 };
   }
+  function sideOf({ from, at }: ShipStrikeNow) {
+    const x = from.x - at.x,
+      z = from.z - at.z,
+      l = Math.hypot(x, z) || 1;
+    return { x: (x / l) * 0.86, y: 0.5, z: (z / l) * 0.86 };
+  }
   /** One thing in each picture, long before the edge of an area. True when nothing is left. */
   function prepare() {
     if (!noise) return void picture();
@@ -185,10 +204,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!wisps.ready()) return;
     if (!bolt) return void theBolt();
     if (!bolt.ready()) return;
+    if (!goesFor) return void theStrike();
+    if (!goesFor.ready()) return;
     warmed = true;
     enqueueWebGPUPipelinePrewarm(
       scene,
-      [sky.mesh, fog.mesh, wisps.mesh, bolt.mesh],
+      [sky.mesh, fog.mesh, wisps.mesh, bolt.mesh, goesFor.mesh],
       "scene",
     );
   }
@@ -263,12 +284,28 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
       };
       bolt?.update(f.camera, now);
+      const aimed =
+          f.strikes?.length && !f.hidden
+            ? theStrike().update(f.camera, {
+                ...{ strikes: f.strikes, rocks: f.rocks, x: f.x, y: f.y, hue },
+                ...{ nowMs: clock * 1000, calm: f.reducedFlash },
+                rootOf: f.rootOf ?? (() => undefined),
+              })
+            : void goesFor?.mesh.setEnabled(false),
+        // Until it hits, the leader lights nothing but itself.
+        hits = aimed && aimed.inS <= 0 ? aimed.light : 0;
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
-        strike: struck && {
-          ...{ x: center.x, y: center.y, z: center.z, light: bright, hue },
-          near: struck.near,
-        },
+        strike:
+          hits > bright
+            ? {
+                ...{ x: aimed!.at.x, y: aimed!.at.y, z: aimed!.at.z },
+                ...{ light: hits, hue, near: true },
+              }
+            : struck && {
+                ...{ x: center.x, y: center.y, z: center.z },
+                ...{ light: bright, hue, near: struck.near },
+              },
       });
       if (showsFog && fog && f.rocks?.length)
         theWisps().update(fogIn, f.camera, {
@@ -294,15 +331,16 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           key: ambience.light.key,
           ambient: ambience.light.ambient,
           tint: ambience.light.ambientTint,
-          flash: bright * (struck?.near ? 0.5 : 0.2),
+          flash: Math.max(bright * (struck?.near ? 0.5 : 0.2), hits * 0.6),
           // On a hull its colour is paler, so that the paint is still known.
           hue: [
             0.35 + hue[0] * 0.65,
             0.35 + hue[1] * 0.65,
             0.35 + hue[2] * 0.65,
           ],
-          from: hullFlash(),
+          from: hits > bright ? sideOf(aimed!) : hullFlash(),
         },
+        shipStrike: aimed,
         // Where it is seen is also where it is heard.
         strike: struck && {
           ...{ ...struck, ...lines!, light: bright, calm: f.reducedFlash },
@@ -321,6 +359,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       fog?.dispose();
       wisps?.dispose();
       bolt?.dispose();
+      goesFor?.dispose();
       noise?.dispose();
     },
   };

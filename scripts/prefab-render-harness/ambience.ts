@@ -83,7 +83,7 @@ async function main() {
   const state: SceneState = {
     ...{ heading: 0, x: 0, y: 0, localX: 0, localY: 0 },
     ...{ interior: false, seated: true, grid: false, inspect: false },
-    spaceRegion: ordinary,
+    ...{ spaceRegion: ordinary, mountShipId: "own" },
   };
   const perMinute = () =>
     ambienceLook(areas.look)?.ambience.storm?.perMinute || 14;
@@ -125,6 +125,18 @@ async function main() {
         const light = strikeLight(s);
         if (light > best) ((best = light), (stopped = (t + after) * 1000));
       }
+    },
+    /** Lightning that goes for the ship: `inS` seconds before it hits, or after it with a number below 0. */
+    strike(inS: number, localX = 0, localY = 0, seed = 5) {
+      areas.storm("none");
+      const hitMs = stopped! + inS * 1000;
+      state.shipLightning = [
+        {
+          ...{ shipId: "own", seed, localX, localY, startMs: hitMs - 1500 },
+          ...{ hitMs, caught: false, x: 0, y: 0 },
+        },
+      ];
+      areas.show();
     },
     go: () => (stopped = undefined),
     /** The time of day of the next picture, in seconds. */

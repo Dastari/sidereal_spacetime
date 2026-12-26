@@ -89,7 +89,7 @@ void main(){
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
  float a=(1.-exp(-sigma*thick))*fogSize.y;
- if(a<.0015)discard;
+ if(a<.0015&&fogThreads.w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
@@ -115,13 +115,30 @@ void main(){
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
  c=ceiling(c)*a;
- // White-hot threads that crawl through the banks and tear. They shine, so thin fog does not take them away.
+ // White-hot threads that crawl through the banks and tear. They lie in one sheet below the ships and one
+ // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
  if(fogThreads.w>.001){
-  vec4 way=texture2DLodEXT(areaNoise,at*2.3+bend*1.8+vec2(fogPlace.w,-fogPlace.z)*3.1+.43,0.);
-  float line=1.-abs(way.g*2.-1.);
-  float some=smoothstep(.46,.74,small.b*.6+big.g*.4)*max(0.,.5+.5*sin(fogSize.z*.9+big.b*21.+way.r*8.));
-  vec3 hot=fogThreads.rgb*pow(line,10.)*.30+mix(fogThreads.rgb,vec3(1.),.7)*smoothstep(.94,.99,line)*.85;
-  c+=hot*some*fogThreads.w*min(1.,a*5.)*(1.-.6*away);
+  float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
+  if(gap>0.&&abs(log(gap))<=.5*thick/length(fromEye)){
+   vec2 q=(eye+fromEye*gap).xz;float far=length(q);
+   vec2 to=fogPlace.xy+q*s;
+   vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
+   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,0.);
+   vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
+   float e=1./128.;
+   vec2 here=texture2DLodEXT(areaNoise,on,0.).rg;
+   vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),0.).rg-here;
+   vec2 south=texture2DLodEXT(areaNoise,on+vec2(0.,e),0.).rg-here;
+   // Metres to the two lines, so that a thread is as thin everywhere.
+   vec2 m=abs(here-.5)/max(vec2(.012),sqrt(east*east+south*south))*e/(2.2*s);
+   vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.));
+   vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
+   float w=.16+far*.0022;
+   vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
+   vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+  }
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;

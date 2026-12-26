@@ -237,8 +237,8 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
     nebulaTint: [0, 0, 0],
     nebulaStrength: 0,
     moving: {
-      ...{ low: [0.014, 0.002, 0.024], body: [0.085, 0.012, 0.125] },
-      ...{ crest: [0.36, 0.045, 0.43], torn: [0.8, 0.12, 0.62] },
+      ...{ low: [0.014, 0.002, 0.024], body: [0.105, 0.013, 0.14] },
+      ...{ crest: [0.46, 0.055, 0.46], torn: [0.95, 0.16, 0.66] },
       ...{ flash: [0.62, 0.15, 0.62], calm: 0, threads: 0.9 },
       ...{ hollow: 0.72, above: 0.72, speed: 2.4 },
     },
@@ -253,8 +253,8 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
     nebulaTint: [0, 0, 0],
     nebulaStrength: 0,
     moving: {
-      ...{ low: [0.045, 0.048, 0.052], body: [0.12, 0.126, 0.134] },
-      ...{ crest: [0.05, 0.052, 0.055], torn: [0.05, 0.052, 0.055] },
+      ...{ low: [0.12, 0.125, 0.132], body: [0.25, 0.26, 0.272] },
+      ...{ crest: [0.13, 0.135, 0.14], torn: [0.1, 0.104, 0.108] },
       ...{ flash: [0, 0, 0], calm: 1, threads: 0 },
       ...{ hollow: 0.3, above: 0.7, speed: 0.4 },
     },
@@ -269,8 +269,8 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
     nebulaTint: [0, 0, 0],
     nebulaStrength: 0,
     moving: {
-      ...{ low: [0.018, 0.03, 0.05], body: [0.075, 0.115, 0.165] },
-      ...{ crest: [0.17, 0.23, 0.31], torn: [0.34, 0.43, 0.54] },
+      ...{ low: [0.028, 0.045, 0.072], body: [0.115, 0.175, 0.245] },
+      ...{ crest: [0.25, 0.34, 0.45], torn: [0.46, 0.58, 0.72] },
       ...{ flash: [0, 0, 0], calm: 0.55, threads: 0 },
       ...{ hollow: 0.5, above: 0.7, speed: 0.5 },
     },

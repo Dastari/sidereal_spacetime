@@ -449,9 +449,11 @@ import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import {
   chartedHarms,
+  createHarmQuestion,
   hazardWarning,
   knownHazards,
   shieldNow,
+  shipLightning,
 } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -710,6 +712,7 @@ export default function App({
     ),
     setError = errorNote.say;
   useEffect(() => errorNote.dispose, [errorNote]);
+  const [harmQuestion] = useState(() => createHarmQuestion());
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
@@ -4121,6 +4124,7 @@ export default function App({
   contactKeyNow.current = contactKey;
   const live = useRef({
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     canDeck: false,
     crouched,
@@ -4164,6 +4168,7 @@ export default function App({
   });
   live.current = {
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
@@ -4315,6 +4320,10 @@ export default function App({
       return;
     cruise.cancel();
     errorNote.again("autopilot");
+    const question =
+      typeof goal === "object" &&
+      harmQuestion(goal, live.current.observer, live.current.areas);
+    if (question) return setError(question, "autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const operationId = createOperationId();
@@ -7062,6 +7071,8 @@ export default function App({
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+      shipLightning:
+        ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
       repairBays:
         ready && c
           ? [

@@ -441,7 +441,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     bolt.update(scene.activeCamera, {
       ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
-      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4] },
+      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4], tip: true },
     });
     // Rocks take the light of the place with a plugin of their own.
     CreateBox("rock", {}, scene).material = asteroidMaterial(scene);

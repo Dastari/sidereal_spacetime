@@ -199,7 +199,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     ambience: {
       fog: {
         ...{ density: 0.72, color: [0.055, 0.008, 0.08] },
-        ...{ glow: [0.5, 0.075, 0.52], clearM: 42, reachM: 320 },
+        ...{ glow: [0.68, 0.1, 0.6], clearM: 42, reachM: 320 },
         ...{ lanes: 0.85, scaleM: 150, driftMs: 9, rocks: 0.3 },
         ...{ threads: 0.9, threadColor: [1, 0.34, 0.8] },
         ...{ fleck: [1, 0.36, 0.78], weight: 0.15, healS: 3 },
@@ -224,9 +224,9 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "grey-fog",
     ambience: {
       fog: {
-        ...{ density: 1, color: [0.13, 0.136, 0.145] },
-        ...{ glow: [0.27, 0.283, 0.3], clearM: 26, reachM: 150 },
-        ...{ lanes: 0.3, scaleM: 210, driftMs: 1.2, rocks: 0 },
+        ...{ density: 1, color: [0.4, 0.415, 0.435] },
+        ...{ glow: [0.42, 0.436, 0.46], clearM: 16, reachM: 105 },
+        ...{ lanes: 0.45, scaleM: 170, driftMs: 1.2, rocks: 0 },
         ...{ fleck: [0.3, 0.31, 0.33], weight: 0.9, healS: 22 },
       },
       light: {
@@ -247,8 +247,8 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "ice-haze",
     ambience: {
       fog: {
-        ...{ density: 0.6, color: [0.075, 0.11, 0.155] },
-        ...{ glow: [0.33, 0.44, 0.58], clearM: 50, reachM: 360 },
+        ...{ density: 0.7, color: [0.13, 0.19, 0.26] },
+        ...{ glow: [0.5, 0.66, 0.85], clearM: 46, reachM: 330 },
         ...{ lanes: 0.7, scaleM: 240, driftMs: 1.5, rocks: 0.2 },
         ...{ fleck: [0.95, 1, 1], weight: 0.35, healS: 12 },
       },
