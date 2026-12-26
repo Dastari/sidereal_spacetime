@@ -4,7 +4,11 @@ import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { stationPlaceOf } from "./station-visit";
-import { stationRoomInView, stationRoomsInView } from "./station-ways";
+import {
+  stationRoomInView,
+  stationRoomsToSend,
+  stationRoomsInView,
+} from "./station-ways";
 import { show } from "./view-scenario-test-support";
 
 const stationId = "test-keystone";
@@ -38,14 +42,11 @@ test("Keystone room and sight match the exact position through a doorway and on 
   const { harness, operatorAuth, characterId } = visitor();
   harness.withReducerTx(operatorAuth, (ctx) => {
     const { db } = ctx;
-    const exact = {
-      db: Object.create(db, { stationSight: { value: undefined } }),
-    };
     const check = () => {
       const place = stationPlaceOf(ctx, characterId)!;
       expect(stationRoomInView(ctx, place)).toBe(place.room);
-      expect(stationRoomsInView(ctx, place)).toEqual(
-        stationRoomsInView(exact, place),
+      expect(stationRoomsToSend(ctx, place)).toEqual(
+        stationRoomsInView(ctx, place),
       );
     };
     const move = (localX: number, localY: number) => {
@@ -78,7 +79,7 @@ test("Keystone room and sight match the exact position through a doorway and on 
     });
     move(118, 92);
     expect(
-      stationRoomsInView(ctx, stationPlaceOf(ctx, characterId)!).size,
+      stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
     ).toBe(0);
     db.stationLiftState.insert({
       id: stationId + "/" + liftId,
@@ -93,7 +94,7 @@ test("Keystone room and sight match the exact position through a doorway and on 
     });
     check();
     expect(
-      stationRoomsInView(ctx, stationPlaceOf(ctx, characterId)!).size,
+      stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
     ).toBeGreaterThan(0);
     move(118.25, 92);
     const lift = db.stationLiftState.id.find(stationId + "/" + liftId)!;

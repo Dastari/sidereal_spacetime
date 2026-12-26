@@ -247,7 +247,9 @@ export function syncStationSight(
     deck,
     roomId: place.room,
     stamp: sightStamp(ctx, place, doors),
-    roomsJson: JSON.stringify([...exactStationRooms(ctx, place, doors)].sort()),
+    roomsJson: JSON.stringify(
+      [...stationRoomsInView({ db: ctx.db, sightDoors: doors }, place)].sort(),
+    ),
   };
   if (!old) table.insert(next);
   else if (
@@ -275,37 +277,32 @@ export function checkStationSights(db: Context["db"]) {
       db.stationSight.characterId.delete(characterId);
 }
 
+/** Only ordinary station views share this range. The map and the outlook
+ * through windows ask stationRoomsInView directly for their own distances. */
+export function stationRoomsToSend(ctx: WaysContext, place: StationPlace) {
+  const { doors } = stationPassages(ctx, place.stationId);
+  const row = rememberedSight(ctx, place, doors);
+  return row
+    ? new Set(JSON.parse(row.roomsJson) as string[])
+    : stationRoomsInView({ db: ctx.db, sightDoors: doors }, place);
+}
+
 /** Rooms a person can see: on a stair those of both decks, in a shut cabin none.
  * A little more than is drawn: also what a few steps would show. */
 export function stationRoomsInView(
-  ctx: WaysContext,
+  ctx: WaysContext & { sightDoors?: ReadonlySet<string> },
   place: StationPlace,
   /** Shut doors this near count as open. */
   aheadM = 0,
 ): ReadonlySet<string> {
-  const { doors } = stationPassages(ctx, place.stationId);
-  // The outlook through windows uses a different, predictive range.
-  if (aheadM)
-    return exactStationRooms(
-      ctx,
-      place,
-      new Set([
-        ...doors,
-        ...doorsAhead(ctx, place, aheadM).map(({ id }) => id),
-      ]),
-    );
-  const row = rememberedSight(ctx, place, doors);
-  return row
-    ? new Set(JSON.parse(row.roomsJson) as string[])
-    : exactStationRooms(ctx, place, doors);
-}
-
-function exactStationRooms(
-  ctx: WaysContext,
-  place: StationPlace,
-  doors: ReadonlySet<string>,
-): ReadonlySet<string> {
   const { station, stationId, x, y } = place;
+  // Doors, and the hatches that are open.
+  let doors = ctx.sightDoors ?? stationPassages(ctx, stationId).doors;
+  if (aheadM)
+    doors = new Set([
+      ...doors,
+      ...doorsAhead(ctx, place, aheadM).map(({ id }) => id),
+    ]);
   const ways = stationWaysOf(station),
     link = place.visit.linkId;
   const stair = ways.stairs.get(link);
@@ -836,7 +833,7 @@ function viewer(ctx: ViewContext) {
     place && {
       place,
       ways: stationWaysOf(place.station),
-      rooms: stationRoomsInView(ctx, place),
+      rooms: stationRoomsToSend(ctx, place),
     }
   );
 }
