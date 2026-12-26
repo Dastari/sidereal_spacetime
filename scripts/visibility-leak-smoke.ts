@@ -79,6 +79,8 @@ const PRIVATE_TABLES = [
   "view_mark",
   "station_outlook",
   "station_sight",
+  "station_crane",
+  "station_crane_orders",
   "scanner_mark_key",
   "lasting_secret",
   "ship_power_level",
