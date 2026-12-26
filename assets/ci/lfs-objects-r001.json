@@ -32304,105 +32304,105 @@
     },
     {
       "path": "assets/ci/hand-military-sidearms-r001-lfs.tar.xz",
-      "bytes": 130884,
-      "sha256": "e0b8fd6477258128fc046ec142868b3de0654731eb676a2a7a864ab2dbc1d107",
+      "bytes": 143692,
+      "sha256": "92d603049e9568f02742e8fd6daff03dd013c3fe2c21a0aa755b38b57249107d",
       "status": "Equipment inventory icons for technology review",
       "objects": [
         {
-          "sha256": "0c7ccc2819df99e428c1f4afae5c05792ddc894498cefe424b135a4fa57b82f1",
-          "bytes": 7288
+          "sha256": "0fca17ddc51207bc963ae5e777ecb379367b840f1f37a2a5a3d5c23f00f80710",
+          "bytes": 6310
         },
         {
-          "sha256": "320c5aa0809f40a7138baf0d19446ef601e80b6863b4c04703eaff7f95a7ff33",
-          "bytes": 6616
+          "sha256": "1c32ac05db1088e20e8216bb79c8a2f895e510729a8fb068e64d112a94ac2c15",
+          "bytes": 7098
         },
         {
-          "sha256": "37824e36f31952c7e6b08e4a24e11b26a187e3531133f18681febfa66b12eda0",
-          "bytes": 5402
+          "sha256": "25a783fcc8c127cd5efeabf3c3d71a106cb3e45bd0528c3be9d5c2e3b0ed0dbc",
+          "bytes": 6248
         },
         {
-          "sha256": "398124de39fc9a5fcac3e41c21b4dd58e5a1361307b1239be70101c5953c3a8e",
-          "bytes": 6202
+          "sha256": "3ceac642e2aaf5a366ea624083a41778f4f027e2a728d971bed29edb5601fac0",
+          "bytes": 5874
         },
         {
-          "sha256": "3ae04b39028f16a5c6dcb8c2d45112b06b8f09911df8a02e7e5bfcb75acaf525",
-          "bytes": 6510
+          "sha256": "3ffe901744d44c3306ef5937236b01b152bab0d2a179072c659a54a6e561a1a4",
+          "bytes": 6598
         },
         {
-          "sha256": "3e15db538cd4dc30ddb5e5d0b5ed24b345674644d1a9d1bce992637e7dea347c",
-          "bytes": 6200
+          "sha256": "4a6b2574abc3d85782753ce9e4416d6d878b6151bfbadf383e7e21b70809276a",
+          "bytes": 6156
         },
         {
-          "sha256": "3e80856e1d1da9af4b5251fd5ce91ada8f0b1813c7eeb9a59147c575b97d172e",
-          "bytes": 7298
+          "sha256": "53d5c1d82009446692b31d9a25b0419e1a38a3cd927934875237375d8768be55",
+          "bytes": 6928
         },
         {
-          "sha256": "4021d0e8784cd3bbcecd1094da78b90f6bd8fd85b61f774958a8e7fadc8f6aa5",
-          "bytes": 5790
+          "sha256": "5a689cb1a1c2a7cabf4d3f3ebaebd71807a24583a6f600c318d106409bc5327c",
+          "bytes": 6606
         },
         {
-          "sha256": "47b11143971d245f07d96b8aefe0057874d02eea98171516ea177f5ec478842a",
-          "bytes": 5522
+          "sha256": "5af028e7f32ff3ba0cec608341fd12e40a875eccabdb1a327fb778e8de701db3",
+          "bytes": 5768
         },
         {
-          "sha256": "53a75806a9bd329bcaa798051f66363839ada6486a4b8a2b39704bce0816cc1e",
-          "bytes": 6268
+          "sha256": "75053d8754809c37f57f1c641a2f1a67ed48a3b708ce1fbdc6547e2ec7818b71",
+          "bytes": 7876
         },
         {
-          "sha256": "657b92d8133138a26a9308890be00b088dfe0c1d597b3d588d96717033382a1e",
-          "bytes": 5976
+          "sha256": "783af0a7c0ccab51366db41d98c5572776817cdb5b3e913c01a955910dee1a47",
+          "bytes": 6408
         },
         {
-          "sha256": "6965cc8006ca4a949e521ad541c01bc04237d2515bfe141e02b4055da6b7f8c6",
-          "bytes": 7380
+          "sha256": "89733b1ca026d6454cd513ef0d1e911f9f56d467b6445f2da83c5f71ecfbf5d6",
+          "bytes": 6788
         },
         {
-          "sha256": "6bbcd44ba19e7631bc67e9270a3e9a05405d1bdb8f89114a344c445d2273b701",
-          "bytes": 6440
+          "sha256": "a0dc3459624e24c06fe8eeea08604377eac4f5e3faebfc2a6359ad2cf75f9065",
+          "bytes": 6492
         },
         {
-          "sha256": "73e28098124cabb4405e76684a70b3a6d4aaef3dff941fee16787a76942727e1",
-          "bytes": 6042
+          "sha256": "a30621fac2caede0c089bd77a3e7220d6fadf8af50083ad356a8442da9a71135",
+          "bytes": 7038
         },
         {
-          "sha256": "7b096486a1577918ce901a7a33fe7623f3d37e3f51bf10a8d9c9b7552c7cb5b8",
-          "bytes": 6308
+          "sha256": "a6750eb199ad229ffc6fd987db84214bbfa94d2a29f15fda30cbfb24891dac04",
+          "bytes": 5942
         },
         {
-          "sha256": "94b9c10f225cdf3ddb19e030be69bbad503cbe38d1c66f78c0bcad1c48d9cb6a",
-          "bytes": 5774
+          "sha256": "af92fe5121172698b470f2b27ce515ca8795ae47dbcc052babc44ee172ba40c3",
+          "bytes": 5508
         },
         {
-          "sha256": "9c20c18c9f478b630b78c32c9d3985de8108aeeb75faf54ed29cd72bb3f5c97e",
-          "bytes": 6456
+          "sha256": "c74f242f80a81aaa8eb15ff9b6e841c76ad7be62d43853f347a17160e7e2df94",
+          "bytes": 5912
         },
         {
-          "sha256": "ac4f9210f382e0d1c57137ca70ab9440970a9a8ab1890966b1544405977fc579",
-          "bytes": 5772
+          "sha256": "ca66f66a8c52540f25f315bf2c97aaa7bddcdb3d93018e8afb76502936ce24cf",
+          "bytes": 6004
         },
         {
-          "sha256": "c1b190079eb4b7f08031df1ecee84bc54ef7279cb8d4e3dda23ca084c0dbb0c1",
-          "bytes": 6290
+          "sha256": "cc1709cdaa5012e2a6cb3ee2b8f76227b0876a44fa2129fd150db6a98ac2404f",
+          "bytes": 5912
         },
         {
-          "sha256": "d3349d7c8a49be8aa4440a7ba626cfde632937ec84a890658cc5e151c0c4b38a",
-          "bytes": 5688
+          "sha256": "d492e4e54a8d0530e9f7b530078733767bd06250981835543379506937a9e8c4",
+          "bytes": 6782
         },
         {
-          "sha256": "da6dc2e366654afaa4dc332e32c77d9e8f4058fcf7356a8c171b0fb966eafed5",
-          "bytes": 7340
+          "sha256": "dd79c75450c25e4ffa4be9945057a3cc375ebdbd5e8cab093090d9e9449081de",
+          "bytes": 5994
         },
         {
-          "sha256": "e7b6edd76bf1cdc8a9370546cfbb9b8b76c7ae17a667fee8f3c0398de7acdcae",
-          "bytes": 6426
+          "sha256": "e16bd27003b0f2cbc0b6f64a46584201b58340287b113b6558eb0217095d1a5a",
+          "bytes": 6658
         },
         {
-          "sha256": "e90c6214b716b1601b88c6cd31f94561793cda4fbfbc0a9950460e724059856d",
-          "bytes": 6164
+          "sha256": "f379a2070852d2ce3f89d34e319676c403b384be4cb3a847a285f9f497897261",
+          "bytes": 5850
         },
         {
-          "sha256": "ee66ba54e23eb626d06f25e0dd0ae9c468bfb21c0f0697d01480a11037d6da1e",
-          "bytes": 5522
+          "sha256": "fcbc7e3613b948b4759209ba9f12540ca72cc07ddc73d2dfb5cf0caec956031a",
+          "bytes": 6044
         }
       ]
     },

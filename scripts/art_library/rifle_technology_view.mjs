@@ -95,8 +95,8 @@ const views = {
   "mandrel-ballistic": [
     "Mandrel",
     4.6,
-    3.44,
-    31.16,
+    4.25,
+    33.4,
     5.33,
     4.6,
     3.44,

@@ -81095,7 +81095,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/gantry_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/gantry-ballistic.t2.webp",
-    "triangles": 1908,
+    "triangles": 2014,
     "materials": []
   },
   {
@@ -81105,7 +81105,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/gantry_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/gantry-ballistic.t3.webp",
-    "triangles": 1944,
+    "triangles": 2006,
     "materials": []
   },
   {
@@ -81115,7 +81115,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/gantry_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/gantry-ballistic.t4.webp",
-    "triangles": 1956,
+    "triangles": 2062,
     "materials": []
   },
   {
@@ -81125,7 +81125,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/gantry_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/gantry-ballistic.t5.webp",
-    "triangles": 2032,
+    "triangles": 2198,
     "materials": []
   },
   {
@@ -81135,7 +81135,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/hasp_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/hasp-ballistic.t2.webp",
-    "triangles": 1430,
+    "triangles": 1534,
     "materials": []
   },
   {
@@ -81145,7 +81145,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/hasp_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/hasp-ballistic.t3.webp",
-    "triangles": 1446,
+    "triangles": 1462,
     "materials": []
   },
   {
@@ -81155,7 +81155,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/hasp_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/hasp-ballistic.t4.webp",
-    "triangles": 1458,
+    "triangles": 1518,
     "materials": []
   },
   {
@@ -81165,7 +81165,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/hasp_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/hasp-ballistic.t5.webp",
-    "triangles": 1506,
+    "triangles": 1578,
     "materials": []
   },
   {
@@ -81215,7 +81215,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/mandrel_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/mandrel-ballistic.t2.webp",
-    "triangles": 1640,
+    "triangles": 1598,
     "materials": []
   },
   {
@@ -81225,7 +81225,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/mandrel_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/mandrel-ballistic.t3.webp",
-    "triangles": 1676,
+    "triangles": 1694,
     "materials": []
   },
   {
@@ -81235,7 +81235,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/mandrel_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/mandrel-ballistic.t4.webp",
-    "triangles": 1676,
+    "triangles": 1746,
     "materials": []
   },
   {
@@ -81245,7 +81245,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/mandrel_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/mandrel-ballistic.t5.webp",
-    "triangles": 1780,
+    "triangles": 1774,
     "materials": []
   },
   {
@@ -81335,7 +81335,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/postern_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/postern-ballistic.t2.webp",
-    "triangles": 1442,
+    "triangles": 1558,
     "materials": []
   },
   {
@@ -81345,7 +81345,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/postern_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/postern-ballistic.t3.webp",
-    "triangles": 1458,
+    "triangles": 1522,
     "materials": []
   },
   {
@@ -81355,7 +81355,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/postern_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/postern-ballistic.t4.webp",
-    "triangles": 1466,
+    "triangles": 1578,
     "materials": []
   },
   {
@@ -81365,7 +81365,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/postern_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/postern-ballistic.t5.webp",
-    "triangles": 1514,
+    "triangles": 1606,
     "materials": []
   },
   {
@@ -81615,7 +81615,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/tenon_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/tenon-ballistic.t2.webp",
-    "triangles": 1762,
+    "triangles": 1784,
     "materials": []
   },
   {
@@ -81625,7 +81625,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/tenon_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/tenon-ballistic.t3.webp",
-    "triangles": 1798,
+    "triangles": 1844,
     "materials": []
   },
   {
@@ -81635,7 +81635,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/tenon_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/tenon-ballistic.t4.webp",
-    "triangles": 1786,
+    "triangles": 1960,
     "materials": []
   },
   {
@@ -81645,7 +81645,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/tenon_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/tenon-ballistic.t5.webp",
-    "triangles": 1870,
+    "triangles": 2064,
     "materials": []
   },
   {
@@ -81735,7 +81735,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t2.webp",
-    "triangles": 1478,
+    "triangles": 1498,
     "materials": []
   },
   {
@@ -81745,7 +81745,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t3.webp",
-    "triangles": 1514,
+    "triangles": 1418,
     "materials": []
   },
   {
@@ -81755,7 +81755,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t4.webp",
-    "triangles": 1502,
+    "triangles": 1530,
     "materials": []
   },
   {
@@ -81765,7 +81765,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/wicket_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/wicket-ballistic.t5.webp",
-    "triangles": 1542,
+    "triangles": 1538,
     "materials": []
   }
 ]

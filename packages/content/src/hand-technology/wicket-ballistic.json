@@ -1,68 +1,68 @@
 {
   "id": "wicket-ballistic",
-  "bytes": 44873,
-  "sha256": "a5740401077c5cbde93a507603822c665fe84bf8768ac6904dea8fddb3dd7734",
+  "bytes": 50019,
+  "sha256": "a9dd0557c3d954396948fe39c6c0d809c94fc19eaf2c201285d6e7dcc9f95092",
   "pieces": [
     {
       "file": "wicket_ballistic.bin",
-      "bytes": 68748,
-      "sha256": "e87dd0e4395526ce9ad064db46027ae93bb0531ae1a6c0c27acac4bfd4e36f6a"
+      "bytes": 64252,
+      "sha256": "fe0a9bc4528fcdf2f10cb8f16e0e3ca9b9c62e563374e068ab059d1c15dc6ea7"
     },
     {
       "file": "wicket_ballistic.lod1.bin",
-      "bytes": 20388,
-      "sha256": "a1c83734b31d2497d1044c36f2ea6da7d8f1c360a8d28deba6a8b997d8c7fac0"
+      "bytes": 17676,
+      "sha256": "776525fe590b02c051492a882a405198ae5191526264b078fc9522d46ddd33f7"
     },
     {
       "file": "wicket_ballistic.t2.glb",
-      "bytes": 32196,
-      "sha256": "20789ea76c5b80a34f8ffa20a0e49c7cce3f13c58ec42f374bae35f99474d54f",
-      "triangles": 1478,
+      "bytes": 37996,
+      "sha256": "5119f968b6696c5e1004c3ebba5000f93893e018a434ab11992ad368e6a85910",
+      "triangles": 1498,
       "icon": "wicket-ballistic.t2.webp"
     },
     {
       "file": "wicket_ballistic.t2.lod1.glb",
-      "bytes": 13668,
-      "sha256": "e7053ef7e52c41589c31c22457265192141a9b2cada8c5444a4c23d778969916",
+      "bytes": 16668,
+      "sha256": "63e15449238d113858601891c42c1fc67da0c08c50aca7f56d34d1bd0b3cd1c5",
       "triangles": 342
     },
     {
       "file": "wicket_ballistic.t3.glb",
-      "bytes": 34232,
-      "sha256": "23844ed7e880a04f6462fa6d0f909fb2d9332d6d3138ad993b45e2aa116a673b",
-      "triangles": 1514,
+      "bytes": 34224,
+      "sha256": "5ca7dd5c9ed8d30e0c8565d921b82fc666b1c7280d692b4491e1dacc93941f5d",
+      "triangles": 1418,
       "icon": "wicket-ballistic.t3.webp"
     },
     {
       "file": "wicket_ballistic.t3.lod1.glb",
-      "bytes": 13668,
-      "sha256": "777ef3dbfd511b1a1f7c6fb4125a731fbe49bc24cf08cde8b5ed9ac49cdc4bb1",
+      "bytes": 16720,
+      "sha256": "7ce4c22e5c17a0cd145c84d38b4e3af3104b442fbfc52888b0cf303a0aee75af",
       "triangles": 342
     },
     {
       "file": "wicket_ballistic.t4.glb",
-      "bytes": 34808,
-      "sha256": "dad5dcfc06f98eeb385c9af24510ec33a229c73dda647fbf0b1a08501f614a29",
-      "triangles": 1502,
+      "bytes": 40796,
+      "sha256": "b199d4a56c9b25a7465dbb9b9030fc285e1879c9ab1541b9e4f1d7c76645297c",
+      "triangles": 1530,
       "icon": "wicket-ballistic.t4.webp"
     },
     {
       "file": "wicket_ballistic.t4.lod1.glb",
-      "bytes": 15496,
-      "sha256": "f06e26064658d33ef5a632fd4ac904c9d28850a716ebb9f493c30249ac004df2",
-      "triangles": 354
+      "bytes": 16672,
+      "sha256": "a39609f133903d962e16430dc9e9c68001e55c9b50eb095fa5cca9ca2cd7c9c2",
+      "triangles": 342
     },
     {
       "file": "wicket_ballistic.t5.glb",
-      "bytes": 36688,
-      "sha256": "63d7970c6e854b3ac9ef736e11c592ebf8fd0e518a44cf4982d11347d946440d",
-      "triangles": 1542,
+      "bytes": 42404,
+      "sha256": "fb3dc5341de69501595a3ffc7b1a663cf817ac7d6f1a62eb9b2ad7c6a62eebbf",
+      "triangles": 1538,
       "icon": "wicket-ballistic.t5.webp"
     },
     {
       "file": "wicket_ballistic.t5.lod1.glb",
-      "bytes": 15496,
-      "sha256": "0277e7a1b406e887db312d405f07ca9befc57bc0d139ae75ef32dfe90415c23e",
+      "bytes": 16672,
+      "sha256": "5d6499f32a5f562ebf7b22662edb98fac07e14b2e1598e1eb47c96583f1dde9b",
       "triangles": 354
     }
   ]

@@ -1,69 +1,69 @@
 {
   "id": "tenon-ballistic",
-  "bytes": 49969,
-  "sha256": "00c577cdcdb9e30870285a562a3276184e48b0f42916a7dcb553d91363be4f00",
+  "bytes": 58683,
+  "sha256": "b037b505f03828829cb68e606c0d45a85ddb4d2926ab9650f3b965ff2775be43",
   "pieces": [
     {
       "file": "tenon_ballistic.bin",
-      "bytes": 90200,
-      "sha256": "0fad19aeb5b979bf6aa84df4d6934314b5b2da55cd8a604668c806311190ef7e"
+      "bytes": 89452,
+      "sha256": "e80323ca8803530c3207b15fd503869f0308a65d3fc0cffb3dd69b5f845419e5"
     },
     {
       "file": "tenon_ballistic.lod1.bin",
-      "bytes": 18892,
-      "sha256": "a6bd6dda41cfffb2502a786d8a3f1b49a7c5365f52b3d42d0523716646a7035e"
+      "bytes": 19784,
+      "sha256": "8f0351fba08c2f034a3bb74007edaa0cc537eda18b885ee201f71c5a231b168a"
     },
     {
       "file": "tenon_ballistic.t2.glb",
-      "bytes": 33000,
-      "sha256": "f04ff553585ccff4e5c1d677d4d6b7be0742b489fd7b51da3270b2cddc386316",
-      "triangles": 1762,
+      "bytes": 36900,
+      "sha256": "95f3e0afe302c8543884e8e6b22213cf1e97070cc65477bcbc3bbbb48289d2e9",
+      "triangles": 1784,
       "icon": "tenon-ballistic.t2.webp"
     },
     {
       "file": "tenon_ballistic.t2.lod1.glb",
-      "bytes": 18940,
-      "sha256": "edbf71de65235bef0a9845efb3c0c205114c086e5e8b038663d8193e367e24dd",
-      "triangles": 350
+      "bytes": 21780,
+      "sha256": "1fd589eb659d484c5563505e685d50a31d4f07f68fe497ed975109dc486a47c9",
+      "triangles": 408
     },
     {
       "file": "tenon_ballistic.t3.glb",
-      "bytes": 34804,
-      "sha256": "1bc88f22266ddb225562f31266250f4ca725a24ea9f1c75618bb161a12db017a",
-      "triangles": 1798,
+      "bytes": 39788,
+      "sha256": "e7b3b30f232391b22ada42bf8ef928246f931bc2a2222fdb73644b5cc5da0613",
+      "triangles": 1844,
       "icon": "tenon-ballistic.t3.webp"
     },
     {
       "file": "tenon_ballistic.t3.lod1.glb",
-      "bytes": 18940,
-      "sha256": "3d13b57b4ffedf050683d577b3c7c6c2f55fb1a220b5cbc61c58b15733d2d72e",
-      "triangles": 350
+      "bytes": 21500,
+      "sha256": "f6fe7c90b205a045c5c22ace33cda2bd8c0b5433426093175fbc13f724e22d00",
+      "triangles": 416
     },
     {
       "file": "tenon_ballistic.t4.glb",
-      "bytes": 33960,
-      "sha256": "85b1772319748b84825390f45515766aec79a7e20851b38e8822271401f45a90",
-      "triangles": 1786,
+      "bytes": 47404,
+      "sha256": "f153f5b2a251f2d08de7d357c9241efec49f35724d47fb033a245352878b1b1e",
+      "triangles": 1960,
       "icon": "tenon-ballistic.t4.webp"
     },
     {
       "file": "tenon_ballistic.t4.lod1.glb",
-      "bytes": 22300,
-      "sha256": "3dc20e0740d1b79c03b723945bb7db0fa10d38833ea06fd8d54355b05052e5f2",
-      "triangles": 374
+      "bytes": 22532,
+      "sha256": "f355cf1013fca035c9f0bfee4075819dd8c2ed0a3f2a9db0ffb8924c29d927a7",
+      "triangles": 420
     },
     {
       "file": "tenon_ballistic.t5.glb",
-      "bytes": 41292,
-      "sha256": "d66a75c31c5190d7dbd60e80fcf159c82227428bff6ef9cb8f51c2bdc46e9b43",
-      "triangles": 1870,
+      "bytes": 55344,
+      "sha256": "f38c367c18e78b56026c3f3f1673200faeb34a3cf9d269ed40b1b6933eb6820a",
+      "triangles": 2064,
       "icon": "tenon-ballistic.t5.webp"
     },
     {
       "file": "tenon_ballistic.t5.lod1.glb",
-      "bytes": 22268,
-      "sha256": "e77f0c046ec010f4026b31526a781418cae40381f31a3c696e85f102caee93d3",
-      "triangles": 374
+      "bytes": 22864,
+      "sha256": "aae88dd062681bd8666067389feda8d3979f7730cf18f17a9581c31931672115",
+      "triangles": 420
     }
   ]
 }
