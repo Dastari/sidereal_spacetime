@@ -1,0 +1,69 @@
+{
+  "id": "escarp-ballistic",
+  "bytes": 56241,
+  "sha256": "f1419dbc46495d7a266b3d03dfd54319034570ca63d174ffdffe014dd5597103",
+  "pieces": [
+    {
+      "file": "escarp_ballistic.bin",
+      "bytes": 147236,
+      "sha256": "29211788871cdaa349da464af97625ffc1bd90cac076d3a19538c19f6e7ef3ed"
+    },
+    {
+      "file": "escarp_ballistic.lod1.bin",
+      "bytes": 34492,
+      "sha256": "ece930e0bbcb4e4fb97953393c20543e09dce95b63a31602af429973e5b18907"
+    },
+    {
+      "file": "escarp_ballistic.t2.glb",
+      "bytes": 31740,
+      "sha256": "0c6a06b15cde6f1aa98375420be15a4e63811d322fa0b805c958de76fd07c5d8",
+      "triangles": 2742,
+      "icon": "escarp-ballistic.t2.webp"
+    },
+    {
+      "file": "escarp_ballistic.t2.lod1.glb",
+      "bytes": 18096,
+      "sha256": "7adbd8b80bb7927695b26a5c89ec692bb4a6ce042c9429e9c0ff9292615baae2",
+      "triangles": 586
+    },
+    {
+      "file": "escarp_ballistic.t3.glb",
+      "bytes": 29348,
+      "sha256": "d143db7fabc02174fd04c765d0214182719c110e2498d1b848a7c170801f0e17",
+      "triangles": 2706,
+      "icon": "escarp-ballistic.t3.webp"
+    },
+    {
+      "file": "escarp_ballistic.t3.lod1.glb",
+      "bytes": 18480,
+      "sha256": "7e7af90386f6e6ebdcb109cbaa519040bf6e73c4ed4cf3a2ae1fe8c20a485323",
+      "triangles": 594
+    },
+    {
+      "file": "escarp_ballistic.t4.glb",
+      "bytes": 30416,
+      "sha256": "80508d7009cfa34328549cb0483e9020d96f962d5878084c2a79db7356ce1b4a",
+      "triangles": 2726,
+      "icon": "escarp-ballistic.t4.webp"
+    },
+    {
+      "file": "escarp_ballistic.t4.lod1.glb",
+      "bytes": 20340,
+      "sha256": "a8490214b51c39423ba055ed99a8045bab9e8c84d9ccce1d0eee697244cbfc46",
+      "triangles": 610
+    },
+    {
+      "file": "escarp_ballistic.t5.glb",
+      "bytes": 39768,
+      "sha256": "5542ad2e6b5c79215ba3e4beb6b4322cc7cc4961ff0235ae53e8505fff460713",
+      "triangles": 2866,
+      "icon": "escarp-ballistic.t5.webp"
+    },
+    {
+      "file": "escarp_ballistic.t5.lod1.glb",
+      "bytes": 20368,
+      "sha256": "4682e05677e9a168812e9aa2859d5de013655b3b8fbe6310edc47538f065cfa7",
+      "triangles": 610
+    }
+  ]
+}
