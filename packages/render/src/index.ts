@@ -859,7 +859,7 @@ export interface WorldOptions {
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
   ) => void;
   /** The rooms round the player are built and on the picture. */
-  onStationShown?: (stationId: string) => void;
+  onDeckShown?: (id: string) => void;
   /** Pieces that were missing from the ship or station came after all. `setVessel` with
    * the same place builds it again; the one from before stays until then. */
   onVesselOutdated?: () => void;
@@ -1333,7 +1333,7 @@ async function buildWorld(
     | undefined;
   /** The plan station the player stands on; then there is no construction. */
   let stationVessel: StationVessel | undefined;
-  let shownStation: StationVessel | undefined;
+  let shownDeck: string | undefined;
   let disposeConstruction: (() => void) | undefined;
   // Trusted prefab ships (SHIPS-PREFABS): the dressed ship replaces the native
   // floor-plate presentation; collision and walking stay authoritative.
@@ -3863,10 +3863,6 @@ async function buildWorld(
     throughLock &&= lastPicture.active;
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
-      if (shownStation !== stationVessel) {
-        shownStation = stationVessel;
-        options.onStationShown?.(stationVessel.station.input.id);
-      }
       // Seen from space it has its roofs on.
       const roofed = !!state.overview && !state.interior;
       if (vesselRoot.isEnabled(false) === roofed)
@@ -4216,6 +4212,15 @@ async function buildWorld(
     const drawStart = meter ? performance.now() : 0;
     scene.render();
     const drawMs = meter ? performance.now() - drawStart : 0;
+    // Installation precedes shader readiness, the first draw and the old picture fading out.
+    if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
+      const deck =
+        stationVessel?.station.input.id ?? options.construction?.instanceId;
+      if (deck && deck !== shownDeck) {
+        shownDeck = deck;
+        options.onDeckShown?.(deck);
+      }
+    }
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
       camera.radius = usualRadius;

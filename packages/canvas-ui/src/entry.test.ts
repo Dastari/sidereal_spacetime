@@ -583,6 +583,18 @@ describe("before and after the roster", () => {
     expect(f.actions.cancel).toHaveBeenCalledOnce();
     f.ui.dispose();
   });
+  it("names the next deck without inviting the player back to the roster", () => {
+    const f = create(960, 540, {
+      kind: "loading",
+      error: "",
+      destination: "ALBATROSS",
+    });
+    f.paint();
+    expect(f.shown("Loading ALBATROSS")).toBe(true);
+    expect(f.shown("Loading 3D view")).toBe(false);
+    expect(f.control("cancel-loading")).toBeUndefined();
+    f.ui.dispose();
+  });
   it("shows how far it is below the character and a way out when it is stuck", () => {
     for (const [width, height] of [
       [1920, 1080],

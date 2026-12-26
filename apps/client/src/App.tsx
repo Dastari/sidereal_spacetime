@@ -823,10 +823,11 @@ export default function App({
   }>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
-  /** The station whose rooms are built and on the picture. */
-  const [shownStation, setShownStation] = useState<string>();
+  /** The ship or station whose rooms are built and on the picture. */
+  const [shownDeck, setShownDeck] = useState<string>();
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
+  const coveredWhileBuilding = useRef(false);
   const [enteredWorld, setEnteredWorld] = useState(false);
   /** Play was pressed; the world opens once it has loaded. */
   const [entering, setEntering] = useState(false);
@@ -835,7 +836,6 @@ export default function App({
   const [roster] = useState(createRosterReader);
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
-  entryBlocked.current = !enteredWorld;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
   const reloadClock = useRef(createReloadClock());
@@ -2066,16 +2066,36 @@ export default function App({
     if (seenInside.size > 2) seenInside.delete([...seenInside.keys()][0]!);
   }
   acceptedSceneKey.current = sceneKey;
+  // Keep the old deck and the new controls apart, including the gap before its rows arrive.
+  const changingDeck =
+    enteredWorld &&
+    !paused &&
+    !developerVessel &&
+    status === "ready" &&
+    !!actor?.connected &&
+    !!actor.shipId &&
+    !evaBody &&
+    shownDeck !== actor.shipId;
+  const destination = changingDeck
+    ? nameText(
+        (ship?.id === actor.shipId && ship.name) ||
+          (constructionInstance?.id === actor.shipId &&
+            constructionInstance.name) ||
+          "Deck",
+      )
+    : undefined;
+  entryBlocked.current = !enteredWorld || changingDeck;
   loadingRef.current =
+    changingDeck ||
     !worldReady ||
     !stationPlanReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||
-    // Only on the way in: later the rooms appear round the player.
+    // Wait for the first station too, before the world opens.
     (!enteredWorld &&
       !!vesselInput.station &&
-      shownStation !== vesselInput.station.id);
+      shownDeck !== vesselInput.station.id);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
@@ -2086,6 +2106,9 @@ export default function App({
     hasEva: !!evaBody,
     interiorReady: acceptedInterior && installedSceneKey.current === sceneKey,
   });
+  // While the loading canvas covers a build, save the cost of drawing the old world.
+  // Resume as soon as installed so the renderer can prepare and report the first frame.
+  coveredWhileBuilding.current = changingDeck && awaitingInterior;
   const waitingForShip = useRef<string | undefined>(undefined);
   const assignment = assignmentPresentation(
     waitingForShip.current,
@@ -6060,7 +6083,7 @@ export default function App({
   useEffect(() => {
     setLoadFailure(undefined);
     setWorldReady(false);
-    setShownStation(undefined);
+    setShownDeck(undefined);
     if (!worldStarted) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
@@ -6091,8 +6114,8 @@ export default function App({
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
-            onStationShown: (id) => {
-              if (!lifecycle.disposed) setShownStation(id);
+            onDeckShown: (id) => {
+              if (!lifecycle.disposed) setShownDeck(id);
             },
             sharedWorld: sharedEnabled
               ? {
@@ -7328,6 +7351,7 @@ export default function App({
               (gui.current?.pointerBlocked() ?? false),
             isPresentationSuspended: () =>
               pausedRef.current ||
+              coveredWhileBuilding.current ||
               (entryBlocked.current && !loadingRef.current),
             blocksObjectSelection: () =>
               entryBlocked.current ||
@@ -9231,16 +9255,17 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const report = enteredWorld && !line ? `world ${outage}` : undefined;
+    const report =
+      enteredWorld && !line && !changingDeck ? `world ${outage}` : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
     const state: EntryState =
       line ??
-      (enteredWorld
+      (enteredWorld && !changingDeck
         ? { kind: "world" }
-        : ready && c && !(entering && actor)
+        : !changingDeck && ready && c && !(entering && actor)
           ? {
               kind: "character",
               characters: roster.read(c.db, {
@@ -9267,7 +9292,8 @@ export default function App({
                   ? failureText(loadFailure, downloads.state().failed)
                   : "",
               reconnecting: !ready && wasReady.current,
-              cancellable: ready,
+              destination,
+              cancellable: ready && !changingDeck,
             });
     worldEntryReportedRef.current = report;
     canvasElement.inert = state.kind !== "world" || !!outage;
@@ -9326,7 +9352,9 @@ export default function App({
     loadFailure,
     loadedSceneKey,
     worldReady,
-    shownStation,
+    shownDeck,
+    changingDeck,
+    destination,
     onPresentation,
     canvasElement,
   ]);

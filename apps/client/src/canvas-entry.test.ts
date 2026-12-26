@@ -182,7 +182,7 @@ function mount(origin: string, path = "/") {
   harness.accountName = undefined;
   vi.useFakeTimers();
   vi.stubGlobal("document", {
-    createElement: () => ({ style: {}, remove: vi.fn() }),
+    createElement: () => ({ style: {}, remove: vi.fn(), focus: vi.fn() }),
   });
   vi.stubGlobal("localStorage", { getItem: vi.fn(() => "development") });
   vi.stubGlobal(
@@ -270,6 +270,12 @@ it("keeps one stage for every character and passes edits and server looks to it"
     harness.receive!({ state: { kind: "world" } });
     expect(harness.stage.dispose).toHaveBeenCalledOnce();
     expect(harness.view!()).toBeUndefined();
+    harness.receive!({
+      state: { kind: "loading", error: "", destination: "TEAL" },
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(created).toHaveBeenCalledOnce();
+    harness.receive!({ state: { kind: "world" } });
   } finally {
     client.dispose();
   }
