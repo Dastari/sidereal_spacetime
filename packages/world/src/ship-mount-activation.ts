@@ -112,6 +112,7 @@ import {
 } from "./shared-world-views";
 import { wakeShipPower } from "./ship-rest";
 import { currentShipPower } from "./ship-power";
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import { periodStarts } from "./world-clock";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -316,6 +317,20 @@ export function loadRig(ctx: Context, shipId: string) {
     );
   }
   return { ...binding, ready, lack };
+}
+/** Why this device of a ship gets no power now and what helps, if it gets none. */
+export function mountWithoutPower(
+  ctx: Context,
+  shipId: string,
+  id: string,
+  name: string,
+) {
+  if (mountDisabled(ctx, shipId, id))
+    return `The ${name} was knocked out. It comes back in a moment`;
+  if (loadRig(ctx, shipId)?.ready(id)) return undefined;
+  return currentShipPower(ctx, shipId)?.corePowered
+    ? `The ${name} gets too little power. Open Systems to see what it lacks`
+    : `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`;
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts

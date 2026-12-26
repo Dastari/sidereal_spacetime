@@ -265,7 +265,8 @@ export function createShipSystemsWindow(
             tone: "danger",
             icon: "bolt",
             title: "Brownout",
-            detail: "Equipment asks for more power than the ship generates.",
+            detail:
+              "Equipment asks for more power than the ship generates. Switch something off, or start another reactor.",
           },
         ) + 16;
     const [title, ...rest] = state.status.split(": ");

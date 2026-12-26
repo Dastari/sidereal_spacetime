@@ -66,6 +66,7 @@
     "./station-shops": "./src/station-shops.ts",
     "./station-yard": "./src/station-yard.ts",
     "./first-crate": "./src/first-crate.ts",
+    "./power-help": "./src/power-help.ts",
     "./station-economy": "./src/station-economy.ts",
     "./economy-graph": "./src/economy-graph.ts",
     "./station-delivery-ship": "./src/station-delivery-ship.ts",
