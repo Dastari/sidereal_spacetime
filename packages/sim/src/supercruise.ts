@@ -96,6 +96,21 @@ export function letGoPoint(
       );
   return { x: x + ux * a + uy * r, y: y + uy * a - ux * r };
 }
+/** So long before it is too late to brake the pilot is told of a rock, s. */
+export const ROCK_WARNING_S = 3;
+/** The way of a ship in ordinary flight that has to be free of rocks: to where it stops when the pilot
+ * lets go so many seconds from now. */
+export function warnedWay(
+  ship: Flying,
+  ceiling: number,
+  push: Parameters<typeof letGoPoint>[2],
+  seconds = ROCK_WARNING_S,
+): SpacePoint | undefined {
+  const stop = letGoPoint(ship, ceiling, push);
+  return (
+    stop && { x: stop.x + ship.vx * seconds, y: stop.y + ship.vy * seconds }
+  );
+}
 /** Seconds until the pilot has to let go to come out at this place, at full field speed only. Below zero:
  * the ship flies past it. Undefined: it does not lie on the way. */
 export function letGoSeconds(

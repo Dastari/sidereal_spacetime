@@ -3464,6 +3464,9 @@ export const OwnResearchRow = __t.object("OwnResearchRow", {
 });
 export type OwnResearchRow = __Infer<typeof OwnResearchRow>;
 
+export const OwnRockAhead = __t.object("OwnRockAhead", {});
+export type OwnRockAhead = __Infer<typeof OwnRockAhead>;
+
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 
@@ -4092,6 +4095,14 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
   linkedMicros: __t.u64(),
 });
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
+
+export const RockAhead = __t.object("RockAhead", {
+  shipId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type RockAhead = __Infer<typeof RockAhead>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
@@ -5541,6 +5552,15 @@ export const ShipRest = __t.object("ShipRest", {
   checkedTick: __t.u64(),
 });
 export type ShipRest = __Infer<typeof ShipRest>;
+
+export const ShipRockAhead = __t.object("ShipRockAhead", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 
 export const ShipRun = __t.object("ShipRun", {
   id: __t.u32(),

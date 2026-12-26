@@ -453,6 +453,7 @@ import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
 import OwnRescueSuitRow from "./own_rescue_suit_table";
 import OwnResearchRow from "./own_research_table";
+import OwnRockAheadRow from "./own_rock_ahead_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
@@ -1305,6 +1306,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnResearchRow),
+  ownRockAhead: __table({
+    name: 'own_rock_ahead',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRockAheadRow),
   ownRosterEquipment: __table({
     name: 'own_roster_equipment',
     indexes: [
