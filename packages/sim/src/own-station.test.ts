@@ -4,7 +4,10 @@ import { OWN_STATION } from "@sidereal/content/own-station";
 import { validateShipPrefab } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { roundStationPlace, stationPlaceProblem } from "./own-station";
-import { compilePrefabShipSystems } from "./prefab-ship-systems";
+import {
+  compilePrefabShipSystems,
+  shipSystemsAvailability,
+} from "./prefab-ship-systems";
 import { shipBuildProblems } from "./ship-build-check";
 import { blockedDoors, piecesOutOfReach } from "./ship-plan-walk";
 
@@ -18,7 +21,12 @@ it("a station that one can own is whole, every door and thing can be reached, an
     expect(shipBuildProblems(plan, catalog)).toEqual([]);
     expect(blockedDoors(plan)).toEqual([]);
     expect(piecesOutOfReach(plan)).toEqual([]);
-    expect(compilePrefabShipSystems(plan, "ship-components-v1@4")).toBeTruthy();
+    // It lives on the sun: there is power for all of it, and nothing waits for fuel it has no tank for.
+    const systems = compilePrefabShipSystems(plan, "ship-components-v1@4"),
+      hungry = Object.entries(shipSystemsAvailability(systems)).filter(
+        ([, part]) => part.fuel < 1 || part.power < 1,
+      );
+    expect(hungry).toEqual([]);
     // A ship docks on two sides, and freight has a door of its own.
     const locks = plan.mounts.filter(({ component }) =>
       /^(airlock\.exterior|cargo-door)/.test(component),

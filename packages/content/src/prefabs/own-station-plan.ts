@@ -159,7 +159,9 @@ export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
     top("shield-a", "shield-emitter.md", [12, -11]),
     top("shield-b", "shield-emitter.md", [18, -11]),
     top("shield-c", "shield-emitter.md", [22, 5]),
-    module("reactor", "reactor.md", [8, -8], "port"),
+    // It lives on the sun: no reactor, so nobody has to bring fuel. Three batteries carry it further.
+    module("battery-b", "battery.lg", [9, -8], "port"),
+    module("battery-c", "battery.lg", [7, -7], "port"),
     module("coolant", "coolant-pump.lg", [5, -4], "starboard"),
     module("battery", "battery.lg", [21, -7], "fore"),
     module("life", "life-support.md", [26, -4], "starboard"),

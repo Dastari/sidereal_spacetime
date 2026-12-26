@@ -454,8 +454,8 @@ it("cannot be destroyed, but its guns and shields can", () => {
     for (let i = 0; i < 5; i++)
       applyShipStrike(ctx, theirs, mine(), [0, 11], 1e6, "kinetic", `hit-${i}`);
   });
-  expect(health(part("reactor.")).hp).toBeCloseTo(
-    health(part("reactor.")).maxHp * OWN_STATION.holdsShare,
+  expect(health(part("life-support.")).hp).toBeCloseTo(
+    health(part("life-support.")).maxHp * OWN_STATION.holdsShare,
   );
   expect(health(part("autocannon."))).toMatchObject({ hp: 0 });
   expect(health(part("shield-generator."))).toMatchObject({ hp: 0 });
