@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-services.v1",
   "planId": "tumbe",
-  "planRevision": 1,
+  "planRevision": 3,
   "revision": 1,
   "catalog": "ship-components-v1@5",
   "sections": [
@@ -33,7 +33,13 @@
       "id": "yard",
       "name": "Repair yard",
       "wing": "core",
-      "rooms": ["workshop", "bay"],
+      "rooms": [
+        "workshop",
+        "hangar-lobby",
+        "hangar-way",
+        "pad-bay-P1",
+        "own-hangar-P1"
+      ],
       "board": "board-yard",
       "breakerKw": 250
     }
@@ -590,8 +596,9 @@
   "roomLoadKw": {
     "tanks": 40,
     "workshop": 40,
-    "bay": 60,
-    "hall": 15
+    "hall": 15,
+    "pad-bay-P1": 30,
+    "own-hangar-P1": 30
   },
   "consoles": [
     {

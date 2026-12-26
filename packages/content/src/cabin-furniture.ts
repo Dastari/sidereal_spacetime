@@ -18,6 +18,13 @@ export interface CabinPiece {
   storage?: true;
   sit?: readonly Place[];
   lie?: readonly Place[];
+  /** The dark glass of a screen, in the frame of the piece: its middle, the z over
+   * the floor, and its size, metres. It looks to +Y. */
+  glass?: {
+    readonly at: readonly [x: number, y: number, z: number];
+    readonly widthM: number;
+    readonly heightM: number;
+  };
 }
 export const CABIN_FURNITURE = file.designs as unknown as readonly CabinPiece[];
 export const CABIN_DESIGNS = CABIN_FURNITURE.map(({ id }) => id);

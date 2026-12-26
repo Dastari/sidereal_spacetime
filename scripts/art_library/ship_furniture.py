@@ -23,7 +23,7 @@ sys.path[:0] = [str(HERE), str(HERE / "station_furnish")]
 sys.dont_write_bytecode = True
 
 import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
-from forms import FITTINGS, fillet, octagon, screen  # noqa: E402
+from forms import FITTINGS, fillet, fitting, octagon, screen  # noqa: E402
 
 import ship_first_wayfarer, ship_sofas  # noqa: E402,E401,F401
 from ship_paint import LAMPS, PAINT, rows, surface, turned  # noqa: E402
@@ -87,6 +87,11 @@ def custody(p):
                     p.box("primary", (0.01, 0.045), (-0.014, 0.014), (0, 0.010), 0)
 
 
+@fitting("cabin.finds.free", (1.5, 0.5, 1.25), "Shelf of finds with its six places free: what a player puts there is drawn there", "cabin")
+def _(p):
+    cabin.finds(p, bare=True)
+
+
 # Design of a fixture: its label, the drawing it is made of and what a ship puts on it.
 SHIP = {
     "cabin.shower": "Shower", "cabin.toilet": "Toilet", "cabin.basin": "Wash basin", "cabin.stove": "Galley stove",
@@ -96,7 +101,7 @@ SHIP = {
     "cabin.chair": ("Chair", "chair.cafe"), "cabin.chair.desk": ("Desk chair", "chair.desk"), "cabin.stool": ("Bar stool", "stool.bar"),
     "cabin.cushion": "Floor cushion", "cabin.bench.1": "Short bench", "cabin.bench.2": "Bench", "cabin.sofa.2": "Straight sofa",
     "cabin.desk": "Writing desk", "cabin.bed": "Captain's bed", "cabin.locker.suit": "Suit locker", "cabin.locker.gun": "Gun locker",
-    "cabin.safe": "Safe", "cabin.finds": "Shelf of finds", "cabin.telescope": "Telescope", "cabin.table.map": "Map table",
+    "cabin.safe": "Safe", "cabin.finds": ("Shelf of finds", "cabin.finds.free"), "cabin.telescope": "Telescope", "cabin.table.map": "Map table", "cabin.screen.wall": "Wall screen",
     "cabin.command.front": "Command post", "cabin.command.side": "Command post, side",
     "cabin.table.operating": "Operating table", "cabin.scanner": "Wall scanner", "cabin.stretcher": "Stretcher",
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
@@ -107,6 +112,7 @@ STORAGE = (
     "cabin.locker.gun",
     "cabin.cold-store",
     "cabin.safe",
+    "cabin.finds",
     "cabin.workbench",
 )
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
@@ -137,6 +143,9 @@ def build(design):
     for kind in ("sit", "lie"):
         if places := [[round(-u["at"][0], 3) + 0.0, round(-u["at"][1], 3) + 0.0, (u["faceDeg"] + 180) % 360] for u in p.uses if u["kind"].replace("sleep", "lie") == kind]:
             facts[kind] = places
+    for s in p.sockets:  # the glass of a screen: its middle, out of the wall and over the floor, and its size
+        if s["name"] == "screen" and design.startswith("cabin.screen"):
+            facts["glass"] = dict(at=[round(-s["at"][0], 3) + 0.0, round(-s["at"][1], 3) + 0.0, s["at"][2]], widthM=s["size"][0], heightM=s["size"][1])
     if design == "cabin.cell.bed":  # the drawing has no mark; the place is the one of the stations
         facts["lie"] = [[0.0, 0.08, 0]]
     pin = dict(id="prop." + design, sha256=hashlib.sha256(block).hexdigest(), triangles=count, bytes=len(block),

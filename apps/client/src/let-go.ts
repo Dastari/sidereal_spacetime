@@ -1,6 +1,6 @@
 import { cruiseSpeed, meets } from "@sidereal/sim/autopilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
-import { letGoPoint, letGoSeconds } from "@sidereal/sim/supercruise";
+import { letGoPoint, letGoSeconds, warnedWay } from "@sidereal/sim/supercruise";
 
 type Point = { x: number; y: number };
 
@@ -22,7 +22,7 @@ export function letGoMark(
     field?: { speed: number; ending: string };
     /** The waypoint or what is selected. A planet ends the field by itself. */
     goal?: Point;
-    /** The rocks that the ship can see. */
+    /** The rocks that the ship can see, and the first one that its scanner finds on the way. */
     rocks?: Iterable<Point & { radius: number }>;
     /** Of the ship itself. */
     radiusM?: number;
@@ -32,8 +32,9 @@ export function letGoMark(
     at = letGoPoint(ship, ceiling, envelope, field?.speed);
   if (!at) return;
   if (!field) {
+    const way = warnedWay(ship, ceiling, envelope)!;
     for (const { x, y, radius } of rocks)
-      if (meets(ship, at, { x, y, radius: radius + radiusM }) !== undefined)
+      if (meets(ship, way, { x, y, radius: radius + radiusM }) !== undefined)
         return {
           ...{ ...at, label: "Stops", alert: true },
           lines: ["Rock in the way"],

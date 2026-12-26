@@ -163,6 +163,8 @@ type MachineFacts = Readonly<
 export function createFloorLine(
   floor: Floor,
   names: Readonly<Record<string, string>>,
+  /** False for somebody who may not open the crates. */
+  counted = true,
 ) {
   let runs = readRuns(floor),
     goods = goodsOn(floor, runs),
@@ -213,6 +215,7 @@ export function createFloorLine(
         count,
       })),
       capacity: bin.capacity,
+      ...(!counted && { uncounted: true }),
       closed: bin.closed,
     }));
     const ends: LineStop[] = belts.flatMap((b) =>
@@ -285,7 +288,11 @@ export function createFloorLine(
             items: [item],
             via: item.via,
             state: tank.stock > 0 ? "moving" : "empty",
-            other: { id: spot.id, name: names[spot.id] ?? `${item.name} tank` },
+            other: {
+              id: spot.id,
+              name: names[spot.id] ?? `${item.name} tank`,
+              crate: true,
+            },
           },
         ];
       });

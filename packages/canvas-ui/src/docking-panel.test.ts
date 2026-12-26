@@ -26,10 +26,13 @@ function draw(
   room = area,
 ) {
   const buttons = new Map<string, () => void>();
-  const words: string[] = [];
+  const words: string[] = [],
+    labels: string[] = [];
   const ui = serviceTestUi({
-    button: ((id: string, _label: string, _r: unknown, run: () => void) =>
-      buttons.set(id, run)) as never,
+    button: ((id: string, label: string, _r: unknown, run: () => void) => {
+      buttons.set(id, run);
+      labels.push(label);
+    }) as never,
     text: ((text: string) => words.push(text)) as never,
   });
   const actions = {
@@ -48,7 +51,7 @@ function draw(
   const toggles = new Map(
     ui.hits.map((hit) => [hit.id, () => void hit.action?.()]),
   );
-  return { buttons, toggles, words, actions, changed, rect };
+  return { buttons, labels, toggles, words, actions, changed, rect };
 }
 
 it("lets a ship ask that this page does not know (#1603)", () => {
@@ -169,6 +172,17 @@ it("says when a berth is no longer kept, but not after the pilot gave it up", ()
   // The answer of the server takes a moment.
   draw(panel, kept);
   expect(draw(panel).words.join(" ")).not.toContain(lost);
+});
+
+it("calls a landing pad a pad, in the list and afterwards", () => {
+  const panel = createDockingPanel(),
+    pad = { kind: "pad", place: "Landing pads" } as const;
+  draw(panel, { free: [{ id: "P2", ...pad }] }).buttons.get("dock-ask")!();
+  expect(draw(panel, { free: [{ id: "P2", ...pad }] }).labels).toContain(
+    "Pad P2",
+  );
+  draw(panel, { phase: "assigned", berthId: "P2", kind: "pad" });
+  expect(draw(panel).words.join(" ")).toContain("Pad P2 is no longer kept");
 });
 
 it("lets a ship that waits for one berth take another one (#1682)", () => {

@@ -30,6 +30,7 @@ import {
   berthHalfM,
   berthLamps,
   berthRoute,
+  gateSignal,
   holdRings,
   lampLevel,
   lampSignal,
@@ -752,16 +753,20 @@ function createStation(
       else if (light.kind === "berth")
         light.signal = signals.berths.get(light.berthId) ?? "idle";
       else if (light.kind !== "steady" && light.kind !== "hatch") {
-        const lane = signals.lanes.get(light.laneId)?.signal ?? "idle";
+        const { laneId } = light,
+          lane =
+            light.kind === "gate"
+              ? gateSignal(
+                  { id: laneId, oneWay: light.oneWay },
+                  signals,
+                  state.viewer,
+                )
+              : (signals.lanes.get(laneId)?.signal ?? "idle");
         light.signal =
           light.kind === "ring" ? (lane === "hold" ? "hold" : "idle") : lane;
         // Ships leave a lane for both ways through the gate they came in by.
         if (light.kind === "gate" && light.face)
-          glow.reshape(
-            light.quad,
-            GATE_SHAPES[lane],
-            lane === "outbound" && !light.oneWay,
-          );
+          glow.reshape(light.quad, GATE_SHAPES[lane], lane === "outbound");
       }
     }
   }
@@ -933,6 +938,7 @@ function createStation(
             state.landed?.some((s) => s.aboard && s.berthId === berth.id)
               ? left
               : 1,
+            detail,
           )
         )
           changed = true;

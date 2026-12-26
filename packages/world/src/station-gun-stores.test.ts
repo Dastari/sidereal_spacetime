@@ -110,7 +110,7 @@ test("the guns of a station are storage: they fire from it, fill up from their m
       ...{ visitId: visit.visitId, deckId: visit.deckId },
       ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 1n },
     });
-    stepOutsideReach(ctx, 0n);
+    stepOutsideReach(ctx, 200_000n);
   });
   // A stack of the small rounds is light enough to carry.
   const box = ammoBoxes(db, GUNS).get("gun-4-defence")!,

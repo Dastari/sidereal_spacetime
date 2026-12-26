@@ -265,6 +265,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "shipCover",
   "shipJumpDrive",
   "shipIssue",
+  "shipRockAhead",
   "shipPowerDevice",
   "shipDeviceSwitch",
   "shipLamps",
