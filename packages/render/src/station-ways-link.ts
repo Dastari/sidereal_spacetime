@@ -71,6 +71,7 @@ export interface StationWaysState {
   batteries?: readonly StationBatteryRow[];
   /** Which of its other machines run. */
   machines?: readonly StationMachineRow[];
+  brokenEquipment?: readonly string[];
   /** What its cranes do. */
   cranes?: readonly StationCraneRow[];
 }
