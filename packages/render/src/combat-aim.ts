@@ -150,19 +150,8 @@ export function createCombatAim(
     mesh.setEnabled(false);
   }
 
-  function aim(
-    localX: number,
-    localY: number,
-    range = 60,
-    options: CombatAimOptions = {},
-  ) {
-    if (
-      !pointer ||
-      !scene.activeCamera ||
-      !Number.isFinite(range) ||
-      range <= 0
-    )
-      return;
+  function aim(localX: number, localY: number, options: CombatAimOptions = {}) {
+    if (!pointer || !scene.activeCamera) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const engine = scene.getEngine();

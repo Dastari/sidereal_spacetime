@@ -113,10 +113,10 @@ export const outsideFrame = (shipId: string): DeckCollisionFrame => ({
 type Weapon = AmmoSocket & { reachM: number };
 const socketsOf = new WeakMap<object, Weapon[]>();
 /** After the bodies moved. */
-export function stepOutsideReach({ db, timestamp }: Context, now: bigint) {
+export function stepOutsideReach({ db }: Context, now: bigint) {
   if (!stepStarts(now, 200_000n)) return;
   for (const body of db.evaBody.iter()) {
-    const row = reachOf(db, body, timestamp.microsSinceUnixEpoch),
+    const row = reachOf(db, body, now),
       old = db.characterCargoReach.id.find(body.characterId);
     if (!row) {
       if (old?.deckId === OUTSIDE_DECK)

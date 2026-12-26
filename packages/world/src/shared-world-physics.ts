@@ -458,6 +458,11 @@ export function stepSharedWorld(
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
+    /** Somebody at the helm steers this ship in this step, in ordinary flight. */
+    flownByHand?(
+      ship: ShipMotionRow,
+      definition: ReturnType<typeof resolveShipFlightDefinition>,
+    ): void;
     /** Ships that fly by order, with or without somebody at the helm (`ship-autopilot.ts`). */
     autopilot?: {
       ordered(shipId: string): boolean;
@@ -1040,6 +1045,7 @@ export function stepSharedWorld(
       (helm || !actor?.connected || age < 0n || age >= UNFLOWN_MICROS)
     )
       steered = hooks.autopilot?.leftAlone?.(ship, definition);
+    if (piloted && !steered && !inField) hooks.flownByHand?.(ship, definition);
     const enabled = piloted || !!steered;
     const command = steered ?? (enabled && age < 300000n ? input! : undefined);
     if (definition.status === "ready") {

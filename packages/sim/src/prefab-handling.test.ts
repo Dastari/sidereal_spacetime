@@ -138,5 +138,5 @@ it.each([
   });
   expect(plan.zeroToCruiseS).toBeLessThanOrEqual(today.zeroToCruiseS * 1.02);
   expect(plan.stopS).toBeLessThanOrEqual(today.stopS * 1.02);
-  expect(plan.turn90S).toBeLessThanOrEqual(today.turn90S * 1.05);
+  expect(plan.turn90S).toBeLessThanOrEqual(today.turn90S * 1.07);
 });

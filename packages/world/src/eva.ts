@@ -1709,8 +1709,9 @@ function persistSuitStep(
     mode: base.mode === "free" ? "free" : "hold",
   });
   const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  // What is empty is empty: a share of the last drop would never end.
   const used = (before: number, after: number, share: number) =>
-    before - (before - after) * share;
+    after <= 0 ? 0 : before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,

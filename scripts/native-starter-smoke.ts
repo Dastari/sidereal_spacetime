@@ -8,7 +8,7 @@ import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
 import { enterOnFreshPower } from "../apps/client/src/pilot-power";
 import { FED_WREN_PLAN_PIN } from "../packages/world/src/prefab-ship-pins";
-import { traversalWait as wait } from "./traversal-smoke";
+import { waitUntil as wait } from "./smoke-wait";
 
 /** The starter ship the standard smoke configures: the one every new captain gets. */
 export const STARTER_PREFAB_ID = FED_WREN_PLAN_PIN.prefabId;
@@ -145,7 +145,7 @@ type EventTable = {
 };
 
 /**
- * Wake when SpacetimeDB delivers a power or flight row. Falls back to `traversalWait` for
+ * Wake when SpacetimeDB delivers a power or flight row. Falls back to `waitUntil` for
  * minimal test doubles that omit event registration methods.
  */
 async function waitForPilotReadiness(
@@ -183,7 +183,7 @@ async function waitForPilotReadiness(
       if (ready()) finish();
     };
     const timer = setTimeout(
-      () => finish(Error("Traversal review timeout: " + message)),
+      () => finish(Error("Timeout: " + message)),
       timeout,
     );
     for (const table of tables) {

@@ -5,6 +5,8 @@ import {
   LOOP_GUARD,
   loopSeconds,
   type ShipLoop,
+  fieldSounds,
+  environmentSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -36,6 +38,8 @@ const rows: Record<string, Row> = Object.assign(
     "r008",
     "r009",
     "r010",
+    "r011",
+    "r012",
   ].map((rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString())),
 );
 
@@ -47,7 +51,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(63);
+  expect(beds.length).toBe(70);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -91,7 +95,8 @@ it("repeats the sounds heard most often with at least four takes", () => {
     "click",
     "glass-door-open",
     "glass-door-close",
-    "station-alarm-end",
+    "guide-alert",
+    "guide-evacuate",
     "station-door-open",
     "station-door-close",
     "lift-doors-open",
@@ -103,6 +108,8 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Charge the 19 on-demand sprites separately. Four takes each, including
   // two full-length pad movements. The first-minute allowance is unchanged.
+  const environment = { opus: 0, mp3: 0 };
+  const field = { opus: 0, mp3: 0 };
   const equipment = { opus: 0, mp3: 0 };
   const stars = { opus: 0, mp3: 0 };
   const storm = { opus: 0, mp3: 0 };
@@ -118,25 +125,41 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = equipmentSounds.has(key)
-        ? equipment
-        : stellarSounds.has(key)
-          ? stars
-          : stormShipSounds.has(key)
-            ? storm
-            : actionShipSounds.has(key)
-              ? actions
-              : key === "air-loss" || key === "departure"
-                ? notices
-                : key === "cutter-bite" || key === "ore-split"
-                  ? mining
-                  : total;
+      const budget = environmentSounds.has(key)
+        ? environment
+        : fieldSounds.has(key)
+          ? field
+          : equipmentSounds.has(key)
+            ? equipment
+            : stellarSounds.has(key)
+              ? stars
+              : stormShipSounds.has(key)
+                ? storm
+                : actionShipSounds.has(key)
+                  ? actions
+                  : key === "air-loss" || key === "departure"
+                    ? notices
+                    : key === "cutter-bite" || key === "ore-split"
+                      ? mining
+                      : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // Five guarded field and terminal loops, sixteen four-take events.
+  // Keep the additional on-demand downloads separate from speculative loading.
+  for (const key of environmentSounds)
+    expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
+  expect(environment.opus).toBeLessThanOrEqual(1_441_781);
+  expect(environment.mp3).toBeLessThanOrEqual(1_697_268);
+  // On demand only. Three display sizes and one cave bed, plus four
+  // independent cuts of each screen, reading, damage and mining event.
+  for (const key of fieldSounds)
+    expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
+  expect(field.opus).toBeLessThanOrEqual(1_411_249);
+  expect(field.mp3).toBeLessThanOrEqual(1_566_944);
   // Six local loops and ten four-take files. No menu or first-minute
   // preload increase. Charge just these downloads to the new bank.
   expect(equipment.opus).toBeLessThanOrEqual(843_985);
@@ -164,14 +187,12 @@ it("pins both formats by content and stays inside the download budget", () => {
   // only the net encoded increase to the existing budget below.
   total.opus -= 109_979 - 31_127;
   total.mp3 -= 127_240 - 36_020;
-  // r006 replaces the two gate impacts and three alarm files, and adds
-  // a 1.5 s pull, a 650 ms return and the drive pair. Charge only the net change.
-  total.opus -= 302_228 - 213_381;
-  total.mp3 -= 405_828 - 373_348;
-  // r004 adds 19 actions with four takes each and five guarded 16 s
-  // beds on demand. Keep the same allowance for the older recordings.
-  // Two guarded station alarm perspectives and four short releases.
-  // Add only their encoded bytes to the on-demand bank.
-  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815 + 161_370);
-  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120 + 305_388);
+  // r006 replaces two gate impacts and adds the pull, return and drive
+  // pair. Only the six jump files remain after retiring both station horns.
+  total.opus -= 85_661 - 52_011;
+  total.mp3 -= 103_560 - 67_960;
+  // r004 adds 19 actions and five guarded beds. Remove the retired
+  // reactor horn from the original bank's allowance as well.
+  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815 - 21_867);
+  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120 - 24_980);
 }, 30_000);
