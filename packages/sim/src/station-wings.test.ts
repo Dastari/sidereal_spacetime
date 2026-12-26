@@ -122,11 +122,13 @@ test("a new wing is reached through its passage, grows, turns, and goes again", 
 });
 
 test("a new wing stands in nobody's way", () => {
-  const said = new Set<string>();
-  for (const add of spots([24, 16]))
-    said.add(refused([add]).replace(/^New room /, ""));
-  expect([...said].join("\n")).toMatch(/in another wing/);
-  expect([...said].join("\n")).toMatch(/berth|lane|parked/);
+  const missing = new Set([/in another wing/, /berth|lane|parked/]);
+  for (const add of spots([24, 16])) {
+    const said = refused([add]);
+    for (const what of missing) if (what.test(said)) missing.delete(what);
+    if (!missing.size) break;
+  }
+  expect([...missing]).toEqual([]);
   const add = placed();
   // A wing beside the station without a passage is no part of it.
   expect(
