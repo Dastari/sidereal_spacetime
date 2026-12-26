@@ -44,15 +44,6 @@ export function gameFiles(parts: Parts, names: readonly string[]) {
  * `gallery-window.ts` and `gallery-page.ts` are its small front. */
 const SAMPLES =
   /\/canvas-ui\/src\/(?:[\w-]+\/)*(?:[\w-]+-)?gallery(?!-(?:window|page)\.ts)[\w-]*\.ts$/;
-/** Sample pages that every player would download with these files. */
-function samplesIn(parts: Parts, files: readonly string[]) {
-  const all = new Set([...firstFiles(parts), ...files.map((f) => f.slice(1))]);
-  return parts
-    .filter(({ fileName }) => all.has(fileName))
-    .flatMap(
-      ({ moduleIds }) => moduleIds?.filter((m) => SAMPLES.test(m)) ?? [],
-    );
-}
 
 /** Lists the files that come after sign-in, so the sign-in screen can bring them
  * in once it stands, without running them. */
@@ -62,7 +53,15 @@ export const listGameFiles = (names: readonly string[]): Plugin => ({
   generateBundle(_options, bundle) {
     const parts = Object.values(bundle).filter((part) => part.type === "chunk");
     const files = gameFiles(parts, names),
-      samples = samplesIn(parts, files);
+      all = new Set([...firstFiles(parts), ...files.map((f) => f.slice(1))]),
+      eager = parts.filter(({ fileName }) => all.has(fileName)),
+      samples = eager.flatMap(({ moduleIds }) =>
+        moduleIds.filter((m) => SAMPLES.test(m)),
+      );
+    if (eager.some(({ name }) => name === "babylon-wgsl"))
+      this.error(
+        "WebGL clients would download Babylon's WebGPU shaders at sign-in",
+      );
     if (samples.length)
       this.error(
         `Every player would download the UI kit's sample pages. Import them only with import(): ${samples.join(", ")}`,
