@@ -1,3 +1,4 @@
+import type { Technology } from "./technology";
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import type { Crane, Gantry } from "./gantry";
@@ -240,6 +241,8 @@ export interface StationOutsideItem {
   lane?: string;
 }
 export interface StationPlan {
+  /** Finish of the plant and lifting gear. Omitted on the original stations. */
+  plantTechnology?: Technology;
   schema: "sidereal.station-plan.v1";
   id: string;
   revision: number;
