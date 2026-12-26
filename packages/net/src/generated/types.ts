@@ -6862,6 +6862,15 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
 
+export const StationSecondHand = __t.object("StationSecondHand", {
+  itemId: __t.string(),
+  stationId: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  soldMicros: __t.i64(),
+});
+export type StationSecondHand = __Infer<typeof StationSecondHand>;
+
 export const StationSectionInView = __t.object("StationSectionInView", {
   sectionId: __t.string(),
   stationId: __t.string(),
@@ -7698,6 +7707,18 @@ export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
 export const VisibleSalvageItems = __t.object("VisibleSalvageItems", {});
 export type VisibleSalvageItems = __Infer<typeof VisibleSalvageItems>;
 
+export const VisibleSecondHand = __t.object("VisibleSecondHand", {});
+export type VisibleSecondHand = __Infer<typeof VisibleSecondHand>;
+
+export const VisibleSecondHandRow = __t.object("VisibleSecondHandRow", {
+  itemId: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  credits: __t.u64(),
+  soldMicros: __t.i64(),
+});
+export type VisibleSecondHandRow = __Infer<typeof VisibleSecondHandRow>;
+
 export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
@@ -7858,6 +7879,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   loaded: __t.bool(),
   goods: __t.string(),
   news: __t.string(),
+  brings: __t.string(),
 });
 export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
 

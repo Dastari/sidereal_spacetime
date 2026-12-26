@@ -57,6 +57,7 @@ import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyBulkGoodsReducer from "./buy_bulk_goods_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyOwnStationReducer from "./buy_own_station_reducer";
+import BuySecondHandReducer from "./buy_second_hand_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShipRepairReducer from "./buy_ship_repair_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
@@ -542,6 +543,7 @@ import VisiblePlacedGearRow from "./visible_placed_gear_table";
 import VisibleRackSlotsRow from "./visible_rack_slots_table";
 import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
 import VisibleSalvageItemsRow from "./visible_salvage_items_table";
+import VisibleSecondHandRow from "./visible_second_hand_table";
 import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
@@ -1927,6 +1929,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSalvageItemsRow),
+  visibleSecondHand: __table({
+    name: 'visible_second_hand',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleSecondHandRow),
   visibleShieldImpacts: __table({
     name: 'visible_shield_impacts',
     indexes: [
@@ -2255,6 +2264,7 @@ const reducersSchema = __reducers(
   __reducerSchema("buy_bulk_goods", BuyBulkGoodsReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_own_station", BuyOwnStationReducer),
+  __reducerSchema("buy_second_hand", BuySecondHandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
