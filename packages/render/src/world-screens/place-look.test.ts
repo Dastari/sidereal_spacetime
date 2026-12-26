@@ -35,7 +35,7 @@ test("a picture has the look of the camera that it comes from, also after a swit
     });
     const glass = scene.getMaterialByName("world-screen:s:0") as ShaderMaterial;
     vi.spyOn(glass, "setVector3").mockImplementation((name, value) => {
-      tone(name, value.asArray());
+      tone(name, [value.x, value.y, value.z]);
       return glass;
     });
   };
