@@ -3,6 +3,21 @@ vi.mock("spacetimedb/server", async () =>
   (await import("../spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("../auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
+/** A test may let people stand somewhere else. */
+const moved = vi.hoisted(() => new Map<string, { x: number; y: number }>());
+vi.mock("@sidereal/sim/npc-places", async (original) => {
+  const real = await original<typeof import("@sidereal/sim/npc-places")>();
+  return {
+    ...real,
+    npcPlaces: (...of: Parameters<typeof real.npcPlaces>) =>
+      new Map(
+        [...real.npcPlaces(...of)].map(([id, at]) => [
+          id,
+          { ...at, ...moved.get(id) },
+        ]),
+      ),
+  };
+});
 import { briefingFaults } from "@sidereal/content/screen-briefings";
 import { npcProfile } from "@sidereal/content/npcs";
 import {
@@ -39,7 +54,9 @@ let w: ReturnType<typeof stationWorld>;
 let clock = 1_000_000_000n;
 beforeEach(() => {
   w = stationWorld();
+  moved.clear();
   Object.assign(w.db, knowledgeTables(), {
+    stationDoorState: table("id", { by_station: "stationId" }),
     personNote: table("id", { by_character: "characterId" }),
     shipMotion: table("shipId"),
   });
@@ -244,6 +261,34 @@ describe("overhearing", () => {
     wait(6_000);
     expect(line(1)).toBeUndefined();
     expect(facts(1)).toEqual([]);
+  });
+  test("not through a wall or a shut door, but through an open one", () => {
+    // Both stand on the wharf at the door to arrivals, which is 130..138, 128.
+    const { lines, people } = HEARD["wharf-ice"]!,
+      door = (open: boolean) => {
+        const id = `${STATION}/arrivals--wharf--2`,
+          { stationDoorState: doors } = w.db;
+        doors.id.delete(id);
+        doors.insert({
+          ...{ id, stationId: STATION, wayId: "arrivals--wharf--2", open },
+          ...{ fromOpen: open ? 1 : 0, sinceMicros: 0n, clearedMicros: 0n },
+          ...{ locked: false, refused: false },
+        });
+      };
+    for (const [i, person] of people.entries())
+      moved.set(person, { x: 133 + i * 2, y: 130 });
+    goTo(1, { x: 134, y: 131, deck: 2 });
+    goTo(2, { x: 134, y: 126.5, deck: 2 });
+    wait(3_000);
+    expect([line(1)?.text, line(2)]).toEqual([lines[0], undefined]);
+    door(true);
+    wait(4_000);
+    expect(line(2)?.text).toBe(lines[1]);
+    door(false);
+    wait(4_000);
+    expect(line(1)).toBeDefined();
+    expect(line(2)).toBeUndefined();
+    expect(facts(2)).toEqual([]);
   });
   test("the talk looks who is there with each line, not at every step, and the views do not follow the walk", () => {
     const { lines, people } = HEARD["wharf-ice"]!;

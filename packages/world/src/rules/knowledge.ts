@@ -27,17 +27,20 @@ import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
+import { stationRoomsInEarshot } from "@sidereal/sim/station-visibility";
 import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isDead } from "../combat-damage";
 import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
+import { stationPassages } from "../station-passages";
 import { conductOf } from "../station-sight";
 import {
   stationPeople,
   stationPlaceOf,
   stationStructureOf,
 } from "../station-visit";
+import { stationPersonRooms } from "../station-ways";
 import { nowMs, type Context } from "./facts";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -349,7 +352,7 @@ const placeWords = ({ plan }: CompiledStation, room: string) => [
 
 // ------------------------------------------------------------------- hearing
 
-/** From here one hears every word. */
+/** From here one hears every word, in the same room or through an open door. */
 export const HEAR_TALK_M = 5;
 /** A line stays as long as it takes to read it. */
 const lineMicros = (text: string) => BigInt(1_800 + text.length * 55) * 1000n;
@@ -411,10 +414,7 @@ function sayLine(
   const { activeHearing } = ctx.db,
     now = ctx.timestamp.microsSinceUnixEpoch,
     ms = nowMs(ctx),
-    near = people.filter(
-      ({ deck, x, y }) =>
-        deck === at.deck && Math.hypot(x - at.x, y - at.y) <= HEAR_TALK_M,
-    ),
+    near = listeners(ctx, station, stationId, people, at),
     rows = [...activeHearing.by_station.filter(stationId)].filter(
       (row) => row.talk === id,
     );
@@ -459,6 +459,31 @@ interface Said {
   station: CompiledStation;
   stationId: string;
   people: PersonHere[];
+}
+/** Whoever is near enough, with no wall and no shut door between. */
+function listeners(
+  ctx: Context,
+  station: CompiledStation,
+  stationId: string,
+  people: readonly PersonHere[],
+  at: NonNullable<ReturnType<typeof speakersOf>>,
+) {
+  const near = people.filter(
+      ({ deck, x, y }) =>
+        deck === at.deck && Math.hypot(x - at.x, y - at.y) <= HEAR_TALK_M,
+    ),
+    deck = station.decks.get(at.deck);
+  if (!near.length || !deck) return [];
+  const rooms = stationRoomsInEarshot(
+    deck,
+    at.room,
+    stationPassages(ctx, stationId).doors,
+  );
+  return near.filter((person) =>
+    stationPersonRooms(ctx, { ...person, station, stationId }).some((id) =>
+      rooms.has(id),
+    ),
+  );
 }
 /** Between the two of them. */
 function speakersOf(station: CompiledStation, { people }: HeardTalk) {
