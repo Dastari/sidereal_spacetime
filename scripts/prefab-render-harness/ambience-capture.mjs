@@ -1,7 +1,7 @@
 /**
  * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
- * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "wait" }]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "wait", "measure": frames }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -56,7 +56,7 @@ try {
   }
   console.log("ready", (await run("window.__error")) ?? "");
   for (const shot of JSON.parse(readFileSync(list, "utf8"))) {
-    const { name, wait = 3, storm, after = 0, ...set } = shot;
+    const { name, wait = 3, storm, after = 0, measure = 0, ...set } = shot;
     const facts = await run(`(async()=>{
       Object.assign(__areas, ${JSON.stringify(set)}); __areas.show();
       ${storm ? `__areas.storm(${JSON.stringify(storm)}, ${after}); __areas.show();` : "__areas.go();"}
@@ -65,9 +65,19 @@ try {
       // The glide takes seconds of the game: small pictures until it is there.
       if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }
       await frames(3);
+      // Time of the page itself in a picture, and from one picture to the next (here without a graphics card).
+      let own = 0, begun = 0, all = performance.now();
+      if (${measure}) {
+        const a = __scene.onBeforeAnimationsObservable.add(() => (begun = performance.now())),
+          b = __scene.onAfterRenderObservable.add(() => (own += performance.now() - begun));
+        await frames(${measure});
+        a.remove(); b.remove();
+      }
+      all = performance.now() - all;
       const { ambience, strike } = __areas.now;
       return JSON.stringify({ s: Math.round((performance.now() - start) / 100) / 10, rocks: __areas.rocks,
-        fog: ambience.fog.density, sky: ambience.backdrop, strike: strike && strike.light });
+        fog: ambience.fog.density, sky: ambience.backdrop, strike: strike && strike.light,
+        ...(${measure} && { ownMs: Math.round(own / ${measure} * 100) / 100, pictureMs: Math.round(all / ${measure}), draws: engine._drawCalls?.current }) });
     })()`);
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${out}/${name}.png`, Buffer.from(data, "base64"));

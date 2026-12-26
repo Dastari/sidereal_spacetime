@@ -18,6 +18,8 @@ import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { spaceRegion } from "@sidereal/sim/space-background";
 
+import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
+import { asteroidMineral } from "../../packages/render/src/environment/asteroid-voxel";
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
   page = window as unknown as Record<string, unknown>;
@@ -44,7 +46,9 @@ function rocksNear(x: number, y: number): Body[] {
           out.push({
             ...{ id: rock.id, x: rock.x, y: rock.y, height: rock.height },
             ...{ radius: rock.radius, seed: rock.seed, kind: "asteroid" },
-            appearance: rock.veins.map((v) => v.materialId).join() || "none",
+            appearance: asteroidMineral(
+              rock.veins[0]?.materialId.replace("water-", ""),
+            ),
             ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
           });
   return out;
@@ -57,6 +61,7 @@ Date.now = () => stopped ?? realNow();
 async function main() {
   const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
+  const nozzles = prefabNozzleLayout(doc, defaultPrefabComponentCatalog());
   const ordinary = spaceRegion(map),
     dark = spaceRegion({
       ...map,
@@ -76,12 +81,19 @@ async function main() {
     calm: false,
     /** Only the ordinary space of the system. */
     plain: false,
+    /** How hard the main engines burn, 0 to 1. */
+    thrust: 0,
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
       rocks = rocksNear(x, y);
       Object.assign(state, { x, y, heading: areas.at.heading });
       state.reducedFlash = areas.calm;
+      state.flightActuators = nozzles.map((n) => ({
+        ...n,
+        placedObjectId: `ship:${n.id}`,
+        throttle: n.kind === "main" ? areas.thrust : 0,
+      })) as never;
       state.spaceRegion = areas.plain ? ordinary : dark;
       world.update({ ...state });
     },
@@ -99,6 +111,8 @@ async function main() {
       }
     },
     go: () => (stopped = undefined),
+    /** The next picture of a film: a tenth of a second later. */
+    tick: () => (stopped = (stopped ?? 1_800_000_000_000) + 100),
     get now() {
       return world.area;
     },
