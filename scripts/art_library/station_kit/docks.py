@@ -342,7 +342,7 @@ GIRDER = 9.55  # nothing hangs lower over the lane: the dish of a large ship rea
 @piece("dock.lane.tower", (7, 7, 15), "Tower at the side of a lane gate; the signal of the lane shines on the dark face of its head. The girder comes in at +X")
 def _(p):
     # Keel with its jets, below the lane.
-    p.lathe("metal", [(0.0, -4.2), (0.55, -4.2), (0.8, -3.5)], (0, 0), 12, shade=GRAPHITE, sharp=0.5)
+    p.lathe("metal", [(0.0, -4.2), (0.55, -4.2), (0.8, -3.5)], (0, 0), 8, shade=GRAPHITE, sharp=0.5)
     p.prism("secondary", octagon(-1.5, -1.5, 1.5, 1.5, 0.55), -3.6, -2.7, "z", 0.12, 1)
     p.prism("secondary", octagon(-2.1, -2.1, 2.1, 2.1, 0.75), -2.8, -1.5, "z", 0.16, 1)
     p.prism("metal", octagon(-1.2, -1.2, 1.2, 1.2, 0.42), -1.6, HEAD - 1.6, "z", 0.05, 1, GRAPHITE * 1.4, skip_ends="01")
@@ -356,16 +356,16 @@ def _(p):
     # A pod with a jet before and behind holds the tower in its place.
     for s in (-1, 1):
         with p.at(0, 0, 0, 0 if s < 0 else pi):
-            p.box("metal", (-0.35, 0.35), (-2.5, -1.1), (-0.65, 0.05), 0.05, shade=STEEL * 0.8)
+            p.box("metal", (-0.35, 0.35), (-2.5, -1.1), (-0.65, 0.05), 0, shade=STEEL * 0.8, skip="fb")
             p.prism("secondary", octagon(-1.15, -1.15, 1.15, 0.95, 0.4), -3.7, -2.3, "y", 0.12, 1)
             p.prism("primary", octagon(-0.85, 0.70, 0.85, 1.25, 0.20), -3.5, -2.5, "y", 0.07, 1, PALE)
-            p.box("accent", (-1.18, 1.18), (-3.18, -2.82), (-0.45, 0.25), 0.02)
+            p.box("accent", (-1.18, 1.18), (-3.18, -2.82), (-0.45, 0.25), 0)
             for x in (-0.55, 0.55):
-                p.prism("dark", octagon(x - 0.34, -0.45, x + 0.34, 0.23, 0.12), -3.86, -3.66, "y", 0.03, 1)
+                p.prism("dark", octagon(x - 0.34, -0.45, x + 0.34, 0.23, 0.12), -3.86, -3.66, "y", 0, skip_ends="1")
     # Head: a small platform, as below the guns and the pylons. No accent here: red beside the sign reads as "stop".
     rim(p, 3.4, HEAD, lamps=False, hashes=False, plates=False)
     p.prism("secondary", octagon(-2.55, -2.55, 2.55, 2.55, 0.9), HEAD - 0.16, HEAD + 0.16, "z", 0.08, 1, skip_ends="0")
-    p.prism("dark", octagon(-2.3, -2.3, 2.3, 2.3, 0.8), HEAD + 0.1, HEAD + 0.18, "z", 0.02, 1, skip_ends="0")
+    p.prism("dark", octagon(-2.3, -2.3, 2.3, 2.3, 0.8), HEAD + 0.1, HEAD + 0.18, "z", 0, skip_ends="0")
     for turn in range(4):
         with p.at(0, 0, 0, turn * pi / 2 + pi / 4):
             p.prism("secondary", octagon(-0.55, -3.0, 0.55, -2.55, 0.14), HEAD + 0.02, HEAD + 0.30, "z", 0.04, 1, skip_ends="0")
