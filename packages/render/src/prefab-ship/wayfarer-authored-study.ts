@@ -30,6 +30,7 @@ import {
   SURFACE_FAMILIES,
   type SurfaceFamily,
 } from "../molded-plastic";
+import { shieldEmitterSurface } from "@sidereal/content/ship-component-paint";
 import { isRotor, reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
@@ -717,6 +718,9 @@ export async function loadAuthoredStudy(
           sourceMaterialIdentity(source, definition, family),
           ...(original.name === "ion" && piece.id.startsWith("reactor.")
             ? ["reactor"]
+            : []),
+          ...(shieldEmitterSurface(piece.id, original.name)
+            ? ["shield-emitter"]
             : []),
           palette[original.name]?.sourceSlotName ?? null,
           options.themed
