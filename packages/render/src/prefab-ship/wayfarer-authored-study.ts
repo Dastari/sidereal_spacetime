@@ -33,7 +33,10 @@ import {
   type SurfaceFamily,
 } from "../molded-plastic";
 import { plasmaLamp } from "../gun-kit/pieces";
-import { shieldEmitterSurface } from "@sidereal/content/ship-component-paint";
+import {
+  shieldEmitterSurface,
+  solarCellColour,
+} from "@sidereal/content/ship-component-paint";
 import { isRotor, reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
@@ -727,6 +730,7 @@ export async function loadAuthoredStudy(
             ? ["reactor"]
             : []),
           ...(plasmaLamp(piece.id, original.name) ? ["plasma-lamp"] : []),
+          ...(solarCellColour(piece.id, original.name) ? ["solar-cell"] : []),
           ...(shieldEmitterSurface(piece.id, original.name)
             ? ["shield-emitter"]
             : []),

@@ -46,6 +46,7 @@ import {
   componentWears,
   shieldEmitterLight,
   shieldEmitterSurface,
+  solarCellColour,
 } from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
@@ -1167,7 +1168,10 @@ export async function buildAuthoredTemplateView(
           if (
             tintShipPaint(mesh, (name, piece) => {
               const own =
-                dressedParts && piece && componentPaint(theme, piece, name);
+                piece &&
+                (dressedParts
+                  ? componentPaint(theme, piece, name)
+                  : solarCellColour(piece, name));
               if (own) return own;
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);
@@ -1178,6 +1182,8 @@ export async function buildAuthoredTemplateView(
           )
             continue;
           const piece = mesh.metadata.authoredStudy.placementRanges[0]?.piece;
+          // Unbatched cells keep the original GLB pigment as well.
+          if (piece && solarCellColour(piece, material.name)) continue;
           if (piece && repaintPlasmaLamp(piece, material)) continue;
           if (!review && piece && shieldEmitterSurface(piece, material.name)) {
             if (material.name.startsWith("blue")) {

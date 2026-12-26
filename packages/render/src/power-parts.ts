@@ -3,6 +3,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { type Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { markPulsing, setGlowStrength } from "./glow-strength";
 import type { MachineState } from "./machine-state";
+import { phaseLevel, traceLight, TRACE_SPEED } from "./machine-lamps";
 import { barsLit } from "./prefab-ship/store-lights";
 
 /** Original cooling equipment predates the named power joints. Keep the
@@ -32,10 +33,11 @@ export function powerJoint(
   const gauge = part === "powerGauge",
     coil = part === "powerPulse",
     scan = part === "powerScan",
+    trace = part === "powerTrace",
     edge = part === "powerEdge";
   const fin = part === "powerFin";
   const lamps =
-    gauge || coil || scan || edge || fin
+    gauge || coil || scan || edge || fin || trace
       ? meshes.flatMap((mesh) => {
           const m = mesh.material;
           if (!(m instanceof PBRMaterial)) return [];
@@ -136,6 +138,18 @@ export function powerJoint(
     if (active) value += 1.25;
     if (heat) value = hot ? 2 : 1.22 + 0.33 * Math.sin(time * 5);
     for (const m of lamps) {
+      // An activity sweep, independent of charge and per-mount so a
+      // neighbouring live rack cannot light a broken one.
+      if (trace) {
+        const glow = traceLight(
+          phaseLevel(time * TRACE_SPEED, index),
+          m.emissiveColor,
+        );
+        m.albedoColor.set(0.009, 0.022, 0.048);
+        if (hot || damage) m.emissiveColor.set(1, 0.11, 0.004);
+        setGlowStrength(m, off ? 0 : speed * glow);
+        continue;
+      }
       if (fin) {
         m.emissiveColor.set(1, 0.098, 0.003);
         setGlowStrength(

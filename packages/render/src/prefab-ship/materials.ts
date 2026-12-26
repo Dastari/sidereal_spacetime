@@ -13,6 +13,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { SHIP_KIT_SLOTS, type ShipKitSlot } from "@sidereal/content/ship-kit";
+import { solarCellColour } from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { PLASMA_LAMP } from "../gun-kit/pieces";
@@ -131,6 +132,28 @@ export function roleSlotMaterial(
   applySurfaceFinish(m, shipSlotFamily(slot) ?? "plastic-light", {
     recaptureBase: true,
   });
+  p.set(key, m);
+  return m;
+}
+
+/** Slot-only previews do not have the original GLB pigment. */
+export function solarCellMaterial(
+  scene: Scene,
+  piece: string,
+  surface?: string,
+) {
+  const colour = solarCellColour(piece, surface);
+  if (!colour) return;
+  const key = "solar-cell-" + surface!.split("~")[0];
+  const p = pool(scene);
+  const found = p.get(key);
+  if (found) return found as PBRMaterial;
+  const m = new PBRMaterial(key, scene);
+  setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
+  m.albedoColor.copyFromFloats(...colour);
+  m.metallic = 0;
+  m.roughness = 0.27;
+  applySurfaceFinish(m, "plastic-colour");
   p.set(key, m);
   return m;
 }

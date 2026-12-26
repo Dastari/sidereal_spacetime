@@ -46,6 +46,7 @@ import cabinPins from "../../packages/render/src/prefab-ship/cabin-kit.json";
 import {
   isShipKitSlot,
   roleSlotMaterial,
+  solarCellMaterial,
   slotOfMaterialName,
 } from "../../packages/render/src/prefab-ship/materials";
 import { stationFurnishKit } from "../../packages/render/src/station-furnish/game-furnish";
@@ -250,6 +251,12 @@ async function place(entry: Entry): Promise<TransformNode> {
       // Lamps with a colour of their own keep it: water, white and warning lights.
       if (/@low-cab-(?!mid|dim)/.test(mesh.material?.name ?? "")) continue;
       const name = mesh.material?.name.split(/[@~]/)[0];
+      const cell =
+        entry.from === "fleet" && solarCellMaterial(scene, entry.id, name);
+      if (cell) {
+        mesh.material = cell;
+        continue;
+      }
       const slot = slotOfMaterialName(
         entry.from === "fleet" ? fleetMaterialChannel(name) : name,
       );
