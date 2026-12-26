@@ -1,4 +1,5 @@
 import { palette } from "../../toolkit";
+import { drawIcon } from "../display/icon";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import { createMapView, type MapPoint, type MapScene } from "./map-view";
 
@@ -72,7 +73,13 @@ const deck: MapScene = {
   bounds: [0, 0, 34, 20],
   areas: [
     { id: "hall", name: "Concourse", loops: [box(0, 8, 34, 5)], press: true },
-    { id: "shop", name: "Supplies", loops: [box(2, 13, 9, 6)], press: true },
+    {
+      id: "shop",
+      name: "Supplies",
+      loops: [box(2, 13, 9, 6)],
+      press: true,
+      symbol: (ui, r) => drawIcon(ui, r, "store", { color: palette.blue }),
+    },
     {
       id: "clinic",
       name: "Clinic",
@@ -129,7 +136,8 @@ export const mapPage: KitPage = {
         selected: "reactor",
       },
       {
-        label: "A station deck: places, a way and where you are",
+        label:
+          "A station deck: places with a name or a symbol, a way and where you are",
         scene: deck,
         view: createMapView(ui, "sample-deck", {
           label: "Sample deck",
