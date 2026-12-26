@@ -65,7 +65,7 @@ function fly(
         },
     impacts = 0,
     // How far beside its middle the ship came through the gate, in and out.
-    gate = !!start && gateAhead(plan, run, start),
+    gate = !!start && gateAhead(plan, run, [...start]),
     before: number | undefined;
   const through: { way: "in" | "out"; besideM: number }[] = [];
   for (let tick = 0; tick < 400 * 20; tick++) {
