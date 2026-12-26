@@ -201,6 +201,37 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
   ).toEqual(["hold", "hold", "hold", "hold"]);
 });
 
+it("builds the docks of a far station when there is time, and shows them when they are near", async () => {
+  const usual = await dockingView();
+  usual.update(state(), origin, 1);
+  const names = drawn().sort();
+  usual.dispose();
+
+  const view = createStationDockingView(scene, () => Promise.resolve(kit)),
+    far = { x: origin.x + 50_000, y: origin.y },
+    look = (at: typeof origin, quiet: boolean) =>
+      view.update(state(), at, 1, false, "all", 0, quiet);
+  expect(look(far, false)).toBe(false);
+  expect(scene.getTransformNodeByName("station-docking")).toBeNull();
+  expect(look(far, true)).toBe(false);
+  await vi.waitFor(() =>
+    expect(
+      scene.meshes.some(({ name }) => name.startsWith("berth-source:")),
+    ).toBe(true),
+  );
+  expect(drawn()).toEqual([]);
+  expect(view.levels()).toEqual([]);
+  const built = scene.meshes.length;
+  expect(look(origin, true)).toBe(true);
+  expect(drawn().sort()).toEqual(names);
+  expect(scene.meshes.length).toBe(built);
+  // Away again: hidden, and kept for the way back.
+  expect(look(far, true)).toBe(true);
+  expect(drawn()).toEqual([]);
+  view.dispose();
+  expect(scene.getTransformNodeByName("station-docking")).toBeNull();
+});
+
 it("keeps the lamps, arrows and rings of the lanes below the keels of ships", async () => {
   const view = await dockingView();
   view.update(state(), origin, 0);
