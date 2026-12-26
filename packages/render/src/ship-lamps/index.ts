@@ -138,6 +138,9 @@ export function createShipLamps(scene: Scene) {
         else
           shining.push({
             ...entry.lamp,
+            reach:
+              entry.lamp.reach *
+              (1 + ((entry.lamp.darkReach ?? 1) - 1) * (fog.dark ?? 0)),
             strength: entry.lamp.strength * Math.max(0, entry.level),
           });
       }

@@ -224,6 +224,7 @@ export function createShipLampSources() {
             at: [A.x, A.y, A.z] as Point3,
             way: [B.x, B.y, B.z] as Point3,
             ...{ inner: spec.inner, outer: spec.outer, reach: spec.reach },
+            darkReach: spec.darkReach,
             ...{ colour: LAMP_COLOUR, strength: spec.strength, own: ship.own },
           },
         ];

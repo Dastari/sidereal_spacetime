@@ -13,6 +13,8 @@ export interface Lamp {
   readonly outer: number;
   /** Metres after which nothing is left. */
   readonly reach: number;
+  /** So many times as far where it is dark. */
+  readonly darkReach?: number;
   /** Linear light. */
   readonly colour: Rgb;
   readonly strength: number;
@@ -46,5 +48,7 @@ export interface LampFog {
   /** 0 clear space, 1 the thickest fog there is. */
   readonly density: number;
   readonly colour: Rgb;
+  /** 0 the usual light of the star, 1 none. */
+  readonly dark?: number;
 }
 export const CLEAR_SPACE: LampFog = { density: 0, colour: [1, 1, 1] };

@@ -21,6 +21,8 @@ export const LAMP_FIELDS = [
 const HALF = 0.3;
 /** Lamps shine along the plane and one looks from above: what lies flat is lit as if from a little higher. */
 const LIFT = 0.9;
+/** The most that lamps add to a surface of any brightness is one divided by this. */
+const PALE = 1.3;
 
 export function lampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
@@ -116,6 +118,8 @@ ${fn(
   ],
   `
   ${keep(v3, "sum", `${v3}(0.0)`)}
+  ${keep(v3, "gleam", `${v3}(0.0)`)}
+  ${keep(f, "flood", "0.0")}
   ${each(
     "i",
     MOST_LAMPS,
@@ -132,12 +136,16 @@ ${fn(
         ${set(f, "amount", `cone * lampFall(far, ${u}lampsAt[i].w) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
-        // Close to the lamp it stays below the point where paint turns white.
-        sum = sum + light / (${v3}(1.0) + light * 0.3) * (paint * face + ${v3}(shine));
+        sum = sum + light * face;
+        gleam = gleam + light * shine;
+        flood = flood + max(light.x, max(light.y, light.z));
       }
     }`,
   )}
-  return sum;`,
+  // Pale paint takes less, so that it never turns white. How a face stands to the light does not count
+  // here: panels, edges and the form of a rock stay as they are.
+  ${set(f, "pale", "max(paint.x, max(paint.y, paint.z))")}
+  return sum * paint / (1.0 + flood * pale * ${PALE}) + gleam / (${v3}(1.0) + gleam);`,
 )}`;
 }
 
@@ -184,7 +192,7 @@ ${fn(
   ${set(f, "far", "max(length(to), 0.05)")}
   ${set(v3, "way", "to / far")}
   ${set(f, "middle", `dot(way, ${u}lampsWay[i].xyz)`)}
-  ${set(f, "edge", `smoothstep(${u}lampsWay[i].w, 1.0, middle)`)}
+  ${set(f, "edge", `smoothstep(${u}lampsWay[i].w, mix(1.0, ${u}lampsLight[i].w, 0.8), middle)`)}
   if (far > ${u}lampsAt[i].w || edge <= 0.0) { return ${v3}(0.0); }
   ${set(f, "time", `${u}lampsCount.w`)}
   ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
