@@ -473,7 +473,7 @@ function giveOrder(
   goal: { x: number; y: number },
   sequence: bigint,
   rest: Pick<AutopilotOrder, "stage" | "dock"> &
-    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY">>,
+    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY" | "reason">>,
 ) {
   const { db } = ctx;
   // It turns to the new goal when the field it is in has run down.
@@ -515,7 +515,20 @@ export function startAutopilot(
     goal = gateAhead(ctx.db, motion.systemId, shipId, wanted)
       ? wanted
       : placeToStop(ctx.db, motion, wanted);
-  giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
+  const outside = giantsAlong(ctx.db, motion.systemId, wanted, wanted, 0).some(
+    ({ row }) => Math.hypot(wanted.x - row.x, wanted.y - row.y) <= row.radius,
+  );
+  if (
+    outside &&
+    giantsAlong(ctx.db, motion.systemId, goal, goal, radiusOf(ctx.db, shipId))
+      .length
+  )
+    throw new SenderError("No safe stop outside the asteroid");
+  giveOrder(ctx, order, goal, sequence, {
+    stage: "Aligning",
+    dock: "",
+    reason: outside ? "Stopped outside the asteroid. Fly in by hand." : "",
+  });
 }
 /** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The
  * same rights as any order; the station decides about the berth as always. */
@@ -852,7 +865,7 @@ export function autopilotStep(
           ? { ...flown, stage: "Braking" as const, throttle: 0, sprint: false }
           : flown;
       if (steering.stage === "Arrived" && order.legX === undefined) {
-        stopping(order, "Arrived");
+        stopping(order, order.reason || "Arrived");
         return still;
       }
       // The one leg that it flies to its very end: the queue before a gate.

@@ -1,3 +1,5 @@
+import { giantAsRow } from "./giant-asteroids";
+import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import { mountOrigin } from "@sidereal/sim/ship-defense";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { resolveShipStrike, tickShipShields } from "./ship-shields";
@@ -1816,6 +1818,45 @@ function scannerFixture(id = "fed.l.bastion") {
   const plot = () => ownScannerPlot(ctx)[0];
   return { ...f, local, plot };
 }
+
+test("a hollow echo is anonymous, coarse and goes away with coverage", () => {
+  const { ctx, local, plot, power } = scannerFixture();
+  const place = giantAsRow({
+    id: "scanner-test",
+    version: 1n,
+    systemId: "home",
+    x: 17,
+    y: 2811,
+    shellJson: JSON.stringify(TEST_SHELL),
+    heartJson: JSON.stringify(TEST_HEART),
+    contentsJson: "",
+  });
+  ctx.db.giantAsteroid = rows("id");
+  ctx.db.giantAsteroidPlan = rows("id");
+  ctx.db.giantAsteroid.insert(place);
+  ctx.db.giantAsteroidPlan.insert(place);
+  expect(plot().echoes).toEqual([
+    {
+      channel: "Hollow",
+      contactId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      x: 0,
+      y: 2800,
+      station: false,
+      platform: false,
+      hostile: false,
+      atWar: false,
+      faction: "Unknown",
+    },
+  ]);
+  local.heading = Math.PI;
+  expect(plot().echoes).toEqual([]);
+  local.heading = 0;
+  local.y = -4000;
+  expect(plot().echoes).toEqual([]);
+  local.y = 0;
+  power.supplyJson = "{}";
+  expect(plot()).toBeUndefined();
+});
 
 test("the Bastion plots signals outside discovery without extending visual motion, across only its fitted sector", () => {
   const { ctx, power, local, plot } = scannerFixture();

@@ -7,7 +7,7 @@ import {
   shipAmmoName,
 } from "@sidereal/content/ship-ammunition";
 import { fieldRocksForShot } from "./asteroid-fields";
-import { sightPastGiants } from "./giant-asteroids";
+import { giantsIn, isInside, sightPastGiants } from "./giant-asteroids";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
@@ -2382,6 +2382,36 @@ export function ownScannerPlot(ctx: ReadContext) {
         platform: false,
         ...echo,
       });
+  }
+  // An active return has no plan, contents or stable world id. Test the shell itself,
+  // not its centre as an object inside its own walls.
+  if (mark) {
+    const giants = giantsIn(ctx.db, source.systemId);
+    if (!giants.some((g) => isInside(g, source)))
+      for (const { row } of giants) {
+        if (
+          Math.hypot(row.x - source.x, row.y - source.y) <=
+            row.radius + SPACE_DISCOVERY_RADIUS_METERS ||
+          !scan.some(
+            (arc) =>
+              scanBearing(
+                source,
+                doc,
+                { ...arc, rangeM: arc.rangeM * share },
+                row,
+              ) !== undefined,
+          )
+        )
+          continue;
+        echoes.push({
+          ...UNKNOWN,
+          channel: "Hollow",
+          station: false,
+          contactId: mark("giant:" + row.id),
+          x: Math.round(row.x / 100) * 100 || 0,
+          y: Math.round(row.y / 100) * 100 || 0,
+        });
+      }
   }
   const gravity = [];
   const passive = Math.max(

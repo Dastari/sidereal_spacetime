@@ -46,11 +46,17 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
-import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import {
+  SPACE_DISCOVERY_RADIUS_METERS,
+  spatialCell,
+  withinSpaceDiscovery,
+} from "@sidereal/sim/spatial-cells";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { isTestCopy } from "./armoury";
 import { canReadGame } from "./auth";
 import { CRATE_SEALED, crateInStationBeam, crateSealed } from "./cargo-in-beam";
+import { hatchFreight } from "./giant-freight";
+import { giantsIn } from "./giant-asteroids";
 import { gridStorageOf } from "./grid-storage";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
@@ -328,7 +334,7 @@ function projectSalvage(ctx: Pick<ReadContext, "db">, row: SalvageRow) {
   const beam = ctx.db.shipSalvageBeam?.salvageId.find(row.id);
   return {
     id: row.id,
-    kind: row.kind,
+    kind: row.kind === "hatch_freight" ? "loot_crate" : row.kind,
     sourceName: row.sourceName,
     systemId: row.systemId,
     shipId: row.shipId,
@@ -1742,8 +1748,11 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
   if (receipt.replay) return;
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const salvage = ctx.db.salvageContainer.id.find(args.salvageId);
-  if (!salvage) fail("Salvage container not found");
+  const stored = ctx.db.salvageContainer.id.find(args.salvageId);
+  if (!stored) fail("Salvage container not found");
+  const hatch = hatchFreight(ctx.db, stored);
+  if (hatch && !spaceObserver(ctx)?.sees(hatch)) fail("Freight out of sight");
+  const salvage = hatch ?? stored;
   if (salvage.expiresMicros <= now) fail("Salvage container has expired");
   if (salvage.revision !== args.expectedRevision)
     fail("Salvage container revision conflict");
@@ -1855,7 +1864,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
       fail("Target ship container is out of reach");
   }
 
-  const { refusal, revision } = stow(ctx, salvage, item, {
+  const { refusal, revision } = stow(ctx, stored, item, {
     dest,
     ownerId: destOwnerId,
     carried: destCarried,
@@ -2074,6 +2083,28 @@ function salvageInSpace(ctx: ReadContext) {
   const found = [];
   const origin = ctx.db.worldAdmission ? spaceObserver(ctx) : undefined;
   if (origin) {
+    // Freight stays on the deck. Only a spacewalker beside its hatch
+    // can see its contents, even if another crew member can see the ship.
+    if (ctx.db.evaBody?.characterId.find(origin.admitted.characterId))
+      for (const { row } of giantsIn(ctx.db, origin.admitted.systemId)) {
+        if (
+          Math.hypot(row.x - origin.point.x, row.y - origin.point.y) >
+          row.radius + SPACE_DISCOVERY_RADIUS_METERS
+        )
+          continue;
+        const shipId = ctx.db.giantAsteroidPlan.id.find(row.id)?.derelictId;
+        if (!shipId) continue;
+        for (const pile of ctx.db.salvageContainer.by_ship.filter(shipId)) {
+          const at = hatchFreight(ctx.db, pile);
+          if (
+            at &&
+            withinSpaceDiscovery(origin.point, at) &&
+            origin.sees(at) &&
+            holdsLoot(ctx, at.containerId)
+          )
+            found.push(at);
+        }
+      }
     let examined = 0;
     scan: for (const cell of origin.cells) {
       for (const row of ctx.db.salvageContainer.by_cell.filter([
@@ -2118,7 +2149,11 @@ export function visibleSalvageItems(ctx: ReadContext) {
     containers = (eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor))
       .filter((row) => {
         const at = eva ?? { x: actor.localX, y: actor.localY };
-        return Math.hypot(row.x - at.x, row.y - at.y) <= reach;
+        const limit =
+          eva && row.kind === "hatch_freight"
+            ? SALVAGE_LIMITS.maxReachEvaM
+            : reach;
+        return Math.hypot(row.x - at.x, row.y - at.y) <= limit;
       })
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
