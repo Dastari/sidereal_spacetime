@@ -2414,6 +2414,12 @@ export const GiantAsteroid = __t.object("GiantAsteroid", {
   x: __t.f64(),
   y: __t.f64(),
   radius: __t.f64(),
+  version: __t.u64(),
+});
+export type GiantAsteroid = __Infer<typeof GiantAsteroid>;
+
+export const GiantAsteroidPlan = __t.object("GiantAsteroidPlan", {
+  id: __t.string(),
   shellJson: __t.string(),
   heartJson: __t.string(),
   walls: __t.string(),
@@ -2422,7 +2428,7 @@ export const GiantAsteroid = __t.object("GiantAsteroid", {
   derelictId: __t.string(),
   backJson: __t.string(),
 });
-export type GiantAsteroid = __Infer<typeof GiantAsteroid>;
+export type GiantAsteroidPlan = __Infer<typeof GiantAsteroidPlan>;
 
 export const GravityEcho = __t.object("GravityEcho", {
   bodyId: __t.string(),
