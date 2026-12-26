@@ -178,6 +178,7 @@ export function walkStationDraft(
           spot.deck,
           passages(),
           spot,
+          link,
         );
         if (frame) {
           const next = walkDeckCircle(
@@ -193,7 +194,7 @@ export function walkStationDraft(
         }
       }
       // Also without a step: a lift moves whoever stands in it.
-      const settled = settleStationWalk(station, live, spot, ways.now);
+      const settled = settleStationWalk(station, live, spot, ways.now, link);
       link = settled.linkId;
       spot = { ...spot, deck: settled.deck, z: settled.z };
     },

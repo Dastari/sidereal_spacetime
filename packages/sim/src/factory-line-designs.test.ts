@@ -9,14 +9,20 @@ import { createFloor } from "./factory-floor";
 import { advanceFloor } from "./factory-line";
 import {
   LINE_DESIGNS,
+  lineBoxes,
   lineObstacles,
   lineRoom,
   lineTanks,
   machineGapM,
   type LineDesign,
 } from "./factory-line-designs";
+import { overheadBlockers } from "./gantry";
 import { FIXTURE_REACH_M } from "./station-armoury";
-import { stationStructure, wingToStation } from "./station-structure";
+import {
+  stationStructure,
+  stationToWing,
+  wingToStation,
+} from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 
 const station = stationStructure("keystone", 1)!;
@@ -44,6 +50,17 @@ function standing(lines: LineDesign[]) {
   };
 }
 
+/** The beams of a gantry hang this far below its floor. */
+const BEAM_M = 0.27;
+const LEGS = overheadBlockers(station.plan).flatMap(({ room, boxes }) =>
+  boxes.map(({ rect }) => ({ room, rect })),
+);
+const lowBridges = (room: string) =>
+  (station.plan.gantries ?? []).filter((g) => g.room === room && g.heightM < 3);
+const crosses = (a: readonly number[], b: readonly number[]) =>
+  Math.min(a[2]!, b[2]!) > Math.max(a[0]!, b[0]!) + 1e-6 &&
+  Math.min(a[3]!, b[3]!) > Math.max(a[1]!, b[1]!) + 1e-6;
+
 /** Each room with a place in one of its doors, in metres of the wing. */
 test.each([
   ["factory", [118, 73]],
@@ -60,6 +77,22 @@ test.each([
     expect(hall.length).toBeGreaterThan(0);
     hall.forEach((design, i) => {
       const free = standing(hall.filter((_, k) => k !== i));
+      for (const { x0, y0, x1, y1, topM } of lineBoxes(design.layout)) {
+        // Under a low bridge nobody stands, but a belt runs: between its legs and below its beams.
+        const [ox, oy] = design.origin,
+          box = [ox + x0, oy + y0, ox + x1, oy + y1];
+        for (const { rect, room } of LEGS)
+          if (room === id)
+            expect([design.id, rect, box, crosses(rect, box)]).toEqual([
+              design.id,
+              rect,
+              box,
+              false,
+            ]);
+        for (const { floors, heightM } of lowBridges(id))
+          if (floors.some((floor) => crosses(floor, box)))
+            expect(topM, design.id).toBeLessThan(heightM - BEAM_M);
+      }
       for (const { vertices } of lineObstacles(
         "l",
         design.layout,
@@ -67,13 +100,23 @@ test.each([
       )) {
         const [[x0, y0], , [x1, y1]] = vertices as [number, number][];
         for (let x = x0 + 0.3; x < x1; x += 0.6)
-          for (let y = y0 + 0.3; y < y1; y += 0.6)
+          for (let y = y0 + 0.3; y < y1; y += 0.6) {
+            const [px, py] = stationToWing(wing, [x, y]);
+            if (
+              lowBridges(id).some(({ floors }) =>
+                floors.some((floor) =>
+                  crosses(floor, [px - 0.4, py - 0.4, px + 0.4, py + 0.4]),
+                ),
+              )
+            )
+              continue;
             expect([design.id, x, y, free(x, y)]).toEqual([
               design.id,
               x,
               y,
               true,
             ]);
+          }
       }
     });
     const free = standing(hall);
@@ -124,6 +167,8 @@ test("every line of the station turns what it is given into its goods and stops"
   for (const design of LINE_DESIGNS) {
     const { id, layout, orders, crates, place } = design;
     if (!crates.length || !("room" in place)) continue;
+    // Crates alone: a yard, filled by hand and by the crane over it.
+    if (!layout.machines.length && !layout.pieces.length) continue;
     const floor = createFloor(
       catalog,
       structuredClone(layout),

@@ -190,11 +190,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       });
       drawText(
         ui,
-        skill?.trainedBy
-          ? `Rank ${rank.rank} of ${SKILL_RANKS.max}`
-          : skill
-            ? "No ranks yet"
-            : "",
+        skill?.trainedBy ? `Rank ${rank.rank} of ${SKILL_RANKS.max}` : "",
         x + w,
         y + 5,
         { size: 14, color: palette.muted, align: "right", width: 110 },

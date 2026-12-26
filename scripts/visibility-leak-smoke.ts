@@ -108,6 +108,8 @@ const PRIVATE_TABLES = [
   "station_outlook",
   "character_station_map",
   "station_sight",
+  "station_crane",
+  "station_crane_orders",
   "scanner_mark_key",
   "lasting_secret",
   "area_pass_switch",

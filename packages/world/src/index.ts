@@ -783,6 +783,8 @@ import * as stationAirlock from "./station-airlock";
 import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
+import * as stationCranes from "./station-cranes";
+import * as stationCranesTables from "./station-cranes-tables";
 import { isShipClamped } from "./station-berths";
 import { collectArenaPrize as collectPrize } from "./arena-prize-desk";
 import { ownArenaPrizes as readArenaPrizes } from "./arena-prizes";
@@ -1337,6 +1339,8 @@ const db = schema(
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
     stationCrate: stationCargoTables.stationCrate,
+    stationCrane: stationCranesTables.stationCrane,
+    stationCraneOrders: stationCranesTables.stationCraneOrders,
     droneArena: droneTables.droneArena,
     droneGroup: droneTables.droneGroup,
     arenaPrize: droneTables.arenaPrize,
@@ -2969,6 +2973,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     evaDocking.stepDockedShips(ctx);
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
+    stationCranes.stepStationCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
       ctx,
@@ -5794,6 +5799,21 @@ export const visibleStationCargo = db.view(
   { name: "visible_station_cargo", public: true },
   t.array(stationCargoTables.visibleStationCargoProjection),
   auth.gameView(stationCargo.visibleStationCargo),
+);
+export const visibleStationCranes = db.view(
+  { name: "visible_station_cranes", public: true },
+  t.array(stationCranesTables.visibleStationCraneProjection),
+  auth.gameView(stationCranes.visibleStationCranes),
+);
+export const setStationCrane = db.reducer(
+  {
+    stationId: t.string(),
+    craneId: t.string(),
+    on: t.bool(),
+    ordersJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationCranes.setStationCrane), true),
 );
 export const ownStationCargo = db.view(
   { name: "own_station_cargo", public: true },
