@@ -61,7 +61,6 @@
   "packages/sim/src/hull-access.test.ts": 2,
   "packages/sim/src/prefab-construction.test.ts": 10,
   "packages/sim/src/prefab-deck-objects.test.ts": 3,
-  "packages/sim/src/scu-footprints.test.ts": 2,
   "packages/sim/src/ship-build-check.test.ts": 5,
   "packages/sim/src/ship-plans.test.ts": 12,
   "packages/sim/src/station-channel.test.ts": 6,
