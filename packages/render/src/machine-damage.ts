@@ -31,22 +31,50 @@ function tornMetal(scene: Scene) {
   return paint;
 }
 
+/** The same vertex layout and material as a cover, but no broken model or
+ * visible draw. Cover the ship rig, plain exterior and sheltered room lighting. */
+export function damageShaderSamples(scene: Scene) {
+  const data = new VertexData();
+  data.positions = [0, 0, 0, 1, 0, 0, 0, 0, 1];
+  data.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0];
+  data.colors = Array(12).fill(1);
+  data.indices = [0, 2, 1];
+  return ["ship", "outside", "station"].map((kind) => {
+    const mesh = new Mesh("damage shader " + kind, scene);
+    mesh.setEnabled(false);
+    mesh.isVisible = mesh.isPickable = false;
+    if (kind === "station") {
+      // The cabin ceiling replaces the exterior lights on this layer.
+      mesh.layerMask |= 0x10000000;
+      mesh._resyncLightSources();
+    }
+    data.applyToMesh(mesh);
+    mesh.material = tornMetal(scene);
+    return setMeshRole(mesh, "equipment");
+  });
+}
+
 const steel = [0.29, 0.33, 0.38],
   edge = [0.71, 0.74, 0.77],
   char = [0.013, 0.011, 0.014],
-  copper = [0.68, 0.19, 0.039],
+  looms = [
+    [0.68, 0.19, 0.039],
+    [0.12, 0.26, 0.39],
+    [0.64, 0.48, 0.14],
+  ],
   inside = [0.042, 0.051, 0.067];
 
 /** Sample the actual upper surface. A shared paint batch can contain many
  * machines, so only the index ranges of this mount take part. */
-function roof(surfaces: Surface[]) {
+function* roof(surfaces: Surface[]) {
   const low = new Vector3(Infinity, Infinity, Infinity),
     high = low.negate();
   const point = new Vector3();
-  function visit(
+  function* visit(
     f: (a: Vector3, b: Vector3, c: Vector3) => void,
     staticOnly = false,
   ) {
+    let left = 128;
     const a = new Vector3(),
       b = new Vector3(),
       c = new Vector3();
@@ -70,10 +98,14 @@ function roof(surfaces: Surface[]) {
         read(i + 1, b);
         read(i + 2, c);
         f(a, b, c);
+        if (!--left) {
+          yield;
+          left = 128;
+        }
       }
     }
   }
-  visit((a, b, c) => {
+  yield* visit((a, b, c) => {
     low.minimizeInPlace(a).minimizeInPlace(b).minimizeInPlace(c);
     high.maximizeInPlace(a).maximizeInPlace(b).maximizeInPlace(c);
   });
@@ -87,7 +119,7 @@ function roof(surfaces: Surface[]) {
     dz = span.z / n,
     x0 = low.x + dx / 2,
     z0 = low.z + dz / 2;
-  visit((a, b, c) => {
+  yield* visit((a, b, c) => {
     const bx = b.x - a.x,
       bz = b.z - a.z,
       cx = c.x - a.x,
@@ -147,12 +179,13 @@ function roof(surfaces: Surface[]) {
 /** One opaque draw only while damaged. The folded skin stays attached at the
  * seam. At zero HP the other lip tears out and the severed loom hangs free.
  * No light, particle emitter, texture, or edit to the shared original. */
-export function damagedCover(
+function* buildCover(
   parent: TransformNode,
   surfaces: Surface[],
   broken: boolean,
+  id: string,
 ) {
-  const top = roof(surfaces);
+  const top = yield* roof(surfaces);
   if (!top) return;
   const { span } = top,
     r =
@@ -161,10 +194,21 @@ export function damagedCover(
         span.z,
         Math.max(span.y * 1.35, 0.45 * Math.min(span.x, span.z)),
       ) * (broken ? 0.28 : 0.16);
+  // Keep both view banks and both stages of this tear consistent.
+  let seed = 2166136261;
+  for (let i = 0; i < id.length; i++)
+    seed = Math.imul(seed ^ id.charCodeAt(i), 16777619) >>> 0;
+  const copper = looms[seed % looms.length]!;
+  const angle = (((seed % 89) - 44) * Math.PI) / 180;
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
   const across = top.high.x - top.x < top.high.z - top.z;
   const rise = Math.min(1, (span.y * 0.24) / r);
-  const local = (x: number, z: number) =>
-    across ? ([z, -x] as const) : ([x, z] as const);
+  const local = (x: number, z: number) => {
+    const u = cos * x - sin * z,
+      v = sin * x + cos * z;
+    return across ? ([v, -u] as const) : ([u, v] as const);
+  };
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -182,7 +226,7 @@ export function damagedCover(
   const centre = new Vector3(),
     ab = new Vector3(),
     ac = new Vector3();
-  top.visit((a, b, c) => {
+  yield* top.visit((a, b, c) => {
     if (indices.length >= 3 * 360) return;
     centre
       .copyFrom(a)
@@ -233,7 +277,7 @@ export function damagedCover(
     let last: number[] = [];
     for (let j = 0; j <= 6; j++) {
       const z = (j / 3 - 1) * length,
-        tear = [0, 0.07, -0.18, 0.09, -0.04, 0.16, -0.14][j]!;
+        tear = 0.18 * Math.sin(j * 4.7 + (seed % 31));
       const row = [
         point(side * 0.57, -0.46, z, char),
         point(side * 0.56, 0.03, z, inside),
@@ -288,10 +332,10 @@ export function damagedCover(
     ],
     0.07,
   );
-  if (broken) {
+  if (broken && seed % 4 !== 0) {
     const end = Math.min(
       2,
-      (across ? top.high.x - top.x : top.high.z - top.z) / r + 0.09,
+      (across ? top.high.x - top.x : top.high.z - top.z) / (r * cos) + 0.09,
     );
     wire(
       [
@@ -307,6 +351,7 @@ export function damagedCover(
       0.062,
     );
   }
+  if (parent.isDisposed()) return;
   const scene = parent.getScene(),
     mesh = new Mesh("torn machine cover", scene);
   const data = new VertexData();
@@ -323,6 +368,19 @@ export function damagedCover(
   return mesh;
 }
 
+/** Single previews and independent machine views use the same builder. */
+export function damagedCover(
+  parent: TransformNode,
+  surfaces: Surface[],
+  broken: boolean,
+  id: string,
+) {
+  const work = buildCover(parent, surfaces, broken, id);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
 function moves(mesh: AbstractMesh) {
   return (
     !!mesh.metadata?.orbitalJoint ||
@@ -334,6 +392,7 @@ export function machineCover(
   root: TransformNode,
   meshes: readonly AbstractMesh[],
   broken: boolean,
+  id: string,
 ) {
   const inverse = Matrix.Invert(root.computeWorldMatrix(true));
   return damagedCover(
@@ -349,6 +408,7 @@ export function machineCover(
         : [];
     }),
     broken,
+    id,
   );
 }
 
@@ -366,75 +426,129 @@ export function takesCover(piece: string) {
   );
 }
 
+/** Look for a placement without fetching any vertex data on the hit path.
+ * Only a public loss needs to know immediately whether to keep this model. */
+function* placements(meshes: readonly AbstractMesh[], id: string) {
+  const name = id.slice("mount:".length),
+    drive = "propulsion:" + name,
+    core = "core:" + name;
+  for (const mesh of meshes) {
+    if (
+      !(mesh.parent instanceof TransformNode) ||
+      mesh.isDisposed() ||
+      mesh.metadata?.instancedJoints
+    )
+      continue;
+    const ranges = mesh.metadata?.authoredStudy?.placementRanges as
+      Placement[] | undefined;
+    if (!ranges) continue;
+    for (const range of ranges) {
+      const { object, piece } = range;
+      if (
+        (object === id || object === drive || object === core) &&
+        piece &&
+        takesCover(piece)
+      )
+        yield { mesh, bank: mesh.parent, range };
+    }
+  }
+}
+
 /** Deck and flight batches have independent parents and visibility. Do not
  * touch their shared materials, index buffers, or neighbouring placements. */
-export function shipCovers(meshes: readonly AbstractMesh[]) {
-  const made = new Map<string, { broken: boolean; covers: Mesh[] }>();
+function* mountCovers(
+  meshes: readonly AbstractMesh[],
+  id: string,
+  broken: boolean,
+) {
+  const groups = new Map<
+    TransformNode,
+    { surfaces: Surface[]; yaw?: AbstractMesh }
+  >();
+  for (const { mesh, bank, range } of placements(meshes, id)) {
+    const positions = mesh.getVerticesData("position"),
+      indices = mesh.getIndices();
+    if (!positions || !indices) continue;
+    let group = groups.get(bank);
+    if (!group) groups.set(bank, (group = { surfaces: [] }));
+    if (mesh.metadata?.orbitalJoint === "yaw") group.yaw ??= mesh;
+    group.surfaces.push({
+      positions,
+      indices,
+      moving: moves(mesh),
+      indexStart: range.indexStart,
+      indexCount: range.indexCount,
+    });
+  }
+  for (const [bank, { surfaces, yaw }] of groups) {
+    const parent = yaw ?? bank;
+    if (parent.isDisposed()) continue;
+    const cover = yield* buildCover(parent, surfaces, broken, id);
+    if (cover) yield cover;
+  }
+}
+
+export function shipCovers(
+  meshes: readonly AbstractMesh[],
+  onCreate?: (mesh: Mesh) => void,
+) {
+  type MountDamage = {
+    broken: boolean;
+    covers: Mesh[];
+    work?: ReturnType<typeof mountCovers>;
+  };
+  const made = new Map<string, MountDamage>();
+  const scene = meshes[0]?.getScene();
+  let stop: (() => void) | undefined;
+  // Share a slice between deck and flight. At most one new draw per ship
+  // per frame, even if the whole salvo lands in one simulation step.
+  function advance() {
+    const until = performance.now() + 0.55;
+    for (const row of made.values()) {
+      while (row.work) {
+        const step = row.work.next();
+        if (step.done) row.work = undefined;
+        else if (step.value) {
+          row.covers.push(step.value);
+          onCreate?.(step.value);
+          return;
+        }
+        if (performance.now() >= until) return;
+      }
+    }
+    stop?.();
+    stop = undefined;
+  }
   function update(damage: ReadonlyMap<string, number>) {
-    let changed = false;
     for (const [id, record] of made) {
       if (damage.has(id) && record.broken === (damage.get(id) === 1)) continue;
-      for (const mesh of record.covers) {
-        mesh.dispose();
-        changed = true;
-      }
+      for (const mesh of record.covers) mesh.dispose();
       made.delete(id);
     }
     for (const [id, loss] of damage) {
       if (made.has(id)) continue;
-      // A gun may turn after it has been hit. Its yaw pieces and fixed
-      // pieces share bank coordinates at rest, but only the former turn.
-      const groups = new Map<
-        TransformNode,
-        { surfaces: Surface[]; yaw?: AbstractMesh }
-      >();
-      for (const mesh of meshes) {
-        if (
-          !(mesh.parent instanceof TransformNode) ||
-          mesh.isDisposed() ||
-          mesh.metadata?.instancedJoints
-        )
-          continue;
-        const ranges = mesh.metadata?.authoredStudy?.placementRanges as
-          Placement[] | undefined;
-        for (const range of ranges ?? []) {
-          const { object, piece } = range;
-          if (
-            !object ||
-            !piece ||
-            object.replace(/^(propulsion|core):/, "mount:") !== id ||
-            !takesCover(piece)
-          )
-            continue;
-          const positions = mesh.getVerticesData("position"),
-            indices = mesh.getIndices();
-          if (!positions || !indices) continue;
-          let group = groups.get(mesh.parent);
-          if (!group) groups.set(mesh.parent, (group = { surfaces: [] }));
-          if (mesh.metadata?.orbitalJoint === "yaw") group.yaw ??= mesh;
-          group.surfaces.push({
-            positions,
-            indices,
-            moving: moves(mesh),
-            indexStart: range.indexStart,
-            indexCount: range.indexCount,
-          });
-        }
+      const broken = loss === 1;
+      made.set(id, {
+        broken,
+        covers: [],
+        work: mountCovers(meshes, id, broken),
+      });
+      if (!stop && scene) {
+        const observer = scene.onAfterRenderObservable.add(advance);
+        stop = () => scene.onAfterRenderObservable.remove(observer);
       }
-      const covers: Mesh[] = [];
-      for (const [parent, { surfaces, yaw }] of groups) {
-        const cover = damagedCover(yaw ?? parent, surfaces, loss === 1);
-        if (cover) {
-          covers.push(cover);
-          changed = true;
-        }
-      }
-      made.set(id, { broken: loss === 1, covers });
     }
-    return changed;
   }
   return {
     update,
-    shows: (id: string) => !!made.get("mount:" + id)?.covers.length,
+    shows(id: string) {
+      const key = "mount:" + id,
+        row = made.get(key);
+      return (
+        !!row &&
+        (row.covers.length > 0 ||
+          (!!row.work && !placements(meshes, key).next().done))
+      );
+    },
   };
 }

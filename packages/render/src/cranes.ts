@@ -387,6 +387,7 @@ export function attachStationCranes(
           },
         ],
         broken,
+        crane.id,
       );
       if (!mesh) return;
       dress(mesh);

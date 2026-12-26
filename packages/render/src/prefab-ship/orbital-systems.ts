@@ -6,6 +6,7 @@ import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
@@ -83,7 +84,7 @@ export function shipSystems(
   root: TransformNode,
   controls: Playback,
   ratedW = 0,
-  onGeometryChange?: () => void,
+  onCover?: (mesh: Mesh) => void,
 ) {
   const lamps = root
     .getScene()
@@ -175,12 +176,8 @@ export function shipSystems(
       controls.damage = damage;
       shown = true;
     }
-    if (
-      shown &&
-      (damage.size || covers) &&
-      (covers ??= shipCovers(meshes)).update(damage)
-    )
-      onGeometryChange?.();
+    if (shown && (damage.size || covers))
+      (covers ??= shipCovers(meshes, onCover)).update(damage);
     controls.mountFaults = faults;
     const out = new Set<string>();
     for (const [id, fault] of faults) if (fault === "off") out.add(id);

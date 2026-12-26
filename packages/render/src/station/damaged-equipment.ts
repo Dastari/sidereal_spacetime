@@ -41,7 +41,7 @@ export function stationDamage(
         size: stationFixtureSize(f) ?? [1, 1, 1],
         far: false,
       });
-      const mesh = damagedCover(root, [geometry.raw()], true);
+      const mesh = damagedCover(root, [geometry.raw()], true, id);
       if (!mesh) continue;
       mesh.position.set(x, f.raisedM ?? 0, -y);
       mesh.rotation.y = ((wing.angleDeg + f.rotationDeg) * Math.PI) / 180;

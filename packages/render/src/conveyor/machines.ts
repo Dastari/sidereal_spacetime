@@ -288,7 +288,7 @@ export async function createMachine(
         cover?.dispose();
         loss = next;
         cover = loss
-          ? machineCover(root, meshes.filter(stationary), loss === 2)
+          ? machineCover(root, meshes.filter(stationary), loss === 2, spot.id)
           : undefined;
       }
       const lamp = clip === "idle" ? readyLampFor(status, seconds) : "ready";

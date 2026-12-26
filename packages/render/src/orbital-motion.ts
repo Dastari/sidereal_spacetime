@@ -360,7 +360,7 @@ export function machineryMotion(
       const root = meshes.find((m) => m.getTotalVertices())?.parent;
       cover =
         loss && root instanceof TransformNode
-          ? machineCover(root, meshes, loss === 2)
+          ? machineCover(root, meshes, loss === 2, inspectionId!)
           : undefined;
     }
     const damaged = state === "damaged";

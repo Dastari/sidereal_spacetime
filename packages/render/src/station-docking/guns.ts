@@ -301,7 +301,7 @@ export function createStationGuns(
           changed = true;
         }
         if (failed && !gun.cover && gun.look) {
-          gun.cover = machineCover(yaw, gun.looks.get(gun.look)!, true);
+          gun.cover = machineCover(yaw, gun.looks.get(gun.look)!, true, gun.id);
           if (gun.cover) {
             alwaysOpens(setMeshRole(gun.cover, "environment"));
             changed = true;
