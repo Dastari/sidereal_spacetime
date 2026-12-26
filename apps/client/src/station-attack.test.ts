@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
-import { stationAttackNotice } from "./station-attack";
+import { stationAttackNotice, stationAttackReport } from "./station-attack";
 
 const SECOND = 1_000_000n;
 const ring = Object.values(GATE_LOOKS)[0]!.plan;
@@ -55,4 +55,40 @@ it("says for a few seconds what a station or a gate has said, unless there is mo
   stationAttackNotice(db(row(saidMicros + 10n * SECOND)));
   expect(stationAttackNotice(db())).toBeUndefined();
   cautions = [];
+});
+
+it("shows the newest report with the owner's map position, never a former owner's or a guest's", () => {
+  const report = { id: "first", shipId: "station", startedMicros: SECOND };
+  let mine = true;
+  const records = {
+    ownStationAttacks: {
+      iter: () => [
+        report,
+        { ...report, id: "second", startedMicros: 3n * SECOND },
+      ],
+    },
+    visibleOwnStations: {
+      shipId: {
+        find: () => ({ mine, x: 45, y: 9, name: "Home", systemId: "there" }),
+      },
+    },
+    visibleTransitGates: {
+      iter: () => [
+        { systemId: "here", destinationSystemId: "there", x: 1, y: 2 },
+      ],
+    },
+  } as unknown as Parameters<typeof stationAttackReport>[0];
+  expect(stationAttackReport(records, "there")).toEqual({
+    id: "second",
+    name: "Home",
+    startedMs: 3000,
+    place: { x: 45, y: 9, gate: false },
+  });
+  expect(stationAttackReport(records, "here")?.place).toEqual({
+    x: 1,
+    y: 2,
+    gate: true,
+  });
+  mine = false;
+  expect(stationAttackReport(records, "there")).toBeUndefined();
 });
