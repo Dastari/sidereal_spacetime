@@ -30,7 +30,8 @@ import {
   type Load,
   type PieceState,
 } from "@sidereal/sim/conveyor-network";
-import type { Floor } from "@sidereal/sim/factory-floor";
+import { laneIds } from "@sidereal/sim/factory";
+import { lanesLeavingBy, type Floor } from "@sidereal/sim/factory-floor";
 import {
   ARMS,
   Batch,
@@ -582,15 +583,24 @@ export function createFloorView(
     for (const m of state.layout.machines) {
       const view = machines.get(m.id);
       if (!view) continue;
-      const plant = state.plants[m.id];
+      // The model moves with the lane that is furthest, or stands with the first.
+      const lanes = laneIds(m).filter((id) => state.plants[id]);
+      const [at = m.id] = lanes
+        .filter((id) => state.status[id] === "working")
+        .sort(
+          (a, b) =>
+            (state.plants[a]!.job?.remainingMs ?? 0) -
+            (state.plants[b]!.job?.remainingMs ?? 0),
+        );
+      const plant = state.plants[at];
       const recipe = floor.catalog.get(plant.target)?.recipe;
       const length = recipe ? batchSeconds(recipe) : 1;
-      const working = plant.job && state.status[m.id] === "working";
+      const working = plant.job && state.status[at] === "working";
       const since = working ? ((state.tick % 20) + alpha) / 20 : 0;
       const done = plant.job
         ? 1 - Math.max(0, plant.job.remainingMs / 1000 - since) / length
         : 0;
-      view.update(seconds, state.status[m.id], Math.min(done, 0.9999), length);
+      view.update(seconds, state.status[at], Math.min(done, 0.9999), length);
     }
     moveGates(t, elapsed);
     for (const b of batches.values()) b.commit();
@@ -628,11 +638,12 @@ export function createFloorView(
       if (s.source === undefined) return;
       const port = net.sources[s.source];
       if (port.ownerKind !== "machine") return;
-      const plant = state.plants[port.owner];
+      const lanes = lanesLeavingBy(floor, port).map((id) => state.plants[id]!);
       const emerging = state.belts.from[slot] === FROM_PORT && t < 0.8;
-      const waiting = Object.keys(plant.output).length > 0;
+      const waiting = lanes.some((p) => Object.keys(p.output).length > 0);
       const soon =
-        !!plant.job && plant.job.remainingMs <= 1000 && state.powered;
+        state.powered &&
+        lanes.some(({ job }) => !!job && job.remainingMs <= 1000);
       if (emerging || waiting || soon) wanted.add(port.owner + " " + port.name);
     });
     for (const m of state.layout.machines)

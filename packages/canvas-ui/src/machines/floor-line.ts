@@ -1,7 +1,11 @@
 /** Read the conveyor test floor as a line, and one of its machines as a window.
  * A server that reports the same facts can fill `LineView` directly. */
 import { BUFFER_UNITS } from "@sidereal/content/conveyor";
-import { floorReport, type Floor } from "@sidereal/sim/factory-floor";
+import {
+  floorReport,
+  goodsLeavingBy,
+  type Floor,
+} from "@sidereal/sim/factory-floor";
 import { orderOpen } from "@sidereal/sim/factory-orders";
 import type { PieceState } from "@sidereal/sim/conveyor-network";
 import {
@@ -11,6 +15,7 @@ import {
   type LineStop,
   type LineView,
 } from "./line";
+import { laneBusy } from "./lanes";
 import {
   machineView,
   productItem,
@@ -118,7 +123,12 @@ function goodsOn(floor: Floor, runs: readonly Run[]) {
       if (bin) {
         const lane = Number(run.out?.split("_")[1] ?? 1) - 1;
         ids = bin.lanes?.[lane] ?? [];
-      } else if (plant) ids = [plant.target].filter(solid);
+      } else if (plant)
+        ids = goodsLeavingBy(floor, {
+          owner: run.from,
+          ownerKind: "machine",
+          name: run.out ?? "solid_out",
+        }).filter(solid);
       else {
         ids = runs.flatMap((r, j) => (r.to === run.from ? [...goods[j]] : []));
         const filter = net.pieces[net.byId.get(run.from)!]?.filter;
@@ -229,7 +239,7 @@ export function createFloorLine(
       stops: [
         ...junctions,
         ...stores,
-        ...report.machines.map(
+        ...state.layout.machines.map(
           (m) =>
             ({
               id: m.id,
@@ -241,7 +251,7 @@ export function createFloorLine(
         ),
       ],
     };
-    const linksOf = (id: string): MachineLink[] =>
+    const beltsOf = (id: string): MachineLink[] =>
       runs.flatMap((run, i) => {
         const out = run.from === id;
         const port = out ? run.out : run.to === id ? run.in : undefined;
@@ -296,10 +306,17 @@ export function createFloorLine(
           },
         ];
       });
+    /** The lanes of a machine share its belts and its tanks. */
+    const known = new Map<string, MachineLink[]>();
+    const linksOf = (id: string) => {
+      let links = known.get(id);
+      if (!links) known.set(id, (links = [...beltsOf(id), ...tanksOf(id)]));
+      return links;
+    };
     const snapshot = (m: (typeof report.machines)[number]): MachineSnapshot => {
       const own: MachineSnapshot = {
         id: m.id,
-        name: nameOf(m.id),
+        name: nameOf(m.machine),
         plant: state.plants[m.id],
         catalog: floor.catalog,
         status: m.status === "off" ? undefined : m.status,
@@ -312,7 +329,7 @@ export function createFloorLine(
           active: orderOpen(m.job),
           paused: m.job?.paused,
         },
-        links: [...linksOf(m.id), ...tanksOf(m.id)],
+        links: linksOf(m.machine),
         mixedBelts: true,
       };
       const more = over[m.id];
@@ -322,12 +339,21 @@ export function createFloorLine(
       belts,
       stops: [
         ...stores,
-        ...report.machines.map((m): LineStop => ({
-          id: m.id,
-          kind: "machine",
-          name: nameOf(m.id),
-          view: machineView(snapshot(m)),
-        })),
+        ...state.layout.machines.map(({ id }): LineStop => {
+          const lanes = report.machines
+            .filter(({ machine }) => machine === id)
+            .map((m) => machineView(snapshot(m)));
+          return {
+            id,
+            kind: "machine",
+            name: nameOf(id),
+            view:
+              lanes.find((v) => laneBusy(v) && v.state !== "working") ??
+              lanes.find(laneBusy) ??
+              lanes[0]!,
+            ...(lanes.length > 1 && { lanes }),
+          };
+        }),
         ...junctions,
         ...ends,
       ],

@@ -158,6 +158,7 @@ export const SAMPLE_PAGES = [
   { id: "power", name: "Ship power" },
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
+  { id: "machine-lanes", name: "Smelter with lanes" },
   { id: "cameras", name: "Cameras" },
   { id: "map", name: "Map" },
   { id: "briefing-shipping", name: "Briefing: shipping" },
@@ -279,6 +280,28 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
       {
         ...{ change, window() {} },
       },
+    );
+  }
+  if (id === "machine-lanes") {
+    const benches = [0, 1].map(() =>
+      createMachineBench(MACHINE_BENCHES["medium-smelter"]),
+    );
+    for (let i = 0; i < 66; i++) benches[0]!.tick();
+    let shown = 0;
+    return createMachineSource(
+      () => {
+        const views = benches.map((bench, i) => ({
+          ...bench.view(),
+          order: { batches: 0, done: 0, active: i === 0 },
+        }));
+        return {
+          view: views[shown]!,
+          actions: benches[shown]!.actions,
+          lanes: { views, shown, pick: (i) => void (shown = i) },
+        };
+      },
+      () => ({}),
+      { ...{ change, window() {} } },
     );
   }
   if (id === "unread" || id.startsWith("briefing-")) {
