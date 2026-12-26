@@ -7,7 +7,7 @@
 import { arenaPrize } from "./arena-prizes";
 import { isContraband } from "./contraband";
 import { factorOf } from "./economy-factors";
-import { PLASMA_STORM, type Bill, type Works } from "./industry-core";
+import { PLASMA_STORM, type Bill, type Facility } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
 import { uniqueQuality } from "./item-rolls";
@@ -19,7 +19,7 @@ import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 export type ItemSource =
   | {
       readonly kind: "made";
-      readonly facility: Works;
+      readonly facility: Facility | typeof PLASMA_STORM;
       readonly seconds: number;
       readonly output: number;
       readonly inputs: Readonly<Bill>;
@@ -62,12 +62,18 @@ export function itemSources(d: Thing): readonly ItemSource[] {
   const sources: ItemSource[] = [];
   const product = productOf(d);
   if (product && !product.setAside) {
-    const { recipe, source } = product;
+    const { recipe, source, charged } = product;
     if (recipe) {
       const { facility, seconds, output, inputs, waste } = recipe;
       sources.push({
         ...{ kind: "made", facility, seconds, output, inputs },
         ...(waste && { waste }),
+      });
+    } else if (charged) {
+      const { seconds, output, inputs } = charged;
+      sources.push({
+        ...{ kind: "made", facility: PLASMA_STORM },
+        ...{ seconds, output, inputs },
       });
     } else if (source === "left over") {
       for (const { recipe: from } of catalog().values()) {
@@ -127,7 +133,8 @@ export const costNow = (id: string) =>
   );
 /** Credits of the material and energy in one, or undefined for what is never made. */
 export function materialWorth(d: Thing): number | undefined {
-  const recipe = productOf(d)?.recipe;
+  const product = productOf(d),
+    recipe = product?.recipe ?? product?.charged;
   if (!recipe) return undefined;
   const parts = Object.entries(recipe.inputs).reduce(
     (sum, [id, units]) => sum + units * costNow(id),
@@ -139,44 +146,48 @@ export function materialWorth(d: Thing): number | undefined {
 /** Credits for one that is dug out of a rock, as the recipe list counts it. Undefined for the rest. */
 export function rawWorth(d: Thing): number | undefined {
   const product = productOf(d);
-  return product?.source && !product.recipe && !product.setAside
+  return product?.source &&
+    !(product.recipe ?? product.charged) &&
+    !product.setAside
     ? costNow(product.id)
     : undefined;
 }
 
-const FACILITY_VERB: Readonly<Record<Works, string>> = {
-  extractor: "extract",
-  smelter: "smelt",
-  chemical_refinery: "refine",
-  polymer_plant: "make",
-  composite_fabricator: "make",
-  advanced_alloy_forge: "press",
-  biotech_vat: "grow",
-  capital_forge: "forge",
-  drydock: "assemble",
-  fabricator_sm: "craft",
-  fabricator_md: "craft",
-  fabricator_lg: "craft",
-  recycler: "recycle",
-  plasma_storm: "charge",
-};
+const FACILITY_VERB: Readonly<Record<Facility | typeof PLASMA_STORM, string>> =
+  {
+    extractor: "extract",
+    smelter: "smelt",
+    chemical_refinery: "refine",
+    polymer_plant: "make",
+    composite_fabricator: "make",
+    advanced_alloy_forge: "press",
+    biotech_vat: "grow",
+    capital_forge: "forge",
+    drydock: "assemble",
+    fabricator_sm: "craft",
+    fabricator_md: "craft",
+    fabricator_lg: "craft",
+    recycler: "recycle",
+    [PLASMA_STORM]: "charge",
+  };
 
-const FACILITY_NAME: Readonly<Record<Works, string>> = {
-  extractor: "Extractor",
-  smelter: "Smelter",
-  chemical_refinery: "Refinery",
-  polymer_plant: "Polymer plant",
-  composite_fabricator: "Composite fabricator",
-  advanced_alloy_forge: "Press",
-  biotech_vat: "Plant vat",
-  capital_forge: "Capital forge",
-  drydock: "Drydock",
-  fabricator_sm: "Fabricator",
-  fabricator_md: "Fabricator",
-  fabricator_lg: "Fabricator",
-  recycler: "Recycler",
-  plasma_storm: "Plasma storm",
-};
+const FACILITY_NAME: Readonly<Record<Facility | typeof PLASMA_STORM, string>> =
+  {
+    extractor: "Extractor",
+    smelter: "Smelter",
+    chemical_refinery: "Refinery",
+    polymer_plant: "Polymer plant",
+    composite_fabricator: "Composite fabricator",
+    advanced_alloy_forge: "Press",
+    biotech_vat: "Plant vat",
+    capital_forge: "Capital forge",
+    drydock: "Drydock",
+    fabricator_sm: "Fabricator",
+    fabricator_md: "Fabricator",
+    fabricator_lg: "Fabricator",
+    recycler: "Recycler",
+    [PLASMA_STORM]: "Plasma storm",
+  };
 
 function plainName(id: string): string {
   try {

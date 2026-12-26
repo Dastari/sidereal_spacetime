@@ -1,11 +1,6 @@
 /** Ship parts that nobody has built in: in containers on the cargo grid of an own ship that is docked here,
  * and what waits at the freight counter. For work at a station that uses one up (the research desk). */
-import type {
-  Infer,
-  InferSchema,
-  ReducerCtx,
-  ViewCtx,
-} from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { freightShopName } from "@sidereal/content/station-shops";
 import {
@@ -14,7 +9,6 @@ import {
 } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { containerName, gridStorageOf } from "./grid-storage";
-import type { character } from "./character-tables";
 import type world from "./index";
 import { spendItemUnit } from "./medkit-use";
 import { ownShipsHere } from "./ship-cargo-sale";
@@ -22,7 +16,7 @@ import { takeFreight } from "./station-freight";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-type Actor = Infer<typeof character.rowType>;
+type Actor = Parameters<typeof ownShipsHere>[1];
 export interface SparePart {
   /** Of the item, or of the row at the freight counter. */
   readonly id: string;
