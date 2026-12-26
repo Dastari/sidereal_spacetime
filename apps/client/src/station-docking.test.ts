@@ -27,6 +27,7 @@ import {
   hangarStairsFoot,
   hangarWayUp,
   inHangar,
+  insideStation,
   stationDockingScene,
 } from "./station-docking";
 
@@ -296,6 +297,17 @@ it("knows from the helm that the ship is in its own hangar, where no visit is on
   expect(at("N2", "docked")).toBe(false);
 });
 
+it("is inside the station on a walk there and aboard in its own hangar", () => {
+  const at = (visit: boolean, berthId: string) =>
+    insideStation(
+      world({ plan: KEYSTONE_PAD_PLAN, visit, claim: { ...claim, berthId } }),
+      "wren",
+    );
+  expect(at(true, "N2")).toBe("keystone");
+  expect(at(false, "P1")).toBe("keystone");
+  expect(at(false, "N2")).toBeUndefined();
+});
+
 describe("docking panel", () => {
   it("offers the free berths that fit, and none that is taken or closed", () => {
     const berths = [
@@ -309,6 +321,16 @@ describe("docking panel", () => {
     expect(ids).not.toContain("N3");
     expect(panel).toMatchObject({ phase: "", tooFar: false });
     expect(panel.refusal).toBeUndefined();
+  });
+  it("lists the landing pads as such", () => {
+    const { free } = dockingPanel(
+      world({ plan: KEYSTONE_PAD_PLAN, at: [60, 186] }),
+      true,
+      idle,
+    )!;
+    expect(free.find(({ id }) => id === "P1")).toEqual({
+      ...{ id: "P1", kind: "pad", place: "Landing pads" },
+    });
   });
   it("docks a ship of an older plan, and lets one ask that it does not know (#1603)", () => {
     const looks = (id: string, revision: number) => ({

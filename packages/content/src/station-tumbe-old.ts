@@ -43,11 +43,7 @@ export const TUMBE_BOTH_PLAN: StationPlan = {
   revision: 2,
   wings: [...TUMBE_PLAN.wings, ...OLD.wings],
   joints: [...TUMBE_PLAN.joints, ...OLD.joints],
-  // The landing bay has the code that the repair bay had.
-  rooms: [
-    ...TUMBE_PLAN.rooms,
-    ...OLD.rooms.map((room) => ({ ...room, code: "2-F9" })),
-  ],
+  rooms: [...TUMBE_PLAN.rooms, ...OLD.rooms],
   berths,
   lanes: [...TUMBE_PLAN.lanes, ...OLD.lanes],
   routes: [...TUMBE_PLAN.routes, ...OLD.routes],

@@ -306,6 +306,7 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  sidePanelRect,
   helmBarRect,
   playerStatusRect,
 } from "./action-bar";
@@ -2671,6 +2672,11 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const beside = (width: number, height: number) =>
+        sidePanelRect(w, { interaction, bar }, topHud.bottom + 6, {
+          w: width,
+          h: height,
+        });
       const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
@@ -2687,45 +2693,22 @@ export function createGameUI(
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
-        drawStationLiftPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationLift,
-          (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        drawStationLiftPanel(ui, beside(width, height), stationLift, (deck) =>
+          currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
       } else if (stationHangar && state.connected) {
         const width = Math.min(260, w - 24),
           height = hangarPanelHeight(stationHangar);
-        drawHangarPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationHangar,
-          {
-            choose: (shipId) => currentActions.chooseHangar?.(shipId),
-            letIn: (shipId, characterId, allowed) =>
-              currentActions.letIntoHangar?.(shipId, characterId, allowed),
-          },
-        );
+        drawHangarPanel(ui, beside(width, height), stationHangar, {
+          choose: (shipId) => currentActions.chooseHangar?.(shipId),
+          letIn: (shipId, characterId, allowed) =>
+            currentActions.letIntoHangar?.(shipId, characterId, allowed),
+        });
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
-            w: width,
-            h: 40,
-          },
+          beside(width, 40),
           stationStaff,
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
