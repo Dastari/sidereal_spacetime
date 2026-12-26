@@ -1098,6 +1098,12 @@ export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   ...SHIP_PLAN_PINS,
 ];
 
+/** A design from before the ships of today. It is registered for the ships of it that still fly, and
+ * no new ship begins with it. */
+export const isEarlierPlan = (prefabId: string) =>
+  REGISTERED_PREFAB_PINS.some((pin) => pin.prefabId === prefabId) &&
+  !CURRENT_SHIP_PINS.some((pin) => pin.prefabId === prefabId);
+
 /**
  * Earlier pinned revisions that `operator_upgrade_prefab_ship` may replace in place with the
  * registered pin of the same prefab (containers, items and the ship id are kept).

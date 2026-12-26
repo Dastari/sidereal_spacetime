@@ -12,6 +12,8 @@ import {
   partCircle,
   rockGrid,
 } from "@sidereal/sim/rock-pieces";
+import { rockInside } from "@sidereal/sim/rock-carving";
+import { toldOre } from "@sidereal/sim/rock-sight";
 import { cutCells, type RockBody, type RockForm } from "./rocks";
 
 let engine: NullEngine, scene: Scene;
@@ -149,6 +151,7 @@ it("cuts a cell out of a large rock without another picture of the rest", () => 
   const mining = createMining(scene, () => {}),
     big: RockBody = { ...rock, id: "big", y: 70, radius: 50, heading: 0 },
     { n, solid } = rockGrid(big.seed, big.radius),
+    { vein } = rockInside(big.seed, big.radius, ["titanium", "ice"]),
     left = solid.slice(),
     carve = (): MiningSceneState => ({
       beams: [],
@@ -159,6 +162,7 @@ it("cuts a cell out of a large rock without another picture of the rest", () => 
             ...{ cellsLeft: packCells(left), rockRadius: 50 },
             ...{ frameX: 0, frameY: 70, fromX: 0, fromY: 70 },
             minerals: "titanium,ice",
+            ...toldOre(vein, { n, solid }, left),
           },
         },
       ],

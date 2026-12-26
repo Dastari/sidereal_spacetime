@@ -132,10 +132,13 @@ class RockGrain extends MaterialPluginBase {
               ...ATTRIBUTES.map(([n, k]) => `attribute vec${k} ${n};`),
               ...VARYINGS.map(([n, k]) => `varying vec${k} ${n};`),
             ].join(" "),
-        // Colours come as roots (`packRock`).
+        // Colours come as roots (`packRock`). A mesh without any is no rock, but must not fail.
         CUSTOM_VERTEX_MAIN_END: `
+          ${o}vStoneAt=${four}(positionUpdated,0.0);
+#ifdef VERTEXCOLOR
           ${o}vColor=${four}(${a}color.rgb*${a}color.rgb*${PACK.colour.toFixed(1)},1.0);
-          ${o}vStoneAt=${four}(positionUpdated,${a}color.a*${a}color.a*${PACK.colour.toFixed(1)});
+          ${o}vStoneAt.w=${a}color.a*${a}color.a*${PACK.colour.toFixed(1)};
+#endif
           ${o}vRockSkin=${a}${SKIN};
           ${o}vRockVein=${four}(${a}${VEIN}.rgb*${a}${VEIN}.rgb,${a}${VEIN}.w)*${four}(${three}(${PACK.colour.toFixed(1)}),${PACK.wide.toFixed(1)});
           ${o}vRockVeinSkin=${a}${VEIN_SKIN}*${four}(1.0,1.0,${PACK.glow.toFixed(1)},2.0)-${four}(0.0,0.0,0.0,1.0);

@@ -58,11 +58,11 @@ import {
   isCarved,
   isPieceId,
   loosenParts,
-  mineralsOf,
   rockForm,
   stepRockPieces,
   type RockForm,
 } from "./rock-pieces";
+import { oreIn } from "./rock-secrets";
 import { cellAt, packCells } from "@sidereal/sim/rock-pieces";
 import {
   CARVING,
@@ -70,7 +70,6 @@ import {
   mayPart,
   nextCell,
   oreInCell,
-  rockInside,
 } from "@sidereal/sim/rock-carving";
 import { onPlane, reachToRock } from "@sidereal/sim/rock-bands";
 import { rockHash } from "@sidereal/sim/rock-shape";
@@ -92,7 +91,11 @@ import {
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
-import { mountWithoutPower, pilot } from "./ship-mount-activation";
+import {
+  mountWithoutPower,
+  pilot,
+  scannerRangeM,
+} from "./ship-mount-activation";
 import { vicinityOf } from "./ship-place";
 import { rockInStation } from "./station-rocks";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -309,7 +312,7 @@ function aimLaser(
     taken,
   );
   if (cell < 0) return;
-  const inside = rockInside(rock.seed, frame.radius, mineralsOf(rock)),
+  const inside = oreIn(ctx.db, { rock, state }, frame.radius),
     vein = veins[inside.vein[cell]!],
     at = cellAt(cell, grid.n),
     units = vein ? oreInCell(inside, left, cell, vein.remainingUnits) : 0;
@@ -672,7 +675,7 @@ function carve(
     after: typeof state = state;
   // Another laser may have taken the cell, or it went away with a part.
   if (left[cell]) {
-    const inside = rockInside(rock.seed, form.frame.radius, mineralsOf(rock)),
+    const inside = oreIn(ctx.db, resolved, form.frame.radius),
       of = inside.vein[cell]!;
     let veins = readRockVeins(rock, state);
     const units =
@@ -1174,12 +1177,12 @@ export function nearbyFieldRockVeins(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
   const observer = spaceObserver(ctx);
   if (!observer) return [];
-  const systemId = observer.admitted.systemId;
+  const { systemId, shipId } = observer.admitted,
+    { x, y } = vicinityOf(ctx.db, observer.center);
   return nearbyProceduralFieldRockVeins(
-    ctx.db,
-    systemId,
-    vicinityOf(ctx.db, observer.center),
+    ...([ctx.db, systemId, { x, y }] as const),
     rockInStation(ctx.db, ctx.sender, systemId),
+    observer.fromShip ? scannerRangeM(ctx, { shipId, systemId, x, y }) : 0,
   );
 }
 

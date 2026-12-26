@@ -30,7 +30,8 @@ export type PartsJob = Extract<RockJob, { kind: "parts" }>;
 export type CarvedState = Pick<
   PartsJob,
   "left" | "told" | "heat" | "pieceM" | "cracks"
->;
+> &
+  Pick<RockModel, "ores">;
 interface Layer {
   layer: PartsJob["layer"];
   dirty: Set<number>;
@@ -131,34 +132,36 @@ export function createCarvedPicture(
       now = look.now;
     for (const i of which) layer.dirty.delete(i);
     let done = false;
-    const back = builder.build(
-      {
-        kind: "parts",
-        rock: model,
-        ...{ ...state(now), now, layer: layer.layer },
-        parts: which.map((i) => parts[i]!),
-      },
-      rank,
-      (rocks) => {
-        done = true;
-        stop = undefined;
-        if (disposed) return;
-        which.forEach((i, at) => {
-          const rock = rocks[at];
-          // What was cut long ago needs no heat any more.
-          if (rock?.heat && look.now - now > COLD_S) delete rock.heat;
-          layer.made[i] = rock;
-        });
-        if (ready) put(layer, which);
-        else if (!layers.some(({ dirty }) => dirty.size)) {
-          ready = true;
-          for (const each of layers) put(each, [...parts.keys()]);
-          root.setEnabled(true);
-        }
-        changed();
-        order();
-      },
-    );
+    // Of more of its ores it is told what they are while it is cut.
+    const { ores, ...is } = state(now),
+      back = builder.build(
+        {
+          kind: "parts",
+          rock: { ...model, ores },
+          ...{ ...is, now, layer: layer.layer },
+          parts: which.map((i) => parts[i]!),
+        },
+        rank,
+        (rocks) => {
+          done = true;
+          stop = undefined;
+          if (disposed) return;
+          which.forEach((i, at) => {
+            const rock = rocks[at];
+            // What was cut long ago needs no heat any more.
+            if (rock?.heat && look.now - now > COLD_S) delete rock.heat;
+            layer.made[i] = rock;
+          });
+          if (ready) put(layer, which);
+          else if (!layers.some(({ dirty }) => dirty.size)) {
+            ready = true;
+            for (const each of layers) put(each, [...parts.keys()]);
+            root.setEnabled(true);
+          }
+          changed();
+          order();
+        },
+      );
     // Without a worker it was done at once.
     if (!done) stop = back;
   }

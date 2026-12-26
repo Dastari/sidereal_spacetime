@@ -34,6 +34,7 @@ import {
   clearPlace,
   createMapView,
   overlap,
+  symbolSize,
   type MapArea,
   type MapCamera,
   type MapLine,
@@ -356,6 +357,30 @@ const REVEAL_MS = 700,
   REVEAL_LAST_MS = 1_500,
   NOTE_MS = 5_000;
 
+/**
+ * Where the mark of a room's state stands: its upper left corner, smaller where the symbol of the room
+ * leaves little beside it, and under the symbol in a room too narrow for that.
+ */
+export function roomMark(room: Rect, block?: Rect): Rect {
+  const corner = { x: room.x + 4, y: room.y + 4, w: 20, h: 20 };
+  if (!block) return corner;
+  const middle = block.x + block.w / 2,
+    symbol = symbolSize(room),
+    beside = middle - symbol / 2 - room.x,
+    below = room.y + room.h - block.y - block.h,
+    small = 14;
+  if (beside >= 24 || block.y - room.y >= 24) return corner;
+  if (beside >= small)
+    return { x: room.x + 1, y: room.y + 2, w: small, h: small };
+  if (below >= small)
+    return {
+      x: middle - small / 2,
+      y: room.y + room.h - small - (below - small) / 2,
+      w: small,
+      h: small,
+    };
+  return corner;
+}
 /** The map of a station: what one knows of it, a place to look for, and the way there on the floor. */
 export function createStationMap(
   read: () => StationMapState,
@@ -847,8 +872,13 @@ export function createStationMap(
             const [x0, y0, x1, y1] = at.rect,
               a = pixel([x0, y0]),
               b = pixel([x1, y1]),
-              [x, y] = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
-            drawIcon(owner!, { x: x + 4, y: y + 4, w: 20, h: 20 }, room.icon, {
+              box = {
+                x: Math.min(a[0], b[0]),
+                y: Math.min(a[1], b[1]),
+                w: Math.abs(a[0] - b[0]),
+                h: Math.abs(a[1] - b[1]),
+              };
+            drawIcon(owner!, roomMark(box, words.get(id)), room.icon, {
               color: room.color,
               glow: true,
             });
