@@ -42,6 +42,9 @@ import {
 import {
   joinsDecks,
   liftOf,
+  senseStationDoors,
+  senseStationGates,
+  stationShaftBlocked,
   DOOR_BUTTON_REACH_M,
   LIFT_CALL_REACH_M,
   stationLiftInReach,
@@ -470,6 +473,38 @@ function walkersOf(
 }
 /** The rules of a station's checkpoint. Nothing is forbidden on this one. */
 const checkpointRules = (_station: CompiledStation) => OPEN_CHECKPOINT;
+
+/** Between steps, a turn on an empty stretch of floor need not move all
+ * the doors of the station. Use the real swept sensors, including the place
+ * the walker just left. A link or a change of wing takes the full path. */
+export function touchesStationWay(
+  ctx: Context,
+  actor: Parameters<typeof stationPlace>[1],
+  from: readonly [number, number],
+) {
+  const place = stationPlace(ctx, actor);
+  if (!place || place.visit.linkId) return true;
+  const { station, deck } = place,
+    ways = stationWaysOf(station),
+    at = wingPlaceOf(station, place),
+    prev = wingPlace(station, { deck, x: from[0], y: from[1] });
+  if (!at || !prev || at.wing !== prev.wing || at.deck !== prev.deck)
+    return true;
+  const person = { id: actor.id, staff: false },
+    people: StationWalker[] = [
+      { ...prev, ...person },
+      { ...at, ...person, from: [prev.x, prev.y] },
+    ];
+  // Only presence matters here. The full step checks access and power.
+  if (
+    senseStationDoors(ways, people).size ||
+    senseStationGates(ways, people, () => true).size
+  )
+    return true;
+  for (const shaft of ways.shafts.values())
+    if (stationShaftBlocked(shaft, at.deck, people)) return true;
+  return false;
+}
 
 /** Doors, lifts and gates of one station look at the people on it. Runs once each
  * world step while anybody is there, at once when somebody presses a button, and

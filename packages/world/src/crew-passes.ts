@@ -14,7 +14,6 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
-import { placedContext } from "./character-place";
 import { crewRows } from "./construction-passenger-views";
 import { hasGameReadAccess } from "./game-read-access";
 import { lastingSecret } from "./lasting-secret";
@@ -103,17 +102,22 @@ function room(ctx: Shared, stationId: string, roomId: string) {
   if (!station?.rooms.has(roomId)) return;
   const bodies = [],
     readers: string[] = [];
-  for (const person of stationPeople(ctx, stationId)) {
+  // Filter before reading a body. The shared position view needs exact
+  // character rows for this room only. The personal views still use places.
+  for (const person of stationPeople(
+    ctx,
+    stationId,
+    "",
+    (visit) =>
+      !visit.linkId &&
+      stationSeenAt(ctx, {
+        station,
+        stationId,
+        deck: visit.deck,
+        visit,
+      })?.sharedRoom === roomId,
+  )) {
     const { body, visit } = person;
-    // No hangars (stationPeople's default), stairs, lifts or hatches.
-    if (visit.linkId) continue;
-    const seen = stationSeenAt(ctx, {
-      station,
-      stationId,
-      deck: visit.deck,
-      visit,
-    });
-    if (seen?.sharedRoom !== roomId) continue;
     bodies.push(personOf(stationId, person));
     if (
       !body.connected ||
@@ -177,9 +181,8 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
     !area.every((x) => typeof x === "string")
   )
     return [];
-  const ctx = placedContext(raw),
-    group = room(ctx, area[0], area[1]);
-  return group?.pass === pass ? crewRows(ctx, group.bodies) : [];
+  const group = room(raw, area[0], area[1]);
+  return group?.pass === pass ? crewRows(raw, group.bodies) : [];
 }
 
 /** Pages that do not understand the pass, or have not received their rows
