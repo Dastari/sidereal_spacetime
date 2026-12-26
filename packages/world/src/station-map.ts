@@ -42,14 +42,25 @@ export function learnStationRooms(
   ctx: Context,
   characterId: string,
   stationId: string,
-  add: { seen?: Iterable<string>; told?: Iterable<string> },
+  add: {
+    seen?: Iterable<string>;
+    told?: Iterable<string>;
+    /** The whole map, as a kiosk or a staff computer gives it. */
+    all?: "public" | "staff";
+  },
 ): boolean {
   const rows = ctx.db.characterStationMap,
     plan = rows && stationStructureOf(ctx, stationId)?.plan;
   if (!plan) return false;
   const key = `${characterId}|${stationId}`,
     old = rows.key.find(key),
-    next = learnRooms(plan, old ?? NOTHING_KNOWN, add);
+    next = learnRooms(plan, old ?? NOTHING_KNOWN, {
+      seen: [
+        ...(add.seen ?? []),
+        ...(add.all ? stationMapRooms(plan, add.all) : []),
+      ],
+      told: add.told,
+    });
   if (!next) return false;
   const host = ctx.db.stationPlanHost.stationId.find(stationId),
     owner = ctx.db.character.id.find(characterId)?.owner;
@@ -113,9 +124,7 @@ export function takeStationMap(
       KIOSK_REACH_M + REACH_SLACK_M
   )
     throw new SenderError("Go closer to read the map");
-  learnStationRooms(ctx, actor.id, stationId, {
-    seen: stationMapRooms(station.plan, scope),
-  });
+  learnStationRooms(ctx, actor.id, stationId, { all: scope });
 }
 
 /** Every station that the character who plays now remembers. */

@@ -23,6 +23,7 @@ import {
   NOTHING_KNOWN,
   stationMapRooms,
 } from "@sidereal/sim/station-map";
+import { removeCharacterRuleData } from "./rules/quests";
 import { onStationLeave } from "./station-hooks";
 import {
   learnStationRooms,
@@ -128,7 +129,7 @@ describe("a secret room", () => {
   });
 });
 
-it("a source of another part can tell of a place once", () => {
+it("another part can tell of a place once, or give the whole map, and it goes with the character", () => {
   const tell = () =>
     learnStationRooms(w.ctx, "c1", STATION, {
       told: ["hotel", "no-such-room"],
@@ -136,4 +137,11 @@ it("a source of another part can tell of a place once", () => {
   expect(tell()).toBe(true);
   expect(map(1).told).toEqual(["hotel"]);
   expect(tell()).toBe(false);
+  learnStationRooms(w.ctx, "c1", STATION, { all: "public" });
+  expect(map(1).seen).toContain("medical");
+  learnStationRooms(w.ctx, "c2", STATION, { told: ["hotel"] });
+  removeCharacterRuleData(w.ctx, "c1");
+  expect(
+    [...w.db.characterStationMap.rows.values()].map((r) => r.characterId),
+  ).toEqual(["c2"]);
 });
