@@ -1,4 +1,5 @@
 import { drawGlassFocusRing } from "../../glass-focus";
+import { fitMediaRect } from "../../glass-media";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
 import { palette } from "../../toolkit";
@@ -187,14 +188,20 @@ const TURN_GAIN = 1.4;
 /** How large a picture of this shape gets in a frame, in pixels for one of its units, and whether it is
  * worth turning it a quarter for that. */
 export function fitShape(shape: Size, frame: Size) {
-  const fit = (w: number, h: number) =>
-      Math.min(Math.max(1, frame.w) / w, Math.max(1, frame.h) / h),
+  const room = {
+      x: 0,
+      y: 0,
+      w: Math.max(1, frame.w),
+      h: Math.max(1, frame.h),
+    },
+    fit = (w: number, h: number) => fitMediaRect(room, w, h, "contain").w / w,
     upright = fit(shape.w, shape.h),
     across = fit(shape.h, shape.w),
     turned = across >= upright * TURN_GAIN;
   return { turned, scale: turned ? across : upright };
 }
-/** An arrow to the north in a corner of a map. */
+/** An arrow to the north for a corner of a map. The letter is as high as 0.44 of the box, so a box of 37
+ * is the smallest that can be read. */
 export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
   const c = ui.ctx,
     size = Math.min(r.w, r.h),
@@ -219,7 +226,7 @@ export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
   c.fill();
   c.restore();
   // The letter stays upright, on the side away from the arrow.
-  const letter = size * 0.42,
+  const letter = size * 0.44,
     back = size * 0.12;
   drawText(
     ui,
@@ -904,7 +911,7 @@ export function createMapView(
         taken: [],
         words: new Map(),
       };
-      const north = { x: r.x + 8, y: r.y + 8, w: 34, h: 34 };
+      const north = { x: r.x + 8, y: r.y + 8, w: 38, h: 38 };
       if (p.north) frame.taken.push(north);
       const c = ui.ctx;
       ui.scrollRegion(r, () => {
