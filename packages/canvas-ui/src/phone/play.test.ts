@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { edgeLayout, markerBounds } from "../edge-markers";
 import { overlaps } from "../layout";
-import { clearMarkers, speedRect } from "./play";
+import { clearMarkers, moveCoveredObjectives, speedRect } from "./play";
 import { safeRect } from "../kit/phone/frame";
 import { kitFixture } from "../kit/test-fixture";
 afterEach(() => {
@@ -40,4 +40,24 @@ it.each([
   const here = { ...mark };
   clearMarkers(ui, placed, []);
   expect(mark).toEqual(here);
+});
+
+it("changes only the covered berth to a bearing, leaving visible objectives and target frames anchored", () => {
+  const { ui, paint } = kitFixture(844, 390);
+  paint();
+  const berth = {
+    kind: "objective" as const,
+    dx: 0,
+    dy: -1,
+    distance: 124,
+    lines: ["Berth N2"],
+    frame: { x: 307 / 844, y: 35 / 390, size: 0 },
+  };
+  const target = { ...berth, kind: "target" as const };
+  const other = { ...berth, frame: { x: 0.6, y: 0.5, size: 0 } };
+  const framed = [berth, target, other],
+    edge: typeof framed = [];
+  moveCoveredObjectives(ui, framed, edge, [{ x: 48, y: 8, w: 252, h: 50 }]);
+  expect(framed).toEqual([target, other]);
+  expect(edge).toEqual([berth]);
 });

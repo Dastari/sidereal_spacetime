@@ -1671,6 +1671,7 @@ export function createGameUI(
       ui.height,
     );
     const avoid = window ? [...instruments, window] : instruments;
+    ui.phone?.moveCoveredObjectives(ui, framed, edge, avoid);
     const placed = edgeLayout(ui.width, ui.height, edge, avoid);
     ui.phone?.clearMarkers(ui, placed, avoid);
     return {

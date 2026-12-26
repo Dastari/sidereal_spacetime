@@ -4,6 +4,11 @@ import type { PlayerControls } from "../input/controls";
 import type { ActionId } from "../input/actions";
 import { overlaps, type Rect } from "../layout";
 import { markerBounds, type BearingMarker } from "../edge-markers";
+import {
+  reticleLayout,
+  type FramedMarker,
+  type TrackedMarker,
+} from "../target-reticle";
 import { placeReadout } from "../fire-control";
 import type { TouchLayout } from "../input/touch-controls";
 import { drawPlate } from "../kit/display/hud";
@@ -190,5 +195,29 @@ export function clearMarkers(
       mark.x += free.x - box.x;
       mark.y += free.y - box.y;
     }
+  }
+}
+
+/** Keep visible objectives anchored to the world. When the helm covers a
+ * destination or its caption, show its bearing instead of hidden brackets. */
+export function moveCoveredObjectives(
+  ui: CanvasUI,
+  framed: FramedMarker[],
+  edge: TrackedMarker[],
+  avoid: readonly Rect[],
+) {
+  for (let i = framed.length - 1; i >= 0; i--) {
+    const mark = framed[i]!;
+    if (mark.kind !== "objective") continue;
+    const { box, label } = reticleLayout(ui.width, ui.height, mark.frame, 0);
+    const caption = rect(
+      label.x - 40,
+      label.y - 2,
+      80,
+      20 * (1 + (mark.lines?.length ?? 0)),
+    );
+    if (!avoid.some((r) => overlaps(r, box) || overlaps(r, caption))) continue;
+    framed.splice(i, 1);
+    edge.push(mark);
   }
 }
