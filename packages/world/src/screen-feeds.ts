@@ -89,11 +89,17 @@ export function mayShow(station: CompiledStation, screen: StationScreen) {
  */
 const standsAt = (
   screen: StationScreen,
-  person: { deck: number; x: number; y: number; visit: { linkId: string } },
+  person: {
+    deck: number;
+    x: number;
+    y: number;
+    visit: { linkId: string; hangarId?: string };
+  },
   room: string | undefined,
   withinM = screen.seeM,
 ) =>
   !person.visit.linkId &&
+  !person.visit.hangarId &&
   person.deck === screen.deck &&
   room === screen.room &&
   Math.hypot(person.x - screen.at[0], person.y - screen.at[1]) <= withinM;
@@ -102,11 +108,14 @@ const standsAt = (
  * a person from others has to be asked here. */
 export const mayBeOnFeed = (
   viewerId: string,
-  person: { body: { id: string } },
+  person: { body: { id: string }; visit: { hangarId?: string } },
   personRooms: readonly string[],
   watched: ReadonlySet<string>,
 ) =>
-  person.body.id !== viewerId && personRooms.some((room) => watched.has(room));
+  person.body.id !== viewerId &&
+  // The hangar a ship has for itself is no room of the station.
+  !person.visit.hangarId &&
+  personRooms.some((room) => watched.has(room));
 
 /** Part of the world step for each station with people on it. */
 export function stepScreenFeeds(ctx: Context, stationId: string) {
@@ -202,6 +211,40 @@ const same = (a: WatchRow, b: WatchRow) =>
   a.owner.isEqual(b.owner) &&
   a.rooms.join() === b.rooms.join() &&
   a.people.join() === b.people.join();
+/** Finding who watches may wait for a beat, taking it away may not: whoever left the
+ * screen, died or lost its light has no pictures from this moment on. */
+export function checkScreenWatcher(ctx: Context, characterId: string) {
+  const row = ctx.db.stationScreenWatch?.characterId.find(characterId);
+  if (!row || stillWatches(ctx, row)) return;
+  ctx.db.stationScreenWatch.characterId.delete(characterId);
+  // Another screen may be in reach where they stand now.
+  stepped.delete(row.stationId);
+}
+/** At the end of each world step, when everybody has walked. */
+export function checkScreenWatchers(ctx: Context) {
+  if (!ctx.db.stationScreenWatch) return;
+  for (const { characterId } of [...ctx.db.stationScreenWatch.iter()])
+    checkScreenWatcher(ctx, characterId);
+}
+function stillWatches(ctx: Context, row: WatchRow) {
+  const place = stationPlaceOf(ctx, row.characterId);
+  if (
+    place?.stationId !== row.stationId ||
+    !ctx.db.character.id.find(row.characterId)?.connected ||
+    isDead(ctx, row.characterId)
+  )
+    return false;
+  const power = stationPower(ctx, row.stationId),
+    watched = new Set(
+      (JSON.parse(row.feedsJson) as Feed[]).map(({ screenId }) => screenId),
+    );
+  return stationScreens(place.station.plan.id).every(
+    (screen) =>
+      !watched.has(screen.id) ||
+      (standsAt(screen, place, place.room) &&
+        power.room(screen.room).level !== "emergency"),
+  );
+}
 /** Just before a visit ends. */
 export function leaveScreens(ctx: Context, characterId: string) {
   ctx.db.stationScreenWatch?.characterId.delete(characterId);
@@ -287,7 +330,7 @@ export function visibleScreenPeople(ctx: ReadContext) {
       at = { station, stationId: row.stationId, deck, x, y, visit };
     return mayBeOnFeed(
       row.characterId,
-      { body },
+      { body, visit },
       stationPersonRooms(ctx, at),
       rooms,
     )

@@ -2190,7 +2190,10 @@ function walkUpToNow(
   if (next.dx === 0 && next.dy === 0) owed = 0n;
   if (lastStep === undefined || (due <= 0n && owed <= 0n)) return owed;
   if (!holdsWalk(ctx, actor, command)) return 0n;
-  if (due > 0n) walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  if (due > 0n) {
+    walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+    screenFeeds.checkScreenWatcher(ctx, actor.id);
+  }
   return owed;
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
@@ -2959,6 +2962,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    screenFeeds.checkScreenWatchers(ctx);
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);

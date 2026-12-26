@@ -6,6 +6,7 @@ vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { stationScreens } from "@sidereal/content/station-screens";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
+  checkScreenWatchers,
   mayShow,
   ownScreenFeeds,
   switchScreenCamera,
@@ -101,14 +102,13 @@ describe("who may watch", () => {
     ],
     ["at a wall without power", () => (dark = new Set(["hq"]))],
     ["no longer on the station", () => onStationLeave(w.ctx, "c1", STATION)],
-  ])("nobody who is %s", (_, change) => {
+  ])("nobody who is %s, from the end of that step on", (_, change) => {
     expect(seen(1)).toEqual(["c2"]);
     change();
-    if (
-      w.db.stationVisit.characterId.find("c1").deck === 3 &&
-      _ === "no longer on the station"
-    )
+    if (_ === "no longer on the station")
       w.db.stationVisit.characterId.delete("c1");
+    checkScreenWatchers(w.ctx);
+    expect(seen(1)).toEqual([]);
     w.run(300);
     expect(w.db.stationScreenWatch.characterId.find("c1")).toBeUndefined();
     expect(feeds(1)).toEqual([]);
@@ -119,6 +119,25 @@ describe("who may watch", () => {
   test("who leaves the room of the camera is gone at once, not a beat later", () => {
     put(2, MEDICAL);
     expect(seen(1)).toEqual([]);
+  });
+
+  test("a ship's own hangar is no part of the station, for who watches and who is seen", () => {
+    const inOwnHangar = (n: number, hangarId: string) =>
+      w.db.stationVisit.characterId.update({
+        ...w.db.stationVisit.characterId.find(`c${n}`),
+        hangarId,
+      });
+    inOwnHangar(2, "hangar-1");
+    expect(seen(1)).toEqual([]);
+    w.run(300);
+    expect(w.db.stationScreenWatch.characterId.find("c1").people).toEqual([]);
+    inOwnHangar(2, "");
+    w.run(300);
+    expect(seen(1)).toEqual(["c2"]);
+    inOwnHangar(1, "hangar-1");
+    checkScreenWatchers(w.ctx);
+    w.run(300);
+    expect(feeds(1)).toEqual([]);
   });
 
   test("a public screen shows public rooms and nothing else, and nobody switches it", () => {

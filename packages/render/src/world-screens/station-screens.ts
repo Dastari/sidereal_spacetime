@@ -14,11 +14,17 @@ import {
   cameraWatcher,
 } from "@sidereal/sim/station-cameras";
 import type { StationView } from "../station/station-view";
-import { attachScreens } from "./place-screens";
+import { attachScreens, type ScreensFrame } from "./place-screens";
 
 export interface StationScreensState {
   /** Only for screens the player may look at from where they stand. */
   feeds: readonly ScreenFeedRow[];
+}
+/** Whom the server put on the pictures: station metres, and the floor they are on. */
+export interface ScreenPerson {
+  localX: number;
+  localY: number;
+  elevation: number;
 }
 export function attachStationScreens(
   scene: Scene,
@@ -30,8 +36,9 @@ export function attachStationScreens(
 ) {
   const { station } = view,
     { plan } = station,
-    eyes = cameraEyes(station),
-    floorM = (deck: number) => station.decks.get(deck)!.elevationM;
+    eyes = cameraEyes(station);
+  let people: readonly ScreenPerson[] = [];
+  const floorM = (deck: number) => station.decks.get(deck)!.elevationM;
   // Glass on a wall goes with the wall.
   const low = new Set<string>(),
     wallOf = (room: string, x: number, y: number) =>
@@ -54,18 +61,17 @@ export function attachStationScreens(
             ...{ room: eye.room, x: eye.x, y: eye.y },
             z: floorM(eye.deck) + CAMERA_LENS_M,
             yaw: cameraWatcher(eye, nowMs).yaw,
+            people: people.flatMap((p) =>
+              Math.abs(p.elevation - floorM(eye.deck)) < 0.6 &&
+              station.roomAt(eye.deck, p.localX, p.localY)?.id === eye.room
+                ? [{ x: p.localX, y: p.localY, z: p.elevation }]
+                : [],
+            ),
           }
         );
       },
-      /** Which of its cameras, as a room may have more than one. */
-      named(camera) {
-        const eye = eyes.get(camera),
-          room = plan.rooms.find(({ id }) => id === eye?.room);
-        return {
-          name: room?.name ?? "",
-          code: room ? `${room.code} / ${camera.match(/\d+$/)?.[0] ?? 1}` : "",
-        };
-      },
+      named: (camera) =>
+        plan.rooms.find(({ id }) => id === eyes.get(camera)?.room)?.name ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
       /** The normal of a wall looks out of the room or into it: both are asked. */
       isLow({ room, facingDeg, hung }: StationScreen) {
@@ -83,6 +89,10 @@ export function attachStationScreens(
   );
   return {
     ...screens,
+    frame(f: ScreensFrame & { people?: readonly ScreenPerson[] }) {
+      people = f.people ?? [];
+      return screens.frame(f);
+    },
     dispose() {
       stopCut();
       screens.dispose();

@@ -416,7 +416,7 @@ it("gets the rooms at a berth ready out of view, a little in each frame", () => 
 it("shows a room to a camera without showing it to the player", () => {
   const { engine, scene, root } = setup(),
     view = createStationView(scene, root, KEYSTONE),
-    room = "atrium",
+    room = "medical",
     inside = {
       deck: 3,
       player: inHq,

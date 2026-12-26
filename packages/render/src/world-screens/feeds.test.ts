@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { FEED_EVERY_MS, FEED_GAP_MS, nextFeed } from "./feeds";
+import { FEED_EVERY_MS, FEED_GAP_MS, feedAim, nextFeed } from "./feeds";
 
 test("the large picture runs smoothly and no small one is forgotten", () => {
   const turns = Array.from({ length: 7 }, (_, i) => ({
@@ -28,4 +28,25 @@ test("the large picture runs smoothly and no small one is forgotten", () => {
   expect(
     turns.reduce((sum, { count }) => sum + count, 0) / seconds,
   ).toBeLessThanOrEqual(14.5);
+});
+
+test("the lens goes to the people in the room, close enough to make them out", () => {
+  const pose = { x: 0, y: 0, z: 2.6, yaw: 0 },
+    empty = feedAim(pose),
+    far = feedAim({ ...pose, people: [{ x: 3, y: 12, z: 0 }] }),
+    two = feedAim({
+      ...pose,
+      people: [
+        { x: 3, y: 12, z: 0 },
+        { x: -3, y: 6, z: 0 },
+      ],
+    });
+  expect(far.fov).toBeLessThan(empty.fov * 0.6);
+  expect(far.yaw).toBeCloseTo(Math.atan2(3, 12), 1);
+  // Somebody of 1.8 m takes a quarter of the picture at least.
+  expect(1.8 / Math.hypot(3, 12) / far.fov).toBeGreaterThan(0.25);
+  expect(two.fov).toBeGreaterThan(far.fov);
+  // It does not look behind itself, and never wider than the lens goes.
+  const behind = feedAim({ ...pose, people: [{ x: 0.5, y: -4, z: 0 }] });
+  expect(Math.abs(behind.yaw)).toBeLessThan(0.8);
 });

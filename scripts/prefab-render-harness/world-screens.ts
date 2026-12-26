@@ -245,7 +245,7 @@ async function main() {
           const glass = stage!.getMaterialByName(id) as ShaderMaterial | null;
           glass?.setVector4(
             "look",
-            new Vector4(colour, lines, contrast, slot.main ? 144 : 72),
+            new Vector4(colour, lines, contrast, slot.main ? 108 : 54),
           );
           glass?.setArray3("dark", [...dark]);
           glass?.setArray3("light", [...light]);

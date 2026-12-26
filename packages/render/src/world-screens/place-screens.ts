@@ -19,6 +19,7 @@ import { createCameraPage, type CameraPageFeed } from "./camera-page";
 import type { ScreenDrawing } from "./drawing";
 import {
   createCameraFeeds,
+  FEED_PX,
   type FeedPose,
   type FeedWorld,
   type WantedFeed,
@@ -52,8 +53,8 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
   floorM(deck: number): number;
   /** Where a camera is and looks now. */
   pose(camera: string, nowMs: number): FeedPose | undefined;
-  /** What a camera is called, and a short word under that. */
-  named(camera: string): { name: string; code: string };
+  /** The name of the place that a camera shows. */
+  named(camera: string): string;
   /** The room of this screen is in the picture. */
   shows(screen: StationScreen): boolean;
   /** The wall it hangs on is cut low. */
@@ -64,6 +65,10 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
 /** On a glass this small nobody sees a picture move, pixels of the player's screen:
  * it gets one and keeps it. */
 const LEAST_PX = 22;
+
+/** Lines of the tube: two rows of the picture each. */
+const rowsOf = (screen: StationScreen, slot: number) =>
+  FEED_PX[screen.slots[slot]!.main ? "main" : "small"].height / 2;
 
 interface Shown {
   screen: StationScreen;
@@ -77,8 +82,9 @@ interface Shown {
   }[];
   page: ReturnType<typeof createPageGlass>;
   texture: CanvasTexture;
-  low: boolean;
   names: CameraPageFeed[];
+  /** A metre of the glass on the player's screen, pixels. */
+  pxPerM: number;
 }
 
 export function attachScreens(
@@ -106,7 +112,6 @@ export function attachScreens(
           : draw(meshes),
       ),
   });
-  const time = (nowMs: number) => new Date(nowMs).toISOString().slice(11, 19);
   function create(screen: StationScreen): Shown {
     const root = new TransformNode(`world-screen:${screen.id}`, scene);
     root.parent = parent;
@@ -138,8 +143,11 @@ export function attachScreens(
     texture.hasAlpha = true;
     texture.anisotropicFilteringLevel = 4;
     const own: Shown = {
-      ...{ screen, world, root, texture, low: false, names: [] },
-      drawing: createCameraPage(() => own.names, time),
+      ...{ screen, world, root, texture, names: [], pxPerM: 0 },
+      drawing: createCameraPage(
+        () => own.names,
+        () => own.pxPerM,
+      ),
       slots: screen.slots.map((slot, i) => {
         const mesh = glassPart(
           scene,
@@ -169,7 +177,7 @@ export function attachScreens(
     };
     own.page.mesh.parent = root;
     for (const [i, { glass }] of own.slots.entries())
-      glass.look(look, screen.slots[i]!.main ? 144 : 72);
+      glass.look(look, rowsOf(screen, i));
     return own;
   }
   function remove(own: Shown) {
@@ -179,13 +187,13 @@ export function attachScreens(
     own.root.dispose();
     shown.delete(own.screen.id);
   }
-  const heightPx = ({ root, screen }: Shown, camera: Camera) => {
+  const pxPerM = ({ root }: Shown, camera: Camera) => {
     const away = root
       .getAbsolutePosition()
       .subtract(camera.globalPosition)
       .length();
     return (
-      (screen.heightM * scene.getEngine().getRenderHeight()) /
+      scene.getEngine().getRenderHeight() /
       (2 * away * Math.tan(camera.fov / 2))
     );
   };
@@ -236,12 +244,13 @@ export function attachScreens(
               : row.state;
         }
         if (hidden || !f.camera.isInFrustum(own.page.mesh)) continue;
-        const large = heightPx(own, f.camera) >= LEAST_PX;
+        own.pxPerM = pxPerM(own, f.camera);
+        const large = own.pxPerM * screen.heightM >= LEAST_PX;
         own.names = own.slots.map(({ camera, state }, i) => {
           const { x, y, w, h, main } = screen.slots[i]!;
           return {
             ...{ feed: camera, x, y, w, h, main: !!main, state },
-            ...place.named(camera),
+            name: place.named(camera),
           };
         });
         const part = own.drawing.paint(
@@ -272,7 +281,7 @@ export function attachScreens(
       look = next;
       for (const own of shown.values())
         for (const [i, { glass }] of own.slots.entries())
-          glass.look(look, own.screen.slots[i]!.main ? 144 : 72);
+          glass.look(look, rowsOf(own.screen, i));
     },
     stats: feeds.stats,
     dispose() {

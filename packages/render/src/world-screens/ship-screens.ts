@@ -20,7 +20,6 @@ export interface ShipScreensState {
   /** Another camera on a part of a screen: `<screen>:<slot>` to its id. */
   picks?: ReadonlyMap<string, string>;
 }
-const PARTS = { inside: "Inside", outside: "Outside", gun: "Gun" } as const;
 const FLOOR_M = G.deck.floorTopTexels * TEXEL;
 
 function planOf(documentJson: string): ShipPrefabDocumentV1 | undefined {
@@ -68,10 +67,7 @@ export function createShipScreens(
           // The rooms are all there: which one matters only for who is drawn.
           return c && { ...c, room: c.room ?? "" };
         },
-        named(id) {
-          const c = cameras.get(id);
-          return { name: c?.name ?? "", code: c ? PARTS[c.part] : "" };
-        },
+        named: (id) => cameras.get(id)?.name ?? "",
         shows: () => true,
         isLow: () => false,
         withRoom(room, draw) {

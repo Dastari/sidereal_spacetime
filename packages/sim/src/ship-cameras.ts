@@ -187,7 +187,7 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       ],
       facingDeg: (YAW[fixture.facing] * 180) / Math.PI + turn,
       ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
-      pixelsWide: id === "main" ? 768 : 320,
+      pixelsWide: id === "main" ? 512 : 192,
       ...{ shape: "flat", theme: "plain", hung: false },
       ...{ readM: 1.2, seeM: 8, access: "security" },
       slots: deskSlots(id, wide, cameras),
