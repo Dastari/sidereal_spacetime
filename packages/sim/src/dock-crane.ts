@@ -48,10 +48,15 @@ export interface DockFrame {
   top: number;
   beam: boolean;
   part: DockPart;
+  jaws: StationPoint;
 }
 const park: StationPoint = [41, 144];
 const raised = 2.85;
 export const parkedDockHook = { hook: park, top: raised };
+export function dockApproachM(sizeClass: string) {
+  const spec = cargoContainerSpec(sizeClass)!;
+  return Math.max(spec.footprintCellsX, spec.footprintCellsY) / 2;
+}
 
 /** Reversible trip. The beam alone enters the hold. It aligns with the open
  * hatch before crossing the hull and hands over outside the rails. The portal
@@ -71,7 +76,7 @@ export function dockTrip(row: DockRun) {
   };
   const hatch: StationPoint = [
     row.doorX,
-    row.doorY + Math.max(1.2, spec.footprintCellsY / 2 + 0.25),
+    row.doorY + dockApproachM(row.sizeClass),
   ];
   const take: StationPoint = [row.doorX, 144];
   const set: StationPoint = [x, y];
@@ -82,7 +87,8 @@ export function dockTrip(row: DockRun) {
     Math.cos(turn - start.turn),
   );
   const lift = 0.7,
-    align = lift + 0.5 + Math.hypot(hatch[0] - start.x, hatch[1] - start.y) / 2;
+    approach = lift + 0.35 + Math.abs(hatch[1] - start.y) / 2,
+    align = approach + 0.35 + Math.abs(hatch[0] - start.x) / 2;
   const reach = align + 0.5 + (hatch[1] - 144) / 2;
   const down = reach + 0.4 + (raised - high - 0.3) / speed;
   const grip = down + 0.65;
@@ -124,13 +130,15 @@ export function dockTrip(row: DockRun) {
             ? mix(raised, high, over, lowered)
             : mix(high, raised, free, stow);
     const [cx, cy] =
-      time < align
-        ? move([start.x, start.y], hatch, lift, align)
-        : time < grip
-          ? move(hatch, take, align, reach)
-          : time < free
-            ? hook
-            : set;
+      time < approach
+        ? move([start.x, start.y], [start.x, hatch[1]], lift, approach)
+        : time < align
+          ? move([start.x, hatch[1]], hatch, approach, align)
+          : time < grip
+            ? move(hatch, take, align, reach)
+            : time < free
+              ? hook
+              : set;
     const z =
       time < grip
         ? mix(start.z, start.z + 0.3, 0, lift) - mix(0, start.z, align, reach)
@@ -147,6 +155,11 @@ export function dockTrip(row: DockRun) {
       hook,
       top,
       beam: time < grip,
+      jaws: [
+        (odd ? spec.footprintCellsY : spec.footprintCellsX) *
+          (1.17 - mix(0, 0.15, down, grip) + mix(0, 0.15, lowered, free)),
+        odd ? spec.footprintCellsX : spec.footprintCellsY,
+      ],
       part:
         time < reach
           ? "rest"

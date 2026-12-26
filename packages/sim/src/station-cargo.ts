@@ -374,6 +374,7 @@ export {
   dockCrane,
   dockTrip,
   parkedDockHook,
+  dockApproachM,
   type DockRun,
   type DockPart,
 } from "./dock-crane";

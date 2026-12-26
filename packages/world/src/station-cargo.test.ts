@@ -92,7 +92,7 @@ const owner = Identity.fromString("1".repeat(64)),
 /** Free places in the hold, found by the first test that needs them. */
 const places: (readonly [number, number])[] = [];
 
-function fixture() {
+function fixture(startMicros = 100_000_000n) {
   const tables: Record<string, [string, Record<string, string>?, string[]?]> = {
     character: ["id", { by_owner: "owner", by_ship: "shipId" }],
     characterVitals: ["characterId"],
@@ -179,7 +179,7 @@ function fixture() {
     updatedMicros: 0n,
     ...HOST,
   });
-  let now = 100_000_000n,
+  let now = startMicros,
     serial = 0;
   const ctx = (sender = owner): any => ({
     db,
@@ -422,6 +422,10 @@ describe("a station's cargo bay", () => {
     expect(f.db.stationBeamJob.rows).toHaveLength(1);
     const job = f.job(id);
     expect(job).toMatchObject({ heading: 1, craneSpeed: 1 });
+    const [shown] = visibleStationCargo(f.ctx());
+    expect(shown).toMatchObject({ containerId: id, craneSpeed: 1 });
+    for (const field of ["owner", "shipId", "label", "contents", "deckId"])
+      expect(shown).not.toHaveProperty(field);
     expect(f.crate(id).shipId).toBe("ship");
     const updates = vi.spyOn(f.db.stationBeamJob.containerId, "update");
     power.off.add("beam");
@@ -452,7 +456,9 @@ describe("a station's cargo bay", () => {
     f.db.character.id.find("walker").localX = 5;
     f.db.character.id.find("owner").connected = false;
     // Rehydrate the persisted rows into a fresh server fixture with no running timers.
-    const restored = fixture();
+    const restored = fixture(
+      f.ctx().timestamp.microsSinceUnixEpoch + 3_000_000n,
+    );
     for (const key of Object.keys(f.db))
       restored.db[key].rows.splice(
         0,
@@ -460,6 +466,9 @@ describe("a station's cargo bay", () => {
         ...f.db[key].rows.map((r: object) => ({ ...r })),
       );
     f = restored;
+    f.run(60, () => f.crate(id).shipId === STATION);
+    expect(f.job(id)).toBeDefined(); // the hook is still retracting
+    expect(f.note(id)).toBeUndefined();
     f.run(100);
     for (const slot of slots) {
       expect(f.crate(slot.id)).toMatchObject({
@@ -828,6 +837,7 @@ describe("a station's cargo bay", () => {
     const { deckId } = f.crate(ids[0]!);
     for (const row of f.db.shipCargoContainer.rows)
       if (row.id.startsWith("other-")) row.deckId = deckId;
+    expect(() => order([ids[1]!])).toThrow(/grid is full/);
     f.release([ids[1]!]);
     f.run(10);
     expect(f.job(ids[1]!)).toBeUndefined();
