@@ -3047,25 +3047,11 @@ export function createInventoryUI(
               ],
     });
   }
-  function drawContext(state: InventoryState, pending: boolean) {
-    if (!context) return;
-    const opened = context;
-    const item = state.items.find((i) => i.id === opened.itemId),
-      d = item && definition(item);
-    const trigger = ui.hits.find((h) => h.id === opened.trigger);
-    if (
-      !item ||
-      !d ||
-      !trigger ||
-      itemHits.get(trigger.id)?.item.id !== item.id ||
-      opened.revision !== state.revision ||
-      current?.status?.connected === false ||
-      current?.status?.health?.health === 0
-    ) {
-      context = undefined;
-      ui.releaseActionMenu();
-      return;
-    }
+  function itemActions(
+    state: InventoryState,
+    item: InventoryItem,
+    d: InventoryDefinition,
+  ) {
     const child = state.containers.find((c) => c.parentItemId === item.id);
     const entries: ItemAction[] = [];
     const status = current?.status;
@@ -3400,6 +3386,28 @@ export function createInventoryUI(
           cancelHeld();
         },
       });
+    return entries;
+  }
+  function drawContext(state: InventoryState, pending: boolean) {
+    if (!context) return;
+    const opened = context;
+    const item = state.items.find((i) => i.id === opened.itemId),
+      d = item && definition(item);
+    const trigger = ui.hits.find((h) => h.id === opened.trigger);
+    if (
+      !item ||
+      !d ||
+      !trigger ||
+      itemHits.get(trigger.id)?.item.id !== item.id ||
+      opened.revision !== state.revision ||
+      current?.status?.connected === false ||
+      current?.status?.health?.health === 0
+    ) {
+      context = undefined;
+      ui.releaseActionMenu();
+      return;
+    }
+    const entries = itemActions(state, item, d);
     const anchor = opened.anchor ?? trigger.rect;
     if (ui.pointerType === "touch" && !opened.keyboard)
       entries.unshift({
@@ -3481,6 +3489,46 @@ export function createInventoryUI(
             : "Salvage emptied.";
         }
       }
+    const top = stack.windows.at(-1)?.id;
+    if (
+      ui.phone &&
+      top &&
+      (top === "inventory" ||
+        state.containers.some(
+          (c) => c.id === top && c.kind === "grid" && !bayView(c.slotPolicy),
+        ))
+    ) {
+      ui.hits.length = 0;
+      ui.modal = true;
+      ui.phone.bag(ui, {
+        state,
+        id: top,
+        actions,
+        open,
+        close: () => closeWindow(top),
+        pending:
+          pending ||
+          status?.connected === false ||
+          status?.health?.health === 0,
+        warning: error || message,
+        clear: () => {
+          if (error) dismissError();
+          message = "";
+          invalidate();
+        },
+        move: transfer,
+        quick: (item, i) => bindQuick(i, item),
+        entries: (item) => {
+          const d = definition(item);
+          return d ? itemActions(state, item, d) : [];
+        },
+        art: (item, box) => {
+          const d = definition(item);
+          if (d) icon(ui, d, box);
+        },
+      });
+      return;
+    }
     for (const window of stack.windows)
       stack.resize(window.id, windowSize(window.id));
     stack.clamp(ui.width, windowHeight(), windowBounds());
@@ -4009,6 +4057,7 @@ export function createInventoryUI(
     isOpen: (id?: string) =>
       id ? stack.windows.some((w) => w.id === id) : stack.windows.length > 0,
     close: () => {
+      if (ui.phone?.backBag(ui)) return;
       if (inspecting) {
         inspecting = undefined;
         invalidate();
