@@ -91,7 +91,7 @@ export function createShopWindow(
 ) {
   const sectionOf = (id?: string) =>
     (id && read().goods.find((g) => g.definition.id === id)?.section) || ALL;
-  let storeInfo=false;
+  let storeInfo = false;
   let owner: CanvasUI | undefined;
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
@@ -622,7 +622,7 @@ export function createShopWindow(
 
   let planSection = "Next";
   function go(to: typeof mode) {
-    storeInfo=false;
+    storeInfo = false;
     mode = to;
     opened = false;
     dropping = "";
@@ -714,7 +714,8 @@ export function createShopWindow(
     }
     // A phone held sideways: every row counts, so two of them share one.
     const low = r.h < 360 && r.w >= 560;
-    const splitStore=!!ui.phone&&ui.height<366;
+    const splitStore = !!ui.phone && ui.height < 366;
+    if (!splitStore) storeInfo = false;
     const front = {
       x: r.x,
       y: r.y,
@@ -722,7 +723,9 @@ export function createShopWindow(
       h: low ? (ui.phone ? 48 : 44) : 52,
     };
     const frontH =
-      splitStore&&!storeInfo||ui.phone && !view.talk && !view.service && !view.allowance&&!storeInfo
+      ui.phone &&
+      !storeInfo &&
+      (splitStore || (!view.talk && !view.service && !view.allowance))
         ? 0
         : drawShopFront(
             ui,
@@ -733,11 +736,16 @@ export function createShopWindow(
             view.allowance && !view.faction ? actions.allowance : undefined,
           );
     let y = front.y + (ui.phone && !frontH ? 0 : frontH + 8);
-    if (view.faction&&(!splitStore||storeInfo))
+    if (view.faction && (!splitStore || storeInfo))
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
-    if(splitStore&&storeInfo){
-      if(view.trade&&(mode==="buy"||mode==="sell"))drawShopTrade(ui,{x:r.x,y,w:r.w},view.trade,mode,{low:false,call:view.allowance?actions.callShip:undefined,callBlocked:view.pending||!view.connected})
-      return
+    if (splitStore && storeInfo) {
+      if (view.trade && (mode === "buy" || mode === "sell"))
+        drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
+          low: false,
+          call: view.allowance ? actions.callShip : undefined,
+          callBlocked: view.pending || !view.connected,
+        });
+      return;
     }
     const tabItems = [
       { id: "buy", label: "Buy", icon: iconPainter("cart") },
@@ -824,7 +832,12 @@ export function createShopWindow(
       );
     }
     // On a narrow screen the details take all the room there is.
-    if (!splitStore&&view.trade && (mode === "buy" || mode === "sell") && (wide || !opened))
+    if (
+      !splitStore &&
+      view.trade &&
+      (mode === "buy" || mode === "sell") &&
+      (wide || !opened)
+    )
       y +=
         drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
           low,
@@ -1162,7 +1175,11 @@ export function createShopWindow(
   }
 
   function close() {
-    if(owner?.phone&&storeInfo&&!read().pending){storeInfo=false;owner.invalidate();return}
+    if (owner?.phone && storeInfo && !read().pending) {
+      storeInfo = false;
+      owner.invalidate();
+      return;
+    }
     if (read().pending) return;
     if (owner?.phone && mode === "plans") return go("buy");
     if (owner?.phone && opened) {
@@ -1233,7 +1250,17 @@ export function createShopWindow(
         [
           {
             id: "shop",
-            headerAction:ui.phone&&ui.height<366&&!opened&&mode!=="plans"?{id:"shop-info",label:storeInfo?"Stock":"Store",onActivate:()=>{storeInfo=!storeInfo;ui.invalidate()}}:undefined,
+            headerAction:
+              ui.phone && ui.height < 366 && !opened && mode !== "plans"
+                ? {
+                    id: "shop-info",
+                    label: storeInfo ? "Stock" : "Store",
+                    onActivate: () => {
+                      storeInfo = !storeInfo;
+                      ui.invalidate();
+                    },
+                  }
+                : undefined,
             title:
               ui.phone &&
               (opened || (!view.talk && !view.service && !view.allowance)) &&

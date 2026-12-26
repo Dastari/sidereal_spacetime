@@ -1825,7 +1825,7 @@ export function createGameUI(
   };
   ui.near = actions.nearPage;
   ui.frameRevision = () => {
-    if(ui.phone)ui.phonePage=!!(windowOpen()||talking());
+    if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
     actions.eachFrame?.();
     helmAim = undefined;

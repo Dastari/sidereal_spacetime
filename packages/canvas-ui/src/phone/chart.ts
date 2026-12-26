@@ -64,30 +64,47 @@ export function chartHeader(
   const a = room(ui),
     b = a.y + a.h,
     right = a.x + a.w,
-    tall = a.w < 500,small=a.w<320,unit=(a.w-16)/3;
-  drawButton(ui, "chart-exit", "Back", rect(a.x,a.y,small?unit:92,48), opts.close, {
-    icon: small?undefined:"arrow-left",
-    fontSize: 17,
-  });
+    tall = a.w < 500,
+    small = a.w < 320,
+    unit = (a.w - 16) / 3;
+  drawButton(
+    ui,
+    "chart-exit",
+    "Back",
+    rect(a.x, a.y, small ? unit : 92, 48),
+    opts.close,
+    {
+      icon: small ? undefined : "arrow-left",
+      fontSize: 17,
+    },
+  );
   drawButton(
     ui,
     "chart-center",
-    opts.onFoot ? "You" : "My ship",
-    rect(a.x+(small?unit+8:102),a.y,small?unit:104,48),
+    opts.onFoot ? "You" : small ? "Ship" : "My ship",
+    rect(a.x + (small ? unit + 8 : 102), a.y, small ? unit : 104, 48),
     opts.home,
-    { icon: small?undefined:"locate", fontSize: 16 },
+    { icon: small ? undefined : "locate", fontSize: 16 },
   );
   if (opts.station || opts.scan)
     drawButton(
       ui,
       "chart-range",
       opts.station ? "Station" : "Scan",
-      rect(a.x+(small?2*(unit+8):216),a.y,small?unit:Math.min(a.w-216,126),48),
+      rect(
+        a.x + (small ? 2 * (unit + 8) : 216),
+        a.y,
+        small ? unit : Math.min(a.w - 216, 126),
+        48,
+      ),
       (opts.station ?? opts.scan)!,
-      { icon:small?undefined:opts.station ? "station" : "radar", fontSize: 16 },
+      {
+        icon: small ? undefined : opts.station ? "station" : "radar",
+        fontSize: 16,
+      },
     );
   const top = a.y + 58;
-  const row=a.h<330&&opts.selected||a.h<270&&!!opts.goal;
+  const row = (a.h < 330 && opts.selected) || (a.h < 270 && !!opts.goal);
   drawIconButton(
     ui,
     "chart-in",
@@ -101,7 +118,7 @@ export function chartHeader(
     "chart-out",
     "zoom-out",
     "Zoom out",
-    rect(right-(row?104:48),top+(row?0:56),48),
+    rect(right - (row ? 104 : 48), top + (row ? 0 : 56), 48),
     () => opts.zoom(2),
   );
   drawIconButton(
@@ -109,7 +126,7 @@ export function chartHeader(
     "chart-fit",
     "fullscreen",
     "Show all",
-    rect(right-(row?160:48),top+(row?0:112),48),
+    rect(right - (row ? 160 : 48), top + (row ? 0 : 112), 48),
     opts.fit,
   );
   if (opts.selected) return;
@@ -246,16 +263,23 @@ export function stationPage(
     48,
   );
   if (nav.places) {
-    if(r.w<300)draw.list(rect(r.x,r.y+56,r.w,r.h-56));
+    if (r.w < 300) draw.list(rect(r.x, r.y + 56, r.w, r.h - 56));
     else draw.list(rect(r.x, r.y, r.w - 106, r.h));
     drawButton(ui, "station-places", "Map", toggle, change, {
       icon: "map-pin",
     });
     return;
   }
-  if(selected&&r.h<204){
+  if (selected && r.h < 204) {
     draw.details(r);
-    drawIconButton(ui,"station-clear","close","Clear room",rect(right-54,r.y+2,48),draw.clear);
+    drawIconButton(
+      ui,
+      "station-clear",
+      "close",
+      "Clear room",
+      rect(right - 54, r.y + 2, 48),
+      draw.clear,
+    );
     return;
   }
   const tall = r.h > r.w,
