@@ -3,7 +3,7 @@
  * counts the goods; this lays them out for the storage window: the goods of the recipe first, then
  * what the machine has made. By hand only a small machine is filled. Everything can be taken out.
  */
-import type { Bill } from "@sidereal/content/industry-core";
+import { besideProduct, type Bill } from "@sidereal/content/industry-core";
 import { recipeOf, type Floor } from "./factory-floor";
 import { handRoom, handStock } from "./factory-orders";
 import {
@@ -109,8 +109,12 @@ export function machineBox(
       sides.push(places.slice(i, i + ACROSS).map(() => side));
     }
   };
-  lay("in", Object.keys(recipeOf(floor.catalog, plant)?.inputs ?? {}));
-  lay("out", [plant.target]);
+  const recipe = recipeOf(floor.catalog, plant);
+  lay("in", Object.keys(recipe?.inputs ?? {}));
+  lay("out", [
+    plant.target,
+    ...besideProduct(recipe, plant.size).map(([id]) => id),
+  ]);
   if (!rows.length) return undefined;
   const { width, height, policy } = buildPlacesPolicy(
     MACHINE_BOX_KIND,

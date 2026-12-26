@@ -31,7 +31,7 @@ export const pirateShip = table(
     /** `CaptainStage` */
     stage: t.string(),
     stageMicros: t.u64(),
-    /** The ship it warns or fights, or fought last. */
+    /** The ship it comes nearer to, warns or fights, or fought last. */
     targetShipId: t.string(),
     /** The part of the target it aims at, as in `ship_component_damage`. */
     aimAt: t.string(),

@@ -136,7 +136,7 @@ export function pirateNotice(
       return {
         title: "The pirate has given up",
         lines: [
-          "Guns or armour lie in its wreck, and whole ship parts.",
+          "Rounds, scrap and whole ship parts lie at its wreck.",
           `They are yours for 30 minutes. ${place[0]}`,
         ],
       };
