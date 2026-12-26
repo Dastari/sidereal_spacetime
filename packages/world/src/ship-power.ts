@@ -925,7 +925,8 @@ export function stepShipPower(
       (hasSystemsDirty && ctx.db.shipSystemsDirty.shipId.find(shipId)) ||
       row.instanceRevision !== instance.revision
     ) {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(shipId, "power", "systems");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
@@ -947,7 +948,8 @@ export function stepShipPower(
       : [];
     const compiled = compile(ctx, pinned, serviceRoutes, compileFlags);
     if (compiled.inputHash !== row.inputHash) {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(shipId, "power", "compile");
       markShipSystemsDirty(ctx, shipId, "backfill");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
@@ -1396,7 +1398,28 @@ export function stepShipPower(
       if (!shipRestOf(ctx.db, shipId)?.power)
         setShipRest(ctx.db, shipId, { power: true, checkedTick: tick });
     } else {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(
+          shipId,
+          "power",
+          solveChanged
+            ? "supply"
+            : figuresChanged
+              ? "totals"
+              : chargeChanged
+                ? "charge"
+                : !devicesSteady
+                  ? "devices"
+                  : !driveSupply.steady
+                    ? "propulsion"
+                    : !shieldsSteady || (charging && strength.chargePerM2 !== 0)
+                      ? "shields"
+                      : !lasersSteady
+                        ? "lasers"
+                        : advanceBays && !advanceBays.steady
+                          ? "bays"
+                          : "activity",
+        );
       if (shipRestOf(ctx.db, shipId)?.power)
         setShipRest(ctx.db, shipId, { power: false });
     }
