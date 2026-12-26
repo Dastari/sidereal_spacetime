@@ -559,6 +559,7 @@ export function openMachineService(
                 recipeOf(floor.catalog, of)?.output ?? 1,
               ),
               aboard: !readStationDeckId(row.deckId),
+              cratesShut: !row.mayUse,
               elapsedMs: ((tick % 20) + state.ahead) * 50,
               taps: {
                 power: powered,

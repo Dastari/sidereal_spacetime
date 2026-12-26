@@ -623,6 +623,25 @@ describe("people at the line", () => {
     pass(HOUR);
     expect((crate("goods")["iron-ingot"] ?? 0) + carried.quantity!).toBe(512);
   });
+  test("a visitor neither opens its crates nor learns of them (#1900)", () => {
+    supply(640);
+    const reach = (tester: boolean) => {
+      const { session } = visitor(tester ? "Ada" : "Bo", tester, 144, 63.5),
+        ctx = world.harness.viewContext(session.auth);
+      return {
+        crates: worldModule
+          .ownReachableCargoContainers(ctx)
+          .map(({ id }) => id)
+          .filter((id) => id.startsWith(LINE)),
+        named: JSON.parse(worldModule.visibleFactoryLines(ctx)[0].cratesJson),
+      };
+    };
+    expect(reach(true)).toEqual({
+      crates: [LINE + "/goods"],
+      named: { ore: LINE + "/ore", goods: LINE + "/goods" },
+    });
+    expect(reach(false)).toEqual({ crates: [], named: {} });
+  });
   test("its smelter stops a shot", () => {
     // The smelter's middle is at 135.5, 61.5.
     const { characterId } = visitor("Cy", true, 135.5, 58.5);

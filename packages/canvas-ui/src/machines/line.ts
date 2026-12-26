@@ -215,7 +215,7 @@ export function findBottleneck(line: LineView): LineFinding | undefined {
           at: dry.map((s) => s.id),
           tone: "warning",
           title: `${list(dry.map((s) => s.name))} ${dry.length > 1 ? "have" : "has"} no ${goods}`,
-          advice: `${m.name} waits for it. Put more ${goods} in.`,
+          advice: `${m.name} waits for it.${m.view.cratesShut ? "" : ` Put more ${goods} in.`}`,
         };
     }
   }
@@ -242,9 +242,11 @@ export function findBottleneck(line: LineView): LineFinding | undefined {
         at: shut.map((s) => s.id),
         tone: "warning",
         title: `${list(shut.map((s) => s.name))} ${shut.length > 1 ? "take" : "takes"} no more ${goods}`,
-        advice: shut.some((s) => !s.closed)
-          ? "Empty it, or connect another store."
-          : "Open it, or connect another store.",
+        advice: m.view.cratesShut
+          ? `${m.name} waits until there is room.`
+          : shut.some((s) => !s.closed)
+            ? "Empty it, or connect another store."
+            : "Open it, or connect another store.",
       };
   }
 

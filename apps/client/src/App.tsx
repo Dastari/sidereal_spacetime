@@ -4215,6 +4215,10 @@ export default function App({
               row.characterId !== actor.id && row.shipId === actor.shipId,
           ),
           lines: factoryLines ?? [],
+          opens: (id) =>
+            [...c.db.ownReachableCargoContainers.iter()].some(
+              (row) => row.id === id,
+            ),
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
