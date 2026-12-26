@@ -1,3 +1,4 @@
+import { voiceLimit } from "./sound-engine";
 import { SUPERCRUISE_SPEED, TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
 import { sampleBank } from "./sample-bank";
 
@@ -111,7 +112,8 @@ export function createFieldSound(
           continue;
         }
         // A late decode can join the wind but never replay an impact.
-        if (voices.size >= 5 || (key === "lurch" ? !strike : !p)) continue;
+        if (voices.size >= voiceLimit.drive || (key === "lurch" ? !strike : !p))
+          continue;
         v = start(key, buffer);
       }
       if (key === "lurch") continue;

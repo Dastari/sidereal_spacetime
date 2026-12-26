@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-cameras.v1",
   "planId": "keystone",
-  "planRevision": 1,
+  "planRevision": 3,
   "cameras": [
     {
       "id": "cam-street-1",

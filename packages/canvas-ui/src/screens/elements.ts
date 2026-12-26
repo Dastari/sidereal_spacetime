@@ -89,14 +89,6 @@ export function drawRow(ui: CanvasUI, r: Rect, row: ScreenRow) {
     right -= code + pad;
   }
   drawText(ui, row.label, left, y, { size, color: ink, width: right - left });
-  if (!row.struck) return;
-  c.fillStyle = palette.red;
-  c.fillRect(
-    left,
-    r.y + r.h * 0.48,
-    Math.min(name, right - left),
-    Math.max(2, r.h * 0.07),
-  );
 }
 
 /** One line across the glass that says how things stand: its shape and its colour

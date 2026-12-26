@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  posePlacementHeading,
-  relativePoseMovementYaw,
-} from "./pose-integration-motion";
+import { posePlacementHeading } from "./pose-integration-motion";
 
 describe("game integration of equipment aim and travel", () => {
   it("keeps bound aim facing while travel strafes or reverses", () => {
@@ -14,9 +11,6 @@ describe("game integration of equipment aim and travel", () => {
         active: true,
       });
       expect(placement).toBe(0);
-      expect(
-        Math.abs(relativePoseMovementYaw(travelHeading, placement)),
-      ).toBeGreaterThan(1);
     }
   });
 
@@ -42,17 +36,6 @@ describe("game integration of equipment aim and travel", () => {
     ).toBe(1.1);
   });
 
-  it("wraps movement across the heading seam", () => {
-    expect(relativePoseMovementYaw(-Math.PI + 0.1, Math.PI - 0.1)).toBeCloseTo(
-      0.2,
-      10,
-    );
-    expect(relativePoseMovementYaw(Math.PI - 0.1, -Math.PI + 0.1)).toBeCloseTo(
-      -0.2,
-      10,
-    );
-  });
-
   it("rejects non-finite headings before they reach character transforms", () => {
     expect(() =>
       posePlacementHeading({ currentHeading: NaN, bound: true, active: true }),
@@ -65,6 +48,5 @@ describe("game integration of equipment aim and travel", () => {
         active: false,
       }),
     ).toThrow("Non-finite");
-    expect(() => relativePoseMovementYaw(0, NaN)).toThrow("Non-finite");
   });
 });

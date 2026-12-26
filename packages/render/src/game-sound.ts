@@ -1,6 +1,16 @@
+import type { Surroundings } from "./room-echo";
+export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
 export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
-import { starShade } from "./star-sound";
+import {
+  createSceneMix,
+  critical,
+  category,
+  voiceLimit,
+  menuCues,
+  type Buses,
+} from "./sound-engine";
+export { createMixer } from "./sound-engine";
 import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
@@ -53,6 +63,12 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  surroundings?: Surroundings;
+  pressureKpa?: number;
+  helmetSealed?: boolean;
+  lowOxygen?: boolean;
+  hullContact?: boolean;
+  dead?: boolean;
   fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
@@ -65,81 +81,6 @@ export type SoundState = ShipTelemetry & {
   powered: boolean;
   drives?: readonly DriveSound[];
 };
-type Buses = {
-  music: AudioNode;
-  ambience: AudioNode;
-  effects: AudioNode;
-  ui: AudioNode;
-};
-const menuCues: SoundCue[] = [
-  "click",
-  "open",
-  "close",
-  "confirm",
-  "error",
-  "notify",
-];
-const uiCues = new Set<SoundCue>([
-  ...menuCues,
-  "target-inspect",
-  "target-pick",
-  "quest-accept",
-  "quest-step",
-  "quest-done",
-  "hatch-refused",
-  "buy",
-  "sell",
-  "snap",
-]);
-const critical = new Set<string>([
-  // What a strike does to the power of a ship.
-  "trip-out",
-  "trip-back",
-  "radiation-warning",
-  "hull-breach",
-  "part-lost",
-  "hold-full",
-  "alarm-air",
-  "air-loss",
-  "alarm-magazine",
-  "alarm-detected",
-  "field-low",
-  "shield-down",
-  "shield-up",
-  "critical",
-  "incoming",
-  "guide-alert",
-  "guide-evacuate",
-  "guide-clear",
-  "strike-leader",
-  "strike-shield",
-  "strike-hull",
-  "strike-rock",
-  "crane-hold",
-  "crane-power-loss",
-  "shield-fray",
-  "breach",
-  "fire",
-  "oxygen",
-  "intruder",
-  "repressurize",
-  "warning",
-  "lock",
-  "hurt",
-  "death",
-  "shield",
-  "explosion",
-  "airlock",
-  // No random pitch variation on a timed gate transition.
-  "gate-charge",
-  "gate-charge-ring",
-  "jump-enter",
-  "jump-exit",
-  "drive-enter",
-  "drive-exit",
-  "jump-pull",
-  "jump-front",
-]);
 const intervals: Partial<Record<SoundCue, number>> = {
   "hull-breach": 0.65,
   "air-loss": 5,
@@ -183,22 +124,6 @@ const overWeapons: Partial<Record<SoundCue, [number, number]>> = {
   airlock: [0.6, 1],
   hurt: [0.7, 0.16],
 };
-/** Where a shot rings in each scene: a ship's rooms, an open station, or a suit in vacuum. */
-const spaces: Record<SoundState["scene"], "interior" | "open" | "vacuum"> = {
-  menu: "open",
-  deck: "interior",
-  training: "open",
-  helm: "interior",
-  eva: "vacuum",
-};
-const acoustic: Record<SoundState["scene"], [number, number]> = {
-  menu: [9500, 0],
-  deck: [6700, 0.19],
-  training: [9700, 0.126],
-  helm: [7700, 0.072],
-  eva: [3300, 0.012],
-};
-
 /** A strike may wait this long for its moment. */
 const MOST_AHEAD_S = 1.6;
 
@@ -210,38 +135,10 @@ export function createSoundscape(
   wave?: { output: GainNode; dip: AudioParam },
 ) {
   let disposed = false;
-  const lightning = createLightning(ctx, buses.effects, buses.ambience);
-  const scoreSpace = starShade(ctx, buses.music);
-  const cabinSpace = starShade(ctx, buses.ambience);
-  const stellar = ctx.createGain();
-  stellar.connect(buses.ambience);
-  const beds = createBeds(ctx, scoreSpace.input);
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.Q.value = -3;
-  filter.frequency.value = acoustic.menu[0];
-  filter.connect(buses.effects);
-  // A short pair of damped, offset reflections gives the metal deck depth.
-  // No feedback loop keeps running after a scene or context is discarded.
-  const room = ctx.createGain();
-  room.gain.value = 0;
-  const damp = ctx.createBiquadFilter();
-  damp.type = "lowpass";
-  damp.frequency.value = 2840;
-  filter.connect(room).connect(damp);
-  for (const [offset, side] of [
-    [0.043, -0.64],
-    [0.078, 0.68],
-  ]) {
-    const delay = ctx.createDelay(0.1),
-      pan = ctx.createStereoPanner();
-    delay.delayTime.value = offset;
-    pan.pan.value = side;
-    damp.connect(delay).connect(pan).connect(buses.effects);
-  }
+  const mix = createSceneMix(ctx, buses);
+  const lightning = createLightning(ctx, mix.world, mix.ambience);
+  const beds = createBeds(ctx, mix.music);
   const samples = shipSamples(ctx);
-  // Reuse the old 21-clip scene allowance across *all* places visited
-  // in the first minute. Count a pending file once, whichever codec wins.
   const admitted = new Set<string>();
   let opusLeft = 715_103,
     mp3Left = 867_780;
@@ -261,12 +158,11 @@ export function createSoundscape(
       void samples.prepare(cue);
     }
   }
-  const fieldDrive = createFieldSound(ctx, filter, buses.ambience, admit);
-  const jumpDrive = createJumpDriveSound(ctx, filter, buses.ambience, admit);
-  const ship = shipBeds(ctx, cabinSpace.input, stellar, play);
-  const rounds = createRoundAudio(ctx, filter, samples);
-  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
-  const weapons = createWeaponSound(ctx, buses.effects);
+  const fieldDrive = createFieldSound(ctx, mix.scene, mix.ambience, admit);
+  const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
+  const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
+  const rounds = createRoundAudio(ctx, mix.contact, samples);
+  const weapons = createWeaponSound(ctx, mix.weapon);
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
@@ -300,6 +196,7 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
+    if (!mix.canHear(cue, from?.who)) return;
     const motion = from?.motion;
     if (
       motion &&
@@ -322,7 +219,8 @@ export function createSoundscape(
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
     const now = ctx.currentTime,
-      ui = uiCues.has(cue),
+      bus = category(cue, from?.who),
+      ui = bus === "ui",
       early = leading || impact ? heardLater() : 0,
       due =
         now +
@@ -337,10 +235,18 @@ export function createSoundscape(
       last.delete(once);
     }
     if (now - (last.get(once) ?? -Infinity) < (intervals[cue] ?? 0.041)) return;
-    if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
+    if (
+      playing.size >=
+      (ui
+        ? voiceLimit.ui
+        : critical.has(cue)
+          ? voiceLimit.critical
+          : voiceLimit.scene)
+    )
+      return;
     let count = 0;
     for (const other of playing.values()) if (other === cue) count++;
-    if (count >= 4) return;
+    if (count >= voiceLimit.same) return;
     // Fetch a call of the panels only when it is due. A walk away, all-clear
     // or station change invalidates the warning while it decodes.
     if (from?.stillActive && !samples.ready(cue)) {
@@ -394,7 +300,7 @@ export function createSoundscape(
     head
       .connect(volume)
       .connect(position)
-      .connect(aboard && wave ? wave.output : ui ? buses.ui : filter);
+      .connect(aboard && wave ? wave.output : mix[bus]);
     playing.set(voice, cue);
     held.set(voice, take.release);
     volumes.set(voice, volume);
@@ -496,6 +402,7 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
+    echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
@@ -507,16 +414,22 @@ export function createSoundscape(
       weapons.clear();
     },
     weapon(cue: WeaponCue, place?: WeaponPlace) {
-      if (!disposed) weapons.play(cue, place);
+      if (
+        !disposed &&
+        (!mix.vacuum() ||
+          place?.own !== false ||
+          (cue.kind === "blast" && mix.touching()))
+      )
+        weapons.play(cue, place);
     },
     warmWeapon: weapons.warm,
     cancelWeapon: weapons.cancel,
     /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
     duckWeapons(level: number, seconds: number) {
       const now = ctx.currentTime;
-      stellar.gain.cancelScheduledValues(now);
-      stellar.gain.setTargetAtTime(0.32, now, 0.025);
-      stellar.gain.setTargetAtTime(1, now + seconds, 0.16);
+      mix.stellar.gain.cancelScheduledValues(now);
+      mix.stellar.gain.setTargetAtTime(0.32, now, 0.025);
+      mix.stellar.gain.setTargetAtTime(1, now + seconds, 0.16);
       weapons.duck(level, seconds);
       beds.duck(seconds);
     },
@@ -529,11 +442,8 @@ export function createSoundscape(
         // telemetry supplies the rest once the player reaches that place.
         if (scene === "training") prepare("step");
         if (scene === "menu" || scene === "training") rounds.clear();
-        weapons.space(spaces[scene]);
-        const [cutoff, echo] = acoustic[scene];
-        filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
-        room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
       }
+      mix.update(state, weapons.space);
       beds.update(state);
       const away =
         state.scene === "menu" ||
@@ -544,8 +454,7 @@ export function createSoundscape(
         away && (state.star || state.radiation)
           ? { ...state, star: undefined, radiation: undefined }
           : state;
-      scoreSpace.update(heard.star);
-      cabinSpace.update(heard.star);
+
       radiation = heard.radiation;
       warn();
       ship.update(heard);
@@ -580,9 +489,7 @@ export function createSoundscape(
       weapons.dispose();
       beds.dispose();
       ship.dispose();
-      stellar.disconnect();
-      cabinSpace.dispose();
-      scoreSpace.dispose();
+      mix.dispose();
       fieldDrive.dispose();
       jumpDrive.dispose();
       for (const source of playing.keys()) {
@@ -594,9 +501,6 @@ export function createSoundscape(
       playing.clear();
       last.clear();
       strikes.clear();
-      filter.disconnect();
-      room.disconnect();
-      damp.disconnect();
     },
   };
 }

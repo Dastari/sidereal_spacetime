@@ -16,7 +16,6 @@ import {
   smallPlan,
   stretchedKeystone,
 } from "../../packages/render/src/station/sample-plans";
-import type { ShipOverChannel } from "../../packages/sim/src/station-channel";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
 import {
@@ -113,7 +112,7 @@ const engine = new Engine(
 );
 const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
-// `?deep`: ships with the hull that hangs under the deck.
+// `?deep`: ships with the hull whose lower part hangs under the deck.
 configureShipStructure(
   scene,
   new URLSearchParams({ shipStructure: params.has("deep") ? "new" : "old" }),
@@ -315,8 +314,7 @@ void (async () => {
   /** Ships where the server would put them, with the collar out. */
   async function moor(ships: NonNullable<Look["ships"]>, outside: boolean) {
     for (const place of moored.splice(0)) place.dispose();
-    const docked = [],
-      deep: ShipOverChannel[] = [];
+    const docked = [];
     for (const [id, berthId, out = 0] of ships) {
       const doc = prefabById(id)!,
         result = fitBerth(
@@ -355,16 +353,6 @@ void (async () => {
         collarM,
         shiftM,
       });
-      if (params.has("deep"))
-        deep.push({
-          berthId,
-          ship: {
-            pose,
-            model: prefabEvaModel(doc, catalog),
-            ahead: out ? 1 : 0,
-            bridge: out ? 0 : 1,
-          },
-        });
     }
     const state = {
       revision: JSON.stringify([ships, outside]),
@@ -377,7 +365,6 @@ void (async () => {
         closed: new Set<string>(),
       },
       ships: docked,
-      deep,
       inside: !outside,
       floorSeen: (room: string) => !outside && view.rooms.visible.has(room),
     };

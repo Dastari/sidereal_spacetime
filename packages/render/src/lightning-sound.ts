@@ -1,17 +1,13 @@
+import { layout, type SoundOutput } from "./sound-engine";
 import { sampleBank } from "./sample-bank";
 
-export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
+export { layout, type SoundOutput } from "./sound-engine";
 export interface ThunderPart {
-  key: "crack" | "fork" | "rip" | "body" | "swell";
-  hull?: { level: number; cutoff: number };
-  attack?: number;
+  key: "near" | "far" | "group" | "return" | "static";
   angle: number;
-  elevation: number;
   delay: number;
   level: number;
   cutoff: number;
-  rate: number;
-  echo: boolean;
 }
 export interface ThunderFrame {
   parts: readonly ThunderPart[];
@@ -28,40 +24,57 @@ type Settings = {
   muted: boolean;
 };
 type Key = ThunderPart["key"] | "bed";
-const low = (k: Key) => k === "body" || k === "swell";
-export const lightningUrl = (k: Key) =>
+
+export const thunderTakes = {
+  near: 6,
+  group: 4,
+  far: 5,
+  return: 6,
+  static: 4,
+} as const;
+type StrikeKey = ThunderPart["key"];
+export const lightningUrl = (k: Key, take = 1) =>
   k === "bed"
     ? "/audio/ship/r008/storm-bed.opus"
-    : `/audio/lightning/${low(k) ? "r002" : "r001"}/${k}.opus`;
-const TAU = 2 * Math.PI;
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-export function layout(mode: SoundOutput, max: number) {
-  if (mode === "headphones") return "headphones";
-  if (mode === "speakers" || !(max >= 6)) return "speakers";
-  return max >= 8 ? 8 : 6;
+    : `/audio/lightning/r003/${k === "static" || k === "return" ? k : k + "-" + take}.opus`;
+
+/** Keep a separate recent history for each of the five sets. */
+export function createThunderPicker() {
+  const recent = new Map<StrikeKey, number[]>(),
+    upcoming = new Map<StrikeKey, number>();
+  function options(key: StrikeKey) {
+    const previous = recent.get(key) ?? [];
+    return Array.from({ length: thunderTakes[key] }, (_, i) => i + 1).filter(
+      (n) => !previous.includes(n),
+    );
+  }
+  // Warming a take is not hearing it. Only a source that starts belongs in the history.
+  function next(key: StrikeKey) {
+    let take = upcoming.get(key);
+    if (!take) {
+      const choices = options(key);
+      take = choices[Math.floor(Math.random() * choices.length)];
+      upcoming.set(key, take);
+    }
+    return take;
+  }
+  function pick(key: StrikeKey, take = next(key)) {
+    const previous = recent.get(key) ?? [];
+    recent.set(key, [take, ...previous.slice(0, 2)]);
+    if (upcoming.get(key) === take) upcoming.delete(key);
+    return take;
+  }
+  return Object.assign(pick, { next, options });
 }
-// Web Audio order L R C LFE SL SR (5.1), L R C LFE BL BR SL SR (7.1).
-export function speakerLevels(angle: number, count: 6 | 8) {
-  const positions =
-    count === 6
-      ? [-30, 30, 0, null, -110, 110]
-      : [-30, 30, 0, null, -150, 150, -90, 90];
-  const sides = positions.flatMap((deg, i) =>
-    deg === null ? [] : [{ i, d: wrap((deg * Math.PI) / 180 - angle) }],
-  );
-  const left = sides.reduce((a, b) =>
-    (a.d > 0 ? a.d - TAU : a.d) > (b.d > 0 ? b.d - TAU : b.d) ? a : b,
-  );
-  const right = sides.reduce((a, b) =>
-    (a.d < 0 ? a.d + TAU : a.d) < (b.d < 0 ? b.d + TAU : b.d) ? a : b,
-  );
-  const a = left.d > 0 ? TAU - left.d : -left.d,
-    b = right.d < 0 ? right.d + TAU : right.d;
-  const phase = a + b > 0 ? ((a / (a + b)) * Math.PI) / 2 : 0;
-  const gains = Array<number>(count).fill(0);
-  gains[right.i] = Math.sin(phase);
-  gains[left.i] = Math.cos(phase);
-  return gains;
+// Up to 4.81 dB on the leading edge. Let both channels run unweighted
+// through the roll, including the second crest. A deep glow has no snap.
+const attackWindow = (key: Key) =>
+  key === "return" ? { hold: 0.1, end: 0.42 } : { hold: 0.3, end: 0.8 };
+export function crackBias(key: Key, angle: number, seconds: number) {
+  const { hold, end } = attackWindow(key);
+  return key === "far" || key === "bed" || key === "static" || seconds >= end
+    ? 0
+    : 0.27 * Math.sin(angle) * Math.min(1, (end - seconds) / (end - hold));
 }
 
 export function createLightning(
@@ -69,11 +82,10 @@ export function createLightning(
   effects: AudioNode,
   ambience: AudioNode,
 ) {
-  const bank = sampleBank(ctx),
-    last = new Map<Key, number>();
+  const bank = sampleBank(ctx);
   let mode: ReturnType<typeof layout> = "speakers",
     merger: ChannelMergerNode | undefined;
-  const feeds: DynamicsCompressorNode[] = [];
+  let bedMerger: ChannelMergerNode | undefined;
   let settings: Settings = {
     output: "automatic",
     master: 1,
@@ -81,58 +93,101 @@ export function createLightning(
     ambience: 1,
     effects: 1,
   };
+
   let frame: ThunderFrame | undefined,
     duckUntil = 0,
     next = 0,
-    start = 0,
     warm = 0;
-  type Strike = { id: number; crack?: number };
-  let serial = 0,
-    newest = 0;
-  const live = new Set<{
+  type Voice = {
     source: AudioBufferSourceNode;
-    gain: GainNode;
     key: Key;
-    strike?: Strike;
-    part: Omit<ThunderPart, "key">;
     filter: BiquadFilterNode;
+    volume: GainNode;
+    release: GainNode;
+    cutoff: number;
     level: number;
-    rotate: (delta: number) => void;
-  }>();
-  let queue: (ThunderPart & { at: number; alpha: number; strike: Strike })[] =
-    [];
-  const gain = (key: Key, level: number) => {
-    const mix =
-      typeof mode === "number"
-        ? settings.master *
-          (key === "bed" ? settings.ambience : settings.effects)
-        : 1;
-    return (
-      level * mix * (frame?.busy || ctx.currentTime < duckUntil ? 0.14 : 1)
-    );
+    ending: number;
   };
-  function fadeBefore(id: number) {
-    for (const v of live) {
-      if (v.strike ? v.strike.id >= id : id !== Infinity) continue;
-      v.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
-      v.source.stop(ctx.currentTime + 0.055);
-      live.delete(v);
+  const live = new Set<Voice>();
+  let queue: (ThunderPart & { at: number; alpha: number })[] = [];
+
+  const pick = createThunderPicker();
+  // Keep the next take of each distance in the shared budget until its flash.
+  // Competing preloads can otherwise evict it between the warm-up and the strike.
+  const primed = new Map<StrikeKey, () => void>();
+  function prime(key: StrikeKey) {
+    if (primed.has(key)) return;
+    const url = lightningUrl(key, pick.next(key));
+    void bank.preload(url, true).then(() => {
+      if (
+        !frame ||
+        !settings.effects ||
+        primed.has(key) ||
+        url !== lightningUrl(key, pick.next(key))
+      )
+        return;
+      const buffer = bank.get(url);
+      if (buffer) primed.set(key, bank.hold(buffer));
+    });
+  }
+  function releasePrimed() {
+    for (const release of primed.values()) release();
+    primed.clear();
+  }
+  const variation = () => 10 ** ((Math.random() * 4 - 2) / 20);
+  let crackleAt = 0;
+  function ready(key: StrikeKey) {
+    const take = pick.next(key),
+      buffer = bank.get(lightningUrl(key, take));
+    if (buffer) return { key, take, buffer };
+    if (key === "return" || key === "static") return;
+    for (const other of pick.options(key)) {
+      if (other === take) continue;
+      const cached = bank.get(lightningUrl(key, other));
+      if (cached) return { key, take: other, buffer: cached };
     }
   }
+  function gain(v: Voice) {
+    const bed = v.key === "bed";
+    const level = bed ? 0.28 * (frame?.strength ?? 0) : v.level;
+    return (
+      level *
+      (frame?.inside ? (bed ? 0.53 : 0.88) : 1) *
+      (frame?.busy || ctx.currentTime < duckUntil ? 0.14 : 1)
+    );
+  }
+  function cutoff(v: Voice) {
+    return frame?.inside
+      ? Math.min(v.cutoff, v.key === "bed" ? 310 : 2500)
+      : v.cutoff;
+  }
+  function fade(v: Voice, seconds: number) {
+    const now = ctx.currentTime;
+    // Separate from the alert duck and the cabin filter. Neither should
+    // undo the final fade if the listener changes seats.
+    v.release.gain.cancelScheduledValues(now);
+    v.release.gain.setValueAtTime(v.release.gain.value, now);
+    v.release.gain.linearRampToValueAtTime(0, now + seconds);
+    v.source.stop(now + seconds);
+    v.ending = now + seconds;
+  }
   function stop() {
-    fadeBefore(Infinity);
+    releasePrimed();
+    for (const v of live) fade(v, 0.055);
+    live.clear();
     queue = [];
     frame = undefined;
     warm = next = 0;
   }
   function disconnect() {
-    for (const channel of feeds) channel.disconnect();
-    feeds.length = 0;
+    bedMerger?.disconnect();
+    bedMerger = undefined;
     merger?.disconnect();
     merger = undefined;
   }
   function configure(s: Settings) {
     settings = s;
+    if (!s.effects) releasePrimed();
     let output: ReturnType<typeof layout> = layout(
       s.output,
       ctx.destination.maxChannelCount,
@@ -142,23 +197,11 @@ export function createLightning(
       disconnect();
       try {
         if (typeof output === "number") {
-          if (ctx.destination.channelCount !== output)
-            ctx.destination.channelCount = output;
-          if (ctx.destination.channelCount !== output)
-            throw new Error("channel count");
           merger = ctx.createChannelMerger(output);
-          for (let i = 0; i < output; i++) {
-            const limiter = ctx.createDynamicsCompressor();
-            limiter.channelCount = 1;
-            limiter.channelCountMode = "explicit";
-            limiter.threshold.value = -9;
-            limiter.ratio.value = 14;
-            limiter.knee.value = 4;
-            limiter.connect(merger, 0, i);
-            feeds.push(limiter);
-          }
-          merger.connect(ctx.destination);
-        } else if (typeof mode === "number") ctx.destination.channelCount = 2;
+          bedMerger = ctx.createChannelMerger(output);
+          merger.connect(effects);
+          bedMerger.connect(ambience);
+        }
       } catch {
         disconnect();
         output = "speakers";
@@ -167,242 +210,210 @@ export function createLightning(
     }
     if (s.muted || !s.master) stop();
   }
-  function voice(
-    key: Key,
-    part: Omit<ThunderPart, "key">,
-    alpha: number,
-    strike?: Strike,
-  ) {
-    const buffer = bank.get(lightningUrl(key));
-    if (!buffer) return false;
-    const bed = key === "bed";
-    if (live.size >= (part.echo ? 24 : 36)) return true;
-    const skip = Math.max(0, -part.delay) * part.rate;
-    const length =
-      key === "rip" ? Math.min(1.21, buffer.duration / 5) : buffer.duration / 5;
-    if (!bed && skip >= length) return true;
-    const when = ctx.currentTime + Math.max(0, part.delay);
-    const perspective = frame?.inside && part.hull ? part.hull : part;
-    const source = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter(),
-      volume = ctx.createGain();
-    const nodes: AudioNode[] = [source, filter, volume];
-    const release = bank.hold(buffer);
-    source.buffer = buffer;
-    source.playbackRate.value = part.rate;
-    filter.type = "lowpass";
-    filter.frequency.value = perspective.cutoff;
-    filter.Q.value = -3;
-    let input: AudioNode = source;
-    if (part.echo && !low(key)) {
-      // Echoes carry the snap. The recorded pressure layers carry the bass.
-      const high = ctx.createBiquadFilter();
-      high.type = "highpass";
-      high.frequency.value = 215;
-      high.Q.value = -3;
-      nodes.push(high);
-      input = input.connect(high);
-    }
-    if (part.attack || key === "rip" || skip > 0) {
-      const envelope = ctx.createGain();
-      const end = when + (length - skip) / part.rate;
-      const rise = Math.min(
-        (end - when) / 2,
-        skip > 0 ? 0.012 : (part.attack ?? 0.001),
-      );
-      envelope.gain.setValueAtTime(0, when);
-      envelope.gain.linearRampToValueAtTime(1, when + rise);
-      if (key === "rip") {
-        envelope.gain.setValueAtTime(1, Math.max(when + rise, end - 0.14));
-        envelope.gain.linearRampToValueAtTime(0, end);
+  // Keep the recorded stereo image, including on headphones. PannerNode
+  // would collapse the field recording to a single moving point.
+  function route(v: Voice, nodes: AudioNode[], angle: number, when: number) {
+    const bed = v.key === "bed";
+    const split = ctx.createChannelSplitter(2);
+    v.release.connect(split);
+    nodes.push(split);
+    const channels = [0, 1].map((i) => {
+      const trim = ctx.createGain();
+      split.connect(trim, bed ? 0 : i);
+      nodes.push(trim);
+      const value = 1 + (i ? 1 : -1) * crackBias(v.key, angle, 0);
+      trim.gain.value = value;
+      if (value !== 1) {
+        const { hold, end } = attackWindow(v.key);
+        trim.gain.setValueAtTime(value, when + hold);
+        trim.gain.linearRampToValueAtTime(1, when + end);
       }
-      input = input.connect(envelope);
-      nodes.push(envelope);
+      return trim;
+    });
+    if (typeof mode !== "number") {
+      const pair = ctx.createChannelMerger(2);
+      channels.forEach((channel, i) => channel.connect(pair, 0, i));
+      pair.connect(bed || v.key === "static" ? ambience : effects);
+      nodes.push(pair);
+      return;
     }
-    input.connect(filter).connect(volume);
-    volume.gain.value = gain(key, perspective.level);
-    const out = bed ? ambience : effects;
-    let position: (a: number) => void;
-    if (typeof mode === "number" && merger) {
-      // A stereo dynamics compressor would fold these channels back to two.
-      // Reserve headroom and limit each feed before the discrete merger.
-      const count = mode;
-      const weights = Array.from({ length: count }, (_, i) => {
-        if (i === 3 && !low(key)) return;
-        const g = ctx.createGain();
-        g.gain.value = 0;
-        nodes.push(g);
+    // L R C LFE BL BR [SL SR]. Feed the same unmoving image to the
+    // rear and side pairs. Centre and sub get a quieter sum of L and R.
+    const feed = bed || v.key === "static" ? bedMerger! : merger!;
+    for (let i = 0; i < mode; i++) {
+      const send = ctx.createGain();
+      nodes.push(send);
+      if (i === 2 || i === 3) {
+        channels.forEach((c) => c.connect(send));
         if (i === 3) {
           const sub = ctx.createBiquadFilter();
           sub.type = "lowpass";
           sub.frequency.value = 95;
           sub.Q.value = -4;
-          volume.connect(sub).connect(g);
           nodes.push(sub);
-          g.gain.value = 0.25;
-        } else volume.connect(g);
-        g.connect(feeds[i]);
-        return g;
-      });
-      position = (a) =>
-        speakerLevels(a, count).forEach((v, i) => {
-          if (i !== 3)
-            weights[i]!.gain.setTargetAtTime(v * 0.63, ctx.currentTime, 0.012);
-        });
-    } else if (mode === "headphones") {
-      const p = ctx.createPanner();
-      p.panningModel = "HRTF";
-      p.rolloffFactor = 0;
-      volume.connect(p).connect(out);
-      nodes.push(p);
-      const horizontal = Math.cos(part.elevation);
-      p.positionY.value = Math.sin(part.elevation);
-      position = (a) => {
-        p.positionX.setTargetAtTime(
-          horizontal * Math.sin(a),
-          ctx.currentTime,
-          0.012,
-        );
-        p.positionZ.setTargetAtTime(
-          -horizontal * Math.cos(a),
-          ctx.currentTime,
-          0.012,
-        );
-      };
-    } else {
-      const p = ctx.createStereoPanner();
-      volume.connect(p).connect(out);
-      nodes.push(p);
-      position = (a) =>
-        p.pan.setTargetAtTime(0.92 * Math.sin(a), ctx.currentTime, 0.014);
+          send.gain.value = 0.12;
+          send.connect(sub).connect(feed, 0, i);
+          continue;
+        }
+        send.gain.value = 0.17;
+      } else {
+        channels[i % 2].connect(send);
+        send.gain.value = i < 2 ? 0.54 : 0.36;
+      }
+      send.connect(feed, 0, i);
     }
-    let previous = Infinity;
-    const rotate = (delta: number) => {
-      if (Math.abs(previous - delta) < 0.003) return;
-      previous = delta;
-      position(part.angle + alpha - delta);
-    };
-    const v = {
+  }
+
+  function play(
+    key: Key,
+    buffer: AudioBuffer,
+    part?: (typeof queue)[number],
+    take?: number,
+  ) {
+    const now = ctx.currentTime;
+    const rate = key === "bed" ? 1 : 0.96 + Math.random() * 0.08;
+    // The encoded head has 50 ms before the edge. Keep the edge on
+    // the flash clock, even when random pitch changes the sample rate.
+    const at = part
+      ? part.at - (key === "far" || key === "static" ? 0 : 0.05 / rate)
+      : now;
+    const when = Math.max(now, at);
+    const sprite = key === "return" || key === "static";
+    const length = sprite
+      ? buffer.duration / thunderTakes[key]
+      : buffer.duration;
+    const level = part?.level ?? 0;
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      volume = ctx.createGain(),
+      release = ctx.createGain();
+    const v: Voice = {
       source,
-      gain: volume,
-      key,
-      strike,
-      part,
       filter,
-      level: perspective.level,
-      rotate,
+      volume,
+      release,
+      key,
+      cutoff: part?.cutoff ?? 640,
+      level,
+      ending: Infinity,
     };
+    const nodes: AudioNode[] = [source, filter, volume, release];
+    const unhold = bank.hold(buffer);
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    filter.type = "lowpass";
+    filter.frequency.value = cutoff(v);
+    filter.Q.value = -3;
+    volume.gain.value = gain(v);
+    source.connect(filter).connect(volume).connect(release);
+    route(
+      v,
+      nodes,
+      part ? part.angle + part.alpha - (frame?.alpha ?? 0) : 0,
+      when,
+    );
     live.add(v);
-    rotate(frame?.alpha ?? alpha);
     source.onended = () => {
       live.delete(v);
-      release();
-      for (const n of nodes) n.disconnect();
+      unhold();
+      nodes.forEach((n) => n.disconnect());
     };
-    if (bed) {
+    if (key === "bed") {
       source.loop = true;
       source.loopStart = 0.1;
       source.loopEnd = 24.1;
-      source.start(ctx.currentTime, 0.1);
+      source.start(now, 0.1);
     } else {
-      const prev = last.get(key);
-      // The returning wave should sound like the shot that made it.
-      const repeated = part.echo && key === "crack" ? strike?.crack : undefined;
-      const take =
-        repeated !== undefined && repeated !== prev
-          ? repeated
-          : prev === undefined
-            ? Math.floor(Math.random() * 5)
-            : (prev + 1 + Math.floor(Math.random() * 4)) % 5;
-      if (strike && key === "crack" && !part.echo) strike.crack ??= take;
-      last.set(key, take);
-      source.start(when, (take * buffer.duration) / 5 + skip, length - skip);
+      const played = pick(key, take);
+      source.start(when, sprite ? (played - 1) * length : 0, length);
+      // Start decoding the next discharge now, before the next flash.
+      if (!sprite) {
+        primed.get(key)?.();
+        primed.delete(key);
+        prime(key);
+      }
     }
-    return true;
   }
   function moment(f?: ThunderFrame) {
     if (!f || settings.muted || !settings.master) return stop();
     const now = ctx.currentTime;
-    // Entering the helm changes the filter, not the clock or strike location.
-    if (frame && frame.inside !== f.inside) {
-      for (const v of live) {
-        const p = f.inside && v.part.hull ? v.part.hull : v.part;
-        v.filter.frequency.setTargetAtTime(p.cutoff, now, 0.04);
-        v.level = p.level;
-      }
-    }
-    if (!frame) start = now;
+
+    const changed = frame?.inside !== f.inside;
+    if (!frame) crackleAt = now + 3 + Math.random() * 5;
     frame = f;
     if (now >= warm) {
       warm = now + 1;
+      // Half-rate decode keeps active tails and the next choices inside
+      // the shared cache. Never fetch this bank before field entry.
       if (settings.effects)
-        for (const k of ["crack", "fork", "rip", "body", "swell"] as const)
-          void bank.preload(lightningUrl(k), low(k));
-      if (settings.ambience) void bank.preload(lightningUrl("bed"), true);
+        for (const k of ["near", "group", "far", "return"] as const) prime(k);
+      if (settings.ambience)
+        for (const k of ["bed", "static"] as const)
+          void bank.preload(lightningUrl(k), true);
     }
-    if (settings.effects && f.parts.length) {
-      const strike = { id: ++serial };
-      // 43 parts per near strike. Keep room for a delayed third arrival.
-      for (const part of f.parts) {
-        if (queue.length < 3 * 43)
-          queue.push({ ...part, at: now + part.delay, alpha: f.alpha, strike });
-      }
+    if (!settings.effects) queue = [];
+    else if (f.parts.length) {
+      // One gain draw per flash group preserves the rising triplet.
+      const trim = variation();
+      for (const p of f.parts)
+        queue.push({
+          ...p,
+          level: p.level * trim,
+          at: now + p.delay,
+          alpha: f.alpha,
+        });
+      crackleAt = now + 6 + Math.random() * 3;
     }
     if (queue.length)
       queue = queue.filter((p) => {
-        const delay = p.at - now;
-        if (!settings.effects || p.strike.id < newest - 1) return false;
-        if (delay > 0.11) return true;
-        if (delay < (low(p.key) ? -8 : -0.12)) return false;
-        if (p.strike.id > newest) {
-          newest = p.strike.id;
-          fadeBefore(newest - 1);
+        if (p.at - now > 0.75) return true;
+        if (now - p.at > (p.key === "return" ? 0.09 : 0.25)) return false;
+        const sound =
+          ready(p.key) ??
+          (p.key === "near" || p.key === "group" ? ready("far") : undefined);
+        if (!sound) return true;
+        if (p.key !== "return") {
+          const waves = Array.from(live).filter(
+            (v) =>
+              v.key !== "bed" &&
+              v.key !== "static" &&
+              v.key !== "return" &&
+              v.ending === Infinity,
+          );
+          if (waves.length >= 3) fade(waves[0], 2);
         }
-        return !voice(
-          p.key,
-          { ...p, delay: low(p.key) ? delay : Math.max(0, delay) },
-          p.alpha,
-          p.strike,
-        );
+        play(sound.key, sound.buffer, p, sound.take);
+        return false;
       });
-    if (now < next) return;
+    if (now < next && !changed) return;
     next = now + 0.04;
-    const t = now - start;
-    if (settings.ambience && !Array.from(live).some((v) => v.key === "bed"))
-      voice(
-        "bed",
-        {
-          angle: -1.7,
-          elevation: 0,
+    if (settings.ambience && !Array.from(live).some((v) => v.key === "bed")) {
+      const bed = bank.get(lightningUrl("bed"));
+      if (bed) play("bed", bed);
+    }
+    if (settings.ambience && now >= crackleAt && !f.busy && !queue.length) {
+      const clip = bank.get(lightningUrl("static"));
+      if (clip)
+        play("static", clip, {
+          key: "static",
+          at: now,
+          angle: 0,
           delay: 0,
-          cutoff: 750,
-          hull: { cutoff: 211, level: 0 },
-          level: 0,
-          rate: 1,
-          echo: false,
-        },
-        f.alpha,
-      );
+          alpha: f.alpha,
+          level: 0.16 * f.strength * variation(),
+          cutoff: 4000,
+        });
+      crackleAt = now + 6 + Math.random() * 6;
+    }
     for (const v of live) {
-      const bed = v.key === "bed";
-      const swell = Math.max(
-        0,
-        Math.min(
-          1,
-          0.42 + 0.65 * Math.sin(t * 0.39) + 0.23 * Math.sin(t * 0.17),
-        ),
-      );
-      const level = bed
-        ? swell * f.strength * (f.inside ? 0.17 : 0.395)
-        : v.level;
-      v.gain.gain.setTargetAtTime(gain(v.key, level), now, 0.034);
-      v.rotate(f.alpha - (bed ? t * 0.23 : 0));
+      if (changed) v.filter.frequency.setTargetAtTime(cutoff(v), now, 0.04);
+      v.volume.gain.setTargetAtTime(gain(v), now, 0.034);
     }
   }
   function duck(seconds: number) {
     duckUntil = Math.max(duckUntil, ctx.currentTime + seconds);
     for (const v of live)
-      v.gain.gain.setTargetAtTime(gain(v.key, v.level), ctx.currentTime, 0.009);
+      v.volume.gain.setTargetAtTime(gain(v), ctx.currentTime, 0.009);
   }
   return {
     moment,

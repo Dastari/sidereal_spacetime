@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  KEYSTONE_PAD_PLAN,
-  KEYSTONE_PLAN as plan,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
   stationGuide,
   stationWays,
@@ -46,7 +43,7 @@ describe("finding a place", () => {
     expect(first("berth n2")).toBe("wharf");
     expect(first("noodles")).toBe("food");
     expect(first("security")).toBe("security");
-    expect(first("2-F2")).toBe("h2");
+    expect(first("2-F14")).toBe("hangar-lobby");
     expect(searchPlaces(places, "medical").length).toBeGreaterThan(0);
     expect(searchPlaces(places, "xyzzy")).toEqual([]);
   });
@@ -57,15 +54,14 @@ describe("finding a place", () => {
     expect(steps.at(-1)).toBe(`Arrive at ${target.name}`);
   });
   it("leads a crew out of its own hangar, which is on nobody's map", () => {
-    const ways = stationWays(KEYSTONE_PAD_PLAN);
-    for (const { hangar, wing, at } of KEYSTONE_PAD_PLAN.berths)
+    const ways = stationWays(plan);
+    for (const { hangar, wing, at } of plan.berths)
       if (hangar) {
         const here = { wing, deck: -1, room: hangar, at };
         expect(ways.rooms.has(hangar)).toBe(false);
         expect(ways.walk(here, "general")?.[0]?.id).toBe(`${hangar}--way`);
         expect(
-          guideSteps(KEYSTONE_PAD_PLAN, stationGuide(ways, here, "general")!)
-            .length,
+          guideSteps(plan, stationGuide(ways, here, "general")!).length,
         ).toBeGreaterThan(2);
       }
   });
@@ -480,6 +476,48 @@ describe("windows of every shape", () => {
     const after = frame.pixel([40, 10]);
     expect(after[0] - before[0]).toBeCloseTo(12);
     expect(after[1] - before[1]).toBeCloseTo(-30);
+  });
+  it("keeps a hangar name and symbol visible beside north on a landscape phone", () => {
+    const f = kitFixture(844, 390),
+      view = createMapView(f.ui, "hangar", {
+        label: "Hangar",
+        limits: [0.01, 9],
+      }),
+      plot = { x: 26, y: 110, w: 400, h: 250 };
+    // The player stands below and to the right of the room centre, by the stairs.
+    view.start({ x: 41, y: -13.5, scale: 0.1 });
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(
+        plot,
+        {
+          bounds: [1, -24, 55, 18],
+          areas: [
+            {
+              id: "P1",
+              name: "YOUR HANGAR",
+              symbol: () => {},
+              loops: [
+                [
+                  [1, -24],
+                  [55, -24],
+                  [55, 18],
+                  [1, 18],
+                ],
+              ],
+            },
+          ],
+        },
+        { north: true },
+      );
+    };
+    f.paint();
+    const label = frame.words.get("P1")!;
+    expect(label.w).toBeGreaterThan(34);
+    expect(overlap(label, { x: plot.x + 8, y: plot.y + 8, w: 38, h: 38 })).toBe(
+      0,
+    );
+    expect(overlap(label, plot)).toBeCloseTo(label.w * label.h);
   });
   it("keeps the names of rooms clear of stairs, lifts and berths", () => {
     const f = kitFixture(1700, 1000),

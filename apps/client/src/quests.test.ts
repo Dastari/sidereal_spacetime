@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { questLead, shownFrom } from "./quest-lead";
 import { createQuests, roomOf, targetOf, type QuestHost } from "./quests";
 
-const station = { stationId: "s", planId: "keystone", planRevision: 1 };
+const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
 const here = { station, deck: at.deck, x: at.faces[0], y: at.faces[1] };
 const reward = {
@@ -360,7 +360,11 @@ it("points from every place to where the followed quest goes on", () => {
   expect(
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
-  expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // To the middle of the station.
+  expect(questLead({ target, stations }).space).toMatchObject({
+    x: 106.5,
+    y: 41,
+  });
   // The gun platform tells where it is, but only in its own system.
   const platform = targetOf("gun-platform");
   expect(
@@ -370,15 +374,15 @@ it("points from every place to where the followed quest goes on", () => {
   // For ore: to the ship, and out there to the field near who wants it, wherever the ship is.
   const ore = targetOf("field:keystone.cargo-loader"),
     fields = [
-      { name: "Far", at: [90, 0] as [number, number] },
-      { name: "Near", at: [20, 0] as [number, number] },
+      { name: "Far", at: [400, 0] as [number, number] },
+      { name: "Near", at: [110, 0] as [number, number] },
     ],
-    ship = { x: 80, y: 0 };
+    ship = { x: 390, y: 0 };
   expect(
     questLead({ target: ore, stations, aboard: { helm } }).deck,
   ).toBeDefined();
   expect(questLead({ target: ore, stations, fields, ship }).space).toEqual({
-    x: 20,
+    x: 110,
     y: 0,
     lines: ["Near"],
   });

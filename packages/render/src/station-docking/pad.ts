@@ -107,13 +107,13 @@ export function createPad(
               py + Math.sin(turn) * step * i,
             ] as const;
             put(
-              "dock.channel.wall.4",
+              "dock.pad.wall.4",
               ...at,
               0,
               [step / 4, 1, RIM_M / WALL_M],
               turn,
             );
-            put("dock.channel.rim.4", ...at, 0, [step / 4, 1, 1], turn);
+            put("dock.pad.rim.4", ...at, 0, [step / 4, 1, 1], turn);
           }
         }
       },
@@ -131,15 +131,13 @@ export function createPad(
             rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
             deep = (end - LEAF_FRONT_M) / rows;
           for (let u = -long; u < long; u++) {
-            put("dock.channel.edge.1", u, LEAF_FRONT_M, LEAF_TOP_M);
+            put("dock.pad.leaf.edge", u, LEAF_FRONT_M, LEAF_TOP_M);
             for (let r = 1; r <= rows; r++)
-              put(
-                "dock.channel.cover.4",
-                u,
-                LEAF_FRONT_M + r * deep,
-                LEAF_TOP_M,
-                [1, deep / 4, 1],
-              );
+              put("dock.pad.leaf.4", u, LEAF_FRONT_M + r * deep, LEAF_TOP_M, [
+                1,
+                deep / 4,
+                1,
+              ]);
           }
         },
       ),
@@ -162,23 +160,13 @@ export function createPad(
       bits = hullFloor(rows, 2 * pl, 3, detail === "far");
     hullNode.scaling.z = (2 * pw) / rows;
     hull = (["box", "rivet"] as const).flatMap((shape) => {
-      const { paints, place } = bits[shape];
+      const { paints, places } = bits[shape];
       if (!paints.length) return [];
       const row = kit.row(
-          hullNode,
-          `pad-hull:${berth.id}:${shape}`,
-          detail,
-          (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
-        ),
-        places = new Float32Array(paints.length * 4);
-      place(
-        places,
-        0,
-        () => 0,
-        2 * pl,
-        -pl,
-        1,
-        (at) => at - rows / 2,
+        hullNode,
+        `pad-hull:${berth.id}:${shape}`,
+        detail,
+        (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
       );
       row.set(places, paints);
       return [row];

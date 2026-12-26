@@ -6,7 +6,7 @@ import { stationPageScreens } from "./page-screens";
 import { stationStructure } from "./station-structure";
 
 test("a board on a wall hangs beside the doors and never in one", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     boards = stationPageScreens(station).filter((p) => p.mount === "wall");
   expect(boards.length).toBeGreaterThan(0);
   for (const { id, room, at, widthM } of boards)

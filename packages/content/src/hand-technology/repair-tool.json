@@ -1,0 +1,69 @@
+{
+  "id": "repair-tool",
+  "bytes": 34038,
+  "sha256": "d956ec3aa98a2105150909d8e41aa01fb70b718c6cbeba120c73c5cc643f9cef",
+  "pieces": [
+    {
+      "file": "repair_tool.bin",
+      "bytes": 47024,
+      "sha256": "60353db3f213682efe73f17142f5b2dfa5a145b6f5f073862051c014c7ae8efe"
+    },
+    {
+      "file": "repair_tool.lod1.bin",
+      "bytes": 16556,
+      "sha256": "ca547b5704bb8056b0b704eef56b919640a87d41f2f14a6d98db53986b14d243"
+    },
+    {
+      "file": "repair_tool.t2.glb",
+      "bytes": 26336,
+      "sha256": "cb90f14d583edef550580795254095fca035350b288c85e3a94b3d64918b0e26",
+      "triangles": 1022,
+      "icon": "repair-tool.t2.webp"
+    },
+    {
+      "file": "repair_tool.t2.lod1.glb",
+      "bytes": 17772,
+      "sha256": "05f15718c6e0fb928f9c70cecc7fea9365b731ef5e78bcf624fdebdac39eecba",
+      "triangles": 346
+    },
+    {
+      "file": "repair_tool.t3.glb",
+      "bytes": 24436,
+      "sha256": "2eca9cc1017ee64b015f7671b8f93fd8af5bdb3e1f2e52bda08fdafba30bedba",
+      "triangles": 1006,
+      "icon": "repair-tool.t3.webp"
+    },
+    {
+      "file": "repair_tool.t3.lod1.glb",
+      "bytes": 17976,
+      "sha256": "499ecb075ed5a7931c29e9ea1c6aba5c4152f94814406dd6e7f9d52543300b98",
+      "triangles": 362
+    },
+    {
+      "file": "repair_tool.t4.glb",
+      "bytes": 32956,
+      "sha256": "40b76d853ce27e29063735772fae2b3d583e61f5ad33a703b3ced87451418eed",
+      "triangles": 1114,
+      "icon": "repair-tool.t4.webp"
+    },
+    {
+      "file": "repair_tool.t4.lod1.glb",
+      "bytes": 18496,
+      "sha256": "183df1acff84b868ef8485c23a53abf7e83ef31ac34a8b44fecf1c2d0c0dc61f",
+      "triangles": 358
+    },
+    {
+      "file": "repair_tool.t5.glb",
+      "bytes": 42108,
+      "sha256": "67429c5640ac228105b7b56a88fc994381994e457feaf41ec1d128e908a9f876",
+      "triangles": 1254,
+      "icon": "repair-tool.t5.webp"
+    },
+    {
+      "file": "repair_tool.t5.lod1.glb",
+      "bytes": 21104,
+      "sha256": "8cf610864ed8ccabce051d2a00d1dd38d1fc8102bc692aa417272d3f24111b76",
+      "triangles": 382
+    }
+  ]
+}

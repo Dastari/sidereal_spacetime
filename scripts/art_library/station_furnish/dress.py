@@ -427,7 +427,7 @@ def check(room, placed, facts, rows=None, check_snap=None):
                 x0, x1 = (4, w - 4) if b["normal"][0] == 0 else ((3, w - 5) if b["normal"][0] < 0 else (5, w - 3))
                 if cx + ex > x0 and cx - ex < x1 and cy + ey > 4 and cy - ey < d - 4:
                     bad.append(f"furniture stands where a ship comes down at {cx:.1f},{cy:.1f}")
-        if b["room"] == room and b["kind"] not in ("bay", "pad"):
+        if b["room"] == room and b["kind"] != "pad":
             x, y = b["at"][0] - r["rect"][0] - 1.5 * b["normal"][0], b["at"][1] - r["rect"][1] - 1.5 * b["normal"][1]
             if hits(mine, x, y, 1.4):
                 bad.append(f"furniture stands in front of berth {b['id']} at {x:.1f},{y:.1f}")

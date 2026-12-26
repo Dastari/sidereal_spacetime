@@ -107,7 +107,7 @@ function world() {
   db.stationPlanHost.insert({
     stationId: STATION,
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     stage: "testers",
   });
   let uuid = 0;

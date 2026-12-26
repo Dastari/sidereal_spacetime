@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
@@ -19,7 +19,8 @@ it("leaves the original look keys alone and gates just the supported weapon fits
   expect(handTechnology("rifle", key, 3)).toBeUndefined();
   expect(handTechnology("rifle", key, 4)).toBe(4);
   expect(handTechnology("beam-rifle", "3...t6")).toBeUndefined();
-  expect(handTechnology("smg", key)).toBeUndefined();
+  expect(handTechnology("smg", key, 4)).toBe(4);
+  expect(handTechnology("cargo-box", key, 4)).toBeUndefined();
   expect(crewStudyItem({ id: "rifle" })?.files).toEqual(
     first.items["item.rifle"].files,
   );
@@ -49,16 +50,10 @@ type Model = {
   buffers: { uri?: string; byteLength: number }[];
 };
 const assets = new Map<string, Buffer>();
-for (const gun of [
-  "rifle",
-  "beam-rifle",
-  "shotgun",
-  "pistol",
-  "heavy-gun",
-  "vantage-ballistic",
-  "rail-rifle",
-  "revet-ballistic",
-]) {
+const families = readdirSync("packages/content/src/hand-technology")
+  .filter((f) => f.endsWith(".json"))
+  .map((f) => f.slice(0, -5));
+for (const gun of families) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
   );
@@ -143,16 +138,7 @@ function model(url: string) {
     common: g.buffers[1]?.uri,
   };
 }
-it.each([
-  "rifle",
-  "beam-rifle",
-  "shotgun",
-  "pistol",
-  "heavy-gun",
-  "vantage-ballistic",
-  "rail-rifle",
-  "revet-ballistic",
-])(
+it.each(families)(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
     const original = itemModel({ id, crewItemId: id })!;
@@ -192,7 +178,23 @@ it.each([
         expect(current.sockets).toEqual(base.sockets);
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
-        expect(current.names).toContain("vent");
+        if (
+          [
+            "baton",
+            "mining-drill",
+            "utility-cutter",
+            "repair-tool",
+            "medgun",
+            "stun-gun",
+            "grapple",
+            "multi-tool",
+            "welder",
+            "scanner",
+            "sample-scanner",
+          ].includes(id)
+        )
+          expect(current.names).toEqual(base.names);
+        else expect(current.names).toContain("vent");
         if (id === "pistol" || id === "shotgun")
           expect(current.accentTriangles).toBeGreaterThanOrEqual(10);
         if (id === "rifle" && lod === "far")

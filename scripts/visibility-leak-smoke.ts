@@ -9,6 +9,7 @@
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
 import assert from "node:assert/strict";
+import { operatorSql } from "./smoke-operator";
 import type { ownerSql } from "./lifecycle-smoke";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { prefabExteriorAssetId } from "../packages/sim/src/ship-exterior";
@@ -80,6 +81,7 @@ const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
   "own_station",
+  "station_attack_report",
   "station_found",
   "player_limit",
   "player_place",
@@ -491,6 +493,47 @@ export async function visibilityLeakSmoke(options: {
       owner,
       options.sql,
     );
+    // A private attack report predates login. The observer is subscribed to
+    // every view. Removing ownership must end delivery even with the report left.
+    const write = (query: string) =>
+      operatorSql(options.host, options.database, query);
+    const station = "smoke-report-station";
+    write(
+      `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1)`,
+    );
+    const report = (at: number) =>
+      write(
+        `INSERT INTO station_attack_report (id, ship_id, character_id, started_micros) VALUES ('report-${at}', '${station}', '${actor.id}', ${at})`,
+      );
+    report(2);
+    const subscription = owner
+      .subscriptionBuilder()
+      .subscribe([tables.ownStationAttacks]);
+    try {
+      await wait(
+        () => owner.db.ownStationAttacks.count() === 1n,
+        "past station attack for owner",
+      );
+      assert.deepEqual(
+        [...owner.db.ownStationAttacks.iter()],
+        [{ id: "report-2", shipId: station, startedMicros: 2n }],
+      );
+      assert.equal(spy.db.ownStationAttacks.count(), 0n);
+      write(`DELETE FROM own_station WHERE ship_id = '${station}'`);
+      await wait(
+        () => owner.db.ownStationAttacks.count() === 0n,
+        "former owner loses station reports",
+      );
+      report(3);
+      // The reducer reply also fences the preceding updates on this connection.
+      await owner.reducers.readStationAttack({ id: "report-3" });
+      assert.equal(owner.db.ownStationAttacks.count(), 0n);
+      assert.equal(spy.db.ownStationAttacks.count(), 0n);
+    } finally {
+      subscription.unsubscribe();
+      write(`DELETE FROM station_attack_report WHERE ship_id = '${station}'`);
+      write(`DELETE FROM own_station WHERE ship_id = '${station}'`);
+    }
     // Private base tables stay unreachable.
     const rejected: string[] = [];
     for (const name of PRIVATE_TABLES) {

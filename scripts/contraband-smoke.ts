@@ -25,7 +25,7 @@ import {
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
-const KEYSTONE = stationStructure("keystone", 1)!;
+const KEYSTONE = stationStructure("keystone", 3)!;
 const BILGEFIRE = "contraband-bilgefire";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

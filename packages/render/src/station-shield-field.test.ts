@@ -17,7 +17,7 @@ it("lies just outside every wall that a shot can hit", () => {
   );
   // The highest wall of the hull lies on a wing's edge: the rim runs 1 m above.
   const top = Math.max(
-    ...stationHullModel(stationStructure("keystone", 1)!).hull.flatMap((h) =>
+    ...stationHullModel(stationStructure("keystone", 3)!).hull.flatMap((h) =>
       h.outline.outer.map(([, y]) => y),
     ),
   );

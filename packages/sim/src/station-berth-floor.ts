@@ -1,6 +1,6 @@
 /**
  * Walking between a station and a ship at one of its berths (issue #490): the way through a collar,
- * and the hull of a ship that stands in a bay. It is one more part of `StationPassages`, so there is one walker for ships, stations and the way between them.
+ * and the hull of a ship that stands in its own hangar. It is one more part of `StationPassages`, so there is one walker for ships, stations and the way between them.
  */
 import type {
   StationBerth,
@@ -8,7 +8,6 @@ import type {
   StationPoint,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
-import { channelState, type ShipOverChannel } from "./station-channel";
 import {
   EVA,
   evaEntryThrough,
@@ -111,20 +110,13 @@ export function berthPassages(
   plan: StationPlan,
   ships: readonly BerthedShip[],
   airlocks: ReadonlySet<string> = NONE,
-  /** Ships whose lower hull hangs in the channel of a hangar: its covers are open there. */
-  over: readonly ShipOverChannel[] = [],
 ) {
   const dock = stationDockDeck(plan);
   // Until the collar is out, whoever is in the chamber stands in the chamber.
   const tubes = new Set(
     ships
-      .filter(({ kind, open }) => open && kind !== "bay" && kind !== "pad")
+      .filter(({ kind, open }) => open && kind !== "pad")
       .map((s) => s.berthId),
-  );
-  // A ship that the clamps still move is not where its hull will stand: whoever is in between would
-  // be shut in. The open covers round it keep people away from it.
-  const moving = new Set(
-    over.filter(({ ship }) => !ship.bridge).map(({ berthId }) => berthId),
   );
   const parts: {
     pose: { x: number; y: number };
@@ -137,24 +129,13 @@ export function berthPassages(
     ...ships.flatMap((ship) => {
       const berth = plan.berths.find(({ id }) => id === ship.berthId);
       if (berth && ship.kind === "pad") return standingOnPad(plan, berth, ship);
-      if (!berth || (ship.kind !== "bay" && !ship.open)) return [];
+      if (!berth || !ship.open) return [];
       return [
         {
           pose: ship.pose,
-          ...(ship.kind === "bay"
-            ? {
-                floors: [],
-                segments: moving.has(ship.berthId) ? [] : hullWalls(ship),
-              }
-            : walkway(berthFrame(plan, berth), ship)),
+          ...walkway(berthFrame(plan, berth), ship),
         },
       ];
-    }),
-    ...over.flatMap((ship) => {
-      const state = channelState(plan, ship);
-      return state
-        ? [{ pose: state.middle, floors: [], segments: [...state.segments] }]
-        : [];
     }),
   ];
   const held = new Set(ships.map(({ berthId }) => berthId));
@@ -335,7 +316,7 @@ function standingOnPad(
   ];
 }
 
-/** The hull of a ship in a bay stops people, except in the lane of its open doors. */
+/** The hull of a ship on its pad stops people, except in the lane of its open doors. */
 function hullWalls(ship: BerthedShip): Segments {
   const segments: Segments = [];
   const open = ship.model.entries.filter(({ id }) => ship.openEntries.has(id));
@@ -434,12 +415,11 @@ export function berthBoarding(
   const length = Math.hypot(walk[0], walk[1]);
   if (length < 1e-9) return;
   for (const ship of ships) {
-    if (ship.kind !== "bay" && !ship.open) continue;
+    if (!ship.open) continue;
     const p = stationToShip(ship.pose, at);
-    const open =
-      ship.kind === "bay"
-        ? ship.openEntries
-        : new Set([ship.entryId].filter((id) => ship.openEntries.has(id)));
+    const open = new Set(
+      [ship.entryId].filter((id) => ship.openEntries.has(id)),
+    );
     const entry = evaEntryThrough(ship.model as EvaShipModel, p, open);
     if (!entry) continue;
     const push = rotate(walk, -ship.pose.heading);

@@ -12,9 +12,11 @@ function read(documentJson: string, deckId: string) {
     );
     const graph = compileDeckVisibilityGraph(layout, deckId, { doorIdMap });
     if (!graph.rooms.length) return;
+    const deck = layout.decks?.find((d) => d.id === deckId);
     return {
       ...graph,
-      order: layout.decks?.find((deck) => deck.id === deckId)?.order ?? 0,
+      height: (deck?.ceiling || 96) / 32,
+      order: deck?.order ?? 0,
     };
   } catch {
     // A deck without readable rooms has nothing to hide by; the server sends no list for it either.

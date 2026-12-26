@@ -1,4 +1,9 @@
 /** Check the physical surface, independently of splits for paint, UVs and normals. */
+import {
+  Matrix,
+  Quaternion,
+  Vector3,
+} from "@babylonjs/core/Maths/math.vector.js";
 import { accessorData, readGlb } from "../build-authored-template-lod.mjs";
 
 export function geometry(bytes) {
@@ -6,9 +11,23 @@ export function geometry(bytes) {
     points = [],
     triangles = [];
   const weld = new Map();
-  for (const node of json.nodes.filter((n) => n.mesh !== undefined)) {
-    if (node.rotation || node.matrix || node.translation || node.scale)
+  for (const node of json.nodes) {
+    // A jump part has an identity parent with one local TRS per moving
+    // subassembly. Compare every instance in its authored resting pose.
+    const local = node.rotation || node.translation || node.scale;
+    if (
+      node.matrix ||
+      (local && (node.children?.length || !json.animations?.length))
+    )
       throw Error("Bake technology meshes in the socket frame before packing");
+    if (node.mesh === undefined) continue;
+    const transform =
+      local &&
+      Matrix.Compose(
+        Vector3.FromArray(node.scale ?? [1, 1, 1]),
+        Quaternion.FromArray(node.rotation ?? [0, 0, 0, 1]),
+        Vector3.FromArray(node.translation ?? [0, 0, 0]),
+      );
     for (const p of json.meshes[node.mesh].primitives) {
       const positions = accessorData(
         json,
@@ -17,7 +36,12 @@ export function geometry(bytes) {
       ).values;
       const remap = [];
       for (let i = 0; i < positions.length; i += 3) {
-        const v = positions.slice(i, i + 3),
+        const v = transform
+            ? Vector3.TransformCoordinates(
+                Vector3.FromArray(positions, i),
+                transform,
+              ).asArray()
+            : positions.slice(i, i + 3),
           key = v.join();
         if (!weld.has(key)) {
           weld.set(key, points.length);

@@ -1,0 +1,69 @@
+{
+  "id": "grapple",
+  "bytes": 49020,
+  "sha256": "14d538160e3f6a9967aff79900ce2e5156196fda11631815980a275b00c986b4",
+  "pieces": [
+    {
+      "file": "grapple.bin",
+      "bytes": 111368,
+      "sha256": "369b4c14ee87bf47d8fdb13585629d1b7be016e1a19ee48027858e4f87d5cdad"
+    },
+    {
+      "file": "grapple.lod1.bin",
+      "bytes": 33572,
+      "sha256": "df7d30fe43d4bd202fcd6b64426f54e11b6d4759a31c6d9dbfee9287692364df"
+    },
+    {
+      "file": "grapple.t2.glb",
+      "bytes": 25420,
+      "sha256": "893c5f0415998c54525ceb285f992609e80f5c17bd691e9b7b37e93aaa628967",
+      "triangles": 2158,
+      "icon": "grapple.t2.webp"
+    },
+    {
+      "file": "grapple.t2.lod1.glb",
+      "bytes": 19728,
+      "sha256": "09253543e2a0dcbda428caad71cac1b9fb3e4b3da350f1b2982f9af03f97c787",
+      "triangles": 644
+    },
+    {
+      "file": "grapple.t3.glb",
+      "bytes": 32332,
+      "sha256": "ac8e2bae02faed612128be727e5d531d8d29f091d2518325ab807a1d22f4b389",
+      "triangles": 2266,
+      "icon": "grapple.t3.webp"
+    },
+    {
+      "file": "grapple.t3.lod1.glb",
+      "bytes": 20476,
+      "sha256": "04a1038b0fe9a32358871634e2f55412a4990448d3993405cc18175315341407",
+      "triangles": 656
+    },
+    {
+      "file": "grapple.t4.glb",
+      "bytes": 32104,
+      "sha256": "02d9621fc49e5c30a198c1f218368c783489e34092bbe3989fb2ac6dd3d673f6",
+      "triangles": 2262,
+      "icon": "grapple.t4.webp"
+    },
+    {
+      "file": "grapple.t4.lod1.glb",
+      "bytes": 22740,
+      "sha256": "f86e58f3076598386e2aba8078a22c1832997eba7ad34ee27d5dc464e6cf780e",
+      "triangles": 692
+    },
+    {
+      "file": "grapple.t5.glb",
+      "bytes": 37224,
+      "sha256": "bd6001b8ebd2201a9d2bbda36c0df43762836382e99fc9647944589cd4193eee",
+      "triangles": 2322,
+      "icon": "grapple.t5.webp"
+    },
+    {
+      "file": "grapple.t5.lod1.glb",
+      "bytes": 24976,
+      "sha256": "b3a51605007d7c1c23101da792e636be279d61823fb9cb5f333d8544a2e21bf0",
+      "triangles": 728
+    }
+  ]
+}

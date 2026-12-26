@@ -1,0 +1,69 @@
+{
+  "id": "abutment-ballistic",
+  "bytes": 64059,
+  "sha256": "27c908d2e3c25b2bdb4c743aba7777822290c6c1a4c6b62443673fe5e046cd24",
+  "pieces": [
+    {
+      "file": "abutment_ballistic.bin",
+      "bytes": 146052,
+      "sha256": "4eccc7cdac13993a70f8f52439560cbf3873df929bd316fa9b0a1964ae8dee3d"
+    },
+    {
+      "file": "abutment_ballistic.lod1.bin",
+      "bytes": 40512,
+      "sha256": "3748ea25e8a454c901e4b3108122125ca6698ceab4fc08290ecbb937e3a6c6a1"
+    },
+    {
+      "file": "abutment_ballistic.t2.glb",
+      "bytes": 36808,
+      "sha256": "fd9761f8021035243f364638d3535003ef070b092bce27138e014a36d06c8883",
+      "triangles": 2750,
+      "icon": "abutment-ballistic.t2.webp"
+    },
+    {
+      "file": "abutment_ballistic.t2.lod1.glb",
+      "bytes": 16992,
+      "sha256": "898941fbe5beb717cd209c728c48f700998a0b776f3fa259a2d4e25c088e1b17",
+      "triangles": 684
+    },
+    {
+      "file": "abutment_ballistic.t3.glb",
+      "bytes": 34652,
+      "sha256": "c6621575dafc95fb4de201e3049127a56bf14f08dd851fedd0d84e02777c857a",
+      "triangles": 2714,
+      "icon": "abutment-ballistic.t3.webp"
+    },
+    {
+      "file": "abutment_ballistic.t3.lod1.glb",
+      "bytes": 17504,
+      "sha256": "e5311639f354a2b4005c3cf689da0779feb418079ce1f587a90d9beb5603a1ad",
+      "triangles": 692
+    },
+    {
+      "file": "abutment_ballistic.t4.glb",
+      "bytes": 39748,
+      "sha256": "5c54265b15cef5fb4b0b2ebd301cdbbe240551ff6027d9a81f2dbc0cfc7226db",
+      "triangles": 2782,
+      "icon": "abutment-ballistic.t4.webp"
+    },
+    {
+      "file": "abutment_ballistic.t4.lod1.glb",
+      "bytes": 18484,
+      "sha256": "f7226e55a5a9e0eda0754207bca9c6a329ee0b7e0a299e2365b42b9cf054ed05",
+      "triangles": 696
+    },
+    {
+      "file": "abutment_ballistic.t5.glb",
+      "bytes": 40368,
+      "sha256": "c06d9785cd57221c6719219229a492f2baeabc8b02cc3963515b92c34803147b",
+      "triangles": 2782,
+      "icon": "abutment-ballistic.t5.webp"
+    },
+    {
+      "file": "abutment_ballistic.t5.lod1.glb",
+      "bytes": 18516,
+      "sha256": "bd0c5cdc0f87f72c1a133cd67ff597823bb3ffa8f9a82b271724c3f5a46592b5",
+      "triangles": 696
+    }
+  ]
+}

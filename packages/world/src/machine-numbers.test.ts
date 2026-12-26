@@ -85,7 +85,7 @@ beforeEach(() => {
   admin = world.connectDevPlayer("Admin");
   world.enterPlayer(admin, "Admin");
   operator("operatorPlaceStation", {
-    ...{ stationId: "keystone-test", planId: "keystone", planRevision: 1 },
+    ...{ stationId: "keystone-test", planId: "keystone", planRevision: 3 },
     systemId: [...db().worldSystem.iter()][0]!.id,
     ...{ name: "Keystone", factionId: "", x: 0, y: 0, heading: 0 },
     stage: "testers",

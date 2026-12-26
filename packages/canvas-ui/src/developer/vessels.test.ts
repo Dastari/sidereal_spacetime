@@ -175,10 +175,10 @@ describe("DeveloperVessels", () => {
       ],
       square = (at: MapPoint): MapPoint[] =>
         [
-          [-2, -2],
-          [2, -2],
-          [2, 2],
-          [-2, 2],
+          [-3, -3],
+          [3, -3],
+          [3, 3],
+          [-3, 3],
         ].map(([a, b]) => [at[0] + a!, at[1] + b!]),
       onSelect = vi.fn(),
       move = vi.fn(),

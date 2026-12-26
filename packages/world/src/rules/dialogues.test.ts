@@ -125,7 +125,7 @@ describe("the authored dialogues", () => {
     }
     for (const { id } of [
       ...npcsOf("keystone"),
-      ...npcPlaces(stationStructure("tumbe", 1)!).values(),
+      ...npcPlaces(stationStructure("tumbe", 3)!).values(),
     ])
       expect(dialogueOf(w.ctx, id), id).toBeDefined();
     expect(dialogueOf(w.ctx, NPC)!.id).toBe("quartermaster-keystone");
@@ -137,7 +137,7 @@ describe("goods and talk", () => {
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
   test("wherever goods can be asked for, that is the first answer, and a guard sells nothing", () => {
     const places = new Map(
-      [w.structure(), stationStructure("tumbe", 1)!].flatMap((station) => [
+      [w.structure(), stationStructure("tumbe", 3)!].flatMap((station) => [
         ...npcPlaces(station),
       ]),
     );

@@ -263,6 +263,25 @@ it("keeps open, leads, knowledge and finished apart, each with its own keys", ()
   again();
   expect(words).toContain("Nothing finished yet");
 });
+it("identifies the base reward in history even when the daily bonus changed the payout", () => {
+  view = {
+    ...view,
+    past: [
+      {
+        ...quest("first"),
+        state: "done",
+        when: "just now",
+        times: 1,
+        reward: { money: [], items: [], experience: 40 },
+      },
+    ],
+  };
+  again();
+  kit.click("quest-tab-finished");
+  again();
+  expect(words).toContain("40 XP");
+  expect(words).toContain("Base reward");
+});
 it("follows, stops and chooses on the screen itself, and lets clicks through without that", () => {
   const follow = vi.fn(),
     choose = vi.fn(),

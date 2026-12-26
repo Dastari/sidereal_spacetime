@@ -1,3 +1,4 @@
+import { voiceLimit } from "./sound-engine";
 import type { Facility } from "@sidereal/content/industry-core";
 import type { MachineSize } from "@sidereal/content/factory";
 import type { SoundState, MountAudio } from "./game-sound";
@@ -244,6 +245,7 @@ export function shipBeds(
   ctx: BaseAudioContext,
   output: AudioNode,
   stars: AudioNode,
+  suit: AudioNode,
   play: (
     cue: ShipCue,
     level?: number,
@@ -254,10 +256,6 @@ export function shipBeds(
   ) => void,
 ) {
   const bank = sampleBank(ctx);
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.Q.value = -3;
-  filter.connect(output);
   const voices = new Map<
     string,
     {
@@ -297,7 +295,8 @@ export function shipBeds(
     used.add(key);
     let v = voices.get(key);
     if (!v) {
-      if (waiting.has(key) || voices.size + fading.size >= 14) return;
+      if (waiting.has(key) || voices.size + fading.size >= voiceLimit.beds)
+        return;
       const buffer = bank.get(shipUrl(key));
       if (!buffer) {
         waiting.add(key);
@@ -327,7 +326,14 @@ export function shipBeds(
       }
       const side = source.connect(volume).connect(stereo);
       (dull ? side.connect(dull) : side).connect(
-        stellarSounds.has(key) ? stars : filter,
+        stellarSounds.has(key)
+          ? stars
+          : key === "mask-breath" ||
+              key === "pulse" ||
+              key === "suit" ||
+              key === "vision-hum"
+            ? suit
+            : output,
       );
       const into =
         sinceS === undefined
@@ -444,7 +450,7 @@ export function shipBeds(
     used.clear();
     const menu = s.scene === "menu",
       eva = s.scene === "eva";
-    target(filter.frequency, eva ? 1450 : s.exterior ? 10800 : 5900);
+
     if (!menu) {
       const room = eva
         ? "suit"
@@ -498,6 +504,14 @@ export function shipBeds(
         if (l.distance < 60 && heard(l) > (best ? heard(best) : 0))
           near.set(l.kind, l);
       }
+      // The emergency loop already follows the oxygen reading. Never double it.
+      if (
+        (eva || s.helmetSealed) &&
+        !s.dead &&
+        s.jump !== "travel" &&
+        !near.has("mask-breath")
+      )
+        bed("mask-breath", 0.145, 0.88);
       for (const [kind, l] of near)
         bed(
           kind,
@@ -615,7 +629,7 @@ export function shipBeds(
     },
     dispose() {
       disposed = true;
-      filter.disconnect();
+
       for (const release of fading) release();
       fading.clear();
       for (const v of voices.values()) {

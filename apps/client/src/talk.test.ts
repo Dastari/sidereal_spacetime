@@ -5,7 +5,7 @@ import { createTalk, type TalkHost } from "./talk";
 import { talkParts } from "./talk-text";
 
 const NPC = "keystone.orion-quartermaster";
-const station = { stationId: "s", planId: "keystone", planRevision: 1 };
+const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const npc = npcPlaces(hostedStation(station)!).get(NPC)!;
 const spot = (away = 1.8) => ({
   station,

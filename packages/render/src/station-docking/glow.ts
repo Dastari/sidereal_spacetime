@@ -17,24 +17,17 @@ uniform mat4 worldViewProjection;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
-varying vec3 place;
 void main(){
-  place=position;
   coord=uv;
   tint=color;
   shape=profile;
   gl_Position=worldViewProjection*vec4(position,1.0);
 }`;
-/** So many engines may stand in the fields of all bays at once. */
-const HOLES = 12;
 const fragmentSource = `
 precision highp float;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
-varying vec3 place;
-uniform vec4 holes[${HOLES}];
-uniform vec2 holeSizes[${HOLES}];
 void main(){
   float r=length(coord);
   float core=0.0;
@@ -79,15 +72,6 @@ void main(){
     vec2 b=mod(cells+grid*0.5,grid)-grid*0.5;
     vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
     light=0.16+0.5*smoothstep(0.42,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
-    // It opens round an engine that stands in the mouth, with a bright rim.
-    for(int i=0;i<${HOLES};i++){
-      if(holeSizes[i].x<=0.0) continue;
-      float r=holes[i].w;
-      vec2 q=vec2(length(place.xz-holes[i].xz),abs(place.y-holes[i].y))-holeSizes[i]+r;
-      float gap=length(max(q,0.0))+min(max(q.x,q.y),0.0)-r;
-      float rim=1.0-smoothstep(0.02,0.16,abs(gap-0.08));
-      light=light*smoothstep(0.0,0.1,gap)+1.1*rim+0.35*exp(-3.0*max(gap,0.0))*step(0.0,gap);
-    }
   }
   gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a,0.0);
 }`;
@@ -115,12 +99,6 @@ export interface GlowQuad {
   span?: readonly [number, number];
 }
 
-/** An opening in a curtain: its middle, then half its width and height (m). */
-export interface GlowHole {
-  at: Point3;
-  half: readonly [number, number];
-}
-
 export function createGlowMesh(
   scene: Scene,
   parent: TransformNode,
@@ -133,7 +111,7 @@ export function createGlowMesh(
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "uv", "color", "profile"],
-      uniforms: ["worldViewProjection", "holes", "holeSizes"],
+      uniforms: ["worldViewProjection"],
       needAlphaBlending: true,
     },
   );
@@ -171,21 +149,8 @@ export function createGlowMesh(
   mesh.onDisposeObservable.addOnce(() => buffer.dispose());
   mesh.setIndices(indices);
   let changed = true;
-  const open = (holes: readonly GlowHole[]) => {
-    const at = new Array<number>(HOLES * 4).fill(0),
-      sizes = new Array<number>(HOLES * 2).fill(0);
-    holes.slice(0, HOLES).forEach(({ at: [x, y, up], half: [w, h] }, i) => {
-      at.splice(i * 4, 4, x, up, -y, Math.min(w, h) * 0.45);
-      sizes.splice(i * 2, 2, w, h);
-    });
-    material.setArray4("holes", at);
-    material.setArray2("holeSizes", sizes);
-  };
-  open([]);
   return {
     mesh,
-    /** Where the curtains are open. */
-    open,
     /** Colour as linear parts, 0 to 1; `level` is its brightness. */
     set(quad: number, color: readonly number[], level: number) {
       const at = quad * 4 * STRIDE + 5;

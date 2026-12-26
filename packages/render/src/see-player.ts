@@ -105,8 +105,6 @@ export function hidesShip(mesh: Node) {
 /** Open so far round the deck of the ship, and then closing (m). */
 const SHIP_ROUND_M = 0.4,
   SHIP_EDGE_M = 2,
-  /** Closed at the walls of its hangar, and open so far inside of them. */
-  BAY_EDGE_M = 0.6,
   /** Heights over the floor where the line of sight is looked at: the ship's walls and its deck. */
   SHIP_LEVELS_M = [2.8, 1.4, 0],
   /** The floor round the ship stays, and what lies on it. */
@@ -122,11 +120,7 @@ export interface SeeArea {
 export interface SeeShip extends SeeArea {
   /** Height of its deck and of the floor beside it. */
   floor: number;
-  /** The hangar it stands in. */
-  bay?: SeeArea;
 }
-/** As good as no walls (m). */
-const OPEN_AIR_M = 1e4;
 const NO_SHIP: SeeShip = { x: 0, z: 0, way: [1, 0], half: [0, 0], floor: 0 };
 /** Metres outside of a rectangle, less than 0 inside. */
 function outside(x: number, z: number, { way, half, ...at }: SeeArea) {
@@ -139,8 +133,7 @@ function outside(x: number, z: number, { way, half, ...at }: SeeArea) {
 }
 /** How far it opens for a line of sight that comes by here. */
 const shown = (x: number, z: number, ship: SeeShip) =>
-  (1 - smooth(SHIP_ROUND_M, SHIP_ROUND_M + SHIP_EDGE_M, outside(x, z, ship))) *
-  (ship.bay ? 1 - smooth(-BAY_EDGE_M, 0, outside(x, z, ship.bay)) : 1);
+  1 - smooth(SHIP_ROUND_M, SHIP_ROUND_M + SHIP_EDGE_M, outside(x, z, ship));
 
 /** A room that somebody builds in: whatever stands before its floor opens, seen from any side. */
 export type SeeRoom = SeeArea & { floor: number };
@@ -229,8 +222,6 @@ const VALUES = [
   "seePlayerDots",
   "seeShip",
   "seeShipBox",
-  "seeBay",
-  "seeBaySize",
   "seeRoom",
   "seeRoomBox",
 ] as const;
@@ -239,7 +230,7 @@ const VALUES = [
 function write(buffer: UniformBuffer, eye: Vector3, circle: Circle) {
   const { strength, cell, shipStrength, middle, above } = circle,
     area = shipStrength ? circle.ship : NO_SHIP,
-    { way, half, bay } = area;
+    { way, half } = area;
   buffer.updateFloat4(
     "seePlayer",
     strength && middle.x - eye.x,
@@ -256,21 +247,6 @@ function write(buffer: UniformBuffer, eye: Vector3, circle: Circle) {
     shipStrength,
   );
   buffer.updateFloat4("seeShipBox", way[0], way[1], half[0], half[1]);
-  // Both rectangles from the middle of the ship, so that far places stay exact.
-  buffer.updateFloat4(
-    "seeBay",
-    bay ? bay.x - area.x : 0,
-    bay ? bay.z - area.z : 0,
-    bay?.way[0] ?? 1,
-    bay?.way[1] ?? 0,
-  );
-  buffer.updateFloat4(
-    "seeBaySize",
-    bay?.half[0] ?? OPEN_AIR_M,
-    bay?.half[1] ?? OPEN_AIR_M,
-    0,
-    0,
-  );
   const { roomStrength } = circle,
     room = roomStrength ? circle.room : NO_SHIP;
   buffer.updateFloat4(
@@ -336,8 +312,6 @@ class SeePlayer extends MaterialPluginBase {
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
       shipBox = gpu ? "scene.seeShipBox" : "seeShipBox",
-      bay = gpu ? "scene.seeBay" : "seeBay",
-      baySize = gpu ? "scene.seeBaySize" : "seeBaySize",
       room = gpu ? "scene.seeRoom" : "seeRoom",
       roomBox = gpu ? "scene.seeRoomBox" : "seeRoomBox",
       dots = gpu ? "scene.seePlayerDots" : "seePlayerDots",
@@ -374,12 +348,9 @@ ${fn(
   [
     [v2, "at"],
     [v4, "box"],
-    [v4, "bay"],
-    [v4, "bayHalves"],
   ],
   `
-  return (1.0 - smoothstep(${SHIP_ROUND_M.toFixed(2)}, ${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)}, ssOutside(at, box.xy, box.zw)))
-    * (1.0 - smoothstep(${(-BAY_EDGE_M).toFixed(2)}, 0.0, ssOutside(at - bay.xy, bay.zw, bayHalves.xy)));
+  return (1.0 - smoothstep(${SHIP_ROUND_M.toFixed(2)}, ${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)}, ssOutside(at, box.xy, box.zw)));
 `,
 )}
 #endif
@@ -394,7 +365,7 @@ ${SHIP_LEVELS_M.map(
   (level) => `  {
     ${set("float", "ssDrop", `ssUp - min(ssUp, ${level.toFixed(2)})`)}
     ${set("vec2", "ssAt", `${place}.xz + ssSlope * ssDrop - ${ship}.xz`)}
-    ssOpen = max(ssOpen, step(0.0, ssDrop - 0.001) * ssShown(ssAt, ${shipBox}, ${bay}, ${baySize}));
+    ssOpen = max(ssOpen, step(0.0, ssDrop - 0.001) * ssShown(ssAt, ${shipBox}));
   }`,
 ).join("\n")}
   ssOpen = ssOpen * ${ship}.w * smoothstep(${SHIP_FLOOR_M[0].toFixed(2)}, ${SHIP_FLOOR_M[1].toFixed(2)}, ssUp) * step(0.01, ${eye}.y - ${place}.y);

@@ -1,0 +1,69 @@
+{
+  "id": "embrasure-ballistic",
+  "bytes": 59207,
+  "sha256": "0b85ad755b0069191fed01b2bd2321c9f678bfbf5d5767e6b92107f6b7d9decd",
+  "pieces": [
+    {
+      "file": "embrasure_ballistic.bin",
+      "bytes": 141552,
+      "sha256": "9cb6f88c68a652b0107fe8ba1764923878f88fa914dd2c6dda54526bcdccb916"
+    },
+    {
+      "file": "embrasure_ballistic.lod1.bin",
+      "bytes": 40424,
+      "sha256": "f0a1355bb0f33a7ecb116630d4d3d810c8e93a8972246c712b052887a7728f98"
+    },
+    {
+      "file": "embrasure_ballistic.t2.glb",
+      "bytes": 33376,
+      "sha256": "3fdcfa4a3179f9dcc54e441784aff119128af61891d43f9111edf33cdb4e74d3",
+      "triangles": 2730,
+      "icon": "embrasure-ballistic.t2.webp"
+    },
+    {
+      "file": "embrasure_ballistic.t2.lod1.glb",
+      "bytes": 19640,
+      "sha256": "2c9acbb43b6e7d0ef1107641050aa433076a689a37dde86b3e9854f5d027de99",
+      "triangles": 702
+    },
+    {
+      "file": "embrasure_ballistic.t3.glb",
+      "bytes": 33632,
+      "sha256": "309cb04ea26179d8eaad5412aa9d887294e751edda224074cd5ab5f6daefc398",
+      "triangles": 2722,
+      "icon": "embrasure-ballistic.t3.webp"
+    },
+    {
+      "file": "embrasure_ballistic.t3.lod1.glb",
+      "bytes": 21520,
+      "sha256": "ad75799dd8e96d1fb15acb985fc79eed1f9e679b13a46c2b0362f4c7d926c353",
+      "triangles": 722
+    },
+    {
+      "file": "embrasure_ballistic.t4.glb",
+      "bytes": 31076,
+      "sha256": "90aea29591048cc8dcf4b5068fbf4887e9144c82e4eca3c38be965df4cbaa209",
+      "triangles": 2706,
+      "icon": "embrasure-ballistic.t4.webp"
+    },
+    {
+      "file": "embrasure_ballistic.t4.lod1.glb",
+      "bytes": 19640,
+      "sha256": "464e89e4bfc604a4754283b187407a72f8fa772766c5f75355be99bfaa91bdac",
+      "triangles": 702
+    },
+    {
+      "file": "embrasure_ballistic.t5.glb",
+      "bytes": 37392,
+      "sha256": "ea7aaab05554973565c331093fbbe9b82fc187c075033654d3970e50794a29a9",
+      "triangles": 2790,
+      "icon": "embrasure-ballistic.t5.webp"
+    },
+    {
+      "file": "embrasure_ballistic.t5.lod1.glb",
+      "bytes": 21136,
+      "sha256": "4175b112dbaf8be0900e2a21bd77501bfea74eb0ddd2e19bbb5de9841fa096c1",
+      "triangles": 714
+    }
+  ]
+}

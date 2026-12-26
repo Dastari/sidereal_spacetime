@@ -25,7 +25,7 @@ import {
 } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 const linesIn = (room: string) =>
   LINE_DESIGNS.filter(({ id }) => lineRoom(id) === room);
 const wing = station.plan.wings.find(

@@ -45,18 +45,6 @@ export const STATION_DOCKING = {
   porchHalfM: 2,
   /** Half width of the walkway through the collar (m). */
   tubeHalfM: 1.25,
-  /** Clear space at the two ends of a ship in a bay (m). */
-  bayEndM: 2,
-  /** In a narrow bay the ship stands nearer to the wall without hatches: people need this much beside a
-   * hatch, and on the other side the lower hull with its lamps just clears the wall (m). A bay without
-   * both is too narrow for the ship. */
-  bayWayM: 1.6,
-  bayLeastM: 0.98,
-  /** In front of an airlock that stands in the bay: people wait there for its door and must see that it
-   * is the way out. A ship keeps off so far if the bay allows it, and never comes nearer than the
-   * second (m). */
-  bayLockM: 3,
-  bayLockLeastM: 2.2,
   /** A ship at a cargo bay waits this far from the mouth, measured at its widest part (m). */
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
@@ -87,7 +75,7 @@ export interface CaptureBox {
   spinRadS: number;
 }
 const deg = Math.PI / 180;
-/** A ship at a collar has room to turn, so the clamps finish that for the pilot; in a bay it must fit. */
+/** A ship at a collar has room to turn, so the clamps finish that for the pilot. */
 export const CAPTURE: Record<DockKind, CaptureBox> = {
   collar: {
     outM: 18,
@@ -103,14 +91,6 @@ export const CAPTURE: Record<DockKind, CaptureBox> = {
     sideM: 12,
     headingRad: 35 * deg,
     speedMs: 4,
-    spinRadS: 0.25,
-  },
-  bay: {
-    outM: 6,
-    inM: 3,
-    sideM: 3.5,
-    headingRad: 20 * deg,
-    speedMs: 3,
     spinRadS: 0.25,
   },
   // Over the pad there is room to turn; the station does the rest.
@@ -141,7 +121,7 @@ const CLASS_RANK: Record<ShipClass, number> = {
   L: 2,
   XL: 3,
 };
-export type DockKind = "collar" | "gate" | "bay" | "cargo" | "pad";
+export type DockKind = "collar" | "gate" | "cargo" | "pad";
 
 export interface StationPose {
   x: number;
@@ -348,19 +328,13 @@ export function fitBerth(
   if (size > max) return { ok: false, code: "too-big" };
   if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
   // One small ship must never take the only place a large one can use. A pad is free again at once.
-  if (
-    berth.kind !== "pad" &&
-    berth.lane !== "refit" &&
-    max >= CLASS_RANK.L &&
-    size < CLASS_RANK.L
-  )
+  if (berth.kind !== "pad" && max >= CLASS_RANK.L && size < CLASS_RANK.L)
     return { ok: false, code: "kept-for-large" };
   if (!ship.airlocks.length || !ship.hull.length)
     return { ok: false, code: "no-airlock" };
   const f = berthFrame(plan, berth);
-  if (berth.kind === "pad") return fitPad(plan, berth, f, ship);
-  return berth.kind === "bay"
-    ? fitBay(plan, berth, f, ship)
+  return berth.kind === "pad"
+    ? fitPad(plan, berth, f, ship)
     : fitCollar(plan, berth, f, ship);
 }
 
@@ -435,106 +409,6 @@ function fitCargo(
       berthId: berth.id,
       kind: "cargo",
       entryId: door.id,
-      pose: { x: spot[0], y: spot[1], heading },
-      collarM: 0,
-      shiftM: 0,
-    },
-  };
-}
-
-/** The floor of a bay that a ship can use: an airlock inside the room takes its side wall away. */
-export function bayFloor(plan: StationPlan, berth: StationBerth): StationRect {
-  const room = plan.rooms.find(({ id }) => id === berth.room)!;
-  const rect: StationRect = [...room.rect];
-  for (const door of plan.doors) {
-    if (!door.chamber || door.b !== room.id) continue;
-    const i = door.axis === "x" ? 1 : 0,
-      high = door.at[i]! > (room.rect[i]! + room.rect[i + 2]!) / 2;
-    if (Math.abs(berth.normal[i]!) > 0.5) continue;
-    if (high) rect[i + 2] = Math.min(rect[i + 2]!, door.at[i]! - door.chamber);
-    else rect[i] = Math.max(rect[i]!, door.at[i]! + door.chamber);
-  }
-  return rect;
-}
-
-function fitBay(
-  plan: StationPlan,
-  berth: StationBerth,
-  f: BerthFrame,
-  ship: ShipDockProfile,
-): BerthFitResult {
-  const D = STATION_DOCKING;
-  const room = plan.rooms.find(({ id }) => id === berth.room);
-  if (!room) return { ok: false, code: "no-such-berth" };
-  // Work in the wing frame: depth runs from the mouth to the back wall.
-  const [x0, y0, x1, y1] = room.rect,
-    n = berth.normal;
-  const sideways = Math.abs(n[0]) > 0.5;
-  const depth = sideways ? x1 - x0 : y1 - y0;
-  const alongWing: StationPoint = [n[1], -n[0]];
-  const along = (x: number, y: number) =>
-    dot([x - berth.at[0], y - berth.at[1]], alongWing);
-  const [fx0, fy0, fx1, fy1] = bayFloor(plan, berth);
-  const [lo, hi] = [along(fx0, fy0), along(fx1, fy1)].sort((a, b) => a - b) as [
-    number,
-    number,
-  ];
-  // Nose first: forward points into the station.
-  const heading = wrapAngle(Math.atan2(f.out[0], -f.out[1]));
-  let aLo = Infinity,
-    aHi = -Infinity,
-    oLo = Infinity,
-    oHi = -Infinity;
-  for (const p of ship.hull) {
-    const q = rotate(p, heading);
-    aLo = Math.min(aLo, dot(q, f.along));
-    aHi = Math.max(aHi, dot(q, f.along));
-    oLo = Math.min(oLo, dot(q, f.out));
-    oHi = Math.max(oHi, dot(q, f.out));
-  }
-  // The middle of the hull stands on the middle of the room, if people can get to its hatches there.
-  const half = (aHi - aLo) / 2,
-    middle = (along(x0, y0) + along(x1, y1)) / 2;
-  const sides = ship.airlocks.map(({ normal }) =>
-      dot(rotate(normal, heading), f.along),
-    ),
-    /** An airlock of the room stands at this side of the floor. */
-    lock = (wall: number, side: 1 | -1) =>
-      wall !==
-      along(
-        side * alongWing[0] > 0 ? x1 : x0,
-        side * alongWing[1] > 0 ? y1 : y0,
-      ),
-    way = (side: 1 | -1) =>
-      sides.some((s) => s * side > 0.5) ? D.bayWayM : D.bayLeastM,
-    locks = [lock(lo, -1), lock(hi, 1)] as const,
-    spare = hi - lo - 2 * half,
-    /** What each side keeps at the least, and an airlock what is left up to its full way. */
-    need = [
-      locks[0] ? D.bayLockLeastM : way(-1),
-      locks[1] ? D.bayLockLeastM : way(1),
-    ] as const,
-    keep = (i: 0 | 1) =>
-      locks[i]
-        ? Math.max(need[i], Math.min(D.bayLockM, spare - need[1 - i]!))
-        : need[i];
-  if (
-    spare < D.bayWayM + D.bayLeastM ||
-    ((locks[0] || locks[1]) && spare < need[0] + need[1]) ||
-    oHi - oLo > depth - 2 * D.bayEndM
-  )
-    return { ok: false, code: "no-room" };
-  const least = lo + half + keep(0),
-    most = hi - half - keep(1);
-  const offset =
-    least <= most ? Math.min(most, Math.max(least, middle)) : (lo + hi) / 2;
-  const spot = from(f, offset - (aLo + aHi) / 2, -depth / 2 - (oLo + oHi) / 2);
-  return {
-    ok: true,
-    fit: {
-      berthId: berth.id,
-      kind: "bay",
-      entryId: ship.airlocks[0]!.id,
       pose: { x: spot[0], y: spot[1], heading },
       collarM: 0,
       shiftM: 0,

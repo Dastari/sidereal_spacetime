@@ -15,6 +15,7 @@ import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import {
+  hostedStation,
   readStationDeckId,
   stationDeckId,
 } from "@sidereal/sim/station-structure";
@@ -52,6 +53,8 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../station-battery-lamps";
+import { OPEN_TECHNOLOGY } from "@sidereal/content/technology-open";
+import { createStationPlant } from "../station-furnish/plant";
 import { attachStationCranes, cranesNow } from "../cranes";
 import {
   attachStationMachines,
@@ -148,6 +151,7 @@ export function createStationVessel(
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
     /** Draws the pages on the terminals and boards. Without it there are none. */
     pageDrawing?: (screen: WorldScreen) => ScreenDrawing;
+    signKit?: import("../station-signs/print").SignKit;
   } = {},
 ) {
   let live = false;
@@ -161,10 +165,26 @@ export function createStationVessel(
       })),
     ...options.pieces,
   };
+  const structure =
+    OPEN_TECHNOLOGY > 1 && given.fixture?.["equipment:battery"] && given.dress
+      ? hostedStation({ ...input, stationId: input.id })
+      : undefined;
+  const plant =
+    structure && given.dress
+      ? createStationPlant(scene, structure, given.dress)
+      : undefined;
   const view = createStationView(scene, parent, input, {
     ...options,
+    ready: plant
+      ? (station, id) =>
+          (options.ready?.(station, id) ?? true) && plant.ready(id)
+      : options.ready,
     pieces: stationPiecesWithoutWays(
-      stationPiecesWithoutMachineParts(stationPiecesWithBatteryLamps(given)),
+      stationPiecesWithoutMachineParts(
+        stationPiecesWithBatteryLamps(
+          plant ? { ...given, dress: plant.dress } : given,
+        ),
+      ),
       options.kit,
     ),
     allPieces: createStationPieces(given),
@@ -193,7 +213,9 @@ export function createStationVessel(
       ? attachStationBatteryLamps(scene, view, drawBattery)
       : undefined,
     machines = drawBattery ? attachStationMachines(scene, view) : undefined,
-    cranes = drawBattery ? attachStationCranes(scene, view) : undefined;
+    cranes = drawBattery
+      ? attachStationCranes(scene, view, undefined, plant)
+      : undefined;
   const none: readonly Float32Array[] = [];
   let soft = {
     of: [none, none],
@@ -232,6 +254,7 @@ export function createStationVessel(
     if (disposed) return;
     try {
       signs = attachStationSigns(scene, parent, view, {
+        signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
@@ -480,7 +503,15 @@ export function createStationVessel(
         crates,
         Number.isFinite(dt) ? dt : 0,
       );
-      changed = lit || charged || moved || carried || warned || changed;
+      const cooled = plant?.update(
+        view,
+        state.stationWays?.machines,
+        dark,
+        dt,
+        state.reducedMotion,
+      );
+      changed =
+        cooled || lit || charged || moved || carried || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -637,6 +668,7 @@ export function createStationVessel(
       view.dispose();
       machines?.dispose();
       cranes?.dispose();
+      plant?.dispose();
     },
   };
 }

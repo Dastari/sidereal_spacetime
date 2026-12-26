@@ -9,7 +9,6 @@ import {
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
 import type { VesselCommand } from "@sidereal/sim/vessel-edit";
-import { shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
@@ -174,28 +173,17 @@ it("stands at a free berth when it is done, waits when there is none, and is cha
     currentLabel: "Corridor",
   });
 
-  // Every berth is taken at the moment it is ready.
-  operator((ctx) => {
-    for (const { id } of shipBerths(KEYSTONE_PLAN))
-      ctx.db.stationBerthClaim.insert({
-        ...{ shipId: `other-${id}`, stationId: STATION, berthId: id },
-        ...{ berthKey: `${STATION}/${id}`, wantedBerthId: "", entryId: "" },
-        ...{ kind: "collar", characterId: "", phase: "assigned" },
-        ...{ collarM: 0, shiftM: 0, fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
-        ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
-        ...{ moveSeconds: 0, collarOut: false, doorOpened: false },
-        ...{ queuedMicros: 0n, phaseMicros: 0n, expiresMicros: 0n },
-        revision: 1n,
-      });
-  });
+  // Its station takes no ships at the moment it is ready.
+  const station = (planId: string) =>
+    operator((ctx) => {
+      const host = ctx.db.stationPlanHost.stationId.find(STATION);
+      ctx.db.stationPlanHost.stationId.update({ ...host, planId });
+    });
+  station("closed");
   work();
   expect(works()).toMatchObject({ status: "paused_no_berth" });
   expect(db().ship.id.find(shipId)).toBeNull();
-  operator((ctx) => {
-    for (const c of [...ctx.db.stationBerthClaim.iter()])
-      if (c.shipId.startsWith("other-"))
-        ctx.db.stationBerthClaim.shipId.delete(c.shipId);
-  });
+  station(KEYSTONE_PLAN.id);
   for (let i = 0; i < 3 && works(); i++) {
     world.advanceMicros(20_000_000n);
     wake();

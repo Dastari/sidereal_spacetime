@@ -1,0 +1,69 @@
+{
+  "id": "mining-drill",
+  "bytes": 50214,
+  "sha256": "49d5c1dea003c3f15b93202f33e88cd17d0de7a69a567eef2d5c213aacad9a3b",
+  "pieces": [
+    {
+      "file": "mining_drill.bin",
+      "bytes": 87224,
+      "sha256": "96bfb88fc346f7decbc243bf4a1559df6d1254fd3eea031571bb05c7ef0e90ce"
+    },
+    {
+      "file": "mining_drill.lod1.bin",
+      "bytes": 30684,
+      "sha256": "435c9946ad3c6bb1a4a2a858680c398fab2eb5fc12798dc7a70e7bd0ad913560"
+    },
+    {
+      "file": "mining_drill.t2.glb",
+      "bytes": 27996,
+      "sha256": "fdc1d00808b65e02730e27bd0fabf9f7aed29d3ecf301d6d1fddf02c7c88aeb6",
+      "triangles": 1870,
+      "icon": "mining-drill.t2.webp"
+    },
+    {
+      "file": "mining_drill.t2.lod1.glb",
+      "bytes": 18640,
+      "sha256": "6ad8b3ac892ada0aa60db2547b2829587b376c20b0769a2e428dc15a5dc2933d",
+      "triangles": 618
+    },
+    {
+      "file": "mining_drill.t3.glb",
+      "bytes": 29680,
+      "sha256": "7c25ccdbaa2d80e0ca313cc1ddd8f4781c222ef6d2bc3b461ac15bbc2a9c3b64",
+      "triangles": 1894,
+      "icon": "mining-drill.t3.webp"
+    },
+    {
+      "file": "mining_drill.t3.lod1.glb",
+      "bytes": 17480,
+      "sha256": "d0f10b4c38478b54a59a9a97c0f3eb6446b178166f583362d5502753e873332b",
+      "triangles": 618
+    },
+    {
+      "file": "mining_drill.t4.glb",
+      "bytes": 33856,
+      "sha256": "35350dcb133e08289be0f1c9d8c8e8e6b63221cb2ec69e3361ee93aad8d9e423",
+      "triangles": 1970,
+      "icon": "mining-drill.t4.webp"
+    },
+    {
+      "file": "mining_drill.t4.lod1.glb",
+      "bytes": 16972,
+      "sha256": "7f7f860855ab2d4193f4f896cf89a18e5062bfa4b5cd05a69b29d4e1b2938547",
+      "triangles": 618
+    },
+    {
+      "file": "mining_drill.t5.glb",
+      "bytes": 40692,
+      "sha256": "b67f5349d7c021670e388ba19a88ec1f2911d4abfda8db5b27cc223124691620",
+      "triangles": 2070,
+      "icon": "mining-drill.t5.webp"
+    },
+    {
+      "file": "mining_drill.t5.lod1.glb",
+      "bytes": 17748,
+      "sha256": "04afd06f6e007f7be8ed83acd867882fb992e8a511e135796b9034bf915ee2c6",
+      "triangles": 618
+    }
+  ]
+}

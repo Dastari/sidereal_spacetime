@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   type StationPlan,
@@ -131,17 +130,17 @@ function follow(
     }
     if (node.link || node.kind === "joint") {
       if (blocks.links?.has(node.link?.id ?? "")) return `shut ${node.id}`;
-      // They get off where the panel of the next deck goes on: the nearest to the way out.
-      const ends = node.across
-        .map(({ node: id, cost }) => {
-          const other = routes.ways.nodes.get(id)!,
-            room = other.rooms[0]!,
-            { wing, deck } = other,
-            next = { wing, deck, room, at: other.at };
-          return { next, cost, on: routes.out(next)?.distance ?? Infinity };
-        })
-        .sort((a, b) => a.cost + a.on - b.cost - b.on);
-      place = ends[0]!.next;
+      // Follow only the stop printed on the panel. No knowledge of danger or routing.
+      const stop = node.across
+        .map(({ node }) => routes.ways.nodes.get(node)!)
+        .find((other) => !node.link || other.deck === step.toDeck);
+      if (!stop) return `missing deck at ${node.id}`;
+      place = {
+        wing: stop.wing,
+        deck: stop.deck,
+        room: stop.rooms[0]!,
+        at: stop.at,
+      };
     } else {
       if (!mayPass(node.id, place.room, blocks)) return `shut ${node.id}`;
       const { door } = { door: plan.doors.find(({ id }) => id === node.id) };
@@ -156,7 +155,6 @@ function follow(
 
 describe.each([
   ["Keystone", KEYSTONE_PLAN],
-  ["Keystone with landing pads", KEYSTONE_PAD_PLAN],
   ["Tumbe", TUMBE_PLAN],
 ])("the way out of %s", (_name, plan) => {
   const places = panels(plan),

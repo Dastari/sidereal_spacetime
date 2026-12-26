@@ -10,7 +10,7 @@ import {
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 it("walks round the seats of the Arrivals hall and straight where nothing stands", () => {
   // Two rows of seats stand at 117.7, 122.7.
   const route = roundFurniture(station, 2, [118, 126], [118, 119]);
@@ -74,4 +74,17 @@ it("leads from the till of every Keystone shop to all it shows", () => {
     }
   }
   expect(shut).toEqual([]);
+});
+
+it("leaves both aisles between the reactor platforms open to the switchboards", () => {
+  for (const [aisle, board] of [
+    [167.25, 156.5],
+    [180.75, 191.5],
+  ] as const) {
+    const corner: [number, number] = [aisle, 121.5];
+    expect(roundFurniture(station, 1, [aisle, 109], corner)).toEqual([corner]);
+    const end = roundFurniture(station, 1, corner, [board, 126]).at(-1)!;
+    expect(end[0]).toBeCloseTo(board, 0);
+    expect(end[1]).toBeCloseTo(126, 0);
+  }
 });
