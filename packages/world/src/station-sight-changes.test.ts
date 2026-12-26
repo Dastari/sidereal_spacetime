@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import { hatchRoomId, stationHatches } from "@sidereal/sim/station-airlock";
+import { wingToStation } from "@sidereal/sim/station-structure";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { saveCharacter } from "./character-place";
 import { putRows, takeRows } from "./developer-rows";
@@ -323,9 +324,9 @@ test("machines and gates stop feet, not eyes", () => {
   let gate!: { id: string; deck: number; at: readonly [number, number] };
   run((ctx) => {
     const { station } = stationPlaceOf(ctx, alice.id)!,
-      id = [...stationWaysOf(station).gates.keys()][0]!,
-      spot = station.fixtures.find((f) => f.id === id)!;
-    gate = { id, deck: spot.deck, at: spot.at };
+      [id, { wing, deck, a }] = [...stationWaysOf(station).gates][0]!,
+      at = station.plan.wings.find((w) => w.id === wing)!;
+    gate = { id, deck, at: wingToStation(at, a) };
   });
   stand(alice.id, gate.deck, gate.at[0] + 1.5, gate.at[1] + 1.5);
   expect(
