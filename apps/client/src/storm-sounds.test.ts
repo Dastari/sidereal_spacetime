@@ -1,40 +1,72 @@
 import { expect, it, vi } from "vitest";
-import { createStormSounds } from "./storm-sounds";
+import { strikePeaks } from "@sidereal/sim/ambience";
+import { createStormSounds, strikeParts } from "./storm-sounds";
 
-it("is heard once for each strike, after its light, and the near one louder", () => {
-  const play = vi.fn(),
-    storm = createStormSounds(play),
-    strike = (n: number, near: boolean, x: number, age: number) => ({
-      ...{ storm: 1, x: 0, y: 0 },
-      strike: {
-        ...{ n, near, x, y: 0, height: -38, age, seed: 1 },
-        ...{ light: 1, brightness: 1, calm: false, startS: 0, lengthS: 0.9 },
-        way: [
-          { x, y: 100, height: -38, atS: 0 },
-          { x, y: -100, height: -38, atS: 0.056 },
-        ] as const,
-        branches: [],
-      },
-    }),
-    run = (n: number, near: boolean, x: number, from: number) => {
-      for (let t = 0; t < 4; t += 1 / 60)
-        storm.moment(
-          t < 0.9
-            ? strike(n, near, x, t)
-            : { storm: 1, x: 0, y: 0, strike: undefined },
-          from + t,
-          (at) => Math.sign(at),
-        );
-    };
-  storm.moment(strike(1, true, 165, 0), 10, () => 1);
-  expect(play).not.toHaveBeenCalled();
-  run(1, true, 165, 10);
-  run(2, false, -700, 20);
-  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
-    "thunder-near",
-    "thunder-far",
+const point = (x: number, atS = 0) => ({ x, y: 0, height: 0, atS });
+const strike = {
+  ...point(165),
+  n: 1,
+  seed: 32,
+  near: true,
+  light: 0,
+  brightness: 1,
+  calm: false,
+  startS: 100,
+  lengthS: 0.9,
+  age: 0,
+  way: [point(150), point(174, 0.056)] as const,
+  branches: Array.from(
+    { length: 8 },
+    (_, j) => [point(163, j * 0.006), point(178, 0.006 + j * 0.006)] as const,
+  ),
+};
+const area = { x: 0, y: 0, storm: 1, strike };
+const ear = { alpha: Math.PI / 2, inside: false, station: false, busy: false };
+
+it("schedules only one discharge, split across the visible arms and the second flash", () => {
+  const send = vi.fn(),
+    storm = createStormSounds(send);
+  storm.moment(area, ear);
+  storm.moment({ ...area, strike: { ...strike, age: 0.02 } }, ear);
+  const parts = strikeParts(area, ear);
+  expect(send.mock.calls[0][0].parts).toEqual(parts);
+  expect(send.mock.calls[1][0].parts).toEqual([]);
+  expect(parts.filter((p) => p.key === "crack").map((p) => p.delay)).toEqual([
+    0.5,
+    0.5 + strikePeaks(32)[1].atS,
   ]);
-  const [near, far] = play.mock.calls;
-  expect(near![1]).toBeGreaterThan(far![1]);
-  expect([near![2], far![2]].map(Math.sign)).toEqual([1, -1]);
+  expect(parts.filter((p) => p.key === "fork")).toHaveLength(8);
+  expect(parts[0].angle).toBeCloseTo(Math.PI / 2);
+  expect(
+    strikeParts(area, { ...ear, alpha: ear.alpha + Math.PI })[0].angle,
+  ).toBeCloseTo(-Math.PI / 2);
+  expect(
+    strikeParts({ ...area, strike: { ...strike, age: 0.62 } }, ear),
+  ).toEqual([]);
+});
+it("keeps the remote roll, softens the middle and removes sharp peaks on fewer flashes", () => {
+  const far = strikeParts(
+    { ...area, strike: { ...strike, x: 1200, near: false } },
+    ear,
+  );
+  expect(far.length).toBe(4);
+  expect(far.every((p) => p.key === "roll" && p.delay > 3.6)).toBe(true);
+  for (const s of [
+    { ...strike, x: 350 },
+    { ...strike, calm: true },
+  ]) {
+    const parts = strikeParts({ ...area, strike: s }, ear);
+    expect(new Set(parts.map((p) => p.key))).toEqual(new Set(["rip", "roll"]));
+  }
+  const wall = strikeParts(area, { ...ear, station: true }).filter(
+    (p) => p.echo,
+  );
+  const cloud = strikeParts(area, ear).filter((p) => p.echo);
+  expect(wall[0].level).toBeLessThan(cloud[0].level);
+  expect(cloud.filter((p) => p.key === "rip").map((p) => p.cutoff)).toEqual([
+    745, 414, 195,
+  ]);
+  const cabin = strikeParts(area, { ...ear, inside: true });
+  expect(cabin.every((p) => !p.echo && p.cutoff <= 268)).toBe(true);
+  expect(cabin.some((p) => p.cutoff === 112)).toBe(true);
 });

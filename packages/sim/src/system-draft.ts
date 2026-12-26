@@ -131,7 +131,10 @@ function readItem(list: SystemList, v: unknown) {
   if (item.ambience !== undefined)
     item.ambience = readAreaAmbience(item.ambience);
   if (item.star !== undefined) {
-    const star = pick(item.star, ["temperatureK", "ageGyr", "colour"]);
+    const star = pick(item.star, [
+      ...["temperatureK", "ageGyr", "colour"],
+      ...["radiationM", "radiationPerS"],
+    ]);
     if (Object.keys(star).length) item.star = star;
     else delete item.star;
   }

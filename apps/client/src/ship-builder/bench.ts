@@ -28,7 +28,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
-  isSideGun,
+  isSidePart,
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
@@ -153,7 +153,7 @@ export function looseShow(
       const spec = design.catalog.get(what);
       if (!spec) return false;
       if (kind === "side")
-        return isSideGun(spec) || spec.category === "propulsion";
+        return isSidePart(spec) || spec.category === "propulsion";
       if (kind === "roof") return !mountTileRequired(spec.category);
       return false;
     },

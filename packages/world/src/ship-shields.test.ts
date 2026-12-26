@@ -13,6 +13,7 @@ import {
   shieldCharging,
   resolveShipStrike,
   mountDisabled,
+  drainShipShields,
   ownShipShields,
   visibleShieldImpacts,
   suspendShipShields,
@@ -126,6 +127,18 @@ describe("server shield banks", () => {
     expect(front()).toMatchObject({ powered: true, chargeHp: 0 });
     step(0.05);
     expect(front().chargeHp).toBeCloseTo(0.25);
+  });
+  it("loses the same on every side to radiation, and recharges after the usual wait", () => {
+    const { ctx, step, front, charge } = rig();
+    charge();
+    expect(drainShipShields(ctx, "home", 200)).toBe(600);
+    expect(front().chargeHp).toBe(75);
+    expect(drainShipShields(ctx, "home", 5000)).toBe(0);
+    step(1);
+    expect(front().chargeHp).toBe(0);
+    step(1.05);
+    step(1);
+    expect(front().chargeHp).toBeGreaterThan(0);
   });
   it("shares the grid budget across charging sectors, never uses the reserve on the opposite side", () => {
     const { ctx, db, step, front, charge } = rig();

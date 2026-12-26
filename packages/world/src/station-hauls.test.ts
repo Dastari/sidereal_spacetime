@@ -25,6 +25,7 @@ import {
   takeStationHaul,
   visibleStationHauls,
 } from "./station-hauls";
+import { spawnShipWreckSalvage } from "./salvage";
 import { placeOnStation } from "./station-plan-host";
 
 const STATIONS = {
@@ -271,8 +272,13 @@ it("a robbed crate and one that is too late end the haul, and the money goes whe
     return run((ctx) => ownQuests(ctx)).find((q) => q.questId === `haul:${id}`);
   };
   expect(
-    end((ctx, { first }) => ctx.db.inventoryItem.id.delete(first.id)),
-  ).toMatchObject({ state: "failed", failed: "lost" });
+    // Shot down: what lay in the crates drifts in the wreck.
+    end((ctx) => spawnShipWreckSalvage(ctx, shipId, "home", 0, 0)),
+  ).toMatchObject({
+    ...{ state: "failed", failed: "lost" },
+    // Not the promise of the deposit that is gone.
+    summary: expect.stringContaining("has paid for the goods"),
+  });
   expect(credits()).toBe(5_000n - deposit);
   expect(
     end((ctx, { haul }) =>

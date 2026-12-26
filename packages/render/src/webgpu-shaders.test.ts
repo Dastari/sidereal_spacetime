@@ -66,6 +66,7 @@ import { createIceMaterial } from "./environment/ice-material";
 import { createNativeIceFinish } from "./environment/native-ice-material";
 import { createNativeBasaltMaterial } from "./environment/native-volcanic-material";
 import { voxelPlanetMaterial } from "./environment/voxel-material";
+import { createRadiationRing } from "./environment/stellar-ring";
 import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
@@ -90,6 +91,7 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { createSeePlayer, opensForShip } from "./see-player";
+import { createShipLamps } from "./ship-lamps";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
 import { fadeableMaterial } from "./station/fade";
@@ -199,6 +201,22 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "build hologram");
     expect(modules).toBeGreaterThanOrEqual(4);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the light and the cones of ship lamps", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const lamps = createShipLamps(scene);
+    for (const paint of [
+      new PBRMaterial("hull", scene),
+      new StandardMaterial("rock", scene),
+    ])
+      CreateBox(paint.name, {}, scene).material = paint;
+    lamps.prepare();
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "ship lamps");
+    expect(modules).toBeGreaterThanOrEqual(6);
     scene.dispose();
   }, 30_000);
 
@@ -647,8 +665,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         ...{ bodyId: id, appearance: id, radius: 9, seed: 1, sky },
         signal: new AbortController().signal,
       });
+    const ring = createRadiationRing(scene).mesh;
+    await ring.material!.forceCompilationAsync(ring);
     expectClean(harness.failures.slice(failed), "stars");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(12);
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(14);
     scene.dispose();
   });
 

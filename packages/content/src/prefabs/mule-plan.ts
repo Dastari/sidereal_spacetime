@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -49,7 +51,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
-  revision: 3,
+  revision: 4,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
@@ -142,6 +144,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-b", "crew-bunk.sm", [21, 2], "starboard"),
     module("helm", "console.navigation.sm", [26, -0.5]),
     module("core", "computer-core.md", [24, 2], "starboard"),
+    ...frontLights("md", [25, 3], [25, -3]),
+    spotLight("md", [24, -1]),
   ],
   armed: [
     armed("pd", "turret", "MD", [14, -1], "fore", "point-defense.sm"),

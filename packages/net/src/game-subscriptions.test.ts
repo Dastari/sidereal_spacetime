@@ -74,6 +74,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownBulkOffers",
     "visibleStationOrders",
     "visibleStationHauls",
+    "visibleSecondHand",
     "visibleYardShips",
     "ownYardOffers",
     "visibleStationPurse",
