@@ -35,6 +35,7 @@ PUBLISHED_RUNTIME = (
     "voxels",
     "ship-components/r004",
     "ship-components/icons-r001",
+    "ship-components/pictures-r001",
     "ship-components/covers-r001",
     "ship-components/look-r001",
     "currencies/r001",
