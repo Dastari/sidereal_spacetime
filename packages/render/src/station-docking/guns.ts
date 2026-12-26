@@ -22,6 +22,7 @@ import {
   type GunState,
 } from "../gun-kit";
 import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens } from "../see-player";
 import { stationGunOrigins } from "../station-gun-origins";
 
 /** A gun looks ahead again so long after its last shot. */
@@ -163,14 +164,14 @@ export function createStationGuns(
           source.isVisible = false;
           source.isPickable = false;
           source.layerMask = 0x0fffffff;
-          setMeshRole(source, "environment");
+          alwaysOpens(setMeshRole(source, "environment"));
           lit.set(key, source);
         }
         const copy = source.createInstance(`station-gun:${gun.id}:${key}`);
         // Side guns have more nodes; they stand on no ring of a station.
         copy.parent = gun.nodes[node as GunNode];
         copy.isPickable = false;
-        setMeshRole(copy, "environment");
+        alwaysOpens(setMeshRole(copy, "environment"));
         out.push(copy);
       }
     }

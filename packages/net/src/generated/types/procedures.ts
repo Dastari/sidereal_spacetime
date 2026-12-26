@@ -12,6 +12,7 @@ import * as DeveloperDefinitionsProcedure from "../developer_definitions_procedu
 import * as DeveloperDesignsProcedure from "../developer_designs_procedure";
 import * as DeveloperDraftProcedure from "../developer_draft_procedure";
 import * as DeveloperDraftListProcedure from "../developer_draft_list_procedure";
+import * as DeveloperEconomyProcedure from "../developer_economy_procedure";
 import * as DeveloperHistoryProcedure from "../developer_history_procedure";
 import * as DeveloperInspectProcedure from "../developer_inspect_procedure";
 import * as DeveloperLookProcedure from "../developer_look_procedure";
@@ -35,6 +36,8 @@ export type DeveloperDraftArgs = __Infer<typeof DeveloperDraftProcedure.params>;
 export type DeveloperDraftResult = __Infer<typeof DeveloperDraftProcedure.returnType>;
 export type DeveloperDraftListArgs = __Infer<typeof DeveloperDraftListProcedure.params>;
 export type DeveloperDraftListResult = __Infer<typeof DeveloperDraftListProcedure.returnType>;
+export type DeveloperEconomyArgs = __Infer<typeof DeveloperEconomyProcedure.params>;
+export type DeveloperEconomyResult = __Infer<typeof DeveloperEconomyProcedure.returnType>;
 export type DeveloperHistoryArgs = __Infer<typeof DeveloperHistoryProcedure.params>;
 export type DeveloperHistoryResult = __Infer<typeof DeveloperHistoryProcedure.returnType>;
 export type DeveloperInspectArgs = __Infer<typeof DeveloperInspectProcedure.params>;

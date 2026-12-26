@@ -1865,6 +1865,23 @@ export const DroneScoreStatus = __t.object("DroneScoreStatus", {
 });
 export type DroneScoreStatus = __Infer<typeof DroneScoreStatus>;
 
+export const EconomyFactor = __t.object("EconomyFactor", {
+  definitionId: __t.string(),
+  price: __t.f64(),
+  stock: __t.f64(),
+  swing: __t.f64(),
+  comes: __t.f64(),
+  goes: __t.f64(),
+});
+export type EconomyFactor = __Infer<typeof EconomyFactor>;
+
+export const EconomyState = __t.object("EconomyState", {
+  id: __t.u32(),
+  key: __t.string(),
+  changedMicros: __t.i64(),
+});
+export type EconomyState = __Infer<typeof EconomyState>;
+
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),
   owner: __t.identity(),
@@ -1985,6 +2002,7 @@ export const EvaSuit = __t.object("EvaSuit", {
   sealIntegrity: __t.f64(),
   maglockRequested: __t.bool(),
   lastExposureMicros: __t.u64(),
+  nightVision: __t.bool(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
 
@@ -2011,6 +2029,7 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   maglockRequested: __t.bool(),
   maglockActive: __t.bool(),
   revision: __t.u64(),
+  nightVision: __t.bool(),
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
 
@@ -7299,6 +7318,17 @@ export type VisibleDrone = __Infer<typeof VisibleDrone>;
 
 export const VisibleDrones = __t.object("VisibleDrones", {});
 export type VisibleDrones = __Infer<typeof VisibleDrones>;
+
+export const VisibleEconomy = __t.object("VisibleEconomy", {});
+export type VisibleEconomy = __Infer<typeof VisibleEconomy>;
+
+export const VisibleEconomyRow = __t.object("VisibleEconomyRow", {
+  definitionId: __t.string(),
+  price: __t.f64(),
+  stock: __t.f64(),
+  swing: __t.f64(),
+});
+export type VisibleEconomyRow = __Infer<typeof VisibleEconomyRow>;
 
 export const VisibleEvaBodies = __t.object("VisibleEvaBodies", {});
 export type VisibleEvaBodies = __Infer<typeof VisibleEvaBodies>;

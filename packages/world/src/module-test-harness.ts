@@ -9,6 +9,7 @@ import type { InferSchema } from "spacetimedb/server";
 import * as worldModule from "./index";
 import world from "./index";
 import { forgetAccess, watchedContext } from "./access-marks";
+import { readEconomy } from "./developer-economy";
 import { forgetShipPrefabs } from "./ship-logic";
 import * as shipPower from "./ship-power";
 import { SHIP_OPERATOR } from "./ship-operator";
@@ -165,9 +166,12 @@ export function createWorldTestContext(opts?: {
   // As the module does for each of its reducers: a write in a test moves the same marks.
   const withReducerTx = harness.withReducerTx.bind(harness);
   harness.withReducerTx = (auth, run) =>
-    withReducerTx(auth, (ctx) =>
-      run(watchedContext(ctx as { db: object } & typeof ctx) as typeof ctx),
-    );
+    withReducerTx(auth, (ctx) => {
+      readEconomy(ctx.db);
+      return run(
+        watchedContext(ctx as { db: object } & typeof ctx) as typeof ctx,
+      );
+    });
   const operatorAuth = TestAuth.internal();
   if (opts?.runInit !== false) {
     harness.withReducerTx(operatorAuth, (ctx) => {
