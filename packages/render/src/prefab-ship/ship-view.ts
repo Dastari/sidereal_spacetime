@@ -1,5 +1,5 @@
 import { isJumpPart } from "@sidereal/content/jump-parts";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { sessionTemplate } from "../orbital-session";
 export { createPbrLightBudget } from "../pbr-light-budget";
@@ -1184,7 +1184,7 @@ async function createPrefabShipViewImpl(
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
       // The live model of `../jump-drive` stands there, with everything it does.
-      if (isJumpPart(c.component) || isShipLamp(c.component)) continue;
+      if (isJumpPart(c.component) || hasShipHead(c.component)) continue;
       // The exact native frame and moving leaves are owned by the access adapter.
       if (
         (out.separateAccess || out.authored?.layered) &&

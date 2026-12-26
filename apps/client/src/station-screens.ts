@@ -6,6 +6,7 @@ import {
 } from "@sidereal/content/station-screens";
 import type { ScreenFeedRow } from "@sidereal/content/world-screens";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
+import { shipScreenPicks, type ShipScreensRow } from "./ship-screens";
 import { crewmatesFromViews, type CrewPresentationRow } from "./crewmates";
 
 interface Views {
@@ -100,11 +101,12 @@ export function shipScreensView(ship: {
   owned: boolean;
   crew: boolean;
   powered: boolean;
-  picks: ReadonlyMap<string, string>;
+  screens: ShipScreensRow | undefined;
 }) {
   const both = (state: ScreenFeedRow["state"]) => ({
     ...{ inside: state, outside: state },
-    picks: ship.picks,
+    picks: shipScreenPicks(ship.screens),
+    out: new Set(ship.screens?.out.split(",")),
   });
   if (!ship.owned && !ship.crew) return both("no-access");
   if (!ship.powered) return both("no-signal");

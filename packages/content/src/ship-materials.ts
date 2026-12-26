@@ -27,7 +27,7 @@ import {
 
 /** One more whenever a number or a material below changes. What a player has built is recorded with
  * the revision it was paid by. */
-export const SHIP_MATERIALS_REVISION = 4;
+export const SHIP_MATERIALS_REVISION = 5;
 
 /** The few materials that ships are built from, with the credits for one unit: what a shop asks,
  * at least 1.25 times the ore and energy in it (`goods-prices.ts`). Hull, walls and floors are made
@@ -85,7 +85,7 @@ const KINDS: Record<keyof typeof MIX, string> = {
   cooling: "radiator coolant-pump heat-sink",
   tank: "fuel-tank quantum-tank oxygen-tank life-support air-filter hydroponics",
   gun: "autocannon flak-cannon side-cannon point-defense railgun plasma-turret missile-pod torpedo-launcher magazine salvage-arm docking-clamp drone-bay",
-  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console front-light spot-light",
+  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console front-light spot-light outside-camera",
   hatch: "airlock hatch cargo-door docking-port",
   plate: "armor-plate",
   soft: "crew-bunk",

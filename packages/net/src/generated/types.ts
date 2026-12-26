@@ -3582,6 +3582,18 @@ export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
 export const OwnShipRunningDark = __t.object("OwnShipRunningDark", {});
 export type OwnShipRunningDark = __Infer<typeof OwnShipRunningDark>;
 
+export const OwnShipScreens = __t.object("OwnShipScreens", {});
+export type OwnShipScreens = __Infer<typeof OwnShipScreens>;
+
+export const OwnShipScreensRow = __t.object("OwnShipScreensRow", {
+  shipId: __t.string(),
+  out: __t.string(),
+  get panels() {
+    return __t.array(ShipScreenChoice);
+  },
+});
+export type OwnShipScreensRow = __Infer<typeof OwnShipScreensRow>;
+
 export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
 export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
 
@@ -5639,6 +5651,22 @@ export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
   loadItems: __t.u32(),
 });
 export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
+
+export const ShipScreen = __t.object("ShipScreen", {
+  shipId: __t.string(),
+  out: __t.string(),
+  get panels() {
+    return __t.array(ShipScreenChoice);
+  },
+});
+export type ShipScreen = __Infer<typeof ShipScreen>;
+
+export const ShipScreenChoice = __t.object("ShipScreenChoice", {
+  screenId: __t.string(),
+  wired: __t.array(__t.string()),
+  chosen: __t.string(),
+});
+export type ShipScreenChoice = __Infer<typeof ShipScreenChoice>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),

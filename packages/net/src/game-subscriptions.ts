@@ -15,6 +15,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipRunningDark",
   "visibleShipsRunningDark",
   "visibleShipLamps",
+  "ownShipScreens",
   "visibleShipLampAims",
   "visibleShipCovers",
   "visibleShipWounds",

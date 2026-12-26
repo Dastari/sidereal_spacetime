@@ -405,6 +405,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  shownLamps,
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
@@ -1755,7 +1756,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
-    state.lampAudio?.(shown, dt);
+    state.lampAudio?.(shownLamps(shown), dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
@@ -1763,7 +1764,7 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      lampSources.lamps(lamps),
+      lampSources.lamps(shownLamps(lamps)),
       function* () {
         yield* lampSources.hulls(ships);
         for (const { kind, x, y, height, radius } of rocks)

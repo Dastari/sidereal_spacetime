@@ -1900,6 +1900,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.front-light.md": 45,
       "part.spot-light.sm": 26,
       "part.spot-light.md": 64,
+      "part.outside-camera.sm": 14,
       // Large parts (#1435).
       "part.ion-drive.lg": 2000,
       "part.ion-drive.xl": 4200,

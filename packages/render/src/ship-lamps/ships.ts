@@ -14,10 +14,14 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  isLampPlace,
+  shipHeadPlaces,
   shipLampPlaces,
   turnLamp,
+  type ShipHeadPlace,
   type ShipLampPlace,
 } from "@sidereal/sim/ship-lamps";
+import { cameraHeading } from "@sidereal/content/ship-cameras";
 import { prefabFrameMatrix, transformPoint } from "../prefab-ship/frames";
 import type { Lamp, LampBlocker, Point3 } from "./types";
 
@@ -44,14 +48,17 @@ export interface LampShip {
   readonly state: ShipLampState | undefined;
   readonly own?: boolean;
 }
-/** One lamp of a ship as it is drawn. */
-export interface ShownLamp {
+/** One lamp or outside camera of a ship as it is drawn. */
+export interface ShownHead {
   readonly id: string;
   readonly ship: LampShip;
-  readonly place: ShipLampPlace;
+  readonly place: ShipHeadPlace;
   readonly lit: boolean;
   /** Ship-local direction of the head. */
   readonly angle: number;
+}
+export interface ShownLamp extends ShownHead {
+  readonly place: ShipLampPlace;
 }
 
 const dip = (LAMP_DIP_DEG * Math.PI) / 180,
@@ -60,6 +67,10 @@ const dip = (LAMP_DIP_DEG * Math.PI) / 180,
   A = new Vector3(),
   B = new Vector3();
 const frames = new WeakMap<ShipPrefabDocumentV1, number[]>();
+/** Without the cameras. */
+export const shownLamps = (heads: readonly ShownHead[]) =>
+  heads.filter((head): head is ShownLamp => isLampPlace(head.place));
+
 /** From the plan of a ship to its node. */
 export function planFrame(doc: ShipPrefabDocumentV1) {
   let frame = frames.get(doc);
@@ -166,7 +177,7 @@ function hullBoxes(doc: ShipPrefabDocumentV1) {
 }
 
 /** With the roof of the own ship cut away for whoever is aboard, its roof lamps go too. They still shine. */
-export const withoutRoofLamps = (shown: readonly ShownLamp[]) =>
+export const withoutRoofLamps = (shown: readonly ShownHead[]) =>
   shown.filter(({ ship, place }) => !ship.own || place.out !== undefined);
 
 export function createShipLampSources() {
@@ -175,14 +186,23 @@ export function createShipLampSources() {
   let angles = new Map<string, number>();
   return {
     /** Turns the heads. Once a frame, for all ships at once. */
-    step(ships: Iterable<LampShip>, dt: number): ShownLamp[] {
+    step(
+      ships: Iterable<LampShip>,
+      dt: number,
+      nowMs = Date.now(),
+    ): ShownHead[] {
       const next = new Map<string, number>(),
-        shown: ShownLamp[] = [],
+        shown: ShownHead[] = [],
         turn = ((SPOT_TURN_DEG_S * Math.PI) / 180) * dt;
       for (const ship of ships)
-        for (const place of shipLampPlaces(ship.doc, catalog)) {
-          const id = `${ship.id}/${place.mountId}`,
-            wanted = ship.state?.heading ?? 0,
+        for (const place of shipHeadPlaces(ship.doc, catalog)) {
+          const id = `${ship.id}/${place.mountId}`;
+          if (!isLampPlace(place)) {
+            const angle = cameraHeading(place.out, nowMs);
+            shown.push({ id, ship, place, angle, lit: false });
+            continue;
+          }
+          const wanted = ship.state?.heading ?? 0,
             before = angles.get(id),
             // A ship that comes into sight has its head where it belongs.
             angle = turnLamp(

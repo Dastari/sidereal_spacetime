@@ -79,6 +79,7 @@ import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ChooseHangarReducer from "./choose_hangar_reducer";
+import ChooseShipScreenReducer from "./choose_ship_screen_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimHullPlanReducer from "./claim_hull_plan_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
@@ -329,6 +330,7 @@ import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
 import VaultReducer from "./vault_reducer";
+import WireShipScreenReducer from "./wire_ship_screen_reducer";
 import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
@@ -477,6 +479,7 @@ import OwnShipPropellantRow from "./own_ship_propellant_table";
 import OwnShipRadiationRow from "./own_ship_radiation_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipRunningDarkRow from "./own_ship_running_dark_table";
+import OwnShipScreensRow from "./own_ship_screens_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
@@ -1476,6 +1479,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipRunningDarkRow),
+  ownShipScreens: __table({
+    name: 'own_ship_screens',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipScreensRow),
   ownShipServiceFeedthroughs: __table({
     name: 'own_ship_service_feedthroughs',
     indexes: [
@@ -2309,6 +2319,7 @@ const reducersSchema = __reducers(
   __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("choose_hangar", ChooseHangarReducer),
+  __reducerSchema("choose_ship_screen", ChooseShipScreenReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_hull_plan", ClaimHullPlanReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
@@ -2559,6 +2570,7 @@ const reducersSchema = __reducers(
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),
   __reducerSchema("vault", VaultReducer),
+  __reducerSchema("wire_ship_screen", WireShipScreenReducer),
   __reducerSchema("withdraw_station_cargo", WithdrawStationCargoReducer),
 );
 

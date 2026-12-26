@@ -430,6 +430,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import { shipScreenPicks } from "./ship-screens";
 import { shipScreensView, stationScreensView } from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
@@ -2479,10 +2480,6 @@ export default function App({
     ? inventory.containers.find((c) => c.id === storageSelection.containerId)
         ?.placementId
     : undefined;
-  /** Cameras the player chose for the screens round the pilot's chair. */
-  const [shipPicks, setShipPicks] = useState<ReadonlyMap<string, string>>(
-    new Map(),
-  );
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -4030,9 +4027,9 @@ export default function App({
                 ids: shipCameras(prefabShip.doc)
                   .filter(({ part }) => ownsCurrentShip || part !== "inside")
                   .map(({ id }) => id),
-                now: [...shipPicks].find(([slot]) =>
-                  slot.endsWith("/main:0"),
-                )?.[1],
+                now: [
+                  ...shipScreenPicks([...c.db.ownShipScreens.iter()][0]),
+                ].find(([slot]) => slot.endsWith("/main:0"))?.[1],
               }
             : undefined,
         ownersOnly: worksHere
@@ -5270,8 +5267,12 @@ export default function App({
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
       case "ship-screen":
-        return setShipPicks((old) =>
-          new Map(old).set(command.slot, command.cameraId),
+        return void perform(() =>
+          current.reducers.chooseShipScreen({
+            shipId: current.db.ownShipScreens.iter().next().value?.shipId ?? "",
+            screenId: command.slot.slice(0, command.slot.lastIndexOf(":")),
+            cameraId: command.cameraId,
+          }),
         );
       case "screen":
         return void perform(() =>
@@ -7382,7 +7383,7 @@ export default function App({
               owned: constructionInstance.id === ownedVesselId,
               crew: !!c && isCrewHere(c.db),
               powered: !!shipPower?.corePowered,
-              picks: shipPicks,
+              screens: c ? [...c.db.ownShipScreens.iter()][0] : undefined,
             })
           : undefined,
       watch:
