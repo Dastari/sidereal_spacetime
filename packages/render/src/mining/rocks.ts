@@ -1,12 +1,7 @@
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import {
-  CARVING,
-  isMassive,
-  rockInside,
-  type RockInside,
-} from "@sidereal/sim/rock-carving";
+import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
 import {
   ROCK_RULES,
   bareStone,
@@ -19,7 +14,7 @@ import {
   type RockGrid,
 } from "@sidereal/sim/rock-pieces";
 import { rockHash, type AsteroidMineral } from "@sidereal/sim/rock-shape";
-import { oreInCuts } from "@sidereal/sim/rock-sight";
+import { oreInCuts, unpackOre } from "@sidereal/sim/rock-sight";
 import {
   createCarvedPicture,
   type CarvedPicture,
@@ -47,8 +42,11 @@ export interface RockForm {
   frameY: number;
   fromX: number;
   fromY: number;
-  /** What its veins look like, for a rock that is carved and for its pieces. */
+  /** For a rock that is carved and for its pieces: what its ores look like, "" for those that nobody has
+   * seen, where the first comes up to the skin, and what lies in and round the cuts (`rock-sight.ts`). */
   minerals?: string;
+  skin?: string;
+  ore?: string;
 }
 export interface RockBody {
   id: string;
@@ -91,10 +89,9 @@ interface Worked {
   form: RockForm;
   grid: RockGrid;
   cells: Uint8Array;
-  /** Carved cell by cell; its ores lie as the server says. */
-  inside?: RockInside;
-  /** Per cell the number of its ore, -1 for bare rock. */
-  vein: Int8Array;
+  /** Per cell the number of its ore, -1 for bare rock. Not for one that is carved: there the server tells
+   * what was cut free. */
+  vein?: Int8Array;
   /** Ships fly into it: a low part and a high one that opens. */
   layered: boolean;
   /** Per cell the second when it was cut. */
@@ -238,11 +235,12 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
     pictures = ({ picture, next }: Worked) =>
       next ? [picture, next.picture] : [picture];
   function stateOf(rock: Worked, now: number): CarvedState {
-    const { cells, grid, vein, cutAt, crack, parts, body, form } = rock,
+    const { cells, cutAt, crack, parts, body, form } = rock,
       hot = rock.hotUntil > now;
     return {
       left: cells,
-      told: oreInCuts(vein, grid.solid, cells, grid.n),
+      told: toldOf(rock),
+      ores: modelOf(rock, 1).ores,
       ...(hot && {
         heat: Float32Array.from(cutAt, (at) =>
           at > NEVER ? Math.exp(-Math.max(0, now - at) / COOLING_S) : 0,
@@ -257,17 +255,26 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
   /** In the metres for which the picture is made. */
   const sizeOf = ({ form }: Worked) =>
     form.rockRadius / madeFor(form.rockRadius);
+  function modelOf({ body, form, mineral }: Worked, step: number) {
+    const { minerals, skin } = form;
+    return rockModel(
+      {
+        ...{ seed: body.seed, radius: form.rockRadius, appearance: mineral },
+        ...(minerals && { minerals }),
+        skin,
+      },
+      step,
+    );
+  }
+  const toldOf = ({ vein, form, grid, cells }: Worked) =>
+    vein
+      ? oreInCuts(vein, grid.solid, cells, grid.n)
+      : unpackOre(form.ore, grid.n);
   function pictureOf(rock: Worked, step: number) {
     const { body, form } = rock,
       picture = createCarvedPicture(
         scene,
-        rockModel(
-          {
-            ...{ seed: body.seed, radius: form.rockRadius },
-            ...{ appearance: rock.mineral, minerals: form.minerals },
-          },
-          step,
-        ),
+        modelOf(rock, step),
         rock.layered,
         (now) => stateOf(rock, now),
         // Before all that is not cut; first what a beam is on, and pieces that one waits for.
@@ -294,10 +301,6 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
     const own = isPiece(body.id) ? body.radius : madeFor(form.rockRadius);
     return stepFor(own, body.radius * pixelsPerM, now);
   };
-  const insideOf = (body: RockBody, form: RockForm) =>
-    isMassive(form.rockRadius) && form.minerals
-      ? rockInside(body.seed, form.rockRadius, form.minerals.split(","))
-      : undefined;
   function measure(rock: Worked, amount: MinedRock | undefined) {
     const { cells, grid, body, form } = rock,
       { left, total } =
@@ -318,12 +321,13 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
   ) {
     const grid = rockGrid(body.seed, form.rockRadius),
       mineral = mineralOf(body.appearance),
-      inside = insideOf(body, form),
       cells = unpackCells(form.cellsLeft, grid),
       rock: Worked = {
-        ...{ body, form, grid, mineral, inside, cells },
+        ...{ body, form, grid, mineral, cells },
         ...{ left: 1, total: 1, crack: 0 },
-        vein: inside?.vein ?? veinOf(body.seed, form.rockRadius, mineral),
+        ...(!isMassive(form.rockRadius) && {
+          vein: veinOf(body.seed, form.rockRadius, mineral),
+        }),
         layered: isMassive(form.rockRadius) && !isPiece(body.id),
         cutAt: new Float32Array(cells.length).fill(NEVER),
         ...{ hotUntil: NEVER, lit: NEVER, cutTime: NEVER },
@@ -392,18 +396,12 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
         middle,
         body.radius / form.rockRadius,
       ),
-      model = rockModel(
-        {
-          ...{ seed: body.seed, radius: form.rockRadius },
-          ...{ appearance: rock.mineral, minerals: form.minerals },
-        },
-        rock.step,
-      );
+      model = modelOf(rock, rock.step);
     let done = false;
     const back = rockBuilderOf(scene).build(
       {
         ...{ kind: "pieces", rock: model, of },
-        told: oreInCuts(rock.vein, grid.solid, cells, grid.n),
+        told: toldOf(rock),
       },
       () => -3e6,
       (made) => {
@@ -530,26 +528,23 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
       changed();
     }
   }
-  /** Its ores are told with the first cut. Its picture stays until there is one that knows them. */
-  function learn(rock: Worked, form: RockForm) {
-    const inside = insideOf(rock.body, form);
-    rock.form = { ...rock.form, minerals: form.minerals };
-    if (!inside) return;
-    rock.inside = inside;
-    rock.vein = inside.vein;
+  /** Its first ore was not told yet. Its picture stays until there is one that shows it. */
+  function learn(rock: Worked, body: RockBody, form: RockForm) {
+    rock.mineral = mineralOf(body.appearance);
+    rock.form = { ...rock.form, minerals: form.minerals, skin: form.skin };
     rock.next?.picture.dispose();
     rock.next = { step: rock.step, picture: pictureOf(rock, rock.step) };
   }
   function oreAt(id: string, at: Spot): AsteroidMineral | undefined {
     const rock = worked.get(id);
-    if (!rock?.inside) return rock?.mineral;
+    if (!rock || rock.vein) return rock?.mineral;
     const { n } = rock.grid,
       { x, y } = inFrame(rock, at),
       [i, j] = [((x + 1) * n) / 2, ((y + 1) * n) / 2].map(Math.floor) as [
         number,
         number,
       ],
-      vein = i < 0 || j < 0 || i >= n || j >= n ? -1 : rock.vein[j * n + i]!;
+      vein = i < 0 || j < 0 || i >= n || j >= n ? -1 : toldOf(rock)[j * n + i]!;
     return vein < 0 ? "none" : mineralOf(rock.form.minerals?.split(",")[vein]);
   }
   return {
@@ -618,8 +613,12 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
             broke && !bodies.some(({ id }) => id === from) ? from : undefined,
             still,
           );
-        } else if (form.minerals && form.minerals !== rock.form.minerals)
-          learn(rock, form);
+        } else if (
+          !rock.vein &&
+          (form.skin !== rock.form.skin ||
+            form.minerals?.split(",")[0] !== rock.form.minerals?.split(",")[0])
+        )
+          learn(rock, body, form);
         if (beams.has(body.id)) rock.lit = time;
         const cut = take(rock, body, known.get(body.id), form, () =>
           mined.flatMap(({ id, form }) =>

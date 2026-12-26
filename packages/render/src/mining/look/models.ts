@@ -1,11 +1,11 @@
 import { formSeed } from "@sidereal/sim/rock-form";
-import { rockGrid, rockKind, rockResolution } from "@sidereal/sim/rock-pieces";
+import { rockGrid, rockResolution } from "@sidereal/sim/rock-pieces";
 import {
   ASTEROID_MINERALS,
   orePattern,
   type AsteroidMineral,
 } from "@sidereal/sim/rock-shape";
-import { oreOnSkin } from "@sidereal/sim/rock-sight";
+import { oreOnSkin, unpackSkin } from "@sidereal/sim/rock-sight";
 import type { RockModel } from "./job";
 import { LARGE_M } from "./large";
 
@@ -29,13 +29,11 @@ export const madeFor = (radius: number) =>
 const sizeOf = (radius: number) =>
   Math.round(Math.log(radius / SIZE_AT) / Math.log(SIZE_STEP));
 
-/** Where the ore lies in the cells of a rock, by the number of its vein; -1 is bare rock. A carved one
- * says it itself (`rockInside`). */
+/** Where the ore lies in the cells of a rock that breaks, by the number of its vein; -1 is bare rock. They
+ * share their pictures, so their ore follows their form. Of a large one only the server knows it. */
 export function veinOf(seed: number, radius: number, ore: AsteroidMineral) {
   const { n, solid } = rockGrid(seed, radius),
-    // The small ones share their pictures, so their ore follows their form.
-    pattern = radius >= LARGE_M ? rockKind(seed).seed : formSeed(seed),
-    at = orePattern(pattern, n, ore);
+    at = orePattern(formSeed(seed), n, ore);
   return Int8Array.from(solid, (rock, k) =>
     rock && ore !== "none" && at(k % n, Math.floor(k / n)) ? 0 : -1,
   );
@@ -48,8 +46,10 @@ export interface SeenRock {
   radius: number;
   /** What it looks like from afar: its first ore. */
   appearance?: string;
-  /** All of its ores, once they are known. */
+  /** Of a large one its ores in their order, "" for those that nobody has seen, and where the first
+   * comes up to its skin (`packSkin`), as the server tells them. */
   minerals?: string;
+  skin?: string;
 }
 /** What the picture of a rock is made from, with triangles of about `step` metres. */
 export function rockModel(rock: SeenRock, step: number): RockModel {
@@ -57,9 +57,10 @@ export function rockModel(rock: SeenRock, step: number): RockModel {
     ores = (minerals?.split(",") ?? [appearance]).map(mineralOf),
     form = formSeed(seed),
     n = rockResolution(radius),
-    key = [form, radius >= LARGE_M && rockKind(seed).seed, n, ores[0]].join();
-  const skin = skins.get(key) ?? oreOnSkin(veinOf(seed, radius, ores[0]!), n);
-  skins.set(key, skin);
+    key = [form, n, ores[0]].join();
+  let skin = radius < LARGE_M ? skins.get(key) : unpackSkin(rock.skin);
+  if (!skin)
+    skins.set(key, (skin = oreOnSkin(veinOf(seed, radius, ores[0]!), n)));
   return { ...{ form, n, radius: madeFor(radius), ores, skin }, step };
 }
 
