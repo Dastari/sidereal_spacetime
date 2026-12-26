@@ -1378,7 +1378,7 @@ export function stepShipPower(
       devicesSteady &&
       driveSupply.steady &&
       shieldsSteady &&
-      (!charging || capacityHp === 0) &&
+      (!charging || strength.chargePerM2 === 0) &&
       lasersSteady &&
       (advanceBays ? advanceBays.steady : true) &&
       // Lines ask for power by table (#565): `syncLoad` wakes the ship whenever they draw
