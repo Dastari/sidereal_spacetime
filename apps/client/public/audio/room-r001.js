@@ -31,8 +31,8 @@ class RoomReturn extends AudioWorkletProcessor {
     // Relatively prime lengths at 48 kHz. Cascaded all-pass diffusers prevent a
     // sharp transient from picking out any one of the longer paths.
     this.lines = [
-      887, 1103, 1367, 1559, 1789, 2011, 2293, 2593, 139, 263, 439, 641, 811,
-      947, 1009, 1213, 1597, 1799, 1907, 2111, 2203, 2251,
+      919, 1087, 1381, 1543, 1759, 1993, 2267, 2609, 139, 263, 439, 641, 811,
+      947, 1009, 1213, 1597, 1777, 1931, 2081, 2207, 2309,
     ].map((n) => new Float32Array(Math.round((sampleRate * n) / 48000)));
     this.head = new Int32Array(this.lines.length);
     this.memory = new Float32Array(8);
