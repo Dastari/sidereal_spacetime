@@ -57,3 +57,65 @@ export function perEconomy<T>(make: () => T): () => T {
 }
 /** Goods by the kilogram cost parts of a credit, or a tenth more would not show in a price of 4. */
 export const hundredths = (value: number) => Math.round(value * 100) / 100;
+
+/** Non-shop numbers share the price factor, revision, journal and undo operation.
+ * IDs are stable across renames. The default multiplier 1 never needs a row.
+ * Define these once with the authored data, never while evaluating a rule. */
+export interface SettingDefinition {
+  readonly id: string;
+  readonly group: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly base: number;
+  readonly min: number;
+  readonly max: number;
+  /** Whole units unless specified. */
+  readonly decimals?: number;
+  /** Only values required to show the player a number may leave the server. */
+  readonly visible?: boolean;
+}
+export interface EconomySetting extends SettingDefinition {
+  readonly id: `setting:${string}`;
+  readonly read: (factors: EconomyFactors) => number;
+  readonly factor: (value: number) => number;
+}
+const settings = new Map<string, EconomySetting>();
+export const economySettings: ReadonlyMap<string, EconomySetting> = settings;
+
+export function defineSetting(def: SettingDefinition): EconomySetting {
+  const { base, min, max, decimals = 0 } = def;
+  const id = `setting:${def.id}` as const;
+  if (
+    settings.has(id) ||
+    !def.id ||
+    ![min, base, max].every(Number.isFinite) ||
+    min < 0 ||
+    min > base ||
+    base > max ||
+    min === max ||
+    !Number.isInteger(decimals) ||
+    decimals < 0 ||
+    decimals > 10
+  )
+    throw Error(`Invalid or duplicate economy setting ${id}`);
+  // An authored zero needs an offset, since zero times any factor is still zero.
+  const valueAt = (factor: number) =>
+    factor === 1
+      ? base
+      : Number((base ? base * factor : factor - 1).toFixed(decimals));
+  const setting: EconomySetting = {
+    ...def,
+    id,
+    read: (factors) => valueAt(factors[id]?.price ?? 1),
+    factor(value) {
+      if (!Number.isFinite(value) || value < min || value > max)
+        throw Error(
+          `${def.name} must be between ${min} and ${max} ${def.unit}`,
+        );
+      const rounded = Number(value.toFixed(decimals));
+      return base ? rounded / base : 1 + rounded;
+    },
+  };
+  settings.set(id, setting);
+  return setting;
+}

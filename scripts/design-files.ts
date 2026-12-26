@@ -209,6 +209,8 @@ export function designFiles(rows: DesignRows): DesignFile[] {
   if (rows.economy) {
     const value: EconomyFactors = Object.fromEntries(
       [...rows.economy]
+        // Live settings can include server-only rules. Never bake them into the browser bundle.
+        .filter(({ id }) => !id.startsWith("setting:"))
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .map((row) => [
           row.id,
