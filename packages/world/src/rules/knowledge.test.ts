@@ -35,12 +35,15 @@ const NOTE = "eva/top.tablet-1",
   /** Where the base is: pirate-ships.ts. */
   BASE = { x: Math.cos(2.375) * 4600, y: Math.sin(2.375) * 4600 };
 let w: ReturnType<typeof stationWorld>;
+/** The talks remember when they look next, and the clock of a world never goes back. */
+let clock = 1_000_000_000n;
 beforeEach(() => {
   w = stationWorld();
   Object.assign(w.db, knowledgeTables(), {
     personNote: table("id", { by_character: "characterId" }),
     shipMotion: table("shipId"),
   });
+  w.ctx.timestamp = { microsSinceUnixEpoch: (clock += 3_600_000_000n) };
   w.db.lastingSecretRow.insert({ id: 0, value: "5e".repeat(32) });
   piratesIn(w.db);
   w.add(1, [0, 0]);
@@ -251,15 +254,16 @@ describe("overhearing", () => {
     expect(present.mock.calls.length).toBeLessThanOrEqual(
       lines.length + 6 * Object.keys(HEARD).length,
     );
+    const me = w.as(1);
     w.db.activeCharacterSession.insert({
-      owner: w.as(1).sender,
+      owner: me.sender,
       characterId: "c1",
     });
     own.mockClear();
-    knowledge.ownKnowledge(w.as(1));
-    knowledge.ownLeads(w.as(1));
-    knowledge.ownReading(w.as(1));
-    knowledge.ownHearing(w.as(1));
+    knowledge.ownKnowledge(me);
+    knowledge.ownLeads(me);
+    knowledge.ownReading(me);
+    knowledge.ownHearing(me);
     expect(own).not.toHaveBeenCalled();
   });
 });
