@@ -2672,6 +2672,13 @@ export const JuryRig = __t.object("JuryRig", {
 });
 export type JuryRig = __Infer<typeof JuryRig>;
 
+export const LastingSecret = __t.object("LastingSecret", {
+  id: __t.u8(),
+  value: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type LastingSecret = __Infer<typeof LastingSecret>;
+
 export const LawCase = __t.object("LawCase", {
   characterId: __t.string(),
   owner: __t.identity(),
