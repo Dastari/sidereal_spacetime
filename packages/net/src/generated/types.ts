@@ -162,6 +162,23 @@ export const AppearanceReceipt = __t.object("AppearanceReceipt", {
 });
 export type AppearanceReceipt = __Infer<typeof AppearanceReceipt>;
 
+export const AreaPassSwitch = __t.object("AreaPassSwitch", {
+  id: __t.u8(),
+  on: __t.bool(),
+  period: __t.u64(),
+});
+export type AreaPassSwitch = __Infer<typeof AreaPassSwitch>;
+
+export const AreaShipExhaust = __t.object("AreaShipExhaust", {
+  pass: __t.string(),
+});
+export type AreaShipExhaust = __Infer<typeof AreaShipExhaust>;
+
+export const AreaShipMotion = __t.object("AreaShipMotion", {
+  pass: __t.string(),
+});
+export type AreaShipMotion = __Infer<typeof AreaShipMotion>;
+
 export const ArenaBoard = __t.object("ArenaBoard", {});
 export type ArenaBoard = __Infer<typeof ArenaBoard>;
 
@@ -2850,6 +2867,12 @@ export const NativeAirlockStatus = __t.object("NativeAirlockStatus", {
 });
 export type NativeAirlockStatus = __Infer<typeof NativeAirlockStatus>;
 
+export const NearShipExhaust = __t.object("NearShipExhaust", {});
+export type NearShipExhaust = __Infer<typeof NearShipExhaust>;
+
+export const NearShipMotion = __t.object("NearShipMotion", {});
+export type NearShipMotion = __Infer<typeof NearShipMotion>;
+
 export const NearbyFieldAsteroid = __t.object("NearbyFieldAsteroid", {
   id: __t.string(),
   systemId: __t.string(),
@@ -2959,6 +2982,15 @@ export type OwnAfterburner = __Infer<typeof OwnAfterburner>;
 
 export const OwnAppearance = __t.object("OwnAppearance", {});
 export type OwnAppearance = __Infer<typeof OwnAppearance>;
+
+export const OwnAreaPass = __t.object("OwnAreaPass", {
+  pass: __t.string(),
+  area: __t.string(),
+});
+export type OwnAreaPass = __Infer<typeof OwnAreaPass>;
+
+export const OwnAreaPasses = __t.object("OwnAreaPasses", {});
+export type OwnAreaPasses = __Infer<typeof OwnAreaPasses>;
 
 export const OwnArenaPrize = __t.object("OwnArenaPrize", {
   definitionId: __t.string(),
@@ -4508,6 +4540,15 @@ export const ShipAmmoTest = __t.object("ShipAmmoTest", {
   enabled: __t.bool(),
 });
 export type ShipAmmoTest = __Infer<typeof ShipAmmoTest>;
+
+export const ShipArea = __t.object("ShipArea", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  noPassUntilTick: __t.u64(),
+});
+export type ShipArea = __Infer<typeof ShipArea>;
 
 export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   id: __t.string(),

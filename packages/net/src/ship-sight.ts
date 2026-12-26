@@ -13,8 +13,8 @@
  */
 import type { DbConnection } from "./generated";
 import type {
-  VisibleShipExhaust as ShipExhaustRow,
-  VisibleShipMotion as ShipMotionRow,
+  SharedShipExhaust as ShipExhaustRow,
+  SharedShipMotionProjection as ShipMotionRow,
 } from "./generated/types";
 import {
   createConnectionResources,

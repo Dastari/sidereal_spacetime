@@ -156,6 +156,7 @@ import OperatorReplaceWatchShipReducer from "../operator_replace_watch_ship_redu
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
+import OperatorSetAreaPassesReducer from "../operator_set_area_passes_reducer";
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetDeveloperGrantReducer from "../operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
@@ -452,6 +453,7 @@ export type OperatorReplaceWatchShipParams = __Infer<typeof OperatorReplaceWatch
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentinelReducer>;
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
+export type OperatorSetAreaPassesParams = __Infer<typeof OperatorSetAreaPassesReducer>;
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetDeveloperGrantParams = __Infer<typeof OperatorSetDeveloperGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;

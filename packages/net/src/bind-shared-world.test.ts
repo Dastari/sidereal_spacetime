@@ -225,6 +225,7 @@ describe("shared world SDK aggregate binding", () => {
     const remote = { ...motion(), shipId: "remote" };
     f.db.nearShipMotion.put(remote);
     f.db.nearShipMotion.drop(remote);
+    await flush();
     expect(f.store.getSnapshot().shipMotion).toEqual([motion()]);
     f.db.ownWorldAdmission.drop(admission);
     await flush();

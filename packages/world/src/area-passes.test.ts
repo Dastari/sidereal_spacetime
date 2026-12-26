@@ -58,7 +58,7 @@ function start() {
   const turn = (on: boolean) =>
     operator((ctx) =>
       worldModule.operatorSetAreaPasses(ctx, {
-        operationId: `areas-${++operations}`,
+        operationId: `area-switch-${++operations}`,
         on,
       }),
     );
