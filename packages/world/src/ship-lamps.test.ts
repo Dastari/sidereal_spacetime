@@ -161,8 +161,9 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
   expect(out()).toBe("");
 
   // Each lamp has its own switch as well; the key turns all of them on again.
+  const lampDevices = front.map((id) => device(id).id as string);
   t.operator((ctx) => {
-    for (const id of front) switchOff(ctx, device(id).id);
+    for (const id of lampDevices) switchOff(ctx, id);
     wakeShipPower(ctx.db, S);
   });
   t.step(20);

@@ -12,7 +12,7 @@ import {
   edge,
   face,
   fixture,
-  frontLights,
+  roofFrontLights,
   furnished,
   lockLogic,
   module,
@@ -146,7 +146,7 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     module("garden-1", "hydroponics.sm", [5, -6], "port"),
     module("helm", "console.navigation.sm", [22, -0.5]),
     module("core", "computer-core.md", [15, 4], "fore"),
-    ...frontLights("sm", [12.5, 6], [12.5, -6]),
+    ...roofFrontLights("sm", [13, 5], [13, -6]),
     spotLight("md", [13, -1]),
   ],
   armed: [

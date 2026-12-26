@@ -805,6 +805,8 @@ it("stamps a room with auto-door, pressurized air, walkability from spawn, move,
   ].filter(([x, y]) => !hasCell(x, y)) as [number, number][];
   // Clear any fixture or extra interior mount occupying the doorway strip [6..8, 3..4] in `cabin`.
   const clearDoor: VesselCommand[] = [
+    // The lamp on the wall that the bay covers.
+    { do: "remove", id: "front-light-p" },
     ...(startBind.doc.fixtures ?? [])
       .filter(
         (f) => f.at[0] >= 5.5 && f.at[0] < 8 && f.at[1] >= 2.5 && f.at[1] < 4,

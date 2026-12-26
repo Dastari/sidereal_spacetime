@@ -17,10 +17,10 @@ export const LAMP_FIELDS = [
   ["lampsBall", MOST_BALLS],
 ] as const;
 
-/** At this distance half of the light is left. */
-const HALF_M = 13;
+/** At this share of its reach half of the light is left; farther out it falls with the square of the way. */
+const HALF = 0.3;
 /** Lamps shine along the plane and one looks from above: what lies flat is lit as if from a little higher. */
-const LIFT = 0.55;
+const LIFT = 0.9;
 
 export function lampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
@@ -102,7 +102,7 @@ ${fn(
   `
   ${set(f, "q", "far / reach")}
   ${set(f, "end", "clamp(1.0 - q * q * q * q, 0.0, 1.0)")}
-  return end * end / (1.0 + far * far / ${(HALF_M * HALF_M).toFixed(1)});`,
+  return end * end / (1.0 + q * q / ${(HALF * HALF).toFixed(4)});`,
 )}
 ${fn(
   v3,
@@ -131,7 +131,9 @@ ${fn(
       if (cone * face > 0.001) {
         ${set(f, "amount", `cone * lampFall(far, ${u}lampsAt[i].w) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
-        sum = sum + ${u}lampsLight[i].xyz * amount * (paint * face + ${v3}(shine));
+        ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
+        // Close to the lamp it stays below the point where paint turns white.
+        sum = sum + light / (${v3}(1.0) + light * 0.16) * (paint * face + ${v3}(shine));
       }
     }`,
   )}
@@ -185,11 +187,13 @@ ${fn(
   ${set(f, "edge", `smoothstep(${u}lampsWay[i].w, 1.0, middle)`)}
   if (far > ${u}lampsAt[i].w || edge <= 0.0) { return ${v3}(0.0); }
   ${set(f, "time", `${u}lampsCount.w`)}
-  ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, floor(place.y * 0.5), place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
+  ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
   // Dust shines close to the lamp even in clear space.
-  ${set(f, "body", `(0.05 * exp(-far * 0.16) + fog * mix(0.35, 1.0, cloud))`)}
+  ${set(f, "body", `(0.05 * exp(-far * 0.08) + 0.03 * fog * mix(0.35, 1.0, cloud))`)}
   ${set(f, "amount", `edge * edge * lampFall(far, ${u}lampsAt[i].w) * body * lampFree(${u}lampsAt[i].xyz, way, far)`)}
-  return ${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.55 * fog) * amount;`,
+  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.3 * fog) * amount`)}
+  // Never burnt out to white close to the lamp.
+  return light / (${v3}(1.0) + light * 0.9);`,
 )}`;
 }

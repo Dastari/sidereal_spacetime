@@ -233,6 +233,15 @@ export const frontLights = (
   face(`front-light-p${more}`, `front-light.${size}`, "port", port),
   face(`front-light-s${more}`, `front-light.${size}`, "starboard", starboard),
 ];
+/** The same on the roof, where the sides are taken by thrusters, the airlock and its button. */
+export const roofFrontLights = (
+  size: "sm" | "md",
+  port: [number, number],
+  starboard: [number, number],
+): PrefabMount[] => [
+  top("front-light-p", `front-light.${size}`, port),
+  top("front-light-s", `front-light.${size}`, starboard),
+];
 /** The spot light on the roof, all round free to turn. */
 export const spotLight = (
   size: "sm" | "md",

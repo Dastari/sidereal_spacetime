@@ -125,7 +125,7 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk", "crew-bunk.sm", [4, 3], "starboard"),
     module("helm", "console.navigation.sm", [12, -0.5]),
     module("core", "computer-core.sm", [10, -3]),
-    ...frontLights("sm", [7.5, 4], [7.5, -4]),
+    ...frontLights("sm", [6.5, 4], [6.5, -4]),
     spotLight("sm", [10, -1]),
   ],
   armed: [

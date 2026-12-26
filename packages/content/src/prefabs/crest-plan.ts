@@ -147,7 +147,6 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     module("sensors", "console.sensor.sm", [22.5, -2.5]),
     module("core", "computer-core.md", [20, 3], "fore"),
     ...frontLights("sm", [19.5, 5], [19.5, -5]),
-    ...frontLights("sm", [16.5, 5], [16.5, -5], "-2"),
     spotLight("md", [18, -1]),
   ],
   armed: [
