@@ -904,3 +904,16 @@ test("a request with anything else in it is refused", () => {
   ])
     expect(() => readBuildEdits(bad), bad).toThrow();
 });
+
+test("Stairs keep a clear landing, and cranes need headroom and a separate footprint", () => {
+  const jib = { do: "jib", x: 3, y: 4, turns: 0 } as const;
+  expect(wing().draft([jib]).problem).toMatch(/ceiling/);
+  const hold = siteOf("fed.l.albatross-plan", "hp");
+  const walk = { do: "walk", x: 3, y: 16, turns: 0 } as const;
+  expect(hold.draft([walk, jib]).problem).toBeUndefined();
+  expect(hold.draft([walk, { ...jib, y: 16 }]).problem).toMatch(/walkway/);
+  expect(hold.draft([walk, { ...jib, x: 0, y: 16 }]).problem).toMatch(
+    /walkway/,
+  );
+  expect(hold.draft([{ ...walk, x: 2 }]).problem).toMatch(/room/);
+});

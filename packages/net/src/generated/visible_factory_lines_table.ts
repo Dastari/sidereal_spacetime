@@ -26,4 +26,5 @@ export default __t.row({
   mayOrder: __t.bool().name("may_order"),
   mayUse: __t.bool().name("may_use"),
   paidJson: __t.string().name("paid_json"),
+  cranesJson: __t.string().name("cranes_json"),
 });

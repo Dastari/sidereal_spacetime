@@ -1,4 +1,5 @@
-import { holdTread, holdSegments } from "@sidereal/sim/gantry";
+import type { Gantry } from "@sidereal/content/gantry";
+import { holdTread, holdSegments, gantryTread } from "@sidereal/sim/gantry";
 import {
   shipToPlanMetres,
   planToShipMetres,
@@ -73,6 +74,18 @@ export function createConstructionStandingSupport() {
         "Standing support: matching accepted actor/visit/deck required",
       );
     const floor = deck.elevation + FLOOR_PLATE_M;
+    // On entry the server pins the stair profile for this visit. This keeps every
+    // height/reach check independent of the factory simulation and its clock.
+    const prefix = location.visitId + "/walk/";
+    if (location.gantryVisit?.startsWith(prefix)) {
+      const g: Gantry = JSON.parse(location.gantryVisit.slice(prefix.length));
+      const { localX: x, localY: y } = actor;
+      const [l, b, r, t] = g.stairs[0]!.rect;
+      if (x >= l && x <= r && y >= b && y <= t)
+        return floor + gantryTread(g, 0, x, y);
+      if (g.floors.some(([l, b, r, t]) => x >= l && x <= r && y >= b && y <= t))
+        return floor + g.heightM;
+    }
     if (
       deck.elevation === 0 &&
       location.gantryVisit &&

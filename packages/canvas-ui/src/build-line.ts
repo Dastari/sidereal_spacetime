@@ -240,7 +240,12 @@ export function drawBuildLine(
       const choice =
         choices.find((t) => t.family === tool?.family) ?? choices[0]!;
       const name = group ?? "Line";
-      const label = tabs[i]!.w < 66 && group === "Medium" ? "Med." : name;
+      const sizes: Record<string, string> = {
+        Small: "SM",
+        Medium: "MD",
+        Large: "LG",
+      };
+      const label = tabs[i]!.w < 66 ? (sizes[name] ?? name) : name;
       drawButton(
         ui,
         "build-group-" + name,
@@ -253,6 +258,7 @@ export function drawBuildLine(
         {
           variant: "secondary",
           selected: tool?.group === group,
+          fontSize: tabs[i]!.w < 56 ? 12 : undefined,
           disabled: pending,
           description: name,
         },
@@ -453,6 +459,13 @@ export function drawBuildLine(
           { size: 12, color: palette.muted },
         ),
     );
+  if (tool?.group === "Job") {
+    drawButton(ui, "build-leave", "Leave", buttons[2]!, close, {
+      variant: "secondary",
+      disabled: pending,
+    });
+    return;
+  }
   const [turn, clear, build] = buttons;
   const press = (what: "turn" | "clear" | "build") => () => {
     const now = read();
