@@ -141,6 +141,35 @@ function open(
   };
 }
 
+it("polls an empty chart without repainting and shows the first new contact", () => {
+  let now = 1000;
+  const chartContacts = vi.fn<NonNullable<GameUIActions["chartContacts"]>>(
+    () => [],
+  );
+  const { chart } = open({ chartContacts }, {});
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const empty = chart.revision();
+  now += 100;
+  expect(chart.revision()).toBe(empty);
+  chartContacts.mockReturnValue([
+    {
+      shipId: "s",
+      x: 2,
+      y: 3,
+      heading: 0,
+      name: "ship",
+      faction: "",
+      hostile: false,
+      atWar: false,
+    },
+  ]);
+  now += 100;
+  const seen = chart.revision();
+  expect(seen).not.toBe(empty);
+  now += 100;
+  expect(chart.revision()).not.toBe(seen);
+});
+
 it("tracks the broadcast station and the saved bilateral verdict through Show all, war and withdrawal", () => {
   const sentinel = { factionId: "fed", distanceM: 6000, x: 6000, y: 0 };
   const { show, click, circles } = open({}, {
