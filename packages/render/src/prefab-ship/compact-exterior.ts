@@ -1,3 +1,4 @@
+import { sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
 import type { ExhaustJet } from "./exhaust";
@@ -511,6 +512,7 @@ function hoodOn<T extends { mesh: Mesh }>(
     },
     root = node("hood", full, frame),
     hinge = node("hood-hinge", root);
+  sharedByModels(root);
   instantiate([...parts], node("hood-parts", hinge, Matrix.Invert(frame)), id);
   let shown = 0;
   return {
@@ -677,8 +679,10 @@ export function formationBank<T extends { mesh: Mesh }>(
               shell.parent = coarse;
               instantiate([relief], shell, shipId);
             }
-            for (const child of original ?? []) child.setEnabled(!visible);
-            shell?.setEnabled(visible);
+            // A coarse hull is one mesh.
+            const [plain] = (original ?? []) as TransformNode[];
+            if (visible) takeTurns(plain, shell);
+            else takeTurns(shell, plain);
           }
           if (visible && split && coarse) {
             motion.show(split, coarse, false);
@@ -731,10 +735,10 @@ export function formationBank<T extends { mesh: Mesh }>(
             instantiate([relief], reduced, shipId);
           }
           simplified = simplify;
-          reduced?.setEnabled(simplify);
-          detail?.setEnabled(!simplify);
-          distant?.setEnabled(next);
-          close?.setEnabled(!next);
+          if (simplify) takeTurns(detail, reduced);
+          else takeTurns(reduced, detail);
+          if (next) takeTurns(close, distant);
+          else takeTurns(distant, close);
         },
       };
     },

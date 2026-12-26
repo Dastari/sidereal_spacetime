@@ -18,6 +18,7 @@ import {
   turnLamp,
   type ShipLampPlace,
 } from "@sidereal/sim/ship-lamps";
+import { shareOf } from "../appear-fade";
 import { prefabFrameMatrix, transformPoint } from "../prefab-ship/frames";
 import type { Lamp, LampBlocker, Point3 } from "./types";
 
@@ -229,7 +230,8 @@ export function createShipLampSources() {
             way: [B.x, B.y, B.z] as Point3,
             ...{ inner: spec.inner, outer: spec.outer, reach: spec.reach },
             darkReach: spec.darkReach,
-            ...{ colour: LAMP_COLOUR, strength: spec.strength, own: ship.own },
+            ...{ colour: LAMP_COLOUR, own: ship.own },
+            strength: spec.strength * shareOf(ship.root),
           },
         ];
       });

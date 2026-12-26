@@ -1,3 +1,4 @@
+import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
 import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
@@ -265,7 +266,9 @@ export async function loadRemoteExteriorPrototype(
 ): Promise<RemoteExteriorPrototype> {
   if (isFederationFleet(resolved.doc) && !resolved.exact)
     throw Error("Fleet exterior requires its exact published revision");
-  const root = new TransformNode(`remote-exterior:${resolved.key}`, scene);
+  const root = canAppear(
+    new TransformNode(`remote-exterior:${resolved.key}`, scene),
+  );
   // Source assembly spans asynchronous asset loads. Never render partial
   // prototypes at the camera origin while the actual ships show markers.
   root.setEnabled(false);
@@ -525,6 +528,32 @@ async function createExteriorAccess(
     true,
   );
 }
+/** Where a ship is by now that went on as it did when it was last seen. */
+function flownOn(pose: NonNullable<Entry["pose"]>, nowMs: number) {
+  const s = Math.max(0, nowMs - pose.ms) / 1000;
+  return {
+    x: pose.x + pose.vx * s,
+    y: pose.y + pose.vy * s,
+    heading: pose.heading,
+  };
+}
+function moved(
+  last: Entry["pose"],
+  { x, y, heading }: { x: number; y: number; heading: number },
+  ms: number,
+  held: boolean,
+): NonNullable<Entry["pose"]> {
+  const s = last ? (ms - last.ms) / 1000 : 0,
+    pose = last ?? { x, y, heading, vx: 0, vy: 0, ms, held };
+  // Smoothed, as single pictures come unevenly. Not over a pause: the ship was somewhere else.
+  if (s > 0) {
+    const k = s > 0.5 ? 1 : 0.3,
+      slow = s > 0.5 ? 0 : 1;
+    pose.vx += (((x - pose.x) / s) * slow - pose.vx) * k;
+    pose.vy += (((y - pose.y) / s) * slow - pose.vy) * k;
+  }
+  return Object.assign(pose, { x, y, heading, ms, held });
+}
 /** The hood of a fighter follows its hatch. */
 function poseHood({ hood, access }: Entry) {
   const own = hood?.();
@@ -571,6 +600,23 @@ interface Entry extends ExteriorMotion {
   full?: TransformNode;
   proxy?: TransformNode;
   marker: InstancedMesh;
+  /** The one of the three that shows, or that takes the place of another. */
+  model?: "full" | "proxy" | "marker";
+  /** It has been in the picture. */
+  met?: boolean;
+  /** Out of sight, and drawn only until it has faded. Nobody can find it any more. */
+  leaving?: boolean;
+  /** Where it was drawn last, and how fast it went (m/s). */
+  pose?: {
+    x: number;
+    y: number;
+    heading: number;
+    vx: number;
+    vy: number;
+    ms: number;
+    /** On a pad, at a collar or on its way through a jump: it comes and goes without a fade. */
+    held: boolean;
+  };
   tier?: ShipLodTier;
   /** Plumes and RCS puffs from `visible_ship_exhaust` (created when a jet first fires). */
   exhaust?: ShipExhaust;
@@ -629,6 +675,8 @@ export interface RemoteShipExteriorsOptions {
   ) => boolean;
   /** Every ship is about to go: the viewer's place in the world is a new one. */
   onLeave?: () => void;
+  /** A ship that is out of sight was destroyed here just now: its wreck lies there. */
+  destroyed?: (at: { x: number; y: number }, radius: number) => boolean;
   /** How far a ship hangs over the plane that ships fly in, or under it: on a landing pad (m). */
   heightM?: (shipId: string) => number;
 }
@@ -636,7 +684,8 @@ export interface RemoteShipExteriorsOptions {
 /**
  * Remote ship presentation keyed by the store's accepted rows. Every perceived ship
  * gets a public root: its exterior at the tier its projected size allows, or a marker
- * while its hull is unpublished or still loading. Rows leaving the store remove the ship at once.
+ * while its hull is unpublished or still loading. A ship whose row leaves the store cannot be found from
+ * then on; its picture fades out (`../appear-fade`), or goes at once where a fade would tell something wrong.
  * The occupied ship also keeps a hidden public consumer, including its doors,
  * so its first exit never needs to substitute the coarse hull proxy.
  */
@@ -654,7 +703,8 @@ export function createRemoteShipExteriors(
       }));
   let planes: ReturnType<typeof Frustum.GetPlanes> | undefined;
   const budget = options.fullDetailBudget ?? SHIP_LOD.fullDetailBudget;
-  const group = new TransformNode("remote-ships", scene);
+  const fades = appearFades(scene);
+  const group = canAppear(new TransformNode("remote-ships", scene));
   const markerSource = createMarkerSource(scene);
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
@@ -672,6 +722,8 @@ export function createRemoteShipExteriors(
     { resolved: ResolvedExterior; count: number; retryAt: number }
   >();
   const entries = new Map<string, Entry>();
+  /** How many of them are leaving. */
+  let going = 0;
   const warmWaiters = new Set<() => void>();
   const checkWarmWaiters = () => {
     for (const check of [...warmWaiters]) check();
@@ -733,6 +785,7 @@ export function createRemoteShipExteriors(
     entry.rankedTier = undefined;
     entry.extendedShell = false;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
+    if (entry.model !== "marker") entry.model = undefined;
     entry.prepareFull = entry.releaseFull = entry.setName = undefined;
     entry.activeMounts = entry.updateMotion = entry.hood = undefined;
     entry.lastFullAt = undefined;
@@ -748,9 +801,47 @@ export function createRemoteShipExteriors(
     const entry = entries.get(id);
     if (!entry) return;
     entries.delete(id);
+    if (entry.leaving) going--;
     entry.pinLifetime?.abort();
     release(entry);
     entry.root.dispose();
+  };
+  const leave = (id: string) => {
+    const entry = entries.get(id)!;
+    if (entry.leaving) return;
+    if (
+      !fades ||
+      fades.still ||
+      !entry.root.isEnabled() ||
+      !entry.pose ||
+      entry.pose.held
+    )
+      return destroy(id);
+    entry.leaving = true;
+    going++;
+    fades.leave(entry.root, () => destroy(id));
+  };
+  /** One of its three models, and with two of them in turn both for a moment. */
+  const show = (entry: Entry, name: "full" | "proxy" | "marker") => {
+    const from = entry.model && entry[entry.model],
+      to = entry[name];
+    if (!to || (name === entry.model && to.isEnabled(false))) return;
+    const others = (["full", "proxy", "marker"] as const).flatMap((other) =>
+      other === name ? [] : (entry[other] ?? []),
+    );
+    if (from && from !== to && fades && !fades.still && !entry.offscreen) {
+      // A third one waits until the two are through.
+      if (fades.leaving(from) || (fades.fades(from) && !fades.leaving(to)))
+        return;
+      to.setEnabled(true);
+      fades.swap(from, to, () => from.setEnabled(false));
+    } else
+      for (const other of others) {
+        fades?.drop(other);
+        other.setEnabled(false);
+      }
+    to.setEnabled(true);
+    entry.model = name;
   };
   const requestAccess = (entry: Entry) => {
     const prototype = entry.prototype,
@@ -844,9 +935,12 @@ export function createRemoteShipExteriors(
     requestAccess(entry);
     // Root suppression is separate from child readiness. Disabled children
     // cannot be compiled as the cohort that will draw on the first exit.
-    entry.full?.setEnabled(true);
-    entry.proxy?.setEnabled(false);
-    entry.marker.setEnabled(false);
+    for (const node of [entry.full, entry.proxy, entry.marker])
+      if (node) {
+        fades?.drop(node);
+        node.setEnabled(node === entry.full);
+      }
+    entry.model = entry.full && "full";
   };
   const attach = (entry: Entry) => {
     const prototype = entry.key ? loaded.get(entry.key) : undefined;
@@ -930,12 +1024,16 @@ export function createRemoteShipExteriors(
     ) {
       let members = 0;
       for (const motion of snapshot.shipMotion) {
-        if (!entries.has(motion.shipId)) break;
+        const entry = entries.get(motion.shipId);
+        if (!entry || entry.leaving) break;
         members++;
       }
       // Hot pose updates do not change appearance or membership. Keep pose
       // interpolation live; removals and new IDs still reconcile immediately.
-      if (members === entries.size && members === snapshot.shipMotion.length)
+      if (
+        members === entries.size - going &&
+        members === snapshot.shipMotion.length
+      )
         return;
     }
     const descriptions = new Map(
@@ -952,7 +1050,7 @@ export function createRemoteShipExteriors(
       : undefined;
     if (ownExterior) request(ownExterior);
     const wanted = new Set(snapshot.shipMotion.map((m) => m.shipId));
-    for (const id of [...entries.keys()]) if (!wanted.has(id)) destroy(id);
+    for (const id of [...entries.keys()]) if (!wanted.has(id)) leave(id);
     for (const id of wanted) {
       const d = descriptions.get(id);
       const resolved = d
@@ -972,6 +1070,11 @@ export function createRemoteShipExteriors(
         marker.setEnabled(false);
         entry = { shipId: id, root, marker };
         entries.set(id, entry);
+      } else if (entry.leaving) {
+        entry.leaving = false;
+        going--;
+        entry.flight = undefined;
+        fades?.arrive(entry.root);
       }
       if (entry.key !== resolved?.key) {
         entry.pinLifetime?.abort();
@@ -1025,7 +1128,8 @@ export function createRemoteShipExteriors(
     group,
     pickBounds(id: string) {
       const e = entries.get(id);
-      if (!e?.root.isEnabled() || id === options.localShipId()) return;
+      if (!e?.root.isEnabled() || e.leaving || id === options.localShipId())
+        return;
       return {
         center: e.root.position,
         radius:
@@ -1037,17 +1141,24 @@ export function createRemoteShipExteriors(
     activationTarget(id: string) {
       const entry = entries.get(id);
       const binding = entry?.prototype?.nativeAccess;
-      if (binding && (entry?.full?.isEnabled() || entry?.proxy?.isEnabled()))
+      if (
+        binding &&
+        !entry?.leaving &&
+        (entry?.full?.isEnabled() || entry?.proxy?.isEnabled())
+      )
         return {
           root: entry.root,
           ...binding,
           activeMounts: entry.activeMounts,
         };
     },
-    /** Every ship drawn as a hull this frame, with its public design. */
-    *hulls() {
-      for (const [id, { root, prototype, full, proxy }] of entries)
+    /** Every ship drawn as a hull this frame, with its public design. `leaving`: also those that are out of
+     * sight and fade: for what is drawn on them, never for what a player may do with them. */
+    *hulls(leaving = false) {
+      for (const [id, entry] of entries) {
+        const { root, prototype, full, proxy } = entry;
         if (
+          (leaving || !entry.leaving) &&
           prototype?.nativeAccess &&
           root.isEnabled() &&
           (full?.isEnabled() || proxy?.isEnabled())
@@ -1058,17 +1169,19 @@ export function createRemoteShipExteriors(
             doc: prototype.nativeAccess.doc,
             catalog: prototype.nativeAccess.catalog,
           };
+      }
     },
     /** Every ship that is seen, also as a light far away. */
     *seen() {
       const own = options.localShipId();
-      for (const [id, { root }] of entries)
-        if (id !== own && root.isEnabled()) yield this.pickBounds(id)!;
+      for (const [id, { root, leaving }] of entries)
+        if (id !== own && !leaving && root.isEnabled())
+          yield this.pickBounds(id)!;
     },
     /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
     ownName(id: string) {
       const entry = entries.get(id);
-      return entry?.key ? (entry.name ?? "") : undefined;
+      return entry?.key && !entry.leaving ? (entry.name ?? "") : undefined;
     },
     get nearbyReserveMs() {
       return nearbyReserveMs;
@@ -1140,8 +1253,21 @@ export function createRemoteShipExteriors(
         // Sample the accepted endpoint once. The same gradual clock correction
         // as the helm replaces the arrival-relative delay, never stacking two
         // buffers of latency. Keep custom sampling delays for review callers.
-        const smooth = delayMs === 100;
-        let sample = store.sampleShip(id, nowMs, smooth ? 0 : delayMs);
+        const smooth = delayMs === 100 && !entry.leaving,
+          { pose } = entry;
+        if (
+          entry.leaving &&
+          options.destroyed?.(
+            pose!,
+            entry.prototype?.radius ?? DEFAULT_RADIUS_M,
+          )
+        ) {
+          destroy(id);
+          continue;
+        }
+        let sample: ReturnType<RemoteShipStore["sampleShip"]> = entry.leaving
+          ? flownOn(pose!, nowMs)
+          : store.sampleShip(id, nowMs, smooth ? 0 : delayMs);
         if (
           !sample ||
           ![sample.x, sample.y, sample.heading].every(Number.isFinite)
@@ -1176,7 +1302,8 @@ export function createRemoteShipExteriors(
           flight.sample(displayed, nowMs, nearby ? origin.formationMs : 0);
           sample = displayed;
         } else entry.flight = undefined;
-        entry.root.setEnabled(id !== local && !options.hidden?.(id));
+        const visible = id !== local && !options.hidden?.(id);
+        entry.root.setEnabled(visible);
         // A coupled hull and the sleeve share one rigid frame. Independent
         // remote interpolation leaves a gap during motion and camera catch-up.
         const mate = origin.coupled?.get(id);
@@ -1191,13 +1318,18 @@ export function createRemoteShipExteriors(
           heading = origin.heading + mate.heading;
         }
         // Babylon dirties descendants even on identical assignments.
-        const up = options.heightM?.(id) ?? 0;
-        if (
-          !options.stretch?.(id, entry.root, sample, x, z, nowMs) &&
-          !entry.root.position.equalsToFloats(x, up, z)
-        )
+        const up = options.heightM?.(id) ?? 0,
+          jumps = options.stretch?.(id, entry.root, sample, x, z, nowMs);
+        if (!jumps && !entry.root.position.equalsToFloats(x, up, z))
           entry.root.position.set(x, up, z);
         if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
+        if (entry.leaving) continue;
+        const held = !!jumps || !!mate || up !== 0 || !visible;
+        entry.pose = moved(pose, { ...sample, heading }, nowMs, held);
+        if (!entry.met) {
+          entry.met = true;
+          if (!held) fades?.arrive(entry.root);
+        }
         if (id === local) {
           prepareWarm(entry);
           const logic = exteriorLogic?.get(id);
@@ -1346,6 +1478,9 @@ export function createRemoteShipExteriors(
         .filter(
           (entry) =>
             entry.shipId !== warm &&
+            !entry.leaving &&
+            entry.model !== "full" &&
+            !(entry.full && fades?.fades(entry.full)) &&
             entry.lastFullAt !== undefined &&
             tiers.get(entry.shipId) !== 0,
         )
@@ -1389,21 +1524,26 @@ export function createRemoteShipExteriors(
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
         if (tier === 0) poseHood(entry);
         if (tier === 0) entry.panels?.update(logic?.panels);
-        entry.full?.setEnabled(tier === 0 && !safeProxy);
-        entry.proxy?.setEnabled(tier === 1 || (tier === 0 && !!safeProxy));
-        entry.marker.setEnabled(tier === 2);
+        show(
+          entry,
+          tier === 2 ? "marker" : tier === 0 && !safeProxy ? "full" : "proxy",
+        );
+        const full = entry.model === "full";
         // Only ships within the ranked, visible budget can acquire articulated
         // relief. Never animate all offscreen or demoted contacts in a fleet.
         entry.updateMotion?.(
           accessDt,
           px,
-          tier === 0 && !safeProxy
+          full
             ? "full"
             : (tier === 1 || safeProxy) &&
                 (entry.rankedTier === 0 || entry.extendedShell) &&
                 !entry.offscreen
               ? "proxy"
-              : "hidden",
+              : // Its guns go with the hull that they stand on.
+                entry.full && fades?.leaving(entry.full)
+                ? "full"
+                : "hidden",
         );
         // Too small to see beyond the ships with full detail.
         const near = tier < 2 && entry.rankedTier === 0 && !entry.offscreen;
@@ -1434,8 +1574,7 @@ export function createRemoteShipExteriors(
             { exteriorOnly: true },
           );
           entry.wounds.setEnabled(tier < 2);
-          if (tier < 2)
-            entry.wounds.setHull(tier === 0 && !safeProxy ? "full" : "proxy");
+          if (tier < 2) entry.wounds.setHull(full ? "full" : "proxy");
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         }
         const goesDark = !!runningDark?.has(id);
@@ -1485,7 +1624,7 @@ export function createRemoteShipExteriors(
     diagnostics() {
       return {
         ships: [...entries.values()]
-          .filter((e) => e.shipId !== options.localShipId())
+          .filter((e) => e.shipId !== options.localShipId() && !e.leaving)
           .map((e) => ({
             shipId: e.shipId,
             exterior: e.key ?? null,
@@ -1619,7 +1758,11 @@ export function createRemoteShipExteriors(
       );
     },
     get count() {
-      return entries.size - (entries.has(options.localShipId() ?? "") ? 1 : 0);
+      return (
+        entries.size -
+        going -
+        (entries.has(options.localShipId() ?? "") ? 1 : 0)
+      );
     },
     dispose,
   };
