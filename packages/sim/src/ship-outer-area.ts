@@ -1,8 +1,12 @@
+import type { ShipSizeClass } from "@sidereal/content/ship-components";
 import { unionTiles } from "@sidereal/content/construction-grammar";
 import {
   volumeGeometry,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+
+import { prefabComponentDefinition } from "./prefab-deck-objects";
+import { shieldStrength, type ShieldStrength } from "./shield-endurance";
 
 type Loop = readonly (readonly [number, number])[];
 const known = new WeakMap<ShipPrefabDocumentV1, number>();
@@ -40,4 +44,53 @@ export function shipOuterAreaM2(doc: ShipPrefabDocumentV1): number {
   total = Math.round(total * 100) / 100;
   known.set(doc, total);
   return total;
+}
+
+export interface PlannedShield {
+  areaM2: number;
+  /** Nothing without a generator, or without an emitter that brings its field outside. */
+  now: ShieldStrength;
+  /** With one more generator, as large as the largest it has or as suits the hull. */
+  more: ShieldStrength & { sizeClass: ShipSizeClass; needsEmitter: boolean };
+}
+/** The shields of a plan with full power and nothing broken. */
+export function plannedShield(
+  doc: ShipPrefabDocumentV1,
+  catalogRevision: string,
+): PlannedShield {
+  const parts = doc.mounts.flatMap(({ component }) => {
+      const part = component.startsWith("shield-")
+        ? prefabComponentDefinition(component, catalogRevision)
+        : undefined;
+      return part?.shield
+        ? [{ sizeClass: part.sizeClass, ...part.shield }]
+        : [];
+    }),
+    emitter = parts.some((p) => p.role === "emitter"),
+    generators = parts.filter((p) => p.role === "generator"),
+    areaM2 = shipOuterAreaM2(doc),
+    sizeClass =
+      (["LG", "MD", "SM"] as const).find((size) =>
+        generators.some((g) => g.sizeClass === size),
+      ) ??
+      (doc.sizeClass === "M"
+        ? "MD"
+        : /^X?S$/.test(doc.sizeClass)
+          ? "SM"
+          : "LG"),
+    another = prefabComponentDefinition(
+      `shield-generator.${sizeClass.toLowerCase()}`,
+      catalogRevision,
+    )?.shield;
+  return {
+    areaM2,
+    now: shieldStrength(emitter ? generators : [], areaM2),
+    more: {
+      ...{ sizeClass, needsEmitter: !emitter },
+      ...shieldStrength(
+        another ? [...generators, { sizeClass, ...another }] : generators,
+        areaM2,
+      ),
+    },
+  };
 }

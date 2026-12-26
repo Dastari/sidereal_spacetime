@@ -63,6 +63,8 @@ import {
   fighterSlotLabel,
 } from "@sidereal/sim/fighter-modules";
 import { shipLookOf } from "@sidereal/sim/ship-look";
+import type { ShieldStrength } from "@sidereal/sim/shield-endurance";
+import type { PlannedShield } from "@sidereal/sim/ship-outer-area";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
   hullTileArea,
@@ -89,6 +91,7 @@ import {
   roomStampToolId,
   type ShipDesign,
 } from "./design";
+import { oneMore, shieldPerM2, stormWords } from "../ship-shield-words";
 import { lookLine } from "./look-view";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
@@ -511,7 +514,27 @@ const kw = (w: number) => Math.round(w / 1000).toLocaleString("en-US");
 export function numberGroups(
   before: PrefabStats,
   now: PrefabStats,
+  shield: { before: PlannedShield; now: PlannedShield },
 ): PropertyGroup[] {
+  const protects = (
+    id: string,
+    label: string,
+    write: (s: ShieldStrength) => string,
+  ) => {
+    const [a, b] = [shield.before.now, shield.now.now],
+      [from, to] = [write(a), write(b)];
+    return {
+      ...{ id, label, kind: "fact" as const },
+      value: from === to ? to : `${from} → ${to}`,
+      ...(from !== to && {
+        tone:
+          b.chargePerM2 > a.chargePerM2
+            ? ("success" as const)
+            : ("warning" as const),
+      }),
+    };
+  };
+  const another = oneMore(shield.now);
   const fact = (
     id: string,
     label: string,
@@ -559,6 +582,15 @@ export function numberGroups(
           (n) => `${n.toFixed(2)} m/s²`,
           "better",
         ),
+      ],
+    },
+    {
+      id: "shield",
+      title: "What protects it",
+      fields: [
+        protects("shield", "Shield", shieldPerM2),
+        protects("storm", "Plasma storm", stormWords),
+        { id: "more", kind: "fact" as const, ...another },
       ],
     },
     {
