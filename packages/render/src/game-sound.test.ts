@@ -70,6 +70,8 @@ function graph() {
     attack = param();
     release = param();
     loop = false;
+    loopStart = 0;
+    loopEnd = 0;
     buffer?: AudioBuffer;
     onended?: () => void;
     outputs: NodeStub[] = [];
@@ -859,5 +861,45 @@ it("joins a timed pad movement at its server phase and finishes on the visual ed
     motion: { elapsed: 10, duration: 10 },
   });
   expect(starts.length).toBe(count);
+  sound.dispose();
+});
+
+it("uses the whole guarded storm bed, with no adjacent repeat of either thunder sprite", () => {
+  const { sound, starts, ctx } = graph();
+  const frame: SoundState = {
+    scene: "helm",
+    powered: false,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+  };
+  const url = (n: (typeof starts)[number]) =>
+    (n.buffer as unknown as { url?: string })?.url;
+  sound.update(frame);
+  expect(starts.some((n) => url(n)?.includes("storm-bed"))).toBe(false);
+  const storm = {
+    ...frame,
+    loops: [{ kind: "storm-bed", distance: 0, pan: 0, level: 0.25 }],
+  } as const;
+  sound.update(storm);
+  sound.update(storm);
+  const running = starts.filter((n) => url(n) === shipUrl("storm-bed"));
+  expect(running).toHaveLength(1);
+  expect(running[0].loopStart).toBeCloseTo(0.1);
+  expect(running[0].loopEnd).toBeCloseTo(24.1);
+  for (const cue of ["thunder-near", "thunder-far"] as const) {
+    let prior: number | undefined;
+    for (let i = 0; i < 6; i++) {
+      ctx.currentTime += 5;
+      sound.play(cue, 0.45);
+      const take = starts.at(-1)!;
+      expect(url(take)).toBe(shipUrl(cue));
+      expect(take.offset).not.toBe(prior);
+      prior = take.offset;
+      take.onended!();
+    }
+  }
+  sound.update(frame);
+  expect(running[0].stop).toHaveBeenCalledOnce();
   sound.dispose();
 });
