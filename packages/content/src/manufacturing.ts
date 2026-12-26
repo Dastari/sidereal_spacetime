@@ -1,6 +1,6 @@
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
-import { isShipLamp, wholeLampModel } from "./ship-lamps";
+import { hasShipHead, wholeHeadModel } from "./ship-cameras";
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
@@ -290,6 +290,7 @@ const PARTS: Record<string, string> = {
   "drone-bay": "metal-frame servo logic-board",
   "front-light": "metal-frame optics glass",
   "spot-light": "metal-frame optics servo",
+  "outside-camera": "metal-frame optics logic-board",
   "cargo-door": "alloy-sheet metal-frame servo",
   airlock: "alloy-sheet pressure-seal servo",
   hatch: "alloy-sheet pressure-seal",
@@ -557,8 +558,8 @@ export function manufacturingCatalog() {
       c.art.glb ??
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
-          : isShipLamp(c.id)
-            ? wholeLampModel(c.id).replace("/assets/", "assets/runtime/")
+          : hasShipHead(c.id)
+            ? wholeHeadModel(c.id).replace("/assets/", "assets/runtime/")
             : model(c.id)),
       c.massKg,
       c.name,

@@ -1239,6 +1239,10 @@ export async function buildAuthoredTemplateView(
           b.lights.setEnabled(enabled);
         }
       },
+      /** Without the lights: they would ask for other shaders. */
+      showHull(view: "deck" | "flight") {
+        for (const b of banks) b.parent.setEnabled(b.tag === view);
+      },
       emissiveMeshes() {
         return banks.flatMap((b) => [
           ...(b.structure?.lamps ?? []),

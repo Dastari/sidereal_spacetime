@@ -97,6 +97,7 @@ const PRIVATE_TABLES = [
   "giant_asteroid",
   "giant_asteroid_plan",
   "asteroid_rock_piece",
+  "station_state",
   "station_screen_pick",
   "station_screen_watch",
   "station_screen_room",
@@ -136,6 +137,7 @@ const PRIVATE_TABLES = [
   "ship_lamp_aim",
   "ship_lamp_wish",
   "ship_cover",
+  "ship_screen",
   "character_struck",
   "ship_charge",
   "ship_running_order",
@@ -735,4 +737,38 @@ export async function areaPassSmoke(options: {
   } finally {
     views.unsubscribe();
   }
+/** `own_station_state` (#1816): told to those on the station, without who caused it, until they leave. */
+export async function stationStateLeakSmoke(
+  staff: DbConnection,
+  visitor: DbConnection,
+  stranger: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const { stationId } = [...staff.db.ownStationVisit.iter()][0]!,
+    row = (c: DbConnection) => [...c.db.ownStationState.iter()][0],
+    shut = (open: boolean) =>
+      staff.reducers.setStationShopOpen({
+        ...{ stationId, shopId: "general" },
+        open,
+      });
+  await shut(false);
+  for (const c of [staff, visitor])
+    await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
+  assert.deepEqual(
+    Object.keys(row(visitor)!).sort(),
+    ["before", "closed", "danger", "drill", "level", "sinceMs", "stationId"],
+    "own_station_state exposes only its columns",
+  );
+  assert.equal(stranger.db.ownStationState.count(), 0n, "nothing elsewhere");
+  return {
+    /** After they have left, while the shop is still shut. */
+    async left() {
+      for (const c of [staff, visitor])
+        await wait(
+          () => c.db.ownStationState.count() === 0n,
+          "whoever left the station is told no more",
+        );
+      await shut(true);
+    },
+  };
 }

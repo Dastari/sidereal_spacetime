@@ -361,6 +361,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { SupplyNow } from "@sidereal/content/station-supply-board";
+import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
@@ -405,6 +406,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  shownLamps,
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
@@ -483,6 +485,8 @@ export type SceneState = {
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Where something happened on the station a moment ago. */
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** What goes on at the station: its panels, lines and doors follow. */
+  stationState?: StationStateRow;
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -1562,9 +1566,24 @@ async function buildWorld(
       screenCrew?.group.setEnabled(false);
     }
   }
+  /** What a camera outside sees of the own ship, while the player stands in it. */
+  function withHullClosed(draw: () => void) {
+    const open = roof.filter((mesh) => !mesh.isDisposed() && !mesh.isEnabled()),
+      close = () => {
+        for (const mesh of open) applyCutawayVisibility(mesh, 1);
+        try {
+          draw();
+        } finally {
+          for (const mesh of open) applyCutawayVisibility(mesh, 0);
+        }
+      };
+    if (prefabView) prefabView.withHullClosed(close);
+    else close();
+  }
   const shipScreens = createShipScreens(
     scene,
     withScreenPeople,
+    withHullClosed,
     options.pageDrawing,
   );
   const pageScreens = () =>
@@ -1788,7 +1807,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
-    state.lampAudio?.(shown, dt);
+    state.lampAudio?.(shownLamps(shown), dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
@@ -1796,7 +1815,7 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      [...lampSources.lamps(lamps), ...carriedLamps()],
+      [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
         for (const { id, kind, x, y, height, radius } of rocks) {

@@ -358,6 +358,8 @@ export function actionSummary(a: Action): string {
       return `Forget ${a.key}`;
     case "raise-alarm":
       return "Raise the alarm of the station";
+    case "station-state":
+      return `Station: ${a.level}${a.minutes ? ` (${a.minutes}m)` : ""}`;
     case "watch-warn":
       return "Warning by the Watch";
     case "open-shop":
@@ -510,6 +512,8 @@ export function defaultAction(id: ActionId): Action {
       return { do: "watch-warn" };
     case "raise-alarm":
       return { do: "raise-alarm" };
+    case "station-state":
+      return { do: "station-state", level: "evacuation" };
     case "open-shop":
       return { do: "open-shop" };
     case "start-quest":

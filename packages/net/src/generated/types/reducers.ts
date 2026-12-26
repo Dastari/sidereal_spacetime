@@ -48,6 +48,7 @@ import ChangeFactoryOrderReducer from "../change_factory_order_reducer";
 import ChangeShipReducer from "../change_ship_reducer";
 import ChooseDialogueReducer from "../choose_dialogue_reducer";
 import ChooseHangarReducer from "../choose_hangar_reducer";
+import ChooseShipScreenReducer from "../choose_ship_screen_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimHullPlanReducer from "../claim_hull_plan_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
@@ -254,6 +255,7 @@ import SetShipInventoryGrantReducer from "../set_ship_inventory_grant_reducer";
 import SetShipLampsReducer from "../set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "../set_skill_choice_reducer";
 import SetStationCraneReducer from "../set_station_crane_reducer";
+import SetStationDrillReducer from "../set_station_drill_reducer";
 import SetStationShopOpenReducer from "../set_station_shop_open_reducer";
 import SetStationSwitchReducer from "../set_station_switch_reducer";
 import SetSupercruiseReducer from "../set_supercruise_reducer";
@@ -304,6 +306,7 @@ import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
 import UseStationAirlockReducer from "../use_station_airlock_reducer";
 import VaultReducer from "../vault_reducer";
+import WireShipScreenReducer from "../wire_ship_screen_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AbandonQuestParams = __Infer<typeof AbandonQuestReducer>;
@@ -348,6 +351,7 @@ export type ChangeFactoryOrderParams = __Infer<typeof ChangeFactoryOrderReducer>
 export type ChangeShipParams = __Infer<typeof ChangeShipReducer>;
 export type ChooseDialogueParams = __Infer<typeof ChooseDialogueReducer>;
 export type ChooseHangarParams = __Infer<typeof ChooseHangarReducer>;
+export type ChooseShipScreenParams = __Infer<typeof ChooseShipScreenReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimHullPlanParams = __Infer<typeof ClaimHullPlanReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
@@ -554,6 +558,7 @@ export type SetShipInventoryGrantParams = __Infer<typeof SetShipInventoryGrantRe
 export type SetShipLampsParams = __Infer<typeof SetShipLampsReducer>;
 export type SetSkillChoiceParams = __Infer<typeof SetSkillChoiceReducer>;
 export type SetStationCraneParams = __Infer<typeof SetStationCraneReducer>;
+export type SetStationDrillParams = __Infer<typeof SetStationDrillReducer>;
 export type SetStationShopOpenParams = __Infer<typeof SetStationShopOpenReducer>;
 export type SetStationSwitchParams = __Infer<typeof SetStationSwitchReducer>;
 export type SetSupercruiseParams = __Infer<typeof SetSupercruiseReducer>;
@@ -604,5 +609,6 @@ export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
 export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;
 export type VaultParams = __Infer<typeof VaultReducer>;
+export type WireShipScreenParams = __Infer<typeof WireShipScreenReducer>;
 export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 

@@ -3,6 +3,10 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import "@babylonjs/core/Materials/standardMaterial";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import {
@@ -92,6 +96,35 @@ test("a picture stays on the glass while its camera changes to another size", ()
   expect(seen.getSize().width).toBeGreaterThanOrEqual(384);
   expect(feeds.picture("cam", 16 / 9)!.getSize().width).toBe(768);
   expect(feeds.stats().feeds).toBe(1);
+  feeds.dispose();
+  engine.dispose();
+});
+
+test("what the player's camera leaves out is on no picture", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    [sofa, blocker] = ["sofa", "glow-blocker"].map((name) =>
+      CreateBox(name, { size: 1 }, scene),
+    ) as [Mesh, Mesh];
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  for (const box of [sofa, blocker]) box.position.set(0, 1.4, -5);
+  // Black, as large as the sofa and in the same place.
+  blocker.layerMask = 0;
+  const feeds = createCameraFeeds(scene, new TransformNode("place", scene), {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([sofa, blocker]), true),
+    }),
+    wanted = [{ id: "cam", shape: 16 / 9, main: true }];
+  let now = 1000;
+  while (!feeds.picture("cam", 16 / 9) && now < 9000)
+    feeds.frame(wanted, (now += 300));
+  let drawn: string[] = [];
+  const picture = feeds.picture("cam", 16 / 9) as RenderTargetTexture;
+  picture.onBeforeRenderObservable.add(() => {
+    drawn = picture.renderList!.map(({ name }) => name);
+  });
+  feeds.frame(wanted, now + 1000);
+  expect(drawn).toEqual(["sofa"]);
   feeds.dispose();
   engine.dispose();
 });

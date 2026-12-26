@@ -126,6 +126,8 @@ export interface FeedPose {
   yaw: number;
   /** Below the horizon, radians. Left out: as the cameras of a station. */
   down?: number;
+  /** How far it sees, metres. Left out: across any hall. */
+  farM?: number;
   /** Who is in the picture. */
   people?: readonly FeedPerson[];
 }
@@ -190,7 +192,6 @@ export function createCameraFeeds(
     );
     eye.parent = parent;
     eye.minZ = 0.2;
-    eye.maxZ = 90;
     texture.activeCamera = eye;
     return {
       ...{ id, camera, shape, texture, eye, size, everyMs: 0, wantedAt: 0 },
@@ -214,6 +215,7 @@ export function createCameraFeeds(
       flat = Math.cos(down);
     eye.fov = from.fov + (goal.fov - from.fov) * part;
     feed.aim = { yaw, down, fov: eye.fov };
+    eye.maxZ = pose.farM ?? 90;
     eye.position.set(pose.x, pose.z, -pose.y);
     along.set(Math.sin(yaw) * flat, -Math.sin(down), -Math.cos(yaw) * flat);
     eye.setTarget(eye.position.add(along));
@@ -221,6 +223,9 @@ export function createCameraFeeds(
     const there = world.withRoom(pose.room, (meshes) => {
       eye.computeWorldMatrix();
       texture.renderList = meshes.filter((mesh) => {
+        // The player's camera leaves these out as well: black shapes that only stop
+        // the glow, and what is drawn in a batch.
+        if (!(mesh.layerMask & eye.layerMask)) return false;
         // What stood in a room that was never drawn has no place yet.
         mesh.computeWorldMatrix();
         return eye.isInFrustum(mesh);
