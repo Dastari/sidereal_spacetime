@@ -41,6 +41,7 @@ import {
 import { powerText, reactorsKw, restingParts } from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
+import { isCrewHere } from "./component-control-ship";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** What each part gets of the power it asks for, when that is not all. */
 function shortSupply(grid: { shortJson: string } | undefined) {
@@ -335,7 +336,11 @@ export function openShipSystemsService(
         };
       }),
       fuel: actor?.shipId
-        ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
+        ? buildShipFuelState(connection.db, {
+            shipId: actor.shipId,
+            owned,
+            crew: isCrewHere(connection.db),
+          })
         : undefined,
       repair: actor?.shipId
         ? stationRepairOffer(connection.db, actor.shipId)

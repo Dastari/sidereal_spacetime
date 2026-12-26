@@ -1,6 +1,7 @@
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { BASTION_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { shipToWorld } from "@sidereal/sim/eva";
 import { stationThingId } from "@sidereal/content/station-things";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { expect, it } from "vitest";
@@ -16,6 +17,7 @@ import {
   weaponStorageTips,
 } from "./ship-tips";
 
+const REST = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
   const cargo = {
     id: "crate",
@@ -199,6 +201,8 @@ it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can ch
         placedObjectId: `ship:deck:${id}/ammo`,
       })),
       ship,
+      pose: { ...REST, id: "ship" },
+      other: () => undefined,
       at,
     });
   expect(launcher!.box[0]).toBeCloseTo(3);
@@ -216,6 +220,38 @@ it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can ch
   expect(meant(launcher!.id)).toBe("missiles-s");
 });
 
+it("puts the tag of a friend's launcher where the friend's ship is (#1765)", () => {
+  const ship = publishedExteriorModels(
+      "prefab:" + BASTION_PLAN.id,
+      BigInt(BASTION_PLAN.revision),
+    )!.ship,
+    pose = { ...REST, id: "mine", x: 100, y: 40, heading: 0.4 },
+    theirs = { ...REST, x: 130, y: 60, heading: 2 },
+    containers = [
+      { id: "box", name: "Launcher", placedObjectId: "ship:d:missiles-s/ammo" },
+    ],
+    // The same place on a ship that is not turned.
+    [plain] = weaponStorageTips({
+      ...{ containers, ship, at: { x: 0, y: 0 }, other: () => undefined },
+      pose: { ...pose, id: "ship" },
+    }),
+    middle = (box: readonly number[]): [number, number] => [
+      (box[0]! + box[3]!) / 2,
+      (box[1]! + box[4]!) / 2,
+    ],
+    [tip] = weaponStorageTips({
+      ...{ containers, pose, at: { x: 0, y: 0 } },
+      other: (id) => (id === "ship" ? { pose: theirs, ship } : undefined),
+    }),
+    seen = shipToWorld(pose, middle(tip!.box)),
+    real = shipToWorld(theirs, middle(plain!.box));
+  expect(seen[0]).toBeCloseTo(real[0]);
+  expect(seen[1]).toBeCloseTo(real[1]);
+  expect(tip!.offers[0]).toMatchObject({
+    run: { kind: "container", id: "box" },
+  });
+});
+
 it("somebody else's locker says whose it is not, near and far (#1580)", () => {
   const ship = {
       doc: BASTION_PLAN,
@@ -225,10 +261,11 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
     locker = [...shipObjectBoxes(ship).keys()].find((id) =>
       prefabStorageSocketKey(id, ship)?.includes("locker"),
     )!;
-  const read = (foreign: boolean, distance: number) =>
+  const read = (foreign: boolean, distance: number, ownersOnly = false) =>
     readObjectTip({
       ...shipTips({
         ...{ at: { x: 0, y: 0 }, ship, foreign, interactions: [] },
+        ownersOnly: () => ownersOnly,
         ...{ containers: [], cargo: [], ground: [], machines: [] },
         details: () =>
           ({
@@ -248,6 +285,10 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
       { id: "open-storage", allowed: false, why: "Not your ship" },
     ]);
   expect(read(false, 8)).toMatchObject([{ why: "Too far away" }]);
+  // A friend with the right to the cargo, at the clothes of the owner.
+  expect(read(false, 0.5, true)).toMatchObject([
+    { allowed: false, why: "Only for the owner of the ship" },
+  ]);
 });
 
 it("a large crate of a line opens under the id the picture knows, and says when it is too far (#1732)", () => {
