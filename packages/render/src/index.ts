@@ -1059,7 +1059,7 @@ async function buildWorld(
   vesselRoot.parent = shipRoot;
   let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
-    deferPlanetShaders: () => performance.now() < resumePlanetShaders,
+    deferPlanetShaders: () => resumePlanetShaders !== 0,
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -3056,6 +3056,15 @@ async function buildWorld(
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
+    // On a slow renderer the wall clock can run out several pictures
+    // before the camera finishes crossing the hull. Release on a frame
+    // boundary, once the same blend used by the lighting has settled.
+    if (
+      resumePlanetShaders &&
+      frameStarted >= resumePlanetShaders &&
+      Math.abs((cameraInterior ? 1 : 0) - blend) < 0.001
+    )
+      resumePlanetShaders = 0;
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
