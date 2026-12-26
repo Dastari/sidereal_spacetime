@@ -25,6 +25,7 @@ vi.mock("./talk/quest-tracker", async (original) => {
   return { ...log, drawQuestTracker };
 });
 afterEach(() => {
+  jobLine.at = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -309,4 +310,19 @@ it("keeps the damage beside an open window, in one line until it is pressed (#17
   const alone = helm(1280, 720, "trouble", {}, false);
   expect(alone.hit("ship-trouble-fold")).toBeUndefined();
   expect(alone.ui.panels.some((r) => r.x === 12 && r.h > 100)).toBe(true);
+});
+
+it("keeps the suit warning readable above a tracked quest on a portrait phone", () => {
+  const game = helm(
+    390,
+    844,
+    {
+      ...states.foot!,
+      suitWarning: { reason: "Visor open", danger: false, due: 0n, note: true },
+    },
+    { quests: () => [quest] },
+  );
+  const warning = game.hit("suit-warning")!;
+  expect(jobLine.at).toBeDefined();
+  expect(jobLine.at!.y).toBeGreaterThanOrEqual(warning.y + warning.h);
 });
