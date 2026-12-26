@@ -107,12 +107,16 @@ interface Glasses {
   pageScreenDrawing(id: string): unknown;
 }
 
+/** What can be heard of a screen that this player uses, at the place of the glass. */
+export type ScreenSound = "screen-open" | "screen-key" | "screen-leave";
+
 export function createPageScreens(options: {
   view(): Glasses | undefined | null;
   leave(): void;
   reducedMotion(): boolean;
   /** What a shop has on its shelves now. */
   goods(shopId: string): readonly RoomGood[];
+  heard?(sound: ScreenSound, screenId: string): void;
 }) {
   let now: { id: string; source: ScreenSource } | undefined;
   const page = () =>
@@ -138,6 +142,7 @@ export function createPageScreens(options: {
     /** The player uses this screen. What comes back stands where a window would. */
     open(id: string, source: ScreenSource): CanvasServiceView {
       now = { id, source };
+      options.heard?.("screen-open", id);
       const at = (e: { clientX: number; clientY: number }) =>
         options.view()?.pageScreenPoint(e, id);
       return {
@@ -148,6 +153,8 @@ export function createPageScreens(options: {
           ui.through = {
             pointer(kind, e) {
               const spot = kind === "leave" ? undefined : at(e);
+              if (kind === "down" && spot && page()?.cursor() === "pointer")
+                options.heard?.("screen-key", id);
               page()?.input?.(
                 kind === "leave" || !spot
                   ? { kind: "leave" }
@@ -182,6 +189,7 @@ export function createPageScreens(options: {
     /** Something on the page is new: no wait for the next look at it. */
     changed: () => page()?.ui?.invalidate(),
     close() {
+      if (now) options.heard?.("screen-leave", now.id);
       now = undefined;
     },
   };
