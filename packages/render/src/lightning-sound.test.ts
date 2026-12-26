@@ -76,7 +76,7 @@ it("pins both codecs for ten full discharges, five rolls and two small sprites",
   expect(total.opus).toBeLessThanOrEqual(2115929);
   expect(total.mp3).toBeLessThanOrEqual(2792500);
 });
-it("warms on entry, never repeats a take, keeps the clock through the hull and fades the oldest when a fourth starts", () => {
+function lightningRig() {
   const param = () => ({
     value: 0,
     setTargetAtTime: vi.fn(),
@@ -126,16 +126,62 @@ it("warms on entry, never repeats a take, keeps the clock through the hull and f
     inside: false,
     busy: false,
   };
+  return { ctx, bank, preload, storm, frame, bolt };
+}
+
+it("starts a cold strike from a ready alternative or drops it after a slow decode", () => {
+  const { ctx, bank, preload, storm, frame, bolt } = lightningRig();
+  const ready = new Set<string>();
+  vi.mocked(bank.get).mockImplementation((url) =>
+    ready.has(url)
+      ? ({ duration: 12, url } as unknown as AudioBuffer)
+      : undefined,
+  );
+  const quiet = { ...frame, parts: [] },
+    flash = { ...frame, parts: [{ ...bolt, delay: 0 }] };
+  storm.moment(quiet);
+  const first = preload.mock.calls[0][0];
+  expect(first).toContain("near-");
+  const alternate = lightningUrl(
+    "near",
+    first === lightningUrl("near", 1) ? 2 : 1,
+  );
+  ready.add(alternate);
+  ctx.currentTime = 1;
+  storm.moment(flash);
+  const starts = ctx.createBufferSource.mock.results;
+  expect(starts[0]?.value.buffer.url).toBe(alternate);
+  // The last take is still cached, but is not eligible again.
+  ready.add(lightningUrl("far", 1));
+  ctx.currentTime = 2;
+  storm.moment(flash);
+  expect(starts[1]?.value.buffer.url).toBe(lightningUrl("far", 1));
+  ctx.currentTime = 3;
+  storm.moment(flash);
+  ctx.currentTime = 3.3;
+  ready.add(first);
+  storm.moment(quiet);
+  expect(starts).toHaveLength(2);
+  ctx.currentTime = 4;
+  storm.moment({ ...frame, parts: [{ ...bolt, delay: -0.15 }] });
+  expect(starts[2].value.start).toHaveBeenCalledWith(4, 0, 12);
+  storm.dispose();
+});
+it("warms on entry, never repeats a take, keeps the clock through the hull and fades the oldest when a fourth starts", async () => {
+  const { ctx, bank, preload, storm, frame, bolt } = lightningRig();
+  const release = vi.fn(),
+    hold = vi.spyOn(bank, "hold").mockReturnValue(release);
   expect(preload).not.toHaveBeenCalled();
   storm.moment(frame);
+  await Promise.resolve();
+  expect(hold).toHaveBeenCalledTimes(1);
   expect(preload).toHaveBeenCalledTimes(6);
   expect(ctx.createBufferSource).not.toHaveBeenCalled();
-  ctx.currentTime = 1.3;
+  ctx.currentTime = 1.1;
   storm.moment({ ...frame, parts: [], inside: true });
+  expect(release).toHaveBeenCalledTimes(1);
   const first = ctx.createBufferSource.mock.results[0].value;
-  expect(first.start.mock.calls[0][1]).toBeCloseTo(
-    0.3 * first.playbackRate.value + 0.05,
-  );
+  expect(first.start).toHaveBeenCalledWith(1.1, 0, 17);
   expect(ctx.createBiquadFilter.mock.results[0].value.frequency.value).toBe(
     2500,
   );
