@@ -162,6 +162,55 @@ export const DARK_FIELD_AREA: MapZone = {
   ambience: { look: "dark-field" },
 };
 
+/** From the middle of Keystone: 27 km south, far from the gate, the lanes and the other fields. */
+const STORM = { x: 9_000, y: -26_000 };
+/**
+ * Rocks in a plasma storm. It wears shields down all the time, in its heart faster than most ships
+ * recharge, so one comes for a short while and takes the best: more uranium than anywhere else, and
+ * wrecks of those who stayed too long. No fuel crystals: where those are is decided (#1250). Amounts and
+ * place are a proposal.
+ */
+export const PLASMA_FIELD: AsteroidField = {
+  id: "plasma-storm-rocks",
+  name: "Rocks in the plasma storm",
+  shape: "ellipse",
+  procedural: true,
+  ...STORM,
+  ...{ height: -8, width: 3600, length: 3000, depth: 44, rotationRad: -0.3 },
+  vertices: [],
+  density: 60,
+  edgeFalloff: 0.3,
+  seed: 2707,
+  ...{ minRadius: 6, maxRadius: 24, sizeDistribution: "uniform" },
+  resources: [],
+  materials: [
+    vein("uraninite", 45, [40, 90, 200]),
+    vein("nickel-ore", 45, [80, 180, 380]),
+  ],
+  finds: [
+    {
+      ...{ kind: "loot-crate", chancePct: 6, rarity: "uncommon" },
+      ...{ minLevel: 5, maxLevel: 10 },
+    },
+    { kind: "wreck", chancePct: 3, rarity: "uncommon" },
+    { kind: "scrap", chancePct: 8, rarity: "common" },
+  ],
+  ...{ dangerLevel: 85, policeLevel: 0 },
+};
+export const PLASMA_FIELD_AREA: MapZone = {
+  id: "plasma-storm",
+  name: "Plasma storm",
+  color: "#b13fa8",
+  shape: "ellipsoid",
+  ...STORM,
+  ...{ height: 0, width: 6000, length: 5400, depth: 4000 },
+  vertices: [],
+  feather: 900,
+  priority: 10,
+  backgroundId: "plasma-storm",
+  ambience: { look: "plasma-storm" },
+};
+
 export interface MappedFields {
   /** The word an operator types. */
   readonly key: string;
@@ -182,5 +231,9 @@ export const MAPPED_FIELDS: readonly MappedFields[] = [
   {
     ...{ key: "dark-field", systemId: HOME_SYSTEM, station: "keystone" },
     ...{ fields: [DARK_FIELD], zones: [DARK_FIELD_AREA] },
+  },
+  {
+    ...{ key: "plasma-storm", systemId: HOME_SYSTEM, station: "keystone" },
+    ...{ fields: [PLASMA_FIELD], zones: [PLASMA_FIELD_AREA] },
   },
 ];
