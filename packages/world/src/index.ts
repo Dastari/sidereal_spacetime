@@ -32,6 +32,12 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import {
+  ownRockAhead as ownRockAheadView,
+  ownRockAheadProjection,
+  rockLookout,
+  shipRockAhead,
+} from "./rock-ahead";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -246,10 +252,6 @@ import {
   ownAuthoredFlightFittings as readAuthoredFlightFittings,
   ownAuthoredFlightPowerFittings as readAuthoredFlightPowerFittings,
 } from "./construction-flight-views";
-import {
-  beginConstructionFlightReview,
-  returnConstructionFlightReview,
-} from "./construction-flight-review";
 import { keptFlightDefinition } from "./construction-flight-resolver";
 import {
   compileDirtyFlights,
@@ -298,7 +300,13 @@ import {
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
 import * as shipLampRules from "./ship-lamps";
-import { shipLamps, visibleShipLampsProjection } from "./ship-lamps-tables";
+import {
+  shipLampAim,
+  shipLamps,
+  shipLampWish,
+  visibleShipLampAimsProjection,
+  visibleShipLampsProjection,
+} from "./ship-lamps-tables";
 import {
   fitShipCover as fitCover,
   visibleShipCovers as shipCoversSeen,
@@ -331,6 +339,7 @@ import {
   STEP_MICROS,
   stepWindow,
   wakingSteps,
+  noteStepBefore,
 } from "./world-clock";
 import { DRIFT, type Watch } from "./world-drift";
 import { worldDrift } from "./world-drift-tables";
@@ -345,12 +354,7 @@ import {
   stepSharedWorld,
 } from "./shared-world-physics";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
-import * as stairs from "./construction-stairs-authority";
-import {
-  createConstructionStairWorldHooks,
-  admittedStairWalks,
-  admittedStairEgressGeometry,
-} from "./construction-stairs-world-hooks";
+import * as retired from "./construction-retired-views";
 import {
   constructionStairLink,
   constructionStairWalk,
@@ -363,8 +367,6 @@ import {
   inputControlCursor,
 } from "./input-control-tables";
 import * as nativePressure from "./construction-native-pressure";
-import * as traversal from "./construction-traversal";
-import { nativeTraversalRegistry } from "./construction-traversal-registry";
 import {
   constructionTraversalLink,
   constructionTraversal,
@@ -551,7 +553,7 @@ import * as shipWakes from "./ship-wake";
 import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
 import * as droneForeman from "./drone-foreman";
-import { ventedUntil } from "./ability-state";
+import { effectsOf, ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
 import { workAtFieldBench } from "./field-bench";
@@ -933,6 +935,8 @@ const input = table(
     walkOwedMicros: t.u64().default(0n),
     /** The ship or station in whose directions dx and dy are; "" is unknown (walk-floor.ts). */
     walkFloorId: t.string().default(""),
+    /** Walking time that repeats of a held key have earned and nobody has walked yet: `settleWalk`. */
+    walkDueMicros: t.u64().default(0n),
   },
 );
 const editReceipt = table(
@@ -1089,6 +1093,7 @@ const db = schema(
     shipMotion,
     shipTransit,
     shipAutopilot,
+    shipRockAhead,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -1189,6 +1194,8 @@ const db = schema(
     shipRunning,
     shipRunningDark,
     shipLamps,
+    shipLampAim,
+    shipLampWish,
     shipCover,
     shipCharge,
     shipRunningOrder,
@@ -1414,6 +1421,9 @@ const db = schema(
     },
   },
 );
+/** The one reducer that settles the walk itself. */
+let walkCommand: unknown;
+const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
 // Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
 // works with the prices of today (developer-economy.ts).
 for (const kind of [
@@ -1430,7 +1440,10 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
-          return run(watchedContext(ctx), sent);
+          const watched = watchedContext(ctx);
+          if (kind !== "init" && run !== walkCommand)
+            settleWalk(watched as WorldContext);
+          return run(watched, sent);
         },
       );
     },
@@ -1659,7 +1672,6 @@ export const disconnect = db.clientDisconnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx)) {
-    traversal.interruptConstructionTraversalOwner(ctx, ctx.sender);
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
@@ -1829,6 +1841,12 @@ export const ownShipAutopilot = db.view(
   t.array(ownShipAutopilotProjection),
   auth.gameView(ownAutopilotView),
 );
+/** For the pilot: the first rock that the ship cannot stop before, as far as it can know of it. */
+export const ownRockAhead = db.view(
+  { name: "own_rock_ahead", public: true },
+  t.array(ownRockAheadProjection),
+  auth.gameView(ownRockAheadView),
+);
 export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
@@ -1937,7 +1955,7 @@ export const setIntent = db.reducer(
     dy: t.f64(),
     sprint: t.bool(),
   },
-  (ctx, args) => {
+  settlesWalk((ctx, args) => {
     auth.requireGame(ctx);
     if (
       ![args.throttle, args.turn, args.dx, args.dy].every(
@@ -1947,16 +1965,14 @@ export const setIntent = db.reducer(
       throw new SenderError("Invalid input");
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Enter the lab first");
-    if (ctx.db.constructionTraversal.characterId.find(actor.id)) return;
     const command = ctx.db.input.characterId.find(actor.id);
     if (!command || !inputControl.canRecordInput(ctx, actor.id, args.sequence))
       return;
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
-    const walkOwedMicros = walkUpToNow(ctx, actor, command, args);
+    const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
     const seat = ctx.db.station.shipId.find(actor.shipId);
-    const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
     const jetpack = !!evaBody;
@@ -1970,7 +1986,6 @@ export const setIntent = db.reducer(
       !args.dx &&
       !args.dy;
     const controlled =
-      !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
@@ -1979,7 +1994,6 @@ export const setIntent = db.reducer(
         canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
-        !onStair &&
         !evaBody &&
         seat?.operational &&
         seat.occupantId === actor.id &&
@@ -2001,15 +2015,14 @@ export const setIntent = db.reducer(
       // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
-        !onStair &&
         !evaBody &&
         (controlled
           ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
-      walkOwedMicros,
+      ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-  },
+  }),
 );
 /** Down behind cover, or up again (#715). */
 export const setCrouch = db.reducer(
@@ -2032,9 +2045,9 @@ export const vault = db.reducer(
         eva.isInEva(ctx.db, actor.id)
       )
         throw new SenderError("Stand on a deck first");
-      const owed = walkUpToNow(ctx, actor, command, command);
-      if (owed !== command.walkOwedMicros)
-        ctx.db.input.characterId.update({ ...command, walkOwedMicros: owed });
+      const { walkOwedMicros } = walkUpToNow(ctx, actor, command);
+      if (walkOwedMicros !== command.walkOwedMicros)
+        ctx.db.input.characterId.update({ ...command, walkOwedMicros });
       crewStanceRules.vault(
         ctx,
         args,
@@ -2046,7 +2059,6 @@ export const vault = db.reducer(
               ctx,
               body,
               still,
-              createConstructionStairWorldHooks(ctx),
               0,
               ctx.timestamp,
               over,
@@ -2071,8 +2083,6 @@ export const useStation = db.reducer((ctx) => {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   combatDamage.requireAlive(ctx);
-  traversal.requireStandingConstructionActor(ctx, actor.id);
-  stairs.requireNoConstructionStair(ctx, actor.id);
   if (ctx.db.constructionFlightBinding.shipId.find(actor.shipId))
     throw new SenderError("Use the native construction pilot command");
   const seat = ctx.db.station.shipId.find(actor.shipId);
@@ -2182,14 +2192,23 @@ function shipDocked(
     ].some((l) => l.state === "docked")
   );
 }
-/** Walks the stored command up to this moment, before the next one or a vault takes its place.
- * Answers with the walking time that is still owed after `next`. */
+/**
+ * Settles the stored command up to this moment, before the next one or a vault (no `next`) takes its place.
+ * Answers with the walking time that is still open after it.
+ *
+ * Another direction, a release or a vault walks now. A repeat of the same command changes nothing for the
+ * body, so it only notes the time it has earned, and the world step walks that together with its own (#616):
+ * a late step gets ten repeats a second from everybody, and each of them moved a body, asked what it sees and
+ * reaches, and had its views run. Position, sight and reach still change in one transaction, so nobody is
+ * ever shown a body where they may not see it.
+ */
 function walkUpToNow(
   ctx: WorldContext,
   actor: Infer<typeof character.rowType>,
   command: WalkCommand,
-  next: { dx: number; dy: number },
-) {
+  next?: { dx: number; dy: number; sprint: boolean },
+): Pick<WalkCommand, "walkOwedMicros" | "walkDueMicros"> {
+  const same = !next || (next.dx === command.dx && next.dy === command.dy);
   const lastStep = lastStepMicros(ctx.db);
   // After a stall each command also settles part of the time still owed.
   let { walk: due, owed } = intentWalk(
@@ -2197,13 +2216,52 @@ function walkUpToNow(
     command.updatedMicros,
     command.walkOwedMicros,
     ctx.timestamp.microsSinceUnixEpoch,
-    next.dx === command.dx && next.dy === command.dy,
+    same,
   );
-  if (next.dx === 0 && next.dy === 0) owed = 0n;
-  if (lastStep === undefined || (due <= 0n && owed <= 0n)) return owed;
-  if (!holdsWalk(ctx, actor, command)) return 0n;
-  if (due > 0n) walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
-  return owed;
+  if (next?.dx === 0 && next.dy === 0) owed = 0n;
+  const open = (walkDueMicros = 0n) => ({
+    walkOwedMicros: owed,
+    walkDueMicros,
+  });
+  const noted = command.walkDueMicros;
+  if (lastStep === undefined || (due + noted <= 0n && owed <= 0n))
+    return open();
+  if (!holdsWalk(ctx, actor, command))
+    return { walkOwedMicros: 0n, walkDueMicros: 0n };
+  if (next && same && next.sprint === command.sprint)
+    return open(
+      noted +
+        crewStanceRules.walkInStance(
+          ctx.db,
+          actor.id,
+          command,
+          due,
+          ctx.timestamp.microsSinceUnixEpoch,
+        ).micros,
+    );
+  due += noted;
+  if (due <= 0n) return open();
+  walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  return open();
+}
+/** Before any action of a player: the body stands where the repeats of its held key have brought it. */
+function settleWalk(ctx: WorldContext) {
+  const { sender } = ctx;
+  if (sender.isEqual(ctx.databaseIdentity)) return;
+  const actor = activeCharacterFor(ctx.db, sender),
+    command = actor && ctx.db.input.characterId.find(actor.id);
+  if (!actor || !command?.walkDueMicros) return;
+  const lastStep = lastStepMicros(ctx.db);
+  if (lastStep !== undefined && holdsWalk(ctx, actor, command))
+    walkFor(
+      ctx,
+      actor.id,
+      command,
+      command.walkDueMicros,
+      new Timestamp(lastStep),
+    );
+  const stored = ctx.db.input.characterId.find(actor.id);
+  if (stored) ctx.db.input.characterId.update({ ...stored, walkDueMicros: 0n });
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
@@ -2304,7 +2362,6 @@ function walkSteps(
         ctx,
         actor,
         command,
-        createConstructionStairWorldHooks(ctx),
         Number(step) / 1e6,
         poweredAt,
         undefined,
@@ -2433,6 +2490,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   try {
     // Until ship power runs, the clock row still holds the step before this one.
     const previous = stepWindow(ctx.db);
+    noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
@@ -2449,13 +2507,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ctx,
       compilePublishedNativeExternalAirlock,
     );
-    traversal.stepConstructionTraversals(ctx, nativeTraversalRegistry);
-    stairs.stepConstructionStairs(ctx, createConstructionStairWorldHooks(ctx));
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
-    stepStarRadiation(ctx);
+    stepStarRadiation(ctx, previous?.last);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -2469,6 +2525,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     runningDark.stepRunningDark(ctx, shipDocked);
+    shipLampRules.stepShipLampAims(ctx, previous?.completedSteps ?? 0);
     const instanceCache = new Map<
       string,
       ReturnType<typeof ctx.db.constructionInstance.id.find>
@@ -2606,6 +2663,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       }
     }
+    const lookout = rockLookout(ctx, lifecycle.authorityTick(ctx));
     const stepSystem = (id: string) => {
       stepFieldRespawns(
         ctx.db,
@@ -2693,6 +2751,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
+        flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),
@@ -2707,6 +2766,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         pushedDrives: (shipId) =>
           hasPushed ? abilities.pushedDrives(ctx, shipId) : undefined,
+        jetPush: (characterId) => effectsOf(ctx.db, characterId).jetPush,
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
         untouchable: (shipId) =>
@@ -2835,6 +2895,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       physics.changedMotions += changedMotions;
       physics.impacts += impacts;
     }
+    lookout?.done();
     shipFigures.noteTransientStepTick(
       ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS,
     );
@@ -2917,8 +2978,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!actor.connected) {
         if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
           const stored = ctx.db.input.characterId.find(actor.id);
-          if (stored && stored.walkOwedMicros !== 0n)
-            ctx.db.input.characterId.update({ ...stored, walkOwedMicros: 0n });
+          if (stored && (stored.walkOwedMicros || stored.walkDueMicros))
+            ctx.db.input.characterId.update({
+              ...stored,
+              walkOwedMicros: 0n,
+              walkDueMicros: 0n,
+            });
           if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
             DISCONNECTED_WALK_CLEARED.clear();
           DISCONNECTED_WALK_CLEARED.add(actor.id);
@@ -2942,8 +3007,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
-        if (lifecycle.authorityTick(ctx) % 20n === 0n)
-          progression.payStationVisit(ctx, actor);
+        if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
@@ -2957,24 +3021,41 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             fresh,
           )
         : { walk: 0n, owed: 0n };
-      // Read again only when `holdsWalk` may have touched input or `walkOwedMicros` differs.
-      if (held || (command && command.walkOwedMicros !== pay.owed)) {
+      // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
+      const due = held?.walkDueMicros ?? 0n;
+      // Read again only when `holdsWalk` may have touched input or something is paid.
+      if (
+        held ||
+        (command &&
+          (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
+      ) {
         const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
-        if (stored && stored.walkOwedMicros !== pay.owed)
+        if (
+          stored &&
+          (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
+        )
           ctx.db.input.characterId.update({
             ...stored,
             walkOwedMicros: pay.owed,
+            walkDueMicros: 0n,
           });
       }
-      if (!held || !fresh) {
+      if (!held || (!fresh && !due)) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
-      walkFor(ctx, actor.id, held, pay.walk, ctx.timestamp, stationSweeps);
+      walkFor(
+        ctx,
+        actor.id,
+        held,
+        due + pay.walk,
+        ctx.timestamp,
+        stationSweeps,
+      );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
+    if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
@@ -3005,6 +3086,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (secondChanged) findPlaces(ctx);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
+    noteStepBefore(undefined);
     restoreCaller();
   }
 }
@@ -4047,6 +4129,11 @@ export const visibleShipLamps = db.view(
   t.array(visibleShipLampsProjection),
   auth.gameView(shipLampRules.visibleShipLamps),
 );
+export const visibleShipLampAims = db.view(
+  { name: "visible_ship_lamp_aims", public: true },
+  t.array(visibleShipLampAimsProjection),
+  auth.gameView(shipLampRules.visibleShipLampAims),
+);
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
   {
@@ -4596,32 +4683,6 @@ export const ownConstructionLocation = db.view(
   t.array(constructionInstances.locationProjection),
   auth.gameView(constructionInstances.ownLocation),
 );
-export const enterConstructionReview = db.reducer(
-  {
-    instanceId: t.string(),
-    expectedShipId: t.string(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.enterReview, true),
-);
-export const switchConstructionReview = db.reducer(
-  {
-    instanceId: t.string(),
-    expectedInstanceRevision: t.u64(),
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.switchReview, true),
-);
-export const leaveConstructionReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.leaveReview, true),
-);
 
 export const ownConstructionDoors = db.view(
   { name: "own_construction_doors", public: true },
@@ -4647,59 +4708,23 @@ export const ownConstructionNativePressure = db.view(
 
 export const ownConstructionTraversals = db.view(
   { name: "own_construction_traversals", public: true },
-  t.array(traversal.traversalProjection),
-  auth.gameView(traversal.ownConstructionTraversals),
+  t.array(retired.traversalProjection),
+  retired.nobody,
 );
 export const ownConstructionTraversalLinks = db.view(
   { name: "own_construction_traversal_links", public: true },
-  t.array(traversal.traversalLinkProjection),
-  auth.gameView(traversal.ownConstructionTraversalLinks),
+  t.array(retired.traversalLinkProjection),
+  retired.nobody,
 );
-export const beginConstructionTraversal = db.reducer(
-  {
-    linkId: t.string(),
-    expectedVisitId: t.string(),
-    expectedLocationRevision: t.u64(),
-    expectedInstanceRevision: t.u64(),
-    expectedLinkRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction((ctx, args) => {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
-    if (!actor) throw new SenderError("Connected character required");
-    combatDamage.requireAlive(ctx);
-    stairs.requireNoConstructionStair(ctx, actor.id);
-    traversal.beginConstructionTraversal(
-      ctx,
-      actor.id,
-      args,
-      nativeTraversalRegistry,
-    );
-  }),
-);
-export const cancelConstructionTraversal = db.reducer(
-  {
-    traversalId: t.string(),
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction((ctx, args) => {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
-    if (!actor) throw new SenderError("Connected character required");
-    traversal.cancelConstructionTraversal(ctx, actor.id, args);
-  }),
-);
-
 export const ownConstructionStairWalks = db.view(
   { name: "own_construction_stair_walks", public: true },
-  t.array(stairs.stairWalkProjection),
-  admittedStairWalks,
+  t.array(retired.stairWalkProjection),
+  retired.nobody,
 );
 export const ownConstructionStairEgressGeometry = db.view(
   { name: "own_construction_stair_egress_geometry", public: true },
-  t.array(stairs.stairEgressProjection),
-  admittedStairEgressGeometry,
+  t.array(retired.stairEgressProjection),
+  retired.nobody,
 );
 
 // Shared-space admission is explicit and additive. No login relocates a ship.
@@ -4896,25 +4921,6 @@ export const ownConstructionSeat = db.view(
   auth.gameView(constructionInteractions.ownConstructionSeat),
 );
 
-// Explicit owner review membership switch; ordinary login never invokes these.
-export const beginAuthoredFlightReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedVisitRevision: t.u64(),
-    expectedAdmissionRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(beginConstructionFlightReview, true),
-);
-export const returnAuthoredFlightReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedVisitRevision: t.u64(),
-    expectedAdmissionRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(returnConstructionFlightReview, true),
-);
 export const enterAuthoredPilot = db.reducer(
   {
     stationId: t.string(),

@@ -24,6 +24,7 @@ import {
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
@@ -711,6 +712,8 @@ export function createStationExteriors(
     work?: ReturnType<typeof buildExterior>;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
+    /** The shaders of its near and far version were asked for. */
+    warmed?: boolean;
     materials?: StationMaterials;
     structure?: CompiledStation;
     crew?: StationCrew;
@@ -918,6 +921,15 @@ export function createStationExteriors(
       if (hangar) hangars.set(stationId, hangar);
       else hangars.delete(stationId);
     },
+    /** How far the station stands above its place (m). */
+    liftM: (stationId: string) => hangars.get(stationId)?.liftM ?? 0,
+    /** The outside while a hatch is shut over the viewer and none of it is drawn. */
+    outsideHidden(stationId: string): TransformNode | undefined {
+      const built = entries.get(stationId)?.built;
+      return hangars.get(stationId)?.alone
+        ? (built?.far ?? built?.near)
+        : undefined;
+    },
     /** `origin` is the world point the scene is drawn around. True when what
      * is drawn changed other than by moving. */
     update(
@@ -933,6 +945,8 @@ export function createStationExteriors(
       opened = true,
       /** During a jump nothing of ordinary space is in the picture. */
       hidden = false,
+      /** There is time for what is not in the picture yet. */
+      quiet = false,
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
@@ -968,6 +982,15 @@ export function createStationExteriors(
         if (inside) own.fade?.(Infinity);
         if (inside || !built) continue;
         if (!known) changed = own.shown = true;
+        if (quiet && !own.warmed) {
+          // Else the picture stops when a far station comes near enough for its near version (#1694).
+          own.warmed = true;
+          void buildShadersAhead(
+            root.getChildMeshes(),
+            () => framePassed(scene),
+            () => !root.isDisposed(),
+          );
+        }
         const hangar = hangars.get(pose.id);
         root.position.set(
           pose.x - origin.x,

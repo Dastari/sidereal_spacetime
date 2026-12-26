@@ -467,10 +467,24 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // Sixteen big ones, the four of its cabin and bridge section, and two lamps.
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(22);
+    // Seventeen big ones, the four of its cabin and bridge section, and two lamps.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(23);
     expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
     expect(sellers("quantum-canister")).toEqual(["power"]);
+  });
+  it("has the machines that a larger ship needs: air, a computer and eyes for its size", () => {
+    for (const [part, shop] of [
+      ["life-support", "power"],
+      ["computer-core", "power"],
+      ["sensor-dish", "ship-hall"],
+      ["radar-array", "guns-and-shields"],
+      ["mining-laser", "ship-hall"],
+      ["tractor-projector", "ship-hall"],
+    ] as const) {
+      expect(sellers(`part.${part}.md`)).toEqual([shop]);
+      // The large one is made in a heavy fabricator.
+      expect(isMadeOnly(`part.${part}.lg`), part).toBe(true);
+    }
   });
   it("tells the customer of a small shop what the Ship Hall has of its kind", () => {
     const { shop, offers } = showroomOffers(stationShop("engines")!)!;

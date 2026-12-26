@@ -4,12 +4,14 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { compilePrefabFlight } from "./prefab-handling";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import { pilotDesiredMotion, solveFlight } from "./ifcs";
+import { letGoPoint } from "./supercruise";
 import {
   AFTERBURNER,
   CRUISE_BRAKE,
+  cruiseBrakes,
   overdrive,
   overdriveLoad,
-  shouldBrakeCruise,
+  pushJets,
   stepEngineHeat,
   type OverdriveMode,
 } from "./afterburner";
@@ -56,14 +58,58 @@ it("charges a lit main drive more than its extra impulse", () => {
   expect(overdriveLoad(3, "burn", false)).toEqual({ fuel: 1, energy: 1 });
   expect(overdriveLoad(6, "brake", false)).toEqual({ fuel: 6, energy: 1 });
 });
-it("brakes only a nose-first ship above its ordinary limit", () => {
-  expect(shouldBrakeCruise({ heading: 0, vx: 0, vy: 90 }, 30)).toBe(true);
-  expect(shouldBrakeCruise({ heading: 0, vx: 0, vy: 31 }, 30)).toBe(false);
-  expect(shouldBrakeCruise({ heading: 0, vx: 90, vy: 40 }, 30)).toBe(false);
-  expect(shouldBrakeCruise({ heading: Math.PI, vx: 0, vy: 90 }, 30)).toBe(
-    false,
-  );
+it("brakes above the ordinary limit, ahead and against a slide, never backwards", () => {
+  const of = (heading: number, vx: number, vy: number) =>
+    cruiseBrakes({ heading, vx, vy }, 30);
+  expect(of(0, 0, 90)).toEqual(["reverse"]);
+  expect(of(0, 0, 31)).toEqual([]);
+  expect(of(0, 90, 40)).toEqual(["reverse", "left"]);
+  // The bow points along -x, the ship still flies along +y: to its right.
+  expect(of(Math.PI / 2, 0, 90)).toEqual(["left"]);
+  expect(of(-Math.PI / 2, 0, 90)).toEqual(["right"]);
+  expect(of(Math.PI, 0, 90)).toEqual([]);
 });
+it.each(["fed.m.wayfarer-plan", "fed.l.albatross-plan"])(
+  "%s stops a slide with its side jets, where the mark says, without spinning",
+  (id) => {
+    const { mass, actuators, envelope } = compilePrefabFlight(
+      prefabById(id)!,
+      defaultPrefabComponentCatalog(),
+    );
+    const base = {
+      ...{ actuators, envelope, profile: PREFAB_FLIGHT_PROFILE },
+      maxForwardSpeed: 30,
+    };
+    for (const vx of [150, -150]) {
+      const from = { x: 0, y: 0, vx, vy: 0, heading: 0, omega: 0 },
+        mark = letGoPoint(from, 200, envelope)!;
+      let s: Parameters<typeof solveFlight>[0] = from,
+        n = 0;
+      for (; Math.abs(s.vx) > 0.5 && n < 9000; n++) {
+        const brakes = cruiseBrakes(s, 30),
+          c = brakes.length
+            ? overdrive(base, "brake", mass.massKg, brakes)
+            : base,
+          still = { vx: 0, vy: 0, angularVelocity: 0 };
+        s = solveFlight(
+          s,
+          still,
+          mass,
+          c.actuators,
+          true,
+          c.profile,
+          c.envelope,
+        ).motion;
+        expect(Math.abs(s.omega)).toBeLessThan(0.01);
+      }
+      expect(n).toBeLessThan(9000);
+      expect(Math.sign(s.x)).toBe(Math.sign(vx));
+      expect(mark.x / s.x).toBeGreaterThan(0.9);
+      expect(mark.x / s.x).toBeLessThan(1.15);
+    }
+  },
+  20_000,
+);
 it.each(["fed.s.wren", "fed.l.bastion", "fed.l.albatross-fleet"])(
   "%s leaves cruise faster and gains thrust through its own engines",
   (id) => {
@@ -118,4 +164,41 @@ it.each(["fed.s.wren", "fed.l.bastion", "fed.l.albatross-fleet"])(
     expect(boosted).toBeLessThan(plain * AFTERBURNER.thrust * 1.001);
   },
   20_000,
+);
+
+// The jets of a Wren turn it faster than its computer allows; those of a Bastion do not.
+it.each(["fed.s.wren-plan", "fed.l.bastion-plan"])(
+  "Light Touch: %s brakes and turns a tenth harder, and starts no faster",
+  (id) => {
+    const d = compilePrefabFlight(
+        prefabById(id)!,
+        defaultPrefabComponentCatalog(),
+      ),
+      base = {
+        actuators: d.actuators,
+        envelope: d.envelope,
+        profile: PREFAB_FLIGHT_PROFILE,
+        maxForwardSpeed: 30,
+      };
+    const gain = (vy: number, throttle: number, turn: number) => {
+      const [plain, light] = [1, 1.1].map((scale) => {
+        const c = pushJets(base, scale),
+          s = { x: 0, y: 0, vx: 0, vy, heading: 0, omega: 0 };
+        const { motion } = solveFlight(
+          s,
+          pilotDesiredMotion(s, { throttle, turn }, 30, 12, 1.1),
+          d.mass,
+          c.actuators,
+          true,
+          c.profile,
+          c.envelope,
+        );
+        return turn ? motion.omega : motion.vy - vy;
+      });
+      return light! / plain!;
+    };
+    expect(gain(20, 0, 0)).toBeCloseTo(1.1, 2);
+    expect(gain(0, 0, 1)).toBeCloseTo(1.1, 2);
+    expect(gain(0, 1, 0)).toBeCloseTo(1, 2);
+  },
 );

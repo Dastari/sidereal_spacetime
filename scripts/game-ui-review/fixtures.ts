@@ -315,6 +315,20 @@ const hit = {
   targetMaxHp: 100,
 };
 /** Named situations. `foot` is the resting state; the rest change what matters. */
+const GATE = "space:gate:bise";
+const selected = (
+  placementId: string,
+  name: string,
+  category: string,
+): NonNullable<GameUIState["objectDetails"]> => ({
+  ...{ placementId, name, category, target: true },
+  stats: [
+    { label: "Leads to", value: "Acubens" },
+    { label: "Owner", value: "Riftjack" },
+    { label: "Price", value: "Free" },
+  ],
+  actions: [],
+});
 export const states: Record<string, GameUIState> = {
   foot,
   combat: { ...foot, combat: { ...foot.combat!, enabled: true, active: true } },
@@ -359,7 +373,7 @@ export const states: Record<string, GameUIState> = {
       health: 0,
       state: "dead",
       downedUntilMicros: 0n,
-      respawnAboard: "Wayfarer",
+      respawnAt: "aboard Wayfarer",
     },
   },
   helm,
@@ -369,6 +383,27 @@ export const states: Record<string, GameUIState> = {
     shipHud: { ...ship, cruiseActive: true, cruiseSpeed: 1300.5 },
   },
   missiles,
+  /** A gate and a station selected, and damage. */
+  gate: { ...helm, objectDetails: selected(GATE, "Bise", "Jump gate") },
+  station: {
+    ...helm,
+    objectDetails: selected("space:station:a", "Keystone", "Station"),
+  },
+  trouble: {
+    ...missiles,
+    shipTrouble: {
+      items: [
+        {
+          ...{ id: "hull", icon: "warning", title: "Hull open" },
+          ...{ detail: "Cabin", danger: true },
+        },
+        {
+          ...{ id: "engine", icon: "warning", title: "Engine out" },
+          ...{ detail: "Port side", danger: false },
+        },
+      ],
+    },
+  },
   /** Fire control: `aim=...` in the address places the pointer. */
   seeking: firing({ target: undefined, ready: false, name: undefined }),
   acquiring: firing({ warhead: "emp", ready: false }),
@@ -538,7 +573,104 @@ export function fixtureActions(
     (name: string) =>
     (value?: unknown): void =>
       log(name, value);
+  /** Beside a gate, a station or nothing: `?berth=assigned` or `drive`, `?near`. */
+  const target = () => read().objectDetails?.placementId;
+  const flying = {
+    requestBerth: call("request-berth"),
+    cancelBerth: call("cancel-berth"),
+    leaveBerth: call("leave-berth"),
+    dockByItself: call("dock-by-itself"),
+    undockByItself: call("undock-by-itself"),
+    moveCargo: call("move-cargo"),
+    stopCargo: call("stop-cargo"),
+    useGate: call("use-gate"),
+  };
+  const berths = {
+    station: "Keystone",
+    phase: "",
+    rangeM: 900,
+    free: ["P1", "P2", "C1", "C2", "C3"].map((id) => ({ id, place: "Pad" })),
+    berthId: "",
+    queue: 0,
+    pending: false,
+    control: true,
+  };
+  const berth = query.get("berth");
   return {
+    docking: {
+      ...flying,
+      read: () =>
+        berth === "assigned"
+          ? {
+              ...berths,
+              phase: "assigned",
+              berthId: "P1",
+              approach: {
+                text: "Slow down",
+                distanceM: 230,
+                speedMs: 22,
+                offsetM: 4,
+              },
+            }
+          : berth === "drive"
+            ? {
+                ...berths,
+                station: "Jump drive",
+                gate: {
+                  title: "Ready",
+                  tone: "ready" as const,
+                  text: "Turn to the course and charge the drive.",
+                  command: { id: "open" as const, text: "Charge" },
+                },
+              }
+            : undefined,
+    },
+    objectDetails: {
+      action: call("object-details-action"),
+      close: () => set({ objectDetails: undefined }),
+    },
+    target: {
+      read: () =>
+        target() === GATE
+          ? {
+              id: GATE,
+              chip: { text: "Ready", tone: "success" as const },
+              note: "Fly to the light in front of the gate.",
+              rows: [
+                { id: "gate-open", label: "Open the gate", allowed: true },
+                { id: "fly", label: "Fly to the gate", allowed: true },
+              ],
+            }
+          : target()
+            ? {
+                id: target()!,
+                rows: [{ id: "fly", label: "Fly there", allowed: true }],
+                docking: berths,
+              }
+            : undefined,
+      readings: () => [
+        { label: "To go", value: "639 m" },
+        { label: "Speed", value: "0.0 m/s" },
+        { label: "Sideways", value: "14 m" },
+      ],
+      choose: call("target-choose"),
+      select: () => true,
+      contacts: () =>
+        [
+          ["Keystone", "Station", "station"] as const,
+          ["Bise", "Jump gate", "jump-gate"] as const,
+          ["Depot", "Outpost", "station"] as const,
+          ["Tumbe", "Outpost", "station"] as const,
+        ].map(([name, kind, icon], i) => ({
+          ...{ id: "contact-" + i, name, kind, icon },
+          range: (0.9 + i * 1.7).toFixed(1) + " km",
+        })),
+      hint: () =>
+        query.has("near")
+          ? { id: GATE, text: "Select the gate to jump" }
+          : undefined,
+      docking: flying,
+    },
     view: call("view"),
     objectTip: () => tipOf(read()),
     objectAction: call("object-action"),

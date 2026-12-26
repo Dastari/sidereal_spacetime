@@ -20,6 +20,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -54,6 +55,7 @@ import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectName,
 } from "./prefab-objects";
+import type { LineStore } from "./station-factory";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
 export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
@@ -93,6 +95,9 @@ const NOT_YOURS = {
   blocked: false,
   refusal: "Not your ship",
 };
+
+/** What a friend with the right to the cargo reads at the clothes of the owner. */
+const OWNERS_ONLY = { ...NOT_YOURS, refusal: "Only for the owner of the ship" };
 
 const boxes = new WeakMap<PrefabShipBinding, Map<string, TipBox>>();
 /** The boxes of the placed things of a ship, by the id the picture knows. */
@@ -167,6 +172,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
+  /** For a friend with the right to the cargo: does this storage stay with the owner? */
+  ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
   byFacing?: boolean;
   /** Crates in reach, as the server disclosed them. */
@@ -194,6 +201,11 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Reactors at rest within reach. In a dark ship one of them is what the player came for, so
+   * it needs no pointing at. */
+  reactors?: readonly string[];
+  /** The large crates of the lines aboard. */
+  stores?: readonly LineStore[];
   /** The crate in the own beam, and where its middle hangs. */
   carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
@@ -205,7 +217,7 @@ export interface ShipTipsInput {
 /** The commands of the details of an object, as offers beside it. */
 function detailOffers(
   { actions, distance = 0 }: ObjectDetailsState,
-  foreign = false,
+  shut?: typeof NOT_YOURS,
 ) {
   return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
@@ -222,8 +234,7 @@ function detailOffers(
         ...rest,
       },
     ];
-    if (id === "open-storage")
-      return offer("crate", foreign && !enabled ? NOT_YOURS : {});
+    if (id === "open-storage") return offer("crate", enabled ? {} : shut);
     if (id.startsWith("furnishing-"))
       return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
     if (id === "repair-stock") return offer("crate");
@@ -337,6 +348,7 @@ export function shipTips(input: ShipTipsInput): {
       ...(helmBox && { box: helmBox }),
     });
   else if (helm) {
+    const unbuilt = ship && cannotFlyYet(ship.doc, ship.catalog);
     add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -344,12 +356,16 @@ export function shipTips(input: ShipTipsInput): {
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
         reachM: HELM_REACH_M,
-        refusal: helm.taken ? "Taken" : undefined,
+        refusal: helm.taken ? "Taken" : unbuilt,
         run: { kind: "helm" },
       },
     ]);
     // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
-    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+    if (!helm.taken)
+      found.set(atHelm, {
+        ...found.get(atHelm)!,
+        ...{ priority: 1, speaks: !!unbuilt },
+      });
   }
 
   const { button, logic } = input;
@@ -381,14 +397,18 @@ export function shipTips(input: ShipTipsInput): {
         input.place && row.placedObjectId.startsWith(input.place)
           ? row.placedObjectId.slice(input.place.length)
           : undefined,
+      crate = input.stores?.find((c) => c.containerId === row.id),
       id =
+        crate?.id ||
         (key && ship && crateObjects(ship).get(key)) ||
         (input.cargo.some((c) => c.id === row.id)
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
     const box =
-        boxOf(id) ?? (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
+        crate?.box ??
+        boxOf(id) ??
+        (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
       name = placedName(row);
     add(id, name, box, [
       {
@@ -413,6 +433,22 @@ export function shipTips(input: ShipTipsInput): {
         : []),
     ]);
   }
+  // Out of reach: the pointer still finds it, and says so (#1732).
+  for (const { id, name, box } of input.stores ?? [])
+    if (!found.has(id))
+      found.set(id, {
+        ...{ id, name, box, quiet: true },
+        offers: [
+          {
+            id: "open-storage",
+            verb: "crate",
+            label: actionText("Open", name),
+            ...granted(false, boxGapM(box, at.x, at.y)),
+            ...(input.foreign && NOT_YOURS),
+            run: { kind: "object", action: "open-storage" },
+          },
+        ],
+      });
   // The picture shows only where it would land, so nothing there can be pointed at. While it
   // hangs in the beam it is moved or let go, not opened.
   const { carried } = input;
@@ -426,6 +462,20 @@ export function shipTips(input: ShipTipsInput): {
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
+  for (const mount of input.reactors ?? []) {
+    const id = PREFAB_OBJECT_PREFIX + mount,
+      details = input.details(id),
+      box = boxOf(id);
+    const start =
+      details &&
+      detailOffers(details, input.foreign ? NOT_YOURS : undefined).filter(
+        (offer) => offer.id.startsWith(HAND_START),
+      );
+    if (details && box && start?.length) {
+      add(id, details.name, box, start);
+      found.set(id, { ...found.get(id)!, priority: 1 });
+    }
+  }
 
   return {
     near: [...found.values()],
@@ -461,9 +511,14 @@ export function shipTips(input: ShipTipsInput): {
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
-          ...detailOffers(details, input.foreign).filter(
-            (offer) => !known.has(offer.id),
-          ),
+          ...detailOffers(
+            details,
+            input.foreign
+              ? NOT_YOURS
+              : input.ownersOnly?.(id)
+                ? OWNERS_ONLY
+                : undefined,
+          ).filter((offer) => !known.has(offer.id)),
         ];
       const door = PREFAB_OBJECT_PREFIX + "door:";
       if (id.startsWith(door) && input.shipId)
@@ -582,27 +637,56 @@ export const groundTips = (
     };
   });
 
-/** In space: a button on a hull, and the way into a station. `ship` is the one
- * the picture is drawn from; the others are where they float now. */
 /** The storage of a weapon that an arm reaches on a spacewalk. The server lists only those. */
 export function weaponStorageTips({
   containers,
   ship,
+  pose,
+  other,
   at,
 }: {
   containers: Iterable<{ id: string; name: string; placedObjectId: string }>;
   /** Its published outside: aboard nobody is, so the document of the ship is not there. */
   ship?: PrefabShipBinding | null;
+  /** Where that ship is: the picture is drawn from it. */
+  pose: ShipPose & { id: string };
+  /** The ship of a friend: its published outside, and where it is. */
+  other: (
+    shipId: string,
+  ) => { pose: ShipPose; ship?: PrefabShipBinding | null } | undefined;
   at: { x: number; y: number };
 }): TipObject[] {
   return [...containers].flatMap((row): TipObject[] => {
     const mountId = ammoStoreMount(row.placedObjectId);
     if (!mountId) return [];
-    const id = `${PREFAB_OBJECT_PREFIX}mount:${mountId}`,
-      box = (ship && shipObjectBoxes(ship).get(id)) || boxAt(at.x, at.y);
+    const shipId = row.placedObjectId.slice(0, row.placedObjectId.indexOf(":")),
+      own = shipId === pose.id,
+      object = `${PREFAB_OBJECT_PREFIX}mount:${mountId}`,
+      id = own ? object : `weapon:${row.id}`,
+      friend = own ? undefined : other(shipId),
+      of = own ? ship : friend?.ship;
+    let box = of && shipObjectBoxes(of).get(object);
+    if (box && friend) {
+      const [x, y] = worldToShip(
+        pose,
+        shipToWorld(friend.pose, [
+          (box[0] + box[3]) / 2,
+          (box[1] + box[4]) / 2,
+        ]),
+      );
+      box = boxAt(
+        x,
+        y,
+        Math.min(box[3] - box[0], box[4] - box[1]) / 2,
+        box[2],
+        box[5],
+      );
+    }
     return [
       {
-        ...{ id, name: row.name, box },
+        ...{ id, name: row.name, box: box || boxAt(at.x, at.y) },
+        // The server says that an arm reaches it.
+        ...(!own && { farOff: true }),
         offers: [
           {
             id: "open-storage",
@@ -617,6 +701,8 @@ export function weaponStorageTips({
     ];
   });
 }
+/** In space: a button on a hull, and the way into a station. `ship` is the one
+ * the picture is drawn from; the others are where they float now. */
 export function spaceTips(input: {
   ship: ShipPose;
   button?: NonNullable<EvaAction>;

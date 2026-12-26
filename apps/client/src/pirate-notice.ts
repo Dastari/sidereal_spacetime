@@ -11,8 +11,9 @@ type Db = {
     shipId: Pick<Tables["visibleShipMotion"]["shipId"], "find">;
   };
 };
-/** For so long it says how the fight ended. */
-const NEWS_S = 10;
+/** For so long it says how the fight ended, and longer to somebody who has to mend the helm first. */
+const NEWS_S = 10,
+  HELM_NEWS_S = 60;
 
 const SIDES = ["Ahead", "To starboard", "Behind", "To port"] as const;
 /** Where it is, seen from the bow of the ship. Only while the pilot could see it: the pirate itself often
@@ -47,12 +48,40 @@ function patrolLine(db: Db) {
 /** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
 let dealt: { shipId: string; until?: number } | undefined;
 
+/** So long the mark leads to the wreck (s). */
+const WRECK_S = 300;
+/** The pirate that warns or shoots, or its wreck, while it can be seen: it often lies outside of the picture. */
+export function pirateMark(db: Db) {
+  let left;
+  for (const { shipId, stage, stageMicros } of db.ownPirateNotices.iter()) {
+    const wreck =
+      stage === "beaten" &&
+      serverSeconds([stageMicros]) - Number(stageMicros) / 1e6 < WRECK_S;
+    if (!wreck && stage !== "warning" && stage !== "attack") continue;
+    const at = db.visibleShipMotion.shipId.find(shipId);
+    if (!at) continue;
+    const name = wreck ? "Wreck" : "Pirate",
+      mark = { key: `space:ship:${shipId}`, name, wreck, x: at.x, y: at.y };
+    if (!wreck) return mark;
+    left = mark;
+  }
+  return left;
+}
+
 /** `shipId`: the ship the player is aboard. `outside`: the key that shows the view outside, for a pilot who
- * looks at the deck. */
+ * looks at the deck. `returnFire`: for a pilot with guns, the key for it and whether it is on. `helmOut`: their helm is broken, which is why it stopped. */
 export function pirateNotice(
   db: Db,
   shipId: string | undefined,
-  outside?: string,
+  {
+    outside,
+    helmOut,
+    returnFire,
+  }: {
+    outside?: string;
+    helmOut?: boolean;
+    returnFire?: { key: string; on: boolean };
+  } = {},
   nowS = performance.now() / 1000,
 ): ContextNotice | undefined {
   const rows = [...db.ownPirateNotices.iter()];
@@ -62,6 +91,14 @@ export function pirateNotice(
     // The server names nobody any more: the ship is out of its area, has no cargo or cannot fight back.
     if (!dealt) return;
     dealt.until ??= nowS + NEWS_S;
+    if (helmOut && nowS < dealt.until + HELM_NEWS_S - NEWS_S)
+      return {
+        title: "Your helm is broken, and the pirate stops",
+        lines: [
+          "Stand up and patch the helm. That costs nothing.",
+          "Then fly away: with cargo aboard it warns you again.",
+        ],
+      };
     if (nowS >= dealt.until) return void (dealt = undefined);
     return {
       title: "The pirate lets you go",
@@ -102,12 +139,21 @@ export function pirateNotice(
             : "Your scanners may show you where.",
         ],
       };
+    case "watching":
+      return {
+        title: "Pirate ship",
+        lines: [
+          `It watches you. Here it takes cargo only from level ${row.fromLevel} on.`,
+          "If you shoot at it, it shoots back.",
+          ...place,
+        ],
+      };
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
       return {
         title: "Pirate ship",
         lines: [
-          "It wants your cargo. Leave, or drop it.",
+          "It wants your cargo. Fly away, and it lets you go.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
           ...patrolLine(db),
@@ -119,6 +165,11 @@ export function pirateNotice(
         title: "Pirate ship attacks",
         lines: [
           "It shoots at your guns and engines.",
+          !returnFire
+            ? "Shoot back, or fly away."
+            : returnFire.on
+              ? "Your guns shoot back by themselves."
+              : `${returnFire.key}: your guns shoot back. Or fly away.`,
           ...place,
           ...patrolLine(db),
         ],
@@ -136,7 +187,7 @@ export function pirateNotice(
       return {
         title: "The pirate has given up",
         lines: [
-          "Guns or armour lie in its wreck, and whole ship parts.",
+          "Rounds, scrap and often a whole ship part lie at its wreck.",
           `They are yours for 30 minutes. ${place[0]}`,
         ],
       };

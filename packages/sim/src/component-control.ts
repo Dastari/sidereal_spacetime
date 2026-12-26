@@ -256,13 +256,13 @@ export function readControl(
       if (!missing.length && short)
         missing.push(
           supply > 0
-            ? "There is too little power for everything"
-            : "There is no power for it",
+            ? "There is too little power for everything. Switch something off, or start another reactor"
+            : "There is no power for it. Start a reactor, or dock at a station",
         );
       if (!missing.length && generates && running === false)
         missing.push(
           def.ports.some((p) => takes(p, "fuel"))
-            ? "It waits for fuel or for starting power"
+            ? "It waits for fuel, or for power to start it. Without power, start it by hand: go to it and hold the key shown there"
             : "It gives nothing now",
         );
     }

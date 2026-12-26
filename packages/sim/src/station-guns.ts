@@ -17,12 +17,14 @@ import type {
   StationPoint,
 } from "@sidereal/content/station-plan";
 import {
+  STATION_ARM_HALF_M,
   STATION_ARM_HEAD_M,
   STATION_ARM_TOP_M,
   type StationEquipment,
   type StationServices,
 } from "@sidereal/content/station-services";
 import {
+  evaSolids,
   hullSurfaceAt,
   type EvaHullPart,
   type EvaShipModel,
@@ -227,6 +229,62 @@ export const stationArmAt = (
       Math.hypot(at[0] - x, at[1] - y) <= STATION_ARM_HEAD_M + 0.05,
   );
 
+const struts = new WeakMap<CompiledStation, EvaShipModel>();
+/** The struts between the hull and what stands off it: solid for somebody on a spacewalk. Each leads
+ * from the wall to one platform, so there is always a way round it. */
+export function stationStrutModel(station: CompiledStation): EvaShipModel {
+  let model = struts.get(station);
+  if (model) return model;
+  model = evaSolids(
+    (station.plan.outside ?? []).flatMap(({ id, at, mount }) => {
+      if (!mount) return [];
+      const [x, y] = [mount[0] - at[0], mount[1] - at[1]],
+        k = STATION_ARM_HALF_M / Math.hypot(x, y),
+        // It ends deep in the hull: nobody is ever pushed out at that end.
+        end = [mount[0] + 2 * x * k, mount[1] + 2 * y * k] as const,
+        [sx, sy] = [-y * k, x * k];
+      return [
+        {
+          id: `${id}:strut`,
+          outer: [
+            [at[0] - sx, at[1] - sy],
+            [end[0] - sx, end[1] - sy],
+            [end[0] + sx, end[1] + sy],
+            [at[0] + sx, at[1] + sy],
+          ],
+        },
+      ];
+    }),
+  );
+  struts.set(station, model);
+  return model;
+}
+
+const platforms = new WeakMap<CompiledStation, EvaShipModel>();
+/** The platforms at the end of the turret arms, without the station: solid for shots and for
+ * somebody on a spacewalk. */
+export function stationPlatformModel(station: CompiledStation): EvaShipModel {
+  let model = platforms.get(station);
+  if (model) return model;
+  const heads = (station.plan.outside ?? []).filter(
+    ({ kind, mount }) => kind === "turret" && !!mount,
+  );
+  model = evaSolids(
+    heads.map(({ id, at }) => ({
+      id,
+      outer: Array.from({ length: 12 }, (_, i): P2 => {
+        const a = (i * Math.PI) / 6;
+        return [
+          at[0] + STATION_ARM_HEAD_M * Math.cos(a),
+          at[1] + STATION_ARM_HEAD_M * Math.sin(a),
+        ];
+      }),
+    })),
+  );
+  platforms.set(station, model);
+  return model;
+}
+
 const models = new WeakMap<CompiledStation, EvaShipModel>();
 /** What shots at a station meet: its hull and the platforms of its guns. The
  * station's own guns stand on those, so they look past them at the hull. */
@@ -234,32 +292,11 @@ export function stationTargetModel(station: CompiledStation): EvaShipModel {
   let model = models.get(station);
   if (model) return model;
   const hull = stationHullModel(station),
-    heads = (station.plan.outside ?? []).filter(
-      ({ kind, mount }) => kind === "turret" && !!mount,
-    );
+    arms = stationPlatformModel(station);
   model = {
     ...hull,
-    hull: [
-      ...hull.hull,
-      ...heads.map(({ id, at }) => ({
-        id,
-        outline: {
-          outer: Array.from({ length: 12 }, (_, i): P2 => {
-            const a = (i * Math.PI) / 6;
-            return [
-              at[0] + STATION_ARM_HEAD_M * Math.cos(a),
-              at[1] + STATION_ARM_HEAD_M * Math.sin(a),
-            ];
-          }),
-          holes: [],
-        },
-        roofM: STATION_ROOF_M,
-      })),
-    ],
-    radiusM: Math.max(
-      hull.radiusM,
-      ...heads.map(({ at }) => Math.hypot(...at) + STATION_ARM_HEAD_M),
-    ),
+    hull: [...hull.hull, ...arms.hull],
+    radiusM: Math.max(hull.radiusM, arms.radiusM),
   };
   models.set(station, model);
   return model;

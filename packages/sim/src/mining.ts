@@ -242,18 +242,26 @@ export function fieldFindLootTable(
   };
 }
 
-/** Item level of the gear aboard a warship that a computer flies. */
-export const WARSHIP_LOOT_LEVEL = 20;
-/** What such a ship leaves in its wreck: guns and soldiers' armour, never a Unique. */
-export const warshipLootTable = (seed: string): LootTableDocument => ({
-  ...fieldFindLootTable(
+/** Item level of the gear aboard a warship that a computer flies: that of the pilots it looks for. */
+export const WARSHIP_LOOT_LEVEL = 5;
+/** Its rounds, its scrap and its parts are the reward for every wreck. A gun or a piece of soldiers'
+ * armour lies in so many of them, for the same pirates come back every day. */
+export const WARSHIP_GEAR_SHARE = 0.15;
+/** What such a ship may leave in its wreck beside that: never a Unique. */
+export function warshipLootTable(seed: string): LootTableDocument {
+  const table = fieldFindLootTable(
     WARSHIP_LOOT_LEVEL,
     "rare",
     seed,
     (id) =>
       /^wardrobe-(epic|legend)-/.test(id) ||
       !!inventoryDefinition(id).twoHanded,
-  ),
-  name: "warship",
-  rolls: 3,
-});
+  );
+  return {
+    ...table,
+    name: "warship",
+    rolls: 1,
+    // Every entry weighs 1.
+    emptyWeight: table.entries.length * (1 / WARSHIP_GEAR_SHARE - 1),
+  };
+}

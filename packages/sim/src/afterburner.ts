@@ -18,8 +18,13 @@ export const AFTERBURNER = Object.freeze({
   /** Pilot flame: a lit burner draws at least this share of rated burn. */
   minimumLoad: 0.5,
 });
-/** Cruise drop-out: retro engines aim for this deceleration, up to the limit. */
-export const CRUISE_BRAKE = Object.freeze({ acceleration: 20, thrust: 8 });
+/** Cruise drop-out: retro engines aim for this deceleration, up to the limit. In a slide the side jets
+ * do so too, up to `side` times their thrust; 1 gives back the slides before release 51. */
+export const CRUISE_BRAKE = Object.freeze({
+  acceleration: 20,
+  thrust: 8,
+  side: 8,
+});
 
 /** Engine temperature as a fraction of its limit. Full ordinary thrust settles
  * near 0.45, so a hot engine lights for less time than a cold one. */
@@ -76,26 +81,44 @@ export type ThrustControl = {
 export const isMainDrive = (a: Actuator & { definitionId?: string }) =>
   Math.cos(a.rotation) > 0.999999 && !a.definitionId?.includes("#");
 
-/** Only a ship still above its ordinary forward limit, mostly nose-first. */
-export function shouldBrakeCruise(
-  motion: { heading: number; vx: number; vy: number },
+type Slide = { heading: number; vx: number; vy: number };
+/** The engines that brake a ship above its ordinary limit: against its way ahead, and against a slide.
+ * Main engines brake a ship that flies backwards, without help. */
+export function cruiseBrakes(
+  { heading, vx, vy }: Slide,
   limit: number,
-) {
-  const forward =
-    motion.vy * Math.cos(motion.heading) - motion.vx * Math.sin(motion.heading);
-  return (
-    forward > limit * 1.05 && forward > 0.7 * Math.hypot(motion.vx, motion.vy)
-  );
+): ("reverse" | "left" | "right")[] {
+  const c = Math.cos(heading),
+    s = Math.sin(heading),
+    ahead = vy * c - vx * s,
+    right = vx * c + vy * s,
+    fast = limit * 1.05,
+    sides = CRUISE_BRAKE.side > 1;
+  return [
+    ...(ahead > fast && (sides || ahead > 0.7 * Math.hypot(vx, vy))
+      ? (["reverse"] as const)
+      : []),
+    ...(sides && Math.abs(right) > fast
+      ? [right > 0 ? ("left" as const) : ("right" as const)]
+      : []),
+  ];
 }
 
 /** Metres that a pilot who lets go of the controls needs from this speed to a stand: the cruise brake
- * down to ordinary speed, then the retro engines alone. With a quarter of a second to answer. */
-export function cruiseBrakeM(speed: number, reverse: number) {
+ * down to ordinary speed, then the ordinary engines alone. With a quarter of a second to answer.
+ * `push`: of the engines against that way; `thrust`: how far the brake drives them; `share`: of the
+ * whole speed, for the flight computer shares its limit between the ways of a slide. */
+export function cruiseBrakeM(
+  speed: number,
+  push: number,
+  thrust: number = CRUISE_BRAKE.thrust,
+  share = 1,
+) {
   const slow = Math.min(speed, SHIP_FLIGHT_SPEED.forward * 1.05),
-    engines = Math.max(0.5, Math.min(8, reverse)),
+    engines = Math.max(0.1, Math.min(8 * share, push)),
     brake = Math.max(
       engines,
-      Math.min(CRUISE_BRAKE.thrust * engines, CRUISE_BRAKE.acceleration),
+      Math.min(thrust * push, CRUISE_BRAKE.acceleration * share),
     );
   return (
     1.05 *
@@ -108,7 +131,7 @@ export function cruiseBrakeM(speed: number, reverse: number) {
 export function scaleThrust<T extends ThrustControl>(
   control: T,
   selected: (a: ThrustControl["actuators"][number]) => boolean,
-  axis: "forward" | "reverse",
+  axis: "forward" | "reverse" | "left" | "right",
   scale: number,
   massKg: number,
 ): T {
@@ -133,10 +156,69 @@ export function scaleThrust<T extends ThrustControl>(
   };
 }
 
+/** Which way an engine pushes the ship, when it pushes along one axis. */
+const pushes = {
+  reverse: (a: Actuator) => Math.cos(a.rotation) < -0.999999,
+  left: (a: Actuator) => Math.sin(a.rotation) > 0.999999,
+  right: (a: Actuator) => Math.sin(a.rotation) < -0.999999,
+};
+/** One list for each compiled ship: the allocator keeps its preparation by the list. */
+const pushedJets = new WeakMap<
+  ThrustControl["actuators"],
+  { scale: number; actuators: ThrustControl["actuators"] }
+>();
+/** Light Touch (#471): everything but the main drives pushes harder, so the ship brakes, slides and
+ * turns harder. Its top speeds stay. One that turns only as fast as it can stop turns a little faster. */
+export function pushJets<T extends ThrustControl>(
+  control: T,
+  scale: number,
+): T {
+  const e = control.envelope;
+  if (scale === 1 || !e) return control;
+  let jets = pushedJets.get(control.actuators);
+  if (jets?.scale !== scale) {
+    jets = {
+      scale,
+      actuators: control.actuators.map((a) =>
+        isMainDrive(a) ? a : { ...a, maxThrustN: a.maxThrustN * scale },
+      ),
+    };
+    pushedJets.set(control.actuators, jets);
+  }
+  // The jets of a small ship can do more than its flight computer asks of them. A tenth more is a
+  // tenth more than the ship did before, so the computer asks for that much more as well.
+  const { profile } = control,
+    { maxAcceleration: most, maxAngularAcceleration: mostTurn } = profile,
+    harder = (has: number, asked: number) => Math.min(has, asked) * scale,
+    envelope = {
+      ...e,
+      reverse: harder(e.reverse, most),
+      left: harder(e.left, most),
+      right: harder(e.right, most),
+      angularPositive: harder(e.angularPositive, mostTurn),
+      angularNegative: harder(e.angularNegative, mostTurn),
+    };
+  return {
+    ...control,
+    actuators: jets.actuators,
+    envelope,
+    profile: {
+      ...profile,
+      maxAcceleration: Math.max(
+        ...[most, envelope.reverse, envelope.left, envelope.right],
+      ),
+      maxAngularAcceleration: Math.max(
+        ...[mostTurn, envelope.angularPositive, envelope.angularNegative],
+      ),
+    },
+  };
+}
+
 export function overdrive<T extends ThrustControl>(
   control: T,
   mode: OverdriveMode,
   massKg: number,
+  brakes: ReturnType<typeof cruiseBrakes> = ["reverse"],
 ): T {
   const e = control.envelope;
   if (!mode || !e) return control;
@@ -148,20 +230,14 @@ export function overdrive<T extends ThrustControl>(
       AFTERBURNER.thrust,
       massKg,
     );
-  const scale =
-    e.reverse > 0
-      ? Math.max(
-          1,
-          Math.min(CRUISE_BRAKE.thrust, CRUISE_BRAKE.acceleration / e.reverse),
-        )
-      : 1;
-  return scaleThrust(
-    control,
-    (a) => Math.cos(a.rotation) < -0.999999,
-    "reverse",
-    scale,
-    massKg,
-  );
+  return brakes.reduce((c, axis) => {
+    const most = axis === "reverse" ? CRUISE_BRAKE.thrust : CRUISE_BRAKE.side,
+      scale =
+        e[axis] > 0
+          ? Math.max(1, Math.min(most, CRUISE_BRAKE.acceleration / e[axis]))
+          : 1;
+    return scaleThrust(c, pushes[axis], axis, scale, massKg);
+  }, control);
 }
 
 /** Drive load on the installed stores. Impulse already includes extra thrust. */

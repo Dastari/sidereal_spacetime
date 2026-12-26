@@ -226,8 +226,11 @@ export interface CharacterEffects {
   breathMs: number;
   /** Multiplies propellant used by the manoeuvring jets of the ship flown. */
   jetUse: number;
-  /** Multiplies heat of ship guns fired. */
+  /** Multiplies heat of ship guns fired, and how far they reach. */
   gunHeat: number;
+  gunRange: number;
+  /** Multiplies the push of everything that brakes and turns a ship steered by hand. */
+  jetPush: number;
   /** Multiplies how long a batch takes that you loaded the parts for. */
   craftTime: number;
   /** Kilograms added to what the character can carry. */
@@ -240,6 +243,8 @@ export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
   breathMs: 0,
   jetUse: 1,
   gunHeat: 1,
+  gunRange: 1,
+  jetPush: 1,
   craftTime: 1,
   carryKg: 0,
 });
@@ -265,6 +270,8 @@ export function characterEffects(
     breathMs: sum("breathMs"),
     jetUse: 1 - cap(sum("propellant"), EFFECT_LIMITS.propellant),
     gunHeat: 1 - cap(sum("gunHeat") + rank("gunnery"), EFFECT_LIMITS.gunHeat),
+    gunRange: 1 + cap(sum("gunRange"), EFFECT_LIMITS.gunRange),
+    jetPush: 1 + cap(sum("jetPush"), EFFECT_LIMITS.jetPush),
     craftTime: 1 / (1 + rank("industry")),
     carryKg: cap(sum("carryKg"), EFFECT_LIMITS.carryKg),
   };

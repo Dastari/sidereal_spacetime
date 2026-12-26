@@ -77,8 +77,6 @@
   "packages/world/src/compartment-pressure-module.test.ts": 2,
   "packages/world/src/construction-airlock.test.ts": 2,
   "packages/world/src/construction-instances.test.ts": 2,
-  "packages/world/src/construction-stairs-authority.test.ts": 10,
-  "packages/world/src/construction-traversal.test.ts": 3,
   "packages/world/src/contraband.test.ts": 2,
   "packages/world/src/crafting-experience.test.ts": 5,
   "packages/world/src/developer-definitions.test.ts": 8,

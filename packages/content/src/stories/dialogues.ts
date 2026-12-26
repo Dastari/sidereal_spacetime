@@ -656,10 +656,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         news: "You have guns on that ship, {player}. Good. The haulers have a jar on my counter, and it is for somebody with guns.",
         ask: "What is the jar for?",
         offer:
-          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: guns, armour, and parts that still run.",
+          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: rounds, scrap, and parts that still run.",
         why: [
           "How do I beat it?",
-          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, throw the cargo out. It is the cargo it wants.",
+          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, fly away. It does not follow far.",
         ],
         accept: "I will have a word with it.",
         started:

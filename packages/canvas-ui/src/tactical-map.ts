@@ -857,16 +857,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ring(p, radius, alpha(palette.red, 0.85));
       c.fillStyle = alpha(palette.red, 0.06);
       c.fill();
-      if (radius > 60)
-        drawText(
-          ui,
-          `Radiation · ${units(radiationM!)}`,
-          p.x,
-          p.y + radius + 6,
-          {
-            ...{ size: 13, align: "center", color: palette.red },
-          },
-        );
+      if (radius <= 60) continue;
+      // Under the ring, or over it where that is not in the picture.
+      const under = p.y + radius + 6,
+        y = under + 20 < ui.height ? under : p.y - radius - 20;
+      drawText(ui, `Radiation · ${units(radiationM!)}`, p.x, y, {
+        ...{ size: 13, align: "center", color: palette.red },
+      });
     }
     c.restore();
   }

@@ -44,7 +44,7 @@ function open(view: Partial<TargetView>) {
   };
   const target: TargetActions = {
     read: () => ({ id: ID, rows: [], ...view }),
-    readings: () => [{ label: "Distance", value: distance }],
+    readings: () => (distance ? [{ label: "Distance", value: distance }] : []),
     choose: vi.fn(),
     select: () => true,
     docking,
@@ -93,6 +93,17 @@ it("paints only the numbers while they run, and nothing while they stand", () =>
   expect(part).toHaveBeenCalledOnce();
   expect(part.mock.calls[0]![0].h).toBeLessThan(60);
   expect(whole).not.toHaveBeenCalled();
+});
+
+it("closes the row of numbers when there are none, as inside of a station", () => {
+  const { card, go, paint } = open({}),
+    later = vi.spyOn(performance, "now");
+  const full = card.bounds()!.h;
+  go("");
+  later.mockReturnValue(performance.now() + 10_000);
+  card.refreshNumbers();
+  paint();
+  expect(card.bounds()!.h).toBeLessThan(full);
 });
 
 it("says why an action is not possible and does not run it", () => {
@@ -169,4 +180,18 @@ it("leaves the panel under it free, with its button in view", () => {
   expect(window.y + window.h).toBeLessThanOrEqual(floor);
   const button = f.ui.hits.find(({ id }) => id === "dock-ask")!.rect;
   expect(button.y + button.h).toBeLessThanOrEqual(window.y + window.h);
+});
+
+it("brings the other berths into view when the window is too low for them (#1682)", () => {
+  const free = ["L2", "H1", "REFIT"].map((id) => ({ id, place: `At ${id}` })),
+    f = open({ docking: { ...berth, phase: "hold", queue: 1, free } });
+  f.ui.draw = () => f.card.draw(station, false, [], 430);
+  f.paint();
+  f.click("dock-other");
+  f.paint();
+  f.paint();
+  const window = f.card.bounds()!,
+    { h } = f.ui.hits.find(({ id }) => id === "dock-L2")!.rect;
+  expect(window.y + window.h).toBeLessThanOrEqual(430);
+  expect(h).toBeGreaterThan(30);
 });

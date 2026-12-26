@@ -121,7 +121,8 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
       dust: 0.35,
       storm: { perMinute: 14, brightness: 1, color: [0.24, 1, 0.46] },
       music: "dark",
-      effects: { interference: 0.12, dark: 0.35 },
+      // Not `dark`: it blackens the edge of the picture, where rocks and shots come from.
+      effects: { interference: 0.12 },
     },
   },
   {

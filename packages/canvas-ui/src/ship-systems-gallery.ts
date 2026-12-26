@@ -32,6 +32,7 @@ function makeSampleState(
   let error = "";
 
   let reactor = 0;
+  let bayOn = true;
   const directory = (): ComponentDirectory => [
     ...(reactor < 1
       ? [
@@ -149,6 +150,20 @@ function makeSampleState(
         ],
       },
     },
+    {
+      id: "mount:drones",
+      group: "Mounts",
+      name: "Drone bay MD",
+      place: "Roof, midships, starboard",
+      status: "Works",
+      details: ["Stands on the roof"],
+      links: [],
+      ports: ["Power · in", "Data · in"],
+      repairBay: {
+        ...{ deviceId: "bay-1", enabled: bayOn, patches: 4 },
+        inReach: true,
+      },
+    },
   ];
 
   let mended = 0;
@@ -162,6 +177,12 @@ function makeSampleState(
     budget: [
       { label: "Generation", value: "180 kW" },
       { label: "Demand", value: "120 kW" },
+      { label: "Shield", value: "None" },
+      { label: "Plasma storm", value: "Nothing holds it off" },
+      {
+        label: "One more generator S",
+        value: "0.9 per m², with an emitter. Edge: 37 s, heart: 7 s",
+      },
     ],
     issues: [],
     engines: [],
@@ -249,6 +270,11 @@ function makeSampleState(
         socketedItemId = undefined;
         socketedName = undefined;
         error = "";
+        invalidate();
+      },
+      openRepairBay: () => {},
+      switchRepairBay: (_deviceId, on) => {
+        bayOn = on;
         invalidate();
       },
       workByHand: (_targetId, withKits) => {

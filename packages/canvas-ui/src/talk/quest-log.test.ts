@@ -115,7 +115,12 @@ it("shows the keys of the moment under the first job, and under nothing else", (
   expect(does({ call: true })).toContain("Call the station");
   expect(does({})).not.toContain("Call the station");
   // At the berth nothing is left to fly.
-  expect(does({ docked: true })).toEqual(["Leave the helm"]);
+  expect(does({ docked: true, held: true })).toEqual(["Leave the helm"]);
+  // Docking control lets go at any flight key, so they are not named while it flies.
+  expect(does({ control: "offered" })).toContain("Dock for me");
+  expect(does({ control: "flies" })).toEqual(["Look inside"]);
+  // Nor while the station takes the ship down to its hangar.
+  expect(does({ held: true })).toEqual([]);
 });
 it("says a whole step beside its count at the edge of the screen", () => {
   const text = "Leave the last glass in the East gallery and wait";

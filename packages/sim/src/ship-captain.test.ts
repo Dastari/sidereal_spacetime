@@ -21,15 +21,29 @@ const next = (facts: Partial<CaptainFacts>) =>
   nextCaptainStage({ ...calm, ...facts });
 
 test("a captain warns, fights, breaks off and gives up in this order", () => {
-  const prey = { cargo: true, shotFirst: false };
+  const prey = { cargo: true, shotFirst: false, inSight: true, spared: false },
+    far = { ...prey, inSight: false };
   expect(next({})).toBe("patrol");
-  expect(next({ target: { cargo: false, shotFirst: false } })).toBe("patrol");
+  expect(next({ target: { ...prey, cargo: false } })).toBe("patrol");
+  // What only its scanner has seen gets no word yet, but nobody shakes it off by a few metres.
+  expect(next({ target: far })).toBe("patrol");
+  expect(next({ stage: "warning", inStageS: 19, target: far })).toBe("warning");
+  expect(next({ stage: "attack", target: far })).toBe("attack");
   expect(next({ target: prey })).toBe("warning");
+  // A crew below its level is only told so, unless it shoots.
+  const spared = { ...prey, spared: true };
+  expect(next({ stage: "watching", inStageS: 60, target: spared })).toBe(
+    "watching",
+  );
+  expect(next({ stage: "watching", target: prey })).toBe("warning");
+  expect(next({ target: { ...spared, shotFirst: true } })).toBe("attack");
   expect(next({ stage: "warning", inStageS: 19, target: prey })).toBe(
     "warning",
   );
   expect(next({ stage: "warning", inStageS: 20, target: prey })).toBe("attack");
-  expect(next({ target: { cargo: false, shotFirst: true } })).toBe("attack");
+  expect(next({ target: { ...far, cargo: false, shotFirst: true } })).toBe(
+    "attack",
+  );
   // Half of its guns, half of its thrust, no round left, or called home.
   for (const lost of [
     { guns: 0.5 },
@@ -145,4 +159,16 @@ test("a rock does not stop it: it flies round to a ship behind it, on its rounds
   );
   expect(runner.room).toBeGreaterThan(wide);
   expect(runner.y).toBeGreaterThan(200);
+  // At rest beside a rock, out of sight already: cruise alone never got it away from there.
+  const depot = { x: 0, y: 0 },
+    ice = [
+      { x: 1_099, y: 983, radius: 8 },
+      { x: 1_207, y: 1_065, radius: 14 },
+    ];
+  const stuck = fly({ x: 1_072, y: 948, heading: -1.77 }, 60, (ship) =>
+    fleeSteering(ship, depot, envelope, (goal) =>
+      roundRocks(ship, goal, ice, wide),
+    ),
+  );
+  expect(Math.hypot(stuck.x, stuck.y)).toBeGreaterThan(2_000);
 });

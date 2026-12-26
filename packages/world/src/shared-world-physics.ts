@@ -14,6 +14,7 @@ import { dropJets, saveJets } from "./shown-figures";
 import {
   AFTERBURNER,
   isMainDrive,
+  pushJets,
   scaleThrust,
 } from "@sidereal/sim/afterburner";
 import { ABILITY_RULES } from "@sidereal/content/progression";
@@ -457,6 +458,11 @@ export function stepSharedWorld(
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
+    /** Somebody at the helm steers this ship in this step, in ordinary flight. */
+    flownByHand?(
+      ship: ShipMotionRow,
+      definition: ReturnType<typeof resolveShipFlightDefinition>,
+    ): void;
     /** Ships that fly by order, with or without somebody at the helm (`ship-autopilot.ts`). */
     autopilot?: {
       ordered(shipId: string): boolean;
@@ -482,6 +488,8 @@ export function stepSharedWorld(
     };
     /** The main engines that run above their limits (Push It). */
     pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
+    /** How much harder this pilot brakes and turns with a ship they steer by hand (Light Touch). */
+    jetPush?(characterId: string): number;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
     compileDirty(systemId: string, shipIds?: readonly string[]): void;
@@ -1037,6 +1045,7 @@ export function stepSharedWorld(
       (helm || !actor?.connected || age < 0n || age >= UNFLOWN_MICROS)
     )
       steered = hooks.autopilot?.leftAlone?.(ship, definition);
+    if (piloted && !steered && !inField) hooks.flownByHand?.(ship, definition);
     const enabled = piloted || !!steered;
     const command = steered ?? (enabled && age < 300000n ? input! : undefined);
     if (definition.status === "ready") {
@@ -1059,15 +1068,19 @@ export function stepSharedWorld(
         maxReverseSpeed: definition.speed.reverse,
       };
       const pushed = !inField && hooks.pushedDrives?.(ship.shipId);
+      const steady =
+        piloted && command && !steered && !inField
+          ? pushJets(ordinary, hooks.jetPush?.(actor!.id) ?? 1)
+          : ordinary;
       const driven = pushed
         ? scaleThrust(
-            ordinary,
+            steady,
             (a) => isMainDrive(a) && pushed.has(a.id),
             "forward",
             ABILITY_RULES.pushed,
-            ordinary.mass.massKg,
+            steady.mass.massKg,
           )
-        : ordinary;
+        : steady;
       const control = dark ? darkThrust(driven, driven.mass.massKg) : driven;
       if (dark) {
         const ids = (of: typeof isMainDrive) =>

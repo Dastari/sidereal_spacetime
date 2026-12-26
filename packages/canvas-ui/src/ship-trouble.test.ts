@@ -1,6 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { drawShipTrouble, type ShipTrouble } from "./ship-trouble";
+import {
+  drawShipTrouble,
+  SHIP_TROUBLE_LINE_H,
+  type ShipTrouble,
+} from "./ship-trouble";
 
 const fault = (id: string, patch?: string): ShipTrouble => ({
   id,
@@ -80,4 +84,48 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   const ended = { at: 900, text: "Repair finished", good: true };
   expect(draw({ items: [], ended }).r).toBeDefined();
   expect(draw({ items: [], ended: { ...ended, at: -9000 } }).r).toBeUndefined();
+});
+
+test("on a narrow screen it is one line with the worst fault, its patch, and a tap for the list", () => {
+  const { ui } = kitFixture(),
+    words = vi.spyOn(ui, "text"),
+    patch = vi.fn(),
+    set = vi.fn();
+  const draw = (open: boolean, more = {}) => {
+    ui.hits = [];
+    words.mockClear();
+    const r = drawShipTrouble(
+      ui,
+      area,
+      { items, ...more },
+      { patch, cancel: vi.fn(), fold: { open, set } },
+      1000,
+    )!;
+    return {
+      r,
+      ids: ui.hits.map((hit) => hit.id),
+      said: words.mock.calls.map(([text]) => text).join(" "),
+    };
+  };
+  const line = draw(false);
+  expect(line.r.h).toBe(SHIP_TROUBLE_LINE_H);
+  expect(line.ids).toEqual(["ship-trouble-fold", "patch-worst"]);
+  expect(line.said).toContain("worst is broken");
+  expect(line.said).toContain("+3");
+  ui.hits[1]!.action?.();
+  expect(patch).toHaveBeenCalledWith("cell-1");
+  ui.hits[0]!.action?.();
+  expect(set).toHaveBeenLastCalledWith(true);
+
+  // The work of one's own hands is told there too; to stop it, open the list.
+  const work = { label: "Patching", startedAt: 0, finishAt: 5000 };
+  const busy = draw(false, { work });
+  expect(busy.said).toContain("Patching · 4 s");
+  expect(busy.ids).toEqual(["ship-trouble-fold"]);
+
+  const list = draw(true, { work });
+  expect(list.r.h).toBeGreaterThan(150);
+  expect(list.ids).toContain("repair-cancel");
+  ui.hits[0]!.action?.();
+  expect(set).toHaveBeenLastCalledWith(false);
 });

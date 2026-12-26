@@ -20,6 +20,8 @@ import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
 type Fix = { x: number; y: number };
 export const CAPTAIN_STAGES = [
   "patrol",
+  /** A crew below the level of this place: it says so and does no harm. */
+  "watching",
   "warning",
   "attack",
   "leaving",
@@ -42,10 +44,13 @@ export const CAPTAIN = {
    * small ship within a second, before a person can do anything. */
   burstS: 0.4,
   pauseS: 2.6,
-  /** Its rounds do this share of their damage. In full, a small ship that faces it loses its helm after
-   * two volleys, three seconds into the fight. So it is 24 s for one that does nothing at all, and one
-   * that shoots back well needs about half of that to win. */
-  shotShare: 0.2,
+  /** Its rounds do this share of their damage: a computer misses less than a person. */
+  shotShare: 0.5,
+  /** Of that, a pirate's rounds do this share to a crew up to `mildLevel`, and all of it from `fullLevel`
+   * on. A starter ship that faces it and does nothing keeps its helm for 52 s, not for 30. */
+  mildShare: 0.3,
+  mildLevel: 3,
+  fullLevel: 5,
   /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
   helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */
@@ -65,7 +70,14 @@ export interface CaptainFacts {
   /** Its base calls it home. */
   recalled: boolean;
   /** Undefined: nobody it may fight is there. */
-  target?: { cargo: boolean; shotFirst: boolean };
+  target?: {
+    cargo: boolean;
+    shotFirst: boolean;
+    /** Near enough for a word. A scanner finds a ship long before its crew can see who speaks. */
+    inSight: boolean;
+    /** Below the level from which it takes cargo here. */
+    spared: boolean;
+  };
 }
 export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   // Manoeuvring jets alone take nobody anywhere.
@@ -83,10 +95,20 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   if (f.target.shotFirst) return "attack";
   // No goods any more, and it does not shoot: nothing to gain.
   if (!f.target.cargo) return "patrol";
+  if (f.target.spared) return f.target.inSight ? "watching" : "patrol";
   if (f.stage === "attack") return "attack";
   if (f.stage === "warning")
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
-  return "warning";
+  // Until then it comes nearer without a word.
+  return f.target.inSight ? "warning" : "patrol";
+}
+
+/** The share of their damage that a pirate's rounds do to a ship with this highest level aboard, or with
+ * nobody aboard. */
+export function pirateShotShare(level: number = CAPTAIN.fullLevel) {
+  const { shotShare, mildShare, mildLevel, fullLevel } = CAPTAIN,
+    full = clamp((level - mildLevel) / (fullLevel - mildLevel), 0, 1);
+  return shotShare * (mildShare + (1 - mildShare) * full);
 }
 
 /** Whether it holds the trigger, so many seconds into the fight. */
@@ -237,7 +259,9 @@ export function patrolSteering(
 /** Guns and shields rest in cruise, and it needs an exact heading first: only out of their sight. */
 export const cruisesFrom = (ship: Fix, from: Fix) =>
   Math.hypot(ship.x - from.x, ship.y - from.y) > CAPTAIN.seesM;
-/** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. */
+/** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. Not
+ * with a rock in the way: the way round it turns with every metre, and cruise needs an exact heading, so
+ * a ship close to a rock never got away from it. */
 export function fleeSteering(
   ship: RouteMotion,
   from: Fix,
@@ -251,7 +275,7 @@ export function fleeSteering(
   const straight = onward(ship.x - from.x, ship.y - from.y),
     way = round(straight),
     goal = way ? onward(way.x - ship.x, way.y - ship.y) : straight;
-  if (!cruisesFrom(ship, from))
+  if (way || !cruisesFrom(ship, from))
     return holdNoseOn(ship, { ...goal, vx: 0, vy: 0 }, goal, 0, envelope);
   const { turn, throttle, sprint } = guidance(ship, goal, envelope);
   return { turn, throttle, sprint };

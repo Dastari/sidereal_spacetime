@@ -162,7 +162,7 @@ const PIECES = read({
   "chart.orbit": [
     "Orbit chart",
     "Screen",
-    "The planets and stations of this system on their rings.",
+    "A large screen on the wall: the planets of this system on their rings.",
   ],
   "console.desk.2": [
     "Control desk",
@@ -583,6 +583,11 @@ const PIECES = read({
     "Wall screen",
     "Screen",
     "Station news, one line at a time.",
+  ],
+  "screen.wall.2": [
+    "Wall screen",
+    "Screen",
+    "Hangs where everybody who comes in can see it.",
   ],
   "screen.wall.4": [
     "Wall of screens",
@@ -1156,12 +1161,14 @@ export const stationFixtureKind = ({
 export const stationThingTexts = (): readonly StationThingText[] =>
   Object.values(TEXTS).flatMap((texts) => [...texts.values()]);
 
-/** What can be selected on a station. A machine is one of a production line. */
+/** What can be selected on a station. A machine is one of a production line, and a store is a
+ * large crate at its end. */
 export type StationThingSort =
-  StationThingFamily | "machine" | "staff" | "gun" | "pylon";
+  StationThingFamily | "machine" | "store" | "staff" | "gun" | "pylon";
 const SORTS: readonly string[] = [
   ...Object.keys(TEXTS),
   "machine",
+  "store",
   "staff",
   "gun",
   "pylon",

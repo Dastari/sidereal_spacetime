@@ -21,6 +21,7 @@ import {
 import { createPopover, drawHoverCard, drawTooltip } from "./popover";
 import { createToasts, drawBanner } from "./toast";
 import { createTour } from "./tour";
+import { scrollState, scrollView } from "./parts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -578,4 +579,37 @@ test("a menu is as wide as its title in spaced capitals", () => {
   f.click("view");
   f.paint();
   expect(drawn).toContain(title.toUpperCase());
+});
+
+test("a finger scrolls a list from the gaps between its rows too", () => {
+  const f = kitFixture(400, 300),
+    state = scrollState(),
+    pressed = vi.fn();
+  f.ui.modal = true;
+  f.ui.draw = () =>
+    scrollView(f.ui, "list", { x: 0, y: 0, w: 300, h: 100 }, state, (c) => {
+      f.ui.button("row", "Row", { x: 0, y: c.y, w: 280, h: 40 }, pressed);
+      return 400;
+    });
+  f.paint();
+  const swipe = (from: number, pointerType: string) => {
+    f.pointer("pointerdown", 100, from, { pointerType });
+    // The next picture knows what kind of pointer it is.
+    f.paint();
+    f.pointer("pointermove", 100, from - 20, { pointerType });
+    f.pointer("pointerup", 100, from - 20, { pointerType });
+    f.paint();
+    return state.offset;
+  };
+  expect(swipe(80, "mouse")).toBe(0);
+  f.pointer("pointermove", 100, 80, { pointerType: "touch" });
+  f.paint();
+  expect(swipe(80, "touch")).toBe(20);
+  state.offset = 0;
+  f.paint();
+  expect(swipe(30, "touch")).toBe(20);
+  expect(pressed).not.toHaveBeenCalled();
+  f.pointer("pointerdown", 100, 10, { pointerType: "touch" });
+  f.pointer("pointerup", 100, 10, { pointerType: "touch" });
+  expect(pressed).toHaveBeenCalledOnce();
 });

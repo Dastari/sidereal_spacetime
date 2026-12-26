@@ -11,17 +11,36 @@ import {
 } from "@sidereal/sim/stellar-radiation";
 import { wearComponent } from "./combat-damage";
 import type world from "./index";
-import { authorityTick } from "./lifecycle";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionsIn } from "./ship-motion";
 import { drainShipShields } from "./ship-shields";
+import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-const TELL_MICROS = BigInt(STAR_RADIATION.tellS * 1e6);
+const TELL_MICROS = BigInt(STAR_RADIATION.tellS * 1e6),
+  STEP = BigInt(STAR_RADIATION.stepS * 1e6),
+  WEAR = BigInt(STAR_RADIATION.wearS * 1e6);
+
+/** What a star is changes only when its map is published, and ships in supercruise ask in every step. */
+const known = new Map<string, ReturnType<typeof starRadiation>>();
+function radiationOf(body: Parameters<typeof scenicBody>[0], starJson: string) {
+  const key = `${body.id}|${body.appearance}|${starJson}`;
+  if (!known.has(key)) {
+    if (known.size >= 64) known.clear();
+    known.set(
+      key,
+      starRadiation(
+        scenicBody(body).appearance,
+        starJson ? (JSON.parse(starJson) as StarTraits) : undefined,
+      ),
+    );
+  }
+  return known.get(key);
+}
 
 /** The stars of a system that radiate, with the kind that players see. */
 export function radiatingStars(
@@ -32,10 +51,7 @@ export function radiatingStars(
   for (const body of db.systemBody.by_system.filter(systemId)) {
     if (body.kind !== "star") continue;
     const at = db.bodyWorldMotion.bodyId.find(body.id),
-      own = starRadiation(
-        scenicBody(body).appearance,
-        body.starJson ? (JSON.parse(body.starJson) as StarTraits) : undefined,
-      );
+      own = radiationOf(body, body.starJson);
     if (at && own) found.push({ id: body.id, x: at.x, y: at.y, ...own });
   }
   return found;
@@ -50,17 +66,16 @@ function wearOutside(ctx: Context, shipId: string, share: number, now: bigint) {
       return !row || row.hp > row.maxHp * (STAR_RADIATION.leastShare + share);
     });
   if (!parts?.length) return;
-  const turn = Number(now / BigInt(STAR_RADIATION.wearS * 1e6));
+  const turn = Number(now / WEAR);
   wearComponent(ctx, shipId, "mount:" + parts[turn % parts.length]!.id, share);
 }
 
-export function stepStarRadiation(ctx: Context) {
-  const step = BigInt(STAR_RADIATION.stepS * 20),
-    tick = authorityTick(ctx);
-  if (tick % step !== 0n) return;
+/** `previous` is the time of the step before this one: a late server takes as much as one in time. */
+export function stepStarRadiation(ctx: Context, previous: bigint | undefined) {
   const { db } = ctx,
-    now = ctx.timestamp.microsSinceUnixEpoch,
-    wears = tick % BigInt(STAR_RADIATION.wearS * 20) === 0n;
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!periodStarts(previous, now, STEP)) return;
+  const wears = periodStarts(previous, now, WEAR);
   for (const { id: systemId } of db.worldSystem.iter()) {
     const stars = radiatingStars(db, systemId);
     if (!stars.length) continue;
