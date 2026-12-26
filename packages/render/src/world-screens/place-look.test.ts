@@ -34,14 +34,15 @@ test("a picture has the look of the camera that it comes from, also after a swit
       feeds: [{ screenId: "s", slot: 0, cameraId, state: "live" }],
     });
     const glass = scene.getMaterialByName("world-screen:s:0") as ShaderMaterial;
-    vi.spyOn(glass, "setArray3").mockImplementation((name, value) => {
-      tone(name, value);
+    vi.spyOn(glass, "setVector3").mockImplementation((name, value) => {
+      tone(name, value.asArray());
       return glass;
     });
   };
   shows("old");
   shows("new");
   expect(tone).toHaveBeenCalledWith("light", [...FEED_LOOKS.dusk.light]);
+  expect(tone).toHaveBeenCalledWith("dark", [...FEED_LOOKS.dusk.dark]);
   tone.mockClear();
   shows("old");
   expect(tone).toHaveBeenCalledWith("light", [...FEED_LOOKS.phosphor.light]);
