@@ -274,7 +274,7 @@ function thingsOf(station: CompiledStation) {
         [row[1], row[2]],
       );
       if (
-        !row[0].startsWith("screen.") ||
+        !/^(screen|chart)\./.test(row[0]) ||
         Math.hypot(x - screen.at[0], y - screen.at[1]) > screen.widthM / 2
       )
         continue;

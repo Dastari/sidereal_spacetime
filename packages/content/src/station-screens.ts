@@ -153,8 +153,35 @@ const KEYSTONE: readonly StationScreen[] = [
   },
 ];
 
+/** Panels for briefings: one picture, with the page of the interface over it. */
+const BRIEFING: readonly StationScreen[] = [
+  {
+    id: "screen-ready-brief",
+    deck: 2,
+    room: "ready",
+    at: [104.262, 45.5, 1.72],
+    facingDeg: 90,
+    leanDeg: 0,
+    ...BOARD,
+    pixelsWide: 512,
+    shape: "flat",
+    theme: "plain",
+    hung: true,
+    readM: 5,
+    seeM: 14,
+    access: "public",
+    page: "cameras",
+    slots: [
+      {
+        ...{ x: 0, y: 0, w: 1, h: 1 },
+        ...{ camera: PLACES[0]!, main: true, cycle: PLACES, choose: true },
+      },
+    ],
+  },
+];
+
 const PLANS: Readonly<Record<string, readonly StationScreen[]>> = {
-  keystone: KEYSTONE,
+  keystone: [...KEYSTONE, ...BRIEFING],
 };
 export const stationScreens = (planId: string): readonly StationScreen[] =>
   PLANS[planId] ?? [];

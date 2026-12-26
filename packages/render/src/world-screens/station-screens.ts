@@ -3,6 +3,7 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { cameraNames, stationCameras } from "@sidereal/content/station-cameras";
 import {
   stationScreens,
   type StationScreen,
@@ -37,15 +38,7 @@ export function attachStationScreens(
   const { station } = view,
     { plan } = station,
     eyes = cameraEyes(station);
-  /** The place, and which of its cameras when there are several. */
-  const names = new Map(
-    [...eyes].map(([id, { room }]) => {
-      const name = plan.rooms.find((r) => r.id === room)?.name ?? "",
-        all = [...eyes].filter(([, eye]) => eye.room === room),
-        at = all.findIndex(([other]) => other === id) + 1;
-      return [id, all.length > 1 ? `${name} ${at}` : name];
-    }),
-  );
+  const names = cameraNames(plan.rooms, stationCameras(plan.id, plan.revision));
   let people: readonly ScreenPerson[] = [];
   const floorM = (deck: number) => station.decks.get(deck)!.elevationM;
   // Glass on a wall goes with the wall.
