@@ -1,0 +1,102 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { afterEach, expect, test, vi } from "vitest";
+import { attachPageScreens, type PageScreen } from "./page-screens";
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const run of cleanup.splice(0)) run();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const screen = (id: string, more: Partial<PageScreen> = {}): PageScreen => ({
+  ...{ id, owner: { kind: "station", id: "s" }, deck: 1, room: "r" },
+  ...{ at: [0, 0, 1], facingDeg: 180, leanDeg: 0, widthM: 1.8, heightM: 1 },
+  ...{ pixelsWide: 0, shape: "flat", theme: "plain", brightness: 1 },
+  ...{ shows: { kind: "page", page: "jobs", about: "" }, readM: 3 },
+  ...{ viewer: "nobody", mount: "wall" },
+  ...more,
+});
+function setup(paint: (id: string) => void) {
+  const pen = new Proxy({}, { get: () => () => ({ width: 1 }) });
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      constructor(
+        public width: number,
+        public height: number,
+      ) {}
+      getContext = () => pen;
+    },
+  );
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new ArcRotateCamera(
+      ...(["player", 1.57, 1.2, 6, new Vector3(0, 1, 0), scene] as const),
+    ),
+    pages = attachPageScreens(scene, new TransformNode("place", scene), {
+      elevationM: () => 0,
+      drawing: ({ id }) => ({
+        paint(_, { width, height }) {
+          paint(id);
+          return { x: 0, y: 0, w: width, h: height };
+        },
+      }),
+    });
+  camera.getViewMatrix(true);
+  camera.getTransformationMatrix();
+  cleanup.push(() => {
+    pages.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+  return {
+    scene,
+    frame: (list: PageScreen[]) =>
+      pages.frame({ list, camera, nowMs: 0, inView: () => true }),
+  };
+}
+const canvases = (scene: Scene) =>
+  scene.textures
+    .map(({ name }) => name)
+    .filter((name) => name.startsWith("page-screen:"));
+
+test("a page that nobody can read has no canvas: the loading screen would wait for it", () => {
+  const painted: string[] = [],
+    { scene, frame } = setup((id) => painted.push(id)),
+    // Behind the camera, too far away, and switched off.
+    list = [
+      screen("near"),
+      screen("behind", { at: [0, 40, 1] }),
+      screen("far", { at: [0, -900, 1] }),
+      screen("off", { shows: { kind: "off" } }),
+    ];
+  frame(list);
+  expect(painted).toEqual(["near"]);
+  expect(canvases(scene)).toEqual(["page-screen:near"]);
+});
+
+test("many pages that change at once are painted over some frames, the one in use at once", () => {
+  let clock = 0,
+    painted: string[] = [];
+  const { frame } = setup((id) => {
+    painted.push(id);
+    clock += 1.5;
+  });
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  const ids = ["a", "b", "c", "d", "e"],
+    list = [...ids.map((id) => screen(id)), screen("own", { viewer: "own" })],
+    frames = [0, 1, 2].map(() => {
+      painted = [];
+      frame(list);
+      return painted;
+    });
+  expect(frames).toEqual([
+    ["own", "a", "b"],
+    ["own", "c", "d"],
+    ["own", "e", "a"],
+  ]);
+});

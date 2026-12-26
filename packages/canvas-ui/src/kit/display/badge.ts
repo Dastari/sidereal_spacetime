@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { themed, uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { drawIcon, type KitIcon } from "./icon";
@@ -59,13 +59,13 @@ export function drawBadge(
 }
 
 export type Presence = "online" | "away" | "busy" | "offline" | "unknown";
-const presenceTone: Readonly<Record<Presence, string>> = {
+const presenceTone: Readonly<Record<Presence, string>> = themed(() => ({
   online: uiTheme.colors.success,
   away: uiTheme.colors.warning,
   busy: uiTheme.colors.danger,
   offline: uiTheme.colors.textMuted,
   unknown: uiTheme.colors.textMuted,
-};
+}));
 /** Each state has its own shape: full, half, barred, ring and dashed ring. */
 export function drawStatusDot(
   ui: CanvasUI,

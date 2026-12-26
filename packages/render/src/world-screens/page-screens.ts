@@ -1,0 +1,516 @@
+/**
+ * Screens in the world that carry a page of the interface (#1775): their glass
+ * and stand, the upload of what changed, the camera's way to the one the player
+ * uses, and the pixel under the pointer. What is on a page and who may use it is
+ * not known here.
+ */
+import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  canvasPixels,
+  type ScreenUse,
+  USE_FILLS,
+} from "@sidereal/content/screen-fit";
+import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
+import type { PageScreenPlace } from "@sidereal/sim/page-screens";
+import { CanvasTexture } from "../canvas-texture";
+import { setMeshRole } from "../mesh-roles";
+import type { ScreenDrawing } from "./drawing";
+import { createPageGlass, createScreenGlass, glassPart } from "./glass";
+import {
+  createScreenLight,
+  glassHit,
+  type ScreenMode,
+} from "./screen-material";
+
+/** How a page screen stands. */
+export type ScreenMount = PageScreenPlace["mount"];
+export interface PageScreen extends WorldScreen {
+  mount: ScreenMount;
+}
+/** What the player does with the pages on screens now. */
+export interface PageScreensState {
+  /** The one that this player uses. */
+  used?: string;
+  /** One that is near and large enough to be used from where the player stands, and how
+   * many pixels of the monitor it is high. */
+  live?: { id: string; highPx: number };
+  /** Those that somebody else uses. */
+  busy?: ReadonlySet<string>;
+}
+export interface PageScreensFrame {
+  /** The screens around the player, and the one the player uses. */
+  list: readonly PageScreen[];
+  used?: string;
+  camera: ArcRotateCamera;
+  nowMs: number;
+  /** The room is drawn now, on the deck of the player. */
+  inView(screen: PageScreen): boolean;
+}
+/** Nobody reads a page this small, pixels of the player's screen. */
+const LEAST_PX = 12;
+/** Seconds of the way to a screen and back. */
+const GLIDE_S = 0.55;
+/** In use, everything farther than this before the glass is left out. */
+const CLEAR_M = 0.45;
+/** The page lies so far before the glass. */
+const LIFT_M = 0.006;
+/** From the glass of a panel back to its wall. */
+const PANEL_M = 0.19;
+const BEZEL_M = 0.025,
+  DEPTH_M = 0.05;
+
+/** Pages are painted for so long in one frame, ms; the others follow in the next ones.
+ * All maps of a room change in the same moment, and all its screens are new at once. */
+const PAINT_MS = 2;
+
+/** The glass with its canvas: a small one for the room, a larger one in use. There is
+ * none before somebody can read the page. */
+interface Glass {
+  use: ScreenUse;
+  page: ReturnType<typeof createScreenGlass>;
+  texture?: CanvasTexture;
+  /** The page is on it. */
+  painted: boolean;
+}
+interface Shown {
+  screen: PageScreen;
+  root: TransformNode;
+  stand?: Mesh;
+  light?: ReturnType<typeof createScreenLight>;
+  glass: Glass;
+  drawing: ScreenDrawing;
+}
+export const pageScreen = (
+  place: PageScreenPlace,
+  owner: WorldScreen["owner"],
+  now: PageScreensState | undefined,
+): PageScreen => ({
+  ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
+  ...{ shape: "flat", readM: place.reachM },
+  shows:
+    place.page === "cameras"
+      ? // Those that it shows now are known to the pictures behind the page.
+        { kind: "page-with-feeds", page: place.page, feeds: [] }
+      : { kind: "page", page: place.page, about: place.about },
+  ...(now?.live?.id === place.id &&
+    now.used !== place.id && { highPx: now.live.highPx }),
+  viewer:
+    now?.used === place.id || now?.live?.id === place.id
+      ? "own"
+      : now?.busy?.has(place.id)
+        ? "busy"
+        : "nobody",
+});
+/** A camera picture shines through the page, and gives the light of the glass. */
+const pictureBehind = ({ shows }: PageScreen) =>
+  shows.kind === "page-with-feeds";
+const ease = (t: number) => t * t * (3 - 2 * t);
+const place = (s: PageScreen) =>
+  [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM]
+    .concat(s.shape === "curved" ? 1 : 0)
+    .join();
+
+interface Housing {
+  shell: string;
+  /** Plates that came from somewhere else, on old and mended devices. */
+  patches?: readonly string[];
+}
+const PLAIN_HOUSING: Housing = { shell: "#2c323c" };
+/** What a device looks like goes with the look of its pages. */
+const HOUSINGS: Partial<Record<ScreenTheme, Housing>> = {
+  federation: { shell: "#d8d2c2" },
+  medical: { shell: "#e6efee" },
+  security: { shell: "#141a28" },
+  industrial: { shell: "#c98f14" },
+  riftjack: { shell: "#6a2414", patches: ["#c96a1c", "#5b6068", "#2c5a4e"] },
+  corsair: { shell: "#7a431c", patches: ["#3c6a78", "#c79a2a"] },
+  amber: { shell: "#4a4335" },
+};
+export function attachPageScreens(
+  scene: Scene,
+  parent: TransformNode,
+  options: {
+    /** Height of the floor of a deck. */
+    elevationM(deck: number): number;
+    drawing(screen: WorldScreen): ScreenDrawing;
+  },
+) {
+  const shown = new Map<string, Shown>(),
+    housing = new StandardMaterial("page-screen housing", scene);
+  // The colour of a housing is in its corners, so that all share one material.
+  housing.specularColor = Color3.FromHexString("#1a1e24");
+  // Rooms without lamps still show an outline around the light of the glass.
+  housing.emissiveColor = Color3.FromHexString("#0b0d11");
+  let used: string | undefined,
+    /** 0: the player's own view. 1: before the glass. */
+    way = 0,
+    glideTo: Shown | undefined,
+    uploads = 0,
+    bytes = 0,
+    /** Whose turn it is in the next frame. */
+    turn = 0;
+
+  /** Housing, and what holds it, as one mesh. */
+  function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
+    const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
+    const box = (
+      w: number,
+      h: number,
+      d: number,
+      at: [number, number, number],
+      color: string = shell,
+    ) => {
+      const part = CreateBox(
+        "page-screen part",
+        { width: w, height: h, depth: d },
+        scene,
+      );
+      part.position.set(...at);
+      const { r, g, b } = Color3.FromHexString(color);
+      part.setVerticesData(
+        VertexBuffer.ColorKind,
+        Array.from({ length: part.getTotalVertices() }, () => [
+          ...[r, g, b, 1],
+        ]).flat(),
+      );
+      return part;
+    };
+    const parts = [
+      box(widthM + 2 * BEZEL_M, heightM + 2 * BEZEL_M, DEPTH_M, [
+        0,
+        0,
+        -DEPTH_M / 2 - 0.004,
+      ]),
+      // Plates of other devices over the worn corners, in front of the rim only.
+      ...patches.map((color, i) => {
+        const side = i % 2 ? 1 : -1,
+          up = i % 3 ? -1 : 1,
+          w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+        return box(
+          w,
+          BEZEL_M * 1.1,
+          0.012,
+          [
+            side * (widthM / 2 - w * 0.55),
+            up * (heightM / 2 + BEZEL_M * 0.5),
+            0.004,
+          ],
+          color,
+        );
+      }),
+    ];
+    if (mount === "desk") {
+      const lean = (leanDeg * Math.PI) / 180,
+        down = heightM / 2 + 0.05,
+        foot = box(Math.min(0.3, widthM * 0.5), 0.025, 0.2, [
+          0,
+          -down * Math.cos(lean),
+          -DEPTH_M,
+        ]),
+        neck = box(0.06, 0.14, 0.04, [0, -down + 0.05, -DEPTH_M - 0.01]);
+      foot.rotation.x = lean;
+      parts.push(foot, neck);
+    }
+    const mesh = Mesh.MergeMeshes(parts, true)!;
+    mesh.name = "page-screen housing";
+    mesh.material = housing;
+    mesh.isPickable = false;
+    return setMeshRole(mesh, "equipment");
+  }
+  function glassOf(
+    screen: PageScreen,
+    root: TransformNode,
+    use: ScreenUse,
+  ): Glass {
+    const page = (pictureBehind(screen) ? createPageGlass : createScreenGlass)(
+      scene,
+      glassPart(
+        scene,
+        `page-screen:${screen.id}:page`,
+        screen,
+        { x: 0, y: 0, w: 1, h: 1 },
+        LIFT_M,
+      ),
+      undefined,
+    );
+    page.mesh.parent = root;
+    page.sharp(use === "use");
+    return { use, page, painted: false };
+  }
+  function canvasOf(screen: PageScreen, use: ScreenUse) {
+    // Smaller copies as well, so that nothing shimmers while the camera moves.
+    const texture = new CanvasTexture(
+      `page-screen:${screen.id}`,
+      ...([canvasPixels(screen, use), scene, true] as const),
+    );
+    texture.anisotropicFilteringLevel = 8;
+    texture.hasAlpha = pictureBehind(screen);
+    return texture;
+  }
+  const drop = ({ page, texture }: Glass) => {
+    page.dispose();
+    texture?.dispose();
+  };
+  /** True when something on it changed. */
+  function paint({ screen, glass, drawing }: Shown, nowMs: number) {
+    const texture = (glass.texture ??= canvasOf(screen, glass.use)),
+      part = drawing.paint(
+        texture.getContext() as unknown as CanvasRenderingContext2D,
+        texture.getSize(),
+        screen,
+        nowMs,
+      );
+    if (!part) return false;
+    texture.send(part);
+    if (!glass.painted) glass.page.picture(texture);
+    glass.painted = true;
+    uploads++;
+    bytes += part.w * part.h * 4;
+    return true;
+  }
+  function create(screen: PageScreen): Shown {
+    const root = new TransformNode(`page-screen:${screen.id}`, scene),
+      [x, y, z] = screen.at;
+    root.parent = parent;
+    root.position.set(x, options.elevationM(screen.deck) + z, -y);
+    root.rotation.set(
+      (-screen.leanDeg * Math.PI) / 180,
+      Math.PI - (screen.facingDeg * Math.PI) / 180,
+      0,
+    );
+    const own = screen.mount === "desk" || screen.mount === "wall",
+      stand = own ? standOf(screen) : undefined,
+      light = pictureBehind(screen)
+        ? undefined
+        : createScreenLight(scene, `page-screen:${screen.id}:light`, {
+            ...{ widthM: screen.widthM, heightM: screen.heightM },
+            ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
+            ...(screen.mount === "panel" && { wallM: PANEL_M }),
+          });
+    if (light) light.mesh.parent = root;
+    if (stand) stand.parent = root;
+    return {
+      ...{ screen, root, stand, light },
+      glass: glassOf(screen, root, "room"),
+      drawing: options.drawing(screen),
+    };
+  }
+  function remove(own: Shown) {
+    own.drawing.dispose?.();
+    drop(own.glass);
+    own.light?.dispose();
+    own.stand?.dispose();
+    own.root.dispose();
+    shown.delete(own.screen.id);
+    if (glideTo === own) {
+      glideTo = undefined;
+      way = 0;
+    }
+  }
+  const middle = new Vector3(),
+    front = new Vector3(),
+    aim = new Vector3(),
+    offset = new Vector3(),
+    way3 = new Vector3(),
+    back = new Matrix(),
+    /** The camera of the picture that the player looks at, and where it stood. */
+    seen = Matrix.Identity(),
+    eye = new Vector3();
+  let player: ArcRotateCamera | undefined;
+  const watch = scene.onAfterRenderCameraObservable.add((camera) => {
+    if (camera !== player) return;
+    seen.copyFrom(camera.getTransformationMatrix());
+    eye.copyFrom(camera.globalPosition);
+  });
+  /** Where the camera stands before a glass: its place around the middle. */
+  function before({ root, screen }: Shown, camera: ArcRotateCamera) {
+    root.computeWorldMatrix(true);
+    middle.copyFrom(root.getAbsolutePosition());
+    Vector3.TransformNormalFromFloatsToRef(
+      ...([0, 0, 1] as const),
+      root.getWorldMatrix(),
+      front,
+    );
+    front.normalize();
+    const engine = scene.getEngine(),
+      aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
+      tan = Math.tan(camera.fov / 2);
+    return (
+      Math.max(screen.heightM / (2 * tan), screen.widthM / (2 * tan * aspect)) /
+      USE_FILLS
+    );
+  }
+  const heightPx = ({ root, screen }: Shown, camera: ArcRotateCamera) =>
+    (screen.heightM * scene.getEngine().getRenderHeight()) /
+    (2 *
+      Math.max(
+        0.01,
+        Vector3.Distance(root.getAbsolutePosition(), camera.globalPosition),
+      ) *
+      Math.tan(camera.fov / 2));
+
+  return {
+    /** Before the camera is final: on the way to the glass in use, and back. Gives
+     * the metres before the camera in which nothing is drawn. */
+    aim(camera: ArcRotateCamera, dt: number, reducedMotion?: boolean) {
+      const own = used === undefined ? undefined : shown.get(used);
+      if (own) glideTo = own;
+      const step = reducedMotion ? 1 : Math.min(dt, 0.1) / GLIDE_S;
+      way = Math.min(1, Math.max(0, way + (own ? step : -step)));
+      if (!glideTo || !way) {
+        glideTo = undefined;
+        return 0;
+      }
+      const distance = before(glideTo, camera),
+        t = ease(way);
+      // From the place where the camera would be to the one before the glass.
+      const { alpha, beta, radius } = camera,
+        flat = radius * Math.sin(beta);
+      offset.set(
+        flat * Math.cos(alpha),
+        radius * Math.cos(beta),
+        flat * Math.sin(alpha),
+      );
+      front.scaleInPlace(distance);
+      Vector3.LerpToRef(camera.target, middle, t, aim);
+      Vector3.LerpToRef(offset, front, t, offset);
+      camera.target.copyFrom(aim);
+      camera.radius = Math.max(0.05, offset.length());
+      camera.beta = Math.acos(
+        Math.min(1, Math.max(-1, offset.y / camera.radius)),
+      );
+      camera.alpha = Math.atan2(offset.z, offset.x);
+      // Whoever stands before the glass is not in the way of the one who uses it.
+      return t ** 3 * Math.max(0, camera.radius - CLEAR_M);
+    },
+    /** Just before the scene is drawn. True when something on a glass changed. */
+    frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
+      let changed = false;
+      used = inUse;
+      player = camera;
+      const wanted = new Map(list.map((screen) => [screen.id, screen])),
+        readable: Shown[] = [];
+      for (const own of [...shown.values()]) {
+        const next = wanted.get(own.screen.id);
+        if (next && place(next) === place(own.screen) && inView(next)) {
+          own.screen = next;
+          continue;
+        }
+        if (own.screen.id === used && next) continue;
+        remove(own);
+        changed = true;
+      }
+      for (const screen of list) {
+        let own = shown.get(screen.id);
+        if (!own) {
+          if (!inView(screen)) continue;
+          shown.set(screen.id, (own = create(screen)));
+          changed = true;
+        }
+        const { kind } = screen.shows,
+          mode: ScreenMode = kind === "off" || kind === "broken" ? kind : "on",
+          use = screen.viewer === "own" ? "use" : "room";
+        if (own.glass.use !== use) {
+          drop(own.glass);
+          own.glass = glassOf(screen, own.root, use);
+        }
+        const { page } = own.glass;
+        page.state(mode);
+        own.light?.show(mode);
+        page.brightness(screen.brightness);
+        own.light?.brightness(screen.brightness);
+        if (
+          mode === "on" &&
+          heightPx(own, camera) >= LEAST_PX &&
+          camera.isInFrustum(page.mesh)
+        )
+          // What the player uses, or can use from here, answers in the same frame.
+          if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
+          else readable.push(own);
+      }
+      const started = performance.now(),
+        first = turn;
+      turn = 0;
+      for (let i = 0; i < readable.length; i++) {
+        const at = (first + i) % readable.length;
+        if (i && performance.now() - started > PAINT_MS) {
+          turn = at;
+          break;
+        }
+        changed = paint(readable[at]!, nowMs) || changed;
+      }
+      return changed;
+    },
+    /** The pixel of a glass under a point of the picture, 0..1 from its top left: with
+     * the camera of that picture, so the size of the canvas behind it means nothing.
+     * With `id` also beside the glass, for a pointer that is held down; without it only
+     * on the nearest one. */
+    point(x: number, y: number, id?: string) {
+      way3.set(2 * x - 1, 1 - 2 * y, 0.5);
+      seen.invertToRef(back);
+      Vector3.TransformCoordinatesToRef(way3, back, way3);
+      way3.subtractInPlace(eye);
+      let nearest:
+        { id: string; x: number; y: number; distance: number } | undefined;
+      for (const { screen, root, glass } of shown.values()) {
+        if (id !== undefined && screen.id !== id) continue;
+        root.getWorldMatrix().invertToRef(back);
+        const hit = glassHit(
+          screen,
+          Vector3.TransformCoordinates(eye, back),
+          Vector3.TransformNormal(way3, back),
+          LIFT_M,
+        );
+        if (
+          !hit ||
+          (id === undefined &&
+            Math.max(Math.abs(hit.u - 0.5), Math.abs(hit.v - 0.5)) > 0.5) ||
+          (nearest?.distance ?? Infinity) < hit.distance
+        )
+          continue;
+        const { width, height } = canvasPixels(screen, glass.use);
+        nearest = {
+          ...{ id: screen.id, distance: hit.distance },
+          ...{ x: hit.u * width, y: hit.v * height },
+        };
+      }
+      return nearest;
+    },
+    /** So high is a glass in the picture, as a part of it. */
+    high(id: string) {
+      const it = shown.get(id);
+      if (!it || !player) return 0;
+      return (
+        it.screen.heightM /
+        (2 *
+          Math.max(0.01, Vector3.Distance(it.root.getAbsolutePosition(), eye)) *
+          Math.tan(player.fov / 2))
+      );
+    },
+    /** The glass before the camera: its pictures are worth more pixels. */
+    used: () => (used !== undefined && shown.has(used) ? used : undefined),
+    drawing: (id: string) => shown.get(id)?.drawing,
+    /** For the pointer, as things of the room. */
+    things: () =>
+      [...shown.values()].map(({ screen, stand, glass }) => ({
+        id: screen.id,
+        meshes: [...(stand ? [stand] : []), glass.page.mesh],
+      })),
+    /** For measuring. */
+    stats: () => ({ screens: shown.size, uploads, bytes, way }),
+    dispose() {
+      scene.onAfterRenderCameraObservable.remove(watch);
+      for (const own of [...shown.values()]) remove(own);
+      housing.dispose();
+    },
+  };
+}
+export type PageScreens = ReturnType<typeof attachPageScreens>;

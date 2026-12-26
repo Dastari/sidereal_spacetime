@@ -247,6 +247,8 @@ export interface DoorUpdate {
    * they override every presentation rule above (wiki `Systems/Ship Logic`).
    */
   logic?: ReadonlyMap<string, boolean>;
+  /** Rooms whose light warns of missing air. */
+  alarm?: readonly string[];
   /** Apertures with a server-confirmed active atmospheric barrier. */
   fields?: ReadonlySet<string>;
 }

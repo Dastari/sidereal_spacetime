@@ -10,7 +10,8 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import type { Facility } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -33,6 +34,7 @@ import {
   lay,
   swap,
 } from "./factory-floor-demo";
+import { handDesign } from "./hand-machines";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -686,7 +688,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
   },
 ];
 export const lineDesign = (id: string) =>
-  LINE_DESIGNS.find((design) => design.id === id);
+  LINE_DESIGNS.find((design) => design.id === id) ?? handDesign(id);
 
 /** The room of a station that a design is made for. */
 export function lineRoom(designId: string) {
@@ -699,7 +701,7 @@ export const lineLoadKw = ({
   machines,
   pieces,
 }: Pick<FactoryLayout, "machines" | "pieces">) =>
-  machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
+  machines.reduce((sum, m) => sum + machineNumbers(m.facility).powerKw, 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 
 /** Empty weight of what stands there without its crates, which weigh

@@ -8,6 +8,7 @@ import {
   isInventoryItem,
 } from "@sidereal/content/inventory";
 import { hasOrigin, itemSources } from "@sidereal/content/item-sources";
+import { batchSeconds, isFacility } from "@sidereal/content/machine-numbers";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { FACILITY_NAMES } from "@sidereal/canvas-ui/machines";
@@ -47,6 +48,8 @@ const machineName = (id: string) =>
     /_(sm|md|lg|xl)$|_/g,
     (_, size) => (size ? ` ${String(size).toUpperCase()}` : " "),
   );
+const secondsOf = (facility: string, seconds: number) =>
+  isFacility(facility) ? batchSeconds({ facility, seconds }) : seconds;
 const KINDS = {
   made: "Made",
   mined: "Mined",
@@ -84,7 +87,7 @@ export function sourceGroup(
     if (s.kind === "made") {
       add(
         "Made in",
-        `${machineName(s.facility)}, ${s.output} in ${s.seconds} s`,
+        `${machineName(s.facility)}, ${s.output} in ${secondsOf(s.facility, s.seconds)} s`,
       );
       bill("Needs", s.inputs);
       bill("Leaves", s.waste ?? {});

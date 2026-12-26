@@ -6,6 +6,7 @@ import {
 import { STATION_POSTS } from "@sidereal/content/station-posts";
 import { searchRoundWays } from "./station-round-ways";
 import { stationStructure } from "./station-structure";
+import { beatBlocked, firstRound } from "./watch-beats";
 import {
   editPeopleDocument,
   peopleCommands,
@@ -223,4 +224,68 @@ test("somebody a story needs cannot be published away", () => {
   expect(peopleProblems(document, keystone, needed)).toMatchObject([
     { code: "story-person-missing", severity: "error" },
   ]);
+});
+
+test("a patrol of drones is changed, taken back, and must have room for its round", () => {
+  const [arrivals] = initial.beats;
+  expect(beatBlocked(keystone, arrivals!)).toBeUndefined();
+  const plain = {
+      ...{ id: "patrol-1", wing: "main", deck: 2, level: 9 },
+      ...{ rooms: ["arrivals"], drones: ["scout"] },
+    },
+    round = firstRound(keystone, plain, [117, 108.8])!,
+    beat = { ...plain, round };
+  expect(round).toHaveLength(2);
+  const { document, undo } = editPeopleDocument(
+    initial,
+    readPeopleCommands(
+      [
+        { do: "fly", beat },
+        { do: "fly", beat: { ...arrivals!, drones: ["brute"], level: 7 } },
+      ],
+      initial.planId,
+    ),
+    keystone,
+  );
+  expect(peopleProblems(document, keystone)).toEqual([]);
+  expect(peopleDifference(initial, document, keystone.plan)).toEqual([
+    "Patrol of Arrivals hall has 1 drone instead of 2, is level 7 instead of 5",
+    "New: Patrol of Arrivals hall, 1 drone",
+  ]);
+  expect(editPeopleDocument(document, undo).document).toEqual(initial);
+
+  // Outside its rooms, and through the wall to Security.
+  const blockedBy = (corner: StationPoint) =>
+    peopleProblems(
+      { ...initial, beats: [{ ...beat, round: [round[0]!, corner] }] },
+      keystone,
+    ).map(({ text }) => text.split(": ")[1]);
+  expect(blockedBy([0, 0])[0]).toMatch("corner 2 is outside its rooms");
+  expect(
+    peopleProblems(
+      {
+        ...initial,
+        beats: [
+          {
+            ...beat,
+            rooms: ["arrivals", "security"],
+            round: [
+              [117, 110],
+              [124, 103],
+            ],
+          },
+        ],
+      },
+      keystone,
+    )[0]!.text,
+  ).toMatch("something is in the way from corner 1 to 2");
+  // A list from before patrols could be changed has the ones that ship.
+  const { beats: _, ...old } = initial;
+  expect(plainPeopleDocument(old).beats).toEqual(initial.beats);
+  expect(() =>
+    readPeopleCommands(
+      [{ do: "fly", beat: { ...beat, drones: ["tank"] } }],
+      initial.planId,
+    ),
+  ).toThrow("Unknown type of drone");
 });

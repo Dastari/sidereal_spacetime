@@ -6,13 +6,19 @@
  * - selected room highlight + 1 m grid edge dragging with live rule checks;
  * - plain-word refusal notices when a move is disallowed.
  */
-import type { StationPlan, StationRect } from "@sidereal/content/station-plan";
+import type {
+  StationPlan,
+  StationRect,
+  StationWing,
+} from "@sidereal/content/station-plan";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import { drawSegmented } from "../kit/choices/toggles";
 import { clamp, pushControl } from "../kit/data/interaction";
 import {
   createMapView,
   type MapArea,
   type MapFrame,
+  type MapLine,
   type MapScene,
 } from "../kit/data/map-view";
 import { drawIconButton } from "../kit/display/button";
@@ -59,6 +65,8 @@ export interface StationPlanViewProps {
   readonly onResizeRoom?: (roomId: string, rect: StationRect) => void;
   /** The furniture of the room somebody works in. */
   readonly furniture?: StationFurnitureProps;
+  /** What a wing is called. Left out: by its id. */
+  readonly wingName?: (id: string) => string;
   /** Something is about to be put down. Nothing else can be pressed until then. */
   readonly placing?: StationPlacingProps;
 }
@@ -108,6 +116,51 @@ function selectedDeckWing(
   return f ? { wing: f.wing, deck: f.deck } : undefined;
 }
 
+/** The rooms of the other wings on a deck as outlines, the way they stand
+ * beside this wing: so a turn of a wing is seen. */
+function otherWings(
+  plan: StationPlan,
+  wing: StationWing,
+  deck: number,
+): MapLine[] {
+  return plan.rooms.flatMap((room) => {
+    const own = plan.wings.find((w) => w.id === room.wing);
+    if (!own || own === wing || room.deck !== deck || room.kind === "void")
+      return [];
+    const [x0, y0, x1, y1] = room.rect;
+    return {
+      id: `beside-${room.id}`,
+      look: "under",
+      color: alpha(palette.muted, 0.6),
+      points: [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+        [x0, y0],
+      ].map(([x, y]) => stationToWing(wing, wingToStation(own, [x!, y!]))),
+    };
+  });
+}
+
+/** What "show all" fits: the wing, and of the others what stands within 16 m,
+ * so a small wing stays large enough to work in. */
+const around = (
+  [x0, y0, x1, y1]: StationRect,
+  lines: readonly MapLine[],
+): StationRect => {
+  const near = 16,
+    at = lines.flatMap(({ points }) => points),
+    x = at.map((p) => clamp(p[0], x0 - near, x1 + near)),
+    y = at.map((p) => clamp(p[1], y0 - near, y1 + near));
+  return [
+    Math.min(x0, ...x),
+    Math.min(y0, ...y),
+    Math.max(x1, ...x),
+    Math.max(y1, ...y),
+  ];
+};
+
 export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
   const view = createMapView(ui, `${id}-map`, {
     label: "Station floor plan",
@@ -118,8 +171,12 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
   });
 
   const furniture = createStationFurnitureView(ui, id);
+  // What was asked for, and what the last frame showed. While a change is on
+  // its way the plan can lack the wing for a frame; the choice stays.
   let currentWing = "";
   let currentDeck: number | undefined;
+  let shownWing = "";
+  let deckInView: number | undefined;
   let lastPlanId = "";
   let lastPickKey = "";
   let drag: EdgeDragState | undefined;
@@ -127,10 +184,10 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
 
   return {
     get deck() {
-      return currentDeck;
+      return deckInView;
     },
     get wing() {
-      return currentWing;
+      return shownWing;
     },
     /** So many metres a pointer is off by, at this zoom. */
     get near() {
@@ -158,9 +215,9 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         view.fit();
       }
       if (pickKey && pickKey !== lastPickKey) {
-        lastPickKey = pickKey;
         const target = selectedDeckWing(plan, selected);
         if (target) {
+          lastPickKey = pickKey;
           if (target.wing !== currentWing) {
             currentWing = target.wing;
             view.fit();
@@ -170,7 +227,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
       }
 
       const activeWing = wings.find((w) => w.id === currentWing) ?? wings[0]!;
-      currentWing = activeWing.id;
+      shownWing = activeWing.id;
 
       const decks = [
         ...new Set(
@@ -183,7 +240,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         currentDeck !== undefined && decks.includes(currentDeck)
           ? currentDeck
           : (decks.at(-1) ?? activeWing.decks[0] ?? 1);
-      currentDeck = shownDeck;
+      deckInView = shownDeck;
 
       // Top bar: deck switcher (+ wing switcher if multi-wing) + compact summary
       const barH = 32;
@@ -225,7 +282,9 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             value: activeWing.id,
             options: wings.map((w) => ({
               value: w.id,
-              label: w.id[0] ? w.id[0].toUpperCase() + w.id.slice(1) : w.id,
+              label:
+                p.wingName?.(w.id) ??
+                (w.id[0] ? w.id[0].toUpperCase() + w.id.slice(1) : w.id),
             })),
             change: (value) => {
               currentWing = value;
@@ -269,8 +328,11 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
       });
       const metre = 1 / view.camera.scale;
       const markSize = clamp(4 * metre, 14, 22);
+      const others = otherWings(plan, activeWing, shownDeck);
       const scene: MapScene = {
         ...base,
+        bounds: around(base.bounds, others),
+        lines: [...others, ...base.lines],
         grid: 1,
         areas,
         marks: base.marks.map((m) => ({
