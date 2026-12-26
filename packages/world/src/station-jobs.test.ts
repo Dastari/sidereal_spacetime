@@ -7,6 +7,10 @@ vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { EXPERIENCE } from "@sidereal/content/progression";
+import {
+  JOB_BOARD_REACH_M,
+  STATION_JOB_BOARDS,
+} from "@sidereal/content/station-job-boards";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -210,6 +214,20 @@ it("hands out a patrol at the counter, and pays for it there once", () => {
     { reason: "patrol", currency: "credits", delta: 600n },
     { reason: "patrol", currency: CHITS, delta: 20n },
   ]);
+});
+it("serves whoever stands at the board of the jobs, and nobody farther away", () => {
+  const board = STATION_JOB_BOARDS.find((b) => b.shopId === JOB.shopId)!;
+  const stand = (awayM: number) =>
+    f.db.character.id.update({
+      ...f.db.character.id.find("me"),
+      localX: board.at[0],
+      localY: board.at[1] - awayM,
+    });
+  stand(JOB_BOARD_REACH_M + 0.5);
+  expect(() => takeStationJob(f.ctx, f.args())).toThrow(/Go to the counter/);
+  stand(JOB_BOARD_REACH_M - 0.5);
+  takeStationJob(f.ctx, f.args());
+  expect(f.job().state).toBe("active");
 });
 it("counts the points in order, near and slow, in the ship the player flies", () => {
   takeStationJob(f.ctx, f.args());

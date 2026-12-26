@@ -2,7 +2,8 @@
  * belts and crates around it (#698). Rules only: the server decides who may
  * give an order, and moves the goods that come back. */
 import { STORE, TANK } from "@sidereal/content/conveyor";
-import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import { transportFor } from "@sidereal/content/factory";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
   madeIn,
   type Bill,
@@ -151,7 +152,7 @@ function planFor(
   if (!plant || !product || recipe?.facility !== plant.facility)
     return "This machine cannot make that";
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
-  const { bufferUnits } = FACTORY_PROFILES[plant.facility];
+  const { bufferUnits } = machineNumbers(plant.facility);
   const byHand = plant.size === "sm";
   const beltedOut = net.sources.some(
     (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,

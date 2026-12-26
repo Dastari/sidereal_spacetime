@@ -785,6 +785,8 @@ import * as research from "./research";
 import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as screenFeedTables from "./screen-feed-tables";
+import * as screenFeeds from "./screen-feeds";
 import * as stationAlarm from "./station-alarm";
 import * as stationMap from "./station-map";
 import {
@@ -1340,6 +1342,9 @@ const db = schema(
     stationAlarm: stationSightTables.stationAlarm,
     characterStationMap,
     stationCameraWatch: stationSightTables.stationCameraWatch,
+    stationScreenPick: screenFeedTables.stationScreenPick,
+    stationScreenWatch: screenFeedTables.stationScreenWatch,
+    stationScreenRoom: screenFeedTables.stationScreenRoom,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
@@ -2263,6 +2268,7 @@ function walkUpToNow(
   due += noted;
   if (due <= 0n) return open();
   walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  screenFeeds.checkScreenWatcher(ctx, actor.id);
   return open();
 }
 /** Before any action of a player: the body stands where the repeats of its held key have brought it. */
@@ -2273,7 +2279,7 @@ function settleWalk(ctx: WorldContext) {
     command = actor && ctx.db.input.characterId.find(actor.id);
   if (!actor || !command?.walkDueMicros) return;
   const lastStep = lastStepMicros(ctx.db);
-  if (lastStep !== undefined && holdsWalk(ctx, actor, command))
+  if (lastStep !== undefined && holdsWalk(ctx, actor, command)) {
     walkFor(
       ctx,
       actor.id,
@@ -2281,6 +2287,8 @@ function settleWalk(ctx: WorldContext) {
       command.walkDueMicros,
       new Timestamp(lastStep),
     );
+    screenFeeds.checkScreenWatcher(ctx, actor.id);
+  }
   const stored = ctx.db.input.characterId.find(actor.id);
   if (stored) ctx.db.input.characterId.update({ ...stored, walkDueMicros: 0n });
 }
@@ -3078,6 +3086,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    screenFeeds.checkScreenWatchers(ctx);
     if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
@@ -3722,6 +3731,11 @@ export const evaSetHelmetSeal = db.reducer(
 export const evaSetNightVision = db.reducer(
   { on: t.bool() },
   auth.gameAction(alive(eva.evaSetNightVision), true),
+);
+/** The lamps on helmet and gun, on or off. */
+export const evaSetLamp = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(eva.evaSetLamp), true),
 );
 export const setShipGravity = db.reducer(
   {
@@ -5768,6 +5782,26 @@ export const visibleStationGates = db.view(
   { name: "visible_station_gates", public: true },
   t.array(stationWaysTables.visibleStationGateProjection),
   auth.gameView(stationWays.visibleStationGates),
+);
+// Camera pictures on the screens the player stands at, and who is on them (#1761).
+export const ownScreenFeeds = db.view(
+  { name: "own_screen_feeds", public: true },
+  t.array(screenFeedTables.screenFeedProjection),
+  auth.gameView(screenFeeds.ownScreenFeeds),
+);
+export const visibleScreenPeople = db.view(
+  { name: "visible_screen_people", public: true },
+  t.array(screenFeedTables.screenPersonProjection),
+  auth.gameView(screenFeeds.visibleScreenPeople),
+);
+export const visibleScreenLooks = db.view(
+  { name: "visible_screen_looks", public: true },
+  t.array(crewPresentation.crewPresentationProjection),
+  auth.gameView(screenFeeds.visibleScreenLooks),
+);
+export const switchScreenCamera = db.reducer(
+  { screenId: t.string(), slot: t.i32(), cameraId: t.string() },
+  auth.gameAction(alive(screenFeeds.switchScreenCamera), true),
 );
 export const callStationLift = db.reducer(
   { liftId: t.string(), deck: t.i32() },
