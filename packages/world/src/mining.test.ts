@@ -23,6 +23,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
 import { stepShipSalvageDrones } from "./ship-salvage-drone";
+import { setSecret } from "./mining-test-field";
 import { spawnMiningPiece } from "./salvage";
 
 const MULE_PIN = SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!;
@@ -216,6 +217,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
 
       // Find one rock with a loot-crate find and one rock with a wreck find.
       const baseCell = spatialCell(startPose);
+      setSecret(harness.db);
       const cellRocks = [
         ...fieldRocksInCell(field, doc.bodies, baseCell.cellX, baseCell.cellY, {
           systemId: startPose.systemId,
@@ -227,7 +229,10 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           baseCell.cellY,
           { systemId: startPose.systemId },
         ),
-      ];
+      ].map(
+        ({ id }) =>
+          resolveProceduralFieldRock(harness.db, startPose.systemId, id)!.rock,
+      );
       const lootRock = cellRocks.find((r) => r.find?.kind === "loot-crate")!;
       const wreckRock = cellRocks.find(
         (r) => r.find?.kind === "wreck" && r.id !== lootRock.id,

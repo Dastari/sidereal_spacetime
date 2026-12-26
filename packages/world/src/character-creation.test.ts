@@ -14,7 +14,7 @@ vi.mock("./auth", () => ({
 import { SHIP_OPERATOR } from "./ship-operator";
 import { ensureCanonicalSystem } from "./shared-world";
 import "./prefab-ship-spawners";
-import { prefabShipSpawner } from "./ship-assign";
+import { prefabShipSpawner, prefabShipSpawners } from "./ship-assign";
 import { onboardNewCharacter, setStarterPrefab } from "./ship-policy";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
@@ -253,8 +253,19 @@ describe("createCrewCharacter authority (#217)", () => {
 
   test("honors operator-configured starter prefab policy through onboardNewCharacter", () => {
     const f = fixture();
-    const wren = prefabShipSpawner("fed.s.wren")!;
+    const wren = prefabShipSpawner("fed.s.wren-plan")!;
     f.as(SHIP_OPERATOR);
+    // No new captain gets a ship of an earlier plan (#509).
+    for (const { prefabId, catalogRevision } of prefabShipSpawners())
+      if (/^fed\.s\.wren$|-fleet$|^rj\.m\.marauder$/.test(prefabId))
+        expect(() =>
+          setStarterPrefab(f.ctx, {
+            operationId: `policy-${prefabId}`,
+            prefabId,
+            expectedCatalogRevision: catalogRevision,
+            allowLegacy: false,
+          }),
+        ).toThrow("earlier plan");
     setStarterPrefab(f.ctx, {
       operationId: "policy-wren",
       prefabId: wren.prefabId,
