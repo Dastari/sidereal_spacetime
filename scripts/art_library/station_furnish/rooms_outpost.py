@@ -214,14 +214,14 @@ def hangar_lobby():
     """Over the landing bay: seats at the glass, and the lift down to the ships."""
     r = Room("hangar-lobby")
     r.put("seat.row.3", 1.5, 6.0, 270)
-    # Between the sign and the lift, with its front to who comes in.
-    r.wall("n", 6.5, ["vend.drink"])
+    # Beside the glass, with its front to who comes in.
+    r.wall("w", 10.5, ["vend.drink"])
     r.wall("s", 3.0, ["locker.row.2"], gap=0)
     r.put("crate.stack.a", 12.8, 1.2, 0, RED)
     r.put("crate.stack.c", 7.0, 0.75, 0, AMBER)
-    r.put("barrel.4", 1.0, 11.0, 0, RED)
+    r.put("barrel.4", 1.0, 1.0, 0, RED)
     r.put("trolley", 3.5, 11.0, 0, AMBER)
-    r.put("drum.cable", 1.2, 0.9, 12, DARK)
+    r.put("drum.cable", 5.5, 11.1, 12, DARK)
     r.person("crew.b", 3.2, 6.0, 90)
     return r
 
