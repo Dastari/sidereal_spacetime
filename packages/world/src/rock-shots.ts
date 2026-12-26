@@ -143,7 +143,7 @@ function settle(
     options = {
       nowMicros: now,
       respawnSeconds,
-      blocked: placeTaken(ctx, systemId, rock.id),
+      blocked: placeTaken(ctx, systemId, rock),
     },
     before = readRockVeins(rock, state),
     lumps: (Spot & { materialId: string; units: number })[] = [],

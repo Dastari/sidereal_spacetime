@@ -34,6 +34,7 @@
     "./body-lamps": "./src/body-lamps.ts",
     "./gun-lamp-model": "./src/gun-lamp-model.ts",
     "./ship-lamps": "./src/ship-lamps.ts",
+    "./ship-cameras": "./src/ship-cameras.ts",
     "./wild-gates": "./src/wild-gates.ts",
     "./jump-parts": "./src/jump-parts.ts",
     "./quantum-canister": "./src/quantum-canister.ts",

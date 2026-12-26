@@ -2270,6 +2270,23 @@ const spotLightSpec = lampSpec(
   },
   "Its head turns to where the pilot looks.",
 );
+/** #1761: see `ship-cameras.ts`. */
+const outsideCameraSpec: KindSpec = {
+  ...frontLightSpec,
+  kind: "outside-camera",
+  name: "Outside camera",
+  sizes: ["SM"],
+  envelope: () => outward(0.8, 0.8, 0.9),
+  hp: [30],
+  massKg: [14],
+  power: { idle: [0.1], active: [0.1] },
+  heat: { idle: [0], active: [0] },
+  cost: [420],
+  techTier: [1],
+  buildTimeS: [35],
+  notes:
+    "Its picture is on the screens inside the ship. On the roof it looks all the way round.",
+};
 
 // ----------------------------------------------------------- structure/edge
 const access = (a: NonNullable<ShipComponentDefinition["access"]>) => ({
@@ -2780,6 +2797,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   droneBaySpec,
   frontLightSpec,
   spotLightSpec,
+  outsideCameraSpec,
   cargoDoorSpec,
   ...airlockSpecs,
   ...hatchSpecs,
