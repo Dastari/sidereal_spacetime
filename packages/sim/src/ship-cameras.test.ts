@@ -1,5 +1,9 @@
+import { cabinPiece, type CabinPiece } from "@sidereal/content/cabin-furniture";
 import { SHIP_PLANS } from "@sidereal/content/prefabs";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  fixtureSize,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { expect, test } from "vitest";
 import { prefabToShipMetres } from "./prefab-construction";
 import { cameraYaw, shipCameras, shipScreens } from "./ship-cameras";
@@ -80,4 +84,41 @@ test("a camera that the owner puts up looks away from the hull, one on the roof 
       .filter(({ mountId }) => mountId)
       .map(({ name }) => name.at(-1)),
   ).toEqual(["1", "2"]);
+});
+
+test("a screen on the wall of a room has its glass before the wall and looks into the room", () => {
+  // Any piece at a wall, with the glass of a screen on it.
+  const design = "cabin.finds",
+    piece = cabinPiece(design) as {
+      -readonly [K in keyof CabinPiece]: CabinPiece[K];
+    };
+  piece.glass = { at: [0.1, 0.05, 1.4], widthM: 1.6, heightM: 0.9 };
+  try {
+    const plan = SHIP_PLANS.find(({ name }) => name === "Wayfarer")!,
+      room = plan.rooms.find(({ cargoGrid }) => cargoGrid)!,
+      [x0, y0, x1, y1] = room.rect,
+      at: [number, number] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    for (const facing of ["fore", "aft", "port", "starboard"] as const) {
+      const fixture = { ...plan.fixtures![0]!, id: "tv", design, facing, at },
+        { screen, middle } = (() => {
+          const doc = { ...plan, fixtures: [fixture] } as ShipPrefabDocumentV1,
+            [w, d] = fixtureSize(fixture as never);
+          return {
+            screen: shipScreens(doc).find(({ id }) => id === "tv")!,
+            middle: prefabToShipMetres(doc)([at[0] + w / 2, at[1] + d / 2]),
+          };
+        })(),
+        a = (screen.facingDeg * Math.PI) / 180,
+        [dx, dy] = [screen.at[0] - middle[0], screen.at[1] - middle[1]];
+      expect(screen).toMatchObject({ room: room.id, page: "cameras" });
+      // Out of the wall, and along it as far as the drawing says.
+      expect(dx * Math.sin(a) + dy * Math.cos(a)).toBeCloseTo(0.05);
+      expect(Math.abs(dx * Math.cos(a) - dy * Math.sin(a))).toBeCloseTo(0.1);
+      expect(screen.wallM).toBeCloseTo(0.05 + piece.texels[1] / 32);
+      // Nothing is on it before somebody connects a camera.
+      expect(screen.slots.map(({ camera }) => camera)).toEqual([""]);
+    }
+  } finally {
+    delete piece.glass;
+  }
 });
