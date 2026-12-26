@@ -313,6 +313,8 @@ export function conditionSummary(c: Condition | undefined): string {
       return "Wanted here";
     case "tester":
       return "Is a tester";
+    case "developer":
+      return "Has developer rights";
     case "alarm":
       return "There is an alarm on the station";
     case "in-room":
@@ -433,6 +435,8 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "wanted" };
     case "tester":
       return { is: "tester" };
+    case "developer":
+      return { is: "developer" };
     case "alarm":
       return { is: "alarm" };
     case "in-room":
@@ -2016,6 +2020,7 @@ export function createFacts(
     berth: () => undefined,
     wanted: () => preset.wanted,
     tester: () => !!preset.tester,
+    developer: () => !!preset.tester,
     itemCount: (id) => (preset.items[id] ?? 0) + (extraItems?.get(id) ?? 0),
     money: (currency) => preset.money[currency] ?? 0,
     level: () => preset.level,

@@ -4,6 +4,7 @@
  */
 import { Identity } from "spacetimedb";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { DEVELOPER_WORKSPACE } from "@sidereal/sim/developer-rights";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   itemDefinitionTestTables,
@@ -66,6 +67,15 @@ export const knowledgeTables = () => ({
   pirateBase: table("id"),
   pirateShip: table("id"),
 });
+/** This account may look at the world as a developer. */
+export function developerIn(db: any, owner: Identity) {
+  db.constructionGrant ??= table("id", { by_principal: "principal" });
+  db.constructionGrant.insert({
+    ...{ id: "grant-1", principal: owner, workspaceId: DEVELOPER_WORKSPACE },
+    ...{ capability: "developer.inspect", revoked: false },
+    expiresMicros: 1n << 62n,
+  });
+}
 /** The base in the ice sends ships now. */
 export function piratesIn(db: any, on = true) {
   db.stationPatrol ??= table("stationId");

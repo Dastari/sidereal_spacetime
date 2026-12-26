@@ -23,6 +23,7 @@ export interface Facts {
   note(key: string): { value: number; ageMs: number } | undefined;
   /** Marked as a tester or holding developer rights. */
   tester?(): boolean;
+  developer?(): boolean;
   /** The alarm of the station is on. */
   alarm?(): boolean;
   /** A hidden place that is in the world, and new to the player. */
@@ -83,6 +84,8 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
     }
     case "tester":
       return facts.tester?.() ?? false;
+    case "developer":
+      return facts.developer?.() ?? false;
     case "alarm":
       return facts.alarm?.() ?? false;
     case "unknown-place":
@@ -155,6 +158,8 @@ function wordsFor(c: Leaf, facts: Facts): string {
     }
     case "tester":
       return facts.tester?.() ? "Is a tester" : "Is not a tester";
+    case "developer":
+      return facts.developer?.() ? "Is a developer" : "Is not a developer";
     case "alarm":
       return facts.alarm?.() ? "The alarm is on" : "No alarm";
     case "unknown-place":

@@ -637,16 +637,16 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       ],
     },
   },
-  /** Tester-only check exercising every step kind, a step condition, and quest music. */
+  /** Check for people with developer rights only, exercising every step kind, a step condition, and quest music. */
   "quest-system-check": {
     name: "Quest system check",
     about:
-      "Tester-only verification quest exercising visit, talk, buy, bring, step conditions and quest music.",
+      "Check for developers only, exercising visit, talk, buy, bring, step conditions and quest music.",
     summary:
       "Walk to {place:keystone.atrium}, speak with {person:keystone.freight}, buy {item:drink-water|water}, and bring it back to {person:keystone.general}.",
     giver: "keystone.general",
     level: 1,
-    when: { is: "tester" },
+    when: { is: "developer" },
     steps: [
       {
         id: "visit",

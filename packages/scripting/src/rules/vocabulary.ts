@@ -179,6 +179,13 @@ export const CONDITIONS = [
     values: [],
   },
   {
+    id: "developer",
+    label: "Has developer rights",
+    about:
+      "This account holds developer rights. A tester without them does not count.",
+    values: [],
+  },
+  {
     id: "unknown-place",
     label: "Does not know a hidden place",
     about:
@@ -452,6 +459,7 @@ export type Condition =
     }
   | { readonly is: "alarm" }
   | { readonly is: "tester" }
+  | { readonly is: "developer" }
   | { readonly is: "unknown-place"; readonly place: HiddenPlace }
   | { readonly is: "knows"; readonly fact: string }
   | { readonly is: "can-learn"; readonly fact: string };

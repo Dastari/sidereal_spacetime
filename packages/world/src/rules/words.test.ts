@@ -12,6 +12,7 @@ import { wingToStation } from "@sidereal/sim/station-structure";
 import { issuePersonalKit } from "../personal-kit";
 import { alarmOn, raiseAlarm } from "../station-alarm";
 import {
+  developerIn,
   knowledgeTables,
   piratesIn,
   STATION,
@@ -213,6 +214,7 @@ const ASKED: {
     { is: "tester" },
     () => w.db.stationTester.insert({ owner: body().owner }),
   ],
+  developer: [{ is: "developer" }, () => developerIn(w.db, body().owner)],
 };
 test.each(Object.keys(ASKED) as Question["is"][])(
   "“%s” is no, and then yes",
