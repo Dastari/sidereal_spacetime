@@ -514,6 +514,18 @@ test("rotated helm salvo damages only the first admitted hull on the requested b
   expect(ctx.db.lifecycleEvent.values.size).toBe(1);
 });
 
+test("a shot by hand at a beaten ship flies and does no harm", () => {
+  const { ctx } = fixture();
+  const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  ctx.db.contacts = [source, { ...source, shipId: "pirate", y: 80 }];
+  ctx.db.pirateShip = {
+    shipId: { find: (id: string) => id === "pirate" && { stage: "beaten" } },
+  };
+  fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
+  expect(visibleShipMountTraces(ctx)[0].hit).toBe(true);
+  expect(ctx.db.shipComponentDamage.values.size).toBe(0);
+});
+
 test("a helm shot strikes the occupied hull cell it touched and records private repairable damage", () => {
   const { ctx } = fixture();
   ctx.db.shipVoxelDamage = rows("id");
@@ -1786,6 +1798,7 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.defensePlatform = rows("shipId");
   ctx.db.factionStance = rows("key");
   ctx.db.systemBody = rows("id");
+  ctx.db.systemZone = { by_system: { filter: () => [] } };
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
   ctx.db.stationPlanHost = rows("stationId");

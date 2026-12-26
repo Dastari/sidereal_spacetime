@@ -119,7 +119,7 @@ const layout = (ui: CanvasUI, q: QuestOfferView, w: number) => ({
   own:
     textWidth(ui, nameText(q.name), LEAST) >
     w - textWidth(ui, levelText(q), 14) - 22,
-  summary: clampLines(ui, q.summary, w - 8, 4, 15).lines,
+  summary: clampLines(ui, q.summary, w - 8, 8, 15).lines,
   steps: q.steps.map((s) => clampLines(ui, s, w - 34, 2, 15, "label").lines),
 });
 export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
@@ -128,15 +128,15 @@ export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
     TITLE +
     10 +
     (l.own ? LINE : 0) +
-    l.summary.length * LINE +
-    8 +
+    drawReward(ui, { x: 0, y: 0, w: w - 8, h: 0 }, q.reward, false) +
+    4 +
     l.steps.reduce((h, s) => h + s.length * LINE + (STEP - LINE), 0) +
     8 +
-    drawReward(ui, { x: 0, y: 0, w: w - 8, h: 0 }, q.reward, false) +
+    l.summary.length * LINE +
     4
   );
 }
-/** What is asked, what it takes and what it pays. */
+/** What it pays and what to do, and then more about it: both stay in sight on a small screen. */
 export function drawQuestOffer(
   ui: CanvasUI,
   _id: string,
@@ -161,11 +161,7 @@ export function drawQuestOffer(
     color: palette.muted,
   });
   y += l.own ? LINE + 6 : TITLE + 10;
-  for (const line of l.summary) {
-    drawText(ui, line, r.x + 4, y, { size: 15, face: "body" });
-    y += LINE;
-  }
-  y += 8;
+  y += drawReward(ui, { x: r.x + 4, y, w: r.w - 8, h: 0 }, q.reward) + 4;
   l.steps.forEach((lines, i) => {
     const c = ui.ctx;
     c.save();
@@ -183,5 +179,8 @@ export function drawQuestOffer(
     y += lines.length * LINE + (STEP - LINE);
   });
   y += 8;
-  drawReward(ui, { x: r.x + 4, y, w: r.w - 8, h: 0 }, q.reward);
+  for (const line of l.summary) {
+    drawText(ui, line, r.x + 4, y, { size: 15, face: "body" });
+    y += LINE;
+  }
 }
