@@ -6021,15 +6021,15 @@
       "cells": [1, 1],
       "bounds": [
         [-0.5, -0.002, -0.26],
-        [0.5, 0.15, 1.03]
+        [0.5, 0.15, 1.035]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent"],
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 206, "vertices": 200, "draws": 1 },
-      "lod1": { "triangles": 110, "vertices": 196, "draws": 1 }
+      "lod0": { "triangles": 92, "vertices": 168, "draws": 1 },
+      "lod1": { "triangles": 92, "vertices": 168, "draws": 1 }
     },
     {
       "id": "gantry.sill.1",
@@ -6046,7 +6046,7 @@
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 100, "vertices": 64, "draws": 1 },
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
       "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
     },
     {
@@ -6057,15 +6057,15 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.002, -0.26],
-        [1.0, 0.15, 1.03]
+        [1.0, 0.15, 1.035]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent"],
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 250, "vertices": 228, "draws": 1 },
-      "lod1": { "triangles": 122, "vertices": 220, "draws": 1 }
+      "lod0": { "triangles": 102, "vertices": 188, "draws": 1 },
+      "lod1": { "triangles": 102, "vertices": 188, "draws": 1 }
     },
     {
       "id": "gantry.sill.2",
@@ -6082,7 +6082,7 @@
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 100, "vertices": 64, "draws": 1 },
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
       "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
     },
     {
@@ -6093,15 +6093,15 @@
       "cells": [4, 1],
       "bounds": [
         [-2.0, -0.002, -0.26],
-        [2.0, 0.15, 1.03]
+        [2.0, 0.15, 1.035]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent"],
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 338, "vertices": 284, "draws": 1 },
-      "lod1": { "triangles": 146, "vertices": 268, "draws": 1 }
+      "lod0": { "triangles": 122, "vertices": 228, "draws": 1 },
+      "lod1": { "triangles": 122, "vertices": 228, "draws": 1 }
     },
     {
       "id": "gantry.sill.4",
@@ -6118,25 +6118,25 @@
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 100, "vertices": 64, "draws": 1 },
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
       "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
     },
     {
       "id": "gantry.post",
       "group": "gantry",
       "note": "Corner post of a gantry",
-      "size": [0.2, 0.2, 1.35],
+      "size": [0.24, 0.24, 1.35],
       "cells": [1, 1],
       "bounds": [
-        [-0.1, -0.1, -0.28],
-        [0.1, 0.1, 1.055]
+        [-0.12, -0.12, -0.28],
+        [0.12, 0.12, 1.065]
       ],
       "lamps": 0,
-      "slots": ["secondary", "accent"],
+      "slots": ["primary", "accent"],
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 184, "vertices": 96, "draws": 1 },
+      "lod0": { "triangles": 56, "vertices": 96, "draws": 1 },
       "lod1": { "triangles": 56, "vertices": 96, "draws": 1 }
     },
     {
@@ -6222,12 +6222,12 @@
         [0.741, 0.24, 2.861]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "dark"],
+      "slots": ["primary", "secondary", "accent"],
       "pinned": [],
       "collision": [[-0.18, -0.18, 0.18, 0.18, 2.86]],
       "paint": "faction",
-      "lod0": { "triangles": 472, "vertices": 392, "draws": 1 },
-      "lod1": { "triangles": 168, "vertices": 288, "draws": 1 }
+      "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
     },
     {
       "id": "gantry.leg.15",
@@ -6240,12 +6240,12 @@
         [0.581, 0.24, 1.361]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "dark"],
+      "slots": ["primary", "secondary", "accent"],
       "pinned": [],
       "collision": [[-0.18, -0.18, 0.18, 0.18, 1.3599999999999999]],
       "paint": "faction",
-      "lod0": { "triangles": 472, "vertices": 392, "draws": 1 },
-      "lod1": { "triangles": 168, "vertices": 288, "draws": 1 }
+      "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
     },
     {
       "id": "gantry.bracket.1",
@@ -6291,14 +6291,14 @@
       "cells": [4, 2],
       "bounds": [
         [-2.0, -0.995, 0.0],
-        [2.03, 0.995, 3.96]
+        [2.039, 0.995, 3.962]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal"],
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 936, "vertices": 1128, "draws": 1 },
+      "lod0": { "triangles": 936, "vertices": 1136, "draws": 1 },
       "lod1": { "triangles": 584, "vertices": 1128, "draws": 1 }
     },
     {
@@ -6309,14 +6309,14 @@
       "cells": [2, 2],
       "bounds": [
         [-1.0, -0.995, 0.0],
-        [1.03, 0.995, 2.46]
+        [1.039, 0.995, 2.462]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal"],
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 592, "vertices": 696, "draws": 1 },
+      "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
       "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
     },
     {
@@ -6327,14 +6327,14 @@
       "cells": [2, 1],
       "bounds": [
         [-1.037, -0.495, 0.0],
-        [1.042, 0.495, 3.888]
+        [1.054, 0.495, 3.886]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal"],
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 760, "vertices": 1032, "draws": 1 },
+      "lod0": { "triangles": 760, "vertices": 1040, "draws": 1 },
       "lod1": { "triangles": 536, "vertices": 1032, "draws": 1 }
     },
     {
@@ -6345,14 +6345,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.541, -0.495, 0.0],
-        [0.542, 0.495, 2.388]
+        [0.554, 0.495, 2.386]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "metal"],
       "pinned": ["safety"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 592, "vertices": 696, "draws": 1 },
+      "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
       "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
     },
     {
@@ -6362,8 +6362,8 @@
       "size": [1, 1, 4.1],
       "cells": [1, 1],
       "bounds": [
-        [-0.456, -0.46, -0.001],
-        [0.5, 0.46, 4.0]
+        [-0.465, -0.47, -0.001],
+        [0.5, 0.47, 4.0]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent"],
@@ -6415,7 +6415,7 @@
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 244, "vertices": 152, "draws": 1 },
+      "lod0": { "triangles": 84, "vertices": 152, "draws": 1 },
       "lod1": { "triangles": 84, "vertices": 152, "draws": 1 }
     },
     {
@@ -6433,7 +6433,7 @@
       "pinned": [],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 244, "vertices": 152, "draws": 1 },
+      "lod0": { "triangles": 80, "vertices": 144, "draws": 1 },
       "lod1": { "triangles": 80, "vertices": 144, "draws": 1 }
     },
     {
@@ -6451,8 +6451,8 @@
       "pinned": [],
       "collision": [[-0.24, -0.24, 0.24, 0.24, 3.3]],
       "paint": "faction",
-      "lod0": { "triangles": 424, "vertices": 288, "draws": 1 },
-      "lod1": { "triangles": 168, "vertices": 288, "draws": 1 }
+      "lod0": { "triangles": 156, "vertices": 272, "draws": 1 },
+      "lod1": { "triangles": 156, "vertices": 272, "draws": 1 }
     },
     {
       "id": "crane.truck",

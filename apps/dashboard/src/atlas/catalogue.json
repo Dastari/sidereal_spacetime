@@ -50127,7 +50127,7 @@
     "name": "Crane pillar",
     "group": "Interiors",
     "category": "Station crane",
-    "triangles": 424,
+    "triangles": 156,
     "piece": {
       "set": "station",
       "id": "crane.pillar"
@@ -50166,7 +50166,7 @@
     "name": "Crane runway 1",
     "group": "Interiors",
     "category": "Station crane",
-    "triangles": 244,
+    "triangles": 84,
     "piece": {
       "set": "station",
       "id": "crane.runway.1"
@@ -50179,7 +50179,7 @@
     "name": "Crane runway 4",
     "group": "Interiors",
     "category": "Station crane",
-    "triangles": 244,
+    "triangles": 80,
     "piece": {
       "set": "station",
       "id": "crane.runway.4"
@@ -50478,7 +50478,7 @@
     "name": "Gantry edge 1",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 206,
+    "triangles": 92,
     "piece": {
       "set": "station",
       "id": "gantry.edge.1"
@@ -50491,7 +50491,7 @@
     "name": "Gantry edge 2",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 250,
+    "triangles": 102,
     "piece": {
       "set": "station",
       "id": "gantry.edge.2"
@@ -50504,7 +50504,7 @@
     "name": "Gantry edge 4",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 338,
+    "triangles": 122,
     "piece": {
       "set": "station",
       "id": "gantry.edge.4"
@@ -50569,7 +50569,7 @@
     "name": "Gantry leg 15",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 472,
+    "triangles": 162,
     "piece": {
       "set": "station",
       "id": "gantry.leg.15"
@@ -50582,7 +50582,7 @@
     "name": "Gantry leg 30",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 472,
+    "triangles": 162,
     "piece": {
       "set": "station",
       "id": "gantry.leg.30"
@@ -50608,7 +50608,7 @@
     "name": "Gantry post",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 184,
+    "triangles": 56,
     "piece": {
       "set": "station",
       "id": "gantry.post"
@@ -50621,7 +50621,7 @@
     "name": "Gantry sill 1",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 100,
+    "triangles": 34,
     "piece": {
       "set": "station",
       "id": "gantry.sill.1"
@@ -50634,7 +50634,7 @@
     "name": "Gantry sill 2",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 100,
+    "triangles": 34,
     "piece": {
       "set": "station",
       "id": "gantry.sill.2"
@@ -50647,7 +50647,7 @@
     "name": "Gantry sill 4",
     "group": "Interiors",
     "category": "Station gantry",
-    "triangles": 100,
+    "triangles": 34,
     "piece": {
       "set": "station",
       "id": "gantry.sill.4"
