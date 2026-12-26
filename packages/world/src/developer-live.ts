@@ -107,7 +107,7 @@ import {
   installPrefabShip,
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
-import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
+import { isEarlierPlan, REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawners } from "./ship-assign";
 import { shipPrefabBinding } from "./ship-logic";
 import {
@@ -489,19 +489,25 @@ function moveShip(
   w.basis.push(id, here.map((p) => p.id).sort());
   return { did: "moved", kind: "ship", id, from, claimOf: left };
 }
-/** Designs a ship may have: those the game can issue, the plans of the Watch among them. */
-const shipDesigns = () =>
+/** Every design that a ship in the world may have, also those of earlier plans. */
+const knownDesigns = () =>
   prefabShipSpawners().flatMap(({ prefabId }) => prefabById(prefabId) ?? []);
+/** Designs a ship can be given: those of today, the plans of the Watch among them. */
+const shipDesigns = () => knownDesigns().filter(({ id }) => !isEarlierPlan(id));
 /** Two designs can share a name, such as an old and a new Wren. */
 const sharesName = (id: string, name: string) =>
-  shipDesigns().some((p) => p.name === name && p.id !== id);
+  knownDesigns().some((p) => p.name === name && p.id !== id);
 const designName = ({ id, name }: { id: string; name: string }) =>
   sharesName(id, name) ? `${name} (${id})` : name;
 function shipDesign(db: Db, design: string) {
   return (
     findPublishedShipDesign(db, design)?.doc ??
     shipDesigns().find(({ id }) => id === design) ??
-    fail("The game does not have this ship design")
+    fail(
+      isEarlierPlan(design)
+        ? "This is a design from before the ships of today. Choose one of today"
+        : "The game does not have this ship design",
+    )
   );
 }
 function makeShip(
