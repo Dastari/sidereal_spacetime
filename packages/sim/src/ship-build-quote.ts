@@ -190,6 +190,7 @@ export interface LineAboard {
 
 /** The answer as the window reads it; whole numbers that may be long are text. */
 export interface ShipsAtCounter {
+  selectedShipId?: string;
   stationId: string;
   planId: string;
   nowMicros: string;

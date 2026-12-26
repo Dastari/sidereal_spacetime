@@ -57,6 +57,7 @@ import {
   pieceView,
   shelfGroups,
   statsOf,
+  type QueueShelf,
   swapGroups,
   worldView,
   type ShipShop,
@@ -90,8 +91,7 @@ export interface ShipBenchHost {
   /** Where parts come from, with prices. Left out: every part there is, without any. */
   readonly shop?: () => ShipShop;
   /** When defined, shelf shows material instead of credits (buildMode === "queue", #986). */
-  readonly queueShelf?: () =>
-    { readonly ownPart: (partItemId: string) => number } | undefined;
+  readonly queueShelf?: () => QueueShelf | undefined;
   /** The ground the design has to stay on. Left out: no border is drawn. */
   readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
   /** What is to be paid, with the button for it. Left out: no money is shown. */

@@ -771,6 +771,7 @@ import {
   visibleStationDeliveryProjection,
   visibleStationPurseProjection,
   ownStationFreightProjection,
+  stationDeliveryChoice,
   stationFreight,
   stationFreightOrigin,
   stationShopState,
@@ -1456,6 +1457,7 @@ const db = schema(
     stationHaul,
     stationSecondHand,
     stationStockChange,
+    stationDeliveryChoice,
     stationFreight,
     stationFreightOrigin,
     shipBuild,
@@ -6776,16 +6778,52 @@ export const ownHullPlans = db.view(
   t.array(ownHullPlansProjection),
   auth.gameView(priced(hullPlansOps.ownHullPlans)),
 );
-export const buyShopItem = db.reducer(
+export const chooseStationShip = db.reducer(
+  { stationId: t.string(), shipId: t.string() },
+  auth.gameAction(alive(stationShops.chooseStationShip)),
+);
+export const bringShipParts = db.reducer(
   {
-    shopId: t.string(),
+    shipId: t.string(),
+    fromShipId: t.string(),
     definitionId: t.string(),
-    quality: t.string(),
     quantity: t.u32(),
-    expectedUnitPrice: t.u64(),
-    expectedRevision: t.u64(),
     operationId: t.string(),
   },
+  auth.gameAction(alive(shipBuilding.bringShipParts)),
+);
+export const shopDelivery = db.procedure(
+  {
+    bulk: t.bool(),
+    shopId: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+  },
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => {
+      auth.requireGame(tx);
+      readEconomy(tx.db);
+      return args.bulk
+        ? bulkSale.bulkDelivery(tx, args)
+        : stationShops.shopDelivery(tx, args);
+    }),
+);
+const shopPurchase = {
+  shopId: t.string(),
+  definitionId: t.string(),
+  quality: t.string(),
+  quantity: t.u32(),
+  expectedUnitPrice: t.u64(),
+  expectedRevision: t.u64(),
+  operationId: t.string(),
+};
+export const buyShopItem = db.reducer(
+  shopPurchase,
+  auth.gameAction(alive(stationShops.buyShopItem)),
+);
+export const buyShopFreight = db.reducer(
+  { ...shopPurchase, expectedShipId: t.string() },
   auth.gameAction(alive(stationShops.buyShopItem)),
 );
 export const sellShopItem = db.reducer(
@@ -6820,14 +6858,19 @@ export const sellBulkGoods = db.reducer(
   auth.gameAction(alive(bulkSale.sellBulkGoods)),
 );
 /** Additive (#1441): buy so many kilograms of one ore or metal into the crates of a docked ship. */
+const bulkPurchase = {
+  shopId: t.string(),
+  definitionId: t.string(),
+  quantity: t.u32(),
+  expectedCredits: t.u64(),
+  operationId: t.string(),
+};
 export const buyBulkGoods = db.reducer(
-  {
-    shopId: t.string(),
-    definitionId: t.string(),
-    quantity: t.u32(),
-    expectedCredits: t.u64(),
-    operationId: t.string(),
-  },
+  bulkPurchase,
+  auth.gameAction(alive(bulkSale.buyBulkGoods)),
+);
+export const buyBulkDelivery = db.reducer(
+  { ...bulkPurchase, expectedShipId: t.string() },
   auth.gameAction(alive(bulkSale.buyBulkGoods)),
 );
 /** Additive (#1438): what the shops in this room ask players to bring. */

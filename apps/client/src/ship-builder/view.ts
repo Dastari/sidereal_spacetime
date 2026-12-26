@@ -254,8 +254,20 @@ function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
   });
 }
 
-function queuePartPrice(design: ShipDesign, id: string, available: number) {
-  if (available > 0) return "Yours";
+export interface QueueShelf {
+  ownPart(partItemId: string): number;
+  aboard?(partItemId: string): string | undefined;
+}
+function queuePartPrice(
+  design: ShipDesign,
+  id: string,
+  shelf: QueueShelf,
+  taken = 0,
+) {
+  const itemId = shipPartItemId(id);
+  if (shelf.ownPart(itemId) > taken) return "Yours";
+  const ship = shelf.aboard?.(itemId);
+  if (ship) return "Aboard " + nameText(ship);
   const bill = pieceMaterialBill("part", id, design.catalog);
   // The row already names the finished part that the drones need to install.
   return bill[shipPartItemId(id)] ? "Need 1 part" : materialCostLabel(bill);
@@ -267,7 +279,7 @@ export function shelfGroups(
   /** Left out: every part there is, without a price. */
   shop?: ShipShop,
   /** When set, shows material instead of credits (buildMode === "queue", #986). */
-  queueMode?: { readonly ownPart: (partItemId: string) => number },
+  queueMode?: QueueShelf,
 ): DesignerPartGroup[] {
   const { part: offers, furniture: furniturePrice } = shop ?? FREE,
     price = (n: number) => (shop ? credits(n) : "");
@@ -292,14 +304,13 @@ export function shelfGroups(
       if (part.attach.includes("interior") !== inside) return [];
       const taken = used.get(part.id) ?? 0;
       if (queueMode) {
-        const own = queueMode.ownPart(shipPartItemId(part.id));
         const off = room(part);
         return [
           {
             id: part.id,
             name: part.label,
             size: tiles(part.cells),
-            price: queuePartPrice(design, part.id, own - taken),
+            price: queuePartPrice(design, part.id, queueMode, taken),
             picture: shipPartIcon(part.id),
             ...(off ? { off } : {}),
           },
@@ -488,7 +499,7 @@ export function shelfGroups(
 export const swapGroups = (
   design: ShipDesign,
   shop?: ShipShop,
-  queueMode?: { readonly ownPart: (partItemId: string) => number },
+  queueMode?: QueueShelf,
 ): DesignerPartGroup[] => [
   {
     id: "swap",
@@ -499,7 +510,7 @@ export const swapGroups = (
       name: design.name(id),
       size: tiles(design.catalog.get(id)!.cells),
       price: queueMode
-        ? queuePartPrice(design, id, queueMode.ownPart(shipPartItemId(id)))
+        ? queuePartPrice(design, id, queueMode)
         : shop
           ? credits(shop.part(id)?.price ?? 0)
           : "",

@@ -17,11 +17,19 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
-import { buyBulkGoods, ownBulkOffers, sellBulkGoods } from "./bulk-sale";
+import { bringShipParts } from "./ship-build";
+import {
+  bulkDelivery,
+  buyBulkGoods,
+  ownBulkOffers,
+  sellBulkGoods,
+} from "./bulk-sale";
 import { ownCargoResaleOffers, sellShipCargo } from "./ship-cargo-sale";
 import { ownStationFreight } from "./station-freight";
 import {
   buyShopItem,
+  chooseStationShip,
+  shopDelivery,
   claimTestAllowance,
   loadStationFreight,
   ownResaleOffers,
@@ -135,6 +143,8 @@ function fixture() {
     itemRollChain: table("id"),
     itemBinding: table("itemId", mine),
     stationSecondHand: table("itemId", { by_station: "stationId" }),
+    stationDeliveryChoice: table("id"),
+    gameShipAccess: table("shipId"),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
@@ -200,6 +210,13 @@ function fixture() {
       definitionId,
       quality: "common",
       quantity,
+      ...(shopOffers(stationShop(shopId)!).some(
+        (o) => o.definitionId === definitionId && o.freight,
+      ) && {
+        expectedShipId: JSON.parse(
+          shopDelivery(ctx, { shopId, definitionId, quantity }),
+        ).selectedShipId,
+      }),
       expectedUnitPrice: BigInt(price),
       expectedRevision: revision(),
       operationId: `op-${++op}`,
@@ -674,7 +691,12 @@ describe("station shops", () => {
     const ENGINE = "part.ion-drive.sm";
     /** A docked ship of one's own with one crate on its cargo grid. */
     const dock = (maxMassKg = 1200, ship = "wren", phase = "docked") => {
-      f.db.ship.insert({ id: ship, owner });
+      f.db.gameShipAccess.insert({
+        shipId: ship,
+        characterId: "me",
+        lifecycle: "active",
+      });
+      f.db.ship.insert({ id: ship, owner, name: ship });
       f.db.constructionInstance.insert({
         id: ship,
         revision: 1n,
@@ -721,6 +743,71 @@ describe("station shops", () => {
         operationId,
       });
 
+    it("remembers a docked ship here and refuses to redirect or split an order after a change", () => {
+      dock(440, "a");
+      dock(1200, "b");
+      dock(1200, "c");
+      f.db.gameShipAccess.shipId.update({
+        shipId: "c",
+        characterId: "other",
+        lifecycle: "active",
+      });
+      f.db.stationVisit.insert({ characterId: "me", returnShipId: "b" });
+      const options = (quantity: number) =>
+        JSON.parse(
+          shopDelivery(f.ctx, {
+            shopId: "engines",
+            definitionId: ENGINE,
+            quantity,
+          }),
+        );
+      const choose = (shipId: string, stationId = "test:keystone") =>
+        chooseStationShip(f.ctx, { stationId, shipId });
+      expect(options(1)).toMatchObject({
+        selectedShipId: "b",
+        ships: [{ id: "a" }, { id: "b" }],
+      });
+      expect(() => choose("c")).toThrow(/your ships/);
+      expect(() => choose("a", "another")).toThrow(/station/);
+      choose("a");
+      expect(options(2)).toMatchObject({
+        selectedShipId: "",
+        ships: [{ id: "b" }],
+      });
+      expect(
+        JSON.parse(
+          bulkDelivery(f.ctx, {
+            shopId: "general",
+            definitionId: "iron-ingot",
+            quantity: 10,
+          }),
+        ).selectedShipId,
+      ).toBe("a");
+      expect(() =>
+        f.buy("engines", ENGINE, 1, 5500, { expectedShipId: "b" }),
+      ).toThrow(/Delivery changed/);
+      expect(f.items(ENGINE)).toEqual([]);
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(f.items(ENGINE)).toMatchObject([{ containerId: "crate-a" }]);
+      expect(options(1).selectedShipId).toBe("");
+      choose("b");
+      expect(f.items(ENGINE)).toMatchObject([{ containerId: "crate-a" }]);
+      const bring = (quantity = 1) =>
+        bringShipParts(f.ctx, {
+          shipId: "b",
+          fromShipId: "a",
+          definitionId: ENGINE,
+          quantity,
+          operationId: "bring",
+        });
+      expect(() => bring(2)).toThrow(/cargo grid/);
+      bring();
+      bring();
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(ownStationFreight(f.ctx)).toMatchObject([
+        { definitionId: ENGINE, quantity: 1 },
+      ]);
+    });
     it("wait at the Freight exchange while no ship is docked", () => {
       f.buy("engines", ENGINE, 1, 5500);
       f.refill();
@@ -928,6 +1015,7 @@ describe("station shops", () => {
         shopId = "general",
       ) =>
         buyBulkGoods(f.ctx, {
+          expectedShipId: "wren",
           ...{ shopId, definitionId: "iron-ingot", quantity },
           ...{ expectedCredits, operationId },
         });

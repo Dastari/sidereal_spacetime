@@ -115,6 +115,11 @@ export interface ShopFront {
   };
 }
 export interface ShopView extends ShopFront {
+  delivery?(
+    definitionId: string,
+    quantity: number,
+    bulk?: boolean,
+  ): { label: string; change?: () => void; blocked: boolean };
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
   readonly trade?: ShopTrade;

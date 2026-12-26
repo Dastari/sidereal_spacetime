@@ -143,6 +143,8 @@ it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
     ];
     f.paint();
   };
+  const change = vi.fn();
+  f.state.delivery = () => ({ label: "Wren", change, blocked: false });
   show(600);
   f.click("shop-good-iron-ingot");
   // In a small window only what stands above the card is seen.
@@ -152,7 +154,15 @@ it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
   const lineOf = (text: RegExp) => drawn.findIndex((t) => text.test(t));
   expect(lineOf(/Tumbe paid/)).toBeGreaterThan(-1);
   expect(lineOf(/Tumbe paid/)).toBeLessThan(lineOf(/^Mass/));
+  expect(lineOf(/room for 600/)).toBeGreaterThan(-1);
   expect(lineOf(/room for 600/)).toBeLessThan(lineOf(/^Mass/));
+  expect(f.find("shop-delivery").label).toMatch(/DELIVER TO: Wren/);
+  f.click("shop-delivery");
+  expect(change).toHaveBeenCalledOnce();
+  f.state.delivery = () => ({ label: "Checking delivery…", blocked: true });
+  f.paint();
+  expect(f.find("shop-buy").disabled).toBe(true);
+  f.state.delivery = () => ({ label: "Wren", blocked: false });
   f.click("shop-quantity-all");
   f.paint();
   f.click("shop-buy");

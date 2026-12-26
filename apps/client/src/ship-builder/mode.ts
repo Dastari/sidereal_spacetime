@@ -63,6 +63,14 @@ export { shipToBuild } from "./ships";
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
   ships(): Promise<string>;
+  choose(args: { stationId: string; shipId: string }): Promise<unknown>;
+  bring(args: {
+    shipId: string;
+    fromShipId: string;
+    definitionId: string;
+    quantity: number;
+    operationId: string;
+  }): Promise<unknown>;
   connected(): boolean;
   tryDraft(args: {
     trialId: string;
@@ -566,7 +574,15 @@ export function openShipBuilder(
     )
       confirmed = {
         ...{ ship: design.ship, from: ship, at },
-        view: queueConfirmView(design, ship, host.own, prices.part),
+        view: queueConfirmView(
+          design,
+          ship,
+          host.own,
+          prices.part,
+          ship.startId
+            ? []
+            : answer.ships.filter((s) => s.shipId !== ship.shipId),
+        ),
       };
     return confirmed.view;
   };
@@ -646,6 +662,14 @@ export function openShipBuilder(
       queueShelf: () =>
         isQueueMode()
           ? {
+              aboard: (itemId) =>
+                ship.startId
+                  ? undefined
+                  : answer.ships.find(
+                      (s) =>
+                        s.shipId !== ship.shipId &&
+                        s.materialSources?.[itemId]?.crates,
+                    )?.name,
               ownPart: (itemId) => {
                 const s = ship.materialSources?.[itemId];
                 return s
@@ -772,14 +796,63 @@ export function openShipBuilder(
     chooser.open(ship.shipId);
     bench.refresh();
   }
+  async function chooseShip(id: string) {
+    if (pending) return;
+    const next = shipById(answer, id);
+    const calls = host.calls();
+    if (!next || !calls) return;
+    pending = true;
+    try {
+      if (!next.startId)
+        await calls.choose({ stationId: answer.stationId, shipId: id });
+      if (!closed && id !== ship.shipId) take(next);
+    } catch (error) {
+      bench.toasts.push({
+        tone: "danger",
+        title: "Could not choose that ship",
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      pending = false;
+      bench.ui.invalidate();
+    }
+  }
+  async function bringParts({
+    fromShipId,
+    definitionId,
+    quantity,
+  }: NonNullable<ReturnType<typeof queueConfirmView>["bring"]>) {
+    const calls = host.calls();
+    if (!calls || pending) return;
+    pending = true;
+    bench.ui.invalidate();
+    try {
+      await calls.bring({
+        shipId: ship.shipId,
+        fromShipId,
+        definitionId,
+        quantity,
+        operationId: host.newOperation(),
+      });
+      await readAgain();
+    } catch (error) {
+      bench.toasts.push({
+        tone: "danger",
+        title: "Could not bring those parts",
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      pending = false;
+      bench.ui.invalidate();
+    }
+  }
   function drawChooser() {
     if (!chooser.isOpen()) return;
     chooser.draw({
       groups: (groups ??= chooserGroups(answer)),
-      accept: (id) => {
-        const next = id !== ship.shipId && shipById(answer, id);
-        if (next) take(next);
-      },
+      accept: (id) => void chooseShip(id),
       closed: () => bench.ui.invalidate(),
     });
   }
@@ -790,6 +863,9 @@ export function openShipBuilder(
       const confirm = confirmView();
       review.draw({
         ...confirm.reviewPatch,
+        bring: confirm.bring
+          ? () => void bringParts(confirm.bring!)
+          : undefined,
         changes: order.changes,
         lost: order.lost,
         blocked: !host.calls()?.startQueue ? "The connection is down" : wrong,
