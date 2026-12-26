@@ -1,4 +1,5 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import { crateNames } from "@sidereal/sim/cargo-containers";
 import { placedName } from "./container-selection";
 import { readSlotPolicy } from "./cargo-slot-policy";
@@ -115,10 +116,20 @@ export function equipmentAppearance(
   const held = items.find((item) => item.equipmentSlot === "hand");
   const definition = itemDefinitionOf(held);
   const equippedComponents = characterEquipmentFromInventory(items);
-  const backpack = items.some((item) => item.equipmentSlot === "back");
+  const backpack = items.some((item) => item.equipmentSlot === "back"),
+    // The server says that a lamp is on; which lamps these are is seen from what is worn.
+    { lamp, ...look } = cosmetics as CrewAppearance & { lamp?: boolean },
+    lamps =
+      lamp &&
+      bodyLamps({
+        helmet: items.find((item) => item.equipmentSlot === "helmet")
+          ?.definitionId,
+        hand: held?.definitionId,
+      });
   return {
     crewAppearance: {
-      ...cosmetics,
+      ...look,
+      ...(lamps && lamps.length > 0 && { lamps }),
       ...wornColours(cosmetics, items),
       civilianBase: true,
       equippedComponents,

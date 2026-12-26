@@ -3730,6 +3730,11 @@ export const evaSetNightVision = db.reducer(
   { on: t.bool() },
   auth.gameAction(alive(eva.evaSetNightVision), true),
 );
+/** The lamps on helmet and gun, on or off. */
+export const evaSetLamp = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(eva.evaSetLamp), true),
+);
 export const setShipGravity = db.reducer(
   {
     shipId: t.string(),

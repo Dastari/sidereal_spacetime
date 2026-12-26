@@ -6,6 +6,7 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { lampShines } from "./crew-presentation";
 import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import { silencerFor } from "@sidereal/content/silencers";
 import type { BeamObject, PrefabBeamModel } from "@sidereal/sim/prefab-beam";
@@ -125,6 +126,7 @@ export function conductOf(
         completedWorldSteps(ctx.db),
       ),
     dark,
+    lamp: lampShines(ctx, body.id),
     ...(shot?.shotMicros &&
       now - shot.shotMicros < BigInt(SHOT_SHOWS_MS) * 1000n && {
         fired: firesQuietly(ctx, body.id, shot.definitionId)

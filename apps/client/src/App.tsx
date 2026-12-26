@@ -108,6 +108,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import {
   createSpotAim,
   helmLamps,
@@ -2251,8 +2252,9 @@ export default function App({
     () => ({
       ...cosmetics,
       visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+      lamp: evaSuitRow?.lamp,
     }),
-    [cosmetics, evaSuitRow?.helmetSealed],
+    [cosmetics, evaSuitRow?.helmetSealed, evaSuitRow?.lamp],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
   const rescued =
@@ -4113,6 +4115,11 @@ export default function App({
     effectAmount,
     nightVision:
       !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
+    lamp:
+      bodyLamps({
+        helmet: wornGear.find((item) => item.slot === "helmet")?.id,
+        hand: wornGear.find((item) => item.slot === "hand")?.id,
+      }).length > 0,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -4793,6 +4800,13 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The lamps on helmet and gun. The server says when there is none. */
+  function toggleLamp() {
+    const conn = connection.current;
+    if (!conn?.isActive) return;
+    const on = !evaSuitRow?.lamp;
+    void perform(() => conn.reducers.evaSetLamp({ on }));
   }
   /** The night vision of the visor, which the server keeps, or the one of the helm. */
   function toggleNightVision() {
@@ -8637,6 +8651,8 @@ export default function App({
           return once(toggleVisor);
         case "night-vision":
           return once(toggleNightVision);
+        case "lamp":
+          return once(toggleLamp);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {
