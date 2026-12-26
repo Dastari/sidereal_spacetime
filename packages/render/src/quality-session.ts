@@ -47,7 +47,6 @@ export function qualitySession(
   const review = PRESETS.includes(
     url?.searchParams.get("quality") as RenderQuality["preset"],
   );
-  let queued = !!get(FIND_KEY);
   let slow = 0,
     until = 0;
   return {
@@ -79,13 +78,13 @@ export function qualitySession(
         value,
         scale,
         pending: NEXT_LOAD.some((k) => value[k] !== active[k]),
-        recommended,
-        queued,
+        // Character selection can finish its test after this session starts.
+        recommended: recommendation(storage),
+        queued: !!get(FIND_KEY),
         change,
         find() {
           try {
             storage?.setItem(FIND_KEY, "yes");
-            queued = !!storage;
           } catch {
             /* Private browsing. */
           }
