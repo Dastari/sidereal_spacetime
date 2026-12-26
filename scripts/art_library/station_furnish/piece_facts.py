@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[2] / "packages/content/src/station-furnish-pieces.v1.json"
 GLASS = OUT.with_name("station-screen-glass.v1.json")
 # Stood by the plan itself, and pieces of tests.
-LEFT_OUT = "machine.", "armoury.crate", "kiosk.shell", "pad.drone", "deck.test", "leg.test", "stair.test"
+LEFT_OUT = "machine.", "armoury.crate", "kiosk.shell", "pad.drone", "deck.test", "leg.test", "stair.test", "picture."
 
 
 def facts(p):

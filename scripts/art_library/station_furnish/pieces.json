@@ -2042,20 +2042,41 @@
     {
       "id": "chart.orbit",
       "group": "office",
-      "note": "Dark wall chart of the system with orbit rings",
-      "size": [4, 0.12, 2.4],
+      "note": "Large wall screen at eye height, on two arms",
+      "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.112, 0.0],
-        [2.0, 0.06, 2.415]
+        [-2.13, -0.283, 0.36],
+        [2.13, 0.06, 3.2]
       ],
       "lamps": 1,
-      "slots": ["metal", "emit_a", "emit_b"],
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
       "pinned": ["screen"],
       "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.268, 2.08], "size": [3.76, 1.78] }
+      ],
       "paint": "faction",
-      "lod0": { "triangles": 368, "vertices": 318, "draws": 1 },
-      "lod1": { "triangles": 164, "vertices": 218, "draws": 1 }
+      "lod0": { "triangles": 1582, "vertices": 1724, "draws": 1 },
+      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+    },
+    {
+      "id": "picture.chart.orbit",
+      "group": "office",
+      "note": "Painted picture for chart.orbit: the system with its orbits",
+      "size": [4, 0.34, 3.18],
+      "cells": [4, 1],
+      "bounds": [
+        [-1.88, -0.261, 1.19],
+        [1.88, -0.253, 2.97]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a", "emit_b"],
+      "pinned": ["screen"],
+      "collision": [[-2.0, -0.17, 2.0, 0.17, 3.18]],
+      "paint": "faction",
+      "lod0": { "triangles": 538, "vertices": 572, "draws": 1 },
+      "lod1": { "triangles": 330, "vertices": 364, "draws": 1 }
     },
     {
       "id": "screen.wall.1",
@@ -2068,12 +2089,33 @@
         [0.6, 0.05, 2.14]
       ],
       "lamps": 1,
-      "slots": ["primary", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "slots": ["primary", "dark", "emit_b"],
+      "pinned": [],
       "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.044, 1.72], "size": [1.04, 0.68] }
+      ],
       "paint": "faction",
-      "lod0": { "triangles": 136, "vertices": 128, "draws": 1 },
-      "lod1": { "triangles": 72, "vertices": 128, "draws": 1 }
+      "lod0": { "triangles": 114, "vertices": 84, "draws": 1 },
+      "lod1": { "triangles": 50, "vertices": 84, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.1",
+      "group": "office",
+      "note": "Painted picture for screen.wall.1: a list of news",
+      "size": [1.2, 0.1, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.52, -0.037, 1.38],
+        [0.52, -0.034, 2.06]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-0.6, -0.05, 0.6, 0.05, 2.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 42, "vertices": 68, "draws": 1 },
+      "lod1": { "triangles": 42, "vertices": 68, "draws": 1 }
     },
     {
       "id": "shelf.wall.2",
@@ -2205,7 +2247,12 @@
       "pinned": ["cargo:amber", "leather"],
       "collision": [[-0.5, -0.45, 0.5, 0.45, 1.05]],
       "sockets": [
-        { "name": "screen", "at": [0.0, -0.13, 0.76], "size": [0.72, 0.36] },
+        {
+          "name": "screen",
+          "at": [0.0, -0.13, 0.76],
+          "size": [0.72, 0.36],
+          "tilt": 0.98
+        },
         { "name": "drone", "at": [0.0, 0.18, 0.8], "size": [0.6, 0.6] }
       ],
       "use": [{ "kind": "use", "at": [0, -0.85], "faceDeg": 0 }],
@@ -2216,23 +2263,80 @@
     {
       "id": "screen.wall.4",
       "group": "control",
-      "note": "Wall of screens in a chamfered frame: map in the middle, lists at the sides",
-      "size": [4, 0.2, 2.3],
+      "note": "Wall of screens at eye height, on two arms",
+      "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.122, 0.0],
-        [2.0, 0.1, 2.3]
+        [-2.13, -0.243, 0.36],
+        [2.13, 0.1, 3.2]
       ],
       "lamps": 1,
-      "slots": ["accent", "metal", "dark", "emit_a", "emit_b"],
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
       "pinned": ["screen"],
       "collision": [],
       "sockets": [
-        { "name": "screen.main", "at": [0.0, -0.09, 1.23], "size": [1.8, 1.7] }
+        { "name": "screen", "at": [0.0, -0.228, 2.08], "size": [3.76, 1.78] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 390, "vertices": 428, "draws": 1 },
-      "lod1": { "triangles": 246, "vertices": 428, "draws": 1 }
+      "lod0": { "triangles": 1582, "vertices": 1724, "draws": 1 },
+      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.4",
+      "group": "control",
+      "note": "Painted picture for screen.wall.4: map in the middle, lists at the sides",
+      "size": [4, 0.34, 3.18],
+      "cells": [4, 1],
+      "bounds": [
+        [-1.88, -0.216, 1.19],
+        [1.88, -0.213, 2.97]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-2.0, -0.17, 2.0, 0.17, 3.18]],
+      "paint": "faction",
+      "lod0": { "triangles": 118, "vertices": 180, "draws": 1 },
+      "lod1": { "triangles": 118, "vertices": 180, "draws": 1 }
+    },
+    {
+      "id": "screen.wall.2",
+      "group": "control",
+      "note": "Wall screen at eye height, on two arms, as wide as two people",
+      "size": [2.4, 0.34, 2.78],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.33, -0.243, 0.36],
+        [1.33, 0.1, 2.795]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["screen"],
+      "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.228, 1.957], "size": [2.16, 1.215] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1510, "vertices": 1580, "draws": 1 },
+      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.2",
+      "group": "control",
+      "note": "Painted picture for screen.wall.2: a map",
+      "size": [2.4, 0.34, 2.78],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.08, -0.216, 1.35],
+        [1.08, -0.213, 2.565]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-1.2, -0.17, 1.2, 0.17, 2.78]],
+      "paint": "faction",
+      "lod0": { "triangles": 32, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 32, "vertices": 48, "draws": 1 }
     },
     {
       "id": "kiosk.info",
@@ -2249,7 +2353,12 @@
       "pinned": ["screen"],
       "collision": [[-0.4, -0.4, 0.4, 0.4, 2.0]],
       "sockets": [
-        { "name": "map", "at": [0.0, -0.001, 1.275], "size": [0.62, 1.04] }
+        {
+          "name": "map",
+          "at": [0.0, -0.001, 1.275],
+          "size": [0.62, 1.04],
+          "tilt": 0.26
+        }
       ],
       "use": [{ "kind": "map", "at": [0, -0.9], "faceDeg": 0 }],
       "paint": "faction",

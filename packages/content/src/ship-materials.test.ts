@@ -55,6 +55,13 @@ it("builds hull, walls and floors only of goods that have a shelf", () => {
   );
   expect([...used].sort()).toEqual([...SHIP_GOODS].sort());
 });
+it("builds a wall screen of glass and wire, by the weight of other furniture", () => {
+  const weight = (bill: object) =>
+      Object.values(bill).reduce((sum, n) => sum + n, 0),
+    screen = STRUCTURE_MATERIALS.furniture(0.84, "cabin.screen.wall");
+  expect(Object.keys(screen).sort()).toEqual(["glass", "metal-frame", "wire"]);
+  expect(weight(screen)).toBe(weight(STRUCTURE_MATERIALS.furniture(0.84)));
+});
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();
   for (const [id, price] of Object.entries(SHIP_MATERIAL_PRICE))

@@ -656,7 +656,8 @@ def council():
         r.on(t, "top.6", "top.lamp")
     r.wall("w", 5.0, ["chart.orbit"])
     r.wall("e", 5.0, ["chart.orbit"])
-    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2", "shelf.office"])
+    # The screen that both tables look at, where the camera of the game sees it.
+    r.wall("n", 1.0, ["slats.2", "chart.orbit", "shelf.office"])
     r.wall("n", 14.6, ["shelf.office", "slats.2", "shelf.office", "slats.2"])
     r.wall("s", 1.0, ["slats.2", "bench.2", "bench.2", "slats.2"])
     r.wall("s", 14.6, ["slats.2", "bench.2", "bench.2", "slats.2"])
