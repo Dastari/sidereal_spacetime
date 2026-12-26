@@ -1968,9 +1968,10 @@ describe("landing pad with a hangar for each ship", () => {
     for (const slant of [1, -1])
       for (const inward of [0.1, 0.25]) {
         w.out(a);
+        // Just behind the door, where somebody stands who has left the ship.
         const top = shipToStation(pose, [
-          entry.hatch[0] + entry.normal[0] * 0.5,
-          entry.hatch[1] + entry.normal[1] * 0.5,
+          entry.hatch[0] - entry.normal[0] * 0.1,
+          entry.hatch[1] - entry.normal[1] * 0.1,
         ]);
         expect(w.go(a, top)).toBe(true);
         const [dx, dy] = rotate(
