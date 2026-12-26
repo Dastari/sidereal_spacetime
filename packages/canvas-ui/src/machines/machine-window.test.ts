@@ -371,10 +371,10 @@ test("a tank with two goods does not count the second as the first", () => {
       ...{ input: {}, output: { "liquid-oxygen": 14, "liquid-hydrogen": 6 } },
     },
   });
-  const said = vi.spyOn(f.ui.ctx, "fillText");
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text) => void words.push(text);
   f.ui.draw = () => window.draw({ x: 20, y: 60, w: 860, h: 700 }, view, {});
   f.paint();
-  const words = said.mock.calls.map(([text]) => text);
   expect(words).toContain("14 stored");
   expect(words).toContain("Also 6 Liquid hydrogen");
 });
