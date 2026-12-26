@@ -10,6 +10,7 @@ import {
 } from "spacetimedb/server";
 import { shipLampSpec, type ShipLampKind } from "@sidereal/content/ship-lamps";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { visibleShipIds } from "./shared-world-views";
 import { pilot } from "./ship-mount-activation";
@@ -31,12 +32,13 @@ interface LampRead {
 interface LampState {
   front: boolean;
   spot: boolean;
-  heading: number;
   out: string;
 }
-const NEW_SHIP: LampState = { front: true, spot: false, heading: 0, out: "" };
+const NEW_SHIP: LampState = { front: true, spot: false, out: "" };
 /** Smaller turns of the spot light are not worth a row. */
 const LEAST_TURN_RAD = (2 * Math.PI) / 180;
+/** World steps from one look at the wished directions to the next: 200 ms. */
+const AIM_STEPS = 4;
 /** With less than this share of its power a lamp is dark. */
 const LEAST_SUPPLY = 0.5;
 
@@ -173,21 +175,46 @@ export function lampSwitched(
 }
 
 /** Where the pilot points the spot light. The page sends it a few times a second at most, and only while
- * somebody else can see it. */
+ * somebody else can see it. It is only noted here: with every pilot writing it by itself, each turn ran the
+ * views of everybody near. */
 export function aimShipSpot(
-  ctx: Context,
+  { db, sender }: Context,
   { shipId, heading }: { shipId: string; heading: number },
 ) {
   if (!Number.isFinite(heading)) throw new SenderError("Not a direction");
-  pilot(ctx, shipId);
-  const now = stateOf(ctx.db, shipId);
-  if (!now.spot) return;
-  const turn = heading - now.heading;
-  if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < LEAST_TURN_RAD)
-    return;
-  save(ctx.db, shipId, {
-    heading: Math.fround(Math.atan2(Math.sin(heading), Math.cos(heading))),
-  });
+  const actor = activeCharacterFor(db, sender);
+  if (
+    !actor?.connected ||
+    db.station.shipId.find(shipId)?.occupantId !== actor.id
+  )
+    throw new SenderError("Active pilot required");
+  if (!stateOf(db, shipId).spot) return;
+  const old = db.shipLampWish.shipId.find(shipId),
+    wish = {
+      ...{ shipId, characterId: actor.id },
+      heading: Math.fround(Math.atan2(Math.sin(heading), Math.cos(heading))),
+    };
+  if (old) db.shipLampWish.shipId.update(wish);
+  else db.shipLampWish.insert(wish);
+}
+/** All spot lights that were turned meanwhile, together. */
+export function stepShipLampAims({ db }: Pick<Context, "db">, step: number) {
+  if (step % AIM_STEPS || !db.shipLampWish?.count()) return;
+  for (const { shipId, characterId, heading } of [...db.shipLampWish.iter()]) {
+    db.shipLampWish.shipId.delete(shipId);
+    // Left the seat or switched it off since.
+    if (
+      db.station.shipId.find(shipId)?.occupantId !== characterId ||
+      !stateOf(db, shipId).spot
+    )
+      continue;
+    const old = db.shipLampAim.shipId.find(shipId),
+      turn = heading - (old?.heading ?? 0);
+    if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < LEAST_TURN_RAD)
+      continue;
+    if (old) db.shipLampAim.shipId.update({ shipId, heading });
+    else db.shipLampAim.insert({ shipId, heading });
+  }
 }
 
 /** Of every ship in sight and of the own one, when it is not as every ship starts. */
@@ -195,11 +222,22 @@ export function visibleShipLamps(ctx: ReadContext) {
   return visibleShipIds(ctx).flatMap((shipId) => {
     // In a berth and while running dark a ship has all its lamps out.
     if (isRunningDark(ctx.db, shipId) || isShipClamped(ctx.db, shipId))
-      return [{ shipId, front: false, spot: false, heading: 0, out: "" }];
+      return [{ shipId, front: false, spot: false, out: "" }];
     const row = ctx.db.shipLamps?.shipId.find(shipId);
     if (!row) return [];
-    const { front, spot, heading, out } = row;
-    // Nobody learns where a spot light would point that is off.
-    return [{ shipId, front, spot, heading: spot ? heading : 0, out }];
+    const { front, spot, out } = row;
+    return [{ shipId, front, spot, out }];
+  });
+}
+/** Where the spot lights in sight point. Nobody learns where one would point that is off. */
+export function visibleShipLampAims(ctx: ReadContext) {
+  return visibleShipIds(ctx).flatMap((shipId) => {
+    const aim =
+      stateOf(ctx.db, shipId).spot && ctx.db.shipLampAim?.shipId.find(shipId);
+    return aim &&
+      !isRunningDark(ctx.db, shipId) &&
+      !isShipClamped(ctx.db, shipId)
+      ? [{ shipId, heading: aim.heading }]
+      : [];
   });
 }

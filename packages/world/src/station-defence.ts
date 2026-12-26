@@ -183,6 +183,7 @@ function damageEquipment(
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      vitalMicros: 0n,
     };
   if (row) table.id.update(next);
   else table.insert(next);

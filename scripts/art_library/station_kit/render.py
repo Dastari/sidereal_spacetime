@@ -44,6 +44,8 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "docks": ((38.0, -5.5, 0.0), 19.0, ORBIT, ELEVATION, FOV),
     "cargo": ((49.0, 0.5, 1.0), 13.0, ORBIT, ELEVATION, FOV),
     "cargoidle": ((49.0, 0.5, 1.0), 13.0, ORBIT, ELEVATION, FOV),
+    "gate": ((4.0, -4.0, 4.0), 13.0, ORBIT, ELEVATION, FOV),
+    "gatenear": ((13.0, 0.0, 4.0), 6.5, ORBIT, ELEVATION, FOV),
     "dockside": ((16.0, -4.0, 1.6), 7.5, ORBIT, ELEVATION, FOV),
     "cargoinside": ((47.0, 5.0, 0.6), 8.6, ORBIT, ELEVATION, FOV),
     "roofnear": ((20.0, 10.0, 0.0), 11.0, ORBIT, ELEVATION, FOV),
@@ -270,7 +272,7 @@ def main():
     outside = a.view in ("roof", "flight")
     for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
-    void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "dockside", "cargo", "cargoidle", "cargoinside") else -8 if scene == "roof" else -1.4)
+    void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "gate", "gatenear", "dockside", "cargo", "cargoidle", "cargoinside") else -8 if scene == "roof" else -1.4)
     # Public rooms are brighter than the works.
     stage(*(1.35, 1.6) if scene in ("structure", "ways") else (1, 1))
     size = tuple(int(v) for v in a.size.split("x"))

@@ -14,6 +14,7 @@ import {
   stationHullModel,
   stationRigidBody,
 } from "@sidereal/sim/station-hull";
+import { stationPlatformModel } from "@sidereal/sim/station-guns";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import type { SpaceMover } from "./shared-world-physics";
@@ -88,7 +89,7 @@ export function stationBeside(
   return near;
 }
 
-/** Pushes a spacewalker out of station walls. */
+/** Pushes a spacewalker out of station walls and of the platforms of its guns. */
 export function stationContact(
   db: Db,
   owner: Identity,
@@ -97,12 +98,21 @@ export function stationContact(
 ) {
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     const station = stationStructureFor(db, host);
+    if (!station) continue;
+    // They stand far out from the rooms (#1739).
+    const platform = evaWorldContact(
+      stationPlatformModel(station),
+      poseOf(host),
+      body,
+      new Set(),
+    );
     if (
-      !station ||
-      stationDistanceM(host, body, station) > EVA.bodyRadiusM + CHAMBER_M ||
+      (!platform &&
+        stationDistanceM(host, body, station) > EVA.bodyRadiusM + CHAMBER_M) ||
       !stationKnownTo(db, host, owner)
     )
       continue;
+    if (platform) return platform;
     const contact = evaWorldContact(
       stationHullModel(station),
       poseOf(host),

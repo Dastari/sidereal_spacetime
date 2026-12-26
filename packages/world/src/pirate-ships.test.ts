@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { levelStart } from "@sidereal/sim/progression";
+import { CAPTAIN } from "@sidereal/sim/ship-captain";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { damageComponent } from "./combat-damage";
@@ -13,6 +15,7 @@ import { runningQuest } from "./rules/definitions";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { applyShipStrike } from "./ship-strike";
 import { shipPrefabBinding } from "./ship-logic";
 
 const BASE = PIRATE_BASES[0];
@@ -287,13 +290,16 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   expect(v.pirate()!.stage).toBe("patrol");
   v.load(true);
   v.until(() => v.pirate()!.stage === "warning", 40);
-  // Without a helm a ship can neither steer nor shoot: the pirate lets it be until it is patched.
-  v.breakPart("helm", v.shipId);
-  v.until(() => v.pirate()!.stage === "patrol", 20);
-  v.operator((ctx) =>
-    ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:helm`),
-  );
-  v.until(() => v.pirate()!.stage === "warning", 40);
+  // Without a helm or a computer a ship can neither steer nor shoot: the pirate lets it be until that
+  // is patched.
+  for (const part of ["helm", "core"]) {
+    v.breakPart(part, v.shipId);
+    v.until(() => v.pirate()!.stage === "patrol", 20);
+    v.operator((ctx) =>
+      ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:${part}`),
+    );
+    v.until(() => v.pirate()!.stage === "warning", 40);
+  }
   // Cargo dropped: it loses interest.
   v.load(false);
   v.until(() => v.pirate()!.stage === "patrol", 20);
@@ -342,6 +348,50 @@ test("without rounds in guns and crate a pirate breaks off, and brings no new on
   v.stepWorldTicks(200);
   expect(loaded(v, shipId)).toEqual({});
 }, 240_000);
+
+test("a pirate spares beginners, and nobody else", () => {
+  const v = visit("pirate-fair");
+  v.until(() => !!v.pirate(), 160);
+  const { shipId } = v.pirate()!;
+  /** What arrives of 100. */
+  const strike = (from: string, to: string) => {
+    let got = 0;
+    v.operator((ctx) => {
+      const hit = applyShipStrike(
+        ctx,
+        from,
+        to,
+        [0, 0],
+        100,
+        "kinetic",
+        "test",
+      );
+      if (typeof hit !== "string") got = hit.structural + hit.damage;
+    });
+    return got;
+  };
+  const level = (to: number) =>
+    v.operator((ctx) => {
+      const { characterId } = v,
+        experience = BigInt(levelStart(to)),
+        old = ctx.db.characterProgress.characterId.find(characterId);
+      if (old)
+        ctx.db.characterProgress.characterId.update({ ...old, experience });
+      else
+        ctx.db.characterProgress.insert({
+          ...{ characterId, experience, treeRevision: 0n, lastOperationId: "" },
+          ...{ day: 0, dayBonus: 0, hourStartMicros: 0n, hourPaid: 0 },
+          ...{ gainSequence: 0n, gainDeed: "", gainSkill: "", gainAmount: 0 },
+          gainMicros: 0n,
+        });
+    });
+  level(CAPTAIN.mildLevel);
+  const mild = strike(shipId, v.shipId);
+  level(CAPTAIN.fullLevel);
+  const full = strike(shipId, v.shipId);
+  expect(full).toBeGreaterThan(0);
+  expect(mild / full).toBeCloseTo(CAPTAIN.mildShare);
+}, 60_000);
 
 /** The supply ship of the depot at the gate (#1441), due in so many seconds. */
 function expectSupplies(v: Visit, name: string, seconds: number) {

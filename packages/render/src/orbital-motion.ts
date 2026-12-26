@@ -121,6 +121,10 @@ export function driveOutput(controls: Playback, mount?: string) {
   return fraction(controls.thrust ?? 1);
 }
 
+/** The turning collars of a reactor. The largest has two drums: `rotor` and `rotor~1`. */
+export const isRotor = (material?: string) =>
+  /^rotor(~\d+)?$/.test(material ?? "");
+
 /** Time in seconds, with four staggered phases on the containment jacket and displays. */
 export function signalLevel(
   state: MachineryState,
@@ -181,7 +185,7 @@ export function machineryMotion(
         ).clone(),
         colour: m.emissiveColor.clone(),
       });
-    if (m.name === "rotor") {
+    if (isRotor(m.name)) {
       const box = mesh.getBoundingInfo().boundingBox;
       const axis = collarAxis(box.extendSize);
       const mount = reactorMount(

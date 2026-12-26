@@ -54,7 +54,7 @@ SOLVER_CLOCKS = {
 RUNNING_TABLES = {
     'ship_motion',
     'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
-    'ship_lamps', 'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
+    'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
     'ship_plumes', 'ship_vicinity', 'space_contacts',
 }
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
