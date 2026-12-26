@@ -235,7 +235,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   const echo = createRoomEcho(ctx, world);
   const weapon = ctx.createGain();
   weapon.connect(world);
-  weapon.connect(echo.send);
+  weapon.connect(echo.weapon);
   function filtered(out: AudioNode, reflect = false) {
     const node = ctx.createBiquadFilter();
     node.type = "lowpass";
@@ -257,6 +257,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   let previous: SoundState["scene"] = "menu",
     lastTone = 0;
   return {
+    echoReady: echo.ready,
     world,
     weapon,
     scene,
