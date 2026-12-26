@@ -21,7 +21,7 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
-import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
+import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { letGoMark } from "./let-go";
@@ -62,6 +62,7 @@ import {
   stationRacks,
 } from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
   hostedStation,
@@ -248,6 +249,7 @@ import {
   hangarPanelAt,
   hangarStairsFoot,
   inHangar,
+  insideStation,
   opensHangar,
   hatchesIntoStation,
   stationDockingScene,
@@ -4052,6 +4054,14 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        reactors: [...c.db.ownShipSwitches.iter()].flatMap((row) => {
+          const id = "mount:" + row.mountId;
+          return row.shipId === actor.shipId &&
+            row.reachable &&
+            shipStores?.reactors.get(id) === false
+            ? [id]
+            : [];
+        }),
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
@@ -4109,14 +4119,17 @@ export default function App({
     };
   };
 
-  const heldBerth = (() => {
+  const heldShip = (() => {
     if (!c || !ready || !ship || stationHere || evaBody) return undefined;
     const claim = c.db.ownStationBerth.shipId.find(ship.id);
-    return claim && (claim.phase === "docked" || claim.phase === "clamping")
-      ? claim
-      : undefined;
+    return claim && berthHoldsShip(claim.phase) ? claim : undefined;
   })();
-  const dockedAtStation = !!heldBerth;
+  // Its guns point at nothing from the moment that a clamp or a pad has it.
+  const dockedAtStation = !!heldShip;
+  const heldBerth =
+    heldShip && /^(clamping|docked)$/.test(heldShip.phase)
+      ? heldShip
+      : undefined;
   // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
   // there is no space to look into first.
   const heldStation =
@@ -6272,6 +6285,7 @@ export default function App({
                             lastTarget.current?.key === key
                               ? lastTarget.current.approach
                               : undefined,
+                            insideStation(conn.db, from.shipId),
                           )
                         : [];
                     },
@@ -8006,17 +8020,7 @@ export default function App({
         db = connection.current?.db,
         from = observerNow();
       if (lock) return true;
-      if (!db || !from) return false;
-      for (const row of db.ownScannerContacts.iter()) {
-        if (!row.hostile && !row.atWar) continue;
-        const at = db.visibleShipMotion.shipId.find(row.shipId);
-        if (
-          at?.systemId === from.systemId &&
-          Math.hypot(at.x - from.x, at.y - from.y) < FIGHT_RANGE_M
-        )
-          return true;
-      }
-      return false;
+      return !!db && !!from && enemyNear(db, from);
     };
     const pointerUp = (event: PointerEvent) => {
       if (event.type === "pointercancel") helmTap.cancel();

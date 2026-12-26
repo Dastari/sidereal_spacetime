@@ -34,6 +34,7 @@ import {
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
 import type { ShipLook } from "@sidereal/sim/ship-look";
 import { shipOrder } from "@sidereal/sim/ship-order";
+import { plannedShield } from "@sidereal/sim/ship-outer-area";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
@@ -213,6 +214,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     { design } = ship,
     frame = planFrame(design.original, ship.pose),
     before = statsOf(design, design.original),
+    shieldBefore = plannedShield(design.original, design.catalog.revision),
     hovered: VesselPiece | undefined,
     /** Seen from outside: with the roof, and with the guns and dishes on it. */
     roof = false,
@@ -462,7 +464,10 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           }
         : {}),
       piece: locked() ? undefined : piece(),
-      numbers: numberGroups(before, statsOf(design)),
+      numbers: numberGroups(before, statsOf(design), {
+        before: shieldBefore,
+        now: plannedShield(design.ship, design.catalog.revision),
+      }),
       problems: problems(),
       notice: darkMachine() ?? host.notice?.(),
       checklist: host.checklist?.(),

@@ -1,0 +1,128 @@
+{
+  "fed.s.shuttle-plan": {
+    "revision": 3,
+    "sha256": "92f1c22c4224f7fe1b1ada1eba88c94a36852e50006b90a91157e56f56d182f5",
+    "lengthM": 9.73,
+    "beamM": 6.01
+  },
+  "fed.xs.fighter-plan": {
+    "revision": 2,
+    "sha256": "fd40f6a7a4c2c82496c59fe37954f919bb7e0aeb44a45e638beb0a34389d5e5c",
+    "lengthM": 12.11,
+    "beamM": 7.01
+  },
+  "ind.s.shuttle-plan": {
+    "revision": 3,
+    "sha256": "dac82bbbc2800cb966fe728fc1d004be6f57cdabc9149dcf7d79afc4bdde6404",
+    "lengthM": 9.73,
+    "beamM": 5.27
+  },
+  "cry.s.shuttle-plan": {
+    "revision": 2,
+    "sha256": "68c832edc852704677d33693c03b79054c2a98b740ae70fbe97a9225d70e8223",
+    "lengthM": 12.11,
+    "beamM": 7.86
+  },
+  "au.s.shuttle-plan": {
+    "revision": 2,
+    "sha256": "00bf54c3124411671d74f8ea7a6c8730f9e809de08d498e7438f92f27ccc8641",
+    "lengthM": 10.95,
+    "beamM": 7
+  },
+  "ind.xs.fighter-plan": {
+    "revision": 2,
+    "sha256": "c0cea83c4cc05f9cc3b3cd40192d7cec2b41d88c1dae25247928feb688e7d198",
+    "lengthM": 10.74,
+    "beamM": 7.01
+  },
+  "cry.xs.fighter-plan": {
+    "revision": 2,
+    "sha256": "8de1d28ad9128c33048301897694fbc39bdbb121851c908fc0fd3e73269b6503",
+    "lengthM": 12.11,
+    "beamM": 7.01
+  },
+  "au.xs.fighter-plan": {
+    "revision": 2,
+    "sha256": "7518bd851245daaef034927f8b15808fe87f88640146255ae6d18d84f1d47b39",
+    "lengthM": 11.06,
+    "beamM": 7.01
+  },
+  "fed.s.wren-plan": {
+    "revision": 3,
+    "sha256": "ff6b1f602d7aee724ed5c24dec06a5535d3156a379a62ce4f49a956cf092b38f",
+    "lengthM": 17.97,
+    "beamM": 14.01
+  },
+  "fed.m.wayfarer-plan": {
+    "revision": 3,
+    "sha256": "2f0d09c4566858b641550e4000430772ef470a75b0cda55e6b541ae609e32159",
+    "lengthM": 35.58,
+    "beamM": 18.05
+  },
+  "fed.m.crest-plan": {
+    "revision": 3,
+    "sha256": "4836e04eeb12e4e1c4cedb7f212bb2b5c9f485788da92f77cb1d6b03ac0aeb22",
+    "lengthM": 32.22,
+    "beamM": 16.91
+  },
+  "fed.m.heron-plan": {
+    "revision": 4,
+    "sha256": "6e34cbe70f20bb904752c1b53b39fdb4087aea7d8b0414afda88910e18b16eb2",
+    "lengthM": 31.36,
+    "beamM": 20.03
+  },
+  "ind.m.mule-plan": {
+    "revision": 4,
+    "sha256": "4da0d7b70cbbd12d429b5b88b449f08398d4984a3c06e051d2016983f0ebfb41",
+    "lengthM": 33.01,
+    "beamM": 17.39
+  },
+  "au.s.lumen-plan": {
+    "revision": 3,
+    "sha256": "3e63ec358aad0dc960dc850744628a95ab814cdc990e313d730d5c7a4bc441f6",
+    "lengthM": 18.58,
+    "beamM": 14.01
+  },
+  "fed.s.petrel-plan": {
+    "revision": 4,
+    "sha256": "1ef8698f6542cc390c06aa52e8d5ef4308db91f3ba9cd4097e952cf30807ba53",
+    "lengthM": 22.35,
+    "beamM": 14.02
+  },
+  "au.m.crescent-plan": {
+    "revision": 4,
+    "sha256": "e6c5ea4470d665e1f5def09abbbbae52bf134114fde25c639cd0101d8c2bb800",
+    "lengthM": 30.58,
+    "beamM": 19.97
+  },
+  "cry.m.shard-plan": {
+    "revision": 3,
+    "sha256": "534bd26fb51299b645cd18b5b35adf62b0f3dd812b2cf7c46a9d56bd2aa59209",
+    "lengthM": 31.77,
+    "beamM": 19.02
+  },
+  "fed.l.kestrel-plan": {
+    "revision": 3,
+    "sha256": "8b565e2eb742d5db485b566bd8131d3f8321556741531c25853f1535e722caab",
+    "lengthM": 41.37,
+    "beamM": 22.01
+  },
+  "fed.l.albatross-plan": {
+    "revision": 3,
+    "sha256": "5aeb4adbf2c635a647eb90287a9533719a2960eae76ff680e328e2806f4d2c1b",
+    "lengthM": 49.34,
+    "beamM": 22.06
+  },
+  "fed.l.bastion-plan": {
+    "revision": 3,
+    "sha256": "bc0c0cc487191f98a903f0dc40af774c7976b254c2619e3fef488eda7af59605",
+    "lengthM": 49.13,
+    "beamM": 22.04
+  },
+  "au.l.cathedral-plan": {
+    "revision": 3,
+    "sha256": "190a40d43a639d00aaab977fb2f4544f4a69c2a07dc2f51b5670a5fc08859466",
+    "lengthM": 48.25,
+    "beamM": 26.07
+  }
+}

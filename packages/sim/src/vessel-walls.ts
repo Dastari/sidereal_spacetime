@@ -4,11 +4,12 @@
  * Pure: `vessel-edit.ts` makes the commands out of it.
  */
 import { G } from "@sidereal/content/construction-grammar";
-import type {
-  DerivedInterior,
-  PrefabEdge,
-  PrefabRoom,
-  ShipPrefabDocumentV1,
+import {
+  isOpenHold,
+  type DerivedInterior,
+  type PrefabEdge,
+  type PrefabRoom,
+  type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 
 type Doc = ShipPrefabDocumentV1;
@@ -401,7 +402,10 @@ export function partRoom(
   const base = old.label.replace(/ \d+$/, "");
   let n = 2;
   while (doc.rooms.some((r) => r.label === `${base} ${n}`)) n++;
-  const { stamp: _, stampTurn: __, cargoGrid: ___, ...plain } = old;
+  const { stamp: _, stampTurn: __, cargoGrid: ___, ...rest } = old;
+  const plain: PrefabRoom = isOpenHold(old)
+    ? { ...rest, openHold: true }
+    : rest;
   const stays: PrefabRoom = {
       ...plain,
       rect: [...(first ? low : high)],

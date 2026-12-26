@@ -17,7 +17,7 @@ import type { DecalPlacement, DressedShip } from "@sidereal/sim/ship-dresser";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
-import { drawEmblemMask, drawLinesMask, drawTextMask } from "./decal-art";
+import { drawEmblemMask, drawLinesMask, drawNameMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
 
@@ -170,7 +170,7 @@ function drawSlot(
   ctx.clip();
   ctx.translate(x, y);
   if (text?.includes("\n")) drawLinesMask(ctx, w, h, text.split("\n"));
-  else if (text !== null) drawTextMask(ctx, w, h, text);
+  else if (text !== null) drawNameMask(ctx, w, h, text);
   else drawEmblemMask(ctx, w, h, emblem);
   ctx.restore();
 }
@@ -331,7 +331,7 @@ export function buildDecals(
     texture.hasAlpha = true;
     const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
     if (text?.includes("\n")) drawLinesMask(ctx, tw, th, text.split("\n"));
-    else if (text !== null) drawTextMask(ctx, tw, th, text);
+    else if (text !== null) drawNameMask(ctx, tw, th, text);
     else drawEmblemMask(ctx, tw, th, dressed.markings.emblem);
     texture.update(true);
     const material = decalMaterial(
@@ -416,7 +416,7 @@ export function writeDecalName(handles: readonly DecalHandle[], name: string) {
     }
     if (decal.kind !== "name") continue;
     const { width, height } = texture.getSize();
-    drawTextMask(
+    drawNameMask(
       texture.getContext() as unknown as CanvasRenderingContext2D,
       width,
       height,

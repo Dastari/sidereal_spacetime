@@ -3,6 +3,7 @@
  * `Architecture/Visibility and Interest Management`, "Running dark"). Numbers and formulas are in
  * `packages/sim/src/running-dark.ts`.
  */
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import {
   SenderError,
   type InferSchema,
@@ -95,7 +96,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   jump: "Leave cruise first",
   docked: "Undock first",
   burner: "Release the burner first",
-  power: "The ship has no power",
+  power: `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`,
 };
 
 export function setRunningDark(
