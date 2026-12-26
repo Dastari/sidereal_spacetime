@@ -2489,71 +2489,67 @@ export default function App({
   const inspectedScreen = screenPlaces.current.find(
     ({ id }) => pageScreenThing(id) === selectedObject,
   );
+  const screenDetails =
+    inspectedScreen &&
+    actor &&
+    pageScreenDetails(inspectedScreen, { x: actor.localX, y: actor.localY });
   const stationDetails =
-    inspectedScreen && actor
-      ? pageScreenDetails(inspectedScreen, {
-          x: actor.localX,
-          y: actor.localY,
-        })
-      : selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
-        ? stationSpot.current && stationHere
-          ? stationObjectDetails(selectedObject, {
-              spot: { ...stationSpot.current, station: stationHere },
-              drones: c.db.visibleDrones.iter(),
-              people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
-                const look = c.db.visibleCrewPresentation.characterId.find(
-                  row.characterId,
-                );
-                return row.shipId === actor.shipId &&
-                  row.characterId !== actor.id
-                  ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
+    selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
+      ? stationSpot.current && stationHere
+        ? stationObjectDetails(selectedObject, {
+            spot: { ...stationSpot.current, station: stationHere },
+            drones: c.db.visibleDrones.iter(),
+            people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
+              const look = c.db.visibleCrewPresentation.characterId.find(
+                row.characterId,
+              );
+              return row.shipId === actor.shipId && row.characterId !== actor.id
+                ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
+                : [];
+            }),
+            doors: c.db.visibleStationDoors.iter(),
+            lifts: c.db.visibleStationLifts.iter(),
+            sections: c.db.visibleStationSections.iter(),
+            lines: factoryLines ?? [],
+            brokenCameras: new Set(
+              [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
+            ),
+            rackSlots: c.db.visibleRackSlots.iter(),
+          })
+        : (shipLineDetails(selectedObject, {
+            lines: factoryLines ?? [],
+            from: { x: actor.localX, y: actor.localY },
+          }) ??
+          (() => {
+            const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
+            const from = evaBody
+              ? { x: evaBody.x, y: evaBody.y }
+              : pose
+                ? { x: pose.x, y: pose.y }
+                : undefined;
+            if (!from) return undefined;
+            return stationOutsideDetails(selectedObject, {
+              stations: [...c.db.visibleStations.iter()].flatMap((row) => {
+                const m = c.db.visibleShipMotion.shipId.find(row.stationId);
+                return m
+                  ? [
+                      {
+                        stationId: row.stationId,
+                        name: row.name,
+                        factionId: row.factionId,
+                        planId: row.planId,
+                        planRevision: row.planRevision,
+                        x: m.x,
+                        y: m.y,
+                        heading: m.heading,
+                      },
+                    ]
                   : [];
               }),
-              doors: c.db.visibleStationDoors.iter(),
-              lifts: c.db.visibleStationLifts.iter(),
-              sections: c.db.visibleStationSections.iter(),
-              lines: factoryLines ?? [],
-              brokenCameras: new Set(
-                [...c.db.visibleBrokenCameras.iter()].map(
-                  (row) => row.cameraId,
-                ),
-              ),
-              rackSlots: c.db.visibleRackSlots.iter(),
-            })
-          : (shipLineDetails(selectedObject, {
-              lines: factoryLines ?? [],
-              from: { x: actor.localX, y: actor.localY },
-            }) ??
-            (() => {
-              const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
-              const from = evaBody
-                ? { x: evaBody.x, y: evaBody.y }
-                : pose
-                  ? { x: pose.x, y: pose.y }
-                  : undefined;
-              if (!from) return undefined;
-              return stationOutsideDetails(selectedObject, {
-                stations: [...c.db.visibleStations.iter()].flatMap((row) => {
-                  const m = c.db.visibleShipMotion.shipId.find(row.stationId);
-                  return m
-                    ? [
-                        {
-                          stationId: row.stationId,
-                          name: row.name,
-                          factionId: row.factionId,
-                          planId: row.planId,
-                          planRevision: row.planRevision,
-                          x: m.x,
-                          y: m.y,
-                          heading: m.heading,
-                        },
-                      ]
-                    : [];
-                }),
-                from,
-              });
-            })())
-        : undefined;
+              from,
+            });
+          })())
+      : undefined;
   const storageSelection = storageOf(selectedObject);
   const propellantSource =
     ready && c ? suitPropellantSource(c.db, selectedObject) : undefined;
@@ -3697,7 +3693,7 @@ export default function App({
               actions: [],
             }
           : selectedObject?.startsWith(STATION_THING_PREFIX)
-            ? stationDetails
+            ? (screenDetails ?? stationDetails)
             : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
               ? prefabDetails && {
                   ...prefabDetails,
