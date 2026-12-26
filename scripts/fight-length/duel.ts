@@ -471,12 +471,14 @@ export function duel(
       isHelmBroken(db, b.shipId) ||
         (cores.length > 0 && cores.every((id) => hp(id) === 0)),
     );
+    const armament = readShipArmament({ db }, b.shipId);
+    // A pirate that was beaten or got away is taken out of the world.
+    mark("gone", !armament);
+    if (!armament) break;
     mark(
       "guns",
       bound.doc.mounts
-        .filter(
-          (m) => readShipArmament({ db }, b.shipId)!.installed(m.id)?.weapon,
-        )
+        .filter((m) => armament.installed(m.id)?.weapon)
         .every((m) => hp("mount:" + m.id) === 0),
     );
     if (b.characterId) mark("dead", isDead({ db } as any, b.characterId));
