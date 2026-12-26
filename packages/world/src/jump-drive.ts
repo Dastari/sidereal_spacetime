@@ -73,6 +73,7 @@ import type world from "./index";
 import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle } from "./asteroid-fields";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
@@ -452,7 +453,7 @@ function arrivalObstaclesIn(
     obstacles.push({ x: at.x, y: at.y, clearanceM: body.radius + 500 });
   }
   for (const rock of db.fieldAsteroid.by_system.filter(systemId)) {
-    if (Math.abs(rock.height) >= rock.radius + 20) continue;
+    if (!onPlane(rock)) continue;
     obstacles.push({ x: rock.x, y: rock.y, clearanceM: rock.radius + 100 });
   }
   return obstacles;
@@ -462,7 +463,7 @@ function arrivalObstaclesIn(
 const freeOfRocks =
   (db: Context["db"], systemId: string, shipRadiusM: number) =>
   (at: { x: number; y: number }) =>
-    !rockInCircle(db, systemId, at, shipRadiusM + 100, undefined, 12);
+    !rockInCircle(db, systemId, at, shipRadiusM + 100);
 
 // ------------------------------------------------------------------ install / dev helper
 

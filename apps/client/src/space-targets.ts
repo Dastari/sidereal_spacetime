@@ -618,6 +618,12 @@ export function targetDetails(
         category: "Asteroid",
         stats: stats([
           ["Diameter", `${Math.round(row.radius * 2)} m`],
+          [
+            "Lies",
+            row.height
+              ? `${Math.round(Math.abs(row.height) - row.radius)} m ${row.height < 0 ? "below" : "above"} you`
+              : undefined,
+          ],
           ["Found in it", found || "Nothing that a laser can cut"],
         ]),
       });

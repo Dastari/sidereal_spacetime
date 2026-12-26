@@ -10,9 +10,10 @@ import { rockGrid, rockKind, type RockGrid, type Spot } from "./rock-pieces";
 import {
   ASTEROID_MINERALS,
   beside,
-  rockColumns,
+  drawFrom,
+  noiseOf,
+  orePattern,
   rockHash,
-  rockNoise,
   type AsteroidMineral,
 } from "./rock-shape";
 import type { P2 } from "./eva";
@@ -105,26 +106,36 @@ export function rockInside(
   radiusM: number,
   /** What each vein looks like (`veinAppearanceForMaterial`), in their order. */
   minerals: readonly string[],
+  /** What the places of the first ore, which comes up to the skin, and of all others follow from. The
+   * server has secret ones, so that nobody can work out from the seed what lies in a rock. */
+  keys?: { readonly skin: Uint32Array; readonly ore: Uint32Array },
 ): RockInside {
-  const key = [seed, radiusM, ...minerals].join();
+  const key = [
+    seed,
+    radiusM,
+    ...minerals,
+    ...(keys?.skin ?? []),
+    ...(keys?.ore ?? []),
+  ].join();
   let inside = insides.get(key);
   if (inside) return inside;
   const grid = rockGrid(seed, radiusM),
     { n, solid } = grid,
     depth = depthOf(grid),
-    kind = rockKind(seed),
+    pattern = keys ?? { skin: rockKind(seed).seed, ore: rockKind(seed).seed },
+    draw = drawFrom(pattern.ore),
     vein = new Int8Array(n * n).fill(-1),
     weight = new Float32Array(n * n),
-    ores = minerals.map(
-      (mineral, i) =>
-        rockColumns({
-          ...kind,
-          resolution: n,
-          mineral: (ASTEROID_MINERALS as readonly string[]).includes(mineral)
-            ? (mineral as AsteroidMineral)
-            : (["silica", "copper", "iron"] as const)[i % 3],
-        }).ore,
-    ),
+    ores = minerals.map((mineral, i) => {
+      const at = orePattern(
+        i ? pattern.ore : pattern.skin,
+        n,
+        (ASTEROID_MINERALS as readonly string[]).includes(mineral)
+          ? (mineral as AsteroidMineral)
+          : (["silica", "copper", "iron"] as const)[i % 3]!,
+      );
+      return Uint8Array.from(solid, (_, k) => at(k % n, Math.floor(k / n)));
+    }),
     crystal = minerals.indexOf("crystal"),
     core = crystal < 0 ? ores.length - 1 : crystal;
   for (let k = 0; k < solid.length; k++) {
@@ -133,7 +144,7 @@ export function rockInside(
       y = Math.floor(k / n) / n;
     if (
       ores.length > 1 &&
-      depth[k]! > 0.72 + 0.3 * rockNoise(kind.seed + 77, x * 9, y * 9)
+      depth[k]! > 0.72 + 0.3 * noiseOf(draw, 77, x * 9, y * 9)
     )
       vein[k] = core;
     else
@@ -149,7 +160,7 @@ export function rockInside(
     pocket = new Uint8Array(n * n);
   for (let gy = 0; gy * wide < n; gy++)
     for (let gx = 0; gx * wide < n; gx++) {
-      const at = (i: number) => rockHash(kind.seed + 31 + i, gx, gy),
+      const at = (i: number) => draw(31 + i, gx, gy),
         x = (gx + 0.2 + 0.6 * at(0)) * wide,
         y = (gy + 0.2 + 0.6 * at(1)) * wide,
         r = 0.9 + 0.7 * at(2),
@@ -344,7 +355,7 @@ export function solidParts(
 /**
  * Where a small circle that touches or lies in a carved rock is pushed to: along the walls of a cut, or
  * out of the stone to the nearest open place. `at` is in metres from the middle of the grid. Undefined
- * when it touches nothing. The circle is smaller than half a cell.
+ * when it touches nothing.
  */
 export function pushOutOfCells(
   left: Uint8Array,
@@ -354,6 +365,7 @@ export function pushOutOfCells(
   body: number,
 ): { x: number; y: number } | undefined {
   const cell = (2 * radiusM) / n,
+    inside = Math.min(body, cell / 2),
     column = (v: number) => Math.floor((v + radiusM) / cell),
     solid = (cx: number, cy: number) =>
       cx >= 0 && cy >= 0 && cx < n && cy < n && !!left[cy * n + cx],
@@ -377,16 +389,17 @@ export function pushOutOfCells(
           i += Math.abs(j) === ring ? 1 : 2 * ring
         ) {
           if (solid(cx + i, cy + j)) continue;
-          const px = within(x, cx + i, i ? body : 0),
-            py = within(y, cy + j, j ? body : 0),
+          const px = within(x, cx + i, i ? inside : 0),
+            py = within(y, cy + j, j ? inside : 0),
             apart = Math.hypot(px - x, py - y);
           if (!best || apart < best.apart) best = { x: px, y: py, apart };
         }
     }
     if (best) ({ x, y } = best);
   }
-  // Away from every cell that it still touches. A corner takes more than one round.
-  for (let round = 0; round < 4; round++) {
+  // Away from every cell that it still touches. A corner takes more than one round, and so do cells that
+  // are smaller than the circle.
+  for (let round = 0; round < 24; round++) {
     let deepest = 1e-6,
       to: { x: number; y: number } | undefined;
     for (let cy = column(y - body); cy <= column(y + body); cy++)

@@ -133,12 +133,14 @@ export function panelsNow(
     /** Everybody out: the way from this panel. */
     way(room: string, at: StationPoint): WayOut | undefined {
       if (!out) return undefined;
-      const step = routes.out(place(room, at));
+      const step = routes.out(place(room, at)),
+        berth = plan.berths.find(({ id }) => id === step?.goal);
       return {
         at,
         aim: step?.aim,
         metres: step?.distance ?? 0,
-        exit: step?.goal ?? "",
+        // Who is led to a suit lock must know that no ship waits there.
+        exit: berth?.kind === "eva" ? "AIRLOCK" : (step?.goal ?? ""),
         drill: now.drill,
       };
     },

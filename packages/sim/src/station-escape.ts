@@ -51,6 +51,8 @@ interface Goal {
   room: string;
   /** Undefined: anywhere in the room will do. */
   at?: StationPoint;
+  /** Only when nothing else can be reached. */
+  last?: boolean;
 }
 interface Reach {
   cost: number;
@@ -60,21 +62,26 @@ interface Reach {
   onward?: string;
 }
 
-/** Where people leave the station: a ship at its collar, gate, bay or landing pad. A suit lock leads
- * into space, and at a cargo berth no ship is fast. */
-const LEAVES: Record<StationBerth["kind"], boolean> = {
-  collar: true,
-  gate: true,
-  bay: true,
-  pad: true,
-  eva: false,
-  cargo: false,
+/** Where people leave the station: a ship at its collar, gate, bay or landing pad. At a cargo berth
+ * no ship is fast. A suit lock leads into space: only for whoever reaches nothing else. */
+const LEAVES: Record<StationBerth["kind"], "first" | "last" | undefined> = {
+  collar: "first",
+  gate: "first",
+  bay: "first",
+  pad: "first",
+  eva: "last",
+  cargo: undefined,
 };
+/** Longer than any way, so that every ship comes before every suit lock. */
+const LAST_M = 100_000;
+const metresOf = (cost: number) => (cost >= LAST_M ? cost - LAST_M : cost);
 /** So far in front of the hatch the way ends. */
 const BEFORE_HATCH_M = 1.5;
 
-export const stationExits = (plan: StationPlan) =>
-  plan.berths.filter(({ kind }) => LEAVES[kind]);
+export const stationExits = (
+  plan: StationPlan,
+  which: "first" | "last" = "first",
+) => plan.berths.filter(({ kind }) => LEAVES[kind] === which);
 
 const staffWays = new WeakMap<StationPlan, StationWays>();
 function waysOf(plan: StationPlan) {
@@ -127,11 +134,11 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
       best.set(id, reach);
       open.add(id);
     };
-    for (const { id, room, at } of goals)
+    for (const { id, room, at, last } of goals)
       if (!danger.has(room))
         for (const node of ways.nodesOf.get(room) ?? [])
           put(node.id, {
-            cost: at ? leg(room, node.at, at) : 0,
+            cost: (at ? leg(room, node.at, at) : 0) + (last ? LAST_M : 0),
             goal: id,
             room,
           });
@@ -178,11 +185,11 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
     const take = (next: StationStep) => {
       if (!found || next.distance < found.distance - 1e-9) found = next;
     };
-    for (const { id, room, at } of goals)
+    for (const { id, room, at, last } of goals)
       if (room === here && !danger.has(room))
         take({
           aim: at ?? from.at,
-          distance: at ? leg(here, from.at, at) : 0,
+          distance: (at ? leg(here, from.at, at) : 0) + (last ? LAST_M : 0),
           goal: id,
         });
     for (const node of ways.nodesOf.get(here) ?? []) {
@@ -198,15 +205,15 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
         goal: on.goal,
       });
     }
-    return found;
+    return found && { ...found, distance: metresOf(found.distance) };
   }
   /** Goes on at the other end of the stair, lift or joint. */
   const jumps = (node: WayNode, { onward }: Reach) =>
     node.across.some(({ node: other }) => other === onward);
 
-  const exits: Goal[] = stationExits(plan)
+  const exits: Goal[] = [...stationExits(plan), ...stationExits(plan, "last")]
     .filter(({ id }) => !blocks.berths?.has(id))
-    .flatMap(({ id, room, at, normal, hangar }): Goal[] => {
+    .flatMap(({ id, room, at, normal, hangar, kind }): Goal[] => {
       const below = hangar ? rooms.get(hangar) : undefined;
       return [
         {
@@ -216,6 +223,7 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
             at[0] - normal[0] * BEFORE_HATCH_M,
             at[1] - normal[1] * BEFORE_HATCH_M,
           ],
+          last: LEAVES[kind] === "last",
         },
         // Whoever is in the hangar under a landing pad has their ship there.
         ...(below ? [{ id, room: below.id, at: middle(below.rect) }] : []),
@@ -270,7 +278,12 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
           ? stationGuide(ways, { wing, deck, room, at }, room, [next])?.legs[0]
           : { wing, deck, room, points: squareWay(at, exit.at!) };
         if (leg)
-          guides.push({ to: goal, distance: cost, legs: [leg], fromM: -cost });
+          guides.push({
+            to: goal,
+            distance: metresOf(cost),
+            legs: [leg],
+            fromM: -metresOf(cost),
+          });
       };
       const walked = new Set<string>();
       for (const [id, { room, onward, goal, cost }] of reach) {

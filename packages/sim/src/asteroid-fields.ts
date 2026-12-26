@@ -30,6 +30,7 @@ import {
   type MapPoint,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
+import { settledHeight } from "./rock-bands";
 import { CARVING, isMassive } from "./rock-carving";
 import { SPATIAL_CELL_WIDTH_METERS } from "./spatial-cells";
 import { compileZonePath } from "./zone-path";
@@ -771,7 +772,7 @@ export function fieldRocksInCell(
       slot,
       x,
       y,
-      height,
+      height: settledHeight(height, radius),
       radius,
       seed,
       sizeBucket: bucket,
@@ -847,7 +848,7 @@ export function relocatedFieldRock(
       cellY: Math.floor(y / FIELD_LIMITS.cellWidthM),
       x,
       y,
-      height,
+      height: settledHeight(height, radius),
       radius,
       seed,
       sizeBucket: bucket,
