@@ -6,6 +6,12 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { format } from "prettier";
 import { POLICY, deriveGlb, readGlb } from "../build-authored-template-lod.mjs";
 
+import {
+  shelfModel,
+  geometry,
+  verifyReduction,
+  weldedIndices,
+} from "./technology-geometry.mjs";
 const archive = "assets/source/ship-kit/orbital-r001/orbital.kit.gz";
 const manifest = "packages/render/src/prefab-ship/orbital-kit.json";
 const pins = JSON.parse(readFileSync(manifest));
@@ -18,18 +24,37 @@ const out = [data.subarray(0, at)],
   far = [],
   pieces = [];
 const budget = new Map(pins.pieces.map((p) => [p.id, p.triangles]));
-async function reduce(bytes, ratio, distant) {
+async function reduce(bytes, ratio) {
   const { bytes: result, metrics } = await deriveGlb(bytes, {
     ...POLICY,
-    revision: distant ? "reactor-far-r001" : "reactor-near-r001",
+    revision: "reactor-near-r001",
     compactIndices: true,
     targetRatio: ratio,
-    normalWeight: distant ? 0.011 : 0.009,
+    normalWeight: 0.009,
     uvWeight: 0,
-    absoluteError: distant ? 0.024 : 0.038,
+    absoluteError: 0.038,
     flags: ["ErrorAbsolute", "Permissive", "PreserveFolds"],
   });
   return [result, metrics.reduce((n, p) => n + p.after, 0)];
+}
+// Preserve the exposed backs of the T3 fins and the T5 bearing while
+// keeping the 14% minimum saving on these two small assemblies.
+async function shelf(id, bytes) {
+  const tuned = {
+    "reactor.t3.md": [0.45, 0.016],
+    "reactor.t5.sm": [0.77, 0.028],
+  }[id];
+  if (!tuned) return shelfModel(id, bytes, deriveGlb);
+  const [targetRatio, absoluteError] = tuned;
+  const { bytes: result } = await deriveGlb(bytes, {
+    revision: "reactor-far-r002",
+    compactIndices: true,
+    reduceIndices: weldedIndices,
+    targetRatio,
+    absoluteError,
+  });
+  verifyReduction(id, bytes, result);
+  return result;
 }
 function pin(id, b, triangles) {
   return { id, sha256: sha(b), triangles, bytes: b.length };
@@ -54,12 +79,12 @@ for (const part of pins.pieces) {
       const [reduced, count] = await reduce(
         b,
         (0.986 * limit - lit) / (part.triangles - lit),
-        false,
       );
       b = reduced;
       row = pin(id, b, count);
     }
-    const [mini, count] = await reduce(b, 0.24, true);
+    const mini = await shelf(id, b);
+    const count = geometry(mini).triangles.length;
     console.log(
       id,
       part.triangles,
@@ -69,7 +94,7 @@ for (const part of pins.pieces) {
       b.length,
       mini.length,
     );
-    if (row.triangles > limit || count >= row.triangles)
+    if (row.triangles > limit || count >= row.triangles * 0.86)
       throw Error("Triangle budget exceeded for " + id);
     far.push([pin("far." + id, mini, count), mini]);
   }
