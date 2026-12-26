@@ -526,6 +526,9 @@ describe("a world with nobody online (#501)", () => {
           const all: Record<string, unknown> = station();
           for (const name of ["stationDrone", "droneArena"])
             all[name] = (all[name] as { arenaId: string }[]).filter(inArena);
+          // One stands before a panel that goes to its next camera every 8 s.
+          for (const name in all)
+            if (name.startsWith("stationScreen")) delete all[name];
           return all;
         };
         const before = still();
