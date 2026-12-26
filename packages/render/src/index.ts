@@ -5246,6 +5246,7 @@ async function buildWorld(
     /** So many pixels of the page in the browser is a glass high. */
     pageScreenHigh: (id: string) =>
       (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
+    pageScreenWarning: (id: string) => stationVessel?.screenWarning(id),
     pageScreenDrawing: (id: string) => pageScreens()?.drawing(id),
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return (

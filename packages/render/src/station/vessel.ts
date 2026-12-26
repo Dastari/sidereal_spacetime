@@ -578,6 +578,11 @@ export function createStationVessel(
     },
     noticed: () => cameras.noticed(),
     screens,
+    /** An inspected page still warns when its wall is cut low. */
+    screenWarning(id: string) {
+      const place = stationPageScreens(view.station).find((p) => p.id === id);
+      return place && signs?.panels().warning(place);
+    },
     /** Last of all, with the camera where it stays: the pictures on screens. */
     drawScreens(state: StationSceneState, camera: ArcRotateCamera, dt: number) {
       const deck = state.overview ? undefined : deckOf(state),
@@ -591,7 +596,14 @@ export function createStationVessel(
                   (place) =>
                     place.deck === deck && view.rooms.visible.has(place.room),
                 )
-                .map((place) => pageScreen(place, owner, state.pageScreens)),
+                .map((place) =>
+                  pageScreen(
+                    place,
+                    owner,
+                    state.pageScreens,
+                    signs?.panels().warning(place),
+                  ),
+                ),
         ...{ used: state.pageScreens?.used, camera },
         nowMs: performance.now(),
         inView: ({ id, room, mount, facingDeg }) =>

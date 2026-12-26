@@ -50,7 +50,14 @@ function glasses(ui: CanvasUI) {
         source = sampleSource(page, () => ui.invalidate()),
         screen = {
           ...sampleScreen(size, theme, page, viewer),
-          alert: alert === "Alert",
+          alert: alert !== "Normal",
+          ...(alert !== "Normal" && {
+            warning: {
+              drill: alert === "Drill",
+              evacuation: alert === "Drill",
+              arrow: 6 as const,
+            },
+          }),
         },
         host = createScreenPage({
           view: () => createSheetView(source, () => {}),
@@ -88,7 +95,7 @@ function glasses(ui: CanvasUI) {
       (next) => (state = next),
     );
     ui.select(
-      ...(["screen-alert", "State", ["Normal", "Alert"]] as const),
+      ...(["screen-alert", "State", ["Normal", "Alert", "Drill"]] as const),
       ...([alert, pick(3)] as const),
       (next) => (alert = next),
     );
