@@ -725,7 +725,11 @@ function createStation(
             light.signal !== "idle" &&
             light.signal !== "hold")
             ? 1
-            : lampLevel(light.signal, light.run, seconds, reduced);
+            : Math.max(
+                lampLevel(light.signal, light.run, seconds, reduced),
+                // The sign of a gate is read at a glance, also while it swells and fades.
+                light.kind === "gate" ? 0.4 : 0,
+              );
         // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =
           sight === "all" ||

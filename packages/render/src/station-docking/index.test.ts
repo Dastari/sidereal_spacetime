@@ -294,6 +294,18 @@ it("says stop, go and wait at a gate by shape, not by colour alone", async () =>
   ];
   expect(seen.map((set) => set.size)).toEqual([1, 1, 1, 1]);
   expect(new Set(seen.flatMap((set) => [...set])).size).toBe(4);
+  // "Wait" swells and fades, but nobody meets a dark sign.
+  view.update(
+    state({ viewer: { phase: "hold", berthId: "" } }),
+    origin,
+    2.8 / 2,
+  );
+  const { lights } = stationLights(plan),
+    darkest = view
+      .levels()
+      .filter((_, i) => lights[i]!.kind === "gate" && lights[i]!.face)
+      .map(({ level }) => level);
+  expect(Math.min(...darkest)).toBeGreaterThan(0.3);
 });
 
 it("takes the roof off the hangar of a pilot who is near it", () => {
