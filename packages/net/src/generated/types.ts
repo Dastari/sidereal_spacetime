@@ -3741,9 +3741,6 @@ export const OwnStation = __t.object("OwnStation", {
 });
 export type OwnStation = __Infer<typeof OwnStation>;
 
-export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
-export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;
-
 export const OwnStationAlarm = __t.object("OwnStationAlarm", {});
 export type OwnStationAlarm = __Infer<typeof OwnStationAlarm>;
 
