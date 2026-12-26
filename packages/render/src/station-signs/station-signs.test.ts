@@ -29,8 +29,7 @@ it("turns every panel red and back again, also where nobody was when it began", 
     from = { deck: 2, at: [134, 118] as [number, number] };
   let at = 0;
   const pass = () => {
-    for (const end = at + 2; at < end; at += 0.05)
-      signs.update({ toCamera: [0, -1] }, at, false);
+    for (const end = at + 2; at < end; at += 0.05) signs.update(at, false);
     return signs.stats().triangles;
   };
   const look = (room: string) => {
