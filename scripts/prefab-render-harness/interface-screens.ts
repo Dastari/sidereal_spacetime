@@ -1,0 +1,128 @@
+/** The pages of the interface on glasses of every size and in every theme, painted by
+ * the game's own kit without a database. `interface-screens-capture.mjs` takes the pictures. */
+import "@fontsource/barlow/400.css";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/600.css";
+import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
+import { screenPixels } from "@sidereal/content/world-screens";
+import { createScreenPage } from "../../packages/canvas-ui/src/screens";
+import {
+  SAMPLE_SIZES,
+  sampleIdle,
+  sampleScreen,
+  sampleView,
+} from "../../packages/canvas-ui/src/screens/samples";
+import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
+
+interface Tile {
+  page: string;
+  /** One of the sample sizes, or `today`: the window over the game as it is now. */
+  size: string;
+  theme?: ScreenTheme;
+  viewer?: WorldScreen["viewer"];
+  /** Names of controls to press first, one after another. */
+  press?: string[];
+  /** Pixels across, for a small picture. */
+  wide?: number;
+}
+const errors: string[] = [];
+const sheet = {
+  sizes: SAMPLE_SIZES,
+  errors,
+  /** Draws one glass; the picture is a data URL. */
+  async tile(t: Tile): Promise<string> {
+    await document.fonts.ready;
+    for (const face of ["400", "500", "600"])
+      await document.fonts.load(`${face} 20px Barlow`);
+    for (const face of ["500", "600"])
+      await document.fonts.load(`${face} 20px "Barlow Condensed"`);
+    const canvas = document.createElement("canvas");
+    if (t.size === "today") today(canvas, t);
+    else await glass(canvas, t);
+    if (!t.wide) return canvas.toDataURL("image/png");
+    const small = document.createElement("canvas");
+    small.width = t.wide;
+    small.height = Math.round((canvas.height * t.wide) / canvas.width);
+    const g = small.getContext("2d")!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(canvas, 0, 0, small.width, small.height);
+    return small.toDataURL("image/png");
+  },
+};
+
+async function glass(canvas: HTMLCanvasElement, t: Tile) {
+  const size = SAMPLE_SIZES.find((s) => s.id === t.size)!,
+    screen = sampleScreen(size, t.theme ?? "plain", t.page, t.viewer),
+    pixels = screenPixels(screen);
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  const g = canvas.getContext("2d")!;
+  const host = createScreenPage({
+    view: () => sampleView(t.page, { invalidate: () => host.ui?.invalidate() }),
+    idle: () => sampleIdle(t.page),
+    reducedMotion: () => true,
+  });
+  const paint = async () => {
+    // The kit paints at most thirty times a second.
+    await new Promise((done) => setTimeout(done, 36));
+    host.ui?.invalidate();
+    host.paint(g, pixels, screen, 0);
+  };
+  await paint();
+  for (const id of t.press ?? []) {
+    const ui = host.ui!,
+      hit = ui.hits.findLast((h) => h.id === id);
+    if (!hit) throw Error(`${id} is not on the glass: ${ids(ui)}`);
+    const at = {
+      x: (hit.rect.x + hit.rect.w / 2) * ui.scale,
+      y: (hit.rect.y + hit.rect.h / 2) * ui.scale,
+    };
+    for (const kind of ["move", "down", "up"] as const)
+      host.input!({ kind, ...at, button: 0 } as never);
+    await paint();
+  }
+  // Pictures of goods load as they are asked for.
+  await paint();
+}
+const ids = (ui: CanvasUI) => ui.hits.map((h) => h.id).join(" ");
+
+function today(canvas: HTMLCanvasElement, t: Tile) {
+  const [w, h] = [1280, 720];
+  Object.assign(canvas.style, { width: `${w}px`, height: `${h}px` });
+  canvas.style.position = "absolute";
+  document.body.append(canvas);
+  const g = canvas.getContext("2d")!;
+  const ui = new CanvasUI(canvas, () => ({
+    texture: {
+      hasAlpha: true,
+      getContext: () => g,
+      scaleTo: (width, height) => Object.assign(canvas, { width, height }),
+      send() {},
+      dispose() {},
+    },
+    stop() {},
+  }));
+  const view = sampleView(t.page, ui);
+  ui.reducedMotion = () => true;
+  ui.draw = () => view.draw(ui);
+  for (let i = 0; i < 2; i++) {
+    ui.invalidate();
+    ui.paint();
+  }
+  const own = document.createElement("canvas");
+  own.width = canvas.width;
+  own.height = canvas.height;
+  own.getContext("2d")!.drawImage(canvas, 0, 0);
+  g.globalCompositeOperation = "destination-over";
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const sky = g.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, "#1a2430");
+  sky.addColorStop(1, "#2a3440");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  canvas.remove();
+}
+addEventListener("error", (e) => errors.push(String(e.message)));
+Object.assign(window, { __interface: sheet });

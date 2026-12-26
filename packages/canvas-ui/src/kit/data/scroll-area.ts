@@ -1,5 +1,6 @@
 import type { Rect } from "../../layout";
-import { palette, type CanvasKey, type CanvasUI } from "../../toolkit";
+import { wornSkin } from "@sidereal/ui/theme";
+import { palette, rgba, type CanvasKey, type CanvasUI } from "../../toolkit";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { arrowDirection } from "../../input/focus-direction";
 import {
@@ -325,8 +326,10 @@ export function createScrollArea(
       depth = 16;
     const edge = (r: Rect, x0: number, y0: number, x1: number, y1: number) => {
       const g = c.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, "#020b1fd9");
-      g.addColorStop(1, "#020b1f00");
+      // On a screen in the world the ground may be bright.
+      const ground = wornSkin()?.surface.panelBottom ?? "#020b1f";
+      g.addColorStop(0, rgba(ground, 0.85));
+      g.addColorStop(1, rgba(ground, 0));
       c.fillStyle = g;
       c.fillRect(r.x, r.y, r.w, r.h);
     };

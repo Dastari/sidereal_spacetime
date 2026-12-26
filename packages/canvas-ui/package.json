@@ -53,7 +53,8 @@
     "./vessel-designer": "./src/vessel-designer/index.ts",
     "./crew-figure": "./src/crew-figure.ts",
     "./item-details": "./src/item-details.ts",
-    "./developer": "./src/developer/index.ts"
+    "./developer": "./src/developer/index.ts",
+    "./screens": "./src/screens/index.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",

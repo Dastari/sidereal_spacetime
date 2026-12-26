@@ -42,6 +42,8 @@ import {
   themed,
   uiTheme,
   type ControlVariant,
+  type UiSkin,
+  withSkin,
 } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -525,6 +527,25 @@ interface SurfaceLayer {
   texture: SurfaceTexture;
   layer: Layer;
 }
+/** What the interface needs of the place it is on: the canvas of the page, or
+ * the glass of a screen in the world, which has no element of its own. */
+type Listens = Pick<HTMLElement, "addEventListener" | "removeEventListener">;
+/** The edge and the size of a page on a screen in the world. A window then fills
+ * the glass and cannot be moved. */
+export interface CanvasScreen {
+  readonly columns: 1 | 2 | 3;
+  readonly nav: "steps" | "tabs" | "list";
+  readonly low: boolean;
+  readonly far: boolean;
+  /** Paints what is around the page and says where the page goes. */
+  frame(page: {
+    readonly id: string;
+    readonly title: string;
+    readonly icon?: (ui: CanvasUI, r: Rect, color: string) => void;
+    readonly close?: () => void;
+    readonly closeDisabled?: boolean;
+  }): Rect;
+}
 interface SurfaceLines {
   readonly pen: LinePen & { clear(): void };
   isEnabled: boolean;
@@ -537,7 +558,9 @@ interface SurfaceLines {
 export type CanvasSurface = (
   paint: () => void,
   dispose: () => void,
-) => SurfaceLayer & {
+) => Pick<SurfaceLayer, "texture"> & {
+  /** A screen in the world has a glass instead of a layer. */
+  layer?: Layer;
   /** A second canvas under the first one, for `CanvasUI.marks`. */
   marks?: SurfaceLayer;
   /** Lines under the marks, for `CanvasMarks.lines`. */
@@ -1276,11 +1299,26 @@ export class CanvasUI {
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
+  /** Set on a screen in the world. */
+  screen?: CanvasScreen;
+  /** Other colours, corners and letters than those of the game. */
+  skin?: UiSkin;
+  /** Where the keys come from. */
+  private readonly keys: Listens;
+  private readonly onGlass: boolean;
   constructor(
     readonly canvas: HTMLCanvasElement,
     surface?: CanvasSurface,
-    options: { label?: string; scopedInput?: boolean } = {},
+    options: {
+      label?: string;
+      scopedInput?: boolean;
+      /** On a screen in the world: keys come from here and the size is that of
+       * the glass, in its own pixels. */
+      glass?: Listens;
+    } = {},
   ) {
+    this.keys = options.glass ?? (window as unknown as Listens);
+    this.onGlass = !!options.glass;
     this.scopedInput = !!options.scopedInput;
     this.defaultLabel =
       options.label ??
@@ -1332,6 +1370,7 @@ export class CanvasUI {
       passive: false,
     });
     if (
+      !this.onGlass &&
       typeof navigator !== "undefined" &&
       typeof navigator.getGamepads === "function"
     )
@@ -1348,14 +1387,14 @@ export class CanvasUI {
             ? this.padPointer
             : undefined,
       });
-    window.addEventListener("keydown", this.key, true);
-    window.addEventListener("blur", this.blur);
-    window.addEventListener("paste", this.paste, true);
-    window.addEventListener("copy", this.copy, true);
-    window.addEventListener("cut", this.copy, true);
+    this.keys.addEventListener("keydown", this.key, true);
+    this.keys.addEventListener("blur", this.blur);
+    this.keys.addEventListener("paste", this.paste, true);
+    this.keys.addEventListener("copy", this.copy, true);
+    this.keys.addEventListener("cut", this.copy, true);
     // Scene hover (prefab object under the pointer) is decided by later canvas listeners;
     // re-evaluate once the move has finished propagating.
-    window.addEventListener("pointermove", this.afterMove);
+    this.keys.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
     this.unwatchFonts = watchCanvasFonts(() => {
       this.measureCache?.clear();
@@ -2196,6 +2235,10 @@ export class CanvasUI {
     this.invalidate();
   };
   paint() {
+    if (this.skin) withSkin(this.skin, () => this.paintAll());
+    else this.paintAll();
+  }
+  private paintAll() {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
@@ -2307,7 +2350,9 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, 2);
     this.pixelRatio = pixelRatio;
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
     const resized = rev !== this.revision;
@@ -3635,13 +3680,13 @@ export class CanvasUI {
     this.canvas.removeEventListener("contextmenu", this.contextMenu, true);
     this.canvas.removeEventListener("wheel", this.wheel, true);
     this.controller?.dispose();
-    window.removeEventListener("keydown", this.key, true);
-    window.removeEventListener("blur", this.blur);
-    window.removeEventListener("paste", this.paste, true);
-    window.removeEventListener("copy", this.copy, true);
-    window.removeEventListener("cut", this.copy, true);
+    this.keys.removeEventListener("keydown", this.key, true);
+    this.keys.removeEventListener("blur", this.blur);
+    this.keys.removeEventListener("paste", this.paste, true);
+    this.keys.removeEventListener("copy", this.copy, true);
+    this.keys.removeEventListener("cut", this.copy, true);
     this.textInput?.dispose();
-    window.removeEventListener("pointermove", this.afterMove);
+    this.keys.removeEventListener("pointermove", this.afterMove);
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
     this.surface?.marks?.layer.dispose();
