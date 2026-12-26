@@ -183,7 +183,12 @@ function areaOf(
   if (!lastingSecret(ctx.db, "lead-area", topicId)) return undefined;
   let area: Area | undefined;
   for (let i = 0; i <= step; i++) {
-    area = areaRound(thing, topicOf(topicId)!.lead!.radiiM[i]!, chance, area);
+    area = areaRound(
+      thing,
+      topicOf(topicId)!.lead!.radiiM[i]!,
+      chanceFor(ctx, `${topicId}|${i}`),
+      area,
+    );
   }
   return area;
 }
