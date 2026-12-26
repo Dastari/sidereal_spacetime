@@ -39,14 +39,14 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
     heat = 0,
     empty = false,
     told = false;
-  // Optional parts in the modular rifles. These follow the same heat and ammunition
+  // Optional parts in the modular weapons. These follow the same heat and ammunition
   // as the existing lamps, including a model swap while the gun is cooling.
   let vent: TransformNode | undefined, rounds: TransformNode | undefined;
   let cores: PBRMaterial[] = [];
   const idleEnd = lampClipSeconds(lights, "idle");
   const show = () => {
     const settings = weaponFeelSettings(scene);
-    if (vent && lights.heat) {
+    if ((vent || cores.length) && lights.heat) {
       const threshold = lights.heat.showAt;
       const opening = Math.max(
         0,
@@ -54,16 +54,23 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
       );
       // Each origin is on the rear edge of its own cover. The core stays seated.
       const angle = settings.reducedMotion ? 0 : opening * 0.162;
-      if (vent.rotationQuaternion)
+      if (vent?.rotationQuaternion)
         Quaternion.RotationYawPitchRollToRef(
           0,
           angle,
           0,
           vent.rotationQuaternion,
         );
-      else vent.rotation.x = angle;
-      for (const core of cores)
-        setGlowStrength(core, opening * (flashReduced(settings) ? 0.75 : 1.65));
+      else if (vent) vent.rotation.x = angle;
+      for (const core of cores) {
+        // Only the rotor carries an emissive gradient. Its UV runs from hub to muzzle.
+        const ramp = core.emissiveTexture;
+        if (ramp && "uOffset" in ramp) ramp.uOffset = (opening - 1) * 0.85;
+        setGlowStrength(
+          core,
+          opening * (flashReduced(settings) ? 0.75 : 1.65) * (ramp ? 2 / 3 : 1),
+        );
+      }
     }
     if (rounds) rounds.setEnabled(!told);
     const resting = !clip && !empty && idleEnd > 0 && !settings.reducedMotion;

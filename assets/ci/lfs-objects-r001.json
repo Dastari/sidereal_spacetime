@@ -32303,6 +32303,46 @@
       ]
     },
     {
+      "path": "assets/ci/hand-longarms-r001-lfs.tar.xz",
+      "bytes": 67876,
+      "sha256": "da62610cf2966d61fadb55d9766bc16559362bc8c9d216f69c8ec744bef03a7a",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "201d4e3feb079d07ab066e74b803b1c2defe94d9cded1dd9e4c16cc929439766",
+          "bytes": 8396
+        },
+        {
+          "sha256": "361740386b77b2e195cfbff7aea45f8811839839e87c994982c852aea3fb70b3",
+          "bytes": 8164
+        },
+        {
+          "sha256": "4228a154f2647b3812e41a7f69421d56b4a344028d3e99f1c3f9ccace761ef74",
+          "bytes": 10154
+        },
+        {
+          "sha256": "4b2cc83d96934af24ce6d504f1ea3307336e8501c01049e4fcaf970f4d314897",
+          "bytes": 7302
+        },
+        {
+          "sha256": "62a7da1f8ae932cce04cf8670ad56272ab522fd30c971e447a2bafb5d9a9b773",
+          "bytes": 10898
+        },
+        {
+          "sha256": "c0cd47092bdfe52fa4989bf498da84a4faf694783306b4a3de51ae3aabcf4567",
+          "bytes": 7824
+        },
+        {
+          "sha256": "e295a79f5e8e3469bd6a5cd1b1b7fb66e27ded87423f34b7cd66ece5cb8e3ade",
+          "bytes": 9678
+        },
+        {
+          "sha256": "ff14af9970770173ea0ae6c60adeac8e3f3de86ef1069dc8281af178491179cc",
+          "bytes": 7862
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-sidearms-r001-lfs.tar.xz",
       "bytes": 57072,
       "sha256": "6b2e3b7588afd38daa0e0960c419ce0de94e8e2d33036f8ef99f3323e381c32d",

@@ -269,6 +269,33 @@ def pack(name, lod, models, directory):
     pack_groups(name, lod, directory, first, parsed, fitted)
 
 
+def barrel_heat_map(g):
+    """An axial greyscale falloff. Shifting U reveals the hot muzzle first."""
+    import base64, zlib
+
+    def chunk(tag, payload):
+        return (
+            struct.pack(">I", len(payload))
+            + tag
+            + payload
+            + struct.pack(">I", zlib.crc32(tag + payload))
+        )
+
+    ramp = bytes(round(255 * (i / 31) ** 0.62) for i in range(32))
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">2I5B", 32, 1, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"\0" + ramp))
+        + chunk(b"IEND", b"")
+    )
+    g["images"] = [dict(uri="data:image/png;base64," + base64.b64encode(png).decode())]
+    g["textures"] = [dict(sampler=0, source=0)]
+    g["samplers"] = [dict(wrapS=33071, wrapT=33071, magFilter=9729, minFilter=9729)]
+    for material in g["materials"]:
+        if material["name"].endswith("@core"):
+            material["emissiveTexture"] = dict(index=0)
+
+
 def pack_groups(name, lod, directory, first, parsed, fitted):
     common = {
         key: set(rows).intersection(*(table.get(key, []) for table in fitted[1:]))
@@ -321,6 +348,8 @@ def pack_groups(name, lod, directory, first, parsed, fitted):
                         original["accessors"][old]["type"],
                         True,
                     )
+        if name == "heavy_gun":
+            barrel_heat_map(g)
         mats = {m["name"]: i for i, m in enumerate(g["materials"])}
         for n in g["nodes"]:
             if "mesh" not in n:
@@ -353,6 +382,13 @@ def pack_groups(name, lod, directory, first, parsed, fitted):
                         NORMAL=accessor(normal, "VEC3", share),
                         COLOR_0=accessor(col, "COLOR_0", share),
                     )
+                    if name == "heavy_gun" and key[1].endswith("@core"):
+                        assert part == "part.barrels"
+                        attrs["TEXCOORD_0"] = accessor(
+                            [((0.4 - 32 * z) / 10, 0.5) for x, y, z in pos],
+                            "VEC2",
+                            share,
+                        )
                     output.append(
                         dict(
                             attributes=attrs,
@@ -412,7 +448,7 @@ def archive(name, out):
                 for m in doc["meshes"]
                 for p in m["primitives"]
             )
-            if ".lod1" not in path.name:
+            if ".lod1" not in path.name and ".t1." not in path.name:
                 piece["icon"] = path.stem.replace("_", "-") + ".webp"
         pieces.append(piece)
         payload.extend(data)
