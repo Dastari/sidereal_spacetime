@@ -1,10 +1,14 @@
 /** The autopilot between other ships and wrecks, on the real module (#1611). */
+import { gateLook } from "@sidereal/content/jump-gates";
+import { gateAdvice, gateToWorld, gateWait } from "@sidereal/sim/jump-gate";
+import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { registerTransitGate } from "./transit-gate";
 
 type Point = { x: number; y: number };
 const AT = { x: 30_000, y: -30_000 };
@@ -27,7 +31,7 @@ function between(seed: number, others: number) {
       }),
     );
   return {
-    put,
+    ...{ put, ship, order },
     fly(goal: Point, during: (tick: number, y: number) => void = () => {}) {
       ship.move({ ...AT, heading: 0, vx: 0, vy: 0, omega: 0 });
       ship.stepWorldTicks(2);
@@ -109,4 +113,87 @@ test("an order to fly to a ship arrives beside it, also when it stopped there la
   expect(late).toMatchObject({ reason: "Arrived" });
   expect(late.room).toBeGreaterThan(30);
   expect(late.room).toBeLessThan(100);
+}, 240_000);
+
+test("it flies round a loose rock and stops beside one", () => {
+  const { ship, fly } = between(53, 0),
+    radius = 24,
+    rock = { x: AT.x + 3, y: AT.y + 700 };
+  ship.operator(({ db }) => {
+    const body = [...db.systemBody.iter()].find((b) => b.kind === "asteroid")!,
+      motion = db.bodyWorldMotion.bodyId.find(body.id)!;
+    db.systemBody.id.update({ ...body, radius });
+    db.bodyWorldMotion.bodyId.update({
+      ...{ ...motion, ...rock, vx: 0, vy: 0, omega: 0 },
+      cellX: BigInt(Math.floor(rock.x / 400)),
+      cellY: BigInt(Math.floor(rock.y / 400)),
+    });
+  });
+  const away = () =>
+    Math.hypot(ship.motion().x - rock.x, ship.motion().y - rock.y) - radius;
+  let room = Infinity;
+  const past = fly({ x: AT.x, y: AT.y + 1_400 }, () => {
+    room = Math.min(room, away());
+  });
+  expect(past.reason).toBe("Arrived");
+  expect(room).toBeGreaterThan(10);
+
+  expect(fly(rock).reason).toBe("Arrived");
+  expect(away()).toBeGreaterThan(10);
+  expect(away()).toBeLessThan(80);
+}, 240_000);
+
+test("behind a ship at the light of a gate it waits its turn, then goes to the light", () => {
+  const { put, ship, order } = between(59, 2),
+    look = gateLook("ring")!,
+    gate = { x: AT.x, y: AT.y + 1_500, heading: 0 },
+    wait = gateWait(gate, look),
+    { systemId } = ship.motion();
+  ship.operator((ctx) => {
+    registerTransitGate(ctx, {
+      ...{ operationId: "autopilot-queue-1", gateId: "a", name: "Near" },
+      ...{ systemId, ...gate },
+      specJson: JSON.stringify({ ...DEFAULT_JUMP_GATE_SPEC, look: "ring" }),
+      destinationSystemId: systemId,
+      ...{ destinationGateId: "b", destinationHeading: 0 },
+      ...{ destinationX: 90_000, destinationY: 90_000 },
+      ...{ powerAvailableMW: 100, powered: true, expectedRevision: 0n },
+    });
+    for (const host of [...ctx.db.stationPlanHost.iter()])
+      if (host.stationId.startsWith("a-"))
+        ctx.db.stationPlanHost.stationId.update({ ...host, stage: "public" });
+  });
+  // One at the light, one behind it.
+  const second = gateToWorld(gate, [14, -look.waitM - 50]);
+  put(0, wait);
+  put(1, second);
+  ship.move({ ...AT, heading: 0, vx: 0, vy: 0, omega: 0 });
+  ship.stepWorldTicks(2);
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      ...{ goalX: wait.x, goalY: wait.y, sequence: ship.next() },
+    }),
+  );
+  let room = Infinity;
+  const step = (until: () => boolean, most: number) => {
+    for (let i = 0; i < most && !until(); i++) {
+      ship.stepWorldTicks(1);
+      const { x, y } = ship.motion();
+      if (order().active)
+        room = Math.min(room, Math.hypot(x - second.x, y - second.y));
+    }
+  };
+  step(() => order().stage === "Queueing", 3_000);
+  expect(order()).toMatchObject({ active: true, stage: "Queueing" });
+  expect(room).toBeGreaterThan(30);
+  expect(ship.motion().y).toBeLessThan(second.y);
+  // Longer than a ship that is held by something would be left there.
+  step(() => false, 500);
+  expect(order()).toMatchObject({ active: true, stage: "Queueing" });
+
+  put(0, { x: AT.x + 9_000, y: AT.y });
+  put(1, { x: AT.x - 9_000, y: AT.y });
+  step(() => !order().active, 3_000);
+  expect(order().reason).toBe("Arrived");
+  expect(gateAdvice(gate, look, ship.motion())).toBeUndefined();
 }, 240_000);

@@ -262,6 +262,69 @@
       "seed": 3901,
       "sha256": "436beb1a3e82747769d71ed279c15f5870d58c5fa184bb43ec8d0c8f6ad5013f",
       "alpha": true
+    },
+    "black-hole-r001": {
+      "url": "/map-snapshots/black-hole-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "500ed3dba356fba6fcb37b71a1e982324f7ada5e880e4f017e193df258ebd39c",
+      "alpha": true
+    },
+    "neutron-star-r001": {
+      "url": "/map-snapshots/neutron-star-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "b094105529713810068021c611ffb7b274723638377630362c8c1e0a226a0dcc",
+      "alpha": true
+    },
+    "pulsar-r001": {
+      "url": "/map-snapshots/pulsar-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "fcf6bcbaa0b98afe4cfc1bbb9e7ad0d3a996c6e52191ff0ced721f8bfd6ca64d",
+      "alpha": true
+    },
+    "star-blue-giant-r001": {
+      "url": "/map-snapshots/star-blue-giant-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "9a2c0b3fd434a37228db17b7f1a70cda3450260f109ca3804df75b00c85f8023",
+      "alpha": true
+    },
+    "star-orange-r001": {
+      "url": "/map-snapshots/star-orange-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "403edbd0d64a914d67d869dd776913c80b43491251d830f7342900419bd1b546",
+      "alpha": true
+    },
+    "star-red-dwarf-r001": {
+      "url": "/map-snapshots/star-red-dwarf-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "576ce8a995f8858efd95708c4c33d589c3b4a67b69335e0217a5cf9fb31aedd6",
+      "alpha": true
+    },
+    "star-red-giant-r001": {
+      "url": "/map-snapshots/star-red-giant-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "56420cab89ee85b965c33efb174a61e05f3a5a1f0c94e8abb458235eb64d1cfc",
+      "alpha": true
+    },
+    "star-white-r001": {
+      "url": "/map-snapshots/star-white-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "30a1a2f6cd33383b7a7172e8f41acd87144e17317786b4ac096384ddf1ccbc7a",
+      "alpha": true
+    },
+    "star-yellow-r001": {
+      "url": "/map-snapshots/star-yellow-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "a0ec9356ea5ea2d71beb9762e475c98d8c7a2583effae80db759b550c296406f",
+      "alpha": true
     }
   }
 }

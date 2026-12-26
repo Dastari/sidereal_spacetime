@@ -14,6 +14,7 @@ import { dropJets, saveJets } from "./shown-figures";
 import {
   AFTERBURNER,
   isMainDrive,
+  pushJets,
   scaleThrust,
 } from "@sidereal/sim/afterburner";
 import { ABILITY_RULES } from "@sidereal/content/progression";
@@ -426,6 +427,27 @@ function selectFairActiveSlice<
   return selected.sort(byFairness);
 }
 
+/** The same flight, never told to go faster than `mps`. A faster ship brakes with its own drives. */
+function noFasterThan(
+  c: SystemFlightControl,
+  mps: number,
+): SystemFlightControl {
+  const speed = c.desired ? Math.hypot(c.desired.vx, c.desired.vy) : 0,
+    share = speed > mps ? mps / speed : 1;
+  return {
+    ...c,
+    maxForwardSpeed: Math.min(c.maxForwardSpeed, mps),
+    maxReverseSpeed: Math.min(c.maxReverseSpeed, mps),
+    ...(c.desired && {
+      desired: {
+        ...c.desired,
+        vx: c.desired.vx * share,
+        vy: c.desired.vy * share,
+      },
+    }),
+  };
+}
+
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
@@ -461,6 +483,8 @@ export function stepSharedWorld(
     };
     /** The main engines that run above their limits (Push It). */
     pushedDrives?(shipId: string): ReadonlySet<string> | undefined;
+    /** How much harder this pilot brakes and turns with a ship they steer by hand (Light Touch). */
+    jetPush?(characterId: string): number;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
     compileDirty(systemId: string, shipIds?: readonly string[]): void;
@@ -482,6 +506,8 @@ export function stepSharedWorld(
       hullM: number,
       lookM: number,
     ): readonly TransitObstacle[];
+    /** The highest speed where the ship is, m/s. Infinity where the map sets none. */
+    speedLimit?(ship: ShipMotionRow): number;
     /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
     fixedObstaclesForMover?(
       systemId: string,
@@ -609,6 +635,7 @@ export function stepSharedWorld(
 
   // Validate system bodies first so asteroid count bounds active ship capacity cleanly.
   const stars: { x: number; y: number; radius: number }[] = [];
+  const unflown = new Set<string>();
   const rockBodies: RigidBody[] = [];
   const rockRows = new Map<string, BodyMotionRow>();
   const stored = new Map<
@@ -992,6 +1019,7 @@ export function stepSharedWorld(
       age < (inField ? 2500000n : 300000n) &&
       consumeInputControl(ctx, actor.id)
     );
+    if (!helm) unflown.add(ship.shipId);
     const piloted = !!(
       helm &&
       actor &&
@@ -1034,15 +1062,19 @@ export function stepSharedWorld(
         maxReverseSpeed: definition.speed.reverse,
       };
       const pushed = !inField && hooks.pushedDrives?.(ship.shipId);
+      const steady =
+        piloted && command && !steered && !inField
+          ? pushJets(ordinary, hooks.jetPush?.(actor!.id) ?? 1)
+          : ordinary;
       const driven = pushed
         ? scaleThrust(
-            ordinary,
+            steady,
             (a) => isMainDrive(a) && pushed.has(a.id),
             "forward",
             ABILITY_RULES.pushed,
-            ordinary.mass.massKg,
+            steady.mass.massKg,
           )
-        : ordinary;
+        : steady;
       const control = dark ? darkThrust(driven, driven.mass.massKg) : driven;
       if (dark) {
         const ids = (of: typeof isMainDrive) =>
@@ -1077,6 +1109,9 @@ export function stepSharedWorld(
           controls.push(inField ? control : drive.control);
         }
       } else controls.push(control);
+      const limit = hooks.speedLimit?.(ship) ?? Infinity;
+      if (enabled && limit < Infinity)
+        controls.push(noFasterThan(controls.pop()!, limit));
       if (
         !cached &&
         !flightDirty &&
@@ -1124,11 +1159,16 @@ export function stepSharedWorld(
         lost &&
         (transit.holdTicks ?? 0) < TRANSIT_HOLD_TICKS &&
         !!hooks.transit?.holds?.(ship.shipId, transit.characterId);
+      const slow = (hooks.speedLimit?.(ship) ?? Infinity) < ceiling;
       const ending =
         lost && !hold
           ? "Drive offline"
           : transit.ending ||
-            (held ? "" : byAutopilot ? LET_GO : "Helm control lost");
+            (!held && !byAutopilot
+              ? "Helm control lost"
+              : held && !slow
+                ? ""
+                : LET_GO);
       const steers =
         held && drive && !falls && !byAutopilot && age < 300000n && !!input;
       flights.set(ship.shipId, {
@@ -1178,6 +1218,7 @@ export function stepSharedWorld(
     hooks?.zones ? new Set(shipRows.keys()) : undefined,
     undefined,
     stars,
+    unflown,
   );
   if (flights.size && !result.exhausted) {
     if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)

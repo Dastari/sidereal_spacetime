@@ -190,6 +190,17 @@ export const takes = {
   "target-pick": 4,
   "thunder-far": 4,
   "thunder-near": 4,
+  "radiation-warning": 1,
+  "come-round": 4,
+  "fade-out": 4,
+  "front-off": 4,
+  "front-on": 4,
+  "pad-lock": 4,
+  "spot-off": 4,
+  "spot-on": 4,
+  "static-burst": 4,
+  "vision-off": 4,
+  "vision-on": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -200,6 +211,7 @@ export type ShipLoop =
   | "air"
   | "belt"
   | "biotech_vat"
+  | "black-hole"
   | "bridge"
   | "builder-fly"
   | "builder-weld"
@@ -232,21 +244,77 @@ export type ShipLoop =
   | "lift"
   | "lift-cabin"
   | "machine-idle"
+  | "mask-breath"
+  | "neutron-hum"
+  | "own-hangar"
   | "polymer_plant"
+  | "pulsar-beam"
+  | "pulse"
   | "quarters"
+  | "radiation-shower"
+  | "radiation-ticks"
   | "reactor"
   | "recycler"
   | "rock-beam"
   | "rollers"
   | "rush"
   | "smelter"
+  | "spot-turn"
+  | "star-body"
+  | "star-fire"
+  | "star-flares"
+  | "static-bed"
   | "station-alarm-far"
   | "station-alarm-near"
   | "storm-bed"
   | "suit"
-  | "tractor-hold";
-export const loopSeconds = (key: ShipLoop) =>
-  key === "storm-bed" ? 24 : LOOP_SECONDS;
+  | "tractor-hold"
+  | "vision-hum";
+const periods: Partial<Record<ShipLoop, number>> = {
+  "black-hole": 36.0,
+  "mask-breath": 14.0,
+  "neutron-hum": 32.0,
+  "own-hangar": 24.0,
+  "pulsar-beam": 36.0,
+  pulse: 4.0,
+  "radiation-shower": 24.0,
+  "radiation-ticks": 24.0,
+  "spot-turn": 4.0,
+  "star-body": 36.0,
+  "star-fire": 36.0,
+  "star-flares": 36.0,
+  "storm-bed": 24.0,
+};
+export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const equipmentSounds = new Set<string>([
+  "come-round",
+  "fade-out",
+  "front-off",
+  "front-on",
+  "mask-breath",
+  "own-hangar",
+  "pad-lock",
+  "pulse",
+  "spot-off",
+  "spot-on",
+  "spot-turn",
+  "static-bed",
+  "static-burst",
+  "vision-hum",
+  "vision-off",
+  "vision-on",
+]);
+export const stellarSounds = new Set<string>([
+  "black-hole",
+  "neutron-hum",
+  "pulsar-beam",
+  "radiation-shower",
+  "radiation-ticks",
+  "radiation-warning",
+  "star-body",
+  "star-fire",
+  "star-flares",
+]);
 /** File bytes for speculative loading, Opus then MP3. */
 export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "cutter-bite": [27292, 30260],
@@ -438,6 +506,17 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "target-pick": [6827, 5780],
   "thunder-far": [163739, 184532],
   "thunder-near": [102092, 136532],
+  "radiation-warning": [9793, 10100],
+  "come-round": [56039, 67700],
+  "fade-out": [47681, 52580],
+  "front-off": [23921, 27860],
+  "front-on": [25375, 27860],
+  "pad-lock": [33274, 40580],
+  "spot-off": [24053, 24980],
+  "spot-on": [22969, 24980],
+  "static-burst": [25757, 28580],
+  "vision-off": [18722, 16100],
+  "vision-on": [24644, 20900],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",

@@ -8,11 +8,12 @@ import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   arcTile,
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
-  commandPost,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -21,6 +22,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -43,7 +45,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.l.cathedral-plan",
-  revision: 2,
+  revision: 3,
   name: "Cathedral",
   description:
     "Capital envoy: one garden hall from the resonators to the crown, with a half-round of glass on either side.",
@@ -197,6 +199,9 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("command", "console.command.sm", [39, 2.5]),
     module("fire", "console.fire-control.sm", [39, -3.5]),
     module("core", "computer-core.lg", [37, 4], "fore"),
+    ...frontLights("md", [37, 6], [37, -6]),
+    ...frontLights("sm", [31.5, 8], [31.5, -8], "-2"),
+    spotLight("md", [36, -1]),
   ],
   armed: [
     armed("plasma-s", "turret", "XL", [9, -7], "fore", "plasma-turret.lg"),

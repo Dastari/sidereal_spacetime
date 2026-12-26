@@ -11,6 +11,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -18,6 +19,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -27,7 +29,7 @@ const bench = "cabin.workbench";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.petrel-plan",
-  revision: 3,
+  revision: 4,
   name: "Petrel",
   description:
     "Survey cutter: hatch, lab and a round glass head where the crew works, eats and looks out.",
@@ -107,6 +109,8 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("helm", "console.navigation.sm", [15.5, -0.5]),
     module("sensors", "console.sensor.sm", [14.5, -3.5]),
     module("core", "computer-core.md", [12, -6], "port"),
+    ...frontLights("sm", [14.5, 6], [14.5, -6]),
+    spotLight("sm", [14, -1]),
   ],
   armed: [armed("dish", "fixed", "MD", [6, -5], "fore", "sensor-dish.md")],
   fixtures: [

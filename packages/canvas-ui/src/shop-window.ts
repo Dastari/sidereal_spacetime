@@ -55,6 +55,7 @@ import { drawShopHullPlans } from "./shop-hull-plans";
 import { STATION_ORDERS } from "@sidereal/content/station-orders";
 import { drawShopJobs } from "./shop-jobs";
 import { drawShopOrders, orderReady } from "./shop-orders";
+import { usedBlock, type UsedPiece } from "./shop-second-hand";
 import { drawShopYard } from "./shop-yard";
 import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
@@ -69,7 +70,11 @@ const PANEL_W = 344;
 const ALL = "All";
 const kilograms = (n: number) => `${n.toLocaleString("en-AU")} kg`;
 /** The quality of an owned item in words and colour. Common says nothing. */
-const rarityNote = ({ definition, itemId, bulk }: ShopResale) => {
+const rarityNote = ({
+  definition,
+  itemId,
+  bulk,
+}: Pick<ShopResale, "definition" | "itemId" | "bulk">) => {
   if (bulk) return { note: bulk.have ? kilograms(bulk.have) : "" };
   const rarity = itemRarity(definition.id, itemId);
   const { label, edge } = ITEM_RARITY_PALETTES[rarity];
@@ -91,7 +96,7 @@ export function createShopWindow(
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
-  let mode: "buy" | "sell" | "jobs" | "orders" | "ships" | "plans" =
+  let mode: "buy" | "used" | "sell" | "jobs" | "orders" | "ships" | "plans" =
       // Whoever comes with the goods of an order wants to hand them over.
       !start.definitionId && read().orders?.some(orderReady) ? "orders" : "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
@@ -101,6 +106,8 @@ export function createShopWindow(
     /** The player pressed this quality: it stays on show when it is sold out. */
     asked = false,
     offered = "",
+    /** The second-hand piece on show. */
+    used = "",
     /** Of ore or metal. Unset: as much as the shop takes. */
     weight: number | undefined,
     quantity = 1,
@@ -511,6 +518,60 @@ export function createShopWindow(
     );
   }
 
+  /** One piece of the second-hand corner: the card with its own bonuses, and its price. */
+  function usedPiece(ui: CanvasUI, r: Rect, view: ShopView, piece: UsedPiece) {
+    figure?.release();
+    const h = controlHeight(ui, "lg"),
+      ref = { id: piece.itemId, definitionId: piece.definition.id };
+    about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+      drawText(
+        ui,
+        "Sold by a player. There is only this one.",
+        page.x + 2,
+        page.y + 2,
+        {
+          size: 14,
+          color: palette.muted,
+          width: page.w - 4,
+        },
+      );
+      const card = itemCard(ui, piece.definition, page.w, {
+          icon: drawInventoryIcon,
+          itemId: piece.itemId,
+          weapon: weaponDefinitionOf(ref),
+        }),
+        at = { x: page.x, y: page.y + 28, w: page.w, h: card.height };
+      drawSurface(ui, at, { kind: "raised" });
+      card.draw(at);
+      const needed = requiredLevel(itemRollOf(ref)?.itemLevel ?? 1);
+      if (view.level === undefined || view.level >= needed)
+        return { h: 28 + card.height };
+      drawText(
+        ui,
+        `Needs level ${needed}. You are level ${view.level}.`,
+        page.x + 2,
+        at.y + card.height + 12,
+        { size: 14, color: palette.red, width: page.w - 4 },
+      );
+      return { h: 28 + card.height + 36 };
+    });
+    const block = usedBlock(piece, view);
+    drawButton(
+      ui,
+      "shop-buy-used",
+      block ?? `Buy for ${creditText(piece.credits)}`,
+      { x: r.x, y: r.y + r.h - h, w: r.w, h },
+      () => actions.buyUsed?.(piece.itemId, piece.credits),
+      {
+        variant: "primary",
+        fontSize: 17,
+        pending: view.pending,
+        disabled: !!block,
+        description: `Buy ${piece.definition.name} for ${creditText(piece.credits)}`,
+      },
+    );
+  }
+
   function go(to: typeof mode) {
     mode = to;
     opened = false;
@@ -522,6 +583,8 @@ export function createShopWindow(
 
   function paint(ui: CanvasUI, r: Rect) {
     const view = read();
+    // The last one there was bought, by this customer or by another.
+    if (mode === "used" && !view.used?.length) mode = "buy";
     const control = controlHeight(ui);
     const wide = r.w >= 700;
     // A phone held sideways: every row counts, so two of them share one.
@@ -540,6 +603,17 @@ export function createShopWindow(
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
     const tabItems = [
       { id: "buy", label: "Buy", icon: iconPainter("cart") },
+      ...(view.used?.length
+        ? [
+            {
+              id: "used",
+              // On a phone held upright Sell has to stay in sight as well.
+              label: r.w < 420 ? "Used" : "Second-hand",
+              icon: iconPainter("star"),
+              count: view.used.length,
+            },
+          ]
+        : []),
       view.faction
         ? {
             id: "jobs",
@@ -578,7 +652,8 @@ export function createShopWindow(
       y,
       w: Math.min(
         r.w,
-        tabItems.length > 3 ? 430 : tabItems.length > 2 ? 330 : 230,
+        (tabItems.length > 3 ? 430 : tabItems.length > 2 ? 330 : 230) +
+          (view.used?.length ? 70 : 0),
       ),
       h: control,
     };
@@ -769,6 +844,32 @@ export function createShopWindow(
         { x: right.x - 9, y: right.y, w: 1, h: right.h },
         { vertical: true },
       );
+    if (mode === "used") {
+      const list = view.used!,
+        piece = list.find((p) => p.itemId === used) ?? list[0]!;
+      if (wide || !opened)
+        tiles(
+          ui,
+          left,
+          list.map((p) => ({
+            id: `shop-used-${p.itemId}`,
+            definition: p.definition,
+            amount: p.credits,
+            currency: CREDITS,
+            ...rarityNote(p),
+            dim: false,
+            selected: wide && p === piece,
+            run: () => {
+              used = p.itemId;
+              opened = true;
+              ui.invalidate();
+            },
+          })),
+        );
+      if (!wide && opened) back();
+      if (wide || opened) usedPiece(ui, right, view, piece);
+      return;
+    }
     if (mode === "sell") {
       const list = view.resale;
       const item = list.find((i) => i.itemId === offered) ?? list[0];

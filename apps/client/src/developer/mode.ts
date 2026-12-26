@@ -934,6 +934,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     choose: pickOne,
     storage: localStorage,
     systemId: () => systemId,
+    visit: ({ systemId: id, x, y }) => {
+      openSystem(id, x, y);
+      flight.goTo({ x, y, z: 0, halfExtent: 90 });
+      anchoredAt = -Infinity;
+    },
+    seen: () => host.changed("scene"),
     things: async (id, { x, y }) => {
       const got = await ask<LookAnswer>((c) =>
         c.look({
@@ -1102,6 +1108,9 @@ export function openDeveloperMode(host: DeveloperHost) {
                 : room === "stories"
                   ? stories
                   : undefined;
+  /** The world is the picture, and the camera flies through it. */
+  const flies = () =>
+    room === "world" || (room === "systems" && maps.inWorld());
   /** `at`: what to show there, as the room itself names it. */
   const openRoom = (next: string, at?: string) => {
     if (
@@ -1276,6 +1285,20 @@ export function openDeveloperMode(host: DeveloperHost) {
                 .then(([f]) => f && goTo(f))
                 .catch(() => {})),
       },
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Change in the designer",
+              ...{ text: true, icon: iconPainter("edit"), priority: 5 },
+              action: () => {
+                if (s.kind === "ship") return beginTakeOver(s);
+                openRoom("vessels");
+                void vesselRoom.workOn(s);
+              },
+            },
+          ]
+        : []),
       {
         kind: "toggle",
         id: "follow",
@@ -1292,7 +1315,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         kind: "toggle",
         id: "rooms",
         label: "Roofs off",
-        icon: iconPainter("eye"),
+        ...{ icon: iconPainter("eye"), priority: 4 },
         active: inside,
         change: toggleInside,
       },
@@ -1320,17 +1343,6 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
-            },
-          ]
-        : []),
-      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
-        ? [
-            {
-              id: "take-over-draft",
-              label: "Take over as draft",
-              text: true,
-              icon: iconPainter("edit"),
-              action: () => beginTakeOver(s),
             },
           ]
         : []),
@@ -1658,7 +1670,11 @@ export function openDeveloperMode(host: DeveloperHost) {
         vesselRoom.key(e)
       ) {
         // Turn, add and remove on the plan of a station.
-      } else if (page !== maps || !maps.key(e)) return;
+      } else if (page !== maps || !maps.key(e)) {
+        const key = KEYS[e.code];
+        if (!key || !flies() || e.ctrlKey || e.metaKey || e.altKey) return;
+        flight.held.add(key);
+      }
       return e.preventDefault();
     }
     if (editor && !e.repeat && editor.key(e, selected)) {
@@ -1725,7 +1741,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   // The canvas UI listens first and keeps every press on a panel for itself.
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
-    if (room !== "world") return;
+    if (!flies()) return;
     holdPointer(canvas, e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
@@ -1735,7 +1751,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     };
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (room !== "world") return;
+    if (!flies()) return;
     if (pointers.has(e.pointerId))
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
@@ -1748,6 +1764,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       return;
     }
     if (!press || press.id !== e.pointerId) {
+      if (room !== "world") return;
       if (editor?.carrying()) {
         const over = ui.pointerBlocked();
         canvas.style.cursor = over ? "" : "crosshair";
@@ -1780,7 +1797,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     if (press?.id === e.pointerId) {
       const { moved, button } = press;
       press = undefined;
-      if (e.type === "pointerup" && !moved && button === 0) {
+      if (
+        room === "world" &&
+        e.type === "pointerup" &&
+        !moved &&
+        button === 0
+      ) {
         if (editor?.carrying()) {
           editor.point(ground(e.clientX, e.clientY, openFloor()?.z), !e.altKey);
           canvas.style.cursor = "";
@@ -1811,7 +1833,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     "wheel",
     (e) => {
       e.preventDefault();
-      if (room !== "world") return;
+      if (!flies()) return;
       const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
       flight.zoom(
         Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
@@ -1912,7 +1934,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       if (tryingScene) return game;
       const bench = vesselRoom.benchView();
       if (bench) return bench.scene(game);
-      return {
+      const scene = {
         ...developerScene(game, place, look, {
           built: host.built(),
           rooms: rooms(),
@@ -1925,6 +1947,9 @@ export function openDeveloperMode(host: DeveloperHost) {
         screenEffectsAtOnce: effectsTried().length > 0,
         reducedFlash: calmTry || game.reducedFlash,
       };
+      // Areas of a draft are seen before anybody else has them.
+      const spaceRegion = maps.region(systemId);
+      return spaceRegion ? { ...scene, spaceRegion } : scene;
     },
     /** For tests and reviews. */
     state: (): {

@@ -518,6 +518,29 @@ function defaultFrameForMount(
   return isValidMountFrameKind(candidate) ? candidate : "interior.sm";
 }
 
+/** Attach the state of each drone bay to its entry: on the roof nobody aboard can point at it. */
+export function withRepairBays(
+  entries: ComponentDirectory,
+  db: DbConnection["db"],
+  shipId: string,
+): ComponentDirectory {
+  const bays = new Map(
+    [...(db.ownRepairBays?.iter() ?? [])]
+      .filter((b) => b.shipId === shipId)
+      .map((b) => [b.mountId, b]),
+  );
+  if (!bays.size) return entries;
+  return entries.map((entry) => {
+    const bay = entry.group === "Mounts" ? bays.get(entry.id) : undefined;
+    if (!bay) return entry;
+    const { deviceId, enabled, patches, canTransfer } = bay;
+    return {
+      ...entry,
+      repairBay: { deviceId, enabled, patches, inReach: canTransfer },
+    };
+  });
+}
+
 /** Attach fitting controls and bag-item compatibility to `Mounts` entries. */
 export function enrichMountDirectoryEntries(
   entries: ComponentDirectory,

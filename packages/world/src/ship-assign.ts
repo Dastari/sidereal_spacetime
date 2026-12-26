@@ -1,3 +1,4 @@
+import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -70,9 +71,8 @@ export function prefabShipSpawners() {
   return [...spawners.values()];
 }
 
-/** The ship every new captain starts in: the new Wren (owner, 2026-12-24), installed
- * from its plan through the trusted prefab path. */
-export const OWNER_STARTER_PREFAB_ID = "fed.s.wren-plan";
+/** Installed from its plan through the trusted prefab path. */
+export const OWNER_STARTER_PREFAB_ID = FIRST_SHIP;
 // Registered with pinned blueprint/flight hashes in ./prefab-ship-spawners.
 
 export function parseSpawnPose(json: string): PrefabSpawnPose {

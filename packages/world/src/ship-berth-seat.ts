@@ -71,9 +71,11 @@ export function reseatInBerth(
   const hullChanged =
     JSON.stringify(before.volumes) !== JSON.stringify(after.volumes);
   if (claim) {
-    const refit = hullChanged
-      ? berthFitAfter(db, S, after, catalog)
-      : undefined;
+    // On a pad also an engine or a gun moves the middle of the ship.
+    const refit =
+      hullChanged || claim.kind === "pad"
+        ? berthFitAfter(db, S, after, catalog)
+        : undefined;
     if (refit) {
       const { fit, hostX, hostY, hostHeading } = refit;
       const [wx, wy] = stationToWorld(
