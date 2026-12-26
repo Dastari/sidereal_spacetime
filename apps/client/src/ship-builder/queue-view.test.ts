@@ -14,6 +14,7 @@ import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog"
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createShipDesign } from "./design";
 import {
+  queueChange,
   queueConfirmView,
   queuePanelView,
   type ShipBuildQueueRow,
@@ -60,6 +61,18 @@ const baseQueue = (
 });
 
 describe("Ship Hall build queue UI states (#986)", () => {
+  it("only reports the end of work on the ship that was being watched", () => {
+    const job = baseQueue();
+    expect(queueChange(job, "other", undefined)).toBeUndefined();
+    expect(
+      queueChange(job, "other", baseQueue({ shipId: "other", revision: 3n })),
+    ).toBeUndefined();
+    expect(queueChange(job, job.shipId, baseQueue({ currentStep: 2 }))).toBe(
+      "changed",
+    );
+    expect(queueChange(job, job.shipId, undefined)).toBe("ended");
+  });
+
   it("shows the part needed for an upgrade on the shelf and when swapping (#2089)", () => {
     const design = createShipDesign(
       WREN_PLAN,
