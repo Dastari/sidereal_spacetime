@@ -272,6 +272,7 @@ export function createScreenPage(options: {
           before?.arrow !== after?.arrow ||
           before?.drill !== after?.drill ||
           before?.evacuation !== after?.evacuation ||
+          before?.toDeck !== after?.toDeck ||
           before?.airlock !== after?.airlock;
       drawn = screen;
       glass.size(width, height);

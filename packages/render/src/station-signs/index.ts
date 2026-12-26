@@ -1,3 +1,5 @@
+import type { SignKit } from "./print";
+import { placeTheme } from "@sidereal/content/world-screens";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -104,6 +106,7 @@ const PAINT_HEIGHT_M = 0.014;
 const PLATE_M = 0.05;
 
 export interface StationSignsOptions {
+  signKit?: SignKit;
   /** Station frame of one wing; +Y north is the renderer's -Z. */
   parent?: TransformNode;
   /** Height left of a wall that is cut away in front of the camera. */
@@ -150,6 +153,7 @@ export function createStationSigns(
   plan: StationPlan,
   {
     parent,
+    signKit,
     cutWallHeight = STATION_CUT_WALL_M,
     wallFace = WALL_FACE_M,
     roofHeight = plan.deckPitchM + 0.28,
@@ -268,6 +272,9 @@ export function createStationSigns(
   /** What each door says now, to see which signs must be made again. */
   const doorStates = new Map(doors.map((sign) => [sign, doorState(sign)]));
   function restate() {
+    // The wave turns each room once. A shop closing as the evacuation begins
+    // must not rebuild its sign ahead of that wave.
+    if (station.now.level === "evacuation") return;
     for (const sign of doors) {
       const state = doorState(sign);
       if (doorStates.get(sign) === state) continue;
@@ -275,8 +282,6 @@ export function createStationSigns(
       doorCameOn.set(sign, seconds);
       repaint(sign.from);
     }
-    // While everybody leaves no neon is seen, and nothing about it is made again.
-    if (station.now.level === "evacuation") return;
     for (const { door } of neonPlaces) {
       const dead = noEntry(door);
       if (dead === dark.has(door)) continue;
@@ -309,10 +314,11 @@ export function createStationSigns(
     string,
     ReturnType<typeof createNeonRoom> | undefined
   >();
-  /** Without power the neon of a shop is off; it stutters with the lamps. One that is only closed
-   * keeps its name lit. */
+  /** Without power the neon of a shop is off; it stutters with the lamps. A closed shop keeps its unlit tubes. */
   const neonLit = (room: string) =>
-    shownIn(room) === "mains" && noTrade(room) !== "no-power";
+    shownIn(room) === "mains" &&
+    !noTrade(room) &&
+    station.why(room) !== "closed";
   const neonPlaces = neonDoors.map(({ fixture, door }) => ({
     fixture,
     door,
@@ -446,10 +452,15 @@ export function createStationSigns(
   /** One mesh for every hanging sign, header and door plate of a room. */
   const iconOf = (room: string) => roomIcon(rooms.get(room)!);
   function buildPanels(id: string) {
-    const out = new SignQuads(atlas),
+    const room = rooms.get(id)!;
+    const out = new SignQuads(
+        atlas,
+        signKit?.(
+          placeTheme(plan, { ...room, factionId: room.factionId ?? factionId }),
+        ),
+      ),
       since = cameOn.get(id) ?? out.cameOn;
     out.cameOn = since;
-    const room = rooms.get(id)!;
     const z = (room.deck - 2) * pitch;
     const color = districts.get(room.district)!.color;
     const wayFrom = (at: StationPoint) => station.way(id, at);
@@ -562,7 +573,7 @@ export function createStationSigns(
     data.positions = out.positions;
     data.normals = out.normals;
     data.uvs = out.uvs;
-    data.uvs2 = out.uvs2;
+    if (out.uvs2.length) data.uvs2 = out.uvs2;
     data.colors = out.colors;
     data.indices = out.indices;
     const mesh = new Mesh(name, scene);
@@ -603,8 +614,14 @@ export function createStationSigns(
     let changed = false;
     for (const room of only) {
       const on = shown.has(room),
-        out = leaves(room),
+        out = meshes.has(`${room}/panel`)
+          ? exitsShown.has(room)
+          : station.now.level === "evacuation",
         state = wallState(room);
+      if (on) {
+        if (out) exitsShown.add(room);
+        else exitsShown.delete(room);
+      }
       // The coloured lines to the districts go dark, and only the way out is lit. Both floors are
       // kept, so that nothing is made again when it is over.
       for (const [key, seen, make] of [
@@ -640,9 +657,9 @@ export function createStationSigns(
     guideLine?.show(
       station.now.level === "evacuation" ? new Set<string>() : shown,
     );
-  /** Its panels already lead out of the station. */
-  const leaves = (room: string) =>
-    station.now.level === "evacuation" && !turning.includes(room);
+  // A new room or a live update can build the latest page before the wave
+  // reaches it. The neon and floor must follow the actual page in both directions.
+  const exitsShown = new Set<string>();
   /** What a panel says has changed: make it again when it is next seen. */
   function repaint(room: string) {
     const name = `${room}/panel`,
@@ -663,7 +680,11 @@ export function createStationSigns(
     if (!turning.length || seconds - lastTurn < every) return;
     const room = turning.shift()!,
       page = pageOf(room);
-    if ((pages.get(room) ?? "") === page) return;
+    if (
+      (pages.get(room) ?? "") === page &&
+      exitsShown.has(room) === (level === "evacuation")
+    )
+      return;
     pages.set(room, page);
     lastTurn = seconds;
     cameOn.set(room, seconds);
@@ -681,7 +702,8 @@ export function createStationSigns(
     for (const sign of overhead)
       if (sign.room === room)
         for (const one of sign.second ? [sign, sign.second] : [sign]) {
-          const { look, row } = station.guide(one);
+          const { look, row, strip } = station.guide(one);
+          if (strip) page.push([one.id, strip]);
           if (look) page.push(one.id);
           if (row)
             for (const { rows, facing } of one.faces)

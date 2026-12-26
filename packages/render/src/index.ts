@@ -743,6 +743,7 @@ const EVA_CAMERA_BETA = 0.22;
 export interface WorldOptions {
   /** Draws the pages of the interface on screens in the world (#1775). */
   pageDrawing?: (screen: WorldScreen) => ScreenDrawing;
+  signKit?: import("./station-signs/print").SignKit;
   /** Exact reviewed proposal selection; absent keeps published presentation. */
   prefabVisualVariant?: import("./prefab-ship/visual-variant").VisualVariantSelection;
   /** Opt-in accepted shared projections, separate from the private local ship. */
@@ -1348,6 +1349,7 @@ async function buildWorld(
         onCameraFault,
         withPeople: withScreenPeople,
         pageDrawing: options.pageDrawing,
+        signKit: options.signKit,
         ...(await stationInside(redrawVessel)),
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -4459,6 +4461,7 @@ async function buildWorld(
             onCameraFault,
             withPeople: withScreenPeople,
             pageDrawing: options.pageDrawing,
+            signKit: options.signKit,
             ...(await stationInside(redrawVessel)),
           })
         : await loadConstructionInstance(scene, root, input.construction!);

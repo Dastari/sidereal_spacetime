@@ -65,6 +65,7 @@ export interface WayOut {
   metres: number;
   /** The berth it ends at. */
   exit: string;
+  toDeck?: number;
   drill: boolean;
 }
 
@@ -103,7 +104,7 @@ export function hazardStripes(page: SignPage, width: number, height: number) {
 const CAP = "label" as const;
 /** Three arrows, one behind the other; they light up in turn. This is the room they take for a
  * size of 1, and the step from one to the next. */
-function arrowRow(arrow: SignArrow) {
+export function arrowRow(arrow: SignArrow) {
   const turn = (arrow * Math.PI) / 4,
     spread = arrow % 4 === 2 ? 0.56 : 0.42,
     [dx, dy] = [Math.sin(turn) * spread, Math.cos(turn) * spread],
@@ -115,7 +116,7 @@ function arrowRow(arrow: SignArrow) {
     height: y1 - y0 + high * 2,
   };
 }
-function runningArrows(
+export function runningArrows(
   page: SignPage,
   x: number,
   y: number,
@@ -168,10 +169,15 @@ export function wayOutPage(
     high = half * 2,
     gap = Math.max(0.16, high * 0.18),
     arrow = way.aim && signArrow(way.at, way.aim, facing);
+  const deck = way.toDeck === undefined ? "" : `DECK ${way.toDeck}`;
   const words =
       arrow === undefined
         ? { first: "WAIT HERE", second: "NO WAY OUT YET", code: "" }
-        : { first: "WAY OUT", second: metres(way.metres), code: way.exit },
+        : {
+            first: "WAY OUT",
+            second: deck || metres(way.metres),
+            code: way.exit,
+          },
     { drill } = way;
   // A board that is nearly square: the arrows above, the words over its whole width.
   const board = height > 1.9 && width < height * 2.7,
