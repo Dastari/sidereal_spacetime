@@ -82,7 +82,7 @@ const STATES = ["no fog", "still fog", "moving fog"] as const,
     { name: "low", renderScale: 0.67 },
     { name: "medium", renderScale: 0.85 },
     { name: "high", renderScale: 1 },
-  ],
+  ].slice(quick ? -1 : 0),
   /** Metres from the middle of the dark field. */
   PLACES = [
     { name: "edge of the field", x: 2290, y: -180 },
@@ -91,12 +91,12 @@ const STATES = ["no fog", "still fog", "moving fog"] as const,
   STEP_MS = 1000 / 60,
   /** Each case is measured twice, forwards and backwards, so that a card that warms up treats all alike. */
   ROUNDS = 2,
-  PART_MS = 1150,
+  PART_MS = 1000,
   /** Milliseconds of the pictures before each part: first the fog comes or goes, which takes some seconds
-   * (`createAmbienceGlide`), then the ship draws its wake. */
+   * (`createAmbienceGlide`, a tenth at the most each time), then the ship draws its wake. */
   SETTLE = [
-    ...Array.from({ length: 9 }, () => 800),
-    ...Array.from({ length: quick ? 4 : 40 }, () => 33),
+    ...Array.from({ length: 56 }, () => 100),
+    ...Array.from({ length: quick ? 4 : 30 }, () => 33),
   ];
 interface Row {
   setting: string;
