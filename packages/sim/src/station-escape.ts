@@ -62,12 +62,11 @@ interface Reach {
   onward?: string;
 }
 
-/** Where people leave the station: a ship at its collar, gate, bay or landing pad. At a cargo berth
+/** Where people leave the station: a ship at its collar, gate or landing pad. At a cargo berth
  * no ship is fast. A suit lock leads into space: only for whoever reaches nothing else. */
 const LEAVES: Record<StationBerth["kind"], "first" | "last" | undefined> = {
   collar: "first",
   gate: "first",
-  bay: "first",
   pad: "first",
   eva: "last",
   cargo: undefined,
