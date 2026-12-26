@@ -1,3 +1,4 @@
+import { CAMERA_LOOKS, type CameraLook } from "./camera-looks";
 import {
   isWayfarerHullAccessProfile,
   hullAccessInterior,
@@ -476,6 +477,8 @@ export interface ShipPrefabDocumentV1 {
   cockpit?: CockpitStyle;
   /** A station: it stays where it is put, and needs no engines. */
   station?: true;
+  /** Of the pictures of its cameras, when it is not the one of its faction. Only looks. */
+  cameraLook?: CameraLook;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -682,6 +685,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     [
       ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
       "cockpit",
+      "cameraLook",
       "serviceLines",
       "station",
     ],
@@ -1025,6 +1029,8 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     if (o.station !== true) fail("station", "expected true");
     doc.station = true;
   }
+  if (o.cameraLook !== undefined)
+    doc.cameraLook = oneOf(o.cameraLook, "cameraLook", CAMERA_LOOKS);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(

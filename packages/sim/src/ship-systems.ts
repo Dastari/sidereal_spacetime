@@ -1214,13 +1214,6 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
       emitters.map((r) => r.p.id),
       "Shield emitters without a generator do nothing",
     );
-  if (generators.length && emitters.length && shieldRadius < hull.lengthM / 2)
-    issue(
-      "warning",
-      "shield-bubble-small",
-      [],
-      `Shield bubble ${shieldRadius} m does not cover half-length ${hull.lengthM / 2} m`,
-    );
 
   // Sensors and utility.
   const sensors = resolved.filter((r) => r.d.sensor);

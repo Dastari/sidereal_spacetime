@@ -15,8 +15,9 @@ const INK = signColor("#14181d"),
 
 /** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
 const PRINT_Z = 2.37;
-/** The same above a checker band, which ends at 2.12 m, or above shelves. */
-const HIGH_PRINT_Z = 2.83;
+/** The same above a checker band, which ends at 2.12 m, or above shelves. The plate
+ * ends at 3.35 m, and the letters keep off its edge. */
+const HIGH_PRINT_Z = 2.77;
 /** Dark stencil print on the pale upper panels of a wall. */
 export function wallPrint(
   out: SignQuads,
