@@ -5,7 +5,19 @@ export interface InterfaceWork {
   readonly repaints: number;
   readonly markPaints?: number;
   readonly uploadedBytes?: number;
+  readonly panelPixels?: number;
+  readonly markPixels?: number;
   readonly paintMs?: number;
 }
+/** Active only for the developer's bounded frame report. */
+export const frameWork = new WeakMap<
+  Scene,
+  (
+    end: number,
+    worldMs: number,
+    interpolationMs: number,
+    renderMs: number,
+  ) => void
+>();
 /** The interface lies above this package, so it hands its counters in here. */
 export const interfaceWork = new WeakMap<Scene, () => InterfaceWork>();
