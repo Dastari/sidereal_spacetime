@@ -157,9 +157,21 @@ export function trialHelm(
           color: colors.success,
         });
       }
+      // The renderer culls points beyond the picture. Keep the bearings at the edge
+      // in reach, including when a target is behind the camera.
+      const along = (x: number, y: number) => {
+        const visible = point(x, y);
+        if (visible || !start) return visible;
+        const k =
+          (2 * Math.max(w, h)) / Math.max(1, Math.hypot(x - m.x, y - m.y));
+        return {
+          x: start.x + (x - m.x) * k,
+          y: start.y - (y - m.y) * k * Math.cos(pose().beta),
+        };
+      };
       for (const [i, t] of rangeTargets.entries()) {
         if (!f.health[i]) continue;
-        const at = point(t.x, t.y);
+        const at = along(t.x, t.y);
         if (!at || !start) continue;
         const dx = at.x - start.x,
           dy = at.y - start.y;
@@ -176,7 +188,7 @@ export function trialHelm(
           ui,
           "trial-target-" + i,
           t.id,
-          { x: x - 25, y: y - 21, w: 50, h: 42 },
+          { x: x - 32, y: y - 21, w: 64, h: 42 },
           () => {
             taps.target = i;
           },
@@ -186,11 +198,17 @@ export function trialHelm(
             description: "Target " + t.id,
           },
         );
-        drawValueTag(ui, distance + " m", x, y + 23, colors.warning);
+        drawValueTag(
+          ui,
+          distance + " m",
+          x,
+          y + 23,
+          i === taps.target ? colors.warning : colors.textSecondary,
+        );
       }
       for (const shot of f.shots) {
         const a = point(shot.x, shot.y),
-          b = point(shot.toX, shot.toY);
+          b = along(shot.toX, shot.toY);
         if (!a || !b) continue;
         for (let j = 0; j < 24; j++) {
           const k = j / 24;
@@ -208,7 +226,7 @@ export function trialHelm(
       const speed = Math.hypot(m.vx, m.vy).toFixed(1);
       drawText(
         ui,
-        "Practice  ·  " +
+        (small ? "" : "Practice  ·  ") +
           time +
           "    " +
           speed +
@@ -228,14 +246,13 @@ export function trialHelm(
       const load =
         Math.round(f.powerKw) +
         " kW   " +
-        (heat > 0 ? "+" : "") +
-        heat +
-        " kW heat";
+        Math.abs(heat) +
+        (heat > 0 ? " kW heating" : " kW spare cooling");
       const stores =
         Math.round(f.fuel) +
         " L   " +
         f.weapons +
-        " guns   " +
+        (f.weapons === 1 ? " gun   " : " guns   ") +
         f.rounds +
         " rounds";
       drawText(
@@ -285,7 +302,7 @@ export function trialHelm(
         },
       ],
       [
-        "Ahead",
+        small ? "Go" : "Ahead",
         "W",
         c.throttle === 1,
         () => {

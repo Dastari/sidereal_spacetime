@@ -131,7 +131,8 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     frame,
     power,
     heatKj: 0,
-    guns: model.guns.map(({ arc, rounds }) => ({
+    guns: model.guns.map(({ arc, rounds, cycle }) => ({
+      pulse: cycle.energyPerShotJ,
       rounds,
       bearing: arc.boresightRad,
       heatJ: 0,
@@ -190,13 +191,8 @@ function fireGuns(
       rangeTargets.filter((_, j) => frame.health[j]! > 0),
     );
     if (hit.ownHull) continue;
-    const battery = state.power.find((p) => p.id === "mount:" + arc.mount);
-    if (
-      cycle.energyPerShotJ &&
-      (!battery || battery.energyJ < cycle.energyPerShotJ)
-    )
-      continue;
-    if (battery) battery.energyJ -= cycle.energyPerShotJ;
+    if (gun.pulse < cycle.energyPerShotJ) continue;
+    gun.pulse -= cycle.energyPerShotJ;
     gun.wait = cycle.cooldownMs / 1000;
     gun.charge = 0;
     gun.heatJ += cycle.heatPerShotJ;
@@ -230,8 +226,32 @@ export function stepDraftFlight(
     mode = controls.fire ? "combat" : "cruise";
   f.shots = [];
   for (let i = 0; i < steps; i++) {
-    const dt = DT * 3,
-      p = stepPower(m[mode], m.networks, state.power, dt);
+    const dt = DT * 3;
+    // As in ship-power, a laser has one pulse, charged by supply above idle and mount draw.
+    const devices = m[mode].slice();
+    const charging: ((supply: Record<string, number>) => void)[] = [];
+    for (const [i, { arc, cycle }] of m.guns.entries()) {
+      if (!cycle.energyPerShotJ) continue;
+      const gun = state.guns[i]!,
+        at = devices.findIndex((d) => d.id === "mount:" + arc.mount);
+      const device = devices[at];
+      if (!device) continue;
+      const held = device.idleW + (device.mountW ?? 0);
+      const demandW = Math.min(
+        device.demandW,
+        held + (cycle.energyPerShotJ - gun.pulse) / dt,
+      );
+      devices[at] = { ...device, demandW };
+      charging.push((supply) => {
+        gun.pulse = Math.min(
+          cycle.energyPerShotJ,
+          gun.pulse +
+            dt * Math.max(0, demandW * (supply[device.id] ?? 0) - held),
+        );
+      });
+    }
+    const p = stepPower(devices, m.networks, state.power, dt);
+    for (const charge of charging) charge(p.supply);
     state.power = p.devices;
     f.powerKw = p.networks.reduce((w, n) => w + n.loadJ / dt / 1000, 0);
     f.heatKw = -m.heat.modes[mode].balanceKw;
