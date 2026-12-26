@@ -247,10 +247,10 @@ export function buildCave(
     il = 0;
   for (const { at } of plan.hollows)
     for (const c of at) {
-      ix0 = Math.min(ix0, c.x - c.r - 8);
-      ix1 = Math.max(ix1, c.x + c.r + 8);
-      iz0 = Math.min(iz0, -c.y - c.r - 8);
-      iz1 = Math.max(iz1, -c.y + c.r + 8);
+      ix0 = Math.min(ix0, c.x - c.r - 15);
+      ix1 = Math.max(ix1, c.x + c.r + 15);
+      iz0 = Math.min(iz0, -c.y - c.r - 15);
+      iz1 = Math.max(iz1, -c.y + c.r + 15);
       ih = Math.max(ih, c.up + 6);
       il = Math.max(il, c.down + 6);
     }
@@ -514,10 +514,9 @@ export function caveEdge(
       next.delete(now);
       now = to;
     }
-    // A bubble in the rock that nobody can reach is no wall.
-    if (at.length > 40) lines.push({ at, closed: now === first });
+    if (at.length > 6) lines.push({ at, closed: now === first });
   }
-  return lines.map(({ at, closed }) => {
+  return lines.flatMap(({ at, closed }) => {
     const n = at.length,
       sides = at.map((_, i) => {
         const a = at[closed ? (i + n - 2) % n : Math.max(0, i - 2)]!,
@@ -531,6 +530,16 @@ export function caveEdge(
       const [u, v] = sides[i]!;
       away += f(x + u, y + v) < f(x - u, y - v) ? 1 : -1;
     });
+    // A pillar has rock inside its line. A bubble that nobody can reach has it outside, and is no wall.
+    if (n <= 40) {
+      let inward = 0;
+      const mx = at.reduce((sum, [x]) => sum + x, 0) / n,
+        my = at.reduce((sum, [, y]) => sum + y, 0) / n;
+      at.forEach(([x, y], i) => {
+        inward += ((mx - x) * sides[i]![0] + (my - y) * sides[i]![1]) * away;
+      });
+      if (inward <= 0) return [];
+    }
     return {
       closed,
       at: at.map(([x, y], i) => {
@@ -578,7 +587,8 @@ export function caveCut(plan: CavePlan, walls?: Field) {
           fresh[0] * light,
           fresh[1] * light,
           fresh[2] * light,
-          0.12 * light,
+          // The edge is seen in the dark as well: one steers by it.
+          0.55 * light,
         );
         skin.push(0, 0.6, 1, 0);
       }

@@ -124,6 +124,7 @@ export function createCave(scene: Scene) {
   night.material = black;
   behind.material = black;
   night.rotation.x = Math.PI / 2;
+  let sky: number | undefined;
   let bright: [{ intensity: number }, number][] | undefined;
   return {
     cost: {
@@ -142,6 +143,9 @@ export function createCave(scene: Scene) {
       for (const light of lights.splice(0)) light.dispose();
       bright ??= scene.lights.map((light) => [light, light.intensity]);
       const within = !!view && view.roof < 1;
+      sky ??= scene.environmentIntensity;
+      scene.environmentIntensity =
+        sky * (within ? Math.min(1, 2 * (view.dark ?? 1)) : 1);
       for (const [light, full] of bright)
         light.intensity = full * (within ? (view.dark ?? 1) : 1);
       for (const mesh of meshes) {

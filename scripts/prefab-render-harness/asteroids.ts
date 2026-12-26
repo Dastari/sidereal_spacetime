@@ -7,6 +7,7 @@
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -98,6 +99,8 @@ interface View {
   /** Seconds since the last bite. */
   cooled?: number;
   cave?: CaveView;
+  /** The ships have their front and spot lights on, as in the game; so much dust hangs in the beams. */
+  beams?: { haze: number };
   /** Other ships; `dark` ones have no power, `wounds` as in `ship-wounds`. */
   ships?: {
     id: string;
@@ -114,6 +117,15 @@ interface View {
   beam?: { x: number; y: number };
   camera: { at: number[]; radius: number; beta: number; alpha?: number };
 }
+
+/** In the game a cave tells its own haze; here it is written over that of open space. */
+let haze = 0;
+const float4 = UniformBuffer.prototype.updateFloat4;
+UniformBuffer.prototype.updateFloat4 = function (name, x, y, z, w) {
+  if (name === "lampsFog" && haze)
+    float4.call(this, name, 0.5, 0.46, 0.4, haze);
+  else float4.call(this, name, x, y, z, w);
+};
 
 async function main() {
   const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
@@ -297,6 +309,7 @@ async function main() {
     show(next: View) {
       view = next;
       views++;
+      haze = next.beams?.haze ?? 0;
       for (const mesh of meshes) mesh.dispose();
       meshes = [];
       bodies = [];
@@ -403,6 +416,19 @@ async function main() {
           new Map(
             (view.ships ?? []).flatMap((s) =>
               s.wounds ? [[s.id, s.wounds] as const] : [],
+            ),
+          ),
+        lamps: () =>
+          new Map(
+            [
+              "own",
+              ...(view.ships ?? []).flatMap((s) => (s.dark ? [] : [s.id])),
+            ].map(
+              (id) =>
+                [
+                  id,
+                  { front: !!view.beams, spot: !!view.beams, heading: 0 },
+                ] as const,
             ),
           ),
         store: {
