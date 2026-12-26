@@ -94,7 +94,7 @@ if (${u}rockRim.w > 0.001) {
   ${f3} rockWay = ${u}rockStrikeAt.xyz - ${v}vPositionW;
   ${f1} rockFar = dot(rockWay, rockWay);
   ${f1} rockLit = max(0.0, dot(normalW, rockWay * ${gpu ? "inverseSqrt" : "inversesqrt"}(max(rockFar, 1.0)))) / (1.0 + rockFar / 9000.0);
-  ${f3} rockHere = color.rgb * ${three}(0.50, 0.72, 0.70) + ${u}rockRim.rgb * (rockEdge * 1.5 + rockCrack * 1.6) + ${u}rockStrike.rgb * rockLit * (0.35 + color.rgb * 2.0);
+  ${f3} rockHere = color.rgb * ${three}(0.50, 0.72, 0.70) + ${u}rockRim.rgb * (rockEdge * 1.9 + rockCrack * 2.3) + ${u}rockStrike.rgb * rockLit * (0.35 + color.rgb * 2.0);
   color = ${four}(mix(color.rgb, rockHere, ${u}rockRim.w), color.a);
 }`,
     };

@@ -48,7 +48,8 @@ vec3 areaSky(vec3 d){
  vec3 c=mix(vec3(.001,.012,.017),vec3(.006,.070,.056),body);
  c+=vec3(.022,.27,.115)*crest*body*breath;
  c+=vec3(.12,.66,.24)*torn*breath*.8;
- c*=1.-.86*hollow;
+ // Deep and dark while nothing strikes.
+ c*=(1.-.86*hollow)*.64;
  // Far flashes that light a cloud from within.
  for(int i=0;i<3;i++){
   float k=float(i),n=t*(.13+k*.021)+k*.37,cell=floor(n),ph=n-cell;

@@ -1,7 +1,7 @@
 /**
  * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
- * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "wait", "measure": frames }]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "wait", "measure": frames, "hide": [names of meshes] }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -56,7 +56,15 @@ try {
   }
   console.log("ready", (await run("window.__error")) ?? "");
   for (const shot of JSON.parse(readFileSync(list, "utf8"))) {
-    const { name, wait = 3, storm, after = 0, measure = 0, ...set } = shot;
+    const {
+      name,
+      wait = 3,
+      storm,
+      after = 0,
+      measure = 0,
+      hide = [],
+      ...set
+    } = shot;
     const facts = await run(`(async()=>{
       Object.assign(__areas, ${JSON.stringify(set)}); __areas.show();
       ${storm ? `__areas.storm(${JSON.stringify(storm)}, ${after}); __areas.show();` : "__areas.go();"}
@@ -65,6 +73,10 @@ try {
       // The glide takes seconds of the game: small pictures until it is there.
       if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }
       await frames(3);
+      for (const m of __scene.meshes) {
+        m.__mask ??= m.layerMask;
+        m.layerMask = ${JSON.stringify(hide)}.includes(m.name) ? 0 : m.__mask;
+      }
       // Time of the page itself in a picture, and from one picture to the next (here without a graphics card).
       let own = 0, begun = 0, all = performance.now();
       if (${measure}) {
