@@ -88,6 +88,8 @@ export interface ScreenSheet {
   readonly extra?: readonly ScreenTile[];
   /** What one can do here, at most three. */
   readonly keys?: readonly ScreenKeyButton[];
+  /** What is different on a glass that is small both ways. */
+  readonly small?: Partial<ScreenSheet>;
 }
 
 /** Under words before a camera picture. */
@@ -137,16 +139,25 @@ export function drawSheet(
 ): number {
   const upright = r.h > r.w,
     keys = sheet.keys ?? [],
-    needsKeys = keys.length > 0 || !!sheet.back || !!sheet.note,
-    // On an upright glass the keys stand one above the other over the way back.
-    keyRows = needsKeys ? (upright ? keys.length + 1 : 1) : 0;
+    // The lowest row has the way back and the page keys, when there are any.
+    low = !!sheet.back || !!sheet.note,
+    rowsFor = (turns: boolean) =>
+      // On an upright glass the keys stand one above the other over that row.
+      upright
+        ? keys.length + (low || turns ? 1 : 0)
+        : low || turns || keys.length
+          ? 1
+          : 0;
   // The keys stay where they are, so their room is taken before it is known
   // whether the rest needs a second page.
   const above = (rows: number) =>
     rows ? { ...r, h: r.h - rows * KEY_H - (rows - 1) * GAP - 10 } : r;
-  let leaves = leavesOf(ui, above(keyRows), sheet, upright, at);
-  if (leaves.length > 1 && !keyRows)
-    leaves = leavesOf(ui, above(1), sheet, upright, at);
+  let keyRows = rowsFor(false),
+    leaves = leavesOf(ui, above(keyRows), sheet, upright, at);
+  if (leaves.length > 1 && keyRows !== rowsFor(true)) {
+    keyRows = rowsFor(true);
+    leaves = leavesOf(ui, above(keyRows), sheet, upright, at);
+  }
   const pages = leaves.length,
     page = Math.min(at.page, pages - 1);
   if (sheet.through) {
@@ -180,7 +191,9 @@ function leavesOf(
     more = tiles?.length ? [] : (extra ?? []);
   // Two of them at least, or none.
   for (let n = more.length; n > 1; n--) {
-    const all = fit({ ...sheet, tiles: more.slice(0, n) });
+    const near = { ...sheet, tiles: more.slice(0, n) },
+      all =
+        fit(near) ?? (upright ? fit({ ...near, text: undefined }) : undefined);
     if (all) return all;
   }
   const all = fit(sheet);
@@ -277,7 +290,9 @@ function leavesFor(
   // All of it together.
   let body = r,
     part = r;
-  if (picture && upright) {
+  if (picture && !words && !tiles.length && !sheet.headline) {
+    // It is all there is.
+  } else if (picture && upright) {
     part = { ...r, h: Math.min(r.h * 0.44, shape ? r.w / shape : r.h) };
     body = { ...r, y: r.y + part.h + GAP, h: r.h - part.h - GAP };
   } else if (picture) {
@@ -396,7 +411,7 @@ function grid(
       ? { w: r.w, h: 70 }
       : pictures
         ? { w: 146, h: 82 }
-        : { w: 168, h: listed ? 36 : 50 },
+        : { w: 168, h: listed ? 36 : upright ? 40 : 50 },
     // A name breaks between its words, never within one.
     word =
       pictures && !beside
@@ -493,20 +508,20 @@ export function drawTile(
         lines = lettersOf(
           ui,
           tile.label,
-          w - 66,
+          w - 58,
           Math.floor((r.h - 10 - under) / line),
         ),
         top = y + (r.h - lines.length * line - under) / 2;
       if (tile.art)
-        drawArt(ui, { x, y: y + 8, w: 56, h: r.h - 16 }, tile.art, color);
+        drawArt(ui, { x, y: y + 8, w: 50, h: r.h - 16 }, tile.art, color);
       lines.forEach((part, i) =>
-        drawText(ui, part, x + 66, top + i * line, {
-          ...{ size: LETTER, color: ink, width: w - 66 },
+        drawText(ui, part, x + 58, top + i * line, {
+          ...{ size: LETTER, color: ink, width: w - 58 },
         }),
       );
       if (value)
-        drawText(ui, value, x + 66, top + lines.length * line + 2, {
-          ...{ size: LARGE, color, width: w - 66 },
+        drawText(ui, value, x + 58, top + lines.length * line + 2, {
+          ...{ size: LARGE, color, width: w - 58 },
         });
       return;
     }
@@ -738,12 +753,13 @@ function drawKeys(
     left += w + GAP;
   }
   if (at.pages > 1) {
+    const step = r.w < 210 ? 42 : 46;
     const turn = (id: string, by: number, x: number) =>
       drawButton(
         ui,
         "key-" + id,
         "",
-        { x, y: end, w: 46, h: KEY_H },
+        { x, y: end, w: step, h: KEY_H },
         () => at.turn(at.page + by),
         {
           icon: by < 0 ? "arrow-left" : "arrow-right",
@@ -757,26 +773,37 @@ function drawKeys(
           ? ""
           : `${at.page + 1}/${at.pages}`,
       w = count ? textWidth(ui, count, LARGE) : -8;
-    turn("next", 1, right - 46);
-    drawText(ui, count, right - 46 - 8 - w, end + (KEY_H - LARGE) / 2, {
+    turn("next", 1, right - step);
+    drawText(ui, count, right - step - 8 - w, end + (KEY_H - LARGE) / 2, {
       ...{ size: LARGE, color: palette.text },
     });
-    turn("before", -1, right - 46 - 16 - w - 46);
-    right -= 46 * 2 + 16 + w + GAP;
+    turn("before", -1, right - step - 16 - w - step);
+    right -= step * 2 + 16 + w + GAP;
   }
   if (sheet.note && !keys.length) {
     const w = textWidth(ui, sheet.note, LETTER);
     if (w <= right - left)
-      drawText(ui, sheet.note, left + 4, end + (KEY_H - LETTER) / 2, {
-        ...{ size: LETTER, color: palette.gold },
-      });
+      drawText(
+        ui,
+        sheet.note,
+        Math.min(left + 4, right - w),
+        end + (KEY_H - LETTER) / 2,
+        {
+          ...{ size: LETTER, color: palette.gold },
+        },
+      );
   }
   if (!keys.length) return;
   if (upright) {
     keys.forEach((k, i) =>
       key(k, {
         ...{ x: r.x, w: r.w, h: KEY_H },
-        y: end - (keys.length - i) * (KEY_H + GAP),
+        y:
+          end -
+          (keys.length -
+            i -
+            (sheet.back || sheet.note || at.pages > 1 ? 0 : 1)) *
+            (KEY_H + GAP),
       }),
     );
     return;

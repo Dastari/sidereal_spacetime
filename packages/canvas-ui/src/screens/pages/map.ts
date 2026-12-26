@@ -290,6 +290,11 @@ export function createMapSource(
         picture: (ui, r) => pressed(ui, r, 0),
         pictureShape: shape,
         extra: nearest,
+        // The name goes into the strip, and the map has the rest.
+        small: {
+          title: nameText(room?.name ?? "Station"),
+          ...{ headline: undefined, text: undefined, extra: undefined },
+        },
         headline: nameText(room?.name ?? "Station"),
         text: place
           ? `${walkingDistance(place.distance!)} from here.`

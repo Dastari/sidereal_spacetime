@@ -103,15 +103,19 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
 }
 /** From so near somebody uses a panel on a wall. */
 const PANEL_REACH_M = 2.6;
-/** The panels on the walls: each has a page, so none is a
- * dead picture. What a room is for decides which: the goods of its shop, its berths,
- * and in turn with them the map. A new room or station has its pages at once. */
+/** The panels on the walls: each has a page, so none is a dead picture, and a room
+ * with many of them does not show one thing on all. What the room is for comes
+ * first, the goods of its shop or its berths; then the map, berths and jobs in turn. A new room or station has its pages at once. */
 function wallPanels(station: CompiledStation): PageScreenPlace[] {
   const { plan, furnish } = station;
   if (!furnish) return [];
   const shops = new Map<string, string>(),
     /** Glasses that have camera pictures. */
     taken = stationScreens(plan.id),
+    jobs = STATION_SHOPS.find(
+      ({ id, planId, closed }) =>
+        planId === plan.id && !closed && jobsAt(id).length > 0,
+    ),
     turns = new Map<string, number>();
   for (const shop of STATION_SHOPS)
     if (shop.planId === plan.id && !shop.closed && !shop.service)
@@ -133,12 +137,12 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
       )
         return [];
       const shop = shops.get(room),
+        berths = plan.berths.some(({ kind }) => kind !== "eva"),
         pages: PageKind[] = [
           "map",
           ...(shop ? (["shop"] as const) : []),
-          ...(plan.berths.some((berth) => berth.room === room)
-            ? (["berths"] as const)
-            : []),
+          ...(berths ? (["berths"] as const) : []),
+          ...(jobs ? (["jobs"] as const) : []),
         ],
         turn = turns.get(room) ?? 0,
         page = pages[turn % pages.length]!;
@@ -147,12 +151,13 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
         {
           ...{ id: `panel:${room}:${i}`, page, about: "", deck, room },
           ...(page === "shop" && { about: shop! }),
+          ...(page === "jobs" && { about: jobs!.id }),
           at: [x, y, glass.at[2]],
           facingDeg: (facingDeg - wing.angleDeg + 360) % 360,
           ...{ leanDeg, widthM, heightM, mount: "panel" },
           theme: placeTheme(plan, station.rooms.get(room)),
-          // Goods are bought at the counter.
-          reachM: page === "shop" ? 0 : PANEL_REACH_M,
+          // Goods are bought at the counter, and jobs taken there.
+          reachM: page === "map" || page === "berths" ? PANEL_REACH_M : 0,
         },
       ];
     });
