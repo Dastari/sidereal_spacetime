@@ -195,6 +195,7 @@
     "./ship-logic": "./src/ship-logic.ts",
     "./ship-mount-tiles": "./src/ship-mount-tiles.ts",
     "./ship-materials": "./src/ship-materials.ts",
+    "./technology": "./src/technology.ts",
     "./ship-room-stamps": "./src/ship-room-stamps.ts",
     "./ship-starts": "./src/ship-starts.ts",
     "./salvage-debris": "./src/salvage-debris.ts",

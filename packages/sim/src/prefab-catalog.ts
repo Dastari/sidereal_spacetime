@@ -20,6 +20,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { isJumpPart } from "@sidereal/content/jump-parts";
+import { technologyOf } from "@sidereal/content/technology";
 import {
   catalogBaseRevision,
   composedCatalogSnapshot,
@@ -46,7 +47,8 @@ export function prefabComponentCatalogFor(
 }
 
 /**
- * The list a player builds with (#1203): the ship's own one with the jump drive and its tanks added.
+ * The list a player builds with (#1203): the ship's own one with the jump drive and its tanks added,
+ * and the better technologies once they are open.
  * Everything else is the same in both. Ships on a list before revision 4 have other figures and stay
  * on theirs, without a jump drive. The ship itself changes over only when such a part goes in: see
  * `catalogAfterBuild`.
@@ -76,6 +78,8 @@ export const catalogAfterBuild = (
   pin: string,
   after: ShipPrefabDocumentV1,
 ): PrefabComponentCatalog =>
-  after.mounts.some((m) => isJumpPart(m.component))
+  after.mounts.some(
+    (m) => isJumpPart(m.component) || technologyOf(m.component) > 1,
+  )
     ? shipBuildCatalogFor(pin)
     : prefabComponentCatalogFor(pin);

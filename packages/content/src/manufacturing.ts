@@ -13,6 +13,7 @@ import {
 } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
+import { plainPartId, technologyBill, technologyOf } from "./technology";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS, SMALL_CRAFT } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
@@ -554,13 +555,13 @@ export function manufacturingCatalog() {
             ...bill(inputs, c.massKg),
             "phase-quartz-lattice": jumpDriveCrystalKg(c.massKg),
           }
-        : bill(inputs, c.massKg),
+        : technologyBill(bill(inputs, c.massKg), technologyOf(c.id)),
       c.art.glb ??
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
           : hasShipHead(c.id)
             ? wholeHeadModel(c.id).replace("/assets/", "assets/runtime/")
-            : model(c.id)),
+            : model(plainPartId(c.id))),
       c.massKg,
       c.name,
       shipPartPrice(c),

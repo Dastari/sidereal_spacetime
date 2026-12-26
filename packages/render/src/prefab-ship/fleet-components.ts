@@ -3,6 +3,7 @@ import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
 import { isJumpPart } from "@sidereal/content/jump-parts";
 import { hasShipHead } from "@sidereal/content/ship-cameras";
+import { plainPartId } from "@sidereal/content/technology";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -34,7 +35,8 @@ const models = new Map(
     return key ? [[key, p] as const] : [];
   }),
 );
-export const fleetModel = (definitionId: string) => models.get(definitionId);
+export const fleetModel = (definitionId: string) =>
+  models.get(plainPartId(definitionId));
 /** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
   `/assets/ship-components/fleet/plain/${sha256}.bin`;
