@@ -16,6 +16,7 @@ import {
 } from "./ship-assign";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { recordLifecycleEvent } from "./lifecycle";
+import { isEarlierPlan } from "./prefab-ship-pins";
 import { beginFirstQuests } from "./rules/quests";
 import { changeMoney } from "./wallet";
 import { noteShipIssue } from "./ship-kept-material";
@@ -77,12 +78,18 @@ export function setStarterPrefab(
     )
   )
     return;
-  if (args.prefabId)
+  if (args.prefabId) {
     requireSpawner(
       args.prefabId,
       args.expectedCatalogRevision,
       args.allowLegacy,
     );
+    // Regression tests may still ask for one (#509).
+    if (isEarlierPlan(args.prefabId) && !args.allowLegacy)
+      throw new SenderError(
+        `${args.prefabId} is an earlier plan. No new captain gets one`,
+      );
+  }
   const prior = ctx.db.shipPolicy.id.find(SHIP_POLICY_ID);
   const row = {
     id: SHIP_POLICY_ID,
