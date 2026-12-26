@@ -286,7 +286,10 @@ test("effects match their wording and stay inside every limit", () => {
     suitUse: 1,
     breathMs: 5000,
   });
-  expect(characterEffects(["light-touch"]).jetUse).toBeCloseTo(0.75);
+  expect(characterEffects(["light-touch"])).toMatchObject({
+    jetUse: 0.75,
+    jetPush: 1.1,
+  });
   expect(characterEffects(["cool-hands"]).gunHeat).toBeCloseTo(0.85);
   const max = Object.fromEntries(SKILL_IDS.map((s) => [s, 1e9]));
   const all = characterEffects(
@@ -298,6 +301,8 @@ test("effects match their wording and stay inside every limit", () => {
   expect(1 / all.craftTime).toBeCloseTo(1.1);
   expect(all.gunHeat).toBeGreaterThanOrEqual(0.65);
   expect(all.jetUse).toBeGreaterThanOrEqual(0.65);
+  expect(all.gunRange).toBeLessThanOrEqual(1.1);
+  expect(all.jetPush).toBeLessThanOrEqual(1.1);
   expect(all.medkitHealth).toBeLessThanOrEqual(0.5);
   expect(1 / all.oxygenUse).toBeLessThanOrEqual(2);
 });

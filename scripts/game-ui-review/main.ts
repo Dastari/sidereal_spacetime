@@ -162,13 +162,9 @@ const review = {
     const [x, y] = centre(name);
     if (!touch) pointer("pointermove", x, y);
     pointer("pointerdown", x, y, touch);
-    pointer("pointerup", x, y, touch);
     // The kit takes an event made by a script for one of the controller.
-    if (touch) {
-      ui.inputModality = "pointer";
-      ui.keyboard = false;
-      ui.invalidate();
-    }
+    if (touch) ui.inputModality = "pointer";
+    pointer("pointerup", x, y, touch);
     await settle();
   },
   /** Finish pressing with the pointer clear of the interface. */

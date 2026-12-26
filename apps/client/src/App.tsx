@@ -129,6 +129,7 @@ import {
   mapOffer,
   skillNote,
   progressState,
+  shipSkillParts,
   pushedParts,
 } from "./progress";
 import { createEffectClock } from "./item-effects";
@@ -412,7 +413,7 @@ import {
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
 import { LET_GO } from "@sidereal/sim/supercruise";
-import { levelStart } from "@sidereal/sim/progression";
+import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
@@ -428,6 +429,7 @@ import {
 } from "./station-arena";
 import { openBuildLineService } from "./build-line";
 import {
+  lineStores,
   machineTips,
   lookAtFactory,
   openMachineService,
@@ -727,6 +729,10 @@ export default function App({
   const goal = useRef<string | undefined>(undefined);
   /** On a station the server does not send the inside of the own ship: what it was there still counts. */
   const goalShip = useRef<Parameters<typeof readMeans>[2]>(undefined);
+  const skillShip = useRef<{
+    characterId: string;
+    parts: ReturnType<typeof shipSkillParts>;
+  }>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -2839,6 +2845,12 @@ export default function App({
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
   );
+  // Cool Hands: the guns hit in full further out while the player sits at the helm, as on the server.
+  const gunRange =
+    c && ready && seated && layout
+      ? characterEffects([...c.db.ownTalents.iter()].map((t) => t.node))
+          .gunRange
+      : 1;
   const helmMounts =
     layout?.(
       c && ship && ready
@@ -2846,12 +2858,13 @@ export default function App({
         : [],
     )?.map((m) => {
       const telemetry = weaponRows.find((r) => r.mountId === m.mount);
+      const reach = m.group === "guns" ? { ...m, reach: gunRange } : m;
       return telemetry?.cooldownMs
         ? {
-            ...m,
+            ...reach,
             cadenceMs: telemetry.cooldownMs + (m.rotary ? 0 : 20),
           }
-        : m;
+        : reach;
     }) ?? [];
   const bindingsKey =
     ship && actor && ownsCurrentShip
@@ -3089,6 +3102,16 @@ export default function App({
         })
       : undefined;
   if (ownsCurrentShip && prefabShip) goalShip.current = prefabShip;
+  if (c && actor && ownsCurrentShip && prefabShip && constructionInstance)
+    skillShip.current = {
+      characterId: actor.id,
+      parts: shipSkillParts(
+        prefabShip.doc.mounts,
+        [...c.db.ownShipMountSlots.iter()].filter(
+          (slot) => slot.shipId === constructionInstance.id,
+        ),
+      ),
+    };
   // On a station, at a berth, or in space with nothing else to do.
   goal.current =
     ideas &&
@@ -3190,6 +3213,10 @@ export default function App({
             abilityClock.current.read(actor.id, c.db.ownAbilities.iter()),
             undefined,
             c.db.ownArenaPrizes.iter(),
+            // The ship they were last aboard, also while they walk on a station.
+            skillShip.current?.characterId === actor.id
+              ? skillShip.current.parts
+              : undefined,
           )
         : undefined,
     markerTarget,
@@ -4000,6 +4027,7 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
       near = [...tips.near, ...deckSalvage];
