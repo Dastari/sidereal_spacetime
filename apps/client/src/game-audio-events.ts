@@ -1,4 +1,5 @@
 import type {
+  AreaMoment,
   CombatActionState,
   SceneState,
   StationMoment,
@@ -23,6 +24,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
+import { createStormSounds } from "./storm-sounds";
 import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
@@ -420,6 +422,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
+  const thunder = createStormSounds((cue, level, x) => play(cue, level, x));
+  /** 0 to 1, in tenths: how much of a storm it is where the ship is. */
+  let stormy = 0;
   const gates = createGateSounds(play, audio.stop, audio.callOff);
   /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
   const atGates = (s: SceneState): GateListener => ({
@@ -460,6 +465,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
+    if (stormy) {
+      soon.push("thunder-near", "thunder-far");
+      // Located loops end after 60 m, and this one is everywhere.
+      loops.push({
+        ...{ kind: "storm-bed", distance: 0, pan: 0 },
+        level: 0.43 * stormy,
+      });
+    }
     if (aboard(s)) {
       soon.push("power-loss", "breaker", "door-crank");
       if (
@@ -1264,14 +1277,22 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (onStation.moment(moment) && s?.stationWays && mix)
         audio.update((mix = { ...mix, ...standing(s) }));
     },
-    /** In each frame: the music of the area where the ship is. */
-    areaMoment({ music }: { readonly music?: AmbienceMusic }) {
-      if (music === areaMusic) return;
-      areaMusic = music;
+    /** In each frame: the music and the storm of the area where the ship is. */
+    areaMoment(area: AreaMoment) {
+      const storm = Math.round(Math.min(1, area.storm) * 10) / 10,
+        changed = storm !== stormy;
+      stormy = storm;
+      if (storm)
+        thunder.moment(area, performance.now() / 1000, (x) =>
+          Math.max(-1, Math.min(1, (x - area.x) / 260)),
+        );
+      else if (changed) thunder.clear();
+      if (area.music === areaMusic && !changed) return;
+      areaMusic = area.music;
       if (!previous || !last || !mix) return;
-      const musicZone = musicZoneOf(previous, last, music);
-      if (musicZone !== mix.musicZone)
-        audio.update((mix = { ...mix, musicZone }));
+      const musicZone = musicZoneOf(previous, last, areaMusic);
+      if (changed || musicZone !== mix.musicZone)
+        audio.update((mix = { ...mix, musicZone, ...standing(previous) }));
     },
     /** In each frame: what the gates in view do now. */
     gateMoment(scene: ReturnType<typeof jumpGateScene>) {
