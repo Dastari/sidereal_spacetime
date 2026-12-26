@@ -166,8 +166,12 @@ async function setup() {
   }
   return players;
 }
-async function metrics() {
+let printed=false; async function metrics() {
   const raw = await (await fetch(endpoint)).text();
+  if (!printed) {
+    printed = true;
+    console.log("NAMES",raw.split("\n").filter(l=>l.startsWith("# HELP ")).map(l=>l.split(" ")[2]).filter(x=>/reduce|read|write|insert|row|update|delete|scan|send|transact|client|latency|duration|index|table|serial|satn|bsatn/.test(x)).join(" "))
+  }
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
   return { ...parseServerMetrics(raw, views), at: performance.now(), views };
 }
@@ -299,6 +303,7 @@ async function run() {
     }))
     .filter((v) => v.runs)
     .sort((a, b) => b.ms - a.ms);
+  console.info("PROFILE",JSON.stringify({step:step.count,counters:Object.fromEntries(Object.keys(after.counters).filter(k=>k.includes("step_world")||k.includes("set_intent")).map(k=>[k,delta(k)])),times:Object.fromEntries(Object.entries(after.histograms).filter(([k])=>/step_world|set_intent|serialize/.test(k)).map(([k,h])=>[k,[h.count-(before.histograms[k]?.count??0),h.sum-(before.histograms[k]?.sum??0)]]))}))
   const result = {
     scene,
     n,

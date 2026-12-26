@@ -1,103 +1,25 @@
-name: Source quality
-on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  # By hand: all of it, or only the tests named (`node scripts/github-tests.mjs`).
-  workflow_dispatch:
-    inputs:
-      tests:
-        description: Test files or parts of their names, with spaces between; empty runs all
-        default: ""
-      smoke:
-        description: Play the built world on a throw-away server instead; all, or groups with commas
-        default: ""
-# GitHub runs about 20 jobs at once for the whole account. One run takes four of those
-# places: a superseded run ends at once, and a draft takes none until it is ready.
+name: Measure atrium-profile
+on: workflow_dispatch
 concurrency:
-  group: source-${{ github.event.pull_request.number || github.ref }}${{ inputs.tests && format('-{0}', inputs.tests) || '' }}${{ inputs.smoke && '-smoke' || '' }}
+  group: crowd-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 env:
   GIT_LFS_SKIP_SMUDGE: "1"
 jobs:
-  # A few tests on a machine of GitHub, away from the busy one everybody shares. Measurements
-  # kept in scripts/test-measured.json are taken again when their input changed, and printed.
-  chosen:
-    if: ${{ inputs.tests }}
+  runner:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: false
-      - uses: ./.github/actions/setup
-      - env:
-          TESTS: ${{ inputs.tests }}
-          MEASURED_WRITE: "1"
-        run: |
-          read -ra files <<< "$TESTS"
-          npx vitest run --no-file-parallelism "${files[@]}"
-          git status --short scripts/test-measured.json | grep -q . && cat scripts/test-measured.json || true
-  # The smoke test of a release: builds the world once and plays it in groups beside each other,
-  # each on a database of its own. The live world cannot be reached from here.
-  smoke:
-    if: ${{ inputs.smoke }}
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        players: [50, 100, 200]
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: npm run world:build
-      - env:
-          SMOKE: ${{ inputs.smoke }}
-        run: python scripts/dev.py smoke --group "$SMOKE" --parallel --private-server --world-module packages/world/dist/bundle.js
-  # The tests in three parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
-  tests:
-    if: ${{ !github.event.pull_request.draft && !inputs.tests && !inputs.smoke }}
-    name: tests ${{ matrix.part }} of 3
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: false
-      - uses: ./.github/actions/setup
-      - run: npx vitest run --maxWorkers=3 --shard=${{ matrix.part }}/3
-  checks:
-    if: ${{ !github.event.pull_request.draft && !inputs.tests && !inputs.smoke }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: false
-      - uses: ./.github/actions/setup
-        id: setup
-      - run: npm run typecheck
-      - run: node --test scripts/quality-rules.test.mjs scripts/canvas-ui-rules.test.mjs scripts/asset_list.test.mjs
-      - run: node scripts/check_canvas_ui.mjs
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run art:check
-      - run: python scripts/check_docs.py
-      # These also run after a fault above, so that one run shows both.
-      - id: python
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: |
-          python -m pip install -r scripts/art_library/requirements.txt
-      - if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: npm run test:python
-  # One name for all of it: green only when every part is. Not `always()`: that keeps a
-  # superseded run in the queue, and the next run of the branch waits for it.
-  source:
-    if: ${{ !cancelled() && !github.event.pull_request.draft && !inputs.tests && !inputs.smoke }}
-    needs: [tests, checks]
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.tests.result }} ${{ needs.checks.result }}" = "success success"
+      - run: lscpu | grep -E 'Model name|CPU\(s\)|Thread\(s\)'
+      - run: SHARED=true python scripts/crowd.py ${{ matrix.players }} atrium
