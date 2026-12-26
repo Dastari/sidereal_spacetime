@@ -5,6 +5,7 @@ import {
   LOOP_GUARD,
   loopSeconds,
   type ShipLoop,
+  fieldSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -36,6 +37,7 @@ const rows: Record<string, Row> = Object.assign(
     "r008",
     "r009",
     "r010",
+    "r011",
   ].map((rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString())),
 );
 
@@ -47,7 +49,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(63);
+  expect(beds.length).toBe(67);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -103,6 +105,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Charge the 19 on-demand sprites separately. Four takes each, including
   // two full-length pad movements. The first-minute allowance is unchanged.
+  const field = { opus: 0, mp3: 0 };
   const equipment = { opus: 0, mp3: 0 };
   const stars = { opus: 0, mp3: 0 };
   const storm = { opus: 0, mp3: 0 };
@@ -118,25 +121,33 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = equipmentSounds.has(key)
-        ? equipment
-        : stellarSounds.has(key)
-          ? stars
-          : stormShipSounds.has(key)
-            ? storm
-            : actionShipSounds.has(key)
-              ? actions
-              : key === "air-loss" || key === "departure"
-                ? notices
-                : key === "cutter-bite" || key === "ore-split"
-                  ? mining
-                  : total;
+      const budget = fieldSounds.has(key)
+        ? field
+        : equipmentSounds.has(key)
+          ? equipment
+          : stellarSounds.has(key)
+            ? stars
+            : stormShipSounds.has(key)
+              ? storm
+              : actionShipSounds.has(key)
+                ? actions
+                : key === "air-loss" || key === "departure"
+                  ? notices
+                  : key === "cutter-bite" || key === "ore-split"
+                    ? mining
+                    : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // On demand only. Three display sizes and one cave bed, plus four
+  // independent cuts of each screen, reading, damage and mining event.
+  for (const key of fieldSounds)
+    expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
+  expect(field.opus).toBeLessThanOrEqual(1_411_249);
+  expect(field.mp3).toBeLessThanOrEqual(1_566_944);
   // Six local loops and ten four-take files. No menu or first-minute
   // preload increase. Charge just these downloads to the new bank.
   expect(equipment.opus).toBeLessThanOrEqual(843_985);
