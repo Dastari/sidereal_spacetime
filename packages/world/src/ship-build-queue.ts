@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server-authoritative drone build queue for player ship edits (#986).
  *
@@ -1658,6 +1659,7 @@ function repairWork(
     drone,
     count,
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
+    REPAIRS,
   );
   const broken = new Set([
     ...voxels.filter((v) => isVoxelBreached(v.integrity)).map((v) => v.id),

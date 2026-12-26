@@ -1,3 +1,4 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
 import { access } from "./inventory";
 import { weaponLevel } from "@sidereal/content/material-grades";
 import { characterLevel } from "./item-gear";
@@ -1096,6 +1097,7 @@ function tellMachine(
               ),
             )
           : undefined,
+        SKILL_RANKS,
       );
       const plant = now.state.plants[machineId];
       if (

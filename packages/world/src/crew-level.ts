@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { levelProgress } from "@sidereal/sim/progression";
 import type world from "./index";
@@ -12,5 +13,5 @@ export function levelAboard({ db }: Context, shipId: string) {
       most,
       Number(db.characterProgress?.characterId.find(id)?.experience ?? 0n),
     );
-  return most < 0 ? undefined : levelProgress(most).level;
+  return most < 0 ? undefined : levelProgress(most, LEVELS).level;
 }

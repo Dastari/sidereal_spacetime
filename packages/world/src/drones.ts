@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /**
  * Combat drones of a station's arena (#490): the world side of
  * `@sidereal/sim/drones`. Rows are read, the pure step decides, rows are
@@ -255,6 +256,7 @@ export const fighterLevel = (ctx: Context, characterId: string) =>
         ctx.db.characterProgress?.characterId.find(characterId)?.experience ??
           0n,
       ),
+      LEVELS,
     ).level,
   );
 

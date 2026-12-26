@@ -44,7 +44,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { lackAt } from "@sidereal/content/station-trade";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
-import { SKILLS } from "@sidereal/content/progression";
+import { LEVELS, SKILL_RANKS, SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
@@ -1018,7 +1018,7 @@ export function openStationShopService(
             skills: [...(db.ownSkills?.iter() ?? [])]
               .flatMap(({ skill, experience }) => {
                 const name = SKILLS.find(({ id }) => id === skill)?.name,
-                  { rank } = skillProgress(Number(experience));
+                  { rank } = skillProgress(Number(experience), SKILL_RANKS);
                 return name && rank ? [{ name, rank }] : [];
               })
               .sort((a, b) => b.rank - a.rank),
@@ -1026,7 +1026,8 @@ export function openStationShopService(
           }
         : {}),
       buyLimit: SHOP_BUY_LIMIT,
-      level: progress && levelProgress(Number(progress.experience)).level,
+      level:
+        progress && levelProgress(Number(progress.experience), LEVELS).level,
       items,
       cosmetics,
       allowance: !!row?.testCredits,

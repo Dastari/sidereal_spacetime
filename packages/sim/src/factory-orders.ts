@@ -1,3 +1,4 @@
+import { RANK_DEFAULTS } from "@sidereal/content/progression";
 import {
   allocateStock,
   itemKey,
@@ -52,11 +53,12 @@ export function limitsAt(
   floor: Floor,
   lane: string,
   skills: Iterable<{ skill: string; experience: number | bigint }>,
+  ranks = RANK_DEFAULTS,
 ) {
   const rank = { industry: 0, engineering: 0 };
   for (const row of skills)
     if (row.skill === "industry" || row.skill === "engineering")
-      rank[row.skill] = skillProgress(Number(row.experience)).rank;
+      rank[row.skill] = skillProgress(Number(row.experience), ranks).rank;
   const machine = floor.state.layout.machines.find(
     (m) => m.id === machineOfLane(lane),
   );
@@ -146,6 +148,7 @@ export function resolveWork(
   choice: string,
   skills: Iterable<{ skill: string; experience: number | bigint }>,
   held?: Bill,
+  ranks = RANK_DEFAULTS,
 ) {
   const [id] = choice.split("|");
   const p = floor.catalog.get(stockId(id));
@@ -158,7 +161,7 @@ export function resolveWork(
   const work = workChoices(
     p,
     floor.catalog,
-    limitsAt(floor, lane, skills),
+    limitsAt(floor, lane, skills, ranks),
     held,
   ).find((candidate) => orderChoice(candidate) === choice);
   if (!work) throw Error("The order has changed. Choose the recipe again");

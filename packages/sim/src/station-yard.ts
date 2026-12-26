@@ -1,3 +1,4 @@
+import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 /**
  * The yard of a station that builds small ships for sale (#1036, #434). Pure: the server steps it once
  * an hour, and the window shows the same price that the server asks.
@@ -198,6 +199,7 @@ export function usedShip(
   damage: Damage,
   /** The crates on its floor, all empty. */
   crates: readonly CargoContainerSizeClass[] = [],
+  repairs = REPAIR_DEFAULTS,
 ): UsedShip {
   const materials = materialsNow();
   let known = materials.get(doc);
@@ -220,6 +222,8 @@ export function usedShip(
       catalog,
       buildDroneSpecFor(STATION_BUILD_DRONES.tier),
       STATION_BUILD_DRONES.count,
+      undefined,
+      repairs,
     );
     for (const [id, n] of Object.entries(required))
       addBill(bill, { [id]: -Math.min(n, bill[id] ?? 0) });

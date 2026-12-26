@@ -1,3 +1,4 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
@@ -418,6 +419,7 @@ export function openMachineService(
         floor,
         laneId,
         connection.db.ownSkills?.iter() ?? [],
+        SKILL_RANKS,
       );
       hint =
         own &&
