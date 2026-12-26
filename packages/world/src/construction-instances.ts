@@ -690,7 +690,7 @@ export function ownLocation(ctx: ReadContext) {
     return [];
   try {
     const standingElevationM = standingSupport({
-      actor: supportedBody(actor),
+      actor: supportedBody(actor, location.gantryVisit),
       location,
       instance,
       deck,
