@@ -21,8 +21,9 @@ export function powerJoint(
     coil = part === "powerPulse",
     scan = part === "powerScan",
     edge = part === "powerEdge";
+  const fin = part === "powerFin";
   const lamps =
-    gauge || coil || scan || edge
+    gauge || coil || scan || edge || fin
       ? meshes.flatMap((mesh) => {
           const m = mesh.material;
           if (!(m instanceof PBRMaterial)) return [];
@@ -60,6 +61,34 @@ export function powerJoint(
       Quaternion.RotationAxisToRef(pitch, 0.61 * damage, rotation);
       roll.scaleToRef(-damage * 0.089, offset);
     }
+    if (part === "powerGate" || part === "powerShutter") {
+      const aperture = off ? 0 : Math.min(1, machine.open * 1.26);
+      Quaternion.RotationAxisToRef(
+        roll,
+        (index % 2 ? 1 : -1) * (broken ? 0.54 : 1.52 * aperture),
+        rotation,
+      );
+      // The eight intake blades fold in pairs out to the circumference.
+      if (part === "powerGate") {
+        // The generator turns the service face towards the aisle. Leaf 0
+        // is on +X after that half-turn. Leave both outer leaves in place.
+        const blade = index % 8;
+        pitch.scaleToRef(
+          (blade < 4 ? blade : blade - 7) *
+            Math.min(span.x, span.z) *
+            0.88 *
+            aperture,
+          offset,
+        );
+      }
+      if (index === 2 || index === 3)
+        for (const mesh of meshes)
+          if (mesh.isEnabled(false) === broken) mesh.setEnabled(!broken);
+    }
+    if (fin && damage > 0 && index === 0) {
+      Quaternion.RotationAxisToRef(roll, 0.19 * damage, rotation);
+      yaw.scaleToRef(span.y * damage * 0.102, offset);
+    }
     if (part === "powerLeaf") {
       Quaternion.RotationAxisToRef(
         pitch,
@@ -95,6 +124,14 @@ export function powerJoint(
     if (active) value += 1.25;
     if (heat) value = hot ? 2 : 1.22 + 0.33 * Math.sin(time * 5);
     for (const m of lamps) {
+      if (fin) {
+        m.emissiveColor.set(1, 0.098, 0.003);
+        setGlowStrength(
+          m,
+          off || !heat ? 0 : hot ? 0.88 : 0.31 + 0.073 * Math.sin(time * 6),
+        );
+        continue;
+      }
       if (heat) m.emissiveColor.set(1, 0.113, 0.004);
       else if (phase === "starting" || (gauge && level < 0.25))
         m.emissiveColor.set(1, 0.39, 0.014);

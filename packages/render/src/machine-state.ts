@@ -42,6 +42,8 @@ export class MachineState {
     mount: string | undefined,
     delta: number,
     generator = false,
+    // The ship projects generation load but no coolant flow reading.
+    cooling = false,
   ) {
     const key = mount ?? "";
     const signals = (this.signals = controls.machines?.get(key));
@@ -73,7 +75,13 @@ export class MachineState {
           ? 1
           : unit(
               signals?.load ??
-                (busy ? 1 : generator ? (controls.load ?? 0.25) : 0),
+                (busy
+                  ? 1
+                  : generator
+                    ? (controls.load ?? 0.25)
+                    : cooling
+                      ? (controls.load ?? 0)
+                      : 0),
             );
     const snap = this.speed < 0 || controls.paused;
     const dt = Math.min(0.1, Math.max(0, delta));
