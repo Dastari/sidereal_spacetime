@@ -82,7 +82,6 @@ export function createShipScreens(
     const doc = planOf(documentJson),
       list = doc && shipScreens(doc);
     if (!doc || !list?.length) return;
-    cameras = new Map(shipCameras(doc).map((c) => [c.id, c]));
     owner = { kind: "ship", id: doc.id };
     if (pageDrawing) {
       places = shipPageScreens(doc);
@@ -91,6 +90,7 @@ export function createShipScreens(
         drawing: pageDrawing,
       });
     }
+    cameras = new Map(shipCameras(doc).map((c) => [c.id, c]));
     const drawn = (mesh: AbstractMesh) =>
       mesh.isEnabled() && mesh.isVisible && mesh.getTotalVertices() > 0;
     screens = attachScreens(
@@ -152,12 +152,15 @@ export function createShipScreens(
       }
       if (root !== parent || documentJson !== made) build(root, documentJson);
       now = f.nowMs;
-      // Only who has the ship reads its figures.
+      // Only who has the ship reads its figures. Without power every glass is dark.
       const drawn = pages?.frame({
-        list:
-          state.inside === "live"
-            ? places.map((place) => pageScreen(place, owner, f.pages))
-            : [],
+        list: places
+          .filter(({ page }) =>
+            page === "cameras"
+              ? state.outside !== "no-signal"
+              : state.inside === "live",
+          )
+          .map((place) => pageScreen(place, owner, f.pages)),
         ...{ used: f.pages?.used, camera: f.camera, nowMs: f.nowMs },
         inView: () => true,
       });
