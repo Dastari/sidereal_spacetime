@@ -16,7 +16,11 @@ import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
 import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationPassages } from "./station-passages";
-import { stationRoomsOfPerson, stationRoomsToSend } from "./station-ways";
+import {
+  stationPersonRooms,
+  stationRoomsOfPerson,
+  stationRoomsToSend,
+} from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
