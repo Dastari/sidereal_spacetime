@@ -1,5 +1,7 @@
 {
-  "status": "draft, pending owner listening decision",
+  "status": "owner-approved",
+  "date": "2026-12-26",
+  "selection": "Soft recording A from blast-comparison.mp4",
   "source": "Sound",
   "prompt": "Soft isolated subjective ear ringing heard inside a helmet just after a pressure wave. Dry, delicate, restrained, single thin high floating tone around 4600 Hz with a little soft airy texture, slightly unsteady. Begin quietly, swell gently over 0.2 seconds, decay steadily, disappear into complete silence by 3.9 seconds. No impact, no speech, no environment, no other sounds or music.",
   "seconds": 4,
