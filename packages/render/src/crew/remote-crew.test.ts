@@ -500,3 +500,51 @@ describe("people who come into and go out of view", () => {
     },
   );
 });
+
+it("keeps the marker until dressed and reverses a body swap without reloading", async () => {
+  const s = scene();
+  s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+  const fades = createAppearFades(s);
+  let now = 0;
+  const remote = createRemoteCrew(s, new TransformNode("ship", s), {
+    assetUrl: bodyUrl,
+    fullBodies: 1,
+    now: () => now,
+  });
+  const set = (x: number) =>
+    remote.sync([mate({ localX: 0 }), mate({ id: "other", localX: 20 })], {
+      x,
+      y: 0,
+    });
+  const step = () => {
+    now += 50;
+    remote.frame(true);
+    fades.step(now);
+  };
+  set(20);
+  set(20);
+  fades.settle();
+  for (let i = 0; i < 24; i++) step();
+  const marker = s.getMeshByName("crowd-marker-mate")!;
+  set(0);
+  expect(marker.isDisposed()).toBe(false);
+  await vi.waitFor(() => expect(remote.body("mate")).toBeDefined());
+  const body = remote.body("mate")!.crew.root;
+  // The null engine may reach the shader readiness timeout.
+  step();
+  for (let i = 0; i < 85 && (!fades.leaving(marker) || !fades.share(body)); i++)
+    step();
+  expect(fades.leaving(marker)).toBe(true);
+  step();
+  const share = fades.share(body);
+  expect(share).toBeLessThan(1);
+  expect(share + fades.share(marker)).toBeCloseTo(1);
+  set(20);
+  step();
+  expect(fades.share(body)).toBeLessThan(share);
+  set(0);
+  for (let i = 0; i < 15; i++) step();
+  expect(remote.body("mate")?.crew.root).toBe(body);
+  expect(marker.isDisposed()).toBe(true);
+  remote.dispose();
+});

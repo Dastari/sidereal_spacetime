@@ -38,7 +38,11 @@ const NONE: MiningSceneState = { beams: [], rocks: [] };
 
 /** Everything that mining shows in space: the beam, the rock that it cuts and breaks, the ore that
  * floats out, and the crates that some rocks hide. Nothing is made before it is needed. */
-export function createMining(scene: Scene, changed: () => void) {
+export function createMining(
+  scene: Scene,
+  changed: () => void,
+  fades?: Parameters<typeof createWorkedRocks>[2],
+) {
   let material: StandardMaterial | undefined,
     batch: FeelBatch | undefined,
     root: TransformNode | undefined,
@@ -52,7 +56,7 @@ export function createMining(scene: Scene, changed: () => void) {
         (root ??= new TransformNode("mining-effects", scene)),
         { soft: 420, solid: 96 },
       )),
-    rocks = createWorkedRocks(scene, changed),
+    rocks = createWorkedRocks(scene, changed, fades),
     beams = createMiningBeams(),
     finds = createFinds(scene, rock, changed),
     tools: AimedTool[] = [],

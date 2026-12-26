@@ -61,6 +61,23 @@ export interface ShipBuildQueueRow {
   readonly revision: bigint;
 }
 
+/** Compare consecutive observations of the build shown on the bench. */
+export function queueChange(
+  previous: ShipBuildQueueRow | undefined,
+  shipId: string,
+  current: ShipBuildQueueRow | undefined,
+) {
+  if (!previous || previous.shipId !== shipId) return;
+  if (!current) return "ended";
+  if (
+    previous.revision !== current.revision ||
+    previous.currentStep !== current.currentStep ||
+    previous.status !== current.status ||
+    previous.statusReason !== current.statusReason
+  )
+    return "changed";
+}
+
 const EMPTY_SOURCE: MaterialSourceBreakdown = {
   station: 0,
   crates: 0,

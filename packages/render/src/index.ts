@@ -1530,12 +1530,6 @@ async function buildWorld(
       },
     },
   );
-  const labels = new TransformNode("room-labels", scene);
-  labels.parent = shipRoot;
-  const emissive = new StandardMaterial("instrument-emission", scene);
-  emissive.emissiveColor = Color3.FromHexString("#31bafa");
-  emissive.disableLighting = true;
-  const emitters: Mesh[] = [];
   const glow = new GlowLayer("local-instruments", scene, {
     mainTextureFixedSize: 512,
     blurKernelSize: 24,
@@ -1627,12 +1621,10 @@ async function buildWorld(
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
-      ...emitters,
       ...imported.meshes,
       ...actorMeshes(),
     ]);
     for (const mesh of flightEffects.meshes) includeLocalGlowMesh(mesh);
-    for (const mesh of emitters) includeLocalGlowMesh(mesh);
     localGlow.sync();
   };
   refreshLocalGlow();
@@ -3369,11 +3361,6 @@ async function buildWorld(
     for (const mesh of roof) {
       applyCutawayVisibility(mesh, focusedBodyId ? 1 : 1 - blend);
     }
-    const cameraLocal = camera.alpha + displayed.heading;
-    labels.setEnabled(cabinVisible && blend > 0.8);
-    for (const label of labels.getChildMeshes())
-      if (label.metadata?.side)
-        label.setEnabled(label.metadata.side * Math.cos(cameraLocal) < 0);
     lighting.update(blend, avatar.position.x, -avatar.position.z);
     if (flightEffects.update(state.flightActuators ?? [], state.reducedMotion))
       refreshLocalGlow();
@@ -4358,10 +4345,14 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
-  const mining = createMining(scene, () => {
-    fastSnapshot?.invalidate();
-    flightActiveSet.invalidate();
-  });
+  const mining = createMining(
+    scene,
+    () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+    environment.rockFades,
+  );
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
