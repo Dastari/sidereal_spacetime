@@ -19,7 +19,6 @@ import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
-import { levelProgress } from "@sidereal/sim/progression";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import {
   planToShipMetres,
@@ -46,6 +45,7 @@ import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
 import { cratesOnGrid } from "./grid-storage";
+import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
@@ -257,16 +257,6 @@ function carriesCargo({ db }: Context, shipId: string) {
   return false;
 }
 
-/** The highest level aboard. */
-function levelAboard({ db }: Context, shipId: string) {
-  let most = 0;
-  for (const { id } of db.character.by_ship.filter(shipId))
-    most = Math.max(
-      most,
-      Number(db.characterProgress.characterId.find(id)?.experience ?? 0n),
-    );
-  return levelProgress(most).level;
-}
 /** Supply ships with their goods still aboard (#1441). To a pirate they are ships like any other. */
 function supplyShips(db: Context["db"], systemId: string) {
   const found = new Map<string, ShipMotionRow>();

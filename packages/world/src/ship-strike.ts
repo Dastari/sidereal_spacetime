@@ -3,7 +3,7 @@ import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
-import { CAPTAIN } from "@sidereal/sim/ship-captain";
+import { CAPTAIN, pirateShotShare } from "@sidereal/sim/ship-captain";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
@@ -16,6 +16,7 @@ import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { calledPart, calledPartBroke } from "./ability-state";
 import { damageComponent } from "./combat-damage";
+import { levelAboard } from "./crew-level";
 import { isShipLost } from "./ship-lost";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
 import { shipPrefabBinding } from "./ship-logic";
@@ -72,8 +73,11 @@ export function applyShipStrike(
   if (ctx.db.defensePlatform?.shipId.find(shipId))
     amount *= GUN_PLATFORM.shotShare;
   const patrol = !!ctx.db.patrolShip?.shipId.find(shipId);
-  if (patrol || ctx.db.pirateShip?.shipId.find(shipId))
-    amount *= CAPTAIN.shotShare;
+  if (patrol) amount *= CAPTAIN.shotShare;
+  else if (ctx.db.pirateShip?.shipId.find(shipId))
+    amount *= pirateShotShare(levelAboard(ctx, victimId));
+  if (!patrol && ctx.db.pirateShip?.shipId.find(victimId))
+    amount *= CAPTAIN.takenShare;
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)

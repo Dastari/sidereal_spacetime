@@ -46,6 +46,14 @@ export const CAPTAIN = {
    * two volleys, three seconds into the fight. So it is 24 s for one that does nothing at all, and one
    * that shoots back well needs about half of that to win. */
   shotShare: 0.2,
+  /** The same for a pirate and beginners: up to `mildLevel` this share, from `fullLevel` on the one
+   * above. A starter ship that does nothing then has twice as long. */
+  mildShare: 0.1,
+  mildLevel: 3,
+  fullLevel: 5,
+  /** Rounds of players do this share of their damage to a pirate. In full, the one turret of a starter
+   * ship breaks its helm within 5 seconds, and nobody has seen a fight. */
+  takenShare: 0.3,
   /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
   helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */
@@ -93,6 +101,16 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
   // Until then it comes nearer without a word.
   return f.target.inSight ? "warning" : "patrol";
+}
+
+/** The share of their damage that a pirate's rounds do to a ship with this highest level aboard. */
+export function pirateShotShare(level: number) {
+  const { shotShare, mildShare, mildLevel, fullLevel } = CAPTAIN;
+  return (
+    mildShare +
+    (shotShare - mildShare) *
+      clamp((level - mildLevel) / (fullLevel - mildLevel), 0, 1)
+  );
 }
 
 /** Whether it holds the trigger, so many seconds into the fight. */
