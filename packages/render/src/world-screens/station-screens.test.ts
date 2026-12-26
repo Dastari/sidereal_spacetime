@@ -21,7 +21,7 @@ import { createStationView } from "../station/station-view";
 import { attachStationScreens } from "./station-screens";
 
 it("Keystone pages and public pictures point the way a sign facing their reader would", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     pages = stationPageScreens(station),
     drill = panelsNow(
       station.plan,
