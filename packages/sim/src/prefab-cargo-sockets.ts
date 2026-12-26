@@ -6,6 +6,7 @@ import {
 import {
   isWayfarerGameplay,
   DRINKS_CABINET_DESIGN,
+  KITCHEN_CUPBOARD_DESIGN,
   TOOL_CASE_DESIGN,
   WAYFARER_GAMEPLAY_OBJECTS,
   WAYFARER_STORAGE_OBJECTS,
@@ -53,6 +54,7 @@ export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
   "shipyard.equipment.wall-locker",
   ...CABIN_FURNITURE.filter((piece) => piece.storage).map(({ id }) => id),
   DRINKS_CABINET_DESIGN,
+  KITCHEN_CUPBOARD_DESIGN,
   TOOL_CASE_DESIGN,
   FUEL_TANK_PLACE,
   QUANTUM_TANK_PLACE,

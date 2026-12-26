@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createHelmTap, TAP_MS } from "./helm-tap";
+import { createHelmTap, enemyNear, TAP_MS } from "./helm-tap";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -43,4 +43,22 @@ it("does neither when the press is taken away", () => {
   vi.advanceTimersByTime(1000);
   expect(fire).not.toHaveBeenCalled();
   expect(select).not.toHaveBeenCalled();
+});
+
+it("takes a pirate for an enemy until it is beaten", () => {
+  const near = (stage: string, x = 230) =>
+    enemyNear(
+      {
+        ownScannerContacts: { iter: () => [{ shipId: "a", hostile: true }] },
+        ownPirateNotices: { iter: () => [{ shipId: "a", stage }] },
+        visibleShipMotion: {
+          shipId: { find: () => ({ systemId: "s", x, y: 0 }) },
+        },
+      } as unknown as Parameters<typeof enemyNear>[0],
+      { systemId: "s", x: 0, y: 0 },
+    );
+  expect(near("attack")).toBe(true);
+  expect(near("attack", 5000)).toBe(false);
+  // Its wreck is something to look at: a press selects it.
+  expect(near("beaten")).toBe(false);
 });

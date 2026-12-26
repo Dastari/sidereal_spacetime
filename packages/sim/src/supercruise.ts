@@ -1,4 +1,4 @@
-import { cruiseBrakeM } from "./afterburner";
+import { cruiseBrakeM, CRUISE_BRAKE } from "./afterburner";
 import { TRANSIT_SPEED } from "./flight-speeds";
 import type { FlightEnvelope } from "./ifcs";
 import { MAX_SPACE_COORDINATE_METERS, type SpacePoint } from "./spatial-cells";
@@ -64,7 +64,7 @@ type Flying = SpacePoint & { vx: number; vy: number; heading: number };
 /** The speed from which the HUD says where the ship would stop, m/s. */
 const STOP_MARK_MS = 15;
 /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. `field`: the speed
- * of the running field. In a slide the side jets, much weaker than the brakes, have to stop the rest.
+ * of the running field. In a slide the side jets have to stop the rest.
  * Undefined: too slow for a mark. */
 export function letGoPoint(
   { x, y, vx, vy, heading }: Flying,
@@ -82,14 +82,34 @@ export function letGoPoint(
   if (speed < STOP_MARK_MS) return;
   const ahead = vx * ux + vy * uy,
     right = vx * uy - vy * ux,
-    way = (v: number, by: number) =>
-      (Math.sign(v) * v ** 2) / (2 * Math.max(0.1, Math.min(8, by))),
     a =
-      ahead > 0.7 * speed
-        ? cruiseBrakeM(ahead, push.reverse)
-        : way(ahead, ahead > 0 ? push.reverse : push.forward),
-    r = way(right, right > 0 ? push.left : push.right);
+      ahead > 0
+        ? cruiseBrakeM(ahead, push.reverse, CRUISE_BRAKE.thrust, ahead / speed)
+        : -cruiseBrakeM(-ahead, push.forward, 1, -ahead / speed),
+    r =
+      Math.sign(right) *
+      cruiseBrakeM(
+        Math.abs(right),
+        right > 0 ? push.left : push.right,
+        CRUISE_BRAKE.side,
+        Math.abs(right) / speed,
+      );
   return { x: x + ux * a + uy * r, y: y + uy * a - ux * r };
+}
+/** So long before it is too late to brake the pilot is told of a rock, s. */
+export const ROCK_WARNING_S = 3;
+/** The way of a ship in ordinary flight that has to be free of rocks: to where it stops when the pilot
+ * lets go so many seconds from now. */
+export function warnedWay(
+  ship: Flying,
+  ceiling: number,
+  push: Parameters<typeof letGoPoint>[2],
+  seconds = ROCK_WARNING_S,
+): SpacePoint | undefined {
+  const stop = letGoPoint(ship, ceiling, push);
+  return (
+    stop && { x: stop.x + ship.vx * seconds, y: stop.y + ship.vy * seconds }
+  );
 }
 /** Seconds until the pilot has to let go to come out at this place, at full field speed only. Below zero:
  * the ship flies past it. Undefined: it does not lie on the way. */

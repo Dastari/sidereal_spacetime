@@ -108,6 +108,7 @@ function helm(
     [stick, fire] = touchRects(area, now, settings) as [Rect, Rect];
   return {
     ...{ ui, hit, stick, fire },
+    panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
       const { x, y, w, h } = hit(id)!;
       tap(x + w / 2, y + h / 2);
@@ -191,7 +192,19 @@ it.each([
   if (h > 320) expect(places.hit("look-destination")).toBeDefined();
   free("destinations", places);
 
-  free("damage", helm(w, h, "trouble"));
+  const damage = helm(w, h, "trouble");
+  free("damage", damage);
+  // Upright it is one line over the own ship, and a tap opens the list.
+  const fold = damage.hit("ship-trouble-fold");
+  expect(!!fold).toBe(w < h);
+  if (fold) {
+    expect(fold.h).toBe(48);
+    damage.press("ship-trouble-fold");
+    expect(damage.panelAt(fold)!.h).toBeGreaterThan(100);
+    free("the list of the damage", damage);
+    damage.press("ship-trouble-fold");
+    expect(damage.panelAt(fold)!.h).toBe(48);
+  }
   const job = helm(w, h, "helm", { quests: () => [quest] }),
     exit = job.hit("object-tip-use")!;
   free("a job", job);

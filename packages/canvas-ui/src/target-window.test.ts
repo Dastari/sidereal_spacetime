@@ -44,7 +44,7 @@ function open(view: Partial<TargetView>) {
   };
   const target: TargetActions = {
     read: () => ({ id: ID, rows: [], ...view }),
-    readings: () => [{ label: "Distance", value: distance }],
+    readings: () => (distance ? [{ label: "Distance", value: distance }] : []),
     choose: vi.fn(),
     select: () => true,
     docking,
@@ -93,6 +93,17 @@ it("paints only the numbers while they run, and nothing while they stand", () =>
   expect(part).toHaveBeenCalledOnce();
   expect(part.mock.calls[0]![0].h).toBeLessThan(60);
   expect(whole).not.toHaveBeenCalled();
+});
+
+it("closes the row of numbers when there are none, as inside of a station", () => {
+  const { card, go, paint } = open({}),
+    later = vi.spyOn(performance, "now");
+  const full = card.bounds()!.h;
+  go("");
+  later.mockReturnValue(performance.now() + 10_000);
+  card.refreshNumbers();
+  paint();
+  expect(card.bounds()!.h).toBeLessThan(full);
 });
 
 it("says why an action is not possible and does not run it", () => {

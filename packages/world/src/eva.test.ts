@@ -325,6 +325,11 @@ function fixture() {
     fieldAsteroid: table("id", { by_system: "systemId" }),
     bodyWorldMotion: table("bodyId", { by_system: "systemId" }),
     stationPlanHost: table("stationId", { by_system: "systemId" }),
+    transitGateStructure: table("gateId", { by_system: "systemId" }),
+    stationHatch: table("key", { by_station: "stationId" }),
+    stationBerthClaim: table("shipId", { by_station: "stationId" }, [
+      "berthKey",
+    ]),
     stationTester: table("owner"),
     systemBody: table("id", { by_system: "systemId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
@@ -2012,11 +2017,6 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
 });
 
 describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots", () => {
-  const stairHooks: any = {
-    mayEnter: () => true,
-    onEnter: () => {},
-  };
-
   it("toggles deck gravity with CAS + receipts, scopes ownShipGravity, and couples to power runtime", () => {
     expect(shipDeckGravityOn(ctx, "wren")).toBe(true);
     expect(ownShipGravity(ctx)).toEqual([
@@ -2115,12 +2115,11 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
 
     // Zero-g with active maglock boots: sprint disabled, speed = 1.625.
     place("cap", [0, 0]);
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("cap"),
-      { dx: 1, dy: 0, sprint: true },
-      stairHooks,
-    );
+    stepActor(ctx, ctx.db.character.id.find("cap"), {
+      dx: 1,
+      dy: 0,
+      sprint: true,
+    });
     const magStep = ctx.db.character.id.find("cap");
     expect(magStep.sprinting).toBe(false);
     expect(magStep.localX).toBeCloseTo(1.625 * 0.05, 9);
@@ -2133,12 +2132,11 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       revision: 1n,
     });
     place("cap", [0, 0]);
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("cap"),
-      { dx: 1, dy: 0, sprint: true },
-      stairHooks,
-    );
+    stepActor(ctx, ctx.db.character.id.find("cap"), {
+      dx: 1,
+      dy: 0,
+      sprint: true,
+    });
     const floatStep = ctx.db.character.id.find("cap");
     expect(floatStep.sprinting).toBe(false);
     expect(floatStep.localX).toBeCloseTo(0.625 * 0.05, 9);
@@ -2151,12 +2149,11 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       operationId: "grav-1g",
     });
     place("cap", [0, 0]);
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("cap"),
-      { dx: 1, dy: 1, sprint: false },
-      stairHooks,
-    );
+    stepActor(ctx, ctx.db.character.id.find("cap"), {
+      dx: 1,
+      dy: 1,
+      sprint: false,
+    });
     const walkStep = ctx.db.character.id.find("cap");
     expect(walkStep.sprinting).toBe(false);
     expect(Math.hypot(walkStep.localX, walkStep.localY)).toBeCloseTo(
@@ -2164,12 +2161,11 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       9,
     );
     place("cap", [0, 0]);
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("cap"),
-      { dx: 1, dy: 0, sprint: true },
-      stairHooks,
-    );
+    stepActor(ctx, ctx.db.character.id.find("cap"), {
+      dx: 1,
+      dy: 0,
+      sprint: true,
+    });
     const sprintStep = ctx.db.character.id.find("cap");
     expect(sprintStep.sprinting).toBe(true);
     expect(sprintStep.localX).toBeCloseTo(SPRINT_SPEED_MPS * 0.05, 9);

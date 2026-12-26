@@ -61,12 +61,37 @@ export function gunLockerLooks(
         slotId: GUN_LOCKER_HOOKS[i]!,
         definitionId,
       }));
-  return guns.flatMap((item) => {
-    const { width, height } = inventoryDefinition(item.definitionId)!,
-      [w, h] = item.rotated ? [height, width] : [width, height],
-      slotId = slotForPlacement(policy, item.x, item.y, w, h)?.slotId;
-    return slotId && GUN_LOCKER_HOOKS.includes(slotId)
-      ? [{ slotId, definitionId: item.definitionId }]
-      : [];
-  });
+  return placeLooks(policy, guns).filter(({ slotId }) =>
+    GUN_LOCKER_HOOKS.includes(slotId),
+  );
+}
+/** The kind of thing in each place, and nothing else about it. */
+function placeLooks(policy: ContainerSlotPolicy, items: Iterable<Held>) {
+  const looks = new Map<string, string>();
+  for (const { definitionId, x, y, rotated } of items) {
+    const d = inventoryDefinition(definitionId);
+    if (!d) continue;
+    const [w, h] = rotated ? [d.height, d.width] : [d.width, d.height],
+      slotId = slotForPlacement(policy, x, y, w, h)?.slotId;
+    if (slotId && !looks.has(slotId)) looks.set(slotId, definitionId);
+  }
+  return [...looks].map(([slotId, definitionId]) => ({ slotId, definitionId }));
+}
+
+/** An open shelf: what stands on it is there for everybody who sees the room. */
+export const FINDS_SHELF_DESIGN = "cabin.finds";
+/** The furniture of a ship that shows what it holds. Everything else has doors, and says nothing. */
+export const SHOWING_STORAGE: ReadonlySet<string> = new Set([
+  GUN_LOCKER_DESIGN,
+  FINDS_SHELF_DESIGN,
+]);
+export function storageLooks(
+  design: string,
+  policy: ContainerSlotPolicy | undefined,
+  items: Iterable<Held>,
+) {
+  if (design === GUN_LOCKER_DESIGN) return gunLockerLooks(policy, items);
+  return design === FINDS_SHELF_DESIGN && policy
+    ? placeLooks(policy, items)
+    : [];
 }

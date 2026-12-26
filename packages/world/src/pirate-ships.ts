@@ -93,7 +93,7 @@ export const PIRATE_BASES: readonly (Fix & {
   prefabId: string;
   /** Its place counts from the middle of this station. The station's patrol must be on. */
   station?: string;
-  /** Ships with nobody of this level aboard are left alone, unless they shoot first. */
+  /** Ships with nobody of this level aboard are told so and left alone, unless they shoot first. */
   fromLevel?: number;
 })[] = [
   {
@@ -107,10 +107,12 @@ export const PIRATE_BASES: readonly (Fix & {
   {
     id: "alisio",
     systemId: ACUBENS.id,
-    /** In front of the wild gate at Alisio (#248), beyond the room that a gate keeps quiet. */
-    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 1400,
-    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 1400,
+    /** In front of the wild gate at Alisio (#248). Whoever flies straight on out of it has as far to go
+     * as from the gate at Gregale. */
+    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 2250,
+    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 2250,
     prefabId: "rj.s.jackal-plan",
+    fromLevel: 8,
   },
   {
     id: "keystone-ice",
@@ -521,22 +523,22 @@ function think(
         (isRunningDark(db, id) || !scannersSee(ctx, ship, other)))
     )
       return [];
-    if (
-      base.fromLevel &&
+    const spared =
+      !!base.fromLevel &&
       !shotFirst &&
       !loaded.has(id) &&
-      (levelAboard(ctx, id) ?? 0) < base.fromLevel
-    )
-      return [];
+      (levelAboard(ctx, id) ?? 0) < base.fromLevel;
     const cargo = loaded.has(id) || carriesCargo(ctx, id);
     if (!cargo && !shotFirst) return [];
     const theirs = fightingParts(ctx, other);
     if (!theirs.some((p) => p.works)) return [];
     parts.set(id, theirs);
-    const rank = (shotFirst ? 0 : 2) + (current ? 0 : 1);
     // A supply ship hears it from afar: nobody aboard has to see who speaks.
     const inSight = far <= CAPTAIN.seesM || loaded.has(id);
-    return [{ id, far, cargo, shotFirst, inSight, rank }];
+    // It does not follow a ship that it spares.
+    if (spared && !inSight) return [];
+    const rank = (shotFirst ? 0 : spared ? 4 : 2) + (current ? 0 : 1);
+    return [{ id, far, cargo, shotFirst, inSight, spared, rank }];
   });
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],
@@ -771,8 +773,9 @@ export function ownPirateNotices(ctx: ReadContext) {
   const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
     ({ stage }) => stage !== "patrol",
   );
-  return [...own, ...calls].map(({ shipId, stage, stageMicros }) => ({
+  return [...own, ...calls].map(({ shipId, baseId, stage, stageMicros }) => ({
     ...{ shipId, stage, stageMicros },
+    fromLevel: PIRATE_BASES.find((b) => b.id === baseId)?.fromLevel ?? 0,
     name: ctx.db.ship.id.find(shipId)?.name ?? "",
     attackMicros:
       stage === "warning"

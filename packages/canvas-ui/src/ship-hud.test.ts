@@ -9,7 +9,12 @@ import {
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
-import { playerStatusRect, contextHudRects } from "./action-bar";
+import {
+  actionBarRect,
+  contextHudRects,
+  playerStatusRect,
+  sidePanelRect,
+} from "./action-bar";
 import * as meters from "./kit/charts/meters";
 import { kitFixture } from "./kit/test-fixture";
 import type { CanvasUI } from "./toolkit";
@@ -632,4 +637,22 @@ test("only a ship with lamps shows their switches, and each turns its own kind",
   hit("lamp-front").action?.();
   hit("lamp-spot").action?.();
   expect(lamps.mock.calls).toEqual([["front"], ["spot"]]);
+});
+
+test("stands the panel of a lift beside the quick slots, or over them", () => {
+  const at = (width: number, height: number) => {
+    const bar = actionBarRect(width, height),
+      { interaction } = contextHudRects(width, height, false),
+      size = { w: 230, h: 150 };
+    return {
+      bar,
+      ...{ low: interaction.y - 10 },
+      panel: sidePanelRect(width, { interaction, bar }, 60, size),
+    };
+  };
+  const small = at(1280, 720),
+    wide = at(1920, 1080);
+  expect(small.panel.x).toBeLessThan(small.bar.x + small.bar.w);
+  expect(small.panel.y + small.panel.h).toBeLessThan(small.bar.y);
+  expect(wide.panel.y + wide.panel.h).toBe(wide.low);
 });

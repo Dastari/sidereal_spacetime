@@ -12,6 +12,25 @@ import {
   skilledWorld as world,
 } from "./skilled-world-test-support";
 
+/** The suits of people outside, and a way to set the oxygen in them. */
+const suits = (p: ReturnType<typeof world>) => {
+  const suit = (id: string) => p.db.evaSuit.characterId.find(id);
+  const air = (id: string, oxygenLitres: number) =>
+    p.operator((ctx) => {
+      const row = ctx.db.evaSuit.characterId.find(id);
+      if (row) ctx.db.evaSuit.characterId.update({ ...row, oxygenLitres });
+      else
+        ctx.db.evaSuit.insert({
+          ...{ characterId: id, owner: ctx.db.character.id.find(id).owner },
+          ...{ mode: "hold", facing: 0, facingActive: false, omega: 0 },
+          ...{ massKg: 100, revision: 0n, oxygenLitres, powerJ: 180_000 },
+          ...{ propellantKg: 10, helmetSealed: true, sealIntegrity: 1 },
+          ...{ maglockRequested: false, lastExposureMicros: 0n },
+        });
+    });
+  return { suit, air };
+};
+
 test.each([
   { nodes: ["throw-line"], fits: 200, heavy: 500, holds: 300 },
   {
@@ -71,6 +90,10 @@ test.each([
       ),
     ).toBe(fits);
     expect(p.db.shipSalvageBeam.count()).toBe(0n);
+    // The emptied pile, which nobody sees any more, does not catch the next line.
+    expect(p.db.salvageContainer.id.find(pile)).toBeTruthy();
+    p.seconds(11);
+    expect(p.use("throw-line", aim)).toMatch("Nobody is outside");
   },
 );
 
@@ -87,20 +110,7 @@ test("an Air Cache holds what its owner paid in and fills low suits to half, onc
         shipId: ctx.db.worldAdmission.characterId.find(id).shipId,
       });
   });
-  const suit = (id: string) => p.db.evaSuit.characterId.find(id),
-    air = (id: string, oxygenLitres: number) =>
-      p.operator((ctx) => {
-        const row = ctx.db.evaSuit.characterId.find(id);
-        if (row) ctx.db.evaSuit.characterId.update({ ...row, oxygenLitres });
-        else
-          ctx.db.evaSuit.insert({
-            ...{ characterId: id, owner: ctx.db.character.id.find(id).owner },
-            ...{ mode: "hold", facing: 0, facingActive: false, omega: 0 },
-            ...{ massKg: 100, revision: 0n, oxygenLitres, powerJ: 180_000 },
-            ...{ propellantKg: 10, helmetSealed: true, sealIntegrity: 1 },
-            ...{ maglockRequested: false, lastExposureMicros: 0n },
-          });
-      });
+  const { suit, air } = suits(p);
   air(first, 90);
   air(second, 90);
   air(p.me, 20);
@@ -144,4 +154,13 @@ test("a jump leaves a trail for ten minutes that only a reader sees, without the
   p.w.advanceMicros(600_000_000n);
   p.seconds(0.5);
   expect(p.see("visibleShipWakes")).toEqual([]);
+});
+
+test("the last drop of a tank ends, also for who breathes less: then the breath begins", () => {
+  const p = world("deep-breath"),
+    { suit, air } = suits(p);
+  outside(p, p.me, 30);
+  air(p.me, 0.02);
+  p.seconds(3);
+  expect(suit(p.me).oxygenLitres).toBe(0);
 });
