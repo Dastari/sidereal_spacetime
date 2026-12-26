@@ -161,26 +161,71 @@ function readerOf({ db, sender }: View) {
     return undefined;
   const area = db.shipArea.shipId.find(admitted.shipId);
   return area?.systemId === admitted.systemId && !area.noPassUntilTick
-    ? { area, period: now.period }
+    ? { area, period: now.period, characterId: admitted.characterId }
     : undefined;
+}
+type Reader = NonNullable<ReturnType<typeof readerOf>>;
+/**
+ * A page says that all its areas have answered (`since`: which ones), or that some have not (0).
+ * Until then, and for a page that never says it, `near_*` bring everything as before. A page that says
+ * it too early harms only itself.
+ */
+export function sayAreasReady(ctx: Context, { since }: { since: bigint }) {
+  const { areaReady } = ctx.db,
+    connectionId = ctx.connectionId!.toHexString(),
+    old = areaReady.connectionId.find(connectionId),
+    reader = since ? readerOf(ctx as unknown as View) : undefined;
+  if (reader?.area.since !== since) {
+    if (old) areaReady.connectionId.delete(connectionId);
+    return;
+  }
+  const row = {
+    ...{ connectionId, since, shipId: reader.area.shipId },
+    characterId: reader.characterId,
+  };
+  if (!old) areaReady.insert(row);
+  else if (
+    old.since !== since ||
+    old.shipId !== row.shipId ||
+    old.characterId !== row.characterId
+  )
+    areaReady.connectionId.update(row);
+}
+/** Every page this person has open gets all ships by its passes. */
+function readyWith({ db, sender }: View, { area, characterId }: Reader) {
+  let any = false;
+  for (const { game, connectionId } of db.authSession.by_owner.filter(sender)) {
+    if (!game) continue;
+    const said = db.areaReady.connectionId.find(connectionId);
+    if (
+      said?.since !== area.since ||
+      said.shipId !== area.shipId ||
+      said.characterId !== characterId
+    )
+      return false;
+    any = true;
+  }
+  return any;
 }
 export const areaPassProjection = t.row("OwnAreaPass", {
   pass: t.string().primaryKey(),
   /** The cell it opens. A new period brings another pass for the same area. */
   area: t.string(),
+  /** For `say_areas_ready`. Another value: all of it began anew. */
+  since: t.u64(),
 });
 /** Reads no position: it runs again when the ship comes into another cell or a new period begins. */
 export function ownAreaPasses(ctx: View) {
   const reader = readerOf(ctx);
   if (!reader) return [];
-  const { systemId, cellX, cellY } = reader.area;
+  const { systemId, cellX, cellY, since } = reader.area;
   return AREA_NEIGHBOURS.flatMap((step) => {
     const area = `${systemId}/${cellX + BigInt(step.cellX)}/${cellY + BigInt(step.cellY)}`,
       signed = `${area}/${reader.period}`,
       signature = signatureOf(ctx.db, signed);
     if (!signature) return [];
     remember(signed, signature);
-    return [{ pass: `${signed}/${signature}`, area }];
+    return [{ pass: `${signed}/${signature}`, area, since }];
   });
 }
 
@@ -233,19 +278,15 @@ export const areaShipExhaust = sharedView((db, cell) =>
 );
 
 /**
- * The part of `visible_ship_motion` that no pass brings: for somebody with passes their own ship, for
- * everybody else all of it. (Ships in own hangars show only to people in a station, who get no passes.)
+ * `visible_ship_motion` for everybody whom no pass brings the ships: without passes, and as long as a
+ * page has not said that its areas have answered. For the others nothing, not even their own ship, so
+ * that this view is not worked out at every step for each player.
  */
-export function nearShipMotion(ctx: View) {
-  const reader = readerOf(ctx);
-  if (!reader) return sharedViews.visibleShipMotion(ctx);
-  const own = shipMotionOf(ctx.db, reader.area.shipId) as
-    ShipMotionRow | undefined;
-  return own ? [motionRow(own)] : [];
-}
-export function nearShipExhaust(ctx: View) {
-  const reader = readerOf(ctx);
-  return reader
-    ? exhaustOf(ctx.db, reader.area.shipId)
-    : sharedViews.visibleShipExhaust(ctx);
-}
+const nearView =
+  <R>(all: (ctx: View) => R[]) =>
+  (ctx: View): R[] => {
+    const reader = readerOf(ctx);
+    return reader && readyWith(ctx, reader) ? [] : all(ctx);
+  };
+export const nearShipMotion = nearView(sharedViews.visibleShipMotion);
+export const nearShipExhaust = nearView(sharedViews.visibleShipExhaust);

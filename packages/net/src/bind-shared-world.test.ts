@@ -62,7 +62,7 @@ const sightTables = () => ({
   nearShipExhaust: table<{ shipId: string }>("shipId"),
   areaShipMotion: table<SharedShipMotion>("shipId"),
   areaShipExhaust: table<{ shipId: string }>("shipId"),
-  ownAreaPasses: table<{ pass: string; area: string }>("pass"),
+  ownAreaPasses: table<{ pass: string; area: string; since: bigint }>("pass"),
 });
 const ofSight = (sql: string[]) =>
   sql.some((q) => q.includes("own_area_passes"));

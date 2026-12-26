@@ -14,10 +14,11 @@ import {
   shipsBelow,
   type ShipMotionRow,
 } from "./ship-motion";
+import { endAreaReady } from "./ship-area";
 import { saveShipMotion, shipBelowChanged } from "./ship-place";
 
 type Row = Record<string, unknown> & { shipId: string };
-type Pass = { pass: string; area: string };
+type Pass = { pass: string; area: string; since: bigint };
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
 const sorted = (rows: Iterable<object>) =>
@@ -85,9 +86,10 @@ function start() {
     ask<Row>(view, { db: harness.db }, { pass });
   /** What the page of a player shows: ship-sight.ts in packages/net joins it the same way. */
   const joined = (who: Player, near: string, area: "Motion" | "Exhaust") => {
-    const named = new Set(
-        ask<Row>("visibleShipDescriptions", own(who)).map((r) => r.shipId),
-      ),
+    const named = new Set([
+        who.shipId,
+        ...ask<Row>("visibleShipDescriptions", own(who)).map((r) => r.shipId),
+      ]),
       rows = new Map(ask<Row>(near, own(who)).map((r) => [r.shipId, r]));
     for (const { pass } of passes(who))
       for (const row of open(`areaShip${area}`, pass))
@@ -132,6 +134,17 @@ function start() {
     step: (ticks = 1) => world.stepWorldTicks(ticks),
   };
 }
+/** What a ship down in its own hangar has. */
+const hangarOf = (who: { shipId: string; characterId: string }) => ({
+  ...{ shipId: who.shipId, kind: "pad", phase: "docked" },
+  ...{ stationId: "none", berthKey: "none/pad", berthId: "pad" },
+  ...{ wantedBerthId: "", entryId: "", characterId: who.characterId },
+  ...{ collarM: 0, shiftM: 0, moveSeconds: 0 },
+  ...{ fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
+  ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
+  ...{ collarOut: false, doorOpened: false, revision: 0n },
+  ...{ queuedMicros: 0n, phaseMicros: 0n, expiresMicros: 0n },
+});
 let w: ReturnType<typeof start>,
   reader: ReturnType<ReturnType<typeof start>["join"]>,
   other: typeof reader;
@@ -343,16 +356,7 @@ describe("a flight", () => {
 
   test("every way in which a ship gets elsewhere keeps its cell right", () => {
     const { db } = w,
-      hangar = {
-        ...{ shipId: other.shipId, kind: "pad", phase: "docked" },
-        ...{ stationId: "none", berthKey: "none/pad", berthId: "pad" },
-        ...{ wantedBerthId: "", entryId: "", characterId: other.characterId },
-        ...{ collarM: 0, shiftM: 0, moveSeconds: 0 },
-        ...{ fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
-        ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
-        ...{ collarOut: false, doorOpened: false, revision: 0n },
-        ...{ queuedMicros: 0n, phaseMicros: 0n, expiresMicros: 0n },
-      };
+      hangar = hangarOf(other);
     w.place(reader, 10, 10);
     w.place(other, 60, 10);
     w.step();
@@ -400,6 +404,85 @@ describe("a flight", () => {
     w.turn(true);
     w.expectPlaces("on again");
   });
+});
+
+test("the own view stops when the page says that its areas have answered, and is back with every new start", () => {
+  const { db } = w,
+    near = (who = reader) => ask<Row>("nearShipMotion", w.own(who)),
+    all = () => ask<Row>("visibleShipMotion", w.own(reader)),
+    since = () => w.passes(reader)[0]!.since,
+    say = (value: bigint) =>
+      w.act(reader.session.auth, (ctx) =>
+        worldModule.sayAreasReady(ctx, { since: value }),
+      ),
+    /** Everything comes as before; after the page said it again, nothing. */
+    anew = (what: string, before: bigint) => {
+      expect(sorted(near()), what).toEqual(sorted(all()));
+      expect(near().length, what).toBeGreaterThan(0);
+      // What was said about the areas from before does not count.
+      say(before);
+      expect(near(), what).not.toEqual([]);
+      say(since());
+      expect(near(), what).toEqual([]);
+      w.expectAsBefore(reader, what);
+    };
+  w.place(reader, 10, 10);
+  w.place(other, 60, 10);
+  w.step();
+  expect(near()).toHaveLength(2);
+  say(since() + 1n);
+  expect(near()).toHaveLength(2);
+  say(since());
+  expect(near()).toEqual([]);
+  expect(near(other)).toHaveLength(2);
+  w.expectAsBefore(reader, "ready");
+
+  // Over borders it stays so, and nothing is written for it.
+  const at = since(),
+    said = json([...db.areaReady.iter()]);
+  for (const x of [190, 210, 390, 410]) {
+    w.place(reader, x, 10);
+    w.step();
+    expect(near(), `at ${x}`).toEqual([]);
+    w.expectAsBefore(reader, `at ${x}`);
+  }
+  expect([since(), json([...db.areaReady.iter()])]).toEqual([at, said]);
+
+  // One of its areas did not answer.
+  say(0n);
+  anew("not ready", 0n);
+  let last = since();
+  w.step();
+  w.place(reader, 2000, 10);
+  anew("a jump", last);
+  last = since();
+  w.step();
+  w.operator((ctx) => ctx.db.stationBerthClaim.insert(hangarOf(reader)));
+  w.operator((ctx) => shipBelowChanged(ctx.db, reader.shipId));
+  expect(near()).toEqual(all());
+  w.operator((ctx) => {
+    ctx.db.stationBerthClaim.shipId.delete(reader.shipId);
+    shipBelowChanged(ctx.db, reader.shipId);
+  });
+  anew("up from a hangar", last);
+  last = since();
+  w.step();
+  w.turn(false);
+  expect(near()).toEqual(all());
+  w.turn(true);
+  anew("off and on", last);
+
+  // Out in a suit and back: the ship and its areas are the same, the page has to say it again.
+  w.operator((ctx) => endAreaReady(ctx.db, reader.characterId));
+  expect(near()).not.toEqual([]);
+  say(since());
+  // A second page of the same person has areas of its own to wait for.
+  const second = w.world.reconnectDevPlayer(reader.session, 77n);
+  expect(near()).toEqual(all());
+  w.world.disconnectPlayer(second);
+  expect(near()).toEqual([]);
+  w.world.disconnectPlayer(reader.session);
+  expect([...db.areaReady.iter()]).toEqual([]);
 });
 
 test("no passes in a suit, on a station, in supercruise, outside the game or before the world has a secret", () => {

@@ -87,6 +87,7 @@ const PRIVATE_TABLES = [
   "lasting_secret",
   "area_pass_switch",
   "ship_area",
+  "area_ready",
   "ship_power_level",
   "ship_burner_shown",
   "ship_burner_meter",
@@ -627,11 +628,19 @@ export async function areaPassSmoke(options: {
     await wait(
       () =>
         observer.db.ownAreaPasses.count() === 25n &&
-        observer.db.nearShipMotion.count() === 1n,
-      "passes for the areas around, and only the own ship beside them",
+        !!observer.db.nearShipMotion.shipId.find(shipId),
+      "passes for the areas around, and everything as before beside them",
     );
     const passes = [...observer.db.ownAreaPasses.iter()],
-      at = owner.db.visibleShipMotion.shipId.find(shipId)!,
+      { since } = passes[0]!;
+    await observer.reducers.sayAreasReady({ since: since + 1n });
+    assert(observer.db.nearShipMotion.count() > 0n, "not these areas");
+    await observer.reducers.sayAreasReady({ since });
+    await wait(
+      () => observer.db.nearShipMotion.count() === 0n,
+      "nothing beside the passes once the page has its areas",
+    );
+    const at = owner.db.visibleShipMotion.shipId.find(shipId)!,
       cell = (row: { systemId: string; x: number; y: number }) =>
         `${row.systemId}/${Math.floor(row.x / 200)}/${Math.floor(row.y / 200)}`,
       theirs = passes.find(({ area }) => area === cell(at)),

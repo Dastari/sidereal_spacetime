@@ -68,6 +68,7 @@ function world() {
     areaShipMotion: table(),
     areaShipExhaust: table(),
     ownAreaPasses: table("pass"),
+    ownWorldAdmission: table("characterId"),
     visibleShipDescriptions: table("shipId"),
     visibleShipMotion: table("shipId"),
     visibleShipExhaust: table("shipId"),
@@ -86,8 +87,14 @@ function world() {
     await settle();
   };
   const asked: Asked[] = [];
+  /** What the page said about its areas. */
+  const ready: number[] = [];
   const connection = {
     isActive: true,
+    reducers: {
+      sayAreasReady: async ({ since }: { since: bigint }) =>
+        void ready.push(Number(since)),
+    },
     db: { ...raw },
     subscriptionBuilder() {
       let applied: () => void;
@@ -141,7 +148,7 @@ function world() {
   db.visibleShipExhaust.onDelete((_, row) => note("-jets", row));
   sight.start(resources);
   return {
-    ...{ raw, tx, asked, connection, sight, db, resources, seen },
+    ...{ raw, tx, asked, connection, sight, db, resources, seen, ready },
     /** What was told since the last time. */
     told: () => seen.splice(0),
     areas: () => asked.filter(({ open, sql }) => open && sql[0]!.includes("(")),
@@ -153,8 +160,8 @@ const at = (shipId: string, tick: number, x = tick): Row => ({
 const jets = (shipId: string, level: number): Row => ({
   ...{ shipId, sources: ["mount-a"], levels: [level], redline: false },
 });
-const pass = (area: string, period = 1): Row => ({
-  ...{ pass: `${area}/${period}/ab`, area },
+const pass = (area: string, period = 1, since = 7n): Row => ({
+  ...{ pass: `${area}/${period}/ab`, area, since },
 });
 const known = (shipId: string): [string, "+", Row] => [
   ...(["visibleShipDescriptions", "+"] as const),
@@ -336,6 +343,53 @@ test("the end of a connection leaves no subscription, timer or listener behind",
   expect(w.asked.filter(({ open }) => open)).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
   for (const source of Object.values(w.raw)) expect(source.listeners()).toBe(0);
+});
+
+test("the server is told when all areas have answered, and when one near the ship has not", async () => {
+  const w = world(),
+    row = (shipId: string) => ({ characterId: "me", shipId });
+  await w.asked[0]!.answer();
+  const five = (x: number) =>
+      [-2, -1, 0, 1, 2].map((step) => pass(`s/${x + step}/0`)),
+    add = (row: Row) => ["ownAreaPasses", "+", row] as [string, "+", Row],
+    end = (row: Row) => ["ownAreaPasses", "-", row] as [string, "-", Row];
+  await w.tx([
+    ["ownWorldAdmission", "+", row("own")],
+    ["nearShipMotion", "+", at("own", 1)],
+    ...five(0).map(add),
+  ]);
+  const areas = w.areas();
+  for (const area of areas.slice(1)) await area.answer();
+  expect(w.ready).toEqual([]);
+  await areas[0]!.answer();
+  expect(w.ready).toEqual([7]);
+  // The own ship goes on from its area, although nothing describes it.
+  await w.tx([["areaShipMotion", "+", at("own", 2)]]);
+  await w.tx([["nearShipMotion", "-", at("own", 1)]]);
+  await w.tx([
+    ["areaShipMotion", "-", at("own", 2)],
+    ["areaShipMotion", "+", at("own", 3)],
+  ]);
+  expect(w.told()).toEqual(["+ own@1", "= own@2", "= own@3"]);
+
+  // Over a border: the outermost cell may take its time, but not until the next border.
+  await w.tx([end(pass("s/-2/0")), add(pass("s/3/0"))]);
+  expect(w.ready).toEqual([7]);
+  await w.tx([end(pass("s/-1/0")), add(pass("s/4/0"))]);
+  expect(w.ready).toEqual([7, 0]);
+  for (const area of w.areas().slice(-2)) await area.answer();
+  expect(w.ready).toEqual([7, 0, 7]);
+
+  // After a jump, or a lost connection that the server forgot: told anew.
+  await w.tx([
+    ...five(2).map(end),
+    ...five(2).map((p) => add({ ...pass(p.area as string, 1, 9n) })),
+  ]);
+  expect(w.ready).toEqual([7, 0, 7, 9]);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await w.tx([["nearShipMotion", "+", at("own", 4)]]);
+  expect(w.ready).toEqual([7, 0, 7, 9, 9]);
+  expect(w.told()).toEqual(["= own@4"]);
 });
 
 test("nobody can read a part by mistake", () => {

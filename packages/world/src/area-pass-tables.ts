@@ -26,5 +26,27 @@ export const shipArea = table(
     cellY: t.i64(),
     /** Nobody aboard gets passes before this tick of the world. 0: they do. */
     noPassUntilTick: t.u64(),
+    /** When the passes of this ship began: another value after everything but flying over a border. */
+    since: t.u64(),
+  },
+);
+/** A page that said that all its areas have answered. While it counts, `near_*` give it nothing. */
+export const areaReady = table(
+  {
+    name: "area_ready",
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    connectionId: t.string().primaryKey(),
+    characterId: t.string(),
+    shipId: t.string(),
+    /** `ship_area.since` of that ship at that time. */
+    since: t.u64(),
   },
 );

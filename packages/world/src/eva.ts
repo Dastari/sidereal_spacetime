@@ -31,6 +31,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { stepOutsideReach } from "./ship-outside-reach";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
+import { endAreaReady } from "./ship-area";
 import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
@@ -811,7 +812,10 @@ function writeBody(ctx: Context, row: EvaRow) {
   const next = { ...row, ...cell };
   if (ctx.db.evaBody.characterId.find(row.characterId))
     ctx.db.evaBody.characterId.update(next);
-  else ctx.db.evaBody.insert(next);
+  else {
+    ctx.db.evaBody.insert(next);
+    endAreaReady(ctx.db, row.characterId);
+  }
 }
 
 /** Legacy phase names (milestone 1 `maglocked` rows) are ship-frame bodies. */

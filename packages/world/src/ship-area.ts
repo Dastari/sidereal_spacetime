@@ -9,12 +9,20 @@ import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import { spatialCell, type SpatialCell } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import type * as tables from "./area-pass-tables";
+import { transactionMicros } from "./access-marks";
 import { allShipMotions, shipsBelow, type ShipMotionRow } from "./ship-motion";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 /** Small databases of older tests have none of these tables. */
 type AreaDb = Partial<
-  Pick<Db, "areaPassSwitch" | "shipArea" | "shipTransit" | "shipWorldMotion">
+  Pick<
+    Db,
+    | "areaPassSwitch"
+    | "areaReady"
+    | "shipArea"
+    | "shipTransit"
+    | "shipWorldMotion"
+  >
 >;
 export type AreaRow = Infer<typeof tables.shipArea.rowType>;
 
@@ -31,6 +39,16 @@ export const NO_PASS_TICKS = 40n;
 export const areasOn = (db: object) =>
   !!(db as AreaDb).areaPassSwitch?.id.find(0)?.on;
 
+/** Never the same twice for one ship. */
+const nextSince = (old?: AreaRow | null) => {
+  const now = transactionMicros();
+  return old && now <= old.since ? old.since + 1n : now;
+};
+/** Whether the areas around the new cell are other ones than before, not just some of them. */
+const jumped = (old: AreaRow, systemId: string, cell: SpatialCell) =>
+  old.systemId !== systemId ||
+  Math.abs(Number(old.cellX) - cell.cellX) > 1 ||
+  Math.abs(Number(old.cellY) - cell.cellY) > 1;
 function noPassUntil(
   row: ShipMotionRow,
   old: AreaRow | null | undefined,
@@ -46,7 +64,17 @@ export function endNoPass(database: object, tick: bigint) {
   const { shipArea } = database as AreaDb;
   for (const row of [...(shipArea?.iter() ?? [])])
     if (row.noPassUntilTick && row.noPassUntilTick <= tick)
-      shipArea!.shipId.update({ ...row, noPassUntilTick: 0n });
+      shipArea!.shipId.update({
+        ...row,
+        noPassUntilTick: 0n,
+        since: nextSince(row),
+      });
+}
+/** Somebody leaves the inside of their ship: later their page has to wait for its areas again. */
+export function endAreaReady(database: object, characterId: string) {
+  const { areaReady } = database as AreaDb;
+  for (const row of [...(areaReady?.by_character.filter(characterId) ?? [])])
+    areaReady!.connectionId.delete(row.connectionId);
 }
 function write(
   db: AreaDb,
@@ -72,6 +100,7 @@ function write(
     cellX: BigInt(cell.cellX),
     cellY: BigInt(cell.cellY),
     noPassUntilTick: noPassUntil(row, old, inField),
+    since: old && !jumped(old, systemId, cell) ? old.since : nextSince(old),
   };
   if (!old) db.shipArea!.insert(next);
   else if (
@@ -121,7 +150,9 @@ export function dropShipArea(database: object, shipId: string) {
   if (shipArea?.shipId.find(shipId)) shipArea.shipId.delete(shipId);
 }
 export function clearShipAreas(database: object) {
-  const { shipArea } = database as AreaDb;
+  const { shipArea, areaReady } = database as AreaDb;
   for (const { shipId } of [...(shipArea?.iter() ?? [])])
     shipArea!.shipId.delete(shipId);
+  for (const { connectionId } of [...(areaReady?.iter() ?? [])])
+    areaReady!.connectionId.delete(connectionId);
 }

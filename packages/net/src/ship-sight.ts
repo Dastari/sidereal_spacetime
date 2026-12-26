@@ -4,7 +4,8 @@
  *
  * The motion and the exhaust of the ships around a player come from two sides: `near_*`, which is
  * worked out for this player, and `area_*`, which takes a pass and is shared by everybody near that
- * cell. Here both become one table for motion and one for exhaust. They stand in `connection.db` as
+ * cell. `near_*` bring everything until this page says that all its areas have answered, and again as
+ * soon as it says that one next to its ship has not. Here both become one table for motion and one for exhaust. They stand in `connection.db` as
  * `visibleShipMotion` and `visibleShipExhaust` and can do what those tables could, so nobody else has
  * to know. The parts cannot be read from `connection.db`.
  *
@@ -62,6 +63,8 @@ export const HOLD_PENDING_MS = 5_000;
 /** All passes change at the same time for everybody: each page renews its own at another moment. */
 export const RENEW_SPREAD_MS = 60_000;
 const RETRY_MS = 5_000;
+/** Said that all areas have answered, and the server still brings everything itself: said again. */
+const SAY_AGAIN_MS = 30_000;
 
 const same = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true;
@@ -187,7 +190,10 @@ const PARTS = [
 ] as const;
 const sights = new WeakMap<object, ShipSight>();
 export type ShipSight = ReturnType<typeof createShipSight>;
-type SightConnection = Pick<DbConnection, "db" | "subscriptionBuilder"> & {
+type SightConnection = Pick<
+  DbConnection,
+  "db" | "subscriptionBuilder" | "reducers"
+> & {
   isActive?: boolean;
 };
 /** The joined tables of a connection, made at the first call. */
@@ -204,10 +210,16 @@ function createShipSight(connection: SightConnection) {
     areaShipMotion,
     areaShipExhaust,
     ownAreaPasses,
+    ownWorldAdmission,
     visibleShipDescriptions,
   } = connection.db;
+  const isOwn = (shipId: string) => {
+    for (const own of ownWorldAdmission.iter())
+      if (own.shipId === shipId) return true;
+    return false;
+  };
   const described = (shipId: string) =>
-    !!visibleShipDescriptions.shipId.find(shipId);
+    !!visibleShipDescriptions.shipId.find(shipId) || isOwn(shipId);
   /** For measurements and tests. */
   const stats = {
     /** Ships that lost their row while they should be in sight, and those that got no new one. */
@@ -363,6 +375,7 @@ function createShipSight(connection: SightConnection) {
           area.applied = true;
           resources?.applied(handle);
           dropLeaving();
+          sayReady();
         }),
       )
       .onError(() =>
@@ -379,6 +392,7 @@ function createShipSight(connection: SightConnection) {
             }
           later();
           dropLeaving();
+          sayReady();
         }),
       )
       .subscribe([
@@ -412,6 +426,52 @@ function createShipSight(connection: SightConnection) {
     for (const area of leaving) drop(area);
     leaving.clear();
   }
+  let said: { since: bigint; at: number } | undefined;
+  /** Whether every area has answered, or, for one that the server relies on already, those around the
+   * ship: a cell that comes into reach now has the time that the ship needs for a whole cell. */
+  function answered(around: boolean) {
+    const cells = [...ownAreaPasses.iter()].map(({ area }) => {
+      const [x, y] = area.split("/").slice(-2).map(Number) as [number, number];
+      return { area, x, y };
+    });
+    const middle = (at: "x" | "y") => {
+      const all = cells.map((cell) => cell[at]);
+      return (Math.min(...all) + Math.max(...all)) / 2;
+    };
+    const x = middle("x"),
+      y = middle("y");
+    return cells.every(
+      (cell) =>
+        (around && Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) > 1) ||
+        areas.get(cell.area)?.now.applied,
+    );
+  }
+  function sayReady() {
+    if (disposed || !resources || connection.isActive === false) return;
+    const since = [...ownAreaPasses.iter()][0]?.since;
+    if (since === undefined) {
+      said = undefined;
+      return;
+    }
+    const relied = said?.since === since,
+      now = Date.now();
+    if (!answered(relied)) {
+      // The server brings everything again until they have.
+      if (relied) say(0n);
+      said = undefined;
+    } else if (
+      !relied ||
+      (now - said!.at >= SAY_AGAIN_MS && nearShipMotion.count() > 0n)
+    ) {
+      said = { since, at: now };
+      say(since);
+    }
+  }
+  const say = (since: bigint) =>
+    void connection.reducers.sayAreasReady({ since }).catch(() => {
+      // Not heard: said again with the next change.
+      said = undefined;
+    });
   function renew(name: string) {
     const area = areas.get(name);
     if (!area || disposed) return;
@@ -465,11 +525,19 @@ function createShipSight(connection: SightConnection) {
       leaving.clear();
       for (const [shipId, context] of [...contexts]) settle(shipId, context);
     } else dropLeaving();
+    sayReady();
   }
   const passesChanged = () => {
     if (syncQueued) return;
     syncQueued = true;
     queueMicrotask(syncAreas);
+  };
+
+  /** The server forgot what this page said, for example after a lost connection. */
+  const nearAgain = (_context: unknown, { shipId }: ShipMotionRow) => {
+    if (!said || !isOwn(shipId) || Date.now() - said.at < 1_000) return;
+    said = undefined;
+    passesChanged();
   };
 
   function dispose() {
@@ -491,7 +559,10 @@ function createShipSight(connection: SightConnection) {
       if (resources || disposed) return;
       resources = kept;
       kept.listen(dispose);
-      removers.push(listen(ownAreaPasses, passesChanged, passesChanged));
+      nearShipMotion.onInsert(nearAgain);
+      removers.push(listen(ownAreaPasses, passesChanged, passesChanged), () =>
+        nearShipMotion.removeOnInsert(nearAgain),
+      );
       const near = connection
         .subscriptionBuilder()
         .onApplied(() => queueMicrotask(() => void kept.applied(near)))
