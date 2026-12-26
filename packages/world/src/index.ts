@@ -32,6 +32,12 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import {
+  ownRockAhead as ownRockAheadView,
+  ownRockAheadProjection,
+  rockLookout,
+  shipRockAhead,
+} from "./rock-ahead";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -1089,6 +1095,7 @@ const db = schema(
     shipMotion,
     shipTransit,
     shipAutopilot,
+    shipRockAhead,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -1828,6 +1835,12 @@ export const ownShipAutopilot = db.view(
   { name: "own_ship_autopilot", public: true },
   t.array(ownShipAutopilotProjection),
   auth.gameView(ownAutopilotView),
+);
+/** For the pilot: the first rock that the ship cannot stop before, as far as it can know of it. */
+export const ownRockAhead = db.view(
+  { name: "own_rock_ahead", public: true },
+  t.array(ownRockAheadProjection),
+  auth.gameView(ownRockAheadView),
 );
 export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
@@ -2606,6 +2619,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       }
     }
+    const lookout = rockLookout(ctx, lifecycle.authorityTick(ctx));
     const stepSystem = (id: string) => {
       stepFieldRespawns(
         ctx.db,
@@ -2693,6 +2707,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
+        flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),
@@ -2835,6 +2850,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       physics.changedMotions += changedMotions;
       physics.impacts += impacts;
     }
+    lookout?.done();
     shipFigures.noteTransientStepTick(
       ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS,
     );

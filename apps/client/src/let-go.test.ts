@@ -65,6 +65,8 @@ it("marks where ordinary flight stops, also out of a slide, and a rock before it
       .lines;
   };
   expect(lines(0.8)).toEqual(["Rock in the way"]);
-  expect(lines(1.3)).toBeUndefined();
+  // Told three seconds, 450 m, before it is too late to brake.
+  expect(lines(1.3)).toEqual(["Rock in the way"]);
+  expect(lines(1.8)).toBeUndefined();
   expect(lines(-0.3)).toBeUndefined();
 });

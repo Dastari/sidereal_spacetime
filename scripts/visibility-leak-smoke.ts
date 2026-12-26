@@ -68,6 +68,7 @@ const PRIVATE_TABLES = [
   "ship_world_motion",
   "station_camera_watch",
   "ship_place",
+  "ship_rock_ahead",
   "space_contacts",
   "ship_vicinity",
   "view_mark",
