@@ -434,6 +434,10 @@ import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
+  remembersStation,
+  roomsSeen,
+  stationMapOfPanel,
+  stationMapPanel,
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
@@ -486,7 +490,15 @@ import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
-import { starWarning } from "./star-radiation";
+import {
+  chartedHarms,
+  createHarmQuestion,
+  hazardWarning,
+  knownHazards,
+  shieldNow,
+  shieldOfDocument,
+  shipLightning,
+} from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -766,6 +778,7 @@ export default function App({
     ),
     setError = errorNote.say;
   useEffect(() => errorNote.dispose, [errorNote]);
+  const [harmQuestion] = useState(() => createHarmQuestion());
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
@@ -1244,6 +1257,52 @@ export default function App({
       blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const map = stationMapOfPanel(servicePanel);
+      if (map)
+        return openStationMap({
+          ...map,
+          db: () => connection.db,
+          spot: () => stationSpot.current,
+          take: (fixtureId) =>
+            connection.reducers.takeStationMap({ fixtureId }),
+          guiding: () => stationWayRef.current?.to,
+          questPins: () => quests.pins(),
+          ownShip: () => {
+            const db = connection.db,
+              here = stationSpot.current?.station.stationId;
+            for (const {
+              shipId,
+              stationId,
+              berthId,
+              phase,
+            } of db.ownStationBerth.iter())
+              if (stationId === here && phase === "docked")
+                return {
+                  berth: berthId,
+                  name: db.ownShips.id.find(shipId)?.name ?? "",
+                };
+          },
+          guide: (room) => {
+            const spot = stationSpot.current;
+            setStationWayLit(
+              room && spot
+                ? stationWayTo(
+                    spot,
+                    room,
+                    roomsSeen(connection.db, spot.station.stationId),
+                  )
+                : undefined,
+            );
+            invalidate();
+          },
+          space: () => {
+            closeServicePanel();
+            serviceDisplay.current = undefined;
+            gui.current?.openChart();
+          },
+          close: closeServicePanel,
+          reducedMotion: () => sceneState.current.reducedMotion ?? false,
+        });
       const shop = shopOfPanel(servicePanel);
       if (shop)
         return openStationShopService(connection, shop.shopId, {
@@ -1401,21 +1460,6 @@ export default function App({
               questLogAt.current = undefined;
             },
           };
-        case "station-map":
-          return openStationMap({
-            spot: () => stationSpot.current,
-            guiding: () => stationWayRef.current?.to,
-            questPins: () => quests.pins(),
-            guide: (room) => {
-              const spot = stationSpot.current;
-              setStationWayLit(
-                room && spot ? stationWayTo(spot, room) : undefined,
-              );
-              invalidate();
-            },
-            close: closeServicePanel,
-            reducedMotion: () => sceneState.current.reducedMotion ?? false,
-          });
       }
     }
     const panel = onScreen && panelPages.current?.(onScreen.id, onScreen.page),
@@ -1423,7 +1467,7 @@ export default function App({
         ? { display: undefined, page: () => panel, dispose() {} }
         : openService(c);
     if (!service) {
-      if (servicePanel === "station-map") closeServicePanel();
+      if (stationMapOfPanel(servicePanel)) closeServicePanel();
       return;
     }
     const source =
@@ -1689,8 +1733,8 @@ export default function App({
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {
-    if (!stationHere && servicePanelOpen.current === "station-map")
-      closeServicePanel();
+    const map = stationMapOfPanel(servicePanelOpen.current);
+    if (!stationHere && map && !map.station) closeServicePanel();
   }, [!!stationHere, closeServicePanel]);
   const ship =
     c && actor
@@ -2099,13 +2143,21 @@ export default function App({
       : undefined;
   const radiation =
     c && ready && actor?.connected
-      ? starWarning(
+      ? hazardWarning(
           [...c.db.ownShipRadiation.iter()].find(
             (row) => row.shipId === actor.shipId,
           ),
-          bodyDestinations(navigationBodies),
+          knownHazards(
+            bodyDestinations(navigationBodies),
+            activeSpaceRegion?.zones,
+          ),
           ship,
-          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+          shieldNow(
+            shieldRows,
+            constructionInstance?.id === actor.shipId
+              ? shieldOfDocument(constructionInstance.documentJson)
+              : undefined,
+          ),
         )
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
@@ -3546,6 +3598,7 @@ export default function App({
               sharedAdmission.systemId,
             ),
             fields: activeSpaceRegion?.charted,
+            harms: chartedHarms(activeSpaceRegion?.zones),
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             leads: knowledge.chart(),
             onStation: stationHere
@@ -4423,6 +4476,7 @@ export default function App({
   contactKeyNow.current = contactKey;
   const live = useRef({
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     canDeck: false,
     crouched,
@@ -4466,6 +4520,7 @@ export default function App({
   });
   live.current = {
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
@@ -4617,6 +4672,10 @@ export default function App({
       return;
     cruise.cancel();
     errorNote.again("autopilot");
+    const question =
+      typeof goal === "object" &&
+      harmQuestion(goal, live.current.observer, live.current.areas);
+    if (question) return setError(question, "autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const operationId = createOperationId();
@@ -6393,6 +6452,29 @@ export default function App({
                   },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
+                  stationMap: {
+                    toggle: () => {
+                      if (stationMapOfPanel(servicePanelOpen.current)) {
+                        serviceDisplay.current?.close?.();
+                        return true;
+                      }
+                      if (
+                        servicePanelOpen.current ||
+                        !stationSpot.current ||
+                        live.current.uiState.seated
+                      )
+                        return false;
+                      openServicePanel(stationMapPanel());
+                      return true;
+                    },
+                    knows: (id) => remembersStation(connection.current?.db, id),
+                    open: (id) =>
+                      openServicePanel(
+                        stationSpot.current?.station.stationId === id
+                          ? stationMapPanel()
+                          : stationMapPanel({ station: id }),
+                      ),
+                  },
                   closeService: () => {
                     if (!servicePanelOpen.current) return false;
                     if (servicePanelOpen.current === "furnishing-editor") {
@@ -7435,6 +7517,8 @@ export default function App({
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+      shipLightning:
+        ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
       repairBays:
         ready && c
           ? [

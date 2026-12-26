@@ -83,7 +83,8 @@ import {
   type PageScreenPlace,
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
-import { KIOSK_REACH_M } from "./station-map-service";
+import { KIOSK_REACH_M, mapSourceDistance } from "@sidereal/sim/station-map";
+import { stationMapPanel } from "./station-map-service";
 import { seatLabel } from "./station-seat";
 import { talkOffer, talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
@@ -510,21 +511,18 @@ export function stationTips(
           ? Math.hypot(fixture.at[0] - here[0], fixture.at[1] - here[1])
           : Infinity,
       elsewhere = fixture.room !== room;
+    const map = (label: string): TipOffer => ({
+      id: "map",
+      verb: "screen",
+      label,
+      distanceM: mapSourceDistance(station, fixture, spot),
+      reachM: KIOSK_REACH_M,
+      blocked: elsewhere,
+      run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
+    });
     switch (fixture.kind) {
-      case "map-kiosk": {
-        const [w, d] = stationFixtureSize(fixture)!;
-        return [
-          {
-            id: "map",
-            verb: "screen",
-            label: "Open the map",
-            distanceM: Math.max(0, middle - Math.max(w, d) / 2),
-            reachM: KIOSK_REACH_M,
-            blocked: elsewhere,
-            run: { kind: "panel", panel: "station-map" },
-          },
-        ];
-      }
+      case "map-kiosk":
+        return [map("Open the map")];
       case "power-console":
         return [
           {
@@ -536,6 +534,7 @@ export function stationTips(
             blocked: elsewhere,
             run: { kind: "panel", panel: "component-control" },
           },
+          map("Station map"),
         ];
       case "berth-board":
         return input.shuttle
@@ -548,8 +547,9 @@ export function stationTips(
                 reachM: SHUTTLE_REACH_M,
                 run: { kind: "shuttle" },
               },
+              map("Station map"),
             ]
-          : [];
+          : [map("Station map")];
       default:
         return input.staff && fixture.kind.startsWith("equipment:")
           ? [

@@ -281,6 +281,7 @@ import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "../take_apart_inventory_item_reducer";
 import TakeStationHaulReducer from "../take_station_haul_reducer";
 import TakeStationJobReducer from "../take_station_job_reducer";
+import TakeStationMapReducer from "../take_station_map_reducer";
 import TakeStationOrderReducer from "../take_station_order_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
@@ -577,6 +578,7 @@ export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsRe
 export type TakeApartInventoryItemParams = __Infer<typeof TakeApartInventoryItemReducer>;
 export type TakeStationHaulParams = __Infer<typeof TakeStationHaulReducer>;
 export type TakeStationJobParams = __Infer<typeof TakeStationJobReducer>;
+export type TakeStationMapParams = __Infer<typeof TakeStationMapReducer>;
 export type TakeStationOrderParams = __Infer<typeof TakeStationOrderReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
