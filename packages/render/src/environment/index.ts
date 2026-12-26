@@ -767,6 +767,14 @@ export function createSpaceEnvironment(
     get area() {
       return seen;
     },
+    /** The fog at the ship, for light that shines in it: 0 to 0.6, and its linear colour. */
+    get fogHere() {
+      const fog = foggy ? seen?.ambience.fog : undefined;
+      return {
+        density: Math.min(0.6, (fog?.density ?? 0) * 0.7),
+        colour: [...(fog?.glow ?? [0, 0, 0])] as [number, number, number],
+      };
+    },
     /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */
     get jumpCovers() {
       return jumpCovers;
