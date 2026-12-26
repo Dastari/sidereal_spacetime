@@ -16,7 +16,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import mounts
 
-
 PIECES = json.loads((HERE.parents[2] / "packages/render/src/gun-kit/gun-kit.json").read_text())["pieces"]
 
 P = "primary"
@@ -34,9 +33,9 @@ T = "metal@tip"
 class GunMachine(Machine):
     """Keep separate solid fittings, with simpler cross-sections on small and distant mounts."""
 
-    def __init__(self, gun):
+    def __init__(self, gun, full_profile=False):
         self.p = type(gun.part)(gun.name)
-        self.far = gun.far
+        self.far = gun.far and not full_profile
         self.kind = gun.kind
         self.small = gun.n == 1
         self.compact = self.small or self.far
@@ -53,9 +52,7 @@ class GunMachine(Machine):
         n = (
             (8 if self.small else 10)
             if r >= 0.15
-            else (6 if self.small else 8)
-            if r >= 0.067
-            else (4 if self.small or r < 0.04 else 6)
+            else (6 if self.small else 8) if r >= 0.067 else (4 if self.small or r < 0.04 else 6)
         )
         super().lathe(slot, c, prof, min(sides, n), axis, phase)
 
@@ -79,7 +76,9 @@ class GunMachine(Machine):
                 k = (j + 1) % 4
                 p.faces.append([q + j, q + 4 + j, q + 4 + k, q + k])
                 p.slots.append(slot)
-        p.faces.extend([list(range(start, start + 4)), list(reversed(range(start + 4 * n, start + 4 * n + 4)))])
+        p.faces.extend(
+            [list(range(start, start + 4)), list(reversed(range(start + 4 * n, start + 4 * n + 4)))]
+        )
         p.slots.extend([slot, slot])
 
 
@@ -170,8 +169,8 @@ class Fitting:
             out.faces.append([start + i for i in face])
             out.slots.append(self.slot(sl, joint))
 
-    def draw(self, fn, joint=""):
-        m = GunMachine(self)
+    def draw(self, fn, joint="", full_profile=False):
+        m = GunMachine(self, full_profile)
         fn(m, self)
         barrel = joint in ("pitch", "recoil", "rotor0")
         forward = self.py * self.n if barrel else 0
@@ -179,11 +178,18 @@ class Fitting:
         self.append(m.p, joint, (0, forward, height), self.n)
 
     def roof(self, body, head=None, spindle=None):
-        self.draw(body, "yaw")
+        # Thin phased arrays and the open plasma collar need their full
+        # input outline. The final surface pass still budgets every joint.
+        full_body = (self.kind == "point-defense" and self.t >= 4 and self.size == "md") or (
+            self.kind == "plasma-turret" and self.t == 5
+        )
+        self.draw(body, "yaw", full_body)
         if spindle:
             self.draw(spindle, "pitch")
         if head:
-            self.draw(head, "rotor0" if spindle else "recoil")
+            # Keep the long flak muzzle sleeves and their separate tips.
+            full_head = self.kind == "flak-cannon" and self.t >= 4 and self.size != "sm"
+            self.draw(head, "rotor0" if spindle else "recoil", full_head)
         return self.part
 
 
@@ -277,6 +283,16 @@ def loft(m, slot, stations):  # y, x, z, half breadth, half depth, arris
 def foot(m, h, rr, rotating, t):
     # Wide continuous load path from the socket up to the recoil rails / chamber saddle
     top = h - 0.156
+    if m.far and not m.small:
+        # The distant socket has a single skirt. Paint the four bearing
+        # covers on its facets instead of stacking four extra sector solids.
+        m.lathe(B, (0, 0, 0), [(0, rr + 0.021), (0.09, rr + 0.021), (top, rr - 0.032)], 8)
+        for i in range(0, 8, 2):
+            m.p.slots[-9 + i] = P
+        cyl(m, M, 0, 0, 0, rr + 0.047, top - 0.073, top + 0.032, 10, 2)
+        if not rotating:
+            cham(m, B, 0, -0.013, top + 0.032, 0.835 - (t - 2) * 0.038, 0.806 - (t - 2) * 0.05, 0.114, 0.113)
+        return
     m.lathe(B, (0, 0, 0), [(0, rr + 0.021), (0.09, rr + 0.021), (0.13, rr - 0.043), (top, rr - 0.043)], 12)
     if m.small:
         # The four pale bearing covers sit flush with the octagonal column.
@@ -306,7 +322,7 @@ def sight(m, x, y, z, w, tilt, kind):
 
 
 def brass(m, x, y, z, r, sl="brass"):
-    if m.far and (m.small or m.kind not in ("autocannon", "side-cannon")):
+    if m.far:
         box(m, sl, x, y, z, r * 1.7, 0.19, r * 1.7)
         return
     m.lathe(
@@ -357,9 +373,11 @@ def disk(m, x, y, z, r, sl=E):
     m.lathe(
         sl,
         (x, 0, z),
-        [(y - 0.009, r * 0.72), (y + 0.008, r * 0.46)]
-        if m.far
-        else [(y - 0.009, r * 0.72), (y + 0.003, r * 0.675), (y + 0.008, r * 0.46)],
+        (
+            [(y - 0.009, r * 0.72), (y + 0.008, r * 0.46)]
+            if m.far
+            else [(y - 0.009, r * 0.72), (y + 0.003, r * 0.675), (y + 0.008, r * 0.46)]
+        ),
         12,
         1,
     )
@@ -367,5 +385,7 @@ def disk(m, x, y, z, r, sl=E):
 
 def muzzle(m, x, z, a, b, r, bore, sides=10):
     """The lip and the dark aperture share a boundary at the actual firing plane."""
+    if m.far:
+        sides = 5 if r >= 0.067 else 4
     m.lathe(T, (x, 0, z), [(a, r), (b, r), (b, bore)], sides, 1)
     m.p.slots[-1] = "dark@bore"

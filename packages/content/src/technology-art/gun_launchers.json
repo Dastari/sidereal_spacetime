@@ -1,6 +1,6 @@
 {
-  "sha256": "d4bfba87fbec8f0afeaac908b838d0bc6cdaccb9a3df2a0d1bd1eddcb6b5d374",
-  "bytes": 832863,
+  "sha256": "fe0d105958118373d14811e85e75cde5e8276ac111a52069de4bf8bf32140da5",
+  "bytes": 714020,
   "pieces": [
     {
       "id": "module.laser-cannon.t2.lg",
@@ -10,9 +10,9 @@
     },
     {
       "id": "far.module.laser-cannon.t2.lg",
-      "sha256": "d01613948d07f93abe5138710510c205fedf217c458c39a82ab2b986c8eaffe0",
-      "bytes": 90828,
-      "triangles": 1364
+      "sha256": "4fc6d88b2d9ad8679b7929c0d417272c98036d2e9fad5b95eee9996b5282404c",
+      "bytes": 84016,
+      "triangles": 1158
     },
     {
       "id": "module.laser-cannon.t2.md",
@@ -22,9 +22,9 @@
     },
     {
       "id": "far.module.laser-cannon.t2.md",
-      "sha256": "4f8e7bb94ec41e1396271f713890ee6276f2aba7e345b4baee7c9ed1fefb98dc",
-      "bytes": 90940,
-      "triangles": 1364
+      "sha256": "b9c5482b7141c6cbfab32110e39b8e90a5ad58c134fda7486463f94ed8e184ba",
+      "bytes": 62156,
+      "triangles": 718
     },
     {
       "id": "module.laser-cannon.t2.sm",
@@ -34,9 +34,9 @@
     },
     {
       "id": "far.module.laser-cannon.t2.sm",
-      "sha256": "e713e147c76fa5d0d7f9ccac73e8a2a4f50b49e447665df1816c9989f50d3402",
-      "bytes": 82008,
-      "triangles": 1172
+      "sha256": "aa35f48b6a19676aae122663e1d615f6b52947933b9f8f3259c5ada5a683d3a7",
+      "bytes": 49628,
+      "triangles": 512
     },
     {
       "id": "module.laser-cannon.t3.lg",
@@ -46,9 +46,9 @@
     },
     {
       "id": "far.module.laser-cannon.t3.lg",
-      "sha256": "a699d58a84cd885b3b3e0ec310a6c9b8475866ee8f983581d57d7defa6ce28ae",
-      "bytes": 78560,
-      "triangles": 1192
+      "sha256": "5bd240fdef778bea30d2054a228a2d815179bd886031bd756bc125ede2619f94",
+      "bytes": 74960,
+      "triangles": 1112
     },
     {
       "id": "module.laser-cannon.t3.md",
@@ -58,9 +58,9 @@
     },
     {
       "id": "far.module.laser-cannon.t3.md",
-      "sha256": "0bf3e7410d084b4ba19cc6d93b37637092fc51df199629e479ef3bf7d52b06f0",
-      "bytes": 78568,
-      "triangles": 1192
+      "sha256": "898c289fcdb7487ae2b376933a8aae0f1b5bfe658cf19e5fea3e343cfbd6abca",
+      "bytes": 60288,
+      "triangles": 718
     },
     {
       "id": "module.laser-cannon.t3.sm",
@@ -70,9 +70,9 @@
     },
     {
       "id": "far.module.laser-cannon.t3.sm",
-      "sha256": "cf91058a8c927f3ca9219d51b9e924b5dce6e7898658f85e6a8dece6a0a5c8b4",
-      "bytes": 70080,
-      "triangles": 1008
+      "sha256": "05869c43f320398a0210755c38c025a956af91f561d50453951b4f6ef554da2d",
+      "bytes": 50452,
+      "triangles": 512
     },
     {
       "id": "module.laser-cannon.t4.lg",
@@ -82,9 +82,9 @@
     },
     {
       "id": "far.module.laser-cannon.t4.lg",
-      "sha256": "e782143bd27e89b35cba64445a69a6f468420e962ae16b18cc49a4d3ec261f39",
-      "bytes": 86960,
-      "triangles": 1356
+      "sha256": "6043d0c612fa826515620667bd236a45454e5815b4b2244c5eb561ffff27e5c8",
+      "bytes": 79948,
+      "triangles": 1158
     },
     {
       "id": "module.laser-cannon.t4.md",
@@ -94,9 +94,9 @@
     },
     {
       "id": "far.module.laser-cannon.t4.md",
-      "sha256": "c23c3e15a10acf2112602c06e75cc4e174126f63aa118620e3cb867c597c705f",
-      "bytes": 86960,
-      "triangles": 1356
+      "sha256": "200efb38f2ca3f4647e0b929800d8d6c1938ead19f2765bb58e94695e3fb700e",
+      "bytes": 62996,
+      "triangles": 718
     },
     {
       "id": "module.laser-cannon.t4.sm",
@@ -106,9 +106,9 @@
     },
     {
       "id": "far.module.laser-cannon.t4.sm",
-      "sha256": "3df974444603260f72b2bff44a0cf5cd30645f442ca3ed5c343f1dfb05fcd3d8",
-      "bytes": 76176,
-      "triangles": 1124
+      "sha256": "90ef6589f8df06a69cf202ce1d850b94ad10f523b30a2074e577abb3f8391a0a",
+      "bytes": 50908,
+      "triangles": 512
     },
     {
       "id": "module.laser-cannon.t5.lg",
@@ -118,9 +118,9 @@
     },
     {
       "id": "far.module.laser-cannon.t5.lg",
-      "sha256": "0337c62b1a3ea0a792df2af6dda823320e31dc2d3e5b1e3d15517ce71c241933",
-      "bytes": 105348,
-      "triangles": 1660
+      "sha256": "8c553e804d29e667c27e948353e28d963c1dc8c121a10117409fc1200876734b",
+      "bytes": 88268,
+      "triangles": 1158
     },
     {
       "id": "module.laser-cannon.t5.md",
@@ -130,9 +130,9 @@
     },
     {
       "id": "far.module.laser-cannon.t5.md",
-      "sha256": "0f1984e1ad8366742684ad9d29fc07a508d0ddcd2562382972f7bbc227398b64",
-      "bytes": 105448,
-      "triangles": 1660
+      "sha256": "f3187d2d8ddf8b3d3063a78be3f47b6b28afbbf7380b2213b31895fa02dd97e7",
+      "bytes": 65584,
+      "triangles": 718
     },
     {
       "id": "module.laser-cannon.t5.sm",
@@ -142,9 +142,9 @@
     },
     {
       "id": "far.module.laser-cannon.t5.sm",
-      "sha256": "53e994574064ab80d6068ba40e2ded82d370f84ddd044e2439f97c3dff223d00",
-      "bytes": 91240,
-      "triangles": 1352
+      "sha256": "161bce0184b5b7247d5f3af5c041f13986d2d30c804ccfea2dabcc7411b4902e",
+      "bytes": 50520,
+      "triangles": 512
     },
     {
       "id": "module.missile-pod.t2.lg",
@@ -154,9 +154,9 @@
     },
     {
       "id": "far.module.missile-pod.t2.lg",
-      "sha256": "95cff06bbb283a507ea90c48509013296ff3b1a7afa1e635faf020b5da2e0825",
-      "bytes": 133960,
-      "triangles": 2416
+      "sha256": "1009c5d84ee27952104ca0d6bb3b74a7bd4867a2b4126f882efd86d262ba11ed",
+      "bytes": 78232,
+      "triangles": 1004
     },
     {
       "id": "module.missile-pod.t2.md",
@@ -166,9 +166,9 @@
     },
     {
       "id": "far.module.missile-pod.t2.md",
-      "sha256": "cb32ff50334e0d391695ee1939635618718593b81c3229246422228c732335ea",
-      "bytes": 110848,
-      "triangles": 1960
+      "sha256": "151953ecd1830af1d3f65bee11b81b199ba75bf396b3154bb304429d02109138",
+      "bytes": 56012,
+      "triangles": 640
     },
     {
       "id": "module.missile-pod.t2.sm",
@@ -178,9 +178,9 @@
     },
     {
       "id": "far.module.missile-pod.t2.sm",
-      "sha256": "80d007085628d0632ed4d8cc453f3d14aab78e67f99ea007f929d1980ee78a34",
-      "bytes": 72720,
-      "triangles": 1128
+      "sha256": "42a9c0cca941f6be845e0848ab5231562c07d5df954fbe8ec752e04678cffe93",
+      "bytes": 45452,
+      "triangles": 498
     },
     {
       "id": "module.missile-pod.t3.lg",
@@ -190,9 +190,9 @@
     },
     {
       "id": "far.module.missile-pod.t3.lg",
-      "sha256": "6073cf557d4c5ae0a8145895ffbc9f60bbd16f6c506eccad88b6f167a44e479b",
-      "bytes": 131036,
-      "triangles": 2388
+      "sha256": "06535eeed47484e359f6a3dfba28e658799eb746f99716fa16f53eed865fc5a1",
+      "bytes": 76500,
+      "triangles": 1004
     },
     {
       "id": "module.missile-pod.t3.md",
@@ -202,9 +202,9 @@
     },
     {
       "id": "far.module.missile-pod.t3.md",
-      "sha256": "b87099185c3ebf020a09537546951c54b69b29b9124ada3f1553e98cc2c4a3bd",
-      "bytes": 108324,
-      "triangles": 1936
+      "sha256": "f1b654c94388d2fdb64b28504ac5f583f894c7df72f3c63bddda5f459cb3f4fb",
+      "bytes": 55428,
+      "triangles": 640
     },
     {
       "id": "module.missile-pod.t3.sm",
@@ -214,9 +214,9 @@
     },
     {
       "id": "far.module.missile-pod.t3.sm",
-      "sha256": "70fdeeb34db4d1583beee1356c51151765daa1b833948588bcca3fe6b59d2973",
-      "bytes": 69868,
-      "triangles": 1080
+      "sha256": "7525f33ca8a934e46c7200534dd20cf36c8975999d9de37c89d58324c2a408e4",
+      "bytes": 44856,
+      "triangles": 498
     },
     {
       "id": "module.missile-pod.t4.lg",
@@ -226,9 +226,9 @@
     },
     {
       "id": "far.module.missile-pod.t4.lg",
-      "sha256": "a83141fcb7d13ec6d46c351700edda385cbad63b0439853bca345637cbc72a02",
-      "bytes": 144756,
-      "triangles": 2648
+      "sha256": "1a48c0aafdb359bd9baf56d35fc6b02d51ff29c221ea58361b37c321d91961b0",
+      "bytes": 77736,
+      "triangles": 1004
     },
     {
       "id": "module.missile-pod.t4.md",
@@ -238,9 +238,9 @@
     },
     {
       "id": "far.module.missile-pod.t4.md",
-      "sha256": "5b56dfbc2d7e75fe86fcf2134386a8df122135fbd12c06f959ef7ece7c9c3618",
-      "bytes": 118860,
-      "triangles": 2144
+      "sha256": "ffc59d27cc8e6690fd9f0cdd7705ef7ec66408d9e497a588e9bd5e3a383ce106",
+      "bytes": 55944,
+      "triangles": 640
     },
     {
       "id": "module.missile-pod.t4.sm",
@@ -250,9 +250,9 @@
     },
     {
       "id": "far.module.missile-pod.t4.sm",
-      "sha256": "fed09215ac8b6a79fa59d0ac647888ce7de6f03befac83c6d2055e994a6d9812",
-      "bytes": 75952,
-      "triangles": 1220
+      "sha256": "2b8f507efc223215277ab4e44a7051afd4c5e5c1d25f79898d69d44b781b79b7",
+      "bytes": 44716,
+      "triangles": 498
     },
     {
       "id": "module.missile-pod.t5.lg",
@@ -262,9 +262,9 @@
     },
     {
       "id": "far.module.missile-pod.t5.lg",
-      "sha256": "cbd2f122dd53d96343ed7c88a9fb0f026ae53f054cb7efdca135747a29cbc19e",
-      "bytes": 155400,
-      "triangles": 2704
+      "sha256": "70a27a0202204394bd7287f6d75202398a0203085b8c80d7f9ff83db83a2131d",
+      "bytes": 79964,
+      "triangles": 1004
     },
     {
       "id": "module.missile-pod.t5.md",
@@ -274,9 +274,9 @@
     },
     {
       "id": "far.module.missile-pod.t5.md",
-      "sha256": "fdf7235c52447e137a2d0c2d2ae2d1258d0a704f3112978d23a19b9e92c179e1",
-      "bytes": 132764,
-      "triangles": 2296
+      "sha256": "4dca4a32be0a2911cac15b2c0b854af70f5eafe66c364a0819e1f19bbb02d8d3",
+      "bytes": 56676,
+      "triangles": 640
     },
     {
       "id": "module.missile-pod.t5.sm",
@@ -286,9 +286,9 @@
     },
     {
       "id": "far.module.missile-pod.t5.sm",
-      "sha256": "2506b9430c071034b2c2754b0932c0d1a7a940dbb62e7543c093dfd58ad5a6e0",
-      "bytes": 74820,
-      "triangles": 1184
+      "sha256": "246cfe37e03095d7ece61ce957d8f3c72fc2e06a988cbde3be4dfc6b6b5fddcb",
+      "bytes": 45688,
+      "triangles": 498
     }
   ],
   "parts": {
