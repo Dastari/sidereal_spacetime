@@ -17,6 +17,7 @@ import {
 } from "./station-smoke";
 import { talkSmoke } from "./talk-smoke";
 import { questSmoke } from "./quest-smoke";
+import { knowledgeSmoke } from "./knowledge-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -173,6 +174,7 @@ async function cameraSmoke(
     // First, because nobody talks to somebody whom the Watch is after.
     const talk = await talkSmoke(p, wait, put, eye.deck);
     const quest = await questSmoke(operator, p, wait, put);
+    const knowledge = await knowledgeSmoke(operator, p, wait, put);
     await putAboard(operator, p, wait, stationId);
     // In front of the lens, so that its swing comes past.
     const spot = [
@@ -253,6 +255,7 @@ async function cameraSmoke(
       broken: broken(),
       talk,
       quest,
+      knowledge,
     };
   } finally {
     await leaveStationCleanly(operator, p, wait);

@@ -208,7 +208,7 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
-import { createSeePlayer } from "./see-player";
+import { bodyInPicture, createSeePlayer } from "./see-player";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -931,7 +931,10 @@ async function buildWorld(
   const seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
     lampSources = createShipLampSources(),
-    shipArea = createShipArea();
+    shipArea = createShipArea(),
+    buildArea = createShipArea();
+  /** The room in which the player plans a production line. */
+  let buildRoom: LinePlan["room"];
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
     prewarm: options.webgpuPrewarm,
     asyncPipelineCreation: options.webgpuAsyncPipelines,
@@ -3470,10 +3473,12 @@ async function buildWorld(
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
-        vesselPresented &&
-          (state.interior || eva) &&
-          !focusedBodyId &&
-          !freePose
+        bodyInPicture({
+          eva: !!eva,
+          interior: state.interior,
+          roomsPresented: vesselPresented,
+          away: !!focusedBodyId || !!freePose,
+        })
           ? avatar.getAbsolutePosition()
           : undefined,
         camera.globalPosition,
@@ -3502,6 +3507,21 @@ async function buildWorld(
             )
           : undefined,
         !!eva,
+        buildRoom && vesselPresented && state.interior && !eva
+          ? buildArea(
+              shipRoot,
+              {
+                centerX: (buildRoom.x0 + buildRoom.x1) / 2,
+                centerY: (buildRoom.y0 + buildRoom.y1) / 2,
+                halfExtent: 0,
+                halfX: (buildRoom.x1 - buildRoom.x0) / 2,
+                halfY: (buildRoom.y1 - buildRoom.y0) / 2,
+              },
+              walkingElevation,
+              displayed,
+              undefined,
+            )
+          : undefined,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4866,6 +4886,7 @@ async function buildWorld(
     planLine(plan: LinePlan | undefined) {
       debugFeatures.beforeGeometryChange();
       factoryScene.plan(plan);
+      buildRoom = plan?.room;
     },
     cargoRay(x: number, y: number) {
       return shipCargo?.ray(canvas, x, y);
@@ -5266,6 +5287,10 @@ async function buildWorld(
      * back to their work. */
     holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
       stationVessel?.holdPerson(...hold);
+    },
+    /** Lets somebody on the station say a line of a talk that the server runs. */
+    tellPerson(next?: Parameters<StationVessel["tellPerson"]>[0]) {
+      stationVessel?.tellPerson(next);
     },
     /** What people on the station say now: where above their heads on the
      * canvas, in CSS pixels. */

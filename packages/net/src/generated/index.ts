@@ -91,6 +91,7 @@ import CollectSalvageByDroneReducer from "./collect_salvage_by_drone_reducer";
 import ComeBackAtBeaconReducer from "./come_back_at_beacon_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
+import CrossLeadReducer from "./cross_lead_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
 import DeliverStationHaulReducer from "./deliver_station_haul_reducer";
@@ -211,6 +212,7 @@ import PressShipButtonReducer from "./press_ship_button_reducer";
 import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "./publish_definition_reducer";
+import ReadThingReducer from "./read_thing_reducer";
 import ReadyAbilityReducer from "./ready_ability_reducer";
 import RearmShipReducer from "./rearm_ship_reducer";
 import RefillSuitPropellantReducer from "./refill_suit_propellant_reducer";
@@ -298,6 +300,7 @@ import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartStudyReducer from "./start_study_reducer";
 import StartTalkReducer from "./start_talk_reducer";
 import StopMiningRockReducer from "./stop_mining_rock_reducer";
+import StopReadingReducer from "./stop_reading_reducer";
 import StopShipAutopilotReducer from "./stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import StripShipPartReducer from "./strip_ship_part_reducer";
@@ -411,6 +414,7 @@ import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnHandRepairRow from "./own_hand_repair_table";
 import OwnHangarsRow from "./own_hangars_table";
+import OwnHearingRow from "./own_hearing_table";
 import OwnHullPlansRow from "./own_hull_plans_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnIncomingMissilesRow from "./own_incoming_missiles_table";
@@ -426,7 +430,9 @@ import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
 import OwnItemEffectsRow from "./own_item_effects_table";
 import OwnItemRollsRow from "./own_item_rolls_table";
 import OwnJobsRow from "./own_jobs_table";
+import OwnKnowledgeRow from "./own_knowledge_table";
 import OwnLawCaseRow from "./own_law_case_table";
+import OwnLeadsRow from "./own_leads_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
@@ -436,11 +442,13 @@ import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
 import OwnProgressRow from "./own_progress_table";
+import OwnQuestPastRow from "./own_quest_past_table";
 import OwnQuestsRow from "./own_quests_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
 import OwnReactionsRow from "./own_reactions_table";
+import OwnReadingRow from "./own_reading_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnRepairOfferRow from "./own_repair_offer_table";
@@ -1048,6 +1056,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnHangarsRow),
+  ownHearing: __table({
+    name: 'own_hearing',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnHearingRow),
   ownHullPlans: __table({
     name: 'own_hull_plans',
     indexes: [
@@ -1153,6 +1168,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnJobsRow),
+  ownKnowledge: __table({
+    name: 'own_knowledge',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnKnowledgeRow),
   ownLawCase: __table({
     name: 'own_law_case',
     indexes: [
@@ -1160,6 +1182,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnLawCaseRow),
+  ownLeads: __table({
+    name: 'own_leads',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnLeadsRow),
   ownMapShips: __table({
     name: 'own_map_ships',
     indexes: [
@@ -1223,6 +1252,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnProgressRow),
+  ownQuestPast: __table({
+    name: 'own_quest_past',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnQuestPastRow),
   ownQuests: __table({
     name: 'own_quests',
     indexes: [
@@ -1258,6 +1294,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnReactionsRow),
+  ownReading: __table({
+    name: 'own_reading',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnReadingRow),
   ownRearmStation: __table({
     name: 'own_rearm_station',
     indexes: [
@@ -2299,6 +2342,7 @@ const reducersSchema = __reducers(
   __reducerSchema("come_back_at_beacon", ComeBackAtBeaconReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
+  __reducerSchema("cross_lead", CrossLeadReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
   __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),
   __reducerSchema("deliver_station_haul", DeliverStationHaulReducer),
@@ -2419,6 +2463,7 @@ const reducersSchema = __reducers(
   __reducerSchema("press_station_door", PressStationDoorReducer),
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),
   __reducerSchema("publish_definition", PublishDefinitionReducer),
+  __reducerSchema("read_thing", ReadThingReducer),
   __reducerSchema("ready_ability", ReadyAbilityReducer),
   __reducerSchema("rearm_ship", RearmShipReducer),
   __reducerSchema("refill_suit_propellant", RefillSuitPropellantReducer),
@@ -2506,6 +2551,7 @@ const reducersSchema = __reducers(
   __reducerSchema("start_study", StartStudyReducer),
   __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("stop_mining_rock", StopMiningRockReducer),
+  __reducerSchema("stop_reading", StopReadingReducer),
   __reducerSchema("stop_ship_autopilot", StopShipAutopilotReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("strip_ship_part", StripShipPartReducer),

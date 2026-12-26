@@ -297,6 +297,12 @@ test("piece and price together: a smelter by hand, then belts and crates", () =>
   expect(layout().pieces).toHaveLength(2);
   const crates = [...db().factoryStore.by_line.filter(lineRow()!.id)];
   expect(crates).toHaveLength(2);
+  // Two crates are told apart, by the names the machine window uses.
+  expect(
+    crates
+      .map((c) => db().inventoryContainer.id.find(c.containerId)!.name)
+      .sort(),
+  ).toEqual(["Crate 1", "Crate 2"]);
   // What is made now goes along the belt into the crate.
   as(owner, "orderFactoryMachine", {
     ...machine,

@@ -90,7 +90,7 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
-export type { ChartStation, ChartView } from "./tactical-map";
+export type { ChartLead, ChartStation, ChartView } from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,
@@ -677,6 +677,10 @@ export type GameUIActions = FireActions &
       Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
+    /** Follow or stop following one, and let the marker lead to one, at the edge of the screen. */
+    questTracker?: { follow(id: string): void; choose(id: string): void };
+    /** The quest window at one lead. */
+    openLead?: (id: string) => void;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
     questGuide?: () => QuestGuide | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
@@ -975,6 +979,8 @@ export function createGameUI(
   const contextNotice = createContextNotice(ui);
   /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
   let gunsNote: { until: number } | undefined;
+  /** The quests without a card are listed under the cards. */
+  let moreQuests = false;
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -1799,7 +1805,7 @@ export function createGameUI(
         ? questRevision(
             currentActions.quests?.() ?? [],
             currentActions.questNotice?.(),
-          )
+          ) + (currentActions.questTracker && controls.aiming() ? "aim" : "")
         : "") +
       // The seconds of a station's warning, and before radiation wears the ship.
       (state.stationNotice?.kind === "attacker" ||
@@ -2280,7 +2286,21 @@ export function createGameUI(
     const small = w < 900 || h < 600,
       questW = small ? Math.min(220, w - 24) : 260,
       questX = (navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16)) - questW,
-      questsShown = quests.some((q) => q.tracked) && (!navVisible || w >= 900);
+      // Whoever aims means the world behind the cards.
+      questTracker =
+        currentActions.questTracker && !controls.aiming()
+          ? {
+              ...currentActions.questTracker,
+              more: moreQuests,
+              toggleMore: () => {
+                moreQuests = !moreQuests;
+                ui.invalidate();
+              },
+            }
+          : undefined,
+      questsShown =
+        quests.some((q) => q.tracked || (questTracker && !q.failed)) &&
+        (!navVisible || w >= 900);
     const contextPlate = contextNotice.draw(notice, {
       ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
       y: state.seated && !state.interior ? 128 : 64,
@@ -2794,6 +2814,7 @@ export function createGameUI(
                       ? "offered"
                       : undefined,
                 }),
+            questTracker,
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }
@@ -4028,6 +4049,12 @@ export function createGameUI(
         return;
       }
       change();
+    },
+    /** The chart of this star system, with this place in the middle. */
+    showOnChart(place: { x: number; y: number; across?: number }) {
+      if (!state.connected || !state.tactical) return false;
+      tactical.show(state, place);
+      return tactical.open;
     },
     openRepairStock(deviceId: string) {
       if (

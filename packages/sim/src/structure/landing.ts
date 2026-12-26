@@ -12,8 +12,7 @@ import {
   type StructureLayer,
   type StructureSlot,
 } from "./layers";
-import { type BuiltStructure, type Range, type StructureInput } from "./input";
-import { insetOutline } from "./outline";
+import { type BuiltStructure, type Range } from "./input";
 import { type Look, octagon, Pen } from "./pen";
 
 type P2 = readonly [number, number];
@@ -1131,21 +1130,3 @@ export function stairsPose(
 /** Which piece a pose belongs to: both rams are one shape. */
 export const pieceOf = (name: string) =>
   name.replace(/^(ram|ramRod)[AB]$/, "$1");
-
-/** The underside of the hull, closed between its keels. Only a ship that stands high
- * shows it. */
-export function underside(
-  out: BuiltStructure,
-  { volumes, belly = 0 }: Pick<StructureInput, "volumes" | "belly">,
-) {
-  const main = volumes.find(({ rooms }) => rooms);
-  if (!main || !belly) return;
-  const [bottom] = main.z,
-    up = Math.round(bottom - belly * 0.82) + 1;
-  const pen = new Pen(out, "outside", { x: 0, y: 0, turn: 0 });
-  for (const loop of insetOutline(main.outline, 10))
-    pen.prism("hull.keel", "plate", "secondary", "up", loop, [up, up + 1], {
-      skip: ">|",
-      skin: "deck",
-    });
-}

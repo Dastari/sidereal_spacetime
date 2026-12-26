@@ -65,6 +65,7 @@ import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
+import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -797,6 +798,8 @@ import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
+import * as knowledge from "./rules/knowledge";
+import * as knowledgeTables from "./rules/knowledge-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
@@ -1248,6 +1251,7 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    lastingSecretRow,
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
@@ -1302,6 +1306,7 @@ const db = schema(
     stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
+    stationSight: stationPlanTables.stationSight,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
     hangarGuest: stationDockingTables.hangarGuest,
@@ -1332,6 +1337,10 @@ const db = schema(
     activeScene: ruleTables.activeScene,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
+    characterFact: knowledgeTables.characterFact,
+    characterLead: knowledgeTables.characterLead,
+    activeReading: knowledgeTables.activeReading,
+    activeHearing: knowledgeTables.activeHearing,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
@@ -2496,6 +2505,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
+    makeLastingSecret(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -3083,7 +3093,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
-    if (secondChanged) findPlaces(ctx);
+    if (secondChanged) {
+      stationWays.checkStationSights(ctx.db);
+      findPlaces(ctx);
+      knowledge.stepLeads(ctx, connected);
+    }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     noteStepBefore(undefined);
@@ -5974,6 +5988,44 @@ export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
+);
+export const ownQuestPast = db.view(
+  { name: "own_quest_past", public: true },
+  t.array(ruleTables.ownQuestPastProjection),
+  auth.gameView(quests.ownQuestPast),
+);
+// What the character knows, and what they read or hear at this moment (#1783).
+export const ownKnowledge = db.view(
+  { name: "own_knowledge", public: true },
+  t.array(knowledgeTables.ownKnowledgeProjection),
+  auth.gameView(knowledge.ownKnowledge),
+);
+export const ownLeads = db.view(
+  { name: "own_leads", public: true },
+  t.array(knowledgeTables.ownLeadProjection),
+  auth.gameView(knowledge.ownLeads),
+);
+export const ownReading = db.view(
+  { name: "own_reading", public: true },
+  t.array(knowledgeTables.ownReadingProjection),
+  auth.gameView(knowledge.ownReading),
+);
+export const ownHearing = db.view(
+  { name: "own_hearing", public: true },
+  t.array(knowledgeTables.ownHearingProjection),
+  auth.gameView(knowledge.ownHearing),
+);
+export const readThing = db.reducer(
+  { piece: t.string() },
+  auth.gameAction(alive(knowledge.readThing), true),
+);
+export const stopReading = db.reducer(
+  {},
+  auth.gameAction(knowledge.stopReading, true),
+);
+export const crossLead = db.reducer(
+  { topic: t.string(), crossed: t.bool() },
+  auth.gameAction(knowledge.crossLead),
 );
 export const ownStationWork = db.view(
   { name: "own_station_work", public: true },

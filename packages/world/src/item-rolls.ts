@@ -180,8 +180,7 @@ export const itemRollProjection = t.row("VisibleItemRoll", {
   skin: t.string(),
   silenced: t.bool(),
 });
-/** Rolls of the items the viewer can see, or would see beside a crate on their deck: this view must
- * not run at every step. Never the seed, the event or the maker's id. */
+/** Rolls of the items the viewer can see. This view must not run at every step. Never the seed, the event or the maker's id. */
 export function ownItemRolls(ctx: ReadContext) {
   return [...visibleItemIds(ctx)].flatMap((itemId) => {
     const r = ctx.db.itemRoll.itemId.find(itemId);

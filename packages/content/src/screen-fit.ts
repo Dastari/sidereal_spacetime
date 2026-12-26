@@ -1,0 +1,93 @@
+/**
+ * How much a screen in the world can say. The player's monitor decides, not the
+ * canvas behind the glass: from the room a large wall screen covers about 160 x 73
+ * real pixels of a monitor with 1080 lines, and a desk screen 41 x 20. So a page
+ * has two states, one that is read from the room and one for whoever uses it.
+ */
+export type ScreenUse = "room" | "use";
+export interface GlassSize {
+  readonly widthM: number;
+  readonly heightM: number;
+}
+
+/** The camera of a station at its usual zoom: so many metres of the world lie one
+ * above the other in the picture, and it looks down by so much. */
+const VIEW_M = 16.2,
+  LOOKS_DOWN = (35.26 * Math.PI) / 180;
+/** No letter covers fewer real pixels than this. */
+export const LEAST_LETTER_PX = 14;
+/** The monitor that the page for the room is made for. */
+export const ROOM_LINES = 1080;
+/** Of the view that a screen in use fills. */
+export const USE_FILLS = 0.86;
+/** Real pixels for one metre on a wall, seen from the room, on a monitor with this
+ * many lines. Heights are shorter by the way the camera looks down. */
+export const roomPixelsPerM = (lines = ROOM_LINES) => ({
+  across: lines / VIEW_M,
+  up: (lines / VIEW_M) * Math.cos(LOOKS_DOWN),
+});
+/** Real pixels of a glass on such a monitor. */
+export function glassPixels(
+  { widthM, heightM }: GlassSize,
+  use: ScreenUse,
+  monitor: { width: number; height: number },
+) {
+  if (use === "room") {
+    const { across, up } = roomPixelsPerM(monitor.height);
+    return { width: widthM * across, height: heightM * up };
+  }
+  const k = Math.min(monitor.width / widthM, monitor.height / heightM);
+  return { width: widthM * k * USE_FILLS, height: heightM * k * USE_FILLS };
+}
+
+export interface ScreenFit {
+  readonly use: ScreenUse;
+  /** The page, in units of the interface. */
+  readonly width: number;
+  readonly height: number;
+  /** No letter is smaller, in the same units. Infinity: there is no room for one. */
+  readonly least: number;
+  /** Pixels of the canvas for one unit. */
+  readonly scale: number;
+}
+/** In use a page is so high, or so wide on an upright glass: letters of 16 are then
+ * an eighteenth of the height. */
+const USE_HEIGHT = 288,
+  USE_WIDTH = 240,
+  USE_LEAST = 16;
+/** Canvas pixels: enough for the closest zoom from the room, and for a glass that
+ * fills a monitor with 720 lines. */
+const ROOM_CANVAS_PER_M = 213,
+  MOST = { room: [768, 384], use: [1280, 720] } as const;
+const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
+
+/** Size of a page and of its canvas for a glass in one of its two states. */
+export function fitScreen(size: GlassSize, use: ScreenUse): ScreenFit {
+  const { widthM, heightM } = size;
+  if (use === "room") {
+    const { across, up } = roomPixelsPerM(),
+      height = heightM * across,
+      least = (LEAST_LETTER_PX * across) / up;
+    return {
+      ...{ use, width: widthM * across, height },
+      // One line of letters needs a little air above and below.
+      least: height >= least * 1.6 ? Math.ceil(least) : Infinity,
+      scale: canvasPixels(size, use).width / (widthM * across),
+    };
+  }
+  const k = heightM > widthM ? USE_WIDTH / widthM : USE_HEIGHT / heightM,
+    width = widthM * k;
+  return {
+    ...{ use, width, height: heightM * k, least: USE_LEAST },
+    scale: canvasPixels(size, use).width / width,
+  };
+}
+export function canvasPixels({ widthM, heightM }: GlassSize, use: ScreenUse) {
+  const [w, h] = MOST[use],
+    perM = Math.min(
+      w / widthM,
+      h / heightM,
+      use === "room" ? ROOM_CANVAS_PER_M : Infinity,
+    );
+  return { width: even(widthM * perM), height: even(heightM * perM) };
+}

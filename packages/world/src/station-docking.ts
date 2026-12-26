@@ -51,8 +51,7 @@ import {
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
 import { channelUnderDoor } from "@sidereal/sim/station-channel";
-import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
-import { flightNeeds } from "@sidereal/sim/ship-new";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { inDoorwayLane, type evaExitThrough } from "@sidereal/sim/eva";
@@ -108,6 +107,7 @@ import { endHangarPasses } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
+import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import { stepStarts } from "./world-clock";
 
@@ -555,12 +555,8 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   if (below) fail(below);
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
-  if (isUnfinishedShip(binding.doc, binding.catalog)) {
-    const need = flightNeeds(binding.doc, binding.catalog).find(
-      (n) => !n.first && !n.done,
-    );
-    fail(`This ship cannot fly yet: ${need?.label ?? "Engine"} is missing`);
-  }
+  const open = cannotFlyYet(binding.doc, binding.catalog);
+  if (open) fail(`This ship cannot fly yet. ${open}`);
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,
@@ -1152,11 +1148,17 @@ export function visibleStationBerths(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     admission = actor && ctx.db.worldAdmission.characterId.find(actor.id);
   if (!admission) return [];
-  const rows = [];
+  const rows = [],
+    aboard = ctx.db.stationVisit.characterId.find(actor.id)?.stationId;
+  let ships: ReadonlySet<string> | undefined;
   for (const host of ctx.db.stationPlanHost.by_system.filter(
     admission.systemId,
   )) {
     if (!stationKnownTo(ctx.db, host, ctx.sender)) continue;
+    /** Aboard the station its boards name the ships; from outside only who sees them (#1786). */
+    const named = (shipId: string) =>
+      aboard === host.stationId ||
+      (ships ??= new Set(visibleShipIds(ctx))).has(shipId);
     const used = new Set<string>(),
       kept = new Map<string, BerthClaim>();
     for (const claim of ctx.db.stationBerthClaim.by_station.filter(
@@ -1174,8 +1176,9 @@ export function visibleStationBerths(ctx: ReadContext) {
         stationId: host.stationId,
         berthId: claim.berthId,
         state: claim.phase,
-        // A reservation names nobody. A ship at the berth can be seen anyway.
-        shipId: claim.phase === "assigned" ? "" : claim.shipId,
+        // A reservation names nobody.
+        shipId:
+          claim.phase !== "assigned" && named(claim.shipId) ? claim.shipId : "",
         collarM: claim.collarM,
         shiftM: claim.shiftM,
         phaseMicros: claim.phaseMicros,
