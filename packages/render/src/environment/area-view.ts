@@ -183,8 +183,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       })),
       moves = now.update({
         ...{ x: f.x, y: f.y, dt: f.dt },
-        weight: fog.weight,
-        healS: fog.healS,
+        weight: fog.weight ?? 0.5,
+        healS: fog.healS ?? 9,
         sources: (dt, middle) =>
           stir.take(dt, middle, f, f.hulls ?? [], rocks, wind),
       });

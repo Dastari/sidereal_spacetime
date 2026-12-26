@@ -31,14 +31,25 @@ try {
     }),
     send = (method, params) => client.send(method, params, sessionId),
     run = async (expression) => {
-      const r = await send("Runtime.evaluate", {
-        ...{ expression, returnByValue: true, awaitPromise: true },
-      });
+      // A page that has crashed never answers.
+      const r = await Promise.race([
+        send("Runtime.evaluate", {
+          ...{ expression, returnByValue: true, awaitPromise: true },
+        }),
+        gone,
+        sleep(600_000).then(() => {
+          throw Error("No answer in ten minutes");
+        }),
+      ]);
       if (r.exceptionDetails)
         throw Error(r.exceptionDetails.exception?.description);
       return r.result.value;
     };
+  let crashed;
+  const gone = new Promise((_, no) => (crashed = no));
+  gone.catch(() => {});
   client.on((m) => {
+    if (/targetCrashed/.test(m.method)) crashed(Error("The page crashed"));
     if (m.method === "Runtime.consoleAPICalled" && m.params.type !== "log")
       problems.push(
         m.params.args
@@ -50,10 +61,12 @@ try {
       problems.push(m.params.exceptionDetails.exception?.description);
   });
   await send("Runtime.enable");
+  await send("Inspector.enable");
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", {
     ...{ width, height, deviceScaleFactor: 1, mobile: false },
   });
+  const opened = Date.now();
   await send("Page.navigate", {
     url: `http://127.0.0.1:${port}/ambience.html?w=${width}&h=${height}&fogMotion=${option("motion", "full")}`,
   });
@@ -65,7 +78,15 @@ try {
       await send("Page.reload");
       await sleep(2000);
     }
-    if (i > 1400) throw Error("Never ready: " + (await run("window.__error")));
+    if (i % 120 === 119)
+      console.log(
+        "waits",
+        await run(`JSON.stringify({ error: window.__error, areas: !!window.__areas, files: performance.getEntriesByType("resource").length,
+          items: window.__scene?.getWaitingItemsCount(),
+          meshes: window.__scene?.meshes.filter((m) => m.isEnabled() && m.subMeshes?.length && !m.isReady(true)).slice(0, 6).map((m) => m.name + " " + m.material?.name),
+          textures: window.__scene?.textures.filter((t) => !t.isReady()).slice(0, 6).map((t) => t.name) })`),
+      );
+    if (i > 1400) throw Error("Never ready");
     await sleep(500);
   }
   for (const look of looks) {
@@ -73,8 +94,8 @@ try {
     mkdirSync(folder, { recursive: true });
     await run(`(async () => { __areas.look = ${JSON.stringify(look)};
     window.__next ??= () => new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));
-    const T0 = 4_000_000, HIT = 7.4, quiet = ${rest.includes("--quiet")};
-    const struck = __areas.nearStrike(T0 + 10_000), start = struck - 10_000;
+    const HIT = 7.4, quiet = ${rest.includes("--quiet")};
+    let start = 0;
     // The way of the ship, a step at a time: straight on, a hard turn, then it glides.
     const way = [{ x: 1480, y: -180, heading: 0 }];
     for (let i = 1; i < 400; i++) {
@@ -85,9 +106,9 @@ try {
       way.push({ heading, x: a.x - Math.sin(heading) * speed / 15, y: a.y + Math.cos(heading) * speed / 15 });
     }
     const hit = { x: way[111].x + 6, y: way[111].y + 44 };
-    window.__at = async (i) => {
+    window.__at = async (i, ms = start + i * 1000 / 15) => {
       const t = i / 15;
-      __areas.hold(start + i * 1000 / 15);
+      __areas.hold(window.__clock = ms);
       const left = HIT - t;
       Object.assign(__areas, { at: way[Math.max(0, i)], view: ${JSON.stringify(option("view", "flight"))}, half: 66,
         thrust: quiet ? 0 : t < 7 ? 0.9 : 0,
@@ -96,12 +117,19 @@ try {
       __areas.show();
       await __next();
     };
-    // The shaders come first, then the fog has stood for a while.
-      for (let i = 0; i < 400 && (i < 60 || !(__scene.getMeshByName("fog-stream")?.isEnabled() || ${option("motion", "full") === "off"})); i++) {
-        await __at(${from}); __areas.hold(start - 60_000 + i * 66); __areas.show(); await __next(); await new Promise((r) => setTimeout(r, 20));
-      }
-      for (let i = 0; i < 30; i++) { __areas.hold(start - 2100 + i * 66); __areas.show(); await __next(); }
+    // The shaders come first, then the fog stands for a while, until a strike is ten seconds away. The clock only
+    // ever goes on: whatever moves would have to catch up with a leap.
+    window.__clock ??= 4_000_000;
+    const still = async (ms) => { await __at(${from}, ms); await new Promise((r) => setTimeout(r, 10)); };
+    const off = ${option("motion", "full") === "off"};
+    for (let i = 0; i < 400 && (i < 45 || !(off || __scene.getMeshByName("fog-stream")?.isEnabled())); i++) await still(__clock + 66);
+    start = __areas.nearStrike(__clock + 13_000) - 10_000;
+    while (__clock < start + ${from} * 66 - 2100) await still(Math.min(__clock + 500, start + ${from} * 66 - 2100));
+    for (let i = 0; i < 30; i++) await still(__clock + 66);
     })()`);
+    console.log(
+      `${look}: ${Math.round((Date.now() - opened) / 1000)} s to the first picture`,
+    );
     const began = Date.now();
     for (let i = from; i < frames; i++) {
       await run(`__at(${i})`);
