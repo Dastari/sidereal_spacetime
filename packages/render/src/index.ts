@@ -1704,7 +1704,7 @@ async function buildWorld(
     const shown = lampSources.step(ships, dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
-      moved = lampModels.update(lamps);
+      moved = lampModels.update(lamps, shipLamps.hasHalo);
     const lit = shipLamps.update(
       lampSources.lamps(lamps),
       function* () {
