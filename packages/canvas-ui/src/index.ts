@@ -998,7 +998,9 @@ export function createGameUI(
     !!atHelm() &&
     !!currentActions.target?.contacts &&
     state.status === "ready" &&
-    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    // Also with the deck in view.
+    !state.eva &&
+    !!state.shipHud &&
     !menu &&
     !inventory?.isOpen();
   const hasShipSystems = () =>
@@ -1668,8 +1670,11 @@ export function createGameUI(
   let readout = true;
   /** Labels, tooltips and words that move with the world over the panels. */
   let following = "";
+  /** What the range box keeps clear of. The kit has no panels at hand while it draws the marks. */
+  let occupied: Rect[] = [];
   const marksRevision = () => {
     if (!tracked) return "";
+    occupied = [...instruments, ...ui.panels, ...(tipBox ? [tipBox] : [])];
     const { framed, edge, guide } = tracked;
     const hatches = showHatches()
       ? hatchRevision(actions.hatchGuidance?.() ?? [])
@@ -1703,10 +1708,7 @@ export function createGameUI(
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() +
-          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
-            Object.values(r).map(Math.round),
-          ),
+        ].join() + occupied.map((r) => Object.values(r).map(Math.round)),
     ].join(";");
   };
   ui.marks = {
@@ -1741,11 +1743,7 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [
-            ...instruments,
-            ...(tipBox ? [tipBox] : []),
-            ...edge.map(markerBounds),
-          ],
+          [...occupied, ...edge.map(markerBounds)],
           readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
@@ -3764,6 +3762,7 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
+        if (row) instruments.push(row);
         // Also for a pilot without such keys, who joined somebody else.
         if (state.skillNote)
           drawSkillNote(

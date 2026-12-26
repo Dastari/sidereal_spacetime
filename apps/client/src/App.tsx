@@ -21,7 +21,7 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
-import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
+import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { letGoMark } from "./let-go";
@@ -7994,17 +7994,7 @@ export default function App({
         db = connection.current?.db,
         from = observerNow();
       if (lock) return true;
-      if (!db || !from) return false;
-      for (const row of db.ownScannerContacts.iter()) {
-        if (!row.hostile && !row.atWar) continue;
-        const at = db.visibleShipMotion.shipId.find(row.shipId);
-        if (
-          at?.systemId === from.systemId &&
-          Math.hypot(at.x - from.x, at.y - from.y) < FIGHT_RANGE_M
-        )
-          return true;
-      }
-      return false;
+      return !!db && !!from && enemyNear(db, from);
     };
     const pointerUp = (event: PointerEvent) => {
       if (event.type === "pointercancel") helmTap.cancel();
