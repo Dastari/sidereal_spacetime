@@ -10,6 +10,7 @@ import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
 import { planMapGates, type MapGateHooks } from "./system-gates";
+import { settledHeight } from "@sidereal/sim/rock-bands";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -291,7 +292,7 @@ export function writeMapFields(
       fieldId: rock.fieldId,
       x: rock.x,
       y: rock.y,
-      height: rock.height,
+      height: settledHeight(rock.height, rock.radius),
       radius: rock.radius,
       seed: rock.seed,
       resourcesJson: JSON.stringify(rock.resources),

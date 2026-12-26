@@ -45,6 +45,7 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "front-light.md": "Ship lamp",
   "spot-light.sm": "Ship lamp",
   "spot-light.md": "Ship lamp",
+  "outside-camera.sm": "Ship camera",
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
   FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];

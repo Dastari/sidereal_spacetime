@@ -16,6 +16,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
@@ -82,7 +83,12 @@ import {
   type EconomyEffect,
 } from "./developer-economy";
 import { setPatrol, type PatrolEffect } from "./developer-patrols";
-import { openShop, setStock, type ShopEffect } from "./developer-shops";
+import {
+  callStation,
+  openShop,
+  setStock,
+  type ShopEffect,
+} from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
@@ -276,10 +282,7 @@ function requireRoom(
       fail("A planet, moon or star is in the way");
   }
   for (const rock of db.fieldAsteroid.by_system.filter(systemId))
-    if (
-      Math.abs(rock.height) < rock.radius + 10 &&
-      distance(rock) < rock.radius + GAP_M
-    )
+    if (onPlane(rock) && distance(rock) < rock.radius + GAP_M)
       fail("An asteroid is in the way");
 }
 function requireRoomForShip(
@@ -1322,6 +1325,8 @@ function undo(w: Work, operationId: string): Effect {
         : configureJumpDrive(w, effect.id, false);
     case "shop":
       return openShop(w, effect.before);
+    case "station-state":
+      return callStation(w, effect.before);
     case "stock":
       return setStock(w, effect.before);
     case "patrol":
@@ -1418,6 +1423,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       };
     case "shop":
       return openShop(w, change);
+    case "station-state":
+      return callStation(w, change);
     case "stock":
       return setStock(w, change);
     case "patrol":

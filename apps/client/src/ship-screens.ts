@@ -1,0 +1,85 @@
+/** The screens inside a ship (#1761), from the view `own_ship_screens`. No row: the server tells this player
+ * nothing of them. */
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import type { ScreenFeedRow } from "@sidereal/content/world-screens";
+import {
+  shipCameras,
+  shipScreens,
+  type ShipCamera,
+} from "@sidereal/sim/ship-cameras";
+import type { PanelCameras } from "./station-screens";
+
+export interface ShipScreensRow {
+  shipId: string;
+  out: string;
+  panels: readonly {
+    screenId: string;
+    wired: readonly string[];
+    chosen: string;
+  }[];
+}
+type Pictures = Record<"inside" | "outside", ScreenFeedRow["state"]>;
+const pictureOf = (
+  camera: ShipCamera,
+  row: ShipScreensRow,
+  states: Pictures,
+) => {
+  const state = camera.room ? states.inside : states.outside;
+  return state === "live" &&
+    camera.mountId &&
+    row.out.split(",").includes(camera.mountId)
+    ? "no-signal"
+    : state;
+};
+
+/** Whose picture is where: `<screen>:<slot>` to a camera. */
+export const shipScreenPicks = (
+  row: ShipScreensRow | undefined,
+): ReadonlyMap<string, string> =>
+  new Map(
+    row?.panels.flatMap(({ screenId, wired, chosen }) => {
+      const camera = chosen || wired[0];
+      return camera ? [[`${screenId}:0`, camera] as const] : [];
+    }),
+  );
+const labelled = ({ id, name, part }: ShipCamera) => ({
+  id,
+  name: part === "outside" ? `${name}, outside` : name,
+});
+
+/** What the page "Cameras" of a wall screen offers. */
+export function shipPanelCameras(
+  doc: ShipPrefabDocumentV1,
+  row: ShipScreensRow | undefined,
+  states: Pictures,
+  screenId: string,
+): PanelCameras | undefined {
+  const screen = shipScreens(doc).find(({ id }) => id === screenId);
+  if (!screen?.page || !row) return undefined;
+  const wired = row.panels.find((p) => p.screenId === screenId)?.wired ?? [],
+    all = shipCameras(doc),
+    cameras = wired.flatMap((id) => all.filter((c) => c.id === id)),
+    chosen = shipScreenPicks(row).get(`${screenId}:0`),
+    shown = cameras.find(({ id }) => id === chosen) ?? cameras[0];
+  return {
+    cameras: cameras.map(labelled),
+    ...(shown && { chosen: shown.id }),
+    state: shown ? pictureOf(shown, row, states) : "no-signal",
+  };
+}
+/** Every camera of the ship, for the owner who connects them. */
+export function shipWirableCameras(
+  doc: ShipPrefabDocumentV1,
+  row: ShipScreensRow | undefined,
+  screenId: string,
+) {
+  const wired = new Set(
+    row?.panels.find((p) => p.screenId === screenId)?.wired,
+  );
+  return row
+    ? shipCameras(doc).map((camera) => ({
+        ...labelled(camera),
+        wired: wired.has(camera.id),
+      }))
+    : [];
+}

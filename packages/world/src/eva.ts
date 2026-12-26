@@ -59,6 +59,7 @@ import {
   type EvaShipModel,
   type ShipPose,
 } from "@sidereal/sim/eva";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import {
   neighboringSpatialCells,
   spatialCell,
@@ -2292,7 +2293,7 @@ export function resolveEvaShot(
         if (
           rock.systemId === body.systemId &&
           // A rock below the plane of the ships stops no shot in it.
-          rock.radius > Math.abs(rock.height ?? 0) &&
+          onPlane({ ...rock, height: rock.height ?? 0 }) &&
           !inStation(rock)
         )
           circles.push({

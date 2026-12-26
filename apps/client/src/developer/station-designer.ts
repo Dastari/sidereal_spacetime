@@ -28,9 +28,20 @@ import {
   movePiece,
   roomRows,
   snapPiece,
+  standingInRoom,
   stationPieceFootprint,
   withLoad,
 } from "@sidereal/sim/station-dress";
+import type { CraneKind } from "@sidereal/content/gantry";
+import {
+  CRANE_NAMES,
+  craneAt,
+  craneWords,
+  roomOverhead,
+  walkwayAt,
+  type RoomOverhead,
+  type WalkwayTool,
+} from "@sidereal/sim/overhead-place";
 import {
   editStation,
   isServiceFixture,
@@ -69,6 +80,8 @@ export interface StationDesignerHost {
   readonly addPerson?: (planId: string, room: string) => void;
 }
 
+/** Lengths of a gantry walkway. Beside another one it becomes a part of it. */
+const WALKWAYS_M = [2, 4, 8, 12, 16] as const;
 const ROOM_SIZES = [
   [4, 4],
   [6, 6],
@@ -90,11 +103,14 @@ const GROUPS: Readonly<Record<string, string>> = {
   ...{ living: "Living rooms", medical: "Medical", office: "Office" },
   ...{ power: "Power", public: "Public places", seating: "Seats" },
   ...{ security: "Security", showroom: "Showroom", works: "Workshop" },
+  crane: "Gantries and cranes",
 };
 type Placing =
   | { readonly what: "room"; readonly size: readonly [number, number] }
   | { readonly what: "wing"; readonly size: readonly [number, number] }
   | { readonly what: "door"; readonly moves?: string }
+  | { readonly what: "walkway"; tool: WalkwayTool }
+  | { readonly what: "crane"; readonly kind: Exclude<CraneKind, "dock"> }
   | {
       readonly what: "piece";
       readonly piece: string;
@@ -157,6 +173,11 @@ export function resizeCommands(
       : []),
   ];
 }
+const NOTHING: RoomOverhead = { gantries: [], cranes: [] };
+const hasOverhead = (plan: StationPlan, room: string) => {
+  const { gantries, cranes } = roomOverhead(plan, room);
+  return gantries.length + cranes.length > 0;
+};
 /** A room with everything that is part of it. */
 export function removeRoomCommands(
   plan: StationPlan,
@@ -172,10 +193,38 @@ export function removeRoomCommands(
     ...(plan.furnish?.rooms[id]
       ? [{ do: "set-furniture" as const, room: id, rows: null }]
       : []),
+    ...(hasOverhead(plan, id)
+      ? [{ do: "set-overhead" as const, room: id, overhead: NOTHING }]
+      : []),
     { do: "remove-room", id },
   ];
 }
 
+/** What hangs over the floor of a room, for the floor plan. */
+const aboveIn = (
+  plan: StationPlan,
+  room: string,
+): NonNullable<StationFurnitureProps["above"]> => {
+  const { gantries, cranes } = roomOverhead(plan, room);
+  return [
+    ...gantries.flatMap(({ floors, stairs }) => [
+      ...floors.map((r) => ({
+        corners: cornersOf(r),
+        kind: "walkway" as const,
+      })),
+      ...stairs.map(({ rect }) => ({
+        corners: cornersOf(rect),
+        kind: "stair" as const,
+      })),
+    ]),
+    ...cranes.map(({ field, at }) => ({
+      corners: cornersOf(
+        field ?? [at![0] - 0.5, at![1] - 0.5, at![0] + 0.5, at![1] + 0.5],
+      ),
+      kind: "crane" as const,
+    })),
+  ];
+};
 /** A new wing that begins with this room, with everything that is in it. */
 function removeWingCommands(
   plan: StationPlan,
@@ -339,6 +388,32 @@ export function createStationDesigner(host: StationDesignerHost) {
       wrong: wrong ?? refusal(commands),
     };
   };
+  /** Gantries and cranes: what the pointer would put here. */
+  const overheadFor = (
+    p: Extract<Placing, { what: "walkway" | "crane" }>,
+    at: StationPoint,
+  ): {
+    room?: StationRoom;
+    rect?: StationRect;
+    commands?: StationCommand[];
+    wrong?: string;
+  } => {
+    const { plan } = work!,
+      room = roomUnder(at);
+    if (!room) return { wrong: "It goes into a room" };
+    const standing = standingInRoom(plan, room.id),
+      { rect, overhead, wrong } =
+        p.what === "walkway"
+          ? walkwayAt(plan, room, at, p.tool, standing)
+          : craneAt(plan, room, at, p.kind, standing),
+      commands = overhead && [
+        { do: "set-overhead" as const, room: room.id, overhead },
+      ];
+    return {
+      ...{ room, rect, commands },
+      wrong: wrong ?? (commands && refusal(commands)),
+    };
+  };
   const wingFor = (size: readonly [number, number], at: StationPoint) => {
     const { wing, deck, near = 2 } = host.deck(),
       { placed, wrong } = wingAt(work!.plan, wing, deck, at, size, near);
@@ -347,6 +422,17 @@ export function createStationDesigner(host: StationDesignerHost) {
   const shape = (at: StationPoint) => {
     const p = placing!,
       { plan } = work!;
+    if (p.what === "walkway" || p.what === "crane") {
+      const { rect, wrong } = overheadFor(p, at);
+      return {
+        points: rect ? cornersOf(rect) : [],
+        text:
+          p.what === "walkway"
+            ? `${p.tool.longM} m walkway`
+            : CRANE_NAMES[p.kind],
+        reason: wrong,
+      };
+    }
     if (p.what === "room") {
       const { wing, deck, near } = host.deck(),
         { room, wrong } = roomAt(plan, wing, deck, at, p.size, near);
@@ -418,6 +504,13 @@ export function createStationDesigner(host: StationDesignerHost) {
       const [first] = commands;
       if (first?.do === "add-door")
         host.pick({ kind: "door", id: first.door.id });
+    } else if (p.what === "walkway" || p.what === "crane") {
+      const { room, commands, wrong } = overheadFor(p, at);
+      if (!room || !commands || wrong) return host.refuse(wrong);
+      if (!run(commands)) return;
+      // One walkway follows the other.
+      if (p.what === "crane") placing = undefined;
+      host.pick({ kind: "room", id: room.id });
     } else {
       const room = roomUnder(at);
       if (!room) return host.refuse("Furniture goes into a room");
@@ -430,6 +523,11 @@ export function createStationDesigner(host: StationDesignerHost) {
   };
 
   const turnPicked = () => {
+    if (placing?.what === "walkway") {
+      const { tool } = placing;
+      placing.tool = { ...tool, turned: !tool.turned };
+      return host.changed();
+    }
     if (placing?.what === "piece") {
       placing.turn = ((placing.turn ?? 0) + 90) % 360;
       return host.changed();
@@ -564,16 +662,45 @@ export function createStationDesigner(host: StationDesignerHost) {
                 : []),
             ]
           : []),
-        ...[...STATION_PIECES].map(
-          ([piece, { group, bounds }]): PaletteCommand => ({
+        ...([3, 1.5] as const).flatMap((heightM) =>
+          WALKWAYS_M.map((longM): PaletteCommand => ({
+            id: `walkway-${heightM}-${longM}`,
+            label: `Walkway ${longM} m, ${heightM === 3 ? "above people" : "half height"}`,
+            group: "Gantries and cranes",
+            detail: "2 m wide, with its stairs and legs",
+            keywords: "gantry catwalk platform stairs",
+            run: () =>
+              start({
+                what: "walkway",
+                tool: { longM, heightM, turned: false, stair: "stair" },
+              }),
+          })),
+        ),
+        ...(["bridge", "jib", "arm"] as const).map((kind): PaletteCommand => ({
+          id: `crane-${kind}`,
+          label: CRANE_NAMES[kind],
+          group: "Gantries and cranes",
+          detail:
+            kind === "bridge"
+              ? `${craneWords(kind)}, over the whole room`
+              : craneWords(kind),
+          icon: iconPainter("crane"),
+          run: () => start({ what: "crane", kind }),
+        })),
+        ...[...STATION_PIECES]
+          // Parts of the ones above.
+          .filter(
+            ([piece, { group }]) =>
+              piece === "crane.desk" || !/^(gantry|crane)$/.test(group),
+          )
+          .map(([piece, { group, bounds }]): PaletteCommand => ({
             id: `piece-${piece}`,
             label: stationPieceName(piece),
             group: GROUPS[group] ?? group,
             detail: `${(bounds[3] - bounds[0]).toFixed(1)} × ${(bounds[4] - bounds[1]).toFixed(1)} m`,
             keywords: piece,
             run: () => start({ what: "piece", piece }),
-          }),
-        ),
+          })),
       ],
     );
   };
@@ -598,7 +725,10 @@ export function createStationDesigner(host: StationDesignerHost) {
     /** R turns, Delete removes, N adds. */
     key(e: Pick<KeyboardEvent, "code" | "repeat">) {
       if (!work || e.repeat) return false;
-      if (e.code === "KeyR" && (placing?.what === "piece" || picked()))
+      if (
+        e.code === "KeyR" &&
+        (placing?.what === "piece" || placing?.what === "walkway" || picked())
+      )
         turnPicked();
       else if (e.code === "KeyN") askAdd();
       else if (e.code === "Delete" && !placing) {
@@ -617,7 +747,11 @@ export function createStationDesigner(host: StationDesignerHost) {
           pick?.kind === "door"
             ? plan.doors.find((d) => d.id === pick.id)
             : undefined,
-        turning = piece ?? (placing?.what === "piece" ? placing : undefined),
+        turning =
+          piece ??
+          (placing?.what === "piece" || placing?.what === "walkway"
+            ? placing
+            : undefined),
         room = pick?.kind === "room" ? roomOf(pick.id) : undefined,
         out: ToolbarItem[] = [
           {
@@ -656,6 +790,25 @@ export function createStationDesigner(host: StationDesignerHost) {
           ...{ icon: iconPainter("trash"), danger: true, priority: 7 },
           action: remove,
         });
+      if (room && !placing && hasOverhead(plan, room.id)) {
+        const { gantries, cranes } = roomOverhead(plan, room.id),
+          last = cranes.length ? "crane" : "gantry";
+        out.push({
+          ...{ id: "remove-overhead", label: `Remove a ${last}`, text: true },
+          ...{ icon: iconPainter("trash"), danger: true, priority: 4 },
+          action: () =>
+            run([
+              {
+                do: "set-overhead",
+                room: room.id,
+                // The newest goes first.
+                overhead: cranes.length
+                  ? { gantries, cranes: cranes.slice(0, -1) }
+                  : { gantries: gantries.slice(0, -1), cranes },
+              },
+            ]),
+        });
+      }
       if (
         room &&
         plan.furnish?.rooms[room.id] &&
@@ -694,6 +847,7 @@ export function createStationDesigner(host: StationDesignerHost) {
             corners: stationPieceFootprint(row).corners,
           }))
           .sort((a, b) => a.z - b.z),
+        above: aboveIn(work.plan, room.id),
         selected: pick?.kind === "piece" ? pick.piece : undefined,
         ...(editable
           ? {
@@ -725,7 +879,11 @@ export function createStationDesigner(host: StationDesignerHost) {
               ? "Press at the outer wall where the new wing begins"
               : placing.what === "door"
                 ? "Press on a wall between two rooms"
-                : "Press in the room where it goes",
+                : placing.what === "walkway"
+                  ? "Press where the walkway goes. Beside another one it becomes a part of it. R turns it"
+                  : placing.what === "crane"
+                    ? "Press in the room that gets the crane"
+                    : "Press in the room where it goes",
         shape: ([x, y]) => shape([x, y]),
         place: ([x, y]) => place([x, y]),
         cancel: stop,

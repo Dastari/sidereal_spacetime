@@ -83,7 +83,7 @@ import {
   sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
-import { isShipLamp } from "./ship-lamps";
+import { hasShipHead } from "./ship-cameras";
 import {
   readPrefabLogic,
   validateLogicWiring,
@@ -2824,10 +2824,10 @@ export function validateMount(
   if (strict && mount.attach === "face" && spec.category !== "propulsion") {
     const along =
       mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
-    if (!isSideGun(spec) && !isShipLamp(spec.id))
+    if (!isSideGun(spec) && !hasShipHead(spec.id))
       err(
         "mount.side-engines-only",
-        `Only engines, side guns and lamps mount on side or aft faces; move ${spec.label} to the roof`,
+        `Only engines, side guns, lamps and cameras mount on side or aft faces; move ${spec.label} to the roof`,
       );
     else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
       err("mount.face-grid", `${spec.label} must stand on whole tiles`);
