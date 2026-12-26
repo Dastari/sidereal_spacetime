@@ -62,3 +62,14 @@ export function lastingSecret(
       )
     : undefined;
 }
+
+/** The seed for what lies in one wreck or crate. The rules for loot are public code, and the ids and
+ * times of a wreck are in its public row: without the secret everybody could work the loot out. */
+export function lootSeed(
+  db: Partial<Parameters<typeof lastingSecret>[0]>,
+  id: string,
+): string {
+  const { lastingSecretRow } = db,
+    bytes = lastingSecretRow && lastingSecret({ lastingSecretRow }, "loot", id);
+  return bytes ? bytesToHex(bytes) : id;
+}

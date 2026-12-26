@@ -57,6 +57,7 @@ import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
+import { lootSeed } from "./lasting-secret";
 import {
   recordItemMove,
   recordLifecycleEvent,
@@ -856,8 +857,7 @@ export function spawnShipWreckSalvage(
   }
 
   if (parsedLootTable && placedItems < SALVAGE_LIMITS.maxItemsPerSalvage) {
-    // Server-derived deterministic seed (server UUID + shipId + server timestamp).
-    const serverSeed = `${salvageId}:${shipId}:${now.toString()}`;
+    const serverSeed = lootSeed(ctx.db, `${salvageId}:${shipId}:${now}`);
     const rolled = rollLootTable(serverSeed, parsedLootTable, {
       maxItems: SALVAGE_LIMITS.maxItemsPerSalvage - placedItems,
     });
@@ -1536,7 +1536,10 @@ export function spawnFieldLootCrate(
     theme: "industrial",
     debris: "machine:6",
   });
-  const serverSeed = `${pile.id}:${input.rockId}:${input.respawnCount}:${now.toString()}`;
+  const serverSeed = lootSeed(
+    ctx.db,
+    `${pile.id}:${input.rockId}:${input.respawnCount}:${now}`,
+  );
   const rolled = rollLootTable(serverSeed, input.table, {
     maxItems: SALVAGE_LIMITS.maxItemsPerSalvage,
   });

@@ -9,6 +9,7 @@ import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import type world from "./index";
+import { lootSeed } from "./lasting-secret";
 import {
   handleShipDestruction,
   isDead,
@@ -135,7 +136,9 @@ export function settleShipLoss(
     ctx,
     shipId,
     cause,
-    pirate ? JSON.stringify(warshipLootTable(shipId)) : undefined,
+    pirate
+      ? JSON.stringify(warshipLootTable(lootSeed(ctx.db, shipId)))
+      : undefined,
     pirate ? WARSHIP_LOOT_LEVEL : undefined,
     whole.map(({ itemId }) => itemId),
   );
