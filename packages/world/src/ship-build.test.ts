@@ -646,6 +646,11 @@ it("reports and applies a newer design revision to a player-changed ship, or ref
 }, 120_000);
 
 it("keeps added hull tiles sealed, updates collision, mass, thrust, visibility, and berth fit after a paid change (#940)", () => {
+  // The lamps on the walls where this test and the next ones build.
+  change([
+    { do: "remove", id: "front-light-p" },
+    { do: "remove", id: "front-light-s" },
+  ]);
   world.stepWorldTicks(2);
   const beforeBind = shipPrefabBinding(db(), S)!;
   const beforeFlight = compilePrefabFlight(beforeBind.doc, beforeBind.catalog);

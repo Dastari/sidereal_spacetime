@@ -1,15 +1,8 @@
 import { STATION_DOCKING } from "@sidereal/sim/station-docking";
 import type { SoundCue } from "@sidereal/render/game-sound";
 import type { gameAudio } from "./game-audio";
+import { PAD, PAD_SECONDS, padMotion } from "@sidereal/sim/station-pad";
 
-type Timing = {
-  moveSeconds: number;
-  hatchSeconds: number;
-  strutSeconds: number;
-};
-// The pad prototype supplies its motion constants alongside the collar time.
-// No pad code or timing guesses are needed on a train without that prototype.
-const docking: { collarSeconds: number; pad?: Timing } = STATION_DOCKING;
 export type PadVisit = {
   shipId: string;
   stationId: string;
@@ -19,7 +12,6 @@ export type PadVisit = {
 };
 
 export function preparePad(phase: string, soon: SoundCue[]) {
-  if (!docking.pad) return;
   switch (phase) {
     case "assigned":
       soon.push("struts-out");
@@ -28,7 +20,7 @@ export function preparePad(phase: string, soon: SoundCue[]) {
       soon.push("struts-out", "pad-settle", "pad-down");
       break;
     case "sinking":
-      soon.push("roof-close", "stairs-out", "confirm");
+      soon.push("roof-close", "stairs-out", "pad-lock");
       break;
     case "docked":
       soon.push("stairs-in");
@@ -43,17 +35,16 @@ export function preparePad(phase: string, soon: SoundCue[]) {
 }
 
 /** The hull carries its own pad. No public berth list or sound through space. */
-export function createPadSounds(
-  { play, stop }: Pick<typeof gameAudio, "play" | "stop">,
-  timing = docking.pad,
-) {
+export function createPadSounds({
+  play,
+  stop,
+}: Pick<typeof gameAudio, "play" | "stop">) {
   let last: PadVisit | undefined;
   let active: SoundCue | undefined;
   return (visit?: PadVisit) => {
     const before = last;
     last = visit;
     if (
-      !timing ||
       !visit?.pad ||
       !before?.pad ||
       visit.shipId !== before.shipId ||
@@ -64,8 +55,9 @@ export function createPadSounds(
       active = undefined;
       return;
     }
-    const { moveSeconds, hatchSeconds, strutSeconds } = timing;
+    const { moveSeconds, hatchSeconds, strutSeconds } = PAD;
     const { elapsed, approach } = visit.pad;
+    const motion = padMotion(visit.phase, elapsed, approach);
     const changed = before.phase !== visit.phase;
     const priorTime = before.pad.elapsed;
     // A late first snapshot must not replay the start of a move. Once the
@@ -76,10 +68,11 @@ export function createPadSounds(
       level: number,
       start: number,
       duration: number,
+      grace = 0,
     ) {
-      if (elapsed < start || elapsed >= start + duration) return;
+      if (elapsed < start + grace || elapsed >= start + duration) return;
       current = cue;
-      if (active === cue || (!changed && priorTime >= start)) return;
+      if (active === cue || (!changed && priorTime >= start + grace)) return;
       if (active) stop(active);
       play(cue, level, 0, 0, 1, {
         motion: { elapsed: elapsed - start, duration },
@@ -93,21 +86,25 @@ export function createPadSounds(
         break;
       }
       case "sinking":
+        if (elapsed >= PAD_SECONDS) break;
         if (changed && before.phase === "clamping" && elapsed < 0.25)
           play("pad-settle", 0.72);
-        move("pad-down", 0.56, 0, moveSeconds);
+        if (motion.down < 1) move("pad-down", 0.56, 0, moveSeconds);
         move("roof-close", 0.53, moveSeconds, hatchSeconds);
         break;
       case "docked":
         if (changed && before.phase === "sinking" && elapsed < 0.25)
-          play("confirm", 0.64);
-        move("stairs-out", 0.63, 0, docking.collarSeconds);
+          play("pad-lock", 0.64);
+        move("stairs-out", 0.63, 0, STATION_DOCKING.collarSeconds);
         break;
       case "releasing":
-        move("stairs-in", 0.63, 0, docking.collarSeconds);
+        // Each obstruction restarts the server clock. Wait for the doorway
+        // to stay clear, then seek into the take. A rewind stops this voice.
+        move("stairs-in", 0.63, 0, STATION_DOCKING.collarSeconds, 0.2);
         break;
       case "rising":
-        move("roof-open", 0.53, 0, hatchSeconds);
+        if (elapsed >= PAD_SECONDS) break;
+        if (motion.hatch < 1) move("roof-open", 0.53, 0, hatchSeconds);
         move("pad-up", 0.56, hatchSeconds, moveSeconds);
         break;
       case "departing":

@@ -106,6 +106,12 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import {
+  createSpotAim,
+  helmLamps,
+  lampsAreSeen,
+  shipLampStates,
+} from "./ship-lamps";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
@@ -438,6 +444,7 @@ import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
+import { starWarning } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -818,6 +825,13 @@ export default function App({
               (row) => row.shipId,
             ),
           ),
+      ),
+    [],
+  );
+  const shipLampsCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        shipLampStates(conn?.db.visibleShipLamps.iter() ?? []),
       ),
     [],
   );
@@ -1897,6 +1911,23 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const shieldRows =
+    c && ready && actor?.shipId
+      ? [...c.db.ownShipShields.iter()].filter(
+          (row) => row.shipId === actor.shipId,
+        )
+      : undefined;
+  const radiation =
+    c && ready && actor?.connected
+      ? starWarning(
+          [...c.db.ownShipRadiation.iter()].find(
+            (row) => row.shipId === actor.shipId,
+          ),
+          bodyDestinations(navigationBodies),
+          ship,
+          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+        )
+      : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
   const closeOutsideView = closesOutsideView({
     accepted: acceptedInterior,
@@ -3356,12 +3387,7 @@ export default function App({
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
-          shields:
-            ready && c
-              ? [...c.db.ownShipShields.iter()].filter(
-                  (row) => row.shipId === actor.shipId,
-                )
-              : undefined,
+          shields: shieldRows,
           propellant:
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
@@ -3433,6 +3459,13 @@ export default function App({
                     c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
                     undefined,
                 }
+              : undefined,
+          lamps:
+            seated && c && ready && prefabShip
+              ? helmLamps(
+                  prefabShip.doc.mounts,
+                  c.db.visibleShipLamps.shipId.find(actor.shipId),
+                )
               : undefined,
           incomingMissiles:
             c && ready && actor
@@ -3604,7 +3637,8 @@ export default function App({
           ? ({ kind: "case" } as const)
           : undefined))
       : c && ready && actor?.connected
-        ? stationAttackNotice(c.db)
+        ? (stationAttackNotice(c.db) ??
+          (seated ? radiation?.notice : undefined))
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:
@@ -4160,6 +4194,25 @@ export default function App({
       }),
     );
   };
+  const toggleLamps = (kind: "front" | "spot") => {
+    const { ship, uiState } = live.current;
+    const conn = connection.current;
+    const on = uiState.shipHud?.lamps?.[kind];
+    // A ship without such a lamp: the key does nothing.
+    if (!conn?.isActive || !ship || on === undefined || !uiState.seated) return;
+    void perform(() =>
+      conn.reducers.setShipLamps({ shipId: ship.id, kind, on: !on }),
+    );
+  };
+  const spotAim = useRef(
+    createSpotAim((heading) => {
+      const conn = connection.current,
+        shipId = live.current.ship?.id;
+      // Left the seat or lost the ship meanwhile: the next direction comes from whoever sits there.
+      if (conn?.isActive && shipId)
+        void conn.reducers.aimShipSpot({ shipId, heading }).catch(() => {});
+    }),
+  );
   /** An order from the helm. A server that is behind with the ship's power is asked again, each
    * time with a new number, as long as the player still sits there. */
   const orderFromHelm = (
@@ -5423,6 +5476,24 @@ export default function App({
                     worldSound.gateMoment(gates);
                     return gates;
                   },
+                  lamps: () => {
+                    const conn = connection.current;
+                    return shipLampsCache.get(
+                      conn,
+                      getDomainRevisions(conn).shipLogic,
+                    );
+                  },
+                  aimSpot: (heading) => {
+                    const conn = connection.current,
+                      { ship, actor } = live.current;
+                    if (conn?.isActive && ship)
+                      spotAim.current.aim(
+                        ship.id,
+                        heading,
+                        () => lampsAreSeen(conn.db, ship.id, actor?.id),
+                        performance.now(),
+                      );
+                  },
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: deliveryShips.store,
@@ -5777,6 +5848,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
                     if (!stopField()) requestField(true);
@@ -6712,6 +6784,7 @@ export default function App({
       areaAudio: worldSound.areaMoment,
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
+      starAudio: worldSound.starMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -7236,6 +7309,15 @@ export default function App({
       reducedMotion,
       reducedFlash,
       screenEffects: bodyEffects,
+      lampAudio: worldSound.lampMoment,
+      equipmentAudio: (effects) => {
+        const body = bodyReading.current;
+        worldSound.equipmentMoment(
+          body ? effects : undefined,
+          !!body && (body.seated || !!(body.visor && body.suit?.helmetSealed)),
+          !!body && nightVisionReady(body).ready,
+        );
+      },
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
@@ -7278,12 +7360,14 @@ export default function App({
       : undefined;
     worldSound(sceneState.current, {
       repair: handRepairRow,
+      dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
+      radiation: evaBody || stationHere ? undefined : radiation,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
       // have several ships in view, but can hear just the one they're on.
@@ -7356,7 +7440,7 @@ export default function App({
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
               pad:
-                String(berth?.kind) === "pad"
+                berth?.kind === "pad"
                   ? {
                       elapsed:
                         serverSeconds([claim.phaseMicros]) -
@@ -7971,6 +8055,10 @@ export default function App({
           return once(toggleDefense);
         case "dark":
           return once(toggleDark);
+        case "front-lights":
+          return once(() => toggleLamps("front"));
+        case "spot-light":
+          return once(() => toggleLamps("spot"));
         case "fire":
           // A mouse button brings its own place to aim at. On foot and in
           // space the weapon in the hands listens for itself.

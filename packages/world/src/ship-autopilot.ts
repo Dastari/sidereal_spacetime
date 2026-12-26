@@ -74,6 +74,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
+import { radiatingStars } from "./star-radiation";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
@@ -173,7 +174,8 @@ function aboard(ctx: Context, shipId: string) {
 
 const radiusOf = (db: Context["db"], shipId: string) =>
   shipPrefabBinding(db, shipId)?.eva.radiusM ?? 30;
-/** Everything solid that stands still and that the owner knows of. Planets are scenery. */
+/** Everything solid that stands still and that the owner knows of, and the radiation of stars. Planets
+ * are scenery. */
 function inTheWay(
   db: Context["db"],
   systemId: string,
@@ -200,6 +202,8 @@ function inTheWay(
   }
   for (const gate of knownGates(db, systemId, owner))
     add(gate, gateRadiusM(lookOf(gate)));
+  for (const { x, y, reachM } of radiatingStars(db, systemId))
+    found.push({ x, y, hullM: reachM, radius: own + reachM });
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&

@@ -90,6 +90,7 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { createSeePlayer, opensForShip } from "./see-player";
+import { createShipLamps } from "./ship-lamps";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
 import { fadeableMaterial } from "./station/fade";
@@ -199,6 +200,22 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "build hologram");
     expect(modules).toBeGreaterThanOrEqual(4);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the light and the cones of ship lamps", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const lamps = createShipLamps(scene);
+    for (const paint of [
+      new PBRMaterial("hull", scene),
+      new StandardMaterial("rock", scene),
+    ])
+      CreateBox(paint.name, {}, scene).material = paint;
+    lamps.prepare();
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "ship lamps");
+    expect(modules).toBeGreaterThanOrEqual(6);
     scene.dispose();
   }, 30_000);
 
