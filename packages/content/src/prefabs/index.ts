@@ -235,6 +235,23 @@ const LAMPS_SINCE: Readonly<Record<string, number>> = {
   "rj.s.shuttle-plan": 3,
   "rj.xs.fighter-plan": 2,
 };
+/** The first revision with a shield (#1881); of the Shard only its generator is new, and that stands inside. */
+const SHIELD_SINCE: Readonly<Record<string, number>> = {
+  "cw.m.cutter-plan": 6,
+  "fed.l.albatross-plan": 4,
+  "fed.m.crest-plan": 4,
+  "ind.m.mule-plan": 5,
+  "rj.m.marauder-plan": 4,
+};
+const unshielded = new WeakMap<ShipPrefabDocumentV1, ShipPrefabDocumentV1>();
+function withoutShield(doc: ShipPrefabDocumentV1) {
+  let plain = unshielded.get(doc);
+  if (!plain) {
+    const mounts = doc.mounts.filter((m) => !m.component.startsWith("shield-"));
+    unshielded.set(doc, (plain = { ...doc, mounts }));
+  }
+  return plain;
+}
 const unlit = new WeakMap<ShipPrefabDocumentV1, ShipPrefabDocumentV1>();
 function withoutLamps(doc: ShipPrefabDocumentV1) {
   let plain = unlit.get(doc);
@@ -266,5 +283,7 @@ export function publishedPrefab(
   if (!doc || revision > BigInt(doc.revision)) return undefined;
   if (revision === BigInt(doc.revision)) return doc;
   if (revision < BigInt(OUTSIDE_SINCE[id] ?? 1)) return undefined;
-  return revision < BigInt(LAMPS_SINCE[id] ?? 0) ? withoutLamps(doc) : doc;
+  const then =
+    revision < BigInt(SHIELD_SINCE[id] ?? 0) ? withoutShield(doc) : doc;
+  return revision < BigInt(LAMPS_SINCE[id] ?? 0) ? withoutLamps(then) : then;
 }
