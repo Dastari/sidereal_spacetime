@@ -6,6 +6,9 @@
 import type { Condition, Quest } from "@sidereal/scripting/rules";
 
 const ON_KEYSTONE: Condition = { is: "on-station", station: "keystone" };
+const HAS_BERTH: Condition = {
+  any: [{ is: "berth", station: "keystone", state: "asked" }, ON_KEYSTONE],
+};
 /** The ship is held at a berth there, or they have left it already. */
 const ARRIVED: Condition = {
   any: [{ is: "berth", station: "keystone", state: "held" }, ON_KEYSTONE],
@@ -36,25 +39,14 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       {
         id: "helm",
         kind: "until",
-        when: {
-          any: [
-            { is: "at-helm" },
-            { is: "berth", station: "keystone", state: "asked" },
-            ON_KEYSTONE,
-          ],
-        },
+        when: { any: [{ is: "at-helm" }, HAS_BERTH] },
         leads: "helm",
         text: "Walk to the bridge and sit down at the helm",
       },
       {
         id: "berth",
         kind: "until",
-        when: {
-          any: [
-            { is: "berth", station: "keystone", state: "asked" },
-            ON_KEYSTONE,
-          ],
-        },
+        when: HAS_BERTH,
         leads: "station:keystone",
         text: "Request docking at Keystone",
       },
@@ -62,6 +54,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         id: "dock",
         kind: "until",
         when: ARRIVED,
+        needs: HAS_BERTH,
         leads: "station:keystone",
         text: "Fly to your berth and dock",
       },
