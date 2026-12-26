@@ -65,7 +65,7 @@ export type StudyItem = {
   families?: Record<string, string>;
   /** Size in the hand and on the back; the held-item default when absent. */
   handScale?: number;
-  /** The original contact shape still decides where a new rifle fit rides. */
+  /** The original contact shape still decides where a new weapon fit rides. */
   technology?: number;
   /** Lamps that change with what the gun does. */
   lights?: WeaponLights;
@@ -200,30 +200,35 @@ const GUN_FILES = new Map([
 ]);
 /** The part library has one stable revision. Each fit shares the fixed geometry and clips
  * at its distance with the other three, and only the selected fit has to be loaded. */
-const rifleFile = (name: string, level: number, far: boolean) =>
+const handFile = (name: string, level: number, far: boolean) =>
   `items/tech/${name}.t${level}${far ? ".lod1" : ""}.glb`;
-export function rifleTechnology(
+const handModelsById = new Set(["rifle", "beam-rifle", "shotgun", "pistol"]);
+export function handTechnology(
   id: string,
   key?: string,
   open: number = OPEN_TECHNOLOGY,
 ) {
   const t = readGunLook(key).technology;
-  if (t && t > 1 && t <= open && (id === "rifle" || id === "beam-rifle"))
-    return t;
+  if (t && t > 1 && t <= open && handModelsById.has(id)) return t;
 }
-const rifleModels = () =>
-  ["rifle", "beam_rifle"].flatMap((name) =>
+const handModels = () =>
+  [...handModelsById].flatMap((id) =>
     [2, 3, 4, 5].flatMap((t) =>
-      [false, true].map((far) => crewStudyUrl(rifleFile(name, t, far))),
+      [false, true].map((far) =>
+        crewStudyUrl(handFile(id.replaceAll("-", "_"), t, far)),
+      ),
     ),
   );
+// Reassign existing faces to their near colour where T1 lost the muzzle or stock accent.
+const farColours = new Map(
+  ["rifle", "pistol", "shotgun"].map((id) => [
+    "items/" + id + ".lod1.glb",
+    handFile(id, 1, true),
+  ]),
+);
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
-  if (
-    OPEN_TECHNOLOGY > 1 &&
-    file === firstGuns.items["item.rifle"].files.lod1.file
-  )
-    file = rifleFile("rifle", 1, true);
+  if (OPEN_TECHNOLOGY > 1) file = farColours.get(file) ?? file;
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_ANIMS.packs, file)
@@ -269,8 +274,8 @@ export const crewModelUrls = () => [
       Object.values(files).map(({ file }) => crewStudyUrl(file)),
     ),
     ...[...GUN_FILES.keys()].map(crewStudyUrl),
-    ...rifleModels(),
-    crewStudyUrl(rifleFile("rifle", 1, true)),
+    ...handModels(),
+    ...[...farColours.values()].map(crewStudyUrl),
     GUN_LAMP_URL,
   ]),
 ];
@@ -292,15 +297,15 @@ export function crewStudyItem(item: {
     const { mark, skin } = readGunLook(item.look),
       files = mark === PLAIN_MARK ? undefined : LOOK_MODELS[key]?.[mark],
       paint = LOOK_SKINS[skin];
-    const technology = rifleTechnology(item.id, item.look);
+    const technology = handTechnology(item.id, item.look);
     const model = key.slice(5);
     found = {
       ...plain,
       ...(technology && { technology }),
       files: technology
         ? {
-            lod0: { file: rifleFile(model, technology, false) },
-            lod1: { file: rifleFile(model, technology, true) },
+            lod0: { file: handFile(model, technology, false) },
+            lod1: { file: handFile(model, technology, true) },
           }
         : (files ?? plain.files),
       palette: { ...plain.palette, ...paint },

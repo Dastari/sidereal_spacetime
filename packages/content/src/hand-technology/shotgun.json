@@ -1,0 +1,75 @@
+{
+  "id": "shotgun",
+  "bytes": 78254,
+  "sha256": "cd6a77fdee957166b86075b826cbf09e611fabc0c3b20d3f12c6d29d9de48598",
+  "pieces": [
+    {
+      "file": "shotgun.bin",
+      "bytes": 73556,
+      "sha256": "636caba0bd4a751d453159aac286c7d88aa68e4f2f12129233dced546a8411b5"
+    },
+    {
+      "file": "shotgun.lod1.bin",
+      "bytes": 17688,
+      "sha256": "bac72a08106a43cbfbe9ff5d7afdce68093f6a0dae6e166cb52d7116109e6a4a"
+    },
+    {
+      "file": "shotgun.t1.lod1.glb",
+      "bytes": 33520,
+      "sha256": "0e139d8a02c616cf27f62307273a05d78b83a13f7dcad030479b0624e2bd6b21",
+      "triangles": 630
+    },
+    {
+      "file": "shotgun.t2.glb",
+      "bytes": 51836,
+      "sha256": "fbee70a131d2f9ebc7676d923f2e95a4dd735401f6df128dc4752c0080f590b8",
+      "triangles": 1998,
+      "icon": "shotgun.t2.webp"
+    },
+    {
+      "file": "shotgun.t2.lod1.glb",
+      "bytes": 29552,
+      "sha256": "adbbd630504bd6dd3dc1547a0ee5b0c4af95869f9d29a178a508f3cff115f8b6",
+      "triangles": 500
+    },
+    {
+      "file": "shotgun.t3.glb",
+      "bytes": 56804,
+      "sha256": "d91e186d3d60e3b9020a2e5006c0a2be8047d7336f0ef3742a07e4db0ba61ed3",
+      "triangles": 2110,
+      "icon": "shotgun.t3.webp"
+    },
+    {
+      "file": "shotgun.t3.lod1.glb",
+      "bytes": 27584,
+      "sha256": "99bdbb3c86ed60f1ad2c87208ef1e7e5cd2bc931c8a8a8639689e27a7d9017fe",
+      "triangles": 484
+    },
+    {
+      "file": "shotgun.t4.glb",
+      "bytes": 53932,
+      "sha256": "2b4b7ee7a8d6bbed0f1f83b90a725c1a410d7242c7e2c54b469f6f07de0a0fbe",
+      "triangles": 1998,
+      "icon": "shotgun.t4.webp"
+    },
+    {
+      "file": "shotgun.t4.lod1.glb",
+      "bytes": 29148,
+      "sha256": "99c135ae02446b1cc4a2276c5c1ae2fb6908eb34d41deba113bfc24f46b79645",
+      "triangles": 488
+    },
+    {
+      "file": "shotgun.t5.glb",
+      "bytes": 68400,
+      "sha256": "e5b7e9213890ac73a8c3906e9c2f4700a70cfbba05e13d274a0432186fcd3c3b",
+      "triangles": 2254,
+      "icon": "shotgun.t5.webp"
+    },
+    {
+      "file": "shotgun.t5.lod1.glb",
+      "bytes": 37380,
+      "sha256": "147b050d680646b718dd2730e173ceace0dd94a8fc2e31af40f3babec10bc21a",
+      "triangles": 584
+    }
+  ]
+}
