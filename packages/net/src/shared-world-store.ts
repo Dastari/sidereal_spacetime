@@ -33,6 +33,7 @@ export interface SharedBodyDescription {
   radius: number;
   height: number;
   name?: string;
+  starJson?: string;
 }
 export interface SharedAdmission {
   characterId: string;

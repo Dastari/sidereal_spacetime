@@ -105,9 +105,11 @@ export function berthRoute(
     start[0] + f.along[0] * beside,
     start[1] + f.along[1] * beside,
   ];
-  const spur = [start, elbow, berth.kind === "bay" ? f.at : mouth].filter(
-    (p, i, all) => !i || len(sub(p, all[i - 1]!)) > 0.5,
-  );
+  const spur = [
+    start,
+    elbow,
+    berth.kind === "bay" || berth.kind === "pad" ? f.at : mouth,
+  ].filter((p, i, all) => !i || len(sub(p, all[i - 1]!)) > 0.5);
   const before: StationPoint[] = [],
     after: StationPoint[] = [];
   let s = 0;
@@ -425,30 +427,44 @@ export function approachAdvice(
   const route = berthRoute(plan, viewer.berthId);
   const berth = shipBerths(plan).find(({ id }) => id === viewer.berthId);
   if (!route || !berth) return say("lane", "Fly to your berth.");
-  const lit = !!berth.approachLights;
+  const lit = !!berth.approachLights,
+    // The ship flies into a room of the station.
+    inside = berth.kind === "bay" || berth.kind === "pad";
   if (viewer.phase === "clamping")
     return say(
       "clamps",
       berth.kind === "cargo"
         ? "Hands off. The beams steady your ship."
-        : "Hands off. The clamps have your ship.",
+        : berth.kind === "pad"
+          ? "Hands off. The station has your ship. Weapons are off."
+          : "Hands off. The clamps have your ship.",
     );
+  if (viewer.phase === "sinking") return say("clamps", "Down to your hangar.");
+  if (viewer.phase === "rising")
+    return say("leave", "Up to the bay. Wait for the white light.");
   if (viewer.phase === "docked")
     return say(
       "docked",
       berth.kind === "cargo"
         ? `Held at ${berth.id}. Open the cargo door to unload.`
-        : berth.kind === "bay"
-          ? `Landed in ${berth.id}. Leave by the airlock.`
-          : `Docked at ${berth.id}. The way out is open.`,
+        : berth.kind === "pad"
+          ? "In your hangar. The stairs are out."
+          : berth.kind === "bay"
+            ? `Landed in ${berth.id}. Leave by the airlock.`
+            : `Docked at ${berth.id}. The way out is open.`,
     );
   if (viewer.phase === "releasing")
-    return say("leave", "Letting go. Wait for the white light.");
+    return say(
+      "leave",
+      berth.kind === "pad"
+        ? "Stairs in. Wait for the pad."
+        : "Letting go. Wait for the white light.",
+    );
   if (viewer.phase === "departing") {
     const near = nearestAlong(route.outbound, at);
     return say(
       "leave",
-      berth.kind === "bay" && near.along < lineLength(route.spur) - 1
+      inside && near.along < lineLength(route.spur) - 1
         ? "Back out slowly."
         : lit
           ? "Follow the white lights out."
@@ -465,11 +481,10 @@ export function approachAdvice(
   const left =
     lineLength(route.inbound) -
     near.along +
-    (fit.kind === "bay" ? Math.max(0, -dockingDepth(f, fit)) : 0);
+    (inside ? Math.max(0, -dockingDepth(f, fit)) : 0);
   const straight = Math.hypot(o.outM, o.sideM);
   // Before the door of a hangar, not somewhere behind the station.
-  const close =
-    straight < 45 || (fit.kind === "bay" && o.outM < 60 && straight < 90);
+  const close = straight < 45 || (inside && o.outM < 60 && straight < 90);
   if (!close) {
     if (near.distance > route.lane.width * 1.5)
       return say(
@@ -505,7 +520,7 @@ export function approachAdvice(
       straight,
       o.sideM,
     );
-  if (Math.abs(o.sideM) > box.sideM && fit.kind !== "bay") {
+  if (Math.abs(o.sideM) > box.sideM && !inside) {
     // Along the wall: say it as the pilot sees it.
     const nose =
       -Math.sin(ship.heading) * -f.along[0] * o.sideM +
@@ -529,7 +544,7 @@ export function approachAdvice(
     return say("come-in", "Line up with the bay.", straight, o.sideM);
   return say(
     "come-in",
-    fit.kind === "bay" ? "Straight in, slowly." : "Come in slowly.",
+    inside ? "Straight in, slowly." : "Come in slowly.",
     straight,
     o.sideM,
   );

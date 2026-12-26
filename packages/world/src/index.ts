@@ -698,6 +698,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as secondHand from "./second-hand";
+import {
+  stationSecondHand,
+  visibleSecondHandProjection,
+} from "./second-hand-tables";
 import * as stationHauls from "./station-hauls";
 import {
   stationHaul,
@@ -752,6 +757,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import * as hangarGuests from "./hangar-guests";
 import { stepStationGunStores } from "./station-gun-stores";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
@@ -845,11 +851,7 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import {
-  noticeForeignMotions,
-  shipMotionOf,
-  shipMotionsIn,
-} from "./ship-motion";
+import { noticeForeignMotions, shipMotionOf, everyShipIn } from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -1279,6 +1281,7 @@ const db = schema(
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    hangarGuest: stationDockingTables.hangarGuest,
     stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
@@ -1354,6 +1357,7 @@ const db = schema(
     stationYard,
     stationOrder,
     stationHaul,
+    stationSecondHand,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -2723,7 +2727,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             }
           } else {
             let count = 0;
-            for (const ship of shipMotionsIn(ctx.db, systemId)) {
+            for (const ship of everyShipIn(ctx.db, systemId)) {
               if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
@@ -5574,6 +5578,19 @@ export const ownStationBerth = db.view(
   t.array(stationDockingTables.ownStationBerthProjection),
   auth.gameView(stationDocking.ownStationBerths),
 );
+export const ownHangars = db.view(
+  { name: "own_hangars", public: true },
+  t.array(stationDockingTables.ownHangarProjection),
+  auth.gameView(hangarGuests.ownHangars),
+);
+export const letIntoHangar = db.reducer(
+  { shipId: t.string(), characterId: t.string(), allowed: t.bool() },
+  auth.gameAction(alive(hangarGuests.letIntoHangar), true),
+);
+export const chooseHangar = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(hangarGuests.chooseHangar), true),
+);
 export const requestStationBerth = db.reducer(
   { stationId: t.string(), berthId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationDocking.requestStationBerth), true),
@@ -6315,6 +6332,22 @@ export const takeStationHaul = db.reducer(
 export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationHauls.deliverStationHaul), true),
+);
+/** Additive (#1438): the rare pieces that players sold to the shops in this room. */
+export const visibleSecondHand = db.view(
+  { name: "visible_second_hand", public: true },
+  t.array(visibleSecondHandProjection),
+  auth.gameView(secondHand.visibleSecondHand),
+);
+export const buySecondHand = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(secondHand.buySecondHand), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(

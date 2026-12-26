@@ -77,6 +77,8 @@ export const systemBody = table(
     massKg: t.f64(),
     charted: t.bool(),
     name: t.string().default(""),
+    /** What a star has of its own, `StarTraits` as text; empty when it is like most of its kind (#1716). */
+    starJson: t.string().default(""),
   },
 );
 export const bodyWorldMotion = table(

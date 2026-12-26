@@ -41,9 +41,9 @@ export const patient =
 type Operator = (reducer: string, ...args: string[]) => void;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
-const operation = () => `dock-smoke-${Date.now()}-${++serial}`;
+export const operation = () => `dock-smoke-${Date.now()}-${++serial}`;
 
-async function subscribeBerths(p: StationPlayer, wait: Wait) {
+export async function subscribeBerths(p: StationPlayer, wait: Wait) {
   let applied = false;
   p.c
     .subscriptionBuilder()
@@ -54,6 +54,7 @@ async function subscribeBerths(p: StationPlayer, wait: Wait) {
       tables.ownAuthoredFlightPhysics,
       tables.visibleStationBerths,
       tables.ownStationBerth,
+      tables.ownHangars,
       tables.ownSimulationStats,
     ]);
   await wait(() => applied, "berth rows");
@@ -61,7 +62,7 @@ async function subscribeBerths(p: StationPlayer, wait: Wait) {
 
 /** Helm command. On a busy computer one may meet a late power reading and be refused: the next follows at once. */
 let refused = 0;
-async function fly(p: StationPlayer, throttle: number, turn: number) {
+export async function fly(p: StationPlayer, throttle: number, turn: number) {
   try {
     await p.fly(throttle, turn);
     refused = 0;
@@ -87,7 +88,7 @@ export async function takeSeat({ c }: StationPlayer) {
  * steps, so each new row is one second of the game. (`serverTick` follows the clock and skips lost
  * steps.) Ask often: a row that was never looked at does not count.
  */
-function gameTime({ c }: StationPlayer, seconds: number) {
+export function gameTime({ c }: StationPlayer, seconds: number) {
   const row = () => [...c.db.ownSimulationStats.iter()][0]?.tick,
     end = Date.now() + 10 * 60_000;
   let last = row(),
@@ -135,6 +136,65 @@ export async function flyIn(
   }
 }
 
+/** Out of the pilot seat and through the door that the station holds. Gives the place behind that door. */
+export async function goAshore(
+  p: StationPlayer,
+  wait: Wait,
+): Promise<StationPoint> {
+  const shipId = p.actor().shipId,
+    { stationId } = p.c.db.ownStationBerth.shipId.find(shipId)!;
+  await leaveNativePilot(p.c);
+  const { entryId } = p.c.db.ownStationBerth.shipId.find(shipId)!;
+  const { inside, normal } = prefabEvaModel(
+    STARTER_PREFAB,
+    STARTER_CATALOG,
+  ).entries.find(({ id }) => id === entryId)!;
+  const lock: StationPoint = [
+    inside[0] - normal[0] * 0.5,
+    inside[1] - normal[1] * 0.5,
+  ];
+  // On a busy server the last step may already carry them across the open door.
+  await walkStarterTo(p.c, lock).catch((error) => {
+    if (p.actor().shipId !== stationId) throw error;
+  });
+  for (let i = 0; i < 200 && p.actor().shipId === shipId; i++) {
+    await p.push(normal[0], normal[1]);
+    await sleep(60);
+  }
+  await wait(() => p.actor().shipId === stationId, "on the station");
+  return lock;
+}
+
+/** Back from the foot of the door to the same place. */
+export async function goAboard(
+  p: StationPlayer,
+  shipId: string,
+  lock: StationPoint,
+) {
+  const { toX, toY, toHeading } = p.c.db.ownStationBerth.shipId.find(shipId)!;
+  const c = Math.cos(toHeading),
+    s = Math.sin(toHeading),
+    home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
+  // The last command may still carry them out again: aboard counts once they have stayed there.
+  const aboard = () => p.actor().shipId === shipId;
+  for (const inTime = gameTime(p, 60); inTime();) {
+    if (aboard()) {
+      await p.push(0, 0);
+      for (const rest = gameTime(p, 2); rest() && aboard();) await sleep(25);
+      if (aboard()) break;
+    }
+    const [x, y] = p.at(),
+      d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
+    await p.push((home[0]! - x) / d, (home[1]! - y) / d);
+    await sleep(60);
+  }
+  await p.push(0, 0);
+  assert(
+    aboard(),
+    `back aboard: on ${p.actor().shipId} at ${p.at().join()}, home ${home.join()}`,
+  );
+}
+
 /** From the reservation to the berth, out into the station, back aboard and away. */
 async function visitBerth(
   p: StationPlayer,
@@ -171,25 +231,7 @@ async function visitBerth(
   await fly(p, 0, 0);
 
   await sleep(3500);
-  await leaveNativePilot(p.c);
-  const { entryId } = p.c.db.ownStationBerth.shipId.find(shipId)!;
-  const { inside, normal } = prefabEvaModel(
-    STARTER_PREFAB,
-    STARTER_CATALOG,
-  ).entries.find(({ id }) => id === entryId)!;
-  const lock: StationPoint = [
-    inside[0] - normal[0] * 0.5,
-    inside[1] - normal[1] * 0.5,
-  ];
-  // On a busy server the last step may already carry them across the open door.
-  await walkStarterTo(p.c, lock).catch((error) => {
-    if (p.actor().shipId !== stationId) throw error;
-  });
-  for (let i = 0; i < 200 && p.actor().shipId === shipId; i++) {
-    await p.push(normal[0], normal[1]);
-    await sleep(60);
-  }
-  await wait(() => p.actor().shipId === stationId, "on the station");
+  const lock = await goAshore(p, wait);
   await p.walkTo(way.ashore);
   assert.equal(
     stationStructure(plan.id, plan.revision)!.roomAt(2, ...p.at())?.id,
@@ -198,27 +240,7 @@ async function visitBerth(
 
   // Home the same way.
   await p.walkTo([...way.ashore].reverse().slice(1));
-  const c = Math.cos(toHeading),
-    s = Math.sin(toHeading),
-    home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
-  // The last command may still carry them out again: aboard counts once they have stayed there.
-  const aboard = () => p.actor().shipId === shipId;
-  for (const inTime = gameTime(p, 60); inTime();) {
-    if (aboard()) {
-      await p.push(0, 0);
-      for (const rest = gameTime(p, 2); rest() && aboard();) await sleep(25);
-      if (aboard()) break;
-    }
-    const [x, y] = p.at(),
-      d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
-    await p.push((home[0]! - x) / d, (home[1]! - y) / d);
-    await sleep(60);
-  }
-  await p.push(0, 0);
-  assert(
-    aboard(),
-    `back aboard: on ${p.actor().shipId} at ${p.at().join()}, home ${home.join()}`,
-  );
+  await goAboard(p, shipId, lock);
 
   await takeSeat(p);
   await p.c.reducers.leaveStationBerth({ operationId: operation() });
