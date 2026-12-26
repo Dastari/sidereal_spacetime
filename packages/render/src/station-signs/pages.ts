@@ -249,7 +249,8 @@ function secondLine(
 ) {
   const { text, body } = PANEL_LOOKS.evacuation;
   let pen = x + signTextWidth(second, cap, CAP);
-  page?.text(second, x, y, cap, text, { layer: 1 });
+  // A step above the first line, whose letters reach down to it.
+  page?.text(second, x, y, cap, text, { layer: 2 });
   const badge = (say: string, plate: Rgba, ink: Rgba) => {
     const w = signTextWidth(say, cap * 0.92, CAP) + cap * 0.55;
     pen += cap * 0.55;
