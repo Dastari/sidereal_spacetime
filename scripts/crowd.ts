@@ -1,5 +1,6 @@
 /** One measured minute after admission. Aggregate results only. */
 import { crewSight } from "../packages/net/src/crew-sight";
+import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -111,7 +112,8 @@ async function connect(index: number) {
           world.readiness.getSnapshot() &&
           (pilot || !shared || crewSight(c)?.ready === true) &&
           (pilot
-            ? !!c.db.visibleShipMotion.shipId.find(actor().shipId)
+            ? shipSight(c).stats.ready &&
+              !!c.db.visibleShipMotion.shipId.find(actor().shipId)
             : c.db.currentInteriorCrew.count() >= BigInt(walkers)),
         "scene coverage",
       );
@@ -202,6 +204,8 @@ async function run() {
     probe = players[0]!;
   await sleep(2000);
   let worst = 0,
+    oldestPending = 0,
+    stalePower = 0,
     peak = 0,
     inputs = 0,
     refused = 0,
@@ -221,6 +225,7 @@ async function run() {
       accepted = false,
       moved = false;
     const seen = () => {
+      if (done) return;
       moved = true;
       if (!accepted) return;
       worst = Math.max(worst, performance.now() - sent);
@@ -256,19 +261,24 @@ async function run() {
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
         if (sent) accepted = true;
-      } catch {
+      } catch (error) {
+        if (!accepted) sent = 0;
+        if (String(error).includes("power state is stale")) stalePower++;
         refused++;
       }
       await sleep(Math.max(0, 100 - (performance.now() - now)));
     }
+    if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
   });
   await sleep(60000);
+  const end = performance.now();
   done = true;
   const after = await metrics(),
     pause = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes;
-  const active = (await Promise.all(moving)).filter(Boolean).length;
+  const movement = await Promise.all(moving),
+    active = movement.filter(Boolean).length;
   const seconds = (after.at - before.at) / 1000,
     step = histogramDeltas(before, after)[
       "spacetime_reducer_plus_query_duration_sec:step_world"
@@ -301,8 +311,12 @@ async function run() {
       step.p95Bucket.upper === null ? null : step.p95Bucket.upper * 1000,
     viewMsPerStep: views.reduce((s, v) => s + v.ms, 0) / step.count,
     bytesPerSecond: rx / seconds,
-    worst,
+    worst: replies ? worst : null,
+    oldestPending,
     active,
+    walkersMoved: movement.slice(0, walkers).filter(Boolean).length,
+    pilotsMoved: movement.slice(walkers).filter(Boolean).length,
+    stalePower,
     inputs,
     replies,
     refused,
@@ -310,7 +324,15 @@ async function run() {
   console.info(
     "CROWD",
     JSON.stringify(result),
-    JSON.stringify(views.slice(0, 6)),
+    JSON.stringify(views.slice(0, 8)),
+  );
+  console.info(
+    "CREW",
+    scene,
+    n,
+    JSON.stringify(
+      views.filter((v) => /crew|combat_actions|active_effects/.test(v.view)),
+    ),
   );
   const table = (row: (number | string | null)[]) =>
     "| " +
@@ -320,7 +342,8 @@ async function run() {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
-    table(Object.keys(result)) +
+    "Timed over one minute. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
+      table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +
       "\n| View | Calls | Total ms |\n|---|---:|---:|\n" +
