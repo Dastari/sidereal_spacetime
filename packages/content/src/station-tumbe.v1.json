@@ -224,8 +224,7 @@
       "code": "B-F1",
       "access": "staff",
       "storeys": 3,
-      "factionId": "riftjack",
-      "floor": "patched"
+      "factionId": "riftjack"
     },
     {
       "id": "hangar-way",

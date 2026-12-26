@@ -10,6 +10,7 @@ import {
   TUMBE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
+import { TUMBE_OLD_PLAN } from "@sidereal/content/station-tumbe-old";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import {
   STATION_CHANNEL,
@@ -238,8 +239,8 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
 it("lays the hangar floor of the outpost from old hull plates, and leaves every other floor", () => {
   const { rowM } = STATION_CHANNEL,
     channel = stationChannel(
-      TUMBE_PLAN,
-      TUMBE_PLAN.berths.find(({ id }) => id === "R1")!,
+      TUMBE_OLD_PLAN,
+      TUMBE_OLD_PLAN.berths.find(({ id }) => id === "R1")!,
     )!,
     rows = channelRowCount(channel),
     length = 9;
@@ -288,13 +289,60 @@ it("lays the hangar floor of the outpost from old hull plates, and leaves every 
     ).set(true, undefined, 0, "near");
     return made;
   };
-  const outpost = floor(TUMBE_PLAN, "R1");
+  const outpost = floor(TUMBE_OLD_PLAN, "R1");
   expect(outpost.get("channel:R1:0")).toBe(rows * 2);
   expect(outpost.get("channel:R1:box")).toBeGreaterThan(400);
   expect(outpost.get("channel:R1:rivet")).toBeGreaterThan(200);
   // No more draws than the covers it replaces: shade, front and two more.
   expect(outpost.size).toBe(4);
   expect([...floor(plan, "H2").keys()].join()).not.toMatch(/box|rivet/);
+});
+
+it("lays the landing pad of the outpost from old hull plates too, over all of it", async () => {
+  const at = (plan: StationPlan, inside: boolean) =>
+      state({
+        plan,
+        inside,
+        floorSeen: () => true,
+        pads: [
+          {
+            berthId: "P1",
+            motion: { down: 0, hatch: 1, struts: 1 },
+            below: false,
+          },
+        ],
+      }),
+    hull = (shape: string, detail: string) =>
+      scene.getMeshByName(`berth-source:row:pad-hull:P1:${shape}:${detail}`),
+    view = await dockingView(at(TUMBE_PLAN, true));
+  view.update(at(TUMBE_PLAN, true), origin, 1);
+  const copies = hull("box", "near")!.thinInstanceCount;
+  expect(copies).toBeGreaterThan(1000);
+  expect(hull("rivet", "near")!.thinInstanceCount).toBeGreaterThan(400);
+  // Up to the edge of the plate, below the marks along it, and no further.
+  const wide = part("pad-hull:P1").scaling.z,
+    reach = [0, 0, -1];
+  for (const { m } of hull("box", "near")!.thinInstanceGetWorldMatrices()) {
+    reach[0] = Math.max(reach[0]!, Math.abs(m[12]!) + Math.abs(m[0]!) / 2);
+    reach[1] = Math.max(
+      reach[1]!,
+      (Math.abs(m[14]!) + Math.abs(m[10]!) / 2) * wide,
+    );
+    reach[2] = Math.max(reach[2]!, m[13]! + m[5]!);
+  }
+  expect(reach[0]).toBeCloseTo(22.85, 1);
+  expect(reach[1]).toBeCloseTo(16.85, 1);
+  expect(reach[2]! + part("pad-hull:P1").position.y).toBeLessThan(0.012);
+  // From space only the plates themselves.
+  view.update(at(TUMBE_PLAN, false), origin, 2);
+  expect(hull("box", "near")).toBeNull();
+  expect(hull("rivet", "far")).toBeNull();
+  expect(hull("box", "far")!.thinInstanceCount).toBeLessThan(copies / 3);
+  view.dispose();
+  const other = await dockingView(at(padPlan, true));
+  other.update(at(padPlan, true), origin, 1);
+  expect(hull("box", "near")).toBeNull();
+  other.dispose();
 });
 
 it("draws old hull plates only as far as the covers reach under the rim", () => {

@@ -770,7 +770,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
       { section: "Repair stock", goods: ["repair"], full: 20 },
-      // What the repair bay mends ships with (#1626). One reactor takes 600 iron and 750 copper.
+      // What the station mends ships with (#1626). One reactor takes 600 iron and 750 copper.
       // Over the counter iron and glass are dear, as they have to come from far away (#1441). For a
       // repair they keep the price of every other shelf here (`repairPrice`).
       { section: "Repair metal", ids: ["iron-ingot"], full: 2_400, price: 7 },

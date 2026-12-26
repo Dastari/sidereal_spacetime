@@ -748,20 +748,20 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The workshop counter on Tumbe",
     people: ["tumbe.freight"],
     hello:
-      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, the bay is behind me. Mind the edge.",
+      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, set it down on the pad and take the lift to it. Mind the edge.",
     again: "{player}. Something to pick up, or something to mend?",
     work: "Holes, mostly. The good ore is out there, and so is everybody who would rather take it than dig it.",
-    tip: "Stand in the {place:tumbe.bay} when a ship comes in. The whole floor opens for it. No two plates in there are from the same yard, and it has not dropped anybody yet.",
+    tip: "Stand at the glass in the {place:tumbe.hangar-lobby} when a ship comes in. The whole pad goes down with it. No two plates of it are from the same yard, and it has not dropped anybody yet.",
     goods: "What is waiting here?",
-    alarm: "Out of the bay, {player}, before the floor moves!",
+    alarm: "Away from the glass, {player}, and find a door that shuts!",
     wanted:
       "I mend ships. What their pilots did before is between them and somebody else.",
     quests: [
       {
         quest: "floor-of-ships",
-        ask: "Is there work in the bay?",
+        ask: "Is there work in the hangars?",
         offer:
-          "In the bay, no. Outside, yes. That floor is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
+          "In the hangars, no. Outside, yes. That pad is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
         accept: "I will have a look.",
         started:
           "Wrecks lie where somebody was in a hurry. Do not be the next one.",
