@@ -107,6 +107,7 @@ describe("authorized shared spatial projections", () => {
       "name",
       "radius",
       "seed",
+      "starJson",
     ]);
     expect(Object.keys(visibleShipMotion(f.view())[0]).sort()).toEqual([
       "cellX",

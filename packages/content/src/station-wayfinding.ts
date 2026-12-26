@@ -348,6 +348,24 @@ export function linkFront(link: StationLink, deck: number): StationPoint {
     ? [(open.a[0] + open.b[0]) / 2, (open.a[1] + open.b[1]) / 2]
     : middle(link.rect);
 }
+/** So far in front of the door of a lift or the foot of a stair, clear of its frame, one turns to it. */
+const LINK_FRONT_M = 1.2;
+function beforeLink(
+  link: StationLink | undefined,
+  deck: number,
+  room?: StationRect,
+) {
+  const open = link && stationLinkOpening(link, deck);
+  if (!open || !room) return undefined;
+  // The opening runs along this axis, and one comes to it along the wall.
+  const along = open.a[0] === open.b[0] ? "y" : "x",
+    i = along === "y" ? 0 : 1,
+    at: StationPoint = [...linkFront(link, deck)];
+  at[i] += Math.sign(at[i] - middle(link.rect)[i]) * LINK_FRONT_M;
+  return at[i] > room[i] && at[i] < room[i + 2]!
+    ? { at, reaching: along === "y" ? ("x" as const) : ("y" as const) }
+    : undefined;
+}
 export const middle = ([x0, y0, x1, y1]: StationRect): StationPoint => [
   (x0 + x1) / 2,
   (y0 + y1) / 2,
@@ -944,7 +962,9 @@ export function stationGuide(
   let at = lift ? linkFront(lift, from.deck) : from.at,
     room = from.room,
     axis: "x" | "y" | undefined,
-    arrived: WayNode | undefined;
+    arrived: WayNode | undefined,
+    // Out of a lift or off a stair: first clear of its frame.
+    out = beforeLink(lift, from.deck, ways.rooms.get(room)?.rect)?.at;
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
     // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
@@ -957,6 +977,12 @@ export function stationGuide(
         node.lock?.room === room && !insideLock(at, node)
           ? node.lock.at
           : undefined;
+      const rect = ways.rooms.get(room)?.rect,
+        into = beforeLink(
+          ways.plan.links.find(({ id }) => id === node.link?.id),
+          node.deck,
+          rect,
+        );
       legs.push({
         wing: node.wing,
         deck: node.deck,
@@ -966,11 +992,11 @@ export function stationGuide(
           : roundCircles(
               roundLinks(
                 squareWay(
-                  at,
-                  node.at,
+                  out ?? at,
+                  into?.at ?? node.at,
                   axis,
-                  node.axis,
-                  ways.rooms.get(room)?.rect,
+                  into?.reaching ?? node.axis,
+                  rect,
                 ),
                 ways.plan.links
                   .filter((l) =>
@@ -979,10 +1005,14 @@ export function stationGuide(
                     ),
                   )
                   .map(({ rect }) => rect),
-                ways.rooms.get(room)?.rect,
+                rect,
               ),
               roundObstacles(ways.plan, room),
-            ),
+            ).flatMap((p, i, all) => [
+              ...(out && i === 0 ? [at] : []),
+              p,
+              ...(into && i === all.length - 1 ? [node.at] : []),
+            ]),
         lock,
         link: jump ? { ...node.link!, toDeck: onward.deck } : undefined,
       });
@@ -1002,6 +1032,13 @@ export function stationGuide(
       if (node.kind === "joint") at = onward.at;
       arrived = onward;
     }
+    out =
+      node.link &&
+      beforeLink(
+        ways.plan.links.find(({ id }) => id === node.link!.id),
+        node.deck,
+        ways.rooms.get(room)?.rect,
+      )?.at;
   }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),
@@ -1023,7 +1060,7 @@ export function stationGuide(
   return { to, distance: ways.next(from, to)?.distance ?? 0, legs };
 }
 /** How far from a wall the way runs between two doors in it: clear of what stands along it. */
-const OFF_WALL_M = 2.5,
+const OFF_WALL_M = 5,
   NEAR_WALL_M = 1.5;
 /** So far in front of an airlock the way runs along it: what lies in a bay is close behind. */
 const LOCK_FRONT_M = 0.9;

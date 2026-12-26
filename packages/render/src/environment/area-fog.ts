@@ -21,6 +21,9 @@ import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
 export const FOG_LIGHTS = 8;
+/** The place in the banks starts again after so many turns: each share of it that the shader reads (such as
+ * 2.6 or .35) is whole by then, or the pattern would jump. */
+const WHOLE = 20;
 /** Metres below and above the plane of the ships that hold fog. */
 const BELOW_M = 130,
   ABOVE_M = 46;
@@ -63,11 +66,10 @@ ${softCeiling(0.3, 2.2)}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
- // Nothing can be here: over the banks and not where wisps are. Most of the picture ends at this line.
+ // Nothing can be here, over the banks. Most of the picture ends at this line.
  float most=smoothstep(fogShape.y*.55,fogShape.z,len+fogShape.z*.21+7.);
  float high=mix(-9.,${ABOVE_M.toFixed(1)},most*most*(3.-2.*most))+15.;
- float wisps=step(3.,p.y)*step(p.y,${ABOVE_M.toFixed(1)})*step(fogShape.y*.7,len)*step(.01,fogShape.w);
- if((p.y>high&&wisps<.5)||p.y<${(-BELOW_M).toFixed(1)})discard;
+ if(p.y>high||p.y<${(-BELOW_M).toFixed(1)})discard;
  // Read without a level of detail: a browser refuses the other way after a line like that.
  vec3 ray=normalize(fromEye);
  float s=fogSize.x;
@@ -75,22 +77,16 @@ void main(){
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
- // Thin wisps before the rocks, which drift faster and another way. None over the own ship.
- float wisp=0.;
- if(wisps>.5){
-  vec4 thin=texture2DLodEXT(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
-  wisp=smoothstep(.47,.74,thin.g*.62+small.r*.38)*smoothstep(3.,14.,p.y)*smoothstep(${ABOVE_M.toFixed(1)},28.,p.y);
- }
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
  float top=mix(-9.,${ABOVE_M.toFixed(1)},away*away*(3.-2.*away))+(small.r-.5)*16.;
- float body=smoothstep(top+7.,top-9.,p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
+ // Far away it ends softly, or the edge of each slice would be a line at the horizon.
+ float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
- sigma+=fogShape.x*fogShape.w*wisp*.026*smoothstep(fogShape.y*.7,fogShape.y*1.6,len);
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
@@ -106,7 +102,6 @@ void main(){
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
- c+=fogGlow*wisp*.30;
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
@@ -240,6 +235,8 @@ export function createAreaFog(
   material.setFloat("fogLights", 0);
   return {
     mesh,
+    /** Where the ship is in the banks, for what drifts with them. */
+    place: place as Readonly<Vector4>,
     ready: () => material.isReady(mesh),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
@@ -266,10 +263,10 @@ export function createAreaFog(
         go = last ?? now,
         drift = Math.max(0, now.age - go.age) * fog.driftMs * turns;
       last = { x: now.x, y: now.y, age: now.age };
-      place.x = (place.x + (now.x - go.x) * turns) % 1;
-      place.y = (place.y - (now.y - go.y) * turns) % 1;
-      place.z = (place.z + drift) % 1;
-      place.w = (place.w - drift * 0.6) % 1;
+      place.x = (place.x + (now.x - go.x) * turns) % WHOLE;
+      place.y = (place.y - (now.y - go.y) * turns) % WHOLE;
+      place.z = (place.z + drift) % WHOLE;
+      place.w = (place.w - drift * 0.6) % WHOLE;
       material.setVector4("fogPlace", place);
       material.setVector4(
         "fogShape",

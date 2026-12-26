@@ -27,6 +27,7 @@ import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
 import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky } from "./area-sky";
+import { createAreaWisps, type FogBody } from "./area-wisps";
 import type { AreaLight } from "./jump-light";
 import { createViewAxes } from "./jump-wave-pass";
 import { rockPlace } from "./rock-place";
@@ -45,6 +46,8 @@ export interface AreaFrame {
   readonly quiet: boolean;
   readonly reducedFlash: boolean;
   readonly lights?: readonly FogLight[];
+  readonly rocks?: readonly FogBody[];
+  readonly ships?: readonly FogBody[];
 }
 export interface AreaView {
   readonly ambience: Ambience;
@@ -93,6 +96,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     sky: ReturnType<typeof createAreaSky> | undefined,
     fog: ReturnType<typeof createAreaFog> | undefined,
     bolt: ReturnType<typeof createAreaBolt> | undefined,
+    wisps: ReturnType<typeof createAreaWisps> | undefined,
     strikes = -1,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
@@ -109,6 +113,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   const picture = () => (noise ??= createAreaNoise(scene));
   const theSky = () => (sky ??= createAreaSky(scene, root, picture()));
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
+  const theWisps = () => (wisps ??= createAreaWisps(scene, root, picture()));
   const theBolt = () => (bolt ??= createAreaBolt(scene, root, picture()));
   /** Where a strike is seen: somewhere in the view of its first moment, else most of them would be behind
    * one's back. A near one stands in the fog, a far one in the sky. It keeps its place in the system. */
@@ -174,12 +179,14 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!sky.ready()) return;
     if (!fog) return void theFog();
     if (!fog.ready()) return;
+    if (!wisps) return void theWisps();
+    if (!wisps.ready()) return;
     if (!bolt) return void theBolt();
     if (!bolt.ready()) return;
     warmed = true;
     enqueueWebGPUPipelinePrewarm(
       scene,
-      [sky.mesh, fog.mesh, bolt.mesh],
+      [sky.mesh, fog.mesh, wisps.mesh, bolt.mesh],
       "scene",
     );
   }
@@ -253,6 +260,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           near: struck.near,
         },
       });
+      if (showsFog && fog && f.rocks?.length)
+        theWisps().update(fogIn, f.camera, {
+          ...{ fog: ambience.fog, place: fog.place, strike: hue },
+          ...{ rocks: f.rocks, ships: f.ships, light: bright },
+        });
+      else wisps?.mesh.setEnabled(false);
       stone.share = showsFog
         ? fogIn * Math.min(1, ambience.fog.density * 1.3)
         : 0;
@@ -295,6 +308,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     dispose() {
       sky?.dispose();
       fog?.dispose();
+      wisps?.dispose();
       bolt?.dispose();
       noise?.dispose();
     },
