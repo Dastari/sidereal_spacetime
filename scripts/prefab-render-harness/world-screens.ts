@@ -275,8 +275,8 @@ async function main() {
   };
   /** What one camera drew last, as it is. */
   const picture = async (camera: string) => {
-    const texture = stage!.textures.find(
-      (t) => t.name === `camera-feed:${camera}`,
+    const texture = stage!.textures.find((t) =>
+      t.name.startsWith(`camera-feed:${camera}|`),
     );
     if (!texture) return undefined;
     const { width, height } = texture.getSize(),
