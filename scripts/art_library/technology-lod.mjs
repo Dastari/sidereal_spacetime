@@ -1,5 +1,10 @@
 /** Process one independent family. Preserve material names, UVs, emissive
  * surfaces and exits. A model over budget fails before publishing anything. */
+import {
+  shelfModel,
+  verifyReduction,
+  weldedIndices,
+} from "./technology-geometry.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -17,8 +22,11 @@ const files = existsSync(manifest)
   ? read(manifest)
   : Object.fromEntries(
       readdirSync(source)
-        .filter((f) => f.endsWith(".glb"))
-        .map((f) => [f.slice(0, -4), {}]),
+        .filter((f) => f.endsWith(".glb") && !f.startsWith("far."))
+        .map((f) => [
+          f.slice(0, -4),
+          { far: existsSync(join(source, "far." + f)) },
+        ]),
     );
 const pins = [];
 const count = (bytes) => {
@@ -27,23 +35,23 @@ const count = (bytes) => {
     .flatMap((m) => m.primitives)
     .reduce((n, p) => n + json.accessors[p.indices].count / 3, 0);
 };
-async function reduced(id, bytes, target, distant) {
+async function reduced(id, bytes, target) {
   const original = count(bytes);
   if (original <= target) return bytes;
-  let ratio = Math.min(distant ? 0.29 : 0.99, (0.99 * target) / original);
+  let ratio = (0.99 * target) / original;
   let best = bytes,
     n = original;
   for (let tries = 0; tries < 6; tries++) {
     const { bytes: next } = await deriveGlb(bytes, {
       ...POLICY,
-      revision: distant ? "technology-far-r001" : "technology-near-r001",
+      revision: "technology-near-r002",
+      reduceIndices: weldedIndices,
       compactIndices: true,
       protectSlot: /^(metal@tip|emit_w@gun)(~|$)/,
       targetRatio: ratio,
       normalWeight: 0.009,
       uvWeight: 0,
-      absoluteError: (distant ? 0.04 : 0.022) * 1.33 ** tries,
-      flags: ["ErrorAbsolute", "Permissive", "PreserveFolds"],
+      absoluteError: 0.009 * 1.48 ** tries,
     });
     const size = count(next);
     if (size < n) {
@@ -57,6 +65,7 @@ async function reduced(id, bytes, target, distant) {
     throw Error(
       id + " needs a simpler source mesh (" + n + " > " + target + ")",
     );
+  verifyReduction(id, bytes, best);
   return best;
 }
 function save(id, bytes, extra) {
@@ -75,8 +84,22 @@ for (const id of Object.keys(files).sort()) {
   if (!/^(module|drive)\.[a-z0-9.-]+$/.test(id) || plain === id || !limit)
     throw Error("Unknown technology model " + id);
   const src = readFileSync(join(source, id + ".glb"));
-  const near = await reduced(id, src, limit, false);
-  const far = await reduced(id, near, count(near) - 1, true);
+  if (files[id].far && count(src) > limit)
+    throw Error(
+      id +
+        " paired with an authored far model must fit the near budget (" +
+        count(src) +
+        " > " +
+        limit +
+        ")",
+    );
+  const near = await reduced(id, src, limit);
+  const far = files[id].far
+    ? readFileSync(join(source, "far." + id + ".glb"))
+    : await shelfModel(id, near, deriveGlb);
+  if (count(far) >= count(near))
+    throw Error(id + " far must have fewer triangles");
+  if (files[id].far) verifyReduction(id, near, far);
   const extra = files[id].exits ? { exits: files[id].exits } : {};
   save(id, near, extra);
   save("far." + id, far, extra);
