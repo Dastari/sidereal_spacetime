@@ -255,6 +255,9 @@ const GOODS_FROM: Readonly<Record<string, Technology>> = {
   "titanium-sponge": 4,
   "charged-crystal": 5,
 };
+/** Keep catalogue definitions when the operator lowers the limit. */
+export const inGoodsCatalogue = (id: string) =>
+  (GOODS_FROM[id] ?? 1) <= OPEN_TECHNOLOGY;
 export const isGoodOpen = (id: string) =>
   (GOODS_FROM[id] ?? 1) <= technologyLimit();
 /** Cut crystals in containers on the cargo grid of a ship take up a charge in the heart of a plasma storm:

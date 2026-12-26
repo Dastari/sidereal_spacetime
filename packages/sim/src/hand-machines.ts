@@ -47,7 +47,7 @@ export function handMachineSize(facility: Facility, turns: number) {
 /** Centre the belt on a row. Odd-depth machines already have a half-cell centre. */
 function offGrid(facility: Facility, turns: number) {
   const offset = machineLayout(facility, "sm").depthM % 2 ? 0 : 0.5;
-  return turns % 2 ? [offset, 0] as const : [0, offset] as const;
+  return turns % 2 ? ([offset, 0] as const) : ([0, offset] as const);
 }
 const ID =
   /^hand:([a-z_]+):([a-z0-9-]+):([a-z0-9-]+):(-?\d{1,4}):(-?\d{1,4}):([0-3])(?::t([2-5]))?$/;

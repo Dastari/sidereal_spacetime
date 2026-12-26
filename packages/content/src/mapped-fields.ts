@@ -7,7 +7,7 @@ import { ambienceLook } from "./ambience";
 import type { FieldMaterialEntry } from "./asteroid-fields";
 import { ACUBENS, HOME_SYSTEM } from "./star-systems";
 import type { AsteroidField } from "./system-map";
-import { isGoodOpen } from "./technology";
+import { inGoodsCatalogue } from "./technology";
 import type { MapZone } from "./zones";
 
 /** Kilograms in one vein: a small rock keeps a small laser busy for a minute or two. */
@@ -24,7 +24,7 @@ const FULL = [50, 120, 260] as const;
 /** For ship parts of technology 4 and 5: only in the two dangerous fields far out, 24 km and more, and
  * only once those are open (`technology.ts`). Then the fields have to be put on the map once more. */
 const titanium = (chancePct: number) =>
-  isGoodOpen("titanium-ore")
+  inGoodsCatalogue("titanium-ore")
     ? [vein("titanium-ore", chancePct, [40, 90, 200])]
     : [];
 

@@ -1,4 +1,5 @@
 import {
+  setEconomyFactors,
   economySettings,
   withEconomyFactors,
 } from "@sidereal/content/economy-factors";
@@ -34,6 +35,7 @@ import {
 import { shipBuildCatalogFor } from "./prefab-catalog";
 import { newBuildProblem } from "./ship-build-check";
 
+setEconomyFactors({ "setting:workshop:technology": { price: 5 } });
 const things = economyThings();
 const of = (id: string) => things.find((t) => t.id === id)!;
 

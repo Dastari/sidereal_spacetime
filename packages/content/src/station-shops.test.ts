@@ -469,8 +469,7 @@ describe("ship parts in the shops (#917)", () => {
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // The original 23 and 16 variants at T2.
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(39);
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(23);
     expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
     expect(sellers("quantum-canister")).toEqual(["power"]);
   });
@@ -493,14 +492,10 @@ describe("ship parts in the shops (#917)", () => {
     expect(shop.id).toBe("ship-hall");
     expect(offers.map((o) => o.definitionId)).toEqual([
       "part.ion-drive.md",
-      "part.ion-drive.t2.md",
       "part.thrust-block.md",
-      "part.thrust-block.t2.md",
       "part.ion-drive.salvaged.md",
       "part.resonance-drive.aurelian.md",
-      "part.resonance-drive.aurelian.t2.md",
       "part.warp-drive.lg",
-      "part.warp-drive.t2.lg",
     ]);
     // Every big part is named in one small shop.
     const named = planShops.flatMap((s) =>

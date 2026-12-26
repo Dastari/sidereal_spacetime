@@ -10,6 +10,7 @@ import { shipPartPrice } from "./goods-prices";
 import { partMaterials, repairPartMaterials } from "./ship-materials";
 import {
   OPEN_TECHNOLOGY,
+  technologyLimit,
   plainPartId,
   TECHNOLOGIES,
   technologyOf,
@@ -122,10 +123,14 @@ it("asks for the level of what goes in, and engineers get a few parts early", ()
 
 it("opens all five technologies but a lowered setting forbids new fittings and keeps installed parts", () => {
   expect(OPEN_TECHNOLOGY).toBe(5);
+  expect(technologyLimit()).toBe(1);
   expect(playerShipComponents().some((c) => technologyOf(c.id) === 5)).toBe(
     true,
   );
   const cap = economySettings.get("setting:workshop:technology")!;
+  withEconomyFactors({ [cap.id]: { price: cap.factor(5) } }, () => {
+    expect(technologyLimit()).toBe(5);
+  });
   withEconomyFactors({ [cap.id]: { price: cap.factor(1) } }, () => {
     expect(
       technologyRefusal(

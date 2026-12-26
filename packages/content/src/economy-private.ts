@@ -8,10 +8,11 @@ import {
 export const FIELDS = tunedRow(
   "fields",
   "Asteroid fields",
-  { respawn: 1, richness: 1, veins: 1, finds: 1 },
+  { respawn: 1, richness: 1, veins: 1, finds: 1, copper: 1 },
   {
     respawn: ["Time for rocks to return", "×", 0.01, 10, 3],
     richness: ["Ore per vein", "×", 0.01, 10, 3],
+    copper: ["Copper vein chance", "×", 0, 10, 3],
     veins: ["Vein chance", "×", 0, 10, 3],
     finds: ["Hidden find chance", "×", 0, 10, 3],
   },

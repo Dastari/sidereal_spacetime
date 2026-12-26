@@ -1,7 +1,7 @@
 /** Goods that machines on the server take in and make (#565), as ordinary items
  * in the hand, in a crate and on a belt. One kilogram each, as in the recipes. */
 import type { InventoryDefinition } from "./inventory";
-import { isGoodOpen } from "./technology";
+import { inGoodsCatalogue } from "./technology";
 
 /** One batch of ore, and what still fits into the field pack of a new player,
  * which holds 24 kg. */
@@ -82,7 +82,7 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods(
       "phase-quartz-lattice",
       "Cut drive crystal",
-      isGoodOpen("charged-crystal")
+      inGoodsCatalogue("charged-crystal")
         ? "For jump drives and fuel. Charges on the cargo grid in a plasma storm’s heart"
         : "Crystal core for jump drives and quantum fuel",
       false,
@@ -131,7 +131,7 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
         ),
         assetId: "phase-quartz-lattice",
       },
-    ].filter(({ id }) => isGoodOpen(id)),
+    ].filter(({ id }) => inGoodsCatalogue(id)),
     goods("uraninite", "Uraninite", "Refined into reactor fuel", false),
     goods("enriched-uranium", "Enriched uranium", "For reactors", false),
     // What people live on, out of ice (#1437).

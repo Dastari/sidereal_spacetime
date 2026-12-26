@@ -23,7 +23,7 @@ function setting(
   return () => entry.read(economyFactors());
 }
 export const grades = {
-  technology: setting("technology", "Open technology", "technology", 5, 1, 5),
+  technology: setting("technology", "Open technology", "technology", 1, 1, 5),
   shop: setting("shop", "Highest technology sold", "technology", 2, 1, 2),
   wreck: setting(
     "wreck",

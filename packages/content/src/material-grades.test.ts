@@ -17,7 +17,7 @@ const reactor = products.get("component:reactor.sm")!;
 const kg = (bill: Bill) => Object.values(bill).reduce((a, b) => a + b, 0);
 
 it("can order and remove every advanced fitting as a spare of the same mass", () => {
-  const limits = workshopLimits(5, { industry: 0, engineering: 0 });
+  const limits = workshopLimits(5, { industry: 0, engineering: 0 }, 5);
   for (const { id, massKg } of playerShipComponents()) {
     if (technologyOf(id) === 1) continue;
     const product = products.get("component:" + id)!;

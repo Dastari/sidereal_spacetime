@@ -138,6 +138,7 @@ import OperatorBringBelowReducer from "../operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "../operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "../operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "../operator_fit_ship_stores_reducer";
+import OperatorGradeRolloutReducer from "../operator_grade_rollout_reducer";
 import OperatorGrantCurrencyReducer from "../operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "../operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
@@ -451,6 +452,7 @@ export type OperatorBringBelowParams = __Infer<typeof OperatorBringBelowReducer>
 export type OperatorCheckItemRollsParams = __Infer<typeof OperatorCheckItemRollsReducer>;
 export type OperatorDamageFactoryMachineParams = __Infer<typeof OperatorDamageFactoryMachineReducer>;
 export type OperatorFitShipStoresParams = __Infer<typeof OperatorFitShipStoresReducer>;
+export type OperatorGradeRolloutParams = __Infer<typeof OperatorGradeRolloutReducer>;
 export type OperatorGrantCurrencyParams = __Infer<typeof OperatorGrantCurrencyReducer>;
 export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportContentSeedReducer>;
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
