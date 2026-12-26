@@ -201,6 +201,7 @@ function fixture() {
       const id = root + "-fuel-" + i,
         cid = id + "-reservoir";
       items.set(id, {
+        grade: 1,
         id,
         definitionId: "resource-canister",
         containerId: root,

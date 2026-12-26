@@ -362,6 +362,7 @@ describe("production world module: combat shields, hull damage, and repair trans
       ].find((c) => c.kind === "grid" && c.carried);
       if (alicePack) {
         harness.db.inventoryItem.insert({
+          grade: 1,
           id: "alice-test-patch-kits",
           characterId: aliceId,
           definitionId: "patch-kit",
@@ -391,6 +392,7 @@ describe("production world module: combat shields, hull damage, and repair trans
           carried: true,
         });
         harness.db.inventoryItem.insert({
+          grade: 1,
           id: "alice-test-patch-kits",
           characterId: aliceId,
           definitionId: "patch-kit",

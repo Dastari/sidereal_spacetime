@@ -76,3 +76,32 @@ export interface Crane {
 /** Top of the runway rails over the floor. */
 export const CRANE_RAIL_M = 3.3;
 export const JIB_REACH_M = 4;
+
+/** The ship has one walkable deck. Suspended runway beams keep the old grid clear.
+ * The door from the loaders' way opens under the service walk. */
+export const HOLD_CRANE: Crane = {
+  id: "hold-crane",
+  wing: "ship",
+  deck: 0,
+  room: "hp",
+  kind: "bridge",
+  along: "x",
+  field: [8, 3, 26, 9],
+};
+export const HOLD_GANTRY: Gantry = {
+  id: "hold",
+  wing: "ship",
+  deck: 0,
+  room: "hp",
+  heightM: 3,
+  floors: [[10, 1, 26, 2]],
+  stairs: [{ kind: "steep", rect: [8, 1, 10, 2], up: "e" }],
+  legs: [
+    [10.2, 1.9],
+    [14.6, 1.9],
+    [19.4, 1.9],
+    [25.8, 1.9],
+  ],
+};
+/** Clearance from the corridor wall. */
+export const HOLD_WALK_OFFSET_M = 0.375;

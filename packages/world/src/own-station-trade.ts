@@ -1,3 +1,4 @@
+import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
 /**
  * A player buys their own station at the counter of the yard, and the yard takes it back. Tugs bring the
  * finished station to the place that the player chose on the map. What is in it when it is sold waits
@@ -423,10 +424,10 @@ function keepContents(
       const crafted =
           db.inventoryItemPin.itemId.find(item.id)?.source ===
           CRAFTED_ITEM_SOURCE,
-        kind = waiting.get(item.definitionId) ?? {
-          ...{ id: item.definitionId, crafted: false, n: 0 },
+        kind = waiting.get(itemKey(item)) ?? {
+          ...{ id: itemKey(item), crafted: false, n: 0 },
         };
-      waiting.set(item.definitionId, {
+      waiting.set(itemKey(item), {
         ...{ id: kind.id, crafted: kind.crafted || crafted },
         n: kind.n + (item.quantity ?? 1),
       });
@@ -438,8 +439,9 @@ function keepContents(
     }
   for (const { id, crafted, n } of waiting.values())
     keepFreight(
-      ...([ctx, actor, stationId, id, "common", n, Infinity] as const),
+      ...([ctx, actor, stationId, stockId(id), "common", n, Infinity] as const),
       crafted ? CRAFTED_ITEM_SOURCE : undefined,
+      stockGrade(id),
     );
 }
 

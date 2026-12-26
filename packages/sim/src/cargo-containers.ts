@@ -160,6 +160,7 @@ export interface CargoGridPlacementSuccess {
 export interface CargoTransferItemState {
   readonly id: string;
   readonly definitionId: string;
+  readonly grade?: number;
   readonly x: number;
   readonly y: number;
   readonly rotated: boolean;
@@ -727,7 +728,11 @@ export function validateCargoTransfer(
     const target = destination.items.find(
       (i) => i.id === input.mergeTargetItemId,
     );
-    if (!target || target.definitionId !== item.definitionId)
+    if (
+      !target ||
+      target.definitionId !== item.definitionId ||
+      (target.grade ?? 1) !== (item.grade ?? 1)
+    )
       return fail(
         "invalid_merge_target",
         "Merge target not found or definition mismatch",
@@ -788,6 +793,7 @@ export function validateCargoTransfer(
       const atTarget = destination.items.find(
         (other) =>
           other.definitionId === item.definitionId &&
+          (other.grade ?? 1) === (item.grade ?? 1) &&
           (other.nestedMassKg ?? 0) === 0 &&
           other.x === input.targetX &&
           other.y === input.targetY,
@@ -831,6 +837,7 @@ export function validateCargoTransfer(
     const mergeable = destination.items.find(
       (other) =>
         other.definitionId === item.definitionId &&
+        (other.grade ?? 1) === (item.grade ?? 1) &&
         (other.nestedMassKg ?? 0) === 0 &&
         other.quantity + input.quantity <= maxStack,
     );

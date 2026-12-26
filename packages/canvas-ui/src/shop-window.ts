@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import {
   CREDITS,
   type Currency,
@@ -173,12 +174,15 @@ export function createShopWindow(
       );
       list.forEach((tile, i) => {
         const at = box(i);
+        const name = nameText(
+          tile.definition.name + gradeMark(tile.definition.id),
+        );
         const b = { ...at, x: view.x + at.x, y: view.y + at.y };
-        ui.button(tile.id, tile.definition.name, b, tile.run, {
+        ui.button(tile.id, name, b, tile.run, {
           variant: "ghost",
           selected: tile.selected,
           grid,
-          description: `${tile.definition.name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
+          description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
           content: () => {
             ui.ctx.save();
             if (tile.dim) ui.ctx.globalAlpha *= 0.45;
@@ -188,13 +192,7 @@ export function createShopWindow(
               w: b.w - 20,
               h: 62,
             });
-            const { lines, size } = nameLines(
-              ui,
-              tile.definition.name,
-              b.w - 14,
-              2,
-              14,
-            );
+            const { lines, size } = nameLines(ui, name, b.w - 14, 2, 14);
             lines.forEach((line, n) =>
               drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
                 size,

@@ -717,6 +717,11 @@ export async function buildAuthoredTemplateView(
                   exposesInterior,
                   faceMode,
                 );
+              if (
+                row.object === "mount:tractor-p" &&
+                doc.rooms.some((r) => r.tallHold)
+              )
+                transform = transform.multiply(Matrix.Translation(0, 2.94, 0));
               const plinth =
                 row.object.startsWith("mount:") &&
                 gunPlinth(doc.id, row.object.slice("mount:".length));

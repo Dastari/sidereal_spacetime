@@ -1,3 +1,4 @@
+import { gradeMark, gradedMaterial } from "@sidereal/content/material-stock";
 import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
 import {
@@ -161,6 +162,7 @@ export interface InventoryItem {
   id: string;
   definitionId: string;
   quantity?: number;
+  grade?: number;
   containerId: string;
   equipmentSlot: EquipmentSlot | "";
   x: number;
@@ -377,14 +379,16 @@ export function stackPart(
     source = state.containers.find((c) => c.id === item.containerId);
   if (
     (d?.maxStack ?? 1) <= 1 ||
-    !(source?.slotPolicy?.maxKgPerSlot || container.slotPolicy?.maxKgPerSlot)
+    (!gradedMaterial(item.definitionId) &&
+      !(source?.slotPolicy?.maxKgPerSlot || container.slotPolicy?.maxKgPerSlot))
   )
     return undefined;
   const onto = state.items.find((other) => {
     if (
       other.id === item.id ||
       other.containerId !== container.id ||
-      other.definitionId !== item.definitionId
+      other.definitionId !== item.definitionId ||
+      (other.grade ?? 1) !== (item.grade ?? 1)
     )
       return false;
     const ow = other.rotated ? d!.height : d!.width,
@@ -818,6 +822,7 @@ export function createInventoryUI(
     view: "icons" | "grid";
     /** Search and filters are folded away on a short screen until asked for. */
     tools: boolean;
+    material?: string;
     scrollX: number;
   };
   const filtered = (f: Filters) => !!f.query.trim() || f.category !== "All";
@@ -1720,7 +1725,9 @@ export function createInventoryUI(
         rarity: itemRarity(d.id, item.id),
       });
     // An icon tile has the room to name its item; a footprint in the grid does not.
-    const label = named ? nameLines(ui, d.name, box.w - 10, 2, 13) : undefined;
+    const label = named
+      ? nameLines(ui, d.name + gradeMark(d.id, item.grade), box.w - 10, 2, 13)
+      : undefined;
     const art = label
       ? { ...box, h: box.h - 6 - label.lines.length * 14 }
       : box;
@@ -1742,6 +1749,11 @@ export function createInventoryUI(
       }),
     );
     drawStackBadge(ui, art, item.quantity);
+    if (!named && gradedMaterial(d.id))
+      drawText(ui, "G" + (item.grade ?? 1), art.x + 3, art.y + 2, {
+        size: 12,
+        color: palette.text,
+      });
     ui.ctx.restore();
     if (!dim && ui.keyboard && ui.focus === id && !selected)
       drawGridFocus(ui, box);
@@ -1751,6 +1763,7 @@ export function createInventoryUI(
       skipTab: !!selected,
       label:
         d.name +
+        gradeMark(d.id, item.grade) +
         (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
         rarityLabel(d.id, ", ", item.id),
       rect: box,
@@ -2547,7 +2560,12 @@ export function createInventoryUI(
     const short = ui.height < 576;
     const gridW = container.width * INVENTORY_CELL_SIZE;
     const beside =
-      short && container.kind === "grid" && r.w - gridW - 16 >= 170;
+      short &&
+      container.kind === "grid" &&
+      r.w - gridW - 16 >= 170 &&
+      !state.items.some(
+        (i) => i.containerId === container.id && gradedMaterial(i.definitionId),
+      );
     const side = beside
       ? { x: r.x, y: viewport.y, w: Math.min(260, r.w - gridW - 16), h: 0 }
       : r;
@@ -2835,7 +2853,45 @@ export function createInventoryUI(
       );
       y += h + 10;
     }
-    if (beside) {
+    // Summaries are navigation only. Moves still target the real slot and item identity.
+    const materials = new Map<string, number[]>();
+    for (const item of items) {
+      if (!gradedMaterial(item.definitionId) || !matches.has(item.id)) continue;
+      const amounts = materials.get(item.definitionId) ?? [0, 0, 0];
+      amounts[(item.grade ?? 1) - 1] += item.quantity ?? 1;
+      materials.set(item.definitionId, amounts);
+    }
+    if (f.material && !materials.has(f.material)) f.material = undefined;
+    if (materials.size) {
+      for (const [id, amounts] of materials) {
+        const d = definition(items.find((i) => i.definitionId === id)!);
+        const label = [
+          nameText(d?.name ?? id),
+          ...amounts.flatMap((n, i) => (n ? ["G" + (i + 1) + " " + n] : [])),
+        ].join(" · ");
+        drawButton(
+          ui,
+          "material-" + container.id + "-" + id,
+          label,
+          { ...r, y, h },
+          () => {
+            f.material = f.material === id ? undefined : id;
+            f.view = "grid";
+            invalidate();
+          },
+          {
+            variant: "secondary",
+            selected: f.material === id,
+            icon: f.material === id ? "layers" : "grid",
+          },
+        );
+        y += h + 6;
+      }
+      if (f.material)
+        for (const item of items)
+          if (item.definitionId !== f.material) matches.delete(item.id);
+    }
+    if (beside && !materials.size) {
       const below = y;
       y = r.y;
       y += grid(
@@ -3032,6 +3088,7 @@ export function createInventoryUI(
         ? undefined
         : wornComparison(item, state.items),
       quantity: item.quantity,
+      grade: item.grade,
       hints: !acts
         ? undefined
         : pad
@@ -3047,25 +3104,11 @@ export function createInventoryUI(
               ],
     });
   }
-  function drawContext(state: InventoryState, pending: boolean) {
-    if (!context) return;
-    const opened = context;
-    const item = state.items.find((i) => i.id === opened.itemId),
-      d = item && definition(item);
-    const trigger = ui.hits.find((h) => h.id === opened.trigger);
-    if (
-      !item ||
-      !d ||
-      !trigger ||
-      itemHits.get(trigger.id)?.item.id !== item.id ||
-      opened.revision !== state.revision ||
-      current?.status?.connected === false ||
-      current?.status?.health?.health === 0
-    ) {
-      context = undefined;
-      ui.releaseActionMenu();
-      return;
-    }
+  function itemActions(
+    state: InventoryState,
+    item: InventoryItem,
+    d: InventoryDefinition,
+  ) {
     const child = state.containers.find((c) => c.parentItemId === item.id);
     const entries: ItemAction[] = [];
     const status = current?.status;
@@ -3137,6 +3180,7 @@ export function createInventoryUI(
             (i) =>
               i.id !== item.id &&
               i.definitionId === item.definitionId &&
+              (i.grade ?? 1) === (item.grade ?? 1) &&
               !i.equipmentSlot &&
               (i.quantity ?? 1) < d.maxStack!,
           ))
@@ -3400,6 +3444,28 @@ export function createInventoryUI(
           cancelHeld();
         },
       });
+    return entries;
+  }
+  function drawContext(state: InventoryState, pending: boolean) {
+    if (!context) return;
+    const opened = context;
+    const item = state.items.find((i) => i.id === opened.itemId),
+      d = item && definition(item);
+    const trigger = ui.hits.find((h) => h.id === opened.trigger);
+    if (
+      !item ||
+      !d ||
+      !trigger ||
+      itemHits.get(trigger.id)?.item.id !== item.id ||
+      opened.revision !== state.revision ||
+      current?.status?.connected === false ||
+      current?.status?.health?.health === 0
+    ) {
+      context = undefined;
+      ui.releaseActionMenu();
+      return;
+    }
+    const entries = itemActions(state, item, d);
     const anchor = opened.anchor ?? trigger.rect;
     if (ui.pointerType === "touch" && !opened.keyboard)
       entries.unshift({
@@ -3481,6 +3547,46 @@ export function createInventoryUI(
             : "Salvage emptied.";
         }
       }
+    const top = stack.windows.at(-1)?.id;
+    if (
+      ui.phone &&
+      top &&
+      (top === "inventory" ||
+        state.containers.some(
+          (c) => c.id === top && c.kind === "grid" && !bayView(c.slotPolicy),
+        ))
+    ) {
+      ui.hits.length = 0;
+      ui.modal = true;
+      ui.phone.bag(ui, {
+        state,
+        id: top,
+        actions,
+        open,
+        close: () => closeWindow(top),
+        pending:
+          pending ||
+          status?.connected === false ||
+          status?.health?.health === 0,
+        warning: error || message,
+        clear: () => {
+          if (error) dismissError();
+          message = "";
+          invalidate();
+        },
+        move: transfer,
+        quick: (item, i) => bindQuick(i, item),
+        entries: (item) => {
+          const d = definition(item);
+          return d ? itemActions(state, item, d) : [];
+        },
+        art: (item, box) => {
+          const d = definition(item);
+          if (d) icon(ui, d, box);
+        },
+      });
+      return;
+    }
     for (const window of stack.windows)
       stack.resize(window.id, windowSize(window.id));
     stack.clamp(ui.width, windowHeight(), windowBounds());
@@ -3879,7 +3985,7 @@ export function createInventoryUI(
       h: h * cell,
     });
     const text = { x: r.x + 58, w: r.w - 204 };
-    drawText(ui, d.name, text.x, r.y + 8, {
+    drawText(ui, d.name + gradeMark(d.id, item.grade), text.x, r.y + 8, {
       name: true,
       size: 16,
       color: palette.text,
@@ -3961,7 +4067,10 @@ export function createInventoryUI(
       : d.width + " × " + d.height;
     const switchHint = targets.length > 1 ? "   ·   Tab / LB switch" : "";
     drawFocusHint(
-      nameText(d.name) + "   ·   " + size + switchHint,
+      nameText(d.name + gradeMark(d.id, item?.grade)) +
+        "   ·   " +
+        size +
+        switchHint,
       ui.gridHint() ?? "",
       reason,
     );
@@ -4009,6 +4118,7 @@ export function createInventoryUI(
     isOpen: (id?: string) =>
       id ? stack.windows.some((w) => w.id === id) : stack.windows.length > 0,
     close: () => {
+      if (ui.phone?.backBag(ui)) return;
       if (inspecting) {
         inspecting = undefined;
         invalidate();

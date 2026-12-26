@@ -174,7 +174,8 @@ export function drawStepper(
     };
   },
 ) {
-  const segment = Math.min(44, r.w * 0.28);
+  const segment = Math.min(ui.phone ? 50 : 44, r.w * 0.28);
+  const gap = ui.phone ? 8 : 6;
   const caption =
     options.input?.value ??
     (options.pages ? value + " / " + max : String(value));
@@ -207,7 +208,7 @@ export function drawStepper(
         id,
         options.label,
         caption,
-        { ...r, x: r.x + segment + 6, w: r.w - 2 * segment - 12 },
+        { ...r, x: r.x + segment + gap, w: r.w - 2 * segment - 2 * gap },
         options.input.change,
         options.input.maxLength,
         { disabled: options.disabled, step: { min, max } },

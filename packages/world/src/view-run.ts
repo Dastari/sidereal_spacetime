@@ -11,6 +11,11 @@ let run = 0;
 export const beginViewRun = () => {
   run++;
 };
+/** A fact that holds until the run ends. */
+export function forThisRun() {
+  let of = -1;
+  return { mark: () => void (of = run), holds: () => of === run };
+}
 /** `find`, asked once for each key in a run. */
 export function oncePerRun<K, R>(
   find: (key: K) => R,

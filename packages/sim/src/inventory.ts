@@ -9,6 +9,7 @@ export interface GridItem {
   y: number;
   rotated: boolean;
   quantity?: number;
+  grade?: number;
 }
 export interface GridContainer {
   id: string;

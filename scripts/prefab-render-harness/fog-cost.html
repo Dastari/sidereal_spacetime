@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What the moving fog costs</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05070b;
+        color: #e6efff;
+        font:
+          20px/1.4 "Helvetica Neue",
+          Arial,
+          sans-serif;
+      }
+      canvas {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+      }
+      #panel {
+        position: absolute;
+        inset: 0;
+        box-sizing: border-box;
+        padding: clamp(12px, 3vw, 40px);
+        overflow: auto;
+        background: rgba(4, 7, 14, 0.8);
+      }
+      #big {
+        font-size: clamp(22px, 3.2vw, 56px);
+        font-weight: 700;
+        line-height: 1.1;
+        color: #7ff0b8;
+      }
+      table {
+        margin: 18px 0;
+        border-collapse: collapse;
+        font-size: clamp(15px, 1.5vw, 28px);
+      }
+      td,
+      th {
+        padding: 5px clamp(10px, 2vw, 34px) 5px 0;
+        text-align: left;
+      }
+      th {
+        font-size: 18px;
+        font-weight: 400;
+        color: #9fb4d8;
+      }
+      td b {
+        color: #7ff0b8;
+      }
+      button {
+        padding: 14px 26px;
+        margin-right: 14px;
+        border: 0;
+        font: inherit;
+        color: #04140c;
+        background: #7ff0b8;
+        cursor: pointer;
+      }
+      #small {
+        color: #9fb4d8;
+        font-size: 17px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel">
+      <div id="head">Loading the ship and the fog</div>
+      <div id="big"></div>
+      <div id="rows"></div>
+      <div id="buttons" hidden>
+        <button id="copy">Copy the numbers</button>
+        <button id="again">Measure again</button>
+        <button id="other"></button>
+      </div>
+      <p id="small"></p>
+    </div>
+    <script type="module" src="./fog-cost.ts"></script>
+  </body>
+</html>

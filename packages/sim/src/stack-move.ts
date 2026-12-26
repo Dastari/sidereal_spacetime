@@ -1,5 +1,6 @@
+import { gradedMaterial } from "@sidereal/content/material-stock";
 /**
- * Part of a stack goes into a magazine or out of it. Only there: a crate of shells is more than one
+ * Material stacks and rounds can move in part. In magazines, a crate of shells is more than one
  * person carries, and a place takes more than one crate. Everything else moves whole. Pure.
  */
 import {
@@ -80,7 +81,8 @@ export function planStackMove(
     !into ||
     item.equipmentSlot ||
     (d.maxStack ?? 1) <= 1 ||
-    !(from?.slotPolicy?.maxKgPerSlot || into.slotPolicy?.maxKgPerSlot)
+    (!gradedMaterial(item.definitionId) &&
+      !(from?.slotPolicy?.maxKgPerSlot || into.slotPolicy?.maxKgPerSlot))
   )
     return undefined;
   const size = itemSize({ ...item, ...to }, d),
@@ -103,7 +105,11 @@ export function planStackMove(
   });
   const [onto] = there;
   // On something else, or within its own footprint: no part of a stack can go there.
-  if (there.length > 1 || (onto && defs(onto) !== d)) return undefined;
+  if (
+    there.length > 1 ||
+    (onto && (defs(onto) !== d || (onto.grade ?? 1) !== (item.grade ?? 1)))
+  )
+    return undefined;
   const move = (quantity: number): StackMove => ({
     quantity,
     ...(onto ? { ontoId: onto.id } : {}),
@@ -159,6 +165,7 @@ export function firstStackPlace(
         o.id !== item.id &&
         o.containerId === containerId &&
         defs(o) === d &&
+        (o.grade ?? 1) === (item.grade ?? 1) &&
         (o.quantity ?? 1) < stackLimit(into, d),
     )
     .map(({ x, y, rotated }) => ({ x, y, rotated }));

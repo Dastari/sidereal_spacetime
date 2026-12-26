@@ -275,6 +275,7 @@ import {
 import { createContactShading } from "./contact-shading";
 import {
   applyRenderQualityQuery,
+  fogMotionNow,
   hardwareScalingForRenderScale,
   normalizeRenderQuality,
   readStoredRenderQuality,
@@ -429,6 +430,7 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { stormInterference } from "./screen-effects/interference";
@@ -1162,6 +1164,15 @@ async function buildWorld(
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
+  /** Every hull that is drawn now, for the fog it moves. */
+  const fogHulls = (at: { x: number; y: number }): FogHull[] => [
+    ...[...(remoteShips?.hulls() ?? [])].map(({ id, root, doc }) =>
+      fogHull(id, doc, root, at),
+    ),
+    ...(prefabBinding && vesselPresented
+      ? [fogHull("own", prefabBinding.doc, shipRoot, at)]
+      : []),
+  ];
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = {
@@ -2766,6 +2777,7 @@ async function buildWorld(
             doc: prefabBinding?.doc,
           },
           {
+            crane: (pose, dt) => prefabView?.holdCrane?.(pose, dt),
             loaded: lighting.addActor,
             previewMoved: () => antialiasing.resetHistory(),
             changed() {
@@ -3704,6 +3716,11 @@ async function buildWorld(
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
           ...{ x: center.x, z: center.z, radius },
         })),
+      hulls: () => fogHulls(displayed),
+      fogMotion: fogMotionNow(
+        renderQuality,
+        antialiasing.snapshot().effective.mode !== "off",
+      ),
       jump: focusedBodyId ? undefined : jumpNow(),
       strikes: state.shipLightning,
       rootOf: (id) =>
@@ -5055,6 +5072,11 @@ async function buildWorld(
       antialiasing.reset();
       worldPipelinePrewarm.invalidateTarget();
       localLights.reset();
+      if (renderQuality.fogMotion !== RENDER_QUALITY_DEFAULTS.fogMotion)
+        applyRenderQuality({
+          ...renderQuality,
+          fogMotion: RENDER_QUALITY_DEFAULTS.fogMotion,
+        });
       if (backendPreference.snapshot().requested !== "auto")
         backendPreference.set("auto");
     },

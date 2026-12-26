@@ -10,8 +10,10 @@
  * - glow: bloom (every effect layer);
  * - renderScale: canvas resolution relative to CSS pixels (hardware scaling 1 / scale).
  *
+ * - fogMotion: how fine the fog of an area moves with ships and blasts (environment/fog-flow.ts).
+ *
  * URL overrides for reviews and harnesses (not saved): `ao=0|1`, `coat=0|1`, `plastic=0|1`,
- * `glow=0|1`, `renderScale=<0.5..1>`.
+ * `glow=0|1`, `renderScale=<0.5..1>`, `fogMotion=off|low|full`.
  */
 export interface RenderQuality {
   plastic: boolean;
@@ -19,7 +21,10 @@ export interface RenderQuality {
   clearCoat: boolean;
   glow: boolean;
   renderScale: number;
+  fogMotion: FogMotion;
 }
+export const FOG_MOTIONS = ["off", "low", "full"] as const;
+export type FogMotion = (typeof FOG_MOTIONS)[number];
 
 export const RENDER_QUALITY_DEFAULTS: Readonly<RenderQuality> = Object.freeze({
   plastic: true,
@@ -27,6 +32,7 @@ export const RENDER_QUALITY_DEFAULTS: Readonly<RenderQuality> = Object.freeze({
   clearCoat: false,
   glow: true,
   renderScale: 1,
+  fogMotion: "full",
 });
 
 /** Stepped render-scale choices offered by the debug window. */
@@ -66,8 +72,17 @@ export function normalizeRenderQuality(value: unknown): RenderQuality {
       v.renderScale === undefined
         ? RENDER_QUALITY_DEFAULTS.renderScale
         : clampScale(v.renderScale),
+    fogMotion:
+      FOG_MOTIONS.find((m) => m === v.fogMotion) ??
+      RENDER_QUALITY_DEFAULTS.fogMotion,
   };
 }
+/** Whoever draws fewer pixels or smooths nothing has a weak card: the fog then moves in its coarse step. */
+export const fogMotionNow = (
+  { fogMotion, renderScale }: RenderQuality,
+  smooth: boolean,
+): FogMotion =>
+  fogMotion === "full" && (renderScale < 1 || !smooth) ? "low" : fogMotion;
 
 /** Saved preference (defaults when absent/blocked/corrupt). */
 export function readStoredRenderQuality(storage: Store | undefined) {
@@ -98,6 +113,8 @@ export function applyRenderQualityQuery(
     clearCoat: on("coat") ?? quality.clearCoat,
     glow: on("glow") ?? quality.glow,
     renderScale: scale === null ? quality.renderScale : clampScale(scale),
+    fogMotion:
+      FOG_MOTIONS.find((m) => m === q.get("fogMotion")) ?? quality.fogMotion,
   };
 }
 

@@ -46,6 +46,7 @@ function visit(subject: string, { cargo = true, on = true, base = BASE } = {}) {
       ctx.db.inventoryItem.id.delete(`${subject}-ore`);
       if (goods)
         ctx.db.inventoryItem.insert({
+          grade: 1,
           ...{ id: `${subject}-ore`, characterId: "", containerId: hold },
           ...{ definitionId: "iron-ore", equipmentSlot: "", quantity: 20 },
           ...{ x: 0, y: 0, rotated: false },

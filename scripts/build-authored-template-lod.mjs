@@ -201,7 +201,16 @@ export async function deriveGlb(bytes, policy = POLICY) {
         (material?.extensions?.KHR_materials_transmission?.transmissionFactor ??
           0) > 0;
       let error = 0;
-      if (!protectedPrimitive && indices.length > 36) {
+      if (policy.keepTriangle) {
+        // An offline whole-fitting pass can discard a disconnected island
+        // without remeshing the retained paint or emissive surfaces.
+        const kept = [];
+        for (let i = 0; i < indices.length; i += 3)
+          if (policy.keepTriangle())
+            kept.push(indices[i], indices[i + 1], indices[i + 2]);
+        if (!kept.length) throw Error("Empty material after fitting selection");
+        indices = Uint32Array.from(kept);
+      } else if (!protectedPrimitive && indices.length > 36) {
         if (policy.reduceIndices) {
           [indices, error] = policy.reduceIndices(
             MeshoptSimplifier,

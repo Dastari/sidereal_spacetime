@@ -203,4 +203,5 @@ export const visibleSalvageItemProjection = t.row("VisibleSalvageItemStatus", {
   y: t.i32(),
   rotated: t.bool(),
   quantity: t.u32(),
+  grade: t.u8(),
 });

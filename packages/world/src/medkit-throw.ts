@@ -130,6 +130,7 @@ function layDown(ctx: Context, flight: Flight) {
   ctx.db.inventoryContainer.insert(container);
   ctx.db.storageBinding.insert(binding);
   ctx.db.inventoryItem.insert({
+    grade: 1,
     id: itemId,
     characterId,
     definitionId,

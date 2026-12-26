@@ -85,7 +85,9 @@ def gunbody(m, g):
                     cyl(m, M, x, yy, h + top, 0.021, 0.022, 0.046, 6, 2)
             sight(m, x, front - 0.072, h + top - 0.044, w * 1.5, 0.76, kind)
         else:
-            cham(m, C, x, (front + y0 - 0.057) / 2, h + top + 0.005, 1.68 * w, front - y0 - 0.222, 0.031, 0.02)
+            cham(
+                m, C, x, (front + y0 - 0.057) / 2, h + top + 0.005, 1.68 * w, front - y0 - 0.222, 0.031, 0.02
+            )
         # Exhaust ports in side of the sloped armour, with a recessed flange.
         ya = front - 0.226
         box(m, B, side * outer, ya, h - 0.005, 0.014, 0.233, 0.154)
@@ -210,7 +212,9 @@ def gunbarrel(m, g):
             tube(m, M, x, 0, r * 1.31, 0.021, 0.465 * y, 0.638 * y, 8, 0)
         if t == 3:
             for i in range(3):
-                tube(m, "metal@vent", x, 0, 0, 1.13 * r, y * (0.543 + 0.047 * i), y * (0.563 + 0.047 * i), 8, 0)
+                tube(
+                    m, "metal@vent", x, 0, 0, 1.13 * r, y * (0.543 + 0.047 * i), y * (0.563 + 0.047 * i), 8, 0
+                )
         if t >= 4:
             for i in range(0, 5 if t == 4 else 8, 3 if m.far else 2):
                 a = y * (0.5 + i * (0.041 if t == 4 else 0.031))
@@ -381,7 +385,7 @@ def plasma_body(m, g):
     else:
         # A single exchangeable vessel. Its collar is the cooler, leaving the outer rim in the airstream.
         m.sector(C, (0, y, z + 0.011), r - 0.094, r - 0.043, 0.042, 0, 360, 24, 0.006)
-        vanes = 10 if m.far else 20
+        vanes = 20
         for i in range(vanes):
             j = len(m.p.verts)
             loft(
@@ -461,7 +465,15 @@ def plasma_body(m, g):
                 ],
             )
             m.sector(
-                P, (0, y, h - 0.025), 0.311, 0.423, 0.214, 0 if s > 0 else 180, 180 if s > 0 else 360, 9, 0.019
+                P,
+                (0, y, h - 0.025),
+                0.311,
+                0.423,
+                0.214,
+                0 if s > 0 else 180,
+                180 if s > 0 else 360,
+                9,
+                0.019,
             )
             for i in range(4):
                 skew(m, B, s * (0.443 - 0.012 * i), 0.141 + i * 0.048, h, 0.019, 0.024, 0.149, 0.337)

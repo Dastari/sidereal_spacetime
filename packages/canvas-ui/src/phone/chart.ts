@@ -1,0 +1,260 @@
+import { drawButton, drawIconButton } from "../kit/display/button";
+import { drawPlate } from "../kit/display/hud";
+import { drawText } from "../kit/display/text";
+import { room } from "../kit/phone/frame";
+import { local, scrollState, scrollView } from "../kit/overlays/parts";
+import type { MenuEntry } from "../kit/overlays/menu";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+import { rect } from "./play";
+export function chartReserved(ui: CanvasUI, selected: boolean) {
+  const a = room(ui);
+  return [
+    rect(0, 0, ui.width, a.y + 56),
+    rect(a.x + a.w - 60, a.y + 56, 60, a.h - 56),
+    rect(
+      0,
+      a.y + a.h - (selected ? (a.h > a.w ? 170 : 114) : 56),
+      ui.width,
+      selected ? (a.h > a.w ? 170 : 114) : 56,
+    ),
+  ];
+}
+export function chartHeader(
+  ui: CanvasUI,
+  opts: {
+    zoom: (ratio: number) => void;
+    fit: () => void;
+    close: () => void;
+    home: () => void;
+    onFoot: boolean;
+    scan?: () => void;
+    station?: () => void;
+    goal?: string;
+    pilot?: () => void;
+    active?: boolean;
+    clear: () => void;
+    selected: boolean;
+    scale: string;
+  },
+) {
+  const a = room(ui),
+    b = a.y + a.h,
+    right = a.x + a.w,
+    tall = a.w < 500;
+  drawButton(ui, "chart-exit", "Back", rect(a.x, a.y, 92, 48), opts.close, {
+    icon: "arrow-left",
+    fontSize: 17,
+  });
+  drawButton(
+    ui,
+    "chart-center",
+    opts.onFoot ? "You" : "My ship",
+    rect(a.x + 102, a.y, 104, 48),
+    opts.home,
+    { icon: "locate", fontSize: 16 },
+  );
+  if (opts.station || opts.scan)
+    drawButton(
+      ui,
+      "chart-range",
+      opts.station ? "Station" : "Scan",
+      rect(a.x + 216, a.y, Math.min(a.w - 216, 126), 48),
+      (opts.station ?? opts.scan)!,
+      { icon: opts.station ? "station" : "radar", fontSize: 16 },
+    );
+  const top = a.y + 58;
+  drawIconButton(
+    ui,
+    "chart-in",
+    "zoom-in",
+    "Zoom in",
+    rect(right - 48, top, 48),
+    () => opts.zoom(0.5),
+  );
+  drawIconButton(
+    ui,
+    "chart-out",
+    "zoom-out",
+    "Zoom out",
+    rect(right - 48, top + 56, 48),
+    () => opts.zoom(2),
+  );
+  drawIconButton(
+    ui,
+    "chart-fit",
+    "fullscreen",
+    "Show all",
+    rect(right - 48, top + 112, 48),
+    opts.fit,
+  );
+  if (opts.selected) return;
+  if (!opts.goal) {
+    drawText(ui, opts.scale, a.x + 6, b - 28, {
+      size: 16,
+      color: palette.blue,
+    });
+    return;
+  }
+  const y = b - 48;
+  drawPlate(ui, rect(a.x, y, a.w, 48), { passive: true });
+  drawText(ui, opts.goal, a.x + 8, y + 14, {
+    size: 16,
+    width: a.w - (opts.pilot ? 190 : 72),
+  });
+  drawIconButton(
+    ui,
+    "chart-clear",
+    "close",
+    "Clear waypoint",
+    rect(right - 48, y, 48),
+    opts.clear,
+  );
+  if (opts.pilot)
+    drawButton(
+      ui,
+      "chart-pilot",
+      opts.active ? "Stop pilot" : "Autopilot",
+      rect(right - 178, y, 120, 48),
+      opts.pilot,
+      { icon: tall ? undefined : "autopilot", fontSize: 16 },
+    );
+}
+export function placeStrip(
+  ui: CanvasUI,
+  title: string,
+  entries: MenuEntry[],
+  close: () => void,
+) {
+  const a = room(ui),
+    y = a.y + a.h - (a.h > a.w ? 162 : 106);
+  const captions = entries.flatMap((e) =>
+    e.kind === "label" ? [e.label] : [],
+  );
+  const commands = entries.flatMap((e) => ("action" in e ? [e] : []));
+  const s = local(ui, "map-commands", () => ({ title, scroll: scrollState() }));
+  if (s.title !== title) {
+    s.title = title;
+    s.scroll.offset = 0;
+  }
+  drawPlate(ui, rect(a.x, y, a.w, a.h > a.w ? 162 : 106), { opacity: 0.96 });
+  const wide = a.w >= 490;
+  drawText(ui, title, a.x + 10, y + 6, {
+    size: 17,
+    width: wide ? a.w * 0.43 : a.w - 72,
+  });
+  drawText(
+    ui,
+    captions.join("  ·  "),
+    a.x + (wide ? a.w * 0.44 : 10),
+    y + (wide ? 7 : 28),
+    { size: 15, width: wide ? a.w * 0.56 - 70 : a.w - 72, color: palette.blue },
+  );
+  drawIconButton(
+    ui,
+    "chart-dismiss",
+    "close",
+    "Close selection",
+    rect(a.x + a.w - 48, y, 48),
+    close,
+  );
+  scrollView(
+    ui,
+    "chart-orders",
+    rect(a.x + 4, y + 54, a.w - 8, a.h > a.w ? 106 : 50),
+    s.scroll,
+    (r) => {
+      const cols = Math.min(
+          commands.length,
+          Math.max(2, Math.floor(r.w / 135)),
+        ),
+        w = (r.w + 8) / cols - 8;
+      commands.forEach((e, i) =>
+        drawButton(
+          ui,
+          "chart-order-" + e.id,
+          e.label,
+          rect(
+            r.x + (i % cols) * (w + 8),
+            r.y + Math.floor(i / cols) * 56,
+            w,
+            48,
+          ),
+          () => {
+            close();
+            e.action?.();
+          },
+          {
+            disabled: e.disabled || !!e.disabledReason,
+            reason: e.disabledReason,
+            fontSize: 15,
+          },
+        ),
+      );
+      return cols ? Math.ceil(commands.length / cols) * 56 - 8 : 0;
+    },
+  );
+}
+
+export function stationPage(
+  ui: CanvasUI,
+  r: Rect,
+  selected: boolean,
+  draw: {
+    bar: (r: Rect, map: Rect) => void;
+    plot: (r: Rect) => void;
+    list: (r: Rect) => void;
+    details: (r: Rect) => void;
+    clear: () => void;
+  },
+) {
+  const nav = local(ui, "phone-station", () => ({ places: false }));
+  const change = () => {
+    nav.places = !nav.places;
+    ui.invalidate();
+  };
+  const b = r.y + r.h,
+    right = r.x + r.w;
+  const toggle = rect(
+    right - 96,
+    r.y + (!nav.places && r.h > r.w ? 66 : 0),
+    96,
+    48,
+  );
+  if (nav.places) {
+    draw.list(rect(r.x, r.y, r.w - 106, r.h));
+    drawButton(ui, "station-places", "Map", toggle, change, {
+      icon: "map-pin",
+    });
+    return;
+  }
+  const tall = r.h > r.w,
+    height = selected ? (tall ? 190 : 144) : 0;
+  const map = rect(
+    r.x,
+    r.y + 56,
+    r.w,
+    r.h - 56 - (tall && selected ? height + 8 : 0),
+  );
+  draw.bar(rect(r.x, r.y, tall ? r.w : r.w - 106, 48), map);
+  draw.plot(map);
+  drawButton(ui, "station-places", "Places", toggle, change, {
+    icon: "search",
+    fontSize: 15,
+  });
+  if (selected) {
+    const width = tall ? r.w : Math.min(r.w - 68, 364);
+    draw.details(rect(r.x, b - height, width, height));
+    drawIconButton(
+      ui,
+      "station-clear",
+      "close",
+      "Clear room",
+      rect(r.x + width - 54, b - height + 2, 48),
+      draw.clear,
+    );
+  }
+}
+export function closePlaces(ui: CanvasUI) {
+  local(ui, "phone-station", () => ({ places: false })).places = false;
+}

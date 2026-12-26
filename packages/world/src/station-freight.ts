@@ -1,3 +1,4 @@
+import { stockId, stockGrade } from "@sidereal/content/material-stock";
 /**
  * Goods too heavy to carry (#490). A bought ship part goes into a crate of the
  * buyer's own ship when that ship is docked here and has room; otherwise it is
@@ -80,6 +81,7 @@ function loadShip(
   quantity: number,
   causationId: string,
   itemSource: string = SHOP_ITEM_SOURCE,
+  grade = 1,
 ): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
@@ -121,6 +123,7 @@ function loadShip(
           y: 0,
           rotated: false,
           quantity: units,
+          grade,
           width: d.width,
           height: d.height,
           unitMassKg: d.massKg,
@@ -158,6 +161,7 @@ function loadShip(
         equipmentSlot: "",
         ...plan.placement!,
         quantity: units,
+        grade,
       });
       commitPin(ctx, defs, id, itemSource);
       // What a machine made and its owner left lying (#1436): it gets here what the bag would have given.
@@ -186,6 +190,7 @@ function loadShip(
       recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
         reason: "bought",
         quantity: units,
+        grade,
       });
       crate.state = {
         ...crate.state,
@@ -272,18 +277,27 @@ export function keepFreight(
   most = FREIGHT_QUANTITY_MAX,
   /** Optional provenance; crafted goods stay marked so withdrawing cannot bypass the #1081 cap. */
   source?: string,
+  grade = 1,
 ) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
     (row) =>
       row.stationId === stationId &&
       row.definitionId === definitionId &&
-      row.quality === quality,
+      row.quality === quality &&
+      (row.grade ?? 1) === grade,
   );
   if ((same?.quantity ?? 0) + left > most)
     fail("Collect what waits at the Freight exchange first");
   const id =
-    same?.id ?? JSON.stringify([actor.id, stationId, definitionId, quality]);
+    same?.id ??
+    JSON.stringify([
+      actor.id,
+      stationId,
+      definitionId,
+      quality,
+      ...(grade === 1 ? [] : [grade]),
+    ]);
   if (same)
     ctx.db.stationFreight.id.update({
       ...same,
@@ -300,6 +314,7 @@ export function keepFreight(
       definitionId,
       quality,
       quantity: left,
+      grade,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   }
@@ -338,7 +353,13 @@ export const freightRow = (
   quality: string,
 ) =>
   ctx.db.stationFreight.id.find(
-    JSON.stringify([characterId, stationId, definitionId, quality]),
+    JSON.stringify([
+      characterId,
+      stationId,
+      stockId(definitionId),
+      quality,
+      ...(stockGrade(definitionId) === 1 ? [] : [stockGrade(definitionId)]),
+    ]),
   );
 
 /** Load waiting goods into a docked ship: as many as find room, at least one.
@@ -375,6 +396,7 @@ export function loadFreight(
     row.quantity,
     causationId,
     itemSource,
+    row.grade ?? 1,
   );
   if (!loaded)
     fail("No container on the cargo grid of that ship has room for this");
@@ -394,7 +416,8 @@ export function ownStationFreight(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   return [...ctx.db.stationFreight.by_character.filter(actor.id)].map(
-    ({ id, stationId, definitionId, quality, quantity }) => ({
+    ({ id, stationId, definitionId, quality, quantity, grade }) => ({
+      grade: grade ?? 1,
       id,
       stationId,
       definitionId,

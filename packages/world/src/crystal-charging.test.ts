@@ -23,7 +23,10 @@ test("a pilot who holds the ship in the heart of a storm charges cut crystals on
     { systemId, x, y } = ship.motion();
   const crate = gridStorageOf(db, shipId)[0]!.container.id;
   ship.operator((ctx) => {
-    expect(addToCrate(ctx, crate, "phase-quartz-lattice", 5, "loot")).toBe(5);
+    expect(addToCrate(ctx, crate, "phase-quartz-lattice", 1, "loot")).toBe(1);
+    expect(addToCrate(ctx, crate, "phase-quartz-lattice#G3", 4, "loot")).toBe(
+      4,
+    );
   });
   ship.operator((ctx) => {
     const map = ctx.db.systemMapDefinition.id.find(systemId),
@@ -50,4 +53,13 @@ test("a pilot who holds the ship in the heart of a storm charges cut crystals on
   ship.stepWorldTicks(20 * 44);
   expect(count("charged-crystal")).toBe(2);
   expect(count("phase-quartz-lattice")).toBe(3);
+  ship.operator((ctx) => {
+    const charged = itemsIn(ctx, crate).filter(
+      (i) => i.definitionId === "charged-crystal",
+    );
+    expect(charged.map((i) => [i.grade, i.quantity]).sort()).toEqual([
+      [1, 1],
+      [3, 1],
+    ]);
+  });
 }, 180_000);

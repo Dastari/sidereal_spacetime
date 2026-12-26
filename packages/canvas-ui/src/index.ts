@@ -182,6 +182,7 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
+import type { FogMotion } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import type {
   AntialiasingSettings,
@@ -458,6 +459,7 @@ export type GameUIState = {
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
+  fogMotion?: FogMotion;
   combat?: {
     enabled: boolean;
     active: boolean;
@@ -703,6 +705,7 @@ export type GameUIActions = FireActions &
     renderBackend?: (value: RenderBackendChoice) => void;
     applyRenderBackend?: () => void;
     localLightLimit?: (limit: LocalLightLimit) => void;
+    fogMotion?: (motion: FogMotion) => void;
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
@@ -1424,7 +1427,9 @@ export function createGameUI(
     };
   };
   const phonePlay = () =>
-    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
+    ui.phone?.playing(state) &&
+    !comms.isOpen() &&
+    (!objectDetails?.isOpen() || !!state.objectDetails?.target);
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1437,7 +1442,12 @@ export function createGameUI(
         ? ui.phone?.layout(
             ui,
             controls,
-            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+            ui.phone.canShoot(state) &&
+              (state.seated || !ui.phone.pickerOpen(ui)),
+            state,
+            state.seated &&
+              (currentActions.target?.read()?.docking ?? dockingState())
+                ?.phase === "docked",
           )
         : undefined,
       ...touchHudRects(
@@ -1497,6 +1507,7 @@ export function createGameUI(
     if (!menu && actions.closeService?.()) return change();
     // Back to the stick. What is selected stays selected.
     if (targetFocused) return change();
+    if (menu && ui.phone?.backMenu(ui)) return;
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
@@ -2080,6 +2091,26 @@ export function createGameUI(
       close: setMenu,
       sound: () => actions.sound?.("click"),
       commands: [
+        ...(ui.phone
+          ? [
+              command(
+                "skills",
+                "Skills",
+                "rank",
+                { action: "skills" },
+                !!progressState(),
+                () => skills.show(),
+              ),
+              command(
+                "factions",
+                "Factions",
+                "flag",
+                { action: "factions" },
+                !!factionState(),
+                () => factions.show(),
+              ),
+            ]
+          : []),
         command(
           "character",
           "Character",
@@ -2188,6 +2219,9 @@ export function createGameUI(
               set: actions.renderBackend,
               apply: actions.applyRenderBackend,
             }
+          : undefined,
+        state.fogMotion && actions.fogMotion
+          ? { state: state.fogMotion, set: actions.fogMotion }
           : undefined,
       ],
       audio: { mix: state.audio, set: actions.audio },
@@ -2320,20 +2354,23 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) {
-      if (targetShown())
+      if (!ui.phone && targetShown())
         objectDetails?.draw(state.objectDetails, state.pending);
       return;
     }
+    if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;
       touch.draw();
-      ui.phone.foot({
+      (state.seated ? ui.phone.helm : ui.phone.foot)({
         ui,
         state,
         controls,
         actions: currentActions,
         menu: setMenu,
-        map: () => tactical.show(state),
+        map: () => {
+          if (!currentActions.stationMap?.toggle()) tactical.show(state);
+        },
         tip: tipNow(),
         quick: (i) =>
           state.inventory && inventory?.quickItem(i, state.inventory),
@@ -4018,6 +4055,7 @@ export function createGameUI(
           abilities(),
         );
     }
+    if (ui.phone && inventory?.isOpen() && ui.modal) return;
     const context =
       !menu &&
       state.hasActor &&

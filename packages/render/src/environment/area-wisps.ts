@@ -13,7 +13,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
-import { AREA_FOG_ORDER } from "./area-fog";
+import { AREA_FOG_ORDER, type AreaFogNow } from "./area-fog";
 import { rockPlace } from "./rock-place";
 
 /** Metres from the ship to the end of the sheet, and its height: about the middle of the upper side of a rock. */
@@ -34,8 +34,11 @@ const fragmentSource = /* glsl */ `
 precision highp float;
 varying vec2 at;
 uniform sampler2D areaNoise;
+uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
+uniform vec4 fogFlow;  // where the ship is in it, metres across, how much of it counts
 uniform vec4 place;    // where the ship is in the banks, and how far they have drifted, in turns
 uniform vec4 how;      // turns a metre, how much is there, how far round the ship is clear, light of a strike
+uniform float smoke;
 uniform vec3 glow;
 uniform vec3 strike;
 uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
@@ -62,7 +65,11 @@ void main(){
  there*=free*smoothstep(how.z*.62,how.z,length(at))*how.y;
  dark*=free*shade.x;
  if(there<.004&&dark<.004)discard;
- vec2 p=place.xy+at*how.x;
+ vec4 stream=vec4(0.);
+ vec2 inFlow=abs(at+fogFlow.xy)/fogFlow.z;
+ if(fogFlow.w>0.&&max(inFlow.x,inFlow.y)<.5)
+  stream=texture2DLodEXT(fogBody,(at+fogFlow.xy)/fogFlow.z+.5,0.)*fogFlow.w;
+ vec2 p=place.xy+(at-stream.xy)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
  vec4 small=texture2DLodEXT(areaNoise,p*4.-place.zw*2.6,0.);
  vec2 curl=(big.rg-.5)*.42+(small.rg-.5)*.30;
@@ -75,8 +82,9 @@ void main(){
  float two=texture2DLodEXT(areaNoise,vec2(p.x*2.4+p.y*1.7,p.y*7.2-p.x*5.4)-curl*1.4+vec2(place.z,-place.w)*2.9+.61,0.).b;
  one=1.-abs(one*2.-1.);two=1.-abs(two*2.-1.);
  float strand=smoothstep(.5,.98,one)*.62+smoothstep(.72,.98,two)*.48;
+ strand=mix(strand,smoothstep(.32,.79,big.g*.3+small.r*.7),smoke);
  float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
- float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there;
+ float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there*clamp(1.+stream.z,0.,1.6);
  if(a<.004&&dark<.004)discard;
  gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34*(1.-dark))*a,a+(1.-a)*dark);
 }`;
@@ -126,9 +134,9 @@ export function createAreaWisps(
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
-        ...["rocks", "ships", "shade"],
+        ...["rocks", "ships", "shade", "fogFlow", "smoke"],
       ],
-      samplers: ["areaNoise"],
+      samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
     },
   );
@@ -138,9 +146,11 @@ export function createAreaWisps(
   material.depthFunction = Constants.ALWAYS;
   material.backFaceCulling = false;
   material.setTexture("areaNoise", noise);
+  material.setTexture("fogBody", noise);
   mesh.material = material;
   mesh.setEnabled(false);
   const how = new Vector4(),
+    flowAt = new Vector4(0, 0, 1, 0),
     color = new Vector3(),
     over = new Array<number>(ROCKS * 4).fill(0),
     clear = new Array<number>(SHIPS * 4).fill(0);
@@ -190,9 +200,10 @@ export function createAreaWisps(
         readonly ships?: readonly FogBody[];
         readonly strike: readonly [number, number, number];
         readonly light: number;
+        readonly flow?: AreaFogNow["flow"];
       },
     ) {
-      const { fog, rocks = [], ships = [] } = now,
+      const { fog, flow, rocks = [], ships = [] } = now,
         // From the helm the fog itself stands before the rocks, and a sheet would be a line.
         above = camera
           ? Math.min(1, Math.max(0, (camera.globalPosition.y - 40) / 25))
@@ -200,8 +211,14 @@ export function createAreaWisps(
         much = shown * above * Math.min(1, fog.density) * fog.lanes,
         on = much > 0.01 && rocks.length > 0;
       mesh.setEnabled(on);
+      // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
+      material.setTexture("fogBody", now.flow?.body ?? noise);
       if (!on) return;
       material.setVector4("place", now.place as Vector4);
+      if (flow) flowAt.copyFrom(flow.place);
+      flowAt.w = flow?.share ?? 0;
+      material.setVector4("fogFlow", flowAt);
+      material.setFloat("smoke", fog.smoke ?? 0);
       material.setVector4(
         "how",
         how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),

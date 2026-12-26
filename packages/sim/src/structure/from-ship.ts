@@ -384,6 +384,9 @@ export function structureOfShip(
     id: doc.id,
     deck,
     front: true,
+    ...(doc.rooms.some((r) => r.tallHold && r.deck === deck) && {
+      tallHold: true,
+    }),
     belly: small ? SMALL_DEPTH : HULL_DEPTH,
     ...(small && { small }),
     ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),

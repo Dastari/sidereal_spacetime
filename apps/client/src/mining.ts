@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 /**
  * Client-side helpers for asteroid mining tooltips and cargo-full notices (#1180, #1045).
  * No modal windows: uses the existing canvas tooltip offers and HUD context notice line.
@@ -79,7 +80,7 @@ export function rockContents(
       .filter((kind) => kind && kind !== "none");
     const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
     parts.push(
-      `${ores.map(materialLabel).join(", ")} (${
+      `${ores.map((id) => materialLabel(id) + (vein.known === false ? "" : gradeMark(id))).join(", ")} (${
         vein.known === false
           ? "amount not scanned"
           : `${vein.remainingUnits}/${vein.totalUnits}`
@@ -148,7 +149,7 @@ export function shipMiningTips(input: {
         offers.push({
           id: "mine-start",
           verb: "salvage",
-          label: `Mine ${materialLabel(vein.primaryMaterialId)}`,
+          label: `Mine ${materialLabel(vein.primaryMaterialId)}${vein.known === false ? "" : gradeMark(vein.primaryMaterialId)}`,
           distanceM: best.distanceM,
           reachM: best.reachM,
           run: { kind: "mine-start", rockId: rock.id },

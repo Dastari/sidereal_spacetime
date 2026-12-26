@@ -3,9 +3,14 @@
  * floor of the room. */
 import {
   CRANE_RAIL_M,
+  HOLD_CRANE,
   JIB_REACH_M,
   type Crane,
 } from "@sidereal/content/gantry";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "./cargo-containers";
 import type { StationPoint } from "@sidereal/content/station-plan";
 
 /** A crate as cranes carry it: its frame is the same for all of them. */
@@ -19,6 +24,8 @@ export interface CranePlace {
 export interface CraneTrip {
   /** Where the hook hangs when it begins. */
   rest: StationPoint;
+  /** Freight on a ship can be shorter or taller than a factory crate. */
+  high?: number;
   from: CranePlace;
   to: CranePlace;
 }
@@ -67,7 +74,7 @@ export interface CraneTimes {
 /** `top`: height of the hook when it travels empty. */
 export function craneTimes(crane: Crane, trip: CraneTrip): CraneTimes {
   const top = craneHookTop(crane),
-    { high } = CRANE_CRATE_M,
+    high = trip.high ?? CRANE_CRATE_M.high,
     { rest, from, to } = trip,
     over = lasts(gap(rest, from.at), TRAVEL),
     down = over + lasts(top - from.z - high, LIFT),
@@ -113,7 +120,7 @@ export function cranePose(crane: Crane, trip: CraneTrip, t: number): CranePose {
       trip,
     ),
     top = craneHookTop(crane),
-    { high } = CRANE_CRATE_M,
+    high = trip.high ?? CRANE_CRATE_M.high,
     { rest, from, to } = trip,
     mix = (a: number, b: number, k: number) => a + (b - a) * k,
     along = (a: StationPoint, b: StationPoint, k: number): StationPoint => [
@@ -217,4 +224,80 @@ export function armOf(out: number, handM: number) {
     elbow: StationPoint = [Math.cos(lower) * a, Math.sin(lower) * a],
     end: StationPoint = [Math.cos(lift) * d, Math.sin(lift) * d];
   return { lower, upper: Math.atan2(end[1] - elbow[1], end[0] - elbow[0]) };
+}
+
+interface HoldPlace {
+  deckId: string;
+  x: number;
+  y: number;
+  quarterTurns: number;
+  baseZM?: number;
+}
+/** A straight lift between two places under the runways. No transfer between
+ * rooms, turning a crate in mid-air or reaching through the stack. */
+export function holdLift(size: string, from: HoldPlace, to: HoldPlace) {
+  const spec = cargoContainerSpec(size);
+  if (
+    !spec ||
+    spec.mountKind !== "floor" ||
+    spec.heightM > 1 ||
+    from.deckId !== to.deckId ||
+    from.quarterTurns !== to.quarterTurns ||
+    (from.x === to.x && from.y === to.y)
+  )
+    return;
+  const foot = cargoFootprintForRotation(spec, from.quarterTurns);
+  if (!foot) return;
+  const [x0, y0, x1, y1] = HOLD_CRANE.field!;
+  const place = ({ x, y, baseZM = 0 }: HoldPlace): CranePlace | undefined =>
+    x >= x0 &&
+    y >= y0 &&
+    x + foot.width <= x1 &&
+    y + foot.height <= y1 &&
+    baseZM + spec.heightM <= 2
+      ? { at: [x + foot.width / 2, y + foot.height / 2], z: baseZM }
+      : undefined;
+  const a = place(from),
+    b = place(to);
+  if (a && b) return { from: a, to: b, high: spec.heightM };
+}
+
+/** Ship bridge returns to its parking bay between orders. */
+export function holdTrip(
+  size: string,
+  from: HoldPlace,
+  to: { x: number; y: number; baseM: number },
+) {
+  const lift = holdLift(size, from, {
+    ...from,
+    x: to.x,
+    y: to.y,
+    baseZM: to.baseM,
+  });
+  if (lift) return { ...lift, rest: craneRest(HOLD_CRANE) };
+}
+
+/** Clock shared by the authoritative safety check and the moving bridge.
+ * After release the empty hook travels back to its parking bay. */
+export function holdMotion(trip: CraneTrip, seconds: number) {
+  const { end, held, free } = craneTimes(HOLD_CRANE, trip);
+  const pose = cranePose(HOLD_CRANE, trip, seconds);
+  const home = lasts(gap(trip.to.at, trip.rest), TRAVEL);
+  if (seconds >= end) {
+    const t = eased(seconds - end, home);
+    pose.at = [
+      trip.to.at[0] + (trip.rest[0] - trip.to.at[0]) * t,
+      trip.to.at[1] + (trip.rest[1] - trip.to.at[1]) * t,
+    ];
+    pose.moving = seconds < end + home;
+  }
+  const load = pose.holds
+    ? {
+        at: [pose.at[0] + pose.swing[0], pose.at[1] + pose.swing[1]],
+        z: pose.hookM - (trip.high ?? CRANE_CRATE_M.high),
+      }
+    : seconds < held
+      ? trip.from
+      : trip.to;
+  return { pose, load, released: seconds >= free, done: seconds >= end + home };
 }

@@ -89,6 +89,7 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
     isPrefab: Boolean(prefab),
+    tallHold: prefab?.rooms.some((r) => r.tallHold),
     origin,
     toPlan,
     /** This place lies on a cargo grid of the ship (#1241). */

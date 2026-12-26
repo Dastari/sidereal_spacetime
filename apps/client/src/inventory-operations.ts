@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import {
   createServiceWindow,
   type ServiceRow,
@@ -213,8 +214,9 @@ export function openInventoryOperations(
       );
     });
     const ground = [...db.visibleGroundItems.iter()].filter((i) => i.reachable);
-    const name = (i: { id: string; definitionId: string }) =>
-      itemDefinitionOf(i)?.name ?? i.definitionId;
+    const name = (i: { id: string; definitionId: string; grade?: number }) =>
+      (itemDefinitionOf(i)?.name ?? i.definitionId) +
+      gradeMark(i.definitionId, i.grade);
     const slot = (i: (typeof items)[number]) =>
       i.equipmentSlot ||
       (byId.get(i.containerId)?.name ?? "Storage") +
@@ -580,7 +582,8 @@ export function openInventoryOperations(
       for (const target of stacks) {
         if (
           target.id === source.id ||
-          target.definitionId !== source.definitionId
+          target.definitionId !== source.definitionId ||
+          target.grade !== source.grade
         )
           continue;
         const b = pin(target);

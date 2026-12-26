@@ -80,7 +80,7 @@ it("names every ore of a massive rock, and the one of a rock that breaks", () =>
     });
   expect(tips.map(({ name, note }) => [name, note])).toEqual([
     ["Massive asteroid", "Iron, Crystal, Ice (90/100)"],
-    ["Asteroid", "Iron Ore (90/100)"],
+    ["Asteroid", "Iron Ore · G1 (90/100)"],
   ]);
   // Out of the scanner one sees which ore comes first, and can cut it.
   const [far] = shipMiningTips({
