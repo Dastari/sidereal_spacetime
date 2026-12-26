@@ -389,6 +389,14 @@ export function createStationVessel(
     },
     /** Rooms that have no more than emergency lamps at this moment. */
     dark: () => dark,
+    /** Whether the room at a place is one of them. */
+    darkAt(deckId: string | undefined, x: number, y: number) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return (
+        deck !== undefined &&
+        dark.has(view.station.roomAt(deck, x, y)?.id ?? "")
+      );
+    },
     /** The first look at the rooms and signs is complete. */
     settled: () => view.settled() && (signs !== undefined || signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.

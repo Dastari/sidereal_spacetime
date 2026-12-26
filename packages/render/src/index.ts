@@ -1734,9 +1734,13 @@ async function buildWorld(
               (stationVessel
                 ? stationVessel.wall(constructionDeckId, ...way)
                 : prefabBeamClip?.wall(...way)) ?? way[2],
+            dark: (x, y) =>
+              stationVessel
+                ? Number(stationVessel.darkAt(constructionDeckId, x, y))
+                : (prefabView?.darkRooms?.() ?? 0),
           }
         : undefined,
-      (indoors ? prefabView?.darkRooms?.() : environment.fogHere?.dark) ?? 0,
+      environment.fogHere?.dark,
     );
   }
   /** Front lights and spot lights of the own ship and of all ships in the picture. */
