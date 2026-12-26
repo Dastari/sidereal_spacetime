@@ -30,6 +30,8 @@ export type RockJob =
       /** Per cell the number of its ore, less than 0 where nothing is to be seen. */
       told: Int8Array;
       heat?: Float32Array;
+      /** The clock by which it cools. */
+      now?: number;
       /** Of a rock that is carved the low part, in which ships fly, and the high one, which opens for them. */
       layer?: "low" | "high";
       pieceM?: number;
@@ -54,13 +56,15 @@ export interface PackedRock {
   vein: Uint8Array;
   veinSkin: Uint8Array;
   lines: Int16Array;
+  /** Two for each corner: how hot, and the second when it was. */
   heat?: Float32Array;
   indices: Uint32Array | Uint16Array;
 }
 /** What the shader multiplies by, for values that go beyond 1. */
 export const PACK = { colour: 4, wide: 4, glow: 2, lines: 16 } as const;
 
-export function packRock(rock: RockSkin): PackedRock {
+/** `now`: the clock by which `rock.heat` cools. */
+export function packRock(rock: RockSkin, now = 0): PackedRock {
   const count = rock.positions.length / 3,
     byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v))),
     root = (v: number) => Math.sqrt(Math.min(1, Math.max(0, v / PACK.colour))),
@@ -70,7 +74,7 @@ export function packRock(rock: RockSkin): PackedRock {
     vein = new Uint8Array(4 * count),
     veinSkin = new Uint8Array(4 * count),
     lines = new Int16Array(2 * count);
-  let hot = false;
+  const hot = rock.heat.some((heat) => heat > 0.01);
   for (let i = 0; i < count; i++) {
     const at = 4 * i;
     for (let o = 0; o < 3; o++) {
@@ -90,13 +94,53 @@ export function packRock(rock: RockSkin): PackedRock {
       lines[2 * i + o] = Math.round(
         32767 * Math.max(-1, Math.min(1, rock.lines[2 * i + o]! / PACK.lines)),
       );
-    hot ||= rock.heat[i]! > 0.01;
   }
   return {
     ...{ positions: rock.positions, normals, colors, skin, vein, veinSkin },
-    ...{ lines, heat: hot ? rock.heat : undefined },
+    lines,
+    ...(hot && {
+      heat: Float32Array.from({ length: 2 * count }, (_, i) =>
+        i % 2 ? now : rock.heat[i >> 1]!,
+      ),
+    }),
     indices: count < 65536 ? Uint16Array.from(rock.indices) : rock.indices,
   };
+}
+export const cornersOf = (rock: PackedRock) => rock.positions.length / 3;
+/** Parts that lie side by side as one, so that a rock takes one draw. */
+export function joinRocks(rocks: readonly PackedRock[]): PackedRock {
+  if (rocks.length === 1) return rocks[0]!;
+  const count = rocks.reduce((sum, rock) => sum + cornersOf(rock), 0),
+    size = rocks.reduce((sum, { indices }) => sum + indices.length, 0),
+    all: PackedRock = {
+      positions: new Float32Array(3 * count),
+      normals: new Int8Array(4 * count),
+      colors: new Uint16Array(4 * count),
+      skin: new Uint8Array(4 * count),
+      vein: new Uint8Array(4 * count),
+      veinSkin: new Uint8Array(4 * count),
+      lines: new Int16Array(2 * count),
+      ...(rocks.some(({ heat }) => heat) && {
+        heat: new Float32Array(2 * count),
+      }),
+      indices: count < 65536 ? new Uint16Array(size) : new Uint32Array(size),
+    };
+  let first = 0,
+    at = 0;
+  for (const rock of rocks) {
+    all.positions.set(rock.positions, 3 * first);
+    for (const name of [
+      ...(["normals", "colors", "skin", "vein", "veinSkin"] as const),
+    ])
+      all[name].set(rock[name], 4 * first);
+    all.lines.set(rock.lines, 2 * first);
+    if (rock.heat) all.heat!.set(rock.heat, 2 * first);
+    for (let i = 0; i < rock.indices.length; i++)
+      all.indices[at + i] = rock.indices[i]! + first;
+    at += rock.indices.length;
+    first += cornersOf(rock);
+  }
+  return all;
 }
 
 const maskOf = (cells: ArrayLike<number>, value: number) =>
@@ -128,15 +172,15 @@ function volumeOf(
 }
 /** An empty part is undefined. */
 export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
-  const done = (skin: RockSkin) =>
-    skin.indices.length ? packRock(skin) : undefined;
+  const done = (skin: RockSkin, now = 0) =>
+    skin.indices.length ? packRock(skin, now) : undefined;
   if (job.kind === "whole") return [done(rockBuilder(volumeOf(job.rock))())];
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")
     return Array.from({ length: Math.max(0, ...job.of) }, (_, i) =>
       done(rockBuilder({ ...volume, left: maskOf(job.of, i + 1) })()),
     );
-  const { left, heat, layer, pieceM, cracks } = job,
+  const { left, heat, now, layer, pieceM, cracks } = job,
     build = rockBuilder({
       ...{ ...volume, left, heat, pieceM, cracks },
       ...(layer === "low" && { quarry: { top: LOW_TOP_M, floor: FLOOR_M } }),
@@ -144,7 +188,7 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
     });
   return job.parts.map((part) => {
     const skin = build(part);
-    return done(layer === "high" ? rockLid(skin, HIGH_FROM_M) : skin);
+    return done(layer === "high" ? rockLid(skin, HIGH_FROM_M) : skin, now);
   });
 }
 /** What can go to the other side without a copy. */

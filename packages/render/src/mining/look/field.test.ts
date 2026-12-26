@@ -1,0 +1,122 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { formSeed } from "@sidereal/sim/rock-form";
+import { expect, test } from "vitest";
+import {
+  createSpaceEnvironment,
+  type SpaceBodyState,
+} from "../../environment/index";
+import { createRockField } from "./field";
+import { madeFor, stepFor } from "./models";
+
+test("rocks of a field share their pictures, and each has its own place and size", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("environment", scene),
+    make = createRockField(root),
+    // Another rock of the same form.
+    again = Array.from({ length: 200 }, (_, i) => 6 + i).find(
+      (seed) => formSeed(seed) === formSeed(5),
+    )!,
+    near = [6, 6.3, 6, 12].map((radius, i) => {
+      const rock = make({
+        ...{ id: `r${i}`, radius, appearance: i === 2 ? "ice" : "iron" },
+        seed: i === 1 ? again : 5,
+      });
+      rock.detail(70);
+      return rock;
+    }),
+    [a, b, ice, large] = near.map(
+      ({ node }) => node.getChildMeshes()[0] as InstancedMesh,
+    );
+  expect(a!.sourceMesh).toBe(b!.sourceMesh);
+  expect(ice!.sourceMesh).not.toBe(a!.sourceMesh);
+  expect(large!.sourceMesh).not.toBe(a!.sourceMesh);
+  expect(near.map(({ node }) => node.scaling.x)).toEqual([6, 6.3, 6, 12]);
+  // Its skin reaches about as far as its radius says.
+  a!.computeWorldMatrix(true);
+  const { maximumWorld: most, minimumWorld: least } =
+    a!.getBoundingInfo().boundingBox;
+  expect(Math.max(most.x, -least.x)).toBeGreaterThan(4.5);
+  expect(Math.max(most.x, -least.x)).toBeLessThan(7);
+  near[0]!.node.dispose();
+  expect(b!.isEnabled()).toBe(true);
+  root.dispose();
+  expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+test("a rock is as fine as it is seen, and does not flicker between two", () => {
+  for (const radius of [3, 9, 24, 50, 140]) {
+    const made = madeFor(radius);
+    expect(made / radius).toBeGreaterThan(0.79);
+    expect(made / radius).toBeLessThan(1.26);
+    let step: number | undefined,
+      changes = 0;
+    for (let px = 5; px < 400; px *= 1.02) {
+      const next = stepFor(made, px, step);
+      if (next !== step) changes++;
+      // Nor does it go back when it is a little smaller again.
+      expect(stepFor(made, px * 0.9, next)).toBe(next);
+      step = next;
+    }
+    expect(changes).toBeGreaterThan(1);
+    expect(changes).toBeLessThan(6);
+  }
+});
+
+test("live environment keeps XY contact transforms and becomes finer near by without being another body", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const camera = new FreeCamera("flight", Vector3.Zero(), scene);
+  const environment = createSpaceEnvironment(scene);
+  await environment.ready;
+  const body: SpaceBodyState = {
+    kind: "asteroid",
+    id: "field-rock",
+    appearance: "stone",
+    x: 101,
+    y: 100,
+    height: 2,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+    seed: 5,
+    radius: 3,
+    heading: 0.57,
+  };
+  const options = {
+    id: "deep-space",
+    x: 100,
+    y: 300,
+    enabled: true,
+    dt: 1 / 60,
+    reducedMotion: false,
+    bodies: [body],
+  };
+  environment.update(options);
+  const current = () =>
+    scene.getTransformNodeByName("physical-asteroid-field-rock")!;
+  const far = current(),
+    corners = () => far.getChildMeshes()[0]!.getTotalVertices(),
+    count = corners();
+  expect(far.position.asArray()).toEqual([1, 2, 200]);
+  expect(far.rotation.y).toBe(0.57);
+  expect(far.metadata.bodyId).toBe("field-rock");
+  body.x += 0.5;
+  environment.update(options);
+  expect(current()).toBe(far);
+  camera.position.z = 198;
+  environment.update(options);
+  expect(current()).toBe(far);
+  expect(corners()).toBeGreaterThan(count);
+  environment.update({ ...options, bodies: [] });
+  expect(far.isDisposed()).toBe(true);
+  environment.dispose();
+  scene.dispose();
+  engine.dispose();
+});

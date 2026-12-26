@@ -4,10 +4,10 @@ import { rockColumns } from "@sidereal/sim/rock-shape";
 import { caveEdge, caveFields, type CavePlan } from "./cave";
 import { buildRock, type RockLook, type RockVolume } from "./rock";
 
-/** How far from the edge of its cells a look may draw the skin, in cells. */
+/** How deep in its cells a look may draw the skin, for dents. Outside of them it is never more than two. */
 test.each([
   ["facets", 2],
-  ["geode", 2],
+  ["geode", 2.5],
   ["strata", 3.2],
   ["shards", 4],
 ] as [RockLook, number][])(
@@ -33,25 +33,30 @@ test.each([
         return i >= 0 && j >= 0 && i < n && j < n && !!left[j * n + i];
       };
     let near = 0,
+      outside = 0,
       all = 0;
     for (let i = 0; i < data.positions.length; i += 3) {
       const [x, y, z] = data.positions.subarray(i, i + 3);
       if (Math.abs(y!) > 0.35) continue;
       all++;
-      // Rock and open space both lie near the skin.
-      const seen = new Set<boolean>();
-      for (let a = 0; a < 16; a++)
-        for (const far of [0.5, 1, most])
-          seen.add(
-            there(
-              x! + Math.cos((a * Math.PI) / 8) * far * cell,
-              z! + Math.sin((a * Math.PI) / 8) * far * cell,
+      const around = (...way: number[]) =>
+          way.flatMap((far) =>
+            Array.from({ length: 16 }, (_, a) =>
+              there(
+                x! + Math.cos((a * Math.PI) / 8) * far * cell,
+                z! + Math.sin((a * Math.PI) / 8) * far * cell,
+              ),
             ),
-          );
-      if (seen.size === 2) near++;
+          ),
+        // Rock and open space both lie near the skin.
+        seen = around(0.5, 1, most);
+      if (seen.includes(true) && seen.includes(false)) near++;
+      // Nobody flies into rock that is drawn where there is none.
+      if (!there(x!, z!) && !around(0.5, 1, 1.5, 2).includes(true)) outside++;
     }
     expect(all).toBeGreaterThan(40);
     expect(near / all).toBeGreaterThan(0.93);
+    expect(outside).toBe(0);
     expect(data.normals.some(Number.isNaN)).toBe(false);
   },
 );

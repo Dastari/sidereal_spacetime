@@ -1,4 +1,5 @@
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { rockLookOf } from "./look/material";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -7,12 +8,7 @@ import { createFeelBatch, type FeelBatch } from "../weapon-feel/batch";
 import { createMiningBeams, laserSize } from "./beam";
 import { createFinds, type Find } from "./finds";
 import { oreLook } from "./looks";
-import {
-  createWorkedRocks,
-  outOf,
-  type MinedRock,
-  type RockBody,
-} from "./rocks";
+import { createWorkedRocks, type MinedRock, type RockBody } from "./rocks";
 
 /** A mining laser that is on, as the server says. */
 export interface MiningBeamSceneState {
@@ -36,6 +32,8 @@ export interface AimedTool {
   muzzle?: Vector3;
   component?: string;
 }
+/** Seconds until the ore glints in full. */
+const GLINT_S = 0.6;
 const NONE: MiningSceneState = { beams: [], rocks: [] };
 
 /** Everything that mining shows in space: the beam, the rock that it cuts and breaks, the ore that
@@ -54,7 +52,7 @@ export function createMining(scene: Scene, changed: () => void) {
         (root ??= new TransformNode("mining-effects", scene)),
         { soft: 420, solid: 96 },
       )),
-    rocks = createWorkedRocks(rock, changed),
+    rocks = createWorkedRocks(scene, changed),
     beams = createMiningBeams(),
     finds = createFinds(scene, rock, changed),
     tools: AimedTool[] = [],
@@ -66,7 +64,10 @@ export function createMining(scene: Scene, changed: () => void) {
     from = new Vector3(),
     to = new Vector3(),
     away = new Vector3();
-  let bodiesNow = new Map<string, RockBody>();
+  let bodiesNow = new Map<string, RockBody>(),
+    /** The rock whose ore glints, and how much. */
+    glints: RockBody | undefined,
+    glint = 0;
   return {
     /** First in a picture: the bodies that the environment still draws itself. */
     bodies<T extends RockBody>(
@@ -84,6 +85,23 @@ export function createMining(scene: Scene, changed: () => void) {
           return body ? [[rockId, body as RockBody] as const] : [];
         }),
       );
+      // The ore of the rock that a laser is on glints; with more of them, that of the nearest.
+      const lit = [...bodiesNow.values()].sort(
+          (a, b) =>
+            Math.hypot(a.x - origin.x, a.y - origin.y) -
+            Math.hypot(b.x - origin.x, b.y - origin.y),
+        )[0],
+        same = !!lit && lit.id === glints?.id;
+      if (glint > 0 || lit) {
+        glint = Math.max(0, Math.min(1, glint + (same ? dt : -dt) / GLINT_S));
+        if (same || !glint) glints = lit;
+        rockLookOf(scene).setAim(
+          (glints?.x ?? 0) - origin.x,
+          origin.y - (glints?.y ?? 0),
+          1.15 * (glints?.radius ?? 0),
+          plain ? 0.4 * glint : glint,
+        );
+      }
       muzzles.clear();
       tools.length = 0;
       for (const beam of state.beams) {
@@ -166,6 +184,7 @@ export function createMining(scene: Scene, changed: () => void) {
       pixelsPerM: number,
       plain: boolean,
     ) {
+      rocks.zoom(pixelsPerM);
       const on = new Set<string>(),
         scale = Math.min(2.1, Math.max(1, 13 / (pixelsPerM || 13)));
       state.beams.forEach((beam, i) => {
@@ -180,15 +199,13 @@ export function createMining(scene: Scene, changed: () => void) {
         else from.set(beam.from.x, 2, -beam.from.y);
         let hit = contacts.get(beam.id);
         if (!hit || time - hit.at > 0.08) {
-          const local = rocks.contact(beam.rockId, { x: from.x, y: -from.z });
           let x: number, y: number;
-          const edge = rocks.meets(
+          const edge = rocks.contact(
             beam.rockId,
             { x: from.x, y: -from.z },
             beam.rock,
           );
           if (edge) ({ x, y } = edge);
-          else if (local && body) ({ x, y } = outOf(body, local.x, local.y));
           else {
             const dx = from.x - beam.rock.x,
               dy = -from.z - beam.rock.y,
@@ -201,7 +218,7 @@ export function createMining(scene: Scene, changed: () => void) {
             (hit = {
               at: time,
               x,
-              y: (body?.height ?? 0) + (edge ? 1 : 0.12 * (body?.radius ?? 3)),
+              y: (body?.height ?? 0) + Math.min(1, 0.12 * (body?.radius ?? 3)),
               z: -y,
             }),
           );
@@ -227,7 +244,8 @@ export function createMining(scene: Scene, changed: () => void) {
       const drawn = batch?.flush(time),
         busy = !!drawn && drawn.soft + drawn.solid > 0;
       // A recorded picture may not hold on to what moves.
-      if (busy !== wasBusy || (busy && beams.busy) || rocks.busy) changed();
+      if (busy !== wasBusy || (busy && beams.busy) || rocks.busy || glint > 0)
+        changed();
       wasBusy = busy;
     },
     dispose() {

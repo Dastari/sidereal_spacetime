@@ -7,6 +7,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../../mesh-roles";
+import { alwaysOpens } from "../../see-player";
 import { applySurfaceFinish } from "../../molded-plastic";
 import { ROCK_PLACE_LOOK, rockPlace } from "../../environment/rock-place";
 import { PACK, packRock, type PackedRock } from "./job";
@@ -16,9 +17,9 @@ const SKIN = "rockSkin",
   VEIN = "rockVein",
   VEIN_SKIN = "rockVeinSkin",
   LINES = "rockLines",
-  HEAT = "rockHeat",
-  /** Seconds until a cut has a third of its heat left. */
-  COOLING_S = 1.7;
+  HEAT = "rockHeat";
+/** Seconds until a cut has a third of its heat left. */
+export const COOLING_S = 1.7;
 /** One material for every rock: what a place is made of stands in its corners, and a fine grain is worked
  * out in the shader. No texture. */
 const VARYINGS = [
@@ -337,13 +338,13 @@ export function rockMaterial(scene: Scene) {
     },
   });
 }
-/** `madeAt`: the clock of the material when its cuts were as hot as `data.heat` says. */
+/** `madeAt`: the clock of the material when its cuts were as hot as the heat of `data` says. */
 export function rockMesh(
   data: RockSkin | PackedRock,
   material: PBRMaterial,
   madeAt = 0,
 ) {
-  const rock = "asked" in data ? packRock(data) : data,
+  const rock = "asked" in data ? packRock(data, madeAt) : data,
     engine = material.getScene().getEngine(),
     mesh = setMeshRole(new Mesh("rock", material.getScene()), "environment"),
     put = (
@@ -364,14 +365,44 @@ export function rockMesh(
   put(VEIN, rock.vein, 4, VertexBuffer.UNSIGNED_BYTE);
   put(VEIN_SKIN, rock.veinSkin, 4, VertexBuffer.UNSIGNED_BYTE);
   put(LINES, rock.lines, 2, VertexBuffer.SHORT);
-  const heat = new Float32Array(
-    rock.heat ? 2 * rock.heat.length : (2 * rock.positions.length) / 3,
-  );
-  rock.heat?.forEach((hot, i) => heat.set([hot, madeAt], 2 * i));
-  mesh.setVerticesData(HEAT, heat, false, 2);
+  // Without it the shader reads 0, which is cold.
+  if (rock.heat) mesh.setVerticesData(HEAT, rock.heat, false, 2);
   mesh.setIndices(rock.indices);
   mesh.hasVertexAlpha = false;
   mesh.material = material;
   mesh.isPickable = false;
+  // A rock over somebody opens round them.
+  alwaysOpens(mesh);
   return mesh;
+}
+
+const looks = new WeakMap<Scene, ReturnType<typeof createRockLook>>();
+function createRockLook(scene: Scene) {
+  const stone = rockMaterial(scene),
+    /** For what stands higher than the ships on a large rock with a cut in it. */
+    lid = rockMaterial(scene);
+  let now = 0;
+  return {
+    stone,
+    lid,
+    /** Seconds; cuts cool by it. */
+    get now() {
+      return now;
+    },
+    setClock(seconds: number) {
+      now = seconds;
+      stone.setClock(seconds);
+      lid.setClock(seconds);
+    },
+    setAim(...aim: Parameters<typeof stone.setAim>) {
+      stone.setAim(...aim);
+      lid.setAim(...aim);
+    },
+  };
+}
+/** The materials that all rocks of a scene share. */
+export function rockLookOf(scene: Scene) {
+  let look = looks.get(scene);
+  if (!look) looks.set(scene, (look = createRockLook(scene)));
+  return look;
 }

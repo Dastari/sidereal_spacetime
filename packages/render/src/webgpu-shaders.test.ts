@@ -86,6 +86,9 @@ import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
+import { rockLookOf, rockMesh } from "./mining/look/material";
+import { buildRock } from "./mining/look/rock";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
 import { createAreaBolt } from "./environment/area-bolt";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
@@ -426,8 +429,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
       ...{ run: 1, light: 1, hue: [0.2, 1, 0.4] },
     });
-    // Rocks take the light of the place with a plugin of their own.
+    // Rocks take the light of the place with a plugin of their own, and so do the finds in them.
     CreateBox("rock", {}, scene).material = asteroidMaterial(scene);
+    const { n, solid } = rockGrid(2, 6);
+    rockMesh(
+      buildRock({
+        ...{ look: "geode", seed: 2, n, radius: 6, solid, step: 1.5 },
+        ...{ host: "iron", veins: [{ mineral: "iron", mask: solid }] },
+      }),
+      rockLookOf(scene).stone,
+    );
     const { failures, glsl } = await compileScene(scene);
     expectClean(
       failures,

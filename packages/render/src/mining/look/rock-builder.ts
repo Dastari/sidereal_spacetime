@@ -7,6 +7,8 @@ interface Order {
   /** The smallest goes first; asked again each time, for ships move. */
   rank: () => number;
   done: Done;
+  /** When, in ms. */
+  asked: number;
   stopped: boolean;
 }
 /** So many jobs are with the worker at once: few, so that a cut never waits behind a field. */
@@ -15,7 +17,15 @@ const AT_ONCE = 2;
 /** Has rocks built in one worker, the most urgent first. Without workers, as in tests, it is done at once. */
 export function createRockBuilder() {
   const waiting: Order[] = [],
-    away = new Map<number, Order>();
+    away = new Map<number, Order>(),
+    /** Of the last jobs, in ms: in the worker, from the order to the picture, and of that in the page. */
+    times: {
+      kind: RockJob["kind"];
+      parts: number;
+      worker: number;
+      whole: number;
+      page: number;
+    }[] = [];
   let worker: Worker | undefined,
     serial = 0,
     disposed = false;
@@ -28,12 +38,24 @@ export function createRockBuilder() {
     }: MessageEvent<{
       id: number;
       rocks?: (PackedRock | undefined)[];
+      ms?: number;
       error?: string;
     }>) => {
       const order = away.get(data.id);
       away.delete(data.id);
       if (data.error) console.warn("rock not built", data.error);
+      const now = performance.now();
       if (order && !order.stopped) order.done(data.rocks ?? []);
+      if (order) {
+        const { kind } = order.job;
+        times.push({
+          ...{ kind, parts: kind === "parts" ? order.job.parts.length : 1 },
+          worker: data.ms ?? 0,
+          whole: now - order.asked,
+          page: performance.now() - now,
+        });
+        if (times.length > 200) times.shift();
+      }
       next();
     };
     worker.onerror = (event) => {
@@ -69,13 +91,17 @@ export function createRockBuilder() {
         done(runRockJob(job));
         return () => {};
       }
-      const order: Order = { job, rank, done, stopped: false };
+      const order: Order = {
+        ...{ job, rank, done, stopped: false },
+        asked: performance.now(),
+      };
       waiting.push(order);
       next();
       return () => {
         order.stopped = true;
       };
     },
+    times: times as readonly (typeof times)[number][],
     get waiting() {
       return waiting.length + away.size;
     },

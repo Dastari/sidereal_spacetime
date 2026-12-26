@@ -27,7 +27,7 @@ import {
   updateBodyRangePlane,
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
-import { createAsteroidField } from "./asteroid-field";
+import { createRockField } from "../mining/look/field";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
 import { createBackgroundMotion } from "./background-motion";
@@ -284,7 +284,7 @@ export function createSpaceEnvironment(
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
-  const rocks = createAsteroidField(
+  const rocks = createRockField(
     root,
     options.instanceStaticAsteroids !== false,
   );
@@ -347,6 +347,8 @@ export function createSpaceEnvironment(
     string,
     {
       node: TransformNode;
+      /** A rock is made finer or coarser while it stays the same body. */
+      detail?: (px: number) => void;
       lodRuntime?:
         | ReturnType<typeof createNativeIceLODRuntime>
         | ReturnType<typeof createPlanetLODRuntime>
@@ -448,6 +450,7 @@ export function createSpaceEnvironment(
       | ReturnType<typeof createNativeVolcanicLODRuntime>
       | undefined;
     let node: TransformNode;
+    let detail: ((px: number) => void) | undefined;
     let spin: TransformNode | undefined;
     const materials: ShaderMaterial[] = [];
     let cloud: TransformNode | undefined;
@@ -460,7 +463,7 @@ export function createSpaceEnvironment(
     let hasEmitters = false;
     const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
-      node = rocks(body, lod);
+      ({ node, detail } = rocks(body));
     } else {
       node = new TransformNode("world-body-" + body.id, scene);
       node.parent = root;
@@ -728,6 +731,7 @@ export function createSpaceEnvironment(
       visualRevision,
       lodRuntime,
       node,
+      detail,
       spin,
       seed: body.seed,
       materials,
@@ -1049,9 +1053,7 @@ export function createSpaceEnvironment(
         const seen = !unseen(body);
         setBodyRenderEnabled(entry?.node, seen);
         const lod: PlanetLOD =
-          body.kind === "planet" || body.kind === "asteroid"
-            ? planetLOD(projected, entry?.lod)
-            : 2;
+          body.kind === "planet" ? planetLOD(projected, entry?.lod) : 2;
         if (
           entry &&
           entry.signature !==
@@ -1074,6 +1076,7 @@ export function createSpaceEnvironment(
         entry ??= add(body, lod);
         if (!entry) continue;
         if (!seen) setBodyRenderEnabled(entry.node, false);
+        entry.detail?.(projected);
         if (entry.lodRuntime) {
           const changedLOD = entry.lodRuntime.updateLOD(lod, projected);
           entry.lod = lod;
