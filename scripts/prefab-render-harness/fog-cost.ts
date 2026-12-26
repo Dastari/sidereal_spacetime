@@ -4,7 +4,10 @@ import { cardTimer, type TimerEngine } from "./fog-cost-timer";
 import { frameCost, median, motionCost } from "./fog-cost-stats";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AreaView } from "../../packages/render/src/environment/area-view";
-import type { RenderQuality } from "../../packages/render/src/render-quality";
+import {
+  RENDER_QUALITY_STORAGE_KEY,
+  type RenderQuality,
+} from "../../packages/render/src/render-quality";
 
 const el = (id: string) => document.getElementById(id)!,
   asked = new URLSearchParams(location.search),
@@ -98,10 +101,10 @@ const card = (samples: Sample[]) => samples.map((s) => s.cardMs);
 const ms = (value: number) => (Number.isFinite(value) ? value.toFixed(2) : "–");
 function draw(rows: Row[]) {
   el("rows").innerHTML =
-    `<table><tr><th>Setting</th><th>Where</th><th>No fog, ms</th><th>Still, ms</th><th>Moving, ms</th><th>Moving adds, ms</th><th>Pairs</th></tr>${rows
+    `<table><tr><th>Scale</th><th>Where</th><th>No fog, ms</th><th>Still, ms</th><th>Moving, ms</th><th>Moving adds, ms</th><th>Pairs</th></tr>${rows
       .map((r) => {
         const { by, spread, pairs } = motionCost(card(r.still), card(r.moving));
-        return `<tr><td>${r.setting}</td><td>${r.place}</td>${[r.clear, r.still, r.moving].map((a) => `<td>${ms(median(card(a).filter(Number.isFinite)))}</td>`).join("")}<td><b>${ms(by)}</b>${pairs > 1 ? " ± " + ms(spread) : ""}</td><td>${pairs}</td></tr>`;
+        return `<tr><td>${r.setting} · ${r.points}</td><td>${r.place}</td>${[r.clear, r.still, r.moving].map((a) => `<td>${ms(median(card(a).filter(Number.isFinite)))}</td>`).join("")}<td><b>${ms(by)}</b>${pairs > 1 ? " ± " + ms(spread) : ""}</td><td>${pairs}</td></tr>`;
       })
       .join("")}</table>`;
 }
@@ -142,11 +145,22 @@ async function measure() {
   const { __areas: areas, __world: world, __scene: scene } = page,
     engine = scene.getEngine(),
     kept = world.renderQuality(),
+    saved = localStorage.getItem(RENDER_QUALITY_STORAGE_KEY),
     began = now(),
     expired = () => !quick && now() - began >= 82_000,
     timer = cardTimer(engine as unknown as TimerEngine, expired),
     rows: Row[] = [],
     has = () => !!scene.getMeshByName("fog-stream")?.isEnabled();
+  // The game persists each patch. Leave saved preferences intact even if
+  // the tab closes in the middle of a run.
+  function setQuality(patch: Partial<RenderQuality>) {
+    try {
+      world.setRenderQuality(patch);
+    } finally {
+      if (saved === null) localStorage.removeItem(RENDER_QUALITY_STORAGE_KEY);
+      else localStorage.setItem(RENDER_QUALITY_STORAGE_KEY, saved);
+    }
+  }
   let hidden = document.hidden,
     timedOut = false;
   const hide = () => {
@@ -231,7 +245,7 @@ async function measure() {
   try {
     el("head").textContent =
       "Warming up the ship and fog. Keep this window in front.";
-    world.setRenderQuality({ fogMotion: "full", renderScale: 1 });
+    setQuality({ fogMotion: "full", renderScale: 1 });
     areas.change = calm;
     const thick = PLACES[0]!;
     await run(thick, quick ? 8 : 64, 100);
@@ -244,7 +258,7 @@ async function measure() {
     if (timer)
       outer: for (const setting of SETTINGS) {
         if (expired()) break;
-        world.setRenderQuality({ renderScale: setting.renderScale });
+        setQuality({ renderScale: setting.renderScale });
         for (const place of PLACES) {
           // Only one field transition per location. Discard the entire glide.
           areas.change = calm;
@@ -263,7 +277,7 @@ async function measure() {
               `${setting.name}, ${place.name} fog · round ${round + 1} of ${ROUNDS}. Keep this window in front.`;
             for (const moving of [false, true]) {
               if (expired()) break outer;
-              world.setRenderQuality({ fogMotion: moving ? "full" : "off" });
+              setQuality({ fogMotion: moving ? "full" : "off" });
               // Same approach and turn for A and B. Let the wake fade in for
               // more than 1.6 simulated seconds, then settle at normal speed.
               phase = -2;
@@ -290,7 +304,7 @@ async function measure() {
     timedOut = expired();
   } finally {
     document.removeEventListener("visibilitychange", hide);
-    world.setRenderQuality(kept);
+    setQuality(kept);
     areas.change = undefined;
   }
   const first = rows[0],
@@ -371,6 +385,10 @@ async function main() {
     key = "sidereal.render-backend.v1",
     previous = localStorage.getItem(key);
   localStorage.setItem(key, backend);
+  // Compare scales with all other features held fixed. A saved frame
+  // limit would otherwise drop synchronous frames in a timing batch.
+  asked.set("quality", "high");
+  asked.set("frameLimit", "0");
   asked.set("w", String(width));
   asked.set("h", String(height));
   history.replaceState(null, "", `?${asked}`);
