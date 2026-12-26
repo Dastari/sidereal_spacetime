@@ -3869,6 +3869,7 @@ export const OwnStationCargoStatus = __t.object("OwnStationCargoStatus", {
   released: __t.bool(),
   load: __t.bool(),
   note: __t.string(),
+  queuedMicros: __t.u64(),
   revision: __t.u64(),
 });
 export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
@@ -6564,6 +6565,7 @@ export const StationBeamJob = __t.object("StationBeamJob", {
   slotY: __t.f64(),
   slotTurns: __t.u8(),
   revision: __t.u64(),
+  craneSpeed: __t.f64(),
 });
 export type StationBeamJob = __Infer<typeof StationBeamJob>;
 
@@ -6653,6 +6655,8 @@ export const StationCargoRelease = __t.object("StationCargoRelease", {
   note: __t.string(),
   queuedMicros: __t.u64(),
   revision: __t.u64(),
+  destination: __t.string(),
+  craneSpeed: __t.f64(),
 });
 export type StationCargoRelease = __Infer<typeof StationCargoRelease>;
 
@@ -6675,6 +6679,7 @@ export const StationCargoStatus = __t.object("StationCargoStatus", {
   atSeconds: __t.f64(),
   markMicros: __t.u64(),
   heading: __t.i32(),
+  craneSpeed: __t.f64(),
   revision: __t.u64(),
 });
 export type StationCargoStatus = __Infer<typeof StationCargoStatus>;

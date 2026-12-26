@@ -34,7 +34,7 @@ vi.mock("./construction-pilot", () => ({
     !!seats.characterId.find(id),
 }));
 
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -44,7 +44,7 @@ import {
   spatialCell,
 } from "@sidereal/sim/spatial-cells";
 import { fitBerth } from "@sidereal/sim/station-docking";
-import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
+import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import {
   moveCargoContainer,
   placeCargoContainer,
@@ -59,6 +59,8 @@ import { shipDockingProfile } from "./station-berths";
 import { leaveStationBerth } from "./station-docking";
 import {
   ownStationCargo,
+  orderDockCrane,
+  previewDockCrane,
   releaseStationCargo,
   stepStationCargo,
   visibleStationCargo,
@@ -74,12 +76,12 @@ import { mockTable } from "./station-test-tables";
 const STATION = "keystone";
 const bay = plan.cargoBays![0]!;
 const HOST = { x: 5000, y: -3000, heading: 0.7 };
-const pin = FEDERATION_FLEET_PINS.find(
-  ({ prefabId }) => prefabId === "fed.l.albatross-fleet",
+const pin = SHIP_PLAN_PINS.find(
+  ({ prefabId }) => prefabId === "fed.l.albatross-plan",
 )!;
 const documentJson = JSON.stringify(
   prefabConstructionDocument(
-    PREFAB_SHIPS.find(({ id }) => id === pin.prefabId)!,
+    prefabById(pin.prefabId)!,
     prefabComponentCatalogFor(pin.catalogRevision),
   ),
 );
@@ -137,6 +139,7 @@ function fixture() {
     retiredIdentity: ["source"],
     evaBody: ["characterId", { by_anchor: "anchorId" }],
     stationPlanHost: ["stationId", { by_system: "systemId" }],
+    stationPowerFault: ["id"],
     stationTester: ["owner"],
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationDoorState: ["id", { by_station: "stationId" }],
@@ -284,11 +287,11 @@ function fixture() {
     const ids: string[] = [],
       reasons = new Set<string>();
     const grid = [];
-    for (let y = 0; y < 10; y += 0.5)
-      for (let x = 9; x < 27; x += 1.5) grid.push([x, y] as const);
+    for (let y = 8; y >= 3; y -= 0.5)
+      for (let x = 16; x < 18; x += 1) grid.push([x, y] as const);
     // Nearest to the cargo door first.
     const from = ([x, y]: readonly [number, number]) =>
-      Math.hypot(x + 1 - 18, y + 1);
+      Math.hypot(x + 0.5 - 18, y - 10);
     grid.sort((a, b) => from(a) - from(b));
     for (const [x, y] of places.length < n ? grid : places)
       try {
@@ -297,7 +300,7 @@ function fixture() {
         placeCargoContainer(ctx(), {
           shipId: "ship",
           deckId: DECK,
-          sizeClass: "cargo-crate-large",
+          sizeClass: "cargo-crate-small",
           x,
           y,
           quarterTurns: 0,
@@ -393,6 +396,135 @@ describe("a station's cargo bay", () => {
     f.setDoor(true);
   });
 
+  function order(containerIds: string[], load = false, speed = 1) {
+    const args = {
+      containerIds,
+      load,
+      speed,
+      shipId: "ship",
+      stationId: STATION,
+      bayId: bay.id,
+    };
+    const preview = previewDockCrane(f.ctx(), args);
+    const request = { ...args, preview, operationId: f.op() };
+    orderDockCrane(f.ctx(), request);
+    orderDockCrane(f.ctx(), request);
+    return JSON.parse(preview);
+  }
+
+  it("keeps one locked load across power, damage and people stops, restart and an offline owner", () => {
+    const ids = f.crates(2),
+      id = ids[0]!,
+      next = ids[1]!;
+    const slots = order(ids);
+    expect(slots[0].x).not.toBe(slots[1].x);
+    f.run(9);
+    expect(f.db.stationBeamJob.rows).toHaveLength(1);
+    const job = f.job(id);
+    expect(job).toMatchObject({ heading: 1, craneSpeed: 1 });
+    expect(f.crate(id).shipId).toBe("ship");
+    const updates = vi.spyOn(f.db.stationBeamJob.containerId, "update");
+    power.off.add("beam");
+    f.run(2);
+    expect(() => f.leave()).toThrow(/crane/);
+    expect(f.job(id).heading).toBe(0);
+    const held = f.job(id).atSeconds;
+    f.db.stationPowerFault.insert({ id: STATION + "/broken/C1-crane" });
+    power.off.clear();
+    f.run(3);
+    expect(f.note(id)).toBe("broken");
+    expect(f.job(id).atSeconds).toBe(held);
+    expect(updates).toHaveBeenCalledTimes(1);
+    f.db.stationPowerFault.rows.length = 0;
+    f.person("walker", other, STATION);
+    f.db.stationVisit.insert({
+      characterId: "walker",
+      stationId: STATION,
+      deck: 2,
+      z: 0,
+    });
+    Object.assign(f.db.character.id.find("walker"), {
+      localX: job.slotX + 0.5,
+      localY: job.slotY + 0.5,
+    });
+    f.run(18);
+    expect(f.note(id)).toBe("people");
+    f.db.character.id.find("walker").localX = 5;
+    f.db.character.id.find("owner").connected = false;
+    // Rehydrate the persisted rows into a fresh server fixture with no running timers.
+    const restored = fixture();
+    for (const key of Object.keys(f.db))
+      restored.db[key].rows.splice(
+        0,
+        Infinity,
+        ...f.db[key].rows.map((r: object) => ({ ...r })),
+      );
+    f = restored;
+    f.run(100);
+    for (const slot of slots) {
+      expect(f.crate(slot.id)).toMatchObject({
+        shipId: STATION,
+        x: slot.x,
+        y: slot.y,
+      });
+      expect(f.stored(slot.id).owner).toEqual(owner);
+    }
+    expect(f.db.stationBeamJob.rows).toHaveLength(0);
+    f.db.character.id.find("owner").connected = true;
+    const [aboard] = order([id], true, 1.5);
+    f.run(60);
+    expect(f.crate(id)).toMatchObject({
+      shipId: "ship",
+      x: aboard.x,
+      y: aboard.y,
+    });
+    expect(f.db.inventoryItem.rows).toHaveLength(2);
+    expect(f.crate(next).shipId).toBe(STATION);
+  });
+  it("rejects a guest, off-grid and stale previews, yields to hand moves and returns cancelled freight", () => {
+    const ids = f.crates(2),
+      id = ids[0]!,
+      next = ids[1]!;
+    f.person("guest", other, "ship");
+    const args = {
+      containerIds: ids,
+      load: false,
+      speed: 1,
+      shipId: "ship",
+      stationId: STATION,
+      bayId: bay.id,
+    };
+    expect(() => previewDockCrane(f.ctx(other), args)).toThrow(/owner/);
+    const before = { ...f.crate(id) },
+      preview = previewDockCrane(f.ctx(), args);
+    f.crate(id).x = 0;
+    expect(() => previewDockCrane(f.ctx(), args)).toThrow(/grid/);
+    Object.assign(f.crate(id), before);
+    expect(() =>
+      orderDockCrane(f.ctx(), {
+        ...args,
+        preview: preview + " ",
+        operationId: f.op(),
+      }),
+    ).toThrow(/changed/);
+    order(ids);
+    f.crate(next).revision++;
+    f.run(10);
+    expect(f.note(next)).toBeUndefined();
+    expect(() => f.withdraw([id], other)).toThrow(/Not your/);
+    f.withdraw([id]);
+    f.run(20);
+    expect(f.crate(id)).toEqual(before);
+    expect(f.db.stationBeamJob.rows).toEqual([]);
+    order([id]);
+    f.run(12);
+    f.db.shipWorldMotion.shipId.delete("ship");
+    f.db.stationBerthClaim.shipId.delete("ship");
+    f.run(40);
+    expect(f.crate(id).shipId).toBe(STATION);
+    expect(f.crate(next).shipId).toBe("ship");
+  });
+
   it("carries released crates to the landing zone, and the lifts take them to the store", () => {
     const ids = f.crates(4);
     f.release(ids);
@@ -405,7 +537,7 @@ describe("a station's cargo bay", () => {
     expect(() => resolveContainerAccess(f.ctx(), owned, first, 0n)).toThrow(
       /beam holds/,
     );
-    f.run(12);
+    f.run(6);
     const jobs = f.db.stationBeamJob.rows;
     expect(jobs.length).toBeGreaterThan(1);
     expect(new Set(jobs.map((j: any) => j.emitterKey)).size).toBe(jobs.length);
@@ -624,7 +756,7 @@ describe("a station's cargo bay", () => {
     const at = db.inventoryContainer.id.find(low);
     db.character.id.update({
       ...db.character.id.find("owner"),
-      localX: at.localX - 1.5,
+      localX: at.localX + 1.5,
       localY: at.localY,
     });
     const engage = (targetId: string) =>
@@ -680,8 +812,8 @@ describe("a station's cargo bay", () => {
     power.off.add("lift");
     const ids = f.crates(3);
     let n = 0;
-    for (let x = bay.landing[0]; x + 3 <= bay.landing[2]; x += 3)
-      for (let y = bay.landing[1]; y + 3 <= bay.landing[3]; y += 3)
+    for (let x = bay.landing[0]; x < bay.landing[2]; x += 2)
+      for (let y = bay.landing[1]; y < bay.landing[3]; y += 2)
         f.db.shipCargoContainer.insert({
           ...f.crate(ids[0]!),
           id: `other-${n++}`,

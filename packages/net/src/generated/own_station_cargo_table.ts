@@ -20,5 +20,6 @@ export default __t.row({
   released: __t.bool(),
   load: __t.bool(),
   note: __t.string(),
+  queuedMicros: __t.u64().name("queued_micros"),
   revision: __t.u64(),
 });

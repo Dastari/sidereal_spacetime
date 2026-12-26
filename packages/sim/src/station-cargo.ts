@@ -350,6 +350,8 @@ export type CargoWait =
   | "too-heavy"
   | "too-far"
   | "power"
+  | "broken"
+  | "people"
   | "in-use"
   | "store";
 export const CARGO_WAIT_TEXT: Record<CargoWait, string> = {
@@ -358,10 +360,20 @@ export const CARGO_WAIT_TEXT: Record<CargoWait, string> = {
   blocked: "Something stands in the way",
   full: "Landing zone full",
   "no-room": "No room in the hold",
-  busy: "Waiting for a beam",
+  busy: "Waiting for the bay",
+  broken: "Crane damaged",
+  people: "Waiting for people to move",
   "too-heavy": "Too heavy for the beams",
   "too-far": "Out of reach of the beams",
   power: "The beams have no power",
   "in-use": "Someone is using this crate",
   store: "Coming up from the store",
 };
+
+export {
+  dockCrane,
+  dockTrip,
+  parkedDockHook,
+  type DockRun,
+  type DockPart,
+} from "./dock-crane";
