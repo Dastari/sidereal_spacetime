@@ -84,6 +84,7 @@ import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { takeSold } from "./second-hand";
+import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
 import { paySale } from "./progression";
@@ -749,7 +750,9 @@ export function callStationDelivery(
 // A display is in reach on its own too, so its shop and shelf are sent then.
 export function shopsInView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  const place = actor?.connected ? shopPlace(ctx, actor) : undefined;
+  const place = actor?.connected
+    ? shopPlace(ctx, actor, stationRoomInView)
+    : undefined;
   if (!place) return undefined;
   return {
     place,

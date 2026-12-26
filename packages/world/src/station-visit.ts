@@ -16,7 +16,7 @@ import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
 import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationPassages } from "./station-passages";
-import { stationPersonRooms, stationRoomsInView } from "./station-ways";
+import { stationPersonRooms, stationRoomsToSend } from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -27,6 +27,7 @@ export type StationReadContext = {
         Db,
         | "stationPlanHost"
         | "stationVisit"
+        | "stationSight"
         | "stationBerthClaim"
         | "stationHatch"
         | "constructionInstance"
@@ -158,7 +159,7 @@ export function stationDeckOf(ctx: StationReadContext, characterId: string) {
  * must ask this for each row.
  */
 export function stationSight(ctx: StationReadContext, place: StationPlace) {
-  const rooms = stationRoomsInView(ctx, place);
+  const rooms = stationRoomsToSend(ctx, place);
   return {
     rooms,
     seesRoom: (roomId: string) => rooms.has(roomId),
