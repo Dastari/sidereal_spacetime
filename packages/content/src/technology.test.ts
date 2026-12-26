@@ -129,3 +129,20 @@ it("is closed: no better part can be bought, made or built in", () => {
     ),
   ).toBe("Nobody builds this technology yet");
 });
+
+it("enlarges emitter coverage without adding shield charge, and holds more jump fuel", () => {
+  for (const t of TECHNOLOGIES) {
+    const emitter = part(technologyPartId("shield-emitter.sm", t)).shield!;
+    expect(emitter.capacityHp).toBe(0);
+    expect(emitter.rechargePerS).toBe(0);
+    expect((emitter.radiusM / 8) ** 2).toBeCloseTo(1.5 ** ((t - 1) / 4), 2);
+    for (const [size, litres] of [
+      ["md", 140],
+      ["lg", 280],
+    ] as const)
+      expect(
+        part(technologyPartId("quantum-tank." + size, t)).fluids
+          .quantumFuelCapacityL,
+      ).toBe(Math.round(litres * 1.5 ** ((t - 1) / 4)));
+  }
+});
