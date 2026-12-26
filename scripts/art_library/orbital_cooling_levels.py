@@ -50,7 +50,7 @@ def radiator(m, t):
                 sides=5,
                 seg=1,
             )
-            count = 9 if t == 2 else 14 if m.small else 17
+            count = 9 if t == 2 else 11 if m.small else 17
             for i in range(count):
                 b(
                     (
@@ -82,20 +82,20 @@ def radiator(m, t):
         else:
             rotor(m, 0, 0.519, 11)
             for a in (-1, 1):
-                for i in range(7):
+                for i in range(5 if m.small else 7):
                     b(
                         "metal~powerFin%d" % int(a > 0),
                         0,
                         a * 0.731,
-                        0.339 + i * 0.055,
+                        0.339 + i * (0.081 if m.small else 0.055),
                         1.117,
                         0.265,
                         0.023,
                     )
                 b("orange", 0, a * 0.729, 0.741, 1.325, 0.088, 0.077)
         return
-    m.drum("trim", 0, 0, 0.118, 0.866, 0.236, 24)
-    m.drum("secondary", 0, 0, 0.31, 0.789, 0.198, 24)
+    m.drum("trim", 0, 0, 0.118, 0.866, 0.236, 16 if m.small else 24)
+    m.drum("secondary", 0, 0, 0.31, 0.789, 0.198, 16 if m.small else 24)
     if t == 4:
         for a in (-1, 1):
             m.box("primary", 0, a * 0.613, 0.582, 0.319, 0.426, 0.361, 0.039)
@@ -115,10 +115,11 @@ def radiator(m, t):
             m.drum(
                 "emit_a~powerEdge%d" % int(a > 0), 0, a * 0.481, 0.776, 0.068, 0.032, 8
             )
-            for i in range(-10, 11):
+            half = 7 if m.small else 10
+            for i in range(-half, half + 1):
                 m.spoke(
                     "metal~powerFin%d" % int(a < 0),
-                    (0 if a > 0 else 0.5) * tau + i * 0.0183 * tau,
+                    (0 if a > 0 else 0.5) * tau + i * (0.183 / half) * tau,
                     0.614,
                     0.587,
                     0.401,
@@ -165,7 +166,7 @@ def radiator(m, t):
             0.317,
             0.251,
         )
-    n = 32 if m.small else 44 if not m.large else 54
+    n = 26 if m.small else 44 if not m.large else 54
     for i in range(n):
         slot = (
             "primary~powerCover"
@@ -173,10 +174,10 @@ def radiator(m, t):
             else "metal~powerFin%d" % (i // (n // 2))
         )
         m.spoke(slot, tau * i / n, 0.615, 0.576, 0.429, 0.034, 0.35)
-    for i in range(16 if m.small else 24):
+    for i in range(12 if m.small else 24):
         m.spoke(
             "secondary~fan1",
-            tau * i / (16 if m.small else 24),
+            tau * i / (12 if m.small else 24),
             0.449,
             0.765,
             0.129,

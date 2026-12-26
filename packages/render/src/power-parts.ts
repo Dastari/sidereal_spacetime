@@ -69,14 +69,18 @@ export function powerJoint(
         rotation,
       );
       // The eight intake blades fold in pairs out to the circumference.
-      if (part === "powerGate")
+      if (part === "powerGate") {
+        // The generator turns the service face towards the aisle. Leaf 0
+        // is on +X after that half-turn. Leave both outer leaves in place.
+        const blade = index % 8;
         pitch.scaleToRef(
-          (index < 4 ? 3 - index : index - 7) *
+          (blade < 4 ? blade : blade - 7) *
             Math.min(span.x, span.z) *
             0.88 *
             aperture,
           offset,
         );
+      }
       if (index === 2 || index === 3)
         for (const mesh of meshes)
           if (mesh.isEnabled(false) === broken) mesh.setEnabled(!broken);

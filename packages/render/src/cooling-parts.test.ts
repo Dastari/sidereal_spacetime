@@ -67,6 +67,12 @@ it("opens every cooling assembly under load, isolates heat to fins and restores 
       run(6);
       for (const gate of gates)
         expect(Math.abs(gate.rotationQuaternion!.z)).toBeGreaterThan(0.68);
+      for (const gate of byTag("powerGate")) {
+        const index = Number(gate.metadata.orbitalJoint.slice(9)) % 8;
+        expect(Math.sign(gate.position.x)).toBe(
+          index === 0 || index === 7 ? 0 : index < 4 ? 1 : -1,
+        );
+      }
       expect(fins.every((m) => glow(m) === 0)).toBe(true);
       controls.state = "overload";
       run();
