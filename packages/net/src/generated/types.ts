@@ -2408,6 +2408,7 @@ export const Input = __t.object("Input", {
   sprint: __t.bool(),
   walkOwedMicros: __t.u64(),
   walkFloorId: __t.string(),
+  walkDueMicros: __t.u64(),
 });
 export type Input = __Infer<typeof Input>;
 

@@ -933,6 +933,8 @@ const input = table(
     walkOwedMicros: t.u64().default(0n),
     /** The ship or station in whose directions dx and dy are; "" is unknown (walk-floor.ts). */
     walkFloorId: t.string().default(""),
+    /** Walking time that repeats of a held key have earned and nobody has walked yet: `settleWalk`. */
+    walkDueMicros: t.u64().default(0n),
   },
 );
 const editReceipt = table(
@@ -1414,6 +1416,9 @@ const db = schema(
     },
   },
 );
+/** The one reducer that settles the walk itself. */
+let walkCommand: unknown;
+const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
 // Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
 // works with the prices of today (developer-economy.ts).
 for (const kind of [
@@ -1430,7 +1435,10 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
-          return run(watchedContext(ctx), sent);
+          const watched = watchedContext(ctx);
+          if (kind !== "init" && run !== walkCommand)
+            settleWalk(watched as WorldContext);
+          return run(watched, sent);
         },
       );
     },
@@ -1937,7 +1945,7 @@ export const setIntent = db.reducer(
     dy: t.f64(),
     sprint: t.bool(),
   },
-  (ctx, args) => {
+  settlesWalk((ctx, args) => {
     auth.requireGame(ctx);
     if (
       ![args.throttle, args.turn, args.dx, args.dy].every(
@@ -1953,7 +1961,7 @@ export const setIntent = db.reducer(
       return;
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
-    const walkOwedMicros = walkUpToNow(ctx, actor, command, args);
+    const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
     const seat = ctx.db.station.shipId.find(actor.shipId);
     const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
@@ -2006,10 +2014,10 @@ export const setIntent = db.reducer(
         (controlled
           ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
-      walkOwedMicros,
+      ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-  },
+  }),
 );
 /** Down behind cover, or up again (#715). */
 export const setCrouch = db.reducer(
@@ -2032,9 +2040,9 @@ export const vault = db.reducer(
         eva.isInEva(ctx.db, actor.id)
       )
         throw new SenderError("Stand on a deck first");
-      const owed = walkUpToNow(ctx, actor, command, command);
-      if (owed !== command.walkOwedMicros)
-        ctx.db.input.characterId.update({ ...command, walkOwedMicros: owed });
+      const { walkOwedMicros } = walkUpToNow(ctx, actor, command);
+      if (walkOwedMicros !== command.walkOwedMicros)
+        ctx.db.input.characterId.update({ ...command, walkOwedMicros });
       crewStanceRules.vault(
         ctx,
         args,
@@ -2182,14 +2190,23 @@ function shipDocked(
     ].some((l) => l.state === "docked")
   );
 }
-/** Walks the stored command up to this moment, before the next one or a vault takes its place.
- * Answers with the walking time that is still owed after `next`. */
+/**
+ * Settles the stored command up to this moment, before the next one or a vault (no `next`) takes its place.
+ * Answers with the walking time that is still open after it.
+ *
+ * Another direction, a release or a vault walks now. A repeat of the same command changes nothing for the
+ * body, so it only notes the time it has earned, and the world step walks that together with its own (#616):
+ * a late step gets ten repeats a second from everybody, and each of them moved a body, asked what it sees and
+ * reaches, and had its views run. Position, sight and reach still change in one transaction, so nobody is
+ * ever shown a body where they may not see it.
+ */
 function walkUpToNow(
   ctx: WorldContext,
   actor: Infer<typeof character.rowType>,
   command: WalkCommand,
-  next: { dx: number; dy: number },
-) {
+  next?: { dx: number; dy: number; sprint: boolean },
+): Pick<WalkCommand, "walkOwedMicros" | "walkDueMicros"> {
+  const same = !next || (next.dx === command.dx && next.dy === command.dy);
   const lastStep = lastStepMicros(ctx.db);
   // After a stall each command also settles part of the time still owed.
   let { walk: due, owed } = intentWalk(
@@ -2197,13 +2214,52 @@ function walkUpToNow(
     command.updatedMicros,
     command.walkOwedMicros,
     ctx.timestamp.microsSinceUnixEpoch,
-    next.dx === command.dx && next.dy === command.dy,
+    same,
   );
-  if (next.dx === 0 && next.dy === 0) owed = 0n;
-  if (lastStep === undefined || (due <= 0n && owed <= 0n)) return owed;
-  if (!holdsWalk(ctx, actor, command)) return 0n;
-  if (due > 0n) walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
-  return owed;
+  if (next?.dx === 0 && next.dy === 0) owed = 0n;
+  const open = (walkDueMicros = 0n) => ({
+    walkOwedMicros: owed,
+    walkDueMicros,
+  });
+  const noted = command.walkDueMicros;
+  if (lastStep === undefined || (due + noted <= 0n && owed <= 0n))
+    return open();
+  if (!holdsWalk(ctx, actor, command))
+    return { walkOwedMicros: 0n, walkDueMicros: 0n };
+  if (next && same && next.sprint === command.sprint)
+    return open(
+      noted +
+        crewStanceRules.walkInStance(
+          ctx.db,
+          actor.id,
+          command,
+          due,
+          ctx.timestamp.microsSinceUnixEpoch,
+        ).micros,
+    );
+  due += noted;
+  if (due <= 0n) return open();
+  walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  return open();
+}
+/** Before any action of a player: the body stands where the repeats of its held key have brought it. */
+function settleWalk(ctx: WorldContext) {
+  const { sender } = ctx;
+  if (sender.isEqual(ctx.databaseIdentity)) return;
+  const actor = activeCharacterFor(ctx.db, sender),
+    command = actor && ctx.db.input.characterId.find(actor.id);
+  if (!actor || !command?.walkDueMicros) return;
+  const lastStep = lastStepMicros(ctx.db);
+  if (lastStep !== undefined && holdsWalk(ctx, actor, command))
+    walkFor(
+      ctx,
+      actor.id,
+      command,
+      command.walkDueMicros,
+      new Timestamp(lastStep),
+    );
+  const stored = ctx.db.input.characterId.find(actor.id);
+  if (stored) ctx.db.input.characterId.update({ ...stored, walkDueMicros: 0n });
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
@@ -2917,8 +2973,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!actor.connected) {
         if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
           const stored = ctx.db.input.characterId.find(actor.id);
-          if (stored && stored.walkOwedMicros !== 0n)
-            ctx.db.input.characterId.update({ ...stored, walkOwedMicros: 0n });
+          if (stored && (stored.walkOwedMicros || stored.walkDueMicros))
+            ctx.db.input.characterId.update({
+              ...stored,
+              walkOwedMicros: 0n,
+              walkDueMicros: 0n,
+            });
           if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
             DISCONNECTED_WALK_CLEARED.clear();
           DISCONNECTED_WALK_CLEARED.add(actor.id);
@@ -2957,20 +3017,37 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             fresh,
           )
         : { walk: 0n, owed: 0n };
-      // Read again only when `holdsWalk` may have touched input or `walkOwedMicros` differs.
-      if (held || (command && command.walkOwedMicros !== pay.owed)) {
+      // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
+      const due = held?.walkDueMicros ?? 0n;
+      // Read again only when `holdsWalk` may have touched input or something is paid.
+      if (
+        held ||
+        (command &&
+          (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
+      ) {
         const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
-        if (stored && stored.walkOwedMicros !== pay.owed)
+        if (
+          stored &&
+          (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
+        )
           ctx.db.input.characterId.update({
             ...stored,
             walkOwedMicros: pay.owed,
+            walkDueMicros: 0n,
           });
       }
-      if (!held || !fresh) {
+      if (!held || (!fresh && !due)) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
-      walkFor(ctx, actor.id, held, pay.walk, ctx.timestamp, stationSweeps);
+      walkFor(
+        ctx,
+        actor.id,
+        held,
+        due + pay.walk,
+        ctx.timestamp,
+        stationSweeps,
+      );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
