@@ -8,6 +8,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
+import { optionalPass } from "../optional-pass";
 import { createEffectMix, type EffectMixOptions } from "./mix";
 import { SCREEN_EFFECTS_UNIFORMS } from "./shader";
 
@@ -22,6 +23,7 @@ export function createScreenEffects(scene: Scene) {
   const engine = scene.getEngine(),
     mix = createEffectMix();
   let pass: PostProcess | undefined,
+    optional: ReturnType<typeof optionalPass> | undefined,
     camera: Camera | null = null,
     attached = false,
     wanted = false,
@@ -43,6 +45,8 @@ export function createScreenEffects(scene: Scene) {
       Texture.BILINEAR_SAMPLINGMODE,
       engine,
     );
+    // A card that refuses the shader plays on without the effects.
+    optional = optionalPass(pass);
     pass.onApply = (effect) => {
       const { now } = mix,
         width = engine.getRenderWidth(),
@@ -87,16 +91,15 @@ export function createScreenEffects(scene: Scene) {
     }
     if (!pass) make();
     // An attached pass that is still compiling can blank the picture.
-    if (attached || !camera || !pass!.isReady()) return;
+    if (attached || !camera || !optional!.ready()) return;
     camera.attachPostProcess(pass!);
     attached = true;
   });
   return {
     /** Built before it is needed: nobody waits for a shader while the air runs out. */
     prepare(): boolean {
-      if (pass) return pass.isReady();
-      make();
-      return false;
+      if (!pass) make();
+      return optional!.settled();
     },
     update(
       asked: readonly ScreenEffect[],

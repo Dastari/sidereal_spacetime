@@ -54,6 +54,8 @@ vec3 crystal(vec2 p){
   return vec3(spike,1.0-smoothstep(0.0,0.14,sqrt(b)-far),own);
 }
 vec3 at(vec2 uv){return texture2D(textureSampler,clamp(uv,0.001,0.999)).rgb;}
+/** The bright part of a place: lamps, engines, a star. */
+float lamp(vec2 uv){return max(0.0,luma(at(uv))-0.6);}
 
 void main(){
   float air=body.x,out0=body.y,hurt=body.z,stun=body.w;
@@ -99,26 +101,20 @@ void main(){
   // 2. The picture itself.
   vec3 c=at(uv);
   if(shock>0.0){
-    // A ghost to one side, amber into white.
-    float apart=shock*(0.0022+0.014*tear+0.003*bar);
-    float ghost=max(0.0,luma(at(uv-vec2(apart,0.0)))-luma(c));
-    c+=mix(vec3(1.0,0.56,0.14),vec3(1.0,0.94,0.84),smoothstep(0.2,0.8,ghost))*ghost*0.75;
+    // A warm and a cold copy beside it. Together they are the picture again.
+    float apart=shock*(0.0016+0.012*tear+0.003*bar);
+    c=at(uv+vec2(apart,0.0))*vec3(0.75,0.35,0.05)+c*vec3(0.2,0.3,0.2)+at(uv-vec2(apart,0.0))*vec3(0.05,0.35,0.75);
   }
   if(stun>0.0){
-    // Two pictures that drift apart and back, every outline doubled in violet.
-    float drift=0.55+0.45*sin(t*1.3)*moves;
-    vec2 second=vec2(0.017*drift,0.004*sin(t*0.8)*moves)*stun;
-    vec3 left=at(uv-second),right=at(uv+second);
-    float outline=abs(luma(left)-luma(right));
-    c=mix(c,(left+right)*0.5,0.6*stun);
-    c+=vec3(0.50,0.16,1.0)*min(0.7,outline*1.5)*stun;
+    vec2 second=vec2(0.016+0.006*sin(t*1.1)*moves,0.005)*stun;
+    c=mix(c,(at(uv+second)+at(uv-second))*0.5,0.55*stun);
   }
   float soft=max(max(air*0.8*smoothstep(0.3,0.95,r),out0),stun*0.35);
   if(air+out0+stun>0.0){
     vec2 w=soft*0.0075*vec2(1.0/clock.w,1.0);
-    vec3 ring6=at(uv+w*vec2(1.0,0.0))+at(uv+w*vec2(0.5,0.87))+at(uv+w*vec2(-0.5,0.87))
+    vec3 round=at(uv+w*vec2(1.0,0.0))+at(uv+w*vec2(0.5,0.87))+at(uv+w*vec2(-0.5,0.87))
       +at(uv-w*vec2(1.0,0.0))+at(uv-w*vec2(0.5,0.87))+at(uv-w*vec2(-0.5,0.87));
-    c=mix(c,ring6/6.0,min(1.0,soft*2.0));
+    c=mix(c,round/6.0,min(1.0,soft*2.0));
   }
 
   // 3. Where the player is, seen through the night vision if it is on.
@@ -129,34 +125,28 @@ void main(){
   }
   if(night>0.0){
     float l=luma(c);
-    vec2 a=vec2(0.012/clock.w,0.012),b=a*2.6;
-    vec4 wide=vec4(luma(at(uv+vec2(b.x,0.0))),luma(at(uv-vec2(b.x,0.0))),luma(at(uv+vec2(0.0,b.y))),luma(at(uv-vec2(0.0,b.y))));
-    vec4 slant=vec4(luma(at(uv+a)),luma(at(uv-a)),luma(at(uv+a*vec2(1.0,-1.0))),luma(at(uv+a*vec2(-1.0,1.0))));
-    float around=dot(wide+slant,vec4(0.125));
-    float glare=dot(max(wide-0.62,0.0)+max(slant-0.62,0.0),vec4(0.22));
-    // Lifts the dark a lot and the bright only a little.
-    float seen=l/(l+0.13);
-    // What stands out of the ground stands out more: an edge, and whatever has a colour of its own.
-    float own=max(c.r,max(c.g,c.b)),tint=(own-min(c.r,min(c.g,c.b)))/max(own,0.03);
-    seen*=0.74+0.5*tint*smoothstep(0.01,0.06,own);
-    seen=max(0.0,seen*(1.0+1.1*clamp((l-around)/(around+0.05),-0.5,0.7)));
+    vec2 a=vec2(0.012/clock.w,0.012),b=a*3.6;
+    float glare=(lamp(uv+vec2(a.x,0.0))+lamp(uv-vec2(a.x,0.0))+lamp(uv+vec2(0.0,a.y))+lamp(uv-vec2(0.0,a.y)))*0.2
+      +(lamp(uv+b*0.7)+lamp(uv-b*0.7)+lamp(uv+b*vec2(0.7,-0.7))+lamp(uv+b*vec2(-0.7,0.7))
+      +lamp(uv+vec2(b.x,0.0))+lamp(uv-vec2(b.x,0.0)))*0.13;
+    // Lifts the dark a lot and the bright only a little: a lit ship is pale, not white.
+    float seen=1.05*l/(l+0.11);
     float grain=hash(floor(vUV/(pixel.xy*1.6))+pixel.z*17.0)-0.5;
-    seen=max(0.0,seen*(0.88+0.12*step(0.5,fract(vUV.y/pixel.y/3.0)))+grain*0.26*sqrt(l)*(1.0-0.6*l));
-    seen=min(1.0,seen+glare*(1.0-0.7*min(1.0,seen)));
-    vec3 green=mix(vec3(0.03,0.70,0.25),vec3(0.70,1.0,0.62),smoothstep(0.4,1.0,seen))*seen;
+    seen=max(0.0,seen*(0.86+0.14*step(0.5,fract(vUV.y/pixel.y/3.0)))+grain*0.34*sqrt(l)*(1.0-0.6*l));
+    seen+=glare*(1.0-0.55*min(1.0,seen));
+    vec3 green=mix(vec3(0.05,0.78,0.30),vec3(0.80,1.0,0.72),smoothstep(0.55,1.5,seen))*min(seen,1.15);
     // What is red or gold stays a little so: friend, foe and warnings are still told apart.
     vec3 hue=clamp(c/max(l,0.02)-1.0,-1.0,1.6);
     green*=1.0+0.24*hue;
-    // The round rim of the glass.
-    green*=mix(1.0,0.16,smoothstep(0.66,1.12,length(p*vec2(0.72,0.98))));
+    green*=mix(1.0,0.45,smoothstep(0.72,1.2,r));
     c=mix(c,green,night);
   }
   if(heat>0.0)
     c=mix(c,c*vec3(1.13,0.97,0.78)+vec3(0.20,0.062,0.004)*smoothstep(0.35,1.15,r)*(0.7+0.3*noise(vec2(p.x*2.0,p.y*1.5-t*0.6))),heat);
   if(poison>0.0){
     float drift=cloud(p*1.5+vec2(t*0.05,-t*0.035)+cloud(p*1.2-t*0.02)*1.8);
-    float veil=smoothstep(0.62,1.2,r+(drift-0.5)*0.75);
-    c=mix(c,c*vec3(0.86,1.02,0.55),0.7*poison*smoothstep(0.45,1.0,r));
+    float veil=smoothstep(0.55,1.25,r+(drift-0.5)*0.9);
+    c=mix(c,c*vec3(0.80,1.04,0.42),0.7*poison);
     c=mix(c,vec3(0.36,0.47,0.03)*(0.15+drift*1.05),veil*0.8*poison);
   }
   if(cold>0.0){
@@ -169,25 +159,22 @@ void main(){
     c*=1.0-0.34*shock*bar;
     float line=step(1.0-0.012*shock,hash(vec2(floor(vUV.y/pixel.y/2.0),tick+11.0)));
     line*=step(0.35,hash(vec2(floor(p.x*3.0),tick)));
-    c+=line*vec3(0.50,0.46,0.40)*mix(0.4,1.0,moves);
+    c+=line*vec3(0.36,0.42,0.52)*mix(0.4,1.0,moves);
     c+=(hash(floor(vUV/(pixel.xy*2.0))+pixel.z*13.0)-0.5)*0.10*shock;
   }
 
   // 4. The body: what is left of the picture for somebody who is badly off.
-  if(stun>0.0){
-    float edge=smoothstep(0.5,1.15,r)*(0.85+0.15*sin(t*1.3)*moves);
-    c=mix(c,vec3(0.24,0.055,0.62)*(0.55+0.9*luma(c)),edge*0.9*stun);
+  if(hurt>0.0){
+    float edge=smoothstep(0.52,1.15,r)*(0.72+0.28*beat);
+    c=mix(c,vec3(luma(c)),0.3*hurt);
+    c=mix(c,vec3(0.50,0.012,0.03)*(0.45+0.9*luma(c)),edge*0.92*hurt);
   }
   if(air>0.0){
     c=mix(c,luma(c)*vec3(0.90,0.97,1.06),0.82*air);
     c*=1.0-0.1*air;
-    float open=mix(1.2,0.44,air)-0.07*air*(1.0-breath)-0.02*air*beat;
-    c*=1.0-0.97*min(1.0,air*2.2)*smoothstep(open,open+0.5,r);
-  }
-  if(hurt>0.0){
-    float edge=smoothstep(0.52,1.15,r)*(0.72+0.28*beat);
-    c=mix(c,vec3(luma(c)),0.3*hurt);
-    c=mix(c,vec3(0.50,0.012,0.03)*(0.45+0.9*luma(c)),edge*0.92*hurt*(1.0-0.45*air));
+    float open=mix(1.2,0.5,air)-0.07*air*(1.0-breath)-0.02*air*beat;
+    // The edge never goes quite black: a door or an airlock there can still be made out.
+    c*=1.0-0.86*min(1.0,air*2.2)*smoothstep(open,open+0.6,r);
   }
   if(out0>0.0){
     // Lids that close over what is left.

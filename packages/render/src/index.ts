@@ -1000,6 +1000,15 @@ async function buildWorld(
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
   const screenEffects = createScreenEffects(scene);
+  /** What the player's body and tools ask for, and what the ambient area they are in does (#1711). */
+  const effectsAsked = () => {
+    const own = state.screenEffects?.() ?? [],
+      { area } = environment as {
+        area?: { ambience: { effects: readonly ScreenEffect[] } };
+      },
+      place = area?.ambience.effects ?? [];
+    return place.length ? [...own, ...place] : own;
+  };
   /** Set with the first picture. */
   let quietAt = Infinity,
     quietBuilt = false,
@@ -3594,7 +3603,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
-    screenEffects.update(state.screenEffects?.() ?? [], dt, {
+    screenEffects.update(effectsAsked(), dt, {
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,

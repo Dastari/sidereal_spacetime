@@ -1885,7 +1885,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         // What the own character feels stays behind; only what is tried here is seen.
         screenEffects: effectsTried,
         screenEffectAmount: 1,
-        screenEffectsAtOnce: true,
+        screenEffectsAtOnce: effectsTried().length > 0,
         reducedFlash: calmTry || game.reducedFlash,
       };
     },
