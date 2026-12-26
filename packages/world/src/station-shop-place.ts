@@ -1,6 +1,6 @@
 /** Where a customer is, for the shops. */
 import type { StationFurnish } from "@sidereal/content/station-furnish";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { ShopVisitor } from "@sidereal/sim/station-shops";
 import { stationToWing } from "@sidereal/sim/station-structure";
@@ -15,6 +15,8 @@ export interface ShopPlace {
   furnish?: StationFurnish;
   /** Undefined on the test place, which has no floor to stand on. */
   visitor?: ShopVisitor;
+  /** The same place, metres of the station. */
+  spot?: StationPoint;
 }
 export function shopPlace(
   ctx: StationReadContext & {
@@ -37,6 +39,7 @@ export function shopPlace(
             room: room.id,
             at: stationToWing(wing, [here.x, here.y]),
           },
+          spot: [here.x, here.y],
         }
       : undefined;
   }

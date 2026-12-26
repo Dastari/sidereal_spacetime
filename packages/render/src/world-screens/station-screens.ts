@@ -47,6 +47,16 @@ export function attachStationScreens(
       if (isLow) low.add(wallOf(room, x, y));
       else low.delete(wallOf(room, x, y));
     });
+  /** The normal of a wall looks out of the room or into it: both are asked. */
+  const wallIsLow = ({
+    room,
+    facingDeg,
+  }: Pick<StationScreen, "room" | "facingDeg">) => {
+    const a = (facingDeg * Math.PI) / 180,
+      x = Math.sin(a),
+      y = Math.cos(a);
+    return low.has(wallOf(room, x, y)) || low.has(wallOf(room, -x, -y));
+  };
   const screens = attachScreens(
     scene,
     parent,
@@ -73,15 +83,7 @@ export function attachStationScreens(
       named: (camera) =>
         plan.rooms.find(({ id }) => id === eyes.get(camera)?.room)?.name ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
-      /** The normal of a wall looks out of the room or into it: both are asked. */
-      isLow({ room, facingDeg, hung }: StationScreen) {
-        const a = (facingDeg * Math.PI) / 180,
-          x = Math.sin(a),
-          y = Math.cos(a);
-        return (
-          hung && (low.has(wallOf(room, x, y)) || low.has(wallOf(room, -x, -y)))
-        );
-      },
+      isLow: (screen) => screen.hung && wallIsLow(screen),
       withRoom: view.withRoom,
       keep: view.keepForScreens,
     },
@@ -89,6 +91,8 @@ export function attachStationScreens(
   );
   return {
     ...screens,
+    /** The wall it hangs on is cut low. */
+    onLowWall: (place: Parameters<typeof wallIsLow>[0]) => wallIsLow(place),
     frame(f: ScreensFrame & { people?: readonly ScreenPerson[] }) {
       people = f.people ?? [];
       return screens.frame(f);

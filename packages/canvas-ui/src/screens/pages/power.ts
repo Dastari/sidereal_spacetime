@@ -18,6 +18,7 @@ import type {
   ScreenTile,
   ScreenTone,
 } from "../sheet";
+import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
 
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
@@ -26,6 +27,10 @@ export interface ScreenPower {
   readonly madeKw: number;
   readonly usedKw: number;
 }
+/** Only its owner sees figures of a ship. */
+export const powerRoomPage: RoomPage = {
+  ...{ title: "Power", icon: "bolt", tone: "good" },
+};
 export function createPowerSource(
   read: () => ShipSystemsState,
   power: () => ScreenPower | undefined,
@@ -216,7 +221,6 @@ export function createPowerSource(
             ? quantum(s)
             : home(s);
     },
-    /** Only its crew sees figures of a ship. */
-    room: () => ({ title: "Power", icon: "bolt", tone: "good" }),
+    room: () => powerRoomPage,
   };
 }

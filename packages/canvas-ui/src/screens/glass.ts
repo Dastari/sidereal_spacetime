@@ -40,6 +40,10 @@ export interface ScreenKey {
   readonly repeat: boolean;
 }
 
+/** How often a page is asked whether it says something else now. */
+const USE_ASK_MS = 250,
+  ROOM_ASK_MS = 1000;
+
 type Listener = (event: unknown) => void;
 /** Stands where `CanvasUI` expects an element. */
 function createGlass() {
@@ -119,7 +123,8 @@ export function createScreenPage(options: {
     view: ScreenView | undefined,
     drawn: WorldScreen | undefined,
     changed: Rect | undefined,
-    revision = "";
+    revision = "",
+    askedMs = -Infinity;
 
   const escape = () => {
     if (!view?.close?.()) options.leave?.();
@@ -175,7 +180,7 @@ export function createScreenPage(options: {
     get fit() {
       return fit;
     },
-    paint(g, { width, height }, screen) {
+    paint(g, { width, height }, screen, nowMs) {
       const { kind } = screen.shows;
       if (kind === "off" || kind === "broken" || kind === "feed") return;
       drawn = screen;
@@ -204,13 +209,18 @@ export function createScreenPage(options: {
         view = now ? options.view(screen) : undefined;
         page.focus = page.hover = "";
         page.invalidate();
+        askedMs = -Infinity;
       }
-      const said = view
-        ? (view.revision?.() ?? "")
-        : JSON.stringify([options.room(screen), screen.viewer]);
-      if (said !== revision) {
-        revision = said;
-        page.invalidate();
+      // Facts of the game change slowly; a press asks for a picture by itself.
+      if (Math.abs(nowMs - askedMs) >= (view ? USE_ASK_MS : ROOM_ASK_MS)) {
+        askedMs = nowMs;
+        const said = view
+          ? (view.revision?.() ?? "")
+          : JSON.stringify([options.room(screen), screen.viewer]);
+        if (said !== revision) {
+          revision = said;
+          page.invalidate();
+        }
       }
       changed = undefined;
       page.paint();

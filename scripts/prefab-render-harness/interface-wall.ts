@@ -62,10 +62,13 @@ export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
     const now = performance.now(),
       dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;
-    glass.set(screens.map(own), used);
-    glass.aim(camera(), dt);
+    const clearM = glass.aim(camera(), dt);
+    if (clearM) camera().minZ = Math.max(0.1, clearM);
     camera().getViewMatrix(true);
-    glass.frame({ camera: camera(), dt, nowMs: now, inView: () => true });
+    glass.frame({
+      ...{ list: screens.map(own), used, camera: camera() },
+      ...{ nowMs: now, inView: () => true },
+    });
   });
   return {
     glass,
@@ -74,7 +77,7 @@ export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
     /** The pointer goes to a control of the page: its place in pixels. */
     find(id: string, control: string) {
       const ui = hosts.get(id)!.ui!,
-        { rect } = ui.hits.findLast((h) => h.id === control)!;
+        { rect } = [...ui.hits].reverse().find((h) => h.id === control)!;
       return {
         x: (rect.x + rect.w / 2) * ui.scale,
         y: (rect.y + rect.h / 2) * ui.scale,

@@ -399,3 +399,29 @@ test("Tab keeps the keyboard in the game while a window stands beside it (#1591)
   key("Tab", { preventDefault });
   expect(ui.focus).toBe("b");
 });
+
+test("what is used in the world gets the input that means nothing on the interface", () => {
+  const f = setup();
+  const through = {
+    ...{ pointer: vi.fn(), wheel: vi.fn(), cursor: () => "crosshair" },
+    key: vi.fn((e: KeyboardEvent) => e.key === "Escape"),
+  };
+  f.ui.through = through;
+  f.ui.escape = vi.fn();
+  f.pointer("pointermove", 400);
+  expect(f.ui.canvas.style.cursor).toBe("crosshair");
+  f.pointer("pointerdown", 400);
+  f.pointer("pointerup", 400);
+  f.wheel(0, 40);
+  const sent = () => through.pointer.mock.calls.map(([kind]) => kind);
+  expect(sent()).toEqual(["move", "down", "up"]);
+  // A key of the interface itself keeps its press.
+  f.pointer("pointermove", 30);
+  f.pointer("pointerdown", 30);
+  f.pointer("pointerup", 30);
+  expect(f.action).toHaveBeenCalledOnce();
+  expect(sent()).toEqual(["move", "down", "up", "leave"]);
+  f.key("Escape", "Escape");
+  expect(f.ui.escape).not.toHaveBeenCalled();
+  expect(f.ui.pointerBlocked()).toBe(true);
+});

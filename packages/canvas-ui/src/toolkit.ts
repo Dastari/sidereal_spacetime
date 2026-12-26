@@ -576,6 +576,19 @@ export interface CanvasMarks {
    * ship. A scene draws them itself, so a turn sends no part of a canvas. */
   lines?: { revision(): string; draw(pen: LinePen): void };
 }
+
+/** Takes the input of whoever uses a thing in the world through the interface. */
+export interface InputThrough {
+  pointer(
+    kind: "move" | "down" | "up" | "leave",
+    e: Pick<PointerEvent, "clientX" | "clientY" | "button">,
+  ): void;
+  /** `by`: how far to scroll, in interface pixels. */
+  wheel(e: Pick<WheelEvent, "clientX" | "clientY">, by: number): void;
+  /** False: it has no use for this key. */
+  key(e: KeyboardEvent): boolean;
+  cursor(): string;
+}
 export class CanvasUI {
   readonly texture: SurfaceTexture;
   readonly layer?: Layer;
@@ -1151,6 +1164,9 @@ export class CanvasUI {
   /** World-editing tools can keep exclusive keyboard focus while leaving
    * uncovered scene pixels available for picking and camera gestures. */
   allowScenePointer = false;
+  /** What is used now stands in the world, such as a screen on a wall: whatever
+   * means nothing here goes there. Set anew in every frame. */
+  through?: InputThrough;
   /** True for a whole screen that is worked with a pointer. */
   padPoints?: () => boolean;
   /** True where parts are moved and taken out and steps undone: with LB held a
@@ -1221,13 +1237,15 @@ export class CanvasUI {
                 ? cursors.text
                 : hit
                   ? cursors.interact
-                  : this.pointerBlocked()
-                    ? cursors.default
-                    : this.worldCursor !== "default"
-                      ? this.worldCursor
-                      : worldHover
-                        ? cursors.interact
-                        : cursors.default;
+                  : this.through
+                    ? this.through.cursor()
+                    : this.pointerBlocked()
+                      ? cursors.default
+                      : this.worldCursor !== "default"
+                        ? this.worldCursor
+                        : worldHover
+                          ? cursors.interact
+                          : cursors.default;
   }
   private passiveRegions?: Rect[];
   /** Hover-only information may react to entry or exit without consuming
@@ -1378,7 +1396,7 @@ export class CanvasUI {
           !this.picker &&
           !this.actionMenu &&
           !this.topOverlay() &&
-          (this.allowScenePointer || this.padPoints?.())
+          (this.allowScenePointer || !!this.through || this.padPoints?.())
             ? this.padPointer
             : undefined,
       });
@@ -1456,6 +1474,7 @@ export class CanvasUI {
       !!this.picker ||
       !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
+      !!this.through ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y)) ||
       !!this.marksPanels?.some((r) =>
@@ -1470,6 +1489,17 @@ export class CanvasUI {
       y: (e.clientY - r.top) / this.scale,
     };
   }
+  /** Where a press here goes on to. */
+  private beyond() {
+    return this.actionMenu ||
+      this.dialog ||
+      this.picker ||
+      this.active ||
+      this.topOverlay() ||
+      this.hitAt(this.pointer.x, this.pointer.y)
+      ? undefined
+      : this.through;
+  }
   private down = (e: PointerEvent) => {
     this.textInput?.countPress();
     // The controller's own pointer is not a mouse in the player's hand.
@@ -1479,6 +1509,12 @@ export class CanvasUI {
         ? e.pointerType
         : "mouse";
     this.pointer = this.point(e);
+    const beyond = this.beyond();
+    if (beyond) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return beyond.pointer("down", e);
+    }
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
     // A toast above a dialog is not a press outside that dialog.
     const floating = this.floats?.some(
@@ -1602,6 +1638,10 @@ export class CanvasUI {
     const hit = this.hitAt(this.pointer.x, this.pointer.y);
     const previousHover = this.hover;
     this.hover = hit?.id ?? "";
+    if (this.through && !this.active) {
+      e.stopImmediatePropagation();
+      this.through.pointer(this.beyond() ? "move" : "leave", e);
+    }
     if (this.active) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1642,7 +1682,11 @@ export class CanvasUI {
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
-    if (!this.active) return;
+    if (!this.active) {
+      if (!this.through) return;
+      e.stopImmediatePropagation();
+      return this.through.pointer("up", e);
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     const hit = this.active.hit,
@@ -1724,6 +1768,12 @@ export class CanvasUI {
       const unit =
         (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1) /
         this.scale;
+      const beyond = this.beyond();
+      if (beyond) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return beyond.wheel(e, e.deltaY * unit);
+      }
       const target = [...this.hits]
         .reverse()
         .find(
@@ -1872,6 +1922,16 @@ export class CanvasUI {
     if (!typing && isEditableTarget(e.target)) return;
     // An input method owns the key until it commits text.
     if (typing && (e.isComposing || e.keyCode === 229)) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (
+      this.through &&
+      !typing &&
+      !(this.actionMenu || this.dialog || this.picker || this.topOverlay()) &&
+      this.through.key(e)
+    ) {
+      e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }
@@ -2411,6 +2471,7 @@ export class CanvasUI {
     this.panels = [];
     this.passiveRegions = undefined;
     this.allowScenePointer = false;
+    this.through = undefined;
     this.sceneKeyCodes = undefined;
     this.sceneDraws = undefined;
     this.fluid = false;

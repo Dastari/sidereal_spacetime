@@ -22,6 +22,7 @@ import type {
   ScreenSheet,
   ScreenTile,
 } from "../sheet";
+import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
 
 type Place =
@@ -343,32 +344,36 @@ export function createShopSource(
     },
     room() {
       const view = read();
-      if (options.jobsOnly) {
-        const free = (view.jobs ?? []).length;
-        return {
-          ...{
-            title: "Jobs",
-            icon: "waypoint",
-            word: free === 1 ? "job" : "jobs",
-          },
-          value: String(free),
-        };
-      }
-      const shown = [
-        ...new Map(view.goods.map((g) => [g.section, g])).values(),
-      ].slice(0, 5);
-      return {
-        ...{ title: "Shop", icon: "store" },
-        picture: goodsPicture(
-          shown.map(({ definition }) => ({
-            draw: (ui, r) => drawInventoryIcon(ui, definition, r),
-          })),
-        ),
-        ...(view.closed
-          ? { word: "Closed", tone: "quiet" as const }
-          : { value: String(view.goods.length), word: "goods" }),
-      };
+      return options.jobsOnly
+        ? jobsRoomPage((view.jobs ?? []).length)
+        : shopRoomPage(view.goods, view.closed);
     },
+  };
+}
+/** Seen from the room: what there is, and none of a player's own figures. */
+export const jobsRoomPage = (free: number): RoomPage => ({
+  ...{ title: "Jobs", icon: "waypoint", value: String(free) },
+  word: free === 1 ? "job" : "jobs",
+});
+export function shopRoomPage(
+  goods: readonly Pick<ShopGood, "definition" | "section">[],
+  closed?: string,
+): RoomPage {
+  // One of each kind, and not more than a glance takes in.
+  const shown = [...new Map(goods.map((g) => [g.section, g])).values()].slice(
+    0,
+    5,
+  );
+  return {
+    ...{ title: "Shop", icon: "store" },
+    picture: goodsPicture(
+      shown.map(({ definition }) => ({
+        draw: (ui, r) => drawInventoryIcon(ui, definition, r),
+      })),
+    ),
+    ...(closed
+      ? { word: "Closed", tone: "quiet" as const }
+      : { value: String(goods.length), word: "goods" }),
   };
 }
 const jobIcon = (job: ShopJob): ScreenArt =>

@@ -18,6 +18,7 @@ import {
   USE_FILLS,
 } from "@sidereal/content/screen-fit";
 import type { WorldScreen } from "@sidereal/content/world-screens";
+import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
 import type { ScreenDrawing } from "./drawing";
@@ -30,9 +31,18 @@ export type ScreenMount = "desk" | "wall" | "built";
 export interface PageScreen extends WorldScreen {
   mount: ScreenMount;
 }
+/** What the player does with the pages on screens now. */
+export interface PageScreensState {
+  /** The one that this player uses. */
+  used?: string;
+  /** Those that somebody else uses. */
+  busy?: ReadonlySet<string>;
+}
 export interface PageScreensFrame {
+  /** The screens around the player, and the one the player uses. */
+  list: readonly PageScreen[];
+  used?: string;
   camera: ArcRotateCamera;
-  dt: number;
   nowMs: number;
   /** The room is drawn now, on the deck of the player. */
   inView(screen: PageScreen): boolean;
@@ -41,6 +51,8 @@ export interface PageScreensFrame {
 const LEAST_PX = 12;
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
+/** In use, everything farther than this before the glass is left out. */
+const CLEAR_M = 0.45;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
 
@@ -53,11 +65,26 @@ interface Glass {
 interface Shown {
   screen: PageScreen;
   root: TransformNode;
-  stand: Mesh;
+  stand?: Mesh;
   light: ReturnType<typeof createScreenLight>;
   glass: Glass;
   drawing: ScreenDrawing;
 }
+export const pageScreen = (
+  place: PageScreenPlace,
+  owner: WorldScreen["owner"],
+  now: PageScreensState | undefined,
+): PageScreen => ({
+  ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
+  ...{ shape: "flat", readM: place.reachM },
+  shows: { kind: "page", page: place.page, about: place.about },
+  viewer:
+    now?.used === place.id
+      ? "own"
+      : now?.busy?.has(place.id)
+        ? "busy"
+        : "nobody",
+});
 const ease = (t: number) => t * t * (3 - 2 * t);
 const place = (s: PageScreen) =>
   [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM]
@@ -79,8 +106,7 @@ export function attachPageScreens(
   housing.specularColor = Color3.FromHexString("#1a1e24");
   // Rooms without lamps still show an outline around the light of the glass.
   housing.emissiveColor = Color3.FromHexString("#0b0d11");
-  let list: readonly PageScreen[] = [],
-    used: string | undefined,
+  let used: string | undefined,
     /** 0: the player's own view. 1: before the glass. */
     way = 0,
     glideTo: Shown | undefined,
@@ -162,12 +188,14 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
-    const stand = standOf(screen),
+    // A desk of a ship has its housing.
+    const stand = screen.mount === "built" ? undefined : standOf(screen),
       light = createScreenLight(scene, `page-screen:${screen.id}:light`, {
         ...{ widthM: screen.widthM, heightM: screen.heightM },
         ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
       });
-    stand.parent = light.mesh.parent = root;
+    light.mesh.parent = root;
+    if (stand) stand.parent = root;
     return {
       ...{ screen, root, stand, light },
       glass: glassOf(screen, root, "room"),
@@ -178,7 +206,7 @@ export function attachPageScreens(
     own.drawing.dispose?.();
     drop(own.glass);
     own.light.dispose();
-    own.stand.dispose();
+    own.stand?.dispose();
     own.root.dispose();
     shown.delete(own.screen.id);
     if (glideTo === own) {
@@ -219,12 +247,8 @@ export function attachPageScreens(
       Math.tan(camera.fov / 2));
 
   return {
-    /** The screens around the player, and the one the player uses. */
-    set(next: readonly PageScreen[], inUse?: string) {
-      list = next;
-      used = inUse;
-    },
-    /** Before the camera is final: on the way to the glass in use, and back. */
+    /** Before the camera is final: on the way to the glass in use, and back. Gives
+     * the metres before the camera in which nothing is drawn. */
     aim(camera: ArcRotateCamera, dt: number, reducedMotion?: boolean) {
       const own = used === undefined ? undefined : shown.get(used);
       if (own) glideTo = own;
@@ -232,7 +256,7 @@ export function attachPageScreens(
       way = Math.min(1, Math.max(0, way + (own ? step : -step)));
       if (!glideTo || !way) {
         glideTo = undefined;
-        return false;
+        return 0;
       }
       const distance = before(glideTo, camera),
         t = ease(way);
@@ -253,11 +277,13 @@ export function attachPageScreens(
         Math.min(1, Math.max(-1, offset.y / camera.radius)),
       );
       camera.alpha = Math.atan2(offset.z, offset.x);
-      return true;
+      // Whoever stands before the glass is not in the way of the one who uses it.
+      return t ** 3 * Math.max(0, camera.radius - CLEAR_M);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
-    frame({ camera, nowMs, inView }: PageScreensFrame) {
+    frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
       let changed = false;
+      used = inUse;
       const wanted = new Map(list.map((screen) => [screen.id, screen]));
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
@@ -306,7 +332,7 @@ export function attachPageScreens(
         bytes += part.w * part.h * 4;
         changed = true;
       }
-      return changed || way > 0;
+      return changed;
     },
     /** The pixel of a glass under a point of the canvas, CSS pixels. Without `id`:
      * of the nearest glass there. */
@@ -341,6 +367,12 @@ export function attachPageScreens(
     /** The glass before the camera: its pictures are worth more pixels. */
     used: () => (used !== undefined && shown.has(used) ? used : undefined),
     drawing: (id: string) => shown.get(id)?.drawing,
+    /** For the pointer, as things of the room. */
+    things: () =>
+      [...shown.values()].map(({ screen, stand, glass }) => ({
+        id: screen.id,
+        meshes: [...(stand ? [stand] : []), glass.page.mesh],
+      })),
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),
     dispose() {

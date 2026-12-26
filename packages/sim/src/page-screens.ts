@@ -4,6 +4,10 @@
  * They show what the window of the same name shows; who may use it, and from how
  * near, is decided by the same rules as at the counter. */
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  JOB_BOARD_REACH_M,
+  STATION_JOB_BOARDS,
+} from "@sidereal/content/station-job-boards";
 import { jobsAt } from "@sidereal/content/station-jobs";
 import {
   DESK_REACH_M,
@@ -37,24 +41,19 @@ export interface PageScreenPlace {
 
 const DESK = { widthM: 0.62, heightM: 0.36, leanDeg: 18 };
 const WALL = { widthM: 2.4, heightM: 1.35, leanDeg: 0 };
-/** Boards on a free wall of a faction's office, by plan. */
-const JOB_WALLS: Readonly<
-  Record<
-    string,
-    readonly { shop: string; at: [number, number, number]; facingDeg: number }[]
-  >
-> = {
-  keystone: [
-    { shop: "orion-quartermaster", at: [166, 75.8, 1.75], facingDeg: 180 },
-  ],
-};
 const themeOf = (faction: string | undefined): ScreenTheme =>
   faction && faction in UNIQUE_FACTIONS ? (faction as ScreenTheme) : "plain";
 
 function shopScreens(station: CompiledStation): PageScreenPlace[] {
   const { plan } = station;
   return STATION_SHOPS.flatMap((shop) => {
-    if (shop.planId !== plan.id || shop.closed || shop.kind === "kiosk")
+    // A kiosk is a screen already, and heavy goods are handed out in person.
+    if (
+      shop.planId !== plan.id ||
+      shop.closed ||
+      shop.service ||
+      shop.kind === "kiosk"
+    )
       return [];
     const layout = shopLayout(station, shop),
       desk = layout?.desks.find(({ service }) => service === "shop"),
@@ -86,13 +85,13 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
     return [
       on(`page:${shop.id}`, "shop", end),
       ...(jobs ? [on(`page:${shop.id}:jobs`, "jobs", -end)] : []),
-      ...(JOB_WALLS[plan.id] ?? [])
-        .filter((board) => jobs && board.shop === shop.id)
-        .map(({ at, facingDeg }): PageScreenPlace => ({
-          ...{ id: `page:${shop.id}:board`, page: "jobs", about: shop.id },
-          ...{ deck: layout.deck, room, theme, at, facingDeg },
-          ...{ ...WALL, mount: "wall", reachM: 3 },
-        })),
+      ...STATION_JOB_BOARDS.filter(
+        ({ planId, shopId }) => planId === plan.id && shopId === shop.id,
+      ).map(({ room, at, facingDeg }): PageScreenPlace => ({
+        ...{ id: `page:${shop.id}:board`, page: "jobs", about: shop.id },
+        ...{ deck: layout.deck, room, theme, at, facingDeg },
+        ...{ ...WALL, mount: "wall", reachM: JOB_BOARD_REACH_M },
+      })),
     ];
   });
 }

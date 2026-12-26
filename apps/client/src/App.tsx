@@ -398,6 +398,12 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
+import {
+  createPageScreens,
+  pageScreenTip,
+  readScreenPanel,
+} from "./page-screens";
+import { shipPageScreens } from "@sidereal/sim/page-screens";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -632,7 +638,8 @@ export default function App({
   const [cruise] = useState(createCruiseControl);
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
-  const [servicePanel, setServicePanel] = useState("");
+  const [servicePanel, setServicePanel] = useState(""),
+    openPanel = servicePanel;
   /** What the player wears, for trying clothes on in a shop. */
   /** For the thanks of whoever sold it (#877). */
   const shopPurchase = useRef({ shopId: "", count: 0 });
@@ -649,6 +656,8 @@ export default function App({
     ? "furnishing-editor"
     : servicePanel || (developerOpen.current ? "developer" : "");
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
+  /** Where the character stands, on whatever deck. */
+  const standsAt = useRef<{ x: number; y: number } | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
   /** The way a map kiosk lit on the floor, for this player only. */
@@ -662,6 +671,15 @@ export default function App({
     cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
+  const pageScreens = useMemo(
+    () =>
+      createPageScreens({
+        view: () => view.current,
+        leave: closeServicePanel,
+        reducedMotion: () => sceneState.current.reducedMotion ?? false,
+      }),
+    [closeServicePanel],
+  );
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef<() => unknown>(() => {});
   /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
@@ -1105,8 +1123,12 @@ export default function App({
   const worldStarted = !!worldKey && startedKey.current === worldKey;
   useEffect(() => {
     if (!c) return;
+    // The page of a screen is a window of the player's on a glass in the world.
+    const onScreen = readScreenPanel(openPanel),
+      servicePanel = onScreen?.panel ?? openPanel;
     const invalidate = () => {
       gui.current?.invalidate();
+      if (onScreen) pageScreens.changed();
       onCanvasInvalidate();
     };
     const options = {
@@ -1296,7 +1318,27 @@ export default function App({
       if (servicePanel === "station-map") closeServicePanel();
       return;
     }
-    serviceDisplay.current = {
+    const source =
+      onScreen && "page" in service
+        ? service.page({
+            jobsOnly: onScreen.page === "jobs",
+            window: () => setServicePanel(onScreen.panel),
+            change: invalidate,
+          })
+        : undefined;
+    const from = standsAt.current;
+    // Whoever walks away leaves the screen.
+    const watch =
+      source &&
+      setInterval(() => {
+        const at = standsAt.current;
+        if (!from || !at || Math.hypot(at.x - from.x, at.y - from.y) > 0.4)
+          closeServicePanel();
+      }, 100);
+    serviceDisplay.current = source && {
+      ...pageScreens.open(onScreen!.id, source),
+    };
+    serviceDisplay.current ??= {
       ...service.display,
       allowWalking:
         [
@@ -1324,6 +1366,8 @@ export default function App({
       : undefined;
     return () => {
       unlisten?.();
+      clearInterval(watch);
+      if (source) pageScreens.close();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
@@ -2156,6 +2200,10 @@ export default function App({
   const factoryLines =
     c && acceptedInterior ? [...c.db.visibleFactoryLines.iter()] : undefined;
   const factoryHere = !!factoryLines?.length;
+  standsAt.current =
+    acceptedInterior && actor
+      ? { x: actor.localX, y: actor.localY }
+      : undefined;
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit
@@ -4011,9 +4059,20 @@ export default function App({
           : [],
         details: detailsOf,
       });
-      near = [...tips.near, ...deckSalvage];
+      const consoles =
+        prefabShip && ownsCurrentShip
+          ? shipPageScreens(prefabShip.doc).map((place) =>
+              pageScreenTip(place, {
+                distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
+                blocked: seated,
+              }),
+            )
+          : [];
+      near = [...tips.near, ...deckSalvage, ...consoles];
       object = (id) =>
-        tips.object(id) ?? deckSalvage.find((item) => item.id === id);
+        tips.object(id) ??
+        deckSalvage.find((item) => item.id === id) ??
+        consoles.find((item) => item.id === id);
       if (seated && evaShipPose)
         near = [
           ...near,
@@ -5480,6 +5539,7 @@ export default function App({
           },
           {
             signal: abort.signal,
+            pageDrawing: pageScreens.drawing,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
@@ -7323,6 +7383,7 @@ export default function App({
         c &&
         stationVisit &&
         stationScreensView(c.db)),
+      pageScreens: pageScreens.state,
       shipScreens:
         deliverInterior && ready && constructionInstance && !stationVisit
           ? shipScreensView({

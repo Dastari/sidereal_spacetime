@@ -21,6 +21,8 @@ import {
 } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { createShopSource } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
 import {
   itemDefinitionOf,
   itemRollOf,
@@ -1102,12 +1104,14 @@ export function openStationShopService(
       ),
     close: host.close,
   };
+  const page = ({ jobsOnly, window, change }: PageOptions) =>
+    createShopSource(read, actions, { jobsOnly, window, change });
   const display =
     shop.kind === "kiosk"
       ? createKioskWindow(read, actions)
       : createShopWindow(read, actions, { definitionId: host.definitionId });
   return {
-    display,
+    ...{ display, page },
     dispose() {
       orders.dispose();
       display.dispose();

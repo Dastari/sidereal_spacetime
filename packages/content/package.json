@@ -49,6 +49,7 @@
     "./station-services": "./src/station-services.ts",
     "./currencies": "./src/currencies.ts",
     "./display-names": "./src/display-names.ts",
+    "./station-job-boards": "./src/station-job-boards.ts",
     "./station-jobs": "./src/station-jobs.ts",
     "./station-hauls": "./src/station-hauls.ts",
     "./station-orders": "./src/station-orders.ts",
