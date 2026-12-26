@@ -61,10 +61,8 @@ uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${softCeiling(0.3, 2.2)}
 void main(){
- // Each pixel looks at another place within its slice: no steps are seen between them.
- float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  vec3 ray=normalize(fromEye);
- vec3 p=eye+fromEye+ray*(grain-.5)*thick*.3;
+ vec3 p=eye+fromEye;
  float s=fogSize.x;
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
  vec4 big=texture2D(areaNoise,at+fogPlace.zw);
@@ -107,7 +105,9 @@ void main(){
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
- gl_FragColor=vec4(ceiling(c)*a,a);
+ // Half a step of colour, so that no bands are seen in the dark.
+ float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+ gl_FragColor=vec4(ceiling(c)*a+grain/255./4.,a);
 }`;
 
 /** Something that shines into the fog. */
