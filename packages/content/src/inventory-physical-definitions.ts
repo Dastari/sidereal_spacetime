@@ -1888,6 +1888,8 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.sensor-dish.sm": 120,
       "part.sensor-dish.md": 300,
       "part.sensor-dish.lg": 700,
+      "part.radar-array.md": 420,
+      "part.radar-array.lg": 950,
       "part.airlock.exterior.md": 450,
       "part.life-support.sm": 200,
       "part.life-support.md": 480,

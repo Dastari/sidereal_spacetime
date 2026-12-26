@@ -51,6 +51,7 @@
   "armor-plate.reactive.sm": [0.99, 0.99, 0.25],
   "sensor-dish.sm": [0.99, 1.38, 0.99],
   "sensor-dish.md": [1.99, 2.87, 1.99],
+  "radar-array.md": [1.99, 1.75, 1.99],
   "mining-laser.sm": [1.44, 1.51, 0.99],
   "mining-laser.md": [2.88, 1.88, 1.99],
   "tractor-projector.sm": [0.99, 1.21, 0.99],

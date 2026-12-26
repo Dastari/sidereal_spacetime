@@ -29,6 +29,8 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "sensor-dish.sm": "Ship sensor",
   "sensor-dish.md": "Ship sensor",
   "sensor-dish.lg": "Ship sensor",
+  "radar-array.md": "Ship sensor",
+  "radar-array.lg": "Ship sensor",
   "crew-bunk.sm": "Ship cabin",
   "hydroponics.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",

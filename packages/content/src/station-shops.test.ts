@@ -477,6 +477,7 @@ describe("ship parts in the shops (#917)", () => {
       ["life-support", "power"],
       ["computer-core", "power"],
       ["sensor-dish", "ship-hall"],
+      ["radar-array", "guns-and-shields"],
       ["mining-laser", "ship-hall"],
       ["tractor-projector", "ship-hall"],
     ] as const) {

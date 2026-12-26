@@ -598,7 +598,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Guns", goods: ["ship-gun"], parts: "small" },
       { section: "Shields", goods: ["shield"], parts: "small" },
-      { section: "Sensors", ids: ["part.sensor-dish.sm"] },
+      {
+        section: "Sensors",
+        ids: ["part.sensor-dish.sm", "part.radar-array.md"],
+      },
       {
         section: "Mining",
         ids: ["part.mining-laser.sm", "part.tractor-projector.sm"],
