@@ -10,9 +10,10 @@ import { rockGrid, rockKind, type RockGrid, type Spot } from "./rock-pieces";
 import {
   ASTEROID_MINERALS,
   beside,
+  drawFrom,
+  noiseOf,
   orePattern,
   rockHash,
-  rockNoise,
   type AsteroidMineral,
 } from "./rock-shape";
 import type { P2 } from "./eva";
@@ -105,19 +106,29 @@ export function rockInside(
   radiusM: number,
   /** What each vein looks like (`veinAppearanceForMaterial`), in their order. */
   minerals: readonly string[],
+  /** What the places of the first ore, which comes up to the skin, and of all others follow from. The
+   * server has secret ones, so that nobody can work out from the seed what lies in a rock. */
+  keys?: { readonly skin: Uint32Array; readonly ore: Uint32Array },
 ): RockInside {
-  const key = [seed, radiusM, ...minerals].join();
+  const key = [
+    seed,
+    radiusM,
+    ...minerals,
+    ...(keys?.skin ?? []),
+    ...(keys?.ore ?? []),
+  ].join();
   let inside = insides.get(key);
   if (inside) return inside;
   const grid = rockGrid(seed, radiusM),
     { n, solid } = grid,
     depth = depthOf(grid),
-    kind = rockKind(seed),
+    pattern = keys ?? { skin: rockKind(seed).seed, ore: rockKind(seed).seed },
+    draw = drawFrom(pattern.ore),
     vein = new Int8Array(n * n).fill(-1),
     weight = new Float32Array(n * n),
     ores = minerals.map((mineral, i) => {
       const at = orePattern(
-        kind.seed,
+        i ? pattern.ore : pattern.skin,
         n,
         (ASTEROID_MINERALS as readonly string[]).includes(mineral)
           ? (mineral as AsteroidMineral)
@@ -133,7 +144,7 @@ export function rockInside(
       y = Math.floor(k / n) / n;
     if (
       ores.length > 1 &&
-      depth[k]! > 0.72 + 0.3 * rockNoise(kind.seed + 77, x * 9, y * 9)
+      depth[k]! > 0.72 + 0.3 * noiseOf(draw, 77, x * 9, y * 9)
     )
       vein[k] = core;
     else
@@ -149,7 +160,7 @@ export function rockInside(
     pocket = new Uint8Array(n * n);
   for (let gy = 0; gy * wide < n; gy++)
     for (let gx = 0; gx * wide < n; gx++) {
-      const at = (i: number) => rockHash(kind.seed + 31 + i, gx, gy),
+      const at = (i: number) => draw(31 + i, gx, gy),
         x = (gx + 0.2 + 0.6 * at(0)) * wide,
         y = (gy + 0.2 + 0.6 * at(1)) * wide,
         r = 0.9 + 0.7 * at(2),

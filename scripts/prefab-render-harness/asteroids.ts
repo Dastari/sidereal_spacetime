@@ -25,7 +25,8 @@ import {
   ROCK_RULES,
   rockGrid,
 } from "@sidereal/sim/rock-pieces";
-import { nextCell } from "@sidereal/sim/rock-carving";
+import { nextCell, rockInside } from "@sidereal/sim/rock-carving";
+import { toldOre } from "@sidereal/sim/rock-sight";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 
@@ -121,6 +122,7 @@ async function main() {
     const grid = rockGrid(r.seed, r.radius),
       massive = r.radius >= 30,
       names = r.minerals.split(","),
+      inside = massive ? rockInside(r.seed, r.radius, names) : undefined,
       heading = r.heading ?? 0,
       left = grid.solid.slice(),
       from = r.from ?? { x: 0.15, y: -1.5 },
@@ -173,6 +175,7 @@ async function main() {
         ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0 },
         height: r.height ?? 0,
         appearance: names[0]!,
+        ...(inside && { skin: toldOre(inside.vein, grid, left).skin }),
       });
       if (r.bites || r.broken)
         mined.push({
@@ -187,7 +190,10 @@ async function main() {
             rockRadius: r.radius,
             ...{ frameX: at.x, frameY: at.y },
             ...{ fromX: r.x, fromY: r.y },
-            ...(massive && { minerals: r.minerals }),
+            ...(massive && {
+              minerals: r.minerals,
+              ...toldOre(inside!.vein, grid, cells),
+            }),
           },
         });
     });

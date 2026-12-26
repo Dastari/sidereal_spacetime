@@ -100,6 +100,8 @@ const PRIVATE_TABLES = [
   "station_crane_orders",
   "scanner_mark_key",
   "lasting_secret",
+  "asteroid_rock_state",
+  "asteroid_rock_piece",
   "ship_power_level",
   "ship_burner_shown",
   "ship_burner_meter",

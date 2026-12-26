@@ -28,6 +28,7 @@ export function createBodyVisualRevision() {
         appearance: string;
         seed: number;
         radius: number;
+        skin: string | undefined;
         recipe: SpaceBodyState["recipe"];
         lod: PlanetLOD;
         ice: boolean;
@@ -47,6 +48,7 @@ export function createBodyVisualRevision() {
       snapshot.appearance !== body.appearance ||
       snapshot.seed !== body.seed ||
       snapshot.radius !== body.radius ||
+      snapshot.skin !== body.skin ||
       snapshot.lod !== lod ||
       snapshot.ice !== ice ||
       snapshot.volcanic !== volcanic ||
@@ -57,6 +59,7 @@ export function createBodyVisualRevision() {
         appearance: body.appearance,
         seed: body.seed,
         radius: body.radius,
+        skin: body.skin,
         recipe:
           body.recipe === undefined ? undefined : structuredClone(body.recipe),
         lod,

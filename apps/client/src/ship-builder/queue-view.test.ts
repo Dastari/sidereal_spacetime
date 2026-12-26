@@ -14,9 +14,9 @@ import { createShipDesign } from "./design";
 import {
   queueConfirmView,
   queuePanelView,
-  queueRepairBays,
   type ShipBuildQueueRow,
 } from "./queue-view";
+import { queueRepairBays } from "./queue-bays";
 import { orderView, shelfGroups } from "./view";
 
 const catalog = prefabComponentCatalogFor("ship-components-v1@1");
