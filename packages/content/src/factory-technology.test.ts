@@ -52,6 +52,8 @@ test("locked and unsupported machines use the existing file, even in previews", 
 test("every technology mesh and its far copy keep the factory sockets, working clips and fault joints", () => {
   gate.OPEN_TECHNOLOGY = 5;
   const tools = {
+    fabricator_lg: "portal carriage",
+    fabricator_sm: "cross slide",
     crystal: "seed index",
     composite_fabricator: "tow spools",
     advanced_alloy_forge: "ram",
@@ -111,6 +113,18 @@ test("every technology mesh and its far copy keep the factory sockets, working c
                 return target.name;
               }),
             );
+            if (tool === "fabricator_lg" || tool === "fabricator_sm") {
+              const follower =
+                tool === "fabricator_lg"
+                  ? "tool dial 0"
+                  : t === 5
+                    ? "spindle 1"
+                    : "spindle";
+              const channels = clip.channels.filter(
+                (c) => doc.nodes[c.target.node]!.name === "GEO-" + follower,
+              );
+              expect(channels, path).toHaveLength(2);
+            }
             for (const joint of [
               "service hatch",
               "overheat",

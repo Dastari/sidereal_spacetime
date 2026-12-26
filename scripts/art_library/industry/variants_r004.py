@@ -747,7 +747,7 @@ class GLB:
             f.write(self.data)
 
 
-def build(lane, theme, size, n, *, target=None, hidden=()):
+def build(lane, theme, size, n, *, target=None, hidden=(), carriers=None):
     glb = GLB(palette(lane.materials, theme))
     targets = []
     meshes = {}
@@ -786,6 +786,9 @@ def build(lane, theme, size, n, *, target=None, hidden=()):
             )
             if drive or key in ("lit", "dark"):
                 targets.append((node, key, drive, i))
+            if carriers and key in carriers:
+                carrier = carriers[key]
+                targets.append((node, carrier, lane.drives[carrier], i))
     for clip in DURATIONS:
         glb.animate(clip, targets)
     glb.write(target or ROOT / lane.revision / lane.name / (theme + "-" + size + ".glb"))

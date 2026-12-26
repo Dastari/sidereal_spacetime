@@ -39,6 +39,8 @@ names = {
     "refinery": "chemical_refinery",
     "crystal": "chemical_refinery",
     "layup": "composite_fabricator",
+    "gantry": "fabricator_lg",
+    "mill": "fabricator_sm",
 }
 heights = {
     "smelter": 1.8,
@@ -46,6 +48,8 @@ heights = {
     "advanced_alloy_forge": 2.5,
     "chemical_refinery": 2.6,
     "composite_fabricator": 1.5,
+    "fabricator_lg": 2.6,
+    "fabricator_sm": 1.7,
 }
 sides = (-1, 1)
 
@@ -428,7 +432,9 @@ class Tool(SmallLane):
         c(B, x, y, 0.721, 0.256, 0.115)
         self.body("weld arm " + str(s), (x, y, 0), Z, -s * 0.253, "rock")
         u = x + s * (0.177 if k == 3 else 0.247 - 0.105 * k)
-        end = x * (0.412 if k == 3 else 0.157)
+        end = (
+            0.929 if self.name == "fabricator_lg" else x * (0.412 if k == 3 else 0.157)
+        )
         joints = [(x, y, 0.806), (u, y, h), (end, y, h - 0.235)]
         for a, o in zip(joints, joints[1:]):
             self.pipe(A, [a, o], 0.166)
@@ -1076,6 +1082,264 @@ class Tool(SmallLane):
                         0.033,
                     )
 
+    def mill(self):
+        k = self.t - 2
+        b = self.b
+        c = self.c
+        h = [1.753, 1.93, 1.666, 1.529][k]
+        # Two exposed ways carry the work. Leave the chuck clear from above.
+        for side in sides:
+            b(B, 0, 0.044 + side * 0.289, 0.423, 1.18 - 0.073 * k, 0.138, 0.217, 0.043)
+            c(S, 0, 0.044 + side * 0.289, 0.549, 0.058, 1.109 - 0.059 * k, 0, 8)
+        self.body("cross slide", ZERO, X, 0.219, "shuttle")
+        b(G, 0, -0.131, 0.599, 0.714, 0.823, 0.093, 0.029)
+        for i in range(5):
+            b(S, (i - 2) * 0.135, -0.131, 0.661, 0.096, 0.742, 0.054)
+        b("Workpiece", 0, -0.238, 0.764, 0.272, 0.303, 0.187, 0.023)
+        self.body()
+        if k != 3:
+            x = -0.073 if k == 1 else 0.073
+            b(B, x, 0.446, (h + 0.252) / 2, 0.457, 0.331, h - 0.213, 0.067)
+            for side in sides:
+                c(S, x + side * 0.196, 0.224, (h + 0.358) / 2, 0.053, h - 0.362)
+            b(A, x, 0.269, h - 0.109, 0.437, 0.538, 0.272, 0.044)
+            b(G, x, 0.038, h - 0.203, 0.289, 0.257, 0.146)
+            for side in sides:
+                self.pipe(
+                    C,
+                    [
+                        (x + side * 0.173, 0.51, 0.613),
+                        (x + side * 0.256, 0.51, h + 0.068),
+                        (x + side * 0.256, 0.137, h + 0.068),
+                        (x + side * 0.256, -0.116, 1.236),
+                    ],
+                    0.039,
+                )
+            if k == 1:
+                b(B, 0.32, 0.327, 1.476, 0.773, 0.189, 0.232, 0.037)
+                b(A, 0.57, 0.102, 1.508, 0.245, 0.591, 0.226, 0.036)
+                for j in range(3):
+                    c(C, 0.579, 0.269 - j * 0.166, 1.681, 0.068, 0.165, 2, 7)
+                    c(S, 0.579, 0.269 - j * 0.166, 1.337, 0.059, 0.186, 2, 7)
+            elif k == 2:
+                b(B, -0.334, 0.395, 1.339, 0.604, 0.216, 0.171, 0.029)
+                self.body("tool carousel", (-0.496, 0.163, 1.421), Z, -1)
+                c(B, -0.496, 0.163, 1.421, 0.311, 0.102, 2, 16)
+                for i in range(6):
+                    a = tau * i / 6
+                    u = -0.496 + 0.21 * cos(a)
+                    v = 0.163 + 0.21 * sin(a)
+                    c(S, u, v, 1.446, 0.071, 0.167, 2, 8)
+                    c(C, u, v, 1.563, 0.047, 0.123, 2, 7)
+                self.body()
+            self.body("quill", ZERO, Z, -0.077, "press")
+            c("Bearing", x, -0.059, h - 0.214, 0.186, 0.253, 2, 10)
+            c(B, x, -0.059, h - 0.073, 0.21, 0.082)
+            c(S, x, -0.059, (h + 0.792) / 2, 0.129, h - 1.14)
+            c(C, x, -0.059, 1.088, 0.163, 0.074, 2, 10)
+            self.body("spindle", (x, -0.059, 0), Z, 3)
+            c(S, x, -0.059, 1.013, 0.108, 0.186, 2, 8)
+            for ss in sides:
+                b(C, x + ss * 0.121, -0.059, 1.031, 0.057, 0.081, 0.136)
+            c("Torch", x, -0.059, 0.905, 0.046, 0.11, 2, 6)
+            b(S, x, -0.059, h - 0.011, 0.319, 0.073, 0.075)
+            self.body()
+        else:
+            for side in sides:
+                x = 0.513 * side
+                b(A, x, 0.147, 0.932, 0.237, 0.398, 1.2, 0.053)
+                b(B, x, 0.068, 1.273, 0.304, 0.483, 0.411, 0.05)
+                for i in range(4):
+                    b(S, x, 0.119, 1.411 + i * 0.06, 0.328, 0.362, 0.035)
+                self.pipe(
+                    C,
+                    [
+                        (x, 0.296, 0.53),
+                        (x + 0.13 * side, 0.296, 1.419),
+                        (x + 0.13 * side, -0.214, 1.419),
+                        (x, -0.271, 1.224),
+                    ],
+                    0.047,
+                )
+                self.body(
+                    "quill" if side == 1 else "counter quill",
+                    ZERO,
+                    X,
+                    -side * 0.079,
+                    "press",
+                )
+                c("Bearing", x, -0.236, 1.057, 0.188, 0.29, 0, 12)
+                c(A, x + side * 0.141, -0.236, 1.057, 0.208, 0.071, 0, 12)
+                c(B, x - side * 0.142, -0.236, 1.057, 0.167, 0.067, 0, 12)
+                self.body("spindle " + str(side), (x, -0.236, 1.057), X, side * 3)
+                c(S, side * 0.274, -0.236, 1.057, 0.116, 0.178, 0, 10)
+                c("Torch", side * 0.146, -0.236, 1.057, 0.042, 0.088, 0, 7)
+                for j in range(4):
+                    a = j * tau / 4
+                    b(
+                        C,
+                        side * 0.289,
+                        -0.236 + 0.103 * cos(a),
+                        1.057 + 0.103 * sin(a),
+                        0.139,
+                        0.056,
+                        0.056,
+                    )
+                self.body()
+                b(B, x, -0.268, 1.323, 0.137, 0.238, 0.197)
+                self.pipe(
+                    S,
+                    [
+                        (x, -0.277, 1.413),
+                        (x, -0.482, 1.413),
+                        (x, -0.482, 1.193),
+                        (x, -0.297, 1.193),
+                    ],
+                    0.035,
+                )
+            self.wheel(0, 0.412, 0.852, 0.195, "tool carousel")
+            c(B, 0, 0.412, 0.567, 0.225, 0.486)
+        self.body("spray", ZERO, Z, 0, "rock")
+        for side in sides:
+            for j in range(2):
+                self.pipe(
+                    L,
+                    [
+                        (side * (0.465 if k == 3 else 0.228), -0.144 - j * 0.08, 1.235),
+                        (side * 0.058, -0.23 - 0.06 * j, 0.861),
+                    ],
+                    0.014,
+                )
+        self.body()
+
+    def gantry(self):
+        k = self.t - 2
+        b = self.b
+        c = self.c
+        h = 2.354 - 0.113 * k
+        w = 1.041 - 0.097 * k
+        b(G, 0, 0, 0.453, 4.066 - 0.201 * k, 2 * w + 0.196, 0.289, 0.061)
+        for i in range(11):
+            b(S, (i - 5) * 0.32, 0, 0.621, 0.253, 2 * w - 0.28, 0.073)
+        for s in sides:
+            b(B, 0, s * w, 0.672, 4.19 - 0.158 * k, 0.194, 0.172, 0.037)
+            c(S, 0, s * w, 0.781, 0.076, 4.19 - 0.158 * k, 0, 8)
+        self.body("portal carriage", ZERO, X, 0.845, "shuttle")
+        x = -0.426
+        for s in sides:
+            b(B, x, s * w, 0.914, 1.06 - 0.13 * k, 0.411, 0.272, 0.076)
+            b(A, x, s * w, (h + 0.959) / 2, 0.348 + 0.02 * k, 0.354, h - 0.932, 0.084)
+            b(B, x, s * w, h, 0.656, 0.468, 0.448, 0.084)
+            for j in sides:
+                if k == 0:
+                    self.pipe(
+                        C,
+                        [(x + j * 0.436, s * w, 0.938), (x + j * 0.122, s * w, 1.718)],
+                        0.092,
+                    )
+                c(
+                    S,
+                    x + j * (0.346 - 0.053 * k),
+                    s * (w + 0.21),
+                    0.891,
+                    0.098,
+                    0.092,
+                    1,
+                )
+            b(G, x, s * (w + 0.176), (h + 1.059) / 2, 0.168, 0.048, h - 1.223)
+        # A visible outboard rotary tool table. The twin mill has two carriages,
+        # with one turret facing the intake and one facing the exit.
+        for n in range(2 if k == 2 else 1):
+            xx = x + (0.962 * n - 0.429 if k == 2 else 0)
+            if k == 2:
+                for ss in sides:
+                    b(A, xx, ss * w, 1.506, 0.178, 0.308, 1.182, 0.032)
+                    b(B, xx, ss * w, h, 0.39, 0.387, 0.368, 0.039)
+                    b(G, xx, ss * w, 0.891, 0.415, 0.391, 0.168, 0.026)
+            depth = [0.466, 1.044, 0.317, 0.446][k]
+            b(B if k == 3 else S, xx, 0, h, depth, 2 * w, 0.291, 0.054)
+            b(B if k != 2 else A, xx, 0, h + 0.022, depth + 0.159, 0.805, 0.379, 0.068)
+            for i in range(5):
+                b(S, xx, (i - 2) * 0.122, h + 0.229, depth - 0.038, 0.073, 0.061)
+            side = -1 if not n else 1
+            dx = xx + side * (depth * 0.5 + 0.347)
+            b(G, (xx + dx) / 2, 0, h - 0.225, abs(dx - xx) + 0.157, 0.311, 0.195, 0.036)
+            c(C, dx, 0, h - 0.263, 0.147, 0.182, 2, 8)
+            self.body("tool dial " + str(n), (dx, 0, h - 0.448), Z, 2 * side)
+            c(B, dx, 0, h - 0.448, 0.384, 0.226, 2, 14, 0.031)
+            for i in range(5):
+                a = i * tau / 5
+                u = dx + 0.289 * cos(a)
+                y = 0.289 * sin(a)
+                c(G, u, y, h - 0.645, 0.071, 0.301, 2, 8)
+                c(L, u, y, h - 0.816, 0.038, 0.071, 2, 6)
+                c(S if i else C, u, y, h - 0.314, 0.061, 0.079, 2, 7)
+            if k == 3:
+                for j in range(9):
+                    self.m.sector(
+                        C,
+                        (dx, 0, h - 0.481),
+                        0.362,
+                        0.418,
+                        0.128,
+                        j * 40,
+                        j * 40 + 27,
+                        1,
+                    )
+            self.body("portal carriage")
+            if k >= 2:
+                for ss in sides:
+                    self.pipe(
+                        C,
+                        [
+                            (xx, ss * w, h + 0.173),
+                            (xx, ss * w, h + 0.346),
+                            (xx, 0.216 * ss, h + 0.346),
+                            (xx, 0.216 * ss, h + 0.177),
+                        ],
+                        0.053,
+                    )
+            if k == 1:
+                for ss in sides:
+                    b(A, x, ss * 0.497, h + 0.198, 1.053, 0.454, 0.314, 0.066)
+                    for j in range(5):
+                        b(
+                            G,
+                            x - 0.392 + 0.197 * j,
+                            ss * 0.497,
+                            h + 0.366,
+                            0.083,
+                            0.371,
+                            0.042,
+                        )
+        if k == 3:
+            for s in sides:
+                b(S, x + 0.249 * s, 0, h - 0.407, 0.069, 1.173, 0.081)
+                for i in range(4):
+                    b(S, x, s * (w + 0.221), 1.179 + 0.169 * i, 0.31, 0.143, 0.07)
+                self.pipe(
+                    C,
+                    [
+                        (x - 0.179, s * w, 1.031),
+                        (x - 0.398, s * w, 1.306),
+                        (x - 0.398, s * w, 1.885),
+                        (x - 0.179, s * w, 1.998),
+                    ],
+                    0.049,
+                )
+                self.pipe(
+                    A,
+                    [
+                        (x + 0.308, s * w, 1.002),
+                        (x + 0.308, s * w, h + 0.009),
+                        (x, s * w, h + 0.009),
+                    ],
+                    0.061,
+                )
+                c("Bearing", x + 0.1, s * w, h + 0.242, 0.183, 0.107, 2, 10)
+        self.body()
+        self.arm(1.53, 0.834, 1, 1.999 - 0.06 * k)
+
     def indicators(self, id):
         # Additional pieces are posed as a group by the shared state sample. Keep
         # the colour of the body shared even when two neighbouring machines differ.
@@ -1105,6 +1369,24 @@ class Tool(SmallLane):
         elif id == "press":
             self.b("Hot", 0, 0, 0.855, 1.433, 0.655, 0.079)
             self.b("Hot", 0, -0.455, 0.79, 1.169, 0.063, 0.062)
+        elif id == "mill":
+            if self.t == 5:
+                for s in sides:
+                    self.c("Hot", 0.272 * s, -0.236, 1.057, 0.138, 0.132, 0, 8)
+            else:
+                self.c(
+                    "Hot",
+                    -0.073 if self.t == 3 else 0.073,
+                    -0.059,
+                    1.013,
+                    0.132,
+                    0.187,
+                    2,
+                    8,
+                )
+        elif id == "gantry":
+            self.b("Hot", 0.81, 0.834, 0.724, 0.513, 0.296, 0.112)
+            self.c("Hot", 0.929, 0.834, 1.284 - 0.06 * (self.t - 2), 0.102, 0.19, 2, 8)
         elif id == "layup":
             q = 1.116 - 0.086 * (self.t - 2)
             self.b("Hot", q, 0, 0.969, 0.182, 1.079, 0.134)
@@ -1146,6 +1428,122 @@ class Tool(SmallLane):
                 )
             self.c("Slag", 0, 0, h + 0.362, 0.29, 0.128)
             self.b(B, 0.273, -0.397, 0.907, 0.691, 0.306, 0.173)
+        elif id == "gantry":
+            y = 0
+            # Tower folded onto the front rail, bridge on its opposite bearing.
+            self.m.pipe(
+                A, [(-0.413, y + 0.852, 0.642), (-0.428, y + 0.852, 1.892)], 0.185, 6
+            )
+            self.m.pipe(
+                A,
+                [
+                    (-0.442, y - 0.894, 0.659),
+                    (-0.859, y - 0.957, 0.933),
+                    (-0.593, y - 0.854, 1.062),
+                ],
+                0.169,
+                5,
+                0.039,
+                1,
+            )
+            self.m.pipe(
+                B, [(-0.428, y + 0.879, 1.903), (-0.593, y - 0.888, 1.049)], 0.253, 6
+            )
+            self.m.pipe(
+                S, [(-0.672, y + 0.879, 1.903), (-0.819, y - 0.884, 1.049)], 0.062, 6
+            )
+            self.m.pipe(
+                C,
+                [
+                    (-0.557, y + 0.883, 2.081),
+                    (-0.683, y + 0.328, 1.988),
+                    (-0.974, y - 0.326, 1.56),
+                    (-0.69, y - 0.93, 1.21),
+                ],
+                0.044,
+                6,
+            )
+            self.m.boxb(A, -0.533, y - 0.282, 1.336, 0.743, 0.518, 0.339, 0.057)
+            self.m.cyl(B, (-1.017, y - 0.321, 0.998), 0.211, 0.327, 2, 12)
+            self.m.pipe(
+                A,
+                [
+                    (1.184, y + 0.204, 0.76),
+                    (1.123, y + 0.231, 1.621),
+                    (0.692, y - 0.267, 0.972),
+                ],
+                0.148,
+                6,
+                0.081,
+                1,
+            )
+            for a, b, c in [(1.123, y + 0.231, 1.621), (0.692, y - 0.267, 0.972)]:
+                self.m.cyl(B, (a, b, c), 0.335, 0.158, 1, 9)
+                self.m.cyl(S, (a, b - 0.155, c), 0.077, 0.087, 1, 8)
+            self.m.pipe(
+                C,
+                [
+                    (1.191, y + 0.306, 1.655),
+                    (0.515, y - 0.177, 1.39),
+                    (0.476, y - 0.207, 0.801),
+                ],
+                0.047,
+                6,
+            )
+            self.m.pipe(
+                K,
+                [
+                    (-0.347, y - 0.887, 0.814),
+                    (-0.827, y - 0.904, 1.18),
+                    (-1.31, y - 0.904, 0.651),
+                    (-1.46, y - 1.313, 0.371),
+                ],
+                0.077,
+                6,
+                0.176,
+                2,
+            )
+        elif id == "mill":
+            y = 0
+            self.m.pipe(
+                C,
+                [
+                    (-0.232, y + 0.23, 1.562),
+                    (-0.157, y - 0.166, 1.229),
+                    (-0.32, y - 0.478, 1.074),
+                ],
+                0.051,
+                6,
+            )
+            self.m.pipe(
+                S, [(-0.312, y - 0.487, 1.143), (-0.096, y - 0.61, 0.788)], 0.135, 8
+            )
+            self.m.pipe(
+                B, [(-0.227, y - 0.538, 1.024), (-0.159, y - 0.57, 0.922)], 0.163, 8
+            )
+            for j in range(4):
+                self.m.pipe(
+                    S,
+                    [
+                        (0.057 + j * 0.127, y - 0.738, 0.407),
+                        (-0.176 + j * 0.127, y - 0.082, 0.787),
+                    ],
+                    0.063,
+                    5,
+                )
+            self.m.pipe(
+                C,
+                [
+                    (-0.193, y + 0.049, 1.593),
+                    (-0.375, y - 0.424, 1.691),
+                    (-0.456, y - 0.425, 0.985),
+                    (-0.267, y - 0.619, 0.619),
+                ],
+                0.044,
+                6,
+                0.107,
+                2,
+            )
         elif id == "layup":
             for j in range(3):
                 self.pipe(
@@ -1264,13 +1662,28 @@ def export():
                             / facility
                             / f"{facility}.t{t}.{size}{'-far' if far else ''}.glb"
                         )
+                        # A tool spins about its own centre while its slide carries it.
+                        carriers = {
+                            "tool dial 0": "portal carriage",
+                            "tool dial 1": "portal carriage",
+                            "spindle": "quill",
+                            "spindle 1": "quill",
+                            "spindle -1": "counter quill",
+                        }
                         v.build(
                             lane,
                             "federation",
                             size,
                             count,
                             target=target,
-                            hidden=("blocked", "overheat", "broken", "tap stream"),
+                            carriers=carriers,
+                            hidden=(
+                                "blocked",
+                                "overheat",
+                                "broken",
+                                "tap stream",
+                                "spray",
+                            ),
                         )
 
 

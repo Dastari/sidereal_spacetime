@@ -52,7 +52,7 @@ export function factoryMotion(root: TransformNode, id: string) {
     .getDescendants()
     .filter(
       (node): node is TransformNode =>
-        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1|ram|stem|pressure wheel|condenser|reflux wheel|reflux pump|seed index|lap|lap feed -?1|tow spools|nip roller\d|cure blower(?: -?1)?)(?:_\d+)?$/.test(
+        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1|ram|stem|pressure wheel|condenser|reflux wheel|reflux pump|portal carriage|tool dial \d|quill|counter quill|spray|spindle(?: -?1)?|cross slide|seed index|lap|lap feed -?1|tow spools|nip roller\d|cure blower(?: -?1)?)(?:_\d+)?$/.test(
           node.name,
         ) && "scaling" in node,
     )
@@ -61,6 +61,7 @@ export function factoryMotion(root: TransformNode, id: string) {
       part: node.name.slice(4).replace(/_\d+$/, ""),
       rest: node.position.clone(),
     }));
+  const gantry = joints.some(({ part }) => part === "portal carriage");
   return {
     state,
     advance(
@@ -125,6 +126,18 @@ export function factoryMotion(root: TransformNode, id: string) {
                         : 0);
             }
             break;
+          case "spray":
+            node.scaling.setAll(active ? 1 : 0);
+            break;
+          case "portal carriage":
+          case "tool dial 0":
+          case "tool dial 1":
+          case "quill":
+          case "counter quill":
+          case "spindle":
+          case "spindle -1":
+          case "spindle 1":
+          case "cross slide":
           case "lap":
           case "lap feed 1":
           case "seed index":
@@ -174,7 +187,9 @@ export function factoryMotion(root: TransformNode, id: string) {
             node.position.copyFrom(rest);
             if (phase === "working") break;
             const fall =
-              hurt && right ? 0.95 + 0.046 * Math.sin(seconds * 7) : 0;
+              hurt && right && !gantry
+                ? 0.95 + 0.046 * Math.sin(seconds * 7)
+                : 0;
             const park = off
               ? -0.87
               : signals.waiting
@@ -186,7 +201,7 @@ export function factoryMotion(root: TransformNode, id: string) {
                     : -0.87 + 0.64 * state.speed;
             node.rotationQuaternion ??= Quaternion.Identity();
             Quaternion.RotationYawPitchRollToRef(
-              park,
+              gantry ? park * 0.27 : park,
               fall,
               0,
               node.rotationQuaternion,
