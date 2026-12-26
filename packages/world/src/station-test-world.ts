@@ -60,10 +60,7 @@ export const MEDICAL: [number, number] = [94, 52];
 export const knowledgeTables = () => ({
   lastingSecretRow: table("id"),
   characterFact: table("id", { by_character: "characterId" }),
-  characterLead: table("id", {
-    by_character: "characterId",
-    by_state: "state",
-  }),
+  characterLead: table("id", { by_character: "characterId" }),
   activeReading: table("characterId", { by_station: "stationId" }),
   activeHearing: table("characterId", { by_station: "stationId" }),
   pirateBase: table("id"),

@@ -187,14 +187,14 @@ describe("a lead", () => {
         x,
         y,
       });
-      knowledge.stepLeads(w.ctx);
+      knowledge.stepLeads(w.ctx, w.db.character.iter());
     };
     fly(1, BASE.x + 500, BASE.y);
     expect(lead(1)).toEqual(before);
     fly(1, BASE.x + 300, BASE.y);
     expect(lead(1).state).toBe("found");
     piratesIn(w.db, false);
-    knowledge.stepLeads(w.ctx);
+    knowledge.stepLeads(w.ctx, w.db.character.iter());
     expect(lead(2).state).toBe("open");
     fly(2, lead(2).x, lead(2).y);
     expect(lead(2).state).toBe("gone");
@@ -226,7 +226,7 @@ describe("overhearing", () => {
     wait(4_000);
     // Somebody comes in the middle of it.
     goTo(2, beside(people[1]!));
-    wait(1_000);
+    wait(6_000);
     expect(line(2).text).toBe(line(1).text);
     expect(line(1).line).toBeGreaterThan(0);
     expect(facts(1)).toEqual([]);
@@ -238,8 +238,28 @@ describe("overhearing", () => {
     goTo(1, beside(HEARD["wharf-ice"]!.people[0]!));
     wait(1_000);
     goTo(1, { x: 0, y: 0, deck: 2 });
-    wait(1_000);
+    wait(6_000);
     expect(line(1)).toBeUndefined();
     expect(facts(1)).toEqual([]);
+  });
+  test("the talk looks who is there with each line, not at every step, and the views do not follow the walk", () => {
+    const { lines, people } = HEARD["wharf-ice"]!;
+    goTo(1, beside(people[0]!));
+    const present = vi.spyOn(w.db.stationVisit.by_station, "filter"),
+      own = vi.spyOn(w.db.character.by_owner, "filter");
+    wait(12_000);
+    expect(present.mock.calls.length).toBeLessThanOrEqual(
+      lines.length + 6 * Object.keys(HEARD).length,
+    );
+    w.db.activeCharacterSession.insert({
+      owner: w.as(1).sender,
+      characterId: "c1",
+    });
+    own.mockClear();
+    knowledge.ownKnowledge(w.as(1));
+    knowledge.ownLeads(w.as(1));
+    knowledge.ownReading(w.as(1));
+    knowledge.ownHearing(w.as(1));
+    expect(own).not.toHaveBeenCalled();
   });
 });

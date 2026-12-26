@@ -273,7 +273,6 @@ test("whoever is seen reading the duty terminal is told so, and has learned noth
     expect(line().text).toContain("not for visitors");
     expect(stage()).toBe("");
   }
-  console.log(ends);
   expect(ends).toContain("caught");
   if (ends.length === 1) expect(ownKnowledge(w.as(1))).toEqual([]);
 });

@@ -27,7 +27,7 @@ import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
-import { activeCharacterFor } from "../active-character";
+import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isDead } from "../combat-damage";
 import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
@@ -42,6 +42,7 @@ import { nowMs, type Context } from "./facts";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Context["db"];
+type LeadRow = NonNullable<ReturnType<Db["characterLead"]["id"]["find"]>>;
 type FactRow = NonNullable<ReturnType<Db["characterFact"]["id"]["find"]>>;
 
 const topicOf = (id: string): Topic | undefined =>
@@ -198,35 +199,43 @@ function areaOf(
 
 /** World step, once a second: whoever sees the place by eye has found it, and whoever looks in the middle of
  * the area for something that is not there any more knows that too. */
-export function stepLeads(ctx: Context) {
+export function stepLeads(
+  ctx: Context,
+  online: Iterable<{ id: string; shipId: string }>,
+) {
   // Older test databases have no such table.
-  if (!ctx.db.characterLead) return;
-  for (const row of [...ctx.db.characterLead.by_state.filter("open")]) {
-    const body = ctx.db.character.id.find(row.characterId);
-    if (!body?.connected) continue;
-    const at =
-      ctx.db.evaBody.characterId.find(body.id) ??
-      (body.shipId && shipMotionOf<ShipMotionRow>(ctx.db, body.shipId));
-    if (!at || at.systemId !== row.systemId) continue;
-    const away = (p: { x: number; y: number }) =>
-      Math.hypot(at.x - p.x, at.y - p.y);
-    // Most of them are far away from everybody.
-    if (away(row) > row.radiusM * 2) continue;
-    const topic = topicOf(row.topic),
-      thing = topic?.about && thingOf(ctx, topic.about),
-      state =
-        thing && topic?.lead && away(thing) <= SPACE_DISCOVERY_RADIUS_METERS
-          ? "found"
-          : !thing && away(row) <= SPACE_DISCOVERY_RADIUS_METERS
-            ? "gone"
-            : undefined;
-    if (state)
-      ctx.db.characterLead.id.update({
-        ...row,
-        state,
-        changedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      });
-  }
+  if (ctx.db.characterLead)
+    for (const body of online)
+      for (const row of [...ctx.db.characterLead.by_character.filter(body.id)])
+        if (row.state === "open") lookAround(ctx, body, row);
+}
+function lookAround(
+  ctx: Context,
+  body: { id: string; shipId: string },
+  row: LeadRow,
+) {
+  const at =
+    ctx.db.evaBody.characterId.find(body.id) ??
+    (body.shipId && shipMotionOf<ShipMotionRow>(ctx.db, body.shipId));
+  if (!at || at.systemId !== row.systemId) return;
+  const away = (p: { x: number; y: number }) =>
+    Math.hypot(at.x - p.x, at.y - p.y);
+  // Most of them are far away from everybody.
+  if (away(row) > row.radiusM * 2) return;
+  const topic = topicOf(row.topic),
+    thing = topic?.about && thingOf(ctx, topic.about),
+    state =
+      thing && topic?.lead && away(thing) <= SPACE_DISCOVERY_RADIUS_METERS
+        ? "found"
+        : !thing && away(row) <= SPACE_DISCOVERY_RADIUS_METERS
+          ? "gone"
+          : undefined;
+  if (state)
+    ctx.db.characterLead.id.update({
+      ...row,
+      state,
+      changedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
 }
 /** Away from the map and the screen, or back. */
 export function crossLead(
@@ -345,87 +354,111 @@ export const HEAR_TALK_M = 5;
 /** A line stays as long as it takes to read it. */
 const lineMicros = (text: string) => BigInt(1_800 + text.length * 55) * 1000n;
 /** After a talk they are silent for a while. If this is lost, they begin again sooner. */
-const said = new Map<string, number>();
 const SILENCE_MS = 25_000;
-const LOOK_MS = 500;
-const looked = new Map<string, number>();
+/** While they are silent, they look this often whether somebody near does not know it yet. */
+const LOOK_MS = 2_000;
+/** When a talk looks around next: at each new line, and not in between. Lost with the memory, it looks at
+ * once and finds everything as it was. */
+const nextLook = new Map<string, number>();
 
-/** The line at this moment, or undefined when the talk is over. */
+const HEARD_LIST = Object.entries(HEARD);
+
+/** The line at this moment and when the next one begins, or undefined when the talk is over. */
 function lineAt({ lines }: HeardTalk, since: bigint) {
-  let left = since;
+  let ends = 0n;
   for (let line = 0; line < lines.length; line++) {
-    left -= lineMicros(lines[line]!);
-    if (left < 0n) return line;
+    ends += lineMicros(lines[line]!);
+    if (since < ends) return { line, ends };
   }
   return undefined;
 }
-/** Twice a second for a station with people on it. A talk begins when somebody comes near who does not know
- * yet what it is about; whoever comes later hears the rest of it. */
+/** A talk begins when somebody comes near who does not know yet what it is about. With each line it looks
+ * once who is there: they hear it, and whoever has walked away does not. */
 export function stepHearing(ctx: Context, stationId: string) {
-  const { activeHearing } = ctx.db;
-  if (!activeHearing) return;
+  if (!ctx.db.activeHearing) return;
   const ms = nowMs(ctx),
-    last = looked.get(stationId) ?? 0;
-  if (ms >= last && ms < last + LOOK_MS) return;
-  looked.set(stationId, ms);
-  const station = stationStructureOf(ctx, stationId),
-    talks = Object.entries(HEARD).filter(
-      ([, talk]) => talk.station === station?.plan.id,
-    );
-  if (!station || !talks.length) return;
-  const now = ctx.timestamp.microsSinceUnixEpoch,
-    rows = [...activeHearing.by_station.filter(stationId)],
-    people = [...stationPeople(ctx, stationId)].filter(
-      ({ body }) => body.connected && !isDead(ctx, body.id),
-    ),
-    heard = new Set<string>();
-  for (const [id, talk] of talks) {
+    keyFor = (id: string) => `${stationId}|${id}`,
+    due = HEARD_LIST.filter(([id]) => {
+      const next = nextLook.get(keyFor(id));
+      // A clock that was set back must not keep them silent.
+      return next === undefined || ms >= next || next - ms > SILENCE_MS;
+    });
+  if (!due.length) return;
+  const station = stationStructureOf(ctx, stationId);
+  let people: PersonHere[] | undefined;
+  for (const [id, talk] of due) {
+    nextLook.set(keyFor(id), ms + LOOK_MS);
+    if (!station || talk.station !== station.plan.id) continue;
     const at = speakersOf(station, talk);
     if (!at) continue;
-    const near = people.filter(
-        ({ deck, x, y }) =>
-          deck === at.deck && Math.hypot(x - at.x, y - at.y) <= HEAR_TALK_M,
-      ),
-      going = rows.find((row) => row.talk === id),
-      key = `${stationId}|${id}`;
-    let startedMicros = going?.startedMicros;
-    if (startedMicros === undefined) {
-      if (ms < (said.get(key) ?? 0) + SILENCE_MS && ms >= (said.get(key) ?? 0))
-        continue;
-      const wants = near.some(({ body }) =>
+    people ??= [...stationPeople(ctx, stationId)].filter(
+      ({ body }) => body.connected && !isDead(ctx, body.id),
+    );
+    nextLook.set(
+      keyFor(id),
+      sayLine(ctx, { id, talk, station, stationId, people }, at),
+    );
+  }
+}
+type PersonHere =
+  ReturnType<typeof stationPeople> extends Iterable<infer P> ? P : never;
+/** Says the line of this moment to everybody near. Returns when to look again. */
+function sayLine(
+  ctx: Context,
+  { id, talk, station, stationId, people }: Said,
+  at: NonNullable<ReturnType<typeof speakersOf>>,
+) {
+  const { activeHearing } = ctx.db,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    ms = nowMs(ctx),
+    near = people.filter(
+      ({ deck, x, y }) =>
+        deck === at.deck && Math.hypot(x - at.x, y - at.y) <= HEAR_TALK_M,
+    ),
+    rows = [...activeHearing.by_station.filter(stationId)].filter(
+      (row) => row.talk === id,
+    );
+  if (
+    !rows.length &&
+    !(
+      near.some(({ body }) =>
         talk.tells.some((fact) => canLearn(ctx, body.id, fact)),
-      );
-      if (!wants || !isTrue(ctx, talk.topic)) continue;
-      startedMicros = now;
-    }
-    const line = lineAt(talk, now - startedMicros);
-    if (line === undefined) said.set(key, ms);
-    for (const { body } of near) {
-      const old = rows.find(
-        (row) => row.characterId === body.id && row.talk === id,
-      );
-      if (line === undefined) {
-        if (old?.whole)
-          for (const fact of talk.tells)
-            learnFact(ctx, body.id, fact, {
-              ...{ kind: "heard", id: `heard:${id}` },
-              label: ["Overheard", ...placeWords(station, at.room)].join(", "),
-            });
-        continue;
-      }
-      heard.add(body.id);
-      if (old?.line === line) continue;
+      ) && isTrue(ctx, talk.topic)
+    )
+  )
+    return ms + LOOK_MS;
+  const startedMicros = rows[0]?.startedMicros ?? now,
+    said = lineAt(talk, now - startedMicros);
+  for (const { body } of near) {
+    const old = rows.find((row) => row.characterId === body.id);
+    if (said && old?.line !== said.line) {
       const row = {
-        ...{ characterId: body.id, stationId, talk: id, startedMicros, line },
-        whole: old ? old.whole : line === 0,
+        ...{ characterId: body.id, stationId, talk: id, startedMicros },
+        ...{ line: said.line, whole: old ? old.whole : said.line === 0 },
       };
       if (activeHearing.characterId.find(body.id))
         activeHearing.characterId.update(row);
       else activeHearing.insert(row);
-    }
+    } else if (!said && old?.whole)
+      for (const fact of talk.tells)
+        learnFact(ctx, body.id, fact, {
+          ...{ kind: "heard", id: `heard:${id}` },
+          label: ["Overheard", ...placeWords(station, at.room)].join(", "),
+        });
   }
   for (const { characterId } of rows)
-    if (!heard.has(characterId)) activeHearing.characterId.delete(characterId);
+    if (!said || !near.some(({ body }) => body.id === characterId))
+      activeHearing.characterId.delete(characterId);
+  return said
+    ? Math.ceil(Number(startedMicros + said.ends) / 1000)
+    : ms + SILENCE_MS;
+}
+interface Said {
+  id: string;
+  talk: HeardTalk;
+  station: CompiledStation;
+  stationId: string;
+  people: PersonHere[];
 }
 /** Between the two of them. */
 function speakersOf(station: CompiledStation, { people }: HeardTalk) {
@@ -444,9 +477,9 @@ const MINUTE = 60_000_000n;
 const minuteOf = (micros: bigint) => micros - (micros % MINUTE);
 
 export function ownKnowledge(ctx: ReadContext) {
-  const own = activeCharacterFor(ctx.db, ctx.sender);
+  const own = activeCharacterIdFor(ctx.db, ctx.sender);
   return [
-    ...(own ? ctx.db.characterFact.by_character.filter(own.id) : []),
+    ...(own ? ctx.db.characterFact.by_character.filter(own) : []),
   ].flatMap((row) => {
     const found = factOf(row.fact);
     return found
@@ -468,9 +501,9 @@ export function ownKnowledge(ctx: ReadContext) {
   });
 }
 export function ownLeads(ctx: ReadContext) {
-  const own = activeCharacterFor(ctx.db, ctx.sender);
+  const own = activeCharacterIdFor(ctx.db, ctx.sender);
   return [
-    ...(own ? ctx.db.characterLead.by_character.filter(own.id) : []),
+    ...(own ? ctx.db.characterLead.by_character.filter(own) : []),
   ].flatMap((row) => {
     const topic = topicOf(row.topic);
     return topic?.lead
@@ -494,15 +527,15 @@ export function ownLeads(ctx: ReadContext) {
   });
 }
 export function ownReading(ctx: ReadContext) {
-  const own = activeCharacterFor(ctx.db, ctx.sender),
-    row = own && ctx.db.activeReading.characterId.find(own.id);
+  const own = activeCharacterIdFor(ctx.db, ctx.sender),
+    row = own && ctx.db.activeReading.characterId.find(own);
   if (!row) return [];
   const { characterId: _who, stationId: _where, ...shown } = row;
   return [shown];
 }
 export function ownHearing(ctx: ReadContext) {
-  const own = activeCharacterFor(ctx.db, ctx.sender),
-    row = own && ctx.db.activeHearing.characterId.find(own.id),
+  const own = activeCharacterIdFor(ctx.db, ctx.sender),
+    row = own && ctx.db.activeHearing.characterId.find(own),
     talk = row && Object.hasOwn(HEARD, row.talk) ? HEARD[row.talk] : undefined;
   return row && talk
     ? [

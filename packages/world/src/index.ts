@@ -3099,7 +3099,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
     if (secondChanged) {
       findPlaces(ctx);
-      knowledge.stepLeads(ctx);
+      knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {

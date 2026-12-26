@@ -36,14 +36,7 @@ export const characterFact = table(
   },
 );
 export const characterLead = table(
-  {
-    name: "character_lead",
-    public: false,
-    indexes: [
-      byCharacter,
-      { accessor: "by_state", algorithm: "btree", columns: ["state"] },
-    ],
-  },
+  { name: "character_lead", public: false, indexes: [byCharacter] },
   {
     /** `<characterId>|<topic>` */
     id: t.string().primaryKey(),
