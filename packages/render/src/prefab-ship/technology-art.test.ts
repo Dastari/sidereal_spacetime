@@ -8,6 +8,7 @@ import {
   technologyPartId,
   TECHNOLOGIES,
 } from "@sidereal/content/technology";
+import { jumpPartModel } from "@sidereal/content/jump-parts";
 import { shipPartIcon } from "@sidereal/content/item-models";
 import { fleetModel } from "./fleet-components";
 import looks from "./part-looks.json";
@@ -35,6 +36,22 @@ it("discovers every technology family independently and keeps unmodelled parts u
     fleetModel("console.navigation.sm"),
   );
 });
+
+function jumpBudget(id: string) {
+  const path = jumpPartModel(id.slice(id.indexOf(".") + 1));
+  if (!path) return;
+  const bytes = readFileSync(
+    new URL(path.replace("/assets/", "runtime/"), assets),
+  );
+  const doc = JSON.parse(
+    bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
+  );
+  let triangles = 0;
+  for (const mesh of doc.meshes)
+    for (const p of mesh.primitives)
+      triangles += doc.accessors[p.indices].count / 3;
+  return { triangles };
+}
 
 const known = new Set(kit.pieces.map((p) => p.id));
 for (const [file, pack] of Object.entries(technologyPacks)) {
@@ -77,6 +94,7 @@ for (const [file, pack] of Object.entries(technologyPacks)) {
         expect(pins.has(technologyPartId(plain, t))).toBe(true);
       expect(pins.has("far." + p.id)).toBe(true);
       const original =
+        jumpBudget(plain) ??
         looks.pieces.find((l) => l.part === plain) ??
         kit.pieces.find((k) => k.id === plain);
       expect(p.triangles).toBeLessThanOrEqual(original!.triangles);

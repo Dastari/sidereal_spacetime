@@ -3,6 +3,7 @@
  * mounting plane. The small main engines are shorter and say where their exhaust leaves (#990). Their surfaces have the names of the kit's, so coat and paint
  * reach them as before.
  */
+import { technologyOf } from "@sidereal/content/technology";
 import { jumpPartModel } from "@sidereal/content/jump-parts";
 import { isShipLamp, wholeLampModel } from "@sidereal/content/ship-lamps";
 import { assetSha256 } from "../asset-digest";
@@ -48,16 +49,18 @@ export async function partLooks<
 /** The model that a ship shows for one part, for places that show the part alone: a shop, the
  * systems window. */
 export async function shownPart(definitionId: string, miniature = false) {
+  const kit = fleetModel(definitionId);
   const jump = isShipLamp(definitionId)
     ? wholeLampModel(definitionId)
-    : jumpPartModel(definitionId);
+    : kit && technologyOf(kit.id) > 1
+      ? undefined
+      : jumpPartModel(definitionId);
   if (jump) {
     const response = await fetch(jump);
     if (!response.ok) throw Error("Model unavailable: " + jump);
     const data = new Uint8Array(await response.arrayBuffer());
     return { url: jump, sha256: await assetSha256(data), data };
   }
-  const kit = fleetModel(definitionId);
   if (!kit) throw Error("Missing fleet model: " + definitionId);
   // Miniatures on station shelves are the only repeated far view of an interior
   // reactor. Distant hulls omit interior equipment completely.

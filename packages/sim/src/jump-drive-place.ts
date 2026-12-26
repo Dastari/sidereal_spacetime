@@ -16,7 +16,7 @@ import {
 import {
   isJumpDrivePart,
   isQuantumTankPart,
-  QUANTUM_TANK_PARTS,
+  quantumTankSize,
   type QuantumTankSize,
 } from "@sidereal/content/jump-parts";
 import type { DeckObstacle } from "./construction-collision";
@@ -99,7 +99,7 @@ export function builtJumpParts(
   return {
     ...(drive && { drive }),
     ...(tank && {
-      tank: { ...tank, size: QUANTUM_TANK_PARTS[tank.component]! },
+      tank: { ...tank, size: quantumTankSize(tank.component) },
     }),
   };
 }

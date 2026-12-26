@@ -3862,6 +3862,7 @@ async function buildWorld(
         antialiasing.snapshot().effective.mode !== "off",
         eva ? undefined : avatar.getAbsolutePosition(),
         looseGone,
+        prefabView?.machinery,
       )
     ) {
       fastSnapshot?.invalidate();
