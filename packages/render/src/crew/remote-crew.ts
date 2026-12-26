@@ -441,6 +441,8 @@ export function createRemoteCrew(
       show: boolean,
       options: {
         reducedMotion?: boolean;
+        /** Called only when they are drawn, a few times a second. */
+        aside?: boolean;
         /** The floor under a walker where it is drawn: stairs and lift cabins.
          * Undefined while that floor itself is not drawn. */
         heightOf?: (x: number, y: number, z: number) => number | undefined;
@@ -456,7 +458,10 @@ export function createRemoteCrew(
       visible = show;
       reducedMotion = !!options.reducedMotion;
       const t = now();
-      const dt = Math.min(0.1, Math.max(0, (t - (lastFrameAt ?? t)) / 1000));
+      const dt = Math.min(
+        options.aside ? 1 : 0.1,
+        Math.max(0, (t - (lastFrameAt ?? t)) / 1000),
+      );
       lastFrameAt = t;
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(
@@ -562,6 +567,7 @@ export function createRemoteCrew(
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
+          asideS: options.aside ? dt : undefined,
           shotSequence: state.shotSequence,
           ground:
             state.eva || state.seated

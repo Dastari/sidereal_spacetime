@@ -32,6 +32,9 @@ export type VoxelCrewMotion = {
   /** Legacy semantic: playback-rate multiplier (1 = gameplay walk/sprint speed). */
   speed?: number;
   reducedMotion?: boolean;
+  /** Set for a body on a camera picture, drawn a few times a second: the seconds since
+   * the last one. Its clips go on by that much, without fades and single gestures. */
+  asideS?: number;
   weaponPose?: "none" | "one-handed" | "rifle";
   crouching?: boolean;
   carrying?: boolean;

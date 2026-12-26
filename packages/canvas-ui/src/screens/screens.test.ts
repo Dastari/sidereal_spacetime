@@ -211,6 +211,11 @@ test("press a tile, go back, and leave with Escape", () => {
     ...{ key: "Escape", code: "Escape", repeat: false },
     ...{ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false },
   };
+  // Who walks away leaves: the page does not keep the keys for walking.
+  for (const key of ["w", "a", "s", "d"])
+    expect(
+      page.host.key({ ...escape, key, code: `Key${key.toUpperCase()}` }),
+    ).toBe(false);
   page.host.key(escape);
   page.paint();
   expect(page.said).not.toContain("RIFLES");

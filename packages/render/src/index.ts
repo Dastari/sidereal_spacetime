@@ -1564,12 +1564,16 @@ async function buildWorld(
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
-    ...(screenCrew?.meshes() ?? []),
     ...stationExteriors.peopleMeshes(),
   ];
   function withScreenPeople(draw: (meshes: readonly AbstractMesh[]) => void) {
-    // Who is in the same room as the player stands there anyway.
+    // Who is in the same room as the player stands there anyway. The others are only
+    // moved for a picture, not in every frame.
     screenCrew?.group.setEnabled(true);
+    screenCrew?.frame(true, {
+      aside: true,
+      reducedMotion: state.reducedMotion,
+    });
     try {
       draw(
         [
@@ -1628,15 +1632,18 @@ async function buildWorld(
   // layer, receive the actor lighting and stay capped to a small emissive accent.
   refreshCrewPresentation = () => {
     if (!crew) return;
-    const meshes = actorMeshes();
+    const meshes = actorMeshes(),
+      onScreens = screenCrew?.meshes() ?? [];
     if (crewOutfit) {
       // Molded-plastic finish (inside toneCrewEmissive) plus the shared cool fill and rim.
-      toneCrewEmissive(meshes);
-      moldedLightRig(scene).include(meshes);
+      toneCrewEmissive([...meshes, ...onScreens]);
+      moldedLightRig(scene).include([...meshes, ...onScreens]);
     }
     refreshLocalGlow();
     environment.setOccluders([...imported.meshes, ...meshes]);
     lighting.addActor(meshes);
+    // They are hidden while the sun looks: as casters they would only cost time.
+    lighting.addActor(onScreens, false);
     lightRoomActors();
     setGlowOccludingActors(scene, meshes);
   };
@@ -3264,8 +3271,6 @@ async function buildWorld(
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
-    screenCrew?.group.setEnabled(false);
-    screenCrew?.frame(true, { reducedMotion: state.reducedMotion });
     crew?.setSeatContact(seat && !seatUse ? seat : undefined);
     avatar.position.set(
       seat?.at?.x ?? displayed.localX,
@@ -5686,11 +5691,13 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
-      if (next.screenPeople?.length && !screenCrew && !assetFailure)
+      if (next.screenPeople?.length && !screenCrew && !assetFailure) {
         screenCrew = createRemoteCrew(scene, shipRoot, {
           onMeshesChanged: () => refreshCrewPresentation(),
           tracers: false,
         });
+        screenCrew.group.setEnabled(false);
+      }
       screenCrew?.sync(next.screenPeople ?? []);
       stationExteriors.syncPeople(next.stationPeople ?? []);
       const selection =
