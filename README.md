@@ -22,4 +22,8 @@ Before a PR, run `npm run check` and `npm run build`. Authority changes also req
 
 Keep source, runtime assets, tests and tooling in git. Project documents and release reports belong in the wiki; exact review originals are preserved in `/root/sidereal-art-archive` with hash receipts. Required machine fixtures live in `assets/ci/`, and generated reports in ignored `output/`. `scripts/check_docs.py` enforces these boundaries. See [what lives where](https://wiki.sidereal.dastari.net/Agents/What%20Lives%20Where).
 
-The stopped Bevy project's design is preserved as [historical reference](https://wiki.sidereal.dastari.net/History/Bevy%20Era%20Reference). This repository has no blanket license grant over imported material; original and third-party asset and vendored skill terms remain attached to their sources.
+The stopped Bevy project's design is preserved as [historical reference](https://wiki.sidereal.dastari.net/History/Bevy%20Era%20Reference).
+
+## License
+
+Sidereal's own code is available under the [MIT License](LICENSE). No license has been chosen yet for the game's own art, models, sounds and music. Imported material is not covered by the MIT License and keeps the terms attached to its source: fonts, recorded sounds (listed in `scripts/recorded_sound/sources.json`), vendored agent skills and other third-party assets. SpacetimeDB, which the server runs on, is a separate product with its own license.
