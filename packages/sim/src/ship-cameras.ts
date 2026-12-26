@@ -229,7 +229,9 @@ const DESK = [
 ] as const;
 const DESK_Z_M = 1.01,
   DESK_HIGH_M = 0.362,
-  DESK_LEAN_DEG = 12;
+  DESK_LEAN_DEG = 12,
+  /** The lines painted on these glasses lie up to 8 mm before them. */
+  DESK_LIFT_M = 0.012;
 /** Height over width of a camera picture. */
 const SHAPE = 9 / 16;
 
@@ -292,23 +294,28 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       room = roomAt(doc, fixture.at),
       // Who sits there looks the other way than the desk.
       look = YAW[fixture.facing] + Math.PI,
-      [sin, cos] = [Math.sin(look), Math.cos(look)];
+      [sin, cos] = [Math.sin(look), Math.cos(look)],
+      lean = (DESK_LEAN_DEG * Math.PI) / 180;
     if (!room) return [];
-    return DESK.map(({ id, right, off, turn, wide }): StationScreen => ({
-      id: `${fixture.id}/${id}`,
-      ...{ deck: 0, room: room.id },
-      at: [
-        middle[0] + cos * right + sin * off,
-        middle[1] - sin * right + cos * off,
-        DESK_Z_M,
-      ],
-      facingDeg: (YAW[fixture.facing] * 180) / Math.PI + turn,
-      ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
-      pixelsWide: id === "main" ? 512 : 192,
-      ...{ shape: "flat", theme: "plain", hung: false },
-      ...{ readM: 1.2, seeM: 8, access: "security" },
-      slots: deskSlots(id, wide, cameras),
-    }));
+    return DESK.map(({ id, right, off, turn, wide }): StationScreen => {
+      const faces = YAW[fixture.facing] + (turn * Math.PI) / 180,
+        out = DESK_LIFT_M * Math.cos(lean);
+      return {
+        id: `${fixture.id}/${id}`,
+        ...{ deck: 0, room: room.id },
+        at: [
+          middle[0] + cos * right + sin * off + Math.sin(faces) * out,
+          middle[1] - sin * right + cos * off + Math.cos(faces) * out,
+          DESK_Z_M + DESK_LIFT_M * Math.sin(lean),
+        ],
+        facingDeg: (faces * 180) / Math.PI,
+        ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
+        pixelsWide: id === "main" ? 512 : 192,
+        ...{ shape: "flat", theme: "plain", hung: false },
+        ...{ readM: 1.2, seeM: 8, access: "security" },
+        slots: deskSlots(id, wide, cameras),
+      };
+    });
   });
   return [...desks, ...wallScreens(doc)];
 }
