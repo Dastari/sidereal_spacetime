@@ -12,7 +12,15 @@ import {
   type DockingPanelActions,
   type DockingPanelState,
 } from "../docking-panel";
-import { instruments, pads, press, rect, trigger, type Play } from "./play";
+import {
+  instruments,
+  pads,
+  press,
+  rect,
+  speedRect,
+  trigger,
+  type Play,
+} from "./play";
 type Command = [string, string, () => void, boolean?];
 export function berthOrders(
   s: DockingPanelState,
@@ -67,7 +75,6 @@ export function berthOrders(
 const data = (ui: CanvasUI) =>
   local(ui, "phone-helm", () => ({
     open: "",
-    leave: 0,
     scroll: scrollState(),
   }));
 export function canShoot(s: GameUIState) {
@@ -113,12 +120,7 @@ export function helm(p: Play) {
     berth = selected?.docking ?? m.docking?.read(),
     dock = selected?.docking ? m.target?.docking : m.docking;
   const held = berth?.phase === "docked";
-  const speed = rect(
-    a.x + (tall ? 0 : 262),
-    a.y + (tall ? 96 : 3),
-    Math.min(206, tall ? a.w - 86 : a.w - 460),
-    42,
-  );
+  const speed = speedRect(a);
   if (speed.w >= 118) {
     drawPlate(ui, speed, { passive: true });
     drawText(
@@ -139,22 +141,16 @@ export function helm(p: Play) {
   const leave =
     tip?.leave ??
     tip?.rows.find((r) => /leave|exit|stand/i.test(r.id + " " + r.label));
+  if (nav.open === "leave" && !leave?.allowed) open();
   if (leave?.allowed)
     thumbButton(
       ui,
       "phone-leave",
-      nav.leave > performance.now() ? "Confirm" : "Leave",
+      "Leave",
       "seat",
       rect(right - (tall ? 72 : 186), a.y + (tall ? 88 : 0), 72, 52),
-      () => {
-        if (nav.leave > performance.now()) {
-          nav.leave = 0;
-          m.objectAction?.(leave.id);
-        } else {
-          nav.leave = performance.now() + 3000;
-          setTimeout(() => ui.invalidate(), 3010);
-        }
-      },
+      () => open(nav.open === "leave" ? "" : "leave"),
+      { selected: nav.open === "leave" },
     );
   const bank = ship.fire,
     missile = bank?.missile;
@@ -237,7 +233,14 @@ export function helm(p: Play) {
     hint?.text ??
     "Targets";
   const chip = berth ? dockingChip(berth)?.text : selected?.chip?.text;
-  if (nav.open === "group") {
+  // Re-read the offered action every frame. A second, distinct tap confirms
+  // the exit even when a slow scene takes several seconds to repaint.
+  if (nav.open === "leave" && leave?.allowed) {
+    orders.push(
+      ["stay", "Stay", () => open()],
+      ["leave", leave.label, () => m.objectAction?.(leave.id)],
+    );
+  } else if (nav.open === "group") {
     for (const g of bank?.groups ?? [])
       if (g.guns + g.missiles)
         orders.push([
@@ -310,7 +313,15 @@ export function helm(p: Play) {
         !row.allowed,
       ]);
     if (hint && !selected)
-      orders.push(["hint", hint.text, () => m.target?.select(hint.id)]);
+      orders.push([
+        "hint",
+        hint.id.startsWith("space:station:")
+          ? "Select station"
+          : hint.id.startsWith("space:gate:")
+            ? "Select gate"
+            : hint.text,
+        () => m.target?.select(hint.id),
+      ]);
     if (m.target?.step)
       orders.push(
         ["next", "Next target", () => m.target?.step?.(1)],
@@ -323,11 +334,13 @@ export function helm(p: Play) {
     x = a.x + (a.w - width) / 2,
     y = b - (tall ? 258 : 54);
   const title =
-    nav.open === "group"
-      ? "Weapons"
-      : nav.open === "more"
-        ? "Ship controls"
-        : nameText(subject) + (chip ? " · " + chip : "");
+    nav.open === "leave"
+      ? "Leave seat?"
+      : nav.open === "group"
+        ? "Weapons"
+        : nav.open === "more"
+          ? "Ship controls"
+          : nameText(subject) + (chip ? " · " + chip : "");
   drawButton(
     ui,
     "phone-strip",

@@ -2,13 +2,20 @@ import type { GameUIState, GameUIActions, ObjectTipState } from "../index";
 import type { InventoryItem } from "../inventory";
 import type { PlayerControls } from "../input/controls";
 import type { ActionId } from "../input/actions";
-import type { Rect } from "../layout";
+import { overlaps, type Rect } from "../layout";
+import { markerBounds, type BearingMarker } from "../edge-markers";
+import {
+  reticleLayout,
+  type FramedMarker,
+  type TrackedMarker,
+} from "../target-reticle";
+import { placeReadout } from "../fire-control";
 import type { TouchLayout } from "../input/touch-controls";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { drawMeterBar } from "../kit/charts/meters";
 import { drawIconButton } from "../kit/display/button";
-import { drawText } from "../kit/display/text";
+import { drawText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import { room } from "../kit/phone/frame";
 import { thumbButton } from "../kit/phone/thumb";
@@ -139,11 +146,78 @@ export function trigger(p: Play, r: Rect) {
   );
 }
 
-export function zones(ui: CanvasUI, controls: PlayerControls) {
+export function speedRect(a: Rect) {
+  const tall = a.h > a.w;
+  return rect(
+    a.x + (tall ? 0 : 262),
+    a.y + (tall ? 96 : 3),
+    Math.min(206, tall ? a.w - 86 : a.w - 460),
+    42,
+  );
+}
+
+export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
   const a = room(ui);
   const { leftHanded, touchSize } = controls.bindings.settings;
+  const speed = speedRect(a);
   return [
+    ...(seated && speed.w >= 118 ? [speed] : []),
     rect(a.x, a.y, Math.min(252, a.w - 116), 50),
     pads(a, leftHanded, touchSize).stickZone,
   ];
+}
+
+/** The expanded orders can fill the entire column beneath a bearing.
+ * Only when there is no free height, try the nearest gap beside it. */
+export function clearMarkers(
+  ui: CanvasUI,
+  placed: (BearingMarker & { x: number; y: number })[],
+  avoid: readonly Rect[],
+) {
+  for (const mark of placed) {
+    const box = markerBounds(mark);
+    if (!avoid.some((r) => overlaps(r, box))) continue;
+    // The default two-line box can be wider than either side of a small
+    // phone. Fit the actual text plates, retaining room for the range.
+    if (mark.lines?.length) {
+      box.w = Math.max(
+        80,
+        ...mark.lines.map((line) => textWidth(ui, line, 14) + 12),
+      );
+      box.x = mark.x - box.w / 2;
+    }
+    const taken = [
+      ...avoid,
+      ...placed.filter((m) => m !== mark).map(markerBounds),
+    ];
+    const free = placeReadout(mark, box, taken, ui.width, ui.height);
+    if (free) {
+      mark.x += free.x - box.x;
+      mark.y += free.y - box.y;
+    }
+  }
+}
+
+/** Keep visible objectives anchored to the world. When the helm covers a
+ * destination or its caption, show its bearing instead of hidden brackets. */
+export function moveCoveredObjectives(
+  ui: CanvasUI,
+  framed: FramedMarker[],
+  edge: TrackedMarker[],
+  avoid: readonly Rect[],
+) {
+  for (let i = framed.length - 1; i >= 0; i--) {
+    const mark = framed[i]!;
+    if (mark.kind !== "objective") continue;
+    const { box, label } = reticleLayout(ui.width, ui.height, mark.frame, 0);
+    const caption = rect(
+      label.x - 40,
+      label.y - 2,
+      80,
+      20 * (1 + (mark.lines?.length ?? 0)),
+    );
+    if (!avoid.some((r) => overlaps(r, box) || overlaps(r, caption))) continue;
+    framed.splice(i, 1);
+    edge.push(mark);
+  }
 }

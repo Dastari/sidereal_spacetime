@@ -4,7 +4,7 @@ import {
 } from "@sidereal/content/item-presentation";
 import { thumbButton } from "../kit/phone/thumb";
 import { drawButton } from "../kit/display/button";
-import { actionText, nameText } from "../kit/display/text";
+import { actionText, nameText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import { instruments, pads, press, rect, trigger, type Play } from "./play";
 import type { GameUIState } from "../index";
@@ -28,6 +28,15 @@ export function playing(s: GameUIState) {
     !s.error &&
     s.vitals?.state !== "downed"
   );
+}
+/** Only bare verbs still need an object. The offered action may already
+ * include a name, a price, or the role of the selected seat. */
+export function useLabel(label: string, name: string) {
+  return /^(open|use|read|take|pick up|inspect|search|close|talk to|talk with|sit on)$/i.test(
+    label,
+  )
+    ? actionText(label, name)
+    : label;
 }
 export function foot(p: Play) {
   const { state: s, actions, ui, controls, tip } = p;
@@ -199,7 +208,14 @@ export function foot(p: Play) {
   }
   const row = !s.pending && tip?.rows.find((r) => r.allowed);
   if (tip && row) {
-    const width = Math.min(208, tall ? a.w : a.w - 318);
+    const label = useLabel(row.label, tip.name);
+    const desired = Math.ceil(textWidth(ui, label, 16, "label")) + 30;
+    const available = armed ? (tall ? a.w : a.w - 318) : a.w - 153;
+    const width = Math.min(
+      Math.max(armed ? 208 : 161, desired),
+      available,
+      320,
+    );
     const box = armed
       ? rect(
           tall ? a.x + (a.w - width) / 2 : right - 162 - width,
@@ -207,10 +223,7 @@ export function foot(p: Play) {
           width,
           52,
         )
-      : rect(right - 161, b - 68, 161, 60);
-    const label = row.label.toLowerCase().includes(tip.name.toLowerCase())
-      ? row.label
-      : actionText(row.label, tip.name);
+      : rect(right - width, b - 68, width, 60);
     drawButton(
       ui,
       "phone-use",
