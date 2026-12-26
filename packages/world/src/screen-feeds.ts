@@ -12,6 +12,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import {
+  SCREEN_REACH_M,
   screenCameras,
   slotCamera,
   stationScreens,
@@ -48,8 +49,6 @@ interface Feed {
 
 /** Who watches what is worked out this often. */
 export const SCREEN_BEAT_MS = 200;
-/** Somebody stands this near to the glass to choose another camera, metres. */
-export const SCREEN_REACH_M = 5;
 const stepped = new Map<string, number>();
 const nowMs = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;

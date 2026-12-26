@@ -22,6 +22,8 @@ export interface ScreenSlot {
 }
 /** So long a public screen stays with one place. */
 export const SCREEN_CYCLE_MS = 12_000;
+/** From this near somebody switches a screen to another camera, metres. */
+export const SCREEN_REACH_M = 5;
 /** The camera a slot shows by itself at this moment. */
 export const slotCamera = (slot: ScreenSlot, nowMs: number) =>
   slot.cycle?.length
@@ -153,4 +155,17 @@ export function screenCameras(
   return screen.access === "security"
     ? all
     : all.filter(({ room }) => isPublic(room));
+}
+
+/** The next camera for the large picture, or the one before. */
+export function turnedCamera(
+  cameras: readonly { id: string }[],
+  now: string,
+  step: 1 | -1,
+): string | undefined {
+  const at = cameras.findIndex(({ id }) => id === now),
+    count = cameras.length;
+  return cameras[
+    at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count
+  ]?.id;
 }

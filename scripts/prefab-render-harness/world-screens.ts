@@ -50,6 +50,11 @@ async function main() {
   const { stationScreens } = await import("@sidereal/content/station-screens");
   const { stationDeckId, stationStructure } =
     await import("@sidereal/sim/station-structure");
+  const { FEED_LOOKS } =
+    await import("../../packages/render/src/world-screens/glass");
+  const { Vector4 } = await import("@babylonjs/core/Maths/math.vector");
+  type ShaderMaterial =
+    import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial;
   type State = import("@sidereal/render").SceneState;
   type Mate = NonNullable<State["screenPeople"]>[number];
   const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -176,9 +181,30 @@ async function main() {
       }) as unknown as State;
     const glass = () =>
       stage!.transformNodes.filter((n) => n.name.startsWith("world-screen:"));
+    /** One of the looks to choose from, on every picture that is there. */
+    const paint = () => {
+      const { colour, lines, contrast, dark, light } =
+        FEED_LOOKS[l.look ?? "colour"];
+      for (const { slots } of stationScreens(KEYSTONE_PLAN.id).map((s) => ({
+        slots: s.slots.map((slot, i) => ({
+          id: `world-screen:${s.id}:${i}`,
+          slot,
+        })),
+      })))
+        for (const { id, slot } of slots) {
+          const glass = stage!.getMaterialByName(id) as ShaderMaterial | null;
+          glass?.setVector4(
+            "look",
+            new Vector4(colour, lines, contrast, slot.main ? 144 : 72),
+          );
+          glass?.setArray3("dark", [...dark]);
+          glass?.setArray3("light", [...light]);
+        }
+    };
     const frames = Math.round((l.play ?? 5000) / 33);
     for (let i = 0; i < frames; i++) {
       if (i % 6 === 0) world.update(state());
+      paint();
       if (l.off) for (const node of glass()) node.setEnabled(false);
       ui!.invalidate();
       tick(33);

@@ -101,3 +101,30 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
     shortcut: { id: "equip-weapon", slotId },
   });
 });
+
+test("the wall of screens in the security room goes to the next camera and back", () => {
+  const station = stationStructure("keystone", 1)!,
+    offers = (feeds: { screenId: string; slot: number; cameraId: string }[]) =>
+      stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 1 },
+          deck: 3,
+          x: 86,
+          y: 45.1,
+        },
+        people: [],
+        lines: [],
+        feeds,
+      }).object("station:piece:hq/screen.wall.4-1")?.offers ?? [];
+  // Without power the server sends no pictures, and there is nothing to switch.
+  expect(offers([])).toEqual([]);
+  const at = { screenId: "screen-hq-wall", slot: 0 },
+    [next] = offers([{ ...at, cameraId: "cam-atrium-1" }]);
+  expect(next).toMatchObject({ label: "Next camera", blocked: false });
+  const { cameraId } = next!.run as { cameraId: string };
+  expect(cameraId).not.toBe("cam-atrium-1");
+  expect(offers([{ ...at, cameraId }])[1]!.run).toEqual({
+    ...{ kind: "screen", cameraId: "cam-atrium-1" },
+    ...at,
+  });
+});
