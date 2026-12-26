@@ -1,7 +1,7 @@
 /**
  * The camera screens inside a ship (#1761): which cameras a wall screen is connected to, which one each
- * screen shows, and which outside cameras work. The pictures are made by the client from what it is told
- * of the ship anyway, so nobody learns more through them. The rules are on the wiki:
+ * screen shows, and which outside cameras work. A crew member at a powered screen may see its selected room
+ * only for the duration of the visit. The rules are on the wiki:
  * Design/Features/Proposed/Screens in the World.
  */
 import {
@@ -14,6 +14,7 @@ import { isShipCamera } from "@sidereal/content/ship-cameras";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
   SCREEN_REACH_M,
+  turnedCamera,
   type StationScreen,
 } from "@sidereal/content/station-screens";
 import {
@@ -22,6 +23,9 @@ import {
   shipScreens,
   type ShipCamera,
 } from "@sidereal/sim/ship-cameras";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { isShipPageScreen } from "@sidereal/sim/page-screens";
+import { currentShipPower } from "./ship-power";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { isDead, prefabBindingOf } from "./combat-damage";
@@ -37,6 +41,7 @@ type Row = NonNullable<
 >;
 type Panel = Row["panels"][number];
 interface Plan {
+  readonly doc: ShipPrefabDocumentV1;
   readonly cameras: ReadonlyMap<string, ShipCamera>;
   readonly screens: ReadonlyMap<string, StationScreen>;
   /** Outside cameras that stand on a mount. */
@@ -52,6 +57,7 @@ function planOf(db: ReadContext["db"], shipId: string): Plan | undefined {
     plans.set(
       doc,
       (plan = {
+        doc,
         cameras: new Map(shipCameras(doc).map((c) => [c.id, c])),
         screens: new Map(shipScreens(doc).map((s) => [s.id, s])),
         mounts: doc.mounts.flatMap(({ id, component }) =>
@@ -73,15 +79,85 @@ function aboard(ctx: ReadContext, now?: bigint) {
   const owns = ownedGameShipAccess(ctx, shipId, visit.deckId, now).useObjects;
   if (!owns && !isShipCrew(ctx, actor, shipId, now)) return undefined;
   const plan = planOf(ctx.db, shipId);
-  return plan?.screens.size ? { actor, shipId, owns, plan } : undefined;
+  return plan?.screens.size
+    ? { actor, shipId, owns, plan, deckId: visit.deckId }
+    : undefined;
+}
+
+type Aboard = NonNullable<ReturnType<typeof aboard>>;
+
+/** The same test for the choice and the picture, including the side of the wall. */
+function atGlass(
+  ctx: ReadContext,
+  { actor, plan, deckId }: Aboard,
+  screen: StationScreen,
+) {
+  const { id, localX, localY } = actor,
+    x = localX - screen.at[0],
+    y = localY - screen.at[1],
+    distance = Math.hypot(x, y),
+    way = (screen.facingDeg * Math.PI) / 180;
+  if (
+    distance > SCREEN_REACH_M ||
+    distance > (reachNow(ctx, id, "screen", SCREEN_REACH_M) ?? -1) ||
+    x * Math.sin(way) + y * Math.cos(way) < 0 ||
+    ctx.db.constructionDeck.id.find(deckId)?.sourceDeckId !==
+      `deck-${screen.deck}`
+  )
+    return false;
+  const room = plan.doc.rooms.find(
+    (r) => r.id === screen.room && r.deck === screen.deck,
+  );
+  if (!room) return false;
+  const toShip = prefabToShipMetres(plan.doc),
+    [a, b, c, d] = room.rect,
+    [right, bottom] = toShip([a, b]),
+    [left, top] = toShip([c, d]);
+  return localX >= left && localX < right && localY >= bottom && localY < top;
+}
+
+/** The picture gives no reach into storage or controls. Only the room document
+ * and the named glass use this permission. */
+function watching(ctx: ReadContext, here: Aboard, panels: readonly Panel[]) {
+  const seen = new Map<string, string>();
+  if (here.owns || isDead(ctx, here.actor.id)) return seen;
+  for (const screen of here.plan.screens.values()) {
+    if (isShipPageScreen(screen.id) || !atGlass(ctx, here, screen)) continue;
+    const panel = panels.find((p) => p.screenId === screen.id);
+    const id = panel?.chosen || panel?.wired[0] || screen.slots[0]?.camera;
+    if (!id || (screen.page === "cameras" && !panel?.wired.includes(id)))
+      continue;
+    const room = here.plan.cameras.get(id)?.room;
+    if (!room) continue;
+    if (!seen.size && !currentShipPower(ctx, here.shipId)?.corePowered) break;
+    seen.set(screen.id, room);
+  }
+  return seen;
+}
+export function crewCameraRooms(ctx: ReadContext, shipId: string) {
+  const here = aboard(ctx);
+  if (!here || here.shipId !== shipId) return new Set<string>();
+  return new Set(
+    watching(
+      ctx,
+      here,
+      ctx.db.shipScreen.shipId.find(shipId)?.panels ?? [],
+    ).values(),
+  );
 }
 
 export function ownShipScreens(ctx: ReadContext) {
   const here = aboard(ctx);
   if (!here) return [];
   const { shipId } = here,
-    row = ctx.db.shipScreen.shipId.find(shipId);
-  return [row ?? { shipId, out: "", panels: [] }];
+    row = ctx.db.shipScreen.shipId.find(shipId) ?? {
+      shipId,
+      out: "",
+      panels: [],
+    };
+  return [
+    { ...row, insideScreens: [...watching(ctx, here, row.panels).keys()] },
+  ];
 }
 
 /** Whoever does something at a screen stands before it, or sits in its reach. */
@@ -91,14 +167,7 @@ function atScreen(ctx: Context, shipId: string, screenId: string) {
     throw new SenderError("Not possible now");
   const screen = here.plan.screens.get(screenId);
   if (!screen) throw new SenderError("There is no such screen");
-  const { id, localX, localY } = here.actor,
-    [x, y] = [localX - screen.at[0], localY - screen.at[1]],
-    way = (screen.facingDeg * Math.PI) / 180;
-  if (
-    Math.hypot(x, y) > (reachNow(ctx, id, "screen", SCREEN_REACH_M) ?? -1) ||
-    // Not through the wall it hangs on.
-    x * Math.sin(way) + y * Math.cos(way) < 0
-  )
+  if (!atGlass(ctx, here, screen))
     throw new SenderError("Go to the screen first");
   return { ...here, screen };
 }
@@ -140,13 +209,21 @@ export function chooseShipScreen(
   }: { shipId: string; screenId: string; cameraId: string },
 ) {
   const { plan, screen, owns } = atScreen(ctx, shipId, screenId),
-    camera = plan.cameras.get(cameraId),
     old = panelOf(ctx.db, shipId, screenId);
+  // The crew's copy of a refitted ship omits unseen rooms and their cameras.
+  // Resolve a desk turn here without sending the other rooms' names or positions.
+  if (!screen.page && (cameraId === "next" || cameraId === "previous"))
+    cameraId =
+      turnedCamera(
+        [...plan.cameras.values()],
+        old.chosen || screen.slots[0]!.camera,
+        cameraId === "next" ? 1 : -1,
+      ) ?? "";
+  const camera = plan.cameras.get(cameraId);
   if (
     !camera ||
     (screen.page === "cameras" && !old.wired.includes(cameraId)) ||
-    // Crew have no picture of the rooms, so they do not take one away with them.
-    (camera.room && !owns)
+    (camera.room && !owns && !currentShipPower(ctx, shipId)?.corePowered)
   )
     throw new SenderError("This screen does not show that camera");
   if (old.chosen !== cameraId)

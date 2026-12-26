@@ -6,7 +6,7 @@ trolley and jib is the top of the rail; z = 0 of the grab is the top of the crat
 from math import pi
 
 from forms import GRAPHITE, STEEL, fitting, octagon, panel, ticks
-from gantry import bar
+from gantry import bar, column
 from plant_hall import block, stripes
 
 YELLOW = "safety"
@@ -15,9 +15,9 @@ YELLOW = "safety"
 # ---- what stands ---------------------------------------------------------------------------------------------------
 def runway(p, long):
     h = long / 2
-    p.slab("primary", (-h, h), (-0.17, 0.17), (-0.2, -0.06), 0.035, 0)
+    p.slab("primary", (-h, h), (-0.17, 0.17), (-0.2, -0.06), 0 if p.lod else 0.035, 0)
     p.box("primary", (-h, h), (-0.07, 0.07), (-0.42, -0.2), 0, skip="ud")
-    p.slab("primary", (-h, h), (-0.17, 0.17), (-0.52, -0.42), 0.035, 0)
+    p.slab("primary", (-h, h), (-0.17, 0.17), (-0.52, -0.42), 0 if p.lod else 0.035, 0)
     p.box("metal", (-h, h), (-0.05, 0.05), (-0.06, 0), 0, shade=STEEL)
     for s in (0, 1):
         with p.at(0, 0, 0, pi * s):
@@ -32,10 +32,10 @@ for size in (1, 4):
 @fitting("crane.pillar", (1.55, 0.7, 2.78), "Pillar below a crane runway", "crane")
 def _(p):
     top = 3.3 - 0.52
-    p.cbox("secondary", (-0.35, 0.35), (-0.35, 0.35), (0, 0.12), 0.1, 0, shade=1.1, skip="d")
-    p.cbox("primary", (-0.2, 0.2), (-0.2, 0.2), (0.12, top - 0.2), 0.065, 0, skip="ud")
-    p.cbox("accent", (-0.21, 0.21), (-0.21, 0.21), (1.5, 1.74), 0.068, 0)
-    p.cbox("secondary", (-0.3, 0.3), (-0.26, 0.26), (top - 0.2, top), 0.07, 0, shade=1.3)
+    column(p, "secondary", (-0.35, 0.35), (-0.35, 0.35), (0, 0.12), 0.1, shade=1.1, skip="d")
+    column(p, "primary", (-0.2, 0.2), (-0.2, 0.2), (0.12, top - 0.2), 0.065, skip="ud")
+    column(p, "accent", (-0.21, 0.21), (-0.21, 0.21), (1.5, 1.74), 0.068)
+    column(p, "secondary", (-0.3, 0.3), (-0.26, 0.26), (top - 0.2, top), 0.07, shade=1.3)
     for s in (-1, 1):
         bar(p, "secondary", (s * 0.16, 0, top - 0.72), (s * 0.72, 0, top - 0.04), 0.07, 0.02, 1.4)
     p.solid((-0.24, -0.24, 0.24, 0.24, 3.3))
@@ -106,6 +106,9 @@ def _(p):
     # Thick enough to be more than one dot from far away.
     half = 0.04 if p.lod else 0.022
     for x in (-0.13, 0.13):
+        if p.lod:
+            p.prism("dark", [(x - half, -half), (x + half, -half), (x, half)], 0, 1, "z", 0)
+            continue
         p.box("dark", (x - half, x + half), (-half, half), (0, 1), 0, skip="ud")
     p.solid()
 
@@ -179,7 +182,10 @@ def _(p):
 @fitting("crane.track.2", (2, 0.5, 0.06), "Rail in the floor below a dock crane, 2 m", "crane")
 def _(p):
     p.box("dark", (-1, 1), (-0.22, 0.22), (0, 0.02), 0, skip="d")
-    p.box("metal", (-1, 1), (-0.05, 0.05), (0.02, 0.055), 0, shade=STEEL, skip="d")
+    if p.lod:
+        p.plate("metal", -1, -0.05, 1, 0.05, 0.055, 0, plane="top", shade=STEEL)
+    else:
+        p.box("metal", (-1, 1), (-0.05, 0.05), (0.02, 0.055), 0, shade=STEEL, skip="d")
     with p.pin(YELLOW):
         for y in (-0.2, 0.2):
             p.plate("primary", -1, y - 0.02, 1, y + 0.02, 0.023, 0, plane="top")

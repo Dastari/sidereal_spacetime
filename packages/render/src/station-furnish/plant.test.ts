@@ -303,3 +303,17 @@ test("room files, anchored exchangers, reactor power, and the shared crane trip"
   plant.dispose();
   scene.dispose();
 });
+
+test("repeated gantry and crane pieces have lighter far meshes", () => {
+  for (const group of ["gantry", "crane"]) {
+    const pieces = readRuntimeKit(
+      "/assets/station/furnish-r008/" + group + ".glb",
+    );
+    for (const piece of pieces) {
+      const count = (lod: number) =>
+        piece.lods[lod]!.solid!.reduce((n, p) => n + p.indices.length / 3, 0);
+      expect(count(1), piece.id).toBeGreaterThan(0);
+      expect(count(1), piece.id).toBeLessThan(count(0));
+    }
+  }
+});

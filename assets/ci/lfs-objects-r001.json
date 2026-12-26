@@ -35273,6 +35273,21 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-body-r001-lfs.tar.xz",
+      "sha256": "c384f670b362f59d891fdbf16469cc9f56dc809f151d514e8d3ef3793b6ebb5e",
+      "bytes": 62836,
+      "objects": [
+        {
+          "sha256": "795b357fc592fbe2f9dc96306c05c0065b2df069e9fe5dcd25b186e688a0230b",
+          "bytes": 32097
+        },
+        {
+          "sha256": "3df77324ceba79463f7f8748375f6cb4378d087c2fab6ac31aaebc0f9caa32e3",
+          "bytes": 32492
+        }
+      ]
+    },
+    {
       "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
       "bytes": 16988,
       "sha256": "24057cd9caef7b14e6f6a3dcb361feacec87b25425afee974e75199445c64181",
@@ -35580,23 +35595,23 @@
     },
     {
       "path": "assets/ci/station-gantry-r001-lfs.tar.xz",
-      "bytes": 34444,
-      "sha256": "3b59a6a53565d4e4a49d0bd2fe6c9318422f4768b7011b21f8226a09ac0b3af5",
+      "bytes": 36072,
+      "sha256": "89d2b1cd9d653d3db2c0113ba86adc54d0d474d9df6737d111a58646ced3acc6",
       "objects": [
         {
-          "sha256": "1528933e30fd7b9d82fd4822d4b9850b91231d4a1010a7995d264d3b397f0221",
-          "bytes": 527540
+          "sha256": "5b942a8f1adeab62c706c58a2256cf1d54fcf615ec37b26c6b63eecae6a8ca49",
+          "bytes": 484968
         }
       ]
     },
     {
       "path": "assets/ci/station-crane-r001-lfs.tar.xz",
-      "bytes": 33664,
-      "sha256": "5f828c9faab496516d608d0049cd7b9e40dece3496a7421d52f54acdc75aad41",
+      "bytes": 34388,
+      "sha256": "ac71dbe712ff580e7facdd7d3457d58200eefe5f314e1a6962bbbbd219a01a74",
       "objects": [
         {
-          "sha256": "2e0806b5147849defd10a71887b82b0a3cee42ea94795c0d5a6d18ebb8199f8c",
-          "bytes": 312376
+          "sha256": "e0a8ad8e1f9b1c7f30cea58bea205841083c90567d96639cfe2a88736a44c916",
+          "bytes": 302304
         }
       ]
     },

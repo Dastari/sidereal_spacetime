@@ -40,17 +40,31 @@ export const lightningUrl = (k: Key, take = 1) =>
 
 /** Keep a separate recent history for each of the five sets. */
 export function createThunderPicker() {
-  const recent = new Map<StrikeKey, number[]>();
-  return (key: StrikeKey) => {
+  const recent = new Map<StrikeKey, number[]>(),
+    upcoming = new Map<StrikeKey, number>();
+  function options(key: StrikeKey) {
     const previous = recent.get(key) ?? [];
-    const options = Array.from(
-      { length: thunderTakes[key] },
-      (_, i) => i + 1,
-    ).filter((n) => !previous.includes(n));
-    const take = options[Math.floor(Math.random() * options.length)];
-    recent.set(key, [take, ...previous.slice(0, 2)]);
+    return Array.from({ length: thunderTakes[key] }, (_, i) => i + 1).filter(
+      (n) => !previous.includes(n),
+    );
+  }
+  // Warming a take is not hearing it. Only a source that starts belongs in the history.
+  function next(key: StrikeKey) {
+    let take = upcoming.get(key);
+    if (!take) {
+      const choices = options(key);
+      take = choices[Math.floor(Math.random() * choices.length)];
+      upcoming.set(key, take);
+    }
     return take;
-  };
+  }
+  function pick(key: StrikeKey, take = next(key)) {
+    const previous = recent.get(key) ?? [];
+    recent.set(key, [take, ...previous.slice(0, 2)]);
+    if (upcoming.get(key) === take) upcoming.delete(key);
+    return take;
+  }
+  return Object.assign(pick, { next, options });
 }
 // Up to 4.81 dB on the leading edge. Let both channels run unweighted
 // through the roll, including the second crest. A deep glow has no snap.
@@ -68,8 +82,7 @@ export function createLightning(
   effects: AudioNode,
   ambience: AudioNode,
 ) {
-  const bank = sampleBank(ctx),
-    upcoming = new Map<ThunderPart["key"], number>();
+  const bank = sampleBank(ctx);
   let mode: ReturnType<typeof layout> = "speakers",
     merger: ChannelMergerNode | undefined;
   let bedMerger: ChannelMergerNode | undefined;
@@ -99,15 +112,40 @@ export function createLightning(
   let queue: (ThunderPart & { at: number; alpha: number })[] = [];
 
   const pick = createThunderPicker();
+  // Keep the next take of each distance in the shared budget until its flash.
+  // Competing preloads can otherwise evict it between the warm-up and the strike.
+  const primed = new Map<StrikeKey, () => void>();
+  function prime(key: StrikeKey) {
+    if (primed.has(key)) return;
+    const url = lightningUrl(key, pick.next(key));
+    void bank.preload(url, true).then(() => {
+      if (
+        !frame ||
+        !settings.effects ||
+        primed.has(key) ||
+        url !== lightningUrl(key, pick.next(key))
+      )
+        return;
+      const buffer = bank.get(url);
+      if (buffer) primed.set(key, bank.hold(buffer));
+    });
+  }
+  function releasePrimed() {
+    for (const release of primed.values()) release();
+    primed.clear();
+  }
   const variation = () => 10 ** ((Math.random() * 4 - 2) / 20);
   let crackleAt = 0;
-  function selection(key: StrikeKey) {
-    let take = upcoming.get(key);
-    if (!take) {
-      take = pick(key);
-      upcoming.set(key, take);
+  function ready(key: StrikeKey) {
+    const take = pick.next(key),
+      buffer = bank.get(lightningUrl(key, take));
+    if (buffer) return { key, take, buffer };
+    if (key === "return" || key === "static") return;
+    for (const other of pick.options(key)) {
+      if (other === take) continue;
+      const cached = bank.get(lightningUrl(key, other));
+      if (cached) return { key, take: other, buffer: cached };
     }
-    return take;
   }
   function gain(v: Voice) {
     const bed = v.key === "bed";
@@ -134,6 +172,7 @@ export function createLightning(
     v.ending = now + seconds;
   }
   function stop() {
+    releasePrimed();
     for (const v of live) fade(v, 0.055);
     live.clear();
     queue = [];
@@ -148,6 +187,7 @@ export function createLightning(
   }
   function configure(s: Settings) {
     settings = s;
+    if (!s.effects) releasePrimed();
     let output: ReturnType<typeof layout> = layout(
       s.output,
       ctx.destination.maxChannelCount,
@@ -172,13 +212,7 @@ export function createLightning(
   }
   // Keep the recorded stereo image, including on headphones. PannerNode
   // would collapse the field recording to a single moving point.
-  function route(
-    v: Voice,
-    nodes: AudioNode[],
-    angle: number,
-    when: number,
-    skip: number,
-  ) {
+  function route(v: Voice, nodes: AudioNode[], angle: number, when: number) {
     const bed = v.key === "bed";
     const split = ctx.createChannelSplitter(2);
     v.release.connect(split);
@@ -187,12 +221,12 @@ export function createLightning(
       const trim = ctx.createGain();
       split.connect(trim, bed ? 0 : i);
       nodes.push(trim);
-      const value = 1 + (i ? 1 : -1) * crackBias(v.key, angle, skip);
+      const value = 1 + (i ? 1 : -1) * crackBias(v.key, angle, 0);
       trim.gain.value = value;
       if (value !== 1) {
         const { hold, end } = attackWindow(v.key);
-        trim.gain.setValueAtTime(value, when + Math.max(0, hold - skip));
-        trim.gain.linearRampToValueAtTime(1, when + end - skip);
+        trim.gain.setValueAtTime(value, when + hold);
+        trim.gain.linearRampToValueAtTime(1, when + end);
       }
       return trim;
     });
@@ -230,7 +264,12 @@ export function createLightning(
     }
   }
 
-  function play(key: Key, buffer: AudioBuffer, part?: (typeof queue)[number]) {
+  function play(
+    key: Key,
+    buffer: AudioBuffer,
+    part?: (typeof queue)[number],
+    take?: number,
+  ) {
     const now = ctx.currentTime;
     const rate = key === "bed" ? 1 : 0.96 + Math.random() * 0.08;
     // The encoded head has 50 ms before the edge. Keep the edge on
@@ -239,13 +278,10 @@ export function createLightning(
       ? part.at - (key === "far" || key === "static" ? 0 : 0.05 / rate)
       : now;
     const when = Math.max(now, at);
-    const skip = (when - at) * rate;
     const sprite = key === "return" || key === "static";
     const length = sprite
       ? buffer.duration / thunderTakes[key]
       : buffer.duration;
-    if (skip >= length) return;
-    const take = key === "bed" ? 1 : selection(key);
     const level = part?.level ?? 0;
     const source = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
@@ -270,16 +306,11 @@ export function createLightning(
     filter.Q.value = -3;
     volume.gain.value = gain(v);
     source.connect(filter).connect(volume).connect(release);
-    if (skip > 0) {
-      release.gain.setValueAtTime(0, when);
-      release.gain.linearRampToValueAtTime(1, when + 0.012);
-    }
     route(
       v,
       nodes,
       part ? part.angle + part.alpha - (frame?.alpha ?? 0) : 0,
       when,
-      skip,
     );
     live.add(v);
     source.onended = () => {
@@ -293,13 +324,14 @@ export function createLightning(
       source.loopEnd = 24.1;
       source.start(now, 0.1);
     } else {
-      source.start(
-        when,
-        (sprite ? (take - 1) * length : 0) + skip,
-        length - skip,
-      );
-      upcoming.delete(key);
-      if (!sprite) void bank.preload(lightningUrl(key, selection(key)), true);
+      const played = pick(key, take);
+      source.start(when, sprite ? (played - 1) * length : 0, length);
+      // Start decoding the next discharge now, before the next flash.
+      if (!sprite) {
+        primed.get(key)?.();
+        primed.delete(key);
+        prime(key);
+      }
     }
   }
   function moment(f?: ThunderFrame) {
@@ -314,8 +346,7 @@ export function createLightning(
       // Half-rate decode keeps active tails and the next choices inside
       // the shared cache. Never fetch this bank before field entry.
       if (settings.effects)
-        for (const k of ["near", "group", "far", "return"] as const)
-          void bank.preload(lightningUrl(k, selection(k)), true);
+        for (const k of ["near", "group", "far", "return"] as const) prime(k);
       if (settings.ambience)
         for (const k of ["bed", "static"] as const)
           void bank.preload(lightningUrl(k), true);
@@ -335,10 +366,12 @@ export function createLightning(
     }
     if (queue.length)
       queue = queue.filter((p) => {
-        if (p.at - now > 0.16) return true;
-        if (now - p.at > (p.key === "return" ? 0.09 : 20)) return false;
-        const buffer = bank.get(lightningUrl(p.key, selection(p.key)));
-        if (!buffer) return true;
+        if (p.at - now > 0.75) return true;
+        if (now - p.at > (p.key === "return" ? 0.09 : 0.25)) return false;
+        const sound =
+          ready(p.key) ??
+          (p.key === "near" || p.key === "group" ? ready("far") : undefined);
+        if (!sound) return true;
         if (p.key !== "return") {
           const waves = Array.from(live).filter(
             (v) =>
@@ -349,7 +382,7 @@ export function createLightning(
           );
           if (waves.length >= 3) fade(waves[0], 2);
         }
-        play(p.key, buffer, p);
+        play(sound.key, sound.buffer, p, sound.take);
         return false;
       });
     if (now < next && !changed) return;

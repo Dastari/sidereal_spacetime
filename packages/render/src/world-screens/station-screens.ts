@@ -1,7 +1,7 @@
 /** The screens of a hosted station (#1761). Which pictures are on them, and who may
  * see those, comes from the server. */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { cameraLook } from "@sidereal/content/camera-looks";
 import { cameraNames, stationCameras } from "@sidereal/content/station-cameras";
@@ -15,12 +15,24 @@ import {
   cameraEyes,
   cameraWatcher,
 } from "@sidereal/sim/station-cameras";
+import {
+  createStationDrones,
+  type StationDrones,
+} from "../station-drones/view";
+import { droneModelUrl } from "../station-drones/scene";
 import type { StationView } from "../station/station-view";
 import { attachScreens, type ScreensFrame } from "./place-screens";
 
+interface Patrol {
+  droneType: string;
+  x: number;
+  y: number;
+  yaw: number;
+}
+type Picture = ScreenFeedRow & { drones?: readonly Patrol[] };
 export interface StationScreensState {
   /** Only for screens the player may look at from where they stand. */
-  feeds: readonly ScreenFeedRow[];
+  feeds: readonly Picture[];
 }
 /** Whom the server put on the pictures: station metres, and the floor they are on. */
 export interface ScreenPerson {
@@ -33,6 +45,11 @@ export function attachStationScreens(
   parent: TransformNode,
   view: StationView,
   options: {
+    showKeepers?: (room: string) => void;
+    withSigns?: (
+      room: string,
+      draw: (meshes: readonly AbstractMesh[]) => void,
+    ) => void;
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
   } = {},
 ) {
@@ -43,6 +60,60 @@ export function attachStationScreens(
     names = cameraNames(plan.rooms, cameras);
   let people: readonly ScreenPerson[] = [];
   const floorM = (deck: number) => station.decks.get(deck)!.elevationM;
+  // One pool for all screens. Populate it only on a camera refresh and
+  // disable it again before the main scene can draw.
+  let patrols: StationDrones | undefined, group: TransformNode | undefined;
+  let pictures: readonly Picture[] = [],
+    now = 0;
+  function withPatrol(
+    room: string,
+    draw: (meshes: readonly AbstractMesh[]) => void,
+  ) {
+    const drones = pictures.find(
+      (p) =>
+        p.state === "live" &&
+        p.drones?.length &&
+        eyes.get(p.cameraId)?.room === room,
+    )?.drones;
+    if (!drones?.length) return draw([]);
+    if (!group) {
+      group = new TransformNode("camera-patrol", scene);
+      group.parent = parent;
+      patrols = createStationDrones(scene, group, { modelUrl: droneModelUrl });
+    }
+    group.setEnabled(true);
+    try {
+      patrols!.update(
+        drones.map(({ droneType, x, y, yaw }, i) => ({
+          id: `${room}/${i}/${droneType}`,
+          droneType,
+          x,
+          y,
+          yaw,
+          aim: yaw,
+          ducked: false,
+          intent: "calm",
+          health: 1,
+          maxHealth: 1,
+          guard: 0,
+          shotSequence: 0,
+          hitSequence: 0,
+          raysJson: "[]",
+          paint: "security",
+        })),
+        now,
+        0.2,
+        {
+          floorM: floorM(station.rooms.get(room)!.deck),
+          far: true,
+          reducedFlash: true,
+        },
+      );
+      draw(group.getChildMeshes().filter((m) => m.isEnabled() && m.isVisible));
+    } finally {
+      group.setEnabled(false);
+    }
+  }
   // Glass on a wall goes with the wall.
   const low = new Set<string>(),
     wallOf = (room: string, x: number, y: number) =>
@@ -91,7 +162,17 @@ export function attachStationScreens(
       named: (camera) => names.get(camera) ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
       isLow: (screen) => screen.hung && wallIsLow(screen),
-      withRoom: view.withRoom,
+      withRoom(room, draw) {
+        options.showKeepers?.(room);
+        return view.withRoom(room, (meshes) =>
+          withPatrol(room, (patrol) => {
+            const paint = (signs: readonly AbstractMesh[]) =>
+              draw([...meshes, ...patrol, ...signs]);
+            if (options.withSigns) options.withSigns(room, paint);
+            else paint([]);
+          }),
+        );
+      },
       keep: view.keepForScreens,
     },
     options,
@@ -100,12 +181,21 @@ export function attachStationScreens(
     ...screens,
     /** For the pages of the interface that hang there as well. */
     onLowWall: wallIsLow,
-    frame(f: ScreensFrame & { people?: readonly ScreenPerson[] }) {
+    frame(
+      f: ScreensFrame & {
+        people?: readonly ScreenPerson[];
+        feeds?: readonly Picture[];
+      },
+    ) {
+      pictures = f.feeds ?? [];
+      now = f.nowMs;
       people = f.people ?? [];
       return screens.frame(f);
     },
     dispose() {
       stopCut();
+      patrols?.dispose();
+      group?.dispose();
       screens.dispose();
     },
   };

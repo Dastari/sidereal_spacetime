@@ -16,13 +16,15 @@ export function letGoMark(
     field,
     goal,
     rocks = [],
+    rockDistanceM,
     radiusM = 0,
   }: {
     /** The running field, if any. */
     field?: { speed: number; ending: string };
     /** The waypoint or what is selected. A planet ends the field by itself. */
     goal?: Point;
-    /** The rocks that the ship can see, and the first one that its scanner finds on the way. */
+    /** The ordinary picture and the separate warning from the flight computer. */
+    rockDistanceM?: number;
     rocks?: Iterable<Point & { radius: number }>;
     /** Of the ship itself. */
     radiusM?: number;
@@ -32,6 +34,13 @@ export function letGoMark(
     at = letGoPoint(ship, ceiling, envelope, field?.speed);
   if (!at) return;
   if (!field) {
+    if (rockDistanceM !== undefined)
+      return {
+        ...at,
+        label: "Stops",
+        alert: true,
+        lines: [`Rock in the way · ${rockDistanceM} m`],
+      };
     const way = warnedWay(ship, ceiling, envelope)!;
     for (const { x, y, radius } of rocks)
       if (meets(ship, way, { x, y, radius: radius + radiusM }) !== undefined)

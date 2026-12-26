@@ -367,12 +367,17 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const material = mesh.material;
       const coat =
         material instanceof PBRMaterial && finish.get(material)?.coat;
+      const everyCall = material?.checkReadyOnEveryCall;
       try {
         mesh.layerMask &= ~COVERED;
         mesh._resyncLightSources();
         if (coat) material.clearCoat.isEnabled = true;
+        // PushMaterial otherwise accepts the cabin draw's readiness for
+        // this render id, without checking the new light and shadow list.
+        if (material) material.checkReadyOnEveryCall = true;
         mesh.isReady(true);
       } finally {
+        if (material) material.checkReadyOnEveryCall = everyCall!;
         if (coat) material.clearCoat.isEnabled = false;
         mesh.layerMask = mask;
         mesh._resyncLightSources();
