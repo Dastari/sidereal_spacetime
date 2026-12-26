@@ -250,6 +250,17 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
     place: stands(59.8, 8.1, 332),
   },
   {
+    // Goes round with what the ships bring, from the pier to the workshop.
+    id: "loader",
+    trade: "dock",
+    role: "Loader",
+    bodyType: "female",
+    manner: "cheerful",
+    hair: ["hair.high_ponytail", "#8A8D93"],
+    clothes: MECHANIC,
+    place: stands(5.6, 18.8, 180),
+  },
+  {
     id: "visitor-hall",
     trade: "visitor",
     role: "Visitor",

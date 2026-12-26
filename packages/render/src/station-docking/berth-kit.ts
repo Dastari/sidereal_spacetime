@@ -206,8 +206,9 @@ export interface BerthPart {
   dispose(): void;
 }
 export interface BerthRow {
-  /** Places in the berth's frame, 16 numbers each. */
-  set(matrices: Float32Array): void;
+  /** Places in the berth's frame, 16 numbers each, and with `paints` the colour of
+   * each, 4 numbers. */
+  set(matrices: Float32Array, paints?: Float32Array): void;
   dispose(): void;
 }
 export function createBerthKit(
@@ -317,11 +318,12 @@ export function createBerthKit(
         mesh.isPickable = false;
       }
       return {
-        set(matrices) {
+        set(matrices, paints) {
           for (const mesh of meshes) {
             mesh.isVisible = matrices.length > 0;
-            if (mesh.isVisible)
-              mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+            if (!mesh.isVisible) continue;
+            mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+            if (paints) mesh.thinInstanceSetBuffer("color", paints, 4, false);
           }
         },
         dispose() {

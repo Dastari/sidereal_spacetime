@@ -8,6 +8,7 @@
  * change it within its own size class; only a new ship or a size-up requires the larger plan.
  */
 import { G } from "@sidereal/content/construction-grammar";
+import type { ShipFacts } from "./ship-facts";
 import {
   HULL_PLANS_REVISION,
   HULL_PLANS_TESTER_ONLY_ABOVE_S,
@@ -159,6 +160,8 @@ export interface BerthedShipPlanInfo {
   readonly currentSizeClass: HullPlanId;
   readonly instanceRevision: string;
   readonly options: readonly BerthedShipPlanOption[];
+  /** What it can do as it is now. */
+  readonly facts?: ShipFacts;
 }
 
 export interface HullPlanStatus {
@@ -172,6 +175,12 @@ export interface HullPlanStatus {
   readonly trialStock?: HullPlanTrialStock;
   /** Authoritative list of the actor's own ships currently berthed at this station for plan resizing. */
   readonly berthedShips?: readonly BerthedShipPlanInfo[];
+  /** How many ships the character has, how many drones still build, and the most one may have. */
+  readonly fleet?: {
+    readonly owned: number;
+    readonly building: number;
+    readonly most: number;
+  };
 }
 
 const fmt = (n: number) => Math.max(0, Math.floor(n)).toLocaleString("en-US");
@@ -224,7 +233,7 @@ export function hullPlanProgress(input: HullPlanProgressInput): HullPlanStatus {
     const kgLeft = Math.max(0, req.trialKg - trialKgHave);
     const dataLeft = Math.max(0, req.researchData - researchHave);
     missing.push(
-      `Shipyard work: ${tonnesText(kgLeft)} more crafted trial material (or ${fmt(dataLeft)} research data)`,
+      `Shipyard work: ${tonnesText(kgLeft)} more material you made yourself (or ${fmt(dataLeft)} research data)`,
     );
   }
 

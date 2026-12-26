@@ -37,6 +37,7 @@ export const WORKSHOP_MATERIAL: Readonly<Record<string, number>> = {
   "water-ice": 50,
   "carbonaceous-rock": 50,
   silica: 15,
+  "liquid-hydrogen": 25,
   "iron-ingot": 40,
   "copper-cathode": 40,
   "nickel-ingot": 20,
