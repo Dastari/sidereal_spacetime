@@ -165,7 +165,7 @@ void main() {
 
   // Darker towards the edge, in metres of the glass and not of this part.
   vec2 rim = min(glassAt,1.0-glassAt)*cells.zw/max(min(cells.z,cells.w),0.01);
-  color *= 1.0-edge*(1.0-smoothstep(0.0,0.11,min(rim.x,rim.y))));
+  color *= 1.0-edge*(1.0-smoothstep(0.0,0.11,min(rim.x,rim.y)));
   color *= state.w;
 
   // The room in the glass: two slanted soft bars that slide as the player moves,
