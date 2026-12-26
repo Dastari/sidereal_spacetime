@@ -94,6 +94,16 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
     );
   expect(line({ x: 0, y: 0 })).toBe("Dock · 25 s left");
   expect(line({ x: 0, y: 19_990 })).toBe("Dock · 5 s left");
+  // The last point of a patrol, once it counts, is not the station.
+  expect(
+    autopilotLine(
+      order,
+      { x: 0, y: 0 },
+      [{ name: "Dock", x: 1490, y: 20_000 }],
+      undefined,
+      false,
+    ),
+  ).toBe("Waypoint");
   const notice = createAutopilotNotice(),
     quiet = { ...order, struckUntilMicros: 0n },
     over = { ...quiet, active: false, reason: "No power" };

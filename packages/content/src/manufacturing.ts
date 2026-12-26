@@ -36,7 +36,7 @@ const RAW: Record<string, Bill> = {
   "radioactive deposit": { uraninite: 1 },
   "recovered wreckage": { "raw-scrap": 1 },
   // Never made for themselves: what other recipes leave over (`waste`).
-  "left over": { slag: 1, "liquid-hydrogen": 2 },
+  "left over": { slag: 1 },
 };
 type Chain = readonly [
   facility: Facility,
@@ -76,6 +76,8 @@ const CHAINS: Record<string, Chain> = {
     "10 distilled-water",
     { "liquid-hydrogen": 3 },
   ],
+  // A small refinery has one outlet: whoever wants the hydrogen lets the oxygen go.
+  "liquid-hydrogen": ["chemical_refinery", 14, 3, "10 distilled-water"],
   "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
   "phase-quartz-lattice": [
     "chemical_refinery",
@@ -300,11 +302,13 @@ function personalParts(item: InventoryDefinition): string | undefined {
   if (id === "drink-water") return "distilled-water";
   if (/^(food|drink)-/.test(id)) return "greens distilled-water";
   if (/ammo|grenade/.test(id))
-    return /missile|torpedo/.test(id)
-      ? "cartridge logic-board pressure-vessel"
-      : /grenade|flak/.test(id)
-        ? "cartridge alloy-sheet"
-        : "cartridge";
+    return id === MISSILE
+      ? "cartridge logic-board pressure-vessel liquid-hydrogen"
+      : /missile|torpedo/.test(id)
+        ? "cartridge logic-board pressure-vessel"
+        : /grenade|flak/.test(id)
+          ? "cartridge alloy-sheet"
+          : "cartridge";
   if (item.equipSlot && item.equipSlot !== "hand") {
     if (/visor|helmet/.test(id))
       return "optics pressure-seal alloy-sheet armor-liner";

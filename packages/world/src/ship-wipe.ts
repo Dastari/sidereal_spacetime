@@ -109,6 +109,7 @@ export const WIPED_SHIP_TABLES = [
   "actuatorOutput",
   "spaceBody",
   "legacyBodyAlias",
+  "hangarGuest",
   "shipZoneState",
   "pilotLayoutReceipt",
   // Doors, airlocks, pressure, stairs, traversal

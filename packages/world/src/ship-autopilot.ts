@@ -77,6 +77,7 @@ import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import { leaveStationBerth } from "./station-docking";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
@@ -491,7 +492,8 @@ export function startUndocking(
     throw new SenderError("This station has no docking control");
   leaveStationBerth(ctx, { operationId });
   giveOrder(ctx, order, berth, sequence, {
-    ...{ stage: "Undocking", dock: berth.claim.berthKey, leaves: true },
+    ...{ stage: "Undocking", leaves: true },
+    dock: `${berth.claim.stationId}/${berth.claim.berthId}`,
   });
 }
 /** The Stop button at the helm. The ship keeps its way on, as when a pilot lets go. */
@@ -591,8 +593,11 @@ export function autopilotStep(
     steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
       let order = orders.get(ship.shipId);
       if (!order) return;
-      // Doors shut, collar back: until then it waits.
-      if (order.leaves && berthClaimOf(db, order.shipId)?.phase === "releasing")
+      // Doors shut, collar back, or up with the pad: until then it waits.
+      if (
+        order.leaves &&
+        berthHoldsShip(berthClaimOf(db, order.shipId)?.phase ?? "")
+      )
         return;
       const { shipId } = order,
         taken =

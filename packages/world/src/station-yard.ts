@@ -123,21 +123,28 @@ export function visibleYardShips(ctx: ReadContext) {
 }
 
 /** Ships of one character: those that fly, and those that drones still build (#1491). */
+export const fleetOf = (
+  db: ReadContext["db"],
+  actor: Pick<ReturnType<typeof connectedActor>, "id" | "owner">,
+) => ({
+  owned: [...db.gameShipAccess.by_owner.filter(actor.owner)].filter(
+    ({ shipId, characterId, lifecycle }) =>
+      characterId === actor.id &&
+      lifecycle === "active" &&
+      // A station of one's own is counted beside the ships.
+      !isOwnStation(db, shipId),
+  ).length,
+  building: [
+    ...(db.shipBuildQueue?.by_character.filter(actor.id) ?? []),
+  ].filter((q) => q.newShipJson).length,
+  most: YARD.shipsOfOne,
+});
 export function requirePlaceForShip(
   { db }: Context,
   actor: ReturnType<typeof connectedActor>,
 ) {
-  const owned = [...db.gameShipAccess.by_owner.filter(actor.owner)].filter(
-      ({ shipId, characterId, lifecycle }) =>
-        characterId === actor.id &&
-        lifecycle === "active" &&
-        // A station of one's own is counted beside the ships.
-        !isOwnStation(db, shipId),
-    ).length,
-    coming = [
-      ...(db.shipBuildQueue?.by_character.filter(actor.id) ?? []),
-    ].filter((q) => q.newShipJson).length;
-  if (owned + coming >= YARD.shipsOfOne)
+  const { owned, building: coming, most } = fleetOf(db, actor);
+  if (owned + coming >= most)
     fail(
       coming
         ? `With the one that is being built you own ${owned + coming} ships, and that is the most`

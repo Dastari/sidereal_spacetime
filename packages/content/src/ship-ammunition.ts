@@ -1,3 +1,4 @@
+import { factorOf } from "./economy-factors";
 import type { InventoryDefinition } from "./inventory";
 
 // One inventory unit is one round. Shells come in crates, a footprint even when partly empty; a
@@ -73,11 +74,19 @@ export const shipAmmoTypeOf = (itemId: string): string =>
 export const shipAmmoName = (ammoType: string): string =>
   rounds.find((r) => r.type === ammoType)?.name ?? ammoType;
 
-export function shipAmmoPrice(ammoType: string): number {
+/** The price that the game was written with. */
+export function writtenAmmoPrice(ammoType: string): number {
   const round = rounds.find((r) => r.type === ammoType);
   if (!round) throw new Error("Unknown ship ammunition type");
   return round.price;
 }
+export const shipAmmoPrice = (ammoType: string): number =>
+  Math.max(
+    1,
+    Math.round(
+      writtenAmmoPrice(ammoType) * factorOf(shipAmmoItemId(ammoType), "price"),
+    ),
+  );
 
 export const SHIP_AMMO_DEFINITIONS: readonly InventoryDefinition[] = rounds.map(
   ({ type, name, massKg, maxStack, size }) => ({

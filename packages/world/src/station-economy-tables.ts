@@ -121,3 +121,32 @@ export const stationStockChange = table(
     createdMicros: t.i64(),
   },
 );
+/** What somebody changed about a good in developer mode (#876), as factors on the numbers of the game
+ * (`@sidereal/content/economy-factors`). A good without a row is as the game was written. */
+export const economyFactor = table(
+  { name: "economy_factor", public: false },
+  {
+    definitionId: t.string().primaryKey(),
+    price: t.f64(),
+    stock: t.f64(),
+    swing: t.f64(),
+    comes: t.f64(),
+    goes: t.f64(),
+  },
+);
+/** One row from the first change on: names the state of those, so that nobody reads them for nothing. */
+export const economyState = table(
+  { name: "economy_state", public: false },
+  {
+    id: t.u32().primaryKey(),
+    /** The operation that made it. */
+    key: t.string(),
+    changedMicros: t.i64(),
+  },
+);
+export const visibleEconomyProjection = t.row("VisibleEconomyRow", {
+  definitionId: t.string().primaryKey(),
+  price: t.f64(),
+  stock: t.f64(),
+  swing: t.f64(),
+});

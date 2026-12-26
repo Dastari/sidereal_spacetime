@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./kit": "./src/kit/index.ts",
     "./docking-panel": "./src/docking-panel.ts",
+    "./hangar-panel": "./src/hangar-panel.ts",
     "./comms-window": "./src/comms-window.ts",
     "./target-window": "./src/target-window.ts",
     "./rescue-panel": "./src/rescue-panel.ts",
