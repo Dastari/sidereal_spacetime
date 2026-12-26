@@ -183,7 +183,7 @@ test("a lamp is dark while it is broken or has no power, and the key lights lamp
           ...{ id, shipId: S, objectId, performance, hp: 0, maxHp: 40 },
           ...{ state: "destroyed", componentId: "front-light.sm" },
           ...{ catalog: "ship-components-v1@4", revision: 0n },
-          updatedMicros: 0n,
+          ...{ updatedMicros: 0n, vitalMicros: 0n },
         });
       markShipSystemsDirty(ctx, S, "damage");
     });
