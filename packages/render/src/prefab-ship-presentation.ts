@@ -557,6 +557,7 @@ export async function loadPrefabShipPresentation(
           (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
           0,
         ),
+        adapt,
       );
     let systems = systemsOf();
     const shutters = createShipShutters(

@@ -83,6 +83,7 @@ export function shipSystems(
   root: TransformNode,
   controls: Playback,
   ratedW = 0,
+  onGeometryChange?: () => void,
 ) {
   const lamps = root
     .getScene()
@@ -145,9 +146,11 @@ export function shipSystems(
   const lampsOut = offLamps(discrete);
   let covers: ReturnType<typeof shipCovers> | undefined;
   let previous: ShipSystems | undefined;
+  const health = new Map<string, { hp: number; revision: bigint }>();
   let lost: readonly string[] = [];
   function updateDamage(state: ShipSystems | undefined) {
     let shown = false;
+    health.clear();
     faults.clear();
     const damage = new Map<string, number>();
     for (const row of state?.damage ?? []) {
@@ -157,8 +160,8 @@ export function shipSystems(
         damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
       }
     }
-    // A changed visit or loss of the owner-only projection drops all
-    // previous faults, even if the new hull uses identical mount names.
+    // Exterior losses and owner HP arrive independently. Either can
+    // still show a wreck while the other projection is catching up.
     for (const mount of lost) {
       const id = "mount:" + mount;
       damage.set(id, 1);
@@ -172,8 +175,12 @@ export function shipSystems(
       controls.damage = damage;
       shown = true;
     }
-    if (shown && (damage.size || covers))
-      (covers ??= shipCovers(meshes)).update(damage);
+    if (
+      shown &&
+      (damage.size || covers) &&
+      (covers ??= shipCovers(meshes)).update(damage)
+    )
+      onGeometryChange?.();
     controls.mountFaults = faults;
     const out = new Set<string>();
     for (const [id, fault] of faults) if (fault === "off") out.add(id);
@@ -225,7 +232,6 @@ export function shipSystems(
       mesh.material = copy;
     }
   }
-  const health = new Map<string, { hp: number; revision: bigint }>();
   /** `inside`: the rooms are shown, not the hull from outside. */
   const step = (
     state: ShipSystems | undefined,
@@ -281,7 +287,6 @@ export function shipSystems(
         controls.instruments = state?.instruments;
         shown = true;
       }
-      health.clear();
       if (updateDamage(state)) shown = true;
       const machines = new Map<string, MachineSignals>();
       for (const row of state?.weapons ?? []) {

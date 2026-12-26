@@ -6,6 +6,8 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { craneAtRest, craneRest } from "@sidereal/sim/crane";
+import { attachStationCranes } from "./cranes";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -56,7 +58,8 @@ test("only the failed drive in a shared batch tears, goes dark even when paused 
   lamp.material = light;
   const controls = playback();
   controls.paused = true;
-  const systems = shipSystems(root, controls);
+  let changes = 0;
+  const systems = shipSystems(root, controls, 0, () => changes++);
   const motion = machineryMotion([lamp], controls)!;
   const hp = (hp: number) => {
     systems(
@@ -79,6 +82,7 @@ test("only the failed drive in a shared batch tears, goes dark even when paused 
   const dent = cover()!;
   expect(dent.getBoundingInfo().boundingBox.minimum.x).toBeGreaterThan(2);
   hp(4);
+  expect(changes).toBe(1);
   expect(cover()).toBe(dent);
   expect(systems.outside(["b", "missing"])).toEqual(["missing"]);
   motion(0);
@@ -91,6 +95,7 @@ test("only the failed drive in a shared batch tears, goes dark even when paused 
   hp(10);
   expect(cover()).toBeNull();
   expect(light.emissiveIntensity).toBe(lit);
+  expect(changes).toBe(3);
   expect([...drive.getVerticesData("position")!]).toEqual(original);
   expect([...drive.getIndices()!]).toEqual(indices);
 });
@@ -183,4 +188,34 @@ test("station guns share their model but a fault only tears one gun", async () =
   guns.update(2, true, true);
   expect(cover()).toBeNull();
   guns.dispose();
+});
+
+test("a crane power cut leaves the trolley alone, a torn motor follows the trolley and comes off on repair", () => {
+  const crane = KEYSTONE_PLAN.cranes!.find((c) => c.kind === "bridge")!;
+  const cranes = attachStationCranes(
+    scene,
+    {
+      station: { plan: KEYSTONE_PLAN },
+      rooms: { node: () => root, visible: new Set([crane.room]) },
+      materials: { solid: new PBRMaterial("station", scene) },
+    },
+    undefined,
+    undefined,
+    stationFurnishTestKit(),
+  );
+  const pose = craneAtRest(crane, craneRest(crane));
+  const show = (damage?: number) =>
+    cranes.update([{ craneId: crane.id, phase: "off", pose, damage }], [], 0);
+  show();
+  expect(cover()).toBeNull();
+  expect(show(1)).toBe(true);
+  const trolley = scene.getMeshByName(
+    "station-cranes:" + crane.room + ":trolley",
+  ) as Mesh;
+  expect(cover()!.computeWorldMatrix(true).getTranslation().asArray()).toEqual(
+    trolley.thinInstanceGetWorldMatrices()[0]!.getTranslation().asArray(),
+  );
+  expect(show()).toBe(true);
+  expect(cover()).toBeNull();
+  cranes.dispose();
 });

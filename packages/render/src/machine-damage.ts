@@ -1,5 +1,4 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -372,14 +371,23 @@ export function takesCover(piece: string) {
 export function shipCovers(meshes: readonly AbstractMesh[]) {
   const made = new Map<string, { broken: boolean; covers: Mesh[] }>();
   function update(damage: ReadonlyMap<string, number>) {
+    let changed = false;
     for (const [id, record] of made) {
       if (damage.has(id) && record.broken === (damage.get(id) === 1)) continue;
-      for (const mesh of record.covers) mesh.dispose();
+      for (const mesh of record.covers) {
+        mesh.dispose();
+        changed = true;
+      }
       made.delete(id);
     }
     for (const [id, loss] of damage) {
       if (made.has(id)) continue;
-      const groups = new Map<TransformNode, Surface[]>();
+      // A gun may turn after it has been hit. Its yaw pieces and fixed
+      // pieces share bank coordinates at rest, but only the former turn.
+      const groups = new Map<
+        TransformNode,
+        { surfaces: Surface[]; yaw?: AbstractMesh }
+      >();
       for (const mesh of meshes) {
         if (
           !(mesh.parent instanceof TransformNode) ||
@@ -401,24 +409,29 @@ export function shipCovers(meshes: readonly AbstractMesh[]) {
           const positions = mesh.getVerticesData("position"),
             indices = mesh.getIndices();
           if (!positions || !indices) continue;
-          const surfaces = groups.get(mesh.parent) ?? [];
-          surfaces.push({
+          let group = groups.get(mesh.parent);
+          if (!group) groups.set(mesh.parent, (group = { surfaces: [] }));
+          if (mesh.metadata?.orbitalJoint === "yaw") group.yaw ??= mesh;
+          group.surfaces.push({
             positions,
             indices,
             moving: moves(mesh),
             indexStart: range.indexStart,
             indexCount: range.indexCount,
           });
-          groups.set(mesh.parent, surfaces);
         }
       }
       const covers: Mesh[] = [];
-      for (const [parent, surfaces] of groups) {
-        const cover = damagedCover(parent, surfaces, loss === 1);
-        if (cover) covers.push(cover);
+      for (const [parent, { surfaces, yaw }] of groups) {
+        const cover = damagedCover(yaw ?? parent, surfaces, loss === 1);
+        if (cover) {
+          covers.push(cover);
+          changed = true;
+        }
       }
       made.set(id, { broken: loss === 1, covers });
     }
+    return changed;
   }
   return {
     update,
