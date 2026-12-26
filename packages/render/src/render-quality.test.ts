@@ -93,7 +93,7 @@ describe("render quality switches", () => {
     expect(
       applyRenderQualityQuery(
         base,
-        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67&fogMotion=off",
+        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67&fogMotion=off&fogKind=smoke",
       ),
     ).toEqual({
       ...base,
@@ -103,6 +103,7 @@ describe("render quality switches", () => {
       glow: false,
       renderScale: 0.67,
       fogMotion: "off",
+      fogKind: "smoke",
     });
     expect(applyRenderQualityQuery(base, "?x=1")).toEqual(base);
     expect(base).toEqual(RENDER_QUALITY_DEFAULTS);

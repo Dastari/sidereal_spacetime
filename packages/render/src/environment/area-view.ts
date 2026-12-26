@@ -414,7 +414,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
 
       // While they are built nothing is shown of them, and then they come in softly.
       const quality = qualityOf(scene);
-      const showsSky = quality.sky && moving > 0.001 && !f.hidden,
+      const showsSky = moving > 0.001 && !f.hidden,
         showsFog = ambience.fog.density > 0.002 && !f.hidden;
       const step = f.dt / COME_IN_S;
       if (showsSky && theSky().ready()) skyIn = Math.min(1, skyIn + step);

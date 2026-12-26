@@ -1,4 +1,4 @@
-import { limitedScale } from "./render-quality";
+import { deviceQuality, limitedScale } from "./render-quality";
 import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -511,6 +511,7 @@ function build({
   }
 
   const probe = measureHangar(engine, measure, coarse);
+  const defaults = deviceQuality();
   const measuring = () =>
     probe?.active &&
     !busy &&
@@ -571,11 +572,19 @@ function build({
       platforms.push(platform);
       subjectsDirty = true;
     }
+    const settings = measuring() ? probe!.preset : defaults;
+    glow.isEnabled = settings.glow;
+    const mirrorIndex = scene.customRenderTargets.indexOf(mirror);
+    if (settings.reflections && mirrorIndex < 0)
+      scene.customRenderTargets.push(mirror);
+    if (!settings.reflections && mirrorIndex >= 0)
+      scene.customRenderTargets.splice(mirrorIndex, 1);
     const staged = new Set<string>();
     platforms.forEach((platform, i) => {
       const spot = spots[i];
       if (!spot) return platform.set(0, 0, 0);
       platform.root.position.set(spot.x, 0, spot.z);
+      platform.reflect(settings.reflections);
       platform.set(spot.focus, spot.id ? 1 : 0, spot.shown);
       const actor = spot.id ? actors.get(spot.id) : undefined;
       if (!spot.id || !actor) return;
@@ -636,17 +645,14 @@ function build({
     if (measuring()) {
       const label = probe!.status;
       const start = performance.now();
-      glow.isEnabled = probe!.preset.glow;
       if (frame(start) && !dirty) probe!.frame(now, performance.now() - start);
       else probe!.stop();
       if (label !== probe!.status) onInvalidate?.();
+      if (!probe!.active) dirty = true;
       lastFrame = 0;
       return;
     }
-    if (probe) {
-      probe.stop();
-      glow.isEnabled = true;
-    }
+    probe?.stop();
     // Phones draw idle characters at half rate.
     if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
     const since = now - lastFrame,

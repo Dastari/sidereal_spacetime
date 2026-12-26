@@ -92,6 +92,12 @@ const groups: readonly [
     "Space and weather",
     [
       [
+        "fogKind",
+        "Fog kind",
+        "Light",
+        "Auto follows the area. Streaks and smoke need moving fog.",
+      ],
+      [
         "fogDetail",
         "Fog detail",
         "Medium",

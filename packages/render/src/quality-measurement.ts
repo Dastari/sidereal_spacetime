@@ -81,6 +81,7 @@ export function measureHangar(
     elapsed = 0,
     step = 0,
     done = false,
+    lastQuery = -1,
     capturing = false;
   const stop = () => {
     if (capturing) engine.captureGPUFrameTime(false);
@@ -121,8 +122,12 @@ export function measureHangar(
         const trial = trials[PRESETS[step]!];
         trial.frames.push(dt);
         trial.cpu.push(cpu);
-        const ns = capturing ? engine.getGPUFrameTimeCounter().current : 0;
-        if (ns > 0) trial.gpu.push(ns / 1e6);
+        const counter = capturing ? engine.getGPUFrameTimeCounter() : undefined;
+        // The GPU may report a result several frames later. Count it only once.
+        if (counter && counter.count !== lastQuery && counter.current > 0) {
+          lastQuery = counter.count;
+          trial.gpu.push(counter.current / 1e6);
+        }
       }
       if (elapsed < 2500) return;
       elapsed = 0;

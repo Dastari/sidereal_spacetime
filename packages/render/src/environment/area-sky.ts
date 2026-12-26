@@ -4,6 +4,7 @@
  * lies over the sky of the system as far as the ship is in the area, so the two can mix, and is drawn only
  * then. `AREA_SKY` asks one thing: which colour lies in this direction.
  */
+import { qualityOf } from "../quality-presets";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
@@ -22,6 +23,7 @@ vec3 ceiling(vec3 c){float m=max(c.r,max(c.g,c.b));return c/(1.+max(0.,m-${from.
 /** Colour of the moving sky in direction d. Bind it with `bindAreaSky`. */
 export const AREA_SKY = /* glsl */ `
 uniform sampler2D areaNoise;
+uniform float skyMotion;
 uniform vec3 areaMove;     // seconds, and how far the ship has come, in turns of the picture
 uniform vec4 areaBolt;     // direction of the lightning, and how bright it is
 uniform vec2 areaBoltHow;  // light on the whole sky, and the dim flashes far away
@@ -40,6 +42,14 @@ vec3 areaSky(vec3 d){
  float t=areaMove.x;
  // Moved a little with the height, or what is under the horizon would be a mirror of what is over it.
  vec2 at=p*.23+d.y*vec2(.19,-.13)+areaMove.yz;
+ // Keep the authored field colour when motion is off. This branch runs
+ // uniformly, without the folded noise, scrolling detail or distant flashes.
+ if(skyMotion<.5){
+  vec2 cloud=texture2D(areaNoise,at*2.).rg;
+  float body=smoothstep(.29,.71,cloud.r);
+  return (mix(skyLow,skyBody,body)+skyCrest*body*cloud.g*.45)
+   *(1.-skyHow.z*cloud.g*.56)*mix(skyHow.w,1.,smoothstep(-.75,-.25,d.y));
+ }
  // Big clouds bend the next smaller ones, and those the smallest: so they fold into each other.
  vec4 wide=texture2D(areaNoise,at+vec2(t*.0010,-t*.0006));
  vec2 bend=(wide.rg-.5)*.34;
@@ -85,7 +95,7 @@ vec3 areaSky(vec3 d){
 }
 `;
 export const AREA_SKY_UNIFORMS = [
-  ...["areaMove", "areaBolt", "areaBoltHow", "areaBoltHue"],
+  ...["skyMotion", "areaMove", "areaBolt", "areaBoltHow", "areaBoltHue"],
   ...["skyLow", "skyBody", "skyCrest", "skyTorn", "skyFlash", "skyHow"],
 ];
 export const areaSkyFragment = /* glsl */ `
@@ -148,6 +158,7 @@ export function bindAreaSky(
   noise: BaseTexture,
   { age, x, y, bolt, flashes = 0, look }: AreaSkyNow,
 ) {
+  m.setFloat("skyMotion", qualityOf(m.getScene()).sky ? 1 : 0);
   m.setVector3("skyLow", Vector3.FromArray(look.low));
   m.setVector3("skyBody", Vector3.FromArray(look.body));
   m.setVector3("skyCrest", Vector3.FromArray(look.crest));
