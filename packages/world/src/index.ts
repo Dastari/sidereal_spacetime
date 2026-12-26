@@ -69,6 +69,8 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as areaPasses from "./area-passes";
+import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -1265,6 +1267,9 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    areaPassSwitch,
+    areaReady,
+    shipArea,
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
@@ -3112,6 +3117,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     checkAccess(ctx.db, connected, checkTurn);
     checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
+    areaPasses.stepAreaPasses(ctx);
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
@@ -4816,10 +4822,48 @@ export const visibleActuatorExhaust = db.view(
   t.array(sharedViews.visibleActuatorExhaustProjection),
   auth.gameView(sharedViews.visibleActuatorExhaust),
 );
+/** For pages opened before release 51; newer ones ask `near_ship_motion` and the area views. */
 export const visibleShipMotion = db.view(
   { name: "visible_ship_motion", public: true },
   t.array(sharedViews.visibleShipMotionProjection),
   auth.gameView(sharedViews.visibleShipMotion),
+);
+/** Ships around a player that no pass brings, and the passes to the rest (area-passes.ts). */
+export const nearShipMotion = db.view(
+  { name: "near_ship_motion", public: true },
+  t.array(sharedViews.visibleShipMotionProjection),
+  auth.gameView(areaPasses.nearShipMotion),
+);
+export const nearShipExhaust = db.view(
+  { name: "near_ship_exhaust", public: true },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  auth.gameView(areaPasses.nearShipExhaust),
+);
+export const ownAreaPasses = db.view(
+  { name: "own_area_passes", public: true },
+  t.array(areaPasses.areaPassProjection),
+  auth.gameView(areaPasses.ownAreaPasses),
+);
+/** Intent of a page: all areas around this cell have answered, so `near_*` may stop (`since` 0: not any more). */
+export const sayAreasReady = db.reducer(
+  { since: t.u64(), cellX: t.i64(), cellY: t.i64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    areaPasses.sayAreasReady(ctx, args);
+  },
+);
+/** Worked out once for everybody who shows the same pass: nothing here may depend on who asks. */
+export const areaShipMotion = db.anonymousView(
+  { name: "area_ship_motion", public: true },
+  { pass: t.string() },
+  t.array(sharedViews.visibleShipMotionProjection),
+  areaPasses.areaShipMotion,
+);
+export const areaShipExhaust = db.anonymousView(
+  { name: "area_ship_exhaust", public: true },
+  { pass: t.string() },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  areaPasses.areaShipExhaust,
 );
 export const visibleShipDescriptions = db.view(
   { name: "visible_ship_descriptions", public: true },
@@ -5075,6 +5119,11 @@ export const operatorSetGiantAsteroid = db.reducer(
 export const operatorSetFreighters = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(freighters.setFreighters),
+);
+/** Players in space share the work of seeing ships (#1787): off until somebody turns it on. */
+export const operatorSetAreaPasses = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  areaPasses.setAreaPasses,
 );
 /** The patrol of a station that helps against pirates (#1224): off until somebody turns it on. */
 export const operatorSetStationPatrol = db.reducer(

@@ -2,6 +2,7 @@ import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
+import { shipSight } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
   SharedAdmission,
@@ -166,8 +167,6 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationWarnings: "combat",
     ownStationCautions: "combat",
     ownConstructionGrants: "admission",
-    // Remote actuator exhaust plumes
-    visibleShipExhaust: "exhaust",
     // Own-ship flight physics, authored flight fittings & actuator outputs
     ownAuthoredFlights: "flight",
     ownAuthoredFlightFittings: "flight",
@@ -349,6 +348,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
 const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   ownWorldAdmission: "admission",
   visibleShipDescriptions: "appearance",
+  // Joined and subscribed by ship-sight.ts
+  visibleShipExhaust: "exhaust",
   ownRosterEquipment: "appearance",
 } as const satisfies Record<string, RevisionDomain>);
 
@@ -539,6 +540,10 @@ export function bindGameTableRevisions(options: {
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
   );
   attachTable(
+    db.visibleShipExhaust,
+    SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipExhaust,
+  );
+  attachTable(
     db.ownRosterEquipment,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownRosterEquipment,
   );
@@ -681,6 +686,8 @@ export function connect(
       onStatus("offline");
     },
   });
+  // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
+  shipSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,

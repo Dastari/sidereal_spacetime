@@ -548,7 +548,8 @@ export function applyPrefabReplacement(
     if (
       table === "spaceContacts" ||
       table === "scannerSight" ||
-      table === "shipVicinity"
+      table === "shipVicinity" ||
+      table === "shipArea"
     )
       continue;
     const excluded = new Set(selected.map(archiveJson));

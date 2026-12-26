@@ -17,7 +17,8 @@ import {
  * server must register these exact names and regenerate bindings before wiring. */
 export const SHARED_VIEW_SQL = Object.freeze({
   admission: "own_world_admission",
-  ships: "visible_ship_motion",
+  /** The part for this player alone; ship-sight.ts brings the rest and joins both. */
+  ships: "near_ship_motion",
   shipDescriptions: "visible_ship_descriptions",
   bodies: "visible_body_motion",
   bodyDescriptions: "visible_body_descriptions",

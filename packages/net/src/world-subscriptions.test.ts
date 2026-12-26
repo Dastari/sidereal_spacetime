@@ -117,7 +117,7 @@ describe("shared authorized cell scopes", () => {
     expect(sql[8]).toContain("cell_x = 0 AND cell_y = -1");
     expect(
       sql.every((q) =>
-        q.startsWith("SELECT * FROM visible_ship_motion WHERE system_id = '"),
+        q.startsWith("SELECT * FROM near_ship_motion WHERE system_id = '"),
       ),
     ).toBe(true);
     expect(() => sharedCellQueries("x' OR true", { x: 0, y: 0 })).toThrow(

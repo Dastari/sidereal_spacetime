@@ -71,6 +71,7 @@ import {
 import { developerRights } from "./developer";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { startOutlook } from "./station-outlook";
+import { endAreaReady } from "./ship-area";
 import { distanceToStation, stationKnownTo } from "./station-near";
 
 export { distanceToStation, stationKnownTo };
@@ -483,6 +484,7 @@ export function placeOnStation(
     });
   else {
     if (old) return false;
+    endAreaReady(db, characterId);
     db.stationVisit.insert({
       characterId,
       owner: actor.owner,

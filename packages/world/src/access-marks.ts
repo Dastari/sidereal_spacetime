@@ -28,6 +28,7 @@ type Row = Record<string, unknown>;
 /** The time of the running transaction. It is the lowest mark given out, so that a transaction that was
  * undone and one in another process of the module never give the same. */
 let stamp = 0n;
+export const transactionMicros = () => stamp;
 const move = (db: object, topic: string) => noteChange(db, topic, stamp);
 const whoTopic = (owner: Identity) => "who|" + owner.toHexString(),
   aboardTopic = (shipId: string) => "aboard|" + shipId;

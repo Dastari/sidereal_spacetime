@@ -154,6 +154,7 @@ import OperatorReplaceWatchShipReducer from "../operator_replace_watch_ship_redu
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
+import OperatorSetAreaPassesReducer from "../operator_set_area_passes_reducer";
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetDeveloperGrantReducer from "../operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
@@ -217,6 +218,7 @@ import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
+import SayAreasReadyReducer from "../say_areas_ready_reducer";
 import ScrapInMachineReducer from "../scrap_in_machine_reducer";
 import SelectCharacterReducer from "../select_character_reducer";
 import SellBulkGoodsReducer from "../sell_bulk_goods_reducer";
@@ -451,6 +453,7 @@ export type OperatorReplaceWatchShipParams = __Infer<typeof OperatorReplaceWatch
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentinelReducer>;
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
+export type OperatorSetAreaPassesParams = __Infer<typeof OperatorSetAreaPassesReducer>;
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetDeveloperGrantParams = __Infer<typeof OperatorSetDeveloperGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
@@ -514,6 +517,7 @@ export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReduce
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
+export type SayAreasReadyParams = __Infer<typeof SayAreasReadyReducer>;
 export type ScrapInMachineParams = __Infer<typeof ScrapInMachineReducer>;
 export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
 export type SellBulkGoodsParams = __Infer<typeof SellBulkGoodsReducer>;

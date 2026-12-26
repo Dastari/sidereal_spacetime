@@ -585,9 +585,12 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     const engines = ["ownShipPropellant"],
       // The far marks of the scanner plot are looked at once a second.
       scanner = ["ownTargetIntel"],
-      // The first one is for pages opened before release 45.
+      // The first one is for pages opened before release 45, the last two for those before release 51.
+      // Without area passes (#1787, off here) the near ones show all of it.
       outside = [
         "visibleActuatorExhaust",
+        "nearShipExhaust",
+        "nearShipMotion",
         "visibleShipExhaust",
         "visibleShipMotion",
       ],
