@@ -13,6 +13,8 @@ import { lampHaze, lampShader } from "./shader";
 
 /** Fans of one lamp: how far above and below its middle they lie, as a share of the outer angle. */
 const LEVELS = [-0.42, 0, 0.42];
+/** Dust beside the lamp is seen this far, metres. */
+const CLEAR_M = 48;
 
 class LampFans extends MaterialPluginBase {
   constructor(material: StandardMaterial) {
@@ -54,7 +56,9 @@ ${set("float", "fanOpen", "sqrt(max(0.0, 1.0 - fanWay.w * fanWay.w)) / max(0.15,
 ${set("vec3", "fanSide", `normalize(${v3}(fanWay.z, 0.0, -fanWay.x))`)}
 ${set("vec3", "fanUp", "cross(fanWay.xyz, fanSide)")}
 ${set("float", "fanLit", `step(${fan}.x + 0.5, ${u}lampsCount.x)`)}
-${set("float", "fanFar", `fanAt.w * ${fan}.y * fanLit`)}
+// Without fog nothing is seen of a cone after this many metres: no pixels are spent there.
+${set("float", "fanEnd", `min(fanAt.w, ${CLEAR_M.toFixed(1)} + fanAt.w * min(1.0, ${u}lampsFog.w * 20.0))`)}
+${set("float", "fanFar", `fanEnd * ${fan}.y * fanLit`)}
 worldPos = ${gpu ? "vec4f" : "vec4"}(fanAt.xyz + (fanWay.xyz + (fanSide * ${fan}.z + fanUp * ${fan}.w) * fanOpen) * fanFar, 1.0);
 `,
         CUSTOM_VERTEX_MAIN_END: gpu

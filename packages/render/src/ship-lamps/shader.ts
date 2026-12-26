@@ -132,8 +132,10 @@ ${fn(
       ${set(f, "cone", `smoothstep(${u}lampsWay[i].w, ${u}lampsLight[i].w, dot(way, ${u}lampsWay[i].xyz))`)}
       ${set(v3, "back", `normalize(${v3}(0.0, ${LIFT}, 0.0) - way)`)}
       ${set(f, "face", "max(0.0, dot(normal, back))")}
-      if (cone * face > 0.001) {
-        ${set(f, "amount", `cone * lampFall(far, ${u}lampsAt[i].w) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w)`)}
+      // What stands in the way is asked only where light would be seen: that is the dear part.
+      if (bare * face * ${u}lampsLight[i].x > 0.004) {
+        ${set(f, "amount", `bare * lampFree(${u}lampsAt[i].xyz, way, far)`)}
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         sum = sum + light * face;
@@ -195,11 +197,17 @@ ${fn(
   ${set(f, "edge", `smoothstep(${u}lampsWay[i].w, mix(1.0, ${u}lampsLight[i].w, 0.8), middle)`)}
   if (far > ${u}lampsAt[i].w || edge <= 0.0) { return ${v3}(0.0); }
   ${set(f, "time", `${u}lampsCount.w`)}
-  ${set(f, "cloud", `0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06))`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
+  ${set(f, "bare", `edge * edge * lampFall(far, ${u}lampsAt[i].w)`)}
+  ${set(f, "dust", "0.07 * exp(-far * 0.08)")}
+  // Neither clouds nor shadows are worked out where nothing would be seen.
+  if (bare * (dust + 0.1 * fog) * ${u}lampsLight[i].x < 0.0015) { return ${v3}(0.0); }
+  ${gpu ? "var cloud: f32" : "float cloud"} = 0.0;
+  if (fog > 0.0) {
+    cloud = 0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06));
+  }
   // Dust shines close to the lamp even in clear space.
-  ${set(f, "body", `(0.07 * exp(-far * 0.08) + 0.1 * fog * mix(0.35, 1.0, cloud))`)}
-  ${set(f, "amount", `edge * edge * lampFall(far, ${u}lampsAt[i].w) * body * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+  ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
   ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.3 * fog) * amount`)}
   // Never burnt out to white close to the lamp.
   return light / (${v3}(1.0) + light * 0.9);`,
