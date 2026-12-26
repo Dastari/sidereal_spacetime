@@ -5,7 +5,7 @@ import { cdp, launchChrome, repo } from "../prefab-render-harness/cdp.mjs";
 // Run after rifle_technology_pack.py. This isolated renderer opens every level locally.
 const wd = resolve(process.argv[2]);
 const ids = process.argv.slice(3);
-if (ids.length && ids.length !== 2) throw Error("Expected two model ids");
+if (ids.length > 2) throw Error("Expected one or two model ids");
 const pair = JSON.stringify(ids.length ? ids : ["rifle", "beam-rifle"]);
 const src = (
   await build({

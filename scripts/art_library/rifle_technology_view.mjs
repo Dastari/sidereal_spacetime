@@ -80,6 +80,52 @@ const gun = async (s, id, t, lod = "lod0") => {
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  "bulkhead-ballistic": [
+    "Bulkhead",
+    7.2,
+    4.47,
+    34.95,
+    13.36,
+    7.2,
+    4.47,
+    8.19,
+    1.77,
+  ],
+  "sluice-ballistic": ["Sluice", 3.38, 4.46, 35.0, 5.6, 3.38, 4.46, 8.19, 1.91],
+  "portcullis-ballistic": [
+    "Portcullis",
+    6.77,
+    4.48,
+    34.92,
+    12.51,
+    6.77,
+    4.48,
+    8.19,
+    1.94,
+  ],
+  "buttress-ballistic": [
+    "Buttress",
+    6.87,
+    3.89,
+    32.75,
+    13.01,
+    6.87,
+    3.89,
+    8.19,
+    1.86,
+  ],
+  "barbican-ballistic": [
+    "Barbican",
+    6.37,
+    4.47,
+    34.96,
+    11.6,
+    6.37,
+    4.47,
+    8.19,
+    2.47,
+  ],
+
   "drover-ballistic": [
     "Drover",
     4.22,
@@ -182,10 +228,10 @@ const views = {
 export async function icons(pair) {
   const s = studio(780, 440),
     out = {};
-  const board = make(2400, 1160),
+  const board = make(2400, 580 * pair.length),
     c = board.getContext("2d");
   c.fillStyle = "#131e2d";
-  c.fillRect(0, 0, 2400, 1160);
+  c.fillRect(0, 0, board.width, board.height);
   for (const [row, id] of pair.entries()) {
     const y = row * 580;
     c.fillStyle = row ? "#58deee" : "#ff9b4e";
@@ -335,10 +381,10 @@ function fieldPose(a, id, pose) {
 
 export async function inspection(pair) {
   const s = studio(780, 440),
-    board = make(2240, 1060),
+    board = make(2240, 74 + 493 * pair.length),
     c = board.getContext("2d");
   c.fillStyle = "#131e2d";
-  c.fillRect(0, 0, 2240, 1060);
+  c.fillRect(0, 0, board.width, board.height);
   c.fillStyle = "#fff";
   c.font = "bold 28px DejaVu Sans";
   c.fillText(
