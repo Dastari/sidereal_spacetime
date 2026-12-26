@@ -13,7 +13,8 @@ import { signFontMetrics } from "@sidereal/content/station-sign-text";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { wornSkin } from "@sidereal/ui/theme";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createScreenPage, type ScreenView } from "./glass";
+import type { PadCommand } from "../gamepad";
+import { createScreenPage, type ScreenKey, type ScreenView } from "./glass";
 import { createBriefingSource } from "./pages/briefing";
 import {
   SAMPLE_BRIEFINGS,
@@ -207,15 +208,16 @@ test("press a tile, go back, and leave with Escape", () => {
   const page = open("shop", SAMPLE_SIZES[4], "corsair");
   page.press("tile-kind-Rifles");
   expect(page.said).toContain("RIFLES");
-  const escape = {
-    ...{ key: "Escape", code: "Escape", repeat: false },
-    ...{ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false },
-  };
+  // Like the browser's event, whose values are not its own: a copy is empty.
+  const pressed = (key: string, code: string): ScreenKey =>
+      Object.create({
+        ...{ key, code, repeat: false },
+        ...{ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false },
+      }),
+    escape = pressed("Escape", "Escape");
   // Who walks away leaves: the page does not keep the keys for walking.
   for (const key of ["w", "a", "s", "d"])
-    expect(
-      page.host.key({ ...escape, key, code: `Key${key.toUpperCase()}` }),
-    ).toBe(false);
+    expect(page.host.key(pressed(key, `Key${key.toUpperCase()}`))).toBe(false);
   page.host.key(escape);
   page.paint();
   expect(page.said).not.toContain("RIFLES");
@@ -224,6 +226,37 @@ test("press a tile, go back, and leave with Escape", () => {
   expect(page.leave).toHaveBeenCalledOnce();
   // The player's own interface keeps its look.
   expect(wornSkin()).toBeUndefined();
+});
+
+test("a controller chooses a tile, presses it, goes back and leaves", () => {
+  vi.stubGlobal(
+    "KeyboardEvent",
+    class {
+      constructor(type: string, of: object) {
+        Object.assign(this, of, { type, preventDefault() {} });
+        Object.assign(this, { stopImmediatePropagation() {} });
+      }
+    },
+  );
+  const page = open("shop", SAMPLE_SIZES[4], "corsair"),
+    pad = (...commands: PadCommand[]) =>
+      commands.forEach((command) => {
+        page.host.pad(command);
+        page.paint();
+      });
+  pad("right");
+  const first = page.host.ui!.focus;
+  expect(page.keys()).toContain(first);
+  pad("right");
+  expect(page.host.ui!.focus).not.toBe(first);
+  page.host.ui!.focus = "tile-kind-Rifles";
+  pad("confirm");
+  expect(page.said).toContain("RIFLES");
+  pad("back");
+  expect(page.said).not.toContain("RIFLES");
+  expect(page.leave).not.toHaveBeenCalled();
+  pad("back");
+  expect(page.leave).toHaveBeenCalledOnce();
 });
 
 test("a briefing says nothing before it was read, and fits when it was", () => {

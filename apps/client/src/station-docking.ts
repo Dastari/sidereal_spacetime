@@ -59,6 +59,7 @@ import {
   holdRings,
   laneGates,
   berthRoute,
+  wayAhead,
 } from "@sidereal/sim/station-lanes";
 import {
   CARGO_WAIT_TEXT,
@@ -819,7 +820,8 @@ export function berthLead(db: Db):
         ? holdRings(plan, route?.lane)[0]?.at
         : claim.phase !== "assigned"
           ? undefined
-          : (gate?.at ?? (fit && ([fit.pose.x, fit.pose.y] as const)));
+          : (gate?.at ??
+            (fit && wayAhead(plan, fit, motionInStation(host, motion))));
   if (!at) return { planId };
   const [x, y] = stationToWorld(host, at);
   return {

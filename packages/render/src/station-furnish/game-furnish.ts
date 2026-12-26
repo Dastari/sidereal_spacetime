@@ -32,7 +32,7 @@ import pieceFiles from "./piece-files.json";
 /** Which file a piece is in. A test compares the list with the files. */
 const FILE_OF: ReadonlyMap<string, string> = new Map([
   ...Object.entries(pieceFiles).flatMap(([group, ids]) =>
-    ids.map((id) => [id, `/assets/station/furnish-r007/${group}.glb`] as const),
+    ids.map((id) => [id, `/assets/station/furnish-r008/${group}.glb`] as const),
   ),
   // The same machines as on ships (#858).
   ...STATION_MACHINES.map((id) => [id, machineKitUrl(id)] as const),
@@ -159,7 +159,7 @@ export function stationFurnishPiecesOf(
 ): Pick<StationPieceSet, "dress" | "fixture"> {
   const plain = createStationPieces();
   return {
-    dress: stationFurnishDress(kit),
+    dress: stationFurnishDress(kit, { pages: true }),
     fixture: Object.fromEntries(
       Object.entries(stationFurnishFixtures(kit)).map(([kind, draw]) => [
         kind,

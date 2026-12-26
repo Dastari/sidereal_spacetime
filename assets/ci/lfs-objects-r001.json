@@ -34303,6 +34303,34 @@
       ]
     },
     {
+      "path": "assets/ci/furnish-r008-lfs.tar.xz",
+      "bytes": 66100,
+      "sha256": "e2af09039eff0bd9d5c84d3a1831748b2c23696e2efae512aa60cb51b7fa32e2",
+      "status": "Raised wall screens of stations (#924)",
+      "objects": [
+        {
+          "sha256": "2599182c37facbcd1fcefe1979b0ecd0841f2cd05884ea0944677ee951f5266e",
+          "bytes": 242108
+        },
+        {
+          "sha256": "379bf00324d1babaf1a1cf9cb1feafbf8164c1f47a3ca7df240e2ac121d49d9c",
+          "bytes": 246864
+        },
+        {
+          "sha256": "48bd6f7a9504d77b6f2d92f791909b63cf75f5b8db0df1ee476507db5b80ffd5",
+          "bytes": 6276
+        },
+        {
+          "sha256": "f1897bd6570a9fee9628eecab2ff13784c10b0b4c9269e06fe75c85e0659d07b",
+          "bytes": 35880
+        },
+        {
+          "sha256": "facf0aeb68b05648d67c8764766938ee0031475f38c32997c490668f9bc333a3",
+          "bytes": 59056
+        }
+      ]
+    },
+    {
       "path": "assets/ci/ship-cameras-r001-lfs.tar.xz",
       "bytes": 24376,
       "sha256": "46ff327ae0a2565845326b1f609f56bc6f0bc57aabaece2964f00d7213250244",

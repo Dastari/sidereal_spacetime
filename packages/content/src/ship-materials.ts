@@ -54,6 +54,9 @@ type Mix = Partial<Record<ShipMaterial, number>>;
 /** Shares of what is built in place (#1045). */
 const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
 const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
+/** Furniture that needs power and is glass in a frame. */
+const SCREENS: readonly string[] = ["cabin.screen.wall"];
+const PANE: Mix = { "metal-frame": 1, glass: 1 };
 /** The crystal in a jump drive: 200 kg in one of 6.5 t. */
 const CRYSTAL_PARTS = 2,
   JUMP_DRIVE_PARTS = 65;
@@ -152,8 +155,13 @@ export const STRUCTURE_MATERIALS = {
   /** Glass in the roof or in front of the bridge, on top of the hull around it. */
   glass: (areaM2: number): Bill =>
     split(structure(areaM2 * SLAB_M), { glass: 9, "pressure-seal": 1 }),
-  furniture: (volumeM3: number): Bill =>
-    split(buildPrice("machine", volumeM3)["iron-ingot"], HALF),
+  furniture: (volumeM3: number, design = ""): Bill => {
+    const screen = SCREENS.includes(design),
+      price = buildPrice("machine", volumeM3, screen),
+      bill = split(price["iron-ingot"], screen ? PANE : HALF);
+    // The copper of what needs power is its wiring.
+    return screen ? { ...bill, wire: price["copper-cathode"] } : bill;
+  },
   mount: (kind: "fixed" | "turret", massKg: number): Bill =>
     split(
       massKg,
@@ -237,7 +245,10 @@ export function shipMaterials(
       if (!s.designId.startsWith("cargo."))
         addBill(
           built,
-          rate.furniture((s.size[0] * s.size[1] * s.heightTexels) / 16),
+          rate.furniture(
+            (s.size[0] * s.size[1] * s.heightTexels) / 16,
+            s.designId,
+          ),
         );
   }
   for (const e of ship.edges)

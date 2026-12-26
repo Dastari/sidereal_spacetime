@@ -220,14 +220,15 @@ function numbered(cameras: ShipCamera[]) {
 }
 
 /** The glasses of the round desk, from its middle: metres to the right of who sits
- * there, away from them, and over the floor. From `cabin.command.front`. */
+ * there, away from them, and over the floor. From `cabin.command.front`, a good
+ * centimetre before what is painted there. */
 const DESK = [
   // The two round corners beside the middle turn by 15 degrees.
-  { id: "port", right: -0.711, off: 0.288, turn: -15, wide: 0.352 },
-  { id: "main", right: 0, off: 0.345, turn: 0, wide: 0.86 },
-  { id: "starboard", right: 0.711, off: 0.288, turn: 15, wide: 0.352 },
+  { id: "port", right: -0.708, off: 0.277, turn: -15, wide: 0.352 },
+  { id: "main", right: 0, off: 0.333, turn: 0, wide: 0.86 },
+  { id: "starboard", right: 0.708, off: 0.277, turn: 15, wide: 0.352 },
 ] as const;
-const DESK_Z_M = 1.01,
+const DESK_Z_M = 1.012,
   DESK_HIGH_M = 0.362,
   DESK_LEAN_DEG = 12;
 /** Height over width of a camera picture. */
