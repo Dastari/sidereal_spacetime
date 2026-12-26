@@ -175,10 +175,7 @@ export function pirateNews(db: Context["db"], id: string, now: bigint) {
     out = own.some((s) => s.stage !== "beaten"),
     // The rest begins when one has fled, and is as long as this.
     fled = row.restMicros ? row.restMicros - PIRATES.restMicros : 0n,
-    last = own.reduce(
-      (a, s) => (s.stageMicros > a ? s.stageMicros : a),
-      fled,
-    );
+    last = own.reduce((a, s) => (s.stageMicros > a ? s.stageMicros : a), fled);
   return {
     ...{ systemId: base.systemId, x: base.x, y: base.y },
     words: {

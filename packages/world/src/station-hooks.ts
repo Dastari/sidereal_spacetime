@@ -15,11 +15,7 @@ import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
 import { leaveTalk, stepTalks } from "./rules/dialogues";
-import {
-  leaveReading,
-  stepHearing,
-  stepReadings,
-} from "./rules/knowledge";
+import { leaveReading, stepHearing, stepReadings } from "./rules/knowledge";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
