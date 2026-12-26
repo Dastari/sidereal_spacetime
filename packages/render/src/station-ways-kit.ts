@@ -1046,8 +1046,7 @@ export function stationWaysKit(
               `${name} ${mine[0]!.id} ${layer}`,
               scene,
             );
-            if (mesh && /^leaf\.(?!lift)/.test(mine[0]!.id))
-              staysSolid(mesh);
+            if (mesh && /^leaf\.(?!lift)/.test(mine[0]!.id)) staysSolid(mesh);
             return mesh
               ? [finish(mesh, node, materials[layer], layer === "clear")]
               : [];

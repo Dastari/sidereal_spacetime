@@ -266,9 +266,9 @@ const hangarRows = (db: Db, stationId: string) =>
 /** The kind of the berth that a claim names. */
 function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
   const host = db.visibleStations.stationId.find(claim.stationId);
-  return (
-    host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
-  );
+  return host
+    ? planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
+    : undefined;
 }
 /** The ship stands in its own hangar, where there is nothing of space to see. Read from its berth:
  * `own_hangars` has rows only for who walks on the station, not for the pilot aboard. */
@@ -536,8 +536,7 @@ function berthsForWalker(
 }
 
 let offers:
-  | { key: string; free: DockingPanelState["free"]; any: boolean }
-  | undefined;
+  { key: string; free: DockingPanelState["free"]; any: boolean } | undefined;
 /** Every berth to walk ashore from that nobody has, whatever its size. */
 const openBerths = (plan: StationPlan, status: BerthTraffic) =>
   shipBerths(plan).flatMap(({ id, kind }) =>

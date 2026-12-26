@@ -99,7 +99,5 @@ it("names a landing pad on the signs of its bay and of the hangar below", () => 
   for (const { rooms, berths } of [KEYSTONE_CLOSED_PLAN, TUMBE_PLAN])
     for (const { id, room, hangar } of berths.filter((b) => b.kind === "pad"))
       for (const at of [room, hangar])
-        expect(rooms.find((r) => r.id === at)!.code).toMatch(
-          RegExp(`-${id}$`),
-        );
+        expect(rooms.find((r) => r.id === at)!.code).toMatch(RegExp(`-${id}$`));
 });

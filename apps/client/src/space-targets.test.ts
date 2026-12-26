@@ -182,14 +182,8 @@ it("loses what the server no longer shows", () => {
 
 it("reads no distance to the station that one is inside of", () => {
   const read = (inside?: string) =>
-    targetReadings(
-      world(),
-      "space:station:k",
-      from,
-      places,
-      undefined,
-      inside,
-    ).length;
+    targetReadings(world(), "space:station:k", from, places, undefined, inside)
+      .length;
   expect(read()).toBe(3);
   expect(read("other")).toBe(3);
   expect(read("k")).toBe(0);

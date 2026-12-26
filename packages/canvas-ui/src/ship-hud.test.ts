@@ -639,7 +639,7 @@ test("only a ship with lamps shows their switches, and each turns its own kind",
   expect(lamps.mock.calls).toEqual([["front"], ["spot"]]);
 });
 
-it("stands the panel of a lift beside the quick slots, or over them", () => {
+test("stands the panel of a lift beside the quick slots, or over them", () => {
   const at = (width: number, height: number) => {
     const bar = actionBarRect(width, height),
       { interaction } = contextHudRects(width, height, false),

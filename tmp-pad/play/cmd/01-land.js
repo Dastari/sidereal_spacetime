@@ -14,8 +14,11 @@ op("tumbe-station", O.x, O.y, m.systemId, me); await ev(`window.O = ${JSON.strin
 say("stations", JSON.stringify(await J("[...conn.db.visibleStations.iter()].map((g) => [g.stationId, g.planId, g.planRevision, g.x, g.y])")));
 const T = (18 * Math.PI) / 180, W = (x, y) => [-61.489 + x * Math.cos(T) - y * Math.sin(T), -41.916 + x * Math.sin(T) + y * Math.cos(T)];
 let [x, y] = W(-60, 20); op("move", ship, O.x + x, O.y + y, -Math.PI / 2 + T); await sleep(5000);
-await size(1280, 720); await ids(); await see(/dock/); await draw3d(true); await sleep(15000); await shot("a0-outside"); await draw3d(false);
+await size(1280, 720); await key("Tab"); await sleep(2500); await ids();
+for (let i = 0; i < 8 && !(await hits()).some((h) => h.id === "dock-ask"); i++) { await key("Period"); await sleep(800); }
+await see(/dock/); await draw3d(true); await sleep(15000); await shot("a0-outside"); await draw3d(false);
 await click("dock-ask"); await sleep(1200); await see(/dock/); await shot("a1-list"); await click("dock-P1"); await sleep(2500);
+if (!(await J("claim()"))) say("BY HAND", await ev(`conn.reducers.requestStationBerth({ stationId: "tumbe-test", berthId: "P1", operationId: crypto.randomUUID() }).then(() => "ok", String)`)); await sleep(1500);
 say("claim", JSON.stringify(await J("claim()"))); await see(/dock/); await draw3d(true); await sleep(6000); await shot("a2-assigned"); await draw3d(false);
 [x, y] = W(25, 20); op("move", ship, O.x + x, O.y + y, -Math.PI / 2 + T);
 await size(960, 540); await draw3d(true);
