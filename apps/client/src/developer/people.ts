@@ -1928,7 +1928,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         );
     return {
       title: "PATROL SHIPS",
-      detail: "Come when pirates threaten a ship near the station",
+      detail: "Against pirates nearby",
       icon: "ship" as const,
       close: () => select(undefined),
       tools: [],
@@ -2291,7 +2291,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       figure.release();
     },
     refresh() {
-      if (open && !waiting) void show(open.id);
+      if (!open) return;
+      if (!waiting) void show(open.id);
       void readShops();
     },
     close() {

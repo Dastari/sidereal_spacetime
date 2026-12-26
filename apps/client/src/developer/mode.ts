@@ -894,6 +894,7 @@ export function openDeveloperMode(host: DeveloperHost) {
           maps.refresh();
           stories.refresh();
           economy.refresh(done);
+          people.refresh();
           if (done?.kind === "goods") return;
           if (!done?.id) return;
           hollow.delete(done.id);
