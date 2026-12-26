@@ -62,7 +62,7 @@ export async function screenSmoke(
       feeds = (p = guard) => [...p.c.db.ownScreenFeeds.iter()],
       people = (p = guard) => [...p.c.db.visibleScreenPeople.iter()],
       looks = (p = guard) => [...p.c.db.visibleScreenLooks.iter()];
-    await putAboard(operator, seen, wait, stationId, "atrium");
+    await putAboard(operator, seen, wait, stationId, "security");
     await putAboard(operator, guard, wait, stationId, "hq");
     put(guard.actor().id, 88, 45.1);
     await wait(() => feeds().length === wall.slots.length, "pictures come up");
