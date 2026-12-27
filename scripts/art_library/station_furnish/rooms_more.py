@@ -627,7 +627,7 @@ def _bay(name, w, d, door, window, side=True, hopper=False):
         r.put("barrel", x - 1.2, d - 0.95, 0, "cargo:blue")
     r.put("arm.loader", w - 3.1, 3.0, 180)
     if hopper:
-        r.put("hopper.4", w - 2.1, d - 2.6)
+        r.put("hopper.4", w - 2.1, d - 2.6, 0, "cargo:amber")
     else:
         r.put("arm.loader", w - 3.1, d - 3.6, 180)
     r.person("crew.b", w - 3.2, door + 3.4, 90)
@@ -1249,8 +1249,8 @@ def wlock():
         r.put("bench.2", x, 7.4)
         r.put("rack.shoes.2", x, 8.3)
         # A double row of lockers in the middle, with a bench before each side.
-        r.put("locker.row.2", x, 4.75, 0, "cargo:amber")
-        r.put("locker.row.2", x, 4.05, 180, "cargo:amber")
+        r.put("locker.row.2", x, 4.75, 180, paint)
+        r.put("locker.row.2", x, 4.05, 0, paint)
         r.put("bench.2", x, 2.5, 180)
     r.wall("s", 13.4, ["bin.sort", 0.2, "rack.luggage.2"])
     r.wall("s", 4.6, ["shelf.linen.2"])
