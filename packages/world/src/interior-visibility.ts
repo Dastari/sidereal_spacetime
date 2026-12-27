@@ -1,3 +1,4 @@
+import { deckGeometryCache } from "./deck-geometry-cache";
 import { activeCharacterFor } from "./active-character";
 /**
  * Server-authoritative interior room/portal visibility scoping (issue #291).
@@ -84,7 +85,6 @@ interface CompiledDeckVisibilityEntry {
   }[];
 }
 
-const MAX_CACHE_ENTRIES = 128;
 const MAX_DOOR_SCAN = 512;
 const MAX_BODY_SCAN = 512;
 /** Edges you look through. The room behind one is visible, the rooms beyond it are not. */
@@ -95,29 +95,13 @@ const GLASS_EDGES: ReadonlySet<string> = new Set([
   "canopy.upright",
 ]);
 
-const visibilityGraphCache = new Map<string, CompiledDeckVisibilityEntry>();
+const visibilityGraphCache = deckGeometryCache<CompiledDeckVisibilityEntry>(
+  (row) => row.documentJson.length + row.idMapJson.length,
+);
 
 /** Clear cached visibility graphs (used in tests reusing instance IDs). */
 export function clearInteriorVisibilityCache() {
   visibilityGraphCache.clear();
-}
-
-function lruGet(key: string): CompiledDeckVisibilityEntry | undefined {
-  const hit = visibilityGraphCache.get(key);
-  if (!hit) return undefined;
-  visibilityGraphCache.delete(key);
-  visibilityGraphCache.set(key, hit);
-  return hit;
-}
-
-function lruSet(key: string, entry: CompiledDeckVisibilityEntry) {
-  if (visibilityGraphCache.has(key)) visibilityGraphCache.delete(key);
-  while (visibilityGraphCache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = visibilityGraphCache.keys().next().value;
-    if (oldest === undefined) break;
-    visibilityGraphCache.delete(oldest);
-  }
-  visibilityGraphCache.set(key, entry);
 }
 
 interface ParsedIdMappings {
@@ -167,7 +151,7 @@ function compileEntryForDeck(
 ): CompiledDeckVisibilityEntry {
   const idMapJson = instance.idMapJson ?? "";
   const cacheKey = `${instance.id}:${instance.revision}:${deck.id}`;
-  const cached = lruGet(cacheKey);
+  const cached = visibilityGraphCache.get(cacheKey);
   if (
     cached &&
     cached.documentJson === instance.documentJson &&
@@ -346,7 +330,7 @@ function compileEntryForDeck(
     knownPortalIds,
     prefabDoors,
   };
-  lruSet(cacheKey, entry);
+  visibilityGraphCache.set(cacheKey, entry);
   return entry;
 }
 

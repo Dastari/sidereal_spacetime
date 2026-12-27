@@ -14,9 +14,9 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { SHIP_KIT_SLOTS, type ShipKitSlot } from "@sidereal/content/ship-kit";
 import { solarCellColour } from "@sidereal/content/ship-component-paint";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { lightsCyan, SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
-import { PLASMA_LAMP } from "../gun-kit/pieces";
+import { PLASMA_LAMP, PLASMA_WARM } from "../gun-kit/pieces";
 import { applySurfaceFinish, shipSlotFamily } from "../molded-plastic";
 
 const pools = new WeakMap<Scene, Map<string, PBRMaterial | StandardMaterial>>();
@@ -159,8 +159,14 @@ export function solarCellMaterial(
 }
 
 /** Roof rings and the systems planner draw by slot, without the gun GLB materials. */
-export function plasmaLightMaterial(scene: Scene, chamber = false) {
-  const key = chamber ? "plasma-chamber" : "plasma-lamp";
+export function plasmaLightMaterial(
+  scene: Scene,
+  part: "lamp" | "chamber" = "lamp",
+  theme?: ShipThemeId,
+) {
+  const chamber = part === "chamber",
+    warm = !!theme && lightsCyan(theme);
+  const key = `plasma-${part}${chamber && warm ? "-warm" : ""}`;
   const p = pool(scene);
   const found = p.get(key);
   if (found) return found as PBRMaterial;
@@ -168,7 +174,7 @@ export function plasmaLightMaterial(scene: Scene, chamber = false) {
   setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
   if (chamber) {
     // The authored chamber at idle (gun_kit/ship_export.py).
-    m.emissiveColor.copyFromFloats(1, 0.05, 0.62);
+    m.emissiveColor = Color3.FromArray(warm ? PLASMA_WARM : [1, 0.05, 0.62]);
     m.emissiveIntensity = 0.4;
   } else m.emissiveColor.copyFromFloats(...PLASMA_LAMP);
   m.albedoColor.copyFrom(m.emissiveColor).scaleInPlace(0.12);
