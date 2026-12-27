@@ -1,3 +1,4 @@
+import { needRoomFor, onShipsOf } from "./player-shares";
 import { mayInspect, rememberTaking } from "./station-lockers";
 import { propertyAllows } from "./station-lock-rights";
 import { carryLimitOf } from "./ability-state";
@@ -1765,14 +1766,18 @@ export function setShipInventoryGrant(
     )
       fail("Inventory grant duration must be 1-3600 seconds");
     if (!existing) {
-      if (ctx.db.shipInventoryGrant.count() >= 256n)
-        fail("Ship inventory grant capacity reached");
-      let shipCount = 0;
-      for (const _row of ctx.db.shipInventoryGrant.by_ship.filter(
-        args.shipId,
-      )) {
-        if (++shipCount >= 8) fail("Per-ship inventory grant capacity reached");
+      const given = (shipId: string) =>
+          ctx.db.shipInventoryGrant.by_ship.filter(shipId),
+        here = [...given(args.shipId)],
+        over = here.find((row) => row.revoked);
+      // What was taken back keeps its row until it runs out. It makes room for a new one.
+      if (here.length >= 8) {
+        if (!over) fail("Per-ship inventory grant capacity reached");
+        ctx.db.shipInventoryGrant.id.delete(over.id);
       }
+      needRoomFor("access", ctx.db.shipInventoryGrant.count(), () =>
+        onShipsOf(ctx.db, ctx.sender, given),
+      );
     }
     const row = {
       id: grantId,

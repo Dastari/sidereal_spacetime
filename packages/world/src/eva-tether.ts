@@ -25,6 +25,9 @@ import {
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import { rescueAnswerSeconds } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { BRING_ABOARD, abilityKey, showCue } from "./ability-state";
 import { isDead } from "./combat-damage";
 import { freeDeckSpot } from "./character-death";
 import { spaceObserver } from "./shared-world-views";
@@ -288,6 +291,7 @@ export function attachEvaTether(
     createdMicros: existing?.createdMicros ?? now,
     updatedMicros: now,
     thrownBy: "",
+    askedShipId: "",
   };
   if (existing) ctx.db.evaTetherLink.id.update(row);
   else ctx.db.evaTetherLink.insert(row);
@@ -381,9 +385,34 @@ export function detachEvaTether(
   );
 }
 
+type Character = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
+type Body = NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>;
+
+/** Nobody is asked who cannot answer or cannot get anywhere alone, nor on the way back to the ship
+ * they own or came out of. A pass does not count: its owner gives it without asking. */
+function comesWithoutAsking(
+  ctx: Context,
+  target: Character,
+  body: Body,
+  shipId: string,
+) {
+  if (!target.connected || isDead(ctx, target.id)) return true;
+  if (
+    body.exitShipId === shipId ||
+    ctx.db.ship.id.find(shipId)?.owner.isEqual(target.owner)
+  )
+    return true;
+  const suit = ctx.db.evaSuit.characterId.find(target.id);
+  return (
+    !!suit &&
+    !(suit.propellantKg > 0 && suit.powerJ > 0 && suit.oxygenLitres > 0)
+  );
+}
+
 /**
- * Pull a tethered EVA spacewalker (alive, zero-propellant, or incapacitated) directly
- * aboard `shipId` through an open exterior door that the rescuer is authorized to enter.
+ * Pull a tethered EVA spacewalker aboard `shipId` through an open exterior door that the rescuer is
+ * authorized to enter. Somebody who can look after themselves is asked first and comes with their
+ * yes (`agreeToRescue`).
  */
 export function boardTetheredRescue(
   ctx: Context,
@@ -401,18 +430,66 @@ export function boardTetheredRescue(
     shipId: args.shipId,
   });
   if (checkReceipt(ctx, rescuer.id, args.operationId, requestJson)) return;
+  const way = rescueWay(ctx, rescuer, args.targetCharacterId, args.shipId);
+  if (comesWithoutAsking(ctx, way.targetActor, way.targetBody, args.shipId))
+    bringAboard(ctx, rescuer, way, args.operationId);
+  else {
+    const now = ctx.timestamp.microsSinceUnixEpoch,
+      open = ctx.db.abilityCue.key.find(abilityKey(rescuer.id, BRING_ABOARD));
+    if (open?.target === way.targetActor.id && open.untilMicros > now)
+      throw new SenderError("You asked them already. Wait for the answer");
+    ctx.db.evaTetherLink.id.update({ ...way.link, askedShipId: args.shipId });
+    showCue(
+      ctx,
+      rescuer.id,
+      BRING_ABOARD,
+      rescueAnswerSeconds.read(economyFactors()) * 1000,
+      way.targetActor.id,
+    );
+  }
+  writeReceipt(
+    ctx,
+    rescuer.id,
+    args.operationId,
+    requestJson,
+    way.link.id,
+    way.link.revision + 1n,
+  );
+}
+/** The yes of the person on the line. All that was true when they were asked must still be true. */
+export function agreeToRescue(
+  ctx: Context,
+  rescuer: Character,
+  target: Character,
+) {
+  const shipId = ctx.db.evaTetherLink.id.find(rescuer.id)?.askedShipId;
+  if (!shipId) throw new SenderError("This offer is over");
+  bringAboard(
+    ctx,
+    rescuer,
+    rescueWay(ctx, rescuer, target.id, shipId),
+    `agreed:${ctx.newUuidV4().toString()}`,
+  );
+}
 
+/** The open door, the free way and the right to go through it, or the reason why not. */
+function rescueWay(
+  ctx: Context,
+  rescuer: Character,
+  targetCharacterId: string,
+  shipId: string,
+) {
   const link = ctx.db.evaTetherLink.id.find(rescuer.id);
   if (
     !link ||
     link.targetKind !== "eva_body" ||
-    link.targetId !== args.targetCharacterId
+    link.targetId !== targetCharacterId
   ) {
     throw new SenderError("Target character is not tethered to you");
   }
   const rescuerBody = ctx.db.evaBody.characterId.find(rescuer.id);
-  const targetBody = ctx.db.evaBody.characterId.find(args.targetCharacterId);
-  const targetActor = ctx.db.character.id.find(args.targetCharacterId);
+  const targetBody = ctx.db.evaBody.characterId.find(targetCharacterId);
+  const targetActor = ctx.db.character.id.find(targetCharacterId);
   if (!rescuerBody || !targetBody || !targetActor) {
     throw new SenderError("Both rescuer and target must be in EVA");
   }
@@ -420,7 +497,7 @@ export function boardTetheredRescue(
     throw new SenderError("Rescuer and target are in different systems");
   }
 
-  const access = evaEntryAllowed(ctx, rescuer, args.shipId, {
+  const access = evaEntryAllowed(ctx, rescuer, shipId, {
     kind: "door",
     id: "",
   });
@@ -430,13 +507,13 @@ export function boardTetheredRescue(
   const targetBoarding = resolveBoardingAuthority(
     ctx,
     targetActor,
-    args.shipId,
+    shipId,
     targetBody.exitShipId || targetActor.shipId,
   );
   if (!targetBoarding.ok) {
     throw new SenderError(targetBoarding.reason);
   }
-  const binding = shipPrefabBinding(ctx.db, args.shipId);
+  const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) throw new SenderError("Ship has no exterior airlock doors");
   const open = openExteriorDoors(ctx.db, binding);
   const shipPose = shipPoseOf(targetBoarding.access.motion);
@@ -471,13 +548,22 @@ export function boardTetheredRescue(
       `Open exterior door within ${EVA_TETHER_LIMITS.rescueBoardRangeM} m of both rescuer and target required`,
     );
   }
-
+  return { link, targetActor, targetBody, targetBoarding, nearestDoor, shipId };
+}
+function bringAboard(
+  ctx: Context,
+  rescuer: Character,
+  way: ReturnType<typeof rescueWay>,
+  operationId: string,
+) {
+  const { link, targetActor, targetBody, targetBoarding, nearestDoor, shipId } =
+    way;
   if (
     !takeAboard(
       ctx,
       targetActor,
       targetBody,
-      args.shipId,
+      shipId,
       targetBoarding,
       nearestDoor.inside,
     )
@@ -491,23 +577,15 @@ export function boardTetheredRescue(
     { objectId: targetActor.id, objectKind: "character" },
     "object.updated",
     {
-      causationId: `rescue:${link.id}:${args.operationId}`,
+      causationId: `rescue:${link.id}:${operationId}`,
       actorId: rescuer.id,
     },
     {
       action: "eva.tether_rescued",
-      shipId: args.shipId,
+      shipId,
       entryId: nearestDoor.id,
       rescuerId: rescuer.id,
     },
-  );
-  writeReceipt(
-    ctx,
-    rescuer.id,
-    args.operationId,
-    requestJson,
-    link.id,
-    link.revision + 1n,
   );
 }
 
@@ -595,6 +673,7 @@ export function reelToDoor(
     createdMicros: now,
     updatedMicros: now,
     thrownBy,
+    askedShipId: "",
   };
   if (old) ctx.db.evaTetherLink.id.update(row);
   else ctx.db.evaTetherLink.insert(row);
@@ -646,11 +725,8 @@ export function clearAllEvaTethersFor(ctx: Context, characterId: string) {
 /** Scheduled 20 Hz step (runs inside `stepEva` after `stepBody`). */
 export function stepEvaTethers(ctx: Context) {
   if (!ctx.db.evaTetherLink) return;
-  const links: TetherRow[] = [];
-  for (const link of ctx.db.evaTetherLink.iter()) {
-    if (links.length >= 64) break;
-    links.push(link);
-  }
+  // One for each person outside at most.
+  const links = [...ctx.db.evaTetherLink.iter()];
   links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   for (const link of links) {
@@ -800,9 +876,7 @@ export function visibleEvaTetherLinks(ctx: ReadContext) {
   if (!origin) return [];
   const { admitted } = origin;
   const out = [];
-  let examined = 0;
   for (const row of ctx.db.evaTetherLink.by_system.filter(admitted.systemId)) {
-    if (++examined > 128) break;
     const sourceBody = ctx.db.evaBody.characterId.find(row.sourceCharacterId);
     if (
       sourceBody &&
