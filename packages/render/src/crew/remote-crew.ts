@@ -17,7 +17,12 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
-import { hullHold, type HullPoint, type SpaceHold } from "../eva/eva-hands";
+import {
+  hullHold,
+  poseOutside,
+  type HullPoint,
+  type SpaceHold,
+} from "../eva/eva-hands";
 import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -41,10 +46,8 @@ import {
 } from "./crew-work";
 import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
-import {
-  createEvaBodyPresentation,
-  evaHipLiftCorrection,
-} from "../eva/eva-body";
+import { angleDelta } from "../camera";
+import { createEvaBodyPresentation } from "../eva/eva-body";
 
 /** Server-projected presentation of another character (current_interior_crew + visible_crew_presentation). */
 export interface RemoteCrewState {
@@ -136,6 +139,8 @@ interface Entry {
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
+  /** The way it is turned outside. */
+  evaYaw?: number;
   /** Not in the picture yet: it fades in with the first model that can be drawn. */
   fresh?: boolean;
   /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
@@ -742,22 +747,34 @@ export function createRemoteCrew(
           -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
-        if (state.eva) {
-          crew.root.position.y -= evaHipLiftCorrection(state.eva, (clip) =>
-            crew.hasClip(clip),
-          );
+        const hold =
+            state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
+          shown = shownWork(work, d.z, shipRoot),
+          eva =
+            state.eva &&
+            poseOutside(state.eva, crew.root.position, shipRoot, {
+              hold,
+              work: shown,
+              aims: state.aimActive || !!state.dead,
+            });
+        if (eva) {
           // Outside a ship: the accepted heading (or the aim) turns the body; zero-g clips play.
-          crew.root.rotation.y = state.aimActive
-            ? -state.aimAngle
-            : state.eva.localHeading;
+          const yaw = state.aimActive ? -state.aimAngle : eva.localHeading;
+          entry.evaYaw =
+            entry.evaYaw === undefined || reducedMotion || state.aimActive
+              ? yaw
+              : entry.evaYaw +
+                angleDelta(entry.evaYaw, yaw) * -Math.expm1(-dt * 14);
+          crew.root.rotation.y = entry.evaYaw;
           entry.evaBody ??= createEvaBodyPresentation(scene, crew, {
             onMeshes: (meshes) => meshes.forEach((m) => onEffectMesh?.(m)),
           });
-        }
-        entry.evaBody?.update(state.eva, dt, {
+        } else entry.evaYaw = undefined;
+        entry.evaBody?.update(eva, dt, {
           reducedMotion,
           dead: state.dead,
         });
+        if (eva) crew.root.position.y -= entry.evaBody?.lift ?? 0;
         const gait = entry.gait(
           d.speed,
           dt,
@@ -766,7 +783,7 @@ export function createRemoteCrew(
         );
         crew.update({
           weaponPose: entry.held?.phase === "stowed" ? "none" : undefined,
-          eva: state.eva,
+          eva,
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
@@ -776,10 +793,8 @@ export function createRemoteCrew(
           vault: over?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,
-          work: shownWork(work, d.z, shipRoot),
-          hold:
-            state.eva &&
-            (outside?.(entry.state.id) ?? hullHold(state.eva, shipRoot)),
+          work: shown,
+          hold,
           load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,

@@ -125,11 +125,14 @@ export interface VoxelCrewEva {
   walking: boolean;
   /** Held at an airlock hatch while it cycles. */
   cycling: boolean;
+  /** Upright and loose instead of flat: beside a hull, at work, or going along its line. */
+  upright?: boolean;
 }
 
 /** The EVA loop for a state (owner-named clips; the runtime falls back while one is missing). */
 export function voxelCrewEvaClip(eva: VoxelCrewEva): VoxelCrewAction {
-  if (eva.cycling) return "Maglock_Idle";
+  if (eva.cycling || (eva.upright && eva.phase === "free"))
+    return "Maglock_Idle";
   if (eva.phase === "maglocked")
     return eva.walking ? "Maglock_Walk" : "Maglock_Idle";
   if (eva.forward > 0.3) return "ZeroG_Flight";

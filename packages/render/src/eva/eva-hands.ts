@@ -1,6 +1,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { createReach } from "../crew/crew-work";
+import type { VoxelCrewEva } from "../crew/voxel-crew-clips";
 import { createHands, type Hands, type Side } from "../station-people/hands";
 
 /**
@@ -32,6 +33,42 @@ export const hullHold = (
       ship.computeWorldMatrix(),
     ),
   };
+/**
+ * How a body outside is drawn. It floats flat, and rights itself for what its hands do: beside a
+ * hull, at work and along its line. Then it also turns to that, unless the jets push it elsewhere.
+ * `at` and the answer are in the frame of the ship.
+ */
+export function poseOutside<
+  T extends VoxelCrewEva & { localHeading: number; hull?: HullPoint },
+>(
+  eva: T,
+  at: Vector3,
+  ship: TransformNode,
+  does: {
+    hold?: SpaceHold;
+    work?: { at: Vector3 };
+    aims?: boolean;
+  },
+): T {
+  if (eva.phase !== "free" || eva.cycling || does.aims) return eva;
+  const { hold, work } = does,
+    still = Math.max(Math.abs(eva.forward), Math.abs(eva.strafe)) < 0.05,
+    pulls = hold?.kind === "line" && hold.pulls,
+    to = still || pulls ? (work?.at ?? hold?.to) : undefined,
+    upright = !!eva.hull || !!work || pulls || (still && hold?.kind === "beam");
+  if (!upright) return eva;
+  let { localHeading } = eva;
+  if (to && Math.abs(eva.turn) < 0.05) {
+    const there = Vector3.TransformCoordinates(
+        to,
+        Matrix.Invert(ship.computeWorldMatrix()),
+      ),
+      x = there.x - at.x,
+      z = there.z - at.z;
+    if (Math.hypot(x, z) > 0.1) localHeading = Math.atan2(-x, -z);
+  }
+  return { ...eva, upright, localHeading };
+}
 /** Where the line is held: so far before the shoulders and below them, metres. */
 const BEFORE = 0.1,
   BELOW = 0.1;

@@ -75,6 +75,8 @@ export interface VisibleEvaRow {
   phase: string;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   heading: number;
   anchorShipId: string;
   localX: number;
@@ -940,22 +942,16 @@ export function evaStatusLabel(
 
 /** How far from the middle of a body its hands reach a hull, metres. */
 const HULL_REACH_M = EVA.bodyRadiusM + 0.38;
+/** Whoever passes faster than this does not hold on, metres a second. */
+const HOLD_MPS = 1.6;
 /**
- * The nearest point of the hull beside a body that floats still, in the frame of the loaded ship:
- * its hands hold on there. Nothing while the jets push or the hull is out of reach.
+ * The nearest point of the hull beside a body that is not on its way past it, in the frame of the
+ * loaded ship: it rights itself there, and its hands hold on while the jets are off.
  */
 export function hullBeside(
   body: Pick<
     EvaBodyRow,
-    | "phase"
-    | "x"
-    | "y"
-    | "anchorShipId"
-    | "localX"
-    | "localY"
-    | "forward"
-    | "strafe"
-    | "turn"
+    "phase" | "x" | "y" | "anchorShipId" | "vx" | "vy" | "localX" | "localY"
   >,
   ship: ShipPose & { id: string },
   /** The hull of a ship in sight, and where that is. */
@@ -967,19 +963,13 @@ export function hullBeside(
     | undefined,
 ): { x: number; y: number } | undefined {
   const { anchorShipId } = body;
-  if (
-    body.phase === "free" ||
-    !anchorShipId ||
-    Math.max(
-      Math.abs(body.forward),
-      Math.abs(body.strafe),
-      Math.abs(body.turn),
-    ) > 0.05
-  )
-    return undefined;
+  if (body.phase === "free" || !anchorShipId) return undefined;
   const own = anchorShipId === ship.id,
-    of = hullOf(anchorShipId);
-  if (!of || (!own && !of.pose)) return undefined;
+    of = hullOf(anchorShipId),
+    pose = own ? ship : of?.pose;
+  if (!of || !pose) return undefined;
+  const [vx, vy] = pointVelocity(pose, [body.x, body.y]);
+  if (Math.hypot(body.vx - vx, body.vy - vy) > HOLD_MPS) return undefined;
   const edge = hullEdgeDistance(
     of.hull,
     own ? [body.localX, body.localY] : worldToShip(of.pose!, [body.x, body.y]),

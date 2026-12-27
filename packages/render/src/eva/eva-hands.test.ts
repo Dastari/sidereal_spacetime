@@ -10,7 +10,7 @@ import { expect, it } from "vitest";
 import { drawNothing } from "../crew/crew-test-support";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewEva, VoxelCrewMotion } from "../crew/voxel-crew-clips";
-import type { SpaceHold } from "./eva-hands";
+import { poseOutside, type SpaceHold } from "./eva-hands";
 
 const read = (url: string) =>
   new Uint8Array(
@@ -80,9 +80,10 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
   };
   step({ hold: line }, 40);
   expect(crew.lineGrip(new Vector3())).toBe(1);
+  step({ hold: line }, 40, { upright: true });
   let changes = 0,
     leader = 0;
-  step({ hold: line }, 150, { forward: 1 }, () => {
+  step({ hold: line }, 150, { forward: 1, upright: true }, () => {
     crew.root.position.z -= 0.02;
     expect(Math.min(off("L", line.to), off("R", line.to))).toBeLessThan(0.06);
     const now = Math.sign(hand("L").z - hand("R").z);
@@ -99,15 +100,48 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
   expect(crew.lineGrip(new Vector3())).toBe(0);
 
   // Both palms on the plates ahead, and one of them to the button beside.
-  const plates = crew.root.position.z - 0.52,
-    hull: SpaceHold = { kind: "hull", to: new Vector3(0, 0, plates) };
-  step({ hold: hull }, 90);
+  const plates = crew.root.position.z - 0.48,
+    hull: SpaceHold = { kind: "hull", to: new Vector3(0, 0, plates) },
+    up = { upright: true };
+  step({ hold: hull }, 90, up);
   for (const side of ["L", "R"] as const)
     expect(Math.abs(hand(side).z - plates)).toBeLessThan(0.12);
   const button = new Vector3(0.15, 0.95, plates),
     work = { kind: "touch", key: "a", at: button } as const;
-  step({ hold: hull, work }, 28);
+  step({ hold: hull, work }, 28, up);
   expect(Vector3.Distance(hand("R"), button)).toBeLessThan(0.2);
-  step({ hold: hull, combat: true, work }, 60);
+  step({ hold: hull, combat: true, work }, 60, up);
   expect(Math.abs(hand("L").z - plates)).toBeGreaterThan(0.15);
 }, 30000);
+
+it("rights a body for what its hands do and turns it there, but not for the jets or a gun", () => {
+  const ship = new TransformNode("ship", new Scene(new NullEngine())),
+    eva = {
+      ...{ phase: "free" as const, forward: 0, strafe: 0, turn: 0 },
+      ...{ walking: false, cycling: false, localHeading: 1 },
+      upright: undefined as boolean | undefined,
+    },
+    at = new Vector3(4, 1, 2),
+    work = { at: new Vector3(5, 1, 2) },
+    pose = (more: object, does: Parameters<typeof poseOutside>[3]) =>
+      poseOutside({ ...eva, ...more }, at, ship, does);
+  ship.position.x = 100;
+  work.at.x += 100;
+  expect(pose({}, {}).upright).toBeUndefined();
+  // Ahead of a body is -Z of its own frame, so a place at +X is a quarter turn to the right.
+  expect(pose({}, { work })).toMatchObject({
+    upright: true,
+    localHeading: -Math.PI / 2,
+  });
+  const flies = { hull: { x: 0, y: 0 }, forward: 1 };
+  expect(pose(flies, { work })).toMatchObject({
+    upright: true,
+    localHeading: 1,
+  });
+  expect(pose({}, { work, aims: true }).upright).toBeUndefined();
+  const line: SpaceHold = { kind: "line", to: work.at };
+  expect(pose({}, { hold: line }).upright).toBeUndefined();
+  expect(
+    pose({ forward: 1 }, { hold: { ...line, pulls: true } }),
+  ).toMatchObject({ upright: true, localHeading: -Math.PI / 2 });
+});

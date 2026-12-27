@@ -718,7 +718,8 @@ export async function createVoxelCrewVisual(
       stride ? 0.2 : undefined,
     );
     flightNeck?.update(
-      m.eva?.phase === "free" && !m.eva.cycling && !m.dead && !m.downed,
+      m.eva?.phase === "free" &&
+        !(m.eva.cycling || m.eva.upright || m.dead || m.downed),
     );
     if (gaze)
       gaze.update({

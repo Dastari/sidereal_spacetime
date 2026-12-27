@@ -27,6 +27,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Node } from "@babylonjs/core/node";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -340,6 +341,14 @@ async function main() {
     // while hiding every fixture, label and wall. No simulation or collision state is changed.
     const prepared = new Set<AbstractMesh>();
     const floors = new Set<AbstractMesh>();
+    /** Loads, what lies on the floor for them, and safety lines. */
+    const stays = (m: AbstractMesh) => {
+      if (m.metadata?.role === "review-stage") return true;
+      if (/^eva-(tether|anchor)/.test(m.name)) return true;
+      for (let node: Node | null = m; node; node = node.parent)
+        if (/^(crew-load|ship-cargo|ground-item)/.test(node.name)) return true;
+      return false;
+    };
     document.getElementById("labels")!.style.display = "none";
     scene!.onBeforeRenderObservable.add(() => {
       const body = world.getCrewVisual()?.root;
@@ -366,8 +375,7 @@ async function main() {
             }
           } else if (m.metadata?.role === "floor") floors.add(m);
         }
-        if (!floors.has(m) && m.metadata?.role !== "review-stage")
-          m.isVisible = false;
+        if (!floors.has(m) && !stays(m)) m.isVisible = false;
       }
     });
   } else if (q.get("clear") === "1") {
@@ -706,13 +714,16 @@ async function main() {
         // The cursor lies on the deck, so a raised weapon needs its own point.
         const stepped = stairs &&
           q.get("steps") !== "off" && { ground: stairs.ground };
+        // Outside, the game poses the body from what stands beside it; nothing overrides that.
+        const { eva: _, ...own } = step.motion ?? {};
+        const motion = step.outside ? own : step.motion;
         crew()?.setMotionOverride(
           pitch === undefined || !at
             ? stepped
-              ? { ...step.motion, ...stepped }
-              : step.motion
+              ? { ...motion, ...stepped }
+              : motion
             : {
-                ...step.motion,
+                ...motion,
                 aimPoint: at.add(
                   new Vector3(
                     Math.sin(aim) * 6,

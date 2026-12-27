@@ -245,7 +245,7 @@ describe("same-plane scene", () => {
     expect(s.localX).toBeCloseTo(20, 9);
     expect(s.localY).toBeCloseTo(-3, 9);
   });
-  it("finds the hull beside a body that floats still, also of another ship, and none for the jets", () => {
+  it("finds the hull beside a body, also of another ship, and none for whoever flies past", () => {
     const other = { ...ship, x: 160, heading: 2 },
       hullOf = (id: string) => ({
         hull: model,
@@ -262,7 +262,7 @@ describe("same-plane scene", () => {
     expect(at.x).toBeCloseTo(edge[0], 6);
     expect(at.y).toBeCloseTo(edge[1], 6);
     expect(
-      beside({ localX: out[0], localY: out[1], strafe: 1 }),
+      beside({ localX: out[0], localY: out[1], vx: ship.vx + 2 }),
     ).toBeUndefined();
     expect(beside({ localX: out[0] + 0.6, localY: out[1] })).toBeUndefined();
     const [x, y] = shipToWorld(other, out),

@@ -225,6 +225,8 @@ export function createEvaBodyPresentation(
   let pitch = 0;
   let phase: VoxelCrewEva["phase"] | undefined;
   let time = 0;
+  /** The hips come down while it rights itself, not at once. */
+  let lift: number | undefined;
   return {
     /** Per frame. `eva` undefined = aboard (upright, no plume). */
     update(
@@ -233,7 +235,13 @@ export function createEvaBodyPresentation(
       options: { reducedMotion?: boolean; dead?: boolean } = {},
     ) {
       time += dt;
-      const next = eva?.phase;
+      const next = eva?.upright ? "maglocked" : eva?.phase;
+      const lifted = evaHipLiftCorrection(eva, (c) => crew.hasClip(c)),
+        most = options.reducedMotion
+          ? Infinity
+          : (EVA_ZEROG_HIP_LIFT_M * dt) / PITCH_BLEND_S;
+      lift ??= lifted;
+      lift += Math.max(-most, Math.min(most, lifted - lift));
       const transition = evaTransition(phase, next);
       if (
         transition &&
@@ -277,6 +285,10 @@ export function createEvaBodyPresentation(
           width,
         );
       }
+    },
+    /** So much lower the body is drawn, metres: the clips that lie flat lift the hips. */
+    get lift() {
+      return lift ?? 0;
     },
     get pitch() {
       return pitch;

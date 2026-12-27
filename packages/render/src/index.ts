@@ -186,11 +186,8 @@ import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
-import { hullHold, type HullPoint } from "./eva/eva-hands";
-import {
-  createEvaBodyPresentation,
-  evaHipLiftCorrection,
-} from "./eva/eva-body";
+import { hullHold, poseOutside, type HullPoint } from "./eva/eva-hands";
+import { createEvaBodyPresentation } from "./eva/eva-body";
 import {
   createEvaTethers,
   evaTetherMount,
@@ -3185,7 +3182,19 @@ async function buildWorld(
         state.constructionSupportElevation!;
     if (stationVessel)
       walkingElevation += stairsM(displayed.localX, displayed.localY);
-    const eva = state.eva ?? undefined;
+    const outsideHold =
+        state.eva &&
+        ((state.selfCharacterId
+          ? evaTethers.line(state.selfCharacterId)
+          : undefined) ??
+          hullHold(state.eva, shipRoot)),
+      eva = state.eva
+        ? poseOutside(state.eva, avatar.position, shipRoot, {
+            hold: outsideHold ?? undefined,
+            work: shownWork(state.work, walkingElevation, shipRoot),
+            aims: !!state.combat?.active || !!state.dead,
+          })
+        : undefined;
     const awaitingView =
       !!state.awaitingInterior ||
       (!vesselPresented && !!(options.construction || options.station));
@@ -3207,13 +3216,7 @@ async function buildWorld(
     }
     playerView = selectedView.view;
     const evaCamera = playerView === "eva";
-    if (eva)
-      walkingElevation =
-        eva.elevation -
-        evaHipLiftCorrection(
-          eva,
-          (clip) => !!crew && "hasClip" in crew && crew.hasClip(clip),
-        );
+    if (eva) walkingElevation = eva.elevation - (ownEva?.lift ?? 0);
     const dx = displayed.localX - beforeX,
       dy = displayed.localY - beforeY;
     const travelled = Math.hypot(dx, dy);
@@ -3377,12 +3380,7 @@ async function buildWorld(
         seated: !!state.seated && !seatUse,
         use: seatUse,
         work: shownWork(state.work, walkingElevation, shipRoot),
-        hold:
-          eva &&
-          ((state.selfCharacterId
-            ? evaTethers.line(state.selfCharacterId)
-            : undefined) ??
-            hullHold(eva, shipRoot)),
+        hold: outsideHold ?? undefined,
         load: state.load,
         sprinting,
         dead: state.dead ?? false,
