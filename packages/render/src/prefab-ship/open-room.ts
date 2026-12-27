@@ -170,10 +170,10 @@ void main(){
       n=vec3(0.0,1.0,0.0);
     }else{
       float up=q.y-low.y,along=t==far3.x?q.z:q.x;
-      float panel=line(along*0.5,0.012);
+      float panel=max(line(along*0.5,0.018),step(abs(up-1.6),0.02));
       colour=mix(band,wall,step(0.85,up));
       colour=mix(colour,trim,step(abs(up-0.85),0.06));
-      colour*=(t==far3.x?0.8:0.95)*(1.0-0.55*panel)*(0.5+0.5*smoothstep(0.0,0.3,up));
+      colour*=(t==far3.x?0.8:0.95)*(1.0-0.75*panel)*(0.5+0.5*smoothstep(0.0,0.3,up));
       // The light strip under the ceiling.
       lampLight=step(abs(up-2.12),0.07)*step(0.08,abs(fract(along*0.5+0.5)-0.5));
     }
@@ -183,6 +183,8 @@ void main(){
     float glow=lamps*(0.8+0.8*exp(-min(beside.x,beside.y)*0.9));
     float pool=1.0-smoothstep(0.35,1.5,length(q.xz-opening.xz));
     colour*=vec3(1.0,0.93,0.82)*glow+vec3(0.62,0.7,0.85)*(0.16+0.6*pool);
+    // A white wall right under a lamp keeps its panels.
+    colour/=1.0+0.8*max(colour.r,max(colour.g,colour.b));
     colour=mix(colour,vec3(1.0,0.78,0.42)*(0.04+1.1*lamps),lampLight);
   }
   gl_FragColor=vec4(colour*mix(0.12,1.0,rim),1.0);
@@ -257,7 +259,7 @@ function coloursOf(doc: Painted) {
     pale = primary!.scale(0.7),
     grey = new Color3(0.3, 0.31, 0.35);
   return {
-    ...{ wall: primary!, band: secondary, trim: accent! },
+    ...{ wall: primary!.scale(0.8), band: secondary, trim: accent! },
     machines: [pale, secondary, grey, accent!.scale(0.8), secondary, pale],
   };
 }
