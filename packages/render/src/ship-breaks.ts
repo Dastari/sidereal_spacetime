@@ -404,9 +404,9 @@ function create() {
         sz = Math.cos(a),
         d = R * (0.3 + (1.3 + 1.9 * h) * t);
       batch.strip(
-        ...([Shape.Wake, x + sx * (d - R * 0.6 * (1 - v)), y + 0.7] as const),
+        ...([Shape.Trail, x + sx * (d - R * 0.6 * (1 - v)), y + 0.7] as const),
         ...([z + sz * (d - R * 0.6 * (1 - v)), sx, sz] as const),
-        ...([R * 0.6 * (1 - v), R * 0.035, FLAME, 0.9 * (1 - v)] as const),
+        ...([R * 0.6 * (1 - v), R * 0.05, FLAME, 0.9 * (1 - v)] as const),
       );
       batch.piece(
         ...([Shape.Fire, x + sx * d, y + 0.75, z + sz * d] as const),
