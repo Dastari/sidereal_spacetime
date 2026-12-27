@@ -34,6 +34,9 @@ import { laneIds } from "@sidereal/sim/factory";
 import {
   lanesLeavingBy,
   MACHINE_MAX_HP,
+  recipeOf,
+  type FloorState,
+  type PlantStatus,
   type Floor,
 } from "@sidereal/sim/factory-floor";
 import {
@@ -112,6 +115,41 @@ const metres = (p: ConveyorPiece) =>
       ? 1 + (p.rise ?? 1) * LEVEL_M
       : 1;
 
+// One model and one set of lamps for all the lanes. A stroke in progress
+// takes precedence, then a fault or a jam, then a lane waiting for input.
+const priority: Record<PlantStatus, number> = {
+  working: 6,
+  completed: 5,
+  damaged: 4,
+  power: 4,
+  cooling: 4,
+  fuel: 4,
+  blocked: 3,
+  starved: 2,
+  paused: 1,
+  idle: 0,
+  off: 0,
+};
+export function displayedLane(
+  { status, plants }: Pick<FloorState, "status" | "plants">,
+  lanes: readonly string[],
+) {
+  let shown = lanes[0]!;
+  for (let i = 1; i < lanes.length; i++) {
+    const id = lanes[i]!;
+    if (!plants[id]) continue;
+    if (
+      priority[status[id]] > priority[status[shown]] ||
+      (status[id] === "working" &&
+        status[shown] === "working" &&
+        (plants[id].job?.remainingMs ?? Infinity) <
+          (plants[shown].job?.remainingMs ?? Infinity))
+    )
+      shown = id;
+  }
+  return shown;
+}
+
 export function createFloorView(
   scene: Scene,
   shapes: PieceShapes,
@@ -162,6 +200,7 @@ export function createFloorView(
   };
 
   let floor: Floor;
+  let lanes: string[][] = [];
   let force: FloorViewOverride = {};
   let index: FloorIndex;
   let places: SlotPlace[] = [];
@@ -265,6 +304,7 @@ export function createFloorView(
 
   function setFloor(next: Floor, override: FloorViewOverride = {}) {
     floor = next;
+    lanes = floor.state.layout.machines.map(laneIds);
     force = override;
     index = new FloorIndex(floor.state.layout);
     const { pieces } = floor.state.layout;
@@ -584,20 +624,12 @@ export function createFloorView(
       loadBatch(g.load.product).add(s.x, s.y, s.z, s.yaw, s.pitch, 1);
     }
 
-    for (const m of state.layout.machines) {
+    for (const [i, m] of state.layout.machines.entries()) {
       const view = machines.get(m.id);
       if (!view) continue;
-      // The model moves with the lane that is furthest, or stands with the first.
-      const lanes = laneIds(m).filter((id) => state.plants[id]);
-      const [at = m.id] = lanes
-        .filter((id) => state.status[id] === "working")
-        .sort(
-          (a, b) =>
-            (state.plants[a]!.job?.remainingMs ?? 0) -
-            (state.plants[b]!.job?.remainingMs ?? 0),
-        );
+      const at = displayedLane(state, lanes[i]!);
       const plant = state.plants[at];
-      const recipe = floor.catalog.get(plant.target)?.recipe;
+      const recipe = recipeOf(floor.catalog, plant);
       const length = recipe ? batchSeconds(recipe) : 1;
       const working = plant.job && state.status[at] === "working";
       const since = working ? ((state.tick % 20) + alpha) / 20 : 0;
@@ -663,6 +695,7 @@ export function createFloorView(
           const name = m.id + " " + port + lane;
           const open = gateOpen.get(name) ?? 0;
           const target = wanted.has(name) ? 1 : 0;
+          if (open === target && gateOpen.has(name)) continue;
           const step = elapsed / 0.16;
           const next =
             Math.abs(target - open) <= step
