@@ -2003,20 +2003,21 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
-  const speechNow = (): readonly SpeechBubble[] =>
+  const speechNow = (playersOnly = false): readonly SpeechBubble[] =>
     state.hasActor &&
     state.connected &&
     !menu &&
     !inventory?.isOpen() &&
     !warned() &&
     !actions.readService?.()
-      ? [...(actions.speech?.() ?? []), ...(chat?.bubbles() ?? [])].map(
-          (said) => ({
-            ...said,
-            x: said.x / ui.scale,
-            y: said.y / ui.scale,
-          }),
-        )
+      ? [
+          ...(playersOnly ? [] : (actions.speech?.() ?? [])),
+          ...(chat?.bubbles() ?? []),
+        ].map((said) => ({
+          ...said,
+          x: said.x / ui.scale,
+          y: said.y / ui.scale,
+        }))
       : [];
   /** Not in a conversation: then the person speaks for themselves. */
   const marksNow = (): readonly WorkMark[] =>
@@ -2472,11 +2473,14 @@ export function createGameUI(
       ];
       drawQualityHint(ui.height > ui.width ? 220 : 68, []);
       if (canChat()) {
-        for (const bubble of speechNow())
-          drawSpeechBubble(ui, bubble, {
+        const avoid = [...instruments];
+        for (const bubble of speechNow(true)) {
+          const box = drawSpeechBubble(ui, bubble, {
             bounds: ui.phone.room(ui),
-            avoid: instruments,
+            avoid,
           });
+          if (box) avoid.push(box);
+        }
         chat?.draw(ui.height);
       }
       return;
