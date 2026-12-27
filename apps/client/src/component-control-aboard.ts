@@ -21,6 +21,9 @@ import {
   createLiveLines,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
+import { machineOfLane } from "@sidereal/sim/factory";
+import { recipeOf } from "@sidereal/sim/factory-floor";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { machineGapM } from "@sidereal/sim/factory-line-designs";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
@@ -53,7 +56,8 @@ export function createShipLines() {
       floors = live.update(rows, localMs, (now - last) / 1000);
     last = now;
     return rows.map((row): [FactoryLineRow, Line] => {
-      const { floor } = floors.get(row.id)!;
+      const liveLine = floors.get(row.id)!,
+        { floor } = liveLine;
       let line = named.get(row.id);
       if (line?.floor !== floor)
         named.set(row.id, (line = namedLine(floor, row)));
@@ -62,13 +66,23 @@ export function createShipLines() {
         row,
         line.read(
           Object.fromEntries(
-            Object.keys(plants).map((id) => [
-              id,
-              {
-                aboard: true,
-                taps: { power: powered, coolant: cooled !== false, fuel: true },
-              },
-            ]),
+            Object.keys(plants).map((id) => {
+              const output = recipeOf(floor.catalog, plants[id]!)?.output ?? 1;
+              return [
+                id,
+                {
+                  aboard: !readStationDeckId(row.deckId),
+                  history: liveLine
+                    .lastMinute(id)
+                    .map((batches) => ({ made: batches * output })),
+                  taps: {
+                    power: powered,
+                    coolant: cooled !== false,
+                    fuel: true,
+                  },
+                },
+              ];
+            }),
           ),
         ),
       ];
@@ -83,7 +97,12 @@ export function machineStands(
 ): Pick<ControlEntry, "tone" | "state" | "missing"> {
   const { stop, state, order } = v,
     label = MACHINE_STATES[state].label;
-  if (state !== "damaged" && !order?.active)
+  if (
+    state !== "damaged" &&
+    state !== "power" &&
+    !order?.active &&
+    v.remainingMs === undefined
+  )
     return { tone: "off", state: "Has no order", missing: [] };
   if (!stop) return { tone: "good", state: label, missing: [] };
   if (stop.tone === "primary")
@@ -108,26 +127,45 @@ export function productionEntries(
   here: { deckId?: string; x: number; y: number },
   deckOf: (deckId: string) => string,
 ): ControlEntry[] {
+  const names = numbered(
+    lines.flatMap(([row, line]) =>
+      line.stops.flatMap((stop) =>
+        stop.kind === "machine"
+          ? [[row.id + "#" + stop.id, stop.name] as const]
+          : [],
+      ),
+    ),
+  );
   return lines.flatMap(([row, line]) => {
     const layout = layoutOf(row),
       deck = deckOf(row.deckId);
     const machines = line.stops.flatMap((stop): ControlEntry[] => {
       if (stop.kind !== "machine") return [];
-      const { view } = stop,
-        { order } = view,
-        cells = machineCells(layout.machines.find((m) => m.id === stop.id)!),
+      const cells = machineCells(
+          layout.machines.find((m) => m.id === stop.id)!,
+        ),
         middle = (at: number[]) => (Math.min(...at) + Math.max(...at) + 1) / 2,
         near =
           here.deckId === row.deckId &&
           machineGapM(layout, stop.id, [here.x - row.x, here.y - row.y]) <=
             FIXTURE_REACH_M;
-      const power = view.services.find((s) => s.kind === "power");
-      return [
-        {
+      const name = names.get(row.id + "#" + stop.id)!;
+      // Each lane has a separate order. Its switch must address that same lane.
+      return (stop.lanes ?? [stop.view]).map((view, i, lanes): ControlEntry => {
+        const { order, history } = view,
+          power = view.services.find((s) => s.kind === "power"),
+          seconds = history?.length ?? 0,
+          made =
+            history?.reduce((sum, sample) => sum + (sample.made ?? 0), 0) ?? 0,
+          rate = seconds
+            ? Math.round((made * 3600) / seconds) + "/h"
+            : undefined;
+        return {
           ...base,
           ...machineStands(view),
-          id: `machine:${row.id}#${stop.id}`,
-          name: stop.name,
+          id: `machine:${row.id}#${view.id}`,
+          name: lanes.length > 1 ? `${name} · Lane ${i + 1}` : name,
+          rate,
           group: "Production",
           together: "machines",
           at: [
@@ -137,6 +175,10 @@ export function productionEntries(
           deck,
           figures: [
             { label: "Makes", value: view.itemOf(view.product.id).name },
+            {
+              label: "Observed rate",
+              value: rate ? `${rate} (${made} in ${seconds} s)` : "Measuring…",
+            },
             ...(order?.active
               ? [
                   {
@@ -156,18 +198,22 @@ export function productionEntries(
                 label: "Work on its order",
                 on: !order.paused,
                 refusal: !row.mayOrder
-                  ? "Only the owner of the ship gives it orders"
+                  ? readStationDeckId(row.deckId)
+                    ? "Only station staff give orders"
+                    : "Only the owner of the ship gives it orders"
                   : near
                     ? undefined
                     : "Go to the machine",
               }
             : undefined,
-        },
-      ];
+        };
+      });
     });
     if (!line.belts.length) return machines;
     const told = new Set(
-        machines.flatMap((m) => (m.missing.length ? [m.id] : [])),
+        machines.flatMap((m) =>
+          m.missing.length ? [machineOfLane(m.id)] : [],
+        ),
       ),
       ordered = machines.some((m) => m.control?.on),
       finding = findBottleneck(line),
@@ -176,7 +222,13 @@ export function productionEntries(
     const stop = cut
       ? finding
       : dark
-        ? SHIP_POWER_STOP
+        ? readStationDeckId(row.deckId)
+          ? {
+              tone: "warning",
+              title: "Waiting for station power",
+              advice: "Check the breaker and the supply to this section.",
+            }
+          : SHIP_POWER_STOP
         : ordered &&
             finding?.kind === "stopped" &&
             !finding.at.some((id) => told.has(`machine:${row.id}#${id}`))
@@ -209,7 +261,7 @@ export function productionEntries(
         missing: stop ? [stop.title, stop.advice] : [],
         figures: [
           { label: "Belts", value: String(line.belts.length) },
-          { label: "Machines", value: String(machines.length) },
+          { label: "Machines", value: String(layout.machines.length) },
         ],
       },
     ];

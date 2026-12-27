@@ -4,7 +4,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
 import { advanceFloor, saveLine } from "@sidereal/sim/factory-line";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
-import { lineDesign } from "@sidereal/sim/factory-line-designs";
+import { lineDesign, LINE_DESIGNS } from "@sidereal/sim/factory-line-designs";
 import {
   airEntries,
   createShipLines,
@@ -149,4 +149,56 @@ it("says where the power comes from when no reactor runs", () => {
     "232 kW from the station",
   );
   expect(powerText({ ...grid, energyJ: 0 }, 0)).toBe("232 kW needed");
+});
+
+it("addresses the order of each lane and measures its own output on a station", () => {
+  const iron = LINE_DESIGNS[0]!;
+  const floor = createFloor(manufacturingCatalog(), iron.layout, iron.orders, {
+    ore: { stock: { "iron-ore": 400 }, capacity: 1200, lanes: [["iron-ore"]] },
+    goods: { stock: {}, capacity: 1200 },
+  });
+  floor.state.orders = {
+    smelter: { batches: 0, done: 0, paused: true },
+    "smelter~2": { batches: 0, done: 0 },
+  };
+  floor.state.plants["smelter~2"]!.input["iron-ore"] = 10;
+  const row: FactoryLineRow = {
+    id: "works",
+    instanceId: "s",
+    deckId: "s/deck-1",
+    designId: iron.id,
+    name: iron.name,
+    x: 0,
+    y: 0,
+    layoutJson: JSON.stringify(iron.layout),
+    stateJson: saveLine(floor),
+    stockJson: JSON.stringify(floor.state.bins),
+    savedMicros: 5_000_000n,
+    cratesJson: "{}",
+    mayOrder: true,
+  };
+  const read = createShipLines();
+  const entries = (ms: number) =>
+    productionEntries(
+      read([row], ms),
+      { deckId: row.deckId, x: 9.5, y: 4.5 },
+      () => "1",
+    );
+  expect(entries(5000)[0]!.rate).toBeUndefined();
+  const now = entries(65000);
+  expect(now[0]).toMatchObject({
+    id: "machine:works#smelter",
+    rate: "0/h",
+    control: { on: false },
+  });
+  expect(now[1]).toMatchObject({
+    id: "machine:works#smelter~2",
+    control: { on: true },
+    deck: "1",
+  });
+  expect(parseInt(now[1]!.rate!)).toBeGreaterThan(0);
+  expect(
+    now[1]!.figures.find((f) => f.label === "Observed rate")!.value,
+  ).toContain("in 60 s");
+  expect(belts(now).figures).toContainEqual({ label: "Machines", value: "1" });
 });

@@ -42,6 +42,9 @@ const picture = ({ state }: Floor) =>
     state.powered,
     state.cooled,
     state.broken,
+    state.health,
+    state.status,
+    state.faults,
     state.plants,
     state.orders,
     state.belts.loads.map((load) => load?.product),
@@ -58,7 +61,7 @@ export function createLiveLine(
   let known: FactoryLineRow | undefined;
   /** Ticks at which each machine finished a batch, for the last minute. */
   const batches = new Map<string, number[]>();
-  let knownFrom = 0;
+  const knownFrom = new Map<string, number>();
   function run(target: Floor, from: bigint, to: bigint) {
     const { ticks, finished } = advanceFloor(target, ticksBetween(from, to));
     const since = target.state.tick - MINUTE_TICKS;
@@ -84,7 +87,6 @@ export function createLiveLine(
     const fresh = loadLine(catalog, layout, next.stateJson, stock);
     // What was drawn after this moment was a forecast: it is worked out again.
     const { tick } = fresh.state;
-    if (!known) knownFrom = tick;
     for (const [id, list] of batches)
       batches.set(
         id,
@@ -92,9 +94,11 @@ export function createLiveLine(
       );
     const first = !known;
     // Batches of the goods before a change of recipe say nothing about the new ones.
-    if (!first)
-      for (const [id, { target }] of Object.entries(fresh.state.plants))
-        if (floor.state.plants[id]?.target !== target) batches.delete(id);
+    for (const [id, { target }] of Object.entries(fresh.state.plants))
+      if (first || floor.state.plants[id]?.target !== target) {
+        batches.delete(id);
+        knownFrom.set(id, tick);
+      }
     const reached = run(fresh, next.savedMicros, now);
     known = next;
     // The server says what we have on the screen already: only the crates can
@@ -116,7 +120,10 @@ export function createLiveLine(
      * last. Seconds before the first state we know of are left out. */
     lastMinute(machine: string): number[] {
       const { tick } = floor.state;
-      const seconds = Math.min(60, Math.floor((tick - knownFrom) / 20));
+      const seconds = Math.min(
+        60,
+        Math.max(0, Math.floor((tick - (knownFrom.get(machine) ?? tick)) / 20)),
+      );
       const out = new Array<number>(seconds).fill(0);
       for (const at of batches.get(machine) ?? []) {
         const i = seconds - 1 - Math.floor((tick - at) / 20);
