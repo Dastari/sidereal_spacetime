@@ -3303,7 +3303,7 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (state.lockPanel && state.connected) {
+      } else if (state.lockPanel && state.connected && !talking()) {
         const panel = state.lockPanel;
         drawLockPanel(
           ui,
