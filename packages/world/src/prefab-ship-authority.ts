@@ -68,7 +68,7 @@ export type PrefabCharacterRow = NonNullable<
 
 /** Where the new ship appears: a reserved berth, or explicit world XY metres and heading. */
 export type PrefabShipPose =
-  | { kind: "berth"; keystoneOnly?: boolean }
+  | { kind: "berth"; starterPort?: "keystone" | "nelcynda" }
   | { kind: "at"; systemId: string; x: number; y: number; heading: number };
 
 export interface PrefabShipRequest {
@@ -337,7 +337,7 @@ export function installPrefabShip(
             system.id,
             model.hull.radius + model.hull.halfLength,
             owner,
-            request.pose.keystoneOnly,
+            request.pose.starterPort,
           ),
           serverTick,
         }

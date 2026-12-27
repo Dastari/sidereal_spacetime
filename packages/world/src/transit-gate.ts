@@ -545,8 +545,17 @@ function throwShip(
   if (
     lane === undefined ||
     Math.hypot(motion.x - gate!.x, motion.y - gate!.y) > look!.reachM
-  )
+  ) {
+    // Thrown far out: it stays where it is, but a rough gate still lets go of it askew.
+    if (letGo && look?.rough)
+      updateShipWorldPose(ctx, motion, {
+        ...{ x: motion.x, y: motion.y, heading: motion.heading },
+        vx: motion.vx + Math.cos(motion.heading) * letGo * look.rough.asideMs,
+        vy: motion.vy + Math.sin(motion.heading) * letGo * look.rough.asideMs,
+        omega: letGo * look.rough.spin,
+      });
     return;
+  }
   const pose = gateThrow(gate!, look!, t, lane),
     aside = letGo * (look!.rough?.asideMs ?? 0);
   updateShipWorldPose(ctx, motion, {

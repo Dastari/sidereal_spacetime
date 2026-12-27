@@ -14,6 +14,7 @@ import {
   hullSurfaceAt,
   prefabEvaModel,
 } from "@sidereal/sim/eva";
+import { STONES } from "./mining/look/rock";
 
 export interface Struck {
   kind: "hull" | "rock" | "station" | "open";
@@ -38,6 +39,7 @@ interface Rock {
   radius: number;
   height?: number;
   kind?: string;
+  appearance?: string;
 }
 /** A shot ends a little before or behind the drawn edge. */
 const NEAR_M = 2.5;
@@ -61,8 +63,20 @@ export function hullPaint(doc: Pick<ShipPrefabDocumentV1, "theme">) {
   }
   return paint;
 }
-const STONE = [0x8d8176, 0x6b6159, 0xa89a8a, 0x574f4a, 0x7a7069] as const,
-  STATION = [0xb9bdc8, 0x7e8390, 0xd98a2b, 0x565a66] as const;
+const stones = new Map<string, readonly number[]>();
+/** The skin of the rock and what is freshly broken under it. */
+function stonePaint(appearance = "none") {
+  let paint = stones.get(appearance);
+  if (!paint) {
+    const { b, fresh } =
+      (STONES as Partial<typeof STONES>)[appearance as keyof typeof STONES] ??
+      STONES.none;
+    paint = [hex(b), hex(fresh), hex(fresh.map((v) => v * 1.6)), hex(b)];
+    stones.set(appearance, paint);
+  }
+  return paint;
+}
+const STATION = [0xb9bdc8, 0x7e8390, 0xd98a2b, 0x565a66] as const;
 
 interface Sources {
   hulls(): Iterable<Hull>;
@@ -111,7 +125,7 @@ export function createStruckQuery(sources: Sources): StruckQuery {
       if (rock.kind !== undefined && rock.kind !== "asteroid") continue;
       const d = Math.hypot(rock.x - at.x - x, at.y - rock.y - z);
       if (d < rock.radius * 1.2 + NEAR_M)
-        return { kind: "rock", top: 2, paint: STONE };
+        return { kind: "rock", top: 2, paint: stonePaint(rock.appearance) };
     }
     return sources.station?.(x + at.x, at.y - z)
       ? { kind: "station", top: 4, paint: STATION }
