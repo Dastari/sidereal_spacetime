@@ -1,4 +1,4 @@
-import {Range} from "spacetimedb/server";
+import { Range } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { jobOpen } from "@sidereal/sim/station-jobs";
@@ -11,7 +11,8 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 export const lockKey = (station: string, kind: string, id: string) =>
   JSON.stringify([station, kind, id]);
-export const ticket = (who: string, target: string) => JSON.stringify([who, target]);
+export const ticket = (who: string, target: string) =>
+  JSON.stringify([who, target]);
 export const validPass = (ctx: Context, who: string, target: string) => {
   const pass = ctx.db.accessPass?.id.find(ticket(who, target));
   return pass && pass.until > ctx.timestamp.microsSinceUnixEpoch
@@ -93,11 +94,12 @@ export function propertyAllows(
   return lock.mode === "Crew" && isShipCrew(ctx, actor, shipId, now);
 }
 
-
-export function expirePasses(ctx:Context){
- const rows=ctx.db.accessPass;
- if(!rows?.count())return;
- const due=new Range(null,{tag:"included",value:ctx.timestamp.microsSinceUnixEpoch});
- for(const row of rows.by_expiry.filter(due))rows.id.delete(row.id);
+export function expirePasses(ctx: Context) {
+  const rows = ctx.db.accessPass;
+  if (!rows?.count()) return;
+  const due = new Range(null, {
+    tag: "included",
+    value: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  for (const row of rows.by_expiry.filter(due)) rows.id.delete(row.id);
 }
-

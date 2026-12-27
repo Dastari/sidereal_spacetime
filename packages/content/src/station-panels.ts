@@ -74,6 +74,7 @@ export type PlaceState =
   | "open"
   | "way-out"
   | "staff"
+  | "private"
   | "restricted"
   | "in-use"
   | "closed"
@@ -107,6 +108,10 @@ export const PLACE_LOOKS: Record<PlaceState, PlaceLook> = {
   "way-out": {
     ...{ rank: 1, color: GREEN, word: "WAY OUT", short: "EXIT" },
     ...{ mark: "run", loud: false },
+  },
+  private: {
+    ...{ rank: 2, color: AMBER, word: "PRIVATE", short: "PRIVATE" },
+    ...{ mark: "icon-key", loud: false },
   },
   restricted: {
     rank: 7.5,

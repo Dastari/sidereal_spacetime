@@ -281,10 +281,25 @@ export function ownLockPanel(ctx: Read) {
   const screen = consolePanel(ctx, actor, lock);
   if (screen) return [screen];
   const { target, label, grade } = lock;
- const pass=!lock.property&&ctx.db.accessPass?.id.find(ticket(actor.id,target));
- const broken=lock.kind==="door"&&!lock.property&&ctx.db.brokenLock?.id.find(target);
- const status=broken?"Broken":!lock.powered?"No power":pass?
- (lock.kind==="vault"&&pass.source==="card"?"Card accepted":lock.kind==="computer"?"Ready to sign in":lock.kind==="door"?"Released":"Ready to open"):lock.mode;
+  const pass =
+    !lock.property && ctx.db.accessPass?.id.find(ticket(actor.id, target));
+  const broken =
+    lock.kind === "door" &&
+    !lock.property &&
+    ctx.db.brokenLock?.id.find(target);
+  const status = broken
+    ? "Broken"
+    : !lock.powered
+      ? "No power"
+      : pass
+        ? lock.kind === "vault" && pass.source === "card"
+          ? "Card accepted"
+          : lock.kind === "computer"
+            ? "Ready to sign in"
+            : lock.kind === "door"
+              ? "Released"
+              : "Ready to open"
+        : lock.mode;
   return [
     {
       target,
@@ -359,7 +374,8 @@ export function operateLock(
     return;
   }
   if (action === "Open storage") return openLocker(ctx, actor, lock.target);
-  if(action==="Cut"&&ctx.db.brokenLock.id.find(target))return deny("Already broken");
+  if (action === "Cut" && ctx.db.brokenLock.id.find(target))
+    return deny("Already broken");
   if (action === "Copy card") return copyCard(ctx, actor);
   if (["Cut", "Automatic", "Bypass"].includes(action))
     return startWork(ctx, actor, lock, action);

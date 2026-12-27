@@ -855,7 +855,7 @@ import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
-import {expirePasses} from "./station-lock-rights";
+import { expirePasses } from "./station-lock-rights";
 import * as locks from "./station-locks";
 import * as lockTables from "./station-lock-tables";
 import * as stationWays from "./station-ways";

@@ -213,9 +213,10 @@ export function stepLockWork(ctx: Context, stationId: string) {
       !actor ||
       !lock ||
       lock.target !== work.target ||
-      lock.grade!==work.steps-1||
-      (lock.methods!==undefined&&!(["All","Tools"].includes(lock.methods)))||
-      (!lock.powered&&work.action!=="Cut")||
+      lock.grade !== work.steps - 1 ||
+      (lock.methods !== undefined &&
+        !["All", "Tools"].includes(lock.methods)) ||
+      (!lock.powered && work.action !== "Cut") ||
       lock.property ||
       isDead(ctx, actor.id) ||
       tool(ctx, actor, work.tool)?.equipmentSlot !== "hand"
