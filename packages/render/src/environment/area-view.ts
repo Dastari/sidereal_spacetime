@@ -357,6 +357,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     );
   }
   return {
+    bindLens(
+      material: import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial,
+    ) {
+      if (sky) sky.bindLens(material);
+      else material.setFloat("areaShare", 0).setTexture("areaNoise", picture());
+    },
     setRegion(next?: SpaceRegion) {
       region = next;
       at = prepareAmbience(next);
@@ -423,6 +429,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       else if (!showsFog) fogIn = 0;
       sky?.update(showsSky ? moving * skyIn : 0, eye, {
         ...{ age: skyAge, x: f.x, y: f.y },
+        still: f.reducedFlash,
         look: skyLook ?? spaceVista("green-storm").moving!,
         bolt: struck && {
           direction: toStrike,
