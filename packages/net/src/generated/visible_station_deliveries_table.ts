@@ -18,5 +18,9 @@ export default __t.row({
   loaded: __t.bool(),
   goods: __t.string(),
   news: __t.string(),
+  lastRaid: __t.i64().name("last_raid"),
+  previousRaid: __t.i64().name("previous_raid"),
+  funded: __t.bool(),
   brings: __t.string(),
+  short: __t.string(),
 });

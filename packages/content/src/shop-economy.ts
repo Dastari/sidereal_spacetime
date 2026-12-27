@@ -266,3 +266,98 @@ export const SUPPLY = tunedRow(
     quantum: ["Quantum fuel per visit", "cans", 0, 500],
   },
 );
+
+/** Public suppliers only. Each has a separate bin for each good and grade, shared
+ * across every destination. Rates and storage are in that good's sale units. */
+export const SUPPLY_ORIGINS = tunedRow(
+  "origins",
+  "Supply origins",
+  { enabled: 1 },
+  { enabled: ["Supply origins (0 off, 1 on)", "switch", 0, 1] },
+);
+function source<Id extends string>(
+  id: Id,
+  name: string,
+  hourly: number,
+  capacity: number,
+) {
+  return tunedRow(
+    "origin-" + id,
+    "Supply origins",
+    { id, name, hourly, capacity },
+    {
+      hourly: [name + " · Made per hour", "per good", 0, 100000, 2],
+      capacity: [name + " · Storage", "per good", 0, 1000000],
+    },
+  );
+}
+export const SUPPLIERS = {
+  ice: source("ice", "Gregale ice rocks", 120, 1200),
+  fuel: source("fuel", "Tumbe refinery", 12000, 72000),
+  ore: source("ore", "Keystone asteroid field", 200, 4000),
+  kitchen: source("kitchen", "Tumbe kitchen", 10, 60),
+  medical: source("medical", "Keystone medical lab", 5, 30),
+  rounds: source("rounds", "Keystone ammunition press", 500, 3000),
+  workshop: source("workshop", "Keystone workshop", 10, 60),
+};
+export function supplierOf({
+  definitionId,
+  goods,
+}: Pick<ShopOffer, "definitionId" | "goods">) {
+  if (definitionId === SHIP_FUEL_ID) return SUPPLIERS.fuel;
+  if (definitionId === "water-ice" || definitionId === "liquid-hydrogen")
+    return SUPPLIERS.ice;
+  if (
+    goods === "metal" ||
+    WORKS_SHELF[definitionId] ||
+    METAL_A_DAY[definitionId]
+  )
+    return SUPPLIERS.ore;
+  if (goods === "food" || goods === "drink") return SUPPLIERS.kitchen;
+  if (goods === "medical") return SUPPLIERS.medical;
+  if (goods === "ammo" || goods === "ship-ammo") return SUPPLIERS.rounds;
+  return SUPPLIERS.workshop;
+}
+
+/** Only unobserved shop cargo is at risk. The ceiling and spacing both
+ * apply so even a long run of unlucky draws cannot empty the shops. */
+export const PIRATE_LOOT = tunedRow(
+  "pirate-loot",
+  "Pirate supplies",
+  { enabled: 1, risk: 0.1, cost: 3000, reserve: 2, fallback: 1 },
+  {
+    enabled: ["Pirate supplies (0 off, 1 on)", "switch", 0, 1],
+    risk: ["Unseen loss ceiling", "share", 0, 0.1, 3],
+    cost: ["Loot for one ship", "value", 1, 1000000],
+    reserve: ["Extra ships in reserve", "ships", 0, 5],
+    fallback: ["Build time without loot", "×", 0.1, 10, 2],
+  },
+);
+
+export const ROUTE_SAFETY = tunedRow(
+  "route-safety",
+  "Route safety",
+  {
+    enabled: 1,
+    dangerHours: 24,
+    memoryHours: 72,
+    skip: 1,
+    patrol: 600,
+    escort: 900,
+    escortMinutes: 20,
+    guardM: 900,
+    premium: 0.25,
+  },
+  {
+    enabled: ["Route safety (0 off, 1 on)", "switch", 0, 1],
+    dangerHours: ["Danger after a robbery", "h", 1, 72],
+    memoryHours: ["Remember robberies", "h", 1, 168],
+    skip: ["Skip a departure after a loss", "switch", 0, 1],
+    patrol: ["Route patrol pay", "cr", 1, 10000],
+    escort: ["Escort pay", "cr", 1, 10000],
+    escortMinutes: ["Offer escort before arrival", "min", 3, 60],
+    guardM: ["Escort range from station", "m", 400, 1800],
+    premium: ["Dangerous haul bonus", "share", 0, 1, 2],
+  },
+  true,
+);

@@ -357,3 +357,90 @@ it("shows the latest changes only, newest first, and nothing to others", () => {
   expect(ownCurrencies(other)).toEqual([]);
   expect(ownJobs(other)).toEqual([]);
 });
+
+function robbery(credits = 2000n) {
+  const { db } = f;
+  db.stationDelivery = table("id");
+  db.stationDeliveryShip = table("id");
+  db.stationEconomy = table("stationId");
+  db.stationStockChange = table("id");
+  db.stationEconomy.insert({
+    stationId: "s1",
+    purse: credits,
+    purseMicros: MINUTE,
+    movements: 0n,
+  });
+  const id = JSON.stringify(["s1", "supply"]);
+  db.stationDelivery.insert({
+    id,
+    stationId: "s1",
+    route: "supply",
+    lastRaid: MINUTE,
+    previousRaid: 0n,
+    loaded: true,
+    arrivesMicros: 11n * MINUTE,
+    funded: false,
+  });
+  return {
+    id,
+    purse: () => db.stationEconomy.stationId.find("s1").purse,
+    patrol: { ...f.args(), jobId: "patrol-orion-quartermaster-supply" },
+    escort: { ...f.args(), jobId: "escort-orion-quartermaster-supply" },
+  };
+}
+
+it("reserves one patrol from the waiting purse, pays once and never invents chits", () => {
+  const { patrol, purse, escort } = robbery();
+  takeStationJob(f.ctx, patrol);
+  takeStationJob(f.ctx, patrol);
+  expect(purse()).toBe(1400n);
+  expect(f.job()).toMatchObject({
+    reserved: 600n,
+    reason: "Supply ship robbed in the last 72 h.",
+  });
+  f.flyAll();
+  f.dock();
+  const claim = { ...patrol, operationId: "claim" };
+  claimStationJob(f.ctx, claim);
+  claimStationJob(f.ctx, claim);
+  expect(money(f).credits).toBe(600n);
+  expect(ownCurrencies(f.ctx)).toHaveLength(0);
+  expect(purse()).toBe(1400n);
+  expect(() => takeStationJob(f.ctx, escort)).toThrow(/no longer/);
+});
+
+it("rejects unaffordable and expired offers and returns unused pay", () => {
+  const { patrol, escort, purse } = robbery(600n);
+  expect(() => takeStationJob(f.ctx, escort)).toThrow(/no longer/);
+  takeStationJob(f.ctx, patrol);
+  expect(purse()).toBe(0n);
+  dropStationJob(f.ctx, patrol);
+  expect(purse()).toBe(600n);
+  expect(f.db.stationDelivery.iter()[0].funded).toBe(false);
+  f.wait(72 * 3600000);
+  expect(() =>
+    takeStationJob(f.ctx, { ...patrol, operationId: "expired" }),
+  ).toThrow(/no longer/);
+});
+
+it("requires the pilot at both ends of the same actual approach for an escort", () => {
+  const { id, escort, purse } = robbery();
+  takeStationJob(f.ctx, escort);
+  expect(purse()).toBe(1100n);
+  f.board();
+  const meet = () => f.fly(f.job().x, f.job().y);
+  meet();
+  expect(f.job().pointsDone).toBe(0);
+  f.wait(9 * 60000);
+  f.db.stationDeliveryShip.insert({
+    id,
+    arrivesMicros: 11n * MINUTE,
+    sentMicros: 10n * MINUTE,
+  });
+  meet();
+  meet();
+  expect(f.job().pointsDone).toBe(1);
+  f.wait(20000);
+  meet();
+  expect(f.job().state).toBe("done");
+});

@@ -9,8 +9,15 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  StationRouteReport,
+} from "./types";
+
 
 export default __t.row({
+  get routes() {
+    return __t.array(StationRouteReport);
+  },
   stationId: __t.string().primaryKey().name("station_id"),
   planId: __t.string().name("plan_id"),
   planRevision: __t.u32().name("plan_revision"),

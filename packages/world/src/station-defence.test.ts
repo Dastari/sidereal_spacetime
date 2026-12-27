@@ -54,6 +54,7 @@ beforeEach(() => {
     timestamp: { microsSinceUnixEpoch: 60n * SECOND },
     db: {
       stationPlanHost: table("stationId", { by_system: "systemId" }),
+      stationDelivery: table("id"),
       stationTester: table("owner"),
       stationAttacker: table("id", {
         by_ship: "shipId",

@@ -40,6 +40,8 @@ export interface ShopGood {
   readonly usual?: number;
   /** Units on the next ship. */
   readonly coming?: number;
+  /** Source and shipping report for an empty shelf. */
+  readonly origin?: string;
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
   /** Item level, for goods that have one. */

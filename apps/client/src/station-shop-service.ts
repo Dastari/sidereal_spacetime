@@ -936,6 +936,7 @@ export function openStationShopService(
           price: askPrice({ shop: shop!, offer }, left(offer), SHOP_TERMS),
           usual: offer.price,
           coming: trade.coming(offer),
+          origin: left(offer) === 0 ? trade.origin(offer) : undefined,
           news: trade.news(definition.id),
           left: left(offer),
           level: offer.level,

@@ -11,6 +11,11 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { chitsOf, CREDITS } from "@sidereal/content/currencies";
+import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
+import { routeOffer } from "@sidereal/sim/route-danger";
+import { DELIVERY_SHIP } from "@sidereal/sim/station-delivery-ship";
+import { deliveryId, shopPurse, moveStock } from "./station-economy";
+import { isShipClamped } from "./station-berths";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { atJobBoard } from "@sidereal/content/station-job-boards";
 import { stationJob, type StationJob } from "@sidereal/content/station-jobs";
@@ -67,7 +72,7 @@ function atCounter(ctx: Context, jobId: string) {
       atJobBoard(plan.id, job.shopId, visitor.room, spot),
   );
   requireOpen(ctx, place, shop);
-  if (!factionDeals(ctx, actor.id, job.faction))
+  if (shop.faction && !factionDeals(ctx, actor.id, job.faction))
     fail(SHOP_REFUSAL_TEXT["at-war"]);
   return { job, actor, place };
 }
@@ -142,11 +147,41 @@ export function takeJobFor(
   const route = patrolRoute(
     plan,
     host,
-    job.patrol,
+    job.kind === "escort" ? { ...job.patrol, points: 1 } : job.patrol,
     obstacles(ctx, host.stationId, host.systemId, job.patrol),
   );
   if (!route) return fail("There is no safe way for a patrol now");
+  let reserved = 0n,
+    reason = "";
+  if (job.delivery) {
+    const delivery = ctx.db.stationDelivery.id.find(
+      deliveryId(stationId, job.delivery),
+    );
+    const offer =
+      delivery &&
+      routeOffer(
+        delivery,
+        job.kind === "escort",
+        now,
+        shopPurse(ctx, stationId, now),
+      );
+    if (!offer) return fail("This route job is no longer available");
+    reserved = BigInt(offer.credits);
+    reason = offer.reason;
+    moveStock(ctx, stationId, {
+      kind: "route-job",
+      actorId: actor.id,
+      ref: job.id,
+      paid: reserved,
+      moves: [],
+    });
+    ctx.db.stationDelivery.id.update({ ...delivery, funded: true });
+    // The outer point is followed by close cover at the waiting station.
+    if (job.kind === "escort") route.push(route[route.length - 1]!);
+  }
   const row: JobRow = {
+    reserved,
+    reason,
     id: keyOf(actor.id, job.id),
     characterId: actor.id,
     jobId: job.id,
@@ -181,8 +216,25 @@ export function dropStationJob(ctx: Context, args: { jobId: string }) {
     actor?.owner.isEqual(ctx.sender) &&
     ctx.db.characterJob.id.find(keyOf(actor.id, args.jobId));
   if (!row || !jobOpen(row.state)) return fail("You have no such job");
+  const route = stationJob(row.jobId)?.delivery;
+  if (row.reserved && route) {
+    moveStock(ctx, row.stationId, {
+      kind: "route-job-return",
+      actorId: row.characterId,
+      ref: row.jobId,
+      back: row.reserved,
+      moves: [],
+    });
+    const delivery = ctx.db.stationDelivery.id.find(
+      deliveryId(row.stationId, route),
+    );
+    // Never release the pay of a later, unrelated job on this route.
+    if (delivery?.funded && delivery.lastRaid <= row.takenMicros)
+      ctx.db.stationDelivery.id.update({ ...delivery, funded: false });
+  }
   ctx.db.characterJob.id.update({
     ...row,
+    reserved: 0n,
     state: "dropped" satisfies JobState,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
@@ -214,27 +266,33 @@ export function payJobTo(
   // First the job, then the money: together or not at all.
   ctx.db.characterJob.id.update({
     ...row,
+    reserved: 0n,
     state: "paid" satisfies JobState,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     paidCount: row.paidCount + 1,
   });
   const currency = chitsOf(job.faction);
-  const pay = jobPay(job, moneyOf(ctx.db, actor.id, currency).balance);
+  const pay = job.delivery
+    ? { credits: row.reserved, chits: 0n, earned: 0n }
+    : jobPay(job, moneyOf(ctx.db, actor.id, currency).balance);
+  if (job.delivery && !pay.credits) return fail("This job has no reserved pay");
   const why = { reason: "patrol", operationId, ref: job.id };
   const { revision } = changeMoney(ctx, actor, {
     ...why,
     currency: CREDITS,
     delta: pay.credits,
   });
-  // Also with nothing to pay in Chits: the work counts towards the shelves.
-  changeMoney(ctx, actor, {
-    ...why,
-    currency,
-    delta: pay.chits,
-    earned: pay.earned,
-  });
-  payPatrol(ctx, actor.id, job.name);
-  rewardStationJob(ctx, stationId, actor.id);
+  if (!job.delivery) {
+    // Also with nothing to pay in Chits: the work counts towards the shelves.
+    changeMoney(ctx, actor, {
+      ...why,
+      currency,
+      delta: pay.chits,
+      earned: pay.earned,
+    });
+    payPatrol(ctx, actor.id, job.name);
+    rewardStationJob(ctx, stationId, actor.id);
+  }
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
@@ -275,7 +333,36 @@ export function stepStationJobs(ctx: Context) {
     const ship = job && patrolShip(ctx, row.characterId);
     if (!ship || ship.systemId !== row.systemId) continue;
     const [x, y] = row.route.slice(row.pointsDone * 2);
-    if (!pointCounts(job.patrol, { x: x!, y: y! }, ship)) continue;
+    if (job.kind === "escort" && job.delivery) {
+      // Meet the actual incoming visit, then cover the station during its
+      // final approach. A missed visit cannot supply half of the next one.
+      const now = ctx.timestamp.microsSinceUnixEpoch;
+      const incoming = ctx.db.stationDeliveryShip.id.find(
+        deliveryId(row.stationId, job.delivery),
+      );
+      const left = incoming ? Number(incoming.arrivesMicros - now) / 1e6 : 0;
+      if (!incoming || left <= 0 || isShipClamped(ctx.db, ship.shipId))
+        continue;
+      if (row.pointsDone && row.updatedMicros < incoming.sentMicros) {
+        ctx.db.characterJob.id.update({
+          ...row,
+          pointsDone: 0,
+          updatedMicros: now,
+        });
+        continue;
+      }
+      if (
+        row.pointsDone === 0
+          ? left <= DELIVERY_SHIP.wayInSeconds
+          : left > DELIVERY_SHIP.wayInSeconds
+      )
+        continue;
+    }
+    const rules =
+      job.kind === "escort" && row.pointsDone
+        ? { ...job.patrol, reachM: ROUTE_SAFETY.guardM }
+        : job.patrol;
+    if (!pointCounts(rules, { x: x!, y: y! }, ship)) continue;
     const pointsDone = row.pointsDone + 1;
     ctx.db.characterJob.id.update({
       ...row,
@@ -300,6 +387,8 @@ export function ownJobs(ctx: ReadContext) {
       return [
         {
           jobId: row.jobId,
+          reserved: row.reserved,
+          reason: row.reason,
           stationId: row.stationId,
           systemId: row.systemId,
           state: row.state,

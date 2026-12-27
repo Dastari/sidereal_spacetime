@@ -62,6 +62,12 @@ export const ownYardOfferProjection = t.row("OwnYardOffer", {
   /** Why the yard does not take it now. */
   refusal: t.string(),
 });
+/** One shared manifest for the public suppliers. A loading debits all its
+ * bins atomically in one write. No history, no row for an unused good. */
+export const supplyStock = table(
+  { name: "supply_stock", public: false },
+  { id: t.string().primaryKey(), stockJson: t.string() },
+);
 /** The next visit of one ship. */
 export const stationDelivery = table(
   { name: "station_delivery", public: false },
@@ -75,6 +81,16 @@ export const stationDelivery = table(
     loaded: t.bool(),
     /** JSON list of [shopId, definitionId, quality, count]. */
     goods: t.string(),
+    /** Cargo lines the supplier could not fill. Empty string for legacy visits. */
+    short: t.string().default(""),
+    /** An actual ship took over this visit, even if it went back to sleep. */
+    flown: t.bool().default(false),
+    safeTrips: t.u32().default(0),
+    robbedLast: t.bool().default(false),
+    lastRaid: t.i64().default(0n),
+    previousRaid: t.i64().default(0n),
+    /** The most recent incident has already funded one job. */
+    funded: t.bool().default(false),
   },
 );
 /** What a station had of the goods that others trade with it (#1441), as its last supply ship saw it. */

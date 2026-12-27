@@ -131,6 +131,10 @@ const PRIVATE_TABLES = [
   "giant_asteroid_plan",
   "giant_discovery",
   "station_state",
+  "supply_stock",
+  "pirate_base",
+  "station_delivery",
+  "character_job",
   "station_screen_pick",
   "station_screen_watch",
   "station_screen_room",
@@ -954,6 +958,10 @@ export async function stationStateLeakSmoke(
           () => c.db.ownStationState.count() === 0n,
           "whoever left the station is told no more",
         );
+      await wait(
+        () => visitor.db.visibleStationDeliveries.count() === 0n,
+        "leaving the station ends shop dispatch reports",
+      );
       await shut(true);
     },
   };

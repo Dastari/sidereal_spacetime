@@ -13,6 +13,7 @@ import { placedHere } from "./station-trespass";
 import { changePlanMachines, planMachines } from "./developer-machines";
 import { giveRescueSuit } from "./rescue-suit";
 import type world from "./index";
+import { deliveriesOf } from "./station-economy";
 import { followShip } from "./star-system";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
@@ -868,7 +869,17 @@ export function visibleStations(ctx: ReadContext) {
         actor.shipId === host.stationId ||
         stationKnownTo(ctx.db, host, ctx.sender),
     )
-    .map(({ updatedMicros: _, ...host }) => host);
+    .map(({ updatedMicros: _, ...host }) => ({
+      ...host,
+      // Only after the existing station sight check. No cargo, sources or attackers.
+      routes: deliveriesOf(ctx, host.stationId).map(
+        ({ route, lastRaid, previousRaid }) => ({
+          route,
+          lastRaid,
+          previousRaid,
+        }),
+      ),
+    }));
 }
 
 /**

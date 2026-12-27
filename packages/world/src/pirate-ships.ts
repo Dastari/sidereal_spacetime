@@ -47,6 +47,8 @@ import { cratesOnGrid } from "./grid-storage";
 import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
+import { REPLACEMENTS, stockAt } from "./pirate-loot";
+export { stockAt } from "./pirate-loot";
 import { needsPatrol, PIRATE_BASES, tooSmallFor } from "./pirate-bases";
 import type { pirateBase, pirateShip } from "./pirate-tables";
 import { helmMounts, isHelmBroken, isHelpless } from "./helm-damage";
@@ -85,10 +87,7 @@ type Fix = { x: number; y: number };
 
 export { PIRATE_BASES };
 export const PIRATES = {
-  /** One ship in this time, while there is room in the stock and the base says nothing else. */
-  buildMicros: 43_200_000_000n,
-  /** Room for so many more ships than may be out. */
-  spare: 1,
+  ...REPLACEMENTS,
   /** It warns and fights this far from the middle, and follows a fight a little further. */
   areaM: 900,
   followM: 300,
@@ -147,26 +146,6 @@ export function pirateNews(db: Context["db"], id: string, now: bigint) {
 }
 export const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** The stock at this moment: nothing is written while time goes by. */
-export function stockAt(
-  row: Pick<BaseRow, "ships" | "stock" | "stockMicros"> & { id?: string },
-  now: bigint,
-) {
-  const most = row.ships + PIRATES.spare,
-    buildMicros =
-      PIRATE_BASES.find(({ id }) => id === row.id)?.buildMicros ??
-      PIRATES.buildMicros;
-  if (row.stock >= most) return { stock: most, stockMicros: now };
-  const built = (now - row.stockMicros) / buildMicros;
-  return BigInt(row.stock) + built >= BigInt(most)
-    ? { stock: most, stockMicros: now }
-    : {
-        stock: row.stock + Number(built),
-        stockMicros: row.stockMicros + built * buildMicros,
-      };
-}
-
-/** The switch. Off in every world until an operator turns it on; then the stock is full. */
 export function setPirateBase(
   ctx: Context,
   args: { operationId: string; baseId: string; on: boolean; ships: number },
@@ -191,6 +170,7 @@ export function setPirateBase(
         ? stockAt(old, now)
         : { stock: ships + PIRATES.spare, stockMicros: now }),
       restMicros: old?.restMicros ?? 0n,
+      loot: old?.loot ?? 0,
     };
   if (old) db.pirateBase.id.update(row);
   else db.pirateBase.insert(row);
@@ -700,7 +680,7 @@ function goHome(ctx: Context, row: Captain) {
   if (whole || restMicros !== base.restMicros)
     db.pirateBase.id.update({
       ...{ ...base, restMicros, stockMicros },
-      stock: whole ? Math.min(base.ships + PIRATES.spare, stock + 1) : stock,
+      stock: whole && stock < base.ships + PIRATES.spare ? stock + 1 : stock,
     });
 }
 function clearWreck(

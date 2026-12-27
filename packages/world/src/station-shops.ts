@@ -1,4 +1,4 @@
-import { SHOP_TERMS } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
 /**
  * Server side of station shops (#490, #244). The client sends what it wants and
  * the price it saw; price, stock, place, credits and room in the bag are all
@@ -892,18 +892,39 @@ export function visibleStationDeliveries(ctx: ReadContext) {
   const seen = shopsInView(ctx);
   if (!seen?.shops.length) return [];
   const here = new Set(seen.shops.map((s) => s.id));
+  const localLines = (json: string) =>
+    JSON.stringify(parseCargo(json).filter(([shopId]) => here.has(shopId)));
   return deliveriesOf(ctx, seen.place.stationId).map(
-    ({ id, stationId, route, arrivesMicros, loaded, goods }) => ({
+    ({
+      id,
+      stationId,
+      route,
+      arrivesMicros,
+      loaded,
+      goods,
+      short,
+      robbedLast,
+      lastRaid,
+      previousRaid,
+      funded,
+    }) => ({
+      lastRaid,
+      previousRaid,
+      funded,
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,
       route,
       arrivesMicros,
       loaded,
-      goods: JSON.stringify(
-        parseCargo(goods).filter(([shopId]) => here.has(shopId)),
-      ),
-      news: freighterNews(ctx.db, id, arrivesMicros),
+      goods: localLines(goods),
+      short: short
+        ? localLines(short)
+        : !loaded && SUPPLY_ORIGINS.enabled
+          ? "[]"
+          : "",
+      news:
+        freighterNews(ctx.db, id, arrivesMicros) || (robbedLast ? "lost" : ""),
     }),
   );
 }

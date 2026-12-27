@@ -76,6 +76,7 @@
     "./power-help": "./src/power-help.ts",
     "./economy-edit": "./src/economy-edit.ts",
     "./station-economy": "./src/station-economy.ts",
+    "./route-danger": "./src/route-danger.ts",
     "./economy-graph": "./src/economy-graph.ts",
     "./station-delivery-ship": "./src/station-delivery-ship.ts",
     "./station-shuttles": "./src/station-shuttles.ts",

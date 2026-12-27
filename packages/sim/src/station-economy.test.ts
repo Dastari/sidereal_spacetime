@@ -8,6 +8,7 @@ import {
   cargoKinds,
   shelvesTold,
   loadDelivery,
+  drawSupply,
   mostTaken,
   nextVisit,
   openingAmount,
@@ -32,6 +33,32 @@ const shelves = planShelves("keystone");
 const shelf = (kind: Shelf["kind"]) => shelves.find((s) => s.kind === kind)!;
 
 describe("shop economy", () => {
+  it("shares one finite bin across ships, preserves fractions and caps idle production", () => {
+    const medical = shelves.find((s) => s.offer.goods === "medical")!;
+    const request = (count: number) => [{ shelf: medical, count }];
+    const first = drawSupply(request(29), "{}", 0n);
+    const next = drawSupply(request(2), first.stockJson, 0n);
+    expect(next.loaded[0]?.count).toBe(1);
+    expect(next.short).toEqual([
+      [medical.shop.id, medical.offer.definitionId, medical.offer.quality, 1],
+    ]);
+    const other = [{ shelf: shelf("scarce"), count: 1 }];
+    const refilled = drawSupply(other, next.stockJson, 6n * HOUR);
+    expect(refilled.stockJson).toBe(
+      drawSupply(other, "{}", 6n * HOUR).stockJson,
+    );
+    const empty = drawSupply(request(1), next.stockJson, 6n * MINUTE);
+    expect(empty.loaded).toEqual([]);
+    expect(empty.stockJson).toBe(next.stockJson);
+    const later = drawSupply(request(3), empty.stockJson, 18n * MINUTE);
+    expect(later.loaded[0]?.count).toBe(1);
+    expect(
+      drawSupply(request(1), later.stockJson, 24n * MINUTE).loaded[0]?.count,
+    ).toBe(1);
+    expect(
+      drawSupply(request(100), later.stockJson, 100n * HOUR).loaded[0]?.count,
+    ).toBe(30);
+  });
   it("brings nothing back by itself but the basics, and those only to their reserve", () => {
     const later = 100n * 24n * HOUR,
       empty = { quantity: 0, sinceMicros: 0n };

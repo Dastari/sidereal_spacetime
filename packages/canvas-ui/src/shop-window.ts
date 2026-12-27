@@ -373,6 +373,7 @@ export function createShopWindow(
           y += 24;
         };
         // What a trader decides by stands above the card: below it nobody sees it in a small window.
+        if (good.origin) line(nameText(good.origin), palette.gold);
         if (good.news) line(good.news, palette.green);
         if (good.bulk)
           line(
@@ -809,20 +810,28 @@ export function createShopWindow(
             },
           ]
         : []),
-      view.faction
-        ? {
-            id: "jobs",
-            label: "Jobs",
-            icon: iconPainter("waypoint"),
-            count:
-              view.jobs?.filter((j) => j.state === "done").length || undefined,
-          }
-        : {
-            id: "sell",
-            label: "Sell",
-            icon: iconPainter("credits"),
-            count: view.resale.length,
-          },
+      ...(view.faction || view.jobs?.length
+        ? [
+            {
+              id: "jobs",
+              label: "Jobs",
+              icon: iconPainter("waypoint"),
+              count:
+                view.jobs?.filter((j) => j.state === "done").length ||
+                undefined,
+            },
+          ]
+        : []),
+      ...(!view.faction
+        ? [
+            {
+              id: "sell",
+              label: "Sell",
+              icon: iconPainter("credits"),
+              count: view.resale.length,
+            },
+          ]
+        : []),
       ...(view.orders
         ? [
             {

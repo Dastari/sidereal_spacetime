@@ -8,6 +8,7 @@ import { OPENING_STOCK } from "../packages/content/src/economy-private";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { shopLayout } from "../packages/content/src/station-shop-layout";
 import { shopOffers, stationShop } from "../packages/content/src/station-shops";
+import { waitUntil } from "./smoke-wait";
 import { tables } from "../packages/net/src/generated";
 import {
   openingAmount,
@@ -30,6 +31,7 @@ export async function stationShopSmoke(
     .subscribe([
       tables.visibleStationShops,
       tables.visibleShopShelves,
+      tables.visibleStationDeliveries,
       tables.ownResaleOffers,
       tables.ownBulkOffers,
       tables.ownCharacterWallet,
@@ -74,6 +76,19 @@ export async function stationShopSmoke(
     [p.at()[0], desk[1]],
     [desk[0], desk[1]],
   ]);
+  // Keep the subscription through departure (stationStateLeakSmoke).
+  // Newly placed stations get their first dispatches on the next minute tick.
+  await waitUntil(
+    () => c.db.visibleStationDeliveries.count() > 0n,
+    "shop dispatch reports",
+    80_000,
+  );
+  const here = new Set(
+    [...c.db.visibleStationShops.iter()].map((s) => s.shopId),
+  );
+  for (const delivery of c.db.visibleStationDeliveries.iter())
+    for (const [id] of JSON.parse(delivery.short || "[]"))
+      assert.ok(here.has(id), "no shortages from other rooms");
   // What a new character begins with is not enough for this many.
   const begins = BigInt(STARTING_CREDITS),
     tooMany = Number(begins / price("medkit")) + 1;
