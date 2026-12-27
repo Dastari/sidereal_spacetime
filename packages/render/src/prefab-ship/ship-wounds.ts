@@ -33,7 +33,7 @@ import {
 import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { shipFx, type PartKind, type Spot } from "../ship-breaks";
-import { hullPaint, type Struck } from "../struck-surface";
+import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
@@ -406,13 +406,14 @@ export function createShipWoundLayer(
   const fx = shipFx(scene),
     struck: Struck = {
       ...{ kind: "hull", root, paint: hullPaint(doc) },
-      top: Math.max(...hull.hull.map((h) => h.roofM)),
+      top: Math.max(...hull.hull.map((h) => h.roofM)) + HULL_SKIN_M,
     };
   const spotAt = ([x, y]: P2, height?: number): Spot => {
-    const [outX, outY] = hullOutward(hull, [x, y]);
+    const [outX, outY] = hullOutward(hull, [x, y]),
+      roof = hullSurfaceAt(hull, [x, y]);
     return {
       ...{ root, x, z: -y, outX, outZ: -outY },
-      y: height ?? hullSurfaceAt(hull, [x, y]) ?? struck.top,
+      y: height ?? (roof === undefined ? struck.top : roof + HULL_SKIN_M),
     };
   };
   /** Places all over the hull, each in turn on the other side; the first is its middle. */
