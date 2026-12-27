@@ -38,45 +38,41 @@ function glasses(ui: CanvasUI) {
     made = "",
     hosts: { paint(): HTMLCanvasElement }[] = [];
   const names = SAMPLE_PAGES.map(({ name }) => name);
-  const start = () =>
-    SAMPLE_SIZES.map((size) => {
-      const viewer =
-          state === "In use" ? "own" : state === "Busy" ? "busy" : "nobody",
-        { width, height } = canvasPixels(
-          size,
-          viewer === "own" ? "use" : "room",
-        ),
-        canvas = canvasOf(width, height),
-        g = canvas.getContext("2d")!,
-        source = sampleSource(page, () => ui.invalidate()),
-        screen = {
-          ...sampleScreen(size, theme, page, viewer),
-          alert: alert !== "Normal",
-          ...(alert !== "Normal" && {
-            warning: {
-              drill: alert === "Drill",
-              evacuation: alert === "Drill",
-              arrow: 6 as const,
-            },
-          }),
-        },
-        host = createScreenPage({
-          view: () => createSheetView(source, () => {}),
-          room: () => source.room(),
-          reducedMotion: () => ui.reducedMotion(),
-        });
-      return {
-        paint() {
-          host.paint(g, { width, height }, screen, performance.now());
-          return canvas;
-        },
-      };
-    });
+  const make = (size: (typeof SAMPLE_SIZES)[number]) => {
+    const viewer =
+        state === "In use" ? "own" : state === "Busy" ? "busy" : "nobody",
+      { width, height } = canvasPixels(size, viewer === "own" ? "use" : "room"),
+      canvas = canvasOf(width, height),
+      g = canvas.getContext("2d")!,
+      source = sampleSource(page, () => ui.invalidate()),
+      screen = {
+        ...sampleScreen(size, theme, page, viewer),
+        alert: alert !== "Normal",
+        ...(alert !== "Normal" && {
+          warning: {
+            drill: alert === "Drill",
+            evacuation: alert === "Drill",
+            arrow: 6 as const,
+          },
+        }),
+      },
+      host = createScreenPage({
+        view: () => createSheetView(source, () => {}),
+        room: () => source.room(),
+        reducedMotion: () => ui.reducedMotion(),
+      });
+    return {
+      paint() {
+        host.paint(g, { width, height }, screen, performance.now());
+        return canvas;
+      },
+    };
+  };
   return ({ area }: { area: Rect }) => {
     const now = [page, theme, state, alert].join();
     if (now !== made) {
       made = now;
-      hosts = start();
+      hosts = [];
     }
     const w = Math.min(200, (area.w - 24) / 4),
       pick = (i: number) => ({ x: area.x + i * (w + 8), y: area.y, w, h: 36 });
@@ -107,9 +103,9 @@ function glasses(ui: CanvasUI) {
       drawSpecimens(
         ui,
         top,
-        SAMPLE_SIZES.map(({ name }, i) => ({
-          ...{ label: name, height: 240 },
-          draw: (r) => show(ui, hosts[i]!.paint(), r),
+        SAMPLE_SIZES.map((size, i) => ({
+          ...{ label: size.name, height: 240 },
+          draw: (r) => show(ui, (hosts[i] ??= make(size)).paint(), r),
         })),
         340,
       )
