@@ -16,6 +16,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import clash  # noqa: E402
 import rooms  # noqa: E402
 import outside  # noqa: E402
 import paints  # noqa: E402
@@ -31,15 +32,19 @@ CHECKS = {"security", "fcheck"}
 TREE_HIGH = 9
 # Pieces that go when their wall is cut low: what hangs clear of the floor, and flat panels.
 CUT_CLEAR, PANELS = 0.25, {"slats.2", "plant.hang"}
+# In rooms with a mood of their own these go with it too: cut low, only their feet would be behind the wall.
+ROUGH_PANELS = re.compile(r"shelf$|junk\.(soot|riser)|locker\.row|cabinet\.power|vend\.|den\.(door\.|column|cables\.|tags\.|welded\.|locker\.stall|hexframe|backbar)")
 # Pieces made to go under or round a machine of the plan.
 ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
+# Stations whose rooms must pass clash.py. A new one belongs here from its first day.
+SOLID_STATIONS = {"nelcynda"}
 # Rule F2 (#743): loose pieces may stand at free angles; solid pieces >= 0.9 m snap to half-tiles / wall face.
 LOOSE_PREFIXES = frozenset(
     ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "heap", "junk", "lifter", "mug", "pallet", "pipe", "plant", "rug", "scatter", "stool", "tray", "tree", "trolley")
 )
 # Loose pieces among the den's own.
-LOOSE_DEN = ("den.conveyor.", "den.curtain.", "den.lamp.", "den.mattress", "den.medcart", "den.seat.", "den.suitcase", "den.surgery", "den.table.")
+LOOSE_DEN = ("den.conveyor.", "den.curtain.", "den.door.", "den.engine", "den.locker.stall", "den.stall.", "den.lamp.", "den.mattress", "den.medcart", "den.seat.", "den.suitcase", "den.surgery", "den.table.")
 SNAP_MIN_M = 0.9
 SNAP_TOL_M = 0.055  # 0..5 cm model inset inside half-tile lines
 WALL_FACE_TOL_M = 0.025
@@ -128,7 +133,7 @@ def of_plan(room):
         if f["room"] == room and size and f["kind"] not in ("drone-pad", "sign-hanging"):
             out.append(box(-size[0] / 2, -size[1] / 2, size[0] / 2, size[1] / 2, size[2], (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]))
     for v in ROOMS.values():  # a hall that is open to the deck below
-        if v["kind"] == "void" and (v["wing"], v["deck"]) == (ROOMS[room]["wing"], ROOMS[room]["deck"]):
+        if v["kind"] == "void" and v["id"] != room and (v["wing"], v["deck"]) == (ROOMS[room]["wing"], ROOMS[room]["deck"]):
             a = v["rect"]
             out.append(box(a[0] - x0, a[1] - y0, a[2] - x0, a[3] - y0, 1, (0, 0), 0))
     return out
@@ -310,7 +315,7 @@ def walls(room, rows, placed, facts):
         else:
             x0, y0, x1, y1, _ = reach_of(q, facts)
             at = {0: ("n", d - y1), 90: ("w", x0), 180: ("s", y0), 270: ("e", w - x1)}.get(round(q[4] % 360))
-            if at and at[1] < 0.5 and (facts[q[0]]["bounds"][0][2] > CUT_CLEAR or q[0] in PANELS) and not q[0].startswith("rack.end"):  # its posts carry the pipe rack
+            if at and at[1] < 0.5 and (facts[q[0]]["bounds"][0][2] > CUT_CLEAR or q[0] in PANELS or "mood" in ROOMS[room] and ROUGH_PANELS.match(q[0])) and not q[0].startswith("rack.end"):  # its posts carry the pipe rack
                 side[id(r)] = at[0]
         if side.get(id(r)):
             out.setdefault(side[id(r)], []).append(i)
@@ -401,6 +406,14 @@ def snap_faults(room, placed, facts, rows=None):
     return bad
 
 
+def clashes(room, placed, rows):
+    """clash.py for a room, with what the plan itself stands there."""
+    boxes = [clash.upright(x - hw * abs(c) - hd * abs(s), y - hw * abs(s) - hd * abs(c), 0, x + hw * abs(c) + hd * abs(s), y + hw * abs(s) + hd * abs(c), h, "a fixture of the plan")
+             for x, y, hw, hd, c, s, h in of_plan(room) if h != TREE_HIGH]
+    boxes += [clash.upright(a, b, 0, c, d, clash.WALL_H, name) for name, (a, b, c, d) in shafts(room)]
+    return clash.faults(room, ROOMS, PLAN, rows, placed, boxes, ROOMS[room].get("mood", {}).get("wall") == "rock", list(entrances(room)))
+
+
 def check(room, placed, facts, rows=None, check_snap=None):
     r = ROOMS[room]
     w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
@@ -477,14 +490,18 @@ def main():
     facts = {p["id"]: p for p in rooms.FACTS}
     only = [a for a in argv if a in rooms.SCENES]
     force_snap = "--check-snap" in argv
-    out, blocks, hung, high, faults, total = {}, {}, {}, {}, 0, 0
+    out, blocks, hung, high, ribs, faults, total = {}, {}, {}, {}, {}, 0, 0
     for scene, make in rooms.SCENES.items():
         if only and scene not in only:
             continue
         room = make()
         placed = resolve(room.rows, facts)
         drawn = [(p, q) for p, q in zip(room.rows, placed) if not p.get("plan")]
-        bad = check(room.id, [q for _, q in drawn], facts, [p for p, _ in drawn], check_snap=True if force_snap else None)
+        # Over a hall there is no floor to walk on.
+        bad = [] if ROOMS[room.id]["kind"] == "void" else check(room.id, [q for _, q in drawn], facts, [p for p, _ in drawn], check_snap=True if force_snap else None)
+        wrong, steel = clashes(room.id, [q for _, q in drawn], [p for p, _ in drawn])
+        if rooms.STATION in SOLID_STATIONS or "--clash" in argv:
+            bad += wrong
         faults += len(bad)
         for line in dict.fromkeys(bad):
             print(f"  {room.id}: {line}")
@@ -494,6 +511,8 @@ def main():
         out[room.id] = rows
         if on := walls(room.id, [p for p, _ in drawn], [q for _, q in drawn], facts):
             hung[room.id] = on
+        if steel:
+            ribs[room.id] = [[num(x + x0), num(y + y0)] for x, y in steel]
         x, y = x0, y0
         if boxes := tall(room.id, [q for _, q in drawn], facts):
             high[room.id] = [[num(v) for v in (a + x, b + y, c + x, d + y, top)] for a, b, c, d, top in boxes]
@@ -509,6 +528,16 @@ def main():
     text += block("rooms", out) + ",\n" + block("blockers", blocks) + ",\n" + block("high", high)
     text += ",\n" + block("goods", goods_of({r[0] for rows in out.values() for r in rows}, facts))
     text += ',\n  "hung": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in hung.items()) + "\n  }"
+    # The rock over a hall stands on the same ribs.
+    for v in sorted(ROOMS.values(), key=lambda r: r["deck"]):
+        if v["kind"] == "void" and v["id"] not in ribs:
+            a = v["rect"]
+            rim = lambda x, y: a[0] <= x <= a[2] and a[1] <= y <= a[3] and (x in (a[0], a[2]) or y in (a[1], a[3]))
+            under = [q for r in ROOMS.values() if r["id"] in ribs and (r["wing"], r["deck"]) == (v["wing"], v["deck"] - 1) for q in ribs[r["id"]] if rim(*q)]
+            if under:
+                ribs[v["id"]] = [q for i, q in enumerate(under) if q not in under[:i]]
+    if ribs:
+        text += ',\n  "ribs": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in ribs.items()) + "\n  }"
     # What stands round a station in a rock, in the frame of the station (outside.py).
     for name, many in outside.PLANS.get(PLAN["id"], lambda _: {})(PLAN).items():
         text += f',\n  "{name}": [\n    ' + ",\n    ".join(json.dumps(r) for r in many) + "\n  ]"
