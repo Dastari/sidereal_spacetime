@@ -45,7 +45,7 @@ export function createDesignerReview(ui: CanvasUI) {
   const id = "designer-check",
     dialog = createDialog(ui, id),
     list = createChangeList(ui, "designer-changes", {
-      label: "What the shipyard will do",
+      label: "What will be done",
     });
   return {
     isOpen: dialog.isOpen,
@@ -78,7 +78,7 @@ export function createDesignerReview(ui: CanvasUI) {
         initialFocus: id + "-cancel",
         onClose: p.closed,
         actions: [
-          { id: "cancel", label: "Back to the ship", action: () => {} },
+          { id: "cancel", label: "Back to the builder", action: () => {} },
           ...(p.bring
             ? [
                 {

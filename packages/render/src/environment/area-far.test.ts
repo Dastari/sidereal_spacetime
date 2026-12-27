@@ -10,6 +10,7 @@ import { areaFarFragment, FAR_JOIN } from "./area-far";
 import { createAreaLies } from "./area-lies";
 import { createAreaFog } from "./area-fog";
 import { createReliefPixels } from "./area-relief";
+import { QUALITY, setSceneQuality } from "../quality-presets";
 
 it("stands from far above in place of the slices, and never at the helm or beside the deck", () => {
   const scene = new Scene(new NullEngine()),
@@ -63,6 +64,9 @@ it("draws each slice once, and tells its depth dot by dot only in a level view",
   expect(above).toEqual([["area-fog", expect.any(Number)]]);
   // Not more sheets than from above: a card shades all of each, whatever is left out of it.
   expect(level).toEqual([["area-fog-level", above[0]![1]]]);
+  // Without the dots the sheet of the view from above does both.
+  setSceneQuality(scene, { ...QUALITY.high, fogDots: false });
+  expect(drawn(1, -0.1)).toEqual(above);
   fog.update(0, camera, { fog: look, x: 0, y: 0, age: 0 });
   expect(fog.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
   scene.dispose();

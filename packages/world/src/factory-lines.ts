@@ -342,7 +342,7 @@ function writeCrate(
     const stackOf = (key: string) => defs.preview(stockId(key)).maxStack ?? 1,
       maxStack = stackOf(id);
     // On stacks of the same origin first, then into free cells while all that still comes has room
-    // without them. In a full crate goods join any stack.
+    // without them. In a full crate goods join any stack, which is then no work of a player (#2478).
     const put = (n: number, source: string | undefined, full: boolean) => {
       for (const item of mine) {
         if (!full && sourceOf(ctx, item) !== source) continue;
@@ -350,6 +350,15 @@ function writeCrate(
         if (more <= 0) continue;
         item.quantity = (item.quantity ?? 1) + more;
         ctx.db.inventoryItem.id.update(item);
+        const pin =
+          full &&
+          source !== CRAFTED_ITEM_SOURCE &&
+          ctx.db.inventoryItemPin.itemId.find(item.id);
+        if (pin && pin.source === CRAFTED_ITEM_SOURCE)
+          ctx.db.inventoryItemPin.itemId.update({
+            ...pin,
+            source: source ?? "created",
+          });
         n -= more;
         coming[id]! -= more;
       }
