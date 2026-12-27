@@ -127,7 +127,9 @@ function makeFixture() {
       by_instance: "instanceId",
     }),
     constructionPassengerGrant: mockTable("id", { by_ship: "shipId" }),
-    constructionPassengerVisit: mockTable("characterId"),
+    constructionPassengerVisit: mockTable("characterId", {
+      by_ship: "shipId",
+    }),
     gameShipAccess: mockTable("shipId", { by_ship: "shipId" }),
     worldAdmission: mockTable("characterId", { by_owner: "owner" }),
     shipWorldMotion: mockTable("shipId", { by_system: "systemId" }),
@@ -525,16 +527,16 @@ describe("eva-tether authority & incapacitated crew rescue", () => {
       revision: 1n,
     });
 
-    // 1. Boarding limit (128 active visits) blocks new passenger visit cleanly.
+    // 1. Boarding limit (active visits of the world) blocks new passenger visit cleanly.
     const origCount = f.db.constructionPassengerVisit.count;
-    f.db.constructionPassengerVisit.count = () => 128n;
+    f.db.constructionPassengerVisit.count = () => 500n;
     expect(() =>
       boardTetheredRescue(ctxA, {
         targetCharacterId: "char-b",
         shipId: "ship-a",
         operationId: "rescue-denied-cap",
       }),
-    ).toThrow(/boarding limit/i);
+    ).toThrow(/no room/i);
     f.db.constructionPassengerVisit.count = origCount;
 
     // 2. Missing owned home ship blocks unsafe passenger rescue cleanly.
