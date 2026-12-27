@@ -12,6 +12,7 @@ import {
   type GiantShell,
 } from "@sidereal/sim/giant-asteroid";
 import { smooth } from "@sidereal/sim/rock-noise";
+import { answersPing } from "../../sensor-ping/answers";
 import { setMeshRole } from "../../mesh-roles";
 import { fadeableMaterial } from "../../station/fade";
 import { GIANT_PARTS } from "./cave";
@@ -188,7 +189,11 @@ export function createGiants(scene: Scene, parent: TransformNode) {
             // Its inside is read below, also when it is told from the start.
             seen: { ...seen, heartJson: "" },
             shell: JSON.parse(seen.shellJson) as GiantShell,
-            root: new TransformNode("giant-asteroid", scene),
+            root: answersPing(
+              new TransformNode("giant-asteroid", scene),
+              "rock",
+              { clearOnly: true },
+            ),
             ...{ parts: {}, whole: false, ordered: "" },
           };
           entry.root.parent = parent;

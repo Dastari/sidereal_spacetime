@@ -120,13 +120,20 @@ export function stationFurnishDress(
   { pages = false } = {},
 ): NonNullable<StationPieceSet["dress"]> {
   const small = stationFurnishSmall(kit);
-  return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
+  return (
+    solid,
+    clear,
+    { row: [piece, x, y, z, turn, paint], far, free, underGuide },
+  ) => {
     // A file that could not be had.
     if (!kit.has(piece)) return;
     if (far && small(piece)) return;
     const at = [x, y, z, turn * RAD] as const,
       lod = far ? 1 : 0;
     kit.stamp(painted((free ? unlit : lit)(solid), paint), piece, ...at, {
+      // Compact crown and trunk below a hanging guide, with every leaf retained.
+      stretch:
+        underGuide && piece === "tree.small" ? [0.78, 0.78, 0.49] : undefined,
       lod,
     });
     kit.stamp(painted(clear, paint), piece, ...at, { lod, layer: "clear" });

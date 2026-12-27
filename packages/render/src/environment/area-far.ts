@@ -18,6 +18,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { qualityOf } from "../quality-presets";
+import {
+  bindPingFog,
+  PING_FOG_GLSL,
+  PING_FOG_UNIFORMS,
+} from "../sensor-ping/fog";
 import { softCeiling } from "./area-sky";
 import { createAreaRelief, RELIEF_SIZE, RELIEF_SLOPE } from "./area-relief";
 
@@ -92,6 +97,7 @@ uniform float fogStrikeWide;
 uniform vec3 sun;       // towards it along the plane, and 1 when the smallest folds are drawn
 ${FOG_FAR}
 ${softCeiling(0.42, 1.4)}
+${PING_FOG_GLSL}
 // One size of the banks. Every number of a turn is a whole share of 20, where the place starts again.
 vec4 fold(vec2 q,vec2 turn,vec2 go,vec2 off,float point){
  vec2 uv=vec2(turn.x*q.x-turn.y*q.y,turn.y*q.x+turn.x*q.y)+fogPlace.zw*go+off;
@@ -110,17 +116,22 @@ void main(){
  if(on<.002||gone<mix(${share(FAR_JOIN.floor.from - FAR_JOIN.torn)},${share(FAR_JOIN.veil.from - FAR_JOIN.torn)},veil)*fogFar.y)discard;
  float s=fogSize.x;
  // The lower sheet lies elsewhere in the banks, or it would be a shadow of the upper one.
- vec2 q=fogPlace.xy+at.xz*s+(1.-veil)*vec2(.23,.41);
+ vec3 ping=pingHue.w>.5?pingFog(at.xz):vec3(0.);
+ vec2 q=fogPlace.xy+(at.xz-ping.yz)*s+(1.-veil)*vec2(.23,.41);
  float point=len*fogFar.z*s*${RELIEF_SIZE.toFixed(1)};
+ // The picture is steepest along and between its rows. No turn may bring those upright or level, and slow waves
+ // bend what is left of them in the large banks, or the fog looks laid out in blocks.
+ vec2 wave=.08*(sin(6.2831853*vec2(dot(q,vec2(.35,.80)),dot(q,vec2(.75,-.45)))+vec2(0.,1.))
+  +.5*sin(6.2831853*vec2(dot(q,vec2(-1.15,1.30)),dot(q,vec2(1.45,.95)))+vec2(2.,4.)));
  // Large ones bend the next smaller ones, so that nothing lies in rows.
- vec4 a=fold(q,vec2(.15,.15),vec2(.35,.10),vec2(.0,.0),point);
+ vec4 a=fold(q+wave,vec2(.20,.10),vec2(.35,.10),vec2(.0,.0),point);
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
- vec4 b=fold(q+bend,vec2(-.35,.50),vec2(.80,-.30),vec2(.13,.37),point);
+ vec4 b=fold(q+wave+bend,vec2(-.15,.60),vec2(.80,-.30),vec2(.13,.37),point);
  bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
  // The edge is torn by banks much smaller than the hole round the ship, or it would be a circle. The lower sheet
  // reads them softer: nothing else is over its edge.
  vec4 c=vec4(.5);
- if(veil>.5||gone<fogFar.y)c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),max(point,5.*(1.-veil)));
+ if(veil>.5||gone<fogFar.y)c=fold(q+wave*.25+bend,vec2(1.35,.85),vec2(1.60,.90),vec2(.26,.74),max(point,5.*(1.-veil)));
  float here=farIn(gone,a.x*.1+b.x*.25+c.x*.65,veil)*on;
  if(here<.002)discard;
  float h=.42*a.x+.30*b.x;
@@ -129,7 +140,7 @@ void main(){
  if(veil>.5){
   h+=.18*c.x;slope+=.28*c.yz;wisp*=.35+.65*c.w;
   if(sun.z>.5){
-   vec4 d=fold(q+bend+(c.xw-vec2(.5,.4))*vec2(.045,.03),vec2(2.70,-3.35),vec2(3.,-1.),vec2(.39,.11),point);
+   vec4 d=fold(q+wave*.25+bend+(c.xw-vec2(.5,.4))*vec2(.045,.03),vec2(3.95,-1.70),vec2(3.,-1.),vec2(.39,.11),point);
    h+=.10*d.x;slope+=.10*d.yz;
   }else h+=.05;
  }else{h+=.14;wisp*=.5;}
@@ -149,6 +160,8 @@ void main(){
   vec3 d=(at-fogStrike.xyz)*vec3(1.,.35,1.);float gap=dot(d,d)/fogStrikeWide;
   light+=fogStrikeHue*fogStrike.w*(1.5*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
+ // A sensor ping lights it from inside, as it does near the ship.
+ if(ping.x>.001)light+=pingHue.rgb*ping.x*(.05+.95*billow);
  // As thick as the slices are there, and its hollows are never as thin as their lanes.
  float lane=mix(1.,.40+1.1*top,fogShape.w);
  float sigma=fogShape.x*lane*(.0035+.040*(60./(60.+fogShape.z*.25)));
@@ -218,6 +231,7 @@ export function createAreaFar(
         ...["worldViewProjection", "eye", "fogPlace", "fogShape", "fogSize"],
         ...["fogColor", "fogGlow", "fogStrike", "fogStrikeHue"],
         ...["fogStrikeWide", "sun", "fogFar"],
+        ...PING_FOG_UNIFORMS,
       ],
       samplers: ["relief"],
       needAlphaBlending: true,
@@ -231,7 +245,8 @@ export function createAreaFar(
   const relief = createAreaRelief(scene),
     far = new Vector4(),
     color = new Vector3(),
-    sun = new Vector3(0.62, 0.78, 1);
+    sun = new Vector3(0.62, 0.78, 1),
+    pingHue = new Vector4();
   return {
     meshes,
     /** Also paints the next part of its picture. */
@@ -265,6 +280,9 @@ export function createAreaFar(
       material.setVector4("fogStrike", now.strike);
       material.setVector3("fogStrikeHue", now.strikeHue);
       material.setFloat("fogStrikeWide", now.strikeWide);
+      bindPingFog(material, scene, (...hue) =>
+        material.setVector4("pingHue", pingHue.set(...hue)),
+      );
       return far;
     },
     dispose() {

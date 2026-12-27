@@ -58,6 +58,10 @@ export type ChartContact = Point & {
   hull?: HTMLCanvasElement;
 };
 
+export type ChartPing = Point & {
+  readonly front: number;
+  readonly light: number;
+};
 export type ChartStation = {
   routes?: readonly { route: string; lastRaid: bigint; previousRaid: bigint }[];
   id: string;
@@ -657,6 +661,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     hadContacts = false;
   function revision() {
     if (view.moving) return String(performance.now());
+    // A ping runs over the chart as smoothly as over the picture.
+    if (actions.chartPings?.().length) return "ping" + performance.now();
     if (!actions.chartContacts) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
@@ -1028,6 +1034,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           chart.pixel.y - sight - 20,
           { size: 13, align: "center", color: palette.muted },
         );
+    }
+    c.restore();
+  }
+  /** The front of a sensor ping: a bright ring, and a veil that it leaves behind. */
+  function drawPings(chart: Chart) {
+    const c = ui.ctx,
+      { scale } = view.camera;
+    c.save();
+    for (const { front, light, ...at } of actions.chartPings?.() ?? []) {
+      const radius = front / scale;
+      if (radius < 1) continue;
+      const { x, y } = chart.project(at),
+        veil = c.createRadialGradient(x, y, radius * 0.72, x, y, radius);
+      veil.addColorStop(0, alpha(palette.blue, 0));
+      veil.addColorStop(1, alpha(palette.blue, 0.3 * light));
+      c.fillStyle = veil;
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = 2;
+      ring({ x, y }, radius, alpha(palette.text, 0.9 * light));
     }
     c.restore();
   }
@@ -1991,6 +2018,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
             drawReach(state, ship, chart);
+            drawPings(chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))
                 ring(mark.pixel, mark.radius + 4, alpha(palette.green, 0.73));

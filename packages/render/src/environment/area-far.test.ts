@@ -62,9 +62,18 @@ it("has no other shares of the place in the banks than those that are whole when
     ...areaFarFragment.matchAll(
       /fold\([^;]*?,vec2\(([^)]*)\),vec2\(([^)]*)\),/g,
     ),
-  ].flatMap((m) => [m[1]!, m[2]!].flatMap((v) => v.split(",").map(Number)));
-  expect(folds).toHaveLength(16);
-  for (const share of folds)
+  ].map((m) => [m[1]!, m[2]!].map((v) => v.split(",").map(Number)));
+  const waves = [
+    ...areaFarFragment.matchAll(/dot\(q,vec2\(([^)]*)\)/g),
+  ].flatMap((m) => m[1]!.split(",").map(Number));
+  expect(folds).toHaveLength(4);
+  expect(waves).toHaveLength(8);
+  // The picture is steepest along its rows and half way between them: turned so, the fog would look like blocks.
+  for (const [[x, y]] of folds as [[number, number]][]) {
+    const turn = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 45;
+    expect(Math.min(turn, 45 - turn)).toBeGreaterThan(12);
+  }
+  for (const share of [...folds.flat(2), ...waves])
     expect(Math.abs(share * 20 - Math.round(share * 20))).toBeLessThan(1e-9);
 });
 it("is whole before the slices go, even where the banks tear its edge the most", () => {

@@ -19,6 +19,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { createAreaFar, FOG_FAR } from "./area-far";
+import {
+  bindPingFog,
+  PING_FOG_GLSL,
+  PING_FOG_UNIFORMS,
+} from "../sensor-ping/fog";
 import { softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
@@ -75,6 +80,7 @@ uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
+${PING_FOG_GLSL}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
@@ -113,6 +119,9 @@ void main(){
   if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
  }
  at-=stream.xy*s;
+ // A sensor ping pushes it and lights it from inside.
+ vec3 ping=pingHue.w>.5?pingFog(p.xz):vec3(0.);
+ at-=ping.yz*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  // From far out its small curls would be specks: they are read coarser there.
@@ -178,6 +187,7 @@ void main(){
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
+ if(ping.x>.001)c+=pingHue.rgb*ping.x*(.05+.95*billow+.30*small.b*cloud);
  c=ceiling(c)*a+ceiling(left);
  // White-hot threads that crawl through the banks and tear.
  if(threads){
@@ -320,6 +330,7 @@ export function createAreaFog(
         ...["fogStrike", "fogStrikeHue", "fogThreads"],
         ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo"],
         ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
+        ...PING_FOG_UNIFORMS,
       ],
       samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
@@ -344,6 +355,7 @@ export function createAreaFog(
     strikeAt = new Vector4(),
     flowAt = new Vector4(0, 0, 1, 0),
     threads = new Vector4(),
+    pingHue = new Vector4(),
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
     hue = new Array<number>(FOG_LIGHTS * 4).fill(0),
@@ -445,6 +457,9 @@ export function createAreaFog(
           ...(fog.threadColor ?? ([1, 1, 1] as const)),
           fog.threads ?? 0,
         ),
+      );
+      bindPingFog(material, scene, (...hue) =>
+        material.setVector4("pingHue", pingHue.set(...hue)),
       );
       const lights = now.lights ?? [],
         n = Math.min(FOG_LIGHTS, lights.length);

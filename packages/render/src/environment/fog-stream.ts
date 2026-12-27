@@ -15,6 +15,11 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
+import {
+  bindPingFog,
+  PING_FOG_GLSL,
+  PING_FOG_UNIFORMS,
+} from "../sensor-ping/fog";
 import { AREA_FOG_ORDER, FOG_LIGHTS, type FogLight } from "./area-fog";
 import { fromHigh } from "./area-far";
 import { softCeiling } from "./area-sky";
@@ -67,6 +72,7 @@ uniform float wide;    // 0 from near, 1 from far above: there only its large sh
 uniform vec4 lightAt[${FOG_LIGHTS}];
 uniform vec4 lightHue[${FOG_LIGHTS}];
 ${softCeiling(0.34, 1.9)}
+${PING_FOG_GLSL}
 void main(){
  vec2 at=(vUV-.5)*flowAt.z-flowAt.xy;
  float len=length(at);
@@ -85,7 +91,8 @@ void main(){
  // Smoke folds over the lip of a hollow. Compress the longest displacements
  // so that fast jets turn into broad curls instead of stretched ribbons.
  vec2 shift=body.xy/(1.+max(smoke,wide)*.025*length(body.xy));
- vec2 q=place.xy+(at-shift+smoke*rise*4.)*how.x;
+ vec3 ping=pingHue.w>.5?pingFog(at):vec3(0.);
+ vec2 q=place.xy+(at-shift-ping.yz+smoke*rise*4.)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,q+place.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 mid=texture2DLodEXT(areaNoise,q*4.+bend-place.zw*2.6,0.);
@@ -95,13 +102,17 @@ void main(){
  // Each octave repeats after a whole turn, even as two area looks blend.
  vec2 threads=q*15.+(mid.rg-.5)*.62+place.zw*4.;
  vec2 puffs=q*7.+(mid.gr-.5)*.24+(big.rg-.5)*.20+place.wz*2.;
+ // At the default scale a 0.5-0.75 m cell spans up to two texels at 15x before
+ // the bend. Filter the folds before shading the narrow rim, or the sheet
+ // magnifies single bright cells into steps. Puffs turn about half as fast.
  vec4 fine;
- if(smoke<=.001)fine=texture2DLodEXT(areaNoise,threads,0.);
- else if(smoke>=.999)fine=texture2DLodEXT(areaNoise,puffs,0.);
- else fine=mix(texture2DLodEXT(areaNoise,threads,0.),texture2DLodEXT(areaNoise,puffs,0.),smoke);
+ if(smoke<=.001)fine=texture2DLodEXT(areaNoise,threads,2.);
+ else if(smoke>=.999)fine=texture2DLodEXT(areaNoise,puffs,1.);
+ else fine=mix(texture2DLodEXT(areaNoise,threads,2.),texture2DLodEXT(areaNoise,puffs,1.),smoke);
  float cloud=big.r*.42+mid.g*.36+fine.g*.22;
  float lane=smoothstep(.36,.68,cloud);
- float thread=smoothstep(.45,.95,1.-abs(fine.r*2.-1.))*.6+fine.b*.4;
+ // Widen the crest but keep its integral over the red channel near .18.
+ float thread=smoothstep(.22,1.,1.-abs(fine.r*2.-1.))*.46+fine.b*.4;
  float hole=clamp(-body.z,0.,1.);
  float heap=smoothstep(0.,1.1,body.z);
  float stir=clamp(body.w,0.,1.);
@@ -138,6 +149,7 @@ void main(){
   float near=1.-min(1.,dot(d,d)/(reach*reach));
   c+=lightHue[i].rgb*near*near*near*(.15+.8*billow);
  }
+ if(ping.x>.001)c+=pingHue.rgb*ping.x*(.05+.9*billow+.25*thread);
  gl_FragColor=vec4(ceiling(c)*a,a);
 }`;
 
@@ -197,6 +209,7 @@ export function createFogStream(
       "wide",
       "lightAt",
       "lightHue",
+      ...PING_FOG_UNIFORMS,
     ],
     samplers: ["areaNoise", "flowSpeed", "flowBody"],
   });
@@ -252,6 +265,7 @@ export function createFogStream(
     );
     effect.setFloat("lights", n);
     effect.setFloat("wide", fromHigh(camera.globalPosition.y));
+    bindPingFog(effect, scene, (...hue) => effect.setFloat4("pingHue", ...hue));
 
     effect.setArray4("lightAt", at);
     effect.setArray4("lightHue", hue);
