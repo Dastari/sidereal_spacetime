@@ -1,5 +1,6 @@
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import {
+  placeMount,
   type ShipPrefabDocumentV1,
   validateShipPrefab,
 } from "@sidereal/content/ship-prefab";
@@ -82,6 +83,29 @@ test("a button on each side opens a door, and the door is free again without the
     doc = does(doc, { do: "take-button", id }).document;
   expect(doc.logic).toEqual(WREN_PLAN.logic);
   expect(does(both.document, both.undo[0]!).document).toEqual(one.document);
+});
+
+test("no button goes behind equipment, where nobody can press it", () => {
+  const door = inner(),
+    seen = new Set<string>();
+  for (const m of WREN_PLAN.mounts.filter((m) => m.attach === "interior")) {
+    const { rect } = placeMount(m, catalog.get(m.component), [], WREN_PLAN),
+      middle: [number, number] = [
+        (rect[0] + rect[2]) / 2,
+        (rect[1] + rect[3]) / 2,
+      ],
+      place = buttonPlaceAt(WREN_PLAN, middle, catalog);
+    if (!place) continue;
+    const tried = step(WREN_PLAN, {
+      ...{ do: "add-button", ...place, doors: [door.id] },
+    });
+    if ("refusal" in tried) seen.add(tried.refusal);
+  }
+  expect([...seen]).toContainEqual(
+    expect.stringMatching(
+      /^Nobody can reach a button there: .+ is in the way$/,
+    ),
+  );
 });
 
 test("the airlock keeps its buttons and its doors", () => {

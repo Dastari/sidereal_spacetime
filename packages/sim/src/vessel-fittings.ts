@@ -12,8 +12,12 @@ import {
   SHIP_LOGIC_LIMITS,
 } from "@sidereal/content/ship-logic";
 import {
+  buttonApproachRect,
   deriveInterior,
   logicWallPlacement,
+  mountOccupiedRects,
+  placeMount,
+  planRectsOverlap,
   type PrefabComponentCatalog,
   type PrefabSkylight,
   SHIP_PREFAB_LIMITS,
@@ -296,6 +300,21 @@ export function editFittings(
       )
     )
       return { refusal: "Another button is there" };
+    const stand = buttonApproachRect(place),
+      inWay = doc.mounts.find((m) => {
+        const part = catalog.get(m.component);
+        return (
+          m.attach === "interior" &&
+          part &&
+          mountOccupiedRects(placeMount(m, part, [], doc)).some((r) =>
+            planRectsOverlap(stand, r),
+          )
+        );
+      });
+    if (inWay)
+      return {
+        refusal: `Nobody can reach a button there: ${catalog.get(inWay.component)!.label} is in the way`,
+      };
   }
   switch (command.do) {
     case "add-button": {

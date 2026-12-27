@@ -656,8 +656,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     let designKey = detail.from || detail.document.id;
     if (designKey.startsWith("bp:")) {
       const exact = designs.find((d) => d.id === designKey);
-      if (exact) return exact;
-      designKey = detail.document.id;
+      designKey = exact?.designId || detail.document.id;
     } else if (designKey.startsWith("ship:")) {
       designKey = detail.document.id;
     }
@@ -818,9 +817,12 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         if (!got || selectedKey !== key) return;
         clearSelectionState(got.id);
         draftDetail = got;
-        baselineDoc = got.from
-          ? await loadBaseline(got.from, got.document.id)
-          : undefined;
+        // What this design is published as now; only without one, what the draft was made from.
+        const published = latestPublishedFor(got)?.id;
+        baselineDoc =
+          published || got.from
+            ? await loadBaseline(published ?? got.from, got.document.id)
+            : undefined;
         trouble = "";
       } catch (error) {
         if (selectedKey === key) trouble = errMessage(error);
