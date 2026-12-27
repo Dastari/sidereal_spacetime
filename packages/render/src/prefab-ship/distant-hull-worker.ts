@@ -14,6 +14,13 @@ self.onmessage = ({ data }: MessageEvent<HullSurface | PaintBatch[]>) => {
           hull.uvs.buffer,
           hull.indices.buffer,
           hull.pixels.buffer,
+          ...(hull.far
+            ? [
+                hull.far.positions.buffer,
+                hull.far.normals.buffer,
+                hull.far.indices.buffer,
+              ]
+            : []),
         ]
       : [],
   });
