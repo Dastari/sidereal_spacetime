@@ -2870,6 +2870,11 @@
       "model": "0bdeb9e8009f4dde0b919dcf08ff3dae0f5eac44fbcf3ae06cf4747711d35f22",
       "colours": "ce07539732b12b50"
     },
+    "crew/legendary-guns-r001/icons/legend-borrowed-breath.png": {
+      "sha256": "b988ecf7142933d8f2f233b22b4b05e0e6804a1c5d21f7ad8607fd9119934880",
+      "model": "a5c8a5a4b2535198e1897c8d829be2c65a624ba5557d34430e0e8f9525f89077",
+      "colours": "abb5f33959e90a44"
+    },
     "crew/legendary-guns-r001/icons/legend-br71-treeline.png": {
       "sha256": "195c17a2648004a2d1ecfd90e37f9d3e5340759b21ada3d1ceb62c52cc833e18",
       "model": "1d540097cb3fde487b3824f5dcd92019bffa3ce5a621c91199cae5e5f5eac3fc",
@@ -2885,20 +2890,70 @@
       "model": "fbbde0cb398f435e97401d32fb6a12f3b183ffdb67ccb58fa8883f68f368784d",
       "colours": "c0aabc7fd897dc52"
     },
+    "crew/legendary-guns-r001/icons/legend-cradle-song.png": {
+      "sha256": "9d5cf14b6cdd0f032e046149588f94e050c8d2b5af9f1b8f6381824937fd7d48",
+      "model": "2d9baed8c8de925acad071a69994c3ab7b10b86b85916f0229e371a495df0d11",
+      "colours": "f1528ddf7f6d0296"
+    },
+    "crew/legendary-guns-r001/icons/legend-double-feature.png": {
+      "sha256": "35c5df7154a978452dfeeb706f41fc7641bac979c65b82c60f532d404fcf3922",
+      "model": "bfaad6bf7ee69e0a07b4774ef77ae4bdb585f2e063a2b377f6ae0b6b2532a92a",
+      "colours": "5e8a088dbe8d3d16"
+    },
+    "crew/legendary-guns-r001/icons/legend-evensong.png": {
+      "sha256": "27f61f19a23564c5a3030ae2b7ece3b85458f519cd065dca924009483f997b39",
+      "model": "17c559cf2f896e8487bf7a3e6b114f7af72eb9c1413516d5c309ab56c2da2fd4",
+      "colours": "98a996b40a2fe139"
+    },
+    "crew/legendary-guns-r001/icons/legend-folding-moon.png": {
+      "sha256": "1d17b8ac60b1e4a1e15d2add39a720caf420b171af26e8c874d4b358d971a044",
+      "model": "3e4f7975a297e47b6f487594de6ec1e4a3c8fb426e4bb138f012d37d26976a9a",
+      "colours": "0cc5f9f618994020"
+    },
+    "crew/legendary-guns-r001/icons/legend-gold-seam.png": {
+      "sha256": "5bfe1af748aaaca40062f8e3c568debc478bb82c965e507b67fa3ca1c1105723",
+      "model": "9983d4b1bde6d8a4b4e12238abf88261dfa74e08b1a1a315fb2adeacb94a8107",
+      "colours": "82a8469c3a42a38c"
+    },
     "crew/legendary-guns-r001/icons/legend-hg30-drumfire.png": {
       "sha256": "41c489d780adcb58b37368f1288daba5c35a9b7c23e18b04544ab531f4e51a51",
       "model": "15c4a333f041674adef14c8e73372ca0fce93284b25c2dd740e50246374369b0",
       "colours": "ae607cba0c81e8d0"
+    },
+    "crew/legendary-guns-r001/icons/legend-house-edge.png": {
+      "sha256": "3ad8dc7fb0eac954e5c74ad2b9f543436406f59e0ada3940c6223d8bce4a7ded",
+      "model": "bf319f3e8daab58e4ce18e0d5adddd16854483fe9808334dea8ac789111c9747",
+      "colours": "8db77fb570b2a126"
     },
     "crew/legendary-guns-r001/icons/legend-hr12-bailiff.png": {
       "sha256": "a791ed9be5febbc7b28f841d56c9c9f54647725fc1fa2b1ef546e7fac321d085",
       "model": "7744ef8c6c55028ca95329b18d64c2b2960f898bfaf68d04e10bc0d536bf1c3b",
       "colours": "edc9f9bcb300ca98"
     },
+    "crew/legendary-guns-r001/icons/legend-keepers-lamp.png": {
+      "sha256": "3ad7ca31c810d1ec46f1c16192764853f8dd1e4552c5f2b7907ac79558840fb9",
+      "model": "917e6500df9d68f97f41c84e5a5218efdf18732432d338a390a434df04c05902",
+      "colours": "6ee1025cff48462a"
+    },
     "crew/legendary-guns-r001/icons/legend-la8-halyard.png": {
       "sha256": "4c2e9e3ce49fe6b89eb0adf1dbdff4c9b17a0a87dfe66e52e0d42975badca2ed",
       "model": "54c54d16a2dbc98de51178b273859a425335d0b9c038538dab52600e98c430a6",
       "colours": "2ac0de4a619db377"
+    },
+    "crew/legendary-guns-r001/icons/legend-late-bloomer.png": {
+      "sha256": "0d4fa3c751674f0ac763bc3ad690cb43a201cb0772cfbcea85268d3fd9155e43",
+      "model": "2cc77e5a57f481de4704a6db796d029d541d69e18e5c865bb4360ecfb669d448",
+      "colours": "fc69bb907fa97286"
+    },
+    "crew/legendary-guns-r001/icons/legend-little-argosy.png": {
+      "sha256": "bc5772f131eb2b69d567d316e66ddf8cc7eb3ae1840688c55e6bcaec965971d9",
+      "model": "d043b263a04dcbe349799e15fdc01764f76ec681539f4b8413c21e583c4f4230",
+      "colours": "56df788c18c9c5bb"
+    },
+    "crew/legendary-guns-r001/icons/legend-long-baseline.png": {
+      "sha256": "c195d7d328f048c4602b73bfb4077a0c627b63ffb99db96ad57822bdf95d21b1",
+      "model": "c922da3549c6055fe9eb1bbaa59f005cb65b6205ee766c5c94db6ca7fddd2623",
+      "colours": "bfaba9dd12813df6"
     },
     "crew/legendary-guns-r001/icons/legend-lp4-proctor.png": {
       "sha256": "d84b9bafda9be1d423bdba6042105d9b03c723331bbb71b8c52b867618df5606",
@@ -2915,6 +2970,11 @@
       "model": "52cb0427305212815514d9002eff25383fdd33034fad3d7052e3e5e096490369",
       "colours": "b697fed6226a7ec1"
     },
+    "crew/legendary-guns-r001/icons/legend-night-loom.png": {
+      "sha256": "84ac48ac31dc2ca9639e3aaf28573c7956c0f510e35a76cac5f95e33d3b80ae3",
+      "model": "ffff87dbc2c9a8615deefd810d5e3cc51b29ffa7a60cb8e041e8caab2d5ef089",
+      "colours": "79aa0277800d0123"
+    },
     "crew/legendary-guns-r001/icons/legend-pa21-mainstay.png": {
       "sha256": "142392a25d7b08306a4ca5dc67bed9b82b9cef2126512fab47469dd9de4b23ae",
       "model": "9ab8e81e6184d71e5dccb4432d38d503ef23acc8a5e3a74d81e8c742c4eb0885",
@@ -2924,6 +2984,11 @@
       "sha256": "a69fcecb0259068b24591f8843f7577fac408764bf7765d1a75e47a6c93768b7",
       "model": "6292a000cc0bd51ee1f596875e45c8fc451723e3064b3d12de11f76cab2f3b7f",
       "colours": "208c6020d2ecf113"
+    },
+    "crew/legendary-guns-r001/icons/legend-pl4-breakwater.png": {
+      "sha256": "a0b4feee53aa6eafdb1e2f2eb936836e9e164999516e2046154f9ed160ed8ab9",
+      "model": "88ce6143c8ae5b211c3e537d84a3f955fa87a6ccec247c02b70ce8d4685c1bb4",
+      "colours": "c8b16f770c4cd1e9"
     },
     "crew/legendary-guns-r001/icons/legend-pr2-overmatch.png": {
       "sha256": "b96174a0bd0d5f2b8e52fd6ac6278152f1c05b44951ea4257df2dfcbe0e6946b",
@@ -2935,10 +3000,30 @@
       "model": "b75c1607850269c537429f182ab94ada808df1f1fe24c6b038ea02dab8487091",
       "colours": "6c81be7eb036c85b"
     },
+    "crew/legendary-guns-r001/icons/legend-slow-freight.png": {
+      "sha256": "642c791d25b805612a58f1a20655eff3245c8d4ab2a22a38660a8918572568de",
+      "model": "e343187279995f4f3ce5a9b25f738413f2b3ef00e9c8b35dc2bcb1ad4df4d61b",
+      "colours": "cfebb95a82d3c866"
+    },
+    "crew/legendary-guns-r001/icons/legend-spinnaker.png": {
+      "sha256": "0c60f6a51257d1ab0ddc85aa8deecdb307ec35e748ec089f3b842b19d4b9d6fd",
+      "model": "e415dc53dad9b79dbe57f220ab4a87d410f691f7ae5e5914ca829569e5791057",
+      "colours": "a7fb7b858ed42e2f"
+    },
     "crew/legendary-guns-r001/icons/legend-sx5-stillwater.png": {
       "sha256": "2ff71f7aaefacc7c58ff076ec1326c13a2fe58aa6661bc685f24b02eb61f3139",
       "model": "5c82b9a716b21923004c66c0ce96de69baaa6db14d1ceb39b181f8c9eca2541c",
       "colours": "92f7a3b6013109c1"
+    },
+    "crew/legendary-guns-r001/icons/legend-the-narrows.png": {
+      "sha256": "d8e059fdc88b091028ed2947b08bb22456b43bbae623a2d07f858907b644e148",
+      "model": "08265642cba4caeb93463f958d89c1129774a45e05ee41fcbe5ef8a38e09ccfa",
+      "colours": "e0fc078927e961cf"
+    },
+    "crew/legendary-guns-r001/icons/legend-whalefall.png": {
+      "sha256": "7a73b8526f8a033f5162f62af55fc1646a01b145865c3259d0343e86d79e9c61",
+      "model": "c1cd01b067182f928fc264ad4a3c60d6ae72d449a8b4b2f51708a2429c061c40",
+      "colours": "758f062fd023e422"
     },
     "crew/military-guns-r001/icons/bastion-ballistic.png": {
       "sha256": "553aca19d9bbe33d36a3d2dd23bc5d5223de84b3253ffdea155bdf28f0489533",

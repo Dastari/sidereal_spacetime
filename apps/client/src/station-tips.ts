@@ -509,18 +509,25 @@ export function stationTips(
       const npc = shopNpc(at.shop, station.plan),
         counter = shops.counter(at.shop),
         { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
-      return [
-        {
-          id: npc ? "talk" : "shop",
-          verb: "screen",
-          label,
-          distanceM: Math.min(...at.desks.map(away)),
-          reachM: DESK_REACH_M,
-          blocked: outside,
-          refusal,
-          run: { kind: "panel", panel },
-        },
-      ];
+      const desk: TipOffer = {
+        id: npc ? "talk" : "shop",
+        verb: "screen",
+        label,
+        distanceM: Math.min(...at.desks.map(away)),
+        reachM: DESK_REACH_M,
+        blocked: outside,
+        refusal,
+        run: { kind: "panel", panel },
+      };
+      offers.push(desk);
+      if (counter.trade && !outside && desk.distanceM <= desk.reachM)
+        offers.push({
+          ...desk,
+          id: "contraband",
+          label: counter.trade,
+          run: { kind: "panel", panel: "contraband" },
+        });
+      return offers;
     }
     const seen = new Set<string>();
     for (const ware of [...at.wares].sort((a, b) => away(a) - away(b))) {

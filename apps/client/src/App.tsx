@@ -45,6 +45,7 @@ import { gameAudio } from "./game-audio";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
+import { musicContacts } from "./combat-music";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
@@ -452,7 +453,7 @@ import {
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
-import { cargoCard, hasGridStorage } from "./grid-storage";
+import { cargoCard, salvageHold } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -4100,6 +4101,10 @@ export default function App({
                 }
               : undefined,
           defense: shipDefense,
+          ping:
+            seated && c && ready && prefabShip
+              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -4684,7 +4689,15 @@ export default function App({
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??
         consoles.find((item) => item.id === id);
-      if (seated && evaShipPose)
+      // In a fight nothing may stand in front of the target.
+      if (
+        seated &&
+        evaShipPose &&
+        !enemyNear(c.db, {
+          ...evaShipPose,
+          systemId: sharedAdmission?.systemId ?? "",
+        })
+      )
         near = [
           ...near,
           ...shipSalvageTips({
@@ -4693,7 +4706,9 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: hasGridStorage(c.db, evaShipPose.id),
+            hold: ownsCurrentShip
+              ? salvageHold(c.db, evaShipPose.id)
+              : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -4898,6 +4913,12 @@ export default function App({
         enabled: !defense.enabled,
       }),
     );
+  };
+  const sendSensorPing = () => {
+    const { ship, uiState } = live.current,
+      conn = connection.current;
+    if (!conn?.isActive || !ship || !uiState.seated) return;
+    void perform(() => conn.reducers.sensorPing({ shipId: ship.id }));
   };
   const toggleDark = () => {
     const { ship, uiState } = live.current;
@@ -6714,6 +6735,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  ping: sendSensorPing,
                   lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
@@ -8021,8 +8043,9 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation &&
-        (!!transit || cruise.active || autopilot.stage === "Cruising"),
+        !!uiState.shipHud?.afterburner?.active ||
+        (!!cruiseRelation &&
+          (!!transit || cruise.active || autopilot.stage === "Cruising")),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -8380,6 +8403,15 @@ export default function App({
       return;
     }
     worldSound(sceneState.current, {
+      get ships() {
+        return ready && c && ship && sharedAdmission && !stationHere
+          ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+          : undefined;
+      },
+      radius: shipRadiusM,
+      damage: shipDefense?.lastDamage,
+      struck: ownStruck?.hitMicros,
+      pursued: shipOrder?.struckUntilMicros,
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
@@ -9088,6 +9120,8 @@ export default function App({
       switch (id) {
         case "return-fire":
           return once(toggleDefense);
+        case "sensor-ping":
+          return once(sendSensorPing);
         case "dark":
           return once(toggleDark);
         case "front-lights":

@@ -63,7 +63,8 @@ function probe() {
         };
       },
     );
-    return (shape: Shape) => strips.filter((s) => s.shape === shape);
+    return (shape: Shape) =>
+      strips.filter((s) => Math.floor(s.shape) === shape);
   };
 }
 it("coasts and interpolates actual scoped positions across origin changes and removes unobserved missiles", () => {
@@ -109,8 +110,11 @@ it.each(["he", "cluster", "emp"])(
     expect(width * 0.94 * 0.5).toBeLessThanOrEqual(row.radiusM);
     expect(width).toBeGreaterThan(6);
     expect(frame(Shape.Beam).length > 0).toBe(payload === "emp");
-    expect(frame(Shape.Flash).length > 2).toBe(payload === "cluster");
-    expect(draw(980, input)(Shape.Flash)).toHaveLength(0);
+    // Fire for all but the electric one, and a ball of it for each small charge.
+    const fires = frame(Shape.Fire).length;
+    expect(fires > 0).toBe(payload !== "emp");
+    expect(fires > 5).toBe(payload === "cluster");
+    expect(draw(5000, input)(Shape.Flash)).toHaveLength(0);
   },
 );
 it("suppresses harmless expiry and stale impact replay", () => {

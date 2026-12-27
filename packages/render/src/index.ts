@@ -32,6 +32,7 @@ import {
   type Sphere,
 } from "./space-projection";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
+import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
@@ -239,6 +240,8 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
+import { createTornMachines } from "./torn-machines";
+import type { WallQuery } from "./hit-surface";
 import {
   createCombatFx,
   type BodyEffect,
@@ -1785,6 +1788,17 @@ async function buildWorld(
         )
       : undefined;
   const mountEffects = createMountEffects(scene);
+  const struck = createStruckQuery({
+    hulls: () => remoteShips?.hulls(true) ?? [],
+    own: () =>
+      prefabBinding && !state.interior
+        ? { root: shipRoot, ...prefabBinding }
+        : undefined,
+    rocks: () => visibleBodies(performance.now()),
+    at: () => displayed,
+    station: (x, y) =>
+      !!options.sharedWorld?.placeAt?.(x, y, 2)?.includes("station"),
+  });
   const helmAim = createHelmAim();
   const trackHelm = (dt: number) =>
     helmAim.track(
@@ -2388,17 +2402,21 @@ async function buildWorld(
     });
   }
   // r001 weapon effects for every accepted combat action on this deck (local and remote).
+  const wallAhead: WallQuery = (...way) =>
+    (stationVessel
+      ? stationVessel.wall(state.constructionDeckId, ...way)
+      : prefabBeamClip?.wall(...way)) ?? Infinity;
   const fxPlayer = heldItem
     ? createVoxelFxPlayer(scene, shipRoot, {
         onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
-        wall: (...way) =>
-          (stationVessel
-            ? stationVessel.wall(state.constructionDeckId, ...way)
-            : prefabBeamClip?.wall(...way)) ?? Infinity,
+        wall: wallAhead,
       })
     : undefined;
+  const tornMachines =
+    fxPlayer &&
+    createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
   const fieldJolt = createFieldJolt();
@@ -3548,6 +3566,8 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
+    if (cabinShown || stationVessel)
+      tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     const jolted =
@@ -4220,6 +4240,8 @@ async function buildWorld(
           stationMounts: docks.mounts,
           tools: mining.tools,
           pixelsPerM: pixelsPerM(),
+          struck,
+          pieces: renderQuality.particles ? 1 : 0.4,
         },
       ) ||
       servicing ||

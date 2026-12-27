@@ -1,3 +1,4 @@
+import { pingReading } from "../ship-hud";
 import { warnings } from "./access";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
@@ -277,6 +278,10 @@ export function helm(p: Play) {
         ship.defense.enabled ? "Defense off" : "Defense on",
         m.defense,
       ]);
+    if (ship.ping && m.ping) {
+      const { disabled, note } = pingReading(ship.ping);
+      orders.push(["ping", disabled ? note : "Sensor ping", m.ping, disabled]);
+    }
     if (ship.dark && m.dark) orders.push(["dark", "Run dark", m.dark]);
     for (const k of ["front", "spot"] as const)
       if (ship.lamps?.[k] !== undefined)
