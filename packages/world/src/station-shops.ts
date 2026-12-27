@@ -237,7 +237,8 @@ export function deliver(
   const inside: Container[] = [];
   let left = quantity;
 
-  if (maxStack > 1) {
+  // A test copy must have its own identity and cannot grow an ordinary stack.
+  if (maxStack > 1 && rollSource !== "test") {
     const probe = uuid();
     a.defs.stage(probe, definitionId);
     const newest = a.defs.pin({ id: probe, definitionId });
