@@ -78,7 +78,11 @@ export async function playerTradeSmoke(
       let ready = false;
       c.subscriptionBuilder()
         .onApplied(() => (ready = true))
-        .subscribe([tables.ownPlayerTrade, tables.ownCharacterWallet]);
+        .subscribe([
+          tables.ownPlayerTrade,
+          tables.ownCharacterWallet,
+          tables.ownChat,
+        ]);
       await wait(() => ready, "trade subscription");
     }
     const home = [...a.c.db.visibleShipMotion.iter()].find(
@@ -95,14 +99,37 @@ export async function playerTradeSmoke(
     const wallet = (p: StationPlayer) =>
       [...p.c.db.ownCharacterWallet.iter()][0]!.credits;
     const opening = wallet(a);
-    await a.c.reducers.requestPlayerTrade({ characterId: b.actor().id });
+    const invite = () =>
+      a.c.reducers.requestPlayerTrade({ characterId: b.actor().id });
+    const chat = async (p: StationPlayer, channel: string, target: string) => {
+      await p.c.reducers.sendChat({ channel, target, body: "", replyTo: "" });
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    };
+    await chat(b, "ignore", a.name);
+    await assert.rejects(invite(), /That player is unavailable/);
+    await chat(a, "trade", b.name);
+    await wait(
+      () =>
+        [...a.c.db.ownChat.iter()].some(
+          (line) => line.body === "That player is unavailable.",
+        ),
+      "ignored request",
+    );
+    assert(!trade(b));
+    await chat(b, "unignore", a.name);
+    await chat(a, "trade", b.name.toUpperCase());
     await wait(() => !!trade(b)?.expires, "decline request");
     await send(b, "cancel");
     await wait(() => !!trade(a)?.message.includes("declined"), "declined");
-    await a.c.reducers.requestPlayerTrade({ characterId: b.actor().id });
+    await assert.rejects(invite(), /That player is unavailable/);
+    // Decline is directional. The other player can still initiate.
+    await b.c.reducers.requestPlayerTrade({ characterId: a.actor().id });
     await wait(() => !!trade(b)?.expires, "expire request");
     write(`UPDATE player_trade SET expires = 1 WHERE id = '${trade(b)!.id}'`);
     await wait(() => !!trade(a)?.message.includes("expired"), "expired");
+    write(
+      `UPDATE trade_decline SET expires = 1 WHERE pair = '${a.actor().id}:${b.actor().id}'`,
+    );
     await request();
     const restricted = item(a, "scanner").id;
     write(

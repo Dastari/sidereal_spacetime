@@ -1,4 +1,5 @@
 import {
+  Range,
   SenderError,
   type Infer,
   type InferSchema,
@@ -7,6 +8,9 @@ import {
 } from "spacetimedb/server";
 import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { isLent, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { hears, unavailable } from "./player-contact";
+import { tradeDeclineSeconds } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import { CREDITS } from "@sidereal/content/currencies";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import {
@@ -164,10 +168,17 @@ export function requestTrade(
   const { db } = ctx,
     a = activeCharacterFor(db, ctx.sender),
     b = db.character.id.find(characterId);
-  const deckId = a && b && together(db, a, b);
-  if (!a || !b || !deckId)
-    fail("Stand within 4 m of the other player on the same deck.");
-  if (active(db, a.id) || active(db, b.id)) fail("A trade is already open.");
+  if (!a || !b || !tryRequestTrade(ctx, a, b)) fail(unavailable);
+}
+const pairKey = (from: string, to: string) => from + ":" + to;
+export function tryRequestTrade(ctx: Context, a: Body, b: Body) {
+  const { db } = ctx;
+  if (!hears(ctx, b, a) || active(db, a.id) || active(db, b.id)) return false;
+  const declined = db.tradeDecline.pair.find(pairKey(a.id, b.id));
+  if (declined && declined.expires > ctx.timestamp.microsSinceUnixEpoch)
+    return false;
+  const deckId = together(db, a, b);
+  if (!deckId) return false;
   db.tradeNotice.characterId.delete(a.id);
   db.tradeNotice.characterId.delete(b.id);
   db.playerTrade.insert({
@@ -184,6 +195,7 @@ export function requestTrade(
     right: empty(b.name),
     stamps: [],
   });
+  return true;
 }
 
 const balance = (ctx: Context, id: string) =>
@@ -332,6 +344,15 @@ function refresh(ctx: Context, t: Trade) {
   return { a, b };
 }
 export function stepTrades(ctx: Context) {
+  const declined = ctx.db.tradeDecline;
+  if (declined.count()) {
+    const due = new Range(null, {
+      tag: "included",
+      value: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    for (const row of declined.by_expiry.filter(due))
+      declined.pair.delete(row.pair);
+  }
   for (const t of [...ctx.db.playerTrade.iter()]) refresh(ctx, t);
 }
 
@@ -355,14 +376,20 @@ export function updateTrade(
   }
   const t = active(ctx.db, actor.id);
   if (!t || t.id !== id) fail("Trade ended.");
-  if (action === "cancel")
-    return close(
-      ctx,
-      t,
-      t.expires && actor.id === t.recipient
-        ? "Trade declined."
-        : "Trade cancelled.",
-    );
+  if (action === "cancel") {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    if (t.expires && now >= t.expires)
+      return close(ctx, t, "Trade request expired.");
+    if (t.expires && actor.id === t.recipient) {
+      const pair = pairKey(t.requester, t.recipient);
+      const expires =
+        now + BigInt(tradeDeclineSeconds.read(economyFactors())) * SECOND;
+      ctx.db.tradeDecline.pair.delete(pair);
+      ctx.db.tradeDecline.insert({ pair, expires });
+      return close(ctx, t, "Trade declined.");
+    }
+    return close(ctx, t, "Trade cancelled.");
+  }
   const pair = refresh(ctx, t);
   if (!pair) return;
   if (revision !== t.revision) fail("Offer changed. Check both sides again.");

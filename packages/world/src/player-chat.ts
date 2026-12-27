@@ -9,11 +9,15 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { radioRange } from "@sidereal/content/economy-private";
+import {
+  chatMailboxLines,
+  radioRange,
+} from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
-import { canConsume } from "./auth";
+import { clean, hears, key, online, unavailable } from "./player-contact";
+import { tryRequestTrade } from "./player-trade";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import { clearThrow, peopleNear } from "./people-near";
 import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
@@ -21,15 +25,6 @@ import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 const lifetime = 600_000_000n;
-const unavailable = "That player is unavailable.";
-const clean = (s: string) =>
-  s
-    .normalize("NFC")
-    .replace(/\s+/gu, " ")
-    .replace(/[\p{Cc}\p{Cf}]/gu, "")
-    .trim();
-const key = (s: string) => clean(s).toLowerCase();
-
 export const chatLine = table(
   {
     name: "chat_line",
@@ -73,7 +68,7 @@ export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
   // Cap the replicated window even in a busy room.
   return [...ctx.db.chatLine.by_reader.filter(id)]
     .sort((a, b) => Number(a.expires - b.expires))
-    .slice(-200)
+    .slice(-chatMailboxLines.read(economyFactors()))
     .map(({ id, channel, name, own, body, speaker, expires }) => ({
       id,
       channel,
@@ -119,13 +114,7 @@ export function sendChat(
   const { channel } = args,
     body = clean(args.body),
     target = key(args.target);
-  const online = (p: Actor) =>
-    p.connected &&
-    activeCharacterIdFor(db, p.owner) === p.id &&
-    canConsume(ctx, p.owner);
-  const hears = (p: Actor) =>
-    online(p) &&
-    !db.chatWriter.characterId.find(p.id)?.ignored.includes(key(actor.name));
+  const limit = chatMailboxLines.read(economyFactors());
   function deliver(
     reader: Actor,
     peer: Actor,
@@ -133,6 +122,13 @@ export function sendChat(
     text: string,
     speaker = "",
   ) {
+    // Bring older, uncapped mailboxes under the limit on their next delivery.
+    const previous = [...db.chatLine.by_reader.filter(reader.id)];
+    if (previous.length >= limit) {
+      previous.sort((a, b) => Number(a.expires - b.expires));
+      for (const row of previous.slice(0, previous.length - limit + 1))
+        db.chatLine.id.delete(row.id);
+    }
     db.chatLine.insert({
       id: ctx.newUuidV4().toString(),
       reader: reader.id,
@@ -164,9 +160,10 @@ export function sendChat(
         ".",
     );
   }
-  if (!body || [...body].length > 240)
+  if (channel !== "trade" && (!body || [...body].length > 240))
     return note("Write between 1 and 240 characters.");
-  if (channel === "whisper") {
+  if (channel === "trade" || channel === "whisper") {
+    if (channel === "trade" && args.replyTo) return note(unavailable);
     // Names are unique only within an account. A clicked line or reply
     // addresses its exact peer without revealing the private character key.
     const prior = args.replyTo ? db.chatLine.id.find(args.replyTo) : undefined;
@@ -175,7 +172,7 @@ export function sendChat(
       : [...db.authSession.iter()].flatMap((s) => {
           if (!s.game) return [];
           const p = activeCharacterFor(db, s.owner);
-          return p && key(p.name) === target && online(p) ? [p.id] : [];
+          return p && key(p.name) === target && online(ctx, p) ? [p.id] : [];
         });
     const id = args.replyTo
       ? prior?.reader === actor.id && prior.expires > now
@@ -185,7 +182,12 @@ export function sendChat(
         ? matches[0]
         : undefined;
     const peer = id && db.character.id.find(id);
-    if (!peer || peer.id === actor.id || !hears(peer)) return note(unavailable);
+    if (!peer || peer.id === actor.id) return note(unavailable);
+    if (channel === "trade") {
+      if (!tryRequestTrade(ctx, actor, peer)) note(unavailable);
+      return;
+    }
+    if (!hears(ctx, peer, actor)) return note(unavailable);
     deliver(peer, actor, channel, body);
     return deliver(actor, peer, channel, body);
   }
@@ -197,7 +199,7 @@ export function sendChat(
       return note("Speak aboard a ship or station.");
     deliver(actor, actor, channel, body, actor.id);
     for (const p of peopleNear(ctx, actor, 20)) {
-      if (!hears(p) || !clearThrow(ctx, actor, p, 20)) continue;
+      if (!hears(ctx, p, actor) || !clearThrow(ctx, actor, p, 20)) continue;
       const visible = visibleInteriorBodies({
         db,
         sender: p.owner,
@@ -229,7 +231,7 @@ export function sendChat(
       : undefined;
   for (const shipId of ships)
     for (const p of db.character.by_ship.filter(shipId)) {
-      if (p.id !== actor.id && aboard(p) && hears(p))
+      if (p.id !== actor.id && aboard(p) && hears(ctx, p, actor))
         deliver(p, actor, channel, body);
     }
   const away = captain && db.character.id.find(captain);
@@ -237,7 +239,7 @@ export function sendChat(
     away &&
     away.id !== actor.id &&
     (away.shipId !== actor.shipId || !aboard(away)) &&
-    hears(away)
+    hears(ctx, away, actor)
   )
     deliver(away, actor, channel, body);
 }

@@ -35,6 +35,10 @@ export const chatCommands: Readonly<Record<string, Command>> = {
         ? line("whisper", body, last.name, last.id)
         : "No whisper to reply to.",
   },
+  trade: {
+    usage: "/trade NAME",
+    run: (name) => (name ? line("trade", "", named(name)) : "Use /trade NAME."),
+  },
   ignore: {
     usage: "/ignore NAME",
     run: (name) => line("ignore", "", named(name)),
