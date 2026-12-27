@@ -1,4 +1,3 @@
-import { piratePort } from "./station-nelcynda";
 import type { Technology } from "./technology";
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
@@ -9,6 +8,7 @@ import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
 import tumbe from "./station-tumbe.v1.json";
+import nelcynda from "./station-nelcynda.v1.json";
 import {
   KEYSTONE_SERVICES,
   stationServiceFixtures,
@@ -346,8 +346,10 @@ export const TUMBE_PLAN = withServices(
   tumbe as unknown as StationPlan,
   TUMBE_SERVICES,
 );
+/** An ore works in a small rock that was given up, and what free traders and
+ * raiders made of it. */
 export const NELCYNDA_PLAN = withServices(
-  piratePort(tumbe as unknown as StationPlan),
+  nelcynda as unknown as StationPlan,
   NELCYNDA_SERVICES,
 );
 /** Every station that ships with the game. */

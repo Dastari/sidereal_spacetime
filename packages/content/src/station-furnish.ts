@@ -1,4 +1,3 @@
-import { pirateFurnish } from "./station-nelcynda";
 /**
  * Loose furniture of a station plan: what stands where in each room, and the
  * boxes nobody can walk through. Written by
@@ -7,6 +6,7 @@ import { pirateFurnish } from "./station-nelcynda";
  */
 import keystone from "./station-keystone-furnish.v1.json";
 import tumbe from "./station-tumbe-furnish.v1.json";
+import nelcynda from "./station-nelcynda-furnish.v1.json";
 
 /** Piece, x, y, z in metres of the wing, degrees about Z, fixed paint. */
 export type StationFurnishRow = [
@@ -76,7 +76,7 @@ export interface StationFurnish {
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
 export const TUMBE_FURNISH = tumbe as unknown as StationFurnish;
-export const NELCYNDA_FURNISH = pirateFurnish(TUMBE_FURNISH);
+export const NELCYNDA_FURNISH = nelcynda as unknown as StationFurnish;
 
 /**
  * Pieces that nobody may climb over although their size allows it, each with its reason. For

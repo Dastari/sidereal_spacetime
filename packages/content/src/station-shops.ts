@@ -820,6 +820,18 @@ export const STATION_SHOPS: readonly StationShop[] = [
     ...s,
     planId: "nelcynda",
   })),
+  // Behind torn curtains, where the old works washed the dust off its people. No questions, and dear.
+  {
+    id: "port-clinic",
+    planId: "nelcynda",
+    name: "Clinic",
+    neon: { text: "CLINIC", icon: "medkit", color: "green" },
+    kind: "full",
+    fitout: "clean",
+    place: { room: "clinic" },
+    sells: [{ section: "Medical", goods: ["medical"], full: 8 }],
+    markup: 1.3,
+  },
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
