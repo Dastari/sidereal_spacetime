@@ -5,6 +5,7 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Node } from "@babylonjs/core/node";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type {
@@ -154,6 +155,13 @@ export function isOnRoof(
   );
 }
 
+/** Drawn as soon as `root` is, which may still wait for the rest of the station. */
+function isShown(mesh: Mesh, root: TransformNode) {
+  for (let node: Node | null = mesh; node && node !== root; node = node.parent)
+    if (!node.isEnabled(false)) return false;
+  return true;
+}
+
 /** The bay whose roof this is: it opens for a ship. A bay two storeys high has it over its upper one. */
 export const bayUnderRoof = (
   station: CompiledStation,
@@ -248,6 +256,11 @@ function* buildExterior(
   /** Lamps light the plates round them; the sun and the stars do the rest. Nobody
    * washes a station in a rock: it is dark with dirt between its lamps. */
   const worn = !!station.furnish?.outside;
+  // Old dirt does not shine: seen from straight above the roofs would be as pale as new ones.
+  if (worn) {
+    materials.solid.specularIntensity = 0.35;
+    materials.solid.metallicF0Factor = 0.4;
+  }
   const lit = (geometry: Built, lamps = geometry.lamps) => {
     if (lamps.length || worn)
       geometry.light(
@@ -272,8 +285,9 @@ function* buildExterior(
     name: string,
     owner: TransformNode,
     material = materials.solid,
+    isLit = false,
   ) => {
-    if (material === materials.solid) lit(geometry);
+    if (material === materials.solid && !isLit) lit(geometry);
     const mesh = geometry.build(`station-exterior:${name}`, scene);
     if (mesh) put(mesh, owner, material);
     return mesh;
@@ -328,7 +342,8 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const bayRoofs = new Map<string, StationGeometry>();
   const items = stationRoofItems(plan),
-    batteries = stationRoofBatteries(plan);
+    batteries = stationRoofBatteries(plan),
+    things = Object.entries(station.furnish?.roofs ?? {});
   for (const { room, rect } of stationRoofs(station)) {
     const own = bayUnderRoof(station, room);
     if (own && !bayRoofs.has(own))
@@ -352,7 +367,17 @@ function* buildExterior(
         at[1] - depth / 2 - y0,
         at[0] + width / 2 - x0,
         at[1] + depth / 2 - y0,
-      ];
+      ],
+      lying = things
+        .filter(([id]) => isOnRoof(station, { room: id }, room))
+        .flatMap(([, rects]) =>
+          rects.map(([a, b, c, d]): StationRect => [
+            a - x0,
+            b - y0,
+            c - x0,
+            d - y0,
+          ]),
+        );
     if (room.roof === "glass") {
       pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "frame" });
       if (isOpen(room)) {
@@ -382,7 +407,10 @@ function* buildExterior(
           taken: [
             ...standing,
             ...batteriesOver(station, batteries, { room, rect }),
-          ].map(rectOf),
+          ]
+            .map(rectOf)
+            .concat(own ? [] : lying),
+          plain: own ? lying : [],
           busy: plan.detailedOutside,
         });
     }
@@ -688,7 +716,7 @@ function* buildExterior(
         .flatMap((mesh) =>
           mesh instanceof Mesh &&
           mesh.material === materials.solid &&
-          mesh.isEnabled()
+          isShown(mesh, near)
             ? [{ mesh, at: mesh.computeWorldMatrix(true).clone() }]
             : [],
         ),
@@ -702,6 +730,7 @@ function* buildExterior(
     (sink, plan) => {
       farParts?.(sink, plan);
       drawScenery(sink, pieces, station.furnish, true);
+      lit(sink);
     },
   );
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
@@ -727,7 +756,7 @@ function* buildExterior(
         const { done, value } = far.next();
         if (!done) continue;
         if (value) {
-          this.far = finish(value, "far", parent);
+          this.far = finish(value, "far", parent, materials.solid, true);
           this.far?.setEnabled(false);
           if (this.far) print.showFar(this.far);
         }

@@ -13,7 +13,7 @@ import { fadeableMaterial } from "./fade";
 import type { StationDrift } from "./scenery";
 
 /** Width of a triangle from near and from afar, metres. */
-const NEAR_STEP_M = 1.15,
+const NEAR_STEP_M = 1.35,
   FAR_STEP_M = 2.9;
 
 export function createStationRock(
@@ -27,6 +27,9 @@ export function createStationRock(
   const material = rockMaterial(scene),
     builder = createRockBuilder();
   fadeableMaterial(material);
+  // Where a sharp edge folds the skin over one would look through it into the dark.
+  material.backFaceCulling = false;
+  material.twoSidedLighting = true;
   let near: Mesh | undefined,
     far: Mesh | undefined,
     away = false,

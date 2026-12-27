@@ -7,7 +7,7 @@ import type { StationSink } from "./geometry";
 import type { StationPieceSet } from "./pieces";
 
 /** How much of the light of day is left on old steel. */
-export const WORN_LIGHT = 0.62;
+export const WORN_LIGHT = 0.5;
 /** Stones that move as one: a few such groups cost a few draws and never look like one block. */
 const GROUPS = 4;
 /** Metres and radians they wander, and the seconds for one round. */

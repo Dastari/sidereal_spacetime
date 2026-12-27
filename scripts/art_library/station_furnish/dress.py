@@ -540,6 +540,9 @@ def main():
         text += ',\n  "ribs": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in ribs.items()) + "\n  }"
     # What stands round a station in a rock, in the frame of the station (outside.py).
     for name, many in outside.PLANS.get(PLAN["id"], lambda _: {})(PLAN).items():
+        if isinstance(many, dict):
+            text += ",\n" + block(name, many)
+            continue
         text += f',\n  "{name}": [\n    ' + ",\n    ".join(json.dumps(r) for r in many) + "\n  ]"
     text += "\n}\n"
     print(len(out), "rooms", total, "triangles", faults, "faults")

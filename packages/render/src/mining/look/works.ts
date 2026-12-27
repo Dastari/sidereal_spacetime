@@ -55,6 +55,11 @@ const WALL_M = 0.75,
   STEP_UP_M = 4.4,
   /** Width of a flat face where stone broke. */
   CHIP_M = 6.4;
+/** Old stone far from the sun is nearly black: one sees it by the lamps of the works. */
+const DARK = 0.5,
+  LAMP_GAIN = 9;
+/** The black stone. */
+const COAL: RGB = [0.034, 0.031, 0.03];
 type Vec = [number, number, number];
 const LIGHT: Record<StationRockLamp[3], RGB> = {
   red: [1, 0.09, 0.05],
@@ -322,14 +327,17 @@ function chipped(seed: number, field: Field): Field {
     if (v > 4 || v < -4) return v;
     cells3(seed + 40, x / CHIP_M, h / CHIP_M, z / CHIP_M, cell);
     const u = cell.id * 6.283,
-      t = cell.id * 57 - Math.floor(cell.id * 57);
+      t = cell.id * 57 - Math.floor(cell.id * 57),
+      // Two faces meet in one line: with a step between them the skin would fold over there.
+      own = smooth(0, 0.3, cell.second - cell.first);
     return (
       v +
-      0.55 * (t - 0.62) +
-      0.26 *
-        ((x - cell.x * CHIP_M) * Math.cos(u) +
-          (z - cell.z * CHIP_M) * Math.sin(u) +
-          (h - cell.y * CHIP_M) * (t - 0.5))
+      own *
+        (0.55 * (t - 0.62) +
+          0.26 *
+            ((x - cell.x * CHIP_M) * Math.cos(u) +
+              (z - cell.z * CHIP_M) * Math.sin(u) +
+              (h - cell.y * CHIP_M) * (t - 0.5)))
     );
   };
 }
@@ -359,8 +367,11 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
         -Math.min(...all.map(([, y]) => y)) + out,
       ],
       step,
+      undefined,
+      0.35,
     ),
     // The camera looks down at 35 degrees at the least: what faces the depth more than that is never seen.
+    // Higher up such a face may be one side of a fold, and without it there would be a hole.
     kept: number[] = [];
   const at = (i: number, o: number) => net.positions[3 * i + o]!;
   for (let i = 0; i < net.indices.length; i += 3) {
@@ -379,7 +390,11 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
         0
           ? -1
           : 1;
-    if ((outward * ny) / (Math.hypot(nx, ny, nz) || 1) <= -0.85) continue;
+    if (
+      at(a, 1) < SHIP_LOW_M - 2 &&
+      (outward * ny) / (Math.hypot(nx, ny, nz) || 1) <= -0.85
+    )
+      continue;
     // Where sharp edges fold the net a face can lie the wrong way round, and would show as a black slit.
     if (outward > 0) kept.push(a, c, b);
     else kept.push(a, b, c);
@@ -402,7 +417,7 @@ function paint(
     veinSkin = new Float32Array(4 * n),
     lines = new Float32Array(2 * n),
     cracks = cracksOf(seed + 60, 46),
-    [iron, dark, warm] = [STONES.iron, STONES.carbon, STONES.silica],
+    [iron, warm] = [STONES.iron, STONES.silica],
     ore = ORES.copper,
     lamps = (rock.lamps ?? []).map(([x, y, h, color, reach]) => ({
       ...{ x, h, z: -y, reach, color: LIGHT[color] },
@@ -427,7 +442,7 @@ function paint(
       flat = smooth(0.55, 0.9, b);
     const colour = [0, 1, 2].map((o) => {
       let v = iron.a[o]! + (iron.b[o]! - iron.a[o]!) * tone;
-      v += (dark.b[o]! * (0.7 + 0.8 * tone) - v) * 0.75 * black;
+      v += (COAL[o]! * (0.7 + 0.8 * tone) - v) * 0.75 * black;
       v += (warm.a[o]! * (0.6 + 0.9 * tone) - v) * 0.6 * yellow;
       return v;
     }) as [number, number, number];
@@ -437,23 +452,27 @@ function paint(
       colour[2] += (l - colour[2]) * t;
     };
     // Low stone lies in the shadow of the works.
-    const far = 0.5 + 0.5 * smooth(-15, -4, h);
+    const far = DARK * (0.5 + 0.5 * smooth(-15, -4, h));
     for (let o = 0; o < 3; o++) colour[o]! *= far;
     // Dust lies where nothing slides off.
     const dust = noise3(seed + 56, x / 8, 0, z / 8);
     mix([0.105 * far, 0.078 * far, 0.06 * far], flat * clamp(0.3 + 0.5 * dust));
     if (deep > 0.4) {
+      const [r, g, l] = iron.fresh;
       // What was cut last is pale, and the trucks have worn two dark lines into the way down.
-      mix(iron.fresh, fresh * (1 - flat) * (0.45 + 0.35 * tone));
-      mix([0.15, 0.108, 0.078], fresh * flat * 0.6);
+      mix(
+        [r * DARK, g * DARK, l * DARK],
+        fresh * (1 - flat) * (0.45 + 0.35 * tone),
+      );
+      mix([0.15 * DARK, 0.108 * DARK, 0.078 * DARK], fresh * flat * 0.6);
       const rut = Math.min(Math.abs(road - 0.55), Math.abs(road - 0.78));
-      mix([0.022, 0.018, 0.016], flat * 0.75 * smooth(0.075, 0.02, rut));
+      mix([0.012, 0.01, 0.009], flat * 0.75 * smooth(0.075, 0.02, rut));
     }
     for (const [hx, hy, r, top] of rock.heaps ?? []) {
       const d = Math.hypot(x - hx, -z - hy) / r;
       if (d < 1 && h > 2 && h < top + 2)
         mix(
-          [0.21, 0.165, 0.12],
+          [0.21 * DARK, 0.165 * DARK, 0.12 * DARK],
           smooth(1, 0.8, d) *
             (0.5 + 0.35 * noise3(seed + 57, x / 1.8, h / 1.8, z / 1.8)),
         );
@@ -480,14 +499,14 @@ function paint(
           0.25 + 0.75 * ((a * dx + b * dy + c * dz) / (d || 1)),
         ),
         w =
-          (4.2 * facing * smooth(1.6, 0.1, d / lamp.reach)) /
+          (LAMP_GAIN * facing * smooth(1.6, 0.1, d / lamp.reach)) /
           (1 + (2.2 * d) / lamp.reach) ** 2;
       lit = [0, 1, 2].map(
         (o) => lit[o]! + w * lamp.color[o]!,
       ) as unknown as RGB;
     }
     const glow = Math.max(...lit),
-      part = glow / (glow + 0.5);
+      part = glow / (glow + 1);
     for (let o = 0; o < 3; o++)
       colors[4 * i + o] =
         colour[o]! *
@@ -498,15 +517,15 @@ function paint(
       // Copper shows where they dug for it, and in a few places they had not come to.
       rich =
         deep > 0.4
-          ? 1.5 * smooth(-0.25, 0.3, noise3(seed + 58, x / 16, h / 16, z / 16))
-          : 1.1 * smooth(0.22, 0.5, noise3(seed + 59, x / 23, h / 23, z / 23));
+          ? 0.8 * smooth(0, 0.45, noise3(seed + 58, x / 16, h / 16, z / 16))
+          : 0.55 * smooth(0.4, 0.62, noise3(seed + 59, x / 23, h / 23, z / 23));
     lines.set([main, side], 2 * i);
     skin.set([iron.metal, iron.rough, cracks.side(main), 0.55], 4 * i);
     vein.set(
-      [...ore.colour.map((v) => v * (0.4 + 0.6 * shade)), rich] as number[],
+      [...ore.colour.map((v) => v * (0.15 + 0.25 * shade)), rich] as number[],
       4 * i,
     );
-    veinSkin.set([ore.metal, ore.rough, ore.glow, ore.out], 4 * i);
+    veinSkin.set([ore.metal, ore.rough, 0, ore.out], 4 * i);
   }
   return {
     ...net,
@@ -554,7 +573,7 @@ export function buildWorksDrift(
     return netOf(
       field,
       field,
-      0.1,
+      0.35,
       [x - e, h - e, z - e, x + e, h + e, z + e],
       Math.max(0.28, r * 0.3),
     );
