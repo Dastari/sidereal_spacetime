@@ -38538,6 +38538,39 @@
           "bytes": 3540308
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-seating-r001-lfs.tar.xz",
+      "bytes": 34092,
+      "sha256": "292cb041ac953e1911ad8bc9806f111619e9bda4a548a43a229e47d1b82c2893",
+      "objects": [
+        {
+          "sha256": "f22a6614b0c0efa3b443b6dc123ed3ba9f54c459d0f2d955c9048530954d8866",
+          "bytes": 281804
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-combat-r001-lfs.tar.xz",
+      "bytes": 56248,
+      "sha256": "4fbeeafadbac4382c02b508fa58fd0561652f8644a425d67d8421a5ddf91d37f",
+      "objects": [
+        {
+          "sha256": "7907f0b44a7d222c24a82fdafdb11cbe7eebb395661f23f4c3094cdd232a0c49",
+          "bytes": 537828
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-habitat-r001-lfs.tar.xz",
+      "bytes": 105044,
+      "sha256": "00259e53d95e854eb9bf84aee75c1786518bc4958524f60408e3b742770ad427",
+      "objects": [
+        {
+          "sha256": "192f55f6eb974d593c3746bdd549dcc4cf21844259562c1cd970fecf2352e693",
+          "bytes": 1019660
+        }
+      ]
     }
   ]
 }
