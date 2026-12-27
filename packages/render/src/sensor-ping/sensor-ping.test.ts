@@ -2,10 +2,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { answersPing, createSensorPings } from ".";
 import { pingFogOf } from "./fog";
 import { pingAt, pingEndsS, pingTint, type SensorPing } from "./wave";
@@ -106,5 +107,47 @@ it("the fog is lit while a ping runs, softer with fewer flashes, and never of tw
   expect(lit.hue[3]).toBe(0);
   frame(11_000, { fog: gas, hidden: true });
   expect(lit.fade.every((x) => x === 0)).toBe(true);
+  engine.dispose();
+});
+
+it("is made ready one small step a picture, unseen, and the first ping finds all of it there", () => {
+  const { engine, scene, thing, pings, frame } = world();
+  for (let i = 0; i < 40; i++) answersPing(thing(`rock-${i}`).root, "rock");
+  const here = scene.meshes.length,
+    drawn: number[] = [];
+  // This engine cannot draw it, so what would be drawn is counted.
+  const render = vi
+    .spyOn(RenderTargetTexture.prototype, "render")
+    .mockImplementation(function (this: RenderTargetTexture) {
+      drawn.push(this.renderList!.length);
+    });
+  let steps = 0;
+  for (; !pings.prepare(true) && steps < 200; steps++) {
+    // Between two steps the game goes on, and nothing of it answers.
+    expect(frame(9_000)).toBe(false);
+    expect(scene.customRenderTargets).toHaveLength(0);
+  }
+  expect(steps).toBeGreaterThan(5);
+  expect(steps).toBeLessThan(30);
+  // Never all at once, and in the end all of them.
+  expect(Math.max(...drawn)).toBeLessThanOrEqual(16);
+  expect(drawn.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(40);
+  pings.prepare(true);
+  const target = scene.textures.find(
+    (t) => t.name === "sensor-ping-answers",
+  ) as RenderTargetTexture;
+  expect(target.getSize().width).toBe(engine.getRenderWidth());
+  const made = [scene.meshes.length, scene.materials.length];
+  // Only the ring and the sheet are new, and both are out.
+  expect(made[0]).toBe(here + 2);
+  for (const name of ["sensor-ping-front", "sensor-ping-hologram"])
+    expect(scene.getMeshByName(name)!.isEnabled()).toBe(false);
+  expect(frame(11_000)).toBe(true);
+  expect([scene.meshes.length, scene.materials.length]).toEqual(made);
+  expect(target.renderList).toHaveLength(40);
+  // A ping that comes in the middle of it is not disturbed.
+  expect(pings.prepare(true)).toBe(false);
+  expect(target.renderList).toHaveLength(40);
+  render.mockRestore();
   engine.dispose();
 });

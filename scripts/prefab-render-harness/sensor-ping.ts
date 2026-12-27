@@ -133,8 +133,12 @@ async function main() {
         (x, y) => Math.hypot(x, y) < 900 && !(station && y > 60 && x > -160),
       );
     },
+    /** How long the work for each picture took, ms of the real clock: a warm-up step must not stand out. */
+    took: [] as number[],
     /** One picture, `stepMs` after the one before. */
     async frame(stepMs: number, type?: string) {
+      const real = page.__real as Performance,
+        began = real.now();
       ms += stepMs;
       state.reducedFlash = review.calm;
       state.interior = review.view === "inside";
@@ -154,6 +158,7 @@ async function main() {
       const run = waiting;
       waiting = [];
       for (const each of run) each(ms);
+      review.took.push(real.now() - began);
       // Later the canvas may be empty again.
       const picture = type && canvas.toDataURL(type, 0.93);
       await new Promise((r) => setTimeout(r, 0));

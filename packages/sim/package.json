@@ -272,6 +272,7 @@
     "./draft-walk": "./src/draft-walk.ts",
     "./station-ways-double": "./src/station-ways-double.ts",
     "./station-hull": "./src/station-hull.ts",
+    "./station-rock": "./src/station-rock.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-outlook": "./src/station-outlook.ts",

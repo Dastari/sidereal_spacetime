@@ -1,4 +1,4 @@
-import type { StationFurnish } from "./station-furnish";
+import { type StationFurnish, stationFurnishWalls } from "./station-furnish";
 import type { StationPoint } from "./station-plan";
 
 /**
@@ -106,9 +106,14 @@ export interface ShopPiece {
   /** Stands there as furniture of the station plan, which draws it and makes it
    * solid. Without this the shop has to. */
   placed?: true;
+  /** On a wall that is cut low when it stands in the way: it goes with it, and so do its goods. */
+  hung?: boolean;
 }
 
-type Placed = Omit<ShopPiece, "id" | "at" | "rotationDeg" | "placed"> & {
+type Placed = Omit<
+  ShopPiece,
+  "id" | "at" | "rotationDeg" | "placed" | "hung"
+> & {
   slots?: readonly ShopSlot[];
 };
 const stock = (kind: ShopPieceKind): Placed => ({
@@ -261,7 +266,8 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
   const pieces: ShopPiece[] = [];
   const places: ShopPlace[] = [];
   const count = new Map<string, number>();
-  for (const [name, x, y, z, turnDeg] of rows) {
+  const walls = stationFurnishWalls(furnish, room);
+  for (const [row, [name, x, y, z, turnDeg]] of rows.entries()) {
     const known = PLACED_SHOP_PIECES[name];
     if (!known) continue;
     const n = (count.get(name) ?? 0) + 1;
@@ -273,6 +279,7 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
       rotationDeg: turnDeg,
       size: known.size,
       placed: true,
+      hung: walls.has(row),
     };
     pieces.push(piece);
     // A board that is dressed with boxes or bottles has no room for goods.

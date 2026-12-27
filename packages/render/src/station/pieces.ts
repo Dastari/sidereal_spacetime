@@ -554,6 +554,8 @@ const roof: StationPiece<{
   clear?: readonly StationRect[];
   /** Where something stands on the roof: bare deck. */
   taken?: readonly StationRect[];
+  /** Where something lies on the plates of a hangar: no small parts there. */
+  plain?: readonly StationRect[];
   /** Small parts on the plates too (`StationPlan.detailedOutside`). */
   busy?: boolean;
 }> = (sink, { w, d, bay }) => {
@@ -774,6 +776,8 @@ export type StationPieceSet = typeof plain & {
       length: number;
       low: boolean;
       rock: boolean;
+      /** Where the plan stands its ribs, metres from the start; without it they are spaced evenly. */
+      ribs?: readonly number[];
       seed: number;
       far?: boolean;
     }>;
