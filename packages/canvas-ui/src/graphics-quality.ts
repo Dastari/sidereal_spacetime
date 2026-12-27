@@ -110,6 +110,12 @@ const groups: readonly [
         "More layers smooth the same depth of fog.",
       ],
       [
+        "fogDots",
+        "Soft shapes in fog",
+        "Medium",
+        "Rocks and ships come out of fog dot by dot.",
+      ],
+      [
         "fogMotion",
         "Moving fog",
         "Heavy",

@@ -293,12 +293,13 @@ import { createContactShading } from "./contact-shading";
 import {
   limitedScale,
   fogMotionNow,
-  hardwareScalingForRenderScale,
   smallScreenPixels,
   normalizeRenderQuality,
   RENDER_QUALITY_DEFAULTS,
   type RenderQuality,
 } from "./render-quality";
+import { screenPixels } from "./screen-pixels";
+import { createWorldResolution } from "./world-resolution";
 import {
   createVoxelCrewOutfit,
   toneCrewEmissive,
@@ -1026,13 +1027,15 @@ async function buildWorld(
       (globalThis.navigator as Navigator & { deviceMemory?: number })
         ?.deviceMemory,
     );
-  const hardwareScale = () =>
-    hardwareScalingForRenderScale(scaleNow()) /
-    smallScreenPixels(
-      canvas.clientWidth,
-      canvas.clientHeight,
-      globalThis.devicePixelRatio,
+  const resolution = createWorldResolution(engine);
+  const setResolution = () => {
+    const pixelRatio = globalThis.devicePixelRatio;
+    resolution.set(
+      scaleNow() *
+        smallScreenPixels(canvas.clientWidth, canvas.clientHeight, pixelRatio),
+      screenPixels(pixelRatio),
     );
+  };
   const installQuality = () => {
     setSceneQuality(scene, renderQuality);
     engine.maxFPS = renderQuality.frameLimit || undefined;
@@ -2322,7 +2325,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(hardwareScale());
+      setResolution();
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2766,7 +2769,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(hardwareScale());
+  setResolution();
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -3106,10 +3109,8 @@ async function buildWorld(
     if (resized) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level = hardwareScale();
-      if (level !== engine.getHardwareScalingLevel())
-        engine.setHardwareScalingLevel(level);
-      engine.resize();
+      setResolution();
+      resolution.resize();
     }
     // While a new deck builds the captured picture is the entire background.
     // Once installed, keep stepping the room and shader readiness checks below.

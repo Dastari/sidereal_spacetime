@@ -4,6 +4,8 @@ import { helm, berthOrders, canShoot } from "./helm";
 import type { GameUIState } from "../index";
 import { kitFixture } from "../kit/test-fixture";
 import { createPlayerControls } from "../input/controls";
+import type { QuestView } from "../talk/quest-log";
+import { goalLine } from "./goal";
 import { overlaps } from "../layout";
 import {
   fixtureActions,
@@ -75,6 +77,44 @@ it("keeps leaving distinct from staying and withdraws the choice when seat acces
   expect(action).toHaveBeenCalledExactlyOnceWith("leave-helm");
 });
 
+it("leaves the seat with one press in a berth", () => {
+  const f = kitFixture(390, 844),
+    action = vi.fn(),
+    row = { id: "leave-helm", label: "Leave the helm", allowed: true };
+  f.ui.draw = () =>
+    helm({
+      ui: f.ui,
+      controls: createPlayerControls(),
+      state: {
+        seated: true,
+        shipHud: {},
+      } as GameUIState,
+      actions: {
+        objectAction: action,
+        docking: { read: () => ({ phase: "docked", free: [] }) },
+      } as unknown as Play["actions"],
+      menu: vi.fn(),
+      map: vi.fn(),
+      say: () => false,
+      tip: { name: "Pilot chair", brief: true, rows: [row] },
+    });
+  f.paint();
+  f.click("phone-leave");
+  expect(action).toHaveBeenCalledExactlyOnceWith("leave-helm");
+});
+
+const LONG_GOAL = {
+  ...{ id: "goal", name: "Goal", level: 1, giver: "", place: "", parts: [] },
+  steps: [
+    {
+      text: "Bring twelve crates of ice from the outer ring to the freight exchange",
+      done: false,
+      ...{ have: 3, of: 12 },
+    },
+  ],
+  ...{ reward: { credits: 0, items: [] }, ready: false, tracked: true },
+  ...{ way: true, leftS: 4000 },
+} as unknown as QuestView;
 const PHONES = [
   [320, 568],
   [360, 640],
@@ -102,6 +142,7 @@ it.each(PHONES)(
       menu: vi.fn(),
       map: vi.fn(),
       say: () => false,
+      goal: (area) => void goalLine(f.ui, area, LONG_GOAL, vi.fn()),
     };
     f.ui.draw = () => helm(p);
     const clear = () => {

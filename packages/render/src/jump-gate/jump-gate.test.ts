@@ -3,6 +3,9 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, it } from "vitest";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { createAppearFades } from "../appear-fade";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { createJumpGates, type JumpGateState } from "./index";
 
@@ -24,6 +27,55 @@ const kit = createStationKit(
     }),
 );
 
+const stands = (id: string, look: string, x: number): JumpGateState => ({
+  ...{ id, look, factionId: "", x, y: 0, heading: 0 },
+  ...{ phase: "standby", elapsed: 0, length: 1, busy: false },
+  ...{ arriving: 0, shipId: "" },
+});
+it("comes into view and goes out of it dot by dot, but not in a jump", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("camera", Vector3.Zero(), scene);
+  const fades = createAppearFades(scene),
+    gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) }),
+    at = { x: 0, y: 0 },
+    here = [stands("here", "ring", 5)],
+    root = () => scene.getTransformNodeByName("jump-gate:here");
+  let now = 0;
+  const pass = (ms: number) => {
+    for (const end = now + ms; now < end;) fades.step((now += 50));
+  };
+  fades.settle();
+  pass(1100);
+  gates.update(here, at, 1);
+  // Its shaders are made first, a step in each picture.
+  for (let i = 0; i < 900 && !root()?.isEnabled(); i++) {
+    await Promise.resolve();
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    gates.update(here, at, 1);
+  }
+  expect(root()?.isEnabled()).toBe(true);
+  expect(fades.share(root()!)).toBe(0);
+  pass(4000);
+  expect(fades.share(root()!)).toBe(1);
+  // Out of sight: it stays at its place in the world until nothing of it is left.
+  gates.update([], at, 2);
+  pass(250);
+  gates.update([], { x: 3, y: 0 }, 2);
+  expect(root()!.position.x).toBe(2);
+  expect(fades.share(root()!)).toBeCloseTo(0.5);
+  // Seen again: it turns round.
+  gates.update(here, at, 2);
+  pass(300);
+  expect(fades.share(root()!)).toBe(1);
+  gates.update([], at, 2);
+  pass(600);
+  expect(root()).toBeNull();
+  gates.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
 it.each([
   ["ring", /^jump-gate(-ring)?(#|$)/],
   ["wild", /^jump-gate(-pods(-far)?|-light)?(#|$)/],
@@ -33,11 +85,7 @@ it.each([
     const engine = new NullEngine(),
       scene = new Scene(engine),
       gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) }),
-      gate = (id: string, x: number): JumpGateState => ({
-        ...{ id, look, factionId: "", x, y: 0, heading: 0 },
-        ...{ phase: "standby", elapsed: 0, length: 1, busy: false },
-        ...{ arriving: 0, shipId: "" },
-      }),
+      gate = (id: string, x: number) => stands(id, look, x),
       solids = (id: string) =>
         (
           scene.getTransformNodeByName(`jump-gate:${id}`)?.getChildMeshes() ??

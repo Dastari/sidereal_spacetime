@@ -66,6 +66,18 @@ export function shownFrom(
   return a && b && { x: a.x + (b.x - a.x) * 1e3, y: a.y + (b.y - a.y) * 1e3 };
 }
 
+/** Where somebody of 1.8 m stands on the screen. */
+export function bodyOnScreen(
+  project: (heightM: number) => Shown | undefined,
+): { x: number; y: number; w: number; h: number } | undefined {
+  const head = project(1.8),
+    feet = project(0);
+  if (!head || !feet) return;
+  const h = Math.max(1, feet.y - head.y),
+    w = Math.max(12, h * 0.6);
+  return { x: (head.x + feet.x - w) / 2, y: head.y, w, h };
+}
+
 const middle = (points: readonly (readonly [number, number])[]) => {
   const of = (i: 0 | 1) => {
     const all = points.map((p) => p[i]);

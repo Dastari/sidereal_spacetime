@@ -194,6 +194,7 @@ export function warnings(
   quiet: { readonly text?: string; readonly at?: Rect } = {
     text: s.zones?.join(" / "),
   },
+  goal?: Play["goal"],
 ) {
   const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined,
     said = say(area, [
@@ -204,8 +205,12 @@ export function warnings(
       ...(ui.height > ui.width ? [SIDEWAYS] : []),
     ]),
     at = quiet.at ?? area;
-  if (!said && quiet.text)
+  if (said) return;
+  if (quiet.text)
     drawText(ui, quiet.text, at.x, at.y, {
       ...{ size: 16, width: at.w, color: palette.gold },
     });
+  const down = quiet.text && !quiet.at ? 24 : 0;
+  if (area.h - down >= 52)
+    goal?.({ ...area, y: area.y + down, h: area.h - down });
 }
