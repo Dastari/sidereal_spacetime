@@ -411,3 +411,62 @@ export function interceptOrdnance<T extends { x: number; y: number }>(
         : [first],
   };
 }
+
+/** A deck shot has a depth as well as a bearing. Only the visible footprint
+ * under the cursor is a target. Higher hardware on the near side can mask it. */
+export function exposedPart(
+  doc: ShipPrefabDocumentV1,
+  objects: readonly PrefabShipObject[],
+  cursor: P2,
+  disabled: ReadonlySet<string>,
+  from?: P2,
+  tolerance = 0,
+) {
+  const outside = objects.filter(
+    (o) =>
+      o.kind === "component" &&
+      (o.attach === "top" || o.attach === "face") &&
+      !disabled.has(o.id),
+  );
+  let chosen: PrefabShipObject | undefined;
+  let best = Infinity;
+  for (const part of outside) {
+    const gap = partDistanceM(doc, part, cursor);
+    if (gap > tolerance) continue;
+    const distance = gap || 0;
+    if (
+      distance < best ||
+      (distance === best && part.max[2] > (chosen?.max[2] ?? -Infinity))
+    ) {
+      chosen = part;
+      best = distance;
+    }
+  }
+  if (!chosen || !from) return chosen;
+  const [ox, oy] = prefabOrigin(doc),
+    start = [ox + from[1], oy - from[0]],
+    delta = [cursor[1] - from[1], from[0] - cursor[0]];
+  let nearest = 1,
+    hit = chosen;
+  for (const part of outside) {
+    if (part.max[2] <= chosen.max[2]) continue;
+    let enter = 0,
+      leave = 1;
+    for (const axis of [0, 1] as const) {
+      const a = part.min[axis] - start[axis]!,
+        b = part.max[axis] - start[axis]!,
+        d = delta[axis]!;
+      if (Math.abs(d) < 1e-9) {
+        if (a > 0 || b < 0) leave = -1;
+        continue;
+      }
+      enter = Math.max(enter, Math.min(a / d, b / d));
+      leave = Math.min(leave, Math.max(a / d, b / d));
+    }
+    if (enter <= leave && enter < nearest) {
+      nearest = enter;
+      hit = part;
+    }
+  }
+  return hit;
+}

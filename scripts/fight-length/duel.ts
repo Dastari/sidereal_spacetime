@@ -10,6 +10,7 @@
  * A pirate flies a Jackal; "pirate:marauder" and "pirate:maw" are other ships, "pirate:maw-lg" a Maw with a large shield
  * generator. `{"storm": 0.12}` in RULES lays a plasma storm on both ships; what goes through their shields does no harm here.
  * `{"before": true}` takes the plans from before they got a shield (#1881), to compare.
+ * Append :guns or :missiles to a manned attacker to measure a single bank.
  * Several processes share the work with PART=0/6 to PART=5/6.
  */
 import { readFileSync } from "node:fs";
@@ -19,7 +20,8 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
-import { scanBearing } from "@sidereal/sim/ship-defense";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { scanBearing, mountOrigin } from "@sidereal/sim/ship-defense";
 import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
@@ -270,12 +272,19 @@ export function duel(
     const rig = readShipArmament({ db }, shipId)!;
     return {
       rig,
-      guns: rig.arcs.filter(
-        (g: any) => rig.installed(g.mount)?.weapon,
-      ) as any[],
+      guns: rig.arcs.filter((g: any) => {
+        const weapon = rig.installed(g.mount)?.weapon;
+        if (!weapon) return false;
+        if (shipId !== a.shipId) return true;
+        if (fromShip.endsWith(":guns")) return weapon.class !== "missile";
+        if (fromShip.endsWith(":missiles")) return weapon.class === "missile";
+        return true;
+      }) as any[],
     };
   };
   if (SHIP[from]) Object.assign(a, gunsOf(a.shipId));
+  if (SHIP[from] && !a.guns.length)
+    return { from: fromShip, to: toShip, aim, shots: 0, unfitted: true };
   const bound = shipPrefabBinding(db, b.shipId)!,
     R = bound.eva.radiusM,
     cores = vitalMounts(bound.doc).filter((id) =>
@@ -313,10 +322,12 @@ export function duel(
       if (cycle && cycle.nextFireMicros > now + 1_600_000n) continue;
       const off = aim === "helm" ? 0 : reachM * (2 * rnd() - 1),
         d = Math.hypot(it.x - me.x, it.y - me.y);
-      const bearing = scanBearing(me, side.rig.doc, gun, {
+      const target = {
         x: it.x + (off * (it.y - me.y)) / d,
         y: it.y - (off * (it.x - me.x)) / d,
-      });
+      };
+      const [x, y] = shipToWorld(me, mountOrigin(side.rig.doc, gun));
+      const bearing = scanBearing(me, side.rig.doc, gun, target);
       if (bearing === undefined) {
         refused["no bearing " + gun.mount] = 1;
         continue;
@@ -328,17 +339,18 @@ export function duel(
         mountId: gun.mount,
         operationId: `s-${++n}`,
         localHeading: bearing,
+        aimM: Math.hypot(x - target.x, y - target.y),
       };
       try {
         tx(side.s.auth, (ctx) =>
           missile
-            ? worldModule.launchShipMissile(ctx, {
+            ? worldModule.launchShipMissileAtPoint(ctx, {
                 ...cmd,
                 payload: "he",
                 variant: "standard",
                 targetShipId: "",
               } as any)
-            : worldModule.fireShipMountAt(ctx, cmd),
+            : worldModule.fireShipMountAtPoint(ctx, cmd),
         );
         shots++;
       } catch (e: any) {
