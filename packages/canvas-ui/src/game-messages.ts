@@ -1,5 +1,6 @@
 /** Everything the game says at the helm and on foot without being asked, as messages for the one line
  * (`message-line.ts`). Whoever adds a message adds it here, and nowhere else on the screen. */
+import { ago } from "./chart-memory";
 import type { ContextNotice } from "./context-notice";
 import { nameText } from "./kit/display/text";
 import type { Message } from "./message-line";
@@ -92,9 +93,7 @@ export function gameMessages(s: MessageSources): Message[] {
     out.push({
       ...{ id: "attack:" + id, icon: "siren", tone: "danger" },
       title: "Station attacked",
-      text: `${nameText(name)}, ${new Date(startedMs).toLocaleString([], {
-        ...{ dateStyle: "short", timeStyle: "short" },
-      })}`,
+      text: `${nameText(name)}, ${ago((Date.now() - startedMs) / 1000)}`,
       ...{ hide: read, action: map },
     });
   }

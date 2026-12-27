@@ -266,7 +266,18 @@ export function createMachineWindow(
     return size;
   }
 
+  /** The state of the machine, and for a guest what they may do about it. */
   function strip(v: MachineView, a: MachineActions): StateStripProps {
+    const now = stateOf(v, a);
+    if (!v.guest || v.pending) return now;
+    // No advice that only somebody else can follow.
+    const others = !!v.stop?.action && !now.action;
+    return {
+      ...now,
+      text: [others ? undefined : now.text, v.guest].filter(Boolean).join(" "),
+    };
+  }
+  function stateOf(v: MachineView, a: MachineActions): StateStripProps {
     const look = MACHINE_STATES[v.state];
     const o = v.order;
     const batch = !o
