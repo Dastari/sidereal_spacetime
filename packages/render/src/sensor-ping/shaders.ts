@@ -271,7 +271,7 @@ void main(){
   float h=vRing.z;
   float a=pow(1.-h,2.2)*smoothstep(0.,.12,h)*.42;
   // Blocks as large in the picture as those of the things, near and far.
-  float cell=exp2(ceil(log2(max(.05,px*7.))));
+  float cell=exp2(ceil(log2(max(.03,px*7.))));
   float teeth=how.x>.5?1.:.82+.18*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)*(how.w>.5?1.6:1.)/cell))));
   a*=teeth*light*mix(1.,.6,how.y);
   if(a<.003)discard;
@@ -291,8 +291,8 @@ void main(){
   tail=exp(x/reach)*.15;
   if(how.x<.5){
    // Fine rings run after the front, and the veil breaks up into blocks.
-   float cell=exp2(ceil(log2(max(.5,px*7.))));
-   float blocks=.45+.75*hash(floor((vPlace.xz-ping.xy)/cell));
+   float cell=exp2(ceil(log2(max(.03,px*7.))));
+   float blocks=mix(.45,.72,how.w)+mix(.75,.38,how.w)*hash(floor((vPlace.xz-ping.xy)/cell));
    float fine=pow(.5+.5*cos(x*6.28318/(cell*1.6)),6.)*(1.-smoothstep(.0,3.2*reach,-x));
    tail=tail*blocks+fine*.10*exp(x/reach);
   }
