@@ -157,15 +157,19 @@ export function createReviewedSystemBodies(
     stop(entry.active);
   };
   const syncEntryGlow = (entry: Entry, active: Runtime | undefined) => {
-    const shouldGlow =
-      !!active && !!reviewedNativePlanet(entry.body.appearance)?.glow;
+    // Its glow is no part of the dots.
+    const faint = !!active && !!fades && fades.share(active.root) < 0.5,
+      shouldGlow =
+        !!active &&
+        !faint &&
+        !!reviewedNativePlanet(entry.body.appearance)?.glow;
     if (!shouldGlow) {
       if (entry.glowMeshes && entry.glowMeshes.size > 0) {
         for (const mesh of entry.glowMeshes) glow.removeIncludedOnlyMesh(mesh);
         entry.glowMeshes.clear();
       }
       entry.glowActive = false;
-      entry.glowDirty = false;
+      entry.glowDirty = faint;
       entry.glowSyncRuntime = active;
       entry.glowSyncLod = active?.lod();
       entry.glowSyncMeshGen = sceneMeshGeneration;
@@ -543,20 +547,18 @@ export function createReviewedSystemBodies(
               body.radius * frustumEnvelope(body),
               activeFrustum,
             );
-          const was = active.root.isEnabled(false);
-          setBodyRenderEnabled(active.root, inView);
           // Built only now, while it is in the picture already.
           if (fades && inView && (!entry.shown || fades.leaving(active.root)))
             fades.arrive(active.root);
-          else if (fades && was && !inView) fades.drop(active.root);
+          else if (fades && active.root.isEnabled(false) && !inView)
+            fades.drop(active.root);
           entry.shown = true;
           if (fades?.fades(active.root) || entry.faded) {
             entry.faded = fades!.fades(active.root);
             active.shine?.(fades!.share(active.root));
           }
-          // Its glow is no part of the dots.
-          if (inView && !((fades?.share(active.root) ?? 1) < 0.5))
-            syncEntryGlow(entry, active);
+          setBodyRenderEnabled(active.root, inView);
+          if (inView) syncEntryGlow(entry, active);
           else entry.glowActive = false;
         } else {
           entry.glowActive = false;
