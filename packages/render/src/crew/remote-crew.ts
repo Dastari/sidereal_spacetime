@@ -641,6 +641,8 @@ export function createRemoteCrew(
         /** Is this place drawn? The server sends people a little before their room comes into
          * view, and whoever left goes with their room, however much of them has faded. */
         shows?: (x: number, y: number, z: number) => boolean;
+        /** False where somebody else writes the names, as developer mode does. */
+        names?: boolean;
       } = {},
     ) {
       if (disposed) return;
@@ -732,6 +734,7 @@ export function createRemoteCrew(
         // A name does not fade: it is there when all of the body is.
         entry.label?.setEnabled(
           visible &&
+            options.names !== false &&
             entry.tier === "full" &&
             !entry.leaving &&
             !fades?.fades(crew.root),

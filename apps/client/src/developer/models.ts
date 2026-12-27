@@ -224,7 +224,8 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
 
   const groupsOf = (m: GameModel) => {
     const size = state === "ready" ? stage?.size : undefined,
-      clips = state === "ready" ? (stage?.clips ?? []) : [];
+      clips = state === "ready" ? (stage?.clips ?? []) : [],
+      revision = /(?:^|[/-])(r\d{3})(?=\/)/.exec(m.path)?.[1];
     return [
       {
         id: "size",
@@ -295,7 +296,7 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
             value: state === "ready" ? String(materials.length) : "—",
           },
           {
-            ...{ id: "bytes", label: "File", kind: "fact" as const },
+            ...{ id: "bytes", label: "File size", kind: "fact" as const },
             value:
               state !== "ready"
                 ? "—"
@@ -303,9 +304,17 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
                   ? `${Math.max(1, Math.round(bytes / 1000))} kB`
                   : `${(bytes / 1e6).toFixed(1)} MB`,
           },
+          ...(revision
+            ? [
+                {
+                  ...{ id: "revision", label: "Revision" },
+                  ...{ kind: "fact" as const, value: revision },
+                },
+              ]
+            : []),
           {
-            ...{ id: "id", label: "ID", kind: "fact" as const },
-            value: m.id,
+            ...{ id: "name", label: "File", kind: "fact" as const },
+            value: m.path.split("/").at(-1),
           },
         ],
       },
@@ -359,7 +368,9 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
       },
     ],
     draw(r: Rect) {
-      const model = selected ? models.get(selected) : undefined;
+      const model = selected ? models.get(selected) : undefined,
+        // "Parts fabricator · Large · Orion Crest": the thing itself is the title.
+        [kind = "", ...rest] = model?.name.split(" · ") ?? [];
       view.draw(r, {
         outliner: {
           ...{ title: "Models", icon: "container", nodes },
@@ -374,8 +385,8 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
               : { kind: "loading", label: "Reading the models" },
         },
         model: model && {
-          title: nameText(model.name),
-          detail: model.category,
+          title: nameText(kind),
+          detail: rest.join(", ") || model.category,
           groups: groupsOf(model),
           status:
             state === "loading"
@@ -384,7 +395,7 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
                 ? {
                     kind: "error",
                     title: "This model could not be loaded",
-                    detail: "Its file is missing or damaged.",
+                    detail: "Its file is missing, or it could not be drawn.",
                   }
                 : undefined,
           draw: (at) => {
