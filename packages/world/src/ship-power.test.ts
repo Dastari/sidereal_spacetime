@@ -2236,7 +2236,7 @@ test("only human flight draws reserve, stopping freezes it across a long park an
 
 test("two reactors off: a drained battery stops the recycler and circulation, the reserve is still measured", () => {
   const f = physicalSwitchFixture("fed.l.bastion-plan");
-  f.db.constructionPilotSeat.insert({characterId:"pilot"});
+  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
   settle(f);
   const plant = () =>
     ownShipInstruments(f.ctx).find((r) => r.airLps !== undefined)!;

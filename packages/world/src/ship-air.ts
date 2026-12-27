@@ -33,6 +33,7 @@ export interface AirCheckpoint {
   stores: AirStores;
   recovery: number;
   shore: boolean;
+  coolAt?: number;
 }
 
 function airSystem(
@@ -146,7 +147,14 @@ export function settleAir(
   const elapsed = old ? Math.max(0, now - old.at) : 0;
   if (!service && flying && old?.flying && elapsed < 30) return old;
   const shore = !flying && !!serviceStation(db, shipId);
-  if (!service && !flying && old && !old.flying && old.shore === shore)
+  if (
+    !service &&
+    !flying &&
+    old &&
+    !old.flying &&
+    old.shore === shore &&
+    (old.coolAt === undefined || now < old.coolAt)
+  )
     return old;
   const holes = flying ? shipAirLeaks(db, shipId) : 0;
   const system = airSystem(
@@ -166,11 +174,8 @@ export function settleAir(
     elapsed,
     running,
   );
-  const {
-    stores,
-    readings,
-    recovery: beforeService,
-  } = shipAir(system, prior.stores, 0, flying, shore);
+  const current = shipAir(system, prior.stores, 0, flying, shore);
+  const { stores, readings } = current;
   if (service === "filter") {
     const worst = Object.values(stores).sort(
       (a, b) => (b.wear ?? 0) - (a.wear ?? 0),
@@ -185,14 +190,16 @@ export function settleAir(
     const [id, r] = empty;
     stores[id]!.water = Math.min(r.waterMax!, r.water! + AIR.bottle);
   }
-  const recovery = service
-    ? shipAir(system, stores, 0, flying).recovery
-    : beforeService;
+  const { recovery, coolSeconds } = service
+    ? shipAir(system, stores, 0, flying)
+    : current;
+  const coolAt = coolSeconds === undefined ? undefined : now + coolSeconds;
   if ((old?.recovery ?? 1) !== recovery) wakeShipAir(db, shipId);
   if (
     old &&
     old.flying === flying &&
     old.shore === shore &&
+    old.coolAt === coolAt &&
     old.recovery === recovery &&
     (!flying || JSON.stringify(old.flight) === JSON.stringify(system)) &&
     JSON.stringify(old.stores) === JSON.stringify(stores)
@@ -205,6 +212,7 @@ export function settleAir(
     stores,
     recovery,
     shore,
+    coolAt,
   };
 }
 

@@ -35,10 +35,11 @@ export function sampleInstruments(
 ) {
   const previous = db.shipInstruments.shipId.find(shipId)?.samplesJson;
   const before = previous ? (JSON.parse(previous) as Samples) : undefined;
+  const now = Number(tick / 20n);
   const air =
-    !loads && !before?.air?.flying
+    !loads && !before?.air?.flying && now < (before?.air?.coolAt ?? Infinity)
       ? before?.air
-      : settleAir(db, shipId, Number(tick / 20n), !!loads?.flying, before?.air);
+      : settleAir(db, shipId, now, !!loads?.flying, before?.air);
   // Fuel changes wake power. Once the last transfer has settled and all
   // drives are cold, avoid reopening every parked ship's running state.
   if (

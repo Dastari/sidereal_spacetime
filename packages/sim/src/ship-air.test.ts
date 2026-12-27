@@ -41,6 +41,8 @@ test("a month parked, twelve hours underway, a breach, a long flight and shore s
   expect(trip.stores.life!.rise).toBeCloseTo(25);
   const hole = fly({ ...ship, holes: 1 }, 6, trip.stores);
   expect(hole.stores.a!.oxygen).toBeCloseTo(11.2);
+  expect(hole.stores.life!.wear).toBeCloseTo(0.125);
+  expect(hole.stores.life!.water).toBeCloseTo(5.76);
   expect(hole.readings.get("a")!.low).toBe(true);
   expect(hole.readings.get("a")!.draw).toBe(6);
   const empty = fly({ ...ship, holes: 1 }, 5, hole.stores);
@@ -60,6 +62,16 @@ test("a month parked, twelve hours underway, a breach, a long flight and shore s
   expect(refilled.stores.life!.water).toBe(8);
   expect(refilled.stores.life!.wear).toBe(empty.stores.life!.wear);
   expect(refilled.recovery).toBeGreaterThan(0);
+});
+
+test("holding the oxygen target shows actual production without charging for inspection", () => {
+  const s = { ...ship, crew: 1 };
+  const level = shipAir(s, { a: { oxygen: 36 } }, 0, true);
+  expect(level.readings.get("life")!.made).toBeCloseTo(1);
+  expect(level.stores.life!.water).toBe(8);
+  const next = shipAir(s, level.stores, 30, true);
+  expect(next.stores.a!.oxygen).toBe(36);
+  expect(next.stores.life!.water).toBeLessThan(8);
 });
 
 test("sequential connected tanks, no electrolysis or recycling without power, no water overdraft", () => {
@@ -95,6 +107,11 @@ test("a hot motor and a spent filter reduce service, cooling restores it and tec
   const hot = fly(hard, 0.25);
   expect(hot.stores.life!.rise).toBeGreaterThan(AIR.limit);
   expect(hot.readings.get("life")!.airLps).toBeLessThan(120);
+  const stop = shipAir(hard, hot.stores, 0, false);
+  expect(stop.coolSeconds).toBeGreaterThan(0);
+  expect(
+    shipAir(hard, stop.stores, stop.coolSeconds!, false).recovery,
+  ).toBeGreaterThan(stop.recovery);
   const cold = shipAir(hard, hot.stores, 3600, false);
   expect(cold.stores.life!.rise).toBeLessThan(0.01);
   expect(

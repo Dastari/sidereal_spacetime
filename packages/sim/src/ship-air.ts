@@ -25,6 +25,7 @@ export const AIR = tunedRow(
     pump: 1,
     limit: 60,
     weak: 0.6,
+    efficiency: 0.5,
   },
   {
     breath: ["Oxygen per person", "crew-h/h", 0.01, 10, 2],
@@ -47,6 +48,7 @@ export const AIR = tunedRow(
     pump: ["Extra cooling per working pump", "×", 0, 10, 2],
     limit: ["Safe temperature rise", "°C", 1, 200],
     weak: ["Flow left when hot", "share", 0.1, 1, 2],
+    efficiency: ["Heat and wear at technology 5", "share", 0.1, 1, 2],
   },
 );
 
@@ -124,28 +126,41 @@ export function shipAir(
       store.rise = old?.rise ?? 0;
     }
   }
+  const wet = makers.some((p) => stores[p.id]!.water! > 0);
+  const loss = 1 + (wet ? AIR.pump * pumps : 0);
+  let coolSeconds: number | undefined;
   const working = plants.map((p) => {
     const s = stores[p.id]!;
+    if (!flying) {
+      s.rise! *= Math.exp((-seconds * loss) / AIR.inertia);
+      if (s.rise! > AIR.limit) {
+        // Next change of capacity while stopped. No polling the cooling curve.
+        const until = Math.ceil(
+          (Math.log(s.rise! / AIR.limit) * AIR.inertia) / loss,
+        );
+        coolSeconds = Math.min(coolSeconds ?? Infinity, Math.max(1, until));
+      }
+    }
     const filter = 1 - (1 - AIR.worn) * s.wear!;
     const heat = s.rise! > AIR.limit ? AIR.weak : 1;
     return { ...p, share: p.share * filter * heat };
   });
   const duty = airDuty(working, crew);
   const waterPlaces = sum(makers, (p) => p.crewSupported);
-  const wet = makers.some((p) => stores[p.id]!.water! > 0);
   for (const p of plants) {
     const s = stores[p.id]!,
       r = readings.get(p.id)!;
     const { load, airLps, overCapacity } = duty.get(p.id)!;
     r.airLps = airLps;
     r.overCapacity = overCapacity;
-    const need = 2 ** (-(p.technology - 1) / 4);
+    const need = AIR.efficiency ** ((p.technology - 1) / 4);
     s.wear = Math.min(1, s.wear! + (load * hours * need) / AIR.filterHours);
     // Exact exponential solution for a constant heat input and loss to ambient.
-    const loss = 1 + (wet ? AIR.pump * pumps : 0);
-    const target = flying ? (AIR.rise * load * need) / loss : 0;
-    s.rise =
-      target + (s.rise! - target) * Math.exp((-seconds * loss) / AIR.inertia);
+    if (hours) {
+      const target = (AIR.rise * load * need) / loss;
+      s.rise =
+        target + (s.rise! - target) * Math.exp((-seconds * loss) / AIR.inertia);
+    }
     if (p.maker) {
       const gross = (crew * AIR.washing * p.crewSupported) / waterPlaces;
       const makeup = pumps > 0 ? load * p.crewSupported * AIR.cooling : 0;
@@ -156,21 +171,20 @@ export function shipAir(
     }
   }
   const connected = bottles.filter((p) => p.connected);
+  // At the refill target a working maker can maintain the level. Preview
+  // the next second of flow without debiting an instrument read.
+  const flowHours = hours || 1 / 3600;
+  const oxygen = new Map(connected.map((p) => [p.id, stores[p.id]!.oxygen!]));
   let demand = flying ? crew * AIR.breath + holes * AIR.leak : 0;
   for (const p of connected) {
-    const s = stores[p.id]!,
-      r = readings.get(p.id)!;
-    const draw = hours
-      ? Math.min(demand, s.oxygen! / hours)
-      : s.oxygen! > 0
-        ? demand
-        : 0;
-    s.oxygen = Math.max(0, s.oxygen! - draw * hours);
-    r.draw = draw;
+    const amount = oxygen.get(p.id)!;
+    const draw = Math.min(demand, amount / flowHours);
+    oxygen.set(p.id, Math.max(0, amount - draw * flowHours));
+    readings.get(p.id)!.draw = draw;
     demand -= draw;
   }
   // Reservoirs fill in the same stable order, up to the shared target.
-  let unmet = demand * hours;
+  let unmet = demand * flowHours;
 
   for (const p of working) {
     if (!p.maker || !flying) continue;
@@ -180,29 +194,34 @@ export function shipAir(
       Math.max(
         0,
         sum(outlets, capacity) * AIR.target -
-          sum(outlets, (t) => stores[t.id]!.oxygen!),
+          sum(outlets, (t) => oxygen.get(t.id)!),
       ) + unmet;
     if (!missing) continue;
     const s = stores[p.id]!,
       r = readings.get(p.id)!;
     if (!s.water) continue;
     const rate = AIR.make * p.share * p.crewSupported;
-    const made = Math.min(missing, s.water / AIR.electrolysis, rate * hours);
-    r.made = hours ? made / hours : rate;
-    s.water = Math.max(0, s.water - made * AIR.electrolysis);
+    const made = Math.min(
+      missing,
+      s.water / AIR.electrolysis,
+      rate * flowHours,
+    );
+    r.made = made / flowHours;
+    if (hours) s.water = Math.max(0, s.water - made * AIR.electrolysis);
 
     // A depleted ship must serve unmet demand before it can bank any surplus.
     const direct = Math.min(made, unmet);
     unmet -= direct;
     let left = made - direct;
     for (const tank of outlets) {
-      const t = stores[tank.id]!;
-      const add = Math.min(left, capacity(tank) - t.oxygen!);
-      t.oxygen! += add;
+      const amount = oxygen.get(tank.id)!;
+      const add = Math.min(left, capacity(tank) - amount);
+      oxygen.set(tank.id, amount + add);
       left -= add;
       if (!left) break;
     }
   }
+  if (hours) for (const [id, amount] of oxygen) stores[id]!.oxygen = amount;
   for (const [id, r] of readings) {
     Object.assign(r, stores[id]);
     r.low =
@@ -218,5 +237,5 @@ export function shipAir(
     : rated
       ? sum(working, (p) => p.share * p.crewSupported) / rated
       : 1;
-  return { stores, readings, recovery };
+  return { stores, readings, recovery, coolSeconds };
 }
