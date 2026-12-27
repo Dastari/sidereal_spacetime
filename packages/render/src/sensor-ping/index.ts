@@ -410,7 +410,7 @@ export function createSensorPings(scene: Scene) {
           strong = (own ? 1 : 0.75) * (calm ? 0.55 : 1);
         fog.wave.splice(...([i * 4, 4, x, z, runs, glow] as const));
         fog.fade.splice(
-          ...([i * 4, 4, light * strong, 0.34 * over * strong] as const),
+          ...([i * 4, 4, light * strong, 0.24 * over * strong] as const),
           (plain ? 0 : 5) * light,
           9 + runs * 0.035,
         );

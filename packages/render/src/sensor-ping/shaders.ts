@@ -164,6 +164,13 @@ void main(){
 }`,
 };
 
+/** How far the hull reaches from its middle in a direction, as an ellipse round it. `along`: the bow is 1. */
+const HULL = /* glsl */ `
+float reach(vec4 hull,float along){
+ float a=along*along;
+ return 1.2*hull.x*hull.y/sqrt(max(.01,hull.y*hull.y*a+hull.x*hull.x*(1.-a)));
+}`;
+
 /** The front itself: a thin bright ring in the plane of the ships with a veil behind it, and a low curtain on it that
  * is seen from the helm. */
 export const frontShader = {
@@ -179,14 +186,14 @@ uniform vec4 hull[${MOST_PINGS}]; // half its length and width, its bow
 varying vec2 vAt;
 varying vec3 vRing; // which one, curtain, height
 varying vec3 vPlace;
+${HULL}
 void main(){
  int i=int(uv.x+.5);
  vec4 ping=pings[i];
  float high=2.5+ping.z*.05;
  // Along the bow the ring begins at the ends of the ship.
  vec2 bow=hull[i].zw,flat_=position.xz;
- float along=abs(dot(flat_,bow));
- float hug=mix(hull[i].y,hull[i].x,along)*(1.-smoothstep(0.,hull[i].x*5.+1.,ping.z));
+ float hug=reach(hull[i],dot(flat_,bow))*(1.-smoothstep(0.,hull[i].x*5.+1.,ping.z));
  vec2 on=uv.y>.5?flat_*(ping.z+hug):flat_*(ping.z*1.02+hull[i].x*2.+6.);
  vAt=on;
  vRing=vec3(uv.x,uv.y,position.y);
@@ -204,6 +211,7 @@ uniform vec4 hull[${MOST_PINGS}];
 uniform vec3 hue;
 uniform vec4 how; // plain, calm, size of a pixel at one metre
 uniform vec3 eye;
+${HULL}
 float hash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*.1031);
  q+=dot(q,q.yzx+33.33);
@@ -228,7 +236,7 @@ void main(){
  float r=length(vAt);
  vec2 bow=hull[i].zw;
  float along=dot(vAt,bow)/max(r,.01);
- float hug=mix(hull[i].y,hull[i].x,abs(along))*(1.-smoothstep(0.,hull[i].x*5.+1.,ping.z));
+ float hug=reach(hull[i],along)*(1.-smoothstep(0.,hull[i].x*5.+1.,ping.z));
  float x=r-ping.z-hug;
  float wide=max(px*1.1,.35+ping.z*.0022);
  float ring=exp(-x*x/(wide*wide));

@@ -83,6 +83,13 @@ try {
         }
         engine.setHardwareScalingLevel(1);
       }
+      // Another zoom shows other models, and each of them fades in.
+      engine.setHardwareScalingLevel(8);
+      for (let i = 0; i < 50; i++) {
+        await __ping.frame(60);
+        if (i % 10 === 9) await new Promise((r) => setTimeout(r, 300));
+      }
+      engine.setHardwareScalingLevel(1);
       for (let i = 0; i < 4; i++) await __ping.frame(50);
     })()`);
     place = to;
