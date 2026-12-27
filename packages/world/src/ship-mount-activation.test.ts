@@ -497,7 +497,7 @@ test("rotated helm salvo damages only the first admitted hull on the requested b
   expect(ctx.db.lifecycleEvent.values.size).toBe(1);
 });
 
-test("a shot by hand at a beaten ship flies and does no harm", () => {
+test("a shot at a beaten pirate can reach the outside without restarting the fight", () => {
   const { ctx } = fixture();
   const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   ctx.db.contacts = [source, { ...source, shipId: "pirate", y: 80 }];
@@ -508,7 +508,13 @@ test("a shot by hand at a beaten ship flies and does no harm", () => {
   };
   fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
   expect(visibleShipMountTraces(ctx)[0].hit).toBe(true);
-  expect(ctx.db.shipComponentDamage.values.size).toBe(0);
+  const damage = ctx.db.shipComponentDamage.by_ship.filter("pirate");
+  expect(damage).toHaveLength(1);
+  const mount = document.mounts.find(
+    (m) => "mount:" + m.id === damage[0].objectId,
+  );
+  expect(["face", "top"]).toContain(mount?.attach);
+  expect(ctx.db.shipDefense.shipId.find("pirate")).toBeUndefined();
 });
 
 test("a helm shot strikes the occupied hull cell it touched and records private repairable damage", () => {
@@ -2585,4 +2591,36 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
   expect(readPdc()).toMatchObject({ ammoLeft: 9 });
   fire(ctx, { ...pdCmd, operationId: "pdc-topup" });
   expect(readPdc()).toMatchObject({ ammoLeft: 3 });
+});
+
+test("wreck fire breaks only an exposed fitting without restarting combat or awarding a kill", () => {
+  const { ctx, db } = platformFixture();
+  const reactor = prefabById("fed.s.sentinel")!.mounts.find((m) =>
+    m.component.startsWith("reactor."),
+  )!;
+  const core = {
+    id: shipId + "|mount:" + reactor.id,
+    shipId,
+    objectId: "mount:" + reactor.id,
+    hp: 0,
+    state: "destroyed",
+  };
+  db.shipComponentDamage.insert(core);
+  const hit = applyShipStrike(
+    ctx,
+    "near",
+    shipId,
+    [0, 0],
+    1e6,
+    "kinetic",
+    "wreck",
+  );
+  expect(hit).toMatchObject({ wreck: true, damage: expect.any(Number) });
+  const lost = db.shipComponentDamage.by_ship.filter(shipId);
+  expect(lost).toHaveLength(2);
+  expect(lost[1].hp).toBe(0);
+  expect(db.shipDefense.count()).toBe(0n);
+  expect(
+    [...db.lifecycleEvent.iter()].some((e: any) => e.objectId === shipId),
+  ).toBe(false);
 });

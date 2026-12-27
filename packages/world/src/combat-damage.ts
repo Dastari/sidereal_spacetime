@@ -579,6 +579,7 @@ export function damageComponent(
   armorMultiplier = 1,
   /** What of it counts, and how long a part lasts at least that the ship cannot do without (s). */
   { share, vitalS } = WHOLE_HIT,
+  wreck?: { scrap: boolean },
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -621,10 +622,12 @@ export function damageComponent(
   );
   if (applied > 0) {
     // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
-    const wreckAlready = platform && isShipDestroyed(ctx, shipId, binding);
-    ctx.db.shipTow?.shipId.delete(shipId);
+    const wreckAlready =
+      !!wreck || (platform && isShipDestroyed(ctx, shipId, binding));
+    if (!wreck) ctx.db.shipTow?.shipId.delete(shipId);
     // Wear is no hit: a pushed reactor may fill the jump drive.
     if (
+      !wreck &&
       armorMultiplier > 0 &&
       (definition.kind === "reactor" ||
         definition.kind === "warp-drive" ||
@@ -640,7 +643,11 @@ export function damageComponent(
           : "reactor_hit",
       );
     }
-    if (state.state === "destroyed" && isQuantumTankPart(mount.component))
+    if (
+      !wreck &&
+      state.state === "destroyed" &&
+      isQuantumTankPart(mount.component)
+    )
       spillQuantumFuel(ctx, shipId);
     const next = {
       id,
@@ -691,6 +698,7 @@ export function damageComponent(
     // A part that was stripped for another has nothing left to lose into space (#1465).
     const parts =
       lost &&
+      (!wreck || wreck.scrap) &&
       !cause.causationId.startsWith(STRIPPED) &&
       shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
