@@ -527,9 +527,9 @@ it.each([
       ).toEqual([]);
       game.press("message-line");
     }
-    // What presses comes first. What is still true stays as a sign.
+    // The answer to a press comes first, then what presses. What is still true stays as a sign.
     expect(seen.map((label) => label.split(/[.,]/)[0])).toEqual([
-      ...["Visor open", "No air aboard", "The berth is taken", "Step done"],
+      ...["The berth is taken", "Visor open", "No air aboard", "Step done"],
       ...["Pirate ship attacks", "Station attacked"],
     ]);
     expect(

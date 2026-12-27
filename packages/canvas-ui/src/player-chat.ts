@@ -205,7 +205,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       drawButton(
         ui,
         "open-chat",
-        (area ? "Chat" : "Chat   Enter") +
+        (area || ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
           (unread.size ? " • " + Math.min(99, unread.size) : ""),
         rect,
         start,

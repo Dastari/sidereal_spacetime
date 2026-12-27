@@ -2,6 +2,7 @@
  * Where the marker of the followed quest stands (#879): a point in space while the player flies, and a
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -123,7 +124,7 @@ export function questLead(input: LeadInput): QuestLead {
       home = stations.find(({ planId }) => planId === target.planId),
       from = home ? middleOf(home) : input.ship;
     const [near] = fields
-      .map(({ name, at: [x, y] }) => ({ x, y, lines: [name] }))
+      .map(({ name, at: [x, y] }) => ({ x, y, lines: [nameText(name)] }))
       .sort((a, b) =>
         from
           ? Math.hypot(a.x - from.x, a.y - from.y) -
@@ -138,17 +139,17 @@ export function questLead(input: LeadInput): QuestLead {
     // Inside there is nothing to point at: they have to look.
     return ship && Math.hypot(ship.x - x, ship.y - y) < radiusM
       ? {}
-      : { space: { x, y, lines: [name, "Search this area"] } };
+      : { space: { x, y, lines: [nameText(name), "Search this area"] } };
   }
   if (target.kind !== "station" && target.kind !== "area") return {};
   const row =
     target.kind === "station" &&
     stations.find(({ planId }) => planId === target.planId);
-  if (row) return { space: { ...middleOf(row), lines: [row.name] } };
+  if (row) return { space: { ...middleOf(row), lines: [nameText(row.name)] } };
   const [gate, ...more] = [...(input.gates ?? [])].filter(
     (g) => g.systemId === input.systemId,
   );
   return gate && !more.length
-    ? { space: { x: gate.x, y: gate.y, lines: [gate.name] } }
+    ? { space: { x: gate.x, y: gate.y, lines: [nameText(gate.name)] } }
     : {};
 }
