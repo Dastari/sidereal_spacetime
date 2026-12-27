@@ -53,7 +53,14 @@
     "tumbe.plant-hand": "Klea Jacobsen",
     "tumbe.loader": "Cristel Stoica",
     "tumbe.visitor-hall": "Roi Duarte",
-    "tumbe.visitor-quay": "Amelia Hakobyan"
+    "tumbe.visitor-quay": "Amelia Hakobyan",
+    "nelcynda.freight": "Mercedes Marku",
+    "nelcynda.fuel-hand": "Artur Pichler",
+    "nelcynda.loader": "Rose Vardanyan",
+    "nelcynda.outpost-trader": "Sumayya Gruber",
+    "nelcynda.plant-hand": "Yasmine Petrosyan",
+    "nelcynda.visitor-hall": "Fahd Larsen",
+    "nelcynda.visitor-quay": "Aino Halili"
   },
   "male": {
     "Ahmed": "Kuwait",
@@ -85,6 +92,7 @@
     "Umar": "Nigeria"
   },
   "female": {
+    "Aino": "Finland",
     "Aisha": "Kuwait",
     "Alessia": "Peru",
     "Amelia": "Venezuela",
@@ -159,6 +167,13 @@
     "Thill": "Luxembourg",
     "Tjin": "Suriname",
     "Urbonas": "Lithuania",
-    "Yeung": "Taiwan"
+    "Yeung": "Taiwan",
+    "Marku": "Albania",
+    "Pichler": "Austria",
+    "Vardanyan": "Armenia",
+    "Gruber": "Austria",
+    "Petrosyan": "Armenia",
+    "Larsen": "Denmark",
+    "Halili": "Albania"
   }
 }
