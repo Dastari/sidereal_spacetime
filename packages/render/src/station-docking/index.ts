@@ -477,8 +477,8 @@ export { roofHeight };
 
 const PALE = "#dfe6f0";
 
-/** Just above the top of an armour plate, as high as other print on roofs. */
-const CODE_UP_M = 0.5;
+/** Just above the top of an armour plate, which ends 0.36 m over the deck pitch. */
+const CODE_UP_M = 0.45;
 
 /** Berth numbers on the roofs, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
@@ -541,14 +541,17 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   const paint = () => {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "alphabetic";
     ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
+      // The letters themselves in the middle, not their line of text.
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } =
+        ctx.measureText(text);
       ctx.fillText(
         text,
         width * ((i % cols) + 0.5),
-        row * (Math.floor(i / cols) + 0.54),
+        row * (Math.floor(i / cols) + 0.5) + (up - down) / 2,
       );
     });
     texture.update();
