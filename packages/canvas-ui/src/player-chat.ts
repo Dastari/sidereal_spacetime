@@ -1,0 +1,368 @@
+import type { CanvasUI } from "./toolkit";
+import { palette } from "./toolkit";
+import { createChatLog, type ChatEntry } from "./kit/data/chat-log";
+import { nameText } from "./kit/display/text";
+import { drawButton } from "./kit/display/button";
+import { focusField } from "./kit/forms/field";
+import { drawTabs } from "./kit/overlays/tabs";
+import { parseChat, type ChatIntent } from "./player-chat-command";
+import type { SpeechBubble } from "./speech-bubble";
+
+export interface PlayerLine {
+  id: string;
+  channel: string;
+  body: string;
+  name: string;
+  own: boolean;
+  speaker: string;
+  sentMicros: bigint;
+}
+export interface ChatActions {
+  read: () => readonly PlayerLine[];
+  actor: () => string | undefined;
+  release: () => void;
+  send: (intent: ChatIntent) => Promise<void>;
+  head: (id: string) => { x: number; y: number } | undefined;
+}
+const channels = ["all", "say", "ship", "radio", "whisper", "system"];
+const title = (channel: string) => channel[0].toUpperCase() + channel.slice(1);
+const color = (channel: string) =>
+  ({
+    ship: palette.green,
+    radio: palette.blue,
+    whisper: palette.gold,
+    system: palette.muted,
+  })[channel] ?? palette.text;
+const label = (l: PlayerLine) =>
+  title(l.channel) +
+  (l.name
+    ? "   " +
+      (l.channel === "whisper" ? (l.own ? "To " : "From ") : "") +
+      nameText(l.name)
+    : "");
+const field = "chat-message";
+const sentAt = (l: PlayerLine) => Number(l.sentMicros) / 1000;
+const matches = (filter: string, l: PlayerLine) =>
+  filter === "all" || l.channel === filter || l.channel === "system";
+export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
+  const log = createChatLog(ui, "chat-history");
+  let open = false,
+    draft = "",
+    filter = "all",
+    actor: string | undefined,
+    peer: PlayerLine | undefined,
+    selected: PlayerLine | undefined;
+  let source: readonly PlayerLine[] | undefined,
+    lines: PlayerLine[] = [],
+    shown: ChatEntry[] = [],
+    notes: PlayerLine[] = [];
+  let serial = 0;
+  const unread = new Set<string>();
+  const close = () => {
+    open = false;
+    selected = undefined;
+    ui.focus = "";
+    ui.keyboard = false;
+    ui.invalidate();
+  };
+  const focus = () => focusField(ui, field);
+  const start = () => {
+    open = true;
+    actions.release();
+    focus();
+  };
+  const reload = () => {
+    const rows = actions.read();
+    if (source === rows) return;
+    const previous = new Set(lines.map((l) => l.id));
+    source = rows;
+    lines = [...rows, ...notes].sort((a, b) => sentAt(a) - sentAt(b));
+    for (const line of lines)
+      if (!line.own && !previous.has(line.id)) unread.add(line.id);
+    const live = new Set(lines.map((l) => l.id));
+    for (const id of unread) if (!live.has(id)) unread.delete(id);
+    shown = lines
+      .filter((l) => matches(filter, l))
+      .map((l) => ({
+        id: l.id,
+        label: label(l),
+        text: l.body,
+        color: color(l.channel),
+        selectable: !!l.name && (!l.own || l.channel === "whisper"),
+      }));
+  };
+  const pick = (value: string) => {
+    filter = value;
+    peer = selected = undefined;
+    source = undefined;
+    log.latest();
+    focus();
+  };
+  const note = (body: string) => {
+    notes = [
+      ...notes.slice(-9),
+      {
+        id: "help-" + ++serial,
+        own: true,
+        channel: "system",
+        body,
+        name: "",
+        speaker: "",
+        sentMicros: BigInt(Date.now()) * 1000n,
+      },
+    ];
+    source = undefined;
+    log.latest();
+    ui.invalidate();
+  };
+  const sending = () =>
+    filter === "all" || filter === "system" ? "say" : filter;
+  const post = (next: ChatIntent) => {
+    if (
+      filter !== "all" &&
+      filter !== next.channel &&
+      next.channel !== "ignore" &&
+      next.channel !== "unignore"
+    )
+      pick("all");
+    const owner = actor;
+    void actions.send(next).catch(() => {
+      if (actor === owner) note("Could not send. Wait a moment and try again.");
+    });
+    log.latest();
+    focus();
+  };
+  const submit = () => {
+    if (!draft.trim()) return;
+    const last = [...lines]
+      .reverse()
+      .find((l) => l.channel === "whisper" && !l.own);
+    const next = parseChat(draft, sending(), last, peer);
+    draft = "";
+    if (typeof next === "string") return note(next);
+    if (!next.body && ["say", "ship", "radio"].includes(next.channel))
+      return pick(next.channel);
+    if (!next.body && next.channel === "whisper")
+      return note("Write a whisper after the name.");
+    post(next);
+  };
+  const update = () => {
+    const now = actions.actor();
+    if (actor !== now) {
+      if (open) close();
+      actor = now;
+      draft = "";
+      filter = "all";
+      source = peer = selected = undefined;
+      notes = [];
+      lines = [];
+      unread.clear();
+    }
+    if (!actor) return "";
+    reload();
+    const age = lines.length
+      ? Date.now() - sentAt(lines[lines.length - 1])
+      : Infinity;
+    return (
+      serial +
+      ":" +
+      lines.length +
+      ":" +
+      (lines.at(-1)?.id ?? "") +
+      (!open && age < 12000
+        ? ":" + Math.max(0, Math.floor((age - 8000) / 150))
+        : "")
+    );
+  };
+  const bubbles = (): SpeechBubble[] => {
+    const result: SpeechBubble[] = [];
+    const speakers = new Set<string>();
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (Date.now() - sentAt(l) > 5000) break;
+      if (!l.speaker || speakers.has(l.speaker)) continue;
+      speakers.add(l.speaker);
+      const at = actions.head(l.speaker);
+      if (!at) continue;
+      const chars = [...l.body],
+        text = chars.length > 70 ? chars.slice(0, 69).join("") + "…" : l.body;
+      result.push({ ...at, id: l.id, text, shown: text.length });
+    }
+    return result;
+  };
+  const draw = (bottom: number) => {
+    update();
+    if (!actor) return;
+    const phone = ui.phone;
+    const w = Math.min(510, ui.width - 32);
+    if (!open) {
+      const area = phone?.room(ui);
+      const rect = area
+        ? { x: area.x, y: area.y + (area.h > area.w ? 94 : 58), w: 94, h: 46 }
+        : { x: 16, y: bottom - 34, w: 142, h: 34 };
+      drawButton(
+        ui,
+        "open-chat",
+        (area ? "Chat" : "Chat   Enter") +
+          (unread.size ? " • " + Math.min(99, unread.size) : ""),
+        rect,
+        start,
+        { fontSize: 15 },
+      );
+      if (!area) {
+        let y = rect.y;
+        for (const l of lines.slice(-3).reverse()) {
+          const age = Date.now() - sentAt(l);
+          if (age >= 12000) break;
+          ui.ctx.save();
+          ui.ctx.globalAlpha *= Math.min(1, (12000 - age) / 4000);
+          ui.text(
+            label(l) + "   " + l.body,
+            18,
+            (y -= 22),
+            16,
+            color(l.channel),
+            w,
+            true,
+          );
+          ui.ctx.restore();
+        }
+      }
+      return;
+    }
+    const vv = globalThis.visualViewport;
+    const upper = phone && vv ? Math.max(0, vv.offsetTop / ui.scale) : 0;
+    const lower =
+      phone && vv
+        ? Math.min(ui.height, (vv.height + vv.offsetTop) / ui.scale)
+        : ui.height;
+    const tabProps = {
+      value: filter,
+      items: channels.map((id) => ({
+        id,
+        label: title(id),
+        count:
+          lines.filter(
+            (l) => unread.has(l.id) && (id === "all" || l.channel === id),
+          ).length || undefined,
+      })),
+      change: pick,
+    };
+    const compact = lower - upper < 240;
+    const frame = () => {
+      if (phone) {
+        return phone.frame(
+          ui,
+          { id: "chat", title: "Chat", tabs: compact ? undefined : tabProps },
+          close,
+          { x: 0, y: upper, w: ui.width, h: lower - upper },
+        );
+      }
+      const h = Math.min(350, bottom - 10),
+        y = bottom - h;
+      const panel = { x: 12, y, w, h };
+      ui.panel(panel, true);
+      ui.panels.push(panel);
+      drawTabs(
+        ui,
+        "chat-tabs",
+        { x: 22, y: y + 6, w: w - 60, h: 36 },
+        tabProps,
+      );
+      drawButton(
+        ui,
+        "chat-close",
+        "×",
+        { x: w - 30, y: y + 6, w: 34, h: 34 },
+        close,
+        { description: "Close chat" },
+      );
+      return { x: 22, y: y + 48, w: w - 20, h: h - 58 };
+    };
+    const r = frame();
+    const bar = phone ? 48 : 40,
+      y = r.y + r.h - bar;
+    const hint = peer ? "To " + nameText(peer.name) : title(sending());
+    const context = selected ? nameText(selected.name) : peer ? hint : "";
+    const contextHeight = context && r.h >= bar + 55 ? 24 : 0;
+    if (contextHeight)
+      ui.text(context, r.x + 8, y - 22, 14, palette.gold, r.w - 16);
+    const prompt =
+      sending() === "whisper" && !peer
+        ? "Name and message"
+        : contextHeight
+          ? "Message"
+          : hint + "   ·   /help";
+    if (r.h > bar + 24 + contextHeight) {
+      const history = { ...r, h: r.h - bar - 7 - contextHeight };
+      if (shown.length)
+        log.draw(history, shown, (item) => {
+          selected = lines.find((l) => l.id === item.id);
+          ui.invalidate();
+        });
+      else
+        ui.text(
+          "Write to people nearby or choose a channel.",
+          r.x + 8,
+          r.y + 8,
+          15,
+          palette.muted,
+          r.w - 16,
+          false,
+          "body",
+        );
+      if (!log.behind && unread.size) {
+        for (const item of shown) if (unread.delete(item.id)) ui.invalidate();
+      }
+    }
+    if (selected) {
+      const entry = selected;
+      const button = (id: string, i: number, run: () => void) =>
+        drawButton(
+          ui,
+          "chat-" + id,
+          id,
+          { x: r.x + (i * r.w) / 3, y, w: r.w / 3 - 4, h: bar },
+          run,
+          { fontSize: 15 },
+        );
+      button("Whisper", 0, () => {
+        pick("whisper");
+        peer = entry;
+      });
+      button("Ignore", 1, () => {
+        selected = undefined;
+        post({ channel: "ignore", body: "", target: entry.name, replyTo: "" });
+      });
+      button("Cancel", 2, () => {
+        selected = undefined;
+        focus();
+      });
+    } else {
+      ui.input(
+        field,
+        "Chat message",
+        draft,
+        { x: r.x, y, w: r.w - 80, h: bar },
+        (v) => {
+          draft = v;
+        },
+        540,
+        {
+          placeholder: prompt,
+          submit,
+          key: (e) => e.key === "Enter" && e.repeat,
+        },
+      );
+      drawButton(
+        ui,
+        "chat-send",
+        "Send",
+        { x: r.x + r.w - 74, y, w: 74, h: bar },
+        submit,
+        { disabled: !draft.trim(), variant: "primary" },
+      );
+    }
+  };
+  return { open: () => open, start, close, update, draw, bubbles };
+}

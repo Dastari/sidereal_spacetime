@@ -1,3 +1,5 @@
+import { createChatLog } from "./chat-log";
+import { palette } from "../../toolkit";
 import { createContextNotice } from "../../context-notice";
 import { drawButton } from "../display/button";
 import { drawSpecimens, type KitPage } from "../gallery-page";
@@ -358,6 +360,8 @@ export const messagePage: KitPage = {
   id: "messages",
   title: "Messages",
   create: (ui) => {
+    const log = createChatLog(ui, "plain-chat");
+    let selected = "";
     const thread = createMessageThread(ui, "crew-chat", {
       label: "Ship crew channel",
     });
@@ -396,6 +400,25 @@ export const messagePage: KitPage = {
                   open = id;
                 },
               }),
+          },
+          {
+            label: "Plain chat log" + (selected ? " · " + selected : ""),
+            height: 240,
+            draw: (r) =>
+              log.draw(
+                r,
+                comms.map((m) => ({
+                  id: m.id,
+                  label: m.author.name,
+                  text: m.text,
+                  selectable: !m.own,
+                  color: m.own ? palette.blue : palette.green,
+                })),
+                (item) => {
+                  selected = item.label;
+                  ui.invalidate();
+                },
+              ),
           },
           {
             label: "Crew channel",
