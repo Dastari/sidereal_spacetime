@@ -1,4 +1,4 @@
-import { mayInspect } from "./station-lockers";
+import { mayInspect, rememberTaking } from "./station-lockers";
 import { propertyAllows } from "./station-lock-rights";
 import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
@@ -982,6 +982,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     }
     for (const id of affectedRoots) settleAmmoStore(ctx, id);
     if (mover) {
+      rememberTaking(ctx, mover, request.itemId, request.sourceContainerId);
       settleRacks(ctx, mover, racks);
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
       settleWornHealth(ctx, mover);
@@ -1011,6 +1012,8 @@ export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
 }
 
 function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
+  if (request.sourceContainerId.startsWith("secure:"))
+    fail("Move it into your pack first");
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
   const actor = actorFor(ctx);
   const repo = buildCargoRepo(ctx, reader, actor?.id, request.operationId);

@@ -3,6 +3,12 @@ export const lockRules = tunedRow(
   "station-locks",
   "Locks",
   {
+    newLevel: 1,
+    warningSeconds: 10,
+    memorySeconds: 120,
+    walkSpeed: 2,
+    guardSeconds: 3,
+    standingLoss: 2,
     uses: 24,
     cutGrade: 3,
     expert: 10,
@@ -22,6 +28,12 @@ export const lockRules = tunedRow(
     cardHours: 24,
   },
   {
+    newLevel: ["Escort through level", "level", 0, 20],
+    warningSeconds: ["Warning time", "s", 8, 60],
+    memorySeconds: ["Remember warnings", "s", 15, 600],
+    walkSpeed: ["Walking pace for warnings", "m/s", 1, 6],
+    guardSeconds: ["Guard response", "s", 1, 10],
+    standingLoss: ["Standing lost", "points", 1, 10],
     uses: ["Tool life", "uses", 1, 500],
     cutGrade: ["Cut up to grade", "grade", 1, 4],
     expert: ["Expert engineering", "rank", 1, 100],
@@ -62,6 +74,7 @@ export type PlaceState =
   | "open"
   | "way-out"
   | "staff"
+  | "private"
   | "restricted"
   | "in-use"
   | "closed"
@@ -95,6 +108,10 @@ export const PLACE_LOOKS: Record<PlaceState, PlaceLook> = {
   "way-out": {
     ...{ rank: 1, color: GREEN, word: "WAY OUT", short: "EXIT" },
     ...{ mark: "run", loud: false },
+  },
+  private: {
+    ...{ rank: 2, color: AMBER, word: "PRIVATE", short: "PRIVATE" },
+    ...{ mark: "icon-key", loud: false },
   },
   restricted: {
     rank: 7.5,

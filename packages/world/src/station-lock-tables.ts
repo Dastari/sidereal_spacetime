@@ -10,7 +10,12 @@ export const accessCard = table(
   },
 );
 export const accessPass = table(
-  { name: "access_pass" },
+  {
+    name: "access_pass",
+    indexes: [
+      { accessor: "by_expiry", algorithm: "btree", columns: ["until"] },
+    ],
+  },
   {
     id: t.string().primaryKey(),
     source: t.string(),
@@ -88,5 +93,41 @@ export const lockCircuit = table(
     localId: t.string(),
     until: t.u64(),
     sinceMicros: t.u64(),
+  },
+);
+
+export const areaWarning = table(
+  { name: "area_warning", indexes: byStation },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    room: t.string(),
+    stage: t.string(),
+    message: t.string(),
+    until: t.f64(),
+    forget: t.f64(),
+  },
+);
+export const stationStanding = table(
+  { name: "station_standing" },
+  { id: t.string().primaryKey(), value: t.i32() },
+);
+export const lockTaking = table(
+  {
+    name: "lock_taking",
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    itemId: t.string().primaryKey(),
+    stationId: t.string(),
+    characterId: t.string(),
+    containerId: t.string(),
+    until: t.u64(),
   },
 );

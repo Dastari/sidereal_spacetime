@@ -268,8 +268,8 @@ export function createStationSigns(
       states: PlaceState[] = [];
     const area = rooms.get(to)?.area;
     if (area === "restricted") states.push("restricted");
-    else if (area === "private" || (!area && access === "staff"))
-      states.push("staff");
+    else if (area === "private") states.push("private");
+    else if (!area && access === "staff") states.push("staff");
     if (locked.has(sign)) states.push("locked");
     if (waiting.has(sign)) states.push("cycling");
     for (const why of [noTrade(to), station.why(to)]) if (why) states.push(why);

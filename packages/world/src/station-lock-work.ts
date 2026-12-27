@@ -160,6 +160,8 @@ function done(ctx: Context, actor: Actor, work: Work) {
     if (
       !lock ||
       lock.property ||
+      (lock.methods !== undefined &&
+        !["All", "Tools"].includes(lock.methods)) ||
       lock.target !== work.target ||
       lock.grade !== work.steps - 1 ||
       (lock.kind === "vault" &&
@@ -211,7 +213,10 @@ export function stepLockWork(ctx: Context, stationId: string) {
       !actor ||
       !lock ||
       lock.target !== work.target ||
-      !lock.powered ||
+      lock.grade !== work.steps - 1 ||
+      (lock.methods !== undefined &&
+        !["All", "Tools"].includes(lock.methods)) ||
+      (!lock.powered && work.action !== "Cut") ||
       lock.property ||
       isDead(ctx, actor.id) ||
       tool(ctx, actor, work.tool)?.equipmentSlot !== "hand"

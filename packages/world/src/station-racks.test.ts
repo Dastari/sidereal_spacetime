@@ -1,3 +1,6 @@
+import { checkAreas } from "./station-trespass";
+import { lockKey } from "./station-lock-rights";
+import { returnTaking } from "./station-lockers";
 import { stepLockWork } from "./station-lock-work";
 /** Racks and suit stands of the station against the real module (#654). */
 import { beforeEach, describe, expect, test } from "vitest";
@@ -556,6 +559,10 @@ test("a locked storage has one stock movement and only the opener sees the goods
   ask();
   expect(hanging(lock.target)).toEqual([]);
   world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    returnTaking(ctx, rhea.characterId, STATION),
+  );
+  expect(hanging(lock.target).map((i) => i.id)).toEqual([id]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
     ctx.db.lockSession.characterId.delete(rhea.characterId),
   );
   expect(contents(rhea)).toEqual([]);
@@ -600,4 +607,53 @@ test("a vault checks the actual card and a completed tool challenge", () => {
   );
   ask("Open storage");
   expect(hanging(lock.target)).toHaveLength(1);
+});
+
+test("placement and blind cameras give no warning, then there are two chances before an escort", () => {
+  const id = rhea.characterId;
+  const look = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      checkAreas(ctx, STATION),
+    );
+  const notice = () => db().areaWarning.characterId.find(id)?.stage;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    placeOnStation(ctx, id, STATION, { deck: 3, x: 156, y: 123 });
+    ctx.db.stationTester.owner.delete(ctx.db.character.id.find(id)!.owner);
+  });
+  look();
+  expect(notice()).toBe("placed");
+  const off = lockKey(STATION, "cameras", "director");
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.areaWarning.characterId.delete(id);
+    ctx.db.lockCircuit.insert({
+      stationId: STATION,
+      id: off,
+      kind: "cameras",
+      localId: "director",
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      until: ctx.timestamp.microsSinceUnixEpoch + 60000000n,
+    });
+  });
+  look();
+  expect(notice()).toBeUndefined();
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.lockCircuit.id.delete(off),
+  );
+  const until = (stage: string) => {
+    for (let i = 0; i < 50 && notice() !== stage; i++) {
+      world.advanceMicros(500000n);
+      look();
+    }
+    expect(notice()).toBe(stage);
+  };
+  until("first");
+  world.advanceMicros(8000000n);
+  look();
+  expect(notice()).toBe("first");
+  until("last");
+  until("escorted");
+  expect(
+    db().stationStanding.id.find(lockKey(STATION, "standing", id)),
+  ).toBeFalsy();
+  expect([...db().areaWarning.iter()]).toHaveLength(1);
 });

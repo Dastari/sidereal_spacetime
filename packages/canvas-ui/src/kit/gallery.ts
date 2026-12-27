@@ -1,3 +1,4 @@
+import { lockPage } from "../lock-panel";
 import { tradePage } from "../player-trade";
 import { waitingLinePage } from "../waiting-line";
 import { phonePage } from "./phone/gallery";
@@ -37,7 +38,7 @@ export const kitSections: readonly KitSection[] = [
   { id: "shops", title: "Shops", pages: [...shops, tradePage] },
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },
-  { id: "station", title: "Station", pages: station },
+  { id: "station", title: "Station", pages: [...station, lockPage] },
   { id: "screens", title: "Screens in the world", pages: screens },
   { id: "salvage", title: "Salvage", pages: salvage },
   { id: "ship-systems", title: "Ship systems", pages: shipSystems },

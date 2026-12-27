@@ -9,6 +9,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { placedHere } from "./station-trespass";
 import { changePlanMachines, planMachines } from "./developer-machines";
 import { giveRescueSuit } from "./rescue-suit";
 import type world from "./index";
@@ -537,6 +538,12 @@ export function placeOnStation(
     sprinting: false,
   });
   clearControls(ctx, characterId);
+  placedHere(
+    ctx,
+    characterId,
+    stationId,
+    station.roomAt(at.deck, spot.x, spot.y)?.id,
+  );
   startOutlook(ctx, characterId);
   return true;
 }

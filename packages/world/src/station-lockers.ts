@@ -17,6 +17,8 @@ import { areaRight, lockKey, validPass } from "./station-lock-rights";
 import type { Lock } from "./station-locks";
 import { moveStock, shelfRow, setUpShelves } from "./station-economy";
 import { insertShipStock } from "./ship-cargo-operator";
+import { markCharacterFlightDirty } from "./construction-flight-dirty";
+import { settleWornHealth } from "./item-gear";
 import { itemDefinitions } from "./item-definitions";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -48,6 +50,7 @@ export function lockerAt(ctx: Read, place: StationPlace) {
     best = {
       x,
       y,
+      methods: grade === 5 ? "All" : room.entries?.[id]?.method,
       stock: spec.stock,
       kind,
       localId: id,
@@ -169,4 +172,89 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
     ],
     "station",
   );
+}
+
+export function rememberTaking(
+  ctx: Context,
+  characterId: string,
+  itemId: string,
+  containerId: string,
+) {
+  if (!containerId.startsWith("secure:")) return;
+  const visit = ctx.db.stationVisit.characterId.find(characterId);
+  if (!visit) return;
+  const row = {
+    itemId,
+    characterId,
+    containerId,
+    stationId: visit.stationId,
+    until:
+      ctx.timestamp.microsSinceUnixEpoch +
+      BigInt(lockRules.controlSeconds) * 1000000n,
+  };
+  if (ctx.db.lockTaking.itemId.find(itemId))
+    ctx.db.lockTaking.itemId.update(row);
+  else ctx.db.lockTaking.insert(row);
+}
+/** Only the exact physical goods taken here and still carried can be returned. Never debit equivalents. */
+export function returnTaking(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+) {
+  const { db } = ctx;
+  for (const row of [...db.lockTaking.by_character.filter(characterId)]) {
+    if (row.stationId !== stationId) continue;
+    const { itemId, containerId } = row;
+    db.lockTaking.itemId.delete(itemId);
+    const item = db.inventoryItem.id.find(itemId),
+      member = db.inventoryItemMembership.itemId.find(itemId);
+    const root = db.inventoryContainerScope.containerId.find(containerId);
+    if (
+      !item ||
+      item.characterId !== characterId ||
+      member?.rootCharacterId !== characterId ||
+      !root ||
+      root.instanceId !== stationId ||
+      row.until < ctx.timestamp.microsSinceUnixEpoch ||
+      [...db.inventoryItem.by_container.filter(containerId)].length
+    )
+      continue;
+    const before = db.inventoryContainerScope.containerId.find(
+      member.rootContainerId,
+    );
+    if (before)
+      db.inventoryContainerScope.containerId.update({
+        ...before,
+        revision: before.revision + 1n,
+      });
+    db.inventoryItem.id.update({
+      ...item,
+      characterId: "",
+      containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+    });
+    db.inventoryItemMembership.itemId.update({
+      ...member,
+      rootCharacterId: "",
+      rootContainerId: containerId,
+      containerId,
+      revision: member.revision + 1n,
+    });
+    db.inventoryContainerScope.containerId.update({
+      ...root,
+      revision: root.revision + 1n,
+    });
+    const state = db.inventoryState.characterId.find(characterId);
+    if (state)
+      db.inventoryState.characterId.update({
+        ...state,
+        revision: state.revision + 1n,
+      });
+    markCharacterFlightDirty(ctx, characterId);
+    settleWornHealth(ctx, characterId);
+  }
 }
