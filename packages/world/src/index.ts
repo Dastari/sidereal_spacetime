@@ -886,7 +886,7 @@ import {
   shipJumpDriveReceipt,
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
-import { admitCall, shortRefusal } from "./call-guard";
+import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1583,9 +1583,24 @@ for (const kind of [
               settleWalk(watched as WorldContext);
             return run(watched, sent);
           } catch (error) {
-            throw shortRefusal(error);
+            throw kind === "reducer" && !isOwnStep(ctx as WorldContext)
+              ? refusalOf(error)
+              : error;
           }
         },
+      );
+    },
+  });
+}
+{
+  const define = db.procedure.bind(db) as (...args: unknown[]) => unknown;
+  Object.assign(db, {
+    procedure: (...args: unknown[]) => {
+      const run = args.pop() as Parameters<typeof answered>[0],
+        returns = args.at(-1) as { algebraicType: { tag: string } };
+      return define(
+        ...args,
+        answered(run, returns.algebraicType.tag === "Array"),
       );
     },
   });

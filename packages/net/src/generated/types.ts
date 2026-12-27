@@ -2263,6 +2263,7 @@ export const EvaTetherLink = __t.object("EvaTetherLink", {
   createdMicros: __t.u64(),
   updatedMicros: __t.u64(),
   thrownBy: __t.string(),
+  askedShipId: __t.string(),
 });
 export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
 
