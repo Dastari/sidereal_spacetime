@@ -24,6 +24,9 @@ it("counts down on the server's clock and shows the newest line", () => {
   const calm = row(at + 5_000, { untilMs: 0, tone: "calm", text: "Thanks" });
   // Nothing covers a countdown that still runs.
   expect(reactionWarning(db(row(at), calm))!.text).toBe("Put it away");
+  expect(reactionWarning(db({ ...calm, speakerKind: "house" }))?.who).toBe(
+    "Port crew",
+  );
   expect(reactionWarning(db(calm))).toEqual({
     who: "Common Watch",
     text: "Thanks",

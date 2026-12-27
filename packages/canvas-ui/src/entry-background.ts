@@ -9,6 +9,7 @@ import {
   type BackgroundChoice,
 } from "@sidereal/content/backgrounds";
 import { CHARACTER_CARRY_LIMIT_KG } from "@sidereal/content/inventory";
+import { npcProfile } from "@sidereal/content/npcs";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import {
   drawButton,
@@ -220,21 +221,23 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       c.rule();
       c.line("WAKE UP", "", 14, palette.blue);
       const aboard = offer?.starterShip
-        ? "Aboard " + offer.starterShip
+        ? "Aboard " + nameText(offer.starterShip)
         : "Aboard your ship";
+      const seller =
+        offer?.place === "keystone" && npcProfile("keystone.general");
       c.words(
         !offer
           ? "Loading your start…"
           : pirate
             ? offer.pirateOffer
               ? aboard +
-                " by Nelcynda. Follow the pad lights and take a message at the fuel counter. Stop for a free Watch check at your first guarded port."
+                ` by ${nameText("Nelcynda")}. Follow the pad lights and take a message at the fuel counter. Stop for a free Watch check at your first guarded port.`
               : "Pirate start unavailable. Choose the ordinary start to keep this story."
             : offer.place === "later"
               ? "Your ship is assigned later."
               : offer.place === "keystone"
                 ? aboard +
-                  " near Keystone. Dock and ask for your first job at General goods."
+                  ` near ${nameText("Keystone")}. Dock and follow the line to ${seller ? nameText(seller.name) : "your first job"}.`
                 : aboard + ", in open space.",
       );
       if (!review && offer) {

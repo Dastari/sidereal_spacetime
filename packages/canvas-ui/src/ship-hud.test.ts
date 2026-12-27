@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   drawHudStatus,
   drawShipActions,
-  drawShipNavigation,
   darkReading,
   shipActionRects,
   asksForGuns,
@@ -15,6 +14,7 @@ import {
   playerStatusRect,
   sidePanelRect,
 } from "./action-bar";
+import { drawHelmStrip } from "./helm-strip";
 import * as meters from "./kit/charts/meters";
 import { kitFixture } from "./kit/test-fixture";
 import type { CanvasUI } from "./toolkit";
@@ -30,7 +30,7 @@ test("ship HUD follows view context while EVA retains character controls", () =>
   expect(shipHudContext(false, undefined, false)).toBe(false);
 });
 test("helm stays compact and keeps the full crew status separate", () => {
-  expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 134 });
+  expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 111 });
   expect(playerStatusRect(1280, 720, false)).toMatchObject({ w: 320, h: 232 });
 });
 const ship: ShipHudState = {
@@ -47,7 +47,7 @@ function paint(
   ui.keyboard = true;
   const text = vi.spyOn(ui, "text");
   const rects = shipActionRects(w + 24, 720);
-  drawShipNavigation(ui, rects.navigation, "Bastion", state, actions);
+  drawHelmStrip(ui, rects.navigation, "Bastion", state, actions);
   drawShipActions(ui, rects.weapons, state, actions);
   return {
     ui,
@@ -63,11 +63,11 @@ test("leaves room for the ship name and icon above every navigation key", () => 
   ]) {
     const { ui } = kitFixture(w, h);
     const { navigation: r } = shipActionRects(w, h);
-    drawShipNavigation(ui, r, "Teal", ship, {});
+    drawHelmStrip(ui, r, "Teal", ship, {});
     expect(ui.hits.length).toBe(8);
     for (const { rect } of ui.hits) {
-      expect(rect.y).toBeGreaterThanOrEqual(r.y + 8 + 24 + 4);
-      expect(rect.y + rect.h).toBeLessThanOrEqual(r.y + r.h - 4);
+      expect(rect.y).toBeGreaterThan(r.y + 5 + 21);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(r.y + r.h);
     }
   }
 });
@@ -154,7 +154,7 @@ test("only installed banks can be selected, and cruise inhibition stays visible"
   expect(text.mock.calls.map(([label]) => label)).toContain("Guns · Cruise");
   expect(hit("guns").label).toContain("1 · Guns · active");
   expect(hit("missiles").disabled).toBe(true);
-  expect(hit("missiles").label).toContain("Not installed");
+  expect(hit("missiles").label).toContain("not possible now · Not installed");
   hit("missiles").action?.();
   hit("guns").action?.();
   expect(selectShipWeapon).toHaveBeenCalledExactlyOnceWith("guns");
@@ -200,26 +200,18 @@ test("eight flight actions and eight weapons controls fit their respective panel
       "ship-defense",
       "ship-dark",
     ]);
+    expect(ui.hits.map((h) => h.label.split(" · ")[0]).join("")).toBe(
+      "XQP/MNYF123456TG",
+    );
     const labels = text.mock.calls.map(([label]) => label);
     expect(labels).toEqual(
       expect.arrayContaining([
         "BASTION",
-        "X",
-        "Q",
-        "P",
-        "M",
-        "N",
-        "Y",
-        "F",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "T",
-        "G",
-        rects.navigation.w < 340 ? "1301 m/s" : "Cruise · 1300.5 m/s",
+        // Where a cell is too narrow for both, the icon stays and the key goes.
+        ...(width < 420 ? [] : "XQPMNYF".split("")),
+        ...(width < 420 ? [] : "123456TG".split("")),
+        "Cruise",
+        "1.3 km/s",
       ]),
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
@@ -230,7 +222,7 @@ test("eight flight actions and eight weapons controls fit their respective panel
       let end = panel.x;
       for (const { rect } of hits) {
         expect(rect.x).toBeGreaterThan(end);
-        expect(rect.w).toBeGreaterThan(26);
+        expect(rect.w).toBeGreaterThan(panel.w < 300 ? 22 : 32);
         expect(rect.y).toBeGreaterThan(panel.y);
         expect(rect.y + rect.h).toBeLessThanOrEqual(panel.y + panel.h);
         end = rect.x + rect.w;
@@ -336,22 +328,26 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
     factions: vi.fn(),
   };
   const { hit, text } = paint(
-    { ...ship, cruiseActive: true, autopilot: "Keystone · 1 min left" },
+    {
+      ...{ ...ship, cruiseActive: true },
+      route: { goal: "Keystone", left: "1 min left", progress: 0.4 },
+    },
     { ...actions, pilotActive: true },
   );
   expect(hit("cruise").label).toContain("active");
   expect(hit("autopilot").label).toContain("active");
-  expect(hit("factions").label).toBe("F · Factions");
+  expect(hit("factions").label).toContain("F · Factions");
   expect(text.mock.calls.map(([v]) => v)).toEqual(
-    expect.arrayContaining(["Keystone · 1 min left", "Cruise", "Stop", "Map"]),
+    expect.arrayContaining(["KEYSTONE", "1 min left"]),
   );
-  expect(hit("systems").label).toBe("Y · Systems");
+  expect(hit("systems").label).toContain("Y · Ship systems");
   for (const [name, action] of Object.entries(actions)) {
     hit(name).action?.();
     expect(action).toHaveBeenCalledOnce();
   }
   const off = paint(ship, actions);
-  expect(off.text.mock.calls.map(([v]) => v)).toContain("Cruise off");
+  // Nothing goes on: the line is empty.
+  expect(off.text.mock.calls.map(([v]) => v).join()).not.toMatch(/Cruise|m\/s/);
   expect(off.hit("cruise").label).not.toContain("active");
 });
 
@@ -482,13 +478,17 @@ test("an unknown reading stays undisclosed and a known offline shield has no cha
 test("helm has a separate transit toggle and shows server field velocity", () => {
   const supercruise = vi.fn();
   const ramp = paint({ ...ship, transitSpeed: 125 }, { supercruise });
-  expect(ramp.text.mock.calls.map(([v]) => v)).toContain("Spooling · 125 m/s");
+  expect(ramp.text.mock.calls.map(([v]) => v)).toEqual(
+    expect.arrayContaining(["Charging", "125 m/s"]),
+  );
   const { text, hit } = paint(
     { ...ship, cruiseActive: true, transitSpeed: 200000 },
     { supercruise },
   );
-  expect(text.mock.calls.map(([v]) => v)).toContain("Transit · 200.0 km/s");
-  expect(hit("supercruise").label).toContain("Drop");
+  expect(text.mock.calls.map(([v]) => v)).toEqual(
+    expect.arrayContaining(["Transit", "200 km/s"]),
+  );
+  expect(hit("supercruise").label).toContain("Press again to drop out");
   hit("supercruise").action?.();
   expect(supercruise).toHaveBeenCalledOnce();
   // While it runs down there is nothing to press.
@@ -496,8 +496,8 @@ test("helm has a separate transit toggle and shows server field velocity", () =>
     { ...ship, transitSpeed: 60000, transitEnding: true },
     { supercruise },
   );
-  expect(slowing.text.mock.calls.map(([v]) => v)).toContain(
-    "Slowing · 60.0 km/s",
+  expect(slowing.text.mock.calls.map(([v]) => v)).toEqual(
+    expect.arrayContaining(["Slowing", "60.0 km/s"]),
   );
   expect(slowing.hit("supercruise").disabled).toBe(true);
 });
@@ -505,13 +505,15 @@ test("helm reports a lit burner and tripped engines", () => {
   const burner = { active: true, locked: false, heat: 0.724 };
   const labels = (state: object) =>
     paint({ ...ship, ...state }, {}).text.mock.calls.map(([v]) => v);
-  expect(labels({ afterburner: burner })).toContain("Burner · 72%");
+  expect(labels({ afterburner: burner })).toEqual(
+    expect.arrayContaining(["Burner", "72%"]),
+  );
   expect(
     labels({ afterburner: { active: false, locked: true, heat: 0.9 } }),
-  ).toContain("Engines hot · 90%");
+  ).toEqual(expect.arrayContaining(["Engines hot", "90%"]));
   expect(
     labels({ afterburner: { active: false, locked: false, heat: 0.4 } }),
-  ).not.toContain("Burner · 40%");
+  ).not.toContain("Burner");
 });
 
 const ranDark = (dark: boolean, seconds: number, heat = 0, ended = "") => ({
@@ -550,7 +552,7 @@ test("the helm switches running dark, shows its heat and keeps weapons cold", ()
     ready.tile.action?.();
     expect(dark).toHaveBeenCalledOnce();
     const on = show(ranDark(true, 45));
-    expect(on.tile.label).toContain("G · Dark · active");
+    expect(on.tile.label).toContain("G · Run dark · active");
     expect(on.labels).toEqual(
       expect.arrayContaining(["Dark · heat 50%", "Guns · Cold"]),
     );
@@ -687,4 +689,20 @@ test("puts the hangar lift between thumbs on a sideways phone (#2149)", () => {
   expect(lift.x + lift.w).toBeLessThanOrEqual(between.x + between.w);
   expect(lift.x + lift.w).toBeLessThan(606); // tracked quest
   expect(lift.y + lift.h).toBeLessThan(bar.y);
+});
+
+test("the helm offers one ping and explains a missing scanner or recharge", () => {
+  const ping = vi.fn();
+  const show = (reason = "", readyMicros = 0n) =>
+    paint({ ...ship, fire, ping: { reason, readyMicros } }, { ping }).hit(
+      "ping",
+    );
+  const button = show();
+  expect(button.label).toContain("9 · Sensor ping");
+  button.action?.();
+  expect(ping).toHaveBeenCalledOnce();
+  expect(show("", 1n).disabled).toBe(true);
+  expect(show("Needs a powered scanner").label).toContain(
+    "Needs a powered scanner",
+  );
 });

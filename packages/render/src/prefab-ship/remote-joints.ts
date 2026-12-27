@@ -75,6 +75,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
   }[] = [];
   let idle: InstancedMesh | undefined;
   let bank: ReturnType<typeof splitRemoteJoints<T>> | undefined;
+  let missing = new Set<string>();
   let individual = false;
   let previous: boolean | undefined;
   const update = (dt: number, tick = true) => {
@@ -92,6 +93,10 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
     }
   };
   return {
+    lost(ids: readonly string[]) {
+      missing = new Set(ids.map((id) => "mount:" + id));
+      previous = undefined;
+    },
     show(
       split: ReturnType<typeof splitRemoteJoints<T>>,
       parent: TransformNode,
@@ -100,7 +105,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       const { joints, shared } = split;
       if (!joints.length) return;
       bank = split;
-      if (!individual && !close && shared) {
+      if (!missing.size && !individual && !close && shared) {
         if (!idle) {
           idle = shared.createInstance("remote-ship-" + id + "--moving");
           idle.metadata = {
@@ -148,6 +153,9 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       if (previous === close) return;
       previous = close;
       for (const carrier of carriers) {
+        const gone = missing.has(carrier.mount);
+        carrier.mesh.setEnabled(!gone);
+        if (gone) continue;
         if (close && !carrier.detail) {
           carrier.detail = new TransformNode(full.name + ":finishes", scene);
           carrier.detail.parent = carrier.mesh;

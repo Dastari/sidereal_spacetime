@@ -47,6 +47,8 @@ import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 
 export interface ControlEntry extends ControlReading {
+  /** Observed production per hour, beside the state in the list. */
+  rate?: string;
   on: boolean;
   /** Metres in one flat frame, +X east and +Y north. Left out: not on the map. */
   at?: MapPoint;
@@ -265,8 +267,13 @@ export function createComponentControlWindow(
       markId: (id) => "control-node-" + id,
     }),
   });
-  const kit = (ui: CanvasUI) =>
-    parts?.ui === ui ? parts : (parts = build(ui));
+  const kit = (ui: CanvasUI) => {
+    if (parts?.ui !== ui) {
+      parts = build(ui);
+      if (selected) parts.list.reveal(selected);
+    }
+    return parts;
+  };
 
   const drop = () => {
     start = chosen = "";
@@ -546,6 +553,11 @@ export function createComponentControlWindow(
         y += 21;
       }
       y += 8;
+    }
+    if (
+      runs.length ||
+      (entry.at && entry.deck && state.decks.some((d) => d.id === entry.deck))
+    ) {
       drawButton(
         ui,
         "control-show-lines",
@@ -595,7 +607,9 @@ export function createComponentControlWindow(
               box,
               {
                 title: nameText(entry.name),
-                detail: entry.missing[0] ?? entry.state,
+                detail:
+                  (entry.rate ? entry.rate + " · " : "") +
+                  (entry.missing[0] ?? entry.state),
                 icon: icon(entry),
                 level: entry.charge,
                 tone: TONES[entry.tone],

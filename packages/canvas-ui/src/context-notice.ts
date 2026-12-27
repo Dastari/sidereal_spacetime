@@ -23,15 +23,17 @@ export function contextNoticeArea(
   width: number,
   listX: number,
   panelX: number,
+  limit = WIDTH,
 ) {
-  const w = Math.min(WIDTH, width - 24),
-    x = (width - w) / 2;
-  if (x + w + GAP <= listX) return { x, w };
-  const beside = Math.min(
-    WIDTH,
-    listX - GAP - Math.max(12, panelX && panelX + GAP),
-  );
-  return beside < LEAST ? { x, w } : { x: listX - GAP - beside, w: beside };
+  const left = Math.max(12, panelX + GAP);
+  // If the tracker has to move down, keep the notice beside the target window all the same.
+  const right =
+    listX - GAP - left >= LEAST
+      ? Math.min(listX - GAP, width - 12)
+      : width - 12;
+  const start = right - left >= LEAST ? left : 12;
+  const w = Math.min(limit, right - start);
+  return { x: Math.max(start, Math.min((width - w) / 2, right - w)), w };
 }
 
 /** The plate at the top of the view that tells what the place around you is

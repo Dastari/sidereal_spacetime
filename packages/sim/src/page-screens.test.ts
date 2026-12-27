@@ -46,7 +46,9 @@ test("every panel on the station walls has a page and looks into its room", () =
   for (const id of ["keystone", "tumbe", "nelcynda"]) {
     const station = stationStructure(id, 1)!,
       panels = stationPageScreens(station).filter((p) => p.mount === "panel");
-    expect(panels.length).toBeGreaterThan(3);
+    // Nobody hangs panels in the old ore works: its pages are on desks.
+    if (id === "nelcynda") expect(panels).toEqual([]);
+    else expect(panels.length).toBeGreaterThan(3);
     for (const { id, deck, room, at, facingDeg } of panels) {
       const turn = (facingDeg * Math.PI) / 180,
         before = station.roomAt(

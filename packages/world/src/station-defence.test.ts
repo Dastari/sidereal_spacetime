@@ -9,6 +9,7 @@ vi.mock("./shared-world-views", async (original) => ({
 }));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import { stationBatteries } from "@sidereal/sim/station-guns";
 import { castEvaHullBeam } from "@sidereal/sim/eva";
 import {
   applyStationStrike,
@@ -188,6 +189,25 @@ describe("the station as a target", () => {
     expect(
       sectors().filter((s: any) => s.chargeHp === s.capacityHp).length,
     ).toBe(7);
+  });
+
+  it("stops at a selected station gun after the shield, without jumping to a neighbour when the gun is gone", () => {
+    const battery = stationBatteries(KEYSTONE_PLAN, KEYSTONE_SERVICES).find(
+      (b) => b.arm === "turret-3",
+    )!;
+    const gun = battery.guns.at(-1)!;
+    const entry = KEYSTONE_PLAN.outside!.find((o) => o.id === battery.arm)!.at;
+    for (let i = 0; i < 100; i++)
+      applyStationStrike(
+        ctx,
+        ID,
+        [entry[0], 0],
+        10000,
+        "thermal",
+        [0, -1],
+        gun.at,
+      );
+    expect(broken()).toEqual([gun.mount]);
   });
 
   it("reaches the guns that stand on the roof behind the wall", () => {

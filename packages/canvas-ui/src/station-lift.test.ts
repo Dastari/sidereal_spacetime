@@ -3,12 +3,12 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
-  drawStationWayNotice,
   stationLiftPanelHeight,
   stationLiftStatus,
   stationWayNotice,
   type StationLiftPanelState,
 } from "./station-lift";
+import { drawStationWayNotice } from "./way-notice";
 
 let kit: ReturnType<typeof kitFixture>;
 beforeEach(() => (kit = kitFixture()));
@@ -102,22 +102,26 @@ it("says what the lift is doing", () => {
   expect(stationLiftStatus({ ...state, full: true })).toBe("Too many people");
 });
 
-it("shows all it says, on as many lines as that takes", () => {
-  const kit = kitFixture(400, 300),
-    text = vi.spyOn(kit.ui, "text");
-  const draw = (step: number) => {
+it("says all of it in one row, and on more lines only where that is too narrow", () => {
+  const kit = kitFixture(800, 300),
+    text = vi.spyOn(kit.ui, "text"),
+    notice = {
+      ...({ kind: "struck", gate: false, step: 3 } as const),
+      untilMs: Infinity,
+    };
+  const draw = (w: number) => {
     text.mockClear();
     let h = 0;
-    const notice = { kind: "struck", gate: false, step, untilMs: 9 } as const;
     kit.ui.draw = () =>
-      void (h = drawStationWayNotice(kit.ui, { x: 0, y: 0, w: 300 }, notice));
+      void (h = drawStationWayNotice(kit.ui, { x: 0, y: 0, w }, notice));
     kit.paint();
-    return { h, words: text.mock.calls.map(([word]) => word).join(" ") };
+    const words = text.mock.calls.map(([word]) => word).join(" ");
+    expect(words).toContain("treats you as an attacker");
+    expect(words).not.toContain("…");
+    return h;
   };
-  const last = draw(3);
-  expect(last.words).toContain("treats you as an attacker");
-  expect(last.words).not.toContain("…");
-  expect(last.h).toBeGreaterThan(draw(2).h);
+  const narrow = draw(300);
+  expect(narrow).toBeGreaterThan(draw(700));
 });
 
 it("tells a refused person why, also for a reason it does not know", () => {

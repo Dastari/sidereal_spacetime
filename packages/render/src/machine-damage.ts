@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "./mesh-roles";
+import { freshTear, noteTear } from "./torn-machines";
 
 interface Surface {
   positions: ArrayLike<number>;
@@ -178,7 +179,7 @@ function* roof(surfaces: Surface[]) {
 
 /** One opaque draw only while damaged. The folded skin stays attached at the
  * seam. At zero HP the other lip tears out and the severed loom hangs free.
- * No light, particle emitter, texture, or edit to the shared original. */
+ * No light, texture, or edit to the shared original; its smoke and sparks are in torn-machines.ts. */
 function* buildCover(
   parent: TransformNode,
   surfaces: Surface[],
@@ -365,6 +366,10 @@ function* buildCover(
   mesh.parent = parent;
   mesh.isPickable = false;
   setMeshRole(mesh, "equipment");
+  noteTear({
+    ...{ mesh, broken, radius: r },
+    at: new Vector3(top.x, top.y, top.z),
+  });
   return mesh;
 }
 
@@ -493,9 +498,13 @@ function* mountCovers(
 export function shipCovers(
   meshes: readonly AbstractMesh[],
   onCreate?: (mesh: Mesh) => void,
+  /** The ship was seen whole before, so what breaks now is news. */
+  known = false,
 ) {
   type MountDamage = {
     broken: boolean;
+    /** It was seen whole, or less broken, before. */
+    fresh: boolean;
     covers: Mesh[];
     work?: ReturnType<typeof mountCovers>;
   };
@@ -512,6 +521,7 @@ export function shipCovers(
         if (step.done) row.work = undefined;
         else if (step.value) {
           row.covers.push(step.value);
+          if (row.fresh) freshTear(step.value);
           onCreate?.(step.value);
           return;
         }
@@ -532,6 +542,7 @@ export function shipCovers(
       const broken = loss === 1;
       made.set(id, {
         broken,
+        fresh: known,
         covers: [],
         work: mountCovers(meshes, id, broken),
       });
@@ -540,6 +551,7 @@ export function shipCovers(
         stop = () => scene.onAfterRenderObservable.remove(observer);
       }
     }
+    known = true;
   }
   return {
     update,
