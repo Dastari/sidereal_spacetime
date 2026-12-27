@@ -34,6 +34,7 @@ import {
   readStationDeckId,
   stationDeckElevation,
   stationDeckId,
+  wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import {
@@ -81,6 +82,7 @@ import {
   noteStationClosed,
 } from "./station-state";
 import { hangarOf } from "./station-hangars";
+import { placeOnStation } from "./station-plan-host";
 import {
   ALL_HANGARS,
   stationPeople,
@@ -444,6 +446,8 @@ function walkersOf(
   const walkers: StationWalker[] = [];
   // The doors open for everybody, also for who comes out of a ship's own hangar.
   for (const person of stationPeople(ctx, stationId, ALL_HANGARS)) {
+    // Who has left the game opens no door, holds none and starts no lift (#2489).
+    if (!person.body.connected) continue;
     const at = wingPlaceOf(station, person);
     if (!at) continue;
     const prev = sweptFrom?.get(person.body.id);
@@ -614,9 +618,62 @@ export function stepStationWaysFor(
         ...changes.arrivals.map(({ lift }) => lift),
       ]),
     );
+  clearShutWays(ctx, stationId, station, changes);
   for (const [gateId, state] of changes.gates)
     if (state) saveGate(ctx, stationId, gateId, state);
     else db.stationGateState.id.delete(keyOf(stationId, gateId));
+}
+/** Whoever left the game in a door that shuts now, of a room or of a lift, stands a step beside it. */
+function clearShutWays(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  changes: ReturnType<typeof stepStationWays>,
+) {
+  const ways = stationWaysOf(station),
+    shut = [...changes.doors].flatMap(([id, state]) =>
+      state?.open ? [] : [ways.doorways.get(id)],
+    ),
+    lifts = [...changes.lifts].flatMap(([id, { phase, from, to }]) =>
+      phase === "closing" || phase === "moving"
+        ? [from, to].map((deck) => ({ shaft: ways.shafts.get(id)!, deck }))
+        : [],
+    );
+  if (!shut.length && !lifts.length) return;
+  for (const person of [...stationPeople(ctx, stationId, ALL_HANGARS)]) {
+    const at =
+      !person.body.connected &&
+      !person.visit.linkId &&
+      wingPlaceOf(station, person);
+    if (!at) continue;
+    const felt = senseStationDoors(ways, [
+        { ...at, id: person.body.id, staff: false },
+      ]),
+      door =
+        shut.find((way) => way && felt.get(way.id)?.blocked) ??
+        lifts
+          .find(({ shaft, deck }) => stationShaftBlocked(shaft, deck, [at]))
+          ?.shaft.doors.get(at.deck);
+    if (!door) continue;
+    const { wing: wingId } = at,
+      wing = station.plan.wings.find(({ id }) => id === wingId)!,
+      across = door.a[0] === door.b[0] ? 0 : 1,
+      here = [at.x, at.y] as [number, number],
+      side = here[across] < door.a[across] ? -1 : 1;
+    stand: for (const way of [side, -side])
+      for (const away of [0.95, 1.2, 1.5]) {
+        const to: [number, number] = [...here];
+        to[across] = door.a[across] + way * away;
+        const [x, y] = wingToStation(wing, to);
+        if (
+          placeOnStation(ctx, person.body.id, stationId, {
+            ...{ deck: person.deck, x, y, exact: true },
+            hangarId: person.visit.hangarId,
+          })
+        )
+          break stand;
+      }
+  }
 }
 function saveDoor(
   ctx: Context,
