@@ -29,11 +29,16 @@ function answer(
   characterId: string,
   place: StationPlace,
   shooting: boolean,
-  eye = witnesses(ctx, characterId).find(
-    (e) => e.kind === "keeper" || e.kind === "guard",
-  ),
+  seen?: Watcher,
 ) {
-  if (place.hangarId || place.station.plan.id !== "nelcynda" || !eye) return;
+  // Other stations answer in their own way: ask nobody there.
+  if (place.hangarId || place.station.plan.id !== "nelcynda") return;
+  const eye =
+    seen ??
+    witnesses(ctx, characterId).find(
+      (e) => e.kind === "keeper" || e.kind === "guard",
+    );
+  if (!eye) return;
   if (shooting)
     say(ctx, characterId, place, eye, "barred", {
       text: "You fired on our turf. The heavies are after you. Get out.",
