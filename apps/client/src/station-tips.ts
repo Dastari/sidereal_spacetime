@@ -173,6 +173,7 @@ const seatThingId = (seat: StationSeat) =>
   stationThingId(seatSort(seat), seat.piece);
 /** The window with something to read: this, and the piece of furniture. */
 export const READ_PANEL = "read:";
+/** What a computer, a screen and a note on a desk offer. */
 const ON_A_DESK: ReadonlySet<string> = new Set([
   "use-lock",
   "use-screen",
@@ -942,27 +943,34 @@ export function stationTips(
         shopId: undefined,
       })),
   ].filter((npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated);
-  /** Somebody in reach talks, beside a desk or behind a counter. */
-  const talksHere = () =>
-    persons.some(
-      (npc) => npc.rooms.includes(room ?? "") && away(npc) <= DESK_REACH_M,
-    ) ||
-    (byDeck.get(spot.deck) ?? []).some(
-      ({ shop: at }) =>
-        at?.rooms.includes(room ?? "") &&
-        !!shopNpc(at.shop, station.plan) &&
-        at.desks.some((desk) => away(desk) <= DESK_REACH_M),
-    );
   /** Whoever walks up to somebody wants the person, not the computer, the screen
    * or the note on the desk. Those still answer when they are pointed at. */
-  const afterPeople = (things: TipObject[]) =>
-    talksHere()
-      ? things.map((thing) =>
-          thing.offers.every(({ id }) => ON_A_DESK.has(id))
-            ? { ...thing, priority: -1 }
-            : thing,
-        )
-      : things;
+  function afterPeople(things: TipObject[]): TipObject[] {
+    const talks =
+      persons.some(
+        (npc) => npc.rooms.includes(room ?? "") && away(npc) <= DESK_REACH_M,
+      ) ||
+      (byDeck.get(spot.deck) ?? []).some(
+        ({ shop: at }) =>
+          at?.rooms.includes(room ?? "") &&
+          !!shopNpc(at.shop, station.plan) &&
+          at.desks.some((desk) => away(desk) <= DESK_REACH_M),
+      );
+    if (!talks) return things;
+    // The lock of a door and a board on the wall are not on a desk.
+    const walls = new Set(
+      pageThings
+        .filter(({ mount }) => mount === "wall")
+        .map(({ id }) => pageScreenThing(id)),
+    );
+    return things.map((thing) =>
+      thing.offers.every(({ id }) => ON_A_DESK.has(id)) &&
+      !walls.has(thing.id) &&
+      readStationThingId(thing.id)?.sort !== "door"
+        ? { ...thing, priority: -1 }
+        : thing,
+    );
+  }
   function personThing(id: string): TipObject | undefined {
     const at = persons.find((npc) => npc.pieceId === id),
       npc = at && npcProfile(at.id);
@@ -1032,28 +1040,20 @@ export function stationTips(
     ...(input.machinePages ?? []),
   ].filter(({ deck, reachM }) => deck === spot.deck && reachM > 0);
 
-  const nearPages = pageThings.filter(
-    ({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1,
-  );
-
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
     get near() {
-      return [
-        ...afterPeople([
-          ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
-            here(thing.box) <=
-            (thing.fixture?.kind === "berth-board"
-              ? SHUTTLE_REACH_M + 1
-              : thing.screen
-                ? SCREEN_REACH_M
-                : NEAR_M)
-              ? [read(thing)]
-              : [],
-          ),
-          ...nearPages.filter((p) => p.mount !== "wall").map(pageThing),
-        ]),
-        ...nearPages.filter((p) => p.mount === "wall").map(pageThing),
+      return afterPeople([
+        ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
+          here(thing.box) <=
+          (thing.fixture?.kind === "berth-board"
+            ? SHUTTLE_REACH_M + 1
+            : thing.screen
+              ? SCREEN_REACH_M
+              : NEAR_M)
+            ? [read(thing)]
+            : [],
+        ),
         ...[
           ...new Set([
             ...(ways?.near ?? []).map(
@@ -1071,11 +1071,14 @@ export function stationTips(
         ...[...machineThings(), ...storeThings()].filter(
           ({ box }) => here(box) <= NEAR_M,
         ),
+        ...pageThings
+          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
+          .map(pageThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
           return person && here(person.box) <= NEAR_M ? [person] : [];
         }),
-      ];
+      ]);
     },
     object(id) {
       const about = readStationThingId(id);
