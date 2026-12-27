@@ -4095,6 +4095,10 @@ export default function App({
                 }
               : undefined,
           defense: shipDefense,
+          ping:
+            seated && c && ready && prefabShip
+              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -4903,6 +4907,12 @@ export default function App({
         enabled: !defense.enabled,
       }),
     );
+  };
+  const sendSensorPing = () => {
+    const { ship, uiState } = live.current,
+      conn = connection.current;
+    if (!conn?.isActive || !ship || !uiState.seated) return;
+    void perform(() => conn.reducers.sensorPing({ shipId: ship.id }));
   };
   const toggleDark = () => {
     const { ship, uiState } = live.current;
@@ -6719,6 +6729,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  ping: sendSensorPing,
                   lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
@@ -9095,6 +9106,8 @@ export default function App({
       switch (id) {
         case "return-fire":
           return once(toggleDefense);
+        case "sensor-ping":
+          return once(sendSensorPing);
         case "dark":
           return once(toggleDark);
         case "front-lights":
