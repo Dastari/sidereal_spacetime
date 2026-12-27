@@ -1916,13 +1916,15 @@ async function buildWorld(
           ) ?? spotAim;
         if (spotAim !== undefined) world?.aimSpot?.(spotAim);
       }
-      ships.push({
-        ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
-        state:
-          prefabView?.machinery?.state === "off"
-            ? NO_SHIP_LAMPS
-            : mine && { ...mine, heading: spotAim ?? mine.heading },
-      });
+      const harm = sharedShips?.wounds?.().get(own);
+      if (!harm || !readShipWounds(harm).ended)
+        ships.push({
+          ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
+          state:
+            prefabView?.machinery?.state === "off"
+              ? NO_SHIP_LAMPS
+              : mine && { ...mine, heading: spotAim ?? mine.heading },
+        });
     }
     const shown = lampSources.step(ships, dt);
     state.lampAudio?.(shownLamps(shown), dt);
