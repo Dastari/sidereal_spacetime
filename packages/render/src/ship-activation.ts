@@ -7,9 +7,18 @@ import {
 } from "./ship-ordnance";
 import {
   createShieldWaves,
+  shieldTint,
   type ShieldImpactEvent,
   type StationField,
 } from "./ship-shield-wave";
+import {
+  createShipImpacts,
+  dice,
+  SIZE_GAIN,
+  type ImpactKind,
+  type ShipImpacts,
+} from "./ship-impacts";
+import type { StruckQuery } from "./struck-surface";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
 import { buildWhenQuiet } from "./shader-keeping";
@@ -97,6 +106,10 @@ export type MountFrame = {
   stationField?: (id: string) => StationField | undefined;
   /** The guns of a station, by the id its shots carry. */
   stationMounts?: (id: string) => StationMounts | undefined;
+  /** What is drawn at the end of a shot. Without it every hit is one in open space. */
+  struck?: StruckQuery;
+  /** Share of the small pieces of a hit, 1 is all of them. */
+  pieces?: number;
   /** Mining lasers that are on: each turns to its rock and gets the place of its lens. */
   tools?: readonly AimedTool[];
 };
@@ -113,7 +126,8 @@ export type MountOrigin = {
 };
 
 const MAX_BURSTS = 48;
-const FLASH_MS = 135;
+/** The last picture of a flight may come late; the hit is still seen. */
+const LAND_MS = 140;
 const BURST_SPACING_MS = PDC_BURST.periodMs / PDC_BURST.rounds;
 const BURST_RELEASE_MS = PDC_BURST.periodMs - BURST_SPACING_MS;
 // The slug is gone in a fraction of a second. Its ionized wake is not.
@@ -228,6 +242,10 @@ type Burst = {
   pulses: Pulse[];
   endX: number;
   endZ: number;
+  /** How many of its rounds have hit. */
+  landed: number;
+  /** The answer of the shield that stopped it. */
+  shield?: ShieldImpactEvent;
 };
 function rig() {
   return {
@@ -293,37 +311,6 @@ function railTrail(
     );
   }
 }
-function impact(
-  batch: CombatBatch,
-  x: number,
-  y: number,
-  z: number,
-  radius: number,
-  colour: number,
-  t: number,
-) {
-  const intensity = 1 - t;
-  batch.flash(x, y, z, radius * (1.2 + 0.55 * t), colour, 1.7 * intensity);
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4 + t * 0.28,
-      dx = Math.sin(a),
-      dz = Math.cos(a);
-    const span = radius * (0.6 + (i % 3) * 0.28);
-    batch.strip(
-      Shape.Tracer,
-      x + dx * t * span,
-      y,
-      z + dz * t * span,
-      dx,
-      dz,
-      span * (0.35 + t) * intensity,
-      0.085 * radius,
-      colour,
-      intensity,
-    );
-  }
-}
-
 function flight(
   batch: CombatBatch,
   burst: Burst,
@@ -428,6 +415,57 @@ interface BurstFrame {
   reduced: boolean;
   local: Rig;
   remotes: Map<string, Rig>;
+  impacts: ShipImpacts;
+  now: number;
+  shieldAt(b: Burst): ShieldImpactEvent | undefined;
+}
+/** A shield answers in the same step of the server as the shot, and where it ends. */
+const SAME_STEP_MICROS = 120_000n,
+  SAME_PLACE_M = 4;
+const IMPACTS: Record<Burst["type"], ImpactKind | undefined> = {
+  ...{ heavy: "shell", beam: "laser", rail: "rail", bolt: "plasma" },
+  ...{ flak: "flak", pdc: "point", twin: "gun", launch: undefined },
+};
+/** Every how many rounds of a burst one is seen to hit. */
+const BURST_HIT = 2;
+function land(b: Burst, y: number, elapsed: number, pass: BurstFrame) {
+  const kind = IMPACTS[b.type];
+  if (!kind) return;
+  b.shield ??= pass.shieldAt(b);
+  const shield = b.shield && shieldTint(b.shield.strength),
+    rounds = b.type === "pdc" ? PDC_BURST.rounds / BURST_HIT : 1,
+    due =
+      b.type === "beam"
+        ? 1
+        : Math.min(
+            rounds,
+            Math.floor(
+              (elapsed - b.travel) / (BURST_SPACING_MS * BURST_HIT) + 1 + 1e-6,
+            ),
+          );
+  for (; b.landed < due; b.landed++) {
+    const from = b.pulses[0],
+      l = from && Math.hypot(b.endX - from.x, b.endZ - from.z),
+      dx = l ? (b.endX - from.x) / l : 0,
+      dz = l ? (b.endZ - from.z) / l : 1,
+      // The rounds of a burst do not all hit the same rivet.
+      aside = b.landed ? 0.45 * (b.landed % 2 ? 1 : -1) : 0,
+      x = b.endX - dz * aside,
+      z = b.endZ + dx * aside,
+      component = b.event.componentId ?? b.origin.component;
+    pass.impacts.add(
+      {
+        ...{ kind, x, y, z, dx, dz, shield },
+        size: SIZE_GAIN[component.split(".").at(-1)!] ?? 1,
+        struck:
+          shield === undefined
+            ? pass.frame.struck?.(x - pass.frame.x, z + pass.frame.y)
+            : undefined,
+      },
+      pass.now,
+      pass.frame,
+    );
+  }
 }
 
 function drawBurst(
@@ -515,10 +553,22 @@ function drawBurst(
         mx - frame.x,
         barrel.y,
         mz + frame.y,
-        (rail ? 1.9 : heavy ? 1.22 : 0.84) * flashScale,
+        // Quick guns fire up to nine times a second: small and calm, or the bow flickers white.
+        (rail ? 1.9 : heavy ? 1.22 : 0.58) * flashScale,
         colour,
-        energy * (rail ? 2.4 : heavy ? 2.05 : 1.5),
+        energy * (rail ? 2.4 : heavy ? 2.05 : 1),
       );
+      // Its light on the hull it stands on: one for the whole shot, and faint for quick guns,
+      // or three of them flicker a pale bow to white.
+      if (k === 0)
+        batch.piece(
+          Shape.Wash,
+          mx - frame.x,
+          barrel.y + 0.2,
+          mz + frame.y,
+          ...([rail ? 9 : heavy ? 7.5 : 3.2, 0, colour] as const),
+          ...([energy * (rail || heavy ? 0.35 : 0.12), 0] as const),
+        );
       if (heavy || rail)
         batch.strip(
           Shape.Trail,
@@ -579,6 +629,8 @@ function drawBurst(
           b.type === "flak",
         );
     }
+    if (batch && !reduced && smokes(b))
+      muzzleSmoke(batch, b.pulses[k], frame, age, heavy ? 1.7 : 1);
     if (batch && !reduced && rail)
       railTrail(batch, b.pulses[k], frame, elapsed, b.travel, scale);
     if (batch && !reduced && age < b.travel)
@@ -598,38 +650,37 @@ function drawBurst(
     b.sampleBearing = bearing;
   }
   if (!batch) return;
-  if (reduced) {
-    if (hit && elapsed < 160)
-      batch.flash(
-        b.endX - frame.x,
-        y,
-        b.endZ + frame.y,
-        0.6 * scale,
-        colour,
-        0.8,
-      );
-    return;
-  }
-  if (hit) {
-    const since = elapsed - (b.type === "beam" ? 0 : b.travel);
-    if (since >= 0 && since < b.release + Math.max(FLASH_MS, b.travel)) {
-      const t =
-        b.type === "beam"
-          ? elapsed / b.travel
-          : since < b.release
-            ? (since % (BURST_SPACING_MS * 3)) / FLASH_MS
-            : (since - b.release) / FLASH_MS;
-      if (t >= 1) return;
-      impact(
-        batch,
-        b.endX - frame.x,
-        y,
-        b.endZ + frame.y,
-        b.type === "flak" ? 6.5 : (rail ? 2.5 : heavy ? 1.85 : 1.05) * scale,
-        colour,
-        t,
-      );
-    }
+  if (hit) land(b, y, elapsed, pass);
+}
+
+/** How long the smoke of a big gun hangs before its muzzle. */
+const MUZZLE_SMOKE_MS = 1100;
+const smokes = ({ type }: Burst) => type === "heavy" || type === "flak";
+/** Burnt powder: thrown out with the round, then slower, wider and thinner. */
+function muzzleSmoke(
+  batch: CombatBatch,
+  pulse: Pulse,
+  frame: MountFrame,
+  age: number,
+  size: number,
+) {
+  const v = age / MUZZLE_SMOKE_MS;
+  if (v <= 0 || v >= 1) return;
+  for (let i = 0; i < 3; i++) {
+    const h = dice(pulse.x * 7 + pulse.z * 3 + i * 11),
+      out = (0.5 + (1.6 + 1.5 * i) * (1 - (1 - v) ** 3)) * size,
+      aside = (h - 0.5) * size * 1.4 * v;
+    batch.piece(
+      Shape.Billow,
+      pulse.x - frame.x + pulse.dx * out - pulse.dz * aside,
+      pulse.y + 0.1,
+      pulse.z + frame.y + pulse.dz * out + pulse.dx * aside,
+      size * (0.4 + (0.8 + 0.4 * h) * v),
+      h * 6.283 + v,
+      0x57504e,
+      0.5 * (1 - v) ** 1.6 * Math.min(1, v * 14),
+      h,
+    );
   }
 }
 
@@ -716,6 +767,18 @@ function drawCharge(
   }
 }
 
+type FieldTarget = ShipTarget | StationField | undefined;
+/** Whose field it is: a station's wing, the own ship from inside, or a ship in the picture. */
+function resolveField(
+  id: string,
+  own: string | undefined,
+  frame: MountFrame,
+  ship: (id: string) => ShipTarget | undefined,
+): FieldTarget {
+  if (id.startsWith("station:")) return frame.stationField?.(id);
+  return frame.cabin && id === own ? frame.cabin : ship(id);
+}
+
 /** Turns a mining laser to its rock, no faster than a machine of its weight, and says where its lens is. */
 function aimTool(
   tool: AimedTool,
@@ -764,12 +827,55 @@ export function createMountEffects(scene: Scene) {
     ShipPrefabDocumentV1,
     ReturnType<typeof mountOrigins>
   >();
+  const hits = createShipImpacts();
+  /** The frame that a shield counts its places in. */
+  let fieldOf: (id: string) => ReturnType<typeof resolveField> = () =>
+    undefined;
+  const shieldAt = ({ event, endX, endZ }: Burst) =>
+    shieldNear(event.activatedMicros, endX, endZ);
+  function landMissile(event: OrdnanceImpactEvent, dx: number, dz: number) {
+    const { x, y } = event,
+      shield = shieldNear(event.impactMicros, x, -y);
+    hits.add(
+      {
+        kind:
+          event.payload === "emp" || event.payload === "cluster"
+            ? event.payload
+            : "blast",
+        ...{ x, z: -y, y: 3.6, dx, dz, size: Math.max(2, event.radiusM) },
+        shield: shield && shieldTint(shield.strength),
+        struck: shield
+          ? undefined
+          : pass.frame.struck?.(x - pass.frame.x, pass.frame.y - y),
+      },
+      ...([pass.now, pass.frame] as const),
+    );
+  }
+  function shieldNear(micros: bigint, endX: number, endZ: number) {
+    const { x, y, shieldImpacts = [] } = pass.frame;
+    return shieldImpacts.find((row) => {
+      const apart = row.activatedMicros - micros;
+      if (
+        row.absorbed <= 0 ||
+        apart > SAME_STEP_MICROS ||
+        apart < -SAME_STEP_MICROS
+      )
+        return false;
+      const root = fieldOf(row.shipId)?.root;
+      if (!root) return false;
+      const c = Math.cos(root.rotation.y),
+        s = Math.sin(root.rotation.y);
+      return (
+        Math.hypot(
+          x + root.position.x + c * row.localX - s * row.localY - endX,
+          root.position.z - y - s * row.localX - c * row.localY - endZ,
+        ) < SAME_PLACE_M
+      );
+    });
+  }
   const pass: BurstFrame = {
-    frame: { x: 0, y: 0 },
-    scale: 1,
-    reduced: false,
-    local,
-    remotes,
+    ...{ frame: { x: 0, y: 0 }, scale: 1, reduced: false, now: 0 },
+    ...{ local, remotes, impacts: hits, shieldAt },
   };
   const ordnance = createOrdnance(),
     shields = createShieldWaves(),
@@ -798,6 +904,16 @@ export function createMountEffects(scene: Scene) {
     }
     return entry.origins;
   }
+  /** How long until the shot that a shield answers to is there, in milliseconds. */
+  const arrival = (row: ShieldImpactEvent) => {
+    const b = pool.find(
+      ({ shield }) =>
+        shield?.key === row.key && shield.sequence === row.sequence,
+    );
+    return b && b.type !== "beam"
+      ? Math.max(0, b.start + b.travel - pass.now)
+      : 0;
+  };
   return {
     missilePosition: ordnance.position,
     active: local.active,
@@ -835,6 +951,8 @@ export function createMountEffects(scene: Scene) {
         }
       }
       pass.frame = frame;
+      pass.now = now;
+      fieldOf = (id) => resolveField(id, own, frame, resolveShip);
       pass.own = own;
       pass.reduced = reduced;
       pass.scale = Math.min(5, Math.max(1, 22 / (frame.pixelsPerM || 22)));
@@ -892,6 +1010,8 @@ export function createMountEffects(scene: Scene) {
           event.hit === true &&
           event.distanceM !== undefined;
         b.launched = 0;
+        b.landed = 0;
+        b.shield = undefined;
         b.sampleMs = -1;
         b.reach = range;
         b.release = type === "pdc" ? BURST_RELEASE_MS : 0;
@@ -937,6 +1057,7 @@ export function createMountEffects(scene: Scene) {
           s * origin.x +
           c * origin.z -
           Math.cos(yaw + heading) * range;
+        if (b.hit) b.shield = shieldAt(b);
         pool.push(b);
       }
       initialized = true;
@@ -960,11 +1081,15 @@ export function createMountEffects(scene: Scene) {
         const target = cabin ?? resolve(event.shipId);
         const arrival = b.release + b.travel;
         const lifetime =
-          reduced || cabin
+          (reduced && !b.hit) || cabin
             ? Math.max(160, b.release + BURST_SPACING_MS)
-            : b.type === "rail"
+            : b.type === "rail" && !reduced
               ? arrival + RAIL_TRAIL_MS
-              : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
+              : // One picture more, for the hit.
+                Math.max(
+                  arrival + (b.hit && b.type !== "beam" ? LAND_MS : 0),
+                  !reduced && smokes(b) ? b.release + MUZZLE_SMOKE_MS : 0,
+                );
         if (
           !target ||
           target.root !== root ||
@@ -1077,22 +1202,25 @@ export function createMountEffects(scene: Scene) {
           batch,
           pass.scale,
           reduced,
+          landMissile,
         );
         shields(
           fields,
-          (id) =>
-            id.startsWith("station:")
-              ? frame.stationField?.(id)
-              : frame.cabin && id === own
-                ? frame.cabin
-                : resolveShip(id),
+          fieldOf,
           now,
           wallMs,
           batch,
           pass.scale,
           reduced,
           frame.cabin ? own : undefined,
+          arrival,
         );
+        // Aboard, the outside of the own ship is not in the picture.
+        if (!frame.cabin)
+          hits.draw(
+            ...([batch, frame, now, pass.scale] as const),
+            ...([frame.pieces ?? 1, reduced] as const),
+          );
       }
       return (batch?.flush() ?? false) || reloaded;
     },
