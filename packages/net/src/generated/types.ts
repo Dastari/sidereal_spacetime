@@ -36,6 +36,20 @@ export const AbilityWait = __t.object("AbilityWait", {
 });
 export type AbilityWait = __Infer<typeof AbilityWait>;
 
+export const AccessCard = __t.object("AccessCard", {
+  itemId: __t.string(),
+  target: __t.string(),
+  until: __t.u64(),
+});
+export type AccessCard = __Infer<typeof AccessCard>;
+
+export const AccessPass = __t.object("AccessPass", {
+  id: __t.string(),
+  source: __t.string(),
+  until: __t.u64(),
+});
+export type AccessPass = __Infer<typeof AccessPass>;
+
 export const ActiveCharacterSession = __t.object("ActiveCharacterSession", {
   owner: __t.identity(),
   characterId: __t.string(),
@@ -2878,6 +2892,15 @@ export const LifecycleOutbox = __t.object("LifecycleOutbox", {
 });
 export type LifecycleOutbox = __Infer<typeof LifecycleOutbox>;
 
+export const LockPanel = __t.object("LockPanel", {
+  target: __t.string(),
+  label: __t.string(),
+  grade: __t.u8(),
+  status: __t.string(),
+  actions: __t.array(__t.string()),
+});
+export type LockPanel = __Infer<typeof LockPanel>;
+
 export const MapShipProjection = __t.object("MapShipProjection", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -3541,6 +3564,9 @@ export type OwnLeadRow = __Infer<typeof OwnLeadRow>;
 
 export const OwnLeads = __t.object("OwnLeads", {});
 export type OwnLeads = __Infer<typeof OwnLeads>;
+
+export const OwnLockPanel = __t.object("OwnLockPanel", {});
+export type OwnLockPanel = __Infer<typeof OwnLockPanel>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
@@ -4408,6 +4434,13 @@ export const ProgressReceipt = __t.object("ProgressReceipt", {
   paidMicros: __t.u64(),
 });
 export type ProgressReceipt = __Infer<typeof ProgressReceipt>;
+
+export const PropertyLock = __t.object("PropertyLock", {
+  id: __t.string(),
+  mode: __t.string(),
+  grade: __t.u8(),
+});
+export type PropertyLock = __Infer<typeof PropertyLock>;
 
 export const PublishedItemDefinition = __t.object("PublishedItemDefinition", {
   definitionRef: __t.string(),

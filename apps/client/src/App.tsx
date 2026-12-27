@@ -4203,6 +4203,10 @@ export default function App({
         ? (stationAttackNotice(c.db) ??
           (seated ? radiation?.notice : undefined))
         : undefined,
+    lockPanel:
+      c && ready && actor?.connected
+        ? [...c.db.ownLockPanel.iter()][0]
+        : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:
       onStationWays && c && stationHere && stationWays?.hangarLock
@@ -6848,6 +6852,20 @@ export default function App({
                         ...{ shipId, characterId, allowed },
                       }),
                     ),
+                  operateLock: (target, action) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers.operateLock({
+                          target,
+                          action,
+                          expectedRevision:
+                            [...current.db.ownInventoryState.iter()][0]
+                              ?.revision ?? 0n,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                  },
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)

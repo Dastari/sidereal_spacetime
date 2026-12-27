@@ -452,6 +452,23 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   ]);
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
+    ...[
+      ["key-card", "Key card"],
+      ["lock-module", "Lock module"],
+    ].map(([id, name]): InventoryDefinition => ({
+      id,
+      name,
+      width: 1,
+      height: 1,
+      massKg: 0.2,
+      assetId: "data-pad",
+      crewItemId: "data-pad",
+      iconUrl: handheldGridIconUrl("data-pad"),
+      equipSlot: "hand",
+      category: "utility",
+      role: "Access",
+      maxStack: 1,
+    })),
     {
       id: "station-core",
       name: "Station core",

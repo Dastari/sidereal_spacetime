@@ -1,0 +1,275 @@
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { activeCharacterFor } from "./active-character";
+import { stationPlace } from "./station-visit";
+import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
+import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
+import { stationPower } from "./station-power";
+import { lockDoor, stationLive } from "./station-ways";
+import { access, transaction } from "./inventory";
+import { changePack } from "./pack-goods";
+import { shipPrefabBinding } from "./ship-logic";
+import { isTestCopy } from "./armoury";
+import {
+  lockKey,
+  areaRight,
+  validPass,
+  issuePass,
+} from "./station-lock-rights";
+import { lockRules } from "@sidereal/content/station-panels";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Actor = NonNullable<ReturnType<Read["db"]["character"]["id"]["find"]>>;
+export interface Lock {
+  target: string;
+  grade: number;
+  label: string;
+  room: string;
+  property: boolean;
+  powered: boolean;
+  mode: string;
+  kind: string;
+  localId: string;
+}
+export const deny = (why: string): never => {
+  throw new SenderError(why);
+};
+
+/** Only owner controls appear on a player's property. A crafted request never selects an object. */
+function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
+  const ship = actor.shipId,
+    visit = ctx.db.constructionLocation.characterId.find(actor.id);
+  if (
+    !visit ||
+    visit.instanceId !== ship ||
+    !ctx.db.ship.id.find(ship)?.owner.isEqual(actor.owner)
+  )
+    return;
+  let best: Lock | undefined,
+    distance = DOOR_BUTTON_REACH_M;
+  function offer(
+    kind: string,
+    id: string,
+    label: string,
+    x: number,
+    y: number,
+  ) {
+    const d = Math.hypot(actor.localX - x, actor.localY - y);
+    if (d > distance) return;
+    distance = d;
+    const target = lockKey(ship, kind, id),
+      lock = ctx.db.propertyLock.id.find(target);
+    best = {
+      target,
+      grade: lock?.grade ?? 1,
+      mode: lock?.mode ?? "Open",
+      property: true,
+      powered: true,
+      room: "",
+      label,
+      kind,
+      localId: id,
+    };
+  }
+  for (const row of ctx.db.inventoryContainerScope.by_instance_deck.filter([
+    ship,
+    visit.deckId,
+  ])) {
+    if (
+      row.rootKind !== "instance" ||
+      row.rootContainerId !== row.containerId ||
+      row.lifecycle !== "active"
+    )
+      continue;
+    offer(
+      "storage",
+      row.containerId,
+      ctx.db.inventoryContainer.id.find(row.containerId)?.name || "Storage",
+      row.accessX,
+      row.accessY,
+    );
+  }
+  const logic = shipPrefabBinding(ctx.db, ship)?.logic;
+  for (const door of logic?.doors ?? [])
+    offer(
+      "door",
+      door.deviceId,
+      door.exterior ? "Airlock" : "Door",
+      ...door.center,
+    );
+  return best;
+}
+
+export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
+  const place = stationPlace(ctx, actor);
+  if (!place) return ownProperty(ctx, actor);
+  if (place.hangarId || place.visit.linkId) return;
+  const { station, stationId } = place,
+    at = wingPlace(station, place);
+  if (!at) return;
+  const ways = stationWaysOf(station),
+    room = place.room;
+  let best: Lock | undefined,
+    distance = DOOR_BUTTON_REACH_M;
+  for (const way of ways.doorways.values()) {
+    const { door, inner, axis, a, b } = way;
+    if (
+      way.pad ||
+      way.pair ||
+      door.wing !== at.wing ||
+      door.deck !== at.deck ||
+      !(room === door.a || room === door.b) ||
+      ways.rooms.get(door.a)?.secret ||
+      ways.rooms.get(door.b)?.secret
+    )
+      continue;
+    const along = axis === 0 ? at.x : at.y,
+      across = axis === 0 ? at.y : at.x;
+    const d = Math.hypot(
+      Math.max(a[axis] - along, 0, along - b[axis]),
+      across - a[1 - axis],
+    );
+    if (d > distance) continue;
+    const zone = ways.rooms.get(inner)!;
+    if (!zone.area || zone.area === "public") continue;
+    const shut =
+      way.staffOnly || stationLive(ctx, stationId).door(way.id)?.locked;
+    if (!shut && !ctx.db.stationTester.owner.find(actor.owner)) continue;
+    distance = d;
+    best = {
+      target: lockKey(stationId, "door", way.id),
+      localId: way.id,
+      kind: "door",
+      grade: zone.lockGrade ?? (zone.area === "restricted" ? 3 : 1),
+      label: zone.name,
+      room: inner,
+      property: false,
+      powered: stationPower(ctx, stationId).door(way.id).level === "mains",
+      mode: shut ? "Locked" : "Open",
+    };
+  }
+  return best;
+}
+
+const modes = ["Open", "Guests", "Crew", "Owner"];
+function options(lock: Lock, staff: boolean) {
+  if (lock.property)
+    return [
+      ...modes.filter((m) => m !== lock.mode),
+      ...(lock.grade < 5 ? ["Fit lock"] : []),
+    ];
+  return [
+    ...(lock.powered ? ["Use card", "Use known code"] : []),
+    ...(staff
+      ? ["Issue card", lock.mode === "Locked" ? "Unlock" : "Lock"]
+      : []),
+  ];
+}
+export function ownLockPanel(ctx: Read) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return [];
+  const lock = nearbyLock(ctx, actor);
+  if (!lock) return [];
+  const { target, label, grade } = lock;
+  return [
+    {
+      target,
+      label,
+      grade,
+      status: lock.powered ? lock.mode : "No power",
+      actions: options(lock, !!ctx.db.stationTester.owner.find(actor.owner)),
+    },
+  ];
+}
+
+export function operateLock(
+  ctx: Context,
+  args: {
+    target: string;
+    action: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return deny("Enter the world first");
+  const lock = nearbyLock(ctx, actor);
+  if (
+    !lock ||
+    lock.target !== args.target ||
+    !options(lock, !!ctx.db.stationTester.owner.find(actor.owner)).includes(
+      args.action,
+    )
+  )
+    return deny("No such control here");
+  const { target, room } = lock,
+    { action } = args,
+    station = actor.shipId;
+  if (lock.property) {
+    const old = ctx.db.propertyLock.id.find(target);
+    const set = (mode: string, grade: number) => {
+      const row = { id: target, mode, grade };
+      if (old) ctx.db.propertyLock.id.update(row);
+      else ctx.db.propertyLock.insert(row);
+    };
+    if (action === "Fit lock")
+      transaction(ctx, args, "fit-lock", [target, lock.grade], (a) => {
+        changePack(ctx, a, { "lock-module": -1 }, "fit-lock");
+        set(lock.mode, lock.grade + 1);
+      });
+    else if (modes.includes(action)) set(action, lock.grade);
+    return;
+  }
+  if (action === "Lock" || action === "Unlock")
+    return lockDoor(ctx, { doorId: lock.localId, locked: action === "Lock" });
+  const zone = stationPlace(ctx, actor)!.station.plan.rooms.find(
+    (r) => r.id === room,
+  )!;
+  const staff = !!ctx.db.stationTester.owner.find(actor.owner);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (action === "Use known code") {
+    if (!validPass(ctx, actor.id, lockKey(station, "code", room)))
+      return deny("You have not learned this code today");
+    issuePass(ctx, actor.id, target, "code");
+    return;
+  }
+  const a = access(ctx, now);
+  const card = a?.data.items.find(
+    (item) =>
+      item.definitionId === "key-card" &&
+      item.equipmentSlot === "hand" &&
+      !isTestCopy(ctx, item.id),
+  );
+  if (!card) return deny("Hold a key card");
+  const old = ctx.db.accessCard.itemId.find(card.id);
+  if (action === "Issue card") {
+    if (!staff && !areaRight(ctx, station, zone, actor.id))
+      return deny("You cannot issue a card here");
+    if (old && old.until > now) return deny("This card is already in use");
+    const row = {
+      itemId: card.id,
+      target,
+      until: now + BigInt(lockRules.cardHours) * 3600000000n,
+    };
+    if (old) ctx.db.accessCard.itemId.update(row);
+    else ctx.db.accessCard.insert(row);
+    return;
+  }
+  if (!old || old.until <= now || old.target !== target)
+    return deny("The card does not open this lock");
+  issuePass(
+    ctx,
+    actor.id,
+    target,
+    "card",
+    old.until < now + BigInt(lockRules.release) * 1000000n
+      ? old.until
+      : now + BigInt(lockRules.release) * 1000000n,
+  );
+}

@@ -100,6 +100,9 @@ export interface StationRoom {
   /** Omitted on legacy staff facilities such as sealed hangars. */
   area?: "public" | "private" | "restricted";
   /** Distance from a doorway to the painted boundary, in metres. */
+  lockGrade?: number;
+  jobId?: string;
+  questId?: string;
   lineM?: number;
   /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
    * in the files of the game, so this keeps a room out of what the game says, not out of its files. */

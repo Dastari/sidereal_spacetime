@@ -740,6 +740,7 @@ export const HANGAR_LOCK_REACH_M = 5;
 export interface StationWalker extends StationPlace {
   id: string;
   /** May this person open staff doors here? */
+  access?: (door: StationDoorway) => boolean;
   staff: boolean;
   /** There is a hangar for them under this pad. Asked at its door only. */
   hangar?: (padId: string) => boolean;
@@ -883,7 +884,9 @@ export function senseStationDoors(
               sweptNear);
         if (!blocked && !near) continue;
         const free =
-          (way.pad ? !!person.hangar?.(way.pad) : person.staff) ||
+          (way.pad
+            ? !!person.hangar?.(way.pad)
+            : person.staff || !!person.access?.(way)) ||
           inLock ||
           within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
         const crowd = found.get(way.id) ?? {

@@ -183,6 +183,9 @@ export type StationRoomPatch = Partial<
     | "code"
     | "district"
     | "access"
+    | "lockGrade"
+    | "jobId"
+    | "questId"
     | "lineM"
     | "factionId"
     | "glassMode"
@@ -607,6 +610,23 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             throw new Error("Invalid room area");
           patch.area = p.area;
         }
+        if ("lockGrade" in p && p.lockGrade !== undefined) {
+          if (
+            typeof p.lockGrade !== "number" ||
+            !Number.isInteger(p.lockGrade) ||
+            p.lockGrade < 1 ||
+            p.lockGrade > 5
+          )
+            throw new Error("Invalid lock grade");
+          patch.lockGrade = p.lockGrade;
+        }
+        for (const k of ["jobId", "questId"] as const)
+          if (k in p && p[k] !== undefined) {
+            const v = p[k];
+            if (typeof v !== "string" || !/^[a-z0-9:_-]{0,80}$/.test(v))
+              throw new Error("Invalid pass source");
+            patch[k] = v;
+          }
         if ("lineM" in p && p.lineM !== undefined) {
           if (
             typeof p.lineM !== "number" ||
@@ -915,6 +935,9 @@ function applyRoomPatch(
     if (patch.area) next.area = patch.area;
     else delete next.area;
   }
+  if ("lockGrade" in patch) next.lockGrade = patch.lockGrade;
+  for (const k of ["jobId", "questId"] as const)
+    if (k in patch) next[k] = patch[k] || undefined;
   if ("lineM" in patch) {
     if (patch.lineM) next.lineM = patch.lineM;
     else delete next.lineM;

@@ -343,6 +343,8 @@ function personalParts(item: InventoryDefinition): string | undefined {
       ? "armor-liner alloy-sheet pressure-seal"
       : "armor-liner pressure-seal";
   }
+  if (id === "key-card") return "logic-board polymer-resin";
+  if (id === "lock-module") return "servo logic-board metal-frame";
   if (id === "medgun") return "med-gel servo metal-frame";
   if (id === "medkit-cuff") return "med-gel polymer-resin servo";
   if (/^medkit/.test(id)) return "med-gel polymer-resin";

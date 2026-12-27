@@ -30,6 +30,7 @@ import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { stationRoomsInEarshot } from "@sidereal/sim/station-visibility";
 import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isDead } from "../combat-damage";
+import { learnCode } from "../station-lock-rights";
 import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
@@ -332,10 +333,16 @@ export function stepReadings(ctx: Context, stationId: string) {
     ctx.db.activeReading.characterId.update({
       ...row,
       state: "read",
-      text: fill(page?.text ?? ""),
+      text:
+        fill(page?.text ?? "") +
+        (key === "keystone:eva/top.tablet-1"
+          ? " You learned today’s entry code for traffic control."
+          : ""),
       briefing: page?.briefing ? fill(JSON.stringify(page.briefing)) : "",
       facts: [...(page?.tells ?? [])],
     });
+    if (key === "keystone:eva/top.tablet-1" && ctx.db.accessPass)
+      learnCode(ctx, row.characterId, stationId, "traffic");
     for (const fact of page?.tells ?? [])
       learnFact(ctx, row.characterId, fact, {
         ...{ kind: readable.kind, id: key },

@@ -1,3 +1,4 @@
+import { propertyAllows } from "./station-lock-rights";
 import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -309,7 +310,10 @@ export function readCargoBase(
   let guest: boolean | undefined;
   /** The right to the cargo of a friend's ship leaves the suit lockers to its owner. */
   const clothesOfOwner = (shipId: string, containerId: string) =>
-    (guest ??= isGuestShip(ctx, shipId)) && isSuitLocker(ctx, containerId);
+    (guest ??= isGuestShip(ctx, shipId)) &&
+    (isSuitLocker(ctx, containerId) ||
+      !currentActor() ||
+      !propertyAllows(ctx, shipId, "storage", containerId, currentActor()!));
   /** On a station, or at its guns on a spacewalk. */
   const atStation = () => onStation() ?? outside();
   const stationOf = (instanceId: string) =>
