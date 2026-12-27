@@ -1,5 +1,6 @@
 /** Name, number and emblem of a ship on structure built from layers (issue #509). */
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import { TEXELS } from "@sidereal/sim/structure/layers";
 import type { BuiltStructure } from "@sidereal/sim/structure/build";
 
 /** The name of a ship stands on the boards made for it, its number and its emblem on
@@ -7,7 +8,8 @@ import type { BuiltStructure } from "@sidereal/sim/structure/build";
 export function structureDecals({
   signs,
   names,
-}: Pick<BuiltStructure, "signs" | "names">): DecalPlacement[] {
+  layers,
+}: Pick<BuiltStructure, "signs" | "names" | "layers">): DecalPlacement[] {
   const out: DecalPlacement[] = [];
   for (const {
     what,
@@ -23,6 +25,27 @@ export function structureDecals({
   } of names) {
     // Seen from outside a side runs from left to right, counter-clockwise.
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    // A gun hoist replaces the painted plate after the hull is laid out.
+    // Only draw words that still have their whole board at the printed depth.
+    if (
+      what === "slogan" &&
+      !layers.some(({ frame, axis, skin, box, from, proud }) => {
+        if (skin !== "sign" || !box || axis !== "across" || frame.turn !== turn)
+          return false;
+        const dx = (x - frame.x) * TEXELS,
+          dy = (y - frame.y) * TEXELS;
+        const along = c * dx + s * dy,
+          across = c * dy - s * dx;
+        return (
+          Math.abs(across - from - (proud?.[0] ?? 0)) < 0.01 &&
+          along - (w * TEXELS) / 2 >= box[0] &&
+          along + (w * TEXELS) / 2 <= box[2] &&
+          (z - h / 2) * TEXELS >= box[1] &&
+          (z + h / 2) * TEXELS <= box[3]
+        );
+      })
+    )
+      continue;
     out.push({
       kind: what,
       view: flat && !always ? "flight" : "both",
