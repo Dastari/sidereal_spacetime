@@ -36,7 +36,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![20, 40, 50, 100, 200].includes(n) ||
+  ![20, 40, 50, 60, 100, 200].includes(n) ||
   !["atrium", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -434,7 +434,7 @@ async function run(players: Player[], waiting = 0) {
   console.info(
     "CROWD",
     JSON.stringify(result),
-    JSON.stringify(views.slice(0, 8)),
+    JSON.stringify(views.slice(0, 16)),
   );
   console.info(
     "CREW",
