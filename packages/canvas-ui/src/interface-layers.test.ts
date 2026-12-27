@@ -119,6 +119,10 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   at = undefined;
   expect(frame(5)).toEqual([]);
   expect(marks.layer.isEnabled).toBe(false);
+  // Taking the last picture restores layers which were visible when the draw began.
+  marks.layer.isEnabled = true;
+  expect(frame()).toEqual([]);
+  expect(marks.layer.isEnabled).toBe(false);
   ui.setVisible(true);
   expect(marks.layer.isEnabled).toBe(false);
   frame();

@@ -1,3 +1,46 @@
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
+
+/** The hatch stays seamless even on a first visit from the station, when the ship
+ * could not be prepared in advance. */
+export function dockedCrossing(
+  from: string | undefined,
+  to: string,
+  claims: Iterable<{ shipId: string; stationId: string; phase: string }>,
+) {
+  for (const { shipId, stationId, phase } of claims)
+    if (
+      berthHoldsShip(phase) &&
+      ((from === shipId && to === stationId) ||
+        (from === stationId && to === shipId))
+    )
+      return true;
+  return false;
+}
+
+/** Called again on arrival or a destination change. The previous timer is cancelled
+ * by the caller, so a quick crossing never flashes a loading screen. */
+export function scheduleDeckLoading(
+  destination: string | undefined,
+  hatch: boolean,
+  visibleUntil: number | undefined,
+  prepared: (id: string) => boolean,
+  change: (until: number | undefined) => void,
+) {
+  if (visibleUntil !== undefined) {
+    if (destination) return;
+    const timer = setTimeout(
+      () => change(undefined),
+      Math.max(0, visibleUntil - performance.now()),
+    );
+    return () => clearTimeout(timer);
+  }
+  if (!destination || hatch) return;
+  const timer = setTimeout(() => {
+    if (!prepared(destination)) change(performance.now() + 500);
+  }, 800);
+  return () => clearTimeout(timer);
+}
+
 /** Request third person once when entry is accepted. Graphics installation gates
  * disclosure separately; the first ready frame must already have its final view.
  * Later ship edits preserve the player's chosen deck/flight preference. A step

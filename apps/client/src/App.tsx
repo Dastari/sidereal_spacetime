@@ -103,6 +103,8 @@ import {
   OUTSIDE_VIEW_HINT,
   allowsOutsideView,
   closesOutsideView,
+  dockedCrossing,
+  scheduleDeckLoading,
   viewSwitch,
 } from "./vessel-view";
 import { evaSteering } from "./steering";
@@ -823,8 +825,8 @@ export default function App({
   }>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
-  /** The station whose rooms are built and on the picture. */
-  const [shownStation, setShownStation] = useState<string>();
+  /** The ship or station whose rooms are built and on the picture. */
+  const [shownDeck, setShownDeck] = useState<string>();
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
@@ -2066,16 +2068,59 @@ export default function App({
     if (seenInside.size > 2) seenInside.delete([...seenInside.keys()][0]!);
   }
   acceptedSceneKey.current = sceneKey;
+  // Keep the old deck and the new controls apart, including the gap before its rows arrive.
+  const changingDeck =
+    enteredWorld &&
+    !paused &&
+    !developerVessel &&
+    status === "ready" &&
+    !!actor?.connected &&
+    !!actor.shipId &&
+    !evaBody &&
+    shownDeck !== actor.shipId;
+  const nextDeck = changingDeck ? actor.shipId : undefined;
+  const hatch =
+    !!nextDeck &&
+    !!c &&
+    dockedCrossing(shownDeck, nextDeck, c.db.ownStationBerth.iter());
+  const [visibleUntil, setVisibleUntil] = useState<number>();
+  useLayoutEffect(
+    () =>
+      scheduleDeckLoading(
+        nextDeck,
+        hatch,
+        visibleUntil,
+        (id) => !!view.current?.deckPrepared(id),
+        setVisibleUntil,
+      ),
+    [nextDeck, hatch, visibleUntil],
+  );
+  const showingDeckLoad =
+    visibleUntil !== undefined &&
+    enteredWorld &&
+    !paused &&
+    status === "ready" &&
+    !!actor?.connected;
+  const destination = showingDeckLoad
+    ? nameText(
+        (ship?.id === actor.shipId && ship.name) ||
+          (constructionInstance?.id === actor.shipId &&
+            constructionInstance.name) ||
+          "Deck",
+      )
+    : undefined;
   loadingRef.current =
+    changingDeck ||
+    showingDeckLoad ||
     !worldReady ||
     !stationPlanReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||
-    // Only on the way in: later the rooms appear round the player.
+    // Wait for the first station too, before the world opens.
     (!enteredWorld &&
       !!vesselInput.station &&
-      shownStation !== vesselInput.station.id);
+      shownDeck !== vesselInput.station.id);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
@@ -4066,7 +4111,11 @@ export default function App({
                     : [],
                 ),
     vaultPrompt:
-      vaultHere && !assignment.notice && !seated && !constructionSeat,
+      vaultHere &&
+      !loadingRef.current &&
+      !assignment.notice &&
+      !seated &&
+      !constructionSeat,
     skillNote: takenMap?.news
       ? `You have the map of ${nameText(takenMap.name)} now`
       : (shipsNote(shipPacts) ??
@@ -5571,6 +5620,7 @@ export default function App({
   };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
+    if (loadingRef.current) return;
     const tip = readTip(),
       // A camera on the wall offers nothing: only its name, while the pointer
       // is on it.
@@ -6060,7 +6110,7 @@ export default function App({
   useEffect(() => {
     setLoadFailure(undefined);
     setWorldReady(false);
-    setShownStation(undefined);
+    setShownDeck(undefined);
     if (!worldStarted) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
@@ -6091,8 +6141,8 @@ export default function App({
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
-            onStationShown: (id) => {
-              if (!lifecycle.disposed) setShownStation(id);
+            onDeckShown: (id) => {
+              if (!lifecycle.disposed) setShownDeck(id);
             },
             sharedWorld: sharedEnabled
               ? {
@@ -6993,6 +7043,7 @@ export default function App({
                   },
                   berth: berthNow,
                   questGuide: () => {
+                    if (loadingRef.current) return;
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
                     // On another deck the way on the floor leads to the stairs.
@@ -8899,6 +8950,27 @@ export default function App({
       keys.clear();
       send();
     };
+    // Stop the old walk as soon as the crossing arrives. Waiting for the next
+    // heartbeat can let it carry on while the last picture is being captured.
+    const characters = connection.current?.db.ownCharacters;
+    const crossed = (
+      _: unknown,
+      before: { shipId: string },
+      after: { id: string; shipId: string },
+    ) => {
+      if (
+        seated ||
+        inEva ||
+        after.id !== actor?.id ||
+        !before.shipId ||
+        !after.shipId ||
+        before.shipId === after.shipId
+      )
+        return;
+      loadingRef.current = true;
+      send();
+    };
+    characters?.onUpdate(crossed);
     const unlisten = playerControls.subscribe({ press: act });
     window.addEventListener("focus", send);
     window.addEventListener("blur", blur);
@@ -8944,6 +9016,7 @@ export default function App({
       // Keep a held walk key when only the deck view or scene settled; stop it
       // on unmount, seat change or an inactive session.
       if (!retainsHeldInput(context, heldInput.current)) keys.clear();
+      characters?.removeOnUpdate(crossed);
       unlisten();
       transmitter.dispose();
       window.removeEventListener("focus", send);
@@ -9231,16 +9304,17 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const report = enteredWorld && !line ? `world ${outage}` : undefined;
+    const report =
+      enteredWorld && !line && !showingDeckLoad ? `world ${outage}` : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
     const state: EntryState =
       line ??
-      (enteredWorld
+      (enteredWorld && !showingDeckLoad
         ? { kind: "world" }
-        : ready && c && !(entering && actor)
+        : !showingDeckLoad && ready && c && !(entering && actor)
           ? {
               kind: "character",
               characters: roster.read(c.db, {
@@ -9267,7 +9341,8 @@ export default function App({
                   ? failureText(loadFailure, downloads.state().failed)
                   : "",
               reconnecting: !ready && wasReady.current,
-              cancellable: ready,
+              destination,
+              cancellable: ready && !showingDeckLoad,
             });
     worldEntryReportedRef.current = report;
     canvasElement.inert = state.kind !== "world" || !!outage;
@@ -9326,7 +9401,9 @@ export default function App({
     loadFailure,
     loadedSceneKey,
     worldReady,
-    shownStation,
+    shownDeck,
+    showingDeckLoad,
+    destination,
     onPresentation,
     canvasElement,
   ]);

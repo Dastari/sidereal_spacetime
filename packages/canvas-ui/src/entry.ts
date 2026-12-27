@@ -98,6 +98,8 @@ export type EntryState =
   | {
       kind: "loading";
       error: string;
+      /** In play, changing decks without returning to the crew stage. */
+      destination?: string;
       /** The connection dropped after the characters were on screen. */
       reconnecting?: boolean;
       /** Entering can still be called off. */
@@ -682,6 +684,7 @@ export function createCanvasEntryUI(
     state: EntryState,
     id: string | undefined,
   ) {
+    if (state.kind === "loading" && state.destination) return;
     const view = stage();
     const live = view?.status === "ready";
     const cast = castOf(state);
@@ -1464,6 +1467,9 @@ export function createCanvasEntryUI(
     state: EntryState & { kind: "loading" },
   ) {
     const now = actions.progress?.() ?? { fraction: 0, label: "Loading game" };
+    const label = state.destination
+      ? `Loading ${state.destination}`
+      : now.label;
     const { progress: r, compact } = l;
     const stopped = !!state.error;
     const buttons: [string, string, () => void, KitButtonOptions][] = [];
@@ -1490,7 +1496,7 @@ export function createCanvasEntryUI(
       { x: r.x, y: r.y, w: r.w, h: loadBarHeight(compact) },
       {
         fraction: now.fraction,
-        label: stopped ? "Loading stopped" : now.label,
+        label: stopped ? "Loading stopped" : label,
         detail: stopped ? undefined : now.detail,
         stopped,
         compact,
@@ -1531,7 +1537,7 @@ export function createCanvasEntryUI(
       "aria-description",
       stopped
         ? `Loading stopped. ${state.error}`
-        : `${now.label}. ${Math.floor(loadPercent(now.fraction) / 10) * 10}%`,
+        : `${label}. ${Math.floor(loadPercent(now.fraction) / 10) * 10}%`,
     );
   }
 

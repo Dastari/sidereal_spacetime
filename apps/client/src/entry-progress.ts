@@ -136,6 +136,7 @@ export function createEntryProgress(options: {
     bytesMoved = now(),
     totalMoved = now(),
     fresh = true,
+    deckOnly = false,
     saved = false;
   let state: DownloadState = { bytes: 0, waiting: [] },
     stateAt = -Infinity;
@@ -175,10 +176,13 @@ export function createEntryProgress(options: {
       if (total) files = Math.max(files, Math.min(most, bytes / total));
       if (!waiting.length && of("program")?.done) files = Math.max(files, most);
       if (waiting.length) filesEnd = at;
+      const place = of("place");
       const goal =
-        (steps.reduce((sum, s) => sum + times[s.step] * valueOf(s), 0) +
-          times.files * files) /
-        whole;
+        deckOnly && place
+          ? valueOf(place)
+          : (steps.reduce((sum, s) => sum + times[s.step] * valueOf(s), 0) +
+              times.files * files) /
+            whole;
       const step = Math.max(0, Math.min(0.25, (at - readAt) / 1000));
       readAt = at;
       shown = fresh
@@ -242,7 +246,8 @@ export function createEntryProgress(options: {
       };
     },
     /** The bar was off the screen: it comes back at the true place. */
-    restart() {
+    restart(changingDeck = false) {
+      deckOnly = changingDeck;
       fresh = true;
     },
     /** The game is open: remember the times for the next bar. */
