@@ -27,6 +27,31 @@ export function rescueLook<
   );
 }
 
+interface Hurt {
+  readonly objectId: string;
+  readonly hp: number;
+}
+const DRIVE = /^(thrust-block|ion-drive|resonance-drive)\./;
+/** Why the ship gets nowhere by itself, in two or three words. The server looks again when the tow is called. */
+export function strandedBy(
+  mounts: readonly { readonly id: string; readonly component: string }[] = [],
+  damage: Iterable<Hurt> = [],
+  fuel?: { readonly remainingL: number; readonly capacityL: number },
+): string | undefined {
+  const broken = new Set(
+      Array.from(damage, ({ objectId, hp }) => (hp <= 0 ? objectId : "")),
+    ),
+    none = (kind: RegExp) => {
+      const all = mounts.filter(({ component }) => kind.test(component));
+      return !!all.length && all.every(({ id }) => broken.has(`mount:${id}`));
+    };
+  if (fuel && fuel.capacityL > 0 && fuel.remainingL <= 0) return "No fuel";
+  if (none(/^console\.navigation\./)) return "Helm broken";
+  if (none(/^reactor\./)) return "Reactor broken";
+  if (none(DRIVE)) return "Engines broken";
+  return undefined;
+}
+
 /** What the picture says about a ship without air, or nothing while there is air (#1563). */
 export function rescueState(
   db: {
@@ -40,12 +65,20 @@ export function rescueState(
   own: boolean,
   /** The doors to the outside. A room behind one is made to be opened to space. */
   doors: readonly { readonly room: string | null }[] = [],
+  /** What keeps the ship where it is (`strandedBy`). */
+  stranded?: string,
 ): RescueState | undefined {
   const all = [...db.ownShipAtmosphere.iter()].filter(
       (row) => row.shipId === shipId,
     ),
     rooms = all.filter((row) => !row.breathable);
-  const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId);
+  const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId),
+    berthed = [...db.ownStationBerth.iter()].some(
+      (row) =>
+        row.shipId === shipId &&
+        row.phase !== "hold" &&
+        row.phase !== "assigned",
+    );
   // Only the hold or the airlock stands open, and the rest of the ship has its air.
   if (
     !rooms.length ||
@@ -55,11 +88,11 @@ export function rescueState(
       ))
   )
     // A called tow comes, whatever the air does.
-    return tow && { suit: false, air: true, tow: { atMicros: tow.endsMicros } };
-  const berthed = [...db.ownStationBerth.iter()].some(
-    (row) =>
-      row.shipId === shipId && row.phase !== "hold" && row.phase !== "assigned",
-  );
+    return tow
+      ? { suit: false, air: true, tow: { atMicros: tow.endsMicros } }
+      : stranded && own && !berthed
+        ? { suit: false, air: true, stranded, tow: "offer" }
+        : undefined;
   return {
     suit: [...db.ownRescueSuit.iter()].some((row) => row.shipId === shipId),
     tow: tow

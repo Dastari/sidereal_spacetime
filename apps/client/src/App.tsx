@@ -146,7 +146,7 @@ import { nameText } from "@sidereal/canvas-ui/kit";
 import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
 import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
-import { rescueLook, rescueState } from "./rescue";
+import { rescueLook, rescueState, strandedBy } from "./rescue";
 import {
   createAbilityClock,
   beaconToComeBack,
@@ -4119,7 +4119,7 @@ export default function App({
       // On a station it is the medical room there.
       respawnAt: stationHere
         ? `on ${nameText(stationHere.name)}`
-        : gameShipAccess && ship
+        : (gameShipAccess || (evaBody && ownsCurrentShip)) && ship
           ? `aboard ${nameText(ship.name)}`
           : undefined,
       beacon: beaconToComeBack(placedGear),
@@ -4131,6 +4131,11 @@ export default function App({
             actor.shipId,
             !!gameShipAccess,
             evaModelOfDocument(constructionInstance?.documentJson)?.entries,
+            strandedBy(
+              prefabShip?.doc.mounts,
+              currentShipDamage,
+              c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined,
+            ),
           )
         : undefined,
     struck: ownStruck,
