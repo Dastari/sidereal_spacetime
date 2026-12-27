@@ -2,27 +2,33 @@ import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 const at = "scripts/art_library/station_furnish",
-  python = (...args: string[]) => {
+  python = (station: string, ...args: string[]) => {
     const { stdout, stderr, status } = spawnSync("python3", args, {
       cwd: at,
       encoding: "utf8",
       env: {
         ...process.env,
-        FURNISH_STATION: "nelcynda",
+        FURNISH_STATION: station,
         PYTHONDONTWRITEBYTECODE: "1",
       },
     });
     return { status, said: stdout + stderr };
   };
 
-it("ships the rooms of Nelcynda as drawn, and every one passes the layout check", () => {
-  const { status, said } = python("dress.py", "--check");
-  expect(status, said).toBe(0);
-}, 60_000);
+// Whoever draws the rooms of a station anew must not get others than the game has.
+it.each(["keystone", "nelcynda", "tumbe"])(
+  "ships the rooms of %s as drawn, and every one passes the layout check",
+  (station) => {
+    const { status, said } = python(station, "dress.py", "--check");
+    expect(status, said).toBe(0);
+  },
+  60_000,
+);
 
 it("refuses what nobody would build", () => {
   // The store has a counter in its south wall, 6 m wide at x 5, and glass in the west.
   const { said } = python(
+    "nelcynda",
     "-c",
     `
 import dress

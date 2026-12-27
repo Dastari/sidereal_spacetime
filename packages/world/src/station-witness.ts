@@ -65,7 +65,11 @@ function keepersOf(station: CompiledStation) {
 /** People of the station whom its plan gave eyes and ears, where they are now (#876). */
 const guardsOn = (station: CompiledStation, deck: number, now: number) =>
   stationPosts(station.plan).flatMap((post) => {
-    const at = !post.cameraDesk && post.watches && postNow(station, post, now);
+    const at =
+      !post.cameraDesk &&
+      !post.asleep &&
+      post.watches &&
+      postNow(station, post, now);
     return at && at.deck === deck
       ? [{ ...at, id: post.id, ...post.watches! }]
       : [];
@@ -130,7 +134,7 @@ export function witnesses(
     // Use the same sight as a shopkeeper, at the actual stop on their round.
     ...(counters && station.plan.id === "nelcynda" && !place.hangarId
       ? stationPosts(station.plan).flatMap((post): Watcher[] => {
-          if (post.watches || post.cameraDesk) return [];
+          if (post.watches || post.cameraDesk || post.asleep) return [];
           const at = postNow(station, post, nowMs(ctx));
           return at && at.deck === deck
             ? [

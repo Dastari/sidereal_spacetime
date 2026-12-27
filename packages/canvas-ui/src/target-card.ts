@@ -225,7 +225,12 @@ export function drawPhoneTarget(
   r: Rect,
   model: TargetCardModel,
   readings: readonly TargetReading[],
-  open: { readonly on: boolean; readonly toggle: () => void },
+  /** `below`: the orders open under it. */
+  open: {
+    readonly on: boolean;
+    readonly below?: boolean;
+    readonly toggle: () => void;
+  },
 ) {
   const { chip, note, refused } = model,
     first = open.on || model.pending ? undefined : model.actions[0],
@@ -242,18 +247,24 @@ export function drawPhoneTarget(
     color,
   });
   const x = r.x + 38,
-    said = chip
-      ? drawText(ui, chip.text, x + w - 26, r.y + 10, {
-          ...{ size: 14, align: "right", color, width: w * 0.42, least: 11 },
-        }) + 8
-      : 0;
+    // On the narrowest one the name comes first: the colour of the sign says what the word would.
+    said =
+      chip &&
+      textWidth(ui, nameText(model.name), 16) +
+        Math.min(w * 0.42, textWidth(ui, chip.text, 14)) +
+        34 <=
+        w
+        ? drawText(ui, chip.text, x + w - 26, r.y + 10, {
+            ...{ size: 14, align: "right", color, width: w * 0.42, least: 11 },
+          }) + 8
+        : 0;
   drawText(ui, model.name, x, r.y + 9, {
     ...{ name: true, size: 16, width: w - 26 - said },
   });
   drawIcon(
     ui,
     { x: x + w - 20, y: r.y + 10, w: 14, h: 14 },
-    open.on ? "chevron-down" : "chevron-up",
+    !open.on === !!open.below ? "chevron-down" : "chevron-up",
     { color: palette.muted },
   );
   const known = model.meters.filter(({ percent }) => percent !== undefined),
@@ -269,15 +280,22 @@ export function drawPhoneTarget(
         : all;
   let at =
     x +
-    drawText(ui, known.length ? (tight ?? "") : all, x, r.y + 33, {
+    drawText(ui, tight ?? "", x, r.y + 33, {
       size: 14,
     }) +
     14;
   const room = x + w - 10 - at;
   if (known.length) {
     // The signs and colours of the own gauges at the top.
-    const each = Math.min(74, room / known.length);
-    for (const meter of known) {
+    // A sign without its number says nothing. Then only the worst one, or none.
+    const fit = Math.min(known.length, Math.floor(room / 44)),
+      worst = Math.min(...known.map(({ percent }) => percent!)),
+      shown =
+        fit === known.length
+          ? known
+          : known.filter(({ percent }) => percent === worst).slice(0, fit),
+      each = Math.min(74, room / shown.length);
+    for (const meter of shown) {
       const { kind, percent } = meter;
       drawIcon(ui, { x: at, y: r.y + 32, w: 15, h: 15 }, kind, {
         color: hue(meter),
@@ -395,7 +413,8 @@ function drawNumbers(
 ) {
   let x = right;
   const [first, second, third] = readings;
-  if (third?.label === "Sideways")
+  // Right in front of the berth it is 0, and says nothing.
+  if (third?.label === "Sideways" && !/^0(\.0+)? m$/.test(third.value))
     x -=
       drawText(ui, third.value + " aside", x, y + 2, {
         ...{ size: 13, align: "right", color: palette.muted },

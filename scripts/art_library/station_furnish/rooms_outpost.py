@@ -69,8 +69,11 @@ def tanks():
     r.put("pipe.turn", 9.15, 3.0, 0, AMBER)
     r.wall("e", 5.0, ["cabinet.power", "cabinet.power"], "faction", gap=0)
     r.put("rail.guard.2", 6.5, 5.5, 0, "safety")
+    # Who minds them: a bench with the spare valves, and somebody who reads the gauges.
+    r.put("cart.tool", 6.7, 4.6, 20, RED)
     r.put("barrel.4", 6.3, 1.0, 0, RED)
     r.put("drum.cable", 6.4, 11.1, 20, DARK)
+    r.person("crew.b", 7.7, 4.3, 0)
     return r
 
 
@@ -88,17 +91,12 @@ def hall():
     for y in (2.5, 6.0):
         r.put("booth.seat", 13.5, y + 1.25, 0)
         r.put("booth.seat", 13.5, y - 1.25, 180)
-        t = r.put("table.cafe", 13.5, y)
-        r.on(t, "top.1", "good.bowl")
-        r.on(t, "top.2", "good.cup")
+        r.supper(r.put("table.cafe", 13.5, y))
     t = r.put("table.long", 8.0, 4.5, 0)
-    r.on(t, "top.1", "good.bottle")
-    r.on(t, "top.2", "good.bowl")
-    r.on(t, "top.3", "good.cup")
+    r.lay(t, [("meal.stew", -1.0, -0.24, 0), ("meal.eaten", 1.0, -0.24, 0), ("meal.plate", 0, 0.24, 180), ("meal.stew", 1.0, 0.24, 180)], [("top.caddy", -0.5, 0.05), ("top.carafe", 0.45, 0)])
     for s in (-1, 1):
         for x in (-1.0, 0.0, 1.0):
             r.put("chair.cafe", 8.0 + x, 4.5 + s * 0.85, 0 if s > 0 else 180)
-    r.put("rug.6", 8.0, 4.5, 0, "fit:warm")
     r.wall("n", 0.5, ["rack.news"])
     r.green(4.5, 1.0, "plant.sword")
     r.hedge(6.5, 1.0, 180)
@@ -132,62 +130,69 @@ def store():
 
 
 def workshop():
-    """Repairs: benches, spare plates and the counter for heavy goods, on the way to the hangar."""
+    """Repairs: a job on the floor, benches, spare plates and the counter for heavy goods, on the way to the hangar.
+    Tall things stand where the camera sees their front: none against the south wall."""
     r = Room("workshop", "fit:workshop")
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.0, 6.5, 0)
     r.on(run[1], "top.1", "top.terminal")
     r.on(run[2], "top.1", "top.trays")
-    spares = r.wall("n", 0.5, ["cage.2", "shelf", 3.5, "shelf"], gap=0)
-    r.fill(spares[1], "coils", "pumps", "boxes")
-    r.fill(spares[2], "boxes", "tubes", None)
+    # West of the shelves the wall is free for the name of the room.
+    spares = r.wall("n", 6.0, ["shelf", "shelf"], gap=0)
+    r.fill(spares[0], "coils", "pumps", "boxes")
+    r.fill(spares[1], "boxes", "tubes", None)
     r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
-    # Clear the projecting bench vise while keeping the existing collision grid.
-    r.wall("s", 11.0, ["locker.row.2"])[0]["draw_offset"] = (-0.2, 0)
+    r.put("barrel.4", 13.1, 6.4, 0, RED)
+    r.wall("w", 7.5, ["locker.row.2"], gap=0)
     # Heavy goods are handed in beside the counter: a belt under the arm.
     belt = r.put("scan.belt.2", 6.0, 6.5)
     r.on(belt, "goods.1", "crate.store", 0, AMBER)
-    r.put("arm.loader", 6.0, 8.0, 180, AMBER)
-    r.put("crate.l", 4.0, 0.7, 0, RED)
-    r.put("drum.cable", 2.2, 0.65, 0, AMBER)
-    r.put("cart.tool", 5.2, 9.3, 0, RED)
-    r.put("barrel.4", 13.1, 6.6, 0, RED)
-    r.wall("s", 7.0, ["bench.work.3"], gap=0)
-    r.wall("s", 5.0, ["cage.2"], AMBER)
-    r.person("crew.b", 3.0, 7.6, 0)
+    r.put("arm.loader", 8.5, 6.5, 90, AMBER)
+    # The job of the day: a pump lies open on its pallet, the tools beside it.
+    r.put("pallet", 7.0, 1.5, 0, AMBER)
+    r.put("junk.machine", 7.0, 1.5, 12, None, 0.16)
+    r.put("cart.tool", 8.6, 1.3, 160, RED)
+    r.put("junk.oil", 5.6, 1.4, 30)
+    r.put("crate.l", 3.4, 0.7, 0, RED)
+    r.put("drum.cable", 1.4, 0.65, 0, AMBER)
+    r.put("crate.stack.c", 10.6, 0.75, 0, BLUE)
+    r.person("crew.b", 3.0, 7.4, 0)
+    r.person("crew.a", 7.9, 2.4, 40)
     return r
 
 
 def bunks():
-    """Four pods for whoever stays the night, and the only window with a view. No two are of the same make: they
-    came with four ships."""
+    """Four bunk beds for whoever stays the night, no two of the same make: they came with four ships. Lockers for
+    what people carry, and a table to sit at."""
     r = Room("bunks", "fit:warm")
-    for y, paint in ((1.5, RED), (4.0, BLUE), (6.5, AMBER)):
-        r.west("bunk.pod.2", y, 2.4, paint)
-    r.east("bunk.pod.2", 6.5, 2.4, DARK)
+    r.wall("n", 0.5, [("bunk.open.2", RED)])
+    r.wall("n", 7.5, [("bunk.open.2", AMBER)])
+    r.wall("w", 0.5, [("bunk.open.2", BLUE), 0.5, ("bunk.open.2", DARK)], gap=0)
     r.wall("e", 0.5, [("locker.row.2", BLUE)])
-    r.put("rug.4", 5.0, 3.0, 0)
-    r.put("bench.2", 5.0, 1.0, 180, RED)
+    r.put("rack.shoes.2", 7.0, 0.5, 180)
+    r.put("rug.4", 5.0, 2.5, 0)
+    r.put("bench.2", 5.0, 1.5, 180, RED)
+    r.put("bench.2", 3.5, 2.5, 90, RED)
     t = r.put("table.low", 5.0, 2.5)
     r.on(t, "top.1", "good.cup")
     # What people leave behind while they sleep.
-    r.put("rack.shoes.2", 3.5, 0.5, 180)
-    r.put("bag.case", 6.8, 1.0, 20, BLUE)
-    r.put("bag.case", 3.4, 5.4, 70, RED)
-    r.green(6.5, 7.0, "plant.sword")
-    r.person("crew.c", 5.6, 4.8, 180)
+    r.put("bag.case", 3.5, 6.9, 20, BLUE)
+    r.put("bag.case", 1.8, 5.8, 70, RED)
+    r.green(1.0, 6.0, "plant.sword")
+    r.person("sit.a", 5.0, 1.5, 180)
+    r.person("crew.c", 6.2, 5.0, 90)
     return r
 
 
 def wash():
-    """Showers, basins and the machines that wash what a week in a suit leaves."""
+    """Showers, basins and the machine that washes what a week in a suit leaves. Every door looks to the camera."""
     r = Room("wash", "fit:clean")
-    r.wall("e", 0.5, [("shower.1", BLUE), ("shower.1", BLUE), 0.5, ("toilet.stall.1", RED), ("toilet.stall.1", RED)], gap=0)
-    r.wall("n", 1.0, [("wash.2", BLUE)])
-    r.wall("n", 3.5, ["hooks.2"])
-    r.wall("s", 1.0, [("laundry.2", AMBER)])
-    r.wall("w", 0.5, ["shelf.linen.2"])
-    r.put("bench.2", 0.55, 6.5, 90, BLUE)
-    r.put("cart.linen", 3.6, 1.2, 90, AMBER)
+    r.wall("n", 0.5, [("toilet.stall.1", RED), ("toilet.stall.1", RED), ("shower.1", BLUE), ("shower.1", BLUE), ("shower.1", BLUE)], gap=0)
+    r.wall("e", 0.5, [("wash.2", BLUE), ("wash.2", BLUE)], gap=0)
+    r.wall("w", 0.5, [("laundry.2", AMBER)])
+    r.wall("e", 4.5, ["hooks.2"])
+    r.put("bench.2", 3.5, 2.5, 0, BLUE)
+    r.put("cart.linen", 2.2, 0.9, 0, AMBER)
+    r.person("crew.a", 4.6, 1.7, 90)
     return r
 
 
@@ -231,23 +236,25 @@ def plant():
 
 
 def hangar_lobby():
-    """Over the landing bay: seats at the glass, and the lift down to the ships."""
+    """Over the landing bay: seats at the glass, a corner to wait in, and the lift down to the ships."""
     r = Room("hangar-lobby")
     r.put("seat.row.3", 1.5, 6.0, 270)
-    r.put("rug.4", 4.5, 6.0, 90, RED)
-    # Beside the glass, with its front to who comes in.
-    r.wall("w", 10.5, ["vend.drink"])
-    r.wall("s", 2.0, ["locker.row.2"], gap=0)
-    r.put("crate.stack.a", 12.8, 1.2, 0, RED)
-    r.put("crate.stack.c", 7.0, 0.75, 0, AMBER)
-    r.put("barrel.4", 1.0, 1.0, 0, RED)
-    r.put("trolley", 3.5, 11.0, 0, AMBER)
-    r.put("drum.cable", 5.5, 11.1, 12, DARK)
-    # Luggage waits for the lift, and a green corner for people who wait longer.
-    r.put("rack.luggage.2", 5.0, 1.0, 180)
     r.green(1.5, 3.5, "plant.sword")
     r.green(1.5, 8.5, "plant.big")
-    r.person("crew.b", 3.2, 6.0, 90)
+    r.put("rug.4", 5.0, 5.5, 0, RED)
+    t = r.put("table.low", 5.0, 5.5)
+    r.on(t, "top.1", "plant.flowers")
+    r.put("booth.seat", 5.0, 7.0, 0, "fit:warm")
+    r.put("booth.seat", 5.0, 4.0, 180, "fit:warm")
+    # Their fronts look to who comes in.
+    r.wall("n", 0.5, ["vend.drink", "vend.snack"], gap=0)
+    r.wall("e", 9.5, ["locker.row.2"])
+    r.put("rack.luggage.2", 5.0, 1.0, 180)
+    r.put("trolley", 2.8, 1.0, 0, AMBER)
+    r.put("crate.stack.c", 7.5, 0.75, 0, AMBER)
+    r.put("crate.stack.a", 12.8, 1.2, 0, RED)
+    r.person("crew.b", 2.9, 6.0, 90)
+    r.person("sit.c", 5.5, 7.0, 0)
     return r
 
 

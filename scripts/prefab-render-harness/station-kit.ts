@@ -1,7 +1,8 @@
 /**
  * Review scene for the station kit: a station plan drawn by the game's own
- * station view with the kit files, seen by its deck camera. No server.
- *   station-kit.html?faction=riftjack
+ * station view with the kit files, seen by its deck camera. No server. For what the game has no
+ * such view of; rooms as players see them come from station-room.ts, the same page without `parts`.
+ *   station-kit.html?parts&faction=riftjack
  *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
 import { prefabById } from "@sidereal/content/prefabs";
@@ -47,6 +48,7 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationFailingLights } from "../../packages/render/src/station-failing-lights";
+import { createStationSmallLife } from "../../packages/render/src/station-small-life";
 import { createStationView } from "../../packages/render/src/station/station-view";
 import { attachStationShops } from "../../packages/render/src/station-shops/attach";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
@@ -198,6 +200,8 @@ interface Look {
   /** Machines that are switched off, and what part of their power the reactors give. */
   resting?: string[];
   load?: number;
+  /** Seconds that the drips and lost machines have gone on. */
+  small?: number;
   /** Rooms without power; the whole power section of each goes dark. */
   dark?: string[];
 }
@@ -244,6 +248,7 @@ void (async () => {
     });
   const armoury = attachStationArmoury(scene, view);
   const cranes = attachStationCranes(scene, view);
+  const smallLife = createStationSmallLife(scene, root, view);
   /** The production lines of the plan, at work. */
   const lines = params.has("lines")
     ? LINE_DESIGNS.flatMap((design) => {
@@ -421,6 +426,7 @@ void (async () => {
     load = 0.3,
     cranes: craneSeconds = 0,
     clock,
+    small = 0,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -489,9 +495,12 @@ void (async () => {
     for (let i = 0; i < 60; i++) {
       cranes.update(shown, crates, i ? 0 : 0.1);
       factory.update(lines, 0.02);
+      smallLife.update({ dt: 0, people: [] });
       if (i > 3 && !lines.length) break;
       await new Promise((done) => setTimeout(done, 50));
     }
+    for (let s = 0; s < small; s += 0.05)
+      smallLife.update({ dt: 0.05, people: [] });
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
       exteriors.update(
@@ -534,6 +543,10 @@ void (async () => {
     // People dress over a few drawn frames; small ones do for that.
     engine.setHardwareScalingLevel(16);
     await shops?.ready();
+    // Those without a counter dress after them.
+    if (small)
+      for (let i = 0; i < 300; i++)
+        await new Promise((done) => setTimeout(done, 20));
     engine.setHardwareScalingLevel(1);
     await scene.whenReadyAsync();
     scene.render();

@@ -62,6 +62,7 @@ import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 export {
+  fetchJumpFiles,
   fetchShipFiles,
   fetchStationFiles,
   fetchWorldFiles,
@@ -182,6 +183,7 @@ import {
 import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
 import { createWalkPrediction, type WalkCommand } from "./crew/walk-prediction";
 import { createVaultRun, type AcceptedVault } from "./crew/vault-run";
+import { loadedWalk } from "@sidereal/sim/carry-load";
 import { crouchedWalk } from "@sidereal/sim/body";
 import { findVault } from "@sidereal/sim/cover";
 import type { Vault } from "@sidereal/sim/vault";
@@ -189,9 +191,12 @@ import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
 import {
-  createEvaBodyPresentation,
-  evaHipLiftCorrection,
-} from "./eva/eva-body";
+  hullHold,
+  poseOutside,
+  turnOutside,
+  type HullPoint,
+} from "./eva/eva-hands";
+import { createEvaBodyPresentation } from "./eva/eva-body";
 import {
   createEvaTethers,
   evaTetherMount,
@@ -235,6 +240,8 @@ import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
+import type { CrewLoadState } from "./crew/crew-load";
+import { EVA } from "@sidereal/sim/eva";
 import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
@@ -273,10 +280,7 @@ import {
 } from "./ship-skill-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
-export {
-  restoreFloatingOriginOverrides,
-  withSceneCoordinateContext,
-} from "./scene-coordinate-context";
+export { withSceneCoordinateContext } from "./scene-coordinate-context";
 export type { CombatActionState } from "./combat-fx";
 import {
   moldedLightRig,
@@ -289,6 +293,7 @@ import {
   limitedScale,
   fogMotionNow,
   hardwareScalingForRenderScale,
+  smallScreenPixels,
   normalizeRenderQuality,
   RENDER_QUALITY_DEFAULTS,
   type RenderQuality,
@@ -417,6 +422,7 @@ import {
   createShipLampSources,
   type LampShip,
   type ShipLampState,
+  NO_SHIP_LAMPS,
   spotLightAt,
   shownLamps,
   withoutRoofLamps,
@@ -460,7 +466,7 @@ import { lateFiles, onLateFiles } from "./late-files";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
 import {
   stationFurnishByRoom,
-  stationFurnishPieces,
+  stationFurnishOutside,
   onLateFurniture,
 } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -651,6 +657,8 @@ export type SceneState = {
   vault?: AcceptedVault;
   /** What the own hands are busy with, from the moment of the click. */
   work?: CrewWorkState;
+  /** What the own arms carry. */
+  load?: CrewLoadState & { readonly pace: number };
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
   vistaId?: string;
@@ -755,6 +763,8 @@ export interface AreaMoment {
   readonly y: number;
 }
 export type EvaSceneState = VoxelCrewEva & {
+  /** The nearest point of a hull that hands reach while it floats still beside it. */
+  hull?: HullPoint;
   /** Own-ship-local heading (ship convention: counter-clockwise, forward = (−sin h, cos h)). */
   localHeading: number;
   /** Presentation height above the ship datum (m): floating just above the deck plane (same plane). */
@@ -1014,6 +1024,13 @@ async function buildWorld(
       engine.getCaps().maxTextureSize,
       (globalThis.navigator as Navigator & { deviceMemory?: number })
         ?.deviceMemory,
+    );
+  const hardwareScale = () =>
+    hardwareScalingForRenderScale(scaleNow()) /
+    smallScreenPixels(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      globalThis.devicePixelRatio,
     );
   const installQuality = () => {
     setSceneQuality(scene, renderQuality);
@@ -1320,13 +1337,11 @@ async function buildWorld(
     flightActiveSet.invalidate();
   });
   const stationExteriors = createStationExteriors(scene, {
-    pieces: async () => {
-      const [walls, furniture] = await Promise.all([
-        stationPiecesFromKit(true),
-        stationFurnishPieces(),
-      ]);
-      return { ...walls, ...furniture };
-    },
+    pieces: async () => ({
+      ...(await stationPiecesFromKit(true)),
+      ...stationFurnishOutside.pieces,
+    }),
+    ready: stationFurnishOutside.ready,
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
@@ -1449,6 +1464,7 @@ async function buildWorld(
       // character's appearance and equipped inventory (see customizeCrew).
       const voxel = await createVoxelCrewVisual(scene, shipRoot, undefined, {
         shared: true,
+        onLoad: (meshes) => lightLoad(meshes),
       });
       crew = voxel;
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
@@ -1689,6 +1705,13 @@ async function buildWorld(
       ...groundMeshes(),
       ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
     ]);
+  /** A crate or a part that somebody has in the arms. */
+  const lightLoad = (meshes: AbstractMesh[]) => {
+    lighting.addActor(meshes);
+    gearMeshes.push(...meshes);
+    lightRoomActors();
+    antialiasing.resetHistory();
+  };
   const lightGroundItems = () => {
     if (crewOutfit) {
       toneCrewEmissive(groundMeshes());
@@ -1874,10 +1897,13 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
-        ...ship,
-        state: stateOf(ship.id),
-      }));
+      // The lamps of a wreck are not only out: they went with its last blast.
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])]
+        .filter(({ wreck }) => !wreck)
+        .map((ship) => ({
+          ...ship,
+          state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
+        }));
     if (prefabBinding && vesselPresented) {
       const mine = state.practice ?? stateOf(own),
         aims =
@@ -1896,10 +1922,15 @@ async function buildWorld(
           ) ?? spotAim;
         if (spotAim !== undefined) world?.aimSpot?.(spotAim);
       }
-      ships.push({
-        ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
-        state: mine && { ...mine, heading: spotAim ?? mine.heading },
-      });
+      const harm = sharedShips?.wounds?.().get(own);
+      if (!harm || !readShipWounds(harm).ended)
+        ships.push({
+          ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
+          state:
+            prefabView?.machinery?.state === "off"
+              ? NO_SHIP_LAMPS
+              : mine && { ...mine, heading: spotAim ?? mine.heading },
+        });
     }
     const shown = lampSources.step(ships, dt);
     state.lampAudio?.(shownLamps(shown), dt);
@@ -2290,7 +2321,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+      engine.setHardwareScalingLevel(hardwareScale());
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2379,6 +2410,7 @@ async function buildWorld(
     : undefined;
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
+      onLoad: lightLoad,
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -2391,6 +2423,7 @@ async function buildWorld(
       onMeshes: (meshes) => meshes.forEach((m) => includeLocalGlowMesh(m)),
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
+      line: (id) => evaTethers.line(id),
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -2732,7 +2765,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+  engine.setHardwareScalingLevel(hardwareScale());
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -3064,7 +3097,7 @@ async function buildWorld(
     if (resized) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level = hardwareScalingForRenderScale(scaleNow());
+      const level = hardwareScale();
       if (level !== engine.getHardwareScalingLevel())
         engine.setHardwareScalingLevel(level);
       engine.resize();
@@ -3176,9 +3209,11 @@ async function buildWorld(
         answers: walkAnswers,
         settled: walkSettled,
         command:
-          walkCommand && state.crouched
-            ? crouchedWalk(walkCommand)
-            : walkCommand,
+          walkCommand &&
+          loadedWalk(
+            state.crouched ? crouchedWalk(walkCommand) : walkCommand,
+            state.load?.pace ?? 1,
+          ),
         speedMps:
           walkCommand?.sprint && !state.crouched
             ? state.walkSpeeds!.sprint
@@ -3222,7 +3257,25 @@ async function buildWorld(
         state.constructionSupportElevation!;
     if (stationVessel)
       walkingElevation += stairsM(displayed.localX, displayed.localY);
-    const eva = state.eva ?? undefined;
+    // Who floats outside is above the deck that places aboard are measured from.
+    const workShown = shownWork(
+      state.work,
+      state.eva ? state.eva.elevation - EVA.floatElevationM : walkingElevation,
+      shipRoot,
+    );
+    const outsideHold =
+        state.eva &&
+        ((state.selfCharacterId
+          ? evaTethers.line(state.selfCharacterId)
+          : undefined) ??
+          hullHold(state.eva, shipRoot)),
+      eva = state.eva
+        ? poseOutside(state.eva, avatar.position, shipRoot, {
+            hold: outsideHold ?? undefined,
+            work: workShown,
+            aims: !!state.combat?.active || !!state.dead,
+          })
+        : undefined;
     const awaitingView =
       !!state.awaitingInterior ||
       (!vesselPresented && !!(options.construction || options.station));
@@ -3244,13 +3297,7 @@ async function buildWorld(
     }
     playerView = selectedView.view;
     const evaCamera = playerView === "eva";
-    if (eva)
-      walkingElevation =
-        eva.elevation -
-        evaHipLiftCorrection(
-          eva,
-          (clip) => !!crew && "hasClip" in crew && crew.hasClip(clip),
-        );
+    if (eva) walkingElevation = eva.elevation - (ownEva?.lift ?? 0);
     const dx = displayed.localX - beforeX,
       dy = displayed.localY - beforeY;
     const travelled = Math.hypot(dx, dy);
@@ -3308,8 +3355,10 @@ async function buildWorld(
         state.reducedMotion,
       );
     } else if (eva) {
-      avatar.rotation.y +=
-        angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
+      const missing = angleDelta(avatar.rotation.y, eva.localHeading);
+      avatar.rotation.y += state.reducedMotion
+        ? missing
+        : turnOutside(missing, dt);
     } else {
       const facing =
         walking || state.reducedMotion
@@ -3413,7 +3462,9 @@ async function buildWorld(
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
-        work: shownWork(state.work, walkingElevation, shipRoot),
+        work: workShown,
+        hold: outsideHold ?? undefined,
+        load: state.load,
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
@@ -3431,6 +3482,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
       shows: placeShown,
+      names: !freeCamera,
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -3958,6 +4010,7 @@ async function buildWorld(
         reducedMotion: state.reducedMotion,
         heightOf: stationHeight(),
         shows: placeShown,
+        names: !freeCamera,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -4527,10 +4580,17 @@ async function buildWorld(
     state.bayAudio?.(ship, held);
     return open;
   }
-  const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
-    id === state.selfCharacterId
-      ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
-      : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
+  const evaTethers = createEvaTethers(
+    scene,
+    shipRoot,
+    (id, out) =>
+      id === state.selfCharacterId
+        ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
+        : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
+    (id, out) =>
+      (id === state.selfCharacterId ? crew?.lineGrip(out) : undefined) ??
+      evaCrew?.lineGrip(id, out) ??
+      0,
   );
   const pileAt = new Vector3(),
     toShipRoot = new Matrix();

@@ -1,0 +1,78 @@
+import { expect, it } from "vitest";
+import { createMessageMemory, type Message } from "./message-line";
+
+const say = (id: string, more: Partial<Message> = {}): Message => ({
+  ...{ id, icon: "info", title: id },
+  ...more,
+});
+const step = say("step", { event: true, seconds: 5 }),
+  pirate = say("pirate", { rank: 2, folds: true }),
+  full = say("full", { seconds: 10, knownS: 180 });
+
+it("shows one at a time, the pressing one first, and an event waits for its turn", () => {
+  const said = createMessageMemory(),
+    line = (messages: Message[], t: number) => said.read(messages, t).line?.id;
+  expect(line([full], 0)).toBe("full");
+  // It breaks in. The step has happened by now, and its source forgets it.
+  expect(line([full, step, pirate], 2000)).toBe("pirate");
+  expect(line([full, pirate], 9000)).toBe("pirate");
+  // The full hold was cut short and goes on for its other 8 seconds.
+  expect(line([full], 10_000)).toBe("full");
+  expect(line([full], 17_900)).toBe("full");
+  expect(line([full], 18_100)).toBe("step");
+  expect(line([full], 23_000)).toBe("step");
+  expect(line([full], 23_200)).toBeUndefined();
+  // An event nobody had room for in 20 seconds is no news.
+  line([step, pirate], 30_000);
+  expect(line([pirate], 51_000)).toBe("pirate");
+  expect(line([], 51_500)).toBeUndefined();
+});
+
+it("does not say again what is known, and says what has come back", () => {
+  const said = createMessageMemory(),
+    line = (messages: Message[], t: number) => said.read(messages, t).line?.id;
+  line([full], 0);
+  said.dismiss("full");
+  expect(line([full], 100)).toBeUndefined();
+  // The hold had room for a moment.
+  line([], 60_000);
+  expect(line([full], 100_000)).toBeUndefined();
+  line([], 110_000);
+  line([], 300_000);
+  expect(line([full], 300_100)).toBe("full");
+});
+
+it("folds what is still true into a sign, and a press opens it again", () => {
+  const said = createMessageMemory();
+  said.read([pirate], 0);
+  said.dismiss("pirate");
+  expect(said.read([pirate], 100)).toMatchObject({
+    ...{ line: undefined, signs: [{ id: "pirate" }] },
+  });
+  said.unfold("pirate");
+  expect(said.read([pirate], 200)).toMatchObject({
+    ...{ line: { id: "pirate" }, signs: [] },
+  });
+  // It is over: the sign goes too, and the next one speaks.
+  said.dismiss("pirate");
+  expect(said.read([], 5000).signs).toEqual([]);
+  expect(said.read([pirate], 6000).line?.id).toBe("pirate");
+});
+
+it("is silent while somebody shouts, and loses nothing", () => {
+  const said = createMessageMemory();
+  expect(said.read([step], 0, true).line).toBeUndefined();
+  expect(said.read([], 8000).line?.id).toBe("step");
+});
+
+it("answers a press at once, whatever else it says", () => {
+  const said = createMessageMemory(),
+    refused = say("error:The ship can fly", { rank: 2, answer: true });
+  said.read([say("rescue", { rank: 2 }), say("suit", { rank: 3 })], 0);
+  expect(
+    said.read(
+      [say("rescue", { rank: 2 }), say("suit", { rank: 3 }), refused],
+      100,
+    ).line?.id,
+  ).toBe(refused.id);
+});

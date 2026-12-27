@@ -36,7 +36,7 @@ import {
   createLiveLines,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import {
   inventoryDefinition,
   isInventoryItem,
@@ -354,6 +354,21 @@ export const namedLine = (
     mayUse !== false,
   );
 
+/** What somebody who may not give orders can do at a machine. */
+export function machineAccess(
+  row: Pick<FactoryLineRow, "deckId" | "mayOrder" | "mayUse">,
+  small: boolean,
+) {
+  if (row.mayOrder) return;
+  if (!row.mayUse)
+    return readStationDeckId(row.deckId)
+      ? "Only the people of this station use this machine."
+      : "Ask the owner to let you use the storages and machines.";
+  return small
+    ? "You may load and collect here. Only the owner gives orders."
+    : "You may open its storage. Only the owner gives orders.";
+}
+
 export function openMachineService(
   connection: DbConnection,
   close: () => void,
@@ -363,7 +378,7 @@ export function openMachineService(
   /** Show what lies in a machine in the storage window. */
   openStorage?: (containerId: string) => Promise<void>,
 ) {
-  const live = createLiveLines(manufacturingCatalog());
+  const live = createLiveLines(sharedCatalog());
   const history = (made: number[], output: number) =>
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
@@ -642,6 +657,7 @@ export function openMachineService(
                 ).level,
                 pending,
                 refused,
+                guest: machineAccess(row, plant.size === "sm"),
                 keeps: lineDesign(row.designId)?.public
                   ? "Kept for you for 24 hours, then at the Freight exchange"
                   : undefined,

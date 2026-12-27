@@ -34,6 +34,7 @@ import { addFarVersion } from "./screen-detail";
 import type { DockTarget } from "@sidereal/sim/station-cargo";
 import { cargoOutlines, createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
+import { loadHandover } from "./load-handover";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
@@ -310,10 +311,36 @@ export function createShipCargo(
   let previous: readonly ShipCargoPlacement[] | undefined;
   const remaining = new Set<string>();
   const origin = deck.doc && prefabOrigin(deck.doc);
+  const handover = loadHandover(scene);
+  /** Crates that somebody lifts now, drawn until the arms draw them. */
+  let leaving: { entry: Entry; stays: () => boolean }[] = [];
+  /** Crates that still come down out of somebody's arms. */
+  const landing = new Map<string, () => boolean>();
+  const load = (entry: Entry) => ({
+    kind: "crate" as const,
+    look: entry.kind,
+    at: entry.pose.multiply(root.computeWorldMatrix(true)),
+  });
+  function handOver() {
+    if (leaving.length) {
+      const gone = leaving.filter((l) => !l.stays());
+      if (gone.length) {
+        leaving = leaving.filter((l) => !gone.includes(l));
+        for (const { entry } of gone) rebuild(entry.kind);
+      }
+    }
+    for (const [id, lands] of landing)
+      if (!lands()) {
+        landing.delete(id);
+        const entry = entries.get(id);
+        if (entry) rebuild(entry.kind);
+      }
+  }
   let lifting: Entry | undefined;
   // Follow only an admitted trip. Reconnecting or pausing never restarts
   // the lift. The original instance is carried, with no duplicate model.
   function animate() {
+    handOver();
     const entry = lifting,
       lift = entry?.row.lift;
     if (!entry || !lift || !origin) return;
@@ -349,11 +376,21 @@ export function createShipCargo(
 
   function rebuild(kind: CargoContainerSizeClass) {
     const batch = batches.get(kind);
-    const selected = [...entries.values()].filter(
-      (e) => e.kind === kind && e.row.id !== preview?.entry.row.id,
+    const selected = [
+      ...entries.values(),
+      ...leaving.map(({ entry }) => entry),
+    ].filter(
+      (e) =>
+        e.kind === kind &&
+        e.row.id !== preview?.entry.row.id &&
+        !landing.has(e.row.id),
     );
     const visual = preview?.entry.kind === kind ? preview.visual : undefined;
-    if (!selected.length && !visual) {
+    // One that comes down out of somebody's arms is drawn in a moment.
+    const comes = [...landing.keys()].some(
+      (id) => entries.get(id)?.kind === kind,
+    );
+    if (!selected.length && !visual && !comes) {
       batches.delete(kind);
       batch?.abort.abort();
       batch?.asset?.dispose();
@@ -362,7 +399,7 @@ export function createShipCargo(
     if (!batch) {
       const fresh: Batch = { abort: new AbortController() };
       batches.set(kind, fresh);
-      void load(kind, fresh);
+      void loadBatch(kind, fresh);
       return;
     }
     if (!batch.meshes || !batch.fit) return;
@@ -382,7 +419,7 @@ export function createShipCargo(
     }
   }
 
-  async function load(kind: CargoContainerSizeClass, batch: Batch) {
+  async function loadBatch(kind: CargoContainerSizeClass, batch: Batch) {
     const model = await loadFreight(scene, kind, paint, batch.abort.signal);
     if (!model) return;
     Object.assign(batch, model);
@@ -506,6 +543,7 @@ export function createShipCargo(
       if (!matches) clearPreview();
       const accepted = matches ? rows : undefined;
       if (previous === accepted) return animate();
+      const known = previous !== undefined && accepted !== undefined;
       previous = accepted;
       let dirty: Set<CargoContainerSizeClass> | undefined;
       const mark = (kind: CargoContainerSizeClass) =>
@@ -536,10 +574,21 @@ export function createShipCargo(
           }
           entries.set(row.id, next);
           mark(next.kind);
+          const lands =
+            known &&
+            !old &&
+            handover.arrive(load(next), () => !!batches.get(next.kind)?.meshes);
+          if (lands) landing.set(row.id, lands);
         }
       for (const id of remaining) {
-        mark(entries.get(id)!.kind);
+        const gone = entries.get(id)!;
+        mark(gone.kind);
         entries.delete(id);
+        landing.delete(id);
+        // Drawn on for a moment: whoever lifts it may say so a picture later, and a model
+        // that is thrown away in between would have to load again.
+        if (known)
+          leaving.push({ entry: gone, stays: handover.leave(load(gone)) });
       }
       if (deck.doc?.rooms.some((r) => r.tallHold)) {
         const next = [...entries.values()].find((e) => e.row.lift);

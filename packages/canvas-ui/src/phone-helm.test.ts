@@ -124,6 +124,7 @@ function helm(
     [stick, fire] = rims as [Rect, Rect];
   return {
     ...{ ui, hit, stick, fire, rims, settle },
+    set: (patch: Partial<typeof state>) => (state = { ...state, ...patch }),
     panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
       const { x, y, w, h } = hit(id)!;
@@ -425,8 +426,8 @@ it.each([
   [1280, 720, "station", "way-line"],
   [1024, 700, "station", "way-line"],
   [900, 700, "station", "way-line"],
-  // No room for words: only its sign.
-  [760, 700, "helm", "way-notice"],
+  // The row is full: right under it.
+  [760, 700, "helm", "way-line"],
 ] as const)(
   "keeps a danger in the top row beside docks and jobs at %i x %i (%s)",
   (w, h, name, id) => {
@@ -442,7 +443,7 @@ it.each([
         false,
       ),
       at = game.hit(id)!;
-    expect(at.y).toBeLessThan(30);
+    expect(at.y).toBeLessThan(w < 900 ? 130 : 30);
     expect(
       game.ui.hits.filter((q) => q.id !== id && overlaps(q.rect, at)),
     ).toEqual([]);
@@ -450,7 +451,7 @@ it.each([
     if (id === "way-line") {
       // Folded, and a second press sends it away.
       expect(game.hit("way-line")).toBeUndefined();
-      expect(game.hit("way-notice")!.y).toBeLessThan(30);
+      expect(game.hit("way-notice")!.y).toBeLessThan(w < 900 ? 130 : 30);
       game.press("way-notice");
     }
     expect(game.hit("way-notice")).toBeUndefined();
@@ -472,6 +473,72 @@ it("keeps the suit warning readable above a tracked quest on a portrait phone", 
   expect(jobLine.at).toBeDefined();
   expect(jobLine.at!.y).toBeGreaterThanOrEqual(warning.y + warning.h);
 });
+
+const SAID: Partial<(typeof states)[string]> = {
+  suitWarning: { reason: "Visor open", danger: true, due: 0n },
+  rescue: { suit: true, tow: "offer" },
+  error: "The berth is taken. Ask for another one or wait until it is free.",
+  contextNotice: {
+    ...{ title: "Pirate ship attacks", lines: ["It shoots at your guns."] },
+    ...{ tone: "danger", folds: true },
+  },
+  stationAttackReport: { id: "a", name: "Keystone", startedMs: 0 },
+};
+it.each([
+  [1280, 720, "helm"],
+  [1280, 720, "target-station"],
+  [1920, 1080, "helm"],
+  [760, 700, "helm"],
+  [1280, 720, "foot"],
+  [900, 600, "foot"],
+] as const)(
+  "says everything in one line at the top, one after the other, and a press ends each at %i x %i (%s)",
+  (w, h, name) => {
+    whole = false;
+    const game = helm(
+        w,
+        h,
+        { ...states[name]!, ...SAID },
+        {
+          callTow() {},
+          quests: () => [quest],
+          questNotice: () => ({ title: "Step done", detail: "Go", until: 1 }),
+          dismiss: () => game.set({ error: "" }),
+          readStationAttack: () => game.set({ stationAttackReport: undefined }),
+        },
+        false,
+      ),
+      seen: string[] = [];
+    for (;;) {
+      const lines = game.ui.hits.filter((q) => q.id === "message-line");
+      expect(lines.length).toBeLessThan(2);
+      const [line] = lines;
+      if (!line) break;
+      seen.push(line.label);
+      // Clear of the ship or the person, and of the upper middle.
+      expect(line.rect.y + line.rect.h).toBeLessThan(h * 0.24);
+      expect(
+        game.ui.hits.filter(
+          ({ id, rect }) =>
+            !/^(message|suit-w|rescue-t)/.test(id) &&
+            overlaps(rect, line.rect) &&
+            rect.w * rect.h < (w * h) / 3,
+        ),
+      ).toEqual([]);
+      game.press("message-line");
+    }
+    // The answer to a press comes first, then what presses. What is still true stays as a sign.
+    expect(seen.map((label) => label.split(/[.,]/)[0])).toEqual([
+      ...["The berth is taken", "Visor open", "No air aboard", "Step done"],
+      ...["Pirate ship attacks", "Station attacked"],
+    ]);
+    expect(
+      game.ui.hits.filter((q) => q.id.startsWith("message-sign-")),
+    ).toHaveLength(3);
+    game.press("message-sign-rescue");
+    expect(game.hit("rescue-tow")).toBeDefined();
+  },
+);
 
 it("opens chat beside the backpack without taking Enter from a focused field", () => {
   const release = vi.fn();

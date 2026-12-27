@@ -348,6 +348,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleBusyScreens: "world",
     visibleCrewStance: "world",
     visibleCrewWork: "world",
+    visibleCrewCarry: "world",
     ownInteriorVisibility: "world",
     ownInteriorRooms: "world",
     ownConstructionDoors: "world",

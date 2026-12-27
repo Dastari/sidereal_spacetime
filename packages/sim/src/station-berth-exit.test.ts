@@ -19,6 +19,7 @@ import {
 } from "@sidereal/content/station-plan";
 import type { DeckCollisionFrame } from "./construction-collision";
 import { prefabEvaModel } from "./eva";
+import { hatchBehind } from "./station-airlock";
 import { berthPassages, withBerthPassages } from "./station-berth-floor";
 import { berthFrame, fitBerth, shipDockProfile } from "./station-docking";
 import { stationDeckFrame } from "./station-walk";
@@ -250,6 +251,12 @@ it.each(berths)(
             pose.x + hatch[0] + out[0],
             pose.y + hatch[1] + out[1],
           ];
+        // When the ship is gone, its collar still leads back to this hatch.
+        if (!pad)
+          expect(
+            hatchBehind(plan, { deck, x: start[0], y: start[1] })?.id,
+            id,
+          ).toBe(berth.id);
         const floor = walk()([start], EASY_M),
           inStation = (points: readonly StationPoint[]) =>
             points.some(([x, y]) => {

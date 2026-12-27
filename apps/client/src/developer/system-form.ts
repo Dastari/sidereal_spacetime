@@ -54,7 +54,7 @@ import {
   MAP_LIMITS,
 } from "@sidereal/sim/system-map";
 import type { SystemItem } from "@sidereal/sim/system-draft";
-import { compileZonePath } from "@sidereal/sim/zone-path";
+import { compileZonePath, setZoneHandle } from "@sidereal/sim/zone-path";
 
 export type Doc = SystemMapDocument;
 export type Body = SystemItem<"bodies">;
@@ -1064,6 +1064,22 @@ export function areaGroups(
                           a.vertices[point!] = { x, y };
                         }),
                     },
+                    ...(corner.in && corner.out
+                      ? [
+                          {
+                            ...{ id: "even", label: "Bends together" },
+                            ...{ kind: "toggle" as const, disabled },
+                            value: (corner.mode ?? "corner") !== "corner",
+                            onChange: (on: boolean) =>
+                              change((a) => {
+                                const v = a.vertices[point!]!;
+                                v.mode = on ? "aligned" : "corner";
+                                // The bend after the point gives the direction.
+                                if (on && v.out) setZoneHandle(v, "out", v.out);
+                              }),
+                          },
+                        ]
+                      : []),
                   ]
                 : []),
             ],

@@ -39,7 +39,7 @@ import {
   stationOutlineDistance,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { gateNear, gateState, type GateState } from "./jump-gate";
+import { gateNear, gateState, inHyperspace, type GateState } from "./jump-gate";
 import { isCarvedRock, rockContents } from "./mining";
 import { courseTo, middleOf } from "./places";
 import { pilesInSpace } from "./salvage";
@@ -718,6 +718,7 @@ export function targetReadings(
   /** The station that one is inside of: nothing is far away there. */
   inside?: string,
 ): TargetReading[] {
+  if (inHyperspace(c.db, from.shipId)) return [];
   if (approach) return approachReadings(approach);
   if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);
@@ -995,15 +996,9 @@ export function targetNear(
   if (docking?.phase && station !== selected) {
     const way = docking.approach?.text,
       name = berthName({ id: docking.berthId, kind: docking.kind });
-    return {
-      id: station!,
-      text:
-        docking.phase === "docked"
-          ? "Select the station to undock"
-          : way
-            ? `${name}: ${way}`
-            : name,
-    };
+    return docking.phase === "docked"
+      ? { id: station!, name: docking.station, text: "Docked" }
+      : { id: station!, name, text: way ?? "Your berth", lasting: !!way };
   }
   // The nearer one of the two.
   const near = gateNear(db),
@@ -1012,8 +1007,8 @@ export function targetNear(
   if (gate && near.rangeM < HINT_M && !(free && docking.rangeM < near.rangeM))
     return gate === selected
       ? undefined
-      : { id: gate, text: "Select the gate to jump" };
+      : { id: gate, name: near.gate.name, text: "Close enough to jump" };
   return free && station !== selected
-    ? { id: station!, text: "Select the station to dock" }
+    ? { id: station!, name: docking.station, text: "Close enough to dock" }
     : undefined;
 }

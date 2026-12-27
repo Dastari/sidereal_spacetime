@@ -20,6 +20,7 @@ import {
   type StationPost,
 } from "@sidereal/content/station-posts";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
+import { STATION_OUTFITS } from "@sidereal/content/station-wardrobe";
 import { stationBeats, type WatchBeat } from "@sidereal/content/station-watch";
 import type { DraftProblem } from "./developer-draft";
 import { stationPostPlace } from "./station-posts";
@@ -37,14 +38,16 @@ import {
 export const PEOPLE_POSTS_MOST = 128;
 export const PEOPLE_TRADES = ["watch", "dock", "visitor"] as const;
 export const PEOPLE_BODY_TYPES = ["male", "female"] as const;
-export const PEOPLE_CLOTHES = [
+/** Kinds of work, for which the game picks an outfit, and then every outfit. */
+export const PEOPLE_CLOTHES: readonly string[] = [
   "wardrobe-study-clothing-civilian",
   "wardrobe-study-clothing-civilian_f",
   "wardrobe-study-clothing-engineer",
   "wardrobe-study-clothing-mechanic",
   "wardrobe-study-clothing-scientist",
   "wardrobe-study-clothing-security",
-] as const;
+  ...Object.keys(STATION_OUTFITS),
+];
 export const PEOPLE_HAIR_STYLES = [
   "hair.crop",
   "hair.bun",
@@ -304,6 +307,7 @@ export function readPost(v: unknown, planId?: string): StationPost {
     ...(r.cameraDesk === true && "seat" in place && !round
       ? { cameraDesk: true }
       : {}),
+    ...(r.asleep === true && "seat" in place && !round ? { asleep: true } : {}),
   };
 }
 
@@ -627,6 +631,8 @@ export function peopleDifference(
       parts.push(
         post.cameraDesk ? "Watches the cameras" : "Leaves the camera desk",
       );
+    if (old.asleep !== post.asleep)
+      parts.push(post.asleep ? "falls asleep" : "wakes up");
     if (!same(old.watches, post.watches))
       parts.push(
         post.watches ? "watches for the security" : "watches for nobody",

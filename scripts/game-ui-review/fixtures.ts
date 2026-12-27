@@ -356,6 +356,12 @@ export const states: Record<string, GameUIState> = {
     ...foot,
     suitWarning: { reason: "Helmet open", danger: false, due: 0n },
   },
+  /** No air in the whole ship: a tow is free. */
+  tow: {
+    ...foot,
+    zones: ["Port corridor"],
+    rescue: { suit: true, tow: "offer" },
+  },
   eva: {
     ...foot,
     interior: false,
@@ -613,6 +619,20 @@ export function fixtureActions(
         ({ details }) =>
           details.placementId === read().objectDetails?.placementId,
       );
+  /** What the game says of its own: `?step` and `?slow`, and with `review.patch` the rest. */
+  const stepUntil = performance.now() + 6000;
+  const said = {
+    questNotice: () =>
+      query.has("step")
+        ? {
+            title: "Step done",
+            detail: "Next: bring two medkits to the quartermaster",
+            until: stepUntil,
+          }
+        : undefined,
+    qualityHint: () => (query.has("slow") ? ("low" as const) : undefined),
+    diagnosticsQuality: call("quality"),
+  };
   const flying = {
     requestBerth: call("request-berth"),
     cancelBerth: call("cancel-berth"),
@@ -670,6 +690,15 @@ export function fixtureActions(
   /** `?whole`: the whole window of a target in flight, not its card. */
   let whole = query.has("whole");
   return {
+    // Only its button: the talk itself is another picture.
+    chat: {
+      read: () => [],
+      actor: () => "me",
+      head: () => undefined,
+      release() {},
+      send: async () => {},
+    },
+    ...said,
     docking: {
       ...flying,
       // The window of a selected station has it.
@@ -721,7 +750,7 @@ export function fixtureActions(
         })),
       hint: () =>
         query.has("near")
-          ? { id: GATE, text: "Select the gate to jump" }
+          ? { id: GATE, name: "Bise", text: "Close enough to jump" }
           : undefined,
       docking: flying,
       whole: {
@@ -759,6 +788,7 @@ export function fixtureActions(
     payload: call("payload"),
     lock: call("lock"),
     rearmShip: call("rearm"),
+    callTow: call("call-tow"),
     patchShip: call("patch-ship"),
     cancelShipRepair: call("cancel-ship-repair"),
     repairDrones: call("repair-drones"),

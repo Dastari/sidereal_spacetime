@@ -11871,6 +11871,85 @@
       ]
     },
     {
+      "path": "assets/ci/look-faults-r001-lfs.tar.xz",
+      "bytes": 983988,
+      "sha256": "8dfcac8cf549faa2adc89d94a2f16f88a24b7024ac439a35d895099959b923d2",
+      "objects": [
+        {
+          "sha256": "01dab601accb850f195983de33241bb00aa5bd0c18d31bb4bdd56c2c466de52f",
+          "bytes": 23143
+        },
+        {
+          "sha256": "032e63fad7efc1234d313a49f28c2f073240391b42c117be4e59f0c7b15c3b2e",
+          "bytes": 3429456
+        },
+        {
+          "sha256": "16adf674d9f4dccdc7b2a550c7f0ad415bb7b855918146bdf3aa5990db22c598",
+          "bytes": 27776
+        },
+        {
+          "sha256": "176d80beb32041e6658c70136865d9905d0eb24f593e5aaa44e72c10455591be",
+          "bytes": 31014
+        },
+        {
+          "sha256": "2b007d941dd21ba5d711dc626a94878f601b0e1d95ee0c0e7ea16daf47528b05",
+          "bytes": 28761
+        },
+        {
+          "sha256": "41e4cbdadb3c1cee1dfc1b35f21922afeaff03985d30aabee8bf06c7638d704f",
+          "bytes": 27084
+        },
+        {
+          "sha256": "59ac495bcef11158710e98eeee28de226cf27f5cacced28de9a2d398610930c1",
+          "bytes": 30504
+        },
+        {
+          "sha256": "693a67ad76bfd10c429e243b5faf2e06bad5c210e26261a8a0306bc70d0a4cc7",
+          "bytes": 16886
+        },
+        {
+          "sha256": "73b5542e5eb3818c33784996c4b3070ee3f318201437fb0279b271a7d7b6d340",
+          "bytes": 24005
+        },
+        {
+          "sha256": "7610a462823be758bb211a420bcd727592c7df94901b0597984adc6a374d7e4e",
+          "bytes": 32644
+        },
+        {
+          "sha256": "77dc5a2707ada429f1da126f527ff0ef066c65984b6c7af520c84169b367a61e",
+          "bytes": 23886
+        },
+        {
+          "sha256": "9d50d9ac2c4cfeb0b3000c5a20e92f76501a8bb387b2c2766438d99310b9e5b8",
+          "bytes": 21074
+        },
+        {
+          "sha256": "a7cea4048ca5afdf891a1c5449260840dc786a2acf3aec1d7e763f1a98b119ac",
+          "bytes": 21015
+        },
+        {
+          "sha256": "ae03191b4a0c4381d198c304d60eea86bd273359ece9b1c9f9aeb4742a8a6abf",
+          "bytes": 31383
+        },
+        {
+          "sha256": "afb53e0f21671ae98db80035b645ad7663add5bbb36d9960946de1bd24e6f6fd",
+          "bytes": 29012
+        },
+        {
+          "sha256": "d070556af1d0c1c735a1b33ab72440786028cb0aa7b8ca88055d72370613d5a5",
+          "bytes": 23217
+        },
+        {
+          "sha256": "e930990ae950b69ab2f764180d212632d3aab89573f5925de5555a270ab5e8c2",
+          "bytes": 20772
+        },
+        {
+          "sha256": "f70efad37ac6a43bf219785af834215fe6bd8040eb168cb2895f0fa6b49dac58",
+          "bytes": 29647
+        }
+      ]
+    },
+    {
       "path": "assets/ci/crew-displays-r002-lfs.tar.xz",
       "bytes": 63836,
       "sha256": "8dfa082ea30e15bfe6f8c60e315c4b28a87b2383532cd4af19705218fb2f6b15",
@@ -38417,8 +38496,8 @@
     {
       "path": "assets/ci/station-furnish-port-r001-lfs.tar.xz",
       "status": "Rough furniture, worn walls and rock outside for the pirate port, for owner review",
-      "sha256": "04979760c92569610d76943e3500a0cd8bc139476fa50dfda279025d2c3a996d",
-      "bytes": 764848,
+      "sha256": "438b9867f4c4bba775a70c0e11942f2cddfd8870a75c3623c1dec17740f13415",
+      "bytes": 799956,
       "objects": [
         {
           "sha256": "1ef4640444043fbc96356761505b2cef705e6c1c2fb0f0ed23af9111cfee6187",
@@ -38429,12 +38508,67 @@
           "bytes": 977624
         },
         {
-          "sha256": "5a1ad85c47d6d0793a46861495983843e8ee3136b0a1c64ac11eae878a7860bf",
-          "bytes": 3255300
+          "sha256": "efede66eaa1e5eab0a106a148d1b3a318fb783086fe112a661242fde65d16daf",
+          "bytes": 3598196
         },
         {
           "sha256": "364fbcf0b9feee8aa285aad619d41e1c11a5aa063c41d44473f0c1bb7756810c",
           "bytes": 1474592
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-tables-r001-lfs.tar.xz",
+      "bytes": 17272,
+      "sha256": "975a989a5b87f6657829bcacc8eb6a2f65fcbd4b6f9f5ba2f4e8cfb542d36046",
+      "objects": [
+        {
+          "sha256": "6b8126e34696c51625749d0b5dbf22ad8e1e2c023c4ec9fdfefbf8be9924cb47",
+          "bytes": 117068
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-channels-r001-lfs.tar.xz",
+      "bytes": 177668,
+      "sha256": "fbba9887d8564c5bf87540049f5fc9fc20f7b23db6b88beb4709543ff7850968",
+      "objects": [
+        {
+          "sha256": "4a329d5c5d697f9df958482d9205938649315e596f507a3f90da34be0a0506ea",
+          "bytes": 3540308
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-seating-r001-lfs.tar.xz",
+      "bytes": 34092,
+      "sha256": "292cb041ac953e1911ad8bc9806f111619e9bda4a548a43a229e47d1b82c2893",
+      "objects": [
+        {
+          "sha256": "f22a6614b0c0efa3b443b6dc123ed3ba9f54c459d0f2d955c9048530954d8866",
+          "bytes": 281804
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-combat-r001-lfs.tar.xz",
+      "bytes": 56248,
+      "sha256": "4fbeeafadbac4382c02b508fa58fd0561652f8644a425d67d8421a5ddf91d37f",
+      "objects": [
+        {
+          "sha256": "7907f0b44a7d222c24a82fdafdb11cbe7eebb395661f23f4c3094cdd232a0c49",
+          "bytes": 537828
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-habitat-r001-lfs.tar.xz",
+      "bytes": 105044,
+      "sha256": "00259e53d95e854eb9bf84aee75c1786518bc4958524f60408e3b742770ad427",
+      "objects": [
+        {
+          "sha256": "192f55f6eb974d593c3746bdd549dcc4cf21844259562c1cd970fecf2352e693",
+          "bytes": 1019660
         }
       ]
     }

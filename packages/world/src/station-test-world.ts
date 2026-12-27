@@ -135,6 +135,7 @@ export function stationWorld() {
     couchSeat: table("characterId"),
     crewStance: table("characterId", { by_ship: "shipId" }),
     crewWork: table("characterId", { by_ship: "shipId" }),
+    crewCarry: table("characterId", { by_ship: "shipId" }),
     station: table("shipId"),
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),

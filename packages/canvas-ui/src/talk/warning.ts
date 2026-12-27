@@ -23,13 +23,17 @@ const COLOR = {
 export const warningRevision = (w: WarningView | undefined) =>
   w ? `${w.tone}${w.text}${Math.ceil((w.leftMs ?? 0) / 100)}` : "";
 
-export function warningRect(ui: { width: number; height: number }): Rect {
-  const w = Math.min(470, ui.width - 24);
+/** In the middle of the window, within the free part `w` from `x`. Nothing where that is too narrow. */
+export function warningRect(
+  ui: { width: number },
+  x = 12,
+  free = ui.width - 24,
+): Rect | undefined {
+  const w = Math.min(470, ui.width - 24, free);
+  if (w < Math.min(300, ui.width - 24)) return;
   return {
-    x: Math.round((ui.width - w) / 2),
-    y: Math.round(Math.max(64, ui.height * 0.13)),
-    w,
-    h: WARNING_H,
+    x: Math.round(Math.max(x, Math.min((ui.width - w) / 2, x + free - w))),
+    ...{ y: 0, w, h: WARNING_H },
   };
 }
 export function drawWarning(ui: CanvasUI, r: Rect, w: WarningView) {

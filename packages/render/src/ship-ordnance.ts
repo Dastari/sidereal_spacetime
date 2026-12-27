@@ -36,6 +36,8 @@ type Flight = {
   vx: number;
   vy: number;
   salvo: boolean;
+  /** Seen from high up it stands for the rounds beside it, too near to tell apart. */
+  leads: boolean;
   phase: number;
   x: number;
   y: number;
@@ -43,7 +45,13 @@ type Flight = {
   remainder: number;
   history: ({ at: number } & XY)[];
 };
-type Blast = { row: OrdnanceImpactEvent; start: number; last?: XY };
+type Blast = {
+  row: OrdnanceImpactEvent;
+  start: number;
+  last?: XY;
+  /** Colour of the shield that stopped it: the wave of an EMP runs into it. */
+  shield?: number;
+};
 const gold = 0xff8624,
   blue = 0x209cff,
   violet = 0xc266ff;
@@ -58,6 +66,24 @@ const scratch = (): RibbonPoint => ({
   energy: 0,
 });
 const HEIGHT = 3.6;
+/** From this scale of the view on, the rounds of a pod are so near to each other that they would run
+ * into stripes. Then they keep this many metres of space for each step of the scale: about 4 points. */
+const CROWD_SCALE = 1.3,
+  CROWD_M = 0.2;
+/** Nothing that is drawn flies beside it. One that is drawn stays so until they are much nearer. */
+function free(f: Flight, drawn: readonly Flight[], gap: number, along: number) {
+  const speed = Math.hypot(f.vx, f.vy) || 1,
+    ux = f.vx / speed,
+    uy = f.vy / speed,
+    side = gap * (f.leads ? 0.8 : 1);
+  return !drawn.some((o) => {
+    const dx = o.x - f.x,
+      dy = o.y - f.y;
+    return (
+      Math.abs(dx * uy - dy * ux) < side && Math.abs(dx * ux + dy * uy) < along
+    );
+  });
+}
 
 // Interpolate between authoritative 20 Hz samples, briefly coast through
 // jitter, then stop. Never advance an unobserved missile toward a target.
@@ -109,7 +135,8 @@ function drawMissile(
   a: RibbonPoint,
   b: RibbonPoint,
 ) {
-  const { vx, vy, salvo } = f;
+  const { vx, vy, leads } = f,
+    salvo = f.salvo && !leads;
   const { payload } = f.row;
   const speed = Math.hypot(vx, vy);
   const dx = speed ? vx / speed : 0,
@@ -118,8 +145,8 @@ function drawMissile(
     z = frame.y - f.y;
   // The pods fire up to twelve rounds just 16 cm apart. Narrow their
   // nozzles and fade each wake so overlapping trails do not bleach out.
-  const width = salvo ? 0.5 * Math.sqrt(scale) : scale;
-  const body = (salvo ? 0.98 : 1.25) * scale;
+  const width = f.salvo ? (leads ? 0.65 : 0.5) * Math.sqrt(scale) : scale;
+  const body = (f.salvo ? 0.98 : 1.25) * scale;
   const tip = colour(payload);
   // The leading nose coincides with the tracked server position.
   const bx = x - dx * body,
@@ -214,7 +241,8 @@ function drawImpact(
     z = frame.y - row.y;
   const emp = row.payload === "emp",
     cluster = row.payload === "cluster";
-  const tint = colour(row.payload);
+  const tint = (emp && b.shield) || colour(row.payload),
+    pale = b.shield ?? 0x6fb4ff;
   // A torpedo is not a larger firework: its wave also takes longer.
   const slow = Math.max(0.8, Math.sqrt(Math.max(1, row.radiusM) / 7));
   const t = (now - b.start) / ((emp ? 980 : 640) * slow);
@@ -259,7 +287,7 @@ function drawImpact(
     );
   };
   pressure(front, fade * (emp ? 1.4 : 0.42), tint);
-  if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, 0x60faff);
+  if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, pale);
   // The rest of the burst is an impact like that of a gun (ship-impacts.ts).
   if (!emp && !cluster) return true;
   if (emp)
@@ -292,7 +320,7 @@ function drawImpact(
           v / length,
           length,
           0.088 * scale,
-          0x30caff,
+          pale,
           fade,
         );
     } else {
@@ -340,8 +368,12 @@ export function createOrdnance() {
     batch: CombatBatch,
     scale: number,
     reduced: boolean,
-    /** Told once for each burst, with the way that the missile came. */
-    land?: (event: OrdnanceImpactEvent, dx: number, dz: number) => void,
+    /** Told once for each burst, with the way that the missile came. Tells the colour of a shield there. */
+    land?: (
+      event: OrdnanceImpactEvent,
+      dx: number,
+      dz: number,
+    ) => number | undefined,
   ) => {
     for (const event of events) {
       if (impacts.get(event.id) === event.impactMicros) continue;
@@ -367,7 +399,7 @@ export function createOrdnance() {
         continue;
       if (blasts.length >= 24) blasts.shift();
       const speed = last ? Math.hypot(last.vx, last.vy) : 0;
-      land?.(
+      const shield = land?.(
         event,
         speed ? last!.vx / speed : 0,
         speed ? -last!.vy / speed : 1,
@@ -380,12 +412,15 @@ export function createOrdnance() {
         row: event,
         start: now,
         last: last ? { x: last.x, y: last.y } : undefined,
+        shield,
       });
     }
     if (impacts.size > events.length)
       for (const id of impacts.keys())
         if (!events.some((e) => e.id === id)) impacts.delete(id);
-    const size = Math.min(2.4, scale);
+    const size = Math.min(2.4, scale),
+      crowded = scale > CROWD_SCALE,
+      drawn: Flight[] = [];
     for (const row of missiles) {
       if (impacts.has(row.id)) continue;
       let flight = tracks.get(row.id);
@@ -408,6 +443,7 @@ export function createOrdnance() {
               m.launchedMicros === row.launchedMicros &&
               Math.hypot(m.x - row.x, m.y - row.y) < 2,
           ),
+          leads: false,
           phase: tracks.size * 2.4,
           history: [],
         };
@@ -419,6 +455,11 @@ export function createOrdnance() {
         `missile:${row.id}`,
         ...([flight.x, flight.y, MISSILE_TRAIL] as const),
       );
+      if (crowded && flight.salvo) {
+        flight.leads = free(flight, drawn, CROWD_M * scale, size);
+        if (!flight.leads) continue;
+        drawn.push(flight);
+      } else flight.leads = false;
       if (!reduced) smoke.trail(flight, x, y, now, size);
       drawMissile(batch, flight, now, frame, size, reduced, a, b);
     }

@@ -95,8 +95,8 @@ const LOOKS: Record<ImpactKind, Look> = {
     ...{ smoke: 5, burn: 1, burnS: 3 },
   },
   emp: {
-    ...{ colour: EMP, lasts: 0.9, fire: 0, fireS: 0, flash: 2.6 },
-    ...{ sparks: 0, reach: 0, spread: 0, chips: 0, chipM: 0 },
+    ...{ colour: EMP, lasts: 2.4, fire: 0, fireS: 0, flash: 2.6 },
+    ...{ sparks: 14, reach: 6, spread: Math.PI, chips: 0, chipM: 0 },
     ...{ smoke: 0, burn: 0, burnS: 0 },
   },
 };
@@ -136,6 +136,14 @@ interface Live extends Hit {
   gain: number;
   /** What the limit of strong flashes leaves of its light. */
   bright?: number;
+  /** Where the lightning of an EMP goes over the hull, from the hit. */
+  arcs?: readonly Arc[];
+}
+interface Arc {
+  starts: number;
+  lasts: number;
+  /** Joints of the bolt, in the frame of what was hit. */
+  way: readonly { x: number; z: number; y: number }[];
 }
 interface Mark {
   root?: TransformNode;
@@ -158,6 +166,12 @@ const CHAR_MS = 3500;
 /** No more strong flashes than this in one second, whatever explodes (photosensitive players). */
 export const STRONG_FLASHES = 3;
 const STRONG_M = 2;
+/** Bolts of an EMP one after the other, the joints of each, and how long it keeps its shape. */
+const BOLTS = 20,
+  /** A shield keeps them for a moment only. */
+  SHIELD_BOLTS = 7,
+  JOINTS = 8,
+  BOLT_MS = 75;
 
 /** The same dice on every machine. */
 export const dice = (n: number) => {
@@ -216,10 +230,16 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     const { look, struck, gain } = hit;
     if (!look.burn || hit.shield !== undefined || !struck) return;
     const size = look.burn * gain,
-      // On the hull, not half beside it.
-      lx = hit.lx + in2(hit, 0) * size * 0.55,
-      lz = hit.lz + in2(hit, 1) * size * 0.55,
+      ax = hit.lx + in2(hit, 0) * size * 0.55,
+      az = hit.lz + in2(hit, 1) * size * 0.55,
       root = struck.root,
+      // On the hull, not half beside it.
+      on =
+        root && struck.onto
+          ? struck.onto(ax, az, size * 0.6)
+          : { x: ax, z: az, top: struck.top };
+    if (!on) return;
+    const { x: lx, z: lz } = on,
       near = marks.find(
         (m) =>
           m.root === root &&
@@ -241,8 +261,83 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         start: now,
         colour: hit.kind === "laser" ? GOLD : look.colour,
       },
-      ...{ y: Math.max(struck.top + 0.06, hit.y - 0.3), seed: hit.seed },
+      ...{ y: Math.max(on.top + 0.06, hit.y - 0.3), seed: hit.seed },
       ...{ lastsMs: look.burnS * CHAR_MS, angle: hit.seed * 6.283 },
+    });
+  }
+  /** Bolts run from the hit over the hull, further out each time. They follow its edge and its decks. */
+  function boltsOf(hit: Live) {
+    const onto = hit.struck?.root && hit.struck.onto,
+      ahead = Math.atan2(in2(hit, 0), in2(hit, 1));
+    return Array.from(
+      { length: hit.shield === undefined ? BOLTS : SHIELD_BOLTS },
+      (_, i): Arc => {
+        const h = dice(hit.seed * 61 + i),
+          // Over a hull mostly the way the missile flew, in the open to all sides.
+          a = ahead + (h - 0.5) * (onto ? 3.6 : 6.28),
+          reach =
+            (onto ? 2.6 + 0.42 * i : 1.6 + 0.2 * i) *
+            Math.max(0.8, hit.gain) *
+            (0.7 + 0.6 * dice(hit.seed * 19 + i)),
+          bow = (dice(hit.seed * 43 + i) - 0.5) * reach * 0.7,
+          way: { x: number; z: number; y: number }[] = [];
+        for (let j = 0; j < JOINTS; j++) {
+          const u = j / (JOINTS - 1),
+            d = reach * u,
+            off = bow * Math.sin(u * Math.PI),
+            x = hit.lx + Math.sin(a) * d + Math.cos(a) * off,
+            z = hit.lz + Math.cos(a) * d - Math.sin(a) * off,
+            on = onto ? onto(x, z, 0.35) : { x, z, top: hit.y };
+          if (on)
+            way.push({
+              ...{ x: on.x - hit.lx, z: on.z - hit.lz },
+              y: Math.max(on.top + 0.12, hit.y - 0.3),
+            });
+        }
+        return { starts: 0.02 + 0.085 * i, lasts: 0.34 + 0.32 * h, way };
+      },
+    );
+  }
+  function drawBolts(batch: CombatBatch, hit: Live, t: number, s: number) {
+    const { x, z } = place,
+      root = hit.struck?.root,
+      { cos: c, sin: n } = root ? shipFrame(root) : { cos: 1, sin: 0 },
+      colour = hit.shield ?? hit.look.colour,
+      step = Math.floor((t * 1000) / BOLT_MS);
+    hit.arcs ??= boltsOf(hit);
+    hit.arcs.forEach(({ starts, lasts, way }, i) => {
+      const v = (t - starts) / lasts;
+      if (v <= 0 || v >= 1 || way.length < 2) return;
+      // It reaches its end at once, and its root lets go first.
+      const from = Math.floor(Math.max(0, v - 0.45) * 1.8 * (way.length - 1)),
+        to = Math.ceil(Math.min(1, v * 6) * (way.length - 1)),
+        power = (0.75 + 0.5 * dice(step * 7 + i)) * Math.min(1, (1 - v) * 3);
+      let ax = 0,
+        az = 0;
+      for (let j = from; j <= to; j++) {
+        const at = way[j]!,
+          free = j && j < way.length - 1 ? 0.55 : 0.12,
+          px = at.x + (dice(step * 31 + i * 7 + j) - 0.5) * free,
+          pz = at.z + (dice(step * 17 + i * 11 + j) - 0.5) * free,
+          bx = x + c * px + n * pz,
+          bz = z - n * px + c * pz;
+        if (j > from) {
+          const long = Math.hypot(bx - ax, bz - az) || 1e-3,
+            way2 = [(bx - ax) / long, (bz - az) / long] as const;
+          for (const [wide, tint, energy] of [
+            [0.5, colour, 1.05],
+            [0.13, mix(colour, 0xffffff, 0.75), 1.7],
+          ] as const)
+            batch.strip(
+              ...([Shape.Wake, ax, at.y, az, ...way2] as const),
+              ...([long, wide * s, tint, energy * power] as const),
+            );
+        }
+        ax = bx;
+        az = bz;
+      }
+      // Where it bites into the metal.
+      batch.flash(ax, way[to]!.y, az, 0.8 * s, colour, 1.3 * power);
     });
   }
   /** The way of the shot in the frame that `lx` and `lz` count in. */
@@ -281,6 +376,8 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     many: number,
     bright: number,
   ) {
+    // It eats at the field for a while.
+    if (hit.kind === "emp") drawBolts(batch, hit, t, s);
     const { look, dx, dz, y, seed, gain } = hit,
       { x, z } = place,
       tint = hit.shield!,
@@ -436,7 +533,12 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
           far = look.reach * (0.25 + 0.75 * h) * size ** 0.6 * 0.9 * t,
           // They come out of the fire; most are splinters and a few are plates.
           out = Math.min(1, 0.15 + t * 5),
-          r = look.chipM * size * (0.35 + 1.05 * k ** 2.2) * out,
+          // What is larger than a plate comes off as a real piece of the ship (wreck-pieces.ts).
+          r =
+            Math.min(
+              stone ? 1.8 : 0.85,
+              look.chipM * size * (0.35 + 1.05 * k ** 2.2),
+            ) * out,
           spin = (h - 0.5) * 14 * t,
           flip = 0.35 + 0.65 * Math.abs(Math.cos(t * (3 + 6 * k) + h * 6)),
           base = paint[i % paint.length]!,
@@ -487,6 +589,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         2.1 * (1 - v) ** 1.3,
       );
     }
+    if (kind === "emp") drawBolts(batch, hit, t, s);
     if (kind === "plasma") {
       // It splashes and burns on where the drops land.
       const n = Math.round(6 * many);

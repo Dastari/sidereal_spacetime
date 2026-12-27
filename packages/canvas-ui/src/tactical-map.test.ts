@@ -287,11 +287,17 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
   menu(500, 320 - 4500 / range);
   click("Set waypoint");
   expect(waypoint).toHaveBeenLastCalledWith({ x: 0, y: 4500 });
+  // Nobody knows whose it is, and a rock is nobody's.
+  Object.assign(echo, { faction: "Unknown", hostile: false });
+  expect(show()).toContain("Unknown");
+  Object.assign(echo, { channel: "Rock" });
+  expect(show()).toContain("ROCK · ~4.5 km");
+  expect(words).not.toContain("Unknown");
   survey.scanner.echoes = [];
   expect(show()).not.toContain("EM · ~4.5 km");
   click("chart-fit");
   show();
-  expect(words).toContain("Cers");
+  expect(words).toContain("CERS");
 });
 it("offers the autopilot and clears the waypoint from the panel of the way", () => {
   const waypoint = vi.fn(),

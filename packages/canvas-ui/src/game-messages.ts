@@ -1,0 +1,149 @@
+/** Everything the game says at the helm and on foot without being asked, as messages for the one line
+ * (`message-line.ts`). Whoever adds a message adds it here, and nowhere else on the screen. */
+import { ago } from "./chart-memory";
+import type { ContextNotice } from "./context-notice";
+import { nameText } from "./kit/display/text";
+import type { Message } from "./message-line";
+import { rescueText, type RescueState } from "./rescue-panel";
+import type { TargetHint } from "./target-window";
+
+interface Passing {
+  readonly title: string;
+  readonly detail: string;
+  readonly until: number;
+}
+export interface MessageSources {
+  readonly connection?: string;
+  readonly error?: string;
+  readonly dismissError?: () => void;
+  readonly suit?: {
+    readonly reason: string;
+    readonly text: string;
+    readonly danger: boolean;
+    readonly action: Message["action"];
+  };
+  readonly rescue?: RescueState;
+  readonly callTow?: () => void;
+  readonly wallMicros?: number;
+  readonly notice?: ContextNotice;
+  readonly attack?: {
+    readonly id: string;
+    readonly name: string;
+    readonly startedMs: number;
+    readonly read?: () => void;
+    readonly map?: Message["action"];
+  };
+  readonly quest?: Passing;
+  readonly gain?: Passing;
+  /** A place that is near while something else is selected. */
+  readonly near?: TargetHint;
+  readonly select?: (id: string) => void;
+  /** A lower quality that would run better here. */
+  readonly quality?: string;
+  readonly useQuality?: () => void;
+}
+const NEWS_S = 5;
+/** All that holds now, whatever is shown of it. */
+export function gameMessages(s: MessageSources): Message[] {
+  const out: Message[] = [];
+  if (s.connection)
+    out.push({
+      ...{ id: "connection:" + s.connection, icon: "sync-off", rank: 3 },
+      ...{ tone: "warning", title: s.connection, folds: true },
+    });
+  if (s.suit)
+    out.push({
+      // Another reason, or the same one that has become dangerous, speaks again.
+      id: `suit:${s.suit.reason}:${s.suit.danger}`,
+      ...{ icon: "helmet", rank: s.suit.danger ? 3 : 2, folds: true },
+      ...{ tone: s.suit.danger ? "danger" : "warning" },
+      ...{ title: s.suit.reason, text: s.suit.text, action: s.suit.action },
+    });
+  if (s.rescue) {
+    const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
+    out.push({
+      ...(s.rescue.air
+        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+        : ({
+            id: "rescue",
+            icon: "oxygen",
+            rank: 2,
+            folds: true,
+            tone: "warning",
+          } as const)),
+      title: s.rescue.air ? text.title : "No air aboard",
+      text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
+      action:
+        s.rescue.tow === "offer" && s.callTow
+          ? {
+              ...{ id: "rescue-tow", label: "Call a free tow" },
+              note: "Takes 3 minutes. The ship and everybody aboard come to a free berth of the nearest station. A hit sends the tow away",
+              run: s.callTow,
+            }
+          : undefined,
+    });
+  }
+  if (s.error)
+    out.push({
+      ...{ id: "error:" + s.error, icon: "error", rank: 2, tone: "danger" },
+      ...{ text: s.error, answer: true, hide: s.dismissError },
+    });
+  if (s.notice) {
+    const { title, lines, short, ...more } = s.notice,
+      advice = lines.join(" ");
+    out.push({
+      ...{ id: "notice:" + title, icon: "info" },
+      ...{ title, text: short ?? advice, advice, ...more },
+    });
+  }
+  if (s.attack) {
+    const { id, name, startedMs, read, map } = s.attack;
+    out.push({
+      ...{ id: "attack:" + id, icon: "siren", tone: "danger" },
+      title: "Station attacked",
+      text: `${nameText(name)}, ${ago((Date.now() - startedMs) / 1000)}`,
+      ...{ hide: read, action: map },
+    });
+  }
+  const passing = (
+    kind: string,
+    icon: Message["icon"],
+    tone: Message["tone"],
+    said: Passing | undefined,
+  ) =>
+    said &&
+    out.push({
+      ...{ id: `${kind}:${said.until}`, icon, tone },
+      ...{ title: said.title, text: said.detail || undefined },
+      ...{ event: true, seconds: NEWS_S },
+    });
+  passing("quest", "check", "good", s.quest);
+  passing("gain", "star", "warning", s.gain);
+  if (s.near) {
+    const { id, name, text } = s.near,
+      { select } = s;
+    out.push({
+      ...{ id: "near:" + id, icon: "scan", rank: 0, knownS: 300 },
+      ...{
+        title: nameText(name),
+        text,
+        seconds: s.near.lasting ? undefined : NEWS_S,
+      },
+      action: select && {
+        ...{ id: "target-hint", label: "Select", run: () => select(id) },
+      },
+    });
+  }
+  if (s.quality && s.useQuality)
+    out.push({
+      ...{ id: "quality:" + s.quality, icon: "gauge", rank: 0 },
+      ...{ title: "Slow picture", seconds: 10, knownS: Infinity },
+      action: {
+        id: "use-quality",
+        label: `Use ${s.quality} graphics`,
+        note: "Menu, Graphics changes it back",
+        run: s.useQuality,
+      },
+    });
+  return out;
+}

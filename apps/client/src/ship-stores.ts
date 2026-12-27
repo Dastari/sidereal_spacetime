@@ -1,6 +1,7 @@
 /** What the picture, the cards and the helm show of the power of a ship: its batteries,
  * capacitors and reactors (#1220). The server sends the charge in whole steps with the watts
  * that flow, so nothing is drawn again for every joule and time left is reckoned here. */
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import { partReading, type Instrument, type PartSample } from "./part-readings";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { useMemo, useSyncExternalStore } from "react";
@@ -240,6 +241,8 @@ export function batteryWarnings() {
 function batteryNotice({ low, level }: { low: boolean; level: number }) {
   return {
     title: low ? "Batteries almost empty" : "Batteries low",
+    short: "Start a reactor, or dock",
+    ...({ icon: "battery", tone: "warning", rank: low ? 2 : 1 } as const),
     lines: [
       `${Math.round(level * 100)}% left, and no reactor fills them.`,
       "Start a reactor, or dock at a station.",
@@ -247,8 +250,10 @@ function batteryNotice({ low, level }: { low: boolean; level: number }) {
   };
 }
 
-export const NO_POWER_NOTICE = {
+export const NO_POWER_NOTICE: ContextNotice = {
   title: "The ship has no power",
+  short: "Start a reactor by hand",
+  ...{ icon: "power", tone: "danger", rank: 2 },
   lines: [
     "Doors still open. Gravity, air supply and engines are off.",
     "Go to a reactor and hold the key shown there to start it by hand.",
@@ -283,6 +288,8 @@ export function powerNews() {
       airNotice = key;
       return {
         title: warning,
+        short: "Look at Ship systems",
+        ...({ icon: "oxygen", tone: "warning" } as const),
         lines: [
           "Check oxygen, water and filters in Ship systems.",
           "Dock for supplies. Use a patch kit for filters.",

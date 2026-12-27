@@ -76,9 +76,15 @@ import {
   type ExhaustJet,
   type ShipExhaust,
 } from "./exhaust";
+import { dyingLight } from "./dying-light";
 import { createRemoteDarkness } from "./remote-dark";
 import { createShipCovers, type ShipCovers } from "./ship-covers";
-import { createShipWoundLayer, type ShipWoundLayer } from "./ship-wounds";
+import type { ShipWounds } from "@sidereal/sim/ship-wounds";
+import {
+  createShipWoundLayer,
+  prepareShipWounds,
+  type ShipWoundLayer,
+} from "./ship-wounds";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
 import { engineLight, usesShipStructure } from "../structure/switch";
@@ -191,6 +197,8 @@ interface ExteriorMotion {
     dt: number,
     px: number,
     level: "full" | "proxy" | "hidden",
+    /** A wreck: its machines stand still. */
+    dead?: boolean,
   ) => void;
   /** The glass of a fighter that stands near, and the hatch that it opens with. */
   hood?: () => { door?: string; pose(open: number): void } | undefined;
@@ -642,6 +650,24 @@ interface Entry extends ExteriorMotion {
   wounds?: ShipWoundLayer;
   /** It was seen without any, so the first ones are news. */
   whole?: boolean;
+  /** Its engines, lamps and windows go out when it is lost or has no power. */
+  light?: ReturnType<typeof dyingLight>;
+  lit?: boolean;
+}
+
+const NO_JETS: ReadonlyMap<string, number> = new Map();
+/** The last row of a ship may still say that it pushes. No light, no flame, and none where no engine is. */
+function livingJets(
+  jets = NO_JETS,
+  harm: ShipWounds | undefined,
+  unlit: boolean,
+) {
+  if (unlit) return NO_JETS;
+  if (!harm?.lost.length || !jets.size) return jets;
+  const gone = new Set(harm.lost.map((id) => `mount-${id}`));
+  return new Map(
+    [...jets].filter(([nozzle]) => !gone.has(nozzle.split("#")[0]!)),
+  );
 }
 
 /** Smaller than this radius on the screen, pixels, nobody sees what a ship is made of. */
@@ -723,6 +749,7 @@ export function createRemoteShipExteriors(
   const markerSource = canAppear(createMarkerSource(scene));
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
+  prepareShipWounds(scene);
   /** Designs whose far version was asked for, and when the next may be. */
   const shellAsked = new WeakSet<RemoteExteriorPrototype>();
   let nextShell = 0;
@@ -812,7 +839,7 @@ export function createRemoteShipExteriors(
     entry.lostMounts = undefined;
     entry.wounds?.dispose();
     entry.wounds = undefined;
-    entry.whole = undefined;
+    entry.whole = entry.light = entry.lit = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1189,6 +1216,9 @@ export function createRemoteShipExteriors(
             root,
             doc: prototype.nativeAccess.doc,
             catalog: prototype.nativeAccess.catalog,
+            /** A wreck or a ship without power: its lamps do not shine. */
+            unlit: entry.lit === false,
+            wreck: entry.lit === false && !!entry.wounds?.shown().ended,
           };
       }
     },
@@ -1578,6 +1608,7 @@ export function createRemoteShipExteriors(
                 entry.full && fades?.leaving(entry.full)
                 ? "full"
                 : "hidden",
+          !!entry.wounds?.shown().ended,
         );
         // Too small to see beyond the ships with full detail.
         const near = tier < 2 && entry.rankedTier === 0 && !entry.offscreen;
@@ -1617,7 +1648,15 @@ export function createRemoteShipExteriors(
             );
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         } else if (design) entry.whole = !wounds;
-        const goesDark = !!runningDark?.has(id);
+        const harm = entry.wounds?.shown(),
+          loss = harm?.ended ? "lost" : harm?.dark ? "dark" : undefined;
+        if (loss || entry.light)
+          entry.lit = (entry.light ??= dyingLight())(
+            // What it was before it came into view is over.
+            ...([loss, performance.now(), reducedMotion] as const),
+          );
+        const goesDark = !!runningDark?.has(id),
+          unlit = entry.lit === false;
         // A ship seen for the first time shows as it is, without the fade.
         entry.dark = advanceDark(
           entry.dark ?? Number(goesDark),
@@ -1625,9 +1664,12 @@ export function createRemoteShipExteriors(
           accessDt,
           reducedMotion,
         );
-        if (entry.prototype && (entry.dark || entry.covered)) {
-          entry.covered = entry.dark >= 0.5;
-          darkness.apply(entry.root, entry.prototype.theme, entry.covered);
+        if (entry.prototype && (entry.dark || entry.covered || unlit)) {
+          entry.covered = unlit || entry.dark >= 0.5;
+          darkness.apply(
+            ...([entry.root, entry.prototype.theme, entry.covered] as const),
+            unlit,
+          );
         }
         // Plumes and RCS puffs on hull tiers only, from the server's achieved outputs.
         const jets = exhaust?.get(id);
@@ -1643,7 +1685,7 @@ export function createRemoteShipExteriors(
           );
           const active = jetsFromLayout(
             entry.prototype.nozzles,
-            jets ?? new Map(),
+            livingJets(jets, harm, unlit),
           );
           entry.exhaust.update(
             entry.prototype.mapExhaust?.(active) ?? active,

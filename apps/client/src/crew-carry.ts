@@ -1,0 +1,302 @@
+/**
+ * A load in the arms: what the hints offer about it, and where it would stand. The server decides
+ * all of it again.
+ */
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { actionText } from "@sidereal/canvas-ui/kit";
+import type { DbConnection } from "@sidereal/net";
+import type { CrewLoadState } from "@sidereal/render/crew/crew-load";
+import {
+  CARRY_REACH_M,
+  crateFitsArms,
+  isBulky,
+  loadOf,
+} from "@sidereal/sim/carry-load";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { boxAt, boxGapM, type TipObject, type TipOffer } from "./object-tip";
+import { shipPlan } from "./grid-storage";
+import { cratePlace } from "./tractor-beam-service";
+
+/** A row of `visible_crew_carry`. */
+export interface CrewCarryRow {
+  characterId: string;
+  kind: string;
+  look: string;
+  quantity: number;
+  arms: number;
+  startedMicros: bigint;
+  massKg: number;
+  pace: number;
+}
+export type CarryAction =
+  | { action: "lift"; what: "crate" | "item"; id: string }
+  | { action: "down" }
+  | { action: "turn" }
+  /** Into a rack, a shelf or a crate. */
+  | { action: "in"; containerId: string };
+
+const known = new WeakMap<CrewCarryRow, CrewLoadState & { pace: number }>();
+/** Who has what in the arms, by character, in the form the renderer takes. A crate keeps the colours
+ * that `paint` gives those of the ship around it. */
+export function loadsOf(rows: Iterable<CrewCarryRow>, paint = "") {
+  const out = new Map<string, CrewLoadState & { pace: number }>();
+  for (const row of rows) {
+    let load = known.get(row);
+    if (!load || (load.paint ?? "") !== paint) {
+      const { look, pace } = row;
+      known.set(
+        row,
+        (load = {
+          kind: row.kind === "crate" ? "crate" : "item",
+          look,
+          pace,
+          paint,
+          arms: row.arms === 1 ? 1 : 2,
+          key: `${row.characterId}/${row.startedMicros}`,
+        }),
+      );
+    }
+    out.set(row.characterId, load);
+  }
+  return out;
+}
+
+const spokenName = ({ kind, look }: Pick<CrewCarryRow, "kind" | "look">) =>
+  (kind === "crate"
+    ? cargoContainerSpec(look)?.displayName
+    : itemDefinitionOf({ definitionId: look })?.name) ?? "Load";
+const weight = (kg: number) =>
+  `${kg < 10 ? Math.round(kg * 10) / 10 : Math.round(kg)} kg`;
+
+const lift = (
+  name: string,
+  what: "crate" | "item",
+  id: string,
+  distanceM: number,
+): TipOffer => ({
+  id: "lift",
+  verb: "pick-up",
+  label: actionText("Lift", name),
+  ...{ distanceM, reachM: CARRY_REACH_M },
+  run: { kind: "carry", action: "lift", what, id },
+});
+/** A crate that two arms can hold. What is in it decides on the weight, and the server knows that. */
+export const liftCrateOffers = (
+  crate: { id: string; label: string; sizeClass: string } | null | undefined,
+  distanceM: number,
+): TipOffer[] =>
+  crate && crateFitsArms(crate.sizeClass)
+    ? [lift(crate.label || "Crate", "crate", crate.id, distanceM)]
+    : [];
+/** Large goods on the floor go into the arms. What is too heavy says so. */
+export function liftGoodsOffers(
+  row: {
+    id: string;
+    definitionId: string;
+    quantity: number;
+    reachable: boolean;
+  },
+  distanceM: number,
+): TipOffer[] {
+  const d = itemDefinitionOf(row);
+  if (!d || !isBulky(d)) return [];
+  const load = loadOf(d.massKg * Math.max(1, row.quantity));
+  return [
+    {
+      ...lift(d.name, "item", row.id, distanceM),
+      blocked: !row.reachable,
+      ...(typeof load === "string" && { refusal: load }),
+    },
+  ];
+}
+
+/** The body as the picture shows it: metres of the ship, and the way it looks, `atan2(dx, dy)`. */
+export interface Bearing {
+  x: number;
+  y: number;
+  facing: number;
+}
+const ahead = ({ x, y, facing }: Bearing, m: number) =>
+  [x + Math.sin(facing) * m, y + Math.cos(facing) * m] as const;
+/** From the middle of the body to the near side of what it puts down, metres. */
+const CLEAR_M = 0.42;
+/** Goods come down so far before the feet. */
+const GOODS_M = 0.75;
+
+/** The own load, if there is one. */
+export const ownLoad = (db: DbConnection["db"], characterId?: string) =>
+  characterId === undefined
+    ? undefined
+    : [...(db.visibleCrewCarry?.iter() ?? [])].find(
+        (row) => row.characterId === characterId,
+      );
+
+/**
+ * Where the own crate stands when it is put down now: the free half metres nearest to the place
+ * before the body. The picture, the hint and the command all use this one place.
+ */
+export function crateLanding(
+  db: DbConnection["db"],
+  load: CrewCarryRow & { subjectId: string },
+  deck: { shipId: string; deckId: string },
+  body: Bearing,
+  turns: number,
+) {
+  const spec = cargoContainerSpec(load.look);
+  if (load.kind !== "crate" || !spec) return;
+  const crate = {
+    ...deck,
+    ...{ id: load.subjectId, sizeClass: load.look, revision: 0n },
+  };
+  // Its long side across, as it is held.
+  const across =
+      Math.round((body.facing / Math.PI) * 2) +
+      (shipPlan(db, deck.shipId)?.toPlan ? 1 : 0),
+    depth = turns % 2 ? spec.footprintCellsX : spec.footprintCellsY,
+    wish = ahead(body, CLEAR_M + depth / 2),
+    at = (dx: number, dy: number) =>
+      cratePlace(
+        db,
+        crate,
+        [wish[0] + dx, wish[1] + dy],
+        across + turns,
+        CARRY_REACH_M,
+      );
+  const first = at(0, 0);
+  if (!first?.refusal) return first;
+  let best = first,
+    gap = Infinity;
+  for (const dx of [-0.5, 0, 0.5])
+    for (const dy of [-0.5, 0, 0.5]) {
+      if (!dx && !dy) continue;
+      const place = at(dx, dy);
+      if (!place || place.refusal) continue;
+      const d = Math.hypot(
+        place.centreM[0] - wish[0],
+        place.centreM[1] - wish[1],
+      );
+      if (d < gap) [best, gap] = [place, d];
+    }
+  return best;
+}
+export type CrateLanding = NonNullable<ReturnType<typeof crateLanding>>;
+
+/** A row about doors, lifts and buttons stays on the key while the arms are full. */
+const PASSAGE = new Set(["door", "lift", "button", "board"]);
+/** The own load as a thing beside the body: what can be done with it now. */
+export function carriedTip(input: {
+  load: CrewCarryRow;
+  body: Bearing;
+  landing?: CrateLanding;
+  near: readonly TipObject[];
+}): TipObject {
+  const { load, body, landing, near } = input,
+    name = spokenName(load),
+    [x, y] = ahead(body, 0.45),
+    offers: TipOffer[] = [
+      {
+        ...{ id: "put-down", verb: "pick-up", distanceM: 0, reachM: 1 },
+        label: actionText("Put down", name),
+        ...(landing?.refusal && { refusal: landing.refusal }),
+        run: { kind: "carry", action: "down" },
+      },
+    ];
+  if (load.kind === "crate") {
+    const spec = cargoContainerSpec(load.look);
+    if (spec && spec.footprintCellsX !== spec.footprintCellsY)
+      offers.push({
+        ...{ id: "turn-load", verb: "pick-up", distanceM: 0, reachM: 1 },
+        label: "Turn it",
+        run: { kind: "carry", action: "turn" },
+      });
+  } else
+    offers.push(
+      ...near
+        .flatMap(({ name, box, offers }) =>
+          offers.flatMap(({ run }) =>
+            run.kind === "container"
+              ? [{ id: run.id, name, gap: boxGapM(box, x, y) }]
+              : [],
+          ),
+        )
+        .sort((a, b) => a.gap - b.gap)
+        .slice(0, 2)
+        .map(({ id, name: into }): TipOffer => ({
+          ...{ id: `put-in:${id}`, verb: "pick-up" },
+          ...{ distanceM: 0, reachM: 1 },
+          label: actionText("Put it into", into),
+          run: { kind: "carry", action: "in", containerId: id },
+        })),
+    );
+  return {
+    id: "own-load",
+    name: load.quantity > 1 ? `${name} ×${load.quantity}` : name,
+    note: weight(load.massKg) + (load.arms === 2 ? " · running drops it" : ""),
+    box: boxAt(x, y, 0.3, 0.5, 1.2),
+    part: true,
+    carried: true,
+    held: !near.some(
+      (thing) =>
+        !thing.quiet &&
+        boxGapM(thing.box, body.x, body.y) < 1 &&
+        thing.offers.some(
+          (o) => PASSAGE.has(o.verb) && !o.refusal && o.distanceM < o.reachM,
+        ),
+    ),
+    offers,
+  };
+}
+
+/** Sends what a hint offered. */
+export async function carryCommand(
+  c: DbConnection,
+  command: CarryAction,
+  body: Bearing,
+  landing: CrateLanding | undefined,
+) {
+  if (command.action === "lift")
+    return c.reducers.liftLoad({ kind: command.what, id: command.id });
+  if (command.action === "turn") return;
+  const [x, y] = landing
+    ? [landing.row.x, landing.row.y]
+    : ahead(body, GOODS_M);
+  await c.reducers.putLoadDown({
+    ...{ x, y },
+    quarterTurns: landing?.row.quarterTurns ?? 0,
+    containerId: command.action === "in" ? command.containerId : "",
+  });
+}
+
+/**
+ * The own load between two pictures: its turns, and where it would stand now. A place is worked
+ * out again only after a step or a turn of the body.
+ */
+export function createCarry() {
+  let turns = 0,
+    of = "",
+    key = "",
+    place: CrateLanding | undefined;
+  return {
+    turn() {
+      turns++;
+    },
+    landing(
+      db: DbConnection["db"],
+      load: Parameters<typeof crateLanding>[1] | undefined,
+      deck: { shipId: string; deckId: string } | undefined,
+      body: Bearing,
+    ) {
+      if (load?.kind !== "crate" || !deck) return undefined;
+      const lift = String(load.startedMicros);
+      if (lift !== of) [of, turns] = [lift, 0];
+      const next = [
+        ...[lift, turns, deck.deckId],
+        ...[body.x, body.y, body.facing].map((n) => n.toFixed(1)),
+        db.ownShipCargoContainers.count(),
+      ].join("/");
+      if (next !== key)
+        [key, place] = [next, crateLanding(db, load, deck, body, turns)];
+      return place;
+    },
+  };
+}
