@@ -53,6 +53,15 @@
   "cargo-tank-small": {
     "triangles": 5548
   },
+  "den.boards.a": {
+    "triangles": 2411
+  },
+  "den.crusher": {
+    "triangles": 2380
+  },
+  "den.tags.4": {
+    "triangles": 2748
+  },
   "dock.lane.tower": {
     "triangles": 2936
   },

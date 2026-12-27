@@ -254,7 +254,7 @@ export function writeHullDamage(
   return { shipId, affectedCount, breachedCount, cells };
 }
 
-function actorDeckIndexFromLocation(
+export function actorDeckIndexFromLocation(
   ctx: Context,
   deckId: string | undefined,
 ): number | undefined {

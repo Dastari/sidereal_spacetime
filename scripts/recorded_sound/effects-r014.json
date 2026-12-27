@@ -1,0 +1,804 @@
+{
+  "status": "Listening draft, awaiting owner review",
+  "originals": {
+    "r014-port": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 35,
+        "caption": {
+          "description": "Immersive quiet sound effects library of a failing industrial habitat. Five clean separate location recordings in sequence. Warm heavy bass, natural texture, no music, no distinct words, never shrill. Each part continuous and steady edge to edge."
+        },
+        "sections": [
+          {
+            "description": "Old electric plant. Deep sagging transformer hum wavers under a faulty fluorescent lamp buzz and soft clacking reset relays.",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "description": "Worn extractor fan, loose bearing rattles unevenly against its cage in a warm rush of moving air.",
+            "start": 7,
+            "end": 14
+          },
+          {
+            "description": "Close water drops plopping on rusty hollow pipe beside a faint hissing steam leak. Irregular.",
+            "start": 14,
+            "end": 21
+          },
+          {
+            "description": "Crowd and muffled unintelligible racing broadcast through a thick wall. Small revving motors pass the microphone under a distant swell of voices, no clear speech.",
+            "start": 21,
+            "end": 28
+          },
+          {
+            "description": "Draft through a split rubber pressure seal. Low hollow wind breathing between two heavy plates, occasional creak.",
+            "start": 28,
+            "end": 35
+          }
+        ]
+      },
+      "sha256": "3a98c2a54b2290c8b7252a3162bbe17c06f26c5deca9810f3a499e320bfe62bb"
+    },
+    "r014-plant": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 28,
+        "caption": {
+          "description": "Industrial sound effects, four separate close recordings. Quiet dry detail over weighty low frequencies. No voices, no music, no sharp high ringing."
+        },
+        "sections": [
+          {
+            "description": "Worn old electric lamp ballast buzzing unevenly with faint sputtering and relay double clicks, intermittent, soft and warm.",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "description": "Leaking plumbing, continuous gentle steam hiss and irregular hollow wet water drops into a bucket.",
+            "start": 7,
+            "end": 14
+          },
+          {
+            "description": "Slowly rotating ventilation blades with a very obvious soft rattling bearing wobble, rhythmic heavy loose metal ticking.",
+            "start": 14,
+            "end": 21
+          },
+          {
+            "description": "Large electromagnet powering on, rising lush full mid bass flux whirr stabilizes into a constantly shimmering smooth electrical drone.",
+            "start": 21,
+            "end": 28
+          }
+        ]
+      },
+      "sha256": "b27a5f15e6bae264431781fe3ca77e15be7fec58d114a412d5f927f382681141"
+    },
+    "r014-iron": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 24,
+        "caption": {
+          "description": "A sequence of separate isolated game sound effects, dry close and full bodied. Four distinct performances in each section, tightly spaced with short clean silence between hits. Solid low midrange detail and weight, no thin ringing, no music, no voices or background."
+        },
+        "sections": [
+          {
+            "description": "Large red steel pressure door sliding open on old hydraulics and clunking into a rubber stop.",
+            "start": 0,
+            "end": 6
+          },
+          {
+            "description": "Sliding wire cage shutter clattering on bent iron rails.",
+            "start": 6,
+            "end": 12
+          },
+          {
+            "description": "Loose thick floor plate rocks and thumps underfoot in short repeated pairs.",
+            "start": 12,
+            "end": 18
+          },
+          {
+            "description": "Breaker contactor clunks and chatters in short uneven bursts, electrical lamp sputter and buzz catches.",
+            "start": 18,
+            "end": 24
+          }
+        ]
+      },
+      "sha256": "0658a3e4eeb5890e8b9006e6c5e110331b8c66659bf780da0d6b5164afb8590b"
+    },
+    "r014-panel": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 30,
+        "caption": {
+          "description": "A sequence of separate isolated game sound effects, dry close and full bodied. Four distinct performances in each section, tightly spaced with short clean silence between hits. Solid low midrange detail and weight, no thin ringing, no music, no voices or background."
+        },
+        "sections": [
+          {
+            "description": "A small mechanical lock picked, pins ticking quickly then a solid bolt release.",
+            "start": 0,
+            "end": 6
+          },
+          {
+            "description": "Contact probe reading a chip, little pulsing data rasps and electronic chirrups in pairs.",
+            "start": 6,
+            "end": 12
+          },
+          {
+            "description": "Tactile phone taps, soft muted glass ticks with a rounded watery pop under each.",
+            "start": 12,
+            "end": 18
+          },
+          {
+            "description": "An incoming text. Short elegant electronic bubble pairs rising gently, soft round tone.",
+            "start": 18,
+            "end": 24
+          },
+          {
+            "description": "A worn monochrome terminal waking up, a short static sweep with mechanical keys and a tired confirmation chirp.",
+            "start": 24,
+            "end": 30
+          }
+        ]
+      },
+      "sha256": "1c40406cb05d08f6ff018084e6f82c54edf3ff74eb2a8d45ba69a102196b801f"
+    },
+    "r014-hull": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 30,
+        "caption": {
+          "description": "A sequence of separate isolated game sound effects, dry close and full bodied. Four distinct performances in each section, tightly spaced with short clean silence between hits. Solid low midrange detail and weight, no thin ringing, no music, no voices or background."
+        },
+        "sections": [
+          {
+            "description": "Direct hits on thick armour, short solid deep impact with a dull steel rebound.",
+            "start": 0,
+            "end": 6
+          },
+          {
+            "description": "Shots into composite ship plating, cracking fibrous crunch, low blunt thumps.",
+            "start": 6,
+            "end": 12
+          },
+          {
+            "description": "Hits on a thick reinforced glass panel, sharp crack then a tiny shower of glass with deep thud.",
+            "start": 12,
+            "end": 18
+          },
+          {
+            "description": "Small electric drone servo making several accelerating sweeps.",
+            "start": 18,
+            "end": 24
+          },
+          {
+            "description": "A large power core pulsing to life with resonant electrical induction and a smooth bassy motor spin up.",
+            "start": 24,
+            "end": 30
+          }
+        ]
+      },
+      "sha256": "41a44d42dfd792250930245820f78bf94d2fdeba178647c6a1078ec9c21a7928"
+    },
+    "r014-body": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 24,
+        "caption": {
+          "description": "A sequence of separate isolated game sound effects, dry close and full bodied. Four distinct performances in each section, tightly spaced with short clean silence between hits. Solid low midrange detail and weight, no thin ringing, no music, no voices or background."
+        },
+        "sections": [
+          {
+            "description": "Several spaced heavy falls of a padded human dummy onto a rigid deck. Close bassy blunt cloth thuds.",
+            "start": 0,
+            "end": 6
+          },
+          {
+            "description": "Soft sleeve foley, several expressive arms waving, quick cloth flicks in the air.",
+            "start": 6,
+            "end": 12
+          },
+          {
+            "description": "Several pulls of a heavy protective suit, stiff fabric and harness buckles snapping in.",
+            "start": 12,
+            "end": 18
+          },
+          {
+            "description": "Repeated low plastic helmet ring ratcheting and short pneumatic seals hissing shut.",
+            "start": 18,
+            "end": 24
+          }
+        ]
+      },
+      "sha256": "c7c881d24191bd08a776fa11f08c104318bc6f6ebe0fbc42c56aeae2c1f49bd4"
+    }
+  },
+  "layerFields": [
+    "source",
+    "startSeconds",
+    "lengthSeconds",
+    "speed",
+    "lowHz",
+    "highHz",
+    "relativeDb",
+    "atSeconds",
+    "fadeInSeconds",
+    "fadeOutSeconds"
+  ],
+  "clips": {
+    "port-mains": {
+      "loop": true,
+      "seconds": 4.2,
+      "level": -32,
+      "takes": [
+        [
+          ["r014-port", 1.56, 5.2, 1, 45, 1300, 0, 0, 0.002, 0.05],
+          ["r014-plant", 0.19, 5.2, 1, 45, 2400, -5, 0, 0.002, 0.05]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "d5911bb26cb60f4e85bca07fcb8d032958e07c7d011499b58311c2934e9d7212",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "port-fan": {
+      "loop": true,
+      "seconds": 5.1,
+      "level": -32,
+      "takes": [
+        [
+          ["r014-port", 7.35, 6.1, 1, 45, 2700, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.29, 6.1, 1, 45, 5200, -2, 0, 0.002, 0.05],
+          ["r014-iron", 19.45, 3, 0.56, 45, 730, -18, 0.23, 0.002, 0.05]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "11e593df2b6002963fc1c29b83297dec83bd4bd4f4e953d195c723bbc12637ba",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "port-pipes": {
+      "loop": true,
+      "seconds": 5.3,
+      "level": -32,
+      "takes": [
+        [
+          ["r014-port", 14.17, 6.3, 1, 45, 3300, 0, 0, 0.002, 0.05],
+          ["r014-port", 7.2, 6.3, 1, 750, 4600, -3, 0, 0.002, 0.05]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "9de3c06348593cd07dba9b0939af167d2310eeded9ec90be7b3faa0fb128846c",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "port-races": {
+      "loop": true,
+      "seconds": 5.65,
+      "level": -32,
+      "takes": [[["r014-port", 21.16, 6.65, 1, 110, 1270, 0, 0, 0.002, 0.05]]],
+      "rotateSamples": 0,
+      "sha256": "8f2cf4523d7844c04394a3d8bbca286f4709f3dd4488a8a466a488239fb4929d",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "port-draft": {
+      "loop": true,
+      "seconds": 4.7,
+      "level": -32,
+      "takes": [
+        [
+          ["r014-port", 28.65, 5.7, 1, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-port", 7.6, 5.7, 1, 490, 2700, -6, 0, 0.002, 0.05]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "c304c594502c624f32b6ea9f4e1c2b2f251a4bb702f75f82a9283f6e8ce0cbc7",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "coil-field": {
+      "loop": true,
+      "seconds": 4.9,
+      "level": -32,
+      "takes": [
+        [
+          ["r014-plant", 21.23, 5.9, 1, 45, 1600, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.6, 5.9, 1, 45, 2800, -6, 0, 0.002, 0.05]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "229be367922e95548da8360f719c3ae869a5770861e9b41701397679a81b4855",
+      "momentaryMaxLUFS": [-32.0]
+    },
+    "port-relay": {
+      "loop": false,
+      "seconds": 0.57,
+      "level": -28,
+      "takes": [
+        [
+          ["r014-plant", 0.54, 0.48, 1, 45, 1900, 0, 0, 0.002, 0.05],
+          ["r014-iron", 18.29, 0.36, 0.83, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 18.74, 0.23, 1, 45, 2850, -3, 0.24, 0.002, 0.05]
+        ],
+        [
+          ["r014-plant", 0.54, 0.48, 0.93, 45, 1900, 0, 0, 0.002, 0.05],
+          ["r014-iron", 19.73, 0.36, 0.7719, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 19.95, 0.23, 0.93, 45, 2850, -3, 0.24, 0.002, 0.05]
+        ],
+        [
+          ["r014-plant", 0.54, 0.48, 1.06, 45, 1900, 0, 0, 0.002, 0.05],
+          ["r014-iron", 20.4, 0.36, 0.8798, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 20.74, 0.23, 1.06, 45, 2850, -3, 0.24, 0.002, 0.05]
+        ],
+        [
+          ["r014-plant", 0.54, 0.48, 0.88, 45, 1900, 0, 0, 0.002, 0.05],
+          ["r014-iron", 21.38, 0.36, 0.7304, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 22.12, 0.23, 0.88, 45, 2850, -3, 0.24, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "4f878378eedd5fe0606603977f1877fefb17d77a3e1668c65541013d1dccf540",
+      "momentaryMaxLUFS": [-28.0, -28.0, -28.0, -28.0]
+    },
+    "port-plate": {
+      "loop": false,
+      "seconds": 0.41,
+      "level": -30,
+      "takes": [
+        [
+          ["r014-iron", 18.29, 0.36, 0.83, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0, 0.32, 0.97, 45, 1550, -4, 0.03, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 19.73, 0.36, 0.7719, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.45, 0.32, 0.9021, 45, 1550, -4, 0.03, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 20.4, 0.36, 0.8798, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 1.34, 0.32, 1.0282, 45, 1550, -4, 0.03, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 21.38, 0.36, 0.7304, 45, 2500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 3.1, 0.32, 0.8536, 45, 1550, -4, 0.03, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "a335ef559a390251d493e22612c5317ac49aa4d5de48a24bcf8b8ff20b02d691",
+      "momentaryMaxLUFS": [-30.04, -30.07, -30.03, -30.28]
+    },
+    "port-door": {
+      "loop": false,
+      "seconds": 0.77,
+      "level": -25,
+      "takes": [
+        [
+          ["r014-iron", 0.12, 0.65, 1.17, 45, 3450, 0, 0, 0.002, 0.05],
+          ["r014-iron", 4.03, 0.45, 1.25, 45, 1600, 0, 0.39, 0.002, 0.05],
+          ["r014-iron", 18.29, 0.36, 0.83, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 0.81, 0.65, 1.0881, 45, 3450, 0, 0, 0.002, 0.05],
+          ["r014-iron", 4.03, 0.45, 1.1625, 45, 1600, 0, 0.39, 0.002, 0.05],
+          ["r014-iron", 19.73, 0.36, 0.7719, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 1.76, 0.65, 1.2402, 45, 3450, 0, 0, 0.002, 0.05],
+          ["r014-iron", 4.03, 0.45, 1.325, 45, 1600, 0, 0.39, 0.002, 0.05],
+          ["r014-iron", 20.4, 0.36, 0.8798, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 2.59, 0.65, 1.0296, 45, 3450, 0, 0, 0.002, 0.05],
+          ["r014-iron", 4.03, 0.45, 1.1, 45, 1600, 0, 0.39, 0.002, 0.05],
+          ["r014-iron", 21.38, 0.36, 0.7304, 45, 2500, 0, 0, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "36c8f471943130f2e761811559f0f7c76752b4cd72a129c2a7ddecbbccafb161",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0, -25.0]
+    },
+    "port-cage": {
+      "loop": false,
+      "seconds": 0.81,
+      "level": -26,
+      "takes": [
+        [
+          ["r014-iron", 6.48, 0.66, 0.91, 45, 3500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 10.49, 0.31, 0.95, 45, 1850, -3, 0.44, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 7.02, 0.66, 0.8463, 45, 3500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 10.49, 0.31, 0.8835, 45, 1850, -3, 0.44, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 8.6, 0.66, 0.9646, 45, 3500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 10.49, 0.31, 1.007, 45, 1850, -3, 0.44, 0.002, 0.05]
+        ],
+        [
+          ["r014-iron", 9.76, 0.66, 0.8008, 45, 3500, 0, 0, 0.002, 0.05],
+          ["r014-iron", 10.49, 0.31, 0.836, 45, 1850, -3, 0.44, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "41663cceb20557b066441988b30a3839b9b1521af621ee984492e77b98a79cda",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0, -26.0]
+    },
+    "sleeve": {
+      "loop": false,
+      "seconds": 0.54,
+      "level": -32,
+      "takes": [
+        [["r014-body", 6.83, 0.59, 1.14, 45, 5300, 0, 0, 0.002, 0.05]],
+        [["r014-body", 7.66, 0.59, 1.0602, 45, 5300, 0, 0, 0.002, 0.05]],
+        [["r014-body", 8.57, 0.59, 1.2084, 45, 5300, 0, 0, 0.002, 0.05]],
+        [["r014-body", 10.45, 0.59, 1.0032, 45, 5300, 0, 0, 0.002, 0.05]]
+      ],
+      "sha256": "f505974afc7f5e64e69b1b344a39f31fec78971db375d95c4aa13ffe192577d0",
+      "momentaryMaxLUFS": [-32.0, -32.63, -32.0, -32.0]
+    },
+    "body-fall": {
+      "loop": false,
+      "seconds": 0.76,
+      "level": -24,
+      "takes": [
+        [
+          ["r014-body", 6.83, 0.59, 1.14, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 0.99, 0.49, 0.86, 45, 1750, 5, 0.16, 0.002, 0.05],
+          ["r014-iron", 18, 0.32, 0.85, 45, 1750, -4, 0.34, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 7.66, 0.59, 1.0602, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 3.63, 0.49, 0.7998, 45, 1750, 5, 0.16, 0.002, 0.05],
+          ["r014-iron", 19.47, 0.32, 0.7905, 45, 1750, -4, 0.34, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 8.57, 0.59, 1.2084, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 1, 0.49, 0.9116, 45, 1750, 5, 0.16, 0.002, 0.05],
+          ["r014-iron", 20.35, 0.32, 0.901, 45, 1750, -4, 0.34, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 10.45, 0.59, 1.0032, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 3.62, 0.49, 0.7568, 45, 1750, 5, 0.16, 0.002, 0.05],
+          ["r014-iron", 21.38, 0.32, 0.748, 45, 1750, -4, 0.34, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "deb981b70719ba10ffecc223688c4acf738e55121923b3f757f4e1f28a8af2e0",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0, -24.0]
+    },
+    "suit-fasten": {
+      "loop": false,
+      "seconds": 0.71,
+      "level": -27,
+      "takes": [
+        [
+          ["r014-body", 6.83, 0.59, 1.14, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 12, 0.41, 1.07, 45, 2850, -2, 0.23, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 7.66, 0.59, 1.0602, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 13, 0.41, 0.9951, 45, 2850, -2, 0.23, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 8.57, 0.59, 1.2084, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 14.52, 0.41, 1.1342, 45, 2850, -2, 0.23, 0.002, 0.05]
+        ],
+        [
+          ["r014-body", 10.45, 0.59, 1.0032, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-body", 15.35, 0.41, 0.9416, 45, 2850, -2, 0.23, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "ca69fe4eac4d31096a79f0f505f41de88d0fa7e7aa5262a718ade8f616b8eddc",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0, -27.0]
+    },
+    "helmet-seat": {
+      "loop": false,
+      "seconds": 0.62,
+      "level": -27,
+      "takes": [
+        [
+          ["r014-body", 12, 0.41, 1.07, 45, 2850, -2, 0.23, 0.002, 0.05],
+          ["r014-panel", 3.33, 0.23, 0.74, 45, 3200, -3, 0.04, 0.002, 0.05],
+          ["r014-port", 8, 0.43, 0.91, 550, 5200, -6, 0.08, 0.05, 0.15]
+        ],
+        [
+          ["r014-body", 13, 0.41, 0.9951, 45, 2850, -2, 0.23, 0.002, 0.05],
+          ["r014-panel", 4.25, 0.23, 0.6882, 45, 3200, -3, 0.04, 0.002, 0.05],
+          ["r014-port", 8, 0.43, 0.8463, 550, 5200, -6, 0.08, 0.05, 0.15]
+        ],
+        [
+          ["r014-body", 14.52, 0.41, 1.1342, 45, 2850, -2, 0.23, 0.002, 0.05],
+          ["r014-panel", 3.34, 0.23, 0.7844, 45, 3200, -3, 0.04, 0.002, 0.05],
+          ["r014-port", 8, 0.43, 0.9646, 550, 5200, -6, 0.08, 0.05, 0.15]
+        ],
+        [
+          ["r014-body", 15.35, 0.41, 0.9416, 45, 2850, -2, 0.23, 0.002, 0.05],
+          ["r014-panel", 4.26, 0.23, 0.6512, 45, 3200, -3, 0.04, 0.002, 0.05],
+          ["r014-port", 8, 0.43, 0.8008, 550, 5200, -6, 0.08, 0.05, 0.15]
+        ]
+      ],
+      "sha256": "d19615d62013e7d82874895e6c74fec9dff83af19abed739d92f6d057c7b9032",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0, -27.0]
+    },
+    "lock-pins": {
+      "loop": false,
+      "seconds": 0.55,
+      "level": -27,
+      "takes": [
+        [
+          ["r014-panel", 0, 0.35, 0.83, 45, 4100, 0, 0, 0.002, 0.05],
+          ["r014-panel", 3.33, 0.19, 0.84, 45, 3800, -2, 0.3, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 0.57, 0.35, 0.7719, 45, 4100, 0, 0, 0.002, 0.05],
+          ["r014-panel", 4.26, 0.19, 0.7812, 45, 3800, -2, 0.3, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 1.2, 0.35, 0.8798, 45, 4100, 0, 0, 0.002, 0.05],
+          ["r014-panel", 3.32, 0.19, 0.8904, 45, 3800, -2, 0.3, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 2.24, 0.35, 0.7304, 45, 4100, 0, 0, 0.002, 0.05],
+          ["r014-panel", 4.25, 0.19, 0.7392, 45, 3800, -2, 0.3, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "e6ac8d4176f44a9be63498152d608fbd386d6994f5f99c4750e4e81cf2f19e16",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0, -27.0]
+    },
+    "probe-data": {
+      "loop": false,
+      "seconds": 0.63,
+      "level": -28,
+      "takes": [
+        [
+          ["r014-panel", 6, 0.46, 0.85, 45, 3800, 0, 0, 0.002, 0.05],
+          ["r014-panel", 12.34, 0.28, 1, 45, 5200, -2, 0.19, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 7.13, 0.46, 0.7905, 45, 3800, 0, 0, 0.002, 0.05],
+          ["r014-panel", 13.27, 0.28, 0.93, 45, 5200, -2, 0.19, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 8.74, 0.46, 0.901, 45, 3800, 0, 0, 0.002, 0.05],
+          ["r014-panel", 14.41, 0.28, 1.06, 45, 5200, -2, 0.19, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 10.41, 0.46, 0.748, 45, 3800, 0, 0, 0.002, 0.05],
+          ["r014-panel", 15.34, 0.28, 0.88, 45, 5200, -2, 0.19, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "ce1f890e38d17dfc27831f4d79398e03199a835efdff8ca5dc0bba2a363be4e8",
+      "momentaryMaxLUFS": [-28.0, -28.0, -28.0, -28.0]
+    },
+    "touch-glass": {
+      "loop": false,
+      "seconds": 0.18,
+      "level": -34,
+      "takes": [
+        [["r014-panel", 12.33, 0.155, 1, 45, 3400, 0, 0, 0.002, 0.05]],
+        [["r014-panel", 13.26, 0.155, 0.93, 45, 3400, 0, 0, 0.002, 0.05]],
+        [["r014-panel", 14.41, 0.155, 1.06, 45, 3400, 0, 0, 0.002, 0.05]],
+        [["r014-panel", 15.34, 0.155, 0.88, 45, 3400, 0, 0, 0.002, 0.05]]
+      ],
+      "sha256": "f1f74c46797a4323059a4efb68f4f7083bdcd8b4edaa3de325392fb092b8f7e9",
+      "momentaryMaxLUFS": [-34.0, -34.0, -34.0, -34.0]
+    },
+    "chat-arrival": {
+      "loop": false,
+      "seconds": 0.55,
+      "level": -29,
+      "takes": [
+        [
+          ["r014-panel", 18, 0.46, 1.02, 45, 3000, 0, 0, 0.002, 0.05],
+          ["r014-panel", 12.33, 0.155, 1, 45, 3400, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 18, 0.46, 0.9486, 45, 3000, 0, 0, 0.002, 0.05],
+          ["r014-panel", 13.26, 0.155, 0.93, 45, 3400, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 18, 0.46, 1.0812, 45, 3000, 0, 0, 0.002, 0.05],
+          ["r014-panel", 14.41, 0.155, 1.06, 45, 3400, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 18, 0.46, 0.8976, 45, 3000, 0, 0, 0.002, 0.05],
+          ["r014-panel", 15.34, 0.155, 0.88, 45, 3400, 0, 0, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "30db54ef1842aab3a4c868f784716c7e2159cb7e2be6a7badc260dbd95791121",
+      "momentaryMaxLUFS": [-29.0, -29.0, -29.0, -29.0]
+    },
+    "trade-change": {
+      "loop": false,
+      "seconds": 0.44,
+      "level": -29,
+      "takes": [
+        [
+          ["r014-panel", 12.33, 0.155, 1, 45, 3400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 13.84, 0.22, 1.2, 45, 2900, -2, 0.13, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 13.26, 0.155, 0.93, 45, 3400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 14.79, 0.22, 1.116, 45, 2900, -2, 0.13, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 14.41, 0.155, 1.06, 45, 3400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 15.36, 0.22, 1.272, 45, 2900, -2, 0.13, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 15.34, 0.155, 0.88, 45, 3400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 16.3, 0.22, 1.056, 45, 2900, -2, 0.13, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "e1ae436a8496c90df13990c65f9bd3223e437ae6b1ff61290c6a36a2933f1846",
+      "momentaryMaxLUFS": [-29.0, -29.0, -29.0, -29.0]
+    },
+    "port-terminal": {
+      "loop": false,
+      "seconds": 0.59,
+      "level": -28,
+      "takes": [
+        [
+          ["r014-panel", 24, 0.48, 0.93, 45, 2400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 0, 0.25, 1, 45, 3800, -4, 0.04, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 24.89, 0.48, 0.8649, 45, 2400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 0.56, 0.25, 0.93, 45, 3800, -4, 0.04, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 25.92, 0.48, 0.9858, 45, 2400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 1.2, 0.25, 1.06, 45, 3800, -4, 0.04, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 26.92, 0.48, 0.8184, 45, 2400, 0, 0, 0.002, 0.05],
+          ["r014-panel", 2.21, 0.25, 0.88, 45, 3800, -4, 0.04, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "c86914e689dfd73812563956fa3bb346b0d752fb7dce4e25818e4c3871769e5b",
+      "momentaryMaxLUFS": [-28.0, -28.0, -28.0, -28.0]
+    },
+    "bearing": {
+      "loop": false,
+      "seconds": 0.48,
+      "level": -27,
+      "takes": [
+        [
+          ["r014-panel", 23.51, 0.19, 0.83, 45, 2900, 0, 0, 0.002, 0.05],
+          ["r014-panel", 12.34, 0.22, 0.87, 45, 5200, -6, 0.15, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 23.51, 0.19, 0.7719, 45, 2900, 0, 0, 0.002, 0.05],
+          ["r014-panel", 13.28, 0.22, 0.8091, 45, 5200, -6, 0.15, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 23.51, 0.19, 0.8798, 45, 2900, 0, 0, 0.002, 0.05],
+          ["r014-panel", 14.41, 0.22, 0.9222, 45, 5200, -6, 0.15, 0.002, 0.05]
+        ],
+        [
+          ["r014-panel", 23.51, 0.19, 0.7304, 45, 2900, 0, 0, 0.002, 0.05],
+          ["r014-panel", 15.34, 0.22, 0.7656, 45, 5200, -6, 0.15, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "f6554eb75d3f79a7fe294918dbf5739efa735cf2021b138fd69f5ec3eb37a085",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0, -27.0]
+    },
+    "impact-armour": {
+      "loop": false,
+      "seconds": 0.78,
+      "level": -18.7,
+      "takes": [
+        [
+          ["r014-hull", 0, 0.67, 1, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.01, 0.51, 0.9, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 1.49, 0.67, 0.93, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.46, 0.51, 0.837, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 2.99, 0.67, 1.06, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 1.4, 0.51, 0.954, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 0, 0.67, 0.88, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 3.09, 0.51, 0.792, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "7af21d297c34545e483f315bccc849e59638c08e2813a88ca5ee216fa1ee593a",
+      "momentaryMaxLUFS": [-18.7, -18.7, -18.7, -18.7]
+    },
+    "impact-composite": {
+      "loop": false,
+      "seconds": 0.78,
+      "level": -18.7,
+      "takes": [
+        [
+          ["r014-hull", 6, 0.67, 1, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.01, 0.51, 0.9, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 7.49, 0.67, 0.93, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.46, 0.51, 0.837, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 8.99, 0.67, 1.06, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 1.4, 0.51, 0.954, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 6, 0.67, 0.88, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 3.09, 0.51, 0.792, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "95b796e281b19b0a3be64ba74f5cb9f4b44ce44c9d6b4b4f6e99d280db170ea7",
+      "momentaryMaxLUFS": [-18.7, -18.7, -18.7, -18.7]
+    },
+    "impact-frame": {
+      "loop": false,
+      "seconds": 0.78,
+      "level": -18.7,
+      "takes": [
+        [
+          ["r014-hull", 12, 0.67, 1, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.01, 0.51, 0.9, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 13.49, 0.67, 0.93, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 0.46, 0.51, 0.837, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 14.99, 0.67, 1.06, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 1.4, 0.51, 0.954, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 12, 0.67, 0.88, 45, 5300, 0, 0, 0.002, 0.05],
+          ["r014-iron", 3.09, 0.51, 0.792, 45, 3000, -9, 0.07, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "02f785e47077e9fd3e7baf8824436edd911c126fd1fea59e935d749ad01d27c0",
+      "momentaryMaxLUFS": [-18.7, -18.7, -18.7, -18.7]
+    },
+    "drone-slew": {
+      "loop": false,
+      "seconds": 0.43,
+      "level": -27,
+      "takes": [
+        [
+          ["r014-hull", 18.1, 0.38, 1.07, 45, 2700, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.6, 0.33, 1, 45, 3600, -3, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 18.97, 0.38, 0.9951, 45, 2700, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.6, 0.33, 0.93, 45, 3600, -3, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 19.77, 0.38, 1.1342, 45, 2700, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.6, 0.33, 1.06, 45, 3600, -3, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 20.13, 0.38, 0.9416, 45, 2700, 0, 0, 0.002, 0.05],
+          ["r014-plant", 14.6, 0.33, 0.88, 45, 3600, -3, 0, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "74e663563df4916ade91096263ee3267854b5df416e750bd56c9462148b058c5",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0, -27.0]
+    },
+    "core-deploy": {
+      "loop": false,
+      "seconds": 1.6,
+      "level": -23,
+      "takes": [
+        [
+          ["r014-hull", 24, 1.53, 1.08, 45, 3700, 0, 0, 0.002, 0.43],
+          ["r014-iron", 18.29, 0.36, 0.83, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 24.23, 1.53, 1.0044, 45, 3700, 0, 0, 0.002, 0.43],
+          ["r014-iron", 19.73, 0.36, 0.7719, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 24.45, 1.53, 1.1448, 45, 3700, 0, 0, 0.002, 0.43],
+          ["r014-iron", 20.4, 0.36, 0.8798, 45, 2500, 0, 0, 0.002, 0.05]
+        ],
+        [
+          ["r014-hull", 24.57, 1.53, 0.9504, 45, 3700, 0, 0, 0.002, 0.43],
+          ["r014-iron", 21.38, 0.36, 0.7304, 45, 2500, 0, 0, 0.002, 0.05]
+        ]
+      ],
+      "sha256": "3259e4c277739fb9accfcbfc11bd3684b791769ca7e31789c1e7c4fb0f2e4b3e",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0, -23.0]
+    }
+  }
+}
