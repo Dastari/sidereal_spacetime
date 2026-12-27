@@ -7,6 +7,7 @@ import {
 } from "./soundscape";
 import type { ScreenSound } from "./page-screens";
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
+import { exchange, stillHere, type Battle } from "./combat-music";
 import { createLampSound, type HeardLamp } from "./lamp-sound";
 import { createEquipmentSounds } from "./equipment-sound";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
@@ -123,7 +124,7 @@ function battery(id: string): SoundCue {
     ? "pdc"
     : "cannon";
 }
-type Feedback = {
+type Feedback = Battle & {
   dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
@@ -147,7 +148,6 @@ type Feedback = {
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
-  incoming?: boolean;
   health?: number;
   contacts?: number;
   error?: string;
@@ -697,6 +697,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   // a change of ship or system, an uncoupled listener, or a travel cut.
   const hearsStar = (s: SceneState, meta: Feedback) =>
     !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
+  let opponent: string | undefined;
   let bayOpen: boolean | undefined;
   let areaMusic: AmbienceMusic | undefined;
   function update(s: SceneState, meta: Feedback) {
@@ -906,6 +907,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     const now = Date.now();
     const timely = (at: bigint) => Math.abs(Number(at) / 1000 - now) < 1500;
+    const next =
+      !baseline && prev && before && meta.systemId === before.systemId
+        ? exchange(s, prev, meta, before, now)
+        : undefined;
+    if (next !== undefined) {
+      opponent = next;
+      audio.combatMusic?.();
+    } else if (
+      opponent !== undefined &&
+      (baseline ||
+        s.dead ||
+        meta.systemId !== before?.systemId ||
+        (opponent && !stillHere(opponent, s, meta)))
+    ) {
+      opponent = undefined;
+      audio.combatMusic?.(false);
+    }
     const hull = coupled(s) ? s.mountShipId : undefined;
     for (const e of s.mountEvents ?? []) {
       if (
@@ -913,7 +931,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
         e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
-        audio.combatMusic?.();
         const cue = battery(e.componentId ?? e.mountId);
         // The render clock follows each muzzle release, including hidden roof guns.
         if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
@@ -941,7 +958,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
         const lightning = s.shipLightning?.some(
           (l) => l.shipId === e.shipId && l.hitMicros === e.activatedMicros,
         );
-        if (!lightning) audio.combatMusic?.();
         // A strike has its own sound, see field-sounds.ts.
         if (!lightning || !hasCue("strike-shield"))
           play("shield", 0.94, e.localX / 14, 0, plant.shieldRate ?? 1);
@@ -981,7 +997,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
       );
       const { damage, family } = splitProfile(profile);
       const fired = fresh("shot:" + characterId, shot, seed);
-      if (self && fired) audio.combatMusic?.();
       if (fired && !directed) {
         const place = self ? undefined : placeOf(s, a.originX, a.originY);
         if (a.mode === "thrown" && a.definitionId === "grenade") {
@@ -1327,7 +1342,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
       let far = false;
       for (const d of systems.damage ?? []) {
         if (d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
-        audio.combatMusic?.();
         if (
           d.hp <= 0 &&
           !s.eva &&
@@ -1353,7 +1367,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     if (s.dead && !prev.dead) play("death");
     else if ((meta.health ?? Infinity) < (before.health ?? 0)) {
-      audio.combatMusic?.();
       play("hurt");
     }
     if (!local.material && (meta.mass ?? 0) > (before.mass ?? Infinity))

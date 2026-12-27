@@ -54,6 +54,7 @@
     "./build-line": "./src/build-line.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts",
+    "./way-notice": "./src/way-notice.ts",
     "./vessel-designer": "./src/vessel-designer/index.ts",
     "./crew-figure": "./src/crew-figure.ts",
     "./item-details": "./src/item-details.ts",
