@@ -1404,6 +1404,7 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
+            () => openBuilder.current(),
           );
         case "atmosphere":
           return openAtmosphereService(

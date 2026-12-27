@@ -205,6 +205,7 @@ export interface ShipsAtCounter {
     name: string;
     revision: string;
     documentJson: string;
+    stationPlan?: HullPlanStatus["highestPlan"];
     deckId: string;
     floorM: number;
     x: number;

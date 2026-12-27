@@ -37,6 +37,7 @@ export function openOwnStationService(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
+  build?: () => void,
 ) {
   const { db } = connection;
   const ready = [...db.ownStationOffers.iter()].find((row) => !row.ownId);
@@ -158,6 +159,24 @@ export function openOwnStationService(
         .slice(0, 4),
       wanted = name.trim();
     return [
+      {
+        kind: "button",
+        id: "station-build",
+        text: "Build on this station",
+        pending,
+        disabled:
+          !build ||
+          ![...db.ownCharacters.iter()].some((c) => c.shipId === own.shipId),
+        run: () => {
+          close();
+          build?.();
+        },
+      },
+      {
+        kind: "text",
+        tone: "normal",
+        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay.",
+      },
       {
         kind: "text",
         tone: "normal",

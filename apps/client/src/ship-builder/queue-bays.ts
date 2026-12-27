@@ -61,7 +61,7 @@ export function queueRepairBays(
     out.push({
       shipId: q.shipId,
       deviceId: `build-queue:${q.shipId}`,
-      dronesJson: JSON.stringify(flights),
+      dronesJson: JSON.stringify(q.droneCount === 0 ? [] : flights),
       ...(stage ? { buildStageJson: JSON.stringify(stage) } : {}),
     });
   }

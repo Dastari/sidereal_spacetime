@@ -1,3 +1,5 @@
+import { atStationBuilder } from "./station-builder";
+import { isOwnStation } from "./own-station";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server-authoritative drone build queue for player ship edits (#986).
@@ -416,6 +418,17 @@ export function buildDronesForShip(
 } {
   const bay = shipBayDrones(ctx, shipId);
   if (!docked) {
+    if (bay.problem && isOwnStation(ctx.db, shipId)) {
+      // A zero drone count records manual work. Use the rate of one basic worker.
+      return {
+        source: "station",
+        tier: STATION_BUILD_DRONES.tier,
+        quality: STATION_BUILD_DRONES.quality,
+        itemLevel: STATION_BUILD_DRONES.itemLevel,
+        count: 0,
+        fleet: stationLenderFleet().slice(0, 1),
+      };
+    }
     return { source: "bay", ...bay };
   }
   const stationFleet = stationLenderFleet();
@@ -457,6 +470,21 @@ function sourceContainers(
   // 1. Containers on the cargo grid
   for (const { container } of gridStorageOf(db, shipId))
     push(container.id, true);
+  if (isOwnStation(db, shipId)) {
+    // The station is always A in a station docking link. Passes never grant a claim on guest freight.
+    for (const link of db.shipDockingLink.by_ship_a.filter(shipId)) {
+      const access = db.gameShipAccess.shipId.find(link.shipBId);
+      if (
+        link.state !== "docked" ||
+        access?.characterId !== actorId ||
+        access.lifecycle !== "active"
+      )
+        continue;
+      for (const { container } of gridStorageOf(db, link.shipBId))
+        push(container.id, true);
+    }
+    return out;
+  }
   // 2. Player's personal inventory (pockets + equipped bags)
   for (const c of db.inventoryContainer.by_character.filter(actorId))
     push(c.id, false);
@@ -518,16 +546,19 @@ export function availableMaterialSources(
       count(item.definitionId, item.quantity ?? 1);
     }
   };
-  for (const { container } of gridStorageOf(ctx.db, shipId))
-    scan(container.id, (id, n) => add(id, "crates", n));
+  for (const { id: containerId, isShip } of sourceContainers(
+    ctx.db,
+    actorId,
+    shipId,
+  ))
+    scan(containerId, (id, n) => add(id, isShip ? "crates" : "inventory", n));
   for (const container of otherStorageOf(ctx.db, shipId))
     scan(container.id, (id, n) => {
       const row = (out[id] ??= { station: 0, crates: 0, inventory: 0 });
       row.elsewhere = (row.elsewhere ?? 0) + n;
       row.elsewhereAt ??= whereNotOnGrid(ctx.db, shipId, container);
     });
-  for (const c of ctx.db.inventoryContainer.by_character.filter(actorId))
-    scan(c.id, (id, n) => add(id, "inventory", n));
+
   return out;
 }
 
@@ -562,6 +593,15 @@ export function availableMaterials(
     }
   }
   return counts;
+}
+
+function touchCargo(ctx: Context, shipId: string, touched: Set<string>) {
+  const ships = new Set<string>();
+  for (const cid of touched) {
+    bumpShipContainerRevision(ctx, cid);
+    ships.add(ctx.db.shipCargoContainer.id.find(cid)?.shipId ?? shipId);
+  }
+  for (const id of ships) markShipFlightDirty(ctx, id);
 }
 
 export function bumpShipContainerRevision(ctx: Context, containerId: string) {
@@ -725,8 +765,7 @@ export function reserveAvailableMaterials(
     if (left > 0) missing.push({ definitionId, quantity: left });
   }
 
-  for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
-  if (touchedShip.size) markShipFlightDirty(ctx, shipId);
+  touchCargo(ctx, shipId, touchedShip);
   if (touchedPersonal) {
     const st = ctx.db.inventoryState.characterId.find(actor.id);
     if (st)
@@ -826,6 +865,7 @@ function applyDamagedScrapRule(
   back: Bill,
 ) {
   const { db } = ctx;
+  const station = isOwnStation(db, shipId);
   for (const piece of order.comesOut) {
     if (piece.kind === "furniture") continue;
     const pieceKey = `mount:${piece.id}`;
@@ -834,6 +874,11 @@ function applyDamagedScrapRule(
     const hasShed = Object.keys(shed).length > 0;
     if (!dmg && !hasShed) continue;
 
+    if (station) {
+      if (dmg) db.shipComponentDamage.id.delete(dmg.id);
+      if (hasShed) forgetShed(db, shipId, pieceKey);
+      continue;
+    }
     // Damaged component cannot come back as an intact finished part.
     const itemId = shipPartItemId(piece.what);
     if ((back[itemId] ?? 0) > 0) {
@@ -876,10 +921,11 @@ function applyDamagedScrapRule(
       const pieceKey = `hull:${cmd.cell[0]},${cmd.cell[1]}`;
       removedCells.add(pieceKey);
       const shed = pieceShed(db, shipId, pieceKey);
-      for (const [id, n] of Object.entries(shed)) {
-        const sub = Math.min(n, back[id] ?? 0);
-        if (sub > 0) addBill(back, { [id]: sub }, -1);
-      }
+      if (!station)
+        for (const [id, n] of Object.entries(shed)) {
+          const sub = Math.min(n, back[id] ?? 0);
+          if (sub > 0) addBill(back, { [id]: sub }, -1);
+        }
       if (Object.keys(shed).length) forgetShed(db, shipId, pieceKey);
     }
   }
@@ -1076,6 +1122,13 @@ function queueBlocker(
         reason: "Leave the helm so drones can continue.",
       };
     }
+    if (!isRepairQueue && queue.droneCount === 0 && isOwnStation(db, shipId))
+      return atStationBuilder(db, actor.id, shipId)
+        ? undefined
+        : {
+            status: "paused_occupied",
+            reason: "Return aboard to continue building by hand.",
+          };
     const bay = shipBayDrones(ctx, shipId);
     if (bay.problem) {
       return { status: "paused_no_power", reason: bay.problem };
@@ -1349,8 +1402,7 @@ export function putGoods(
     else touchedPersonal = true;
   }
 
-  for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
-  if (touchedShip.size) markShipFlightDirty(ctx, shipId);
+  touchCargo(ctx, shipId, touchedShip);
   if (touchedPersonal) {
     const st = ctx.db.inventoryState.characterId.find(actor.id);
     if (st)
@@ -1456,7 +1508,8 @@ export function startShipBuildQueue(
   args: StartShipBuildQueueArgs,
 ) {
   const { db } = ctx;
-  if (shipBuildMode(db) !== "queue")
+  const home = isOwnStation(db, args.shipId);
+  if (!home && shipBuildMode(db) !== "queue")
     fail("Drone build queue is not enabled on this server");
   const actor = connectedActor(ctx);
   const { shipId } = args;
@@ -1471,6 +1524,8 @@ export function startShipBuildQueue(
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
 
+  if (home && !atStationBuilder(db, actor.id, shipId))
+    fail("Go aboard your station to build");
   if (db.shipBuildQueue.shipId.find(shipId))
     fail("A build queue is already running on this ship");
 
@@ -1491,8 +1546,7 @@ export function startShipBuildQueue(
     droneCount = resolved.count;
     droneFleet = resolved.fleet;
   } else {
-    // Away from a station: ship needs its own powered drone bay with loaded drones.
-    const bay = shipBayDrones(ctx, shipId);
+    const bay = buildDronesForShip(ctx, shipId, false);
     if (bay.problem) fail(bay.problem);
     droneTier = bay.tier;
     droneLevel = bay.itemLevel;
@@ -1545,7 +1599,7 @@ export function startShipBuildQueue(
     commands,
     catalog,
     drone,
-    droneCount,
+    Math.max(1, droneCount),
     required,
     { fleet: droneFleet },
   ).map((s) =>

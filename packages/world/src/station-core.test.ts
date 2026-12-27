@@ -1,3 +1,14 @@
+import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
+import { tryStepOut } from "./eva";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { requestShipDock } from "./index";
+import { saveCharacter } from "./character-place";
+import { shipInBerth, shipsAtCounter, designAfter } from "./ship-build";
+import { startShipBuildQueue, availableMaterials } from "./ship-build-queue";
+import { shipOrder } from "@sidereal/sim/ship-order";
+import { buildOrderMaterials } from "@sidereal/sim/ship-build-queue";
+import { vesselPlan } from "@sidereal/sim/vessel-plan";
+import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { expect, it } from "vitest";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
@@ -8,7 +19,7 @@ import { gridStorageOf } from "./grid-storage";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { shipPrefabBinding } from "./ship-logic";
 
-it("uses one packed core from the pilot's grid once, then unfolds a working station", () => {
+function deployCore() {
   const w = pilotedShip("core-test", FED_WAYFARER_PLAN_PIN),
     { db, shipId, pilot, characterId } = w;
   const { x, y, systemId } = w.motion();
@@ -63,4 +74,131 @@ it("uses one packed core from the pilot's grid once, then unfolds a working stat
     wakeShipBuildQueue(ctx, { wake });
   });
   expect(db.shipBuildQueue.shipId.find(home)).toBeFalsy();
+  return { ...w, home };
+}
+it("uses one core once, then builds a room by hand only aboard the deployed station", () => {
+  const w = deployCore(),
+    { db, shipId, home, pilot, characterId } = w;
+  const commands: VesselCommand[] = [
+    ...(
+      [
+        [14, -1],
+        [14, 0],
+        [15, -1],
+        [15, 0],
+      ] as [number, number][]
+    ).map((cell) => ({ do: "hull-add" as const, cell })),
+    {
+      do: "room-stamp",
+      id: "passage",
+      stamp: "room.corridor.2x2",
+      at: [14, -1],
+      turn: "fore",
+    },
+  ];
+  const instance = () => db.constructionInstance.id.find(home)!;
+  const start = () => {
+    const revision = instance().revision;
+    w.run(pilot.auth, (ctx) =>
+      startShipBuildQueue(ctx, {
+        shipId: home,
+        expectedInstanceRevision: revision,
+        commandsJson: JSON.stringify(commands),
+        operationId: "extend-" + revision,
+      }),
+    );
+  };
+  expect(start).toThrow(/aboard/);
+  const station = shipPrefabBinding(db, home)!,
+    ship = shipPrefabBinding(db, shipId)!;
+  const lock = station.eva.entries.find((e) => e.id === "dock-outer")!,
+    collar = ship.eva.entries.find((e) => e.airlock)!;
+  const initial = shipMotionOf<ShipMotionRow>(db, home)!;
+  w.move(computeDockedPoseB(initial, lock, collar));
+  w.run(pilot.auth, (ctx) =>
+    requestShipDock(ctx, {
+      shipId,
+      entryId: collar.id,
+      operationId: "dock",
+      targetShipId: home,
+      targetEntryId: lock.id,
+    }),
+  );
+  expect([...db.shipDockingLink.iter()][0]?.state).toBe("docked");
+  w.helm(false);
+  w.stepWorldTicks(20);
+  w.operator((ctx) => {
+    const { hatch, normal } = collar;
+    const actor = {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: hatch[0] - normal[0] * 0.1,
+      localY: hatch[1] - normal[1] * 0.1,
+    };
+    saveCharacter(ctx, actor);
+    tryStepOut(ctx, actor, { dx: normal[0], dy: normal[1] });
+  });
+  expect(db.character.id.find(characterId)?.shipId).toBe(home);
+  w.run(pilot.auth, (ctx) => {
+    const { db } = ctx;
+    const info = JSON.parse(shipsAtCounter(ctx));
+    expect(info.ships[0].problem).toBe("");
+    expect(info.ships[0].droneCount).toBe(0);
+    const berthed = shipInBerth(
+      ctx,
+      db.character.id.find(characterId)!,
+      "",
+      home,
+      { requireStation: false },
+    );
+    expect(vesselPlan(berthed.design).rect).toEqual([0, -6, 18, 6]);
+    const next = designAfter(berthed, commands);
+    const bill = buildOrderMaterials(
+      shipOrder(berthed.design, next, berthed.catalog),
+      berthed.catalog,
+      () => 0,
+    ).required;
+    const { ops, fits } = gridRoomFor(ctx, shipId, bill);
+    expect(fits).toMatchObject(bill);
+    putGoods(
+      ctx,
+      db.character.id.find(characterId)!,
+      shipId,
+      ops,
+      new Set(Object.keys(bill)),
+    );
+    expect(
+      Object.fromEntries(availableMaterials(ctx, characterId, home, "")),
+    ).toMatchObject(bill);
+  });
+  start();
+  const queue = () => db.shipBuildQueue.shipId.find(home);
+  expect(queue()?.droneCount).toBe(0);
+  for (let i = 0; queue() && i < 12; i++) {
+    expect(queue()?.status, queue()?.statusReason).toBe("active");
+    w.advanceMicros(1000000000n);
+    w.operator((ctx) =>
+      wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(home)!,
+      }),
+    );
+  }
+  expect(queue()).toBeFalsy();
+  expect(shipPrefabBinding(db, home)!.doc.rooms.length).toBe(4);
+  expect(shipMotionOf<ShipMotionRow>(db, home)).toMatchObject({
+    x: initial.x,
+    y: initial.y,
+  });
+  expect([...db.shipDockingLink.iter()][0]?.state).toBe("docked");
+  const room = shipPrefabBinding(db, home)!.doc.rooms.find(
+    (r) => r.stamp === "room.corridor.2x2",
+  )!;
+  w.operator((ctx) =>
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: 0,
+      localY: 8,
+    }),
+  );
+  commands.splice(0, commands.length, { do: "room-remove", id: room.id });
+  expect(start).toThrow(/clear path/);
 }, 120000);
