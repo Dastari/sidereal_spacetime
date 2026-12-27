@@ -16,7 +16,7 @@ import { drawText } from "./kit/display/text";
 
 const { colors } = uiTheme;
 
-export const HELM_STATUS = { w: 244, h: 134 } as const;
+export const HELM_STATUS = { w: 244, h: 111 } as const;
 const STATUS_EDGE = 16,
   STATUS_WIDTH = 320,
   STATUS_GAP = 12,
@@ -43,20 +43,26 @@ export function actionBarRect(width: number, height: number): Rect {
     return { x: centred, y: height - 97, w: full, h: 87 };
   return { x: reserve, y: height - 97, w: beside, h: 87 };
 }
-/** Room for the names of the ten keys of a ship with lamps. */
-const HELM_BAR_WIDTH = 560;
+/** Room for the eleven keys of a ship with ping and lamps, and for the words above them. */
+const HELM_BAR_WIDTH = 460;
 /** The smaller helm row never shifts off the centreline. */
-export function helmBarRect(width: number, height: number): Rect {
+export function helmBarRect(
+  width: number,
+  height: number,
+  touch = false,
+): Rect {
   const minSide = 228 + STATUS_EDGE + STATUS_GAP;
   const idealSide =
     Math.min(HELM_STATUS.w, statusWidth(width, height)) +
     STATUS_EDGE +
     STATUS_GAP;
   const w =
-    width < 2 * minSide + 390
-      ? Math.min(width - 24, 484)
-      : Math.min(HELM_BAR_WIDTH, Math.max(390, width - 2 * idealSide));
-  return { x: (width - w) / 2, y: height - 97, w, h: 87 };
+    width < 2 * minSide + 400
+      ? Math.min(width - 24, HELM_BAR_WIDTH)
+      : Math.min(HELM_BAR_WIDTH, Math.max(400, width - 2 * idealSide));
+  // A finger needs more than the pointer.
+  const h = touch ? 72 : 62;
+  return { x: (width - w) / 2, y: height - 10 - h, w, h };
 }
 export const PLAYER_STATUS_HEIGHT = 232;
 /** Player status (name, vitals) sits bottom-left beside the action bar, sharing
@@ -78,7 +84,7 @@ export function playerStatusRect(
   // Leave room above stacked readings for either the helm navigation panel
   // or the crew interaction, airlock and combat prompts on portrait screens.
   const portrait = width < w + STATUS_EDGE + STATUS_GAP + 200;
-  const top = helm ? (portrait ? 338 : 124) : portrait ? 270 : 70;
+  const top = helm ? (portrait ? 338 : 100) : portrait ? 270 : 70;
   const h = Math.min(
     helm ? HELM_STATUS.h : PLAYER_STATUS_HEIGHT,
     Math.max(helm ? 86 : 120, bottom - top),

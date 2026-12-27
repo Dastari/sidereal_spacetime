@@ -2,6 +2,25 @@ import type { EconomySetting } from "@sidereal/content/economy-factors";
 
 /** These explanations are loaded with the editor. Keep server-only values on the server. */
 const specific: Readonly<Record<string, string>> = {
+  "sensor-ping:seconds": "Time the wave takes to reach its outer edge.",
+  "sensor-ping:hold":
+    "How long each return stays on the scanner after the wave reaches it.",
+  "sensor-ping:cooldown":
+    "Wait between pulses. The last wave and its returns must also finish.",
+  "sensor-ping:energy":
+    "Charge taken from the ship’s batteries and capacitors at launch.",
+  "sensor-ping:reach":
+    "Multiplies the best powered scanner’s range before local interference.",
+  "sensor-ping:quiet":
+    "Fraction of the sweep that can pick up ships running dark.",
+  "sensor-ping:loud":
+    "How far other scanners can hear the pulse, compared with the sweep.",
+  "sensor-ping:signal":
+    "Radio strength added to the ship while the pulse is visible.",
+  "sensor-ping:rocks":
+    "Maximum number of distant rock bearings from one pulse.",
+  "sensor-ping:goods":
+    "Maximum number of distant wreck and cargo bearings from one pulse.",
   "works:rate": "Most ore the station can smelt in an hour.",
   "shop_stock:emptyShare": "Chance a shelf starts completely empty.",
   "shop_stock:leastShare":

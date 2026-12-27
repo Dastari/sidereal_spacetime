@@ -4,6 +4,7 @@ import {
   recordFlightConsumption,
 } from "./construction-flight-consumption";
 import {
+  REVERSE_BURN,
   SIDE,
   burnTickOf,
   clearTransientBurns,
@@ -80,6 +81,26 @@ test("a nozzle that rests keeps its place, so the list of names is not written a
       ["mount:block" + SIDE, 4],
     ]),
   );
+});
+test("a reverse pilot flame at zero impulse disappears on the next forward burn", () => {
+  const f = fixture();
+  recordFlightConsumption(f.ctx, 10n, [
+    {
+      bodyId: "ship",
+      actuators: [
+        { id: "main", newtonSeconds: 0 },
+        { id: "reverse", newtonSeconds: 0 },
+      ],
+      reverseBurn: new Set(["reverse"]),
+    },
+  ]);
+  expect(lastBurn(f.db, "ship")!.burns.get("mount:block" + REVERSE_BURN)).toBe(
+    0,
+  );
+  recordFlightConsumption(f.ctx, 11n, [
+    { bodyId: "ship", actuators: [{ id: "main", newtonSeconds: 4 }] },
+  ]);
+  expect(lastBurn(f.db, "ship")!.burns).toEqual(new Map([["mount:block", 4]]));
 });
 test("a burn from before the small rows still counts, until the next one", () => {
   const f = fixture();

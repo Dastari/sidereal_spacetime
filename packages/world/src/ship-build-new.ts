@@ -53,6 +53,7 @@ import {
   NEW_SHIP_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import { fitFirstCrate } from "./first-cargo";
 import { connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
 import { assertShipSizeAllowed } from "./hull-plans";
@@ -403,6 +404,7 @@ function launch(
     { kept: [], fresh: socketsOf(design, catalog) },
   );
   settleGuns(ctx, shipId, newShipOrder(design, catalog), catalog);
+  fitFirstCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
   if (!moorShip(ctx, host, shipId, actor.id))
     throw Error("The berth is not free any more");

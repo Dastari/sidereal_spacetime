@@ -1,3 +1,4 @@
+import { seenAtLock } from "./port-house";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -109,6 +110,7 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
   };
   if (rows.characterId.find(characterId)) rows.characterId.update(row);
   else rows.insert(row);
+  if (!staff && permission === "bypass") seenAtLock(ctx, characterId);
   if (ctx.db.inventoryContainer.id.find(target)) {
     queueRefill(ctx, stationId, target, lock.stock);
     return;
@@ -259,6 +261,7 @@ export function rememberTaking(
     ["card", "code"].includes(validPass(ctx, characterId, containerId) ?? "")
   )
     return;
+  if (place.station.plan.id === "nelcynda") return seenAtLock(ctx, characterId);
   const eyes = witnesses(ctx, characterId);
   if (!eyes.length) return;
   report(ctx, place, characterId, "take:" + itemId, eyes, containerId);
