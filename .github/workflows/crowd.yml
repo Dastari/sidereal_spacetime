@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           lfs: false
-          fetch-depth: 5
+          fetch-depth: 8
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
       - shell: bash
@@ -51,7 +51,7 @@ jobs:
           trial() {
             echo "Variant $1 profiling=$3"
             git restore --source="$2" --worktree -- packages/world/src
-            CROWD_PHASES=$3 CROWD_MODULE="$RUNNER_TEMP/$1.js" python scripts/crowd.py "$PLAYERS" "$SCENE" > "$RUNNER_TEMP/trace" 2>&1 || { tail -24 "$RUNNER_TEMP/trace" | cut -c1-280; exit 1; }
+            CROWD_PHASES=$3 CROWD_MODULE="$RUNNER_TEMP/$1.js" python scripts/crowd.py "$PLAYERS" "$SCENE" > "$RUNNER_TEMP/trace" 2>&1 || { grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace" || true; tail -24 "$RUNNER_TEMP/trace" | cut -c1-280; exit 1; }
             grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace"
           }
           trial base 8fb975f6332e1dee0e2af11dfe1cdec458b93a2d true
