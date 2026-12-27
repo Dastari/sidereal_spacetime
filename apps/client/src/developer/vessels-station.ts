@@ -3,6 +3,8 @@
  * validation checks, and editable property groups for rooms, doors, and
  * non-service fixtures.
  */
+import { furnishOf } from "@sidereal/sim/station-structure";
+import { stationPieceRows } from "@sidereal/content/station-things";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { workChoices, sectionOf } from "@sidereal/sim/station-work";
 import type {
@@ -216,6 +218,54 @@ export function stationPropertyGroups(
                     },
                   ]),
               },
+              ...stationPieceRows(furnishOf(plan), room.id)
+                .filter(({ row }) =>
+                  /^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]),
+                )
+                .flatMap(({ id }, i) => {
+                  const c = room.computers?.[id] ?? {
+                    grade: 2,
+                    controls: "All",
+                  };
+                  const update = (patch: Partial<typeof c>) =>
+                    commit([
+                      {
+                        do: "set-room",
+                        id: room.id,
+                        patch: {
+                          computers: {
+                            ...room.computers,
+                            [id]: { ...c, ...patch },
+                          },
+                        },
+                      },
+                    ]);
+                  return [
+                    {
+                      id: "grade-" + id,
+                      kind: "choice" as const,
+                      label: "Screen " + (i + 1) + " grade",
+                      value: String(c.grade),
+                      disabled,
+                      options: [1, 2, 3, 4].map((n) => ({
+                        value: String(n),
+                        label: String(n),
+                      })),
+                      onChange: (v: string) => update({ grade: Number(v) }),
+                    },
+                    {
+                      id: "controls-" + id,
+                      kind: "choice" as const,
+                      label: "Controls",
+                      value: c.controls,
+                      disabled,
+                      options: ["All", "Doors", "Systems", "Messages"].map(
+                        (v) => ({ value: v, label: v }),
+                      ),
+                      onChange: (controls: string) => update({ controls }),
+                    },
+                  ];
+                }),
               ...(["jobId", "questId"] as const).map((k) => ({
                 id: k,
                 kind: "text" as const,

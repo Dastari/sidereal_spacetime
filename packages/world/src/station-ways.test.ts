@@ -557,3 +557,36 @@ test("a pulse is timed only on the server and a walk away ends automatic work", 
   expect(db.lockWork.characterId.find("c0")).toBeFalsy();
   expect(db.lockWear.itemId.find("tool").uses).toBe(2);
 });
+
+test("only a signed-in visitor can use local desk controls", () => {
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  db.lockCircuit = table("id", { by_station: "stationId" });
+  put(0, 128.5, 109.6, 3);
+  const [panel] = ownLockPanel(as(0));
+  expect(panel.label).toBe("Computer");
+  const ask = (action: string) =>
+    operateLock(as(0), {
+      target: panel.target,
+      action,
+      expectedRevision: 0n,
+      operationId: "op",
+    });
+  expect(() => ask("Open doors")).toThrow();
+  expect(() => ask("Sign in")).toThrow();
+  staff(0);
+  ask("Sign in");
+  ask("Open doors");
+  ask("Lights off");
+  ask("Cameras off");
+  expect(
+    [...db.lockCircuit.by_station.filter("keystone")].map((r) => r.localId),
+  ).toEqual([
+    "counter--office",
+    "counter--council",
+    "counter--director",
+    "counter",
+    "counter",
+  ]);
+  ask("Sign out");
+  expect(() => ask("Lights off")).toThrow();
+});

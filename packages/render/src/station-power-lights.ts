@@ -41,7 +41,8 @@ export function createStationPowerLights(
       },
     ]),
   );
-  let first = true;
+  let first = true,
+    off = new Set<string>();
   let byRoom: ReadonlyMap<string, StationRoomLight> = new Map();
   return {
     /** The light of each room; the same object while nothing changes. */
@@ -50,7 +51,7 @@ export function createStationPowerLights(
     dark: (): ReadonlySet<string> =>
       new Set(
         [...(sections?.ofRoom ?? [])].flatMap(([room, id]) =>
-          lamps.get(id)?.shown === "emergency" ? [room] : [],
+          off.has(room) || lamps.get(id)?.shown === "emergency" ? [room] : [],
         ),
       ),
     /** True when something looks different. The first look does not flicker. */
@@ -59,8 +60,15 @@ export function createStationPowerLights(
       dt: number,
       still = false,
     ): boolean {
-      let changed = false,
+      const now = new Set(
+        states
+          .filter((s) => s.sectionId.startsWith("lamp/"))
+          .map((s) => s.sectionId.slice(5)),
+      );
+      let changed =
+          now.size !== off.size || [...now].some((id) => !off.has(id)),
         moved = first;
+      off = now;
       for (const [id, lamp] of lamps) {
         const level = states.find((s) => s.sectionId === id)?.level ?? "mains",
           goal = level === "off" ? "emergency" : level;
@@ -85,6 +93,8 @@ export function createStationPowerLights(
       if (moved || changed)
         byRoom = new Map(
           [...(sections?.ofRoom ?? [])].map(([room, id]) => {
+            if (off.has(room))
+              return [room, { shown: "emergency", level: "emergency" }];
             const { shown, goal } = lamps.get(id)!;
             return [room, { shown, level: goal }];
           }),
