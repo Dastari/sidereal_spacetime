@@ -168,7 +168,7 @@ void main(){
  if(fogThreads.w>.001){
   float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
   // Not from the thickness: that is too large between the corners of the picture, and two slices would draw them.
-  if(gap>0.&&abs(log(gap))<=.5*part){
+  if(gap>0.&&abs(log(gap))<=.53*part){
    vec2 q=(eye+fromEye*gap).xz;float far=length(q);
    // They follow the stream: a wake bends them, a blast bows them outwards.
    vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
@@ -188,10 +188,12 @@ void main(){
    float w=.16+far*.0022;
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
-   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
    // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
    // edge, where the fog of the nearer one would begin or stop to cover it at once.
    float share=.5+log(gap)/part;
+   // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
+   seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
   }
