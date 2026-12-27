@@ -3,6 +3,9 @@ import "@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration";
 import "@babylonjs/core/Shaders/ShadersInclude/instancesVertex";
 import { MOST_PINGS } from "./wave";
 
+/** Enemies in sight with their own colour, the nearest ones. */
+export const MOST_FOES = 8;
+
 /** The things that answer, as numbers: which way a surface looks, how far it is, and in the last one its look,
  * the block it belongs to and its fine lines. */
 export const answerShader = {
@@ -85,6 +88,7 @@ uniform vec4 holds[${MOST_PINGS}]; // nothing, seconds that things hold it, ligh
 uniform float count;
 uniform vec3 hue;
 uniform vec4 fogAt;   // where fog begins and ends to hide, how much of it, calm
+uniform vec4 foes[${MOST_FOES}]; // enemies: where, how far round it
 uniform vec4 marks[8]; // colour of a look and what sort of lines it has
 vec4 read(vec2 uv){return texture2DLodEXT(answers,uv,0.);}
 vec3 facing(vec2 f){
@@ -122,7 +126,7 @@ void main(){
   float way=length(p.xz-pings[i].xy);
   if(way>pings[i].w)continue;
   float seen=length(ground-pings[i].xy);
-  seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),160.+.3*way),level);
+  seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),85.+.15*way),level);
   // Far below it comes later, over the longer way.
   if(kind>4.5)seen=length(vec3(p.xz-pings[i].xy,p.y).xzy);
   float since=when[i].x-when[i].y*pow(max(seen,.01)/pings[i].w,when[i].z);
@@ -149,8 +153,11 @@ void main(){
  // Steps, by 1/distance: nothing on a flat surface, however it lies. As metres, against the size of a point.
  vec2 gone=min(min(abs((one.xz-one.yw)-(two.xz-one.xz)-(one.yw-two.yw)),abs(two.xz-two.yw)),abs(one.xz-one.yw));
  vec2 mine=step(max(one.xz,one.yw)-own,gone*.5);
+ // One step between two calm sides is an edge. Many in a row are small things, and they would only be noise.
+ vec2 busy=abs((two.xz-one.xz)-(one.yw-two.yw))/max(gone,vec2(1.e-7));
+ mine*=1.-smoothstep(vec2(.25),vec2(.6),busy);
  float big=max(gone.x*mine.x,gone.y*mine.y)*here.z*here.z;
- float dent=smoothstep(1.,2.,big/max(.35,3.*pixel.w*here.z));
+ float dent=smoothstep(1.,2.,big/max(.4,4.*pixel.w*here.z));
  // The outline against the empty space behind, two points wide.
  float least=min(min(near.x,near.y),min(near.z,near.w)),less=min(min(wide.x,wide.y),min(wide.z,wide.w));
  float outline=least<=.05?1.:less<=.05?.55:0.;
@@ -161,6 +168,7 @@ void main(){
  if(kind<.5||kind>4.5)corner=smoothstep(.05,.3,max(turns.x,turns.y));
  else{
   turns=min(turns,vec2(turn(a4,b4,facing(a4.xy),facing(b4.xy)),turn(c4,d4,facing(c4.xy),facing(d4.xy))));
+  turns*=smoothstep(vec2(.75),vec2(.95),vec2(min(dot(na,na2),dot(nb,nb2)),min(dot(nc,nc2),dot(nd,nd2))));
   corner=smoothstep(.12,.45,max(turns.x,turns.y));
  }
  vec4 is1=step(vec4(.05),near),is2=step(vec4(.05),wide);
@@ -179,6 +187,8 @@ void main(){
  float face=(.10+.30*key+.20*fine+.12*block+.35*rim*rim*rim)*mix(.13,1.,whole);
  if(kind>4.5){line*=.5;face*=.3;whole*=.4;}
  vec3 tint=mix(hue,mark.rgb,step(.01,dot(mark.rgb,vec3(1.))));
+ if(kind>.5&&kind<1.5)for(int i=0;i<${MOST_FOES};i++)
+  if(length(p.xz-foes[i].xy)<foes[i].z)tint=vec3(1.,.3,.2);
  vec3 light=tint*face*1.05+mix(tint,vec3(1.),.38)*line*mix(.75,1.15,whole);
  light+=mix(tint,vec3(1.),.3)*flash*(.16+.5*line+.25*fine)*mix(1.,.45,fogAt.w);
  // Blocks that are about to go are brighter, one by one.
@@ -186,8 +196,10 @@ void main(){
  float cover=clamp(.62*whole*(.45+.55*key)+.5*line,0.,.86);
  light=light/(1.+max(max(light.r,light.g),light.b)*.32);
  gl_FragColor=vec4(light*shown,cover*shown);
- // A little nearer than the thing itself, more where it is seen from the side.
- float far=here.z*(1.-.004-pixel.w*3./max(.12,1.-rim))-.12;
+ // A little nearer than the thing itself and what is right beside it, more where it is seen from the side.
+ vec4 beside=mix(vec4(here.z),near,is1);
+ float first=min(here.z,min(min(beside.x,beside.y),min(beside.z,beside.w)));
+ float far=first*(1.-.004-pixel.w*3./max(.12,1.-rim))-.12;
  gl_FragDepthEXT=clamp((depthOf.x+depthOf.y/max(.1,far))*depthOf.z+depthOf.w,0.,1.);
 }`,
 };
@@ -219,7 +231,7 @@ ${HULL}
 void main(){
  int i=int(uv.x+.5);
  vec4 ping=pings[i];
- float high=2.5+ping.z*.05;
+ float high=(2.5+ping.z*.05)*(how.w>.5?1.6:1.);
  // Along the bow the ring begins at the ends of the ship.
  vec2 bow=hull[i].zw,flat_=position.xz;
  float hug=reach(hull[i],dot(flat_,bow))*(1.-smoothstep(0.,hull[i].x*5.+1.,ping.z));
@@ -260,7 +272,7 @@ void main(){
   float a=pow(1.-h,2.2)*smoothstep(0.,.12,h)*.42;
   // Blocks as large in the picture as those of the things, near and far.
   float cell=exp2(ceil(log2(max(.05,px*7.))));
-  float teeth=how.x>.5?1.:.74+.26*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)/cell))));
+  float teeth=how.x>.5?1.:.74+.26*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)*(how.w>.5?1.6:1.)/cell))));
   a*=teeth*light*mix(1.,.6,how.y);
   if(a<.003)discard;
   gl_FragColor=vec4(mix(hue,white,.4)*a,a*.25);

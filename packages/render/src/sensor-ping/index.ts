@@ -28,7 +28,12 @@ import { qualityOf } from "../quality-presets";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { PING_KINDS, pingAnswers, type PingAnswer } from "./answers";
 import { glowM, pingFogOf } from "./fog";
-import { answerShader, frontShader, hologramShader } from "./shaders";
+import {
+  answerShader,
+  frontShader,
+  hologramShader,
+  MOST_FOES,
+} from "./shaders";
 import {
   MOST_PINGS,
   pingAt,
@@ -43,27 +48,22 @@ export type { SensorPing } from "./wave";
 
 /** Things that came into view after the front had passed answer too: looked for so often (ms). */
 const LOOK_AGAIN_MS = 200;
-/** The usual marks of an enemy and of something worth a look, as light. */
-const HOSTILE = [1, 0.3, 0.2] as const,
-  WORTH = [1, 0.72, 0.24] as const;
+/** The usual mark of something worth a look, as light. That of an enemy is in the shader. */
+const WORTH = [1, 0.72, 0.24] as const;
 /** By the number that the picture of answers carries. */
 const LOOKS = [
-  ...PING_KINDS.map((kind) => ({ kind, hostile: false, clearOnly: false })),
-  { kind: "ship", hostile: true, clearOnly: false },
-  { kind: "rock", hostile: false, clearOnly: true },
-  { kind: "station", hostile: false, clearOnly: true },
+  ...PING_KINDS.map((kind) => ({ kind, clearOnly: false })),
+  { kind: "rock", clearOnly: true },
+  { kind: "station", clearOnly: true },
 ] as const;
-export const lookOf = (answer: PingAnswer, hostile: boolean) => {
+export const lookOf = (answer: PingAnswer) => {
   const i = LOOKS.findIndex(
-    (l) =>
-      l.kind === answer.kind &&
-      l.hostile === (hostile && answer.kind === "ship") &&
-      l.clearOnly === !!answer.clearOnly,
+    (l) => l.kind === answer.kind && l.clearOnly === !!answer.clearOnly,
   );
   return i < 0 ? PING_KINDS.indexOf(answer.kind) : i;
 };
-const MARKS = LOOKS.flatMap(({ kind, hostile, clearOnly }) => [
-  ...(hostile ? HOSTILE : kind === "goods" ? WORTH : [0, 0, 0]),
+const MARKS = LOOKS.flatMap(({ kind, clearOnly }) => [
+  ...(kind === "goods" ? WORTH : [0, 0, 0]),
   PING_KINDS.indexOf(kind) + (clearOnly ? 8 : 0),
 ]);
 
@@ -201,7 +201,16 @@ export function createSensorPings(scene: Scene) {
             attributes: ["position"],
             uniforms: [
               ...["eye", "ahead", "right", "up", "pixel", "depthOf"],
-              ...["pings", "when", "holds", "count", "hue", "fogAt", "marks"],
+              ...[
+                "pings",
+                "when",
+                "holds",
+                "count",
+                "hue",
+                "fogAt",
+                "marks",
+                "foes",
+              ],
             ],
             samplers: ["answers"],
             needAlphaBlending: true,
@@ -246,7 +255,7 @@ export function createSensorPings(scene: Scene) {
     dressed.clear();
   };
   /** The meshes of all that answers, each with the look of its kind. */
-  function gather(f: Pick<SensorPingFrame, "hostile">, reach: number) {
+  function gather(reach: number) {
     const { target, looks } = made!;
     if (!target) return;
     const list: AbstractMesh[] = [],
@@ -254,13 +263,7 @@ export function createSensorPings(scene: Scene) {
     for (const [node, answer] of pingAnswers(scene)) {
       if (!node.isEnabled()) continue;
       if (far(node) > reach) continue;
-      const look =
-        looks[
-          lookOf(
-            answer,
-            !!answer.shipId && !!f.hostile && f.hostile(answer.shipId),
-          )
-        ]!;
+      const look = looks[lookOf(answer)]!;
       const meshes = node.getChildMeshes(false);
       if (node instanceof Mesh || node instanceof InstancedMesh)
         meshes.push(node);
@@ -282,6 +285,32 @@ export function createSensorPings(scene: Scene) {
         dressed.delete(mesh);
       }
     target.renderList = list;
+  }
+  /** Ships of one model share its look here, so an enemy is known by its place. */
+  function findFoes({ hostile, hullOf }: SensorPingFrame) {
+    foes.fill(0);
+    if (!hostile) return foes;
+    [...pingAnswers(scene)]
+      .filter(([, { shipId }]) => !!shipId && hostile(shipId))
+      .map(
+        ([
+          {
+            position: { x, z },
+          },
+          { shipId },
+        ]) => {
+          const hull = hullOf?.(shipId!);
+          return {
+            x,
+            z,
+            wide: hull ? Math.max(hull.length, hull.width) + 3 : 20,
+          };
+        },
+      )
+      .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))
+      .slice(0, MOST_FOES)
+      .forEach(({ x, z, wide }, i) => foes.splice(i * 4, 4, x, z, wide, 0));
+    return foes;
   }
   function far(node: TransformNode) {
     const { x, z } = node.position;
@@ -308,7 +337,8 @@ export function createSensorPings(scene: Scene) {
     at = new Array<number>(MOST_PINGS * 4).fill(0),
     when = new Array<number>(MOST_PINGS * 4).fill(0),
     holds = new Array<number>(MOST_PINGS * 4).fill(0),
-    hull = new Array<number>(MOST_PINGS * 4).fill(0);
+    hull = new Array<number>(MOST_PINGS * 4).fill(0),
+    foes = new Array<number>(MOST_FOES * 4).fill(0);
   function rest() {
     if (!drawing) return false;
     drawing = false;
@@ -339,7 +369,7 @@ export function createSensorPings(scene: Scene) {
       const { front, sheet, target, hologram } = made;
       if (target && !drawing) {
         // Once with all that is there, in a picture of a few points: nobody sees it.
-        gather({}, Infinity);
+        gather(Infinity);
         if (scene.activeCamera) target.activeCamera = scene.activeCamera;
         for (const material of made.looks) material.setVector4("look", look);
         const waits = [...dressed].some(([mesh, m]) => !m.isReady(mesh));
@@ -442,7 +472,7 @@ export function createSensorPings(scene: Scene) {
       if (hologram && target) {
         if (f.nowMs - lookAt > LOOK_AGAIN_MS || f.nowMs < lookAt || !drawing) {
           lookAt = f.nowMs;
-          gather(f, reach);
+          gather(reach);
         }
         looks.forEach((material, i) =>
           material.setVector4(
@@ -475,6 +505,7 @@ export function createSensorPings(scene: Scene) {
         hologram.setArray4("pings", at);
         hologram.setArray4("when", when);
         hologram.setArray4("holds", holds);
+        hologram.setArray4("foes", findFoes(f));
         hologram.setFloat("count", now.length);
         hologram.setVector3("hue", hue);
         hologram.setVector4(
