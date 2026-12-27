@@ -178,7 +178,8 @@ void main(){
  if(away>.01&&alike<.97){
   vec2 far=ray.xz/(abs(ray.y)+.42)+ray.y*vec2(.68,-.50);
   vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
-  folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
+  // Gone over before the reading stops, or the light of a strike would end there on a circle round the ship.
+  folds=mix(smoothstep(.44,.84,sky.r*.7+small.g*.3),folds,smoothstep(.4,.96,alike));
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
