@@ -1242,6 +1242,46 @@ it("a stack keeps its marks in a crate, and joins only stacks with the same mark
   expect(db.inventoryItem.id.find("plain").quantity).toBe(4);
   expect(db.inventoryItem.id.find(part.id).quantity).toBe(5);
 
+  // A purchase cannot inherit sale XP or trial eligibility from its neighbours.
+  const metal = "iron-ingot";
+  for (const [x, source] of ["shop", "crafted", "created"].entries()) {
+    const id = "metal-" + source;
+    db.inventoryItem.insert({
+      ...part,
+      id,
+      definitionId: metal,
+      x,
+      y: 2,
+      containerId: "pockets-owner",
+      characterId: "char-owner",
+      quantity: 4,
+    });
+    db.inventoryItemPin.insert({
+      ...pin,
+      itemId: id,
+      definitionId: metal,
+      itemRevision: 1n,
+      source,
+    });
+    put(id, 2);
+  }
+  const metals = () =>
+    db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId === crate && i.definitionId === metal,
+    );
+  expect(metals()).toHaveLength(3);
+  put("metal-shop", 2);
+  expect(
+    metals().map((i: Row) => [
+      db.inventoryItemPin.itemId.find(i.id).source,
+      i.quantity,
+    ]),
+  ).toEqual([
+    ["shop", 4],
+    ["crafted", 2],
+    ["split", 2],
+  ]);
+
   // The rest of the marked stack joins, and leaves nothing behind.
   put(cells, 5);
   expect(db.inventoryItem.id.find(part.id).quantity).toBe(10);

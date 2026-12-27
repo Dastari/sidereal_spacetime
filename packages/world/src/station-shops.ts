@@ -98,6 +98,7 @@ import { takeSold } from "./second-hand";
 import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
+import { stackMark, deliveryMark } from "./stack-marks";
 import { paySale } from "./progression";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -251,8 +252,7 @@ export function deliver(
         item.equipmentSlot ||
         !targets.includes(item.containerId) ||
         has >= maxStack ||
-        // Bought goods in a free stack would vanish with it.
-        isTestCopy(ctx, item.id)
+        stackMark(ctx, item.id) !== deliveryMark(definitionId, itemSource)
       )
         return item;
       const pin = a.defs.pin(item);
