@@ -1,3 +1,4 @@
+import { shipLookOf } from "@sidereal/sim/ship-look";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { tryStepOut } from "./eva";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
@@ -189,6 +190,12 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     y: initial.y,
   });
   expect([...db.shipDockingLink.iter()][0]?.state).toBe("docked");
+  const look = shipLookOf(shipPrefabBinding(db, home)!.doc);
+  commands.splice(0, commands.length, {
+    do: "look",
+    look: { ...look, theme: "federation" },
+  });
+  expect(start).toThrow(/research desk/);
   const room = shipPrefabBinding(db, home)!.doc.rooms.find(
     (r) => r.stamp === "room.corridor.2x2",
   )!;

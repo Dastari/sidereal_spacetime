@@ -175,7 +175,7 @@ export function openOwnStationService(
       {
         kind: "text",
         tone: "normal",
-        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay.",
+        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay. Learn new finishes at a research desk under Parts and patterns.",
       },
       {
         kind: "text",

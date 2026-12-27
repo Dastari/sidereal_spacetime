@@ -1,3 +1,6 @@
+import { keepFreight } from "./station-freight";
+import { stationThemesFor } from "./station-builder";
+import { STATION_PATTERNS } from "@sidereal/content/station-patterns";
 /** The research desk on the real module: a found piece, material and time become a blueprint, and
  * the blueprint becomes new pieces with the maker's name. */
 import { beforeAll, expect, test } from "vitest";
@@ -16,7 +19,7 @@ import { levelStart } from "@sidereal/sim/progression";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { freshProgress } from "./progression";
-import { ownResearch } from "./research";
+import { ownResearch, ownSpareShipParts } from "./research";
 import { checkItemRolls } from "./item-rolls";
 import { giveItems } from "./rules/quests";
 import { shipMotionOf } from "./ship-motion";
@@ -178,3 +181,45 @@ test("a spare piece and two hours teach the set, and ten minutes make a piece of
   give({ [BOOTS]: 1 });
   expect(() => study(has(BOOTS)[0].id)).toThrow(/already/);
 }, 120_000);
+
+test("a station pattern needs its own sample and stays with the character who studied it", () => {
+  go(DESK);
+  level(RESEARCH_LEVEL);
+  give(STUDY_BILL);
+  const [pattern, other] = STATION_PATTERNS;
+  operator((ctx) =>
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me),
+      STATION,
+      pattern.sample,
+      "common",
+      1,
+    ),
+  );
+  const sample = mine((ctx) => ownSpareShipParts(ctx)).find(
+    (p) => p.definitionId === pattern.sample,
+  )!;
+  const learn = (planId: string) =>
+    mine((ctx) =>
+      worldModule.startPlanStudy(ctx, {
+        planId,
+        partId: sample.id,
+        ...order(ctx),
+      }),
+    );
+  expect(() => learn(other.id)).toThrow(/sample/);
+  learn(pattern.id);
+  expect(mine((ctx) => stationThemesFor(ctx.db, me))).toEqual(["industrial"]);
+  world.advanceMicros(2n * 3600000000n);
+  collect();
+  expect(mine((ctx) => stationThemesFor(ctx.db, me))).toEqual([
+    "industrial",
+    pattern.theme,
+  ]);
+  expect(mine((ctx) => ownResearch(ctx))[0].blueprints).toContain(pattern.id);
+  expect(
+    mine((ctx) => ownSpareShipParts(ctx)).some((p) => p.id === sample.id),
+  ).toBe(false);
+  expect(() => learn(pattern.id)).toThrow(/already/);
+}, 120000);

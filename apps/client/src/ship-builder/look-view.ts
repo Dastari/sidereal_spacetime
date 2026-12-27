@@ -57,10 +57,12 @@ const fitting = new WeakMap<
 export function lookView(
   design: ShipDesign,
   {
+    themes,
     locked,
     change,
     typed,
   }: {
+    readonly themes?: readonly string[];
     readonly locked: boolean;
     readonly change: (look: Partial<ShipLook>) => void;
     /** The same for what is typed: the ship follows when the hands rest. */
@@ -78,7 +80,9 @@ export function lookView(
     );
   const paint = shipMaterials(ship, catalog).built["hull-paint"] ?? 0;
   return {
-    colours: colours(first.theme),
+    colours: colours(first.theme).filter(
+      (c) => !themes || c.id === first.theme || themes.includes(c.id),
+    ),
     colour: look.theme,
     setColour: (theme) => change({ theme: theme as ShipThemeId }),
     ...(look.cockpit && cockpits.length > 1
