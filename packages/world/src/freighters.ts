@@ -1,3 +1,6 @@
+import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
+import { lostCaptain, type Captain } from "./captains";
+import { cover, masterOf } from "./captain-memory";
 /**
  * Supply ships that can be attacked (#1441, wiki `Design/Features/Proposed/Shop Stock and Deliveries`).
  * Near a player the ship of a delivery flies from the jump gate to its station itself, with the rules
@@ -101,7 +104,25 @@ type Host = NonNullable<
 type Place = Fix & { stationId: string; systemId: string } & (
     { host: Host } | { way: StarSystem["supplyWay"] }
   );
-type Delivery = ReturnType<typeof deliveriesOf>[number];
+type Delivery = Pick<
+  ReturnType<typeof deliveriesOf>[number],
+  "id" | "stationId" | "route" | "loaded" | "flown" | "arrivesMicros"
+> & { master?: Captain };
+const crossing = (master: Captain): Delivery => ({
+  id: master.id,
+  stationId: master.stationId,
+  route: "supply",
+  loaded: true,
+  flown: true,
+  arrivesMicros: master.due,
+  master,
+});
+const captainOf = (db: Db, id: string) =>
+  id.startsWith("captain.") ? db.merchantCaptain.id.find(id) : undefined;
+function voyage(db: Db, id: string): Delivery | null {
+  const captain = captainOf(db, id);
+  return captain ? crossing(captain) : db.stationDelivery.id.find(id);
+}
 type Fix = { x: number; y: number };
 
 const SWITCH = "supply-ships";
@@ -275,7 +296,7 @@ export function freightersAtTheHelm(ctx: Context) {
         });
       if (!envelope) return;
       const place = placeOf(db, row.stationId),
-        delivery = db.stationDelivery.id.find(row.deliveryId),
+        delivery = voyage(db, row.deliveryId),
         course = place && delivery && courseOf(db, place, delivery);
       const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
         round = (goal: Fix) =>
@@ -340,6 +361,15 @@ export function stepFreighters(ctx: Context, previous: bigint | undefined) {
         trip.arrivesMicros
       )
         db.freighterTrip.id.delete(trip.id);
+  // A restricted station must never be betrayed by an approaching ship.
+  // The private account can keep trading while the last leg stays abstract.
+  if (db.connectionPresence.count() > 0n)
+    for (const captain of db.merchantCaptain.by_stage.filter("flight")) {
+      if (db.freighter.count() >= BigInt(CAPTAIN_RULES.awake)) break;
+      const host = db.stationPlanHost.stationId.find(captain.stationId);
+      if (host?.stage === "public")
+        wake(ctx, hosted(host), crossing(captain), players);
+    }
   if (!isOn(db)) return;
   const hosts = [...db.stationPlanHost.iter()].filter((h) => h.stage !== "off");
   for (const place of [...hosts.map(hosted), ...depotsIn(db)])
@@ -378,7 +408,7 @@ function wake(
   for (const other of shipMotionsIn<ShipMotionRow>(db, place.systemId))
     if (apart(other, at) < 80) return;
   const rule = DELIVERY_ROUTES[delivery.route as DeliveryRoute],
-    design = prefabById(rule.ship);
+    design = prefabById(delivery.master?.small ? "fed.s.wren-plan" : rule.ship);
   // The work for its design is spread over the seconds before.
   if (!design || !prepareShipDesign(design.id)) return;
   const { x, y, heading } = at;
@@ -387,18 +417,22 @@ function wake(
     undefined,
     {
       prefabId: design.id,
-      name: `${rule.name} ${shipName(design)}`,
+      name: masterOf(id)?.ship ?? `${rule.name} ${shipName(design)}`,
       pose: { kind: "at", systemId: place.systemId, x, y, heading },
     },
     { boardActor: false, unowned: true },
   );
   // It hauls and flees and does not fight, so it needs no more than what its guns hold.
   armCrewShip(ctx, shipId, false);
+  if (delivery.master?.damage) putDamage(ctx, shipId, delivery.master.damage);
   const trip = db.freighterTrip.id.find(id);
   if (trip?.arrivesMicros === arrivesMicros)
     putDamage(ctx, shipId, trip.damage);
   if (!delivery.flown)
-    db.stationDelivery.id.update({ ...delivery, flown: true });
+    db.stationDelivery.id.update({
+      ...db.stationDelivery.id.find(id)!,
+      flown: true,
+    });
   db.freighter.insert({
     ...{ shipId, deliveryId: id, stationId, arrivesMicros },
     ...{ stage: "hauling", stageMicros: nowOf(ctx), threatShipId: "" },
@@ -426,6 +460,8 @@ function think(
   )
     return lost(ctx, row, ship);
 
+  const master = captainOf(db, row.deliveryId);
+  if (master) cover(ctx, master, ship, players(ship.systemId).ships);
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
     fleeing = row.stage !== "hauling",
@@ -448,7 +484,11 @@ function think(
     // Its damage stays for the rest of its trip.
     const damage = damageOf(db, shipId);
     if (removeShip(ctx, shipId)) {
-      if (damage && row.stage !== "leaving")
+      const asleep = captainOf(db, row.deliveryId);
+      if (asleep) {
+        if (asleep.damage !== damage)
+          db.merchantCaptain.id.update({ ...asleep, damage });
+      } else if (damage && row.stage !== "leaving")
         noteTrip(ctx, kept.deliveryId, { damage });
       return;
     }
@@ -475,7 +515,7 @@ function meansIt(db: Context["db"], stationId: string, shipId: string) {
 function leftOf(ctx: Context, row: Freighter, ship: ShipMotionRow) {
   const { db } = ctx,
     place = placeOf(db, row.stationId),
-    delivery = db.stationDelivery.id.find(row.deliveryId),
+    delivery = voyage(db, row.deliveryId),
     course = place && delivery && courseOf(db, place, delivery);
   if (!course) return;
   const wide = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30;
@@ -494,8 +534,13 @@ function inTime(ctx: Context, row: Freighter, ship: ShipMotionRow) {
 /** The row for the new time. The delivery itself knows how late a ship may be. */
 function delayed(ctx: Context, row: Freighter, arrivesMicros: bigint) {
   const { db } = ctx,
-    before = db.stationDelivery.id.find(row.deliveryId);
+    before = voyage(db, row.deliveryId);
   if (before?.arrivesMicros !== row.arrivesMicros) return row;
+  if (before.master) {
+    if (arrivesMicros <= row.arrivesMicros) return row;
+    db.merchantCaptain.id.update({ ...before.master, due: arrivesMicros });
+    return { ...row, arrivesMicros };
+  }
   delayDelivery(ctx, row.deliveryId, arrivesMicros);
   const { arrivesMicros: arrives } = db.stationDelivery.id.find(
     row.deliveryId,
@@ -515,9 +560,11 @@ function atItsEnd(
 ) {
   const { db } = ctx,
     now = nowOf(ctx),
-    delivery = db.stationDelivery.id.find(row.deliveryId),
+    delivery = voyage(db, row.deliveryId),
     kept = db.stationDeliveryShip.id.find(row.deliveryId),
-    berthed = kept?.arrivesMicros === row.arrivesMicros && !!kept.berthId;
+    berthed =
+      !!delivery?.master ||
+      (kept?.arrivesMicros === row.arrivesMicros && !!kept.berthId);
   if (!delivery) return false;
   if (delivery.arrivesMicros > row.arrivesMicros && !berthed) {
     db.freighter.shipId.update({
@@ -558,18 +605,23 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
   const { db } = ctx,
     { shipId, deliveryId } = row,
     now = nowOf(ctx),
-    due = db.stationDelivery.id.find(deliveryId);
+    due = voyage(db, deliveryId);
   db.freighter.shipId.update({ ...row, stage: "beaten", stageMicros: now });
   settleShipLoss(ctx, shipId, { causationId: "gave-up:" + shipId });
   // Cargo can still be captured. A lost ship cannot finish a radio report.
   const shooter = db.shipDefense.shipId.find(shipId)?.attacker;
   const goods =
     due?.arrivesMicros === row.arrivesMicros
-      ? loseDelivery(ctx, deliveryId)
+      ? due.master
+        ? lostCaptain(ctx, due.master)
+        : loseDelivery(ctx, deliveryId)
       : [];
-  if (goods.length) noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  if (goods.length && !due?.master)
+    noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
   const captured =
-    shooter && goods.length && takePrize(ctx, shooter, row.stationId, goods);
+    shooter &&
+    goods.length &&
+    takePrize(ctx, shooter, due?.master?.from || row.stationId, goods);
   const hull = shipPrefabBinding(db, shipId);
   layCargo(
     ctx,

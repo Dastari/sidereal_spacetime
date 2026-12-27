@@ -135,7 +135,7 @@ test("bridges late assignment to installed deck once, without reappearing on EVA
   );
 });
 
-test("neither direction of a docked hatch nor a prepared deck opens the loading screen", () => {
+test("a prepared deck opens no loading screen, and one behind a hatch that is not ready does", () => {
   vi.useFakeTimers();
   try {
     const change = vi.fn();
@@ -150,12 +150,17 @@ test("neither direction of a docked hatch nor a prepared deck opens the loading 
     ] as const) {
       const hatch = dockedCrossing(from, to, [claim]);
       expect(hatch).toBe(true);
-      scheduleDeckLoading(to, hatch, undefined, () => false, change);
+      scheduleDeckLoading(to, hatch, undefined, () => true, change);
     }
     expect(dockedCrossing("teal", "guest", [claim])).toBe(false);
     scheduleDeckLoading("guest", false, undefined, () => true, change);
     vi.advanceTimersByTime(5000);
     expect(change).not.toHaveBeenCalled();
+    scheduleDeckLoading("teal", true, undefined, () => false, change);
+    vi.advanceTimersByTime(1499);
+    expect(change).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(change).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
   }

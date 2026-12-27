@@ -10,7 +10,11 @@ import {
   roomCrew,
 } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
-import { placeInStationRoom, returnToShip } from "./station-plan-host";
+import {
+  placeInStationRoom,
+  placeOnStation,
+  returnToShip,
+} from "./station-plan-host";
 import { changeSight } from "./station-sight-changes";
 import { stationPlaceOf } from "./station-visit";
 import {
@@ -570,4 +574,50 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(open(last)).toEqual([]);
   expect(pass()).toBeUndefined();
   expect(show("currentInteriorCrew", view())).toContain(other);
+});
+
+test("a crowded arrival reads occupied points once and the next search sees the new arrival", () => {
+  const w = visitor(),
+    other = w.enterPlayer(w.connectDevPlayer("arrival"), "Bob").characterId;
+  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+    const { db } = ctx,
+      first = db.character.id.find(w.characterId)!,
+      visit = db.stationVisit.characterId.find(first.id)!;
+    const at = { deck: visit.deck, x: first.localX, y: first.localY };
+    let scans = 0;
+    const testDb = Object.create(db, {
+      stationVisit: {
+        value: Object.create(db.stationVisit, {
+          by_station: {
+            value: {
+              filter: (id: string) => {
+                scans++;
+                return db.stationVisit.by_station.filter(id);
+              },
+            },
+          },
+        }),
+      },
+    });
+    const during = new Proxy(ctx, {
+      get: (target, key) => (key === "db" ? testDb : Reflect.get(target, key)),
+    });
+    expect(placeOnStation(during, other, stationId, at)).toBe(true);
+    expect(scans).toBe(1);
+    const next = db.character.id.find(other)!;
+    expect(
+      Math.hypot(next.localX - at.x, next.localY - at.y),
+    ).toBeGreaterThanOrEqual(0.8);
+    expect(
+      placeOnStation(ctx, first.id, stationId, {
+        deck: visit.deck,
+        x: next.localX,
+        y: next.localY,
+      }),
+    ).toBe(true);
+    const back = db.character.id.find(first.id)!;
+    expect(
+      Math.hypot(next.localX - back.localX, next.localY - back.localY),
+    ).toBeGreaterThanOrEqual(0.8);
+  });
 });

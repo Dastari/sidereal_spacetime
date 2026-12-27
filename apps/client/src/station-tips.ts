@@ -96,6 +96,14 @@ import type { ShopThings } from "./station-shop-service";
 import type { StationWaysView } from "./station-ways";
 
 export interface StationTipsInput {
+  captains?: readonly {
+    npcId: string;
+    stationId: string;
+    deck: number;
+    room: string;
+    x: number;
+    y: number;
+  }[];
   spot: StationSpot;
   /** Everybody else on the deck, where they are. */
   people: readonly { localX: number; localY: number }[];
@@ -899,9 +907,18 @@ export function stationTips(
     };
   }
   /** Guards and dock staff: one talks with them where they stand. */
-  const persons = [...npcPlaces(station).values()].filter(
-    (npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated,
-  );
+  const persons = [
+    ...npcPlaces(station).values(),
+    ...(input.captains ?? [])
+      .filter((c) => c.stationId === stationId)
+      .map((c) => ({
+        ...c,
+        id: c.npcId,
+        pieceId: c.npcId,
+        rooms: [c.room],
+        shopId: undefined,
+      })),
+  ].filter((npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated);
   function personThing(id: string): TipObject | undefined {
     const at = persons.find((npc) => npc.pieceId === id),
       npc = at && npcProfile(at.id);
