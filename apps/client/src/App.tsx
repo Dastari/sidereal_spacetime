@@ -87,7 +87,8 @@ import {
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
-  autopilotLine,
+  createShipRoute,
+  routeLine,
   createAutopilot,
   createAutopilotNotice,
   flightInput,
@@ -697,6 +698,7 @@ export default function App({
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [autopilotNotice] = useState(createAutopilotNotice);
+  const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
   useEffect(
     () => () => {
@@ -3357,9 +3359,9 @@ export default function App({
   autopilot.follow(routeScope ?? "", shipOrder);
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
-  const autopilotText =
+  const shipRoute =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
-      ? autopilotLine(
+      ? routeOf(
           shipOrder,
           evaShipPose,
           [
@@ -3376,7 +3378,8 @@ export default function App({
           envelope,
           !!transit,
         )
-      : autopilot.gaveUp;
+      : undefined;
+  const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
@@ -4095,6 +4098,10 @@ export default function App({
                 }
               : undefined,
           defense: shipDefense,
+          ping:
+            seated && c && ready && prefabShip
+              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -4142,6 +4149,7 @@ export default function App({
             !!cruiseRelation,
           cruiseSpeed: cruise.active ? cruiseSpeed(envelope) : undefined,
           autopilot: autopilotText,
+          route: shipRoute,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
@@ -4903,6 +4911,12 @@ export default function App({
         enabled: !defense.enabled,
       }),
     );
+  };
+  const sendSensorPing = () => {
+    const { ship, uiState } = live.current,
+      conn = connection.current;
+    if (!conn?.isActive || !ship || !uiState.seated) return;
+    void perform(() => conn.reducers.sensorPing({ shipId: ship.id }));
   };
   const toggleDark = () => {
     const { ship, uiState } = live.current;
@@ -6719,6 +6733,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  ping: sendSensorPing,
                   lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
@@ -8018,8 +8033,9 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation &&
-        (!!transit || cruise.active || autopilot.stage === "Cruising"),
+        !!uiState.shipHud?.afterburner?.active ||
+        (!!cruiseRelation &&
+          (!!transit || cruise.active || autopilot.stage === "Cruising")),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -8918,24 +8934,26 @@ export default function App({
           return guided &&
             group.enabled.some((m) => m.mount === id && m.group === "missiles")
             ? lock?.ready
-              ? 0
+              ? (view.current?.helmCursorBearing(id) ?? 0)
               : undefined
             : view.current?.helmBearing(ship.id, id);
         },
         (m, localHeading) =>
           m.group === "missiles"
-            ? conn.reducers.launchShipMissile({
+            ? conn.reducers.launchShipMissileAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 targetShipId: guided && lock?.ready ? lock.targetShipId : "",
                 variant,
                 payload: warhead,
                 operationId: createOperationId(),
               })
-            : conn.reducers.fireShipMountAt({
+            : conn.reducers.fireShipMountAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 operationId: createOperationId(),
               }),
@@ -9094,6 +9112,8 @@ export default function App({
       switch (id) {
         case "return-fire":
           return once(toggleDefense);
+        case "sensor-ping":
+          return once(sendSensorPing);
         case "dark":
           return once(toggleDark);
         case "front-lights":

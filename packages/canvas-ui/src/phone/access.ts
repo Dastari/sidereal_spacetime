@@ -5,7 +5,13 @@ import {
   drawStationStaffButton,
   stationStaffLabel,
 } from "../station-lift";
-import { drawWayChip, wayChipWidth, wayShown } from "../way-notice";
+import {
+  dismissWay,
+  drawWayChip,
+  WAY_LINE,
+  wayChipWidth,
+  wayShown,
+} from "../way-notice";
 import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
@@ -185,7 +191,7 @@ export function warnings(
     way = wayShown(ui, notice),
     station = way?.form === "line" ? way : undefined;
   if (way?.form === "chip" && notice) {
-    // Folded away: a sign at the end of the row, and a tap says it once more.
+    // Folded: a sign at the end of the row, and a tap sends it away.
     const w = Math.min(area.w / 2, wayChipWidth(ui, way));
     drawWayChip(
       ui,
@@ -207,6 +213,14 @@ export function warnings(
       s.contextNotice?.title ??
       s.zones?.join(" / "));
   if (!title) return;
+  // Before the texts, which are only pictures. A tap sends it away.
+  if (notice && station && !shout && !security)
+    ui.hits.push({
+      id: WAY_LINE,
+      rect: { ...area, h: 44 },
+      label: `${station.title}. ${station.advice}. Press to hide`,
+      action: () => dismissWay(ui, notice),
+    });
   const detail =
     shout?.text ??
     security?.status ??

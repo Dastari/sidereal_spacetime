@@ -121,16 +121,13 @@ export function createRockFades(scene: Scene) {
     },
     /** Those that are out of sight and still fade, for their shadows. */
     *leaving() {
-      for (const [id, { node, x, y, radius }] of going)
+      for (const [id, { node }] of going)
         if (
           appearFades(scene)!.leaving(node) &&
           !now.has(id.split(BEFORE)[0]!) &&
           (!id.includes(BEFORE) || id.endsWith(BEFORE + "cut"))
         )
-          yield {
-            ...{ x, y, height: node.position.y },
-            radius: radius * share(id, node),
-          };
+          yield { node, share: share(id, node) };
     },
     /** One that was leaving and is back. */
     back<T extends Rock>(id: string): T | undefined {
