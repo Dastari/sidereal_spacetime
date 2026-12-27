@@ -7,6 +7,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { isEvaTetherMode, type EvaTetherMode } from "@sidereal/sim/eva-tether";
 import { setMeshRole } from "../mesh-roles";
+import type { SpaceHold } from "./eva-hands";
 
 /** Active projected links only. Ship anchors share the viewer's EVA body frame. */
 export interface EvaTetherSceneState {
@@ -133,6 +134,9 @@ function createCable(
     mode,
     seen: 0,
     span: new Vector3(),
+    end: new Vector3(),
+    /** A tractor beam and no line. */
+    beam: false,
     bow: 0,
   };
 }
@@ -158,7 +162,12 @@ export function createEvaTethers(
   scene: Scene,
   shipRoot: TransformNode,
   mount: (id: string, out: Vector3) => boolean,
+  /** Where the line runs through the hands of a body, and how firmly: 0 to 1. */
+  grip?: (id: string, out: Vector3) => number,
 ) {
+  /** From the belt to the hands, by the body that has hold of its line. */
+  const LOOP = "|loop";
+  const held = new Vector3();
   const cables = new Map<string, ReturnType<typeof createCable>>();
   let material: StandardMaterial | undefined;
   let frame = 0;
@@ -167,7 +176,80 @@ export function createEvaTethers(
     span = new Vector3();
   const side = new Vector3(),
     up = new Vector3();
+  /** Draws a line from `start` to `end`. */
+  const draw = (
+    id: string,
+    mode: EvaTetherMode,
+    bows: (length: number) => number,
+    width = 1,
+  ) => {
+    end.subtractToRef(start, span);
+    const length = span.length();
+    if (!Number.isFinite(length) || length < 0.01) return;
+    let cable = cables.get(id);
+    if (!cable) {
+      if (!material) {
+        material = new StandardMaterial("eva-tether", scene);
+        material.disableLighting = true;
+        material.emissiveColor = Color3.White();
+        material.backFaceCulling = false;
+      }
+      cable = createCable(scene, material, mode);
+      cables.set(id, cable);
+    }
+    const { mesh, positions } = cable;
+    cable.seen = frame;
+    if (cable.mode !== mode) {
+      mesh.updateVerticesData(VertexBuffer.ColorKind, palette[mode]);
+      cable.mode = mode;
+    }
+    // Local vertices preserve precision even when the suit is far from its ship.
+    mesh.position.copyFrom(start);
+    const bow = bows(length);
+    // Translating a stationary pair needs only the mesh transform.
+    if (cable.span.equals(span) && cable.bow === bow) return cable;
+    cable.span.copyFrom(span);
+    cable.bow = bow;
+    side.set(-span.z, 0, span.x);
+    if (side.lengthSquared() < 1e-8) side.set(1, 0, 0);
+    else side.normalize();
+    Vector3.CrossToRef(side, span, up);
+    up.normalize();
+    const collar = Math.min(0.09, 0.16 / length);
+    let p = 0;
+    for (let i = 0; i < rings; i++) {
+      const e = Math.min(i, rings - 1 - i);
+      const t =
+        i < 2
+          ? (i * collar) / 2
+          : i > rings - 3
+            ? 1 - (e * collar) / 2
+            : collar + ((1 - 2 * collar) * (i - 2)) / spans;
+      const radius = (e < 2 ? 0.047 : 0.022) * width;
+      const bend = 4 * t * (1 - t) * bow;
+      for (const point of profile) {
+        const x = bend + radius * point.x,
+          y = radius * point.y;
+        positions[p++] = t * span.x + x * side.x + y * up.x;
+        positions[p++] = t * span.y + y * up.y;
+        positions[p++] = t * span.z + x * side.z + y * up.z;
+      }
+    }
+    mesh.updateVerticesData(VertexBuffer.PositionKind, positions, true);
+    return cable;
+  };
   return {
+    /** The line of this body as it was drawn last: where it ends, and whether it is drawn in. */
+    line(id: string): SpaceHold | undefined {
+      const cable = cables.get(id);
+      return (
+        cable && {
+          kind: cable.beam ? "beam" : "line",
+          to: cable.end,
+          pulls: cable.mode === "reel_in",
+        }
+      );
+    },
     update(
       links?: readonly EvaTetherSceneState[],
       worldOrigin?: { x: number; y: number },
@@ -209,22 +291,36 @@ export function createEvaTethers(
           } else continue;
         }
 
-        end.subtractToRef(start, span);
-        const length = span.length();
-        if (!Number.isFinite(length) || length < 0.01) continue;
-        let cable = cables.get(id);
-        if (!cable) {
-          if (!material) {
-            material = new StandardMaterial("eva-tether", scene);
-            material.disableLighting = true;
-            material.emissiveColor = Color3.White();
-            material.backFaceCulling = false;
-          }
-          cable = createCable(scene, material, mode);
-          cables.set(id, cable);
+        const beam =
+          link.targetKind !== "ship_anchor" && link.targetKind !== "eva_body";
+        // The hands take the line up before the chest: it runs on from there, and a loop hangs
+        // between them and the belt. A beam comes out of the open hand.
+        const firm = link.fromWorld ? 0 : (grip?.(id, held) ?? 0);
+        if (firm > 0.05) {
+          Vector3.LerpToRef(start, held, firm, held);
+          const far = end.clone();
+          end.copyFrom(held);
+          if (!beam) draw(id + LOOP, mode, () => 0.12 * firm);
+          start.copyFrom(held);
+          end.copyFrom(far);
         }
-        const { mesh, positions } = cable;
-        cable.seen = frame;
+        const cable = draw(
+          id,
+          mode,
+          // Slack bows sideways in zero gravity. This is only a visual cue, never a physics step.
+          (length) =>
+            mode === "slack"
+              ? Math.min(
+                  0.65,
+                  length * 0.12,
+                  Math.max(0, maxLengthM - length) * 0.4,
+                )
+              : 0,
+          link.width,
+        );
+        if (!cable) continue;
+        cable.end.copyFrom(end);
+        cable.beam = beam;
         if (link.targetKind === "ship_anchor") {
           cable.socket ??= hullSocket(
             scene,
@@ -235,52 +331,6 @@ export function createEvaTethers(
           cable.socket.dispose();
           cable.socket = undefined;
         }
-        if (cable.mode !== mode) {
-          mesh.updateVerticesData(VertexBuffer.ColorKind, palette[mode]);
-          cable.mode = mode;
-        }
-        // Local vertices preserve precision even when the suit is far from its ship.
-        mesh.position.copyFrom(start);
-        // Slack bows sideways in zero gravity. This is only a visual cue, never a physics step.
-        const bow =
-          mode === "slack"
-            ? Math.min(
-                0.65,
-                length * 0.12,
-                Math.max(0, maxLengthM - length) * 0.4,
-              )
-            : 0;
-        // Translating a stationary pair needs only the mesh transform.
-        if (cable.span.equals(span) && cable.bow === bow) continue;
-        const width = link.width ?? 1;
-        cable.span.copyFrom(span);
-        cable.bow = bow;
-        side.set(-span.z, 0, span.x);
-        if (side.lengthSquared() < 1e-8) side.set(1, 0, 0);
-        else side.normalize();
-        Vector3.CrossToRef(side, span, up);
-        up.normalize();
-        const collar = Math.min(0.09, 0.16 / length);
-        let p = 0;
-        for (let i = 0; i < rings; i++) {
-          const e = Math.min(i, rings - 1 - i);
-          const t =
-            i < 2
-              ? (i * collar) / 2
-              : i > rings - 3
-                ? 1 - (e * collar) / 2
-                : collar + ((1 - 2 * collar) * (i - 2)) / spans;
-          const radius = (e < 2 ? 0.047 : 0.022) * width;
-          const bend = 4 * t * (1 - t) * bow;
-          for (const point of profile) {
-            const x = bend + radius * point.x,
-              y = radius * point.y;
-            positions[p++] = t * span.x + x * side.x + y * up.x;
-            positions[p++] = t * span.y + y * up.y;
-            positions[p++] = t * span.z + x * side.z + y * up.z;
-          }
-        }
-        mesh.updateVerticesData(VertexBuffer.PositionKind, positions, true);
       }
       for (const [id, cable] of cables) {
         if (cable.seen === frame) continue;

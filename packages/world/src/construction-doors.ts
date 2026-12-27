@@ -1,3 +1,4 @@
+import { inSomeonesArms } from "./cargo-in-beam";
 import { deckGeometryCache } from "./deck-geometry-cache";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
@@ -246,7 +247,7 @@ const shipCratesOn = (
   deckId: string,
 ) =>
   [...(ctx.db.shipCargoContainer?.by_ship.filter(instanceId) ?? [])].filter(
-    (c) => c.deckId === deckId,
+    (c) => c.deckId === deckId && !inSomeonesArms(ctx.db, c.id),
   );
 
 /**
