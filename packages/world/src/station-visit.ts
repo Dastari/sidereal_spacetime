@@ -3,6 +3,7 @@
  * "who stands on my deck" or "what can I see": crew, shots, items, containers.
  * Reads only. Tables may be missing in the small databases of older tests.
  */
+import { stationStaff } from "./station-staff";
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -281,7 +282,7 @@ export function stationCargo(
       visitId: visit.visitId,
       characterId: actor.id,
       owner: visit.owner,
-      role: ctx.db.stationTester?.owner.find(visit.owner)
+      role: stationStaff(ctx.db, visit.owner)
         ? ("staff" as const)
         : ("visitor" as const),
       admittedVia: "dock" as const,
