@@ -4,6 +4,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { investigate, report, witnesses, type Report } from "./station-witness";
 import type world from "./index";
 import { stationPieceRows } from "@sidereal/content/station-things";
 import { lockRules } from "@sidereal/content/station-panels";
@@ -249,11 +250,28 @@ export function rememberTaking(
       );
   if (!place || lock?.target !== containerId) return;
   queueRefill(ctx, place.stationId, containerId, lock.stock);
+  investigate(ctx, place.stationId, place.station, place, "trace");
+  const room = place.room && place.station.rooms.get(place.room);
+  if (
+    ctx.db.stationTester?.owner.find(actor!.owner) ||
+    (room && areaRight(ctx, place.stationId, room, characterId)) ||
+    ["card", "code"].includes(validPass(ctx, characterId, containerId) ?? "")
+  )
+    return;
+  const eyes = witnesses(ctx, characterId);
+  if (!eyes.length) return;
+  report(ctx, place, characterId, "take:" + itemId, eyes, containerId);
+}
+export function recordTaking(
+  ctx: Context,
+  { kind, stationId, characterId, detail: containerId }: Report,
+) {
+  const itemId = kind.slice(5);
   const row = {
     itemId,
     characterId,
     containerId,
-    stationId: place.stationId,
+    stationId,
     until:
       ctx.timestamp.microsSinceUnixEpoch +
       BigInt(lockRules.controlSeconds) * 1000000n,

@@ -152,6 +152,7 @@ async function client(token?: string) {
           tables.ownIdentityLinks,
           tables.ownAppearance,
           tables.ownCharacters,
+          tables.ownBackground,
           tables.ownShips,
           tables.ownStations,
           tables.ownAuthoredFlights,

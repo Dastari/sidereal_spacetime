@@ -323,7 +323,7 @@ function refresh(ctx: Context, t: Trade) {
     return close(
       ctx,
       t,
-      "Trade ended. Stay together on deck, away from the helm.",
+      "Trade ended. Both players must be alive, nearby and on foot.",
     );
   let n = 0,
     removed = false;
@@ -598,7 +598,13 @@ function settle(ctx: Context, t: Trade, a: Bag, b: Bag) {
       ...from.outgoing.map(
         (i) => i.quantity + " × " + from.bag.defs.item(i.before).name,
       ),
-      ...(from.side.credits ? [from.side.credits + " credits"] : []),
+      ...(from.side.credits
+        ? [
+            from.side.credits === 1n
+              ? "1 credit"
+              : from.side.credits + " credits",
+          ]
+        : []),
     ].join(", ") || "nothing") +
     ".";
   close(ctx, t, receipt(right), receipt(left));

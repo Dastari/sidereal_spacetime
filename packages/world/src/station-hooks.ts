@@ -4,6 +4,10 @@
  * in station-power.ts.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import { stationSections } from "@sidereal/sim/station-sections";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { investigate } from "./station-witness";
+import { stationStructureOf } from "./station-visit";
 import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
 import { closeConsoles } from "./station-computers";
@@ -57,6 +61,10 @@ export function onStationLeave(
   characterId: string,
   _stationId: string,
 ) {
+  for (const r of [
+    ...(ctx.db.witnessReport?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.witnessReport.id.delete(r.id);
   ctx.db.areaWarning?.characterId.delete(characterId);
   ctx.db.lockFocus?.characterId.delete(characterId);
   for (const row of [
@@ -91,6 +99,14 @@ export function onStationSectionPower(
 ) {
   linesSectionPower(ctx, stationId, sectionId, level, atMicros);
   stateSectionPower(ctx, stationId);
+  if (level !== "mains" && ctx.db.witnessReport) {
+    const station = stationStructureOf(ctx, stationId);
+    const sections = station && stationSections(station.plan);
+    if (station && sections)
+      for (const eye of cameraEyes(station).values())
+        if (sections.ofRoom.get(eye.room) === sectionId)
+          investigate(ctx, stationId, station, eye, "camera");
+  }
 }
 /** The coolant of the station stopped going round, or goes round again. */
 export function onStationCooling(

@@ -115,8 +115,9 @@ export function runAction(
       return warnByWatch(ctx, characterId, stationId);
     case "raise-alarm": {
       const place = stationPlaceOf(ctx, characterId);
-      if (place?.stationId === stationId)
-        raiseAlarm(ctx, stationId, heardAt(ctx, stationId, place) ?? place);
+      const bang =
+        place?.stationId === stationId && heardAt(ctx, stationId, place);
+      if (bang) raiseAlarm(ctx, stationId, bang);
       return;
     }
     case "station-state": {

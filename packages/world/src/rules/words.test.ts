@@ -23,6 +23,7 @@ import { changeMoney, moneyOf } from "../wallet";
 import { runAction } from "./actions";
 import { factsOf, noteKey } from "./facts";
 import { giveItems } from "./quests";
+import { bangOf } from "../station-hearing";
 
 const PERSON = "keystone.general",
   CHITS = "chits:federation",
@@ -229,7 +230,7 @@ test.each(Object.keys(ASKED) as Question["is"][])(
 );
 
 /** What the other tests of this folder do not play: they cover money, gifts, quests and scenes. */
-test("a rule takes things, forgets, and raises the alarm where the player stands", () => {
+test("a rule takes things, forgets, and raises the alarm where something was heard", () => {
   giveItems(w.as(1), "c1", [{ item: KIT, count: 3 }]);
   const had = carried(KIT);
   run({ do: "take-item", item: KIT, count: 2 });
@@ -243,6 +244,10 @@ test("a rule takes things, forgets, and raises the alarm where the player stands
   run({ do: "remember", key: "met" });
   run({ do: "forget", key: "met" });
   expect(w.db.personNote.id.find(noteKey(PERSON, "c1", "met"))).toBeUndefined();
+  // Nobody heard anything, so there is nothing to raise it for (#2197).
+  run({ do: "raise-alarm" });
+  expect(alarmOn(w.ctx, STATION)).toBeUndefined();
+  bangOf(w.ctx, "c1", 20);
   run({ do: "raise-alarm" });
   expect(alarmOn(w.ctx, STATION)).toMatchObject({ room: "atrium" });
   // Whoever was told of a hidden place knows it, and is not told again.

@@ -33,7 +33,9 @@ const CALM: Colour = [0.14, 0.5, 0.95],
 export function areaColour({
   level,
   stage,
-}: Pick<SeenArea, "level" | "stage">): Colour {
+  quiet,
+}: Pick<SeenArea, "level" | "stage" | "quiet">): Colour {
+  if (quiet) return [0.37, 0.6, 0.58];
   if (stage === "alerted") return ALERT;
   const k = Math.min(1, level / 0.5);
   return [0, 1, 2].map(
@@ -260,7 +262,7 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
             rays;
           d.mesh.position.set(w.x, floorM + OVER_M, -w.y);
           d.mesh.rotation.y = -w.yaw;
-          d.shown = Math.min(1, d.shown + step);
+          d.shown = Math.min(area.quiet ? 0.3 : 1, d.shown + step);
           d.colour = areaColour(area);
           tint(d);
           if (!d.mesh.isEnabled()) {

@@ -20,6 +20,8 @@ import {
   MILITARY_GUN_CATALOG,
 } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { COVER_HEIGHT_M } from "@sidereal/sim/cover";
+import { VAULT_LANDING_M, vaultPlace, vaultSeconds } from "@sidereal/sim/vault";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
@@ -415,6 +417,49 @@ function sampled(at: Triangles, pitch = 0.015) {
   }
   return out;
 }
+it("carries the worn pack over the upper edge of thin cover on the way down", async () => {
+  for (const back of ["field-pack", "wardrobe-suit-pack"]) {
+    const d = await dressed({ back });
+    const pack = sampled(d.worn(/^chest$/, /back\./));
+    expect(pack.length).toBeGreaterThan(0);
+    for (const quick of [false, true]) {
+      const nearM = quick ? 0.9 : 0.4,
+        farM = nearM + 0.2;
+      const over = {
+        fromX: 0,
+        fromY: 0,
+        toX: 0,
+        toY: farM + VAULT_LANDING_M[quick ? "leap" : "climb"],
+        nearM,
+        farM,
+        highNearM: nearM,
+        highFarM: farM,
+        heightM: COVER_HEIGHT_M,
+        quick,
+      };
+      for (let i = 0; i < 45; i++)
+        d.step(0, quick ? SPRINT_SPEED_MPS : 1.7, { sprinting: quick });
+      const p = new Vector3();
+      for (let seconds = 0; seconds < vaultSeconds(over); seconds += DT) {
+        d.crew.root.position.z = -vaultPlace(over, seconds).y;
+        d.step(0, 0, { vault: { over, seconds } });
+        const chest = d.carried("chest");
+        // Test the lip itself. Once landed the pack may rest against the vertical face.
+        const crosses = pack.some((point) => {
+          Vector3.TransformCoordinatesToRef(point, chest, p);
+          return (
+            -p.z > nearM &&
+            -p.z < farM &&
+            p.y <= over.heightM &&
+            p.y > over.heightM - 0.04
+          );
+        });
+        expect(crosses, back + " at " + seconds + " s").toBe(false);
+      }
+    }
+  }
+});
+
 /** Smallest distance between body parts and the held or slung item, metres. */
 function itemGap(d: Dressed, bones: string[]) {
   const parts = bones.map((bone) => ({

@@ -50,6 +50,7 @@ import CaptureConstructionBlueprintReducer from "../capture_construction_bluepri
 import CarveRockReducer from "../carve_rock_reducer";
 import ChangeFactoryOrderReducer from "../change_factory_order_reducer";
 import ChangeShipReducer from "../change_ship_reducer";
+import ChooseBackgroundReducer from "../choose_background_reducer";
 import ChooseDialogueReducer from "../choose_dialogue_reducer";
 import ChooseHangarReducer from "../choose_hangar_reducer";
 import ChooseShipScreenReducer from "../choose_ship_screen_reducer";
@@ -69,6 +70,7 @@ import CollectSalvageByDroneReducer from "../collect_salvage_by_drone_reducer";
 import ComeBackAtBeaconReducer from "../come_back_at_beacon_reducer";
 import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
+import CreateWithBackgroundReducer from "../create_with_background_reducer";
 import CrossLeadReducer from "../cross_lead_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "../deliver_hull_plan_trial_reducer";
@@ -380,6 +382,7 @@ export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstruct
 export type CarveRockParams = __Infer<typeof CarveRockReducer>;
 export type ChangeFactoryOrderParams = __Infer<typeof ChangeFactoryOrderReducer>;
 export type ChangeShipParams = __Infer<typeof ChangeShipReducer>;
+export type ChooseBackgroundParams = __Infer<typeof ChooseBackgroundReducer>;
 export type ChooseDialogueParams = __Infer<typeof ChooseDialogueReducer>;
 export type ChooseHangarParams = __Infer<typeof ChooseHangarReducer>;
 export type ChooseShipScreenParams = __Infer<typeof ChooseShipScreenReducer>;
@@ -399,6 +402,7 @@ export type CollectSalvageByDroneParams = __Infer<typeof CollectSalvageByDroneRe
 export type ComeBackAtBeaconParams = __Infer<typeof ComeBackAtBeaconReducer>;
 export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraphReducer>;
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
+export type CreateWithBackgroundParams = __Infer<typeof CreateWithBackgroundReducer>;
 export type CrossLeadParams = __Infer<typeof CrossLeadReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DeliverHullPlanTrialParams = __Infer<typeof DeliverHullPlanTrialReducer>;

@@ -130,6 +130,7 @@
     "./crew-voxel-face": "./src/crew-voxel-face.ts",
     "./appearance": "./src/appearance.ts",
     "./consumables": "./src/consumables.ts",
+    "./backgrounds": "./src/backgrounds.ts",
     "./progression": "./src/progression.ts",
     "./skill-parts": "./src/skill-parts.ts",
     "./inventory": "./src/inventory.ts",

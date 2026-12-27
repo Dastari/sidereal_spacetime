@@ -126,7 +126,7 @@ import {
 } from "./ship-lamps";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
-import type { EntryState } from "@sidereal/canvas-ui/entry";
+import type { EntryActions, EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
@@ -607,7 +607,7 @@ export type GamePresentation = {
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
-  create: (name: string, look: CrewAppearance) => Promise<boolean>;
+  create: EntryActions["create"];
   customize: (look: CrewAppearance) => Promise<boolean>;
   /** In the world the connection dropped, or gave up for good. */
   outage?: "reconnecting" | "stopped";
@@ -837,6 +837,7 @@ export default function App({
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
   const [roster] = useState(createRosterReader);
+  const lastCreation = useRef({ request: "", operationId: "" });
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
@@ -1581,10 +1582,15 @@ export default function App({
               servicePanel.startsWith(READ_PANEL),
           };
     invalidate();
-    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    // These rows can change without any HUD change, e.g. a visitor flies into boarding range.
     const unlisten = shopOfPanel(servicePanel)
       ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
-      : undefined;
+      : servicePanel === "eva-links"
+        ? getDomainRevisionHandle(c)?.subscribe(
+            ["eva", "admission"],
+            invalidate,
+          )
+        : undefined;
     return () => {
       unlisten?.();
       if (source) pageScreens.close();
@@ -2857,7 +2863,7 @@ export default function App({
     ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined;
   const traders =
     c && actor && ready && !seated && !trade
-      ? tradeTargets(c, actor, deckHere)
+      ? tradeTargets(c, actor, deckHere, stationHere ? undefined : prefabShip)
       : [];
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
@@ -3882,6 +3888,23 @@ export default function App({
     isAdmin,
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
+    biography: () => {
+      const current = connection.current;
+      const row = current?.db.ownBackground.iter().next().value;
+      if (!current || !row?.characterId || row.characterId !== actor?.id)
+        return;
+      return {
+        characterId: row.characterId,
+        story: row.story,
+        faction: row.faction,
+        save: (choice) =>
+          current.reducers.chooseBackground({
+            ...choice,
+            characterId: row.characterId,
+            operationId: createOperationId(),
+          }),
+      };
+    },
     audio: gameAudio.mix(),
     graphics: view.current?.getGraphicsSettings(),
     antialiasing: view.current?.getAntialiasing(),
@@ -9407,6 +9430,7 @@ export default function App({
         : !showingDeckLoad && ready && c && !(entering && actor)
           ? {
               kind: "character",
+              starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
                 location:
@@ -9457,12 +9481,22 @@ export default function App({
       },
       cancel: () => setEntering(false),
       select: selectEntryCharacter,
-      create: (name, look) =>
+      create: (name, look, choice) =>
         entryAction("create", async (current) => {
-          await current.reducers.createCrewCharacter({
+          const args = {
+            ...choice,
             name,
             appearanceJson: JSON.stringify(look),
-            operationId: createOperationId(),
+          };
+          const request = JSON.stringify(args);
+          if (lastCreation.current.request !== request)
+            lastCreation.current = {
+              request,
+              operationId: createOperationId(),
+            };
+          await current.reducers.createWithBackground({
+            ...args,
+            operationId: lastCreation.current.operationId,
           });
         }),
       customize: (look) =>

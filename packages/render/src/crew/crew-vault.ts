@@ -312,7 +312,9 @@ function leap(v: Vault): Moves {
     lead: c([
       [0, runs ? 0.02 : 0],
       [a, runs ? -0.02 : -0.12],
-      [b, -0.08],
+      // Carry the pack past the far edge before dropping into the landing crouch.
+      [b, 0.25],
+      [b + (1 - b) * 0.7, runs ? 0 : 0.12],
       [1, 0],
     ]),
     pitch: c([
@@ -320,7 +322,7 @@ function leap(v: Vault): Moves {
       [a * 0.6, runs ? 0.3 : 0.05],
       [a, runs ? 0.4 : 0.2],
       [mid, 0.5],
-      [b, 0.3],
+      [b, 0.5],
       [1, runs ? 0.15 : 0],
     ]),
     roll: c([

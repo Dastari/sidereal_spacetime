@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { createPlayerTrade, type PlayerTrade } from "./player-trade";
+import { createPlayerTrade, tradeBag, type PlayerTrade } from "./player-trade";
 import { drawTransferSlot } from "./slot-grid";
 import type { InventoryState } from "./inventory";
 
@@ -58,6 +58,22 @@ it("reviews server terms, takes storage drops without moving items and accepts o
     carriedMassKg: 0,
     carryLimitKg: 10,
   };
+  const canister = { ...item, id: "tank", definitionId: "resource-canister" };
+  const contents = {
+    ...bag.containers[0]!,
+    id: "inside",
+    parentItemId: canister.id,
+    kind: "liquid" as const,
+    amountLitres: 1,
+  };
+  const withCanister = {
+    ...bag,
+    items: [item, canister],
+    containers: [...bag.containers, contents],
+  };
+  expect(tradeBag(withCanister)).toEqual([item]);
+  contents.amountLitres = 0;
+  expect(tradeBag(withCanister)).toEqual([item, canister]);
   const send = vi.fn(),
     trade = createPlayerTrade(f.ui, send);
   f.ui.draw = () => {

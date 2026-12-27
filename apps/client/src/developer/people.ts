@@ -1204,6 +1204,18 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       title: "Eyes and ears",
       fields: [
         {
+          id: "camera-desk",
+          label: "Watches cameras",
+          kind: "toggle",
+          disabled: disabled || !("seat" in post.place) || !!round,
+          value: !!post.cameraDesk,
+          onChange: (on: boolean) =>
+            change((p) => {
+              if (on) p.cameraDesk = true;
+              else delete p.cameraDesk;
+            }),
+        },
+        {
           id: "watches",
           label: "Tells the security",
           kind: "toggle",

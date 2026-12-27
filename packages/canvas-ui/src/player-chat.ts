@@ -190,7 +190,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     }
     return result;
   };
-  const draw = (bottom: number) => {
+  const draw = (bottom: number, besideWindow = false) => {
     update();
     if (!actor) return;
     const phone = ui.phone;
@@ -260,24 +260,25 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       }
       const h = Math.min(350, bottom - 10),
         y = bottom - h;
-      const panel = { x: 12, y, w, h };
+      const x = besideWindow ? ui.width - w - 12 : 12;
+      const panel = { x, y, w, h };
       ui.panel(panel, true);
       ui.panels.push(panel);
       drawTabs(
         ui,
         "chat-tabs",
-        { x: 22, y: y + 6, w: w - 60, h: 36 },
+        { x: x + 10, y: y + 6, w: w - 60, h: 36 },
         tabProps,
       );
       drawButton(
         ui,
         "chat-close",
         "×",
-        { x: w - 30, y: y + 6, w: 34, h: 34 },
+        { x: x + w - 42, y: y + 6, w: 34, h: 34 },
         close,
         { description: "Close chat" },
       );
-      return { x: 22, y: y + 48, w: w - 20, h: h - 58 };
+      return { x: x + 10, y: y + 48, w: w - 20, h: h - 58 };
     };
     const r = frame();
     const bar = phone ? 48 : 40,

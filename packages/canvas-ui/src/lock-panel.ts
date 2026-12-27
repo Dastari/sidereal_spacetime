@@ -10,8 +10,17 @@ export interface LockPanel {
   actions: readonly string[];
   grade: number;
 }
+/** A notice of security says who noticed on a line of its own, so that nothing is cut off. */
+const statusLines = ({ target, grade, status }: LockPanel) => {
+  if (grade) return [`Grade ${grade} · ${status}`];
+  const [who, ...what] = status.split(" · ");
+  return target === "notice" && what.length > 1
+    ? [who!, what.join(" · ")]
+    : [status];
+};
 export const lockPanelHeight = (panel: LockPanel) =>
-  66 +
+  48 +
+  18 * statusLines(panel).length +
   46 * Math.ceil(panel.actions.length / (panel.actions.length > 4 ? 2 : 1));
 export function drawLockPanel(
   ui: CanvasUI,
@@ -32,16 +41,12 @@ export function drawLockPanel(
     width: r.w - (panel.grade ? 58 : 24),
     color: palette.text,
   });
-  drawText(
-    ui,
-    panel.grade ? `Grade ${panel.grade} · ${panel.status}` : panel.status,
-    r.x + 12,
-    r.y + 32,
-    {
+  statusLines(panel).forEach((line, i) =>
+    drawText(ui, line, r.x + 12, r.y + 32 + i * 18, {
       size: 14,
       width: r.w - 24,
       color: palette.gold,
-    },
+    }),
   );
   const columns = panel.actions.length > 4 ? 2 : 1;
   const width = (r.w - 16) / columns;
