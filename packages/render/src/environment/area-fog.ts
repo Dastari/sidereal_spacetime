@@ -476,7 +476,7 @@ export function createAreaFog(
                 0.5 *
                   Math.min(1, fog.density / Math.max(0.01, out.lies.where.z))),
             shape: farShape.set(
-              ...([out.fog.density, out.fog.clearM] as const),
+              ...([out.lies.where.z, out.fog.clearM] as const),
               ...([out.fog.reachM, out.fog.lanes] as const),
             ),
             size: farSize.set(turns, out.shown, now.age, light),
