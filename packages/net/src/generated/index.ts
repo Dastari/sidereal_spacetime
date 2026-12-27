@@ -419,6 +419,7 @@ import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAreaPassesRow from "./own_area_passes_table";
 import OwnArenaPrizesRow from "./own_arena_prizes_table";
+import OwnArrivalSceneryRow from "./own_arrival_scenery_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
@@ -843,6 +844,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnArenaPrizesRow),
+  ownArrivalScenery: __table({
+    name: 'own_arrival_scenery',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnArrivalSceneryRow),
   ownAuthoredFlightActuators: __table({
     name: 'own_authored_flight_actuators',
     indexes: [

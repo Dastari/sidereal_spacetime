@@ -1,4 +1,4 @@
-import {advanceArrival,endArrival} from "./arrival-scenery";
+import { advanceArrival, endArrival } from "./arrival-scenery";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
  * Server-authoritative jump drive for large ships (#248).
@@ -959,7 +959,7 @@ export function stepShipJumpDrives(
   for (const row of rows) {
     if (++processed > MAX_DRIVES_PER_TICK) break;
     if (!ctx.db.ship.id.find(row.shipId)) {
-      endArrival(ctx,row.shipId);
+      endArrival(ctx, row.shipId);
       ctx.db.shipJumpDrive.shipId.delete(row.shipId);
       continue;
     }
@@ -1082,8 +1082,17 @@ export function stepShipJumpDrives(
     );
 
     const next = stepResult.state;
-    if(next.phase==="transit")advanceArrival(ctx,row.shipId,"drive",row.targetSystemId,arrivalX,arrivalY,next);
-    else if(row.phase==="transit")endArrival(ctx,row.shipId);
+    if (next.phase === "transit")
+      advanceArrival(
+        ctx,
+        row.shipId,
+        "drive",
+        row.targetSystemId,
+        arrivalX,
+        arrivalY,
+        next,
+      );
+    else if (row.phase === "transit") endArrival(ctx, row.shipId);
     // On the way nothing about the ship changes. Once a second its place is confirmed, so that somebody
     // who reloads the page learns the time of the server and sees the right moment of the jump.
     if (row.phase === "transit" && next.phase === "transit" && motion) {

@@ -782,7 +782,11 @@ export async function visibilityLeakSmoke(options: {
       write(`DELETE FROM station_attack_report WHERE ship_id = '${station}'`);
       write(`DELETE FROM own_station WHERE ship_id = '${station}'`);
     }
-    assert.equal(spy.db.ownArrivalScenery.count(),0n,"A nearby ship has no right to see a destination");
+    assert.equal(
+      spy.db.ownArrivalScenery.count(),
+      0n,
+      "A nearby ship has no right to see a destination",
+    );
     // Private base tables stay unreachable.
     const rejected: string[] = [];
     for (const name of PRIVATE_TABLES) {
