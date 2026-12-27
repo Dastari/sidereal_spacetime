@@ -112,8 +112,9 @@ export function createPlayerTrade(
     });
   }
   function leave(t: PlayerTrade) {
-    if (ui.phone?.backTrade(ui)) return;
-    if (editor) {
+    // A page that was open when it ended is over with it.
+    if (ui.phone?.backTrade(ui) && !t.message) return;
+    if (editor && !t.message) {
       editor = undefined;
       ui.invalidate();
       return;
