@@ -15,6 +15,9 @@ import type {
   QuestState,
 } from "@sidereal/scripting/rules";
 
+import { keepsakeTalks } from "./keepsakes";
+import { SUIT_JOBS } from "./keepsake-suits";
+
 type Choice = DialogueNode["choices"][number];
 const bye = (text = "I have to go."): Choice => ({
   id: "bye",
@@ -86,6 +89,7 @@ interface QuestTalk {
   started: string;
   /** Said to somebody who failed. They can try again. */
   failed?: string;
+  retry?: boolean;
   /** Said to somebody who comes back with everything. */
   back: string;
   report: string;
@@ -103,11 +107,17 @@ const state = (quest: string, state: QuestState): Condition => ({
   quest,
   state,
 });
-const canTake = ({ quest, failed }: QuestTalk): Condition =>
-  failed
+const canTake = ({
+  quest,
+  failed,
+  retry,
+}: Pick<QuestTalk, "quest" | "failed" | "retry">): Condition =>
+  failed || retry
     ? { any: [state(quest, "free"), state(quest, "failed")] }
     : state(quest, "free");
-const asksFor = (q: QuestTalk): Choice => ({
+const asksFor = (
+  q: Pick<QuestTalk, "quest" | "ask" | "failed" | "retry">,
+): Choice => ({
   id: q.quest,
   kind: "quest",
   text: q.ask,
@@ -133,6 +143,54 @@ const accepts = ({ quest, accept }: QuestTalk, text = accept): Choice => ({
     { do: "forget", key: `${quest}-failed` },
   ],
   go: `${quest}-started`,
+});
+// Separate one-off jobs need no news, failure speech or second way of reporting.
+// Avoid copying a whole list of conditions into every greeting (16 KiB per talk).
+const oddNodes = (
+  {
+    quest,
+    offer,
+    accept,
+    report,
+    thanks,
+    note,
+  }: ReturnType<typeof keepsakeTalks>[number],
+  goods: readonly Choice[],
+): Record<string, DialogueNode> => ({
+  [`${quest}-offer`]: {
+    cue: "offer",
+    text: offer,
+    quest,
+    choices: [
+      {
+        id: "accept",
+        kind: "quest",
+        text: accept,
+        do: [{ do: "start-quest", quest }],
+        go: "end",
+      },
+      { id: "later", kind: "say", text: "Not now.", go: "again" },
+    ],
+  },
+  [`${quest}-back`]: {
+    text: "What did you find out?",
+    choices: [
+      ...goods,
+      {
+        id: "report",
+        kind: "quest",
+        text: report,
+        hint: "reward",
+        do: [
+          { do: "finish-quest", quest },
+          { do: "remember", key: note },
+        ],
+        go: `${quest}-thanks`,
+      },
+      bye("In a moment."),
+    ],
+  },
+  [`${quest}-thanks`]: { text: thanks, choices: [...goods, bye()] },
 });
 const questNodes = (
   q: QuestTalk,
@@ -297,6 +355,10 @@ function keeper(p: {
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
+    odd = keepsakeTalks(SUIT_JOBS, p.people[0]!).map((q) => ({
+      ...q,
+      retry: true,
+    })),
     sells = p.goods !== false,
     // With more, the work has a page of its own.
     many = quests.length > 2,
@@ -304,6 +366,16 @@ function keeper(p: {
     // What is done comes before what could be next.
     wants: Choice[] = [
       ...quests.map(reports),
+      ...(odd.length
+        ? [
+            {
+              id: "odd-jobs",
+              kind: "quest",
+              text: "Anything out of the ordinary?",
+              go: "odd-jobs",
+            } as const,
+          ]
+        : []),
       ...(many
         ? [
             {
@@ -369,7 +441,7 @@ function keeper(p: {
         when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
       ),
       // Until it is handed in, neither the goods nor other work stand in front of it.
-      ...quests.map(({ quest }) => ({
+      ...[...quests, ...odd].map(({ quest }) => ({
         when: state(quest, "ready"),
         go: `${quest}-back`,
       })),
@@ -480,7 +552,21 @@ function keeper(p: {
           },
         ]),
       ),
-      ...Object.assign({}, ...quests.map((q) => questNodes(q, goods))),
+      ...(odd.length > 0 && {
+        "odd-jobs": {
+          text: "Keep this between us. If the list is empty we’re square.",
+          choices: [
+            ...goods,
+            ...odd.map(asksFor),
+            { id: "later", kind: "say", text: "Not now.", go: "again" },
+          ],
+        } satisfies DialogueNode,
+      }),
+      ...Object.assign(
+        {},
+        ...quests.map((q) => questNodes(q, goods)),
+        ...odd.map((q) => oddNodes(q, goods)),
+      ),
       work: {
         mood: "amused",
         text: sells ? `${p.work} {shelves}` : p.work,
@@ -515,7 +601,9 @@ function keeper(p: {
         mood: "worried",
         text:
           p.wanted ??
-          `The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble ${sells ? "at my counter" : "here"}.`,
+          (odd.length
+            ? "The {faction:security} is looking for you. I want no trouble here."
+            : `The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble ${sells ? "at my counter" : "here"}.`),
         do: [{ do: "remember", key: "told-wanted" }],
         choices: [...goods, bye("Fine.")],
       },
