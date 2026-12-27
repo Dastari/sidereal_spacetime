@@ -91,6 +91,12 @@ vec2 threadBent(vec2 q){
  vec2 inIt=(q+fogFlow.xy)/fogFlow.z;
  return max(abs(inIt.x),abs(inIt.y))<.5?texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w:vec2(0.);
 }
+// Their two lines run where this is zero: the same as in the slice itself, for a point beside it.
+vec2 threadLines(vec2 q,bool stirred,float crisp,float lod){
+ vec2 to=fogPlace.xy+(q-(stirred?threadBent(q):vec2(0.)))*fogSize.x;
+ vec2 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.).rb,jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,crisp).rg;
+ return texture2DLodEXT(areaNoise,to*2.2+(wide-.5)*.30+(jag-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43,lod).rg-.5;
+}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
@@ -228,9 +234,10 @@ void main(){
     // Metres of a point of the picture on the sheet: across the view, and along it, where the sheet lies slanted.
     float point=fogPoint*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
     bool stirred=ray.y<0.&&fogFlow.w>0.;
-    vec2 bent=stirred?threadBent(q):vec2(0.),to=fogPlace.xy+(q-bent)*s,wideAt=to*1.1+fogPlace.zw;
-    vec4 wide=texture2DLodEXT(areaNoise,wideAt,0.);
-    vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,coarse*s*1408.))));
+    vec2 bent=stirred?threadBent(q):vec2(0.),to=fogPlace.xy+(q-bent)*s;
+    float crisp=max(0.,log2(max(.001,coarse*s*1408.)));
+    vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
+    vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,crisp);
     vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4));
     if(some.x+some.y>.002){
      // The two lines run where this is zero.
@@ -247,20 +254,12 @@ void main(){
      vec2 close=1.-smoothstep(vec2(6.*wideNow),vec2(10.*wideNow),m),aside=vec2(0.),ahead=vec2(0.);
      if(dot(some,close)>.002){
       // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
-      // banks squeeze a thread. The four points beside it are read where the slope of the wide clouds puts them, and
-      // not worked out in full. Half of what it changes both ways together: at a sharp rim that is the same for the
+      // banks squeeze a thread. Half of what it changes both ways together: at a sharp rim that is the same for the
       // point in the middle of it and for the two beside it, so that they are equally bright.
-      vec2 dx=vec2(2.2,0.)+(texture2DLodEXT(areaNoise,wideAt+vec2(1./128.,0.),0.).rb-wide.rb)*42.24;
-      vec2 dy=vec2(0.,2.2)+(texture2DLodEXT(areaNoise,wideAt+vec2(0.,1./128.),0.).rb-wide.rb)*42.24;
       vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
       vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
-      vec2 one=u,two=-u,front=v,back=-v;
-      if(stirred){one+=bent-threadBent(q+u);two+=bent-threadBent(q-u);front+=bent-threadBent(q+v);back+=bent-threadBent(q-v);}
-      one*=s;two*=s;front*=s;back*=s;
-      aside=(abs(texture2DLodEXT(areaNoise,on+dx*one.x+dy*one.y,lod).rg-.5-here)
-       +abs(texture2DLodEXT(areaNoise,on+dx*two.x+dy*two.y,lod).rg-.5-here))*.5/reach.x;
-      ahead=(abs(texture2DLodEXT(areaNoise,on+dx*front.x+dy*front.y,lod).rg-.5-here)
-       +abs(texture2DLodEXT(areaNoise,on+dx*back.x+dy*back.y,lod).rg-.5-here))*.5/reach.y;
+      aside=(abs(threadLines(q+u,stirred,crisp,lod)-here)+abs(threadLines(q-u,stirred,crisp,lod)-here))*.5/reach.x;
+      ahead=(abs(threadLines(q+v,stirred,crisp,lod)-here)+abs(threadLines(q-v,stirred,crisp,lod)-here))*.5/reach.y;
      }
      vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest*close;
      // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
