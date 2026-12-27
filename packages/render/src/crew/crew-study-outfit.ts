@@ -510,7 +510,8 @@ export function createStudyCrewOutfit(
     for (const [slot, id] of Object.entries(next.equippedComponents ?? {})) {
       if (!id) continue;
       const part = crewStudyEquipment(slot, id, female, wearerRole);
-      if (part) requests.set(slot, part);
+      const palette = next.dyes?.[slot];
+      if (part) requests.set(slot, palette ? { ...part, palette } : part);
     }
     // The sealed body item includes its pressure gloves. A separately equipped
     // glove item may replace that presentation; no inventory slot or grant is added.
@@ -803,6 +804,10 @@ export function createStudyCrewOutfit(
     apply,
     get pending() {
       return pending;
+    },
+    /** The regions of the body that clothes hide now. */
+    get covers() {
+      return [...new Set([...active.values()].flatMap((part) => part.covers))];
     },
     get armour() {
       return Object.fromEntries(

@@ -30,7 +30,7 @@ export interface StationPost {
   reaction?: NpcReaction;
   /** Mates and neighbours look different: a cut and a colour. */
   hair: readonly [style: `hair.${string}`, colour: string];
-  /** What they wear over the plain body and the deck boots. */
+  /** What they wear: an outfit of `station-wardrobe.ts`, or only their kind of work. */
   clothes: string;
   place:
     | {
