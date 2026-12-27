@@ -65,7 +65,8 @@ export function pipeEnds(
           if (piece !== "tank.2" && piece !== "tank.4") continue;
           const along = (u - x) * c + (v - y) * s,
             across = (u - x) * s - (v - y) * c;
-          const radius = piece === "tank.2" ? 0.89 : 1.87;
+          // The socket meets the tank shell below the wider steel hoop.
+          const radius = piece === "tank.2" ? 0.86 : 1.82;
           if (along <= 0 || Math.abs(across) >= radius) continue;
           const gap = along - Math.sqrt(radius ** 2 - across ** 2);
           if (gap > 0 && gap < 0.4) sleeve = Math.max(0.04, gap + 0.015);

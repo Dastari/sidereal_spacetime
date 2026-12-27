@@ -260,7 +260,8 @@ def own_hangar():
     r.wall("s", 28.0, ["cage.2", "cage.2"], AMBER, gap=0)
     r.put("tank.2", 20.0, 1.5, 0, RED)
     r.put("tank.2", 22.0, 1.5, 0, AMBER)
-    r.put("pipe.pump", 24.0, 1.0, 0, AMBER)
+    # The old centreline went through the bottom two ladder rungs.
+    r.put("pipe.pump", 24.0, 1.0, 0, AMBER)["draw_offset"] = (0, 0.5)
     r.put("drum.cable", 17.0, 1.0, 14, RED)
     r.put("barrel.4", 14.0, 1.2, 0, BLUE)
     r.put("crate.stack.c", 9.0, 0.9, 0, RED)
