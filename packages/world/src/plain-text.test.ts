@@ -16,10 +16,10 @@ test("names carry no signs that do not show", () => {
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.renameShip(ctx, {
         ...{ shipId, name, operationId: "rename-plain" },
-        expectedRevision: db.ship.id.find(shipId)!.revision,
+        expectedRevision: ctx.db.ship.id.find(shipId)!.revision,
       }),
     );
-  expect(() => rename("\u200b\u200b\u200b")).toThrow();
+  expect(() => rename("\u200b\u200b\u200b")).toThrow("Invalid edit");
   rename("Good\u2066 Hope");
   expect(db.ship.id.find(shipId)!.name).toBe("Good Hope");
 });
