@@ -8,7 +8,7 @@
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
 import type { PrefabShipBinding } from "./container-selection";
-import { hullButton } from "@sidereal/sim/structure/from-ship";
+import type { HullButton } from "@sidereal/sim/structure/from-ship";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import { playerControls } from "./player-input";
 import {
@@ -140,6 +140,21 @@ export function publishedExteriorModels(
   return result;
 }
 
+type HullButtonRule =
+  (typeof import("@sidereal/sim/structure/button"))["hullButton"];
+let hullButton: HullButtonRule | undefined, asked: unknown;
+/** Where a button lies on the plates of a hull. The rules of the hulls load with the ships. */
+function buttonOn(
+  { doc, catalog }: PrefabShipBinding,
+  logic: ShipLogicModel,
+  deviceId: string,
+): HullButton | undefined {
+  asked ??= import("@sidereal/sim/structure/button")
+    .then((m) => (hullButton = m.hullButton))
+    .catch(() => (asked = undefined));
+  const panel = logic.panels.find((p) => p.deviceId === deviceId);
+  return panel && hullButton?.(doc, catalog, panel);
+}
 /** Target-frame interaction from accepted exterior rows while physically in EVA. */
 export function exteriorButtonAction(input: {
   body: EvaBodyRow | undefined;
@@ -182,9 +197,7 @@ export function exteriorButtonAction(input: {
         hull: {
           pose: motion,
           logic: model.logic,
-          buttonHeight: hullButton({
-            id: prefabIdOfExterior(description.publishedExteriorAssetId) ?? "",
-          }).height,
+          button: buttonOn(model.ship, model.logic, action.deviceId),
         },
       }
     : undefined;
@@ -382,7 +395,7 @@ export type EvaAction =
         controllerLight: boolean;
       };
       /** From space: the ship it is on, where that floats now. */
-      hull?: { pose: ShipPose; logic: ShipLogicModel; buttonHeight: number };
+      hull?: { pose: ShipPose; logic: ShipLogicModel; button?: HullButton };
     }
   | undefined;
 
