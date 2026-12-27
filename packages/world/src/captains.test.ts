@@ -5,12 +5,13 @@ vi.mock("spacetimedb/server", async () =>
 import {
   CAPTAIN_RULES as rules,
   SHOP_TERMS,
+  DELIVERY_ROUTES,
 } from "@sidereal/content/shop-economy";
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { bulkWorth } from "@sidereal/sim/station-shops";
-import { fuelPrice, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
-import { STATION_TRADE } from "@sidereal/content/station-trade";
+import {FUEL_DELIVERY, fuelPrice, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { LACK_SHARE, STATION_TRADE } from "@sidereal/content/station-trade";
 import {
   askMany,
   askTimes,
@@ -34,6 +35,8 @@ function month(players: number, seed: number, days: number) {
     trips = 0,
     minPurse = Infinity,
     minStock = Infinity,
+    stockSum = 0, samples=0, priceSum=0, priceSamples=0,
+    minReserve=Infinity,
     highest = 0,
     share = 0;
   const table = (key: string) => {
@@ -126,11 +129,14 @@ function month(players: number, seed: number, days: number) {
           ordinary.reduce((sum, s) => sum + s.quantity / s.offer.full, 0) /
           ordinary.length;
         minStock = Math.min(minStock, filled);
-        for (const { offer, quantity } of ordinary)
-          highest = Math.max(
-            highest,
-            askTimes(quantity / offer.full, offer.swing, SHOP_TERMS),
-          );
+        stockSum+=filled;
+        samples++;
+        for (const { offer, quantity } of ordinary){
+          const price=askTimes(quantity / offer.full, offer.swing, SHOP_TERMS);
+          highest = Math.max(highest,price);
+          priceSum+=price;
+          priceSamples++;
+        }
       }
       if (h % 24 === 17 || h % 24 === 18) {
         for (let i = 0; i < players && ordinary.length; i++) {
@@ -170,8 +176,13 @@ function month(players: number, seed: number, days: number) {
           s.offer.quality === quality,
       )!;
       const before = left - change;
-      if (buy && left <= 0) throw Error("Last stock taken");
+      if(buy)minReserve=Math.min(minReserve,left/shelf.offer.full);
+      const k = [event.stationId, event.createdMicros / DAY, id].join("/");
+      const total = (ledger.get(k) ?? 0) + Math.abs(change);
+      ledger.set(k, total);
       if (id === SHIP_FUEL_ID) {
+        const daily = FUEL_DELIVERY.litres*24/DELIVERY_ROUTES.supply.everyHours;
+        share=Math.max(share,total/daily);
         paid -= BigInt(fuelPrice(-change));
         continue;
       }
@@ -194,9 +205,6 @@ function month(players: number, seed: number, days: number) {
           throw Error("Unfunded sale");
         paid += bid;
       }
-      const k = [event.stationId, event.createdMicros / DAY, id].join("/");
-      const total = (ledger.get(k) ?? 0) + Math.abs(change);
-      ledger.set(k, total);
       const limit = buy
         ? allowance(plan, other, id)
         : allowance(other, plan, id);
@@ -214,7 +222,11 @@ function month(players: number, seed: number, days: number) {
   expect(captains).toHaveLength(6);
   expect(trips).toBeGreaterThan(0);
   expect(share).toBeLessThanOrEqual(1 / 3);
-  expect(minStock).toBeGreaterThan(0.25);
+  // Only the traded lines have the captain reserve. Ordinary shelves also
+  // experience raids, use by residents and store purchases without a reserve.
+  expect(minReserve).toBeGreaterThanOrEqual(LACK_SHARE);
+  expect(minStock).toBeGreaterThan(0);
+  expect(stockSum/samples).toBeGreaterThan(0.35);
   expect(minStock).toBeLessThan(Infinity);
   expect(minPurse).toBeGreaterThan(0);
   expect(highest).toBeLessThanOrEqual(1.5);
@@ -225,7 +237,7 @@ function month(players: number, seed: number, days: number) {
     trips,
     losses,
     share,
-    minStock,
+    minStock, minReserve, stock:stockSum/samples, price:priceSum/priceSamples,
     minPurse,
     highest,
     rows: writes / days,

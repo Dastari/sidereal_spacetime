@@ -322,7 +322,8 @@ export function captainNews(ctx: Read, stationId: string) {
   const name = m.profile.name + " · " + m.ship;
   if (!next)
     return name + (one.stage === "bar" ? " · at the bar" : " · at the berth");
-  const eta = new Date(Number(next.due / 1000n)).toISOString().slice(11, 16);
+  const minutes = next.due % DAY / minute;
+  const eta = [minutes / 60n, minutes % 60n].map(n => String(n).padStart(2,"0")).join(":");
   return (
     m.ship +
     " due " +
