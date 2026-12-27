@@ -68,6 +68,7 @@ function fixture() {
     constructionPassengerVisit: table("characterId"),
     characterJob: table("id", { ...mine, by_state: "state" }),
     factionStance: table("key"),
+    stationStanding: table("id"),
     stationPlanHost: table("stationId", system),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationSectionPower: table("id", { by_station: "stationId" }),
