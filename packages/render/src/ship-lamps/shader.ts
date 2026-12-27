@@ -1,16 +1,12 @@
 /** The light of the lamps in both shader languages. One text: only types and names differ. */
-import {
-  MOST_BALLS,
-  MOST_BOXES,
-  MOST_LAMPS,
-  MOST_WALLED,
-  WALL_RAYS,
-} from "./choose";
+import { MOST_LAMPS, MOST_WALLED, WALL_RAYS } from "./choose";
+import { MAX_RAYS } from "./shadows";
 
 /** `lampsAt`: place, reach. `lampsWay`: direction, cosine of the outer angle. `lampsLight`: colour times
  * strength, cosine of the inner angle. `lampsHalo`: radius of the glow in metres, how far it stands before
- * the glass, how small it gets as a share of the way to the camera, 1 for the lamp of a person. `lampsBoxAt`: middle and direction. `lampsBox`: half sides,
- * lowest and highest place. `lampsBall`: middle and radius. `lampsCount`: lamps, boxes, balls, time.
+ * the glass, how small it gets as a share of the way to the camera, 1 for the lamp of a person.
+ * `lampsCount`: lamp count, samples across a beam, unused, time. `lampsSpan`: half widths at one metre.
+ * `lampsDepth`: forward metres to the first solid edge, four samples per vector.
  * `lampsFog`: colour, density. `lampsPlace`: from the picture to the system, for clouds that stay put, and
  * how many of the first lamps know the walls round them. `lampsWall`: metres to these, four in one. */
 export const LAMP_FIELDS = [
@@ -22,9 +18,8 @@ export const LAMP_FIELDS = [
   ["lampsLight", MOST_LAMPS],
   ["lampsHalo", MOST_LAMPS],
   ["lampsWall", (MOST_WALLED * WALL_RAYS) / 4],
-  ["lampsBoxAt", MOST_BOXES],
-  ["lampsBox", MOST_BOXES],
-  ["lampsBall", MOST_BALLS],
+  ["lampsSpan", MOST_LAMPS / 4],
+  ["lampsDepth", (MOST_LAMPS * MAX_RAYS) / 4],
 ] as const;
 
 /** At this share of its reach half of the light is left; farther out it falls with the square of the way. */
@@ -43,7 +38,6 @@ const NEAR = 0.25,
 
 export function lampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
-    v2 = gpu ? "vec2f" : "vec2",
     v3 = gpu ? "vec3f" : "vec3",
     u = gpu ? "scene." : "",
     int = gpu ? "i32" : "int";
@@ -69,7 +63,7 @@ ${fn(
   "lampFree",
   [
     [int, "lamp"],
-    [v3, "start"],
+    [f, "bias"],
     [v3, "way"],
     [f, "far"],
   ],
@@ -86,43 +80,31 @@ ${fn(
     ${set(f, "wall", "mix(left, right, fract(ray))")}
     return 1.0 - smoothstep(wall + 0.15, wall + 0.45, far * length(way.xz));
   }
-  ${keep(f, "free", "1.0")}
-  ${each(
-    "b",
-    MOST_BALLS,
-    `${u}lampsCount.z`,
-    `
-    ${set(v3, "to", `${u}lampsBall[b].xyz - start`)}
-    ${set(f, "r", `${u}lampsBall[b].w`)}
-    ${set(f, "t", "dot(to, way)")}
-    ${set(f, "inside", "r * r - dot(to, to) + t * t")}
-    if (inside > 0.0) {
-      ${set(f, "h", "sqrt(inside)")}
-      ${set(f, "deep", "min(far, t + h) - max(0.0, t - h)")}
-      free = free * (1.0 - smoothstep(0.12, 0.7, deep / r));
-    }`,
-  )}
-  ${each(
-    "k",
-    MOST_BOXES,
-    `${u}lampsCount.y`,
-    `
-    ${set(v2, "bow", `${u}lampsBoxAt[k].zw`)}
-    ${set(v2, "off", `start.xz - ${u}lampsBoxAt[k].xy`)}
-    ${set(v3, "low", `${v3}(-${u}lampsBox[k].x, ${u}lampsBox[k].z, -${u}lampsBox[k].y)`)}
-    ${set(v3, "high", `${v3}(${u}lampsBox[k].x, ${u}lampsBox[k].w, ${u}lampsBox[k].y)`)}
-    ${set(v3, "p", `${v3}(dot(off, bow), start.y, off.y * bow.x - off.x * bow.y)`)}
-    ${keep(v3, "d", `${v3}(dot(way.xz, bow), way.y, way.z * bow.x - way.x * bow.y)`)}
-    d = d + step(abs(d), ${v3}(0.0001)) * 0.0002;
-    ${set(v3, "one", "(low - p) / d")}
-    ${set(v3, "two", "(high - p) / d")}
-    ${set(v3, "near", "min(one, two)")}
-    ${set(v3, "away", "max(one, two)")}
-    ${set(f, "enter", "max(0.0, max(near.x, max(near.y, near.z)))")}
-    ${set(f, "leave", "min(far, min(away.x, min(away.y, away.z)))")}
-    free = free * (1.0 - smoothstep(0.2, 1.1, leave - enter));`,
-  )}
-  return free;`,
+  // Filter visibility, never metres: the empty side of a grazing ray
+  // must not drag the near edge of a rock into the distance.
+  ${set(v3, "axis", `${u}lampsWay[lamp].xyz`)}
+  ${set(f, "front", "dot(axis.xz, way.xz)")}
+  ${set(f, "span", `${u}lampsSpan[lamp / 4][lamp % 4]`)}
+  ${set(f, "across", "(axis.x * way.z - axis.z * way.x) / max(0.0001, front * span)")}
+  ${set(f, "rays", `${u}lampsCount.y`)}
+  ${set(f, "pos", "clamp((across + 1.0) * 0.5 * rays - 0.5, 0.0, rays - 1.0)")}
+  ${set(f, "metres", "front * far - bias")}
+  ${set(int, "baseRay", `lamp * ${int}(rays)`)}
+  ${[0, 1, 2, 3]
+    .map(
+      (i) => `
+    ${set(int, `j${i}`, `baseRay + clamp(${int}(pos) + (${i - 1}), 0, ${int}(rays) - 1)`)}
+    ${set(f, `d${i}`, `${u}lampsDepth[j${i} / 4][j${i} % 4]`)}
+    ${set(f, `v${i}`, `1.0 - smoothstep(0.06, 0.46, metres - d${i})`)}
+  `,
+    )
+    .join("")}
+  ${set(f, "t", "fract(pos)")}
+  ${set(f, "centre", "mix(v1,v2,t)")}
+  // One bin at contact. The neighbouring rays join gradually behind
+  // the blocker. Their separation in metres also grows with distance.
+  ${set(f, "spread", "0.28 * smoothstep(0.0, 6.0, metres - min(min(d0,d1),min(d2,d3)))")}
+  return mix(centre, 0.5 * mix(v0 + v2, v1 + v3, t), spread);`,
 )}
 ${fn(
   f,
@@ -166,7 +148,7 @@ ${fn(
       ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w) * mix(${NEAR}, 1.0, smoothstep(0.14, 1.0, far / (${NEAR_M.toFixed(1)} * min(1.0, ${u}lampsAt[i].w / 60.0))))`)}
       // What stands in the way is asked only where light would be seen: that is the dear part.
       if (bare * face * ${u}lampsLight[i].x > 0.004) {
-        ${set(f, "amount", `bare * lampFree(i, ${u}lampsAt[i].xyz, way, far)`)}
+        ${set(f, "amount", `bare * lampFree(i, min(2.0, far * 0.045), way, far)`)}
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         sum = sum + light * face;
@@ -244,7 +226,7 @@ ${fn(
     cloud = 0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06));
   }
   // Dust shines close to the lamp even in clear space; the start of the cone is bright.
-  ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(i, ${u}lampsAt[i].xyz, way, far)`)}
+  ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(i, 0.0, way, far)`)}
   // Near the lamp it has the colour of the lamp, farther out more and more that of the fog.
   ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, (0.3 + 0.6 * smoothstep(0.0, 70.0, far)) * fog) * amount`)}
   // In fog all cones of a place count together, so there is a ceiling where they cross.
@@ -260,19 +242,8 @@ ${fn(
     }
     whole = whole + ${v3}(crowd * 0.16 * fog);
   }
-  // A rock behind it stays a solid thing: it is lit itself. A rock is no exact ball, so without an edge.
-  ${gpu ? "var over: f32" : "float over"} = 1.0;
-  ${set(v3, "look", `normalize(at - ${u}vEyePosition.xyz)`)}
-  for (${gpu ? "var b: i32" : "int b"} = 0; b < ${MOST_BALLS}; b++) {
-    if (b >= ${gpu ? "i32" : "int"}(${u}lampsCount.z)) { break; }
-    ${set(v3, "rock", `${u}lampsBall[b].xyz - at`)}
-    ${set(f, "size", `${u}lampsBall[b].w`)}
-    ${set(f, "deep", "dot(rock, look)")}
-    ${set(f, "cover", "1.0 - (dot(rock, rock) - deep * deep) / (size * size)")}
-    if (deep > -size) { over = min(over, 1.0 - 0.7 * smoothstep(0.1, 0.85, cover)); }
-  }
   // Never burnt out to white close to the lamp.
-  return light * over / (${v3}(1.0) + whole);`,
+  return light / (${v3}(1.0) + whole);`,
 )}
 ${fn(
   v3,

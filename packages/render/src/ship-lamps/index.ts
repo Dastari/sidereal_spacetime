@@ -3,17 +3,10 @@ import { qualityOf } from "../quality-presets";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { shareWithScene } from "../scene-block";
-import {
-  chooseBlockers,
-  chooseLamps,
-  MOST_BALLS,
-  MOST_BOXES,
-  MOST_LAMPS,
-  MOST_WALLED,
-  WALL_RAYS,
-} from "./choose";
+import { chooseLamps, MOST_LAMPS, MOST_WALLED, WALL_RAYS } from "./choose";
 import { createLampFans } from "./fans";
 import { lightMaterials } from "./light";
+import { createBeamShadows, shadowRays } from "./shadows";
 import { LAMP_FIELDS } from "./shader";
 import {
   CLEAR_SPACE,
@@ -38,10 +31,8 @@ export function createShipLamps(scene: Scene) {
     lampsLight: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsHalo: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsWall: new Array<number>(MOST_WALLED * WALL_RAYS).fill(0),
-    lampsBoxAt: new Array<number>(MOST_BOXES * 4).fill(0),
-    lampsBox: new Array<number>(MOST_BOXES * 4).fill(0),
-    lampsBall: new Array<number>(MOST_BALLS * 4).fill(0),
   };
+  const shadows = createBeamShadows();
   const count = [0, 0, 0, 0],
     place = [0, 0, 0];
   let fog = CLEAR_SPACE,
@@ -89,22 +80,13 @@ export function createShipLamps(scene: Scene) {
       buffer.updateArray("lampsHalo", flat.lampsHalo);
       if (walled) buffer.updateArray("lampsWall", flat.lampsWall);
       if (count[1]) {
-        buffer.updateArray(
-          "lampsBoxAt",
-          from(flat.lampsBoxAt, eye.x, eye.z, 0),
-        );
-        buffer.updateArray(
-          "lampsBox",
-          from(flat.lampsBox, 0, 0, eye.y).map((v, i) =>
-            i % 4 === 3 ? v - eye.y : v,
-          ),
+        buffer.updateUniformArray("lampsSpan", shadows.scale, MOST_LAMPS);
+        buffer.updateUniformArray(
+          "lampsDepth",
+          shadows.depth,
+          count[1] * count[0]!,
         );
       }
-      if (count[2])
-        buffer.updateArray(
-          "lampsBall",
-          from(flat.lampsBall, eye.x, eye.y, eye.z),
-        );
     },
   });
   if (shared) lightMaterials(scene);
@@ -132,7 +114,7 @@ export function createShipLamps(scene: Scene) {
       seconds: number,
       dt: number,
     ): boolean {
-      if (!shared) return false;
+      if (!shared || (!lamps.length && !warm.size)) return false;
       const now = new Map(lamps.map((lamp) => [lamp.id, lamp]));
       for (const [id, lamp] of now) {
         const had = warm.get(id);
@@ -177,17 +159,9 @@ export function createShipLamps(scene: Scene) {
         best[i]!.walls!().forEach(
           (metres, ray) => (flat.lampsWall[i * WALL_RAYS + ray] = metres),
         );
-      const { boxes, balls } = best.length
-        ? chooseBlockers(best, blockers())
-        : { boxes: [], balls: [] };
-      boxes.forEach((b, i) => {
-        put(flat.lampsBoxAt, i, b.x, b.z, ...b.way);
-        put(flat.lampsBox, i, ...b.half, b.low, b.high);
-      });
-      balls.forEach((b, i) => put(flat.lampsBall, i, b.x, b.y, b.z, b.radius));
       count[0] = best.length;
-      count[1] = boxes.length;
-      count[2] = balls.length;
+      count[1] = best.length > walled ? shadowRays(qualityOf(scene).lamps) : 0;
+      if (count[1]) shadows.update(best, walled, count[1], blockers());
       count[3] = seconds % 1000;
       place[0] = at.x % ROUND_M;
       place[2] = -at.y % ROUND_M;
@@ -202,7 +176,7 @@ export function createShipLamps(scene: Scene) {
     },
     /** The cones are built before the first lamp goes on. */
     prepare() {
-      if (shared) fans ??= createLampFans(scene);
+      return shared ? [(fans ??= createLampFans(scene))] : [];
     },
     dispose() {
       fans?.dispose(false, true);
