@@ -165,10 +165,18 @@ def report(logs, windows):
     # timers by step completion, even when the first step straddled admission.
     samples = [[] for _ in windows]
     pending = []
-    for line in logs.splitlines():
+    lines = logs.splitlines()
+    for index, line in enumerate(lines):
         if "crowd_" not in line:
             continue
-        row = json.loads(line)
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            # The server is still logging after the last measured step. The
+            # CLI may return the unfinished tail of that final log write.
+            if index + 1 == len(lines):
+                continue
+            raise
         message = row["message"]
         if TIMER.search(message):
             pending.append(message)
