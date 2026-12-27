@@ -9,6 +9,7 @@ import {
   tables,
   type DbConnection,
 } from "../packages/net/src/generated";
+import { SERVER_FAULT } from "../packages/sim/src/server-answer";
 import type { ownerSql } from "./lifecycle-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -158,7 +159,10 @@ export async function oddCallsSmoke(
         )[name]!(args);
         if (name.startsWith("operator")) allowed.push(name);
       } catch (error) {
-        if ((error as Error).name !== "SenderError")
+        if (
+          (error as Error).name !== "SenderError" ||
+          (error as Error).message === SERVER_FAULT
+        )
           faults.push(`${name}: ${(error as Error).message}`);
         else assert.ok((error as Error).message.length <= 2_001, name);
       }

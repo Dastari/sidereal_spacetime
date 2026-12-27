@@ -5,6 +5,7 @@
  * grid bounds & AABB non-overlap, slot/mass/stacking capacity, UUID preservation on
  * moves, CAS expected revisions, and `operationId` idempotency receipts.
  */
+import { needRoomFor, onShipsOf } from "./player-shares";
 import { footprint, walksOf } from "@sidereal/sim/factory-overhead";
 import { layoutOf } from "./factory-floor-space";
 import { holdLift, holdTrip, holdMotion } from "@sidereal/sim/crane";
@@ -94,7 +95,6 @@ type ContainerRow = NonNullable<
 type ItemRow = NonNullable<ReturnType<Db["inventoryItem"]["id"]["find"]>>;
 
 export const MAX_CONTAINERS_PER_SHIP = 64;
-export const MAX_TOTAL_CONTAINERS = 4096;
 const MAX_RECEIPTS_PER_ACTOR = 128;
 const MAX_LABEL_LENGTH = 48;
 const MAX_NESTING_DEPTH = 6;
@@ -605,8 +605,11 @@ export function placeCargoContainer(
     typeof ctx.db.shipCargoContainer.count === "function"
       ? ctx.db.shipCargoContainer.count()
       : BigInt([...ctx.db.shipCargoContainer.iter()].length);
-  if (totalCount >= BigInt(MAX_TOTAL_CONTAINERS))
-    fail("Global cargo container capacity reached");
+  needRoomFor("crates", totalCount, () =>
+    onShipsOf(ctx.db, ship.owner, (id) =>
+      ctx.db.shipCargoContainer.by_ship.filter(id),
+    ),
+  );
 
   if (!isPlayerCargoSizeClass(args.sizeClass))
     fail(`Unknown cargo container size class: ${args.sizeClass}`);
