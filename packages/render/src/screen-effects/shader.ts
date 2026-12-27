@@ -105,9 +105,12 @@ void main(){
     float hit=storm.z*moves,fault=mix(0.22*max(smoothstep(0.13,0.35,place.x),stun*0.4),max(hiccup,jolt),moves);
     float seed=hit>=fault?storm.w:jolt>=hiccup?often:seldom+0.5;
     float power=max(hit,fault);
-    vec2 heart=hit>=fault?storm.xy:vec2(0.5+0.7*(hash(vec2(seed,1.7))-0.5),0.5+0.7*(hash(vec2(seed,4.1))-0.5));
-    // It never lies over the middle in full.
-    float focus=mix(0.45,1.0,smoothstep(0.05,0.5,r)),swing=(1.0-power)*4.0+hash(vec2(seed,5.0))*6.0;
+    // A fault is one of the own ship, which is in the middle: beside it, each time on another side. Elsewhere it would
+    // often fall on empty space and nobody would see it.
+    float turn=6.2832*hash(vec2(seed,1.7)),beside=mix(0.08,0.2,hash(vec2(seed,4.1)));
+    vec2 heart=hit>=fault?storm.xy:0.5+beside*vec2(cos(turn)/clock.w,sin(turn));
+    // A strike never lies over the middle in full.
+    float focus=mix(hit>=fault?0.45:0.8,1.0,smoothstep(0.05,0.5,r)),swing=(1.0-power)*4.0+hash(vec2(seed,5.0))*6.0;
     vec2 d=(vUV-heart)*vec2(clock.w,1.0);
     // Not round: longer to one side, and torn a little.
     vec2 lies=d*mix(vec2(1.0),vec2(0.72,1.35),hash(vec2(seed,8.0)));
