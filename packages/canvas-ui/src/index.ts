@@ -4489,10 +4489,15 @@ export function createGameUI(
           ? deathRect(w, h)
           : undefined;
       chat?.draw(
-        Math.max(180, chatY),
+        chat.open()
+          ? Math.max(160, Math.min(chatY, (payload?.y ?? h) - 8))
+          : chatY,
         besideWindow,
         // On a phone it stands under the news instead of behind it.
         fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
+        [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
+          (r) => !!r,
+        ),
       );
     }
     if (

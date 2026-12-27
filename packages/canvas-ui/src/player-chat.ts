@@ -1,5 +1,5 @@
 import type { CanvasUI } from "./toolkit";
-import type { Rect } from "./layout";
+import { overlaps, type Rect } from "./layout";
 import { palette } from "./toolkit";
 import { createChatLog, type ChatEntry } from "./kit/data/chat-log";
 import { nameText } from "./kit/display/text";
@@ -191,8 +191,15 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     }
     return result;
   };
-  /** `at`: where the button stands on a phone. */
-  const draw = (bottom: number, besideWindow = false, at?: Rect) => {
+  /** `at`: where the button stands on a phone. `clear`: the panels at the left edge, the readings
+   * first. In a small window the button stands beside the readings or not at all, and the open chat
+   * between the panels or at the other side. */
+  const draw = (
+    bottom: number,
+    besideWindow = false,
+    at?: Rect,
+    clear: readonly Rect[] = [],
+  ) => {
     update();
     if (!actor) return;
     const phone = ui.phone;
@@ -202,6 +209,17 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       const rect = area
         ? (at ?? { x: area.x, y: area.y + 58, w: 94, h: 48 })
         : { x: 16, y: bottom - 34, w: 142, h: 34 };
+      const taken = (r: Rect) =>
+          !area &&
+          ui.pointerType !== "touch" &&
+          [...clear, ...ui.hits.map((q) => q.rect)].some((q) => overlaps(q, r)),
+        readings = clear[0];
+      if (readings && taken(rect)) {
+        rect.x = readings.x + readings.w + 8;
+        rect.y = readings.y + readings.h - rect.h;
+        // Enter still opens it.
+        if (taken(rect)) return;
+      }
       drawButton(
         ui,
         "open-chat",
@@ -260,9 +278,16 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
           tabProps,
         );
       }
-      const h = Math.min(350, bottom - 10),
+      const top = Math.max(
+          10,
+          ...clear.filter((r) => r.y + r.h < bottom).map((r) => r.y + r.h + 8),
+        ),
+        // Less than this is no conversation: then rather at the other side.
+        fits = bottom - top >= 200,
+        right = besideWindow || (!fits && ui.width >= w + 12 + 360),
+        h = Math.min(350, bottom - (right || !fits ? 10 : top)),
         y = bottom - h;
-      const x = besideWindow ? ui.width - w - 12 : 12;
+      const x = right ? ui.width - w - 12 : 12;
       const panel = { x, y, w, h };
       ui.panel(panel, true);
       ui.panels.push(panel);
