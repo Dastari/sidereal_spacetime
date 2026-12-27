@@ -14,6 +14,7 @@ export {
 export { accessOpen, backAccess, accessPage } from "./access";
 export { waitingForShip, assignmentPage } from "./assignment";
 export { foot, playing, pickerOpen } from "./foot";
+export { goalLine, goalOf } from "./goal";
 export { helm, canShoot } from "./helm";
 export { qualitySection, graphicChoices } from "./graphics";
 export { menu, backMenu } from "./menu";
@@ -39,4 +40,4 @@ export {
   loadingPage,
   rosterPage,
 } from "./entry";
-export { chatPage, tradePage, backTrade } from "./exchange";
+export { chatPage, tradeCard, tradePage, backTrade } from "./exchange";

@@ -20,11 +20,17 @@ export type ChartTarget = {
   nearby?: number;
 };
 
+/** Into so many directions the light on a planet is painted. */
+const LIGHT_STEPS = 64;
+/** So many lit pictures are kept: more than a system has planets and moons. */
+const LIT_KEPT = 64;
+
 // Only approved appearance IDs can select a portrait. Keep the cache local to
 // one chart, bounded by the celestial catalog, and leave a dot on load failure.
 export function chartPortraits(ui: CanvasUI) {
-  const images = new Map<string, HTMLImageElement>();
-  return (id: string) => {
+  const images = new Map<string, HTMLImageElement>(),
+    lit = new Map<string, HTMLCanvasElement>();
+  const plain = (id: string) => {
     let image = images.get(id);
     if (!image) {
       image = new Image();
@@ -33,6 +39,41 @@ export function chartPortraits(ui: CanvasUI) {
       images.set(id, image);
     }
     return image.complete && image.naturalWidth ? image : undefined;
+  };
+  /**
+   * With a planet of `radius` in its middle, `half` from the middle to the edge. With `light`, the way to its star,
+   * the light is painted once for each of a few directions and kept, not again for each picture of the map.
+   */
+  return (id: string, radius: number, half: number, light?: ChartPoint) => {
+    const image = plain(id);
+    if (!image || !light) return image;
+    const step = Math.round(
+        (Math.atan2(light.y, light.x) / 2 / Math.PI) * LIGHT_STEPS,
+      ),
+      // Twice as fine as the screen: it is drawn between its points.
+      size = Math.ceil(half * 4 * (globalThis.devicePixelRatio || 1)),
+      key = `${id} ${size} ${step}`;
+    let canvas = lit.get(key);
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const c = canvas.getContext("2d");
+      if (!c) return image;
+      const angle = (step / LIGHT_STEPS) * 2 * Math.PI,
+        towards = { x: Math.cos(angle), y: Math.sin(angle) },
+        middle = { x: size / 2, y: size / 2 },
+        // The rings of a gas giant stay as they are; blocks and crystals over the edge belong to the ground.
+        reach = celestialAsset(id)?.style === "gas" ? 1.02 : 1.5;
+      c.imageSmoothingQuality = "high";
+      c.drawImage(image, 0, 0, size, size);
+      drawLight(c, middle, (radius / half) * (size / 2), towards, reach);
+      // Only where the picture is: no ghost of a round shade beside crystals.
+      c.globalCompositeOperation = "destination-in";
+      c.drawImage(image, 0, 0, size, size);
+      if (lit.size >= LIT_KEPT) lit.delete(lit.keys().next().value!);
+      lit.set(key, canvas);
+    }
+    return canvas;
   };
 }
 
@@ -52,24 +93,57 @@ function lightFrom(
   }
   return light;
 }
-/** The night side of a planet. The pictures are lit from the front, so the map says where its star is. */
-function drawNight(
+/**
+ * The pictures are lit from the front, so the map says where the star of a planet is. The side towards it is as
+ * colourful as the picture and a little brighter, only the far part is dark, and its rim is still seen on the map.
+ */
+function drawLight(
   c: CanvasRenderingContext2D,
   { x, y }: ChartPoint,
   r: number,
   light: ChartPoint,
+  reach: number,
 ) {
-  const shade = c.createRadialGradient(
-    ...([x + light.x * r * 0.9, y + light.y * r * 0.9, r * 0.7] as const),
-    ...([x + light.x * r * 0.5, y + light.y * r * 0.5, r * 1.5] as const),
-  );
-  shade.addColorStop(0, "rgba(3,5,14,0)");
-  shade.addColorStop(0.45, "rgba(3,5,14,0.5)");
-  shade.addColorStop(1, "rgba(3,5,14,0.86)");
-  c.fillStyle = shade;
+  // Rings round a place that lies `at` radii towards the star: how far each is from there, and how much of the colour.
+  const rings = (
+    at: number,
+    colour: string,
+    ...stops: readonly (readonly [far: number, share: number])[]
+  ) => {
+    const cx = x + light.x * r * at,
+      cy = y + light.y * r * at,
+      from = stops[0][0],
+      to = stops[stops.length - 1][0],
+      fill = c.createRadialGradient(cx, cy, r * from, cx, cy, r * to);
+    for (const [far, share] of stops)
+      fill.addColorStop((far - from) / (to - from), `rgba(${colour},${share})`);
+    c.fillStyle = fill;
+    c.fill();
+  };
+  c.save();
   c.beginPath();
-  c.arc(x, y, r * 1.02, 0, 2 * Math.PI);
-  c.fill();
+  c.arc(x, y, r * reach, 0, 2 * Math.PI);
+  rings(
+    1.2,
+    "3,5,14",
+    [1.28, 0],
+    [1.46, 0.09],
+    [1.65, 0.28],
+    [2, 0.76],
+    [2.2, 0.66],
+  );
+  rings(
+    0.25,
+    "120,165,225",
+    [1.08, 0],
+    [1.19, 0.11],
+    [1.26, 0.28],
+    [1.36, 0.06],
+  );
+  // Brighter without a veil: dark ground stays dark.
+  c.globalCompositeOperation = "color-dodge";
+  rings(1.2, "138,122,92", [0.1, 1], [0.46, 0.63], [0.83, 0.33], [1.55, 0]);
+  c.restore();
 }
 
 export function layoutBodies(
@@ -140,11 +214,10 @@ export function drawBodies(
     nearby,
     light,
   } of marks) {
-    const image = asset && portrait(asset.id);
-    if (image && asset) {
-      const r = radius / portraitRadiusFraction(asset.id);
+    const r = asset ? radius / portraitRadiusFraction(asset.id) : radius,
+      image = asset && portrait(asset.id, radius, r, light);
+    if (image) {
       c.drawImage(image, x - r, y - r, r * 2, r * 2);
-      if (light) drawNight(c, { x, y }, radius, light);
     } else {
       c.beginPath();
       c.arc(x, y, 5, 0, 2 * Math.PI);

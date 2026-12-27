@@ -144,6 +144,7 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
   await remote.warmLocal();
   expect(load).toHaveBeenCalledTimes(1);
   expect(remote.count).toBe(0);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
   remote.prepareLanded();
   const formation = scene.getTransformNodeByName(
     "remote-ship-home:full:formation",
@@ -155,14 +156,10 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
       .isEnabled(false),
   ).toBe(true);
   const check = vi.spyOn(formation.getChildMeshes()[0]!, "isReady");
-  // Shader work yields after 8 ms. Allow one mesh per frame on a busy
-  // worker, including the joints and access parts ahead of this batch.
-  const draws = formation.parent!.getChildMeshes().length;
-  for (let i = 0; i <= draws && !check.mock.calls.length; i++) {
-    scene.onAfterRenderObservable.notifyObservers(scene);
-    await Promise.resolve();
-    await Promise.resolve();
-  }
+  // The work stops after 8 ms in each frame. With the clock held, one frame is enough for all of it.
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await new Promise((turn) => setTimeout(turn));
+  clock.mockRestore();
   expect(check).toHaveBeenCalledWith(true);
   local = undefined;
   const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);

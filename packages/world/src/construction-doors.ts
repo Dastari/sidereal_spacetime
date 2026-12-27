@@ -257,6 +257,8 @@ const shipCratesOn = (
 export function constructionProtectedOpenings(
   instance: { id: string; documentJson: string },
   deckId: string,
+  /** Open doorways without a leaf as well. */
+  passages = false,
 ): readonly {
   id: string;
   a: [number, number];
@@ -272,7 +274,7 @@ export function constructionProtectedOpenings(
       partitionHalfWidthM: 0,
     });
     return base.openings
-      .filter((o) => o.kind === "door" || o.kind === "airlock")
+      .filter((o) => passages || o.kind === "door" || o.kind === "airlock")
       .map((o) => ({
         id: `opening:${o.id}`,
         a: [o.a[0], o.a[1]] as [number, number],

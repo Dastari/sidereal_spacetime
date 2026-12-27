@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { createAppearFades } from "../appear-fade";
 import { createPlanetLODCache } from "./planet-lod-cache";
 import type { PlanetLOD } from "./layered-planet";
 it("keeps the old LOD visible until ready, retains LOD 2 fallback, and evicts superseded heavy LODs", async () => {
@@ -96,6 +100,60 @@ it("discards late completion after removal and never publishes an unwanted prefe
   await Promise.resolve();
   expect(late.isDisposed()).toBe(true);
   expect(cache.snapshot().active).toBeUndefined();
+  scene.dispose();
+  engine.dispose();
+});
+
+it("lets two levels take turns, keeps the old one until then and lets a third one wait", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("camera", Vector3.Zero(), scene);
+  const fades = createAppearFades(scene),
+    levels = [0, 1, 2].map((lod) => {
+      const root = new TransformNode(`lod ${lod}`, scene);
+      root.setEnabled(false);
+      return root;
+    }),
+    [high, medium, low] = levels as [
+      TransformNode,
+      TransformNode,
+      TransformNode,
+    ],
+    cache = createPlanetLODCache(
+      (lod) => Promise.resolve({ root: levels[lod]! }),
+      (v) => v.root.dispose(),
+    );
+  let now = 0;
+  const pass = (ms: number) => {
+      for (const end = now + ms; now < end;) fades.step((now += 50));
+    },
+    ask = async (lod: PlanetLOD, px: number) => {
+      cache.update(lod, px);
+      await Promise.resolve();
+      cache.update(lod, px);
+    };
+  fades.settle();
+  pass(1100);
+  await ask(2, 20);
+  expect(fades.fades(low)).toBe(false);
+  await ask(1, 60);
+  pass(250);
+  expect([low, medium].map((node) => node.isEnabled())).toEqual([true, true]);
+  expect(fades.share(low) + fades.share(medium)).toBeCloseTo(1);
+  expect(fades.share(low)).toBeCloseTo(0.5);
+  await ask(0, 200);
+  expect(high.isEnabled()).toBe(false);
+  pass(400);
+  cache.update(0, 200);
+  expect([low, medium, high].map((node) => node.isEnabled())).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  pass(800);
+  cache.update(0, 200);
+  expect(medium.isDisposed()).toBe(true);
+  expect(high.isEnabled()).toBe(true);
   scene.dispose();
   engine.dispose();
 });

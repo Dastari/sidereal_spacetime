@@ -36,7 +36,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![40, 50, 100, 200].includes(n) ||
+  ![20, 40, 50, 100, 200].includes(n) ||
   !["atrium", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -130,8 +130,7 @@ type Player = Awaited<ReturnType<typeof connect>>;
 const walkers = scene === "space" ? 0 : scene === "mixed" ? n / 2 : n;
 async function setup() {
   // The capacity scenes deliberately run above the public default.
-  if (n !== 40)
-    operator("operator_set_player_limit", '"crowd-limit"', String(n));
+  if (n > 40) operator("operator_set_player_limit", '"crowd-limit"', String(n));
   operator(
     "operator_set_starter_prefab",
     '"crowd-starter"',
@@ -238,11 +237,29 @@ async function run(players: Player[], waiting = 0) {
   probe.c.db.ownSimulationStats.onUpdate((_ctx, _old, row) => {
     peak = Math.max(peak, row.peakMs);
   });
+  let done = false;
+  // What one client is told, by table. A changed row comes as one update.
+  const told = new Map<string, number>();
+  for (const key of gameViewKeys()) {
+    const heard = () => {
+      if (!done) told.set(key, (told.get(key) ?? 0) + 1);
+    };
+    const table = probe.c.db[key] as unknown as Record<
+      "onInsert" | "onDelete" | "onUpdate",
+      ((listener: () => void) => void) | undefined
+    >;
+    table.onInsert?.(heard);
+    table.onDelete?.(heard);
+    table.onUpdate?.(heard);
+  }
   const windows = process.env.CROWD_WINDOWS;
   const stopClock = clock(),
     before = await metrics(),
-    bytes = probe.bytes.incomingPayloadBytes;
-  let done = false;
+    bytes = probe.bytes.incomingPayloadBytes,
+    everybody = () =>
+      players.reduce((sum, p) => sum + p.bytes.incomingPayloadBytes, 0),
+    allBytes = everybody();
+  told.clear();
   const motion = movementGaps(),
     responseMs: number[] = [];
   const moving = players.map(async ({ c, actor }, i) => {
@@ -315,7 +332,8 @@ async function run(players: Player[], waiting = 0) {
   done = true;
   const after = await metrics(),
     pause = stopClock(),
-    rx = probe.bytes.incomingPayloadBytes - bytes;
+    rx = probe.bytes.incomingPayloadBytes - bytes,
+    allRx = everybody() - allBytes;
   const movement = await Promise.all(moving),
     active = movement.filter(Boolean).length;
   const seconds = (after.at - before.at) / 1000,
@@ -377,6 +395,8 @@ async function run(players: Player[], waiting = 0) {
       step.p95Bucket.upper === null ? null : step.p95Bucket.upper * 1000,
     viewMsPerStep: views.reduce((s, v) => s + v.ms, 0) / step.count,
     bytesPerSecond: rx / seconds,
+    meanBytesPerSecond: allRx / seconds / players.length,
+    rowsPerSecond: [...told.values()].reduce((a, b) => a + b, 0) / seconds,
     inputP95Ms: distribution(responseMs).p95,
     worst: replies ? worst : null,
     ...motion.summary(),
@@ -442,7 +462,12 @@ async function run(players: Player[], waiting = 0) {
       table(Object.keys(perStep).map(() => "---")) +
       table(Object.values(perStep)) +
       "\n| View | Calls | Total ms |\n|---|---:|---:|\n" +
-      views.map((v) => table([v.view, v.runs, v.ms])).join(""),
+      views.map((v) => table([v.view, v.runs, v.ms])).join("") +
+      "\n| Rows player one was told of | Per step |\n|---|---:|\n" +
+      [...told]
+        .sort((a, b) => b[1] - a[1])
+        .map(([key, rows]) => table([key, rows / step.count]))
+        .join(""),
   );
   if (failed || !views.length || !active || !replies || (!pause && !peak))
     throw Error("Incomplete measurement");

@@ -649,6 +649,12 @@ it("tracks the field through normal run-down and knocks once only on a witnessed
   sound.dispose();
 });
 
+/** The sound of a jump drive comes with the first state that has one. */
+async function driveSoundThere() {
+  await import("./jump-drive-sound");
+  await new Promise((done) => setTimeout(done));
+}
+
 function driveGraph() {
   const { sound, ctx, starts } = graph();
   const base = {
@@ -686,6 +692,7 @@ it("fades a charge on abort and never starts a cancelled download", async () => 
   const { update, ctx, clips, names, sound } = driveGraph();
   const request = { phase: "charging", powerKw: 1500 };
   update(request);
+  await driveSoundThere();
   update({ ...request, charge: 0.2 });
   expect(names()).toEqual(["xl-charge.opus"]);
   const charge = clips()[0];
@@ -708,9 +715,10 @@ it("fades a charge on abort and never starts a cancelled download", async () => 
   sound.dispose();
 });
 
-it("only plays the local stroke on opening and never repeats an accepted fill or a snapshot", () => {
+it("only plays the local stroke on opening and never repeats an accepted fill or a snapshot", async () => {
   const { update, clips, names, sound } = driveGraph();
   update({ phase: "opening" });
+  await driveSoundThere();
   update({ shipId: "other", destroyed: true });
   expect(names()).toEqual([]);
   update({});

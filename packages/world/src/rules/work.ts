@@ -100,9 +100,7 @@ export function refreshWorkAt(ctx: Context, stationId: string) {
 /** Once a second: work comes back after its time, and a pack fills up. What a player does themselves
  * shows at once. */
 export function stepStationWork(ctx: Context) {
-  const offers: Offers | undefined = ctx.db.crewPassSwitch?.id.find(0)
-    ? { orders: new Map(), hauls: new Map() }
-    : undefined;
+  const offers: Offers = { orders: new Map(), hauls: new Map() };
   for (const { characterId } of [...ctx.db.stationVisit.iter()])
     if (ctx.db.character.id.find(characterId)?.connected)
       refreshStationWork(ctx, characterId, offers);

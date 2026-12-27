@@ -12,6 +12,7 @@ import { alpha, clampLines, drawText, textWidth } from "../kit/display/text";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
 import { chartWells, drawOrbits } from "../chart-gravity";
 import { drawChartGrid } from "../tactical-map";
+import { NAME_RANK, writeNames, type ChartName } from "../tactical-map-names";
 import {
   chartPortraits,
   drawBodies,
@@ -81,6 +82,8 @@ export interface SystemHandle extends Place {
   readonly chosen?: boolean;
   /** Drawn a little below its place, which has a name on it. */
   readonly low?: boolean;
+  /** It pulls at this place: a round grip on a line to it. */
+  readonly from?: Place;
 }
 export interface DeveloperSystemProps {
   /** The world is seen in place of the map. */
@@ -339,7 +342,31 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
           // Small ones are folded under a larger one near by, but never the selected one.
           if (chosen && !marks.some((m) => m.id === chosen.id))
             marks.push(...seen([chosen]));
-          drawBodies(ui, marks, portrait, []);
+          drawBodies(ui, marks, portrait);
+          // The rule of the players' chart: no name over another or over a sign. The chosen one first.
+          const names: ChartName[] = [],
+            signs: Rect[] = [...frame.taken];
+          const sign = (
+            { x, y }: Place,
+            half: number,
+            words: string,
+            { lit, ...name }: Pick<ChartName, "id" | "rank"> & { lit: boolean },
+          ) => {
+            // A star may be larger than the map; its name stands on it then.
+            const side = Math.min(half, 24);
+            signs.push({ x: x - side, y: y - side, w: side * 2, h: side * 2 });
+            names.push({
+              ...{ ...name, at: { x, y }, gap: half + 4, width: 200 },
+              ...(lit && { rank: NAME_RANK.own, always: true }),
+              first: "under",
+              lines: [
+                {
+                  ...{ words, name: true, size: 12 },
+                  color: lit ? palette.text : alpha(palette.text, 0.85),
+                },
+              ],
+            });
+          };
           for (const pt of map.points ?? []) {
             const at = project(pt),
               key = `${id}-point-${pt.id}`,
@@ -384,11 +411,8 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
             drawIcon(ui, { x: at.x - 8, y: at.y - 8, w: 16, h: 16 }, pt.icon, {
               color: lit ? palette.gold : pt.color,
             });
-            const label = pt.name.toUpperCase(),
-              tw = textWidth(ui, label, 11);
-            drawText(ui, label, at.x - tw / 2, at.y + 15, {
-              size: 11,
-              color: lit ? palette.text : alpha(palette.text, 0.85),
+            sign(at, 14, pt.name, {
+              ...{ id: key, rank: NAME_RANK.station, lit },
             });
             if (p.placing || p.paint) continue;
             pushControl(ui, {
@@ -412,8 +436,15 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
             const body = bodies.find((b) => b.id === m.id)!,
               size = Math.min(m.radius, 2000),
               key = `${id}-body-${m.id}`,
-              on = m.id === p.selected;
-            if (on || ui.hover === key) {
+              on = m.id === p.selected,
+              lit = on || ui.hover === key;
+            sign(
+              m.pixel,
+              m.radius,
+              m.name + (m.nearby ? "  +" + m.nearby : ""),
+              { id: key, rank: NAME_RANK.body, lit },
+            );
+            if (lit) {
               c.beginPath();
               c.arc(m.pixel.x, m.pixel.y, size + 5, 0, Math.PI * 2);
               c.strokeStyle = on ? palette.gold : alpha(palette.blue, 0.8);
@@ -444,11 +475,20 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               ...(on && p.move ? { cursor: "move" as const } : {}),
             });
           }
+          const handles = (p.placing || p.paint ? [] : (p.handles ?? [])).map(
+            (h) => {
+              const at = project(h);
+              if (h.low) at.y += 20;
+              signs.push({ x: at.x - 7, y: at.y - 7, w: 14, h: 14 });
+              return { h, at };
+            },
+          );
+          writeNames(ui, names, signs, undefined, {
+            ...{ x: r.x + 6, y: r.y + 4, w: r.w - 12, h: r.h - 8 },
+          });
           // From far away they lie on each other; the first one is the one to move it with.
           const taken: Place[] = [];
-          for (const h of p.placing || p.paint ? [] : (p.handles ?? [])) {
-            const at = project(h);
-            if (h.low) at.y += 20;
+          for (const { h, at } of handles) {
             if (taken.some((t) => Math.hypot(t.x - at.x, t.y - at.y) < 14))
               continue;
             taken.push(at);
@@ -457,8 +497,29 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
             c.fillStyle = lit ? palette.text : palette.gold;
             c.strokeStyle = "#04101e";
             c.lineWidth = 2;
-            c.fillRect(at.x - 5, at.y - 5, 10, 10);
-            c.strokeRect(at.x - 5, at.y - 5, 10, 10);
+            if (h.from) {
+              const end = project(h.from),
+                far = Math.hypot(end.x - at.x, end.y - at.y) || 1;
+              c.save();
+              c.strokeStyle = palette.gold;
+              c.lineWidth = 1.5;
+              c.beginPath();
+              c.moveTo(at.x, at.y);
+              // Up to the edge of the point, which was drawn before.
+              c.lineTo(
+                end.x + ((at.x - end.x) / far) * Math.min(7, far),
+                end.y + ((at.y - end.y) / far) * Math.min(7, far),
+              );
+              c.stroke();
+              c.restore();
+              c.beginPath();
+              c.arc(at.x, at.y, 5.5, 0, Math.PI * 2);
+              c.fill();
+              c.stroke();
+            } else {
+              c.fillRect(at.x - 5, at.y - 5, 10, 10);
+              c.strokeRect(at.x - 5, at.y - 5, 10, 10);
+            }
             pushControl(ui, {
               id: key,
               label: h.label,
