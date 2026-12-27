@@ -9613,8 +9613,8 @@
       "size": [6.4, 4.2, 3.8],
       "cells": [7, 5],
       "bounds": [
-        [-2.949, -1.927, 0.0],
-        [2.934, 1.763, 3.078]
+        [-2.949, -1.763, 0.0],
+        [2.934, 1.927, 3.078]
       ],
       "lamps": 2,
       "slots": [
@@ -9629,8 +9629,8 @@
       "pinned": ["cargo:blue", "cargo:white", "den:amber", "den:iron"],
       "collision": [[-3.0, -1.7, 3.0, 1.7, 3.0]],
       "paint": "faction",
-      "lod0": { "triangles": 1386, "vertices": 1172, "draws": 1 },
-      "lod1": { "triangles": 988, "vertices": 1048, "draws": 1 }
+      "lod0": { "triangles": 1476, "vertices": 1224, "draws": 1 },
+      "lod1": { "triangles": 1006, "vertices": 1084, "draws": 1 }
     },
     {
       "id": "den.engine",

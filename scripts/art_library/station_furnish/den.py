@@ -1075,11 +1075,15 @@ def _(p):
             for y in (-1.1, 1.1):
                 p.box("trim", (x - 0.25, x + 0.25), (y - 0.3, y + 0.3), (0, 0.4), 0.02, skip="d", shade=0.7)
                 p.box("metal", (x - 0.2, x + 0.2), (y - 0.25, y + 0.25), (0.4, 0.78), 0.02, shade=0.6)
-        for i in range(4):
-            p.tube(("accent", "secondary", "primary", "dark")[i], fillet([(-2.6 + i * 0.4, -0.9, 1.0), (-2.5 + i * 0.4, -1.5, 0.9), (-2.3 + i * 0.3, -1.75, 0.4), (-2.5 + i * 0.35, -1.9, 0.04)], 0.2), 0.03, 5, shade=1.4)
+        # Cables of the ship: out of their box, through where the skin is gone, cut off on the floor.
+        p.box("metal", (-2.78, -1.42), (0.92, 1.16), (0.95, 1.13), 0.015, shade=0.75)
+        for i, x in enumerate((-2.68, -2.5, -1.82, -1.6)):
+            p.tube(("accent", "secondary", "primary", "dark")[i], fillet([(x, 1.1, 1.05), (x, 1.5, 0.98), (x + 0.12, 1.75, 0.4), (x - 0.04, 1.9, 0.04)], 0.2), 0.03, 5, shade=1.4)
+        # A lamp under a bar from beam to beam.
+        p.box("metal", (-1.62, -1.48), (-0.88, 0.88), (2.95, 3.03), 0.01, shade=0.7)
     with p.pin(IRON):
         p.face("dark", [(2.2, 0.75, 2.45), (2.2, -0.75, 2.45), (2.85, -0.35, 2.1), (2.85, 0.35, 2.1)][::-1], shade=1.6)
-    glow(p, AMBER, (-1.6, -1.5), (-0.4, 0.4), (2.6, 2.66))
+    glow(p, AMBER, (-1.6, -1.5), (-0.4, 0.4), (2.88, 2.95))
     shine(p, -1.4, -1.2, 1.7, AMBER, 26)
     shine(p, -1.4, 0.4, 2.2, AMBER, 14)
     p.solid((-3.0, -1.7, 3.0, 1.7, 3.0))
