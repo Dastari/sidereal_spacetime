@@ -188,6 +188,12 @@ import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
 import type { QualityControls, Preset } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
+import { drawHelmStrip, helmStripRect } from "./helm-strip";
+import {
+  drawStripCells,
+  drawStripRule,
+  type StripCell,
+} from "./kit/display/strip";
 import type {
   AntialiasingSettings,
   AntialiasingSnapshot,
@@ -344,7 +350,6 @@ import {
   drawTouchStatus,
   darkReading,
   drawShipActions,
-  drawShipNavigation,
   shipActionRects,
   selectShipWeapon,
   type ShipWeaponGroup,
@@ -1502,7 +1507,7 @@ export function createGameUI(
     const now = touchNow();
     if (!now) return;
     const bar = state.seated
-      ? helmBarRect(ui.width, ui.height)
+      ? helmBarRect(ui.width, ui.height, true)
       : actionBarRect(ui.width, ui.height);
     return {
       now,
@@ -1554,6 +1559,7 @@ export function createGameUI(
     ui.invalidate();
   };
   const change = () => ui.invalidate();
+  const touching = () => ui.pointerType === "touch";
   const drawFeedback = createCombatFeedback();
   const askLeave = () => {
     currentActions.practice?.release();
@@ -2574,9 +2580,19 @@ export function createGameUI(
       questsShown =
         quests.some((q) => q.tracked || (questTracker && !q.failed)) &&
         (!navVisible || w >= 900);
+    const noticeArea = contextNoticeArea(
+        w,
+        questsShown ? questX : w,
+        berth ? 306 : 0,
+      ),
+      strip = helmStripRect(w, touching());
     const contextPlate = contextNotice.draw(notice, {
-      ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
-      y: state.seated && !state.interior ? 128 : 64,
+      ...noticeArea,
+      // Beside the strip at the helm, or under it.
+      y:
+        state.seated && !state.interior && noticeArea.x < strip.x + strip.w + 8
+          ? strip.y + strip.h + 8
+          : 64,
     });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
@@ -2623,20 +2639,20 @@ export function createGameUI(
           menuWidth,
         ]
       : [menuWidth];
-    const topHud = topHudLayout(w, buttonWidths);
+    const topHud = topHudLayout(w, buttonWidths, touching() ? 44 : 40);
     const helm =
       shipContext &&
       state.hasActor &&
       state.status === "ready" &&
       !menu &&
       !inventory?.isOpen()
-        ? shipActionRects(w, h)
+        ? shipActionRects(w, h, touching())
         : undefined;
     if (helm && state.shipHud) {
+      topHud.buttons = flightButtons(topHud, w, helm.navigation);
       topHud.vessel = helm.navigation;
       topHud.bottom = helm.navigation.y + helm.navigation.h;
-      topHud.buttons = flightButtons(w, helm.navigation, buttonWidths);
-      drawShipNavigation(
+      drawHelmStrip(
         ui,
         helm.navigation,
         state.shipName || "Sidereal",
@@ -2656,6 +2672,11 @@ export function createGameUI(
             actions.autopilot
               ? tactical.togglePilot
               : undefined,
+          autopilotWhy: !atHelm()
+            ? undefined
+            : !state.tactical?.waypoint
+              ? "Choose a place on the map first."
+              : "The autopilot is not ready.",
           comms: canCall() ? toggleComms : undefined,
           commsOpen: comms.isOpen(),
           systems: hasShipSystems()
@@ -2664,6 +2685,14 @@ export function createGameUI(
           factions: factionState() ? factions.show : undefined,
           navigationOpen: navVisible,
           navigation: toggleNavigation,
+        },
+        {
+          state: state.shipTrouble,
+          open: troubleOpen,
+          toggle: () => {
+            troubleOpen = !troubleOpen;
+            change();
+          },
         },
       );
     } else if (!menu || (!narrow && h >= 500)) {
@@ -2761,38 +2790,62 @@ export function createGameUI(
         },
       );
     }
-    if (progress) {
-      const description =
-        `Skills. Level ${progress.level}` +
+    const skillsNote =
+      progress &&
+      `Skills. Level ${progress.level}` +
         (progress.free ? `. Points to spend: ${progress.free}` : "");
-      // On a phone in flight there is room only for a star under Menu.
-      if (firstButton.w <= 44)
-        drawIconButton(
-          ui,
-          "skills",
-          "star",
-          description,
-          firstButton,
-          skills.show,
-          { variant: progress.free ? "primary" : "secondary", quiet: true },
-        );
-      else
-        drawButton(ui, "skills", levelLabel!, firstButton, skills.show, {
-          icon: levelIcon,
-          description,
+    const inStrip = !narrow && firstButton.y === menuButton.y;
+    if (inStrip) {
+      const row = {
+          ...firstButton,
+          w: menuButton.x + menuButton.w - firstButton.x,
+        },
+        cell = (rect: Rect, more: StripCell) =>
+          drawStripCells(
+            ui,
+            { ...rect, x: rect.x + 3, y: rect.y + 1, h: rect.h - 2 },
+            [more],
+            0,
+            [rect.w - 6],
+          );
+      drawPlate(ui, row);
+      if (progress) {
+        cell(firstButton, {
+          ...{ id: "skills", label: skillsNote!, text: levelLabel },
+          ...{ icon: levelIcon, quiet: !progress.free },
+          action: skills.show,
         });
-    }
-    if (narrow)
+        drawStripRule(ui, menuButton.x - 2, row.y + row.h / 2 - 9, 18);
+      }
+      cell(menuButton, {
+        ...{ id: "menu", label: "Menu", text: "Menu", icon: "menu" },
+        ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
+      });
+    } else {
+      if (progress) {
+        // On a phone in flight there is room only for a star under Menu.
+        if (firstButton.w <= 44)
+          drawIconButton(
+            ui,
+            "skills",
+            "star",
+            skillsNote!,
+            firstButton,
+            skills.show,
+            { variant: progress.free ? "primary" : "secondary", quiet: true },
+          );
+        else
+          drawButton(ui, "skills", levelLabel!, firstButton, skills.show, {
+            icon: levelIcon,
+            description: skillsNote,
+          });
+      }
       drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
         variant: "secondary",
         selected: menu,
         quiet: true,
       });
-    else
-      drawButton(ui, "menu", "Menu", menuButton, setMenu, {
-        icon: "menu",
-        selected: menu,
-      });
+    }
     const showStatus = state.hasActor && !inventory?.isOpen() && !menu;
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
@@ -2897,11 +2950,10 @@ export function createGameUI(
       // Between the thumbs, or under the buttons at the top.
       const { y, w } = weapon,
         h = payloadHeight(w),
-        trouble =
-          state.shipTrouble?.work || state.shipTrouble?.items.length ? 1 : 0;
+        trouble = troubleOpen ? 1 : 0;
       payload = low
         ? {
-            // Damage to the ship has the left side.
+            // The open list of the damage has the left side.
             x: low.x + ((low.w - w) / 2) * (1 + trouble),
             ...{ y: status.y - 5 - h, w, h },
           }
@@ -2916,7 +2968,7 @@ export function createGameUI(
       const beside = Math.max(bar.x, status.x + status.w + 12);
       const stack = right - beside < 204;
       const x = stack ? bar.x : beside;
-      const height = payloadHeight(right - x);
+      const height = payloadHeight(right - x, true);
       const y = (stack ? status.y : bar.y) - height - 5;
       if (y >= topHud.bottom + 4) {
         payload = { x, y, w: right - x, h: height };
@@ -2945,37 +2997,28 @@ export function createGameUI(
       underChip = 0;
     if (way && stationNotice && !(state.stationLift && state.connected)) {
       const row = menuButton.y + (menuButton.h - 34) / 2,
-        // The suit has the free part of the row first.
-        gap = warning ? 0 : zoneSpace;
-      if (way.form === "line") {
-        const need = wayLineWidth(ui, way);
-        if (gap >= need)
-          wayRect = drawWayLine(
-            ui,
-            {
-              x: Math.max(
-                zoneLeft,
-                Math.min((w - need) / 2, zoneLeft + gap - need),
-              ),
-              ...{ y: row, w: need },
-            },
-            way,
-          );
-        else {
-          wayRect = drawWayLine(
-            ui,
-            {
-              ...contextNoticeArea(
-                w,
-                questsShown ? questX : w,
-                berth ? 306 : 0,
-              ),
-              y: messageTop,
-            },
-            way,
-          );
-          messageTop = wayRect.y + wayRect.h + 8;
-        }
+        // The suit has the middle of the row first.
+        gap =
+          warning && zoneSpace >= 252
+            ? (zoneSpace - Math.min(330, zoneSpace)) / 2 - 8
+            : zoneSpace,
+        need = wayLineWidth(ui, way);
+      // One row, else the words under the title. What fits in neither way is the chip from the start.
+      if (way.form === "line" && gap >= Math.min(need, 240)) {
+        const width = Math.min(gap, need);
+        wayRect = drawWayLine(
+          ui,
+          {
+            x: Math.max(
+              zoneLeft,
+              Math.min((w - width) / 2, zoneLeft + gap - width),
+            ),
+            ...{ y: row, w: width },
+          },
+          way,
+          stationNotice,
+        );
+        messageTop = Math.max(messageTop, wayRect.y + wayRect.h + 8);
       } else {
         const need = wayChipWidth(ui, way),
           h = ui.pointerType === "touch" ? 44 : 34,
@@ -3631,7 +3674,8 @@ export function createGameUI(
       const trouble = drawShipTrouble(
         ui,
         beside ? { ...area, ...beside, w: w - beside.x - 12 } : area,
-        state.shipTrouble,
+        // At the helm the line under the name has it, and opens the list.
+        helm && !troubleOpen ? undefined : state.shipTrouble,
         {
           patch: actions.patchShip && ((id) => currentActions.patchShip?.(id)),
           cancel: () => currentActions.cancelShipRepair?.(),
@@ -3643,7 +3687,7 @@ export function createGameUI(
             : undefined,
           // Upright the list would lie on the own ship.
           fold:
-            beside || (thumbs && !low && w < 600)
+            helm || beside || (thumbs && !low && w < 600)
               ? {
                   open: troubleOpen,
                   set(open) {

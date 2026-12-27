@@ -87,7 +87,8 @@ import {
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
-  autopilotLine,
+  createShipRoute,
+  routeLine,
   createAutopilot,
   createAutopilotNotice,
   flightInput,
@@ -697,6 +698,7 @@ export default function App({
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [autopilotNotice] = useState(createAutopilotNotice);
+  const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
   useEffect(
     () => () => {
@@ -3357,9 +3359,9 @@ export default function App({
   autopilot.follow(routeScope ?? "", shipOrder);
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
-  const autopilotText =
+  const shipRoute =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
-      ? autopilotLine(
+      ? routeOf(
           shipOrder,
           evaShipPose,
           [
@@ -3376,7 +3378,8 @@ export default function App({
           envelope,
           !!transit,
         )
-      : autopilot.gaveUp;
+      : undefined;
+  const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
@@ -4146,6 +4149,7 @@ export default function App({
             !!cruiseRelation,
           cruiseSpeed: cruise.active ? cruiseSpeed(envelope) : undefined,
           autopilot: autopilotText,
+          route: shipRoute,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
