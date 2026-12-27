@@ -24,7 +24,7 @@ import {
   acquireNativePilot,
   nextSequence,
 } from "./native-starter-smoke";
-import { placeKeystone, putAboard } from "./station-smoke";
+import { placeKeystone } from "./station-smoke";
 import { operatorCall } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -154,10 +154,11 @@ async function setup() {
       operator,
       { x: 50000, y: 50000 },
       system,
-      ids.slice(0, walkers),
+      [],
     );
-    for (const p of players.slice(0, walkers))
-      await putAboard(operator, p, wait, "keystone-test", "atrium");
+    for (let i = 0; i < walkers; i += 10)
+      operator("crowd_station", JSON.stringify(ids.slice(i, Math.min(i + 10, walkers))));
+    await wait(() => players.slice(0, walkers).every(p => p.actor().shipId === "keystone-test"), "station arrival");
   }
   if (walkers < n)
     operator(

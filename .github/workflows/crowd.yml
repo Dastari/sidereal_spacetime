@@ -37,14 +37,39 @@ jobs:
         players: ${{ fromJSON(inputs.players == 'all' && '[50,100,200]' || format('[{0}]', inputs.players)) }}
         scene: ${{ fromJSON(inputs.scene == 'all' && '["atrium","space","mixed"]' || format('["{0}"]', inputs.scene)) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
+          fetch-depth: 5
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: python scripts/crowd.py "$PLAYERS" "$SCENE"
+      - shell: bash
+        run: |
+          lscpu | grep -E 'Model name|CPU\(s\)|Core\(s\)|Thread\(s\)'
+          trial() {
+            echo "Variant $1 profiling=$3"
+            git restore --source="$2" --worktree -- packages/world/src
+            CROWD_PHASES=$3 CROWD_MODULE="$RUNNER_TEMP/$1.js" python scripts/crowd.py "$PLAYERS" "$SCENE" > "$RUNNER_TEMP/trace" 2>&1 || { tail -24 "$RUNNER_TEMP/trace" | cut -c1-280; exit 1; }
+            grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace"
+          }
+          trial base 8fb975f6332e1dee0e2af11dfe1cdec458b93a2d true
+          if [[ $PLAYERS = 200 && $SCENE = mixed ]]; then
+            trial input f92a56b5b87673500f02b9f0843a914668e1b27e true
+            trial walk 860b4daa6a9194b3b12090fe6238c28f2296a1a3 true
+            for i in 1 2 3; do
+              if [[ $i = 2 ]]; then
+                trial walk 860b4daa6a9194b3b12090fe6238c28f2296a1a3 false
+                trial input f92a56b5b87673500f02b9f0843a914668e1b27e false
+                trial base 8fb975f6332e1dee0e2af11dfe1cdec458b93a2d false
+              else
+                trial base 8fb975f6332e1dee0e2af11dfe1cdec458b93a2d false
+                trial input f92a56b5b87673500f02b9f0843a914668e1b27e false
+                trial walk 860b4daa6a9194b3b12090fe6238c28f2296a1a3 false
+              fi
+            done
+          fi
         env:
           PLAYERS: ${{ matrix.players }}
           SCENE: ${{ matrix.scene }}

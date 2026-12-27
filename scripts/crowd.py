@@ -31,6 +31,16 @@ export const crowdPrepare = db.reducer(
     });
   },
 );
+export const crowdStation = db.reducer(
+  { ids: t.array(t.string()) },
+  (ctx, { ids }) => {
+    crowdOperator(ctx);
+    ids.forEach((characterId) => {
+      stationPlan.setStationTester(ctx,{operationId:'access-'+characterId,characterId,allowed:true});
+      stationPlan.placeCharacter(ctx,{operationId:'place-'+characterId,characterId,stationId:'keystone-test',roomId:'atrium'});
+    });
+  },
+);
 """
 
 
@@ -43,7 +53,9 @@ def main():
     profile = os.environ.get("CROWD_PHASES") == "true"
     try:
         source.write_text(original + PREPARE)
-        dev.run(["npm", "run", "world:build"])
+        if not Path(os.environ["CROWD_MODULE"]).exists():
+            dev.run(["npm", "run", "world:build"])
+            Path(os.environ["CROWD_MODULE"]).write_bytes((dev.ROOT / "packages/world/dist/bundle.js").read_bytes())
     finally:
         source.write_text(original)
     env = dict(os.environ, CROWD_CLOCK_HZ=str(os.sysconf("SC_CLK_TCK")))
@@ -52,7 +64,7 @@ def main():
         env["CROWD_SERVER_PID"] = str(pid)
 
     with TemporaryDirectory() as work, private_smoke_server(dev, host="127.0.0.1", on_started=started) as url:
-        module = dev.ROOT / "packages/world/dist/bundle.js"
+        module = Path(os.environ["CROWD_MODULE"])
         if profile:
             from crowd_phases import instrument, report
             output = Path(work) / "phases.js"
