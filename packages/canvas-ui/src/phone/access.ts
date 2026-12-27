@@ -3,9 +3,9 @@ import { drawHangarPanel } from "../hangar-panel";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
-  stationWayNotice,
   stationStaffLabel,
 } from "../station-lift";
+import { drawWayChip, wayChipWidth, wayShown } from "../way-notice";
 import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
@@ -181,11 +181,20 @@ export function warnings(
   fallback?: string,
 ) {
   const shout = m.warning?.();
-  const notice = s.stationNotice;
-  const station =
-    notice && !(notice.kind === "struck" && performance.now() >= notice.untilMs)
-      ? stationWayNotice(notice)
-      : undefined;
+  const notice = s.stationNotice,
+    way = wayShown(ui, notice),
+    station = way?.form === "line" ? way : undefined;
+  if (way?.form === "chip" && notice) {
+    // Folded away: a sign at the end of the row, and a tap says it once more.
+    const w = Math.min(area.w / 2, wayChipWidth(ui, way));
+    drawWayChip(
+      ui,
+      { x: area.x + area.w - w, y: area.y - 4, w, h: 48 },
+      way,
+      notice,
+    );
+    area = { ...area, w: area.w - w - 8 };
+  }
   const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined;
   const title = shout
     ? nameText(shout.who) +
@@ -207,7 +216,10 @@ export function warnings(
   drawText(ui, title, area.x, area.y, {
     size: 16,
     width: area.w,
-    color: shout?.tone === "danger" ? palette.red : palette.gold,
+    color:
+      shout?.tone === "danger" || (!shout && !security && station?.danger)
+        ? palette.red
+        : palette.gold,
   });
   if (detail && detail !== title)
     ui.paragraph(
