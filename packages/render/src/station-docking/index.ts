@@ -75,6 +75,7 @@ import { createHatch, type HatchNow } from "./hatch";
 import {
   CODE_FONT_PX,
   CODE_ROW_PX,
+  roofHeight,
   stationBerthSigns,
   stationRoofCodes,
 } from "./roof-codes";
@@ -473,24 +474,7 @@ export function stationLights(plan: StationPlan) {
 const PYLON_GLOW_M = 4.75,
   PYLON_LEVEL = 0.9;
 
-/** Height of the roof over a point, above the dock deck. */
-export function roofHeight(plan: StationPlan, at: StationPoint) {
-  const dock = plan.rooms.find(({ id }) => id === plan.berths[0]?.room)!.deck;
-  let top = 0;
-  for (const wing of plan.wings) {
-    const [x, y] = stationToWing(wing, at);
-    for (const { wing: id, rect, deck, storeys } of plan.rooms)
-      if (
-        id === wing.id &&
-        x >= rect[0] &&
-        x <= rect[2] &&
-        y >= rect[1] &&
-        y <= rect[3]
-      )
-        top = Math.max(top, (deck - dock + (storeys ?? 1)) * plan.deckPitchM);
-  }
-  return top;
-}
+export { roofHeight };
 
 const PALE = "#dfe6f0";
 
@@ -985,8 +969,11 @@ export function createStationDockingView(
       liftM = 0,
       /** There is time to prepare the docks of a station that is still far away. */
       quiet = false,
+      /** Prepare the fittings behind the incomplete exterior without drawing them. */
+      assembling = false,
     ): boolean {
       const near =
+        !assembling &&
         state &&
         Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
           VISIBLE_M;

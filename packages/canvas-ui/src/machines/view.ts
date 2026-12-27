@@ -255,6 +255,8 @@ export interface MachineActions {
   readonly load?: (stack: CarriedStack) => void;
   readonly unload?: () => void;
   readonly collect?: () => void;
+  /** A player station stores heavy output on its own cargo grid. */
+  readonly toGrid?: () => void;
   /** Send what it made to the Freight exchange of the station, however heavy it is. */
   readonly toExchange?: () => void;
   readonly setOn?: (on: boolean) => void;

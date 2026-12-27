@@ -1,3 +1,4 @@
+import { answersPing } from "../sensor-ping/answers";
 import { qualityOf } from "../quality-presets";
 import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
@@ -1074,7 +1075,11 @@ export function createRemoteShipExteriors(
         : undefined;
       let entry = entries.get(id);
       if (!entry) {
-        const root = new TransformNode(`remote-ship-${id}`, scene);
+        const root = answersPing(
+          new TransformNode(`remote-ship-${id}`, scene),
+          "ship",
+          { shipId: id },
+        );
         root.parent = group;
         // Never flash a newly perceived ship at the camera origin before its first sample.
         root.setEnabled(false);
@@ -1605,7 +1610,11 @@ export function createRemoteShipExteriors(
           if (entry.whole) entry.wounds.set("");
           entry.whole = false;
           entry.wounds.setEnabled(tier < 2);
-          if (tier < 2) entry.wounds.setHull(full ? "full" : "proxy");
+          // Far off it has plain blocks first and then its own shape: another place for each hole.
+          if (tier < 2)
+            entry.wounds.setHull(
+              full ? "full" : entry.prototype?.hasShell?.() ? "far" : "proxy",
+            );
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         } else if (design) entry.whole = !wounds;
         const goesDark = !!runningDark?.has(id);

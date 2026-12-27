@@ -73,6 +73,9 @@ export function studyItemLod(
 ) {
   return distanceM > 24 ? "lod1" : distanceM < 18 ? "lod0" : current;
 }
+/** So far away a hand that draws a gun or changes its magazine is still seen. On foot the camera of
+ * the game stands 27 to 47 m from the body, and up to 70 when it is drawn far back. */
+const HANDS_SEEN_M = 75;
 
 /** Source rest-frame holster carried by its socket's bone; offsets are in rig metres. */
 export function studyHolsterTransform(crew: VoxelCrew, name: string) {
@@ -424,7 +427,7 @@ export function createVoxelHeldItem(
   crew.setFreeHandGuide(magazineGuide);
   const travelObserver = scene.onAfterAnimationsObservable.add(() => {
     seen = false;
-    if (!held || !chest || !chestBind || held.lod !== "lod0") return;
+    if (!held || !chest || !chestBind || distance() > HANDS_SEEN_M) return;
     if (travel.active) show(held, onTheWay(held));
     else if (held.slung) {
       const { position, rotation, ducked } = held.slung,
@@ -746,7 +749,7 @@ export function createVoxelHeldItem(
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
-      if (held.lod === "lod0")
+      if (distance() <= HANDS_SEEN_M)
         held.reload ??=
           createReloadHand(
             held.visual.root,

@@ -68,6 +68,8 @@ class RockGrain extends MaterialPluginBase {
   }
   /** Seconds on the clock by which cuts cool. */
   now = 0;
+  /** What the lamps that lie on it have lost of their light, 0 to 1. */
+  lost = 0;
   /** Where it opens and how far, metres in the scene: nothing is drawn inside of that. */
   open = { x: 0, z: 0, radius: 0 };
   /** Where a scanner or a mining laser points, metres in the scene: ore glints there. */
@@ -83,7 +85,7 @@ class RockGrain extends MaterialPluginBase {
   }
   override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
     const { share, rim, strikeAt, strike } = rockPlace(scene);
-    buffer.updateFloat4("rockClock", this.now, 0, 0, 0);
+    buffer.updateFloat4("rockClock", this.now, this.lost, 0, 0);
     // In the shader a place is counted from the eye.
     const { open, aim } = this,
       eye = scene.floatingOriginOffset;
@@ -278,7 +280,7 @@ class RockGrain extends MaterialPluginBase {
         // A fresh cut is white-hot, then orange, then dark red, and then one sees what lies there.
         ${set(f, "rockHot", `clamp(${input}vRockHeat.x,0.0,1.0)*exp(-max(0.0,${uniform}rockClock.x-${input}vRockHeat.y)/${COOLING_S.toFixed(1)})`)}
         ${set(v3, "rockFire", `mix(${v3}(0.55,0.02,0.0),${v3}(1.0,0.42,0.07),smoothstep(0.05,0.7,rockHot))`)}
-        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);
+        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w*(1.0-${uniform}rockClock.y),rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);
         // In open space the side to the sun stands out early from the black; its dark side stays as it is.
         finalDiffuse=finalDiffuse*(1.0+0.4*(1.0-${uniform}placeSky.w));
         // Pointed at, the ore glints: a gleam runs over the seams, single crystals flash, and a little light
@@ -330,6 +332,10 @@ export function rockMaterial(scene: Scene) {
     /** Cuts cool while this clock runs. */
     setClock(seconds: number) {
       grain.now = seconds;
+    },
+    /** The light of the lamps on it, 0 to 1: the power of a works sags. */
+    setLamps(light: number) {
+      grain.lost = 1 - light;
     },
     /** For the high part of a large rock: open round this place in the scene. */
     setOpen(x: number, z: number, radius: number) {

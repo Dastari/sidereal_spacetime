@@ -325,11 +325,18 @@ function survey(): Survey {
 const hulls = new Map<string, HTMLCanvasElement>();
 export const readingActions: Pick<
   GameUIActions,
-  "chart" | "chartContacts" | "chartHull"
+  "chart" | "chartContacts" | "chartHull" | "chartPings"
 > &
   Record<string, unknown> = {
   chart: () => survey(),
   chartContacts: () => near,
+  // "?ping=1800": a sensor ping that has come so far (m).
+  chartPings: () => {
+    const front = Number(
+      new URLSearchParams(globalThis.location?.search).get("ping"),
+    );
+    return front ? [{ x: 0, y: 0, front, light: 0.8 }] : [];
+  },
   chartHull: (kind) => {
     if (!hulls.has(kind))
       hulls.set(kind, hullPicture(kind === "ship" ? "#8fe9ff" : "#9fe6b4"));

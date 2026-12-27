@@ -28,6 +28,24 @@ it("prints nothing behind a large wall screen", () => {
   expect(behind).toEqual([]);
 });
 
+it("prints nothing behind a gantry", () => {
+  const { plan, furnish } = stationStructure("keystone", 3)!;
+  const behind = wallPrintsOf(plan, furnish).filter((p) =>
+    plan.gantries!.some(
+      (g) =>
+        g.room === p.room &&
+        g.floors.some(
+          ([x0, y0, x1, y1]) =>
+            p.at[0] > x0 - 1 &&
+            p.at[0] < x1 + 1 &&
+            p.at[1] > y0 - 1 &&
+            p.at[1] < y1 + 1,
+        ),
+    ),
+  );
+  expect(behind.map((p) => p.id)).toEqual([]);
+});
+
 it("no furniture covers what is printed on a wall", () => {
   const covered = [KEYSTONE_PLAN, TUMBE_PLAN].flatMap(({ id, revision }) => {
     const { plan, furnish } = stationStructure(id, revision)!;
