@@ -445,9 +445,9 @@ def vacuum():
     r.wall("s", 1.0, ["cabinet.power", 0.4, ("locker.row.2", "cargo:red")])
     # What is tested today: plates of hull on two stands beside a robot arm, and air for the crew.
     for i, x in enumerate((8.0, 14.0)):
-        r.put("stand.part.2", x, 6.0, 0, "cargo:amber")
-        r.put("cover.metal.1", x, 6.0, 0, ("cargo:red", "cargo:blue")[i], 0.6)
-    r.put("arm.loader", 11.0, 6.4, 180, "cargo:amber")
+        r.put("stand.part.2", x, 5.4, 0, "cargo:amber")
+        r.put("cover.metal.1", x, 5.4, 0, ("cargo:red", "cargo:blue")[i], 0.6)
+    r.put("arm.loader", 11.0, 5.5, 180, "cargo:amber")
     r.put("barrel.4", 20.0, 6.0, 0, "cargo:blue")
     r.wall("s", 7.0, [("shelf", "cargo:amber"), 0.3, "bench.work.3", 0.3, "cart.tool"])
     r.person("crew.b", 3.4, 5.6, 90)
