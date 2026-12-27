@@ -173,6 +173,49 @@ function commit(
   };
 }
 describe("instance-scoped atomic inventory plan", () => {
+  it.each([1, 4])(
+    "weighs both halves at the pinned mass when the default is %i kg",
+    (massKg) => {
+      const { state, request, access } = fixture();
+      const pinned = {
+        id: "iron-ingot",
+        width: 1,
+        height: 1,
+        massKg: 2,
+        maxStack: 10,
+      };
+      const original = {
+        ...state.items[0]!,
+        definitionId: pinned.id,
+        grade: 2,
+        quantity: 8,
+      };
+      state.items = [original];
+      state.newItemId = "split";
+      state.containers = state.containers.map((c) =>
+        c.id === "cargo" ? { ...c, maxMassKg: 7 } : c,
+      );
+      const implicit = { ...pinned, massKg };
+      const resolve = ({ id }: { id: string }) =>
+        id === original.id ? pinned : implicit;
+      const move = () =>
+        planScopedInventoryTransfer(state, request, access, resolve, {});
+      const result = passed(move());
+      expect(result.itemUpdates).toMatchObject([
+        { id: original.id, grade: 2, quantity: 5 },
+      ]);
+      expect(result.itemInserts).toMatchObject([
+        { id: "split", containerId: "cargo", grade: 2, quantity: 3 },
+      ]);
+      state.receipts = [result.receipt];
+      expect(move()).toMatchObject({
+        ok: true,
+        replay: true,
+        itemUpdates: [],
+        containerUpdates: [],
+      });
+    },
+  );
   it("moves an existing UUID and bumps both containers and actor revision without mutating the input", () => {
     const f = fixture(),
       before = encode(f.state),
