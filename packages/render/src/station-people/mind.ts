@@ -198,21 +198,37 @@ const MEETS: Readonly<Record<NpcReaction, Partial<Ways>>> = {
 const TRADES: Readonly<Record<NpcTrade, readonly Job[]>> = {
   guns: ["wipe", "tablet", "shelf"],
   armour: ["tablet", "shelf", "type"],
-  goods: ["type", "wipe", "shelf"],
+  goods: ["type", "wipe", "shelf", "count"],
   space: ["tablet", "type", "shelf"],
   ship: ["type", "tablet", "tablet"],
   food: ["wipe", "wipe", "shelf"],
   bar: ["wipe", "wipe", "shelf"],
   coffee: ["wipe", "shelf", "tablet"],
-  supplies: ["tablet", "shelf", "wipe"],
-  freight: ["type", "tablet", "tablet"],
+  supplies: ["tablet", "shelf", "wipe", "count"],
+  freight: ["type", "tablet", "tablet", "count", "radio"],
   crest: ["type", "tablet", "shelf"],
-  watch: ["hips", "fold", "rest"],
-  dock: ["tablet", "tablet", "hips"],
-  visitor: ["tablet", "tablet", "chin"],
+  watch: ["hips", "fold", "rest", "radio", "peer"],
+  dock: ["tablet", "tablet", "hips", "count", "radio", "peer"],
+  visitor: ["tablet", "tablet", "chin", "wrist"],
 };
 /** What one can do on a chair. */
-const SEATED: ReadonlySet<Job> = new Set(["rest", "tablet"]);
+const SEATED: ReadonlySet<Job> = new Set([
+  "rest",
+  "tablet",
+  "wrist",
+  "explain",
+]);
+/** How often somebody talks with their hands. */
+const EXPLAINS: Readonly<Record<NpcManner, number>> = {
+  cheerful: 0.85,
+  brisk: 0.5,
+  gentle: 0.6,
+  dry: 0.4,
+  bored: 0.25,
+  grumpy: 0.45,
+};
+/** A word of less than this many seconds needs none. */
+const EXPLAIN_S = 1.3;
 /** Visitors have their own things to think about. */
 const SHY = 0.45;
 /** Seconds that a job takes. */
@@ -227,6 +243,11 @@ const LASTS: Readonly<Record<Job, readonly [number, number]>> = {
   chin: [6, 12],
   stretch: [STRETCH_S, STRETCH_S],
   shelf: [4, 8],
+  explain: [2, 5],
+  radio: [4, 8],
+  wrist: [1.7, 2.6],
+  peer: [3, 6],
+  count: [4, 8],
 };
 const GESTURE_S: Partial<Record<Gesture, number>> = {
   nod: 20 / 24,
@@ -376,7 +397,9 @@ export function createMind(person: MindOptions) {
     want: NpcOccasion | undefined,
     chatting = false,
     speaks = false,
-    startled = false;
+    startled = false,
+    /** Guards tell the others what they saw, once in each alarm. */
+    reported = false;
 
   const after = (s: number, run: () => void) => plans.push({ in: s, run });
   function feel(mood: CrewMood, s: number) {
@@ -400,7 +423,7 @@ export function createMind(person: MindOptions) {
     place = {
       ahead: up
         ? stepUp!
-        : job === "tablet" || job === "stretch"
+        : job === "tablet" || job === "stretch" || job === "count"
           ? 0
           : place.ahead,
       right: up ? within(-0.22, 0.22) * (job === "type" ? 0 : 1) : place.right,
@@ -409,8 +432,26 @@ export function createMind(person: MindOptions) {
           ? (random() < 0.5 ? -1 : 1) * within(0.7, TURN_MAX)
           : job === "tablet" && !person.seated
             ? within(-0.35, 0.35)
-            : 0,
+            : job === "peer" || job === "count"
+              ? within(-0.7, 0.7)
+              : 0,
     };
+  }
+  /** The hands join in, unless they lean on the counter or are up in a wave. */
+  function explain(seconds: number) {
+    if (
+      seconds < EXPLAIN_S ||
+      gestureLeft > 0 ||
+      act.ahead > 0.12 ||
+      person.reaction === "wary" ||
+      person.reaction === "silent" ||
+      random() > EXPLAINS[person.manner]
+    )
+      return;
+    const { yaw } = place;
+    begin("explain");
+    place.yaw = yaw;
+    jobLeft = seconds;
   }
   const nextJob = (attending: boolean) =>
     begin(
@@ -521,6 +562,7 @@ export function createMind(person: MindOptions) {
       speaking = seconds;
       attend = Math.max(attend, target ? seconds + 1 : 0);
       if (away) away.left = 0;
+      explain(seconds);
     },
     step(dt: number, sense: Sense) {
       const visit = follow(sense, dt),
@@ -550,6 +592,10 @@ export function createMind(person: MindOptions) {
         if (gestureLeft <= 0 && random() < 0.3)
           gesture(chat.speaks && random() < 0.3 ? "shrug" : "nod");
         speaks = chat.speaks;
+        // How long is not known here: until the other one has the word.
+        if (speaks && act.job !== "explain") explain(60);
+        else if (!speaks && act.job === "explain")
+          jobLeft = Math.min(jobLeft, 0.2);
       }
 
       // Only who bought something is thanked for it, by eye and by word.
@@ -609,6 +655,12 @@ export function createMind(person: MindOptions) {
       }
       if (fresh) jobLeft = Math.max(jobLeft, within(0.5, 2));
       startled = fresh;
+      if (!sense.alarm) reported = false;
+      else if (!fresh && !reported && !chat && person.trade === "watch") {
+        // First a long look, then a word to the others.
+        reported = true;
+        begin("peer");
+      }
       if (sense.held) {
         want = undefined;
         act.mood = sense.held.mood ?? "neutral";
@@ -622,11 +674,14 @@ export function createMind(person: MindOptions) {
       jobLeft -= dt;
       const fits = sense.busy
         ? act.job === "type" || act.job === "lean" || stepUp === undefined
-        : serving.includes(act.job) || (!close && act.job !== "stretch");
+        : serving.includes(act.job) ||
+          act.job === "explain" ||
+          (!close && act.job !== "stretch");
       if (attending && !fits) jobLeft = Math.min(jobLeft, 0.35);
       if (jobLeft <= 0) {
         if (attending && sense.busy && stepUp !== undefined)
           begin(act.job === "type" ? "lean" : "type");
+        else if (sense.alarm && act.job === "peer") begin("radio");
         else nextJob(attending && close);
       }
 
@@ -746,6 +801,20 @@ export function createMind(person: MindOptions) {
           0.7 + ((row * 3) % 4) * 0.3,
         );
       }
+      case "wrist":
+        return at(0.3, 0.02, 0.88);
+      case "radio":
+        // Down and aside, as one does who listens.
+        return at(1.2, 0.5 + Math.sin(act.jobS * 0.5) * 0.4, 0.8);
+      case "peer":
+        // Slowly along everything there is, with stops.
+        return at(
+          4,
+          Math.sin(act.jobS * 0.7 + Math.sin(act.jobS * 1.4) * 0.4) * 3,
+          1.2,
+        );
+      case "count":
+        return at(1.6, 0.7 - ((act.jobS * 1.35) % 5) * 0.3, 0.75);
       default:
         return undefined;
     }

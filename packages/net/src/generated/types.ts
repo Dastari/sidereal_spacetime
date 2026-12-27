@@ -460,6 +460,13 @@ export const BusyGlass = __t.object("BusyGlass", {
 });
 export type BusyGlass = __Infer<typeof BusyGlass>;
 
+export const CaptainMemory = __t.object("CaptainMemory", {
+  id: __t.string(),
+  event: __t.string(),
+  volunteer: __t.bool(),
+});
+export type CaptainMemory = __Infer<typeof CaptainMemory>;
+
 export const CelestialMigrationReceipt = __t.object("CelestialMigrationReceipt", {
   id: __t.string(),
   status: __t.string(),
@@ -1457,6 +1464,7 @@ export const ConstructionPassengerReceipt = __t.object("ConstructionPassengerRec
   requestJson: __t.string(),
   resultId: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ConstructionPassengerReceipt = __Infer<typeof ConstructionPassengerReceipt>;
 
@@ -1815,6 +1823,27 @@ export const CrewStanceReading = __t.object("CrewStanceReading", {
   quick: __t.bool(),
 });
 export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
+
+export const CrewWork = __t.object("CrewWork", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWork = __Infer<typeof CrewWork>;
+
+export const CrewWorkReading = __t.object("CrewWorkReading", {
+  characterId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWorkReading = __Infer<typeof CrewWorkReading>;
 
 export const CurrencyChange = __t.object("CurrencyChange", {
   id: __t.string(),
@@ -2283,6 +2312,13 @@ export const ExposureStatus = __t.object("ExposureStatus", {
   exposureDueMicros: __t.u64(),
 });
 export type ExposureStatus = __Infer<typeof ExposureStatus>;
+
+export const FactionPurse = __t.object("FactionPurse", {
+  id: __t.string(),
+  balance: __t.f64(),
+  since: __t.i64(),
+});
+export type FactionPurse = __Infer<typeof FactionPurse>;
 
 export const FactionRelationship = __t.object("FactionRelationship", {
   id: __t.string(),
@@ -3066,6 +3102,26 @@ export const MedkitWait = __t.object("MedkitWait", {
   healed: __t.f64(),
 });
 export type MedkitWait = __Infer<typeof MedkitWait>;
+
+export const MerchantCaptain = __t.object("MerchantCaptain", {
+  id: __t.string(),
+  home: __t.string(),
+  stationId: __t.string(),
+  from: __t.string(),
+  stage: __t.string(),
+  since: __t.i64(),
+  due: __t.i64(),
+  credits: __t.u64(),
+  small: __t.bool(),
+  item: __t.string(),
+  quantity: __t.u32(),
+  damage: __t.string(),
+  escort: __t.string(),
+  fee: __t.u64(),
+  alongside: __t.i64(),
+  covered: __t.bool(),
+});
+export type MerchantCaptain = __Infer<typeof MerchantCaptain>;
 
 export const MissileFlightStatus = __t.object("MissileFlightStatus", {
   id: __t.string(),
@@ -4934,6 +4990,7 @@ export const ScopedInventoryReceipt = __t.object("ScopedInventoryReceipt", {
   sourceContainerId: __t.string(),
   destinationContainerId: __t.string(),
   resultingItemRevision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ScopedInventoryReceipt = __Infer<typeof ScopedInventoryReceipt>;
 
@@ -5578,6 +5635,17 @@ export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
   airLps: __t.option(__t.f64()),
   airOverCapacity: __t.bool(),
   outletMlS: __t.option(__t.u32()),
+  oxygenHours: __t.option(__t.f64()),
+  oxygenMax: __t.option(__t.f64()),
+  oxygenDraw: __t.option(__t.f64()),
+  oxygenMade: __t.option(__t.f64()),
+  filterWear: __t.option(__t.f64()),
+  waterL: __t.option(__t.f64()),
+  waterMaxL: __t.option(__t.f64()),
+  motorC: __t.option(__t.f64()),
+  motorLimitC: __t.option(__t.f64()),
+  airLow: __t.bool(),
+  airFlying: __t.bool(),
 });
 export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
 
@@ -5876,6 +5944,7 @@ export const ShipMountReceipt = __t.object("ShipMountReceipt", {
   actorId: __t.string(),
   requestJson: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ShipMountReceipt = __Infer<typeof ShipMountReceipt>;
 
@@ -7321,6 +7390,7 @@ export const StationEconomy = __t.object("StationEconomy", {
   purseMicros: __t.i64(),
   movements: __t.u64(),
   goodsKey: __t.string(),
+  captainTotals: __t.string(),
 });
 export type StationEconomy = __Infer<typeof StationEconomy>;
 
@@ -8307,6 +8377,19 @@ export type VisibleBrokenCameras = __Infer<typeof VisibleBrokenCameras>;
 export const VisibleBusyScreens = __t.object("VisibleBusyScreens", {});
 export type VisibleBusyScreens = __Infer<typeof VisibleBusyScreens>;
 
+export const VisibleCaptain = __t.object("VisibleCaptain", {
+  npcId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+  deck: __t.u32(),
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type VisibleCaptain = __Infer<typeof VisibleCaptain>;
+
+export const VisibleCaptains = __t.object("VisibleCaptains", {});
+export type VisibleCaptains = __Infer<typeof VisibleCaptains>;
+
 export const VisibleCombatActions = __t.object("VisibleCombatActions", {});
 export type VisibleCombatActions = __Infer<typeof VisibleCombatActions>;
 
@@ -8323,6 +8406,9 @@ export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
 
 export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
 export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
+
+export const VisibleCrewWork = __t.object("VisibleCrewWork", {});
+export type VisibleCrewWork = __Infer<typeof VisibleCrewWork>;
 
 export const VisibleDeliveryShips = __t.object("VisibleDeliveryShips", {});
 export type VisibleDeliveryShips = __Infer<typeof VisibleDeliveryShips>;
@@ -8874,6 +8960,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   loaded: __t.bool(),
   goods: __t.string(),
   news: __t.string(),
+  captainNews: __t.string(),
   lastRaid: __t.i64(),
   previousRaid: __t.i64(),
   funded: __t.bool(),

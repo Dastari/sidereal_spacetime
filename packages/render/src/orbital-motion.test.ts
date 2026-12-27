@@ -75,6 +75,7 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
     const hot = lamp("emit_a@high", { driveSource: "mount-a" }),
       marker = lamp("emit_a", { driveSource: "mount-a" }),
       air = lamp("leaf_light", { instrumentLamp: "mount:air" }),
+      oxygen = lamp("scr_blue@mid", { instrumentLamp: "mount:oxygen" }),
       glass = lamp("emit_b", { instrumentLamp: "mount:tank" }),
       cold = lamp("emit_a@high", { driveSource: "mount-b" }),
       trace = lamp("trace.1", { instrumentLamp: "mount:tank" });
@@ -87,9 +88,10 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
     ]);
     controls.charge = new Map([
       ["mount:tank", { level: 0.5, charging: false }],
+      ["mount:oxygen", { level: 0.25, charging: false }],
     ]);
     const step = machineryMotion(
-      [hot, cold, marker, trace, glass, air],
+      [hot, cold, marker, trace, glass, air, oxygen],
       controls,
     )!;
     const glow = (mesh: typeof hot) =>
@@ -114,10 +116,13 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
       ).cutoff;
     expect(glow(glass)).toBeGreaterThan(0);
     expect(cutoff(glass)).toBeCloseTo(0.5);
+    expect(cutoff(oxygen)).toBeCloseTo(0.25);
+    expect(glow(oxygen)).toBeGreaterThan(0);
     expect(cutoff(air)).toBeCloseTo(0.5);
     controls.charge = new Map([["mount:tank", { level: 0.1, charging: true }]]);
     step(0.05);
     expect(cutoff(glass)).toBeCloseTo(0.1);
+    expect(glow(oxygen)).toBe(0);
     expect(cutoff(air)).toBeCloseTo(0.5);
     controls.instruments = new Map([
       ...controls.instruments,

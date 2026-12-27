@@ -1268,7 +1268,7 @@ const actionTips: KitPage = {
         area,
         [
           {
-            label: "Close by: only the first action",
+            label: "Close by: press +1 for the other action",
             height: 90,
             draw: specimen("brief", "Suit locker", locker, { brief: true }),
           },

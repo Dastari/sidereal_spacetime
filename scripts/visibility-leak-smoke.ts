@@ -82,6 +82,9 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "merchant_captain",
+  "captain_memory",
+  "faction_purse",
   "character_background",
   "chat_line",
   "chat_writer",
@@ -560,6 +563,11 @@ export async function visibilityLeakSmoke(options: {
         }
       }
     }
+    assert.equal(
+      checked.visibleCaptains,
+      0,
+      "No captain locations away from a station",
+    );
     for (const key of [
       "currentInteriorCrew",
       "visibleCrewPresentation",
@@ -614,12 +622,24 @@ export async function visibilityLeakSmoke(options: {
       await owner.reducers.sendChat({ channel, body, target, replyTo: "" });
       await new Promise((resolve) => setTimeout(resolve, 550));
     };
+    const { localX, localY } = [...owner.db.ownCharacters.iter()].find(
+      (row) => row.id === actor.id,
+    )!;
+    await owner.reducers.setCrewWork({
+      ...{ kind: "type", x: localX, y: localY, heightM: 1 },
+    });
     await chat("say", "nearby");
     await chat("ship", "aboard");
     await chat("radio", "calling");
     await wait(
       () => [...spy.db.ownChat.iter()].some((r) => r.channel === "radio"),
       "radio in range",
+    );
+    assert(
+      ![...spy.db.visibleCrewWork.iter()].some(
+        (row) => row.characterId === actor.id,
+      ),
+      "visible_crew_work: no hands at work inside another player's ship",
     );
     const received = [...spy.db.ownChat.iter()];
     assert.equal(received.length, 1);

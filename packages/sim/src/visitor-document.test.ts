@@ -82,3 +82,64 @@ test.each(["fed.s.wren-plan", SHIP_PLANS.find((p) => p.sizeClass === "L")!.id])(
     }
   },
 );
+
+test("the visitor predicts the same steps as the owner through an open ship door", async () => {
+  const {
+    compileDeckCollision,
+    resolveDeckCollision,
+    walkDeckCircle,
+    canOccupyDeck,
+  } = await import("./construction-collision");
+  const full = installed("fed.s.wren-plan"),
+    { shellJson, rooms } = splitVisitorDocument(full)!;
+  const guest = mergeVisitorDocument(
+    shellJson,
+    rooms.slice(0, 2).map((r) => r.pieces),
+  );
+  const deck = (doc: string) => {
+    const { layout } = JSON.parse(doc);
+    return compileDeckCollision(layout, layout.decks[0].id, {
+      shipId: "ship",
+      perimeterHalfWidthM: 0.05,
+      partitionHalfWidthM: 0.05,
+    });
+  };
+  const source = deck(full),
+    shown = deck(guest);
+  let walked = 0;
+  for (const { id, a, b } of source.openings) {
+    const door = [{ openingId: id, passable: true }];
+    const owner = resolveDeckCollision(source, door),
+      visitor = resolveDeckCollision(shown, door);
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      dx = (a[1] - b[1]) / length,
+      dy = (b[0] - a[0]) / length;
+    const start = {
+      shipId: "ship",
+      deckId: source.deckId,
+      position: [
+        (a[0] + b[0]) / 2 - 0.6 * dx,
+        (a[1] + b[1]) / 2 - 0.6 * dy,
+      ] as [number, number],
+    };
+    if (!canOccupyDeck(owner, start, 0.3)) continue;
+    let pos = start.position;
+    for (let i = 0; i < 6; i++) {
+      const step = (frame: typeof owner) =>
+        walkDeckCircle(
+          frame,
+          { ...start, position: pos },
+          [dx * 0.2, dy * 0.2],
+          0.3,
+        ).position;
+      const expected = step(owner);
+      expect(step(visitor)).toEqual(expected);
+      pos = expected;
+    }
+    if (
+      Math.hypot(pos[0] - start.position[0], pos[1] - start.position[1]) > 1.19
+    )
+      walked++;
+  }
+  expect(walked).toBeGreaterThan(0);
+});

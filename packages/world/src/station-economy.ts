@@ -1,3 +1,4 @@
+import { factionAccount, totals } from "./captain-accounts";
 import { OPENING_STOCK } from "@sidereal/content/economy-private";
 /**
  * Server side of the shop economy (#924, #997). `moveStock` is the one place that changes a shelf
@@ -14,6 +15,7 @@ import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   SHOP_TERMS,
+  CAPTAIN_RULES,
   ROUTE_SAFETY,
   DELIVERY_ROUTES,
   type DeliveryRoute,
@@ -164,6 +166,23 @@ function record(
   const sold = purseAfterSale(purse, event.spent ?? 0n, SHOP_TERMS) - paid;
   const after =
     sold + (event.back ? purseRoom(sold, event.back, SHOP_TERMS) : 0n);
+  let captainTotals = old?.captainTotals ?? "";
+  if (event.kind === "captain-buy" || event.kind === "captain-sell") {
+    const ledger = totals(captainTotals, now);
+    for (const [, id, , change, , made] of goods)
+      if (!made && typeof id === "string")
+        ledger.used[id] = (ledger.used[id] ?? 0) + Math.abs(Number(change));
+    captainTotals = JSON.stringify(ledger);
+  }
+  if (event.spent)
+    factionAccount(
+      ctx,
+      stationId,
+      Number(event.spent) *
+        Math.min(CAPTAIN_RULES.levy, 1 - SHOP_TERMS.purse.spentShare),
+    );
+  if (event.kind === "freighter-lost")
+    factionAccount(ctx, stationId, -CAPTAIN_RULES.raid);
   const movements = (old?.movements ?? 0n) + 1n;
   const row = {
     stationId,
@@ -171,6 +190,7 @@ function record(
     purseMicros: purse.sinceMicros,
     movements,
     goodsKey: old?.goodsKey ?? "",
+    captainTotals,
   };
   if (old) ctx.db.stationEconomy.stationId.update(row);
   else ctx.db.stationEconomy.insert(row);

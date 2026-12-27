@@ -31,8 +31,11 @@ import {
   isMedkitClip,
   medkitClipSeconds,
 } from "./crew-medkit-clips";
+import { createCrewFlinch } from "./crew-flinch";
+import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
+import { createCrewWork } from "./crew-work";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
@@ -69,6 +72,7 @@ import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import { createStudyBaseCoverage } from "./voxel-crew-regions";
 import {
+  atWork,
   inUse,
   isStudyStride,
   selectVoxelCrewLayers,
@@ -95,6 +99,8 @@ import {
 type Mask = "full" | "upper" | "lower";
 /** How far the supporting hand may slide back on a fore-end that is out of reach, metres. */
 const GRIP_SLIDE = 0.045;
+const fallenBy = (way: "back" | "front" | undefined) =>
+  (way ? `death_${way}` : "death") as VoxelCrewAction;
 /** Clips of the study that the first library did not have. */
 const SIT_DOWN = "sit_down" as VoxelCrewAction,
   STAND_UP = "stand_up" as VoxelCrewAction;
@@ -390,6 +396,16 @@ export async function createVoxelCrewVisual(
           { L: armChain("L"), R: armChain("R") },
         )
       : undefined;
+  const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
+  const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
+  const working = options.mannequin ? undefined : createCrewWork(root, joints);
+  /** A hand at the own helmet: standing, walking or floating, but not with a gun up. */
+  const selfWork = (m: VoxelCrewMotion) => {
+    if (!m.combat && !m.dead && !m.downed && !m.vault && !oneShot)
+      return working?.own(m.moving);
+    working?.forgetOwn();
+    return undefined;
+  };
   const slingArms = !options.mannequin
     ? createSlingArms(joints, container.skeletons[0])
     : undefined;
@@ -629,15 +645,17 @@ export async function createVoxelCrewVisual(
       if (sleeping) wakeTracks();
       heldMotion?.restore();
       slingArms?.restore();
+      flinch?.restore();
+      afloat?.restore();
+      const spine = joints.get("spine");
+      if (spine && seatSpineOriginal)
+        spine.rotationQuaternion = seatSpineOriginal;
+      seatSpineOriginal = undefined;
       hairMotion?.restore();
       gaze?.restore();
       flightNeck?.restore();
       followThrough?.restore();
       stride?.restore();
-      const spine = joints.get("spine");
-      if (spine && seatSpineOriginal)
-        spine.rotationQuaternion = seatSpineOriginal;
-      seatSpineOriginal = undefined;
     },
   );
   const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
@@ -697,7 +715,7 @@ export async function createVoxelCrewVisual(
         nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
-        point: m.lookPoint,
+        point: atWork(m)?.at ?? m.lookPoint,
         level:
           !!m.vault || (onDeck && (!!m.combat || (!oneShot && !m.crouching))),
         aiming: !!m.combat,
@@ -784,6 +802,25 @@ export async function createVoxelCrewVisual(
         );
       } else footPlanting.reset();
     }
+    const work = atWork(m) ?? selfWork(m);
+    if (working?.lean && !seatSpineOriginal) {
+      const spine = joints.get("spine");
+      if (spine) {
+        seatSpineOriginal =
+          spine.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spine.rotation);
+        leanSeatSpine(visual, spine, -working.lean);
+      }
+    }
+    afloat?.step(
+      frameS,
+      m.eva?.phase === "free" &&
+        !(m.eva.cycling || m.reducedMotion || m.dead || m.downed)
+        ? m.eva
+        : undefined,
+      !poseClass(m) && !m.combat,
+    );
+    flinch?.step(frameS, !!(m.reducedMotion || m.dead || m.downed));
     slingArms?.update(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
       frameS,
@@ -803,6 +840,24 @@ export async function createVoxelCrewVisual(
       const busy = !!poseClass(m);
       leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
       leadHand("L", () => using.guide("L", busy) ?? onLap("L"));
+    }
+    if (working && (work || working.busy)) {
+      const holds = !!poseClass(m),
+        tool = work && /^(mend|pick|cut)$/.test(work.kind);
+      working.step(
+        frameS,
+        m.secondaryHandOccupied && !tool ? undefined : work,
+        tool
+          ? m.secondaryHandOccupied
+            ? "R"
+            : undefined
+          : holds
+            ? "L"
+            : undefined,
+        !!m.reducedMotion,
+      );
+      leadHand("R", () => working.guide("R"));
+      leadHand("L", () => working.guide("L"));
     }
     if (jobGuide)
       for (const side of ["R", "L"] as const)
@@ -1204,7 +1259,8 @@ export async function createVoxelCrewVisual(
   let override: Partial<VoxelCrewMotion> | undefined;
   let lastInput: VoxelCrewMotion = { moving: false, seated: false };
   let sitsDown = false,
-    openSeat = false;
+    openSeat = false,
+    fell: VoxelCrewAction | undefined;
   const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
     if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
@@ -1220,6 +1276,8 @@ export async function createVoxelCrewVisual(
         crouching: !quick,
       };
     }
+    if (!motion.moving && !motion.seated && working?.kneels(atWork(motion)))
+      motion = { ...motion, crouching: true };
     lastInput = input;
     lastMotion = motion;
     const fallback = resolveCrewAppearance(appearance).weapon;
@@ -1235,6 +1293,12 @@ export async function createVoxelCrewVisual(
       if ("full" in layers) layers.full = travel;
       else layers.lower = travel;
       layers.speedRatio = voxelCrewSpeedRatio(travel, motion);
+    }
+    // Struck down, it falls the way the blow went, and stays as it fell.
+    if (!motion.dead) fell = undefined;
+    else if ("full" in layers && layers.full === "death") {
+      fell ??= fallenBy(flinch?.falls);
+      if (hasClip(fell)) layers.full = fell;
     }
     const activeClass = poseClass(motion);
     if (
@@ -1779,6 +1843,15 @@ export async function createVoxelCrewVisual(
         ? medkitClipSeconds(clip)
         : studyClip && studyClip.frames / studyClip.fps;
       startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
+    },
+    /** Struck by something that goes this way in the world. 1 is a shot of a rifle. */
+    flinch(way: Vector3, strength?: number) {
+      if (disposed || operatorPose || !root.isEnabled()) return;
+      flinch?.hit(way, strength);
+    },
+    /** The visor starts to move, or something was put on: the hands go to it. */
+    reachOwn(what: "visor" | "visor-up" | "helmet" | "suit") {
+      if (!lastMotion.reducedMotion) working?.toOwn(what);
     },
     /** Break an action off. The body goes back to what it was doing. */
     stop(action: VoxelCrewAction) {

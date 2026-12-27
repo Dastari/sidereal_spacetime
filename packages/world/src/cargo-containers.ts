@@ -20,6 +20,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import {
   CARGO_STANDING_OFFSET_M,
@@ -58,6 +59,12 @@ import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  forgetStackMarks,
+  keepStackMarks,
+  restrictedSource,
+  stackMark,
+} from "./stack-marks";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
 import { isGuestShip, isSuitLocker, OWNER_ONLY } from "./owners-storage";
 import {
@@ -562,7 +569,7 @@ export function placeCargoContainer(
   args: PlaceCargoContainerArgs,
 ) {
   const actor = connectedActor(ctx);
-  const label = args.label.trim();
+  const label = clean(args.label);
   if (label.length > MAX_LABEL_LENGTH)
     fail(
       `Cargo container label must be at most ${MAX_LABEL_LENGTH} characters`,
@@ -1042,10 +1049,7 @@ function childContainersOf(
   ctx: Pick<ReadContext, "db">,
   parentItemId: string,
 ): ContainerRow[] {
-  const out: ContainerRow[] = [];
-  for (const c of ctx.db.inventoryContainer.iter())
-    if (c.parentItemId === parentItemId) out.push(c);
-  return out;
+  return [...ctx.db.inventoryContainer.by_parent_item.filter(parentItemId)];
 }
 
 function nestedMassOfItem(
@@ -1096,6 +1100,7 @@ export function buildContainerState(
       unitMassKg: def.massKg,
       nestedMassKg: nestedMassOfItem(ctx, defs, item.id),
       maxStack: def.maxStack ?? 1,
+      mark: stackMark(ctx, item.id),
     };
   });
   return {
@@ -1452,10 +1457,13 @@ export function transferBetweenContainers(
         itemRevision: sourcePin.itemRevision,
         weaponRevision: sourcePin.weaponRevision,
         source:
-          sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : "split",
+          sourceOrigin === CRAFTED_ITEM_SOURCE
+            ? sourceOrigin
+            : (restrictedSource(ctx, sourceItem.id) ?? "split"),
         pinnedMicros: now,
       });
     }
+    keepStackMarks(ctx, sourceItem.id, newItemId);
     ctx.db.inventoryItem.insert({
       id: newItemId,
       characterId: destOwnerId,
@@ -1500,6 +1508,7 @@ export function transferBetweenContainers(
       ctx.db.inventoryItemMembership.itemId.delete(sourceItem.id);
     if (ctx.db.inventoryItemPin?.itemId.find(sourceItem.id))
       ctx.db.inventoryItemPin.itemId.delete(sourceItem.id);
+    forgetStackMarks(ctx, sourceItem.id);
     const targetMem = ctx.db.inventoryItemMembership?.itemId.find(target.id);
     if (targetMem)
       ctx.db.inventoryItemMembership.itemId.update({
