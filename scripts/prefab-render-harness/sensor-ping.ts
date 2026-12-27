@@ -214,6 +214,7 @@ async function main() {
   world.update({ ...state });
   await scene!.whenReadyAsync();
   // From now on both clocks of the page stand still between two pictures.
+  page.__real = { now: performance.now.bind(performance) };
   performance.now = () => ms;
   Date.now = () => START + ms;
   window.requestAnimationFrame = (run) => waiting.push(run);
