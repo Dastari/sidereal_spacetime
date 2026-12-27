@@ -338,6 +338,14 @@ def refitgal():
     return r
 
 
+def portal_crane(r, x, y):
+    """A portal crane on 8 m of rail. It travels north and south, and its boom reaches 5 m to the east."""
+    for rail in (x - 3.0, x):
+        for k in (-3, -1, 1, 3):
+            r.put("crane.track.2", rail, y + k, 90)
+    r.put("crane.portal", x, y, 0, "cargo:amber")
+
+
 def refit():
     """Where parts of ships are worked on: three frames with plates of a hull, a crane over the parts, and stores."""
     r = Room("refit", window=(0, 10, 24, 28))
@@ -347,11 +355,11 @@ def refit():
         r.put("frame.wall.3", x, 18.0, 0, paint)
         r.put("bench.work.3", x, 14.5, 180)
         r.put("cart.tool", x + 2.6, 16.0, 30, "cargo:red")
-    for x in range(8, 26, 2):
-        for y in (5.0, 9.0):
-            r.put("crane.track.2", x + 1.0, y)
-    r.put("gantry.cabin", 12.0, 7.0, 0, "cargo:red")
-    r.put("crane.portal", 20.0, 7.0, 0, "cargo:amber")
+    # The boom of the crane holds over the cabin; two frames of batteries are next.
+    portal_crane(r, 17.0, 7.0)
+    r.put("gantry.cabin", 20.0, 7.0, 0, "cargo:red")
+    for x in (9.5, 25.5):
+        r.put("frame.battery", x, 7.0)
     for i, x in enumerate((32.0, 35.5, 39.0)):
         for y in (7.0, 18.0):
             rack = r.put("rack.pallet.3", x, y, 0, "cargo:amber")
@@ -666,14 +674,11 @@ def h1():
         r.put("tank.4", x, 25.0, 0, "cargo:" + paint)
     for x in (8.0, 18.0):  # one line for water, one for fuel
         pipe_loop(r, x, 22.5, "cargo:amber")
-    # The crane stands over a switchboard and batteries that wait for their ship.
-    for x in range(8, 26, 2):
-        for y in (7.0, 11.0):
-            r.put("crane.track.2", x + 1.0, y)
+    # The crane loads a switchboard and batteries that wait for their ship.
     r.put("board.main", 14.1, 9.0)
     for x in (9.5, 23.5):
         r.put("frame.battery", x, 9.0)
-    r.put("crane.portal", 21.0, 9.0, 0, "cargo:amber")
+    portal_crane(r, 21.0, 9.0)
     for x in (31.0, 34.5, 38.0):
         r.put("frame.battery", x, 24.5)
     for x, paint in ((42.0, "cargo:amber"), (45.0, "cargo:white")):

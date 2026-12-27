@@ -270,6 +270,20 @@ def open_pipes(room, placed, facts):
             yield f"a pipe ends in the air at {x:.1f},{y:.1f}"
 
 
+def off_rails(placed):
+    """All four feet of a portal crane stand on rails that run the way it travels."""
+    rails = [q for q in placed if q[0] == "crane.track.2"]
+    for _, x, y, _, turn, _ in (q for q in placed if q[0] == "crane.portal"):
+        for foot in ((-3.0, -1.4), (-3.0, 1.4), (0.0, -1.4), (0.0, 1.4)):
+            dx, dy = turned(*foot, turn)
+            for q in rails:
+                along, across = turned(x + dx - q[1], y + dy - q[2], -q[4])
+                if abs(along) < 1.01 and abs(across) < 0.1 and (q[4] - turn) % 180 == 90:
+                    break
+            else:
+                yield f"a crane stands off its rails at {x + dx:.1f},{y + dy:.1f}"
+
+
 def walk(room, boxes, uses):
     """Problems of a room for people on foot."""
     r = ROOMS[room]
@@ -517,7 +531,7 @@ def check(room, placed, facts, rows=None, check_snap=None):
         check_snap = room not in LEGACY_SNAP_ROOMS
     if check_snap:
         bad += snap_faults(room, placed, facts, rows)
-    return bad + list(chairs(placed, facts)) + ([] if r.get("mood") else list(open_pipes(room, placed, facts))) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
+    return bad + list(chairs(placed, facts)) + list(off_rails(placed)) + ([] if r.get("mood") else list(open_pipes(room, placed, facts))) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
 def main():
