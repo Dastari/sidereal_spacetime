@@ -204,11 +204,11 @@ export async function stationPadSmoke(
         await p.walkTo(wayOut(p));
         // Both crews must reach the same point. A late final step from
         // the first walk can still take one past the lock after key-up.
-        for(let tries=0;tries<3;tries++){
+        for (let tries = 0; tries < 3; tries++) {
           await sleep(300);
-          const [x,y]=p.at();
-          if(Math.hypot(x-BY_LOCK[0],y-BY_LOCK[1])<0.5)break;
-          await p.walkTo([BY_LOCK],false);
+          const [x, y] = p.at();
+          if (Math.hypot(x - BY_LOCK[0], y - BY_LOCK[1]) < 0.5) break;
+          await p.walkTo([BY_LOCK], false);
         }
         return lock;
       }),
