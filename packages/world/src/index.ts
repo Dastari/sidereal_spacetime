@@ -1461,6 +1461,7 @@ const db = schema(
     stationSectionPower: stationPowerTables.stationSectionPower,
     stationAttacker: stationDefenceTables.stationAttacker,
     stationCaution: stationDefenceTables.stationCaution,
+    shipWitness: stationDefenceTables.shipWitness,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,

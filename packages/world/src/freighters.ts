@@ -86,7 +86,7 @@ import { noteShipWounds } from "./ship-wounds";
 import { isShipClamped } from "./station-berths";
 import { takePrize } from "./pirate-loot";
 import { delayDelivery, deliveriesOf, loseDelivery } from "./station-economy";
-import { markStationAttack } from "./station-defence";
+
 import { stationStructureFor } from "./station-plans";
 import { periodStarts } from "./world-clock";
 
@@ -561,10 +561,8 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
     due = db.stationDelivery.id.find(deliveryId);
   db.freighter.shipId.update({ ...row, stage: "beaten", stageMicros: now });
   settleShipLoss(ctx, shipId, { causationId: "gave-up:" + shipId });
-  // Shot to pieces in one go is no stray round, however few words there was time for.
+  // Cargo can still be captured. A lost ship cannot finish a radio report.
   const shooter = db.shipDefense.shipId.find(shipId)?.attacker;
-  if (shooter && db.stationCaution.id.find(`${row.stationId}/${shooter}`))
-    markStationAttack(ctx, row.stationId, shooter);
   const goods =
     due?.arrivesMicros === row.arrivesMicros
       ? loseDelivery(ctx, deliveryId)
