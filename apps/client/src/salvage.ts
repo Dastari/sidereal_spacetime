@@ -203,8 +203,8 @@ export function shipSalvageTips(input: {
   droneBays?: readonly SalvageDroneBay[];
   drones?: readonly SalvageDroneClaim[];
   piles: readonly ShipPile[];
-  /** There is a crate aboard. */
-  hold: boolean;
+  /** A wreck may contain ammunition. Its contents stay private until opened. */
+  hold?: { all?: string; ore?: string };
   /** Hostile ship within threat radius of the ship. */
   enemyNear?: boolean;
 }): TipObject[] {
@@ -226,6 +226,8 @@ export function shipSalvageTips(input: {
   return piles.map((pile): TipObject => {
     const offers: TipObject["offers"][number][] = [];
     const claimedByDrone = droneByPile.get(pile.id);
+    const blocked =
+      hold?.all ?? (pile.kind === "ore_chunk" ? hold?.ore : undefined);
     if (projectors.length) {
       const from = projectors.map((p) => ({
           distanceM: between(pile, xy(shipToWorld(ship, p.at))),
@@ -254,9 +256,9 @@ export function shipSalvageTips(input: {
                     ? "Drone on its way"
                     : "Another collector has it",
               }
-            : hold
-              ? {}
-              : { refusal: "No crate on the cargo grid" }),
+            : blocked
+              ? { refusal: blocked }
+              : {}),
       });
     }
     if (droneBays.length) {
@@ -278,13 +280,12 @@ export function shipSalvageTips(input: {
           ? pile.pulledBy === ship.id
             ? "On its way"
             : "Another collector has it"
-          : !hold
-            ? "No crate on the cargo grid"
-            : enemyNear
+          : (blocked ??
+            (enemyNear
               ? "Enemy near"
               : !best.free
                 ? "All drones are busy"
-                : undefined;
+                : undefined));
       offers.push({
         id: "drone-collect",
         verb: "salvage",

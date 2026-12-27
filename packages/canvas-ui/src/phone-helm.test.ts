@@ -8,6 +8,7 @@ import { createGameUI, type GameUIActions } from "./index";
 import { shipActionRects } from "./ship-hud";
 import { touchHudRects, touchRects } from "./input/touch-controls";
 import { kitFixture } from "./kit/test-fixture";
+import { textWidth } from "./kit/display/text";
 import { overlaps, type Rect } from "./layout";
 import type { QuestView } from "./talk/quest-log";
 import { CanvasUI } from "./toolkit";
@@ -311,6 +312,52 @@ it("keeps the damage beside an open window, in one line until it is pressed (#17
   expect(alone.hit("ship-trouble-fold")).toBeUndefined();
   expect(alone.ui.panels.some((r) => r.x === 12 && r.h > 100)).toBe(true);
 });
+
+it.each([
+  [1280, 720],
+  [1440, 900],
+  [1920, 1080],
+  [2744, 986],
+] as const)(
+  "tells of a field at the top edge, clear of the job and the picture, at %i x %i",
+  (w, h) => {
+    const text = vi.spyOn(CanvasUI.prototype, "text"),
+      field = {
+        ...({ kind: "hazard", stage: "calm" } as const),
+        ...{ title: "Dark field", lightning: true, startsAtMs: 0 },
+      },
+      game = helm(
+        w,
+        h,
+        { ...states.helm!, stationNotice: field },
+        { quests: () => [quest] },
+        false,
+      ),
+      words = "Lightning strikes here. Slow, lamps off",
+      of = (label: string) => text.mock.calls.find(([word]) => word === label);
+    const [, x, y] = of("DARK FIELD")!,
+      end = of(words)![1] + textWidth(game.ui, words, 14) + 14,
+      line = { x: x - 36, y: y - 8, w: end - x + 36, h: 34 };
+    expect(line.y + line.h).toBeLessThan(h * 0.24);
+    expect(line.x + line.w).toBeLessThanOrEqual(w);
+    expect(overlaps(line, jobLine.at!)).toBe(false);
+    expect(
+      game.ui.hits.filter((q) => overlaps(q.rect, line)).map((q) => q.id),
+    ).toEqual([]);
+    // Then it is a chip, and says no more.
+    for (let i = 0; i < 30; i++) game.settle();
+    text.mockClear();
+    game.settle();
+    expect(of(words)).toBeUndefined();
+    const chip = game.hit("way-notice")!;
+    expect(chip.h).toBeGreaterThanOrEqual(32);
+    expect(
+      game.ui.hits.filter(
+        (q) => q.id !== "way-notice" && overlaps(q.rect, chip),
+      ),
+    ).toEqual([]);
+  },
+);
 
 it("keeps the suit warning readable above a tracked quest on a portrait phone", () => {
   const game = helm(

@@ -1,3 +1,4 @@
+import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import { LEVELS } from "@sidereal/content/progression";
 /** Private accepted rows and the same projected build stages as the picture.
  * One listener, one swarm. Never infer a discovery from a row going away. */
@@ -20,6 +21,16 @@ export function workReadings(
   stationId?: string,
 ) {
   const progress = [...db.ownProgress.iter()][0];
+  // Only resolve a bearing on the first-contact edge. Never scan the
+  // contact list when just another motion sample arrives.
+  const bearing = () => {
+    if (shipId && !stationId)
+      for (const row of db.ownScannerContacts.iter()) {
+        if (row.sourceId !== shipId) continue;
+        const at = db.visibleShipMotion.shipId.find(row.shipId);
+        if (at) return at;
+      }
+  };
   const research = [...db.ownResearch.iter()][0];
   const beams = [...db.visibleMiningBeams.iter()].filter(
     (b) => b.shipId === shipId,
@@ -31,6 +42,9 @@ export function workReadings(
   );
   return {
     shipId,
+    bearing,
+    trade: [...db.ownPlayerTrade.iter()][0],
+    lock: [...db.ownLockPanel.iter()][0],
     progress: progress && {
       characterId: progress.characterId,
       sequence: progress.gainSequence,
@@ -71,7 +85,8 @@ export function workReadings(
         .map((p) => [p.id, p] as const),
     ),
     full: shipId
-      ? db.ownShipMiningNotice.shipId.find(shipId)?.message === "Cargo full"
+      ? db.ownShipMiningNotice.shipId.find(shipId)?.message ===
+        HOLD_REFUSAL.space
       : false,
     holds,
   };
@@ -125,6 +140,14 @@ const partsOf = (id: string, old: Work, now: Work) =>
         (id.includes("~") && rockId.startsWith(`${id}.`))) &&
       !old.veins.some((x) => x.rockId === rockId),
   );
+/** The beam exposes the material it is cutting even on an unsurveyed face. */
+function cutSurface(id: string) {
+  if (id === "water-ice") return "rock-cut-ice";
+  if (id === "phase-quartz" || id === "silica") return "rock-cut-seam-crystal";
+  if (id.endsWith("-ore") || id === "uraninite" || id === "raw-scrap")
+    return "rock-cut-seam-metal";
+  return "rock-cut-stone";
+}
 function rockHit(component: string) {
   if (/missile|torpedo|flak/.test(component)) return "rock-blast";
   return /laser|beam|plasma/.test(component) ? "rock-laser" : "rock-round";
@@ -214,6 +237,12 @@ export function createWorkSounds(
       if (pressureRoom) soon.push("air-loss");
       if (w.beams.length) {
         bed("rock-beam", 0.48);
+        for (const { materialId } of w.beams) {
+          if (materialId === undefined) continue;
+          const face = cutSurface(materialId);
+          if (!soon.includes(face)) soon.push(face);
+        }
+        soon.push("rock-cooling", "rock-breakaway", "rock-chip");
         soon.push("vein-break", "rock-laser", "rock-shatter", "cutter-bite");
       }
       if (s.seated && w.launchers.length) soon.push("missile-load", "empty");
@@ -237,6 +266,18 @@ export function createWorkSounds(
     const result = { loops, soon, material: false, pressureRoom };
     if (!prev || prev.s.selfCharacterId !== s.selfCharacterId) return result;
     const old = prev.w;
+    if (
+      w.trade &&
+      (old.trade?.id !== w.trade.id || w.trade.revision > old.trade.revision)
+    )
+      play("trade-change", 0.62);
+    if (
+      w.lock?.actions.includes("Stop") &&
+      old.lock?.target === w.lock.target &&
+      old.lock.status !== w.lock.status &&
+      prev.s.work?.key === s.work?.key
+    )
+      play("probe-data", 0.42);
     if (
       progress &&
       old.progress?.characterId === progress.characterId &&
@@ -301,6 +342,17 @@ export function createWorkSounds(
       }
     }
     const items = new Map(old.items.map((i) => [i.id, i]));
+    if (w.items !== old.items) {
+      for (const item of w.items) {
+        if (item.equipmentSlot !== "helmet" && item.equipmentSlot !== "chest")
+          continue;
+        if (items.get(item.id)?.equipmentSlot === item.equipmentSlot) continue;
+        play(
+          item.equipmentSlot === "helmet" ? "helmet-seat" : "suit-fasten",
+          0.66,
+        );
+      }
+    }
     for (const item of w.items) {
       // The accepted hand transfer already has its own cue. Do not stack the
       // generic mass-gain pickup on top of a missile or a crate.
@@ -389,11 +441,17 @@ export function createWorkSounds(
       | "rock-shatter"
       | "vein-break"
       | undefined;
+    let surface: SoundCue | undefined;
     for (const b of old.beams) {
       const before = old.veins.find((x) => x.rockId === b.rockId);
       // Of a rock out of the scanner one sees the cut, and knows how much there was only after it.
       const unknown = before?.known === false;
-      if (!before || !(before.remainingUnits || unknown)) continue;
+      if (!before) continue;
+      if (!(before.remainingUnits || unknown)) {
+        if (w.veins.some((v) => v.rockId === b.rockId) && wasCut(b.rockId))
+          surface = "rock-chip";
+        continue;
+      }
       const after = w.veins.find((x) => x.rockId === b.rockId);
       // A depleted rock is normally removed outright. Require a new visible
       // piece in the release band of miningPiecePosition as well as loss of
@@ -421,6 +479,7 @@ export function createWorkSounds(
             after.primaryMaterialId !== before.primaryMaterialId))
       ) {
         chip = parted ? "rock-shatter" : "vein-break";
+        surface = parted && after ? "rock-breakaway" : undefined;
         break;
       }
       if (
@@ -428,8 +487,14 @@ export function createWorkSounds(
         (after.remainingUnits < before.remainingUnits ||
           ((unknown || after.totalUnits > before.totalUnits) &&
             wasCut(b.rockId)))
-      )
+      ) {
         chip = "rock-laser";
+        if (b.materialId !== undefined) surface = cutSurface(b.materialId);
+      } else if (after && wasCut(b.rockId)) {
+        surface = "rock-chip";
+      } else if (after && b.materialId && !w.beams.length && !surface) {
+        surface = "rock-cooling";
+      }
     }
     const time = performance.now();
     const mark = (x: number, y: number, cue: ReturnType<typeof rockHit>) => {
@@ -483,6 +548,7 @@ export function createWorkSounds(
       else if (after) continue;
       impacts.delete(id);
     }
+    if (surface) play(surface, surface === "rock-cooling" ? 0.29 : 0.39);
     if (chip)
       play(
         chip,

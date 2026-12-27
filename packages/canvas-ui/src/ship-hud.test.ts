@@ -688,3 +688,19 @@ test("puts the hangar lift between thumbs on a sideways phone (#2149)", () => {
   expect(lift.x + lift.w).toBeLessThan(606); // tracked quest
   expect(lift.y + lift.h).toBeLessThan(bar.y);
 });
+
+test("the helm offers one ping and explains a missing scanner or recharge", () => {
+  const ping = vi.fn();
+  const show = (reason = "", readyMicros = 0n) =>
+    paint({ ...ship, fire, ping: { reason, readyMicros } }, { ping }).hit(
+      "ping",
+    );
+  const button = show();
+  expect(button.label).toContain("9 · Ping");
+  button.action?.();
+  expect(ping).toHaveBeenCalledOnce();
+  expect(show("", 1n).disabled).toBe(true);
+  expect(show("Needs a powered scanner").label).toContain(
+    "Needs a powered scanner",
+  );
+});

@@ -14,6 +14,31 @@ import {
   type WeaponPlace,
 } from "@sidereal/render/game-sound";
 
+const localEdges = new Set<SoundCue>([
+  "helmet-seat",
+  "suit-fasten",
+  "body-fall",
+  "sleeve",
+  "lock-pins",
+  "probe-data",
+  "touch-glass",
+  "trade-change",
+  "chat-arrival",
+  "bearing",
+  "port-terminal",
+  "screen-wake",
+  "screen-page",
+  "terminal-seek",
+  "text-start",
+  "text-key",
+  "text-line",
+  "panel-key",
+  "hologram-open",
+  "core-deploy",
+  "impact-armour",
+  "impact-frame",
+  "impact-composite",
+]);
 const key = "sidereal.audio.v1";
 /** Off until the owner has decided about the music of conversations. The Music room turns it on. */
 const talkKey = "sidereal.talk-music.v1";
@@ -66,6 +91,7 @@ export function createGameAudio() {
   const talkMusic = () => (talkAllowed ? talkStep : undefined);
   let mix = defaults,
     state = menu;
+  let touch = false;
   let graph: ReturnType<typeof connect> | undefined;
   function activeOverride() {
     return (
@@ -142,7 +168,23 @@ export function createGameAudio() {
   ) {
     // A shut compartment must not disclose a walker on the other side.
     if (from?.who && (from.muffle ?? 0) >= 1) return;
-    audible()?.play(cue, level, pan, delay, rate, from);
+    const sound = audible();
+    if (!sound) return;
+    if (cue === "click" && touch) cue = "touch-glass";
+    // A first local interaction can still sound as its animation begins.
+    // Never queue a remote actor, a later scene or a background tab.
+    if (!from?.who && !from?.stillActive && localEdges.has(cue)) {
+      const until = performance.now() + 120,
+        scene = state.scene;
+      from = {
+        ...from,
+        stillActive: () =>
+          audible() === sound &&
+          state.scene === scene &&
+          performance.now() < until,
+      };
+    }
+    sound.play(cue, level, pan, delay, rate, from);
   }
   const weapon = (cue: WeaponCue, place?: WeaponPlace) => {
     if (
@@ -208,7 +250,7 @@ export function createGameAudio() {
       } catch {}
       graph?.sound.talkMusic(talkMusic());
     },
-    combatMusic: () => audible()?.combatMusic(),
+    combatMusic: (active = true) => audible()?.combatMusic(active),
     install() {
       try {
         talkAllowed = localStorage.getItem(talkKey) === "on";
@@ -216,8 +258,23 @@ export function createGameAudio() {
       } catch {}
       const events = new AbortController(),
         options = { capture: true, signal: events.signal };
-      window.addEventListener("pointerdown", wake, options);
-      window.addEventListener("keydown", wake, options);
+      window.addEventListener(
+        "pointerdown",
+        (event) => {
+          touch = event.pointerType === "touch";
+          wake();
+          if (touch) audible()?.prepare("touch-glass");
+        },
+        options,
+      );
+      window.addEventListener(
+        "keydown",
+        () => {
+          touch = false;
+          wake();
+        },
+        options,
+      );
       window.addEventListener("pointerup", wake, options);
       document.addEventListener("visibilitychange", visibility, options);
       return () => {

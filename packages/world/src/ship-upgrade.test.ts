@@ -53,7 +53,12 @@ import {
   clearConstructionCollisionCache,
   constructionCollision,
 } from "./construction-doors";
-import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import { crateOnGrid } from "./ship-stores-fit";
+import { gridStorageOf } from "./grid-storage";
+import {
+  AMMO_MAGAZINE_KIND,
+  ammoStoreMount,
+} from "@sidereal/sim/ship-ammo-store";
 import { settleAmmoStores } from "./ship-ammo-stores";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
@@ -2194,7 +2199,10 @@ function fleetShip(pin: PinnedPrefabShip, owned = true, paint = false) {
     ? f.db.character.id.find(onboardNewCharacter(f.ctx, "Captain"))
     : undefined;
   f.as(SHIP_OPERATOR);
-  let old = pin === FED_WREN_PIN ? prefabById(pin.prefabId)! : planBefore(pin);
+  let old =
+    pin === FED_WREN_PIN || pin === FED_WREN_PLAN_PIN
+      ? prefabById(pin.prefabId)!
+      : planBefore(pin);
   const commands = [
     { do: "look" as const, look: { ...shipLookOf(old), number: "OC-71" } },
   ];
@@ -2251,6 +2259,49 @@ function fleetShip(pin: PinnedPrefabShip, owned = true, paint = false) {
 }
 
 test(
+  "a current ship with only ammunition racks gets freight space once, without a reinstall",
+  HEAVY,
+  () => {
+    const { f, shipId, args, plan } = fleetShip(FED_WREN_PLAN_PIN);
+    const { db, ctx } = f;
+    const rackId = crateOnGrid(ctx, shipId, [
+      { sizeClass: "cargo-crate-small", label: "Ammunition crate" },
+    ])!;
+    const rack = db.shipCargoContainer.id.find(rackId);
+    expect(rack).toBeDefined();
+    db.inventoryContainerSlotPolicy.insert({
+      containerId: rackId,
+      instanceId: shipId,
+      fixtureKind: AMMO_MAGAZINE_KIND,
+      policyJson: "{}",
+      revision: 1n,
+    });
+    const before = f.snapshot();
+    expect(plan().action).toBe("crate");
+    expect(f.snapshot()).toBe(before);
+    requestNewest(ctx, args);
+    expect(db.shipCargoContainer.id.find(rackId)).toEqual(rack);
+    expect(db.constructionInstance.id.find(shipId).revision).toBe(1n);
+    const freight = gridStorageOf(ctx.db, shipId).filter(
+      ({ crate }) =>
+        !db.inventoryContainerSlotPolicy.containerId.find(crate.id),
+    );
+    expect(freight).toHaveLength(1);
+    const id = freight[0]!.crate.id;
+    expect(db.inventoryContainerScope.containerId.find(id).lifecycle).toBe(
+      "active",
+    );
+    db.shipCargoContainer.id.delete(id);
+    db.inventoryContainer.id.delete(id);
+    db.inventoryContainerScope.containerId.delete(id);
+    const removed = f.snapshot();
+    expect(plan().action).toBe("current");
+    requestNewest(ctx, { ...args, operationId: "later-release" });
+    expect(f.snapshot()).toBe(removed);
+  },
+);
+
+test(
   "the retired courier keeps loaded lockers and ammunition on the new Wren",
   HEAVY,
   () => {
@@ -2264,6 +2315,12 @@ test(
     requestNewest(f.ctx, args);
     expect(goodsAboard(f, shipId)).toEqual(before);
     expect(plan().action).toBe("current");
+    expect(
+      gridStorageOf(f.ctx.db, shipId).some(
+        ({ crate }) =>
+          !f.db.inventoryContainerSlotPolicy.containerId.find(crate.id),
+      ),
+    ).toBe(true);
     expect(f.db.shipNewestWake.rows).toHaveLength(0);
   },
 );

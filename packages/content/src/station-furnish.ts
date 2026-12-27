@@ -64,6 +64,8 @@ export interface StationFurnish {
     string,
     [x0: number, y0: number, x1: number, y1: number, topM: number][]
   >;
+  /** Where the steel ribs of a rock wall stand, in metres of the wing: never behind what hangs there. */
+  ribs?: Record<string, [x: number, y: number][]>;
   /** Places for goods by kind of piece, numbered from 1 as in the kit. */
   goods: Record<string, StationGoodsSocket[]>;
   /** What stands round and on it outside: the stone it was built into, tanks,

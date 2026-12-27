@@ -28242,6 +28242,23 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-am20-headland.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_borrowed_breath",
+    "name": "Borrowed Breath",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_borrowed_breath.glb",
+    "triangles": 4470,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-borrowed-breath.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_br71_treeline",
     "name": "BR71 Treeline",
     "group": "Equipment",
@@ -28296,6 +28313,91 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-cb1-shearline.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_cradle_song",
+    "name": "Cradle Song",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_cradle_song.glb",
+    "triangles": 4700,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-cradle-song.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_double_feature",
+    "name": "Double Feature",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_double_feature.glb",
+    "triangles": 5896,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-double-feature.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_evensong",
+    "name": "Evensong",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_evensong.glb",
+    "triangles": 4136,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-evensong.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_folding_moon",
+    "name": "Folding Moon",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_folding_moon.glb",
+    "triangles": 3170,
+    "materials": [
+      "slot:accent@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-folding-moon.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_gold_seam",
+    "name": "Gold Seam",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_gold_seam.glb",
+    "triangles": 2264,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-gold-seam.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_hg30_drumfire",
     "name": "HG30 Drumfire",
     "group": "Equipment",
@@ -28312,6 +28414,23 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-hg30-drumfire.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_house_edge",
+    "name": "House Edge",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_house_edge.glb",
+    "triangles": 3812,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-house-edge.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_hr12_bailiff",
@@ -28332,6 +28451,25 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_keepers_lamp",
+    "name": "Keeper’s Lamp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_keepers_lamp.glb",
+    "triangles": 2080,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-keepers-lamp.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_la8_halyard",
     "name": "LA8 Halyard",
     "group": "Equipment",
@@ -28348,6 +28486,61 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-la8-halyard.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_late_bloomer",
+    "name": "Late Bloomer",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_late_bloomer.glb",
+    "triangles": 3334,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-late-bloomer.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_little_argosy",
+    "name": "Little Argosy",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_little_argosy.glb",
+    "triangles": 2652,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-little-argosy.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_long_baseline",
+    "name": "Long Baseline",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_long_baseline.glb",
+    "triangles": 5576,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-long-baseline.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_lp4_proctor",
@@ -28404,6 +28597,24 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-lx14-plumbline.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_night_loom",
+    "name": "Night Loom",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_night_loom.glb",
+    "triangles": 3268,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-night-loom.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_pa21_mainstay",
     "name": "PA21 Mainstay",
     "group": "Equipment",
@@ -28438,6 +28649,24 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-pc17-vedette.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_pl4_breakwater",
+    "name": "PL-4 Breakwater",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_pl4_breakwater.glb",
+    "triangles": 4752,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-pl4-breakwater.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_pr2_overmatch",
@@ -28476,6 +28705,41 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-ps16-scour.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_slow_freight",
+    "name": "Slow Freight",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_slow_freight.glb",
+    "triangles": 6140,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-slow-freight.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_spinnaker",
+    "name": "Spinnaker",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_spinnaker.glb",
+    "triangles": 3924,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-spinnaker.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_sx5_stillwater",
     "name": "SX5 Stillwater",
     "group": "Equipment",
@@ -28492,6 +28756,39 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_the_narrows",
+    "name": "The Narrows",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_the_narrows.glb",
+    "triangles": 4928,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-the-narrows.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_whalefall",
+    "name": "Whalefall",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_whalefall.glb",
+    "triangles": 4268,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-whalefall.png"
   },
   {
     "id": "crew/medical-r001/parts/armor/back.medic_mark@all",

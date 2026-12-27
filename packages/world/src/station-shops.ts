@@ -1,3 +1,4 @@
+import { barred } from "./port-house";
 import { captainNews } from "./captains";
 import { stationStaff } from "./station-staff";
 import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
@@ -99,6 +100,7 @@ import { takeSold } from "./second-hand";
 import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
+import { stackMark, deliveryMark } from "./stack-marks";
 import { paySale } from "./progression";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -145,6 +147,8 @@ export function servedAt(
         ? stationShop(shopId, place.plan.id)
         : undefined);
   if (!shop) fail("Go to the counter first");
+  if (place.plan.id === "nelcynda" && barred(ctx.db, actor.id, place.stationId))
+    fail("The house refuses service. Leave the port first.");
   requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };
 }
@@ -252,8 +256,7 @@ export function deliver(
         item.equipmentSlot ||
         !targets.includes(item.containerId) ||
         has >= maxStack ||
-        // Bought goods in a free stack would vanish with it.
-        isTestCopy(ctx, item.id)
+        stackMark(ctx, item.id) !== deliveryMark(definitionId, itemSource)
       )
         return item;
       const pin = a.defs.pin(item);
