@@ -202,6 +202,8 @@ export function startQuest(
   questId: string,
   facts: Facts,
 ) {
+  if (questId === "port-message" || questId === "first-job")
+    fail("This introduction starts with your character");
   const actor = actorOf(ctx, characterId),
     one = runningQuest(ctx, questId) ?? fail("There is no such quest now"),
     state = questStateOf(ctx, characterId, stationId, questId, facts);
@@ -342,10 +344,15 @@ export function stepQuestTimes(ctx: Context) {
 /** What a step waits for that nobody was given yet. Such a row is not open and nobody is shown it. */
 const UNOPENED = "station";
 /** For a character that was just made. */
-export function beginFirstQuests(ctx: Context, characterId: string) {
+export function beginFirstQuests(
+  ctx: Context,
+  characterId: string,
+  pirate = false,
+) {
   // Older fixtures run without the tables of the rules.
   if (!ctx.db.characterQuest) return;
-  for (const { id: questId, ref } of firstQuests(ctx))
+  for (const { id: questId, ref } of firstQuests(ctx)) {
+    if (questId === (pirate ? "first-job" : "port-message")) continue;
     openFirstQuest(
       ctx,
       ctx.db.characterQuest.insert({
@@ -366,6 +373,7 @@ export function beginFirstQuests(ctx: Context, characterId: string) {
         givenUp: false,
       }),
     );
+  }
 }
 /** Nobody is sent to a station that is not open for them. They get the quest when it opens. */
 function openFirstQuest(ctx: Context, { characterId, questId }: QuestRow) {
