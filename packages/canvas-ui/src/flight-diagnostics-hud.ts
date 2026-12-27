@@ -26,6 +26,11 @@ export function flightHudPixels(s: GameUIState) {
       ? { ...s.objectDetails, position: undefined }
       : s.objectDetails,
     inventory: s.inventory && { ...s.inventory, shipFuel: undefined },
+    // Its seconds are counted by the words that show them.
+    stationNotice:
+      s.stationNotice?.kind === "hazard"
+        ? [s.stationNotice.title, s.stationNotice.stage]
+        : s.stationNotice,
     shipHud: ship && {
       ...ship,
       grid: grid && [
