@@ -3354,6 +3354,26 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.station_core": {
+      "files": {
+        "lod0": {
+          "file": "field/station_core.glb",
+          "sha256": "f631f914c646963b0bd22480e41a44fa57bf5397bd9d806b43f0bb409d9e4ded",
+          "bytes": 175596,
+          "tris": 2960
+        },
+        "lod1": {
+          "file": "field/station_core.lod1.glb",
+          "sha256": "2005ef943ce84b40dddd90a7bb804fbbb9cb5c3b578d2d07ec306124a7807834",
+          "bytes": 68116,
+          "tris": 1120
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true,
+      "status": "proposed, awaiting owner review"
     }
   }
 }

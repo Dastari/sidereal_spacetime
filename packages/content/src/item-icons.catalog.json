@@ -531,6 +531,11 @@
       "model": "a75253969539e84f288d8811c9ee68959424d6395ed55c88e3188d1230c7a0c2",
       "cells": [3, 2]
     },
+    "item.station_core": {
+      "sha256": "070883fb82169a3aa68ba15a45c1b36c58888f849fc26508a6eb739b19871310",
+      "model": "f631f914c646963b0bd22480e41a44fa57bf5397bd9d806b43f0bb409d9e4ded",
+      "cells": [16, 12]
+    },
     "item.stun_gun": {
       "sha256": "ba7e63c8e29bbdc073e8684208f49a3c2cba2f1c129a994bd13f70d114038ae3",
       "model": "07ba8f0ec5d6b30b6a0415cb97794f5130b0968fd6724ff59233b41ba089398b",
