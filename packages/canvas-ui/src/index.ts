@@ -251,7 +251,6 @@ import {
   drawQuestNotice,
   drawQuestTracker,
   lessonKeys,
-  QUEST_NOTICE_H,
   drawWarning,
   drawWorkMark,
   questRevision,
@@ -2580,11 +2579,15 @@ export function createGameUI(
       questsShown =
         quests.some((q) => q.tracked || (questTracker && !q.failed)) &&
         (!navVisible || w >= 900);
-    const noticeArea = contextNoticeArea(
-        w,
-        questsShown ? questX : w,
-        berth ? 306 : 0,
-      ),
+    const targetPanel = state.objectDetails && objectDetails?.bounds(),
+      panelEnd =
+        targetPanel && targetPanel.x + targetPanel.w <= w / 2
+          ? targetPanel.x + targetPanel.w
+          : berth && w >= 700
+            ? 306
+            : 0,
+      listX = questsShown ? questX : w,
+      noticeArea = contextNoticeArea(w, listX, panelEnd),
       strip = helmStripRect(w, touching());
     const contextPlate = contextNotice.draw(notice, {
       ...noticeArea,
@@ -3057,22 +3060,26 @@ export function createGameUI(
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
     let gainRect: Rect | undefined;
     if (gain && showStatus) {
-      gainRect = drawGainMessage(ui, messageTop, gain, gainLeft);
+      gainRect = drawGainMessage(
+        ui,
+        messageTop,
+        gain,
+        Math.max(panelEnd, gainLeft),
+        listX,
+      );
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
     let stepRect: Rect | undefined;
     if (stepDone) {
-      // Clear of the panel of the docks, which stands on the left.
-      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
-        width = Math.min(360, w - left - 24);
-      stepRect = {
-        x: Math.max(left + 12, (w - width) / 2),
-        y: messageTop,
-        w: width,
-        h: QUEST_NOTICE_H,
-      };
-      drawQuestNotice(ui, stepRect, stepDone);
+      stepRect = drawQuestNotice(
+        ui,
+        {
+          ...contextNoticeArea(w, listX, Math.max(gainLeft, panelEnd), 360),
+          y: messageTop,
+        },
+        stepDone,
+      );
     } else if (showStatus && state.stationAttackReport) {
       const { id, name, startedMs, place } = state.stationAttackReport;
       const dismiss = () => currentActions.readStationAttack?.(id);
@@ -3229,7 +3236,8 @@ export function createGameUI(
           stationPanel.x + stationPanel.w + 8 > questX &&
           stationPanel.y < questTop + 100
         ) &&
-        !(stepRect && stepRect.x + stepRect.w + 8 > questX)
+        !(stepRect && stepRect.x + stepRect.w + 8 > questX) &&
+        !(gainRect && gainRect.x + gainRect.w + 8 > questX)
       ) {
         const berthing = quests.some((q) => q.lesson && q.tracked)
             ? currentActions.berth?.()
