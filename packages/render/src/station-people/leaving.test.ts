@@ -2,7 +2,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationExits, stationRoutes } from "@sidereal/sim/station-escape";
 import { stationPostPlace, stationPosts } from "@sidereal/sim/station-posts";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createLeaving, type Leaver } from "./leaving";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
@@ -14,6 +14,14 @@ const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
   }),
   everywhere = new Set(station.plan.rooms.map(({ id }) => id)),
   FRAME_S = 0.1;
+
+// The search for ways has so many milliseconds in a frame. A busy machine must not decide this test: each
+// look at the clock is one step of the search, which takes 0.02 ms when nothing is warm yet.
+beforeEach(() => {
+  let ms = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (ms += 0.02));
+});
+afterEach(() => vi.restoreAllMocks());
 
 it("walks everybody out through rooms and doors, and back to their post", () => {
   const leaving = createLeaving(station),
@@ -35,7 +43,7 @@ it("walks everybody out through rooms and doors, and back to their post", () => 
       pose.set(one.id, now);
     }
   };
-  for (let s = 0; s < 200; s += FRAME_S) frame(true);
+  for (let s = 0; s < 150; s += FRAME_S) frame(true);
   for (const { id } of staff) {
     const at = pose.get(id);
     if (!at || at.walks) wrong.push(`${id} is still on the way`);
@@ -49,7 +57,7 @@ it("walks everybody out through rooms and doors, and back to their post", () => 
       wrong.push(`${id} waits in ${at.room}`);
   }
   expect(staff.length).toBeGreaterThan(5);
-  for (let s = 0; s < 200; s += FRAME_S) frame(false);
+  for (let s = 0; s < 150; s += FRAME_S) frame(false);
   for (const { id } of staff)
     if (leaving.away(id)) wrong.push(`${id} is not back`);
   expect(wrong).toEqual([]);
