@@ -1064,12 +1064,16 @@ export const isReplaced = (d: InventoryDefinition) =>
   OUTDATED.has(d.wardrobeId ?? "") ||
   !!(d.legacy && d.crewItemId && d.crewItemId !== d.id);
 let loot: ReadonlySet<string> | undefined;
+/** Mk 3 Scrapjack is the mark lost by raiding crews. */
+export const isFleetDrop = (id: string) =>
+  /^wardrobe-(?:armor-)?\w+-scrapjack-rare$/.test(id);
 /** What a crate in space may hold (#1045): all gear that is for players, also the shapes no shop
  * sells. Not a model that newer ones replaced, nor what the people of a faction wear on duty. */
 export function isLoot(definitionId: string) {
   loot ??= new Set(
     INVENTORY_DEFINITIONS.filter(
-      (d) => rollModel(d.id) && !isReplaced(d) && shopGoods(d),
+      (d) =>
+        rollModel(d.id) && !isReplaced(d) && !isFleetDrop(d.id) && shopGoods(d),
     ).map((d) => d.id),
   );
   return loot.has(definitionId);

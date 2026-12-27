@@ -4505,6 +4505,7 @@ export const PirateBase = __t.object("PirateBase", {
   stockMicros: __t.u64(),
   restMicros: __t.u64(),
   loot: __t.u32(),
+  gearMisses: __t.u32(),
 });
 export type PirateBase = __Infer<typeof PirateBase>;
 
