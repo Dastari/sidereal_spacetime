@@ -1,10 +1,10 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import {LET_GO} from "@sidereal/sim/supercruise";
 import {gateParts} from "@sidereal/sim/jump-gate";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
 import { stationKnownTo } from "./station-near";
-import { shipMotionOf } from "./ship-motion";
 import { systemScape } from "./system-map";
 import { knownGates, lookOf, parseTransitStructureSpec } from "./transit-gate";
 
@@ -26,13 +26,14 @@ export function aboardArrival({ db, sender }: ReadContext) {
     actor.shipId !== row.shipId ||
     db.stationVisit.characterId.find(id) ||
     db.evaBody.characterId.find(id) ||
-    shipMotionOf(db, row.shipId)?.systemId !== admission.systemId ||
+    db.shipWorldMotion.shipId.find(row.shipId)?.systemId !== admission.systemId ||
     !db.worldSystem.id.find(row.systemId)
   )
     return;
   if(row.mode==="cruise"){
     const cruise=db.shipTransit.shipId.find(row.shipId);
     if(!cruise||cruise.reason||cruise.systemId!==admission.systemId||row.systemId!==cruise.systemId)return;
+    if(cruise.ending&&cruise.ending!==LET_GO)return;
     if(!cruise.ending&&(cruise.goalX!==row.x||cruise.goalY!==row.y))return;
     return row;
   }

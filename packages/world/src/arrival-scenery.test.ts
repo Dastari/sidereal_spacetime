@@ -164,6 +164,21 @@ test("sixty simultaneous crossings stay bounded by one row per ship per stage", 
   const trips = Array.from({ length: 60 }, (_, i) => flight(i));
   const times = [];
   for (let page = 0; page < 6; page++) {
+    if(page===2){
+      // Same 50 ms ticks as the server, across the staggered rock page.
+      let peak=0;
+      for(let tick=1200;tick<2000;tick+=50){
+        const from=performance.now();
+        const count=trips.filter(t=>{
+          const before=t.db.shipArrival.shipId.update.mock.calls.length;
+          t.tick(tick);
+          return t.db.shipArrival.shipId.update.mock.calls.length!==before;
+        }).length;
+        if(count)peak=Math.max(peak,performance.now()-from);
+        expect(count).toBeLessThan(16);
+      }
+      console.info("60 travellers, peak field sample tick including projection (ms)",peak);
+    }
     const start = performance.now();
     const results = trips.map((t) => t.tick(page * 1000));
     times.push(performance.now() - start);
