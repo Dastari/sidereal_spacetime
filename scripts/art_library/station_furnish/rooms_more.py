@@ -1,6 +1,6 @@
 """The other dressed rooms of Keystone, deck by deck. Same rules as rooms.py."""
 
-from rooms import LONG, SIZE, SMALL, Room
+from rooms import LONG, SIZE, SMALL, Room, pipe_loop
 
 BOX = "boxes", "boxes", "boxes"
 STACK = "crate.stack.a", "crate.stack.b"
@@ -11,8 +11,8 @@ def wharf():
     r = Room("wharf", window=(56, 0, 84, 10))
     for x in (13, 41, 62, 78, 98, 116, 130):
         r.wall("n", x - 2.1, ["bench.2", "bench.2"])
-        r.green(x - 2.9, 9.2, "plant.big")
-        r.green(x + 2.9, 9.2, "plant.fern")
+        r.green(x - 2.9, 9.1, "plant.big")
+        r.green(x + 2.9, 9.1, "plant.fern")
     for x in (20.5, 36.0, 80.6, 99.0, 112.0, 128.0, 151.0):
         r.wall("s", x - 1.05, [("vend.drink", "rack.news")[int(x) % 2], ("vend.snack", "bin.sort")[int(x) % 2]])
     for x in (15.0, 62.3, 76.2, 106.0, 118.0):
@@ -401,7 +401,7 @@ def ready():
     r.put("bench.2", 9.8, 6.4)
     r.wall("w", 0.9, ["screen.wall.1"])
     r.wall("w", 5.4, ["hooks.2"])
-    r.wall("e", 6.7, ["cooler.1"])
+    r.wall("e", 7.3, ["cooler.1"])
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
@@ -449,7 +449,8 @@ def vacuum():
         r.put("cover.metal.1", x, 5.4, 0, ("cargo:red", "cargo:blue")[i], 0.6)
     r.put("arm.loader", 11.0, 5.5, 180, "cargo:amber")
     r.put("barrel.4", 20.0, 6.0, 0, "cargo:blue")
-    r.wall("s", 7.0, [("shelf", "cargo:amber"), 0.3, "bench.work.3", 0.3, "cart.tool"])
+    row = r.wall("s", 7.0, [("shelf", "cargo:amber"), 0.3, "bench.work.3", 0.3, "cart.tool"])
+    r.fill(row[0], "coils", "tubes", "fuses")
     r.person("crew.b", 3.4, 5.6, 90)
     return r
 
@@ -473,7 +474,7 @@ def drones():
 def street():
     """Freight Street: vehicles keep to the west side."""
     r = Room("street", window=(0, 60, 10, 86))
-    for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (55.2, "a"), (49.2, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a")):
+    for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (55.2, "a"), (49.4, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a")):
         r.wall("e", y - 1, ["crate.stack." + k])
     for y in (81.0, 57.0, 19.4, 6.0):
         r.wall("e", y - 0.7, ["barrel.4"])
@@ -659,18 +660,18 @@ CARGO = ("cargo:amber", "cargo:dark", "cargo:white", "cargo:blue", "cargo:red")
 def h1():
     """Large spares for the ships in the hangars, under a portal crane."""
     r = _bay("h1", 54, 32, 16, (0, 4, 34, 28))
-    for x, paint in ((8.0, "blue"), (13.0, "blue"), (18.0, "red"), (23.0, "amber")):
+    for x, paint in ((8.0, "blue"), (13.0, "blue"), (18.0, "red"), (23.0, "red")):
         r.put("tank.4", x, 25.0, 0, "cargo:" + paint)
-    for i in range(9):
-        r.put("pipe." + ("valve" if i in (2, 6) else "straight"), 8.5 + i * 1.5, 21.5, 90, "cargo:amber")
+    for x in (8.0, 18.0):  # one line for water, one for fuel
+        pipe_loop(r, x, 22.5, "cargo:amber")
     # The crane stands over a switchboard and batteries that wait for their ship.
     for x in range(8, 26, 2):
         for y in (7.0, 11.0):
             r.put("crane.track.2", x + 1.0, y)
-    r.put("board.main", 11.5, 9.6)
-    for x in (9.5, 13.0):
-        r.put("frame.battery", x, 7.4)
-    r.put("crane.portal", 20.0, 9.0, 0, "cargo:amber")
+    r.put("board.main", 14.1, 9.0)
+    for x in (9.5, 23.5):
+        r.put("frame.battery", x, 9.0)
+    r.put("crane.portal", 21.0, 9.0, 0, "cargo:amber")
     for x in (31.0, 34.5, 38.0):
         r.put("frame.battery", x, 24.5)
     for x, paint in ((42.0, "cargo:amber"), (45.0, "cargo:white")):
@@ -724,8 +725,8 @@ def ore():
     r = _bay("ore", 40, 20, 10, (4, 0, 28, 20), side=False, hopper=True)
     for i, x in enumerate((8.0, 14.0, 20.0, 26.0)):
         r.put("hopper.4", x, 14.5, 0, ("cargo:amber", "cargo:dark")[i % 2])
-    for i in range(14):
-        r.put("pipe." + ("valve" if i in (2, 6, 10) else "straight"), 7.0 + i * 1.5, 18.0, 90, "cargo:amber")
+    for x in (8.0, 20.0):  # blown air keeps the ore loose
+        pipe_loop(r, x, 17.0, "cargo:amber", side=-1, long=6)
     for i, x in enumerate((7.0, 10.0, 13.0)):
         r.put("cage.2", x, 4.0, 0, CARGO[i])
     for i, x in enumerate((17.0, 19.5, 22.0)):
@@ -1188,10 +1189,11 @@ def refinery():
         r.put("gantry.4", 6.9, y, 90)
     for i in range(12):
         r.put("pipe." + ("valve" if i in (3, 8) else "tee" if i == 5 else "straight"), 9.0 + i, 40.6, 0, "cargo:amber")
-    r.put("pipe.pump", 22.5, 40.6, 0, "cargo:amber")
+    r.put("pipe.pump", 21.5, 40.6, 0, "cargo:amber")
     for i in range(5):
-        r.put("pipe.straight", 14.5, 39.6 - i, 90, "cargo:amber")
-    r.put("pipe.riser", 14.5, 34.4, 90, "cargo:amber")
+        r.put("pipe.straight", 14.0, 39.6 - i, 90, "cargo:amber")
+    for x, y in ((7.5, 40.6), (23.5, 40.6), (14.0, 34.3)):  # each end of the line has its tank
+        r.put("tank.2", x, y, 0, "cargo:amber")
     for i in (0, 1, 3, 4, 5):
         r.put("rail.guard.2", 10.0 + 2 * i, 38.0)
     r.wall("e", 4.0, ["cabinet.power"] * 6 + [0.5, "bench.work.3", 0.4, "bench.work.3", 0.5, "locker.row.2", "locker.row.2"])
@@ -1311,7 +1313,7 @@ def factory():
     r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
     r.wall("w", 43.6, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, ("tank.2", "cargo:blue")])
     r.wall("e", 2.0, [("tank.4", "cargo:red"), 0.3, ("tank.4", "cargo:amber"), 0.3, ("tank.4", "cargo:amber"), 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
-    r.wall("s", 2.0, ["crate.stack.b", 0.15, "crate.stack.a"])
+    r.wall("s", 2.3, ["crate.stack.b", 0.15, "crate.stack.a"])
     r.wall("s", 33.1, [("hopper.4", "cargo:amber"), 0.4, ("hopper.4", "cargo:dark")])
     for x, y in ((15.4, 45.4), (26.0, 46.0), (44.0, 46.0)):
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
@@ -1358,9 +1360,8 @@ def life():
     r = Room("life")
     for x, paint in ((3.2, "blue"), (7.8, "blue"), (12.4, "white"), (17.0, "white")):
         r.put("tank.4", x, 23.2, 0, "cargo:" + paint)
-    for i in range(14):
-        r.put("pipe." + ("valve" if i in (2, 9) else "tee" if i in (5, 12) else "straight"), 3.0 + i, 19.4, 0, "cargo:blue")
-    r.put("pipe.pump", 18.5, 19.4, 0, "cargo:blue")
+    for x in (3.0, 12.4):  # water, and air
+        pipe_loop(r, x, 20.6, "cargo:blue")
     for row, y in enumerate((5.0, 7.4, 12.6, 15.0)):  # the air plants stand between the pairs
         for i, x in enumerate((24.0, 26.1, 28.2, 30.3)):
             r.hedge(x, y, 0, ("plant.fern", "plant.big", "plant.fern") if (i + row) % 2 else ("plant.flowers", "plant.big", "plant.fern"))
@@ -1449,19 +1450,22 @@ def shops():
 
 def shield():
     r = Room("shield")
-    for x, paint in ((4.0, "blue"), (8.6, "blue"), (31.0, "amber"), (35.6, "white"), (40.2, "white")):
+    for x, paint in ((4.0, "blue"), (8.6, "blue"), (31.0, "blue"), (35.6, "white"), (40.2, "white")):
         r.put("tank.4", x, 3.0, 180, "cargo:" + paint)
     # Switchgear in blocks with what the crew needs between them, not one row of twenty doors.
     r.wall("n", 1.0, [("cabinet.power", "cargo:blue")] * 3 + [0.4, "bench.work.3", 0.4] + [("cabinet.power", "cargo:amber")] * 3
            + [0.4, "locker.row.2"])
-    r.wall("n", 27.0, ["locker.row.2", 0.4] + [("cabinet.power", "cargo:amber")] * 3 + [0.4, "bench.work.3", 0.4]
-           + [("cabinet.power", "cargo:red")] * 3 + [0.4, "shelf"])
+    row = r.wall("n", 27.0, ["locker.row.2", 0.4] + [("cabinet.power", "cargo:amber")] * 3 + [0.4, "bench.work.3", 0.4]
+                 + [("cabinet.power", "cargo:red")] * 3 + [0.4, "shelf"])
+    r.fill(row[-1], "fuses", "boxes", "coils")
     # Finished shells of generators wait for the lift.
     for i, x in enumerate((13.0, 15.0, 29.0, 31.0)):
         r.put("pallet", x, 12.6, 0, "cargo:amber")
         r.put("crate.m", x, 12.6, 0, CARGO[i], 0.16)
-    for i in range(14):
-        r.put("pipe." + ("valve" if i in (3, 10) else "straight"), 13.0 + i, 3.0, 0, "cargo:blue")
+    for i in range(19):  # one cooling line from the tanks in the west to the one in the east
+        if i not in (9, 10):
+            r.put("pipe." + ("valve" if i in (4, 14) else "straight"), 11.0 + i, 3.0, 0, "cargo:blue")
+    r.put("pipe.pump", 20.5, 3.0, 0, "cargo:blue")
     r.consoles(19.0, 8.4, 3)
     r.wall("w", 7.4, ["bench.work.3", 0.4, "locker.row.2"])
     r.wall("e", 7.4, ["bench.work.3", 0.4, "locker.row.2"])

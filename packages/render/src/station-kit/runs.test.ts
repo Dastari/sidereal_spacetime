@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { floorBorder, floorTiles, hallFloor } from "./runs";
+import { floorBorder, floorTiles, hallFloor, wallRun } from "./runs";
 
 it("paints nothing round a floor and lays tread only at the doors of a works (#775)", () => {
   const walls = [
@@ -64,4 +64,20 @@ it("divides a large hall with channels that never cross, and leaves no metre bar
       }
     expect(metres.every((n) => n === 1)).toBe(true);
   }
+});
+
+it("puts no pilaster and nothing for hands behind furniture", () => {
+  const cupboard = [6.2, 13.9] as const;
+  let seen = 0;
+  for (const style of ["public", "medical", "works", "bay"] as const)
+    for (let seed = 1; seed < 200; seed++) {
+      const covered = wallRun(24, seed, style, [], [cupboard]);
+      expect(covered.reduce((sum, run) => sum + run.length, 0)).toBeCloseTo(24);
+      for (const { id, at, length } of covered) {
+        if (!/^face\.rib|^bay\.(fire|power|screen|battery)/.test(id)) continue;
+        seen++;
+        expect(at >= cupboard[1] || at + length <= cupboard[0]).toBe(true);
+      }
+    }
+  expect(seen).toBeGreaterThan(100);
 });

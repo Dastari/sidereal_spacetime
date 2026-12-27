@@ -432,10 +432,12 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain, factionId, far } = spec,
+      const { length, low, seed, style, factionId, far } = spec,
         faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
-        runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
+        runs = low
+          ? lowRun(length, from)
+          : wallRun(length, from, style, spec.plain, spec.behind);
       faces(sink, runs, 0, "solid", faction, far);
       if (!low) {
         if (stationHasBand(faction)) checks(sink, runs);
