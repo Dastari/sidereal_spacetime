@@ -117,12 +117,15 @@ function createHandover(now = () => performance.now()) {
         best.ready = ready;
         return best;
       };
-      let from = meet();
+      let from = meet(),
+        asks = 0;
       if (!from && !waits) return undefined;
       return () => {
-        const passed = now() - since;
-        if (!from && passed < NOTICE_MS) from = meet();
-        return from ? !from.released && passed < LANDED_MS : passed < NOTICE_MS;
+        const passed = now() - since,
+          // A slow machine has no picture in so short a time.
+          early = passed < NOTICE_MS || asks++ < 2;
+        if (!from && early) from = meet();
+        return from ? !from.released && passed < LANDED_MS : early;
       };
     },
   };

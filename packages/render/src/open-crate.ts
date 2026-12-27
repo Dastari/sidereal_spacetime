@@ -10,6 +10,7 @@ import {
   type CrateWay,
 } from "./crate-lid";
 import { pointsOf } from "./compact-geometry";
+import { litLike } from "./lit-like";
 import { setMeshRole } from "./mesh-roles";
 import type { Opening } from "./openings";
 import { nearPartOf } from "./screen-detail";
@@ -117,9 +118,6 @@ export function swinging(
     },
   };
 }
-const probe = (...all: unknown[]) => {
-  ((globalThis as any).__open ??= []).push(JSON.stringify(all));
-}; // DEBUG
 
 export function openedCrate(
   { mesh, fit, size, pose, parent, covered, from, eye }: CrateToOpen,
@@ -142,7 +140,6 @@ export function openedCrate(
       );
     };
     front = [0, 1, 2, 3].reduce((a, b) => (cost(b) < cost(a) ? b : a));
-    probe([0, 1, 2, 3].map(cost), eye, from, front, mine); // DEBUG
   }
   const turn = Matrix.RotationY((front * Math.PI) / 2),
     at = Vector3.TransformCoordinates(from, turn),
@@ -171,26 +168,24 @@ export function openedCrate(
     node.computeWorldMatrix(true);
   };
   place(pose);
+  const undo: (() => void)[] = [];
   const draw = (
     name: string,
     data: (typeof made)["rest"],
     hinge: readonly [number, number, number] = [0, 0, 0],
   ) => {
     const part = new Mesh(name, parent.getScene());
-    data.applyToMesh(part);
+    // A copy: the crate is opened more than once.
+    data.clone().applyToMesh(part);
     part.bakeTransformIntoVertices(
       Matrix.Translation(-hinge[0], -hinge[1], -hinge[2]),
     );
     part.position.fromArray(hinge);
     part.material = mesh.material;
-    part.receiveShadows = true;
-    part.isPickable = false;
     part.parent = node;
     setMeshRole(part, "cargo");
     part.metadata = { ...part.metadata, partId: "open-crate" };
-    // In the light of the room, as the closed one.
-    part.layerMask = mesh.layerMask;
-    part._resyncLightSources();
+    undo.push(litLike(part, mesh, true));
     return part;
   };
   const leaves = made.leaves.map((leaf) => ({
@@ -205,6 +200,7 @@ export function openedCrate(
     step: swing.step,
     place,
     dispose() {
+      for (const back of undo) back();
       for (const one of meshes) one.dispose(false, false);
       node.dispose();
     },

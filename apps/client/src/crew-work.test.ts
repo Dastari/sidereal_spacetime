@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { createCrewWork, lockWorkOf, workOfCommand, workPlace } from "./crew-work";
+import {
+  createCrewWork,
+  lockWorkOf,
+  workOfCommand,
+  workPlace,
+} from "./crew-work";
 import { talkOffer } from "./npc-talk";
 import type { TipBox } from "./object-tip";
 import { stationMapPanel } from "./station-map-service";

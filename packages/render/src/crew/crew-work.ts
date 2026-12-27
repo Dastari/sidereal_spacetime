@@ -332,12 +332,18 @@ function workHands(
       // Along a line, then the next one; now and then only the eyes go on.
       const side = one ?? "R",
         line = t % 1.7,
-        row = Math.floor(t / 1.7) % 4;
+        row = Math.floor(t / 1.7) % 4,
+        // Below the eyes, or the hand is before the face.
+        low = Math.min(0, 1 - to.y);
       if (row === 3) return hands;
       hands[side] = {
         at: reach(
           side,
-          near(-0.1 + 0.2 * smooth(line / 1.4), 0.08 - row * 0.07, TIP + 0.02),
+          near(
+            -0.1 + 0.2 * smooth(line / 1.4),
+            0.08 + low - row * 0.07,
+            TIP + 0.02,
+          ),
         ),
         fingers: dir(0, 0.35, 1),
         palm: dir(side === "R" ? -0.2 : 0.2, -0.9, 0.3),

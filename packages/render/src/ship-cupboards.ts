@@ -16,6 +16,7 @@ import type {
 } from "@sidereal/content/ship-prefab";
 import { DARK, partsOf, RIB, Solid, type Box } from "./crate-lid";
 import { hideRanges, wholeIndices, type IndexRange } from "./hidden-ranges";
+import { litLike } from "./lit-like";
 import { setMeshRole } from "./mesh-roles";
 import { swinging } from "./open-crate";
 import { openings } from "./openings";
@@ -96,16 +97,16 @@ interface Source {
   mesh: Mesh;
   ranges: IndexRange[];
 }
-/** One cut of a batch, as triangles of its block of corners. */
+/** One cut of a batch, as triangles of the corners it takes from there. */
 interface Cut {
   mesh: Mesh;
-  first: number;
-  count: number;
+  /** Their places in the batch. */
+  corners: readonly number[];
   indices: number[];
 }
 
 /** The same corners, as they lie in the buffers of the batch. */
-function meshOf(name: string, { mesh, first, count, indices }: Cut) {
+function meshOf(name: string, { mesh, corners, indices }: Cut) {
   const scene = mesh.getScene(),
     engine = scene.getEngine(),
     geometry = new Geometry(Geometry.RandomId(), scene);
@@ -117,15 +118,20 @@ function meshOf(name: string, { mesh, first, count, indices }: Cut) {
       bytes = ArrayBuffer.isView(view)
         ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
         : new Uint8Array(view),
-      at = from.byteOffset + first * from.byteStride;
+      stride = from.byteStride,
+      own = new Uint8Array(corners.length * stride);
+    corners.forEach((corner, n) => {
+      const at = from.byteOffset + corner * stride;
+      own.set(bytes.subarray(at, at + stride), n * stride);
+    });
     geometry.setVerticesBuffer(
       new VertexBuffer(
         engine,
-        bytes.slice(at, at + count * from.byteStride),
+        own,
         kind,
         false,
         true,
-        from.byteStride,
+        stride,
         false,
         0,
         from.getSize(),
@@ -133,10 +139,10 @@ function meshOf(name: string, { mesh, first, count, indices }: Cut) {
         from.normalized,
         true,
       ),
-      count,
+      corners.length,
     );
   }
-  geometry.setIndices(Uint32Array.from(indices), count);
+  geometry.setIndices(Uint32Array.from(indices), corners.length);
   const part = new Mesh(name, scene);
   geometry.applyToMesh(part);
   part.material = mesh.material;
@@ -144,48 +150,49 @@ function meshOf(name: string, { mesh, first, count, indices }: Cut) {
   return part;
 }
 
-/** Corners of the ranges in the frame of the cupboard. They lie in one block of the batch. */
+/** The corners of the ranges, in the frame of the cupboard. */
 function blockOf({ mesh, ranges }: Source, home: Matrix) {
   const all = wholeIndices(mesh)!,
-    indices = ranges.flatMap(({ indexStart, indexCount }) =>
-      Array.from(all.slice(indexStart, indexStart + indexCount)),
-    );
-  let first = Infinity,
-    last = -1;
-  for (const i of indices) {
-    first = Math.min(first, i);
-    last = Math.max(last, i);
-  }
+    corners: number[] = [],
+    known = new Map<number, number>(),
+    indices: number[] = [];
+  for (const { indexStart, indexCount } of ranges)
+    for (let i = indexStart; i < indexStart + indexCount; i++) {
+      const corner = all[i]!;
+      let own = known.get(corner);
+      if (own === undefined) {
+        known.set(corner, (own = corners.length));
+        corners.push(corner);
+      }
+      indices.push(own);
+    }
   const buffer = mesh.getVertexBuffer(VertexBuffer.PositionKind)!,
-    count = last - first + 1,
-    raw = new Float32Array(count * 3),
-    positions = new Float32Array(count * 3),
+    data = buffer.getData()!,
+    raw = new Float32Array(corners.length * 3),
+    positions = new Float32Array(raw.length),
     to = mesh.computeWorldMatrix(true).multiply(home),
     p = new Vector3();
-  VertexBuffer.ForEach(
-    buffer.getData()!,
-    buffer.byteOffset + first * buffer.byteStride,
-    buffer.byteStride,
-    3,
-    buffer.type,
-    count * 3,
-    buffer.normalized,
-    (value, i) => (raw[i] = value),
-  );
-  for (let i = 0; i < raw.length; i += 3) {
+  corners.forEach((corner, n) => {
+    VertexBuffer.ForEach(
+      data,
+      buffer.byteOffset + corner * buffer.byteStride,
+      buffer.byteStride,
+      3,
+      buffer.type,
+      3,
+      buffer.normalized,
+      (value, i) => (raw[n * 3 + i] = value),
+    );
     Vector3.TransformCoordinatesFromFloatsToRef(
-      raw[i]!,
-      raw[i + 1]!,
-      raw[i + 2]!,
+      raw[n * 3]!,
+      raw[n * 3 + 1]!,
+      raw[n * 3 + 2]!,
       to,
       p,
     );
-    p.toArray(positions, i);
-  }
-  return {
-    ...{ mesh, first, count, raw, positions, to },
-    indices: indices.map((i) => i - first),
-  };
+    p.toArray(positions, n * 3);
+  });
+  return { mesh, corners, raw, positions, indices };
 }
 
 export function createShipCupboards(
@@ -257,8 +264,8 @@ export function createShipCupboards(
       doors: Cut[][] = it.hinges.map(() => []);
     let cased = false;
     for (const block of blocks) {
-      const { mesh, first, count, raw, positions, indices } = block,
-        cut = (): Cut => ({ mesh, first, count, indices: [] }),
+      const { mesh, corners: own, raw, positions, indices } = block,
+        cut = (): Cut => ({ mesh, corners: own, indices: [] }),
         stays = cut(),
         swings = it.hinges.map(cut);
       for (const { triangles } of partsOf(raw, indices)) {
@@ -315,35 +322,10 @@ export function createShipCupboards(
       .decompose(root.scaling, root.rotationQuaternion, root.position);
     root.computeWorldMatrix(true);
     const like = sources[0]!.mesh;
-    /** In the light and the glow that the batch has. */
     const dress = (part: Mesh, source: Mesh, glows: boolean) => {
-      part.receiveShadows = true;
-      part.isPickable = false;
-      part.layerMask = source.layerMask;
       setMeshRole(part, "cargo");
       part.metadata = { ...part.metadata, partId: "open-cupboard" };
-      for (const light of scene.lights)
-        for (const field of ["includedOnlyMeshes", "excludedMeshes"] as const)
-          if (light[field].includes(source)) {
-            // Not through the setter, which looks through every mesh of the scene.
-            Array.prototype.push.call(light[field], part);
-            undo.push(() => {
-              const at = light[field].indexOf(part);
-              if (at >= 0) Array.prototype.splice.call(light[field], at, 1);
-            });
-          }
-      part._resyncLightSources();
-      if (glows)
-        for (const layer of scene.effectLayers ?? [])
-          if (
-            "addIncludedOnlyMesh" in layer &&
-            (layer as unknown as GlowList).hasMesh(source)
-          ) {
-            (layer as unknown as GlowList).addIncludedOnlyMesh(part);
-            undo.push(() =>
-              (layer as unknown as GlowList).removeIncludedOnlyMesh(part),
-            );
-          }
+      undo.push(litLike(part, source, glows));
       meshes.push(part);
       return part;
     };
@@ -529,9 +511,4 @@ export function createShipCupboards(
       finish?.lamp.dispose();
     },
   };
-}
-interface GlowList {
-  hasMesh(mesh: Mesh): boolean;
-  addIncludedOnlyMesh(mesh: Mesh): void;
-  removeIncludedOnlyMesh(mesh: Mesh): void;
 }
