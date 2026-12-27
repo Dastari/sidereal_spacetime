@@ -208,7 +208,7 @@ export function createGameAudio() {
       } catch {}
       graph?.sound.talkMusic(talkMusic());
     },
-    combatMusic: () => audible()?.combatMusic(),
+    combatMusic: (active = true) => audible()?.combatMusic(active),
     install() {
       try {
         talkAllowed = localStorage.getItem(talkKey) === "on";

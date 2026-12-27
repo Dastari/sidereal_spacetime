@@ -17,6 +17,7 @@ export type MissileEvent = {
   updatedMicros: bigint;
 };
 export type OrdnanceImpactEvent = {
+  shipId?: string;
   id: string;
   payload: string;
   x: number;
