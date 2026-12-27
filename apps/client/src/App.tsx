@@ -2962,6 +2962,10 @@ export default function App({
       return shipPanelCameras(shipDoc, screens, view, screenId);
     },
     still: () => view.current?.cameraRate() === 0,
+    // The window about a screen has no picture at all: the state of the server stands.
+    pictured: (screenId, cameraId) =>
+      pageScreens.state.used !== screenId ||
+      !!view.current?.cameraPictured(screenId, cameraId),
     wirable(screenId) {
       const { shipDoc, ownsCurrentShip } = panelFacts.current,
         db = connection.current?.db;

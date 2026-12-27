@@ -29,6 +29,8 @@ export function createPanelPages(host: {
   cameras(screenId: string): CamerasNow | undefined;
   /** Camera pictures stand still at the graphics quality of this player. */
   still?(): boolean;
+  /** False: the glass in use waits for the picture of this camera. */
+  pictured?(screenId: string, cameraId: string | undefined): boolean;
   choose(screenId: string, cameraId: string): void;
   /** Every camera of the own ship, for its owner. Those of a station are wired by its plan. */
   wirable(screenId: string): readonly WirableCamera[];
@@ -45,7 +47,15 @@ export function createPanelPages(host: {
       return createCamerasSource(
         () => {
           const now = host.cameras(id);
-          return now && { ...now, still: host.still?.() };
+          if (!now) return;
+          const camera = now.chosen ?? now.cameras[0]?.id,
+            waits =
+              now.state === "live" && host.pictured?.(id, camera) === false;
+          return {
+            ...now,
+            state: waits ? "connecting" : now.state,
+            still: host.still?.(),
+          };
         },
         {
           choose: (cameraId) => host.choose(id, cameraId),

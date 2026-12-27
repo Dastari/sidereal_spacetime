@@ -12,6 +12,7 @@ test("a wall screen of a ship: its owner wires a camera to it, the crew only cho
     wired = new Set<string>();
   let owner = true,
     still = false,
+    pictured = true,
     ship: object = {};
   const page = createPanelPages({
     station: () => undefined,
@@ -22,6 +23,7 @@ test("a wall screen of a ship: its owner wires a camera to it, the crew only cho
       state: "live",
     }),
     still: () => still,
+    pictured: () => pictured,
     choose() {},
     wirable: (): WirableCamera[] =>
       owner ? all.map((c) => ({ ...c, wired: wired.has(c.id) })) : [],
@@ -44,6 +46,10 @@ test("a wall screen of a ship: its owner wires a camera to it, the crew only cho
   expect(sheet().headline).toBe("Live");
   still = true;
   expect(sheet().headline).toBe("Still picture");
+  // The camera sends, and its picture is not on the glass yet.
+  pictured = false;
+  expect(sheet().headline).toBe("Connecting");
+  pictured = true;
   // In another ship its page begins again, and a ship has no map of a station.
   page("wall", "cameras")!.sheet().keys![0]!.run();
   ship = {};

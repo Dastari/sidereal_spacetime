@@ -5569,6 +5569,12 @@ async function buildWorld(
     },
     /** Pages on screens are around the player now. */
     hasPageScreens: () => !!pageScreens()?.stats().screens,
+    /** A camera page in use has the picture of this camera behind it. */
+    cameraPictured: (id: string, camera: string | undefined) =>
+      (stationVessel ? stationVessel.screens : shipScreens).pictured(
+        id,
+        camera,
+      ),
     /** So many pixels of the page in the browser is a glass high. */
     pageScreenHigh: (id: string) =>
       (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
