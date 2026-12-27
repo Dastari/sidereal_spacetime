@@ -439,6 +439,15 @@ function rescueRows(
       .filter((r) => r.kind === "door" && r.open)
       .map((r) => r.shipId + "/" + r.deviceId),
   );
+  if (
+    [...c.db.visibleAbilityCues.iter()].some(
+      (cue) =>
+        cue.ability === "bring-aboard" &&
+        cue.characterId === actor.id &&
+        cue.target === link.targetId,
+    )
+  )
+    return [note(`Waiting for ${crewName(link.targetId)} to say yes`)];
   const rows: Row[] = [];
   for (const shipId of eligible) {
     const ship = ships.get(shipId);

@@ -6,6 +6,7 @@ import {
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 import { createDialog, drawText } from "@sidereal/canvas-ui/kit";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { practiceRocks } from "./trial-rocks";
 import type { SceneState, createWorld } from "@sidereal/render";
 import {
@@ -346,8 +347,9 @@ export function trialHelm(
     if (waiting) return;
     waiting = true;
     try {
-      const reply = JSON.parse(await calls.fly({ trialId, ...input() })) as
-        DraftFrame | { end: string; frame?: DraftFrame };
+      const reply = readServerAnswer<
+        DraftFrame | { end: string; frame?: DraftFrame }
+      >(await calls.fly({ trialId, ...input() }));
       if (stopped) return;
       if ("end" in reply) {
         frame = reply.frame ?? frame;
