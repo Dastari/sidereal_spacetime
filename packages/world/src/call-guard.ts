@@ -6,13 +6,15 @@ import {
   requestsPerSecond,
 } from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
+import { refusalAnswer, SERVER_FAULT } from "@sidereal/sim/server-answer";
 import { isShipOperator } from "./ship-operator";
 
 type Caller = Parameters<typeof isShipOperator>[0] & {
   timestamp: { microsSinceUnixEpoch: bigint };
   databaseIdentity?: { toHexString(): string };
 };
-const TEXT_MOST = 1_048_576,
+const TOO_MANY = "Too many requests at once. Wait a moment",
+  TEXT_MOST = 1_048_576,
   ANSWER_MOST = 2_000,
   /** So many refusals are worded. A client that still goes on gets no more answers. */
   WORDED_REFUSALS = 50,
@@ -26,10 +28,9 @@ const allowances = new Map<string, Allowance>();
 
 /** False: this call is passed over in silence. */
 export function admitCall(ctx: Caller, args: unknown): boolean {
-  const who = ctx.sender.toHexString();
   // The world's own steps, and the deployment.
-  if (who === ctx.databaseIdentity?.toHexString() || isShipOperator(ctx))
-    return true;
+  if (isOwnStep(ctx) || isShipOperator(ctx)) return true;
+  const who = ctx.sender.toHexString();
   const factors = economyFactors(),
     rate = requestsPerSecond.read(factors),
     most = requestBurst.read(factors),
@@ -45,7 +46,7 @@ export function admitCall(ctx: Caller, args: unknown): boolean {
     mine.atMicros = now;
     if (mine.left < 1) {
       if (++mine.refused > WORDED_REFUSALS) return false;
-      throw new SenderError("Too many requests at once. Wait a moment");
+      throw new SenderError(TOO_MANY);
     }
     mine.left--;
     if (mine.left >= most / 2) mine.refused = 0;
@@ -57,9 +58,30 @@ export function admitCall(ctx: Caller, args: unknown): boolean {
   return true;
 }
 
-/** A refusal may repeat a word of the request, never a whole page of it. */
-export function shortRefusal(error: unknown): unknown {
-  return error instanceof SenderError && error.message.length > ANSWER_MOST
+/** A refusal may repeat a word of the request, never a whole page of it. A mistake of the server
+ * becomes a refusal too: anything else costs it the module instance, and then everybody waits. */
+export function refusalOf(error: unknown): SenderError {
+  if (!(error instanceof SenderError)) {
+    console.error("A request failed inside", error);
+    return new SenderError(SERVER_FAULT);
+  }
+  return error.message.length > ANSWER_MOST
     ? new SenderError(error.message.slice(0, ANSWER_MOST) + "…")
     : error;
 }
+/** The steps of the world itself fail loudly, as before. */
+export const isOwnStep = ({ sender, databaseIdentity }: Caller) =>
+  sender.toHexString() === databaseIdentity?.toHexString();
+
+/** Every question to the server (a procedure): the same limits, and a refusal is an answer. */
+export const answered =
+  <C extends Caller, A, R>(run: (ctx: C, args: A) => R, isList: boolean) =>
+  (ctx: C, args: A): R => {
+    try {
+      if (!admitCall(ctx, args)) throw new SenderError(TOO_MANY);
+      return run(ctx, args);
+    } catch (error) {
+      const { message } = refusalOf(error);
+      return (isList ? [] : refusalAnswer(message)) as R;
+    }
+  };

@@ -60,6 +60,8 @@ const USE_HEIGHT = 288,
   USE_LEAST = 16;
 const useWidth = ({ widthM, heightM }: GlassSize) => {
   const shape = widthM / heightM;
+  // A nearly square glass still needs room for a row of controls and a way back.
+  if (shape >= TALL.to) return USE_HEIGHT;
   return shape > TALL.from && shape < TALL.to ? TALL.width : USE_WIDTH;
 };
 /** Canvas pixels: enough for the closest zoom from the room, and for a glass that
@@ -84,7 +86,7 @@ export function usableFromHere(
   const units = unitsFor(highPx) * (now ? 1.08 : 1);
   return heightM > widthM
     ? units * (widthM / heightM) >= useWidth({ widthM, heightM })
-    : units >= NEAR_HEIGHTS.at(-1)!;
+    : units >= (widthM / heightM < 1.5 ? USE_HEIGHT : NEAR_HEIGHTS.at(-1)!);
 }
 
 /** Size of a page and of its canvas for a glass in one of its two states. */
