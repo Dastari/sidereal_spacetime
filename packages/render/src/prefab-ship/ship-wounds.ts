@@ -32,6 +32,8 @@ import {
 } from "@sidereal/sim/ship-wounds";
 import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
+import { shipFx, type PartKind, type Spot } from "../ship-breaks";
+import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
@@ -322,6 +324,16 @@ function sourcesOf(scene: Scene): Sources {
   return found;
 }
 
+const partKind = (component = ""): PartKind =>
+  /cannon|gun|defense|turret|missile|torpedo|magazine/.test(component)
+    ? "gun"
+    : /drive|thrust|fuel|rcs/.test(component)
+      ? "engine"
+      : /shield|laser/.test(component)
+        ? "shield"
+        : "other";
+/** Holes this near to each other are one for the air. */
+const ONE_LEAK_M = 1.6;
 const inShip = ([x, y]: readonly number[], h: number) =>
   new Vector3(x!, h, -y!);
 
@@ -383,13 +395,45 @@ export function createShipWoundLayer(
     enabled = true,
     changed = false,
     shown = "",
-    wanted: string | undefined;
+    wanted: string | undefined,
+    heard: string | undefined;
   /** Where the holes lie on each hull that was shown. */
   const spots = new Map<string, { at: Vector3; turn: Quaternion }>();
   let wounds: Wounds = { holes: [], lost: [] };
   const hull = prefabEvaModel(doc, catalog);
   const node = new TransformNode("ship-wounds", scene);
   node.parent = root;
+  const fx = shipFx(scene),
+    struck: Struck = {
+      ...{ kind: "hull", root, paint: hullPaint(doc) },
+      top: Math.max(...hull.hull.map((h) => h.roofM)) + HULL_SKIN_M,
+    };
+  const spotAt = ([x, y]: P2, height?: number): Spot => {
+    const [outX, outY] = hullOutward(hull, [x, y]),
+      roof = hullSurfaceAt(hull, [x, y]);
+    return {
+      ...{ root, x, z: -y, outX, outZ: -outY },
+      y: height ?? (roof === undefined ? struck.top : roof + HULL_SKIN_M),
+    };
+  };
+  /** Places all over the hull, each in turn on the other side; the first is its middle. */
+  function allOver(count: number, salt: number) {
+    const spots = [spotAt([0, 0])];
+    for (let i = salt; i < salt + 90 && spots.length < count; i++) {
+      const far = hull.radiusM * (0.2 + 0.75 * noise(i + 3)),
+        angle = (spots.length % 2 ? 0 : Math.PI) + (noise(i + 61) - 0.5) * 2.4,
+        at: P2 = [Math.sin(angle) * far * 0.6, Math.cos(angle) * far];
+      if (hullSurfaceAt(hull, at) !== undefined) spots.push(spotAt(at));
+    }
+    return spots;
+  }
+  const wreck = (now: number) =>
+    fx.scars(allOver(11, 200), hull.radiusM, now, node);
+  function lostShip(now: number) {
+    const spots = allOver(7, 0);
+    fx.shipLost(root, spots, hull.radiusM, struck, now, node);
+    wreck(now + 260 * spots.length + 700);
+  }
   const placed = new Map<string, InstancedMesh>();
   const flying: {
     mesh: InstancedMesh;
@@ -529,7 +573,15 @@ export function createShipWoundLayer(
       Math.abs(c[1] - a[1]) * grow,
     );
     placed.set(id, mesh);
+    const size = Math.max(Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])),
+      spot = spotAt(middle, low + height * 0.7);
+    // They end with its stump, when it is mended.
+    fx.sparks(spot, size, now + (news ? 9000 : 0), mesh);
     if (!news) return;
+    fx.partLost(
+      ...([partKind(part.componentId ?? ""), spot, size] as const),
+      ...([struck, now, mesh] as const),
+    );
     const away = inShip(hullOutward(hull, middle), 0);
     for (let i = 0; i < FLYING; i++) {
       const piece = instance(sourcesOf(scene).stump, `${node.name}:piece`),
@@ -565,6 +617,7 @@ export function createShipWoundLayer(
     ]);
     for (const [id, mesh] of placed)
       if (!keep.has(id)) {
+        fx.end(mesh);
         mesh.dispose();
         placed.delete(id);
         changed = true;
@@ -584,7 +637,11 @@ export function createShipWoundLayer(
   }
   const show = () => node.setEnabled(enabled);
   const clear = () => {
-    for (const mesh of placed.values()) mesh.dispose();
+    fx.end(node);
+    for (const mesh of placed.values()) {
+      fx.end(mesh);
+      mesh.dispose();
+    }
     placed.clear();
     for (const { mesh } of flying) mesh.dispose();
     flying.length = 0;
@@ -592,9 +649,19 @@ export function createShipWoundLayer(
 
   return {
     set(text, now = performance.now()) {
-      if (text !== wanted) {
+      // The shot that did it is told of in the same moment and may still be on its way.
+      if (text !== heard) {
+        heard = text;
+        if (fx.fighting && wanted !== undefined) return false;
+      }
+      if (
+        text !== wanted &&
+        !(wanted !== undefined && now < fx.landsAt(root))
+      ) {
         const first = wanted === undefined;
-        const before = new Set(wounds.lost);
+        const before = new Set(wounds.lost),
+          open = new Set(wounds.holes.map(idOf.hole)),
+          ended = wounds.ended;
         wanted = text;
         const next = readShipWounds(text);
         // On the local ship an identified machine can keep its own torn
@@ -611,6 +678,22 @@ export function createShipWoundLayer(
           ),
           now,
         );
+        if (view === "flight" && !first) {
+          const leaks: P2[] = [];
+          for (const hole of wounds.holes)
+            if (
+              !open.has(idOf.hole(hole)) &&
+              !leaks.some(
+                ([x, y]) => Math.hypot(x - hole[0], y - hole[1]) < ONE_LEAK_M,
+              )
+            )
+              leaks.push([...hole]);
+          for (const leak of leaks.slice(0, 4))
+            fx.breach(spotAt(leak), struck, now, node);
+          if (wounds.ended && !ended) lostShip(now);
+          // Saved after all.
+          else if (ended && !wounds.ended) fx.end(node);
+        } else if (view === "flight" && wounds.ended) wreck(now);
         if (options.hide?.(wounds.lost)) changed = true;
         changed = true;
       }
@@ -653,6 +736,7 @@ export function createShipWoundLayer(
       spots.clear();
       clear();
       plan(new Set(), 0);
+      if (view === "flight" && wounds.ended) wreck(0);
       changed = true;
     },
     setEnabled(next) {

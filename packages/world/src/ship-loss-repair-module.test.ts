@@ -371,6 +371,24 @@ test.each([
     s.db.characterBackground.characterId.find(s.characterId),
   ).toMatchObject({ lastPort: stationId, watchCleared: stage === "off" });
   expect(s.db.character.id.find(s.characterId)?.shipId).toBe(s.shipId);
+  if (cause === "empty") {
+    // A fight in the public hall must not leave the pilot waking beside the attacker.
+    s.server((ctx) => {
+      expect(placeInStationRoom(ctx, s.characterId, stationId, "hall")).toBe(
+        true,
+      );
+      damageCharacter(ctx, s.characterId, 1e6);
+    });
+    expect(s.db.characterVitals.characterId.find(s.characterId)?.state).toBe(
+      "dead",
+    );
+    s.stepWorldTicks(10, 1_000_000n);
+    expect(s.db.characterVitals.characterId.find(s.characterId)?.state).toBe(
+      "active",
+    );
+    expect(s.db.stationVisit.characterId.find(s.characterId)).toBeFalsy();
+    expect(s.db.character.id.find(s.characterId)?.shipId).toBe(s.shipId);
+  }
 });
 
 test("a new empty socket refuses a patch and accepts a replacement, but old destroyed mounts remain repairable", () => {
