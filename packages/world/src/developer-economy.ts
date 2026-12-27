@@ -273,7 +273,7 @@ export function developerEconomy(ctx: Context): string {
       return [
         {
           id: stationId,
-          purse: Number(shopPurse(ctx,stationId,now)),
+          purse: Number(shopPurse(ctx, stationId, now)),
           name: db.stationPlanHost.stationId.find(stationId)?.name ?? "",
           planId,
           shelves: tradedShelves(planId)
@@ -310,9 +310,14 @@ export function developerEconomy(ctx: Context): string {
   return JSON.stringify({
     privateSettings,
     quests: questTerms(readableQuests(ctx)),
-    hauls:[...db.stationHaul.by_state.filter("open")].map(({definitionId,quantity,credits,deposit})=>({
-      definitionId,quantity,credits:Number(credits),deposit:Number(deposit)
-    })),
+    hauls: [...db.stationHaul.by_state.filter("open")].map(
+      ({ definitionId, quantity, credits, deposit }) => ({
+        definitionId,
+        quantity,
+        credits: Number(credits),
+        deposit: Number(deposit),
+      }),
+    ),
     ...{ key: keyOf(db), factors: economyFactors(), stations },
   } satisfies EconomyAnswer);
 }

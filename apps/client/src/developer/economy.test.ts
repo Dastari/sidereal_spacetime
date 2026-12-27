@@ -168,24 +168,26 @@ it("explains the scale and effect of material, recipe and timing controls", () =
   expect(help("station-locks:warningSeconds")).toMatch(/visitor/);
 });
 
-it("previews a change in patrol income and saving time without publishing it",async()=>{
- const {room,view,line,set,live}=await bench();
- try{
- view().openTab("balance");
- const before=line("patrol").values["0"];
- view().sections!.change("Goals");
- const hours=line("shuttle").values["0"];
- view().sections!.change("Income");
- view().select("patrol");
- set("price",300);
- expect(line("patrol").before?.["0"]).toBe(before);
- expect(line("patrol").values["0"]).toBe(Number(before)/2);
- view().sections!.change("Goals");
- expect(line("shuttle").values["0"]).toBeGreaterThan(Number(hours));
- view().sections!.change("Income");
- view().select("patrol");
- expect(live).not.toHaveBeenCalled();
- view().form!.discard!();
- expect(line("patrol").values["0"]).toBe(before);
- }finally{room.close()}
+it("previews a change in patrol income and saving time without publishing it", async () => {
+  const { room, view, line, set, live } = await bench();
+  try {
+    view().openTab("balance");
+    const before = line("patrol").values["0"];
+    view().sections!.change("Goals");
+    const hours = line("shuttle").values["0"];
+    view().sections!.change("Income");
+    view().select("patrol");
+    set("price", 300);
+    expect(line("patrol").before?.["0"]).toBe(before);
+    expect(line("patrol").values["0"]).toBe(Number(before) / 2);
+    view().sections!.change("Goals");
+    expect(line("shuttle").values["0"]).toBeGreaterThan(Number(hours));
+    view().sections!.change("Income");
+    view().select("patrol");
+    expect(live).not.toHaveBeenCalled();
+    view().form!.discard!();
+    expect(line("patrol").values["0"]).toBe(before);
+  } finally {
+    room.close();
+  }
 });

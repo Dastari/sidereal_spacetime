@@ -683,18 +683,36 @@ export function economyFaults(
 // ------------------------------------------------------------------ what the server answers
 
 /** Public numbers only, from the enabled revision. The editor does not need story text, actors or locations. */
-export function questTerms(quests: readonly { id:string; rule:Quest }[]){
- return Object.fromEntries(quests.flatMap(({id,rule})=>
-   rule.off||!("reward" in rule)?[]:[[id,{
-     name:rule.name, level:rule.level, repeatMinutes:rule.repeatMinutes,
-     minutes:rule.minutes??Math.max(1,rule.steps.length),
-     credits:rule.reward.credits??0,xp:rule.reward.experience??0,
-   }] as const]));
+export function questTerms(quests: readonly { id: string; rule: Quest }[]) {
+  return Object.fromEntries(
+    quests.flatMap(({ id, rule }) =>
+      rule.off || !("reward" in rule)
+        ? []
+        : [
+            [
+              id,
+              {
+                name: rule.name,
+                level: rule.level,
+                repeatMinutes: rule.repeatMinutes,
+                minutes: rule.minutes ?? Math.max(1, rule.steps.length),
+                credits: rule.reward.credits ?? 0,
+                xp: rule.reward.experience ?? 0,
+              },
+            ] as const,
+          ],
+    ),
+  );
 }
 export interface EconomyAnswer {
   readonly quests?: ReturnType<typeof questTerms>;
   /** Open contracts already reflect route danger and other freight under way. */
-  readonly hauls?: readonly {definitionId:string;quantity:number;credits:number;deposit:number}[];
+  readonly hauls?: readonly {
+    definitionId: string;
+    quantity: number;
+    credits: number;
+    deposit: number;
+  }[];
   readonly privateSettings?: readonly SettingDefinition[];
   /** Names the state that the answer is about. */
   readonly key: string;
