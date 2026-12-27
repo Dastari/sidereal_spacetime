@@ -11,12 +11,13 @@ import {
 import type { EconomyAnswer } from "@sidereal/sim/economy-edit";
 
 export const balanceColumns: DefinitionColumn[] = [
-  { id: "unit", title: "Unit", width: 88, choice: true },
+  { id: "unit", title: "Unit", width: 78, choice: true },
   ...AGES.map((h) => ({
     id: String(h),
     title: h ? h + " h" : "Start",
     number: true,
-    width: 104,
+    // Later pairs include the largest savings. Keep all four in reach beside the form.
+    width: h === 60 ? 140 : h === 20 ? 126 : 116,
   })),
   { id: "note", title: "Assumption", width: 306 },
 ];
@@ -50,6 +51,7 @@ export function balanceLines(answer: EconomyAnswer, next?: EconomyFactors) {
     return {
       id: row.id,
       name: row.name,
+      ...(row.id === "wallet" && { decimals: 0 }),
       values: {
         section: section(row),
         ...values(row),
