@@ -53,8 +53,9 @@ const HEAD = 32,
   ROW = 44,
   WORK = 52,
   MORE = 36,
-  LINE = 17,
-  ENDED_MS = 2600;
+  LINE = 17;
+/** So long the end of a repair is told. */
+export const TROUBLE_ENDED_MS = 2600;
 const ORDERS = {
   send: "Send",
   resume: "Go on",
@@ -131,7 +132,7 @@ function drawTroubleLine(
       color: ended.good ? palette.green : palette.gold,
       width: w,
     });
-    ui.wake(Math.max(50, ended.at + ENDED_MS - now));
+    ui.wake(Math.max(50, ended.at + TROUBLE_ENDED_MS - now));
   } else {
     drawText(ui, worst.title, x, r.y + 6, { size: 15, width: w });
     drawText(ui, worst.detail, x, r.y + 26, {
@@ -174,7 +175,7 @@ export function drawShipTrouble(
 ): Rect | undefined {
   if (!state) return;
   const ended =
-    !state.work && state.ended && now - state.ended.at < ENDED_MS
+    !state.work && state.ended && now - state.ended.at < TROUBLE_ENDED_MS
       ? state.ended
       : undefined;
   const top = state.work || ended;
@@ -229,7 +230,7 @@ export function drawShipTrouble(
     drawText(ui, "Ship damage", r.x + 36, y, { size: 16, color, width: w / 2 });
     if (fold) {
       ui.hits.push({
-        id: "ship-trouble-fold",
+        id: "ship-trouble-close",
         rect: { ...r, h: HEAD + 4 },
         label: "Ship damage: show one line",
         action: () => fold.set(false),
@@ -281,7 +282,7 @@ export function drawShipTrouble(
       color: ended.good ? palette.green : palette.gold,
       width: w - 24,
     });
-    ui.wake(Math.max(50, ended.at + ENDED_MS - now));
+    ui.wake(Math.max(50, ended.at + TROUBLE_ENDED_MS - now));
     y += WORK;
   }
   for (const item of state.items.slice(0, shown)) {
