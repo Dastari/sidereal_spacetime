@@ -53,6 +53,8 @@ it("breaks up into blocks, and only fades where movement is not wanted", () => {
     late = paint(false, 0.3);
   expect(half.calls.clip).toBe(1);
   expect(late.calls.rect).toBeLessThan(half.calls.rect!);
+  // Its outline lies whole under the blocks.
+  expect(half.calls.stroke).toBe(2 * paint(false, 9).calls.stroke!);
   expect(paint(true, 0.8)).toMatchObject({ alpha: 0.5 });
   expect(paint(true, 0.8).calls.clip).toBeUndefined();
   expect(paint(false, 0).calls.stroke).toBeUndefined();

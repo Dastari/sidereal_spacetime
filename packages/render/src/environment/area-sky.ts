@@ -20,6 +20,11 @@ import { skyVertex } from "./shaders";
 export const softCeiling = (from: number, press: number) => /* glsl */ `
 vec3 ceiling(vec3 c){float m=max(c.r,max(c.g,c.b));return c/(1.+max(0.,m-${from.toFixed(2)})*${press.toFixed(2)});}`;
 
+/** The sky laid out flat round the point straight below, without a fold at the horizon: there what is over it would be
+ * a mirror of what is under it. It folds more than 40 degrees over that. */
+export const SKY_PLANE = /* glsl */ `
+vec2 skyPlane(vec3 d){return d.xz*2.34*exp(1.2*d.y);}`;
+
 /** Colour of the moving sky in direction d. Bind it with `bindAreaSky`. */
 export const AREA_SKY = /* glsl */ `
 uniform sampler2D areaNoise;
@@ -35,12 +40,11 @@ uniform vec3 skyTorn;
 uniform vec3 skyFlash;
 uniform vec4 skyHow;       // calm, threads, how dark the hollows are, light seen from above
 ${softCeiling(0.42, 1.5)}
+${SKY_PLANE}
 float areaHash(float n){return fract(sin(n*127.1)*43758.5453);}
 vec3 areaSky(vec3 d){
- // From above and below the picture lies flat, and at the horizon it goes on without a seam.
- vec2 p=d.xz/(abs(d.y)+.42);
+ vec2 p=skyPlane(d);
  float t=areaMove.x;
- // Moved a little with the height, or what is under the horizon would be a mirror of what is over it.
  vec2 at=p*.23+d.y*vec2(.19,-.13)+areaMove.yz;
  // Keep the authored field colour when motion is off. This branch runs
  // uniformly, without the folded noise, scrolling detail or distant flashes.
