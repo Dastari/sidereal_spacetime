@@ -1,6 +1,6 @@
 /**
  * Effects of good items (wiki `Design/Features/Proposed/RPG Item Rolls and Uniques`). All numbers
- * are here; the rules are in `@sidereal/sim/item-effects`. An effect takes a slot and no stat points.
+ * are here; the rules are in `@sidereal/sim/item-effects`. Ordinary effects take a slot. Keepsake powers also spend a secondary stat line.
  */
 import type { ItemQuality } from "./item-rolls";
 
@@ -55,7 +55,95 @@ export const GROUND_FAULT = {
 } as const;
 
 const percent = (share: number) => Math.round(share * 100);
+export const KEEPSAKE_EFFECTS = {
+  "legend-house-edge": {
+    label: "Loaded die",
+    text: "Every sixth shot hits harder.",
+    on: "unique",
+  },
+  "legend-little-argosy": {
+    label: "Bow wave",
+    text: "The first shot splits into a wide fan.",
+    on: "unique",
+  },
+  "legend-keepers-lamp": {
+    label: "Beacon",
+    text: "The last shot reaches twice as far.",
+    on: "unique",
+  },
+  "legend-double-feature": {
+    label: "Second showing",
+    text: "Every second shot fires a pair of crossing rays.",
+    on: "unique",
+  },
+  "legend-cradle-song": {
+    label: "Wind up",
+    text: "Empty the magazine for a faster reload.",
+    on: "unique",
+  },
+  "legend-whalefall": {
+    label: "Reef",
+    text: "The opening volley splits into a wall of five bolts.",
+    on: "unique",
+  },
+  "legend-gold-seam": {
+    label: "Mended seam",
+    text: "The last round splits into a powerful pair.",
+    on: "unique",
+  },
+  "legend-night-loom": {
+    label: "Warp and weft",
+    text: "Alternate between a straight beam and a narrow three-strand fan.",
+    on: "unique",
+  },
+  "legend-spinnaker": {
+    label: "Full sail",
+    text: "The first shot of a full cell reaches further.",
+    on: "unique",
+  },
+  "legend-the-narrows": {
+    label: "Toll bridge",
+    text: "Hold your aim steady between shots for a heavier hit.",
+    on: "unique",
+  },
+  "legend-long-baseline": {
+    label: "Parallax",
+    text: "Swing your aim between sights for a pair of beams.",
+    on: "unique",
+  },
+  "legend-borrowed-breath": {
+    label: "Live coal",
+    text: "A full magazine opens with a single concentrated slug.",
+    on: "unique",
+  },
+  "legend-evensong": {
+    label: "Chord",
+    text: "The last shell fires a tight chord.",
+    on: "unique",
+  },
+  "legend-slow-freight": {
+    label: "Steam pressure",
+    text: "The lower half of the belt fires faster.",
+    on: "unique",
+  },
+  "legend-late-bloomer": {
+    label: "Delayed bloom",
+    text: "A slow fuse opens into a wider but lighter blast.",
+    on: "unique",
+  },
+  "legend-folding-moon": {
+    label: "Unfold",
+    text: "Every third swing reaches further.",
+    on: "unique",
+  },
+  "legend-pl4-breakwater": {
+    label: "Breakwater",
+    text: "Launch a single breaching charge with a short fuse.",
+    on: "unique",
+  },
+} as const;
 export const ITEM_EFFECTS = {
+  ...KEEPSAKE_EFFECTS,
   burning: {
     label: "Burning",
     on: "weapon",

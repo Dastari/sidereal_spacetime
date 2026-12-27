@@ -3,6 +3,7 @@ import {
   type CoreSite,
   type OwnStationOrder,
 } from "@sidereal/canvas-ui/shop-own-station";
+import { gameAudio } from "./game-audio";
 import { createOperationId } from "./operation-id";
 /**
  * "Your station": where it stands, and whom its owner lets in. A guest may come in; who may also use
@@ -42,6 +43,8 @@ export function openOwnStationService(
   const { db } = connection;
   const ready = [...db.ownStationOffers.iter()].find((row) => !row.ownId);
   if (ready) {
+    gameAudio.prepare("core-deploy");
+    gameAudio.play("hologram-open", 0.44);
     let pending = false,
       error = "",
       disposed = false;
@@ -57,7 +60,10 @@ export function openOwnStationService(
           systemId: ready.systemId,
           operationId: createOperationId(),
         });
-        if (!disposed) close();
+        if (!disposed) {
+          gameAudio.play("core-deploy", 0.52);
+          close();
+        }
       } catch (e) {
         error = reason(e);
       } finally {

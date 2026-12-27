@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
-import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
-import { LEGENDARY_GUNS } from "@sidereal/content/legendary-guns";
+import { gunItem } from "@sidereal/content/gun-items";
 import {
   WEAPON_FEEL_IDS,
   weaponFeel,
@@ -52,9 +51,7 @@ it("fires, reloads, clicks empty and is handled with fitting recordings, for eve
     const { key, damage, family, cylinder } = weaponSoundProfile(profile);
     const effect = weaponCalibre(id)!.effectKind;
     // A Unique gun borrows the ammunition of a class, and may fire something else to the eye and ear.
-    const legend = [...LEGENDARY_GUNS, ...FACTION_UNIQUES].find(
-      (g) => g.id === id,
-    );
+    const legend = /^(legend|unique)-/.test(id) ? gunItem(id) : undefined;
     expect(damage, effect).toBe(
       legend
         ? (legend.fxProfile ?? "laser").split(".")[0]
@@ -65,7 +62,9 @@ it("fires, reloads, clicks empty and is handled with fitting recordings, for eve
             : "ballistic",
     );
     if (legend?.silenced) expect(own!.suppressed).toBe(true);
-    if (!own!.suppressed) expect(key).toBe(`${damage}.${family}`);
+    if (id === "legend-house-edge" || id === "legend-double-feature")
+      expect(key).toBe(id.replace("legend-", "legend."));
+    else if (!own!.suppressed) expect(key).toBe(`${damage}.${family}`);
     expect(key.startsWith("quiet.")).toBe(!!own!.suppressed);
     // Look and sound agree on the class, also when the look is the weapon's own.
     const item = CREW_ITEMS.find((i) => i.id === id) ?? { id };

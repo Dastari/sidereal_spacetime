@@ -39,6 +39,7 @@ import { stationFarView } from "./far-view";
 import { approachFront, padRooms } from "./pad-fronts";
 import { stationFronts } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
+import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
 import { createFadeIn, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
@@ -243,16 +244,20 @@ function* buildExterior(
   /** Leaves out what the camera cannot see from where it leans. */
   const tilt = createStationTilt();
   type Built = ReturnType<typeof createStationGeometry>;
-  /** Lamps light the plates round them; the sun and the stars do the rest. */
+  /** Lamps light the plates round them; the sun and the stars do the rest. Nobody
+   * washes a station in a rock: it is dark with dirt between its lamps. */
+  const worn = !!station.furnish?.outside;
   const lit = (geometry: Built, lamps = geometry.lamps) => {
-    if (lamps.length)
+    if (lamps.length || worn)
       geometry.light(
         lamps.map(({ at, watts, slot, row }) => ({
           at,
           watts,
           color: materials.lampColor(slot, row),
         })),
-        1,
+        worn ? WORN_LIGHT : 1,
+        false,
+        worn,
       );
   };
   const put = (mesh: Mesh, owner: TransformNode, material: Material) => {
@@ -530,6 +535,11 @@ function* buildExterior(
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
       yield;
     }
+  // Its lamps shine on the walls and roofs too, but it is a mesh of its own: no
+  // front is cut into parts by a stone.
+  const scenery = createStationGeometry(STATION_OUTSIDE_ROW);
+  drawScenery(scenery, pieces, station.furnish);
+  yield;
   for (const part of shells.values()) part.aside();
   for (const { kind, at, mount } of plan.outside ?? [])
     if (mount && (kind === "shield-pylon" || kind === "turret")) {
@@ -562,7 +572,7 @@ function* buildExterior(
     // Both versions share the shell's lamps. Only the original contributes
     // glow cards and the roof samples used for the whole-station far view.
     if (pad) {
-      const lamps = [...part.lamps, ...pad.full.lamps];
+      const lamps = [...part.lamps, ...pad.full.lamps, ...scenery.lamps];
       for (const geometry of [part, pad.full, pad.light]) lit(geometry, lamps);
       for (const make of pad.full.parts("station-exterior:pad-front", scene)) {
         const mesh = make();
@@ -577,7 +587,7 @@ function* buildExterior(
         lightWalls.push(mesh);
       }
       yield;
-    } else lit(part);
+    } else lit(part, [...part.lamps, ...scenery.lamps]);
     yield;
     const name = row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`;
     for (const make of part.parts(`station-exterior:${name}`, scene)) {
@@ -585,6 +595,29 @@ function* buildExterior(
       yield;
     }
   }
+  lit(scenery);
+  for (const make of scenery.triangles
+    ? scenery.parts("station-exterior:scenery", scene)
+    : []) {
+    put(make(), near, materials.solid);
+    yield;
+  }
+  const drift = createStationDrift(
+    scene,
+    near,
+    pieces,
+    station.furnish,
+    (draw) => {
+      const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
+      draw(geometry);
+      const mesh = geometry.build("station-exterior:drift", scene);
+      if (mesh) {
+        mesh.material = materials.solid;
+        setMeshRole(mesh, "remote");
+      }
+      return mesh;
+    },
+  );
   const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
@@ -595,6 +628,7 @@ function* buildExterior(
     shellCards = [
       ...shells.values(),
       ...[...padWalls.values()].map((pad) => pad.full),
+      scenery,
     ].map(cards),
     roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
     bays = new Map<string, StationRoomView>();
@@ -636,6 +670,7 @@ function* buildExterior(
     near,
     plan,
     (deck) => station.decks.get(deck)!.elevationM,
+    worn,
   );
   yield;
   // The far version is measured from what stands here now, and comes later.
@@ -658,7 +693,10 @@ function* buildExterior(
       })),
       paint: materials.paint,
     },
-    farParts,
+    (sink, plan) => {
+      farParts?.(sink, plan);
+      drawScenery(sink, pieces, station.furnish, true);
+    },
   );
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
     xs = all.map((p) => p[0]),
@@ -673,6 +711,7 @@ function* buildExterior(
     glow,
     light,
     tilt,
+    drift,
     far: undefined as Mesh | undefined,
     /** Works on the far version for a while; true once it is there. */
     measureFar(sliceMs: number) {
@@ -1098,6 +1137,7 @@ export function createStationExteriors(
           changed = true;
         }
         if (alone) continue;
+        if (!far) built.drift?.frame(performance.now() / 1000);
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
         if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))
