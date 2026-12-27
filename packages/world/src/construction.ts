@@ -21,6 +21,7 @@ import {
 import { Identity } from "spacetimedb";
 import type world from "./index";
 import * as auth from "./auth";
+import { makeRoomForReceipt } from "./receipt-limits";
 import {
   compileConstruction,
   readConstructionDraft,
@@ -121,6 +122,11 @@ export function operation(
     throw new SenderError(String(e));
   }
 }
+/** The ship of a request that moves or opens its furnishings; undefined for every other request. */
+const furnishedShip = (request: string) =>
+  request.includes('"kind":"ship-furnishing"')
+    ? /"instanceId":"[^"]*"/.exec(request)?.[0]
+    : undefined;
 export function receipt(
   ctx: Context,
   key: string,
@@ -128,11 +134,18 @@ export function receipt(
   resultId: string,
   revision: bigint,
 ) {
-  // Permanent bounded ledgers preserve idempotency; pruning never silently permits duplicate publication.
-  if (
-    [...ctx.db.constructionReceipt.by_principal.filter(ctx.sender)].length >=
-    4096
-  )
+  const kept = [...ctx.db.constructionReceipt.by_principal.filter(ctx.sender)];
+  // Moving a crate is daily work: its receipts make room for the next one. All others are permanent and
+  // bounded, so that nothing is ever published twice.
+  const ship = furnishedShip(request);
+  if (ship)
+    makeRoomForReceipt(
+      kept
+        .filter((r) => furnishedShip(r.request) === ship)
+        .map(({ id, revision }) => ({ id, createdMicros: revision })),
+      ({ id }) => ctx.db.constructionReceipt.id.delete(id),
+    );
+  else if (kept.filter((r) => !furnishedShip(r.request)).length >= 4096)
     throw new SenderError(
       "Construction operation ledger full; operator archival required",
     );

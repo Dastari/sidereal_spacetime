@@ -24,6 +24,7 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
+import { makeRoomForReceipt } from "./receipt-limits";
 import {
   planLegacyInventoryMetadata,
   type LegacyInventorySnapshot,
@@ -930,11 +931,27 @@ function buildCargoRepo(
     },
     clearAim: (actorId) => clearAim(ctx, actorId),
     insertReceipt: (r) =>
-      ctx.db.scopedInventoryReceipt.insert({
+      writeScopedReceipt(ctx, {
         ...r,
         id: JSON.stringify([r.actorId, r.operationId]),
       }),
   };
+}
+export function writeScopedReceipt(
+  ctx: Context,
+  row: Omit<
+    Parameters<Context["db"]["scopedInventoryReceipt"]["insert"]>[0],
+    "createdMicros"
+  >,
+) {
+  const table = ctx.db.scopedInventoryReceipt;
+  makeRoomForReceipt(table.by_actor.filter(row.actorId), (r) =>
+    table.id.delete(r.id),
+  );
+  table.insert({
+    ...row,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
@@ -1780,7 +1797,7 @@ export function setShipInventoryGrant(
       revision: nextRevision,
     });
   }
-  ctx.db.scopedInventoryReceipt.insert({
+  writeScopedReceipt(ctx, {
     id: receiptId,
     actorId: actorKey,
     operationId: args.operationId,

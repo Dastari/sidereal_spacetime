@@ -880,6 +880,7 @@ import {
 } from "./jump-drive-tables";
 import { admitCall, shortRefusal } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
+import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -2355,7 +2356,16 @@ export const renameShip = db.reducer(
     }
     const revision = target.revision + 1n;
     ctx.db.ship.id.update({ ...target, name, revision });
-    ctx.db.editReceipt.insert({
+    const edits = ctx.db.editReceipt;
+    // The newest ones of this ship: they also say that its owner gave the name.
+    makeRoomForReceipt(
+      [...edits.by_owner.filter(ctx.sender)].filter(
+        (r) => r.shipId === target.id,
+      ),
+      (r) => edits.id.delete(r.id),
+      16,
+    );
+    edits.insert({
       id: receiptId,
       owner: ctx.sender,
       shipId: target.id,

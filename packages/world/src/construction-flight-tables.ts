@@ -51,7 +51,12 @@ export const constructionFlightStation = table(
   },
 );
 export const constructionFlightReceipt = table(
-  { name: "construction_flight_receipt" },
+  {
+    name: "construction_flight_receipt",
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
   {
     id: t.string().primaryKey(),
     owner: t.identity(),

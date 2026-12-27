@@ -93,6 +93,8 @@ export const scopedInventoryReceipt = table(
     sourceContainerId: t.string(),
     destinationContainerId: t.string(),
     resultingItemRevision: t.u64(),
+    /** 0 for a row from before this column. */
+    createdMicros: t.u64().default(0n),
   },
 );
 /** Opt-in server-authoritative slot compatibility and capacity policy for scoped containers (#244). */
