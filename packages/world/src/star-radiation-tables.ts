@@ -1,6 +1,6 @@
 import { table, t } from "spacetimedb/server";
 
-/** A ship with a pilot that was told of the radiation of a star. No row while nobody is near one. */
+/** An occupied ship that was warned of a hazard. No row while nobody is near one. */
 export const shipRadiation = table(
   { name: "ship_radiation" },
   {

@@ -33,13 +33,22 @@ test("lightning finds a ship in its field, is seen first, and hurts one outside 
         hazards: { strikes: { perMinute: 6, damage: 90 } },
       },
     };
-  ship.operator((ctx) => {
-    const map = ctx.db.systemMapDefinition.id.find(systemId),
-      doc: SystemMapDocument = map
-        ? JSON.parse(map.documentJson)
-        : newSystemMap(systemId, []);
-    publishZones(ctx, { ...doc, zones: [area] }, 1n);
-  });
+  const publish = (intensityPct: number, revision: bigint) =>
+    ship.operator((ctx) => {
+      const map = ctx.db.systemMapDefinition.id.find(systemId),
+        doc: SystemMapDocument = map
+          ? JSON.parse(map.documentJson)
+          : newSystemMap(systemId, []);
+      publishZones(
+        ctx,
+        {
+          ...doc,
+          zones: [{ ...area, ambience: { ...area.ambience, intensityPct } }],
+        },
+        revision,
+      );
+    });
+  publish(100, 1n);
   const struck = () => db.shipLightning.shipId.find(shipId);
   ship.stepWorldTicks(19 * 20);
   expect(struck()).toBeFalsy();
@@ -49,6 +58,7 @@ test("lightning finds a ship in its field, is seen first, and hurts one outside 
   // Who does not see the ship learns nothing of it, and nobody is told the damage.
   expect(seen(ship.pilot)).toMatchObject([{ shipId, result: "" }]);
   expect(seen(ship.pilot)[0]).not.toHaveProperty("damage");
+  expect(seen(ship.pilot)[0]).not.toHaveProperty("zoneKey");
   expect(seen(other)).toEqual([]);
   const hurt = () =>
     [...db.shipComponentDamage.iter()].filter(
@@ -63,4 +73,12 @@ test("lightning finds a ship in its field, is seen first, and hurts one outside 
       [...db.shipDisruption.iter()].filter((d) => d.shipId === shipId),
     ).toHaveLength(1);
   }
+  // A live edit while the next leader is visible must also cancel the pending hit.
+  for (let s = 0; s < 240 && struck()?.result !== ""; s++)
+    ship.stepWorldTicks(20);
+  expect(struck()?.result).toBe("");
+  publish(0, 2n);
+  expect(seen(ship.pilot)).toEqual([]);
+  ship.stepWorldTicks(42);
+  expect(struck()).toBeFalsy();
 }, 240_000);

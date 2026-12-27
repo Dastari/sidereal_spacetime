@@ -24,6 +24,8 @@ export const shipLightning = table(
   {
     ...strike,
     damage: t.f64(),
+    /** System-zone key so a live edit can cancel a strike during its warning. */
+    zoneKey: t.string().default(""),
   },
 );
 export const visibleShipLightningProjection = t.row(
