@@ -459,15 +459,20 @@ export function createWreckHull(
       return wanted().flatMap((mesh) => {
         if (mesh.hasThinInstances) return [];
         const from = shapeOf(mesh),
+          single = mesh === from,
+          cover = darkCover(from),
           torn: Wears = {
             mesh,
-            role: mesh === from ? from.metadata?.role : "remote",
+            role: single ? from.metadata?.role : "remote",
             coloured: true,
-          };
-        // Lamps and panes are not on a piece.
-        return ["lamp", "glass"].includes(darkCover(from) ?? "")
-          ? [torn]
-          : [torn, { mesh, role: pieces, coloured: false }];
+            // The light of its engines goes out before it breaks.
+            material: cover === "engines" ? from.metadata?.unlit : undefined,
+          },
+          piece: Wears = { mesh, role: pieces, coloured: false };
+        // Lamps and panes are not on a piece. What is torn of them on a ship near by is their dark twin,
+        // which has its shaders already (remote-dark.ts).
+        if (cover === "lamp" || cover === "glass") return single ? [torn] : [];
+        return cover === "joint" && !single ? [piece] : [torn, piece];
       });
     },
     /** Whether the graphics card can draw all that is torn. */

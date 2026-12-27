@@ -764,7 +764,10 @@ export function createShipWoundLayer(
   function readyShaders(now: number) {
     if (now - looked > LOOK_MS) {
       looked = now;
-      shaders.ask(wreckHull.wears(role));
+      // The whole hull before its pieces.
+      shaders.ask(
+        wreckHull.wears(role).sort((a, b) => +b.coloured - +a.coloured),
+      );
     }
     shaders.step();
   }

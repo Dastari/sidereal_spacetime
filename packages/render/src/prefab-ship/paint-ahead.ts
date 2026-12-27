@@ -1,7 +1,7 @@
 /**
  * Shaders that a ship needs when it breaks. The torn hull has colours in its corners, and a piece that flies
  * off is a mesh of its own: both need another shader than the whole ship. Here a triangle with the same paint
- * stands in for each of them while the ship is still whole, one in a picture.
+ * stands in for each of them while the ship is still whole, one new shader in a picture.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -17,9 +17,14 @@ export interface Wears {
   role?: string;
   /** It has colours in its corners, whether the whole one has them or not. */
   coloured: boolean;
+  /** Another paint than the one that it wears now. */
+  material?: Material;
 }
 /** So many pictures at most for one of them. */
 const MOST_PICTURES = 300;
+/** Milliseconds in one picture. Most paints share a shader that is there already, and take next to nothing. */
+const SHARE_MS = 0.5,
+  MOST_AT_ONCE = 6;
 const done = new WeakMap<Material, Set<string>>();
 
 export function paintAhead(scene: Scene) {
@@ -30,9 +35,9 @@ export function paintAhead(scene: Scene) {
     now?.stand.dispose(false, false);
     now = undefined;
   };
-  function standIn({ mesh, role, coloured }: Wears) {
+  function standIn({ mesh, role, coloured, material: other }: Wears) {
     const from = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
-      material = from.material;
+      material = other ?? from.material;
     if (!(from instanceof Mesh) || !material || from.isDisposed()) return;
     const copied = mesh !== from,
       sizes = new Map<string, number>();
@@ -69,21 +74,29 @@ export function paintAhead(scene: Scene) {
     },
     /** Call in each picture. */
     step() {
-      while (!now && waiting.length) {
-        now = standIn(waiting.shift()!);
-        pictures = 0;
+      const begun = performance.now();
+      for (let i = 0; i < MOST_AT_ONCE; i++) {
+        look();
+        // Still waiting for the graphics card, or it took its time over this one.
+        if (now || performance.now() - begun > SHARE_MS) return;
       }
-      if (!now) return;
-      const { stand, from, copied } = now;
-      if (from.isDisposed()) return end();
-      // The rig of lights counts each mesh that it lights. This one only has to look like one of them.
-      for (const light of from.lightSources)
-        if (!stand.lightSources.includes(light)) stand.lightSources.push(light);
-      if (stand.isReady(true, copied) || ++pictures > MOST_PICTURES) end();
     },
     dispose() {
       waiting.length = 0;
       end();
     },
   };
+  function look() {
+    while (!now && waiting.length) {
+      now = standIn(waiting.shift()!);
+      pictures = 0;
+    }
+    if (!now) return;
+    const { stand, from, copied } = now;
+    if (from.isDisposed()) return end();
+    // The rig of lights counts each mesh that it lights. This one only has to look like one of them.
+    for (const light of from.lightSources)
+      if (!stand.lightSources.includes(light)) stand.lightSources.push(light);
+    if (stand.isReady(true, copied) || ++pictures > MOST_PICTURES) end();
+  }
 }
