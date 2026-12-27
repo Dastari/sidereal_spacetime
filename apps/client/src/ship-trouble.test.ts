@@ -178,8 +178,8 @@ test("drones are offered only where there are some, and say what they wait for",
     droneRepair(undefined, {
       ...berth,
       offer: { ...offer, affordable: 0, credits: 0 },
-    })?.order,
-  ).toBe("send");
+    }),
+  ).toMatchObject({ order: "send", detail: "Costs 900 cr, or bring material" });
 
   const queue = {
     currentStep: 1,
