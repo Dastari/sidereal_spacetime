@@ -80,6 +80,10 @@ import {
   type VesselAboutCommand,
 } from "@sidereal/sim/vessel-draft";
 import type { VesselLineCommand } from "@sidereal/sim/vessel-lines";
+import {
+  wallButtons,
+  type VesselFittingCommand,
+} from "@sidereal/sim/vessel-fittings";
 import { bringStation, stationsBehind } from "./bring-station";
 import type { StationSpot } from "./spot";
 import {
@@ -107,6 +111,7 @@ import {
   type StationSelection,
 } from "./vessels-station";
 import { createStationDesigner } from "./station-designer";
+import { createDesignFittings } from "./vessel-fittings";
 import { createDesignLines, unjoined } from "./vessel-lines";
 import {
   openDraftWalk,
@@ -373,6 +378,24 @@ function compareVessels(
         `Removes the room ${label}`,
       );
     }
+  if (differ((d) => d.logic))
+    tell(
+      {
+        ...{ id: "buttons", group: made, label: "Wall buttons" },
+        before: String(wallButtons(before, catalog).length),
+        after: String(wallButtons(after, catalog).length),
+      },
+      "Changes wall buttons or the doors they open",
+    );
+  if (differ((d) => d.skylights))
+    tell(
+      {
+        ...{ id: "skylights", group: made, label: "Skylights" },
+        before: String(before.skylights.length),
+        after: String(after.skylights.length),
+      },
+      "Changes the skylights",
+    );
   if (differ((d) => d.edges))
     tell(
       { id: "walls", group: made, label: "Walls and doors changed" },
@@ -893,7 +916,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     change:
       | DraftChange<
           ShipPrefabDocumentV1,
-          VesselCommand | VesselLineCommand | VesselAboutCommand
+          | VesselCommand
+          | VesselLineCommand
+          | VesselFittingCommand
+          | VesselAboutCommand
         >
       | DraftChange<StationPlan, StationCommand>,
     operationId = freshUuid(),
@@ -1157,26 +1183,41 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   };
 
   // ------------------------------------------------- pipes and cables
-  let underFloor: ReturnType<typeof createDesignLines> | undefined, room: Rect;
+  /** One of the two plans of the draft, over the room. */
+  let underFloor:
+      | ReturnType<typeof createDesignLines | typeof createDesignFittings>
+      | undefined,
+    room: Rect;
   const closeLines = () => {
     underFloor = undefined;
     ui.invalidate();
   };
-  const openLines = () => {
+  const planHost = (wrong: string) => {
     const done = () => draftDetail?.steps.filter((s) => !s.undone).length ?? 0,
       before = done();
-    underFloor = createDesignLines({
+    return {
       ...{ catalog, busy: () => busy, close: closeLines },
       ...{ document: () => draftDetail?.document, bounds: () => room },
       changed: () => ui.invalidate(),
       // Only what was done here, not the steps from before.
       undo: () =>
         done() > before && !busy ? () => void doStep("undo") : undefined,
-      step: (command) => void layStep(command),
-    });
+      step: (command: VesselLineCommand | VesselFittingCommand) =>
+        void planStep(command, wrong),
+    };
+  };
+  const openLines = () => {
+    underFloor = createDesignLines(planHost("The line could not be laid"));
     ui.invalidate();
   };
-  const layStep = async (command: VesselLineCommand) => {
+  const openFittings = () => {
+    underFloor = createDesignFittings(planHost("That could not be changed"));
+    ui.invalidate();
+  };
+  const planStep = async (
+    command: VesselLineCommand | VesselFittingCommand,
+    wrong: string,
+  ) => {
     if (!draftDetail || busy) return;
     const { id, revision } = draftDetail;
     busy = true;
@@ -1187,7 +1228,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       });
       await refresh(`draft:${id}`);
     } catch (error) {
-      say("The line could not be laid", error);
+      say(wrong, error);
     } finally {
       busy = false;
       ui.invalidate();
@@ -2322,6 +2363,11 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                   {
                     ...{ id: "lines", label: "Under the floor", text: true },
                     ...{ icon: iconPainter("route"), action: openLines },
+                  },
+                  {
+                    ...{ id: "fittings", label: "Buttons and skylights" },
+                    ...{ text: true, icon: iconPainter("door-open") },
+                    action: openFittings,
                   },
                   {
                     id: "rename",
