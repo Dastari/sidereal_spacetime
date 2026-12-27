@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { SHOP_DEFAULTS, SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
+import { STATION_PLANS } from "@sidereal/content/station-plan";
+import { stationPieceRows } from "@sidereal/content/station-things";
+import { insidePolygon } from "@sidereal/content/construction-grammar";
+import { stationStructure, wingToStation } from "./station-structure";
 import {
   askPrice,
   cargoKinds,
@@ -348,4 +352,51 @@ it("uses the same supplied rates in quotes, available funds and limits", () => {
     purseNow({ credits: 0n, sinceMicros: 0n }, 3600000000n, terms).credits,
   ).toBe(1n);
   expect(reserveOf(10, terms)).toBe(5);
+});
+
+describe("lockers that can be opened", () => {
+  it("stand where a visitor reaches them, and are filled from a shelf of their own station", () => {
+    let count = 0;
+    for (const plan of STATION_PLANS)
+      for (const room of plan.rooms)
+        for (const [id, { stock }] of Object.entries(room.lockers ?? {})) {
+          const station = stationStructure(plan.id, plan.revision)!,
+            wing = plan.wings.find((w) => w.id === room.wing)!,
+            row = stationPieceRows(station.furnish, room.id).find(
+              (piece) => piece.id === id,
+            )?.row;
+          expect(row?.[0], id).toMatch(/^locker\./);
+          const [x, y] = wingToStation(wing, [row![1], row![2]]),
+            deck = station.decks.get(room.deck)!;
+          const free = Array.from({ length: 16 }, (_, i) => i).some((i) => {
+            const at = [
+              x + Math.cos((i * Math.PI) / 8) * 1.3,
+              y + Math.sin((i * Math.PI) / 8) * 1.3,
+            ] as const;
+            return (
+              station.roomAt(room.deck, ...at)?.id === room.id &&
+              deck.blockers.every(({ polygon }) =>
+                [0, 1, 2, 3, 4, 5, 6, 7].every(
+                  (a) =>
+                    !insidePolygon(
+                      polygon,
+                      at[0] + Math.cos((a * Math.PI) / 4) * 0.3,
+                      at[1] + Math.sin((a * Math.PI) / 4) * 0.3,
+                    ),
+                ),
+              )
+            );
+          });
+          expect(free, id).toBe(true);
+          expect(
+            tradedShelves(plan.id).some(
+              ({ offer }) =>
+                offer.goods === stock && !offer.freight && offer.full > 0,
+            ),
+            `${id}: ${stock}`,
+          ).toBe(true);
+          count++;
+        }
+    expect(count).toBeGreaterThan(4);
+  });
 });
