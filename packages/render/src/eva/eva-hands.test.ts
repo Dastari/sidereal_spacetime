@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 import { drawNothing } from "../crew/crew-test-support";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewEva, VoxelCrewMotion } from "../crew/voxel-crew-clips";
+import { createEvaBodyPresentation } from "./eva-body";
 import { poseOutside, type SpaceHold } from "./eva-hands";
 
 const read = (url: string) =>
@@ -116,6 +117,34 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
     work = { kind: "touch", key: "a", at: button } as const;
   step({ hold: hull, work }, 28, up);
   expect(Vector3.Distance(hand("R"), button)).toBeLessThan(0.2);
+  // A tool needs room before the hand: the arm stays before the shoulder, the other on the plate.
+  const { position } = crew.root,
+    seam = new Vector3(position.x, 1.35, position.z - 0.31),
+    mend = { kind: "mend", key: "b", at: seam } as const,
+    { hangs } = poseOutside(
+      {
+        ...{ phase: "free", forward: 0, strafe: 0, turn: 0, localHeading: 0 },
+        ...{ walking: false, cycling: false, hull: { x: 0, y: 0 } },
+      },
+      position,
+      new TransformNode("ship", scene),
+      { work: mend },
+    ),
+    shoulder = () => crew.joints.get("upper_arm.R")!.getAbsolutePosition().z;
+  const body = createEvaBodyPresentation(scene, crew);
+  step({ hold: hull, work: mend }, 90, { ...up, hangs }, () => {
+    body.update(
+      {
+        ...{ phase: "free", forward: 0, strafe: 0, turn: 0 },
+        ...{ walking: false, cycling: false, upright: true, hangs },
+      },
+      0.016,
+    );
+    // Said in every frame of the player's own body.
+    crew.setSeatContact(undefined);
+  });
+  expect(shoulder() - hand("R").z).toBeGreaterThan(0.12);
+  expect(hand("R").z - seam.z).toBeLessThan(0.34);
   step({ hold: hull, combat: true, work }, 60, up);
   expect(Math.abs(hand("L").z - plates)).toBeGreaterThan(0.15);
 }, 30000);
