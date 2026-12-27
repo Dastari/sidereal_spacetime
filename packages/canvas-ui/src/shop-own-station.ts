@@ -1,6 +1,6 @@
-/** A station of one's own at the counter of the yard: a card on the Ships page, and behind it the map
- * on which the player chooses where it shall stand, with its name and colours. */
-import { CREDITS } from "@sidereal/content/currencies";
+/** The helm places a packed core. Only an existing station can go to the yard for scrap. */
+import { createWindowManager } from "./window-manager";
+import type { CanvasServiceView } from "./ship-systems";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import {
   freeStationPlace,
@@ -9,7 +9,7 @@ import {
   type StationBlock,
   type StationPlace,
 } from "@sidereal/sim/own-station";
-import { drawSwatchPicker } from "./kit/choices/color";
+
 import { createMapView, type MapFrame } from "./kit/data/map-view";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
@@ -18,51 +18,35 @@ import { controlHeight } from "./kit/display/layout";
 import { alpha, clampLines, drawText, nameText } from "./kit/display/text";
 import { drawTextField } from "./kit/forms/text-fields";
 import type { Rect } from "./layout";
-import { drawMoney } from "./money";
+
 import { type CanvasUI, palette } from "./toolkit";
 
 export interface OwnStationView {
-  /** The name of the design, which a new one has until its owner writes another. */
-  readonly design: string;
-  readonly price: number;
-  /** What it is and what its owner can do with it, one line each. */
-  readonly about: string;
-  readonly offers: readonly string[];
-  /** Where the yard stands, and its name. */
-  readonly yard: StationPlace & { readonly name: string };
-  /** What it must keep away from. */
-  readonly blocks: readonly StationBlock[];
-  readonly colours: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly color: string;
-  }[];
-  /** Why they cannot buy one now. */
+  readonly name: string;
+  readonly pays: number;
   readonly refusal?: string;
-  /** The one that they have. */
-  readonly own?: {
-    readonly name: string;
-    /** What the yard pays for it now. */
-    readonly pays: number;
-    readonly refusal?: string;
-  };
+}
+export interface CoreSite {
+  readonly ship: StationPlace & { name: string };
+  readonly blocks: readonly StationBlock[];
+  readonly error?: string;
 }
 export interface OwnStationOrder extends StationPlace {
   readonly name: string;
-  readonly theme: string;
 }
 export interface OwnStationActions {
-  buy?(order: OwnStationOrder, price: number): void;
+  place?(order: OwnStationOrder): void;
   sell?(credits: number): void;
+  close?(): void;
 }
 interface Shared {
   readonly block?: string;
-  readonly balance?: number;
+
   readonly pending: boolean;
 }
 
 const PAD = 14;
-/** What the map shows first: the kilometre round the yard is still a circle one can see (m). Farther away one zooms out. */
+/** What the map shows first: the kilometre round the ship is still a circle one can see (m). Farther away one zooms out. */
 const NEAR_M = 4_000;
 const number = (n: number) => n.toLocaleString("en-US");
 const NAME = /^[A-Za-z0-9 ._/-]{2,16}$/;
@@ -72,11 +56,11 @@ const WINDS = [
   ),
 ];
 /** "2.1 km north-east of Keystone". */
-function placeText(at: StationPlace, yard: OwnStationView["yard"]) {
-  const x = at.x - yard.x,
-    y = at.y - yard.y,
+function placeText(at: StationPlace, ship: CoreSite["ship"]) {
+  const x = at.x - ship.x,
+    y = at.y - ship.y,
     wind = WINDS[Math.round((Math.atan2(x, y) * 4) / Math.PI + 8) % 8];
-  return `${(Math.hypot(x, y) / 1000).toFixed(1)} km ${wind} of ${nameText(yard.name)}`;
+  return `${(Math.hypot(x, y) / 1000).toFixed(1)} km ${wind} of ${nameText(ship.name)}`;
 }
 
 /** One paragraph. Returns its height. */
@@ -102,24 +86,14 @@ export function createOwnStationPage(ui: CanvasUI) {
       margin: 14,
     }),
     form = createScrollArea(ui, "own-station-form", { label: "your station" });
-  let open = false,
-    place: StationPlace | undefined,
+  let place: StationPlace | undefined,
     name = "",
-    theme = "",
-    /** The second press buys or sells. */
     sure = false;
   let todo: OwnStationActions = {};
-  const turn = (to: boolean) => {
-    open = to;
-    sure = false;
-    if (to) map.fit();
-    ui.invalidate();
-  };
-
-  function drawMap(r: Rect, view: OwnStationView) {
-    const { yard } = view,
+  function drawMap(r: Rect, view: CoreSite) {
+    const { ship } = view,
       at = place!,
-      wrong = stationPlaceProblem(at, yard, view.blocks);
+      wrong = stationPlaceProblem(at, ship, view.blocks);
     const choose = ([x, y]: readonly [number, number]) => {
       place = roundStationPlace({ x, y });
       sure = false;
@@ -132,8 +106,8 @@ export function createOwnStationPage(ui: CanvasUI) {
           c.beginPath();
           c.arc(x, y, radiusM / frame.camera.scale, 0, Math.PI * 2);
         };
-      // As far as the tugs go: every place in there that no red circle covers.
-      disc(yard, OWN_STATION.farM);
+      // As far as the core reaches: every place in there that no red circle covers.
+      disc(ship, OWN_STATION.farM);
       c.fillStyle = alpha(palette.green, 0.13);
       c.fill();
       c.strokeStyle = palette.green;
@@ -161,10 +135,10 @@ export function createOwnStationPage(ui: CanvasUI) {
       r,
       {
         bounds: [
-          yard.x - NEAR_M,
-          yard.y - NEAR_M,
-          yard.x + NEAR_M,
-          yard.y + NEAR_M,
+          ship.x - NEAR_M,
+          ship.y - NEAR_M,
+          ship.x + NEAR_M,
+          ship.y + NEAR_M,
         ],
         grid: 1000,
         marks: [
@@ -185,21 +159,20 @@ export function createOwnStationPage(ui: CanvasUI) {
   }
 
   /** The map with the form beside it, or under it on a narrow screen. */
-  function drawPlace(r: Rect, view: OwnStationView, shared: Shared) {
-    const { yard, blocks, colours } = view,
+  function drawPlace(r: Rect, view: CoreSite, shared: Shared) {
+    const { ship, blocks } = view,
       h = controlHeight(ui, "lg"),
       wide = r.w >= 640,
       formW = wide ? Math.min(330, r.w * 0.42) : r.w,
       top = { ...r, h };
-    place ??= freeStationPlace(yard, blocks) ?? { x: yard.x, y: yard.y };
-    name ||= view.design;
-    theme ||= colours[0]?.id ?? "";
+    place ??= freeStationPlace(ship, blocks) ?? { x: ship.x, y: ship.y };
+
     drawButton(
       ui,
       "own-station-back",
       "Back",
       { ...top, w: 96 },
-      () => turn(false),
+      () => todo.close?.(),
       { icon: "chevron-left", variant: "ghost" },
     );
     if (r.w > 420)
@@ -221,7 +194,7 @@ export function createOwnStationPage(ui: CanvasUI) {
         ? { x: r.x + r.w - formW, y, w: formW, h: room }
         : { x: r.x, y: y + mapH + 8, w: r.w, h: room - mapH - 8 },
       at = place,
-      wrong = stationPlaceProblem(at, yard, blocks),
+      wrong = stationPlaceProblem(at, ship, blocks),
       badName = NAME.test(name.trim())
         ? undefined
         : "2 to 16 letters, digits, dots or dashes";
@@ -232,7 +205,7 @@ export function createOwnStationPage(ui: CanvasUI) {
       at_ += 20;
       at_ += words(
         ui,
-        wrong ? `${wrong}.` : `${placeText(at, yard)}. It is free.`,
+        wrong ? `${wrong}.` : `${placeText(at, ship)}. Clear on your chart.`,
         { x, y: at_, w },
         wrong ? palette.red : palette.green,
         16,
@@ -253,46 +226,22 @@ export function createOwnStationPage(ui: CanvasUI) {
           },
         },
       );
-      const chosen = colours.find(({ id }) => id === theme);
-      drawText(ui, `Colours: ${chosen?.label ?? ""}`, x, at_ + 6, {
-        ...{ size: 14, color: palette.muted, width: w },
-      });
-      at_ += 28;
-      at_ += drawSwatchPicker(
-        ui,
-        "own-station-colour",
-        { x, y: at_, w: w - 2, h: 0 },
-        {
-          ...{ label: "Colours", swatches: colours, size: 34 },
-          value: chosen?.color ?? null,
-          change: (color) => {
-            theme = colours.find((c) => c.color === color)?.id ?? theme;
-            sure = false;
-            ui.invalidate();
-          },
-        },
-      );
-      at_ += 14;
-      at_ += words(
-        ui,
-        "Where it stands and its colours stay as they are. You can write another name for it later, and the yard takes it back.",
-        { x, y: at_, w },
-        palette.muted,
-        14,
-      );
+      at_ +=
+        words(
+          ui,
+          view.error ||
+            "Uses one packed core. The collar opens after unfolding. You can change the name later. The anchor stays here.",
+          { x, y: at_ + 8, w },
+          view.error ? palette.red : palette.muted,
+          14,
+        ) + 8;
       return { h: at_ - page.y + 6 };
     });
-    const { price } = view,
-      block =
-        shared.block ??
-        view.refusal ??
-        ((shared.balance ?? 0) < price
-          ? "Not enough credits"
-          : (wrong ?? badName));
+    const block = shared.block ?? wrong ?? badName;
     drawButton(
       ui,
-      "own-station-buy",
-      sure ? "Yes, build it there" : `Buy for ${number(price)} credits`,
+      "own-station-deploy",
+      sure ? "Confirm anchor" : "Place station core",
       { x: side.x, y: side.y + side.h - h, w: side.w, h },
       () => {
         if (!sure) {
@@ -300,8 +249,8 @@ export function createOwnStationPage(ui: CanvasUI) {
           ui.invalidate();
           return;
         }
-        turn(false);
-        todo.buy?.({ ...at, name: name.trim(), theme }, price);
+        sure = false;
+        todo.place?.({ ...at, name: name.trim() });
       },
       {
         ...{ variant: "primary", icon: "station", pending: shared.pending },
@@ -309,117 +258,108 @@ export function createOwnStationPage(ui: CanvasUI) {
       },
     );
   }
-  /** On the Ships page. Returns the height used. */
-  function drawCard(r: Rect, view: OwnStationView, shared: Shared) {
+  function drawCard(r: Rect, own: OwnStationView, shared: Shared) {
     const h = controlHeight(ui, "lg"),
       x = r.x + PAD,
-      w = r.w - PAD * 2,
-      { own } = view;
-    const said = own
-      ? !sure
-        ? []
-        : own.refusal
-          ? [`${own.refusal}.`]
-          : [
-              `The yard takes ${nameText(own.name)} apart and pays ${number(own.pays)} credits: three quarters of what the metal in it is worth. Everything in its storages, guns and drone bays waits for you at the Freight exchange. You cannot get the station back.`,
-            ]
-      : [view.about, ...view.offers.map((text) => `• ${text}`)];
-    const measured = said.map(
-        (text) => clampLines(ui, text, w, 12, 15, "label").lines,
-      ),
-      textH = measured.reduce((sum, lines) => sum + lines.length * 19 + 4, 0),
-      refused = !own && view.refusal;
-    const refusedH = refused
-      ? clampLines(ui, `${refused}.`, w, 4, 15, "label").lines.length * 19 + 6
-      : 0;
-    const cardH = own
-      ? 62 + h + textH + (sure && !own.refusal ? h + 10 : 0)
-      : 82 + textH + refusedH + h + 8;
+      w = r.w - PAD * 2;
+    const message = !sure
+      ? ""
+      : own.refusal ||
+        `The yard takes ${nameText(own.name)} apart and pays ${number(own.pays)} credits. Collect its contents at the Freight exchange. You cannot get the station back.`;
+    const lines = message
+      ? clampLines(ui, message, w, 12, 15, "label").lines
+      : [];
+    const cardH =
+      68 + h + lines.length * 19 + (sure && !own.refusal ? h + 10 : 0);
     drawSurface(ui, { ...r, h: cardH }, { kind: "raised", active: true });
-    drawText(
-      ui,
-      own ? own.name : "A station of your own",
-      x,
-      r.y + 12,
-      own ? { name: true, size: 19, width: w } : { size: 19, width: w },
-    );
-    let y = r.y + 38;
-    if (own) {
-      drawText(ui, "Your own station", x, y, {
-        ...{ size: 14, color: palette.muted, width: w },
+    drawText(ui, own.name, x, r.y + 12, { name: true, size: 19, width: w });
+    drawText(ui, "Your station", x, r.y + 36, {
+      size: 14,
+      color: palette.muted,
+      width: w,
+    });
+    let y = r.y + 56;
+    for (const line of lines) {
+      drawText(ui, line, x, y, {
+        size: 15,
+        color: own.refusal ? palette.gold : palette.text,
       });
-      y += 20;
-    } else {
-      drawMoney(ui, CREDITS, view.price, x, y, { size: 17 });
-      y += 28;
+      y += 19;
     }
-    for (const lines of measured) {
-      for (const line of lines) {
-        drawText(ui, line, x, y, {
-          size: 15,
-          color: own?.refusal ? palette.gold : palette.text,
-        });
-        y += 19;
-      }
-      y += 4;
-    }
-    if (refused)
-      y +=
-        words(ui, `${refused}.`, { x, y: y + 2, w }, palette.gold) +
-        (refusedH ? 6 : 0);
-    y += 4;
-    if (!own)
-      // The map can be looked at before there is money for it.
+    drawButton(
+      ui,
+      "own-station-ask",
+      !sure ? "Sell" : own.refusal ? "Close" : "Keep it",
+      { x, y, w: Math.min(140, w), h },
+      () => {
+        sure = !sure;
+        ui.invalidate();
+      },
+      { variant: "secondary" },
+    );
+    if (sure && !own.refusal)
       drawButton(
         ui,
-        "own-station-place",
-        "Choose a place on the map",
-        { x, y, w: Math.min(300, w), h },
-        () => turn(true),
-        { variant: "primary", icon: "map-pin" },
-      );
-    else {
-      drawButton(
-        ui,
-        "own-station-ask",
-        !sure ? "Sell" : own.refusal ? "Close" : "Keep it",
-        { x, y, w: Math.min(140, w), h },
+        "own-station-sell",
+        shared.block ?? `Yes, sell ${nameText(own.name)}`,
+        { x, y: y + h + 8, w: Math.min(320, w), h },
         () => {
-          sure = !sure;
-          ui.invalidate();
+          sure = false;
+          todo.sell?.(own.pays);
         },
-        { variant: "secondary" },
+        {
+          ...{ variant: "danger", icon: "station", pending: shared.pending },
+          ...{ disabled: !!shared.block, reason: shared.block },
+        },
       );
-      if (sure && !own.refusal)
-        drawButton(
-          ui,
-          "own-station-sell",
-          shared.block ?? `Yes, sell ${nameText(own.name)}`,
-          { x, y: y + h + 8, w: Math.min(320, w), h },
-          () => {
-            sure = false;
-            todo.sell?.(own.pays);
-          },
-          {
-            ...{ variant: "danger", icon: "station", pending: shared.pending },
-            ...{ disabled: !!shared.block, reason: shared.block },
-          },
-        );
-    }
     return cardH;
   }
 
   return {
-    /** The map takes the whole page. */
-    get open() {
-      return open;
-    },
-    /** For the gallery and the tests. */
-    show: () => turn(true),
     use(actions: OwnStationActions) {
       todo = actions;
     },
     drawPlace,
     drawCard,
+  };
+}
+
+export function stationCoreWindow(
+  read: () => CoreSite & Shared,
+  actions: OwnStationActions,
+): CanvasServiceView {
+  let owner: CanvasUI | undefined,
+    manager: ReturnType<typeof createWindowManager> | undefined,
+    page: ReturnType<typeof createOwnStationPage>;
+  return {
+    scroll: (delta, x, y) => manager?.scroll(delta, x, y) ?? false,
+    draw(ui) {
+      if (!manager || owner !== ui) {
+        owner = ui;
+        manager = createWindowManager(ui);
+        page = createOwnStationPage(ui);
+        page.use(actions);
+      }
+      const w = Math.min(940, ui.width - 24),
+        h = Math.min(600, ui.height - 32),
+        rect = { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h };
+      const state = read();
+      if (!manager.isOpen("core")) manager.open("core", rect);
+      manager.draw(
+        [
+          {
+            id: "core",
+            title: "Place station core",
+            rect,
+            minimumWidth: 300,
+            minimizable: false,
+            closeDisabled: state.pending,
+            onClose: () => actions.close?.(),
+            draw: ({ content }) => page.drawPlace(content, state, state),
+          },
+        ],
+        { touch: !!ui.phone },
+      );
+    },
   };
 }

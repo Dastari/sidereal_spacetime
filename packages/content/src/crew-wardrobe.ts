@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 import { crewArmorPart, crewArmorPreset } from "./crew-armor";
 import { ARSENAL_KITS, ARSENAL_WEARABLES } from "./crew-arsenal";
 import {
@@ -122,6 +123,38 @@ const ACCENTS: Readonly<Record<string, string>> = {
 function accentFor(colourway: string) {
   return ACCENTS[colourway] ?? "#f3bb3c";
 }
+
+/** Continuous radiation is measured in unshielded damage per square metre. */
+export const RADIATION = tunedRow(
+  "radiation",
+  "Radiation",
+  {
+    suitPct: 80,
+    shelterPct: 25,
+    dosePerPoint: 20,
+    recoveryPerS: 2,
+    healthPerPoint: 8,
+    hullPct: 5,
+  },
+  {
+    suitPct: ["EVA pressure suit protection", "%", 0, 100],
+    shelterPct: ["Protection inside a ship", "%", 0, 100],
+    dosePerPoint: ["Dose per point through shields", "%", 1, 100, 2],
+    recoveryPerS: [
+      "Dose lost away from radiation",
+      "% per second",
+      0.1,
+      100,
+      2,
+    ],
+    healthPerPoint: ["Health lost per point at full dose", "HP", 0, 100, 2],
+    hullPct: ["Hull wear per point through shields", "%", 0, 100, 2],
+  },
+  true,
+);
+/** The pressure lining is in the garment. A spare in a locker or a cosmetic look never counts. */
+export const radiationProtection = (id: string) =>
+  id === "wardrobe-suit-body" ? RADIATION.suitPct : 0;
 
 export const EVA_SUIT_SET = "eva-suit";
 /**

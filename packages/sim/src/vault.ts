@@ -77,14 +77,20 @@ export function vaultAlong(v: Vault, u: number): number {
   if (u >= 1) return length;
   // A leap keeps the pace of the run.
   if (v.quick) return length * u;
-  if (vaultSwings(v))
+  if (vaultSwings(v)) {
+    // Its moves go by the way, so it waits where it rises and where it comes down.
+    const up = Math.max(0.12 * length, v.nearM - 0.3),
+      down = Math.min(0.88 * length, v.farM + 0.14);
     return vaultCurve([
       [0, 0],
-      [0.2, Math.max(0.03, v.nearM - 0.32)],
-      [0.52, (v.nearM + v.farM) / 2],
-      [0.78, v.farM + 0.12],
+      [0.14, up * 0.55],
+      [0.34, up],
+      [0.5, (up + down) / 2],
+      [0.66, down],
+      [0.9, down + (length - down) * 0.7],
       [1, length],
     ])(u);
+  }
   if (vaultSteps(v))
     return vaultCurve([
       [0, 0],

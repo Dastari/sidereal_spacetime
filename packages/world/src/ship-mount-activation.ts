@@ -1,3 +1,4 @@
+import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
 import { shipPart } from "./ship-parts-kept";
 import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
@@ -2229,14 +2230,24 @@ function fittedSignature(
   const target = readShipArmament(ctx, id);
   if (!target) return signature;
   const power = currentShipPower(ctx, id);
-  const supply = power?.corePowered ? JSON.parse(power.supplyJson) : {};
+  // Keep the old estimate only for a grid that has yet to solve after the upgrade.
+  // With a meter, mounts below contribute mass and cooling weapon heat only.
+  const meter = power && powerSignal(ctx.db, id);
+  if (meter) {
+    signature.thermal = meter.thermal;
+    signature.em = meter.em;
+  }
+  const supply =
+    !meter && power?.corePowered ? JSON.parse(power.supplyJson) : {};
   const cycles = new Map(
     [...ctx.db.shipWeaponCycle.by_ship.filter(id)].map((row) => [
       row.mountId,
       row,
     ]),
   );
-  const flight = ctx.db.constructionFlightCompiled.shipId.find(id);
+  const flight = meter
+    ? undefined
+    : ctx.db.constructionFlightCompiled.shipId.find(id);
   const drives =
     flight?.status === "ready" &&
     !ctx.db.constructionFlightDirty.shipId.find(id)

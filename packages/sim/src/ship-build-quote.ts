@@ -3,7 +3,10 @@ import { SHOP_TERMS } from "@sidereal/content/shop-economy";
  * What a change of a ship costs, and where everything for it comes from (#985). Pure, so that the
  * window shows exactly what the server will take.
  */
-import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
+import type {
+  PrefabComponentCatalog,
+  ShipThemeId,
+} from "@sidereal/content/ship-prefab";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   addBill,
@@ -205,6 +208,8 @@ export interface ShipsAtCounter {
     name: string;
     revision: string;
     documentJson: string;
+    stationThemes?: ShipThemeId[];
+    stationPlan?: HullPlanStatus["highestPlan"];
     deckId: string;
     floorM: number;
     x: number;

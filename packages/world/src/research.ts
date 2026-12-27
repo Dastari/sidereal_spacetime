@@ -1,3 +1,7 @@
+import {
+  STATION_PATTERNS,
+  stationPattern,
+} from "@sidereal/content/station-patterns";
 import { technologyLimit } from "@sidereal/content/technology";
 /**
  * The research desk of a station (#465): a spare piece of an armour set, some material and time make
@@ -161,6 +165,24 @@ export function startPlanStudy(
     { planId, partId } = args;
   transaction(ctx, args, "research-study", [planId, partId], (a) => {
     free(ctx, actor.id);
+    const pattern = stationPattern(planId);
+    if (pattern) {
+      if (ctx.db.characterBlueprint.id.find(knownId(actor.id, planId)))
+        fail("You know this pattern already");
+      const spare = spareShipParts(ctx, actor, stationId).find(
+        (p) => p.id === partId && p.definitionId === pattern.sample,
+      );
+      if (!spare) fail("Bring the sample for this station pattern to the desk");
+      pay(ctx, a, STUDY_BILL);
+      useSparePart(ctx, actor, spare, a.causationId!);
+      begin(
+        ctx,
+        actor.id,
+        { kind: "study", targetId: planId, level: 0, ordered: "" },
+        studyMicros(),
+      );
+      return;
+    }
     const plan = partPlan(planId);
     if (!plan || plan.technology > technologyLimit())
       fail("Nobody teaches this plan yet");
@@ -274,7 +296,9 @@ export function ownResearch(ctx: ReadContext) {
       ...ctx.db.characterBlueprint.by_character.filter(actor.id),
     ]
       .map((b) => b.blueprintId)
-      .filter((id) => !!blueprint(id) || !!partPlan(id)),
+      .filter(
+        (id) => !!blueprint(id) || !!partPlan(id) || !!stationPattern(id),
+      ),
     job = ctx.db.researchJob.characterId.find(actor.id);
   if (!blueprints.length && !job) return [];
   return [
@@ -291,11 +315,14 @@ export function ownResearch(ctx: ReadContext) {
 }
 /** The spare parts that the desk could take apart, for somebody at a station. */
 export function ownSpareShipParts(ctx: ReadContext) {
-  if (!PART_PLANS.length) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     place = actor && stationPlaceOf(ctx, actor.id);
   if (!place) return [];
   return spareShipParts(ctx, actor, place.stationId)
-    .filter((p) => PART_PLANS.some((plan) => teachesPlan(plan, p.definitionId)))
+    .filter(
+      (p) =>
+        STATION_PATTERNS.some((pattern) => pattern.sample === p.definitionId) ||
+        PART_PLANS.some((plan) => teachesPlan(plan, p.definitionId)),
+    )
     .map(({ id, definitionId, place }) => ({ id, definitionId, place }));
 }

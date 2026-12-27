@@ -108,7 +108,8 @@ export function createRadiationRing(scene: Scene) {
       ship: { x: number; y: number },
       time: number,
     ) {
-      const reach = star && starRadiation(star.appearance, star.star)?.reachM,
+      const radiation = star && starRadiation(star.appearance, star.star),
+        reach = radiation?.reachM,
         x = star ? star.x - ship.x : 0,
         z = star ? ship.y - star.y : 0,
         over = Math.abs(Math.hypot(x, z) - (reach ?? 0)),
@@ -121,7 +122,7 @@ export function createRadiationRing(scene: Scene) {
         .setFloat("bearing", bearing)
         .setFloat("reach", reach!)
         .setFloat("time", time)
-        .setFloat("strength", strength)
+        .setFloat("strength", strength * (radiation?.intensity ?? 1))
         // The pattern belongs to the ring and does not travel with the ship.
         .setFloat("turned", bearing * reach!);
     },

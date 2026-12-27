@@ -11,10 +11,10 @@ import {
 } from "spacetimedb";
 
 export default {
+  shipId: __t.string(),
+  systemId: __t.string(),
   x: __t.f64(),
   y: __t.f64(),
   name: __t.string(),
-  theme: __t.string(),
-  expectedCredits: __t.u64(),
   operationId: __t.string(),
 };

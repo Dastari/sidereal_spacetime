@@ -55,6 +55,7 @@ const partModel = (id: string) => ({
  * the military guns load. */
 const GOODS = new Map<string, { key: string; picture?: string }>([
   // The builder drones that fly out of a bay, folded (#986).
+  ["station-core", { key: "item.cargo_box" }],
   ["repair-drone", { key: "item.builder_drone" }],
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],

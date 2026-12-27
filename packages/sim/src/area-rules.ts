@@ -42,6 +42,7 @@ const object =
     );
   };
 const AMBIENCE = object({
+  intensityPct: number(0, 300),
   look: among((v) => typeof v === "string" && !!ambienceLook(v)),
   fog: object({
     ...{ density: one, color: rgb, glow: rgb },

@@ -50,13 +50,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
-import { OWN_STATION } from "@sidereal/content/own-station";
-import { prefabById } from "@sidereal/content/prefabs";
-import { offeredThemes, SHIP_THEMES } from "@sidereal/content/ship-themes";
-import type {
-  OwnStationOrder,
-  OwnStationView,
-} from "@sidereal/canvas-ui/shop-own-station";
+import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
@@ -136,54 +130,18 @@ const shopHere = (connection: DbConnection, shopId: string) =>
     )?.planId,
   );
 
-const COLOURS = offeredThemes()
-  .filter((id) => OWN_STATION.themes.includes(id))
-  .map((id) => ({
-    ...{ id, label: GUN_SKIN_NAMES[id as keyof typeof GUN_SKIN_NAMES] ?? id },
-    // The theme has linear light; a swatch on the screen has not.
-    color:
-      "#" +
-      SHIP_THEMES[id].slots.primary.colour
-        .map((c) =>
-          Math.round(c ** (1 / 2.2) * 255)
-            .toString(16)
-            .padStart(2, "0"),
-        )
-        .join(""),
-  }));
-/** The station that a player can own, where the yard sells one. */
 function ownStationOf({ db }: DbConnection): OwnStationView | undefined {
   const offer = [...(db.ownStationOffers?.iter() ?? [])][0],
-    design = prefabById(OWN_STATION.prefabId);
-  if (!offer || !design) return undefined;
-  const own = offer.ownId && db.visibleOwnStations.shipId.find(offer.ownId),
-    host = db.visibleStations.stationId.find(offer.stationId);
+    own = offer?.ownId && db.visibleOwnStations.shipId.find(offer.ownId);
+  if (!offer || !own) return;
   return {
-    design: design.name,
-    price: OWN_STATION.credits,
-    about:
-      "A small station that is yours, 33 × 24 m. Tugs bring it to the place that you choose, and there it stays.",
-    offers: [
-      "Two locks for ships, and a cargo door 6 m wide",
-      "Storage, a cargo grid, a workshop and a hall for production lines",
-      "You decide who comes in and who uses what is in it",
-      "Its shields and guns answer an attack. Others cannot destroy it",
-    ],
-    yard: { x: offer.x, y: offer.y, name: host?.name ?? "the yard" },
-    blocks: JSON.parse(offer.blocksJson) as OwnStationView["blocks"],
-    colours: COLOURS,
-    refusal: offer.refusal || undefined,
-    own: own
-      ? {
-          ...{ name: own.name, pays: Number(offer.pays) },
-          refusal:
-            offer.saleRefusal ||
-            (offer.pays ? undefined : "The shops here have no money left"),
-        }
-      : undefined,
+    name: own.name,
+    pays: Number(offer.pays),
+    refusal:
+      offer.saleRefusal ||
+      (offer.pays ? undefined : "The shops here have no money left"),
   };
 }
-
 /** What is left of each offer now. Until the server's rows are here: a full shelf. */
 function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
   const rows = new Map(
@@ -1354,16 +1312,6 @@ export function openStationShopService(
             );
           },
           ownStation: {
-            buy: ({ x, y, name, theme }: OwnStationOrder, price: number) =>
-              void order(
-                `The tugs have brought ${nameText(name)} to its place. It is on your map: fly there and dock.`,
-                () =>
-                  connection.reducers.buyOwnStation({
-                    ...{ x, y, name, theme, expectedCredits: BigInt(price) },
-                    operationId: createOperationId(),
-                  }),
-                "buy",
-              ),
             sell: (credits: number) =>
               void order(
                 "The yard has taken your station apart. What was in it waits at the Freight exchange.",

@@ -27,7 +27,11 @@ import {
   ARSENAL_PARTS,
   type ArsenalWeight,
 } from "@sidereal/content/crew-arsenal";
-import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
+import {
+  crewWardrobeItem,
+  evaRating,
+  radiationProtection,
+} from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
@@ -423,6 +427,8 @@ export function itemDetails(
                           ["Payload", d.storage.maxMassKg + " kg"],
                         ]
                       : []));
+  if (evaRating(d.id) && (d.equipSlot === "uniform" || d.equipSlot === "chest"))
+    values.push(["Radiation protection", radiationProtection(d.id) + "%"]);
   const stops =
     d.equipSlot && !d.category
       ? armorRatingForDefinition(d.id, d.equipSlot)

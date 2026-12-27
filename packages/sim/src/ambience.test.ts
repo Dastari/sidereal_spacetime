@@ -1,3 +1,5 @@
+import { ambienceLooksIn, areaHazards } from "@sidereal/content/ambience";
+import { readAreaAmbience } from "./area-rules";
 import { newSystemMap } from "@sidereal/content/system-map";
 import { newMapZone, type MapZone } from "@sidereal/content/zones";
 import { expect, it } from "vitest";
@@ -211,4 +213,35 @@ it("a belt and a whole ring change space along the rocks, not in the middle", ()
   expect(fog(20_000, -2500)).toBeCloseTo(0.8);
   expect(fog(22_500, 0)).toBeCloseTo(0.8);
   expect(fog(22_500, -2500)).toBe(0);
+});
+
+it("one intensity scales a preset after overrides, preserving the original map at 100%", () => {
+  const zone = (intensityPct?: number) => ({
+    ambience: readAreaAmbience({
+      look: "dark-field",
+      intensityPct,
+      storm: { brightness: 0.3 },
+    }),
+    backgroundId: "green-storm",
+  });
+  const sample = (p?: number) => at(map(zone(p)), 0);
+  expect(sample(100)).toEqual(sample());
+  expect(sample(0)).toEqual(at(map(), 0));
+  expect(sample(50).fog.density).toBeCloseTo(DARK.density! / 2);
+  expect(sample(300).fog.density).toBe(1);
+  expect(sample(300).storm.brightness).toBeCloseTo(0.9);
+  expect(
+    ambienceLooksIn(
+      createAmbienceGlide().update(sample(300), 1, true).backdrop,
+    )[0]!.weight,
+  ).toBe(3);
+  expect(areaHazards(zone(0).ambience)).toBeUndefined();
+  expect(areaHazards(zone(300).ambience)?.strikes).toEqual({
+    perMinute: 0.75,
+    damage: 270,
+  });
+  expect(
+    areaHazards({ look: "plasma-storm", intensityPct: 50 })?.harm?.perM2S,
+  ).toBeCloseTo(0.06);
+  expect(() => zone(301)).toThrow();
 });
