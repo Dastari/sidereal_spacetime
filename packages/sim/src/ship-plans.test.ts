@@ -27,7 +27,12 @@ import {
   prefabWalkFrame,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
-import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
+import {
+  inChamber,
+  inDoorway,
+  reachablePanel,
+  shipLogicModel,
+} from "./ship-logic-model";
 import { compilePrefabShipSystems } from "./prefab-ship-systems";
 import { powerDevices, stepPower, type PowerDeviceState } from "./ship-power";
 import { shipBuildProblems } from "./ship-build-check";
@@ -251,6 +256,49 @@ it("a shuttle has a lock button within reach in each of its three rooms", () =>
         "personnel-inside",
         "personnel-hall",
       ]);
+    },
+  ));
+
+// Whoever leaves through the lock shuts its inner doors behind them.
+it("one can open the inner doors of a lock from the room behind them", () =>
+  every(
+    [...new Set([...PLANS, ...PREFAB_SHIPS])].map(
+      (ship) => [ship.id, ship] as const,
+    ),
+    (_, ship) => {
+      const model = shipLogicModel(ship, catalog);
+      const stuck = (model?.chambers ?? []).flatMap((chamber) =>
+        model!.graph.wires
+          .get(chamber.controllerId + ".inner")!
+          .map(({ device }) => model!.doors.find((d) => d.deviceId === device)!)
+          .filter(({ center, normal, along, span, deviceId }) => {
+            const works = [-span / 2, 0, span / 2]
+              .flatMap((u) =>
+                [0.6, -0.6].map((v): [number, number] => [
+                  center[0] + along[0] * u + normal[0] * v,
+                  center[1] + along[1] * u + normal[1] * v,
+                ]),
+              )
+              .filter((at) => !inChamber(chamber, at))
+              .flatMap((at) => {
+                const button = reachablePanel(
+                  model!,
+                  at,
+                  "interior",
+                  (id) => id === deviceId,
+                );
+                return (
+                  model!.graph.wires.get(button?.deviceId + ".pressed") ?? []
+                );
+              });
+            return !works.some(
+              ({ device, port }) =>
+                device === chamber.controllerId &&
+                ["cycle", "open_inner"].includes(port),
+            );
+          }),
+      );
+      expect(stuck.map(({ deviceId }) => deviceId)).toEqual([]);
     },
   ));
 

@@ -45,7 +45,13 @@ type Flight = {
   remainder: number;
   history: ({ at: number } & XY)[];
 };
-type Blast = { row: OrdnanceImpactEvent; start: number; last?: XY };
+type Blast = {
+  row: OrdnanceImpactEvent;
+  start: number;
+  last?: XY;
+  /** Colour of the shield that stopped it: the wave of an EMP runs into it. */
+  shield?: number;
+};
 const gold = 0xff8624,
   blue = 0x209cff,
   violet = 0xc266ff;
@@ -235,7 +241,8 @@ function drawImpact(
     z = frame.y - row.y;
   const emp = row.payload === "emp",
     cluster = row.payload === "cluster";
-  const tint = colour(row.payload);
+  const tint = (emp && b.shield) || colour(row.payload),
+    pale = b.shield ?? 0x6fb4ff;
   // A torpedo is not a larger firework: its wave also takes longer.
   const slow = Math.max(0.8, Math.sqrt(Math.max(1, row.radiusM) / 7));
   const t = (now - b.start) / ((emp ? 980 : 640) * slow);
@@ -280,7 +287,7 @@ function drawImpact(
     );
   };
   pressure(front, fade * (emp ? 1.4 : 0.42), tint);
-  if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, 0x60faff);
+  if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, pale);
   // The rest of the burst is an impact like that of a gun (ship-impacts.ts).
   if (!emp && !cluster) return true;
   if (emp)
@@ -313,7 +320,7 @@ function drawImpact(
           v / length,
           length,
           0.088 * scale,
-          0x30caff,
+          pale,
           fade,
         );
     } else {
@@ -361,8 +368,12 @@ export function createOrdnance() {
     batch: CombatBatch,
     scale: number,
     reduced: boolean,
-    /** Told once for each burst, with the way that the missile came. */
-    land?: (event: OrdnanceImpactEvent, dx: number, dz: number) => void,
+    /** Told once for each burst, with the way that the missile came. Tells the colour of a shield there. */
+    land?: (
+      event: OrdnanceImpactEvent,
+      dx: number,
+      dz: number,
+    ) => number | undefined,
   ) => {
     for (const event of events) {
       if (impacts.get(event.id) === event.impactMicros) continue;
@@ -388,7 +399,7 @@ export function createOrdnance() {
         continue;
       if (blasts.length >= 24) blasts.shift();
       const speed = last ? Math.hypot(last.vx, last.vy) : 0;
-      land?.(
+      const shield = land?.(
         event,
         speed ? last!.vx / speed : 0,
         speed ? -last!.vy / speed : 1,
@@ -401,6 +412,7 @@ export function createOrdnance() {
         row: event,
         start: now,
         last: last ? { x: last.x, y: last.y } : undefined,
+        shield,
       });
     }
     if (impacts.size > events.length)

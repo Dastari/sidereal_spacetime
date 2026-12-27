@@ -1,4 +1,5 @@
 import { it, expect } from "vitest";
+import { canStartTalk, npcPlaces } from "./npc-places";
 import {
   NELCYNDA_PLAN as plan,
   stationPlanErrors,
@@ -68,4 +69,39 @@ it("is a short walk from both lifts to the counters, through doors that open by 
         }
       expect(steps * DRAFT_WALK_STEP_S, `${lobby} ${shop}`).toBeLessThan(30);
     }
+});
+
+it("leaves room to talk before everybody at a post, also with a bar in between", () => {
+  const station = compileStation(plan, furnishOf(plan)),
+    [x, y] = wingToStation(
+      plan.wings.find((w) => w.id === "core")!,
+      [21.5, 14.5],
+    );
+  for (const npc of npcPlaces(station).values()) {
+    if (npc.shopId) continue;
+    const [[a, b]] = npc.desks as [[number, number]],
+      spots = [1.2, 1.7].flatMap((far) =>
+        Array.from({ length: 8 }, (_, i): [number, number] => [
+          a + Math.cos((i * Math.PI) / 4) * far,
+          b + Math.sin((i * Math.PI) / 4) * far,
+        ]),
+      );
+    const good = spots.filter(
+      (at) =>
+        canStartTalk(npc, {
+          deck: npc.deck,
+          x: at[0],
+          y: at[1],
+          room: station.roomAt(npc.deck, ...at)?.id,
+        }) &&
+        "ways" in
+          searchRoundWays(
+            station,
+            npc.deck,
+            [{ at, faceDeg: 0, minutes: 1 }],
+            [x, y],
+          ),
+    );
+    expect(good.length, npc.id).toBeGreaterThan(2);
+  }
 });

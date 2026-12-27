@@ -483,7 +483,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               return { h, at };
             },
           );
-          writeNames(ui, names, signs, {
+          writeNames(ui, names, signs, undefined, {
             ...{ x: r.x + 6, y: r.y + 4, w: r.w - 12, h: r.h - 8 },
           });
           // From far away they lie on each other; the first one is the one to move it with.
