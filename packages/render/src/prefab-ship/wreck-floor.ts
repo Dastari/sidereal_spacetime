@@ -30,8 +30,8 @@ const CABLES: readonly Paint[] = [
   [0.7, 0.05, 0.04, 1],
 ];
 /** Sprung plates have the grey of the deck. */
-const PLATE: Paint = [0.21, 0.215, 0.23, 1],
-  PLATE_LOW: Paint = [0.09, 0.09, 0.1, 1];
+const PLATE: Paint = [0.34, 0.345, 0.37, 1],
+  PLATE_LOW: Paint = [0.13, 0.13, 0.145, 1];
 /** Between two looks at the clock. */
 const LOOKS = 6;
 
@@ -136,7 +136,7 @@ export function* wreckFloor(
       }
     }
     let laid = 0;
-    for (let i = 0; i < 70 && laid < 9 + reach * 3; i++) {
+    for (let i = 0; i < 150 && laid < 16 + reach * 6; i++) {
       if (i % LOOKS === LOOKS - 1) yield;
       const h = noise(n * 101 + i * 7 + 3),
         g = noise(n * 57 + i * 13 + 11),
@@ -146,13 +146,14 @@ export function* wreckFloor(
         z = at[1] + Math.cos(a) * far;
       if (!free(x, z, 0.24)) continue;
       const kind = laid++ % 6;
-      if (kind === 0) blot(x, z, 0.7 + 0.8 * h, n * 9 + i);
+      if (kind === 0) blot(x, z, 1.1 + 1.1 * h, n * 9 + i);
       else if (kind === 1 || kind === 4) {
         // A plate of the deck that sprang up on one side.
-        const size = 0.17 + 0.13 * h,
+        // Large where there is room for it.
+        const size = (free(x, z, 0.6) ? 0.34 : 0.17) + 0.17 * h,
           turn = Quaternion.RotationYawPitchRoll(
             a,
-            0.16 + 0.3 * g,
+            (0.16 + 0.3 * g) * Math.min(1, 0.26 / size),
             0.1 * (h - 0.5),
           ),
           corners = [
@@ -174,7 +175,7 @@ export function* wreckFloor(
         metal.tri(p!, r!, s!);
       } else if (kind === 2) {
         // A frame that came down.
-        const long = 0.5 + 0.8 * h,
+        const long = 0.8 + 1.3 * h,
           ex = x + Math.sin(a * 3) * long,
           ez = z + Math.cos(a * 3) * long;
         if (!free(ex, ez, 0.14) || !free((x + ex) / 2, (z + ez) / 2, 0.1))
@@ -183,21 +184,21 @@ export function* wreckFloor(
           metal,
           v(x, 0.09, z),
           v(ex, 0.09 + 0.12 * g, ez),
-          0.05,
-          0.05,
-          0.42,
+          0.075,
+          0.06,
+          0.62,
         );
         const [bx, bz] = [x + (ez - z) * 0.35, z - (ex - x) * 0.35];
         if (h > 0.4 && free(bx, bz, 0.1))
           addBar(
             ...([metal, v(x, 0.1, z)] as const),
             v(bx, 0.14, bz),
-            ...([0.035, 0.035, 0.3] as const),
+            ...([0.05, 0.045, 0.5] as const),
           );
       } else if (kind === 3) {
         const points: Vector3[] = [];
         let [cx, cz, way] = [x, z, a];
-        for (let j = 0; j < 9; j++) {
+        for (let j = 0; j < 14; j++) {
           points.push(v(cx, 0.07, cz));
           way += (noise(n * 3 + i + j * 5) - 0.5) * 1.9;
           cx += Math.sin(way) * 0.17;
@@ -205,7 +206,7 @@ export function* wreckFloor(
           if (!free(cx, cz, 0.05)) break;
         }
         if (points.length < 4) continue;
-        ribbon(points, 0.022, CABLES[(n + i) % CABLES.length]!);
+        ribbon(points, 0.034, CABLES[(n + i) % CABLES.length]!);
         if (sparks.length < 3 && h > 0.35) sparks.push([cx, -cz]);
       } else
         for (let j = 0; j < 6; j++) {
@@ -214,8 +215,8 @@ export function* wreckFloor(
             t = k * 6.28,
             px = x + Math.sin(t) * far,
             pz = z + Math.cos(t) * far,
-            size = 0.03 + 0.07 * k;
-          if (!free(px, pz, 0.12)) continue;
+            size = 0.05 + 0.1 * k;
+          if (!free(px, pz, 0.17)) continue;
           metal.tri(
             metal.point(px - size, 0.06, pz, STEEL),
             metal.point(px + size, 0.07, pz - size * 0.6, STEEL_LIT),
