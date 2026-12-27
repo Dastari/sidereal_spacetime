@@ -35,7 +35,8 @@ export function noRoomFor(
   if (inWorld >= most.read(factors))
     return "The world has no room for more at the moment. Try again later";
   const own = share.read(factors);
-  if (ofOne() >= own) return `You have reached the most ${name} for one player: ${own}`;
+  if (ofOne() >= own)
+    return `You have reached the most ${name} for one player: ${own}`;
 }
 export function needRoomFor(...args: Parameters<typeof noRoomFor>) {
   const refusal = noRoomFor(...args);
