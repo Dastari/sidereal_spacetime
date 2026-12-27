@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import type { DeveloperVesselsProps } from "@sidereal/canvas-ui/developer";
+import { canonicalShipPrefabJson } from "@sidereal/content/ship-prefab";
 import { EDITABLE_PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -100,6 +101,8 @@ describe("Vessels room helpers", () => {
         .map((c) => c.label);
     };
     expect(labels(structuredClone(WREN))).toEqual([]);
+    // As the server writes it: the same design with its fields in another order.
+    expect(labels(JSON.parse(canonicalShipPrefabJson(WREN)))).toEqual([]);
     const cell = hullAddCandidates(WREN, catalog, DEVELOPER_PROFILE)[0]!,
       hull = editVessel(WREN, [{ do: "hull-add", cell }], {
         catalog,

@@ -187,12 +187,26 @@ const fmtKN = (n: number) => `${Math.round(n / 1000)} kN`;
 const fmtPos = (at: readonly [number, number]) =>
   `(${at[0].toFixed(1)}, ${at[1].toFixed(1)})`;
 
+/** How many changes a draft holds, without those taken back. */
+const stepCount = (steps: readonly { readonly undone?: boolean }[]) => {
+  const count = steps.filter((s) => !s.undone).length;
+  return `${count} ${count === 1 ? "step" : "steps"}`;
+};
 const fmtSigned = (delta: number, unit: string, digits = 1) => {
   if (Math.abs(delta) < Math.pow(10, -(digits + 1))) return undefined;
   const sign = delta > 0 ? "+" : "";
   return `${sign}${delta.toFixed(digits)} ${unit}`;
 };
 
+/** The server writes the fields of a design in another order than its author did. */
+const written = (value: unknown) =>
+  JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === "object" && !Array.isArray(part)
+      ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : part,
+  );
 const compared = new WeakMap<
   ShipPrefabDocumentV1,
   { before?: ShipPrefabDocumentV1; revision: string; said: VesselComparison }
@@ -301,8 +315,7 @@ function compareVessels(
     lines.push(`Changes the role to ${after.role || "none"}`);
   }
 
-  const newLines =
-    JSON.stringify(before.serviceLines) !== JSON.stringify(after.serviceLines);
+  const newLines = written(before.serviceLines) !== written(after.serviceLines);
   if (newLines) {
     const said = ({ serviceLines }: ShipPrefabDocumentV1) =>
       serviceLines ? `${serviceLines.length} laid by hand` : "Standard lines";
@@ -322,7 +335,7 @@ function compareVessels(
       lines.push(line);
     },
     differ = (what: (d: ShipPrefabDocumentV1) => unknown) =>
-      JSON.stringify(what(before)) !== JSON.stringify(what(after)),
+      written(what(before)) !== written(what(after)),
     sBefore = prefabStats(before, catalog),
     sAfter = prefabStats(after, catalog),
     squareM = (n: number) => `${Math.round(n)} m²`,
@@ -346,7 +359,7 @@ function compareVessels(
         { id: `room:${room.id}`, group: made, label: `Added ${label}` },
         `Adds the room ${label}`,
       );
-    else if (JSON.stringify(old) !== JSON.stringify(room))
+    else if (written(old) !== written(room))
       tell(
         { id: `room:${room.id}`, group: made, label: `Changed ${label}` },
         `Changes the room ${label}`,
@@ -561,20 +574,22 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     title: string,
     error?: unknown,
     tone: "warning" | "success" = "warning",
-    next?: { detail: string; label: string; run: () => void },
+    next?: { detail: string; label?: string; run?: () => void },
   ) => {
     toasts.push({
       tone,
       title,
       detail: error ? errMessage(error) : next?.detail,
       duration: next ? 12000 : 5000,
-      ...(next ? { action: { label: next.label, run: next.run } } : {}),
+      ...(next?.label && next.run
+        ? { action: { label: next.label, run: next.run } }
+        : {}),
     });
     bench?.toasts.push({
       tone,
       title,
-      detail: error ? errMessage(error) : undefined,
-      duration: 5000,
+      detail: error ? errMessage(error) : next?.detail,
+      duration: next ? 12000 : 5000,
     });
     ui.invalidate();
     bench?.ui.invalidate();
@@ -1423,9 +1438,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       benchReview?.close();
       await refresh(`draft:${current.id}`);
       say(
-        `Saved ${formatStationRevision(nextRev)} of ${nameText(current.document.name)}`,
+        `Published rev ${nextRev} of ${nameText(current.document.name)}`,
         undefined,
         "success",
+        {
+          detail:
+            "No ship has changed yet. Choose a ship under World to give it this design",
+        },
       );
     } catch (error) {
       say("Publish failed", error);
@@ -2131,7 +2150,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               isStationDraft ? stationDraftDetail!.name : plan.name,
             ).toUpperCase(),
             detail: isStationDraft
-              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stationDraftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stepCount(stationDraftDetail!.steps)}`
               : selectedStationDesign?.detail ||
                 `Station plan · rev ${plan.revision}`,
             badge: isStationDraft
@@ -2413,7 +2432,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             : "VESSELS",
           detail: activeDetail
             ? isDraft
-              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${draftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${stepCount(draftDetail!.steps)}`
               : selectedDesign?.detail || "Published ship design"
             : "Open any published ship design as a draft",
           badge: activeDetail

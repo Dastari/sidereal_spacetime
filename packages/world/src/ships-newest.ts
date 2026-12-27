@@ -33,6 +33,7 @@ import { planPrefabUpgrade, upgradePrefabShip } from "./ship-upgrade";
 import { shipMotionOf } from "./ship-motion";
 import { isShipLockedInTransit } from "./gate-hold";
 import { berthClaimOf } from "./station-berths";
+import { publishedDesignAboard } from "./developer-draft-vessel";
 import { isOwnStation } from "./own-station";
 import {
   addStationPump,
@@ -122,8 +123,9 @@ function inspect(ctx: Context, shipId: string) {
     !!head &&
     db.shipBuild.id.find(shipBuildId(shipId, head.revision))
       ?.blueprintSha256 === head.blueprintSha256;
+  // What a developer published and gave to this ship stays until the game brings a newer plan.
   const currentCustom =
-    custom &&
+    (custom || !!(head && publishedDesignAboard(db, shipId))) &&
     head &&
     prefab === target?.prefabId &&
     head.blueprintId ===
