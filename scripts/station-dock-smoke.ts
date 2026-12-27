@@ -23,6 +23,7 @@ import {
   stationPlayer,
   type StationPlayer,
 } from "./station-smoke";
+import { boardingStep } from "./station-smoke-route";
 import { HELD, steer } from "./station-pilot";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -173,19 +174,13 @@ export async function goAboard(
   /** The foot of the stairs, reached first: from half a metre beside it a shoulder catches the rail. */
   foot?: StationPoint,
 ) {
-  if (foot)
-    for (const inTime = gameTime(p, 30); inTime();) {
-      const [x, y] = p.at(),
-        d = Math.hypot(foot[0] - x, foot[1] - y);
-      if (d < 0.2) break;
-      const scale = Math.min(1, d / 1.2) / d;
-      await p.push((foot[0] - x) * scale, (foot[1] - y) * scale);
-      await sleep(60);
-    }
   const { toX, toY, toHeading } = p.c.db.ownStationBerth.shipId.find(shipId)!;
   const c = Math.cos(toHeading),
     s = Math.sin(toHeading),
-    home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
+    home: StationPoint = [
+      toX + lock[0] * c - lock[1] * s,
+      toY + lock[0] * s + lock[1] * c,
+    ];
   // The last command may still carry them out again: aboard counts once they have stayed there.
   const aboard = () => p.actor().shipId === shipId;
   for (const inTime = gameTime(p, 60); inTime();) {
@@ -194,9 +189,7 @@ export async function goAboard(
       for (const rest = gameTime(p, 2); rest() && aboard();) await sleep(25);
       if (aboard()) break;
     }
-    const [x, y] = p.at(),
-      d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
-    await p.push((home[0]! - x) / d, (home[1]! - y) / d);
+    await p.push(...boardingStep(p.at(), home, foot));
     await sleep(60);
   }
   await p.push(0, 0);

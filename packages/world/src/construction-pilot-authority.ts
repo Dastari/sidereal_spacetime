@@ -28,6 +28,7 @@ import { requireGame } from "./auth";
 import { consumeInputControl } from "./input-control";
 import { clearAim } from "./combat";
 import { isHelmBroken } from "./helm-damage";
+import { makeRoomForReceipt } from "./receipt-limits";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import {
@@ -61,6 +62,8 @@ export type ConstructionPilotContext = Omit<ConstructionFlightContext, "db"> & {
   };
 };
 const support = createConstructionStandingSupport();
+/** Of one helm. */
+const HELM_RECEIPTS_KEPT = 16;
 export interface PilotPrecomputed {
   shipId: string;
   instance?: ReturnType<
@@ -418,6 +421,15 @@ export function constructionPilotRepository(
     storeReceipt: (r) => {
       const s = ctx.db.station.id.find(r.stationId);
       if (!owner || !s) throw Error("Pilot receipt owner required");
+      const { constructionFlightReceipt: kept } = ctx.db;
+      // Only who took this helm. The other records of the table say what was done to a ship for good.
+      makeRoomForReceipt(
+        [...(kept.by_station?.filter(r.stationId) ?? [])]
+          .filter(({ requestJson }) => requestJson.includes('"pilot-enter"'))
+          .map(({ id, revision }) => ({ id, createdMicros: revision })),
+        ({ id }) => kept.id.delete(id),
+        HELM_RECEIPTS_KEPT,
+      );
       ctx.db.constructionFlightReceipt.insert({
         ...r,
         owner,

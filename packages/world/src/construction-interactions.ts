@@ -523,14 +523,20 @@ export function interactWithConstructionObject(
     actor.localX - q.definition.x,
     actor.localY - q.definition.y,
   );
-  validateInteraction(
-    q.definition.kind,
-    args.action,
-    distance,
-    !!occupied,
-    occupied?.characterId === actor.id,
-    interactionRules(ctx.db, q.object.id, q.definition.kind),
-  );
+  try {
+    validateInteraction(
+      q.definition.kind,
+      args.action,
+      distance,
+      !!occupied,
+      occupied?.characterId === actor.id,
+      interactionRules(ctx.db, q.object.id, q.definition.kind),
+    );
+  } catch (error) {
+    throw new SenderError(
+      error instanceof Error ? error.message : "Invalid interaction",
+    );
+  }
   if (args.action === "stand")
     throw new SenderError("Own occupied seat required");
   else {

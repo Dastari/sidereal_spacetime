@@ -54,12 +54,20 @@ export async function stationCoverSmoke(
     () => !!stance(a)?.crouched && !!stance(b)?.crouched,
     "crouched in both views",
   );
+  // Hands at work are seen by whoever sees the body, until it walks on.
+  const work = () =>
+    [...b.c.db.visibleCrewWork.iter()].find((r) => r.characterId === id);
+  await a.c.reducers.setCrewWork({
+    ...{ kind: "type", x: from[0] + 0.4, y: from[1], heightM: 1 },
+  });
+  await wait(() => work()?.kind === "type", "work in the other's view");
   const { frame, spot } = climbNear(from, a.actor().shipId);
   assert(spot, "something to climb over in the hall");
   // Holding the sprint key does not make a crouched body faster than its own pace.
   const t0 = Date.now(),
     p0 = a.at();
   await a.walkTo([spot.at]);
+  assert.equal(work(), undefined, "walking ends the work");
   const pace =
     Math.hypot(a.at()[0] - p0[0], a.at()[1] - p0[1]) /
     ((Date.now() - t0) / 1000);
