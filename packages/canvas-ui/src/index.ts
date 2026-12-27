@@ -284,6 +284,8 @@ import {
 import {
   drawWayChip,
   drawWayLine,
+  WAY_CHIP,
+  WAY_LINE,
   wayChipWidth,
   wayLineWidth,
   wayRevision,
@@ -2957,7 +2959,18 @@ export function createGameUI(
             x: low.x + ((low.w - w) / 2) * (1 + trouble),
             ...{ y: status.y - 5 - h, w, h },
           }
-        : { ...weapon, y, h };
+        : // Clear of the way out, which its frame makes a little higher.
+          {
+            ...weapon,
+            h,
+            y:
+              y < interaction.y
+                ? Math.max(
+                    topHud.bottom + 6,
+                    Math.min(y, interaction.y - h - 18),
+                  )
+                : y,
+          };
       // On a small phone damage has all of the room.
       if (trouble && (low ? low.w < w + 258 : rims[0]!.y - y - h < 150))
         payload = undefined;
@@ -4411,10 +4424,14 @@ export function createGameUI(
       ui.keyboard &&
       !chat?.open() &&
       !inventory?.isOpen() &&
-      !ui.gridHint()
+      !ui.gridHint() &&
+      // The notice of a place has this row while it is a line.
+      !ui.hits.some((q) => q.id === WAY_LINE)
     ) {
       // Leave the bottom instruments and action shortcuts unobstructed.
-      const left = topHud.vessel.x + topHud.vessel.w + 12;
+      const chip = ui.hits.find((q) => q.id === WAY_CHIP)?.rect,
+        end = chip && chip.y < 30 ? chip : topHud.vessel;
+      const left = end.x + end.w + 12;
       const space = topHud.buttons[0].x - left - 12;
       const compact = space < 250;
       ui.text(
