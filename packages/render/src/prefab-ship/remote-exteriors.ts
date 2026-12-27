@@ -197,6 +197,8 @@ interface ExteriorMotion {
     dt: number,
     px: number,
     level: "full" | "proxy" | "hidden",
+    /** A wreck: its machines stand still. */
+    dead?: boolean,
   ) => void;
   /** The glass of a fighter that stands near, and the hatch that it opens with. */
   hood?: () => { door?: string; pose(open: number): void } | undefined;
@@ -1606,6 +1608,7 @@ export function createRemoteShipExteriors(
                 entry.full && fades?.leaving(entry.full)
                 ? "full"
                 : "hidden",
+          !!entry.wounds?.shown().ended,
         );
         // Too small to see beyond the ships with full detail.
         const near = tier < 2 && entry.rankedTier === 0 && !entry.offscreen;

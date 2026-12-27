@@ -15,8 +15,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Matrix } from "@babylonjs/core/Maths/math.vector";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
   hullEdgeDistance,
   hullSurfaceAt,
@@ -647,6 +646,12 @@ export function createWreckHull(
     !!mesh.metadata?.orbitalJoint ||
     (mesh.parent !== root &&
       !!(mesh.parent as AbstractMesh | null)?.metadata?.orbitalJoint);
+  /** Where the machine stands that a moving part belongs to, in the ship. */
+  const standOf = ({ metadata, parent }: AbstractMesh): Vector3 | undefined =>
+    (
+      (metadata?.orbitalFrame ?? parent?.metadata?.orbitalFrame) as
+        Matrix | undefined
+    )?.getTranslation();
   const sizeOf = (mesh: InstancedMesh) =>
     mesh.getBoundingInfo().boundingSphere.radiusWorld;
   const keys = new WeakMap<AbstractMesh, string>();
@@ -680,18 +685,22 @@ export function createWreckHull(
     const { material } = from,
       of = { material, corners: from.getTotalVertices() };
     const joint = key === "joint",
+      stand = joint && standOf(mesh),
       holes = joint ? [] : tears(),
       place = mesh
         .getWorldMatrix()
-        .multiply(root.getWorldMatrix().clone().invert()),
-      found = yield* tornMesh(
-        ...([from, place, holes] as const),
-        // A part that moves is burnt all over, whichever way it looks.
-        joint
-          ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
-          : (x, z) => charAt(holes, radiusM, x, z, drives),
-        material instanceof PBRMaterial && hasShipFinishes(material),
-      );
+        .multiply(root.getWorldMatrix().clone().invert());
+    let found = yield* tornMesh(
+      ...([from, place, holes] as const),
+      // A part that moves is burnt all over, whichever way it looks.
+      joint
+        ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
+        : (x, z) => charAt(holes, radiusM, x, z, drives),
+      material instanceof PBRMaterial && hasShipFinishes(material),
+    );
+    // What carried it is torn away: it does not hang there on its own.
+    if (stand && tears().some((one) => inTear(one, stand.x, stand.z)))
+      found = undefined;
     // Somebody else was quicker, or the ship is gone.
     if (keptOf(mesh) || from.isDisposed()) return;
     const before = known.get(key)?.mesh;
@@ -759,14 +768,31 @@ export function createWreckHull(
             twin.parent = mesh;
             twin.isPickable = false;
             twin.metadata = { ...mesh.metadata, torn: true };
-            if (jointOf(mesh)) {
-              // Out of its bearing.
-              const h = noise(mesh.position.x * 3.1 + mesh.position.z * 7.7);
-              twin.rotationQuaternion = Quaternion.RotationYawPitchRoll(
-                (h - 0.5) * 0.9,
-                0.12 + 0.2 * h,
-                (h - 0.5) * 0.7,
-              );
+            const stand = jointOf(mesh) && standOf(mesh);
+            if (stand) {
+              // Out of its bearing, all parts of one machine together.
+              const h = noise(stand.x * 3.1 + stand.z * 7.7),
+                now = mesh
+                  .computeWorldMatrix(true)
+                  .multiply(root.computeWorldMatrix(true).clone().invert()),
+                lean = Matrix.Translation(-stand.x, -stand.y, -stand.z)
+                  .multiply(
+                    Matrix.RotationYawPitchRoll(
+                      (h - 0.5) * 0.9,
+                      0.08 + 0.14 * h,
+                      (h - 0.5) * 0.5,
+                    ),
+                  )
+                  .multiply(Matrix.Translation(stand.x, stand.y, stand.z));
+              twin.rotationQuaternion = new Quaternion();
+              now
+                .multiply(lean)
+                .multiply(Matrix.Invert(now))
+                .decompose(
+                  twin.scaling,
+                  twin.rotationQuaternion,
+                  twin.position,
+                );
             }
             twin.layerMask = row.mask;
             row.twin = twin;
