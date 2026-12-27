@@ -78,14 +78,23 @@ test("one sees into a room that has lost its air, not into one that only leaks",
     three = "55,31 55,36 55,41";
   expect(rooms(three)).toBe(0);
   expect(rooms(three + " 55,46")).toBe(1);
+  // Also from straight above: each hole tears the edge of the roof.
+  expect(scene.meshes.filter((m) => m.name.endsWith(":bite"))).toHaveLength(4);
   // From far it has another hull, and a lost ship is torn in its own way.
   layer.setHull("proxy");
   expect(rooms(three + " 55,46")).toBe(0);
   layer.setHull("full");
   expect(rooms(three + " 55,46")).toBe(1);
   expect(rooms(three + " 55,46||x")).toBe(0);
-  // Mended.
-  expect(rooms("")).toBe(0);
+  // Mended, and nothing of it stays, not even when the next hit came while it was made.
+  for (let frames = 1; frames < 30; frames++) {
+    for (let i = 0; i < frames; i++) layer.set(three + " 55,46", i * 16);
+    for (let i = 0; i < frames; i++) layer.set(three + " 55,46 55,50", i * 16);
+    layer.set("", 1);
+    expect(
+      scene.meshes.filter((m) => /open-room$|:bite$/.test(m.name)),
+    ).toEqual([]);
+  }
   scene.dispose();
 });
 

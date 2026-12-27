@@ -39,7 +39,7 @@ const INWARD_M = 0.9;
 /** The room is drawn this much smaller, or a gash of a metre would show a metre of its floor. */
 const SMALLER = 1.7;
 /** Holes of one room that shade its edge. */
-const HOLES = 24;
+const HOLES = 40;
 /** Two holes nearer than this are one opening. */
 const JOINED_M = 0.95;
 
@@ -332,6 +332,8 @@ export function lookInto(
     holes.slice(i + 1).forEach((other, j) => {
       const along = other.at.subtract(hole.at);
       if (along.length() > JOINED_M || along.length() < 0.05) return;
+      // Over the edge of the roof only to its own other half, which comes next.
+      if (j > 0 && Vector3.Dot(out[i]!, out[i + 1 + j]!) < 0.85) return;
       const n = out[i]!.add(out[i + 1 + j]!).normalize(),
         side = Vector3.Cross(along, n).normalize(),
         [a, b, c, d] = [-1, 1].flatMap((way) =>
