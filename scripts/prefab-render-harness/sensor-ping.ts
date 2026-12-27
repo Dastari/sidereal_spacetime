@@ -2,7 +2,7 @@
  * Review of a sensor ping in the real game renderer: the front, the holograms of what it meets and the light in
  * the fog. No server: a station, two ships, a wreck, a crate and the rocks of a field lie round the own ship.
  * Driven by sensor-ping-capture.mjs. Both clocks of the page go on only when `__ping.at` says so.
- *   ?w=960&h=540&graphics=high
+ *   ?w=960&h=540&graphics=high&ships=PREFAB,PREFAB,PREFAB
  */
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
@@ -31,7 +31,8 @@ const START = 1_800_000_000_000,
   X = 599_880 + DARK_FIELD.x + 1500,
   Y = 554_185 + DARK_FIELD.y - 200,
   RANGE = Number(q.get("range")) || 4500,
-  SPEED = RANGE / 2.25;
+  SPEED = RANGE / 2.25,
+  asked = (q.get("ships") ?? "").split(",");
 const map = home as unknown as SystemMapDocument;
 type Body = NonNullable<SceneState["bodies"]>[number];
 
@@ -82,7 +83,7 @@ async function main() {
       { id: "trader", prefab: "fed.s.wren-plan", x: 70, y: 62, heading: 2.4 },
       { id: "raider", prefab: "ind.m.mule-plan", x: -128, y: 96, heading: -2 },
       { id: "far", prefab: "ind.m.mule-plan", x: 210, y: -120, heading: 1 },
-    ],
+    ].map((s, i) => ({ ...s, prefab: asked[i] || s.prefab })),
     snapshot: RemoteShipSnapshot = {
       epoch: 1,
       shipMotion: others.map(({ id }) => ({ shipId: id })),

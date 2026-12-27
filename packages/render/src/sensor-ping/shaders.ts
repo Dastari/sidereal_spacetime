@@ -93,6 +93,9 @@ vec3 facing(vec2 f){
  n.x+=n.x>=0.?-t:t;n.z+=n.z>=0.?-t:t;
  return normalize(n);
 }
+vec4 over(vec4 z){return step(vec4(.05),z)/max(z,vec4(.05));}
+/** How far a surface turns between two places. Where there is nothing it does not say no. */
+float turn(vec4 a,vec4 b,vec3 na,vec3 nb){return a.z>.05&&b.z>.05?1.-dot(na,nb):1.;}
 void main(){
  vec4 here=read(vUV);
  if(here.z<=.05)discard;
@@ -101,48 +104,71 @@ void main(){
  vec3 p=eye+ray*here.z;
  vec3 n=facing(here.xy);
  float code=floor(here.w+.5),look=floor(code/256.);
- code-=look*256.;
- float block=floor(code/16.)/15.,fine=mod(code,16.)/15.;
+ float block=floor(mod(code,256.)/16.)/15.;
  vec4 mark=marks[int(look)];
+ // Kinds: 0 rock, thin lines. 1 ship, strong lines. 2 station, lines and a wide grid. 3 wreck, broken lines.
+ // 4 what is worth something, filled. 5 scenery far below, faint. Those from 8 on are hidden by fog for good.
+ float kind=mark.w>=7.5?mark.w-8.:mark.w;
  // Which part of the way the front has gone since it was here, and how much of the thing stands in fog.
  float len=length(p.xz);
  float hidden=smoothstep(fogAt.x,fogAt.y,len)*fogAt.z;
+ // A thing lights up when the ring passes it in the picture. The ring runs in the plane of the ships, and what is
+ // higher or lower is seen beside its true place. Along the plane all of it comes together at the horizon.
+ float level=1.-smoothstep(.15,.5,-ahead.y);
+ vec2 ground=ray.y<-.0005&&eye.y>0.?(eye-ray*(eye.y/ray.y)).xz:vec2(1.e6);
  float shown=0.,flash=0.,left=0.;
  for(int i=0;i<${MOST_PINGS};i++){
   if(float(i)>=count)break;
   float way=length(p.xz-pings[i].xy);
   if(way>pings[i].w)continue;
-  float since=when[i].x-when[i].y*pow(max(way,.01)/pings[i].w,when[i].z);
+  float seen=length(ground-pings[i].xy);
+  seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),160.+.3*way),level);
+  // Far below it comes later, over the longer way.
+  if(kind>4.5)seen=length(vec3(p.xz-pings[i].xy,p.y).xzy);
+  float since=when[i].x-when[i].y*pow(max(seen,.01)/pings[i].w,when[i].z);
   if(since<=0.)continue;
   float t=since/holds[i].y;
   // It comes in blocks, and goes in blocks.
   float is=step(block,since*7.)*step(smoothstep(.52,1.,t),block*.96+.02);
-  float see=mix(1.,holds[i].w*(1.-step(4.5,mark.w)),hidden);
+  float see=mix(1.,holds[i].w*(1.-step(7.5,mark.w)),hidden);
   is*=holds[i].z*see;
   shown=max(shown,is*(1.-.35*t));
   flash=max(flash,is*exp(-since*mix(5.,2.2,fogAt.w)));
   left=max(left,is*smoothstep(.45,.6,t));
  }
  if(shown<.004)discard;
- // Edges: where a surface turns, or where there is a step to what lies behind. Second difference of 1/distance:
- // nothing on a flat surface, however it lies.
+ // Only what is an edge at this size in the picture: both sides of it go on for some points. A rivet or a plate
+ // that is a point or two wide is none, and the faces are lit as if they were not there.
  vec2 e=pixel.xy;
  vec4 a=read(vUV-vec2(e.x,0.)),b=read(vUV+vec2(e.x,0.)),c=read(vUV-vec2(0.,e.y)),d=read(vUV+vec2(0.,e.y));
- vec4 near=vec4(a.z,b.z,c.z,d.z);
- vec4 inv=vec4(greaterThan(near,vec4(.05)))/max(near,vec4(.05));
+ vec4 a2=read(vUV-vec2(2.*e.x,0.)),b2=read(vUV+vec2(2.*e.x,0.)),c2=read(vUV-vec2(0.,2.*e.y)),d2=read(vUV+vec2(0.,2.*e.y));
+ vec4 a4=read(vUV-vec2(4.*e.x,0.)),b4=read(vUV+vec2(4.*e.x,0.)),c4=read(vUV-vec2(0.,4.*e.y)),d4=read(vUV+vec2(0.,4.*e.y));
+ vec4 near=vec4(a.z,b.z,c.z,d.z),wide=vec4(a2.z,b2.z,c2.z,d2.z);
+ vec4 one=over(near),two=over(wide);
  float own=1./here.z;
- float bend=max(abs(inv.x+inv.y-2.*own),abs(inv.z+inv.w-2.*own))*here.z;
- float dent=smoothstep(.006,.03,bend)*step(0.,2.*own-min(inv.x+inv.y,inv.z+inv.w));
- float turn=0.;
- turn=max(turn,a.z>.05?1.-dot(n,facing(a.xy)):0.);
- turn=max(turn,b.z>.05?1.-dot(n,facing(b.xy)):0.);
- turn=max(turn,c.z>.05?1.-dot(n,facing(c.xy)):0.);
- turn=max(turn,d.z>.05?1.-dot(n,facing(d.xy)):0.);
+ // Steps, by 1/distance: nothing on a flat surface, however it lies. As metres, against the size of a point.
+ vec2 gone=min(min(abs((one.xz-one.yw)-(two.xz-one.xz)-(one.yw-two.yw)),abs(two.xz-two.yw)),abs(one.xz-one.yw));
+ vec2 mine=step(max(one.xz,one.yw)-own,gone*.5);
+ float big=max(gone.x*mine.x,gone.y*mine.y)*here.z*here.z;
+ float dent=smoothstep(1.,2.,big/max(.35,3.*pixel.w*here.z));
+ // The outline against the empty space behind, two points wide.
+ float least=min(min(near.x,near.y),min(near.z,near.w)),less=min(min(wide.x,wide.y),min(wide.z,wide.w));
+ float outline=least<=.05?1.:less<=.05?.55:0.;
+ vec3 na=facing(a.xy),nb=facing(b.xy),nc=facing(c.xy),nd=facing(d.xy);
+ vec3 na2=facing(a2.xy),nb2=facing(b2.xy),nc2=facing(c2.xy),nd2=facing(d2.xy);
+ vec2 turns=min(vec2(turn(a,b,na,nb),turn(c,d,nc,nd)),vec2(turn(a2,b2,na2,nb2),turn(c2,d2,nc2,nd2)));
+ float corner;
+ if(kind<.5||kind>4.5)corner=smoothstep(.05,.3,max(turns.x,turns.y));
+ else{
+  turns=min(turns,vec2(turn(a4,b4,facing(a4.xy),facing(b4.xy)),turn(c4,d4,facing(c4.xy),facing(d4.xy))));
+  corner=smoothstep(.12,.45,max(turns.x,turns.y));
+ }
+ vec4 is1=step(vec4(.05),near),is2=step(vec4(.05),wide);
+ n=normalize(n*.5+na*is1.x+nb*is1.y+nc*is1.z+nd*is1.w+na2*is2.x+nb2*is2.y+nc2*is2.z+nd2*is2.w+vec3(0.,.001,0.));
+ float fine=(mod(code,16.)+mod(floor(a.w+.5),16.)*is1.x+mod(floor(b.w+.5),16.)*is1.y+mod(floor(c.w+.5),16.)*is1.z+mod(floor(d.w+.5),16.)*is1.w)
+  /(15.*(1.+is1.x+is1.y+is1.z+is1.w));
  float rim=1.-abs(dot(n,normalize(ray)));
- float line=max(dent,smoothstep(.05,.3,turn)*.8);
- // Kinds: 0 rock, thin lines. 1 ship, strong lines. 2 station, lines and a wide grid. 3 wreck, broken lines.
- // 4 what is worth something, filled. Those from 5 on are the same, but fog hides them for good.
- float kind=mark.w>=4.5?mark.w-5.:mark.w;
+ float line=max(max(dent,outline),corner*.8);
  if(kind>.5&&kind<1.5)line*=1.25;
  else if(kind>2.5&&kind<3.5)line*=.3+.95*step(.42,block);
  else if(kind<.5)line*=.85;
@@ -151,6 +177,7 @@ void main(){
  if(kind>3.5&&kind<4.5)whole=max(whole,.75);
  float key=.5+.5*clamp(dot(n,normalize(vec3(-.5,.7,.5))),0.,1.);
  float face=(.10+.30*key+.20*fine+.12*block+.35*rim*rim*rim)*mix(.13,1.,whole);
+ if(kind>4.5){line*=.5;face*=.3;whole*=.4;}
  vec3 tint=mix(hue,mark.rgb,step(.01,dot(mark.rgb,vec3(1.))));
  vec3 light=tint*face*1.05+mix(tint,vec3(1.),.38)*line*mix(.75,1.15,whole);
  light+=mix(tint,vec3(1.),.3)*flash*(.16+.5*line+.25*fine)*mix(1.,.45,fogAt.w);
@@ -184,6 +211,7 @@ uniform mat4 viewProjection;
 uniform vec4 pings[${MOST_PINGS}];
 uniform vec4 holds[${MOST_PINGS}];
 uniform vec4 hull[${MOST_PINGS}]; // half its length and width, its bow
+uniform vec4 how;
 varying vec2 vAt;
 varying vec3 vRing; // which one, curtain, height
 varying vec3 vPlace;
@@ -200,6 +228,8 @@ void main(){
  vRing=vec3(uv.x,uv.y,position.y);
  vPlace=vec3(ping.x+on.x,uv.y>.5?(position.y-.35)*high:0.,ping.y+on.y);
  gl_Position=holds[i].z>.001?viewProjection*world*vec4(vPlace,1.):vec4(2.,2.,2.,1.);
+ // Along the plane it is a light at the horizon: all that stands there is in front of it.
+ if(how.w>.5&&holds[i].z>.001)gl_Position.z=gl_Position.w*.99999;
 }`,
   fragmentSource: /* glsl */ `
 precision highp float;
@@ -210,7 +240,7 @@ uniform vec4 pings[${MOST_PINGS}];
 uniform vec4 holds[${MOST_PINGS}];
 uniform vec4 hull[${MOST_PINGS}];
 uniform vec3 hue;
-uniform vec4 how; // plain, calm, size of a pixel at one metre
+uniform vec4 how; // plain, calm, size of a pixel at one metre, 1 when it looks along the plane
 uniform vec3 eye;
 ${HULL}
 float hash(vec2 p){
@@ -228,7 +258,9 @@ void main(){
  if(vRing.y>.5){
   float h=vRing.z;
   float a=pow(1.-h,2.2)*smoothstep(0.,.12,h)*.42;
-  float teeth=how.x>.5?1.:.55+.45*step(.35,hash(vec2(floor(turn*max(24.,ping.z*.9)),floor(h*7.))));
+  // Blocks as large in the picture as those of the things, near and far.
+  float cell=exp2(ceil(log2(max(.05,px*7.))));
+  float teeth=how.x>.5?1.:.74+.26*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)/cell))));
   a*=teeth*light*mix(1.,.6,how.y);
   if(a<.003)discard;
   gl_FragColor=vec4(mix(hue,white,.4)*a,a*.25);
@@ -253,7 +285,9 @@ void main(){
    tail=tail*blocks+fine*.10*exp(x/reach);
   }
  }
- float a=(ring*.95*mix(1.,.6,how.y)+tail)*light;
+ // Seen from the edge it is thinner than a point, and would flicker.
+ float edge=smoothstep(.004,.03,abs(eye.y)/max(1.,length(vPlace-eye)));
+ float a=(ring*.95*mix(1.,.6,how.y)+tail)*light*edge;
  if(a<.003)discard;
  gl_FragColor=vec4(mix(hue,white,ring)*a,a*.35);
 }`,

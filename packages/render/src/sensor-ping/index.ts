@@ -64,7 +64,7 @@ export const lookOf = (answer: PingAnswer, hostile: boolean) => {
 };
 const MARKS = LOOKS.flatMap(({ kind, hostile, clearOnly }) => [
   ...(hostile ? HOSTILE : kind === "goods" ? WORTH : [0, 0, 0]),
-  PING_KINDS.indexOf(kind) + (clearOnly ? 5 : 0),
+  PING_KINDS.indexOf(kind) + (clearOnly ? 8 : 0),
 ]);
 
 export interface SensorPingFrame {
@@ -434,7 +434,10 @@ export function createSensorPings(scene: Scene) {
       frontLook.setArray4("hull", hull);
       frontLook.setVector3("hue", hue);
       frontLook.setVector3("eye", eye);
-      frontLook.setVector4("how", how.set(plain ? 1 : 0, calm, fine, 0));
+      frontLook.setVector4(
+        "how",
+        how.set(plain ? 1 : 0, calm, fine, ahead.y > -0.35 ? 1 : 0),
+      );
       const lit = drawn.some((light) => light > 0.001);
       if (hologram && target) {
         if (f.nowMs - lookAt > LOOK_AGAIN_MS || f.nowMs < lookAt || !drawing) {

@@ -12,6 +12,8 @@ export const PING_KINDS = [
   "station",
   "wreck",
   "goods",
+  /** Scenery far below the ships. */
+  "deep",
 ] as const;
 export type PingKind = (typeof PING_KINDS)[number];
 export interface PingAnswer {
