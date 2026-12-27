@@ -809,8 +809,10 @@ function bringBack(
           if (
             kills >= group.wave &&
             !ctx.db.arenaFighter.characterId.find(id)?.endlessAmmo
-          )
+          ) {
+            questDeed(ctx, id, "gunnery");
             winArenaPrize(ctx, id, group);
+          }
         }
       } else if (now >= group.waveAtMs) {
         // Each wave is one stronger and one more.

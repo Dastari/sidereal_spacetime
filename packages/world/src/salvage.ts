@@ -20,6 +20,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { factionGear } from "./faction-gear";
 import { questDeed } from "./rules/quests";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -879,8 +880,22 @@ export function spawnShipWreckSalvage(
       maxItems: SALVAGE_LIMITS.maxItemsPerSalvage - placedItems,
     });
 
-    for (const drop of rolled) {
+    for (const original of rolled) {
       if (placedItems >= SALVAGE_LIMITS.maxItemsPerSalvage) break;
+      const pirate =
+        parsedLootTable.name === "warship" &&
+        ctx.db.pirateShip?.shipId.find(shipId);
+      const base = pirate
+        ? ctx.db.pirateBase.id.find(pirate.baseId)
+        : undefined;
+      const theme = base && shipPrefabBinding(ctx.db, shipId)?.doc.theme;
+      const gear =
+        base && theme
+          ? factionGear(theme, lootLevel, base.gearMisses, serverSeed)
+          : undefined;
+      const drop = gear?.itemId
+        ? { ...original, itemId: gear.itemId }
+        : original;
       const def = defs?.find({ id: "", definitionId: drop.itemId });
       const w = def?.width ?? 1;
       const h = def?.height ?? 1;
@@ -896,11 +911,14 @@ export function spawnShipWreckSalvage(
       createRoll(ctx, {
         itemId,
         definitionId: drop.itemId,
-        level: lootLevel,
+        level: gear?.level ?? lootLevel,
+        quality: gear?.quality,
         source: "found",
         event: `wreck:${salvageId}:${placedItems}`,
         characterId: cause?.actorId,
       });
+      if (base && gear && gear.misses !== base.gearMisses)
+        ctx.db.pirateBase.id.update({ ...base, gearMisses: gear.misses });
       occupied.push({
         x: slot.x,
         y: slot.y,

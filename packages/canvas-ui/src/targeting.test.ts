@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+  aimReading,
   drawEnvelope,
   drawFireLines,
   drawPayload,
@@ -81,7 +82,8 @@ it("only an acknowledged tracked contact gets hard brackets", () => {
 });
 it("manual aim remains independent from locks and invalid projections are ignored", () => {
   const { ui, ctx, labels } = sample({ variant: "standard" });
-  expect(labels).toContain("100 m · 100% damage");
+  // Nothing is written over what one aims at.
+  expect(labels).toEqual([]);
   expect(ctx.arc).toHaveBeenCalledOnce();
   ctx.stroke.mockClear();
   drawReticle(ui, NaN, 5, 10, "locked");
@@ -115,7 +117,7 @@ it("short missile captions retain their accessible names and actions", () => {
   expect(payload).toHaveBeenCalledWith("breaker");
 });
 
-it("draws one cone per selected mount with a single cursor readout", () => {
+it("draws one cone per selected mount and a turn paints no canvas anew", () => {
   const cone = {
     origin: { x: 0.4, y: 0.5 },
     range: 180,
@@ -183,7 +185,7 @@ it("lines bend without a gap or a darker corner, and a gap starts a new one", ()
   expect(corner(0).slice(7)).toEqual([1, Math.fround(128 / 255), 0, 0.5]);
 });
 
-it("keeps the aim readout off the target, its labels and the bearing marks", () => {
+it("keeps a box at the pointer off the target, its labels and the bearing marks", () => {
   const size = { w: 160, h: 48 };
   const hits = (r: { x: number; y: number }, t: typeof target) =>
     r.x < t.x + t.w &&
@@ -223,18 +225,17 @@ it("keeps the aim readout off the target, its labels and the bearing marks", () 
     undefined,
   );
 });
-it("says how many guns can fire only while some of the group cannot", () => {
-  const some = sample(undefined, { ...overlay, bearing: { count: 1, of: 3 } });
-  expect(some.labels).toContain("1 of 3 can fire · 120 m full · 180 m max");
-  for (const bearing of [undefined, { count: 3, of: 3 }, { count: 0, of: 3 }])
-    expect(sample(undefined, { ...overlay, bearing }).labels).toContain(
-      "120 m full · 180 m max",
-    );
-  expect(
-    overlayRevision({ ...overlay, bearing: { count: 1, of: 3 } }, 9, 9),
-  ).not.toBe(
-    overlayRevision({ ...overlay, bearing: { count: 2, of: 3 } }, 9, 9),
-  );
+it("the weapon bar says why a shot is less than full, in steps", () => {
+  const says = (frame: Partial<FireOverlay>) =>
+    aimReading({ ...overlay, ...frame }, undefined);
+  expect(says({})).toBeUndefined();
+  expect(says({ damage: 0.62 })).toBe("60% damage");
+  expect(says({ damage: 0.01 })).toBe("10% damage");
+  expect(says({ distance: 200 })).toBe("Out of range");
+  expect(says({ bearing: { count: 1, of: 3 } })).toBe("1 of 3 can fire");
+  expect(says({ bearing: { count: 3, of: 3 } })).toBeUndefined();
+  // The bar itself says that they do not bear.
+  expect(says({ inside: false })).toBeUndefined();
 });
 
 it("a ship that no launcher can reach is named as such, and its lock stays off", () => {
@@ -248,12 +249,10 @@ it("a ship that no launcher can reach is named as such, and its lock stays off",
   expect(lockTarget(far, ui.width, ui.height)).toBeUndefined();
   expect(lockTarget(overlay, ui.width, ui.height)).toBe("a");
 });
-it("a held lock aims the missiles, so the pointer readout goes away", () => {
-  const out = { ...overlay, inside: false };
+it("a held lock aims the missiles, so the pointer has no say", () => {
+  const far = { ...overlay, distance: 200 };
   const lock = { variant: "seeker", target: "b", ready: true } as const;
-  expect(sample({ ...lock, alone: true }, out).labels.join()).not.toContain(
-    "Out of arc",
-  );
+  expect(aimReading(far, { ...lock, alone: true })).toBeUndefined();
   // Guns in the same group still follow the pointer.
-  expect(sample(lock, out).labels.join()).toContain("Out of arc");
+  expect(aimReading(far, lock)).toBe("Out of range");
 });

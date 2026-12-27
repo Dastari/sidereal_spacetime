@@ -878,6 +878,7 @@ export const CombatActionPin = __t.object("CombatActionPin", {
   characterId: __t.string(),
   definitionId: __t.string(),
   weaponRevision: __t.u64(),
+  blastDamage: __t.f64(),
 });
 export type CombatActionPin = __Infer<typeof CombatActionPin>;
 
@@ -2222,6 +2223,7 @@ export const EvaTetherLink = __t.object("EvaTetherLink", {
   createdMicros: __t.u64(),
   updatedMicros: __t.u64(),
   thrownBy: __t.string(),
+  askedShipId: __t.string(),
 });
 export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
 
@@ -4506,6 +4508,7 @@ export const PirateBase = __t.object("PirateBase", {
   stockMicros: __t.u64(),
   restMicros: __t.u64(),
   loot: __t.u32(),
+  gearMisses: __t.u32(),
 });
 export type PirateBase = __Infer<typeof PirateBase>;
 

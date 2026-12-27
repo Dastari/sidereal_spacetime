@@ -3,7 +3,7 @@
  * all of it; times are local clock moments derived from accepted rows
  * (`apps/client/src/item-effects.ts`).
  */
-import type { ItemEffect } from "@sidereal/content/item-effects";
+import type { ItemEffect, UniqueEffect } from "@sidereal/content/item-effects";
 import type { SubstancePhase } from "@sidereal/sim/contraband";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -21,7 +21,7 @@ export interface EffectStatus {
   shieldLeft?: number;
 }
 /** A discharge around somebody is seen in the world; what it does to the player is a stun. */
-type Shown = Exclude<EffectStatus["effect"], "groundfault">;
+type Shown = Exclude<EffectStatus["effect"], UniqueEffect>;
 const LOOK: Record<Shown, { icon: KitIcon; color: string; name: string }> = {
   burning: { icon: "flame", color: palette.red, name: "Burning" },
   knockout: { icon: "bolt", color: palette.gold, name: "Stunned" },

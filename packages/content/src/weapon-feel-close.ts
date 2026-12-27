@@ -81,7 +81,7 @@ export const BLADE = {
 export const swingFeel = (itemId: string): SwingFeel | undefined =>
   itemId === "baton"
     ? BATON
-    : itemId === "legend-cb1-shearline"
+    : itemId === "legend-cb1-shearline" || itemId === "legend-folding-moon"
       ? BLADE
       : undefined;
 export type SwingFeel = typeof BATON | typeof BLADE;
