@@ -60,6 +60,7 @@ import {
   attachStationMachines,
   stationPiecesWithoutMachineParts,
 } from "../station-machines";
+import { createStationFailingLights } from "../station-failing-lights";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -226,6 +227,7 @@ export function createStationVessel(
   };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
+  const failing = createStationFailingLights(view.station.plan, view.materials);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
   const cameras = attachStationCameras(
@@ -488,6 +490,10 @@ export function createStationVessel(
       );
       if (lit) view.setDark((dark = lights.dark()));
       const sharedMs = live ? ways.nowMs() : Date.now();
+      const sagged = failing?.update(
+        sharedMs,
+        state.reducedMotion || state.reducedFlash,
+      );
       const charged = batteries?.update(state.stationWays?.batteries, {
         dt,
         nowMs: sharedMs,
@@ -523,7 +529,14 @@ export function createStationVessel(
         state.reducedMotion,
       );
       changed =
-        cooled || lit || charged || moved || carried || warned || changed;
+        cooled ||
+        lit ||
+        sagged ||
+        charged ||
+        moved ||
+        carried ||
+        warned ||
+        changed;
       shops.captains(
         state.captains?.filter((r) => r.stationId === input.id) ?? [],
       );

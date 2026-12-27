@@ -17,6 +17,15 @@ export type StationFurnishRow = [
   turnDeg: number,
   paint?: string,
 ];
+/** Piece, x, y, z in metres of the station, degrees about Z, size. */
+export type StationOutsideRow = [
+  piece: string,
+  x: number,
+  y: number,
+  z: number,
+  turnDeg: number,
+  scale: number,
+];
 /** Middle, width, depth and height in metres of the wing, degrees about Z. */
 export type StationFurnishBlocker = [
   x: number,
@@ -57,6 +66,12 @@ export interface StationFurnish {
   >;
   /** Places for goods by kind of piece, numbered from 1 as in the kit. */
   goods: Record<string, StationGoodsSocket[]>;
+  /** What stands round and on it outside: the stone it was built into, tanks,
+   * masts, lamps. Only to look at; no ship can come where it is higher than the
+   * dock deck. */
+  outside?: StationOutsideRow[];
+  /** Loose stone that drifts along with it, below the way of ships. */
+  drift?: StationOutsideRow[];
 }
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
