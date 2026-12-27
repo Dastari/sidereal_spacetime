@@ -213,7 +213,8 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       dark: [0.01, 0.004, 0.02],
       emitA: [0.85, 0.15, 1.0],
       emitAStrength: 9,
-      emitB: [0.15, 0.85, 1.0],
+      // Gold, not cyan: cyan never stands beside magenta (Art Bible, Ships).
+      emitB: [1.0, 0.5, 0.1],
       emitBStrength: 7,
       glass: [0.6, 0.35, 1.0],
     },
