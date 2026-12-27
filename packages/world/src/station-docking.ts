@@ -59,6 +59,7 @@ import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { inDoorwayLane, type evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { freeDeckSpot } from "./character-death";
+import { floorPastCrates } from "./crate-ways";
 import { isDead } from "./combat-damage";
 import { constructionPilotCanControl } from "./construction-pilot";
 import { constructionPilotRepository } from "./construction-pilot-authority";
@@ -1102,8 +1103,13 @@ export function tryBoardFromStation(
     },
     [x, y],
   );
-  if (!spot || spot.x !== x || spot.y !== y) return false;
-  return returnToShip(ctx, actor.id, { shipId, x, y });
+  if (spot?.x === x && spot.y === y)
+    return returnToShip(ctx, actor.id, { shipId, x, y });
+  // Only a crate stands there: nobody is shut out of a ship by it.
+  const past = floorPastCrates(ctx, access.instance, access.deck.id, [x, y]);
+  return (
+    !!past && returnToShip(ctx, actor.id, { shipId, x: past[0], y: past[1] })
+  );
 }
 
 // ------------------------------------------------------------------ views

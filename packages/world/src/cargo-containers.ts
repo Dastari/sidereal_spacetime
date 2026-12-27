@@ -6,7 +6,6 @@
  * moves, CAS expected revisions, and `operationId` idempotency receipts.
  */
 import { needRoomFor, onShipsOf } from "./player-shares";
-import { entryStandingRoom } from "@sidereal/sim/eva";
 import { footprint, walksOf } from "@sidereal/sim/factory-overhead";
 import { layoutOf } from "./factory-floor-space";
 import { holdLift, holdTrip, holdMotion } from "@sidereal/sim/crane";
@@ -57,6 +56,7 @@ import {
   constructionProtectedOpenings,
 } from "./construction-doors";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { entryStandingRoom } from "./crate-ways";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";

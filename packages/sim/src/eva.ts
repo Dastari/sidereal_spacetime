@@ -175,24 +175,6 @@ export interface EvaEntry {
   /** Exact code-owned native clear lane; absent preserves legacy prefab clearance. */
   clearHalfM?: number;
 }
-/** A body and a hand's breadth, from its middle. */
-const STANDING_ROOM_M = 0.4;
-/** The floor right behind an outer door, where people step in. Whatever stands there locks them out,
- * for it can only be moved from inside. In the form of a wall that no crate may overlap. */
-export const entryStandingRoom = ({
-  id,
-  hatch,
-  inside,
-  normal,
-}: Pick<EvaEntry, "id" | "hatch" | "inside" | "normal">) => ({
-  id: `entry:${id}`,
-  a: [hatch[0], hatch[1]] as [number, number],
-  b: [
-    inside[0] - normal[0] * STANDING_ROOM_M,
-    inside[1] - normal[1] * STANDING_ROOM_M,
-  ] as [number, number],
-  halfWidthM: STANDING_ROOM_M,
-});
 /** Legacy name (milestone 1): every exterior entry. */
 export type EvaAirlock = EvaEntry;
 export interface EvaHullPart {
