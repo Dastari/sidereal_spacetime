@@ -263,7 +263,7 @@ test("a crate that already stands behind an outer door is passed by whoever come
     { deckId } = p.db.shipCargoContainer.id.find("crate"),
     past = (at: readonly [number, number]) =>
       floorPastCrates({ db: p.db }, instance, deckId, at);
-  every(entries, ({ inside }) => {
+  every(entries, ({ inside, normal }) => {
     expect(past(inside)).toBeUndefined();
     p.operator((ctx) => {
       const crate = ctx.db.shipCargoContainer.id.find("crate"),
@@ -275,7 +275,11 @@ test("a crate that already stands behind an outer door is passed by whoever come
     });
     const at = past(inside)!;
     expect(at).toBeTruthy();
-    expect(Math.hypot(at[0] - inside[0], at[1] - inside[1])).toBeLessThan(2);
+    expect(Math.hypot(at[0] - inside[0], at[1] - inside[1])).toBeLessThan(2.5);
+    // Not into the gap between the crate and the hull: further in than the crate.
+    const inward = (q: readonly [number, number]) =>
+      (inside[0] - q[0]) * normal[0] + (inside[1] - q[1]) * normal[1];
+    expect(inward(at)).toBeGreaterThan(0.3);
     p.operator((ctx) =>
       ctx.db.shipCargoContainer.id.update({
         ...ctx.db.shipCargoContainer.id.find("crate"),
