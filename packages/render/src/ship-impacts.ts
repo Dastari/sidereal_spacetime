@@ -21,7 +21,8 @@ export type ImpactKind =
   | "plasma"
   | "blast"
   | "cluster"
-  | "emp";
+  | "emp"
+  | "downed";
 interface Look {
   /** The light of the hit itself. */
   colour: number;
@@ -98,6 +99,12 @@ const LOOKS: Record<ImpactKind, Look> = {
     ...{ colour: EMP, lasts: 2.4, fire: 0, fireS: 0, flash: 2.6 },
     ...{ sparks: 14, reach: 6, spread: Math.PI, chips: 0, chipM: 0 },
     ...{ smoke: 0, burn: 0, burnS: 0 },
+  },
+  // A missile that was shot down: its fuel burns off, and its pieces fly on the way that it flew.
+  downed: {
+    ...{ colour: GOLD, lasts: 2.6, fire: 1.3, fireS: 0.42, flash: 1.5 },
+    ...{ sparks: 14, reach: 9, spread: 0.55, chips: 18, chipM: 0.26 },
+    ...{ smoke: 6, burn: 0, burnS: 0 },
   },
 };
 /** The burst of a missile that is not on a hull still has pieces of its own. */
