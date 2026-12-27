@@ -20,6 +20,7 @@ import {
   type DeveloperDefinitionsProps,
 } from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
+import { createDeveloperModels, type ModelSide } from "./models";
 import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
@@ -649,6 +650,93 @@ const system: KitPage = {
                     ...{ id: "x", label: "X", kind: "number", unit: "m" },
                     value: Math.round(places.get(world[0])!.x),
                     onChange: nothing,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
+const modelsPage: KitPage = {
+  id: "models",
+  title: "Models",
+  create(ui) {
+    const view = createDeveloperModels(ui, "sample-models");
+    let side: ModelSide | undefined = "quarter",
+      turned = 0.5,
+      size = 1,
+      floor = true;
+    return ({ area }) => {
+      const h = Math.max(520, area.h);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            ...{ title: "Models", icon: "container", total: 2 },
+            nodes: [
+              {
+                ...{ id: "interiors", label: "Interiors" },
+                icon: iconPainter("seat"),
+                badge: { label: "2" },
+                children: [
+                  { id: "model:crate", label: "FREIGHT CRATE" },
+                  { id: "model:door", label: "BAY DOOR" },
+                ],
+              },
+            ],
+            selected: "model:crate",
+            ...{ select: () => {}, goTo: () => {} },
+          },
+          model: {
+            ...{ title: "FREIGHT CRATE", detail: "Dry freight", side },
+            // The game puts the picture of the real model here.
+            draw: (r) => {
+              const c = ui.ctx,
+                w = Math.min(r.w, r.h) * 0.3 * size;
+              c.save();
+              c.translate(r.x + r.w / 2, r.y + r.h / 2);
+              c.transform(1, 0.25 * Math.sin(turned), 0, 1, 0, 0);
+              c.fillStyle = "#d98b3a";
+              c.fillRect(-w, -w * 0.7, w * 2, w * 1.4);
+              c.restore();
+            },
+            turn: (dx) => {
+              turned += dx;
+              side = undefined;
+              ui.invalidate();
+            },
+            zoom: (factor) => {
+              size = Math.min(2, Math.max(0.3, size / factor));
+              ui.invalidate();
+            },
+            lookFrom: (next) => {
+              side = next;
+              ui.invalidate();
+            },
+            groups: [
+              {
+                ...{ id: "size", title: "Size" },
+                fields: [
+                  { id: "along", label: "Along", kind: "fact", value: "2 m" },
+                  { id: "across", label: "Across", kind: "fact", value: "1 m" },
+                  { id: "high", label: "Height", kind: "fact", value: "95 cm" },
+                ],
+              },
+              {
+                ...{ id: "look", title: "Look" },
+                fields: [
+                  {
+                    ...{ id: "floor", label: "Squares of 1 m" },
+                    ...{ kind: "toggle", value: floor },
+                    onChange: (on: boolean) => {
+                      floor = on;
+                      ui.invalidate();
+                    },
                   },
                 ],
               },
@@ -1959,6 +2047,7 @@ export const pages: readonly KitPage[] = [
   definitions,
   system,
   peoplePage,
+  modelsPage,
   musicPage,
   storiesPage,
   sceneTimelinePage,

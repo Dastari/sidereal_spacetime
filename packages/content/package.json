@@ -54,6 +54,7 @@
     "./stories/knowledge": "./src/stories/knowledge.ts",
     "./station-readables": "./src/station-readables.ts",
     "./stories/scenes": "./src/stories/scenes.ts",
+    "./game-models.json": "./src/game-models.json",
     "./published/definitions.json": "./src/published/definitions.json",
     "./stories/scene-drafts": "./src/stories/scene-drafts.ts",
     "./station-services": "./src/station-services.ts",
