@@ -1,4 +1,3 @@
-import { fitFirstCrate } from "./first-cargo";
 import {
   atStationBuilder,
   requireStationExit,
@@ -633,7 +632,6 @@ export function settleStorage(
       fail("Something lies on the floor where a piece would stand");
   for (const { socket, name } of fresh)
     issueEmptySocketStorage(ctx, ship.id, socket.key, name);
-  fitFirstCrate(ctx, ship.id);
 }
 
 // ------------------------------------------------------------------ building
