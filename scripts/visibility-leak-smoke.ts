@@ -1117,7 +1117,13 @@ export async function crewPassSmoke(
     return handle;
   };
   const own = await ask(watcher, ["SELECT * FROM own_crew_pass"]);
-  assert.equal(passes(watcher).length, 0);
+  // Shared from the start, without a word from the operator, and off and on again.
+  await wait(() => passes(watcher).length === 1, "a room is shared by itself");
+  turn(false);
+  await wait(
+    () => passes(watcher).length === 0 && raw.count() === 2n,
+    "sharing is off",
+  );
   turn(true);
   await wait(
     () => joined.ready && passes(watcher).length === 1 && raw.count() === 0n,
@@ -1159,6 +1165,8 @@ export async function crewPassSmoke(
         "crew fallback restored",
       );
       assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+      // The rest of the smoke plays as the game does.
+      turn(true);
       own.unsubscribe();
       wrong.unsubscribe();
       // Keep the joined table listening until the station smoke disconnects.

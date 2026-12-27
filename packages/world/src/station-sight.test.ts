@@ -523,10 +523,11 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     open(key)
       .map((r) => r.characterId)
       .sort();
+  let turns = 0;
   const on = (enabled: boolean) =>
     harness.withReducerTx(operatorAuth, (ctx) =>
       operatorSetCrewPasses(ctx, {
-        operationId: "switch-crew-" + enabled,
+        operationId: "switch-crew-" + ++turns,
         on: enabled,
       }),
     );
@@ -535,6 +536,9 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
       expect(placeInStationRoom(ctx, other, stationId, room)).toBe(true),
     );
   place("general");
+  // Without a word from the operator a world with a secret shares its rooms.
+  expect(ids(pass()!)).toEqual([characterId, other].sort());
+  on(false);
   expect(pass()).toBeUndefined();
   const before = JSON.parse(show("currentInteriorCrew", view()));
   on(true);

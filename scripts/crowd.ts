@@ -165,7 +165,8 @@ async function setup() {
       ...STARTER_PILOT_POSE.approach.map(String),
     );
   operator("operator_set_area_passes", '"crowd-areas"', "true");
-  if (shared) operator("operator_set_crew_passes", '"crowd-rooms"', "true");
+  // Rooms are shared by themselves; without them only on request.
+  operator("operator_set_crew_passes", '"crowd-rooms"', String(shared));
   for (let i = 0; i < n; i += 10) {
     await Promise.all(
       players.slice(i, i + 10).map((p, j) => p.play(i + j >= walkers)),

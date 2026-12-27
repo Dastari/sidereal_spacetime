@@ -35,6 +35,8 @@ type Schema = InferSchema<typeof world>;
 type Context = ReducerCtx<Schema>;
 type View = Pick<ViewCtx<Schema>, "db" | "sender">;
 type Shared = Pick<AnonymousViewCtx<Schema>, "db">;
+/** Without a row rooms are shared as soon as the world has its lasting secret. A row is what an
+ * operator said last: a new generation, or an empty one while sharing is off. */
 export const crewPassSwitch = table(
   { name: "crew_pass_switch" },
   { id: t.u8().primaryKey(), generation: t.string() },
@@ -69,13 +71,12 @@ export function setCrewPasses(
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
   if (args.on && !db.lastingSecretRow.id.find(0))
     throw new SenderError("The world has no secret yet");
-  db.crewPassSwitch.id.delete(0);
+  const row = { id: 0, generation: args.on ? args.operationId : "" };
+  if (db.crewPassSwitch.id.find(0)) db.crewPassSwitch.id.update(row);
+  else db.crewPassSwitch.insert(row);
   for (const row of [...db.crewReady.iter()])
     db.crewReady.connectionId.delete(row.connectionId);
-  if (args.on) {
-    db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
-    checkStationSights(db);
-  }
+  if (args.on) checkStationSights(db);
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
@@ -85,6 +86,13 @@ export function setCrewPasses(
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+
+/** Undefined: nobody shares a room now. */
+const generationOf = (ctx: Shared) => {
+  const row = ctx.db.crewPassSwitch?.id.find(0);
+  if (row) return row.generation || undefined;
+  return ctx.db.lastingSecretRow?.id.find(0) ? "from the start" : undefined;
+};
 
 // Reject fabricated areas before scanning the station or depending on its rows.
 function seal(ctx: Shared, area: string) {
@@ -143,7 +151,7 @@ function signedRoom(
   return pass;
 }
 function room(ctx: Shared, stationId: string, roomId: string) {
-  const generation = ctx.db.crewPassSwitch.id.find(0)?.generation;
+  const generation = generationOf(ctx);
   if (!generation) return;
   const station = stationStructureOf(ctx, stationId);
   if (!station?.rooms.has(roomId)) return;
@@ -183,7 +191,7 @@ function room(ctx: Shared, stationId: string, roomId: string) {
 }
 
 function ownRoom(ctx: View) {
-  if (!ctx.db.crewPassSwitch?.id.find(0)) return;
+  if (!generationOf(ctx)) return;
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return;
   const place = stationPlace(ctx, actor);
