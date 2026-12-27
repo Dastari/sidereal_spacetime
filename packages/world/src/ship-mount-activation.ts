@@ -2657,7 +2657,7 @@ export function ownScannerPlot(
       sourceId: source.shipId,
       systemId: source.systemId,
       arcs,
-      echoes: addPingEchoes(ctx, source, mark, echoes),
+      echoes: remote ? echoes : addPingEchoes(ctx, source, mark, echoes),
       gravity,
     },
   ];

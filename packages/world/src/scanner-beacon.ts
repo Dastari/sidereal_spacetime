@@ -197,6 +197,7 @@ export function beaconPlot(
     if (d <= rangeM * fraction)
       echoes.push({
         channel,
+        pingedUntilMs: undefined,
         station: false,
         platform: false,
         hostile: false,
