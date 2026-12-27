@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { stationDip } from "@sidereal/sim/station-failing-power";
 import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -242,13 +243,15 @@ export function attachStationShops(
       );
     },
     /** After `look`: the people behind the counters go on with their day. */
-    live(frame: Omit<PeopleFrame, "visible" | "sold">) {
+    live(frame: Omit<PeopleFrame, "visible" | "sold" | "dip">) {
+      const dip = stationDip(plan, frame.sharedMs);
       const shift = posts.shift(frame.sharedMs, !!frame.escape);
       const moved = visitors.follow(frame.sharedMs, !!frame.escape);
       const changed = people.update({
         ...frame,
         visible: view.rooms.visible,
         sold,
+        ...(dip && dip.at > 0.8 && dip.at < 4 && { dip: dip.n }),
       });
       sold.clear();
       return changed || moved || shift;

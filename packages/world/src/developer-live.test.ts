@@ -661,8 +661,11 @@ describe("stations and people", () => {
         worldModule.developerEconomy(asked(who), {}),
       );
     expect(() => answer(player)).toThrow("Developer access required");
-    const station = answer().stations.find((s) => s.id === id)!,
+    const initial = answer();
+    expect(initial.quests?.["first-job"]?.xp).toBeGreaterThan(0);
+    const station = initial.stations.find((s) => s.id === id)!,
       [, good] = station.shelves.find(([shop]) => shop === "general")!;
+    expect(station.purse).toBeGreaterThan(0);
     const edit = { of: { good }, field: "price", to: 1.5 } as const,
       dearer: DeveloperChange = { do: "economy", edits: [edit] };
     const seen = () =>
