@@ -217,6 +217,11 @@ const PIECES = read({
     "Seat",
     "A padded bench for two with a high back.",
   ],
+  "bunk.open.2": [
+    "Bunk bed",
+    "Bed",
+    "Two made beds, one above the other, and drawers for what you carry.",
+  ],
   "bunk.pod.2": [
     "Sleeping pods",
     "Bed",
@@ -456,10 +461,15 @@ const PIECES = read({
     "Shooting range",
     "A board with rings on a steel stand. Aim for the middle.",
   ],
+  "engine.stand.3": [
+    "Engine on a stand",
+    "Ship part",
+    "An engine out of its ship, open at the side so that somebody can get at it.",
+  ],
   "frame.wall.3": [
-    "Test frame",
-    "Shooting range",
-    "Holds a wall panel, to see what a weapon does to it.",
+    "Panel frame",
+    "Workshop",
+    "Holds a wall or hull panel upright while somebody works on it, or shoots at it.",
   ],
   "fridge.1": ["Cool store", "Kitchen", "Keeps food cold. Close the door."],
   "gantry.4": [
@@ -667,9 +677,30 @@ const PIECES = read({
     "Shooting range",
     "Stand here and point the weapon that way, never this way.",
   ],
+  "plate.hull.2": [
+    "Hull plate",
+    "Ship part",
+    "Armour for the outside of a ship, ready to be fitted.",
+  ],
+  "plate.hull.open.2": [
+    "Open hull plate",
+    "Ship part",
+    "The skin is off. What you see are the ribs and cables behind it.",
+  ],
+  "hull.section.6": [
+    "Hull section",
+    "Ship part",
+    "A length of hull on its cradles. In the middle the frames are still bare.",
+  ],
+  "rug.10": RUG,
   "rug.3": RUG,
   "rug.4": RUG,
   "rug.6": RUG,
+  "suit.stand.1": [
+    "Space suit",
+    "Suit room",
+    "Checked, filled and ready to step into. It belongs to the station.",
+  ],
   "scan.bag": [
     "Bag scanner",
     "Security",
@@ -1308,6 +1339,27 @@ export function readStationThingId(selected: string | undefined) {
   return id && SORTS.includes(sort!)
     ? { sort: sort as StationThingSort, id }
     : undefined;
+}
+
+/** Parts of a production line: `<line>#<part>`, and `<line>#<slot>:<stock key>` for
+ * a crate on a belt. */
+export const linePartId = (line: string, part: string | number) =>
+  `${line}#${part}`;
+export const lineCrateId = (line: string, slot: number, product = "") =>
+  linePartId(line, `${slot}:${product}`);
+/** Reads them again. The key of graded goods ends in `#G2` or `#G3`, and the id of a
+ * line may hold both separators, so a crate is cut at its slot number. */
+export function readLinePart(
+  sort: StationThingSort,
+  id: string,
+): { line: string; part: string; product?: string } | undefined {
+  const [, line, part, product] =
+    (sort === "crate" ? /^(.+)#(\d+)(?::(.*))?$/s : /^(.+)#([^#]*)$/s).exec(
+      id,
+    ) ?? [];
+  return line === undefined
+    ? undefined
+    : { line, part: part!, ...(product && { product }) };
 }
 
 export interface StationPieceRow {

@@ -212,6 +212,26 @@ describe("a draft", () => {
     expect(steps(id)).toEqual(["Moved Chair", "Turned Chair"]);
     expect(() => change(id, { do: "redo" })).toThrow("nothing to redo");
   });
+  test("says what somebody writes about it, with undo, and refuses a text that is too long", () => {
+    const id = open(),
+      about = (role: string) => ({
+        do: "edit",
+        commands: [
+          { do: "about", role, faction: "Teal", description: "For two." },
+        ],
+      }),
+      before = read(id).document;
+    change(id, about("Courier"));
+    expect(read(id).document).toMatchObject({
+      ...{ role: "Courier", faction: "Teal", description: "For two." },
+      rooms: before.rooms,
+    });
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(before);
+    change(id, { do: "redo" });
+    expect(read(id).document.role).toBe("Courier");
+    expect(() => change(id, about("x".repeat(41)))).toThrow(/40 letters/);
+  });
   test("is changed once by the same call, and never on top of an old look", () => {
     const id = open(),
       operationId = change(id, move, { revision: 1n });

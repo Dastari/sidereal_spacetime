@@ -118,10 +118,12 @@ for (;;) {
     if (url) {
       await size(...(wanted ?? [1600, 900]));
       await open(url, ready);
-      const said = script ? await js(script) : undefined;
-      const { data } = await page("Page.captureScreenshot", { format: "png" });
+      const { png, ...said } = Object((script && (await js(script))) || {}),
+        data = png
+          ? png.split(",")[1]
+          : (await page("Page.captureScreenshot", { format: "png" })).data;
       writeFileSync(`${out}/${name}.png`, Buffer.from(data, "base64"));
-      console.log(name, Date.now() - from, "ms", JSON.stringify(said ?? ""));
+      console.log(name, Date.now() - from, "ms", JSON.stringify(said));
     } else {
       await open("asset-sheet.html", "window.__sheetReady");
       const { png, measures } = await js(

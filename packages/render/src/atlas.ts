@@ -14,6 +14,8 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateLineSystem } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
 import { loadAtlasPiece, type AtlasPiece } from "./atlas-pieces";
@@ -43,10 +45,32 @@ export type AtlasMeasure = {
   outline?: [number, number][];
 };
 
+/** Lines on whole metres of the model's own frame, one metre further than it. */
+function floorUnder(world: Scene, min: Vector3, max: Vector3, shown: boolean) {
+  const x0 = Math.floor(min.x) - 1,
+    x1 = Math.ceil(max.x) + 1,
+    z0 = Math.floor(min.z) - 1,
+    z1 = Math.ceil(max.z) + 1,
+    y = min.y - 0.002,
+    // A whole station wall needs no thousand lines.
+    step = Math.max(1, Math.ceil(Math.max(x1 - x0, z1 - z0) / 60)),
+    lines: Vector3[][] = [];
+  for (let x = x0; x <= x1; x += step)
+    lines.push([new Vector3(x, y, z0), new Vector3(x, y, z1)]);
+  for (let z = z0; z <= z1; z += step)
+    lines.push([new Vector3(x0, y, z), new Vector3(x1, y, z)]);
+  const mesh = CreateLineSystem("metres", { lines }, world);
+  mesh.color = new Color3(0.2, 0.45, 0.7);
+  mesh.alpha = 0.7;
+  mesh.setEnabled(shown);
+  return mesh;
+}
 /** Share a single context across a page of stills. Only the selected model accepts input. */
 export function createAtlasStage(
   canvas: HTMLCanvasElement,
   interactive: boolean,
+  /** After each picture, for a canvas that somebody else draws from. */
+  drawn: () => void = () => {},
 ) {
   const engine = new Engine(canvas, true, {
     alpha: true,
@@ -57,6 +81,9 @@ export function createAtlasStage(
   let panels: ReturnType<typeof panelLayer> | undefined;
   let panelFinish = cleanPanels;
   let measure: AtlasMeasure | undefined;
+  let extent: [number, number, number] | undefined;
+  let floor: AbstractMesh | undefined;
+  let floorShown = false;
   const controls = playback();
   let animate: ReturnType<typeof machineryMotion>;
   let activeClip: Scene["animationGroups"][number] | undefined;
@@ -73,6 +100,7 @@ export function createAtlasStage(
       animate?.((now - last) / 1000);
       last = now;
       scene.render();
+      drawn();
       if (
         activeClip?.isPlaying ||
         (animate && !controls.paused && controls.state !== "off")
@@ -120,7 +148,51 @@ export function createAtlasStage(
     get measure() {
       return measure;
     },
+    /** Length, width and height in metres. */
+    get size() {
+      return extent;
+    },
     draw,
+    /** A canvas outside of the page has no size and no pointer of its own. */
+    resize(width: number, height: number) {
+      const [w, h] = [width, height].map((v) => Math.max(1, Math.round(v)));
+      if (canvas.width === w && canvas.height === h) return;
+      canvas.width = w;
+      canvas.height = h;
+      engine.setHardwareScalingLevel(1);
+      engine.resize();
+      draw();
+    },
+    turn(dx: number, dy: number) {
+      const camera = scene?.activeCamera;
+      if (!(camera instanceof ArcRotateCamera)) return;
+      camera.alpha += dx;
+      camera.beta = Math.min(3.1, Math.max(0.04, camera.beta + dy));
+      draw();
+    },
+    zoom(factor: number) {
+      const camera = scene?.activeCamera;
+      if (!(camera instanceof ArcRotateCamera)) return;
+      camera.radius = Math.min(
+        camera.upperRadiusLimit ?? Infinity,
+        Math.max(camera.lowerRadiusLimit ?? 0, camera.radius * factor),
+      );
+      draw();
+    },
+    lookFrom(view: AtlasView) {
+      const camera = scene?.activeCamera;
+      if (!(camera instanceof ArcRotateCamera)) return;
+      reset();
+      if (view !== "quarter") camera.alpha = view === "side" ? 0 : Math.PI / 2;
+      if (view !== "quarter") camera.beta = view === "top" ? 0.04 : Math.PI / 2;
+      draw();
+    },
+    /** Squares of one metre under the model. */
+    showFloor(on: boolean) {
+      floorShown = on;
+      floor?.setEnabled(on);
+      draw();
+    },
     reset() {
       reset();
       draw();
@@ -146,6 +218,8 @@ export function createAtlasStage(
     clear() {
       panels = undefined;
       measure = undefined;
+      extent = undefined;
+      floor = undefined;
       activeClip = undefined;
       animate = undefined;
       scene?.dispose();
@@ -165,6 +239,8 @@ export function createAtlasStage(
       if (stopped) return;
       panels = undefined;
       measure = undefined;
+      extent = undefined;
+      floor = undefined;
       activeClip = undefined;
       scene?.dispose();
       animate = undefined;
@@ -267,6 +343,8 @@ export function createAtlasStage(
         min.minimizeInPlace(point);
         max.maximizeInPlace(point);
       }
+      extent = [size.x, size.z, size.y];
+      if (interactive) floor = floorUnder(world, min, max, floorShown);
       const span = Vector3.Distance(min, max);
       if (!Number.isFinite(span) || span < 0.00001 || span > 1e6)
         throw Error("Empty geometry");
@@ -399,6 +477,7 @@ export function createAtlasStage(
           return [p.x, p.y];
         });
       }
+      drawn();
       if (animate) draw();
       return model.materials
         .filter((m) => m instanceof PBRMaterial)

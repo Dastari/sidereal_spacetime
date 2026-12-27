@@ -687,10 +687,10 @@ export function createBuildSite(input: {
     if (spare && spare.powerKw < 0) {
       const load = Math.ceil(lineLoadKw(need));
       const free = Math.max(0, Math.floor(spare.powerKw + lineLoadKw(need)));
-      return `Not enough power: ${it} ${needs} ${load} kW, and the ship has ${free} kW left. Put in a reactor at a Ship Hall.`;
+      return `Not enough power: ${it} ${needs} ${load} kW, and there are ${free} kW left. Put in a reactor first.`;
     }
     if (spare && spare.heatKw < 0)
-      return `Not enough cooling: with ${it === "it" ? "it" : "them"} the ship gets ${Math.ceil(-spare.heatKw)} kW more heat than it can carry away. Put in a radiator at a Ship Hall.`;
+      return `Not enough cooling: with ${it === "it" ? "it" : "them"} there is ${Math.ceil(-spare.heatKw)} kW more heat than can be carried away. Put in a ${budget?.pumpShort ? "coolant pump" : "radiator"} first.`;
     const machines = [layout, ...elsewhere].reduce(
       (n, line) => n + line.machines.length,
       0,

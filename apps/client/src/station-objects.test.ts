@@ -156,6 +156,20 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
     ).toBe(true);
     expect(crate!.actions).toEqual([]);
 
+    // The key of graded goods and the id of a line hold the same signs (#2381).
+    for (const id of ["line-1", "ship-1/built:room#2"])
+      for (const grade of ["G2", "G3"]) {
+        const lines = [{ ...baseInput.lines[0]!, id }],
+          graded = stationThingId("crate", `${id}#0:iron-ore#${grade}`),
+          name = "IRON ORE · " + grade;
+        expect(
+          shipLineDetails(graded, { lines, from: baseInput.spot }),
+        ).toMatchObject({ name });
+        expect(
+          stationObjectDetails(graded, { ...baseInput, lines }),
+        ).toMatchObject({ name });
+      }
+
     const large = shipLineDetails(stationThingId("store", "line-1#ore"), {
       lines: baseInput.lines,
       from: { x: 54, y: 54 },

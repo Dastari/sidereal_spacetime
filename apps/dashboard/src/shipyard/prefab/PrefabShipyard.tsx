@@ -103,7 +103,7 @@ import {
   removeTopDeck,
   topDeck,
 } from "./deck-draft";
-import { defaultCentreline } from "./symmetry";
+import { defaultCentreline } from "@sidereal/content/prefab-symmetry";
 import { ToolPanel } from "./ToolPanel";
 import { usePrefabDocument, type PrefabStore } from "./usePrefabDocument";
 import { NumberField } from "./fields";

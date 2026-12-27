@@ -25,6 +25,7 @@ import type world from "./index";
 
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
+import { addOrigins, readOrigins, takeLot } from "./goods-origin";
 import { consumePatchKits } from "./patch-kits";
 import { prefabBindingOf, requireAlive } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -661,7 +662,7 @@ function settleLineMaterial(
     binding = instance && prefabBindingOf(instance);
   if (!state || !binding) return;
   const paid = JSON.parse(state.paidJson) as Record<string, number>,
-    crafted = new Set(JSON.parse(state.craftedJson) as string[]);
+    origins = readOrigins(state.craftedJson, paid);
   const cost = linesCost(
     {
       routes: persistedServiceRoutesOf(ctx.db, shipId),
@@ -678,14 +679,20 @@ function settleLineMaterial(
   const claim = berthClaimOf(ctx.db, shipId),
     stationId = claim?.phase === "docked" ? claim.stationId : "";
   if (Object.keys(back).length)
-    returnMaterials(ctx, actor, shipId, stationId, back, crafted);
+    returnMaterials(
+      ctx,
+      actor,
+      shipId,
+      stationId,
+      back,
+      takeLot(paid, origins, back),
+    );
   if (Object.keys(takes).length)
-    for (const id of takeMaterials(ctx, actor, shipId, stationId, takes))
-      crafted.add(id);
+    addOrigins(origins, takeMaterials(ctx, actor, shipId, stationId, takes));
   ctx.db.shipServiceGraphState.shipId.update({
     ...state,
     paidJson: JSON.stringify(cost),
-    craftedJson: JSON.stringify([...crafted].filter((id) => cost[id]).sort()),
+    craftedJson: JSON.stringify(origins),
   });
 }
 

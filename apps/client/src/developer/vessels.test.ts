@@ -5,7 +5,11 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { editStation } from "@sidereal/sim/station-draft";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
-import { editVessel, DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
+import {
+  editVessel,
+  DEVELOPER_PROFILE,
+  hullAddCandidates,
+} from "@sidereal/sim/vessel-edit";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import {
@@ -26,6 +30,12 @@ vi.mock("@sidereal/canvas-ui/developer", async (actual) => {
       },
     }),
     createDeveloperNameDialog: () => ({
+      isOpen: () => false,
+      open: vi.fn(),
+      close: vi.fn(),
+      draw: vi.fn(),
+    }),
+    createDeveloperWordsDialog: () => ({
       isOpen: () => false,
       open: vi.fn(),
       close: vi.fn(),
@@ -75,6 +85,42 @@ describe("Vessels room helpers", () => {
     expect(diff.changes.some((c) => c.label.includes("Removed"))).toBe(true);
     expect(diff.lines.some((l) => l.includes("Moves"))).toBe(true);
     expect(diff.lines.some((l) => l.includes("Removes"))).toBe(true);
+  });
+
+  test("vesselComparison tells of every kind of change, so that each can be published", () => {
+    const labels = (after: typeof WREN) => {
+      const { changes, lines, totalDiffs } = vesselComparison(
+        WREN,
+        after,
+        catalog,
+      );
+      expect(lines).toHaveLength(totalDiffs);
+      return changes
+        .filter((c) => c.group !== "Performance")
+        .map((c) => c.label);
+    };
+    expect(labels(structuredClone(WREN))).toEqual([]);
+    const cell = hullAddCandidates(WREN, catalog, DEVELOPER_PROFILE)[0]!,
+      hull = editVessel(WREN, [{ do: "hull-add", cell }], {
+        catalog,
+        profile: DEVELOPER_PROFILE,
+      });
+    if (!hull.ok) throw Error(JSON.stringify(hull));
+    expect(labels(hull.document)).toContain("Shape of the hull");
+    const [room, ...rooms] = WREN.rooms;
+    expect(labels({ ...WREN, rooms })).toContain(
+      `Removed ${room!.label.toUpperCase()}`,
+    );
+    expect(labels({ ...WREN, edges: WREN.edges.slice(1) })).toEqual([
+      "Walls and doors changed",
+    ]);
+    expect(labels({ ...WREN, description: "Another" })).toEqual([
+      "New description",
+    ]);
+    expect(labels({ ...WREN, faction: "Another" })).toEqual(["Maker"]);
+    expect(labels({ ...WREN, wakeBeside: "elsewhere" })).toEqual([
+      "Other parts of the design",
+    ]);
   });
 
   test("checksForVessel reports validation errors when hull volumes are missing", () => {
