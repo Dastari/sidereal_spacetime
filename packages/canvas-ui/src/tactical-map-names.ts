@@ -91,6 +91,8 @@ export function writeNames(
   names: readonly ChartName[],
   keep: readonly Rect[],
   held: HeldSides = new Map(),
+  /** Where names may stand. Left out: the screen, clear of the tools above and below. */
+  within: Rect = { x: 5, y: 56, w: ui.width - 10, h: ui.height - 112 },
 ) {
   const taken = [...keep],
     written = new Map<string, Rect>();
@@ -102,10 +104,10 @@ export function writeNames(
       h = lines.reduce((sum, line) => sum + line.size + 4, 0),
       onScreen = places(name, w, h)
         .map((b, side) => ({ ...b, side }))
-        .filter((b) => b.x >= 5 && b.x + w <= ui.width - 5),
+        .filter((b) => b.x >= within.x && b.x + w <= within.x + within.w),
       // Clear of the tools above and below.
       clear = onScreen.filter(
-        (b) => b.y > 56 && b.y + h < ui.height - 56 && !hidden(b),
+        (b) => b.y > within.y && b.y + h < within.y + within.h && !hidden(b),
       ),
       last = held.get(name.id),
       stayed = last && Math.hypot(last.x - name.at.x, last.y - name.at.y) < 12,
