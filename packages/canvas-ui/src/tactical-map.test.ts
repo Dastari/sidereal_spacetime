@@ -693,3 +693,41 @@ it("lets the name of an area give way to every other name, and leaves its sign a
   menu(500, 120);
   expect(words).toContain("PIRATES IN THE ICE");
 });
+
+it("keeps aging an open chart when the only contact is a lost scanner fix", () => {
+  let now = 1000;
+  const survey: Survey = {
+    detail: new Map(),
+    overview: new Map(),
+    ready: true,
+    focus: vi.fn(),
+    dispose: vi.fn(),
+    scanner: {
+      arcs: [],
+      gravity: [],
+      echoes: [
+        {
+          contactId: "fix",
+          station: false,
+          platform: false,
+          channel: "EM",
+          x: 0,
+          y: 500,
+          faction: "Unknown",
+          hostile: false,
+          atWar: false,
+          seenMs: Date.now() - 3000,
+        },
+      ],
+    },
+  };
+  const { chart, show } = open(
+    { chartContacts: () => [], chart: () => survey },
+    {},
+  );
+  expect(show()).toContain("Last known position");
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const before = chart.revision();
+  now += 1000;
+  expect(chart.revision()).not.toBe(before);
+});

@@ -602,9 +602,11 @@ export function drawLeadAreas(
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
 const standing = (q: ChartContact) =>
-  q.faction +
-  "  ·  " +
-  (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
+  q.seenMs
+    ? "Last known position"
+    : q.faction +
+      "  ·  " +
+      (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
 const contactTone = (q: ChartContact) =>
   q.hostile || q.atWar ? palette.red : palette.muted;
 
@@ -659,11 +661,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     hadContacts = false;
   function revision() {
     if (view.moving) return String(performance.now());
-    if (!actions.chartContacts) return "map";
+    if (!actions.chartContacts && !survey) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
       lastScan = tick;
-      if (!hadContacts) hadContacts = actions.chartContacts().length > 0;
+      if (!hadContacts)
+        hadContacts =
+          !!actions.chartContacts?.().length ||
+          !!survey?.scanner?.echoes.length;
     }
     return hadContacts ? "scan" + tick : "map";
   }
@@ -832,7 +837,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
     const scanned = [...(actions.chartContacts?.() ?? [])];
-    hadContacts = scanned.length > 0;
+    hadContacts = scanned.length > 0 || !!scanner?.echoes.length;
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
       if (

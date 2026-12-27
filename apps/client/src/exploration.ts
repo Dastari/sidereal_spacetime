@@ -51,6 +51,13 @@ export function openExploration(
       queueMicrotask(rebuild);
     }
   }
+  const plot = c.db.ownScannerPlot;
+  const history = c.db.ownScannerHistory;
+  for (const source of [plot, history]) {
+    source.onInsert(invalidate);
+    source.onUpdate(invalidate);
+    source.onDelete(invalidate);
+  }
   discoveries.onInsert(schedule);
   discoveries.onUpdate(schedule);
   discoveries.onDelete(schedule);
@@ -116,6 +123,11 @@ export function openExploration(
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      for (const source of [plot, history]) {
+        source.removeOnInsert(invalidate);
+        source.removeOnUpdate(invalidate);
+        source.removeOnDelete(invalidate);
+      }
       discoveries.removeOnInsert(schedule);
       discoveries.removeOnUpdate(schedule);
       discoveries.removeOnDelete(schedule);
