@@ -80,6 +80,7 @@ import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
+import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -879,7 +880,6 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import * as jumpDrive from "./jump-drive";
-import { clean as plainText } from "./plain-text";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
