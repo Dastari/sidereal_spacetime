@@ -206,6 +206,8 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     diameter: Math.max(1, 2 * model.radiusM),
     tint: shieldTint(row.strength),
     broken: row.strength < BROKEN,
+    /** Its flash may be a big one. */
+    bright: false,
     seed: Number(row.sequence % 9973n),
     power:
       1.15 +
@@ -253,13 +255,22 @@ function shatter(
       left = (1 - v) ** 1.3;
     batch.piece(
       ...([Shape.Chip, px, roof + 0.1, pz, r, turn, tint] as const),
-      ...([0.5 * left, h, r * flip] as const),
+      ...([0.62 * left, h, r * flip] as const),
     );
-    // The edge that broke is the bright part of it.
-    batch.piece(
-      ...([Shape.Beam, px, roof + 0.12, pz, r * 1.15, turn, tint] as const),
-      ...([1.3 * left, 0, 0.12 * size + 0.1 * r * flip] as const),
-    );
+    // Two edges of it shine, like broken glass.
+    const wide = r * flip * 0.8;
+    for (const [side, along, lean, long] of [
+      [1, 0, 0.12, 0.95],
+      [-0.1, -0.85, 1.35, 0.7 * flip],
+    ] as const)
+      batch.piece(
+        Shape.Beam,
+        px + Math.cos(turn) * wide * side + Math.sin(turn) * r * along,
+        roof + 0.12,
+        pz - Math.sin(turn) * wide * side + Math.cos(turn) * r * along,
+        ...([r * long, turn + lean, tint, 1.3 * left, 0] as const),
+        0.07 * size,
+      );
   }
 }
 const blank = (): RibbonPoint => ({
@@ -274,7 +285,8 @@ export function createShieldWaves() {
   const seen = new Map<string, bigint>();
   const waves: Pulse[] = [];
   let a = blank(),
-    b = blank();
+    b = blank(),
+    brightAt = -Infinity;
   return (
     rows: readonly ShieldImpactEvent[],
     resolve: (id: string) => Target | undefined,
@@ -297,6 +309,11 @@ export function createShieldWaves() {
       seen.set(row.key, row.sequence);
       const pulse = wave(target, row, now + delay(row));
       if (pulse) {
+        // Several sides of a ship may give way at once: no more than three big flashes a second.
+        if (pulse.broken && Math.abs(pulse.start - brightAt) > 340) {
+          pulse.bright = true;
+          brightAt = pulse.start;
+        }
         if (waves.length >= 16) waves.shift();
         waves.push(pulse);
       }
@@ -365,7 +382,7 @@ export function createShieldWaves() {
             b.x,
             pulse.roof,
             b.z,
-            (pulse.broken ? 1.6 * pulse.width + 1.5 : 1.85) *
+            (pulse.bright ? 1.6 * pulse.width + 1.5 : 1.85) *
               Math.min(2, scale),
             tint,
             (1 - t) ** 3 * (reduced ? 0.36 : 1.7),
