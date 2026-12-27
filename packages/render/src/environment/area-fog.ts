@@ -224,7 +224,8 @@ void main(){
    // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
    seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
-   c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+   // Only strong ones are white-hot: weak ones would be grey.
+   c+=(mix(fogThreads.rgb,vec3(1.),.78*smoothstep(.1,.5,fogThreads.w))*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
