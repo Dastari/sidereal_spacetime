@@ -477,10 +477,19 @@ export { roofHeight };
 
 const PALE = "#dfe6f0";
 
-/** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
+/** Just above the top of an armour plate, as high as other print on roofs. */
+const CODE_UP_M = 0.5;
+
+/** Berth numbers on the roofs, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   if (typeof document === "undefined") return;
-  type Mark = { text: string; at: StationPoint; up: number; height: number };
+  type Mark = {
+    text: string;
+    at: StationPoint;
+    up: number;
+    height: number;
+    turn?: number;
+  };
   const colors: string[] = [];
   const marks: Mark[] = [];
   const add = (mark: Mark, color: string) => {
@@ -507,9 +516,9 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       district(ring.lane)?.color ?? PALE,
     );
   const onLanes = marks.length;
-  for (const { berth, text, at, height } of stationRoofCodes(plan))
+  for (const { berth, text, at, height, turn } of stationRoofCodes(plan))
     add(
-      { text, at, up: roofHeight(plan, at) + 0.6, height },
+      { text, at, up: roofHeight(plan, at) + CODE_UP_M, height, turn },
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
     );
   const row = CODE_ROW_PX,
@@ -544,8 +553,9 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     });
     texture.update();
   };
-  marks.forEach(({ at, up, height }, i) => {
-    const h = height / 2,
+  marks.forEach(({ at, up, height, turn = 0 }, i) => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)],
+      h = height / 2,
       w = (h * width) / row,
       n = quads.positions.length / 3;
     for (const [u, v] of [
@@ -554,7 +564,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       [1, 1],
       [-1, 1],
     ] as const) {
-      quads.positions.push(at[0] + u * w, up, -(at[1] + v * h));
+      quads.positions.push(
+        at[0] + c * u * w - s * v * h,
+        up,
+        -(at[1] + s * u * w + c * v * h),
+      );
       quads.normals.push(0, 1, 0);
       quads.uvs.push(
         ((i % cols) + (u + 1) / 2) / cols,

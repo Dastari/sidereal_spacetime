@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { roofHeight } from "../station-docking";
-import { stationRoofCodes } from "../station-docking/roof-codes";
+import { roofUnder, stationRoofCodes } from "../station-docking/roof-codes";
 import { stationPrintsBesideCodes } from "../station/roof-fields";
 import { roofParts } from "./roof-parts";
-import type { KitRoofTile } from "./roof-tiles";
+import { roofTiles, type KitRoofTile } from "./roof-tiles";
 
 const plate = (x: number, y: number): KitRoofTile => ({
   id: "roof.armour.8x4",
@@ -41,6 +41,42 @@ it("carries the number of every berth once, on a roof, large enough for the helm
       expect(caps[0], `${plan.id} ${id}`).toBeGreaterThan(2.4);
     }
   }
+});
+
+it("lays every code in the middle of dark plates that are larger than it", () => {
+  for (const plan of STATION_PLANS)
+    for (const { at, width, cap, berth } of stationRoofCodes(plan)) {
+      const { room, at: mid } = roofUnder(plan, at)!,
+        [x0, y0, x1, y1] = room.rect,
+        [w, d] = [x1 - x0, y1 - y0],
+        x = mid[0] - x0,
+        y = mid[1] - y0,
+        plates = roofTiles(w, d, 1, false, [
+          [x - width / 2, y - cap / 2, x + width / 2, y + cap / 2],
+        ])
+          .filter(({ id }) => id.startsWith("roof.armour.dark."))
+          .map(({ id, x, y }) => ({
+            x,
+            y,
+            size: id.match(/\d+/g)!.map(Number),
+          }))
+          .filter(
+            (p) =>
+              p.x < x + width / 2 &&
+              p.x + p.size[0]! > x - width / 2 &&
+              p.y < y + cap / 2 &&
+              p.y + p.size[1]! > y - cap / 2,
+          ),
+        left = Math.min(...plates.map((p) => p.x)),
+        right = Math.max(...plates.map((p) => p.x + p.size[0]!)),
+        low = Math.min(...plates.map((p) => p.y)),
+        high = Math.max(...plates.map((p) => p.y + p.size[1]!));
+      const name = `${plan.id} ${berth.id}`;
+      expect((left + right) / 2, name).toBeCloseTo(x);
+      expect((low + high) / 2, name).toBeCloseTo(y);
+      expect(right - left, name).toBeGreaterThan(width + 0.9);
+      expect(high - low, name).toBeGreaterThan(cap + 0.9);
+    }
 });
 
 it("keeps the code of a berth clear of a higher roof behind it", () => {
