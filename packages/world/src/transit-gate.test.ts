@@ -146,6 +146,7 @@ function makeFixture() {
       by_instance: "instanceId",
     }),
     constructionFlightBinding: mockTable("shipId"),
+    constructionPilotSeat: mockTable("characterId"),
     constructionPassengerVisit: mockTable("characterId"),
     stationVisitorAdmission: mockTable("characterId"),
     evaBody: mockTable("characterId"),
