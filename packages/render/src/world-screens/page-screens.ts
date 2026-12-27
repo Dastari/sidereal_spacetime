@@ -70,8 +70,11 @@ const GLIDE_S = 0.55;
 const CLEAR_M = 0.06;
 /** The page lies so far before the glass. */
 const LIFT_M = 0.006;
-/** The edge of a built-in keyboard can stand right before the status line. */
-const BUILT_CLEAR_M = LIFT_M + 0.008;
+/** Allow just the page and a rounding margin past the near plane. Even
+ * a centimetre of the desk can put a rail across the keys. A horizontal
+ * tablet also needs the small difference in depth between its two edges. */
+const BUILT_CLEAR_M = LIFT_M + 0.0002;
+const TABLET_TILT = 0.01;
 /** From the glass of a panel back to its wall. */
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
@@ -404,7 +407,7 @@ export function attachPageScreens(
     if (screen.leanDeg === 90) {
       Vector3.TransformNormalFromFloatsToRef(
         0,
-        -0.01,
+        -TABLET_TILT,
         1,
         root.getWorldMatrix(),
         front,
@@ -460,7 +463,11 @@ export function attachPageScreens(
       );
       camera.alpha = Math.atan2(offset.z, offset.x);
       // Whoever stands before the glass is not in the way of the one who uses it.
-      const gap = glideTo.screen.mount === "built" ? BUILT_CLEAR_M : CLEAR_M;
+      const { mount, leanDeg, heightM } = glideTo.screen,
+        gap =
+          mount === "built"
+            ? BUILT_CLEAR_M + (leanDeg === 90 ? (heightM * TABLET_TILT) / 2 : 0)
+            : CLEAR_M;
       return t ** 3 * Math.max(0, camera.radius - gap);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */

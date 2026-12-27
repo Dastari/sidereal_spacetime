@@ -223,7 +223,7 @@ Object.assign(window, { __interface: sheet });
 
 /** Local review only. One row per page, one column per physical device.
  * Change the theme with the arrow keys or pass ?matrix=medical. */
-async function matrix(theme: ScreenTheme) {
+async function matrix(theme: ScreenTheme, preview?: AbortSignal) {
   await loadCanvasFonts();
   const canvas = document.createElement("canvas"),
     w = 260,
@@ -237,11 +237,21 @@ async function matrix(theme: ScreenTheme) {
   ctx.fillStyle = "#e5ecff";
   const label = theme === "covert" ? "Restricted" : theme;
   ctx.fillText(`← ${label} →`, 12, 30, 144);
+  // In the interactive review let the reader inspect the first columns
+  // and change theme while the rest are still painting at full resolution.
+  if (preview?.aborted) return canvas;
+  if (preview) document.body.replaceChildren(canvas);
+  let yieldAt = performance.now() + 50;
   const tile = document.createElement("canvas");
   for (const [i, size] of SAMPLE_SIZES.entries()) {
     const x = 160 + i * w;
     ctx.fillText(size.name, x, 30);
     for (const [j, page] of SAMPLE_PAGES.entries()) {
+      if (preview && performance.now() >= yieldAt) {
+        await new Promise(requestAnimationFrame);
+        if (preview.aborted) return canvas;
+        yieldAt = performance.now() + 50;
+      }
       const y = 50 + j * h;
       if (!i) ctx.fillText(page.name, 12, y + h / 2, 144);
       await glass(tile, { theme, page: page.id, size: size.id }, true);
@@ -260,9 +270,11 @@ async function matrix(theme: ScreenTheme) {
 const theme = new URLSearchParams(location.search).get("matrix");
 if (theme !== null) {
   let index = Math.max(0, sheet.themes.indexOf(theme));
-  async function show() {
-    const canvas = await matrix(sheet.themes[index] as ScreenTheme);
-    document.body.replaceChildren(canvas);
+  let preview: AbortController | undefined;
+  function show() {
+    preview?.abort();
+    preview = new AbortController();
+    void matrix(sheet.themes[index] as ScreenTheme, preview.signal);
   }
   window.addEventListener("keydown", (e) => {
     if (e.repeat || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -270,7 +282,7 @@ if (theme !== null) {
     index =
       (index + (e.key === "ArrowLeft" ? -1 : 1) + sheet.themes.length) %
       sheet.themes.length;
-    void show();
+    show();
   });
-  void show();
+  show();
 }
