@@ -115,7 +115,8 @@ void main(){
  at-=stream.xy*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
- vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
+ // From far out its small curls would be specks: they are read coarser there.
+ vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,fogFar.w*3.3);
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  // They end along the banks, not on a circle round the ship.
@@ -143,6 +144,11 @@ void main(){
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
+ // Towards the sheets of the far fog it takes their light, so that nothing shows where it ends over them.
+ if(fogFar.x>0.){
+  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.19+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
+  c=mix(c,far,farOn(ray)*smoothstep(.4,1.3,gone/fogFar.y));
+ }
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){

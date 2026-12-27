@@ -52,6 +52,12 @@ float farIn(float gone,float torn,float veil){
  return smoothstep(mix(${share(FAR_JOIN.floor.from)},${share(FAR_JOIN.veil.from)},veil),mix(${share(FAR_JOIN.floor.to)},${share(FAR_JOIN.veil.to)},veil),
   gone/fogFar.y+clamp((torn-.5)*1.1,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
 }
+// Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
+// Slices and sheets rise alike, or one would see where one ends over the other.
+float farRise(float out_,float lanes){
+ float much=smoothstep(.4,.8,lanes);
+ return mix(1.-.55*much,1.+.3*much,smoothstep(.7,3.,out_));
+}
 // torn: 0 to 1
 float slicesGo(float gone,float y,float torn){
  float high=smoothstep(${(FLOOR_M - 14).toFixed(1)},${FLOOR_M.toFixed(1)},y);
@@ -132,9 +138,7 @@ void main(){
  vec3 c=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
  // Lower down less light arrives.
  c*=mix(.84,1.,veil);
- // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
- float lanes=smoothstep(.4,.8,fogShape.w);
- c*=mix(1.-.55*lanes,1.+.3*lanes,smoothstep(.7,3.,gone/fogFar.y));
+ c*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w);
  float billow=.05+.9*top*lit+.5*wisp;
  c+=fogStrikeHue*fogSize.w*.09*billow;
  if(fogStrike.w>.001){
@@ -235,7 +239,7 @@ export function createAreaFar(
       for (const mesh of meshes) mesh.setEnabled(much > 0);
       if (!much || !now) return far.set(0, 1, 0, 0);
       const { fog } = now;
-      far.set(much, fog.reachM, now.point, 0.88 * fromHigh(now.eye.y));
+      far.set(much, fog.reachM, now.point, 0.6 * fromHigh(now.eye.y));
       if (now.sun) {
         const { x, z } = now.sun,
           l = Math.hypot(x, z);
