@@ -5,7 +5,6 @@ import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { newSystemMap } from "@sidereal/content/system-map";
 import { newMapZone } from "@sidereal/content/zones";
-import { compileZones } from "@sidereal/sim/zones";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
@@ -22,6 +21,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { endEmergencyPower } from "./ship-power";
+import { publishZones } from "./zones";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
 
 /** The module remembers compiled ships by id, across test worlds. */
@@ -461,14 +461,7 @@ test("disruption blocks a pulse and a dark ship beyond its reduced range leaves 
       length: 500,
       ambience: { rules: { sensorShare: 0.5 } },
     };
-    const [zone] = compileZones({ ...newSystemMap(systemId), zones: [fog] });
-    ctx.db.systemZone.insert({
-      id: fog.id,
-      systemId,
-      zoneId: fog.id,
-      revision: 1n,
-      definitionJson: JSON.stringify(zone),
-    });
+    publishZones(ctx, { ...newSystemMap(systemId), zones: [fog] }, 2n);
     ctx.db.shipRunningDark.insert({
       shipId: stranger.shipId,
       characterId: stranger.characterId,
