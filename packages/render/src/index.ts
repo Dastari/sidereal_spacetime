@@ -182,6 +182,7 @@ import {
 import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
 import { createWalkPrediction, type WalkCommand } from "./crew/walk-prediction";
 import { createVaultRun, type AcceptedVault } from "./crew/vault-run";
+import { loadedWalk } from "@sidereal/sim/carry-load";
 import { crouchedWalk } from "@sidereal/sim/body";
 import { findVault } from "@sidereal/sim/cover";
 import type { Vault } from "@sidereal/sim/vault";
@@ -235,6 +236,7 @@ import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
+import type { CrewLoadState } from "./crew/crew-load";
 import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
@@ -652,6 +654,8 @@ export type SceneState = {
   vault?: AcceptedVault;
   /** What the own hands are busy with, from the moment of the click. */
   work?: CrewWorkState;
+  /** What the own arms carry. */
+  load?: CrewLoadState & { readonly pace: number };
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
   vistaId?: string;
@@ -1448,6 +1452,7 @@ async function buildWorld(
       // character's appearance and equipped inventory (see customizeCrew).
       const voxel = await createVoxelCrewVisual(scene, shipRoot, undefined, {
         shared: true,
+        onLoad: (meshes) => lightLoad(meshes),
       });
       crew = voxel;
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
@@ -1688,6 +1693,13 @@ async function buildWorld(
       ...groundMeshes(),
       ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
     ]);
+  /** A crate or a part that somebody has in the arms. */
+  const lightLoad = (meshes: AbstractMesh[]) => {
+    lighting.addActor(meshes);
+    gearMeshes.push(...meshes);
+    lightRoomActors();
+    antialiasing.resetHistory();
+  };
   const lightGroundItems = () => {
     if (crewOutfit) {
       toneCrewEmissive(groundMeshes());
@@ -2381,6 +2393,7 @@ async function buildWorld(
     : undefined;
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
+      onLoad: lightLoad,
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -3178,9 +3191,11 @@ async function buildWorld(
         answers: walkAnswers,
         settled: walkSettled,
         command:
-          walkCommand && state.crouched
-            ? crouchedWalk(walkCommand)
-            : walkCommand,
+          walkCommand &&
+          loadedWalk(
+            state.crouched ? crouchedWalk(walkCommand) : walkCommand,
+            state.load?.pace ?? 1,
+          ),
         speedMps:
           walkCommand?.sprint && !state.crouched
             ? state.walkSpeeds!.sprint
@@ -3416,6 +3431,7 @@ async function buildWorld(
         seated: !!state.seated && !seatUse,
         use: seatUse,
         work: shownWork(state.work, walkingElevation, shipRoot),
+        load: state.load,
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,

@@ -41,10 +41,13 @@ import {
 } from "../../packages/render/src/eva/eva-body";
 import type { CrewWorkKind } from "@sidereal/render/crew/crew-work";
 import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { VOXEL_CREW_ANKLE_HEIGHT_M } from "@sidereal/content/crew-voxel-bundle";
+import { freightPaintKey } from "@sidereal/content/freight-paint";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
   INVENTORY_DEFINITIONS,
@@ -70,6 +73,10 @@ type RouteStep = {
   medkit?: string;
   /** What the hands are busy with, metres from the body as it looks along +y. */
   work?: { kind: string; ahead?: number; right?: number; height?: number };
+  /** What it has in the arms: `crate:small` or `item:<definition id>`, with `/1` for one arm. */
+  load?: string;
+  /** The same thing on the floor, metres from the body as it looks along +y, in half metres. */
+  floor?: { load: string; ahead?: number; right?: number };
 };
 declare global {
   interface Window {
@@ -427,6 +434,43 @@ async function main() {
   let blows = 1n;
   let works = 0,
     working: string | undefined;
+  let lifts = 0,
+    lifted: string | undefined,
+    onFloor: string | undefined;
+  /** The thing the arms take up or put down, as the server would report it on the deck. */
+  function layOnFloor(floor: RouteStep["floor"]) {
+    const [kind, look = ""] = (floor?.load ?? "").split(":"),
+      x = state.localX + (floor?.right ?? 0),
+      y = state.localY + (floor?.ahead ?? 0.9),
+      origin = prefabOrigin(doc),
+      size = cargoContainerSpec(look),
+      half = (n: number) => Math.round(n * 2) / 2;
+    Object.assign(state, {
+      constructionDeckId: "deck-0",
+      shipCargoContainers:
+        kind === "crate" && size
+          ? [
+              {
+                ...{ id: "review", shipId: construction.layout.id },
+                ...{ deckId: "deck-0", sizeClass: look, quarterTurns: 0 },
+                x: half(origin[0] + y - size.footprintCellsX / 2),
+                y: half(origin[1] - x - size.footprintCellsY / 2),
+                revision: BigInt(++lifts),
+              },
+            ]
+          : [],
+      groundItems:
+        kind === "item"
+          ? [
+              {
+                ...{ id: "review", definitionId: look, reachable: true },
+                ...{ localX: x, localY: y },
+              },
+            ]
+          : [],
+    });
+    world.update({ ...state });
+  }
   let walkSpeed = 0;
   const walkStart = state.localY;
   scene!.onBeforeRenderObservable.add(() => {
@@ -549,6 +593,24 @@ async function main() {
           },
         });
         world.update({ ...state });
+      }
+      if (step.load !== lifted) {
+        lifted = step.load;
+        const [, kind, look, arms] =
+          /^(crate|item):([^/]+)(?:[/](1))?$/.exec(lifted ?? "") ?? [];
+        Object.assign(state, {
+          load: kind && {
+            ...{ kind, look, arms: arms ? 1 : 2, pace: 1 },
+            key: `review-${++lifts}`,
+            paint: freightPaintKey(doc.theme),
+          },
+        });
+        world.update({ ...state });
+      }
+      const floorKey = JSON.stringify(step.floor);
+      if (floorKey !== onFloor) {
+        onFloor = floorKey;
+        layOnFloor(step.floor);
       }
       if (step.medkit !== using) {
         using = step.medkit;

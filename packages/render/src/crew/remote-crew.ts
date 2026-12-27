@@ -31,6 +31,7 @@ import {
   CREW_LOD,
   type CrewLodTier,
 } from "../presentation-lod";
+import type { CrewLoadState } from "./crew-load";
 import {
   createWorkSight,
   shownWork,
@@ -62,6 +63,8 @@ export interface RemoteCrewState {
   vault?: AcceptedVault;
   /** What its hands are busy with, and where that is. */
   work?: CrewWorkState;
+  /** What it has in the arms. */
+  load?: CrewLoadState;
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
   seatFacing?: number;
@@ -193,6 +196,8 @@ export function createRemoteCrew(
     onShot?: (impact: { x: number; y: number; struck: boolean }) => void;
     /** A short-lived emissive effect mesh (shot tracer) was created (glow inclusion). */
     onEffectMesh?: (mesh: Mesh) => void;
+    /** A load in the arms of somebody has come into the scene. */
+    onLoad?: (meshes: AbstractMesh[]) => void;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
   } = {},
@@ -379,6 +384,7 @@ export function createRemoteCrew(
     entry.labelKey = "";
     entry.label?.setEnabled(false);
     createVoxelCrewVisual(scene, group, options.assetUrl, {
+      onLoad: options.onLoad,
       shared: true,
     })
       .then((crew) => {
@@ -767,6 +773,7 @@ export function createRemoteCrew(
           seated: state.seated && !seat?.use,
           use: seat?.use,
           work: shownWork(work, d.z, shipRoot),
+          load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
           secondaryHandOccupied: state.secondaryHandOccupied,

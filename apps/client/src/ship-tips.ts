@@ -7,6 +7,7 @@
  */
 import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
+import { liftGoodsOffers } from "./crew-carry";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -705,6 +706,10 @@ export const groundTips = (
       name: row.quantity > 1 ? `${name} ×${row.quantity}` : name,
       box: boxAt(row.localX, row.localY, 0.2, 0, 0.25),
       offers: [
+        ...liftGoodsOffers(
+          row,
+          Math.hypot(row.localX - at.x, row.localY - at.y),
+        ),
         {
           id: "pickup",
           verb: "pick-up",

@@ -55,6 +55,8 @@ export function workOfCommand(command: TipCommand): CrewWorkKind | undefined {
     case "screen":
     case "ship-screen":
       return "touch";
+    case "carry":
+      return /^(lift|in)$/.test(command.action) ? "touch" : undefined;
     default:
       return undefined;
   }
