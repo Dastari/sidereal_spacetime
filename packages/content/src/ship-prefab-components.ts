@@ -8,6 +8,7 @@
 import type { MountSizeId } from "./construction-grammar";
 import type { ScuFootprintMask } from "./scu-footprints";
 import {
+  pumpsHeat,
   componentCatalogFrom,
   type PrefabComponentCatalog,
   type PrefabComponentSpec,
@@ -125,10 +126,6 @@ export function prefabSpecFromComponent(
     powerDrawW: ((jumps && c.power.idleKw) || c.power.activeKw) * 1000,
     heatW: ((jumps && c.heat.idleKw) || c.heat.activeKw) * 1000,
     heatRejectionW: c.heat.rejectionKw * 1000,
-    coolantHeatW:
-      (c.fluids?.coolantSupplyLps ?? 0) *
-      SHIP_THERMAL_MODEL.coolantKwPerLps *
-      1000,
     // Only control components (consoles) provide stations; crew.station on other parts names
     // the operator role, not a seat.
     station: c.control
@@ -152,6 +149,13 @@ export function prefabCatalogFromShipComponents(
     .filter(
       (c) => !openRoof(c) && (options.includeFuture || c.status !== "future"),
     )
-    .map((c) => prefabSpecFromComponent(c, options.visual));
+    .map((c) =>
+      pumpsHeat(
+        prefabSpecFromComponent(c, options.visual),
+        (c.fluids?.coolantSupplyLps ?? 0) *
+          SHIP_THERMAL_MODEL.coolantKwPerLps *
+          1000,
+      ),
+    );
   return componentCatalogFrom(`${catalog.id}@${catalog.revision}`, specs);
 }
