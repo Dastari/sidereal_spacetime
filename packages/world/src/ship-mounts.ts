@@ -19,6 +19,8 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { repairMount } from "./ship-mount-repair";
+import { forgetShed } from "./scrap";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
 import { makeRoomForReceipt } from "./receipt-limits";
@@ -709,6 +711,13 @@ export function socketShipComponent(
     installedMicros: now,
     revision: nextRevision,
   });
+  const lost = ctx.db.shipComponentDamage?.id.find(
+    args.shipId + "|mount:" + mountId,
+  );
+  if (lost?.state === "detached") {
+    repairMount(ctx, lost, Infinity, true);
+    forgetShed(ctx.db, args.shipId, lost.objectId);
+  }
   if (ctx.db.instanceInventoryBinding && ammoBoxes(ctx.db, args.shipId).size) {
     markEmpty(ctx.db, slot.key);
     settleAmmoStores(ctx, args.shipId, { gone: [mountId] });
