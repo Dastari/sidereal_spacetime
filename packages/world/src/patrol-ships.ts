@@ -1,3 +1,5 @@
+import { factionAccount } from "./captain-accounts";
+import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 /**
  * The patrol of a station (#1224, wiki `Design/Features/Proposed/Computer-Flown Ships`). When a pirate
  * warns or attacks a ship near the station, one ship of the Common Watch comes from there, tells the
@@ -332,6 +334,7 @@ function answer(
     vy: ((pirate.y - at.y) / far) * SHIP_FLIGHT_SPEED.forward,
   });
   db.stationPatrol.stationId.update({ ...row, ...left, stock: left.stock - 1 });
+  factionAccount(ctx, stationId, -CAPTAIN_RULES.patrol);
   db.patrolShip.insert({
     ...{ shipId, stationId, stage: "coming", stageMicros: now },
     ...{ pirateShipId: pirate.shipId, helpedShipId: helped, aimAt: "" },

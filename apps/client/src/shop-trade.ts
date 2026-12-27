@@ -121,6 +121,7 @@ export function tradeOf(
       }
     },
     view: {
+      captainNews: next?.captainNews,
       lacks: {
         goods: lacks.flatMap(
           (o) => inventoryDefinition(o.definitionId)?.name ?? [],
