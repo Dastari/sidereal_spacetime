@@ -1,3 +1,9 @@
+import {
+  stationCoreWindow,
+  type CoreSite,
+  type OwnStationOrder,
+} from "@sidereal/canvas-ui/shop-own-station";
+import { createOperationId } from "./operation-id";
 /**
  * "Your station": where it stands, and whom its owner lets in. A guest may come in; who may also use
  * the storages and machines is a second choice. The server checks every change again.
@@ -31,8 +37,80 @@ export function openOwnStationService(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
+  build?: () => Promise<void>,
 ) {
   const { db } = connection;
+  const ready = [...db.ownStationOffers.iter()].find((row) => !row.ownId);
+  if (ready) {
+    let pending = false,
+      error = "",
+      disposed = false;
+    const place = async (order: OwnStationOrder) => {
+      if (pending || disposed) return;
+      pending = true;
+      error = "";
+      invalidate();
+      try {
+        await connection.reducers.placeStationCore({
+          ...order,
+          shipId: ready.stationId,
+          systemId: ready.systemId,
+          operationId: createOperationId(),
+        });
+        if (!disposed) close();
+      } catch (e) {
+        error = reason(e);
+      } finally {
+        pending = false;
+        if (!disposed) invalidate();
+      }
+    };
+    const display = stationCoreWindow(
+      () => {
+        const current = db.ownStationOffers.stationId.find(ready.stationId);
+        const valid =
+          current && current.systemId === ready.systemId && !current.ownId;
+        const site = valid ? current : ready;
+        return {
+          ship: { x: site.x, y: site.y, name: "your ship" },
+          blocks: JSON.parse(site.blocksJson) as CoreSite["blocks"],
+          pending,
+          error: valid
+            ? error
+            : "Return to the helm with a core on the cargo grid",
+          block: valid ? undefined : "No core at this helm",
+        };
+      },
+      { close, place: (order) => void place(order) },
+    );
+    return {
+      display,
+      dispose() {
+        disposed = true;
+      },
+    };
+  }
+  let stationName = ownStationHere(db)?.name ?? "";
+  async function rename(shipId: string) {
+    const ship = db.ownShips.id.find(shipId);
+    if (!ship || pending || disposed) return;
+    pending = true;
+    error = "";
+    invalidate();
+    try {
+      await connection.reducers.renameShip({
+        shipId,
+        name: stationName.trim(),
+        expectedRevision: ship.revision,
+        operationId: createOperationId(),
+      });
+    } catch (e) {
+      error = reason(e);
+    } finally {
+      pending = false;
+      if (!disposed) invalidate();
+    }
+  }
   let name = "",
     pending = false,
     disposed = false,
@@ -62,6 +140,21 @@ export function openOwnStationService(
       if (!disposed) invalidate();
     }
   }
+  async function openStationBuilder() {
+    if (!build || pending || disposed) return;
+    pending = true;
+    error = "";
+    invalidate();
+    try {
+      // The builder closes the service only once the server has accepted the request.
+      await build();
+    } catch (e) {
+      error = reason(e);
+    } finally {
+      pending = false;
+      if (!disposed) invalidate();
+    }
+  }
   function rows(): ServiceRow[] {
     const own = ownStationHere(db);
     if (!own)
@@ -69,7 +162,8 @@ export function openOwnStationService(
         {
           ...{ kind: "empty", icon: "home" },
           title: "You have no station",
-          detail: "The yard at Keystone builds one for you.",
+          detail:
+            "Make a station core in a heavy fabricator and load it on your cargo grid. Place it from the helm.",
         },
       ];
     const list = guests(),
@@ -81,6 +175,21 @@ export function openOwnStationService(
       wanted = name.trim();
     return [
       {
+        kind: "button",
+        id: "station-build",
+        text: "Build on this station",
+        pending,
+        disabled:
+          !build ||
+          ![...db.ownCharacters.iter()].some((c) => c.shipId === own.shipId),
+        run: () => void openStationBuilder(),
+      },
+      {
+        kind: "text",
+        tone: "normal",
+        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay. Learn new finishes at a research desk under Parts and patterns.",
+      },
+      {
         kind: "text",
         tone: "normal",
         text: "Nobody but you comes in without a pass. A guest can dock, walk in and leave again whenever they like.",
@@ -88,6 +197,28 @@ export function openOwnStationService(
       ...(error
         ? [{ kind: "text" as const, tone: "error" as const, text: error }]
         : []),
+      {
+        kind: "input",
+        id: "station-rename",
+        label: "Station name",
+        value: stationName,
+        max: 16,
+        change: (value) => {
+          stationName = value;
+          invalidate();
+        },
+      },
+      {
+        kind: "button",
+        id: "station-rename-save",
+        text: "Rename station",
+        pending,
+        disabled:
+          !db.ownShips.id.find(own.shipId) ||
+          stationName.trim() === own.name ||
+          stationName.trim().length < 2,
+        run: () => void rename(own.shipId),
+      },
       {
         ...{ kind: "heading", text: "Guests", icon: "users" },
         trailing: `${list.length} of ${OWN_STATION.guests}`,

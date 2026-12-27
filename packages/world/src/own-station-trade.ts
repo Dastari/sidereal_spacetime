@@ -1,16 +1,22 @@
 import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
-/**
- * A player buys their own station at the counter of the yard, and the yard takes it back. Tugs bring the
- * finished station to the place that the player chose on the map. What is in it when it is sold waits
- * at the Freight exchange.
- */
+/** Deploy one freight core. A yard can take an existing station back for scrap. */
+import {
+  bumpShipContainerRevision,
+  scheduleQueueWake,
+} from "./ship-build-queue";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { isShipLockedInTransit } from "./gate-hold";
+import type { BuildQueueStep } from "@sidereal/sim/ship-build-queue";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
 import { OWN_STATION } from "@sidereal/content/own-station";
-import { prefabById } from "@sidereal/content/prefabs";
+import { STATION_CORE_PLAN } from "@sidereal/content/prefabs";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
-import { HULL_NAME, type ShipThemeId } from "@sidereal/content/ship-prefab";
+import {
+  HULL_NAME,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { firstCrate } from "@sidereal/sim/first-crate";
 import {
   roundStationPlace,
@@ -31,13 +37,13 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle } from "./asteroid-fields";
 import { crateSealed } from "./cargo-in-beam";
-import { connectedActor } from "./cargo-containers";
+import { canAccessShipCargo, connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
 import { forgetMoments, shipRows, takeRows } from "./developer-rows";
 import { shipsDockedTo } from "./eva-docking";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { containerName, gridStorageOf, otherStorageOf } from "./grid-storage";
-import { shipSizeProblem } from "./hull-plans";
+
 import type world from "./index";
 import {
   ownStationKnownTo,
@@ -53,7 +59,7 @@ import { ammoBoxes, removeItem } from "./ship-ammo-stores";
 import { keepFromShip, publishExterior } from "./ship-build";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
-import { shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { keepFreight } from "./station-freight";
 import { moveStock, shopPurse, stockedShelves } from "./station-economy";
@@ -80,13 +86,9 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-/** The design that is sold. */
-const plan = prefabById(OWN_STATION.prefabId)!;
 /** The farthest point of its hull from its middle, rounded up (m). */
 const HALF_M = 18;
 
-/** A gun platform so near a station guards it (m). */
-const GUARD_M = 5_000;
 /** What a station of one's own keeps away from. `secret`: things that this player does not know of. */
 function blocksAround(
   { db }: Reader,
@@ -129,12 +131,11 @@ function blocksAround(
       motion,
       ownStationRadiusM(db, shipId),
     );
-  // The guards of a station that they know, and no others.
-  const guarded = blocks.map(({ x, y }) => ({ x, y }));
+  // A nearby charted station does not reveal an undiscovered platform.
   for (const { shipId, x, y } of db.defensePlatformBerth.iter())
     if (db.shipPlace?.shipId.find(shipId)?.systemId === systemId)
       add(
-        guarded.some((at) => Math.hypot(at.x - x, at.y - y) < GUARD_M),
+        false,
         db.ship.id.find(shipId)?.name ?? "a gun platform",
         { x, y },
         20,
@@ -154,85 +155,164 @@ function placeProblem(
     problem = stationPlaceProblem(at, host, blocks);
   if (problem) return problem;
   if (stationPlaceProblem(at, host, secret))
-    return "The tugs cannot reach that place. Choose another one";
+    return "Choose another place for the core";
   for (const ship of shipMotionsIn(db, host.systemId))
     if (Math.hypot(ship.x - at.x, ship.y - at.y) < HALF_M + PLACE_SHIP_CLEAR_M)
-      return "A ship is in the way there now";
+      return "Choose another place for the core";
   if (rockInCircle(db, host.systemId, at, HALF_M + 40))
-    return "Rocks are in the way there";
+    return "Choose another place for the core";
   return undefined;
 }
 
 const NAME_TEXT = "2 to 16 letters, digits, spaces, dots or dashes";
-function purchaseProblem(
-  ctx: Context | ReadContext,
-  actor: { id: string },
-  systemId: string,
-) {
-  if (ownStationOf(ctx.db, actor.id)) return "You have a station already";
-  if (shipSizeProblem(ctx, actor.id, undefined, plan.sizeClass))
-    return `It needs hull plan ${plan.sizeClass}. The Plans page here shows how to earn it`;
-  return hasPlaceForShip(ctx, systemId) ? undefined : SYSTEM_FULL;
+function packedCore({ db }: Reader, shipId: string) {
+  for (const { container } of gridStorageOf(db, shipId)) {
+    for (const item of db.inventoryItem.by_container.filter(container.id))
+      if (
+        item.definitionId === "station-core" &&
+        item.quantity === 1 &&
+        !item.equipmentSlot &&
+        !oneOfAKind({ db }, item)
+      )
+        return item;
+  }
 }
 
-export function buyOwnStation(
+export function placeStationCore(
   ctx: Context,
   args: {
+    shipId: string;
+    systemId: string;
     x: number;
     y: number;
     name: string;
-    theme: string;
-    expectedCredits: bigint;
     operationId: string;
   },
 ) {
   const { db } = ctx,
     actor = connectedActor(ctx),
-    { x, y, theme, expectedCredits } = args,
+    { shipId, systemId, x, y } = args,
     name = args.name.trim();
-  const operationId = `own-station-buy:${args.operationId}`,
-    request = JSON.stringify([x, y, name, theme, expectedCredits.toString()]),
+  const operationId = "station-core:" + args.operationId,
+    request = JSON.stringify([shipId, systemId, x, y, name]),
     receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
-  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
-    { stationId } = place;
-  requireOpen(ctx, place, shop);
-  requireShelves(ctx, place);
-  const price = BigInt(OWN_STATION.credits);
-  if (price !== expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
-  const lettering = name.toUpperCase();
-  if (name.length < 2 || !HULL_NAME.test(lettering))
+  if (ownStationOf(db, actor.id)) fail("You have a station already");
+  const seat = db.station.shipId.find(shipId),
+    host = shipMotionOf(db, shipId);
+  if (
+    !shipId ||
+    actor.shipId !== shipId ||
+    !seat?.operational ||
+    seat.occupantId !== actor.id ||
+    !host ||
+    host.systemId !== systemId ||
+    isShipLockedInTransit(db, shipId)
+  )
+    fail("Take the helm in this system first");
+  if (
+    !canAccessShipCargo(ctx, shipId, actor, ctx.timestamp.microsSinceUnixEpoch)
+  )
+    fail("You need cargo access");
+  const core = packedCore(ctx, shipId);
+  if (!core) fail("Load a station core on the cargo grid first");
+  if (!hasPlaceForShip(ctx, systemId)) fail(SYSTEM_FULL);
+  if (name.length < 2 || !HULL_NAME.test(name.toUpperCase()))
     fail(`A station needs a name of ${NAME_TEXT}`);
-  if (!OWN_STATION.themes.includes(theme))
-    fail("These colours are not for sale");
-  const host = db.stationPlanHost.stationId.find(stationId);
-  if (!host) fail("This station has no tugs");
-  const refusal = purchaseProblem(ctx, actor, host.systemId);
-  if (refusal) fail(refusal);
   const at = roundStationPlace({ x, y }),
     wrong = placeProblem(ctx, host, at);
   if (wrong) fail(wrong);
+  removeItem(ctx, core.id);
+  bumpShipContainerRevision(ctx, core.containerId);
+  markShipFlightDirty(ctx, shipId);
+  const stationId = installAnchoredStation(
+    ctx,
+    actor,
+    STATION_CORE_PLAN,
+    name,
+    systemId,
+    at,
+    operationId,
+  );
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    seconds = OWN_STATION.unfoldSeconds,
+    finish = now + BigInt(Math.round(seconds * 1e6));
+  const step: BuildQueueStep = {
+    kind: "install",
+    label: "Unfolding station core",
+    commands: [],
+    units: 8,
+    workSeconds: seconds,
+    durationMicros: String(finish - now),
+    materialBill: {},
+    backBill: {},
+    targetLocal: [0, 0, 1],
+  };
+  db.shipBuildQueue.insert({
+    shipId: stationId,
+    characterId: actor.id,
+    stationId: "",
+    operationId,
+    droneTier: "station",
+    droneCount: 1,
+    targetDocumentJson: "",
+    stepsJson: JSON.stringify([step]),
+    currentStep: 0,
+    stepStartedMicros: now,
+    stepFinishesMicros: finish,
+    workSecondsUsed: 0,
+    reservedJson: "{}",
+    spentJson: "{}",
+    craftedJson: "[]",
+    status: "active",
+    statusReason: "",
+    materialsRevision: SHIP_MATERIALS_REVISION,
+    createdMicros: now,
+    revision: 1n,
+    heldJson: "",
+    newShipJson: "",
+    boughtJson: "",
+  });
+  scheduleQueueWake(ctx, stationId, finish);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "station-core",
+    request,
+    targetId: stationId,
+    creditsDelta: 0n,
+    resultingRevision: 1n,
+  });
+}
 
+/** Install a server-authored station on the same authority path as a prefab ship. */
+export function installAnchoredStation(
+  ctx: Context,
+  actor: Actor,
+  plan: ShipPrefabDocumentV1,
+  name: string,
+  systemId: string,
+  at: { x: number; y: number },
+  operationId: string,
+) {
+  const { db } = ctx;
   const pin = currentComponentCatalog(ctx).revision,
     look = {
       ...shipLookOf(plan),
-      ...{ theme: theme as ShipThemeId, name: lettering },
+      name: name.toUpperCase(),
     },
     ugly = lookProblem(plan, look, shipBuildCatalogFor(pin));
   if (ugly) fail(ugly);
   const design = withLook(plan, look);
 
-  // Money first: without it nothing is built. Everything here goes back together if a step fails.
-  const paid = changeMoney(ctx, actor, {
-    ...{ currency: CREDITS, delta: -price, reason: "own-station-buy" },
-    ...{ operationId, ref: plan.id },
-  });
   const { shipId } = installPrefabShip(
     ctx,
     actor,
     {
       ...{ prefabId: plan.id, name },
-      pose: { kind: "at", systemId: host.systemId, ...at, heading: 0 },
+      pose: { kind: "at", systemId, ...at, heading: 0 },
     },
     {
       template: trustedPrefabTemplateFor(
@@ -247,29 +327,21 @@ export function buyOwnStation(
   // The server has built it itself: that is what docking and passes ask for (`shipFeatureQualified`).
   db.shipBuild.insert({
     id: shipBuildId(shipId, instance.revision),
-    ...{ shipId, blueprintSha256: instance.blueprintSha256, stationId },
+    ...{ shipId, blueprintSha256: instance.blueprintSha256, stationId: shipId },
     ...{ characterId: actor.id, operationId, commands: "[]" },
     parts: JSON.stringify({ own: {}, bought: [], back: {} }),
     materialsRevision: SHIP_MATERIALS_REVISION,
-    ...{ credits: price, createdMicros: now },
+    ...{ credits: 0n, createdMicros: now },
   });
   db.ownStation.insert({
     ...{ shipId, characterId: actor.id, ownerName: actor.name },
-    ...{ soldBy: stationId, createdMicros: now },
+    ...{ soldBy: "", createdMicros: now },
   });
   issueMissingStorage(ctx, shipId, true);
   if (firstCrate(design)) issueCargoCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
 
-  moveStock(ctx, stationId, {
-    ...{ kind: "own-station-buy", actorId: actor.id, ref: receipt.id },
-    ...{ moves: [], spent: price },
-  });
-  writeStationReceipt(ctx, {
-    ...{ id: receipt.id, actorId: actor.id, stationId, operationId },
-    ...{ kind: "own-station-buy", request, targetId: shipId },
-    ...{ creditsDelta: -price, resultingRevision: paid.revision },
-  });
+  return shipId;
 }
 
 // -------------------------------------------------------------------------- sale
@@ -450,22 +522,55 @@ function keepContents(
 /** What the counter of the yard says, for whoever stands there. */
 export function ownStationOffers(ctx: ReadContext) {
   const { db } = ctx,
-    stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID),
-    actor = stationId && activeCharacterFor(db, ctx.sender),
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor) return [];
+  const own = ownStationOf(db, actor.id);
+  if (!own) {
+    const { shipId } = actor,
+      seat = shipId && db.station.shipId.find(shipId);
+    if (
+      !seat ||
+      !seat.operational ||
+      seat.occupantId !== actor.id ||
+      !canAccessShipCargo(ctx, shipId, actor) ||
+      !packedCore(ctx, shipId)
+    )
+      return [];
+    const host = shipMotionOf(db, shipId);
+    if (!host) return [];
+    const { systemId, x, y } = host;
+    return [
+      {
+        stationId: shipId,
+        systemId,
+        x,
+        y,
+        blocksJson: JSON.stringify([
+          ...blocksAround(ctx, systemId, ctx.sender).blocks,
+          { x, y, radiusM: HALF_M + PLACE_SHIP_CLEAR_M, name: "your ship" },
+        ]),
+        refusal: "",
+        ownId: "",
+        pays: 0n,
+        saleRefusal: "",
+      },
+    ];
+  }
+  const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID),
     host = stationId && db.stationPlanHost.stationId.find(stationId);
-  if (!stationId || !actor || !host) return [];
-  const own = ownStationOf(db, actor.id),
-    its = own && used(ctx, own.shipId);
+  if (!host) return [];
+  const its = used(ctx, own.shipId);
   return [
     {
-      ...{ stationId, systemId: host.systemId, x: host.x, y: host.y },
-      blocksJson: JSON.stringify(
-        blocksAround(ctx, host.systemId, ctx.sender).blocks,
-      ),
-      refusal: purchaseProblem(ctx, actor, host.systemId) ?? "",
-      ownId: own?.shipId ?? "",
-      pays: its ? pays(ctx, stationId, its.ship.credits) : 0n,
-      saleRefusal: (own && saleProblem(ctx, own.shipId)) ?? "",
+      stationId: host.stationId,
+      systemId: host.systemId,
+      x: host.x,
+      y: host.y,
+      blocksJson: "[]",
+      refusal: "",
+      ownId: own.shipId,
+      pays: its ? pays(ctx, host.stationId, its.ship.credits) : 0n,
+      saleRefusal: saleProblem(ctx, own.shipId) ?? "",
     },
   ];
 }

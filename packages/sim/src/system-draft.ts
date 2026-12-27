@@ -133,7 +133,7 @@ function readItem(list: SystemList, v: unknown) {
   if (item.star !== undefined) {
     const star = pick(item.star, [
       ...["temperatureK", "ageGyr", "colour"],
-      ...["radiationM", "radiationPerS"],
+      ...["radiationM", "radiationPerS", "intensityPct", "rimPct"],
     ]);
     if (Object.keys(star).length) item.star = star;
     else delete item.star;

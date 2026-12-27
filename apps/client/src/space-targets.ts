@@ -435,7 +435,7 @@ function bodyFacts(
       [
         "Radiation",
         harm
-          ? `${harm.perS >= 80 ? "Strong" : harm.perS >= 40 ? "Moderate" : "Weak"}, up to ${+(harm.reachM / 1000).toFixed(1)} km`
+          ? `${harm.perS * harm.intensity >= 80 ? "Strong" : harm.perS * harm.intensity >= 40 ? "Moderate" : "Weak"}, up to ${+(harm.reachM / 1000).toFixed(1)} km`
           : undefined,
       ],
     ]),

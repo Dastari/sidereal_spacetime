@@ -194,6 +194,7 @@ const AUTHORED = groups({
     "liquid-hydrogen",
   ],
   "material material.part": [
+    "station-core",
     "pressure-vessel",
     "metal-frame",
     "wire",

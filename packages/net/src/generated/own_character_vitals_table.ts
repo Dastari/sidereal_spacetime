@@ -18,4 +18,6 @@ export default __t.row({
   downedUntilMicros: __t.u64().name("downed_until_micros"),
   hitSequence: __t.u64().name("hit_sequence"),
   lastHitDamage: __t.f64().name("last_hit_damage"),
+  radiationDose: __t.f64().name("radiation_dose"),
+  radiationExposed: __t.bool().name("radiation_exposed"),
 });

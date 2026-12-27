@@ -5,6 +5,9 @@
  */
 export type StarSort = "sun" | "black-hole" | "neutron" | "pulsar";
 export interface StarTraits {
+  intensityPct?: number;
+  /** Soft rim as a percentage of the radiation radius. */
+  rimPct?: number;
   /** Of its surface, kelvin. It decides the colour. */
   temperatureK?: number;
   /** Thousand million years. A young star has more spots and fire. */
@@ -108,6 +111,8 @@ export const FIRST_STAR = "yellow-main-sequence-r013";
 /** A star is heard from here on, louder the nearer. */
 export const STAR_HEARD_M = 12_000;
 export const STAR_LIMITS = {
+  intensityPct: { min: 0, max: 300 },
+  rimPct: { min: 0, max: 100 },
   temperatureK: { min: 2000, max: 1_000_000 },
   ageGyr: { min: 0, max: 14 },
   // No ship may jump to within 20 km of a star, so nobody arrives inside.
@@ -141,7 +146,10 @@ export function starRadiation(
     [reach, strength] = (own && RADIATION[own.id]) ?? [0, 0],
     reachM = traits.radiationM ?? reach,
     perS = traits.radiationPerS ?? strength;
-  return own && reachM > 0 && perS > 0 ? { reachM, perS } : undefined;
+  const intensity = (traits.intensityPct ?? 100) / 100;
+  return own && reachM > 0 && perS > 0 && intensity > 0
+    ? { reachM, perS, intensity, rim: (traits.rimPct ?? 5) / 100 }
+    : undefined;
 }
 
 export type Rgb = readonly [number, number, number];

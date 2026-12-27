@@ -39,6 +39,8 @@ export type StrideInput = {
   ground?: (x: number, z: number) => number;
   /** Down behind cover: hips low, trunk over the knees, eyes ahead. */
   ducked?: boolean;
+  /** Something else moves the body along; it takes no steps of its own. */
+  carried?: boolean;
 };
 
 /** Thighs and shins hinge about their own x. */
@@ -633,6 +635,11 @@ export function createCrewStride(
     }
     v1.subtractToRef(was, travelled);
     was.copyFrom(v1);
+    // Over an obstacle: the legs stay under the body as they are, wherever it is taken.
+    if (input.carried) {
+      conveyor.subtractInPlace(travelled);
+      travelled.setAll(0);
+    }
     // A relocation is not a step: keep the pose and plant the feet afresh.
     if (Math.hypot(travelled.x, travelled.z) > Math.max(0.5, dt * 14)) {
       travelled.setAll(0);
@@ -969,7 +976,7 @@ export function createCrewStride(
     pose(input: StrideInput) {
       const dt = clamp(input.dt, 0, 0.1);
       if (!input.onDeck && !history) return;
-      if (input.onDeck) measure({ ...input, dt });
+      if (input.onDeck || input.carried) measure({ ...input, dt });
       const stance = input.onDeck ? input.stance : undefined;
       const space = stance && spaces[stance];
       const nextUpper = stance && input.upper ? "gait" : "clip";
@@ -1079,6 +1086,17 @@ export function createCrewStride(
           v2.addInPlace(turn(f.shin.position, q1, v3));
           q1.multiplyInPlace(pose(f.shin));
           turn(f.foot.position, q1, f.aim).addInPlace(v2);
+          // Set down with the body where it stands after the obstacle, and not where it stood before.
+          if (input.carried) {
+            onDeckPoint(f.aim, f.shown);
+            f.shownRate.setAll(0);
+            f.offX.set(0);
+            f.offZ.set(0);
+            f.twist.set(0);
+            f.lift.set(0);
+            f.locked = f.released = f.leaving = f.held = f.chosen = false;
+            f.step = -1;
+          }
         }
       }
 
@@ -1245,7 +1263,7 @@ export function createCrewStride(
       } else lending = false;
       for (const l of layer) if (l.raw) l.joint.rotationQuaternion = l.pose;
       pelvis.position.copyFrom(pelvisGoal);
-      if (!input.onDeck && !owed) history = 0;
+      if (!input.onDeck && !input.carried && !owed) history = 0;
     },
 
     /** Hold the standing foot, clear the swinging one and seat both soles on the deck. */

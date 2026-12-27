@@ -135,15 +135,52 @@ const effectsOf = (values: readonly number[]): ScreenEffect[] =>
     values[i]! > 0.004 ? [{ name, strength: Math.min(1, values[i]!) }] : [],
   );
 
+/** Resolve the preset first. Keep authored values intact so editing the look never compounds the gain. */
+function scaled(a: AreaAmbience): AreaAmbience {
+  const factor = (a.intensityPct ?? 100) / 100;
+  if (factor === 1) return a;
+  const amplify = (v: number) => Math.min(1, v * factor);
+  const fog = { ...a.fog },
+    storm = { ...a.storm };
+  if (fog.density !== undefined) {
+    const density = fog.density * factor;
+    fog.density = Math.min(1, density);
+    // At full opacity, pull the bank closer instead of overflowing shader alpha.
+    if (density > 1 && fog.reachM)
+      fog.reachM = Math.max((fog.clearM ?? 0) + 1, fog.reachM / density);
+  }
+  if (fog.glow)
+    fog.glow = [
+      amplify(fog.glow[0]),
+      amplify(fog.glow[1]),
+      amplify(fog.glow[2]),
+    ];
+  if (storm.perMinute !== undefined) storm.perMinute *= factor;
+  if (storm.brightness !== undefined)
+    storm.brightness = amplify(storm.brightness);
+  return {
+    ...a,
+    fog: a.fog && fog,
+    storm: a.storm && storm,
+    dust: a.dust === undefined ? undefined : amplify(a.dust),
+    effects:
+      a.effects &&
+      Object.fromEntries(
+        Object.entries(a.effects).map(([k, v]) => [k, amplify(v)]),
+      ),
+  };
+}
+
 /** What an area says of itself, or what belongs to its sky when it says nothing more. */
 const areaAmbience = (a: {
   ambience?: AreaAmbience;
   backgroundId?: string;
 }): AreaAmbience | undefined =>
-  a.ambience ??
-  (a.backgroundId
-    ? AMBIENCE_LOOKS.find((l) => l.backgroundId === a.backgroundId)?.ambience
-    : undefined);
+  a.ambience && Object.keys(a.ambience).some((k) => k !== "intensityPct")
+    ? a.ambience
+    : a.backgroundId
+      ? AMBIENCE_LOOKS.find((l) => l.backgroundId === a.backgroundId)?.ambience
+      : undefined;
 /** Whether anything in a system can bring fog, lightning or a moving sky. */
 export const hasAmbience = (region: SpaceRegion | undefined) =>
   !!region &&
@@ -157,9 +194,15 @@ export function prepareAmbience(region: SpaceRegion | undefined) {
   const areasAt = prepareSpaceAreas(region),
     backdropAt = prepareSpaceBackground(region),
     full = new Map<AreaAmbience, AreaAmbience>(),
-    of = (a: AreaAmbience) => {
+    of = (a: AreaAmbience, sky?: AreaAmbience) => {
       let whole = full.get(a);
-      if (!whole) full.set(a, (whole = fullAreaAmbience(a)));
+      if (!whole)
+        full.set(
+          a,
+          (whole = scaled(
+            sky && sky !== a ? { ...sky, ...a } : fullAreaAmbience(a),
+          )),
+        );
       return whole;
     };
   return (p: MapPoint): Ambience => {
@@ -171,15 +214,23 @@ export function prepareAmbience(region: SpaceRegion | undefined) {
       0,
     );
     let music: AmbienceMusic | undefined;
-    const add = (a: AreaAmbience | undefined, share: number) => {
+    const add = (
+      a: AreaAmbience | undefined,
+      share: number,
+      sky?: AreaAmbience,
+    ) => {
       if (!a || share <= 0) return;
-      const whole = of(a);
+      const whole = of(a, sky);
       mix(now, whole, share);
       // Music cannot be half: it changes in the middle of the edge.
       if (whole.music && share >= 0.5) music = whole.music;
     };
     add(region?.ambience, system);
-    for (const { area, share } of areas) add(areaAmbience(area), share);
+    for (const { area, share } of areas) {
+      const a = areaAmbience(area);
+      if (area.ambience?.intensityPct === 0) continue;
+      add(area.ambience ?? a, share, a);
+    }
     return {
       ...{ backdrop, fog: now.fog, light: now.light, storm: now.storm },
       ...{ dust: now.dust, music, effects: effectsOf(now.effects) },
@@ -201,7 +252,7 @@ export function createAmbienceGlide() {
     music: AmbienceMusic | undefined,
     musicFor = Infinity;
   // Shares of the backdrops: the first step and the one that is seen.
-  const shares = new Map<string, [number, number]>();
+  const shares = new Map<string, [number, number, number]>();
   const asMixed = (a: Ambience): Mixed => {
     const m = clear();
     mix(m, { fog: a.fog, light: a.light, storm: a.storm, dust: a.dust }, 1);
@@ -231,12 +282,14 @@ export function createAmbienceGlide() {
       step(first, to, share);
       step(now, first, share);
       const seen = new Set<string>();
-      for (const { id, weight } of target.backdrop) {
+      for (const { id, weight, gain = 1 } of target.backdrop) {
         seen.add(id);
-        const s = shares.get(id) ?? (start ? [weight, weight] : [0, 0]);
+        const s =
+          shares.get(id) ?? (start ? [weight, weight, gain] : [0, 0, gain]);
+        s[2] += (gain - s[2]) * share;
         s[0] += (weight - s[0]) * share;
         s[1] += (s[0] - s[1]) * share;
-        shares.set(id, s as [number, number]);
+        shares.set(id, s as [number, number, number]);
       }
       let sum = 0;
       for (const [id, s] of shares) {
@@ -256,7 +309,11 @@ export function createAmbienceGlide() {
         musicFor = 0;
       }
       return {
-        backdrop: [...shares].map(([id, s]) => ({ id, weight: s[1] / sum })),
+        backdrop: [...shares].map(([id, s]) => ({
+          id,
+          weight: s[1] / sum,
+          ...(s[2] !== 1 ? { gain: s[2] } : {}),
+        })),
         ...{ fog: now.fog, light: now.light, storm: now.storm },
         ...{ dust: now.dust, music, effects: effectsOf(now.effects) },
       };

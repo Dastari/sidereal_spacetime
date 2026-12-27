@@ -438,6 +438,8 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   f.compile();
   settle(f);
   expect(ownShipPower(f.ctx)).toHaveLength(1);
+  expect(ownShipPower(f.ctx)[0]!.signalThermal).toBeGreaterThan(0);
+  expect(ownShipPower(f.ctx)[0]!.signalEm).toBeGreaterThan(0);
   expect(ownShipPowerDevices(f.ctx).length).toBeGreaterThan(0);
   f.db.character.insert({ id: "guest", owner: GUEST, shipId: "ship" });
   f.db.constructionPassengerVisit.insert({
@@ -448,6 +450,10 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   expect(ownShipPower(guest)).toEqual([]);
   access.crew.add("guest");
   expect(ownShipPower(guest)).toHaveLength(1);
+  expect(ownShipPower(guest)[0]).toMatchObject({
+    signalThermal: -1,
+    signalEm: -1,
+  });
   expect(ownShipInstruments(guest)).toEqual([]);
   f.db.shipInventoryGrant.insert({
     shipId: "ship",
@@ -461,6 +467,7 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   expect(aboard).toEqual(ownShipInstruments(f.ctx));
   expect(aboard.some((row) => row.airLps! > 0)).toBe(true);
   access.crew.delete("guest");
+  expect(ownShipPower(guest)).toEqual([]);
   expect(ownShipPowerDevices(guest)).toEqual([]);
   expect(ownShipInstruments(guest)).toEqual([]);
   expect(ownShipInstruments({ ...f.ctx, sender: STRANGER })).toEqual([]);

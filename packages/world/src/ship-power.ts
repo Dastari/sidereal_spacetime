@@ -24,6 +24,7 @@ import {
 } from "./ship-instruments";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
+import { powerSignature } from "@sidereal/sim/sensor-signature";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
@@ -100,6 +101,7 @@ import {
 } from "./ship-power-level";
 import {
   savePowerMeter,
+  powerSignal,
   shownFuel,
   shownGrid,
   shownPower,
@@ -1169,21 +1171,18 @@ export function stepShipPower(
         devices,
         JUMP_DRIVE_POWER_DEVICE_ID,
       );
-    const result = stepPower(
-      extraDevices.length ? [...devices, ...extraDevices] : devices,
-      powerNetworks,
-      [
-        ...installed.map((r) => ({
-          id: r.mountId,
-          uuid: r.id,
-          energyJ: r.energyJ,
-          running: r.running,
-        })),
-        ...(shore
-          ? [{ id: shore.id, uuid: shore.id, energyJ: 0, running: true }]
-          : []),
-      ],
-    );
+    const loads = extraDevices.length ? [...devices, ...extraDevices] : devices;
+    const result = stepPower(loads, powerNetworks, [
+      ...installed.map((r) => ({
+        id: r.mountId,
+        uuid: r.id,
+        energyJ: r.energyJ,
+        running: r.running,
+      })),
+      ...(shore
+        ? [{ id: shore.id, uuid: shore.id, energyJ: 0, running: true }]
+        : []),
+    ]);
     let devicesSteady = true;
     for (const state of result.devices) {
       if (
@@ -1371,6 +1370,16 @@ export function stepShipPower(
       tick,
       // Also the last figures of a ship that comes to rest.
       solveChanged || (!figuresChanged && !chargeChanged),
+      () =>
+        powerSignature(
+          loads,
+          supply,
+          meta.componentById,
+          result.networks.reduce((n, r) => n + r.chargeJ, 0) /
+            POWER_STEP_SECONDS,
+          pushed,
+          ABILITY_RULES.pushSignal,
+        ),
     );
     if (solveChanged) {
       next.networksJson = JSON.stringify(result.networks);
@@ -1759,6 +1768,8 @@ export const powerSummaryProjection = t.row("ShipPowerSummary", {
   /** Parts that get less than they ask for, 0..1 by id: what is dark while power is short (#337).
    * For the owner and the crew; empty for a guest and while everything has power. */
   shortJson: t.string(),
+  signalThermal: t.f64(),
+  signalEm: t.f64(),
 });
 export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   id: t.string().primaryKey(),
@@ -1823,6 +1834,7 @@ export function ownShipPower(ctx: ReadContext) {
     const reads =
       ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
       actors.some((actor) => isShipCrew(ctx, actor, id));
+    const signal = reads ? powerSignal(ctx.db, id) : undefined;
     return [
       {
         shipId,
@@ -1835,6 +1847,8 @@ export function ownShipPower(ctx: ReadContext) {
         corePowered,
         networksJson: "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
+        signalThermal: signal?.thermal ?? -1,
+        signalEm: signal?.em ?? -1,
       },
     ];
   });

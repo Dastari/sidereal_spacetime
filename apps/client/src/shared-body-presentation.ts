@@ -109,7 +109,14 @@ function radiationOf(body: {
     body.kind === "star"
       ? starRadiation(body.appearance, body.star)
       : undefined;
-  return own ? { radiationM: own.reachM, radiationPerS: own.perS } : {};
+  return own
+    ? {
+        radiationM: own.reachM,
+        radiationPerS: own.perS,
+        intensity: own.intensity,
+        rim: own.rim,
+      }
+    : {};
 }
 export function bodyDestinations(
   bodies: readonly {
