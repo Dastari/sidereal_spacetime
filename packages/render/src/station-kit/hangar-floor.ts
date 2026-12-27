@@ -233,6 +233,51 @@ function corners(
     }
 }
 
+/** A piece without the faces at its two ends. In a grating two of them lie in one
+ * plane, and through the slots of the next grating one sees them flicker. */
+const withoutEnds = (sink: StationSink, length: number): StationSink => ({
+  ...sink,
+  at: (...move) => withoutEnds(sink.at(...move), length),
+  mesh(part) {
+    const { indices, positions } = part,
+      kept: number[] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+      if (
+        ![0, length].some((end) =>
+          corners.every((c) => Math.abs(positions[c * 3]! - end) < 1e-3),
+        )
+      )
+        kept.push(...corners);
+    }
+    sink.mesh({ ...part, indices: kept });
+  },
+});
+/** Gratings of 1 m along +x with lit glass between them: every third piece,
+ * counted from `first`. */
+export function litChannel(
+  kit: StationKit,
+  sink: StationSink,
+  length: number,
+  watts: number,
+  first = 0,
+  lod: 0 | 1 = 0,
+) {
+  for (const [i, run] of plainRun("floor.grate.run", length).entries()) {
+    const lit = (i + first) % 3 === 1;
+    kit.stamp(
+      withoutEnds(sink, run.length),
+      lit ? run.id.replace("grate", "glass") : run.id,
+      run.at,
+      0,
+      0,
+      0,
+      { lod, stretch: [run.stretch, 1, 1] },
+    );
+    if (lit) sink.lamp?.([run.at + run.length / 2, 0.5, 0.5], watts, "emit_b");
+  }
+}
+
 /** Does this metre of the floor belong to the ring or to the place of the plate? */
 export const landingTaken =
   ({ rect: [x0, y0, x1, y1] }: LandingFloor) =>
@@ -277,16 +322,8 @@ export function landingFloor(
     [x1, y1 + RING_M, Math.PI, w],
     [x0 - RING_M, y1, -Math.PI / 2, d],
   ] as const) {
-    const side = sink.at(x, y, 0, turn),
-      runs = plainRun("floor.grate.run", length);
-    for (const [i, { id, at, stretch, length: long }] of runs.entries()) {
-      const lit = i % 3 === 1;
-      kit.stamp(side, lit ? id.replace("grate", "glass") : id, at, 0, 0, 0, {
-        lod,
-        stretch: [stretch, 1, 1],
-      });
-      if (lit) side.lamp?.([at + long / 2, 0.5, 0.5], LAMP_WATTS, "emit_b");
-    }
+    const side = sink.at(x, y, 0, turn);
+    litChannel(kit, side, length, LAMP_WATTS, 0, lod);
     // The band that keeps feet off the plate, on its own edge. Each begins where
     // the one before it ends, so that no two cross in a corner.
     for (const { id, at, stretch } of plainRun(

@@ -3,7 +3,7 @@
   "plan": "tumbe",
   "revision": 3,
   "drawOffsets": {
-    "workshop": [[15, "locker.row.2", -0.2, 0.0]],
+    "workshop": [[15, "locker.row.2", -0.2, 0]],
     "own-hangar-P1": [[23, "pipe.pump", 0, 0.5]]
   },
   "pipeReturns": ["own-hangar-P1", "plant", "quay", "tanks"],
