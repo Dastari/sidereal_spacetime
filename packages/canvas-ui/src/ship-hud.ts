@@ -840,8 +840,7 @@ function roundsLeft(rearm: ShipRearm | undefined, width: number) {
 }
 
 export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
-  if (ping.reason)
-    return { label: "Ping", note: ping.reason, disabled: true };
+  if (ping.reason) return { label: "Ping", note: ping.reason, disabled: true };
   if (ping.readyMicros)
     return { label: "Wait", note: "Sensor ping recharging", disabled: true };
   return {
