@@ -327,6 +327,10 @@ export function browOf(
     clamps?: boolean;
   },
 ) {
+  // Inwards the sides of a curve become shorter, and past its middle they would cross.
+  const turn = ends[0] - ends[1],
+    middle = curve && turn > 0 ? length / turn : Infinity,
+    within = (by: number, most: number) => Math.min(by, middle * most);
   const at = (
     slot: StructureSlot,
     points: Pt2[],
@@ -342,7 +346,8 @@ export function browOf(
       [ends[0] ? 0 : short, length - (ends[1] ? 0 : short)],
       ends,
       {
-        skip: `${ends[0] ? "<" : ""}${ends[1] ? ">" : ""}`,
+        // A curve keeps its ends: no hairline between two sides shows the deck below.
+        skip: curve ? "" : `${ends[0] ? "<" : ""}${ends[1] ? ">" : ""}`,
         hide: [0],
         skin: curve ? "plain" : "rail",
         shade,
@@ -352,7 +357,7 @@ export function browOf(
     "secondary",
     [
       [0, top - 4],
-      [RIM - 1, top],
+      [within(RIM - 1, 0.9), top],
       [0, top + 1],
       [-2.6 - own, top - 1.6],
       [-2.6 - own, top - 3.6],
@@ -364,10 +369,10 @@ export function browOf(
     "primary",
     [
       [0, top - 1],
-      [RIM + 1, top],
-      [RIM + 1, top + 0.9 + own],
-      [2.6, top + 4 + own],
-      [0.6, top + 3.6 + own],
+      [within(RIM + 1, 0.99), top],
+      [within(RIM + 1, 0.99), top + 0.9 + own],
+      [within(2.6, 0.6), top + 4 + own],
+      [within(0.6, 0.3), top + 3.6 + own],
       [-3.6 - own, top + 0.3],
       [-3.6 - own, top - 1.2],
     ],

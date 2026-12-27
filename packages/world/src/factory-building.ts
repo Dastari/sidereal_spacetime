@@ -65,6 +65,8 @@ import {
 } from "./factory-lines";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { transaction } from "./inventory";
+import { storeStationOutput } from "./machine-box";
+import { isOwnStation } from "./own-station";
 import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
@@ -248,6 +250,17 @@ export function buildFactoryLine(
       });
     }
     const line = db.factoryLine.id.find(lineId)!;
+    if (standing && back.length && isOwnStation(db, shipId)) {
+      const settled = settleLine(ctx, lineId, (floor) => {
+        for (const { id } of floor.state.layout.machines)
+          if (back.includes(id))
+            storeStationOutput(ctx, line, floor, id, {
+              actorId: actor.id,
+              causationId: a.causationId!,
+            });
+      });
+      if (!settled) fail("This line cannot go on");
+    }
     const { goods, crafted } = relayLine(ctx, line, layout);
     const stores = [...db.factoryStore.by_line.filter(lineId)];
     for (const { storeId, containerId } of stores) {
@@ -491,22 +504,32 @@ function sendToFreight(
   });
   if (!floor) fail("This line cannot go on");
 }
-/** Take goods out of a slot of a small machine: as much as the pack takes. What is too heavy for
- * that, as every ship part is, people of the station bring to its Freight exchange, where drones and
- * yards look for it. Slot "freight" sends all that is made there from a machine of the station.
- * A gun or a garment gets its quality here, at the level of whoever ordered it. */
+/** Take goods by hand. Heavy goods go to freight, or to the local cargo grid on a
+ * player station. The grid action handles only heavy output across the machine's lanes.
+ * A gun or garment gets its quality at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,
   args: Operation & { lineId: string; machineId: string; slot: string },
 ) {
   const { lineId, machineId, slot } = args;
-  if (slot !== "in" && slot !== "out" && slot !== "freight")
+  if (slot !== "in" && slot !== "out" && slot !== "freight" && slot !== "grid")
     return fail("Unknown slot");
   const request = [lineId, machineId, slot];
   transaction(ctx, args, "unload-factory-machine", request, (a) => {
     const { line } = commanded(ctx, args, true);
     if (slot === "freight") return sendToFreight(ctx, a.actor, line, machineId);
     const floor = settleLine(ctx, lineId, (now) => {
+      const onStation = isOwnStation(ctx.db, line.instanceId);
+      const toGrid = () =>
+        storeStationOutput(ctx, line, now, machineId, {
+          actorId: a.actor.id,
+          causationId: a.causationId!,
+        });
+      if (slot === "grid") {
+        if (!onStation) fail("Only a player station stores its output here");
+        if (!toGrid()) fail("No heavy goods are ready");
+        return;
+      }
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");
       const things = Object.keys(goods).filter(ofHands),
@@ -543,6 +566,10 @@ export function unloadFactoryMachine(
         return;
       }
       if (things.length) {
+        if (slot === "out" && onStation) {
+          toGrid();
+          return;
+        }
         const berth = berthClaimOf(ctx.db, line.instanceId);
         const stationId =
           readStationDeckId(line.deckId)?.stationId ??

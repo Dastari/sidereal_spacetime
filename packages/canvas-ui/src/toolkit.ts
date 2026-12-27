@@ -2617,7 +2617,7 @@ export class CanvasUI {
       this.ctx.clip();
     }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
-    this.ink?.start();
+    this.ink?.start(!!part);
     this.ctx.setTransform(
       pixelRatio * this.scale,
       0,

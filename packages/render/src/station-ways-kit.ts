@@ -91,6 +91,8 @@ const STAIR_END_M = { half: 0.088, under: 0.43, over: 0.106, thick: 0.016 };
 /** The post at the head of a stair: how far before its end, and stretched so
  * that it ends over the handrail. */
 const HEAD_POST = { inM: 0.104, tall: 1.12 };
+/** So far the side of a stair keeps from the line of a wall it runs along: past its plates. */
+const STAIR_OFF_WALL_M = 0.2;
 /** Size a kit step is modelled at. */
 const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
@@ -472,6 +474,7 @@ function wayPieces(kit: StationKit) {
     sink: StationSink,
     stair: StationStair,
     layer: StationKitLayer,
+    station?: CompiledStation,
   ) {
     const [x0, y0, x1, y1] = stair.link.rect,
       up = stair.link.up!,
@@ -484,9 +487,25 @@ function wayPieces(kit: StationKit) {
         } as const
       )[up],
       upright = up === "n" || up === "s",
-      broad = upright ? x1 - x0 : y1 - y0,
+      full = upright ? x1 - x0 : y1 - y0,
       whole = upright ? y1 - y0 : x1 - x0,
-      own = dimmed(sink, RAIL_LAMP.flight).at(x, y, 0, turn);
+      lane = dimmed(sink, RAIL_LAMP.flight).at(x, y, 0, turn);
+    // Along a wall its posts, rail and beam stand before the plates, not in them.
+    const offWall = (line: number) => {
+      const axis = upright ? 1 : 0,
+        [from, to] = upright ? [y0, y1] : [x0, x1],
+        bare = bareAlong(
+          station,
+          stair.link,
+          stair.lower,
+          [axis, line, from, to],
+          ["wall", "hull"],
+        ).reduce((sum, [s, t]) => sum + t - s, 0);
+      return bare < to - from - 0.5 ? STAIR_OFF_WALL_M : 0;
+    };
+    const near = offWall({ n: x0, e: y1, s: x1, w: y0 }[up]),
+      broad = full - near - offWall({ n: x1, e: y0, s: x0, w: y1 }[up]),
+      own = lane.at(near, 0);
     const count = Math.ceil(stair.rise / 0.18),
       tread = stair.run / count,
       riser = stair.rise / count,
@@ -558,9 +577,9 @@ function wayPieces(kit: StationKit) {
       );
     const flat = whole - stair.run;
     if (flat > 0.01 && layer === "solid") {
-      const top = own.at(0, stair.run, stair.rise);
-      pieces.floor(top, { w: broad, d: flat, bay: false });
-      top.box("metal", [0.02, 0, -0.3], [broad - 0.02, flat, -0.06], {
+      const top = lane.at(0, stair.run, stair.rise);
+      pieces.floor(top, { w: full, d: flat, bay: false });
+      top.box("metal", [0.02, 0, -0.3], [full - 0.02, flat, -0.06], {
         shade: 0.3,
         skip: "d",
       });
@@ -660,9 +679,10 @@ function wayPieces(kit: StationKit) {
     stair: StationStair,
     camera: TowardsCamera,
     layer: StationKitLayer,
+    station: CompiledStation,
   ) {
     const falling = sinking(sink, pitLight(stair.rise));
-    flight(falling, stair, layer);
+    flight(falling, stair, layer, station);
     if (layer === "solid")
       pitWalls(falling, stair.link, stair.rise, camera, stair);
   }
@@ -932,7 +952,8 @@ export function stationKitLinks(
         { skip: "d" },
       );
     if (stair) {
-      if (of.deck === stair.lower) pieces.flight(wing, stair, layer);
+      if (of.deck === stair.lower)
+        pieces.flight(wing, stair, layer, of.station);
       if (of.deck === stair.upper) pieces.well(wing, stair, layer, of.station);
     }
     if (!shaft) return;
@@ -1130,11 +1151,17 @@ export function stationWaysKit(
                 pieces.callButton(sink, shaft, deck, layer);
               }
               for (const stair of flights)
-                pieces.flight(painted(stop(stair)), stair, layer);
+                pieces.flight(painted(stop(stair)), stair, layer, station);
               for (const stair of wells)
                 pieces.well(painted(stop(stair)), stair, layer, station);
               for (const stair of pits.stairs)
-                pieces.stairPit(painted(stop(stair)), stair, camera, layer);
+                pieces.stairPit(
+                  painted(stop(stair)),
+                  stair,
+                  camera,
+                  layer,
+                  station,
+                );
               if (layer === "solid")
                 for (const shaft of pits.shafts)
                   pieces.shaftPit(

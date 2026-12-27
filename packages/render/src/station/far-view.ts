@@ -19,6 +19,7 @@ import {
   STATION_PALETTE_ROWS,
   STATION_SLOTS,
   STATION_TABLE_ROWS,
+  type StationGeometry,
   type StationSink,
   type StationSlot,
 } from "./geometry";
@@ -397,7 +398,7 @@ function strips({ columns, rows, cells }: Field) {
 export function* stationFarView(
   source: FarViewSource,
   /** Simple stand-ins for what stands on the outside as a mesh of its own. */
-  standIns?: (sink: StationSink, plan: StationPlan) => void,
+  standIns?: (sink: StationGeometry, plan: StationPlan) => void,
 ) {
   const { station, meshes, roofs, paint } = source,
     seenFromAbove = measure(source);
@@ -508,6 +509,8 @@ export function* stationFarView(
   yield;
 
   const far = createStationGeometry(STATION_OUTSIDE_ROW);
+  // They come first and get their light alone: the colours of the plates are measured with the light on them.
+  standIns?.(far, station.plan);
   const quad = (
     sink: StationSink,
     slot: StationSlot,
@@ -645,7 +648,6 @@ export function* stationFarView(
       0.1,
     );
   }
-  standIns?.(far, station.plan);
   yield;
   return far;
 }
