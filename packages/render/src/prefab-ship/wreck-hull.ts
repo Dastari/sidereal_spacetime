@@ -16,162 +16,22 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
-  hullEdgeDistance,
-  hullSurfaceAt,
-  type EvaShipModel,
-  type P2,
-} from "@sidereal/sim/eva";
+  Matrix,
+  Quaternion,
+  type Vector3,
+} from "@babylonjs/core/Maths/math.vector";
+import type { EvaShipModel, P2 } from "@sidereal/sim/eva";
 import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
 import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
-import { addBar, noise, Shape, tornPlate, type Paint } from "./torn-metal";
-import { TORN_OUTLINE } from "./wreck-pieces";
-
-/** A hole through the whole hull. Places are x and minus y of the ship, metres. */
-export interface Tear {
-  readonly at: P2;
-  /** Convex, all round. */
-  readonly outline: readonly P2[];
-  /** Beyond each side: x * p[0] + z * p[1] > p[2]. */
-  readonly sides: readonly (readonly [number, number, number])[];
-  readonly reach: number;
-}
-function tear(at: P2, outline: readonly P2[]): Tear {
-  return {
-    ...{ at, outline },
-    reach: Math.max(
-      ...outline.map(([x, z]) => Math.hypot(x - at[0], z - at[1])),
-    ),
-    sides: outline.map(([x, z], i) => {
-      const [p, q] = outline[(i + 1) % outline.length]!,
-        l = Math.hypot(p - x, q - z) || 1;
-      let nx = (q - z) / l,
-        nz = -(p - x) / l;
-      if (nx * (at[0] - x) + nz * (at[1] - z) > 0) [nx, nz] = [-nx, -nz];
-      return [nx, nz, nx * x + nz * z] as const;
-    }),
-  };
-}
-const inTear = ({ sides }: Tear, x: number, z: number, more = 0) =>
-  sides.every(([p, q, d]) => x * p + z * q <= d + more);
-
-/** The holes of one design, always the same: where pieces broke off, the crack, and bites out of the edge. */
-export function tearsOf(
-  hull: EvaShipModel,
-  pieces: readonly { at: P2; half: P2; angle: number }[],
-  /** Nothing that moves by itself may stand here: a gun, a dish. */
-  clear: (x: number, y: number, reach: number) => boolean,
-): readonly Tear[] {
-  // The hull holds round its outer doors: they are the way into the wreck, and would hang in the air.
-  const free = (x: number, y: number, reach: number) =>
-    clear(x, y, reach) &&
-    !hull.entries.some(
-      ({ hatch }) => Math.hypot(hatch[0] - x, hatch[1] - y) < reach + 0.9,
-    );
-  const R = hull.radiusM,
-    tears = pieces.map(({ at: [x, y], half, angle }) => {
-      const c = Math.cos(angle),
-        s = Math.sin(angle);
-      return tear(
-        [x, -y],
-        TORN_OUTLINE.map(
-          ([u, v]) =>
-            [
-              x + u * half[0] * c - v * half[1] * s,
-              -y + u * half[0] * s + v * half[1] * c,
-            ] as const,
-        ),
-      );
-    });
-  // The crack: from side to side, in short pieces that do not follow each other straight.
-  const back = [0.16, -0.1, 0.27, -0.24, 0.05]
-    .map((share) => {
-      const y = share * R,
-        inside = Array.from(
-          { length: 81 },
-          (_, i) => ((i - 40) / 40) * R,
-        ).filter((x) => hullSurfaceAt(hull, [x, y]) !== undefined);
-      return { y, from: inside[0] ?? 0, to: inside.at(-1) ?? 0 };
-    })
-    .filter(({ from, to }) => to > from);
-  const line =
-    back.find(({ y, from, to }) =>
-      [0.15, 0.4, 0.6, 0.85].every((u) => free(from + (to - from) * u, y, 0.4)),
-    ) ?? back[0];
-  if (line) {
-    const wide = Math.min(1.25, 0.34 + R * 0.032),
-      from = line.from - 0.8,
-      to = line.to + 0.8,
-      count = Math.max(
-        4,
-        Math.round((to - from) / Math.min(2.6, 1.1 + R * 0.06)),
-      ),
-      joint = (i: number) => [
-        from + ((to - from) * i) / count,
-        -line.y + (noise(i + 511) - 0.5) * wide * 3.4,
-        // Narrow here and there, wide at the ends.
-        wide * (0.28 + 0.75 * noise(i + 523)) * (i < 1 || i >= count ? 1.5 : 1),
-      ];
-    // What still holds the two halves together.
-    const holds = 1 + Math.floor(noise(R) * (count - 2));
-    for (let i = 0; i < count; i++) {
-      if (i === holds) continue;
-      const [ax, az, a] = joint(i) as [number, number, number],
-        [bx, bz, b] = joint(i + 1) as [number, number, number];
-      if (!free((ax + bx) / 2, -(az + bz) / 2, wide)) continue;
-      tears.push(
-        tear(
-          [(ax + bx) / 2, (az + bz) / 2],
-          [
-            [ax - 0.02, az - a / 2],
-            [bx + 0.02, bz - b / 2],
-            [bx + 0.02, bz + b / 2],
-            [ax - 0.02, az + a / 2],
-          ],
-        ),
-      );
-    }
-  }
-  // Bites, which change the outline of the ship.
-  const bites = R < 9 ? 3 : R < 20 ? 4 : 6,
-    found: Tear[] = [];
-  for (let i = 0; i < 240 && found.length < bites; i++) {
-    const way = noise(i + 601) * Math.PI * 2,
-      far = hullEdgeDistance(hull, [
-        Math.sin(way) * R * 1.4,
-        Math.cos(way) * R * 1.4,
-      ]);
-    if (!far) break;
-    const [x, y] = far.point,
-      size =
-        Math.min(3.4, Math.max(0.85, R * 0.15)) * (0.75 + 0.6 * noise(i + 613));
-    if (
-      !free(x, y, size * (i < 120 ? 1.1 : 0.7)) ||
-      [...found, ...tears].some(
-        (o) => Math.hypot(o.at[0] - x, o.at[1] + y) < (o.reach + size) * 0.95,
-      )
-    )
-      continue;
-    const turn = noise(i + 631) * Math.PI;
-    found.push(
-      tear(
-        [x, -y],
-        Array.from({ length: 7 }, (_, k) => {
-          const a = turn + (k / 7) * Math.PI * 2,
-            r = size * (0.86 + 0.14 * noise(i * 7 + k));
-          return [x + Math.sin(a) * r, -y + Math.cos(a) * r] as const;
-        }),
-      ),
-    );
-  }
-  return [...tears, ...found];
-}
+import { darkCover } from "./remote-dark";
+import { noise } from "./torn-metal";
+import { inTear, tearsNear, type Tear } from "./wreck-tears";
 
 /** Smooth noise over the plan, 0 to 1. */
-function cloud(x: number, z: number) {
+export function cloud(x: number, z: number) {
   const i = Math.floor(x),
     j = Math.floor(z),
     ease = (t: number) => t * t * (3 - 2 * t),
@@ -182,6 +42,8 @@ function cloud(x: number, z: number) {
     high = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
   return low + (high - low) * v;
 }
+/** So far round a hole the paint is burnt. */
+const scorchM = (radiusM: number) => 0.08 * radiusM + 0.9;
 /** How burnt the paint is here, 0 to 1. */
 export function charAt(
   tears: readonly Tear[],
@@ -193,7 +55,7 @@ export function charAt(
   let gap = Infinity;
   for (const { at, reach } of tears)
     gap = Math.min(gap, Math.hypot(x - at[0], z - at[1]) - reach * 0.7);
-  const near = Math.max(0, 1 - gap / (0.08 * radiusM + 0.9)),
+  const near = Math.max(0, 1 - gap / scorchM(radiusM)),
     patches = cloud(x / 2.6, z / 2.6) * 0.65 + cloud(x / 0.9, z / 0.9) * 0.35;
   // What was in the engines burnt out through them.
   const drive = engines.some(([ex, ey]) => Math.hypot(x - ex, z + ey) < 2.4);
@@ -382,209 +244,6 @@ export function* tornMesh(
   };
 }
 
-const DECK: readonly Paint[] = [
-    [0.03, 0.031, 0.037, 1],
-    [0.045, 0.045, 0.052, 1],
-    [0.022, 0.022, 0.027, 1],
-  ],
-  WALL_LOW: Paint = [0.022, 0.022, 0.028, 1],
-  WALL_HIGH: Paint = [0.15, 0.145, 0.15, 1],
-  CABLES: readonly Paint[] = [
-    [0.75, 0.32, 0.03, 1],
-    [0.05, 0.2, 0.75, 1],
-    [0.62, 0.05, 0.04, 1],
-  ];
-/** What the holes lay open: the deck, its frames, the cut walls with loose cables, and plates that drift
- * beside them. */
-export function* wreckBones(
-  hull: EvaShipModel,
-  tears: readonly Tear[],
-  paint: readonly Paint[],
-): Generator<void, Shape> {
-  const s = new Shape(),
-    v = (x: number, y: number, z: number) => new Vector3(x, y, z),
-    roofAt = (x: number, z: number) => hullSurfaceAt(hull, [x, -z]),
-    quad = (p: readonly Vector3[], c: readonly Paint[]) => {
-      const [a, b, d, e] = p.map(({ x, y, z }, i) => s.point(x, y, z, c[i]!));
-      s.tri(a!, b!, d!);
-      s.tri(a!, d!, e!);
-    };
-  for (const [n, one] of tears.entries()) {
-    const { at, outline, reach } = one,
-      CELL = 0.5,
-      cells = Math.ceil(reach / CELL) + 1;
-    for (let i = -cells; i <= cells; i++) {
-      yield;
-      for (let j = -cells; j <= cells; j++) {
-        // One lattice for the whole ship, so that the frames of two holes meet.
-        const x = (Math.round(at[0] / CELL) + i) * CELL,
-          z = (Math.round(at[1] / CELL) + j) * CELL,
-          roof = roofAt(x, z);
-        if (roof === undefined || !inTear(one, x, z, 0.35)) continue;
-        const h = noise(x * 3.7 + z * 11.3),
-          edge = hullEdgeDistance(hull, [x, -z])?.distance ?? 9;
-        // At the edge of the ship the deck went too, and only its beams are left.
-        if (edge > 0.9 ? h > 0.06 : h > 0.72)
-          quad(
-            [
-              v(x - 0.25, 0.1, z - 0.25),
-              v(x + 0.25, 0.1, z - 0.25),
-              v(x + 0.25, 0.1, z + 0.25),
-              v(x - 0.25, 0.1, z + 0.25),
-            ],
-            Array(4).fill(DECK[Math.floor(h * 97) % 3]!) as Paint[],
-          );
-        const line = Math.round(x / CELL) % 2 === 0,
-          row = Math.round(z / CELL) % 2 === 0;
-        if (line)
-          addBar(
-            s,
-            v(x, 0.22, z - 0.25),
-            v(x, 0.22, z + 0.25),
-            0.05,
-            0.09,
-            0.24,
-          );
-        if (row)
-          addBar(s, v(x - 0.25, 0.2, z), v(x + 0.25, 0.2, z), 0.04, 0.07, 0.19);
-        // Frames of the roof, broken off here and there and bent down.
-        const k = noise(x * 5.1 - z * 2.9);
-        if (row && roof > 1 && k > 0.42)
-          addBar(
-            s,
-            v(x - 0.25, roof - 0.32, z),
-            v(
-              x + 0.27,
-              roof - 0.32 - (k > 0.7 ? 0.45 * k : 0),
-              z + (k - 0.6) * 0.3,
-            ),
-            ...([0.055, 0.1, 0.34] as const),
-          );
-      }
-    }
-    for (const [i, [ax, az]] of outline.entries()) {
-      yield;
-      const [bx, bz] = outline[(i + 1) % outline.length]!,
-        l = Math.hypot(bx - ax, bz - az),
-        parts = Math.max(1, Math.round(l / 0.45)),
-        [nx, nz] = one.sides[i]!;
-      for (let k = 0; k < parts; k++) {
-        const point = (u: number) =>
-            [ax + (bx - ax) * u, az + (bz - az) * u] as const,
-          [px, pz] = point(k / parts),
-          [qx, qz] = point((k + 1) / parts),
-          mx = (px + qx) / 2,
-          mz = (pz + qz) / 2,
-          roof = roofAt(mx, mz);
-        // Another hole is there already.
-        if (
-          roof === undefined ||
-          tears.some((o) => o !== one && inTear(o, mx, mz, -0.04))
-        )
-          continue;
-        const h = noise(n * 31 + i * 7 + k),
-          top = roof + 0.12,
-          out = 0.02;
-        quad(
-          [
-            v(px + nx * out, 0.1, pz + nz * out),
-            v(qx + nx * out, 0.1, qz + nz * out),
-            v(qx + nx * out, top, qz + nz * out),
-            v(px + nx * out, top, pz + nz * out),
-          ],
-          [WALL_LOW, WALL_LOW, WALL_HIGH, WALL_HIGH],
-        );
-        // The end of a frame in the wall, and the deck above it.
-        addBar(
-          s,
-          v(px, 0.1, pz),
-          v(px - nx * 0.05, top - 0.1, pz - nz * 0.05),
-          0.05,
-          0.05,
-          0.3,
-        );
-        if (roof > 1.6)
-          addBar(
-            ...([s, v(px, roof * 0.55, pz), v(qx, roof * 0.55, qz)] as const),
-            ...([0.05, 0.04, 0.22] as const),
-          );
-        // Armour bent up along the tear.
-        if (h > 0.45) {
-          const rise = 0.12 + 0.34 * h,
-            lean = (h - 0.7) * 0.7,
-            c = paint[Math.floor(h * 53) % paint.length]!;
-          quad(
-            [
-              v(px, roof + 0.3, pz),
-              v(qx, roof + 0.3, qz),
-              v(qx - nx * lean, roof + 0.3 + rise * 0.6, qz - nz * lean),
-              v(px - nx * lean, roof + 0.3 + rise, pz - nz * lean),
-            ],
-            [WALL_LOW, WALL_LOW, c, [0.3, 0.29, 0.3, 1]],
-          );
-        }
-        // A cable that hangs out of the wall.
-        if (noise(n * 17 + i * 5 + k * 3) > 0.86) {
-          const c = CABLES[(n + i + k) % CABLES.length]!,
-            long = 0.5 + 0.9 * h;
-          let from = v(px, roof * 0.7, pz);
-          for (let j = 1; j < 5; j++) {
-            const u = j / 4,
-              to = v(
-                px - nx * long * u + (noise(j + n * 3) - 0.5) * 0.3,
-                roof * 0.7 - 0.5 * Math.sin(u * 2.6) * h,
-                pz - nz * long * u + (noise(j + n * 5) - 0.5) * 0.3,
-              ),
-              side = v(nz, 0, -nx).scale(0.035);
-            quad(
-              [
-                from.subtract(side),
-                from.add(side),
-                to.add(side),
-                to.subtract(side),
-              ],
-              [c, c, c, c],
-            );
-            from = to;
-          }
-        }
-      }
-    }
-    // Plates that came off and never got far.
-    const [ox, oz] = [at[0] / hull.radiusM, at[1] / hull.radiusM],
-      away = Math.hypot(ox, oz) || 1,
-      loose =
-        roofAt(...at) === undefined ||
-        (hullEdgeDistance(hull, [at[0], -at[1]])?.distance ?? 9) < 0.6
-          ? 4
-          : 1;
-    for (let i = 0; i < loose; i++) {
-      const h = noise(n * 13 + i + 71),
-        g = noise(n * 5 + i * 3 + 83),
-        size = Math.min(0.9, reach * 0.4) * (0.35 + 0.65 * h),
-        far = reach * (0.35 + 0.8 * g) + (loose > 1 ? 0.4 + i * 0.5 : 0),
-        a = Math.atan2(ox / away, oz / away) + (h - 0.5) * 1.8,
-        middle = v(
-          at[0] + Math.sin(a) * far,
-          (hull.hull[0]?.roofM ?? 2.4) * (0.4 + 0.9 * g) +
-            (loose > 1 ? 0 : 1.2),
-          at[1] + Math.cos(a) * far,
-        ),
-        turn = Quaternion.RotationYawPitchRoll(
-          h * 6.3,
-          (g - 0.5) * 1.6,
-          (h - 0.5) * 1.6,
-        );
-      tornPlate(middle, turn, size, n * 7 + i).add(
-        s,
-        paint[(n + i) % paint.length]!,
-        0.8,
-      );
-    }
-  }
-  return s;
-}
-
 /** Parts of one material each are polished metal or glossy plastic. On a wreck they are matt: the same material
  * with other numbers, so that no shader has to be built for it. */
 const mattOf = new WeakMap<PBRMaterial, PBRMaterial>();
@@ -615,12 +274,18 @@ interface Kept {
   /** What it was made of. The far version of a ship gets its shape and its paint some time after it is seen. */
   material: Material | null;
   corners: number;
+  /** A ship of single meshes leaves out the triangles of a part that it lost. */
+  triangles: number;
   /** There is nothing left of it. */
   gone?: boolean;
 }
 /** Torn meshes by whole mesh and its place in the ship. */
 const torn = new WeakMap<Mesh, Map<string, Kept>>();
 const placeKey = ({ m }: Matrix) => Array.from(m, (n) => n.toFixed(2)).join();
+
+/** The one that has the shape: ships near by are copies of one design, the own ship is made of single meshes. */
+const shapeOf = (mesh: AbstractMesh) =>
+  mesh instanceof InstancedMesh ? mesh.sourceMesh : (mesh as Mesh);
 
 /** Shows the torn hull of one ship instead of its whole one. */
 export function createWreckHull(
@@ -635,23 +300,34 @@ export function createWreckHull(
   ]);
   const twins = new Map<
     AbstractMesh,
-    { twin?: InstancedMesh; kept?: Kept; mask: number; on: boolean }
+    { twin?: AbstractMesh; kept?: Kept; mask: number; on: boolean }
   >();
   const ours = new WeakSet<AbstractMesh>();
+  /** The holes that burn the paint of a place. */
+  let burnt: ReturnType<typeof tearsNear> | undefined;
   let work: Generator<void, void> | undefined;
   const scene = root.getScene();
   const wanted = () =>
     root
       .getChildMeshes()
       .filter(
-        (mesh): mesh is InstancedMesh =>
-          mesh instanceof InstancedMesh &&
+        (mesh) =>
           !ours.has(mesh) &&
+          (mesh instanceof InstancedMesh || single(mesh)) &&
           !mesh.isDescendantOf(skip) &&
           (mesh.layerMask !== 0 || !!twins.get(mesh)?.on) &&
-          !!mesh.sourceMesh.material &&
-          mesh.sourceMesh.getTotalIndices() > 0,
+          !!shapeOf(mesh).material &&
+          shapeOf(mesh).getTotalIndices() > 0,
       );
+  /** Of the own ship. Its rooms are switched off while it is seen from outside; its doors only burn. */
+  const single = (mesh: AbstractMesh) =>
+    mesh instanceof Mesh &&
+    mesh.isVisible &&
+    mesh.isEnabled() &&
+    // Fans that are drawn together are blown out; what else is drawn so is inside.
+    (!mesh.hasThinInstances || !!mesh.metadata?.instancedJoints) &&
+    !mesh.name.startsWith("prefab-doors:") &&
+    mesh.metadata?.role !== "remote";
   const jointOf = (mesh: AbstractMesh): boolean =>
     !!mesh.metadata?.orbitalJoint ||
     (mesh.parent !== root &&
@@ -662,10 +338,15 @@ export function createWreckHull(
       (metadata?.orbitalFrame ?? parent?.metadata?.orbitalFrame) as
         Matrix | undefined
     )?.getTranslation();
-  const sizeOf = (mesh: InstancedMesh) =>
+  const sizeOf = (mesh: AbstractMesh) =>
     mesh.getBoundingInfo().boundingSphere.radiusWorld;
+  /** A copy goes, a shape is kept for the next time. */
+  const drop = (twin?: AbstractMesh) => {
+    if (twin instanceof InstancedMesh) twin.dispose();
+    else twin?.setEnabled(false);
+  };
   const keys = new WeakMap<AbstractMesh, string>();
-  function keyOf(mesh: InstancedMesh) {
+  function keyOf(mesh: AbstractMesh) {
     let key = keys.get(mesh);
     if (key) return key;
     key = jointOf(mesh)
@@ -678,11 +359,12 @@ export function createWreckHull(
     keys.set(mesh, key);
     return key;
   }
-  const keptOf = (mesh: InstancedMesh) => {
-    const from = mesh.sourceMesh,
+  const keptOf = (mesh: AbstractMesh) => {
+    const from = shapeOf(mesh),
       kept = torn.get(from)?.get(keyOf(mesh));
     return kept?.material === from.material &&
-      kept?.corners === from.getTotalVertices()
+      kept?.corners === from.getTotalVertices() &&
+      kept.triangles === from.getTotalIndices()
       ? kept
       : undefined;
   };
@@ -699,14 +381,19 @@ export function createWreckHull(
         material.albedoColor.scaleInPlace(0.3);
       }
   }
-  function* make(mesh: InstancedMesh): Generator<void, void> {
-    const from = mesh.sourceMesh,
+  function* make(mesh: AbstractMesh): Generator<void, void> {
+    const from = shapeOf(mesh),
       key = keyOf(mesh);
     let known = torn.get(from);
     if (!known) torn.set(from, (known = new Map()));
     if (keptOf(mesh)) return;
     const { material } = from,
-      of = { material, corners: from.getTotalVertices() };
+      of = {
+        ...{ material, corners: from.getTotalVertices() },
+        triangles: from.getTotalIndices(),
+      };
+    if (from.hasThinInstances)
+      return void known.set(key, { ...of, gone: true });
     const joint = key === "joint",
       stand = joint && standOf(mesh),
       holes = joint ? [] : tears(),
@@ -715,13 +402,14 @@ export function createWreckHull(
         .multiply(root.getWorldMatrix().clone().invert());
     // The simple version has few corners: soot at one of them darkens a whole side, and from far away the
     // ship would be lost in the dark.
+    const near = (burnt ??= tearsNear(tears(), scorchM(radiusM)));
     const far = /relief|^proxy/.test(material?.name ?? "");
     let found = yield* tornMesh(
       ...([from, place, holes] as const),
       // A part that moves is burnt all over, whichever way it looks.
       joint
         ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
-        : (x, z) => charAt(holes, radiusM, x, z, drives) * (far ? 0.3 : 1),
+        : (x, z) => charAt(near(x, z), radiusM, x, z, drives) * (far ? 0.3 : 1),
       material instanceof PBRMaterial && hasShipFinishes(material),
       far ? 1.25 : 1,
     );
@@ -742,13 +430,20 @@ export function createWreckHull(
     }
     made.setIndices(found.indices);
     made.parent = from.parent;
-    made.material = material instanceof PBRMaterial ? matt(material) : material;
+    // A lamp keeps its own, which goes dark with the ship.
+    made.material =
+      material instanceof PBRMaterial && darkCover(from) !== "lamp"
+        ? matt(material)
+        : material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
     made.receiveShadows = from.receiveShadows;
     made.isVisible = made.isPickable = false;
     // The simple version of a ship names the paint it wears without its lights.
-    made.metadata = { role: "remote", unlit: from.metadata?.unlit };
+    made.metadata = {
+      role: mesh === from ? from.metadata?.role : "remote",
+      unlit: from.metadata?.unlit,
+    };
     moldedLightRig(scene).include([made]);
     from.onDisposeObservable.addOnce(() => {
       if (known.get(key)?.mesh === made) known.delete(key);
@@ -758,7 +453,7 @@ export function createWreckHull(
     before?.dispose(false, false);
   }
   return {
-    /** Only ships that are copies of one design can be torn: not the own one, which is made of single meshes. */
+    /** Whether anything of it is in the picture. */
     can: () => wanted().length > 0,
     /** The next steps of tearing it. Undefined when all that is drawn now is there. */
     work() {
@@ -773,8 +468,10 @@ export function createWreckHull(
         work = undefined;
       })());
     },
-    /** Call in each picture from the moment it breaks. What is not torn yet is not shown. */
+    /** Call in each picture from the moment it breaks. What is not torn yet is not shown. Says whether other
+     * meshes are shown now. */
     show() {
+      let news = false;
       burnDoors();
       for (const mesh of wanted()) {
         const kept = keptOf(mesh);
@@ -787,15 +484,27 @@ export function createWreckHull(
           if (!kept) continue;
         }
         if (kept && row.kept !== kept) {
+          news = true;
           row.kept = kept;
-          row.twin?.dispose();
+          drop(row.twin);
           row.twin = undefined;
-          const twin = kept.mesh?.createInstance(`${mesh.name}:torn`);
+          // One of a kind is shown itself: a copy of it would need a shader of its own.
+          const alone = shapeOf(mesh) === mesh,
+            twin = alone
+              ? kept.mesh
+              : kept.mesh?.createInstance(`${mesh.name}:torn`);
           if (twin) {
             ours.add(twin);
             twin.parent = mesh;
             twin.isPickable = false;
-            twin.metadata = { ...mesh.metadata, torn: true };
+            // The list of its parts belongs to the whole mesh, by the order of its triangles.
+            twin.metadata = alone
+              ? { role: mesh.metadata?.role, torn: true }
+              : { ...mesh.metadata, torn: true };
+            if (alone) {
+              twin.setEnabled(true);
+              twin.isVisible = true;
+            }
             const stand = jointOf(mesh) && standOf(mesh);
             if (stand) {
               // Out of its bearing, all parts of one machine together.
@@ -827,7 +536,7 @@ export function createWreckHull(
           }
         }
         if (!row.on) {
-          row.on = true;
+          news = row.on = true;
           row.mask = mesh.layerMask;
           mesh.layerMask = 0;
           if (row.twin) row.twin.layerMask = row.mask;
@@ -835,6 +544,7 @@ export function createWreckHull(
         if (row.twin && row.twin.isVisible !== mesh.isVisible)
           row.twin.isVisible = mesh.isVisible;
       }
+      return news;
     },
     /** Whole again. */
     hide() {
@@ -842,7 +552,7 @@ export function createWreckHull(
       work = undefined;
       for (const [mesh, row] of twins) {
         if (row.on) mesh.layerMask = row.mask;
-        row.twin?.dispose();
+        drop(row.twin);
       }
       twins.clear();
       for (const [paint, colour] of doors) paint.albedoColor.copyFrom(colour);

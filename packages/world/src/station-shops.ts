@@ -66,6 +66,7 @@ import { bindBought, bindPickedUp } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
 import type { ItemStat, RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
+import { showPassing } from "./crew-work";
 import { access, transaction } from "./inventory";
 import { freighterNews } from "./freighters";
 import { commitPin } from "./item-definitions";
@@ -542,6 +543,9 @@ export function buyShopItem(
           `shop:${receipt.id}`,
           !!shop.faction,
         );
+    // What goes to the freight counter does not come over this one.
+    if (!quote.offer.freight)
+      showPassing(ctx, a.actor, "take", args.definitionId);
     const paid = changeMoney(ctx, a.actor, {
       currency,
       delta: -quote.total,
@@ -687,6 +691,7 @@ export function sellShopItem(
       { stationId: place.stationId, shop, shelf: !!offer },
     );
     markShipFlightDirty(ctx, a.actor.shipId);
+    showPassing(ctx, a.actor, "give", d.id);
 
     moveStock(ctx, place.stationId, {
       kind: "player-sell",

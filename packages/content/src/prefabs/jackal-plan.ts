@@ -43,7 +43,7 @@ const OUTLINE: Pt[] = [
 ];
 export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.s.jackal-plan",
-  revision: 3,
+  revision: 4,
   name: "Jackal",
   description: "Salvage cutter for two: one room to live in, one hold to fill.",
   faction: "Riftjack",
@@ -125,6 +125,7 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("basin", "cabin.basin", [7.3, 2.25], "aft"),
     fixture("arms", "cabin.locker.gun", [8.2, 1.4], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [10, 0.5], "fore"),
+    fixture("power", "cabin.cabinet.power", [0.2, -1.4], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockLogic({

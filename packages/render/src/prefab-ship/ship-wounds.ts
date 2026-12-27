@@ -7,7 +7,8 @@
  */
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/instancedMesh";
-import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -24,6 +25,7 @@ import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
+import { airRooms, roomsOpenToSpace } from "@sidereal/sim/hull-air";
 import {
   readShipWounds,
   type ShipWounds as Wounds,
@@ -35,6 +37,7 @@ import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 import { workOn } from "../frame-share";
 import { buildWhenQuiet } from "../shader-keeping";
+import { openRooms, type OpenRooms } from "./design-rooms";
 import {
   addBar,
   noise,
@@ -51,9 +54,19 @@ import {
   type Paint,
 } from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
+import {
+  HOLE_CORNERS,
+  holeEdge,
+  lookInto,
+  openRoomSample,
+  shipMachines,
+  type PlacedHole,
+} from "./open-room";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
 import { wreckFloor } from "./wreck-floor";
-import { createWreckHull, tearsOf, wreckBones, type Tear } from "./wreck-hull";
+import { wreckBones } from "./wreck-bones";
+import { createWreckHull } from "./wreck-hull";
+import { tearsOf, type Tear } from "./wreck-tears";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
@@ -61,15 +74,16 @@ const HOLE_RADIUS_M = 0.4;
 const FLYING = 7,
   FLIGHT_MS = 2600;
 
+/** Where a hole of an open room bites into the roof: this far in from its place on the shoulder, metres. */
+const BITE_M = 0.5;
+/** A plate that lies on the roof. */
+const UPWARDS = Quaternion.RotationAxis(Vector3.Right(), -Math.PI / 2);
 /** Lies in the x-y plane and looks along +z, out of the hull. */
 function holeShape() {
   const s = new Shape(),
-    n = 22,
+    n = HOLE_CORNERS,
     R = HOLE_RADIUS_M;
-  const edge = (i: number) => {
-    const k = ((i % n) + n) % n;
-    return R * (0.62 + 0.42 * noise(k) + (k % 3 === 0 ? 0.14 : 0));
-  };
+  const edge = (i: number) => holeEdge(i, R);
   const ring = (scale: (i: number) => number, z: number, c: Paint) =>
     Array.from({ length: n }, (_, i) => {
       const a = (i / n) * Math.PI * 2,
@@ -361,6 +375,7 @@ export function prepareShipWounds(scene: Scene) {
       // All that is shown of them is copies, which have a shader of their own.
       first = [hole, stump, frames[0]!, slab];
       for (const mesh of first) mesh.createInstance("first").setEnabled(false);
+      first.push(openRoomSample(scene));
     }
     return first;
   });
@@ -450,7 +465,17 @@ export function createShipWoundLayer(
     wanted: string | undefined,
     heard: string | undefined;
   /** Where the holes lie on each hull that was shown. */
-  const spots = new Map<string, { at: Vector3; turn: Quaternion }>();
+  const spots = new Map<
+    string,
+    {
+      at: Vector3;
+      turn: Quaternion;
+      /** The same on the roof beside it. */ bite?: {
+        at: Vector3;
+        turn: Quaternion;
+      };
+    }
+  >();
   let wounds: Wounds = { holes: [], lost: [] };
   const hull = prefabEvaModel(doc, catalog);
   const node = new TransformNode("ship-wounds", scene);
@@ -531,6 +556,7 @@ export function createShipWoundLayer(
   };
   /** The hull of a wreck, and what it lays open. */
   const wreckHull = createWreckHull(root, node, tears, hull);
+  let rooms: OpenRooms | undefined;
   let bones: InstancedMesh | undefined,
     boneWork: Iterator<void> | undefined,
     breaksAt = 0,
@@ -544,7 +570,10 @@ export function createShipWoundLayer(
   function* layBones(): Generator<void, void> {
     const known = wreckPartsOf(scene, doc);
     if (!known.bones || known.bones.isDisposed()) {
-      const shape = yield* wreckBones(hull, tears(), metalPaint());
+      const shape = yield* wreckBones(
+        ...([hull, tears(), metalPaint()] as const),
+        (rooms ??= yield* openRooms(doc, catalog)),
+      );
       known.bones = shape.mesh(
         ...(["ship-bones", scene, sourcesOf(scene).metal] as const),
       );
@@ -627,7 +656,7 @@ export function createShipWoundLayer(
       bones.setEnabled(true);
       changed = true;
     }
-    wreckHull.show();
+    if (wreckHull.show()) changed = true;
   }
   /** All that takes long and does not wait for the first hit. */
   const ahead = (function* (): Generator<void, void> {
@@ -640,6 +669,8 @@ export function createShipWoundLayer(
     burntPlaces();
     yield;
     lastBlasts();
+    yield;
+    rooms = yield* openRooms(doc, catalog);
   })();
   let ready = false;
   /** Places where large pieces of the hull break off when it is lost: always the same ones, clear of all
@@ -676,7 +707,13 @@ export function createShipWoundLayer(
         )
       )
         continue;
-      torn.push({ at, half, angle: noise(i + 359) * Math.PI });
+      // It breaks along its seams, which run along and across the ship.
+      torn.push({
+        ...{ at, half },
+        angle:
+          (noise(i + 359) > 0.5 ? Math.PI / 2 : 0) +
+          (noise(i + 367) - 0.5) * 0.25,
+      });
     }
     return torn;
   }
@@ -835,7 +872,30 @@ export function createShipWoundLayer(
     turn.multiplyInPlace(
       Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
     );
-    const lies = { at: spot.at.add(spot.normal.scale(0.02)), turn };
+    // The edge of the roof above it, for whoever looks straight down.
+    const edge =
+      flight && !torn
+        ? surface(
+            new Vector3(spot.at.x, roof + 1.5, spot.at.z).subtract(
+              out.scale(BITE_M),
+            ),
+            Vector3.Down(),
+          )?.at
+        : undefined;
+    const lies = {
+      at: spot.at.add(spot.normal.scale(0.02)),
+      turn,
+      // Not on a gun that stands there.
+      ...(edge &&
+        Math.abs(edge.y - roof) < 0.6 && {
+          bite: {
+            at: edge,
+            turn: UPWARDS.multiply(
+              Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 4),
+            ),
+          },
+        }),
+    };
     spots.set(`${shown}|${id}`, lies);
     const mesh = putHole(id, lies);
     if (torn) mesh.scaling.setAll(torn.half[1] / HOLE_RADIUS_M);
@@ -993,11 +1053,95 @@ export function createShipWoundLayer(
       else if (moved || !placed.has(id)) queue.push(placeHole(id, x, y, torn));
     }
   }
+  /** The rooms that stand open to space, and those that are being made. */
+  let opened: AbstractMesh[] = [],
+    opening: AbstractMesh[] = [],
+    openedFor = "",
+    openWork: Iterator<void> | undefined;
+  const away = (meshes: readonly AbstractMesh[]) => {
+    // The torn rims are copies: what they are made of stays.
+    for (const mesh of meshes)
+      mesh.dispose(false, !(mesh instanceof InstancedMesh));
+  };
+  function shutRooms() {
+    away([...opened, ...opening]);
+    opened = [];
+    opening = [];
+    openedFor = "";
+    openWork = undefined;
+  }
+  /** What the holes that lie there show; from far the ship has another hull, and nobody could see in. */
+  function* openUp(): Generator<void, void> {
+    // New holes came before the last ones were done.
+    away(opening);
+    opening = [];
+    const machines = shipMachines(doc, catalog);
+    yield;
+    const rooms = airRooms(doc, (deck) => deck === 0);
+    yield;
+    for (const { room, holes } of roomsOpenToSpace(rooms, wounds.holes)) {
+      const lie = holes.flatMap(([x, y]): PlacedHole[] => {
+        const id = idOf.hole([x, y]),
+          spot = spots.get(`${shown}|${id}`);
+        if (!spot) return [];
+        const radius = HOLE_RADIUS_M * placed.get(id)!.scaling.x,
+          { bite } = spot;
+        if (!bite) return [{ ...spot, radius }];
+        const torn = instance(sourcesOf(scene).hole, `${node.name}:bite`);
+        torn.position.copyFrom(bite.at);
+        torn.rotationQuaternion!.copyFrom(bite.turn);
+        torn.scaling.setAll(radius / HOLE_RADIUS_M);
+        torn.setEnabled(false);
+        opening.push(torn);
+        return [
+          { ...spot, radius },
+          // Over the plate on the shoulder where both would show.
+          { ...bite, at: bite.at.add(new Vector3(0, 0.15, 0)), radius },
+        ];
+      });
+      yield;
+      if (lie.length) {
+        const mesh = lookInto(
+          ...([scene, node, doc, room, machines, lie] as const),
+          !wounds.dark,
+        );
+        mesh.setEnabled(false);
+        setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
+        opening.push(mesh);
+      }
+      yield;
+    }
+    for (const mesh of opening) mesh.setEnabled(true);
+    away(opened);
+    opened = opening;
+    opening = [];
+    changed = true;
+  }
+  function stepRooms() {
+    const near = view === "flight" && (shown === "" || shown === "full"),
+      wants =
+        near && !wounds.ended && wounds.holes.length
+          ? [shown, !!wounds.dark, wounds.holes.join(" ")].join("|")
+          : "";
+    if (!wants) {
+      if (openedFor) {
+        shutRooms();
+        changed = true;
+      }
+      return;
+    }
+    if (wants !== openedFor) {
+      openedFor = wants;
+      openWork = openUp();
+    }
+    if (openWork && workOn(scene, openWork)) openWork = undefined;
+  }
   const show = () => node.setEnabled(enabled);
   const clear = () => {
     fx.end(node);
     fx.end(soot);
     wholeAgain();
+    shutRooms();
     for (const mesh of placed.values()) {
       fx.end(mesh);
       mesh.dispose();
@@ -1085,7 +1229,7 @@ export function createShipWoundLayer(
       if (enabled && queue.length) {
         while (queue.length && workOn(scene, queue[0]!)) queue.shift();
         changed = true;
-      }
+      } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
       if (enabled) breakUp(now);

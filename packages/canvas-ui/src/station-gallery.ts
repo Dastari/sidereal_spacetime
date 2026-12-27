@@ -17,7 +17,6 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawActionRows } from "./kit/overlays/action-tip";
 import { drawCommsRows, type CommsContact } from "./comms-window";
 import {
-  drawTargetHint,
   drawTargetKind,
   drawTargetNote,
   drawTargetReadings,
@@ -941,17 +940,6 @@ const target: KitPage = {
               });
             },
           })),
-          {
-            label: "Near a place that is not selected",
-            height: 44,
-            draw: (r: Rect) =>
-              void drawTargetHint(
-                ui,
-                r,
-                { id: "", name: "Bise", text: "Close enough to jump" },
-                () => {},
-              ),
-          },
         ],
         308,
       ),

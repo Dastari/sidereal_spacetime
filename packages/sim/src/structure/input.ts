@@ -103,6 +103,8 @@ export interface StructureInput {
   mounts: StructureMount[];
   /** Where things stand on the floor, metres: walls behind them stay plain. */
   stands?: [number, number, number, number][];
+  /** Buttons of locks on the walls of a room: nothing hangs behind them. */
+  buttons?: { room: string; at: Pt2 }[];
   /** Where goods are lashed down, metres. The deck there has a striped edge of its own. */
   grids?: [number, number, number, number][];
   /** What it stands on, see `landing.ts`. */
@@ -181,7 +183,15 @@ export type WallKind =
   /** Suits and tools hang on them. */
   | "hooks"
   /** A wall of screens. */
-  | "monitors";
+  | "monitors"
+  /** A lit cross with bottles and boxes beside it: people are healed here. */
+  | "medicine"
+  /** A board with spanners, a hammer and a saw. */
+  | "tools"
+  /** A lit sign with rounds: here are the weapons. */
+  | "arms"
+  /** Straps and hooks for whatever has to be tied down. */
+  | "straps";
 export interface WallPlate {
   key: string;
   room: string;
