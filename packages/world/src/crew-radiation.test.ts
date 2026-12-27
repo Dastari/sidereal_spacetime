@@ -26,7 +26,12 @@ test("an unshielded Wren wears outside, then on its hull, before the crew take a
   const parts = () => [...db.shipComponentDamage.by_ship.filter(shipId)];
   const health = () =>
     db.characterVitals.characterId.find(characterId)?.health ?? 100;
-  for (let i = 0; i < 10; i++) step();
+  // Standing up partway through the warning neither stops it nor restarts the clock.
+  for (let i = 0; i < 5; i++) step();
+  const warned = db.shipRadiation.shipId.find(shipId)!.toldMicros;
+  ship.helm(false);
+  for (let i = 0; i < 5; i++) step();
+  expect(db.shipRadiation.shipId.find(shipId)?.toldMicros).toBe(warned);
   expect(parts()).toHaveLength(0);
   for (let i = 0; i < 30 && !parts().length; i++) step();
   expect(parts()).toHaveLength(1);

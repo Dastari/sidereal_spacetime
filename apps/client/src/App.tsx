@@ -4198,7 +4198,8 @@ export default function App({
         stationWays?.notice ??
         (lawStage === "open" && servicePanel !== "law"
           ? ({ kind: "case" } as const)
-          : undefined))
+          : undefined) ??
+        (evaBody || stationHere ? undefined : radiation?.notice))
       : c && ready && actor?.connected
         ? (stationAttackNotice(c.db) ??
           (seated ? radiation?.notice : undefined))

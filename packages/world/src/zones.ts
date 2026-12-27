@@ -195,6 +195,23 @@ export function publishZones(
       priorZones,
     ),
   );
+  // A strike already has a target during its 1.5 second warning. Turning off its
+  // source cancels that warning and hit, without touching an overlapping storm.
+  if (ctx.db.shipLightning?.count()) {
+    const active = new Set(
+      zones
+        .filter((z) => !z.root && areaHazards(z.ambience)?.strikes)
+        .map((z) => z.id),
+    );
+    const removed = new Set(
+      priorZones
+        .filter((z) => !active.has(z.id))
+        .map((z) => JSON.stringify([doc.id, z.id])),
+    );
+    for (const strike of [...ctx.db.shipLightning.iter()])
+      if (!strike.result && removed.has(strike.zoneKey))
+        ctx.db.shipLightning.shipId.delete(strike.shipId);
+  }
   for (const old of ctx.db.systemZone.by_system.filter(doc.id))
     ctx.db.systemZone.id.delete(old.id);
   for (const z of zones)

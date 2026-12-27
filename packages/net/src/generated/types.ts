@@ -5549,6 +5549,7 @@ export const ShipLightning = __t.object("ShipLightning", {
   y: __t.f64(),
   result: __t.string(),
   damage: __t.f64(),
+  zoneKey: __t.string(),
 });
 export type ShipLightning = __Infer<typeof ShipLightning>;
 
