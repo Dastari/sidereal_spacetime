@@ -585,13 +585,10 @@ export function createShipCargo(
         mark(gone.kind);
         entries.delete(id);
         landing.delete(id);
-        if (known) {
-          const stays = handover.leave(load(gone), () => {
-            if (disposed) return;
-            leaving.push({ entry: gone, stays });
-            rebuild(gone.kind);
-          });
-        }
+        // Drawn on for a moment: whoever lifts it may say so a picture later, and a model
+        // that is thrown away in between would have to load again.
+        if (known)
+          leaving.push({ entry: gone, stays: handover.leave(load(gone)) });
       }
       if (deck.doc?.rooms.some((r) => r.tallHold)) {
         const next = [...entries.values()].find((e) => e.row.lift);
