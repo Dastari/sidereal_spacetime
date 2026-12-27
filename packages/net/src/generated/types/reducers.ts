@@ -219,6 +219,7 @@ import RepairShipServiceRouteReducer from "../repair_ship_service_route_reducer"
 import RepairShipVoxelReducer from "../repair_ship_voxel_reducer";
 import RequestDockedBoardingReducer from "../request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "../request_identity_link_reducer";
+import RequestPlayerTradeReducer from "../request_player_trade_reducer";
 import RequestShipDockReducer from "../request_ship_dock_reducer";
 import RequestShipJumpDriveReducer from "../request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "../request_ship_transit_reducer";
@@ -321,6 +322,7 @@ import UndockShipAutopilotReducer from "../undock_ship_autopilot_reducer";
 import UnequipInventoryItemReducer from "../unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "../unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "../unsocket_ship_component_reducer";
+import UpdatePlayerTradeReducer from "../update_player_trade_reducer";
 import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UpgradeChangedShipReducer from "../upgrade_changed_ship_reducer";
 import UseAbilityReducer from "../use_ability_reducer";
@@ -545,6 +547,7 @@ export type RepairShipServiceRouteParams = __Infer<typeof RepairShipServiceRoute
 export type RepairShipVoxelParams = __Infer<typeof RepairShipVoxelReducer>;
 export type RequestDockedBoardingParams = __Infer<typeof RequestDockedBoardingReducer>;
 export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReducer>;
+export type RequestPlayerTradeParams = __Infer<typeof RequestPlayerTradeReducer>;
 export type RequestShipDockParams = __Infer<typeof RequestShipDockReducer>;
 export type RequestShipJumpDriveParams = __Infer<typeof RequestShipJumpDriveReducer>;
 export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>;
@@ -647,6 +650,7 @@ export type UndockShipAutopilotParams = __Infer<typeof UndockShipAutopilotReduce
 export type UnequipInventoryItemParams = __Infer<typeof UnequipInventoryItemReducer>;
 export type UnloadFactoryMachineParams = __Infer<typeof UnloadFactoryMachineReducer>;
 export type UnsocketShipComponentParams = __Infer<typeof UnsocketShipComponentReducer>;
+export type UpdatePlayerTradeParams = __Infer<typeof UpdatePlayerTradeReducer>;
 export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReducer>;
 export type UpgradeChangedShipParams = __Infer<typeof UpgradeChangedShipReducer>;
 export type UseAbilityParams = __Infer<typeof UseAbilityReducer>;
