@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createPlanetNight, towardsStar } from "./planet-night";
 
@@ -30,11 +31,10 @@ it("the night lies before the planet however it has turned, and not before one t
   const eye = new Vector3(300, 500, 80);
   night.update(eye, light);
   expect(night.mesh.isEnabled(false)).toBe(true);
-  planet.computeWorldMatrix(true);
-  const at = Vector3.TransformCoordinates(
-      night.mesh.position,
-      planet.getWorldMatrix(),
-    ).subtract(planet.position),
+  new FreeCamera("eye", eye, scene).setTarget(planet.position);
+  scene.updateTransformMatrix(true);
+  night.mesh.computeWorldMatrix(true);
+  const at = night.mesh.getAbsolutePosition().subtract(planet.position),
     to = eye.subtract(planet.position);
   expect(Vector3.Dot(at, to) / at.length() / to.length()).toBeCloseTo(1);
   expect(at.length()).toBeGreaterThan(50);

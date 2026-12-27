@@ -7,7 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { setMeshRole } from "../mesh-roles";
 
 /** The star stands so high over the plane, or from above exactly half of every planet would be dark. */
@@ -15,7 +15,7 @@ const LIFT = 0.75;
 /** How many radii in front of the middle it lies: before mountains and clouds. */
 const BEFORE = 1.35;
 /** The shade reaches out to here, over what stands on the ground at the edge. */
-const REACH = 1.25;
+const REACH = 1.18;
 
 export const planetNightVertex = /* glsl */ `
 precision highp float;
@@ -92,8 +92,7 @@ export function createPlanetNight(
   material.backFaceCulling = false;
   mesh.material = material;
   const star = new Vector3(0, 1, 0),
-    eye = new Vector3(),
-    turn = new Matrix();
+    eye = new Vector3();
   material.setVector3("toStar", star).setVector3("toEye", eye);
   return {
     mesh,
@@ -108,9 +107,8 @@ export function createPlanetNight(
       if (!on) return;
       star.copyFrom(light);
       eye.normalize();
-      Matrix.RotationYToRef(-planet.rotation.y, turn);
-      Vector3.TransformNormalToRef(eye, turn, mesh.position);
-      mesh.position.scaleInPlace(BEFORE);
+      // What always faces the camera does not turn with its parent, nor does its place.
+      eye.scaleToRef(BEFORE, mesh.position);
       // Nearer to the eye it covers the same part of the picture when it is smaller.
       mesh.scaling.setAll((far - BEFORE) / Math.sqrt(far * far - 1));
     },
