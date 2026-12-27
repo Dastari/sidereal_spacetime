@@ -41,6 +41,7 @@ import {
   AIR_CACHE,
   AIR_HOSE,
   BREAK_LOCK,
+  BRING_ABOARD,
   CONVOY,
   DRONE_FOREMAN,
   EMERGENCY_RESTART,
@@ -76,7 +77,7 @@ import { takeDrones } from "./drone-foreman";
 import { hullBetween } from "./eva";
 import { stepFieldWork } from "./field-bench";
 import { activeDockedCollarPartner } from "./eva-docking";
-import { reelToDoor } from "./eva-tether";
+import { agreeToRescue, reelToDoor } from "./eva-tether";
 import { copyExploration } from "./exploration";
 import { isShipLockedInTransit } from "./gate-hold";
 import {
@@ -896,6 +897,7 @@ const TAKEN: Readonly<
 > = {
   [SHARED_AIR]: joinSuits,
   [SCOOP]: takeScoop,
+  [BRING_ABOARD]: agreeToRescue,
   [DRONE_FOREMAN]: takeDrones,
   [UMBRELLA]: (ctx, giver, taker) => join(ctx, UMBRELLA, giver, taker),
 };
@@ -1099,7 +1101,7 @@ function inReachOfOffer(ctx: ReadContext, giverId: string, id: string) {
 /** Signs whose target is people. */
 const NAMES_PEOPLE: ReadonlySet<string> = new Set([
   ...["cover-me", "throw-medkit", "throw-line", TREAT, AIR_HOSE, SHARED_AIR],
-  ...[SCOOP, "scoop-ready", DRONE_FOREMAN],
+  ...[SCOOP, "scoop-ready", DRONE_FOREMAN, BRING_ABOARD],
 ]);
 /** Abilities that work now on bodies the viewer sees, the viewer included, and what somebody out of
  * sight offers to the viewer. */

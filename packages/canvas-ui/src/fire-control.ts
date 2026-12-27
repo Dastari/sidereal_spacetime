@@ -112,6 +112,21 @@ const aimedBy = (
     ? { ...overlay, inside: true, distance: 0, pointer: undefined }
     : overlay;
 
+/** What the weapon bar adds to "In arc", in steps, because the bar is drawn anew for each. */
+export function aimReading(
+  overlay: FireOverlay | undefined,
+  missile: FireControl["missile"],
+): string | undefined {
+  const f = overlay && aimedBy(overlay, missile);
+  if (!f?.pointer || f.distance <= 1 || !f.inside) return;
+  if (f.distance > f.range) return "Out of range";
+  // Some guns of the group bear and some do not: say how many can fire.
+  const { count = 0, of = 0 } = f.bearing ?? {};
+  if (count && count < of) return `${count} of ${of} can fire`;
+  const percent = Math.max(10, Math.round(10 * f.damage) * 10);
+  return percent === 100 ? undefined : `${percent}% damage`;
+}
+
 /** Changes when the lines of `drawFireLines` move or get another colour. */
 export function fireLineRevision(
   overlay: FireOverlay | undefined,
@@ -188,13 +203,8 @@ export function overlayRevision(
   const key = (p?: P) =>
     p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
   return [
-    key(f.pointer),
-    f.arc,
-    f.range,
-    f.inside,
-    f.bearing?.count,
-    Math.round(f.distance),
-    Math.round(f.damage * 100),
+    f.distance > 1 ? key(f.pointer) : "-",
+    coneTone(f),
     ...f.contacts.map(
       (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
     ),
@@ -203,7 +213,7 @@ export function overlayRevision(
 
 const meets = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-/** Put the aim readout beside the pointer, clear of what is already there: up
+/** A free place for a small box beside the pointer, clear of what is already there: up
  * and to the right, else up and to the left, else at the nearest free place.
  * Nothing when the view has no room for it. */
 export function placeReadout(
@@ -259,16 +269,13 @@ export function placeReadout(
   return least < Infinity ? { x: bestX, y: bestY, w, h } : undefined;
 }
 
-/** Captions move out of the way of the target frames in `framed`. The readout
- * also keeps clear of `occupied`: the panels and marks painted over this. With
- * `readout` false only the reticle shows. */
+/** Captions move out of the way of the target frames in `framed`. How the shot stands is told by the
+ * colour of the reticle and by `aimReading` in the weapon bar: nothing covers what one aims at. */
 export function drawEnvelope(
   ui: CanvasUI,
   overlay: FireOverlay,
   missile: FireControl["missile"],
   framed: readonly Rect[] = [],
-  occupied: readonly Rect[] = [],
-  readout = true,
 ) {
   const c = ui.ctx,
     w = ui.width,
@@ -286,9 +293,6 @@ export function drawEnvelope(
   const hot = f.contacts.find((t) => t.id === candidate);
   // The marks round a large hull are far from its centre and leave room inside.
   const small = framed.filter((r) => r.h < 130);
-  const taken: Rect[] = [...occupied];
-  for (const r of small)
-    taken.push({ x: r.x - 4, y: r.y - 20, w: r.w + 8, h: r.h + 46 });
   let tag: { name: string; x: number; top: number; bottom: number } | undefined;
   if (hot) {
     const at = { x: x(hot) - 34, y: y(hot) - 34, w: 68, h: 68 };
@@ -310,47 +314,9 @@ export function drawEnvelope(
       top: Math.max(5, top),
       bottom: Math.min(h - 22, bottom),
     };
-    taken.push(
-      { x: at.x, y: tag.top, w: at.w, h: tag.bottom - tag.top },
-      { x: tag.x - half, y: tag.bottom - 2, w: half * 2, h: 24 },
-    );
   }
   if (f.pointer && f.distance > 1) {
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
-  }
-  if (readout && f.pointer && f.distance > 1) {
-    const label =
-      Math.round(f.distance) +
-      " m · " +
-      (!f.inside
-        ? "Out of arc"
-        : f.distance > f.range
-          ? "Out of range"
-          : Math.round(100 * f.damage) + "% damage");
-    // Some guns of the group bear and some do not: say how many can fire.
-    const some = f.bearing && f.bearing.count && f.bearing.count < f.bearing.of;
-    const reach =
-      (some ? f.bearing!.count + " of " + f.bearing!.of + " can fire · " : "") +
-      Math.round(f.effective) +
-      " m full · " +
-      Math.round(f.range) +
-      " m max";
-    const width = Math.max(textWidth(ui, label, 15), textWidth(ui, reach, 13));
-    const box = placeReadout(
-      { x: x(f.pointer), y: y(f.pointer) },
-      { w: width + 24, h: 48 },
-      taken,
-      w,
-      h,
-    );
-    if (box) {
-      drawPlate(ui, box, { accent: tone, passive: true });
-      drawText(ui, label, box.x + 12, box.y + 7, { size: 15, color: tone });
-      drawText(ui, reach, box.x + 12, box.y + 27, {
-        size: 13,
-        color: palette.muted,
-      });
-    }
   }
   c.setLineDash([]);
   c.globalAlpha = 1;

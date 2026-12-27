@@ -1,3 +1,5 @@
+import { missilesOfShip } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { fieldRocksForShot } from "./asteroid-fields";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
@@ -83,6 +85,11 @@ export function spawnMissiles(
     size + Number(ctx.db.shipOrdnanceImpact.count()) > MAX_TOTAL
   )
     return "Missile capacity reached";
+  let own = n;
+  for (const flight of flights.iter())
+    if (flight.shipId === source.shipId) own++;
+  if (own > missilesOfShip.read(economyFactors()))
+    return "Too many missiles of this ship are in flight";
   const [x, y] = shipToWorld(source, mountOrigin(doc, arc));
   const angle = source.heading + heading;
   // Combat-space motor gearing. Preserve the catalogue ratio between

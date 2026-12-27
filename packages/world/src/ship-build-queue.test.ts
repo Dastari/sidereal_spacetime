@@ -1451,6 +1451,30 @@ it("waits for missing material, pauses on undock/combat without losing progress,
   expect(qWait.status).toBe("paused_missing_material");
   expect(qWait.statusReason).toMatch(/Waiting for \d+ .+ — .+/);
 
+  // At another station, with drones of her own: goods there and in the hold stay where they are, as
+  // stopping the work brings its goods to the station where it began.
+  const elsewhere = "another-station",
+    claim = db().stationBerthClaim.shipId.find(S)!;
+  operator((ctx) => {
+    installTestDroneBay(ctx);
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, stationId: elsewhere });
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(ctx, actor, elsewhere, "alloy-sheet", "common", 30, Infinity);
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qAway = db().shipBuildQueue.shipId.find(S)!;
+  expect(qAway.reservedJson).toBe(qWait.reservedJson);
+  expect(qAway.statusReason).toMatch(/^Dock at Keystone to go on\. Waiting/);
+  expect(
+    [...db().stationFreight.by_character.filter(me)].map((row) => [
+      row.stationId,
+      row.quantity,
+    ]),
+  ).toEqual([[elsewhere, 30]]);
+  operator((ctx) => ctx.db.stationBerthClaim.shipId.update(claim));
+
   // Deliver the missing material to station freight and call resumeShipBuildQueue.
   operator((ctx) => {
     const actor = ctx.db.character.id.find(me)!;
