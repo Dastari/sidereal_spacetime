@@ -33,7 +33,7 @@ import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
-import { courseTo, goalPlaces, placesOf } from "./places";
+import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -6875,21 +6875,22 @@ export default function App({
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
-                    const goal =
-                      nav &&
-                      db &&
-                      ship &&
-                      (typeof to === "string"
-                        ? courseTo(
-                            {
-                              stations: db.visibleStations.iter(),
-                              gates: db.visibleTransitGates.iter(),
-                              owned: db.visibleOwnStations.iter(),
-                            },
-                            to,
-                            ship,
-                          )
-                        : to);
+                    const rows = db && {
+                        stations: [...db.visibleStations.iter()],
+                        gates: [...db.visibleTransitGates.iter()],
+                        owned: [...db.visibleOwnStations.iter()],
+                      },
+                      place =
+                        typeof to === "string" || !rows
+                          ? to
+                          : (placeAt(rows, to) ?? to),
+                      goal =
+                        nav &&
+                        rows &&
+                        ship &&
+                        (typeof place === "string"
+                          ? courseTo(rows, place, ship)
+                          : place);
                     if (!goal) return;
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))

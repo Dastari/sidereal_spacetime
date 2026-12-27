@@ -244,6 +244,7 @@ import {
   type CanvasUIPaintMetrics,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
+import { FLY_TO_TASK, taskToFlyTo } from "./task-course";
 import {
   createTalkWindow,
   drawQuestTracker,
@@ -1288,6 +1289,11 @@ export function createGameUI(
         tactical.togglePilot();
         return true;
       }
+      const toTask = on("autopilot") && flyToTask();
+      if (toTask) {
+        toTask();
+        return true;
+      }
     }
     if (on("comms") && canCall()) {
       toggleComms();
@@ -2153,6 +2159,11 @@ export function createGameUI(
   /** What the key of the autopilot does with the selected thing. */
   const flyRow = () =>
     targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+  /** The same key without a selection: the way to the followed job. */
+  const flyToTask = () => {
+    const at = atHelm() && actions.courseTo ? taskToFlyTo(state) : undefined;
+    return at && (() => actions.courseTo?.(at));
+  };
   const targetHint = (): TargetHint | undefined =>
     state.hasActor &&
     state.connected &&
@@ -2926,7 +2937,7 @@ export function createGameUI(
             state.tactical.waypoint &&
             actions.autopilot
               ? tactical.togglePilot
-              : undefined,
+              : flyToTask(),
           autopilotWhy: !atHelm()
             ? undefined
             : !state.tactical?.waypoint
@@ -3376,7 +3387,8 @@ export function createGameUI(
                   helm: state.seated,
                   deck: state.interior,
                   outside: !!state.eva,
-                  fly: flyRow()?.label,
+                  fly:
+                    flyRow()?.label ?? (flyToTask() ? FLY_TO_TASK : undefined),
                   call: canCall() && !phase,
                   docked: phase === "docked",
                   held: !!phase && berthHoldsShip(phase),
