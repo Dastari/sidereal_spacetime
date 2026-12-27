@@ -21,7 +21,11 @@ import { drawDeveloperPanel } from "../developer/panel";
 import type { Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
 import { designerLayout, type DesignerSide } from "./layout";
-import { drawDesignerCamera, type DesignerCameraProps } from "./camera-row";
+import {
+  cameraRowHeight,
+  drawDesignerCamera,
+  type DesignerCameraProps,
+} from "./camera-row";
 import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
 import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
 import {
@@ -371,12 +375,13 @@ export function createShipDesigner(ui: CanvasUI) {
   return {
     draw(p: ShipDesignerProps) {
       const at = designerLayout(ui.width, ui.height);
+      const top = p.camera ? cameraRowHeight(ui) : 0;
       if (p.world)
         drawDesignerWorld(
           ui,
           { x: 0, y: 0, w: ui.width, h: ui.height },
           p.world,
-          at.world,
+          { ...at.world, y: at.world.y + top, h: at.world.h - top },
         );
       if (p.camera) drawDesignerCamera(ui, at.world, p.camera);
       if (p.piece) drawDesignerPiece(ui, at.world, p.piece);

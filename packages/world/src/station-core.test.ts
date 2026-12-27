@@ -1,3 +1,4 @@
+import { partMaterials } from "@sidereal/content/ship-materials";
 import { shipLookOf } from "@sidereal/sim/ship-look";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { tryStepOut } from "./eva";
@@ -85,7 +86,8 @@ function deployCore() {
 }
 it("uses one core once, then builds a room by hand only aboard the deployed station", () => {
   const w = deployCore(),
-    { db, shipId, home, pilot, characterId } = w;
+    { db, shipId, home, characterId } = w;
+  let { pilot } = w;
   const commands: VesselCommand[] = [
     ...(
       [
@@ -180,6 +182,19 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
   start();
   const queue = () => db.shipBuildQueue.shipId.find(home);
   expect(queue()?.droneCount).toBe(0);
+  const due = queue()!.stepFinishesMicros;
+  w.disconnectPlayer(pilot);
+  expect(queue()).toMatchObject({
+    status: "paused_occupied",
+    stepFinishesMicros: due,
+  });
+  w.advanceMicros(5000000n);
+  pilot = w.reconnectDevPlayer(pilot);
+  w.enterPlayer(pilot, "Pilot");
+  w.operator((ctx) =>
+    wakeShipBuildQueue(ctx, { wake: ctx.db.shipBuildWake.shipId.find(home)! }),
+  );
+  expect(queue()!.stepFinishesMicros).toBeGreaterThanOrEqual(due + 5000000n);
   for (let i = 0; queue() && i < 12; i++) {
     expect(queue()?.status, queue()?.statusReason).toBe("active");
     w.advanceMicros(1000000000n);
@@ -224,6 +239,40 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     );
   }
   expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
+  // A damaged station fitting uses the same recovery rule as one aboard a ship.
+  const solar = "solar-array.md";
+  const full = partMaterials(solar, station.catalog.get(solar)!.massKg);
+  w.operator((ctx) => {
+    ctx.db.shipComponentDamage.insert({
+      vitalMicros: 0n,
+      id: home + "|mount:solar-a",
+      shipId: home,
+      objectId: "mount:solar-a",
+      componentId: solar,
+      catalog: station.catalog.revision,
+      hp: 50,
+      maxHp: 100,
+      state: "damaged",
+      performance: 0.5,
+      updatedMicros: 1n,
+      revision: 1n,
+    });
+  });
+  commands.splice(0, commands.length, { do: "remove", id: "solar-a" });
+  start();
+  w.advanceMicros(1000000000n);
+  w.operator((ctx) =>
+    wakeShipBuildQueue(ctx, {
+      wake: ctx.db.shipBuildWake.shipId.find(home)!,
+    }),
+  );
+  expect(queue()).toBeFalsy();
+  w.run(pilot.auth, (ctx) => {
+    const stock = availableMaterials(ctx, characterId, home, "");
+    expect(stock.get("part." + solar) ?? 0).toBe(0);
+    for (const [id, units] of Object.entries(full))
+      expect(stock.get(id), id).toBe(Math.floor(units / 2));
+  });
   const room = shipPrefabBinding(db, home)!.doc.rooms.find(
     (r) => r.stamp === "room.corridor.2x2",
   )!;

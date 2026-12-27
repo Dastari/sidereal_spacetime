@@ -9,6 +9,7 @@ export const OWN_STATION = tunedRow(
     clearM: 1000,
     farM: 3000,
     unfoldSeconds: 30,
+    buildTime: 1,
     guests: 8,
     holdsShare: 0.4,
   },
@@ -16,6 +17,7 @@ export const OWN_STATION = tunedRow(
     clearM: ["Station clearance", "m", 100, 10000],
     farM: ["Core deployment range", "m", 500, 20000],
     unfoldSeconds: ["Station core unfolding", "s", 1, 600],
+    buildTime: ["Station build time", "×", 0.001, 10, 3],
   },
   true,
 );

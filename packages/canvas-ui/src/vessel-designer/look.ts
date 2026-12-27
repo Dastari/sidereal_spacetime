@@ -197,12 +197,20 @@ export function createDesignerLook(ui: CanvasUI) {
           {
             label: "Emblem",
             tiles: p.emblems.map((id) => ({ id, label: label(id) })),
-            ...{ value: p.emblem, columns: 6, height: 44, disabled },
+            ...{
+              value: p.emblem,
+              columns: Math.max(
+                1,
+                Math.min(6, Math.floor((w + GAP) / (48 + GAP))),
+              ),
+              height: 44,
+              disabled,
+            },
             change: (id) => p.setEmblem(id as EmblemId),
             paint: ({ id }, at) => {
               if (id === "none")
-                return drawText(ui, "None", at.x, at.y + 14, {
-                  ...{ size: 13, width: at.w, align: "center" },
+                return drawText(ui, "None", at.x + at.w / 2, at.y + 14, {
+                  ...{ size: 13, least: 11, width: at.w - 6, align: "center" },
                 });
               const size = Math.min(at.w, at.h) - 12;
               drawFactionEmblem(
