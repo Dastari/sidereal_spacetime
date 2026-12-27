@@ -21,4 +21,5 @@ export default __t.row({
   credits: __t.f64(),
   prices: __t.array(__t.f64()),
   watchCheck: __t.bool().name("watch_check"),
+  returnPort: __t.string().name("return_port"),
 });

@@ -383,6 +383,25 @@ function openFirstQuest(ctx: Context, { characterId, questId }: QuestRow) {
   if (knowsTheWay(ctx, actor.owner, one.rule))
     openQuest(ctx, characterId, questId, one.ref, one.rule);
 }
+/** An unfinished introduction can be exchanged only once, without reward. */
+export function continueFirstJob(ctx: Context, characterId: string) {
+  const table = ctx.db.characterQuest,
+    old = table?.id.find(keyOf("port-message", characterId)),
+    actor = ctx.db.character.id.find(characterId);
+  if (
+    !old?.open ||
+    old.finished ||
+    !actor ||
+    table.id.find(keyOf("first-job", characterId))
+  )
+    return;
+  const one = runningQuest(ctx, "first-job");
+  if (!one || isJobQuest(one.rule) || !knowsTheWay(ctx, actor.owner, one.rule))
+    return;
+  table.id.update({ ...old, open: false, givenUp: true, waits: "" });
+  openQuest(ctx, characterId, "first-job", one.ref, one.rule);
+}
+
 /** May this account know every station that the quest leads to? */
 function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   const known = new Set(

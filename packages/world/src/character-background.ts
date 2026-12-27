@@ -31,6 +31,7 @@ import { introduceCharacter } from "./faction-relations";
 import { learnTalent } from "./progression";
 import { prefabShipSpawner } from "./ship-assign";
 import { SHIP_POLICY_ID } from "./ship-policy";
+import { returnPort } from "./port-recovery";
 import { stationKnownTo } from "./station-near";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -47,6 +48,7 @@ export const characterBackground = table(
     offer: t.string(),
     pirateStart: t.bool().default(false),
     watchCleared: t.bool().default(false),
+    lastPort: t.string().default(""),
   },
 );
 
@@ -61,6 +63,7 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   credits: t.f64(),
   prices: t.array(t.f64()),
   watchCheck: t.bool(),
+  returnPort: t.string(),
 });
 
 // The version covers the exact terms displayed in Review. No hidden location,
@@ -111,6 +114,9 @@ export function ownBackground(ctx: Reader) {
   return [
     {
       characterId,
+      returnPort: saved?.pirateStart
+        ? (returnPort(ctx, characterId)?.name ?? "")
+        : "",
       watchCheck: !!saved?.pirateStart && !saved.watchCleared,
       story: saved?.story ?? "",
       faction: saved?.faction ?? "",
@@ -154,6 +160,7 @@ export function startBackground(
     characterId,
     pirateStart: false,
     watchCleared: false,
+    lastPort: "",
     operationId,
     story,
     faction,
@@ -190,5 +197,6 @@ export function chooseBackground(
     offer: "",
     pirateStart: false,
     watchCleared: false,
+    lastPort: "",
   });
 }

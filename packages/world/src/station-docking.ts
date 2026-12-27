@@ -7,6 +7,7 @@
  * at most one ship. `station_berth_claim.phase` says what happens; `stepStationBerths` moves it on.
  */
 import { SenderError } from "spacetimedb/server";
+import { rememberArrival } from "./port-recovery";
 import { arrivalCheck } from "./pirate-arrival";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
@@ -970,6 +971,7 @@ export function clearHangar(
       );
 }
 function arrived(ctx: Context, claim: BerthClaim) {
+  rememberArrival(ctx, claim.characterId, claim.stationId);
   recordLifecycleEvent(
     ctx,
     { objectId: claim.shipId, objectKind: "ship" },
