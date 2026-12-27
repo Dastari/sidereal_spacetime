@@ -310,10 +310,11 @@ export function reserveBerth(
   systemId: string,
   ownRadiusM?: number,
   owner?: Identity,
+  keystoneOnly = false,
 ) {
   if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     throw new SenderError(SYSTEM_FULL);
-  const berth = freeBerth(db, systemId, ownRadiusM, owner);
+  const berth = freeBerth(db, systemId, ownRadiusM, owner, keystoneOnly);
   if (!berth) throw new SenderError("No safe shared-system berth available");
   return berth;
 }
@@ -343,6 +344,7 @@ export function freeBerth(
   systemId: string,
   ownRadiusM?: number,
   owner?: Identity,
+  keystoneOnly = false,
 ) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
@@ -390,6 +392,12 @@ export function freeBerth(
     stations.every(
       (host) => distanceToStation(db, host, berth) > own + STATION_CLEAR_M,
     );
+  if (keystoneOnly) {
+    const port = known.find((s) => s.stationId === "keystone");
+    if (port)
+      for (const berth of aboutStation(port)) if (free(berth)) return berth;
+    return undefined;
+  }
   for (const places of near ? [aboutStation(near), aboutZero()] : [aboutZero()])
     for (const berth of places) if (free(berth)) return berth;
   return undefined;

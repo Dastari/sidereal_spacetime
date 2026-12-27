@@ -1,3 +1,5 @@
+import type { BackgroundChoice } from "@sidereal/content/backgrounds";
+import { checkStart, startBackground } from "./character-background";
 import {
   SenderError,
   type InferSchema,
@@ -27,6 +29,7 @@ const OPERATION_ID_RE = /^[a-zA-Z0-9:_-]{1,80}$/;
 export function createCrewCharacter(
   ctx: Context,
   args: { name: string; appearanceJson: string; operationId: string },
+  choice?: BackgroundChoice,
 ) {
   if (!OPERATION_ID_RE.test(args.operationId))
     throw new SenderError("Invalid appearance operation ID");
@@ -41,13 +44,25 @@ export function createCrewCharacter(
       existing.id,
     );
     if (receipt && receipt.operationId === args.operationId) {
-      if (receipt.name === clean && receipt.appearanceJson === appearanceJson) {
+      const prior = ctx.db.characterBackground.characterId.find(existing.id);
+      const sameChoice = choice
+        ? prior?.story === choice.story &&
+          prior.faction === choice.faction &&
+          prior.perk === choice.perk &&
+          prior.offer === choice.offer
+        : !prior?.perk;
+      if (
+        sameChoice &&
+        receipt.name === clean &&
+        receipt.appearanceJson === appearanceJson
+      ) {
         return;
       }
       throw new SenderError("Operation ID reused with a different request");
     }
   }
 
+  if (choice) checkStart(ctx, choice);
   requireGearPaint(appearanceJson);
   if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
     throw new SenderError("Maximum character slots reached");
@@ -64,6 +79,7 @@ export function createCrewCharacter(
 
   const characterId = onboardNewCharacter(ctx, clean, {
     allowAdditional: true,
+    keystoneOnly: !!choice,
   });
   upsertActiveCharacterSession(ctx, ctx.sender, characterId);
   setCharacterAppearance(ctx, {
@@ -71,6 +87,7 @@ export function createCrewCharacter(
     expectedRevision: 0n,
     operationId: args.operationId,
   });
+  if (choice) startBackground(ctx, characterId, args.operationId, choice);
   ctx.db.characterCreationReceipt.insert({
     characterId,
     operationId: args.operationId,

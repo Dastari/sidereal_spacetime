@@ -82,6 +82,7 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "character_background",
   "chat_line",
   "chat_writer",
   "station_beam_job",
@@ -364,6 +365,27 @@ export async function visibilityLeakSmoke(options: {
   const { owner, observer, wait } = options;
   const ownShip = [...owner.db.ownShips.iter()][0]!;
   const actor = [...owner.db.ownCharacters.iter()][0]!;
+  const biography = {
+    characterId: actor.id,
+    story: "medic",
+    faction: "riftjack",
+    operationId: "smoke-background",
+  };
+  await owner.reducers.chooseBackground(biography);
+  await owner.reducers.chooseBackground(biography);
+  await wait(
+    () =>
+      [...owner.db.ownBackground.iter()].some(
+        (row) => row.characterId === actor.id && row.story === biography.story,
+      ),
+    "owner sees chosen biography",
+  );
+  const [own] = observer.db.ownBackground.iter();
+  assert(
+    own && own.characterId !== actor.id && !own.story && !own.faction,
+    "another character's background stays private",
+  );
+  await assert.rejects(observer.reducers.chooseBackground(biography));
   const access = [...owner.db.ownGameShipAccess.iter()].find(
     (a) => a.shipId === ownShip.id,
   );

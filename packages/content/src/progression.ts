@@ -4,6 +4,13 @@ import { tunedRow } from "./economy-factors";
  * tree. The rules that read them are in `@sidereal/sim/progression`; the server is the only one
  * that applies them. Values follow the owner-approved design of 2026-12-22 and may still move.
  */
+export const FIRST_CONTACT = tunedRow(
+  "progression",
+  "Character creation",
+  { standing: 10 },
+  { standing: ["Starting faction standing", "points", 0, 100] },
+  true,
+);
 export const PROGRESSION_REVISION = 1;
 
 export const SKILL_IDS = [
