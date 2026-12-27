@@ -141,6 +141,7 @@ import {
 import * as exploration from "./exploration";
 import {
   OCCUPY_CONTROL_STATION_ERROR,
+  STALE_SHIP_POWER_ERROR,
   pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
@@ -2221,6 +2222,27 @@ export const setIntent = db.reducer(
         boundFlight
           ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
           : OCCUPY_CONTROL_STATION_ERROR;
+      // A fresh packet can repeat the same manual controls even if the last
+      // packet has expired while the server was busy. Only the stale-power
+      // classification proves the seat, grant, lease and clean powered solve.
+      // Keep the original controls. Do not start cruise or cancel autopilot.
+      // Physics checks authority, power and this packet's 300 ms lifetime again.
+      if (
+        reason === STALE_SHIP_POWER_ERROR &&
+        repeats &&
+        !args.sprint &&
+        command.updatedMicros <= ctx.timestamp.microsSinceUnixEpoch &&
+        !ctx.db.constructionFlightDirty.shipId.find(actor.shipId) &&
+        !ctx.db.shipAutopilot.shipId.find(actor.shipId)?.active &&
+        !combatDamage.isDead(ctx, actor.id)
+      ) {
+        ctx.db.input.characterId.update({
+          ...command,
+          sequence: args.sequence,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+        return;
+      }
       throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
