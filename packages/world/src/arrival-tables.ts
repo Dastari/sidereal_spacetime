@@ -40,7 +40,7 @@ export const arrivalProjection = t.row("ArrivalScenery", {
     }),
   ),
   gates: t.array(
-    t.object("ArrivalGate", { ...point, heading: t.f64(), look: t.string() }),
+    t.object("ArrivalGate", { ...point, heading: t.f64(), look: t.string(), factionId: t.string() }),
   ),
   rocks: t.array(arrivalRock),
   bodies: t.array(

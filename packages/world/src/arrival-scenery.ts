@@ -85,13 +85,13 @@ export function ownArrivalScenery(ctx: ReadContext) {
     })
     .sort((a, b) => distance(a) - distance(b))
     .slice(0, 8)
-    .map((s) => ({
+    .map((s) => {const spec=parseTransitStructureSpec(s.specJson);return {
       id: s.gateId,
       x: s.x,
       y: s.y,
       heading: s.heading,
-      look: parseTransitStructureSpec(s.specJson).look ?? "",
-    }));
+      look: spec.look ?? "",factionId:spec.factionPaletteId,
+    };});
   const sky = row.page >= 1 ? systemScape(ctx, systemId) : undefined;
   const bodies =
     row.page < 1
