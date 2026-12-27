@@ -37,6 +37,7 @@
     "./equipment": "./src/equipment/index.ts",
     "./equipment/assets": "./src/equipment/assets.ts",
     "./crew/vault-run": "./src/crew/vault-run.ts",
+    "./crew/crew-load": "./src/crew/crew-load.ts",
     "./crew/crew-work": "./src/crew/crew-work.ts",
     "./crew/appearance": "./src/crew/appearance.ts",
     "./crew/crew-talk": "./src/crew/crew-talk.ts",
