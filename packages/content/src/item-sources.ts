@@ -9,7 +9,7 @@ import { isContraband } from "./contraband";
 import { factorOf } from "./economy-factors";
 import { PLASMA_STORM, type Bill, type Facility } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
-import { manufacturingCatalog } from "./manufacturing";
+import { sharedCatalog } from "./manufacturing";
 import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
@@ -45,8 +45,7 @@ type Thing = { readonly id: string };
 /** Things that only come from outside the map, by id, each with the reason. None today. */
 const ONLY_FROM_SHOPS: Readonly<Record<string, string>> = {};
 
-let known: ReturnType<typeof manufacturingCatalog> | undefined;
-const catalog = () => (known ??= manufacturingCatalog());
+const catalog = () => sharedCatalog();
 /** Belts carry exact product IDs. Reuse the catalogue without exposing its mutable entries. */
 export const productName = (id: string) => catalog().get(id)?.name;
 

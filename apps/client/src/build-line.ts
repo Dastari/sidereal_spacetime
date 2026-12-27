@@ -12,7 +12,7 @@ import {
   readCranes,
 } from "@sidereal/sim/factory-overhead";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import { recipeOf, type FloorState } from "@sidereal/sim/factory-floor";
 import { craneReaches } from "@sidereal/sim/crane";
 import { standsOnCargoGrid } from "@sidereal/sim/grid-storage";
@@ -821,8 +821,7 @@ export function openBuildLineService(
     keep = 0,
     on = true;
   let routeKey = "",
-    routePlan: LinePlan | undefined,
-    catalog: ReturnType<typeof manufacturingCatalog> | undefined;
+    routePlan: LinePlan | undefined;
   function jobPanel(
     now: Place,
     base: Pick<
@@ -907,8 +906,7 @@ export function openBuildLineService(
     const ports = machineEnds(now.site.layout).flatMap((p) => {
       if (!crane || !craneReaches(crane, p.at)) return [];
       const plant = floor?.plants[p.lane];
-      const inputs =
-        plant && recipeOf((catalog ??= manufacturingCatalog()), plant)?.inputs;
+      const inputs = plant && recipeOf(sharedCatalog(), plant)?.inputs;
       const accepts =
         !!inputs &&
         !floor?.broken?.includes(p.machine.id) &&
