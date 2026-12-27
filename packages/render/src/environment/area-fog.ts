@@ -117,13 +117,14 @@ void main(){
  // Only the layers near the flight plane carry the wake. Fade before skipping
  // the deeper layers, where a dependent texture read would delay both noise reads.
  float height=abs(p.y+6.);
- if(fogFlow.w>0.&&height<56.){
-  // It is one flat picture: without the lean what it moves would stand upright like a curtain, seen from a window,
-  // and close to the eye it would be one all the same.
-  vec2 uv=(p.xz+(p.y+6.)*vec2(.34,-.24)+fogFlow.xy)/fogFlow.z;
-  float h=height/42.;
+ // Seen from above it may be tall. Along the plane it is a low layer: it is one flat picture, and a tall one stands
+ // before a window like a curtain.
+ float tall=mix(11.,42.,smoothstep(.15,.6,-ray.y));
+ if(fogFlow.w>0.&&height<tall*1.33){
+  vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
+  float h=height/tall;
   // The clamped border of the flow texture is zero: beyond it nothing has to be read.
-  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height))*smoothstep(6.,34.,length(fromEye));
+  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(tall*.81,tall*1.33,height))*smoothstep(6.,34.,length(fromEye));
  }
  at-=stream.xy*s;
  // A sensor ping pushes it and lights it from inside.
