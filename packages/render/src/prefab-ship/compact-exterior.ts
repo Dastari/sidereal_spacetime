@@ -639,6 +639,7 @@ export function formationBank<T extends { mesh: Mesh }>(
         hood ??= hoodOn(hoods, full, shipId, instantiate);
         if (hood.root.parent !== parent) hood.root.parent = parent;
       };
+      let missing = new Set<string>();
       const releaseFull = () => {
         hood?.root.dispose();
         hood = undefined;
@@ -653,6 +654,14 @@ export function formationBank<T extends { mesh: Mesh }>(
       };
       return {
         activeMounts: motion.activeMounts,
+        lostMounts(ids: readonly string[]) {
+          if (ids.length === missing.size && ids.every((id) => missing.has(id)))
+            return false;
+          missing = new Set(ids);
+          releaseFull();
+          motion.lost(ids);
+          return true;
+        },
         releaseFull,
         /** The hood of a fighter near enough to see it. */
         hood: () => hood,
@@ -696,8 +705,19 @@ export function formationBank<T extends { mesh: Mesh }>(
           const all = read();
           if (!all || full.isDisposed()) return;
           const bank = partition(all);
-          const parts = bank.stationary;
-          const next = px < (compact ? 230 : 195);
+          // Keep shared batches intact. Only the damaged instance has
+          // individual fixed parts until it is refitted.
+          const parts = missing.size
+            ? bank.stationary.filter((p) => {
+                const key =
+                  p.mesh.metadata?.authoredStudy?.placementRanges?.[0]?.object;
+                return (
+                  !key ||
+                  !missing.has(key.replace(/^(?:mount|propulsion):/, ""))
+                );
+              })
+            : bank.stationary;
+          const next = !missing.size && px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
           raiseHood(full);
           const simplify = next && !!relief && px < simple[simplified ? 1 : 0];

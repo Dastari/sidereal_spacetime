@@ -104,16 +104,20 @@ test("only the failed drive in a shared batch tears, goes dark even when paused 
   hp(4);
   expect(created).toBe(1);
   expect(cover()).toBe(dent);
-  expect(systems.outside(["b", "missing"])).toEqual(["missing"]);
+  // Until the public loss arrives the damaged engine keeps its casing.
+  hp(0);
   motion(0);
   expect(light.emissiveIntensity).toBe(0);
   scene.onAfterRenderObservable.notifyObservers(scene);
   expect(cover()!.getTotalVertices()).toBeGreaterThan(dent.getTotalVertices());
   expect(dent.isDisposed()).toBe(true);
-  hp(0);
+  // The wound layer now owns both empty sockets. No torn casing may
+  // stand where the engine was.
+  expect(systems.outside(["b", "missing"])).toEqual(["b", "missing"]);
+  expect(cover()).toBeNull();
   systems.outside([]);
-  expect(cover()).toBeTruthy();
   hp(10);
+  motion(0);
   expect(cover()).toBeNull();
   expect(light.emissiveIntensity).toBe(lit);
   expect(created).toBe(2);
@@ -206,7 +210,12 @@ test("station guns share their model but a fault only tears one gun", async () =
   expect(
     scene.meshes.filter((m) => m.name === "torn machine cover"),
   ).toHaveLength(1);
-  guns.update(2, true, true);
+  const yaw = scene.getTransformNodeByName("station-gun:gun-4-laser:yaw")!;
+  guns.update(2, true, true, "all", ["gun-4-laser"], ["gun-4-laser"]);
+  expect(cover()).toBeNull();
+  expect(yaw.isEnabled()).toBe(false);
+  guns.update(3, true, true);
+  expect(yaw.isEnabled()).toBe(true);
   expect(cover()).toBeNull();
   guns.dispose();
 });
