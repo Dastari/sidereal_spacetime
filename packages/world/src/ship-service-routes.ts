@@ -33,6 +33,8 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { takeMaterials, returnMaterials } from "./ship-build-queue";
 import { berthClaimOf } from "./station-berths";
 import { persistedMountSlotsOf } from "./ship-mounts";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { lastingSecret } from "./lasting-secret";
 import { guestSight } from "./visitor-ship";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
@@ -146,6 +148,30 @@ function seesCut(ctx: ReadContext, guest: Guest, shipId: string, json: string) {
   return onGuestDeck(ctx, guest, shipId, deckId) && guest.point(x, y);
 }
 
+// Authored line ids often describe the equipment at both ends. A visible cut is
+// enough to mend a line, but is not permission to learn those names.
+function guestRoute(
+  ctx: ReadContext,
+  guest: Guest,
+  r: NonNullable<
+    ReturnType<ReadContext["db"]["shipServiceRoute"]["key"]["find"]>
+  >,
+) {
+  const whole = guest.mount(r.fromNodeId) && guest.mount(r.toNodeId);
+  if (
+    !whole &&
+    !(r.severed && seesCut(ctx, guest, r.shipId, r.severedByCellJson))
+  )
+    return;
+  const bytes = lastingSecret(
+    ctx.db,
+    "visitor-repair",
+    JSON.stringify([ctx.sender.toHexString(), r.key, String(r.revision)]),
+  );
+  if (bytes)
+    return { whole, routeId: "cut-" + bytesToHex(bytes.subarray(0, 16)) };
+}
+
 /** Public filtered view (`own_ship_service_routes`): all lines for the owner and the crew. A guest
  * reads a line between two parts in sight, and of any other cut in sight only that it is there. */
 export function ownShipServiceRoutes(ctx: ReadContext) {
@@ -160,17 +186,15 @@ export function ownShipServiceRoutes(ctx: ReadContext) {
   for (const shipId of readableRouteShipIds(ctx)) {
     const guest = guestSight(ctx, shipId);
     for (const r of ctx.db.shipServiceRoute.by_ship.filter(shipId)) {
-      const whole =
-        !guest || (guest.mount(r.fromNodeId) && guest.mount(r.toNodeId));
-      if (
-        !whole &&
-        !(r.severed && seesCut(ctx, guest!, shipId, r.severedByCellJson))
-      )
-        continue;
+      const line = guest
+        ? guestRoute(ctx, guest, r)
+        : { whole: true, routeId: r.routeId };
+      if (!line) continue;
+      const { whole, routeId } = line;
       rows.push({
-        key: r.key,
+        key: guest ? serviceRouteKey(shipId, routeId) : r.key,
         shipId: r.shipId,
-        routeId: r.routeId,
+        routeId,
         deckId: r.deckId,
         networkKind: r.networkKind,
         fromNodeId: whole ? r.fromNodeId : "",
@@ -1444,8 +1468,14 @@ export function repairShipServiceRoute(
   const op = checkReceipt(ctx, actor.id, operationId, canonicalRequest);
   if (op.replay) return;
 
-  const key = assertPure(() => serviceRouteKey(args.shipId, routeId));
-  const existing = ctx.db.shipServiceRoute.key.find(key);
+  const guest = ownsShip ? undefined : guestSight(ctx, args.shipId);
+  const existing = guest
+    ? [...ctx.db.shipServiceRoute.by_ship.filter(args.shipId)].find(
+        (r) => guestRoute(ctx, guest, r)?.routeId === routeId,
+      )
+    : ctx.db.shipServiceRoute.key.find(
+        assertPure(() => serviceRouteKey(args.shipId, routeId)),
+      );
   if (!existing) fail("Service route not found");
   if (existing.revision !== args.expectedRevision)
     fail("Service route revision conflict");

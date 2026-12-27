@@ -80,6 +80,7 @@ export function createPlayerTrade(
 ) {
   let manager = createWindowManager(ui);
   let session = "",
+    revision: bigint | undefined,
     page = 0,
     editor:
       | { id: string; value: number | null; max: number; label: string }
@@ -438,6 +439,12 @@ export function createPlayerTrade(
     draw(t: PlayerTrade, bag: InventoryState, pending: boolean, error: string) {
       const small = !!t.message || !!t.expires;
       const key = t.id + (small ? "-request" : "-terms");
+      // Both layouts reuse the confirm button. A release after the review
+      // delay must never accept an offer that changed during the press.
+      if (key !== session || revision !== t.revision) {
+        ui.resetButtonPress("trade-confirm");
+        revision = t.revision;
+      }
       if (key !== session) {
         session = key;
         page = 0;
@@ -521,6 +528,10 @@ export const tradePage: KitPage = {
       rotated: false,
     };
     const sample = createPlayerTrade(ui, ({ action, amount }) => {
+      if (action === "credits" || action === "item") {
+        trade.revision++;
+        ui.resetButtonPress("trade-confirm");
+      }
       if (action === "credits") trade.mine.credits = amount;
       if (action === "item")
         trade.mine.items = amount
