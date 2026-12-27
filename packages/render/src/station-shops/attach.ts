@@ -1,3 +1,4 @@
+import { attachCaptains } from "../station-people/captains";
 import type { Ray } from "@babylonjs/core/Culling/ray";
 import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -191,11 +192,13 @@ export function attachStationShops(
       }),
   );
   staff.push(...posts.staff);
+  const captains = attachCaptains(view, people, goods.keepers, staff);
   // A camera needs just the still figure, never the goods, stock or moving body.
   // The remote room is disposed before it can become a walking room.
   const dressed = new WeakSet<TransformNode>();
   return {
     staff,
+    captains: captains.update,
     forCamera(id: string) {
       const room = view.rooms.node(id);
       if (!room || view.rooms.visible.has(id) || dressed.has(room)) return;
@@ -222,7 +225,10 @@ export function attachStationShops(
     person(shopId: string) {
       const npc = staff.find(({ id }) => id === shopId)?.npc,
         alive = npc ? people.body(npc) : undefined,
-        still = shown.get(shopId)?.keeper() ?? posts.still(shopId);
+        still =
+          shown.get(shopId)?.keeper() ??
+          posts.still(shopId) ??
+          captains.still(shopId);
       if (alive)
         return { meshes: alive.meshes, front: alive.crew.root, turned: false };
       return (
@@ -308,6 +314,7 @@ export function attachStationShops(
     },
     dispose() {
       for (const off of stop) off();
+      captains.dispose();
       posts.dispose();
       visitors.dispose();
       people.dispose();

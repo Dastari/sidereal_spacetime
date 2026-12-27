@@ -108,6 +108,7 @@ interface StationSceneState {
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** What goes on at the station: its panels, lines and doors follow. */
   stationState?: StationStateRow;
+  captains?: readonly import("../station-people/captains").CaptainSpot[];
   shopStock?: readonly ShopStock[];
   shopPurchase?: ShopPurchase;
   rackSlots?: readonly RackSlotLook[];
@@ -523,6 +524,9 @@ export function createStationVessel(
       );
       changed =
         cooled || lit || charged || moved || carried || warned || changed;
+      shops.captains(
+        state.captains?.filter((r) => r.stationId === input.id) ?? [],
+      );
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
