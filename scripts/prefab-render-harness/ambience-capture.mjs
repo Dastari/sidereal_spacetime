@@ -78,7 +78,7 @@ try {
       await frames(3);
       for (const m of __scene.meshes) {
         m.__mask ??= m.layerMask;
-        m.layerMask = ${JSON.stringify(slices ? [...hide, "area-far"] : hide)}.includes(m.name) ? 0 : m.__mask;
+        m.layerMask = ${JSON.stringify(slices ? [...hide, "area-far-floor", "area-far-veil"] : hide)}.includes(m.name) ? 0 : m.__mask;
         if (m.name !== "area-fog") continue;
         // The slices alone, as before there were sheets.
         m.material.__set ??= m.material.setVector4.bind(m.material);

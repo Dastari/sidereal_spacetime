@@ -356,7 +356,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         ...[sky, fog, wisps, bolt, goesFor, stream].flatMap(
           (part) => part?.mesh ?? [],
         ),
-        fog.far,
+        ...fog.far,
       ],
       "scene",
     );

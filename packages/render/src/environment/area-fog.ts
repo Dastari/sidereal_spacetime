@@ -104,8 +104,8 @@ void main(){
  if(fogFlow.w>0.&&height<56.){
   vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
   float h=height/42.;
-  // The clamped border of the flow texture is zero.
-  stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
+  // The clamped border of the flow texture is zero: beyond it nothing has to be read.
+  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
  }
  at-=stream.xy*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
@@ -143,6 +143,7 @@ void main(){
   gap/=fogStrikeWide;
   c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
+ // It also shines through the sheets that lie over it far away.
  // What a strike leaves glows on along its way, also where the fog is thin. The fog tears the line, so it is no
  // tube, and it is as wide as a slice is thick, or the slices would be seen in it.
  vec3 left=vec3(0.);
@@ -156,7 +157,7 @@ void main(){
    float gap=dot(d,d);
    glow=max(glow,mix(fogTrailFrom[i].w,fogTrailTo[i].w,on)*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft))));
   }
-  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(.4+.6*stays);
+  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(2.4-1.4*stays);
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
@@ -185,7 +186,7 @@ void main(){
    float w=.16+far*.0022;
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
-   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*(.4+.6*stays);
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
  }
  // Half a step of colour, so that no bands are seen in the dark.
@@ -313,8 +314,8 @@ export function createAreaFog(
   material.setTexture("fogBody", noise);
   mesh.material = material;
   mesh.setEnabled(false);
-  // Under the slices, which go where it has come.
-  const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER - 0.1);
+  // Under and over the slices, which go where it has come. The stream round the ships lies over both.
+  const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER);
   const axes = createViewAxes(),
     eye = new Vector3(),
     span = new Vector4(),
@@ -339,7 +340,7 @@ export function createAreaFog(
     /** Where the ship is in the banks, for what drifts with them. */
     place: place as Readonly<Vector4>,
     /** The sheets of the fog out of sight. */
-    far: far.mesh,
+    far: far.meshes,
     /** Asked in each picture until it is: every time a part is done. */
     ready: () => far.ready() && material.isReady(mesh),
     /** `shown` 0 to 1: how far it has come in since it was built. */

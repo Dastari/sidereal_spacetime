@@ -4,7 +4,8 @@
  * and the banks repeat in rows. Out there nothing is seen in the fog any more, only its upper side, and that is
  * drawn here: a sheet over everything that flies and one under it, lit from the side of the sun.
  *
- * The sheets come in first and only then the slices go, so the fog is never thinner on the way. They need far
+ * The lower sheet lies under the slices and comes in nearer to the ship, the upper one lies over them. Each has a
+ * torn edge, and only where it is whole the slices of its height go: the fog is never thinner on the way. They need far
  * fewer reads than the slices they replace. At the helm and beside the deck there are only the slices.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -21,12 +22,20 @@ import { softCeiling } from "./area-sky";
 import { createAreaRelief, RELIEF_SIZE, RELIEF_SLOPE } from "./area-relief";
 
 /** Metres over the plane of the ships: the sheet over them and the one under them. */
-const VEIL_M = 24,
+const VEIL_M = 45,
   FLOOR_M = -26;
 /** Metres of fog that each of them stands for: what the slices have over and under it. */
 const VEIL_DEEP_M = 36,
   FLOOR_DEEP_M = 100;
 
+/** Shares of the reach of the fog: where a sheet comes in, how far the banks tear that edge, and where the slices go
+ * for which it stands. They stay until it is whole everywhere. */
+export const FAR_JOIN = {
+  floor: { from: 0.4, to: 0.75, slices: [0.9, 1.15] },
+  veil: { from: 0.8, to: 1.2, slices: [1.35, 1.5] },
+  torn: 0.15,
+} as const;
+const share = (v: number) => v.toFixed(3);
 /** How far the sheets have come in at a place, and the slices have gone. Both read the same line of sight, where
  * it meets the plane of the ships. `fogFar`: 1 from above, reach, metres of a point at 1 m. */
 export const FOG_FAR = /* glsl */ `
@@ -36,9 +45,14 @@ float farOut(vec3 ray,vec3 eye){
  return length(eye.xz+ray.xz*(max(0.,eye.y)/down));
 }
 float farOn(vec3 ray){return fogFar.x*smoothstep(.30,.50,-ray.y);}
-float farIn(float gone,float torn){return smoothstep(.95,1.18,gone/fogFar.y+(torn-.5)*.2);}
-// What lies under the lower sheet is not needed as soon as that is whole.
-float slicesGo(float gone,float y){return smoothstep(1.28,mix(1.40,1.75,smoothstep(-40.,-12.,y)),gone/fogFar.y);}
+float farIn(float gone,float torn,float veil){
+ return smoothstep(mix(${share(FAR_JOIN.floor.from)},${share(FAR_JOIN.veil.from)},veil),mix(${share(FAR_JOIN.floor.to)},${share(FAR_JOIN.veil.to)},veil),
+  gone/fogFar.y+clamp((torn-.5)*.5,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
+}
+float slicesGo(float gone,float y){
+ float high=smoothstep(${(FLOOR_M - 14).toFixed(1)},${FLOOR_M.toFixed(1)},y);
+ return smoothstep(mix(${share(FAR_JOIN.floor.slices[0])},${share(FAR_JOIN.veil.slices[0])},high),mix(${share(FAR_JOIN.floor.slices[1])},${share(FAR_JOIN.veil.slices[1])},high),gone/fogFar.y);
+}
 `;
 const vertexSource = /* glsl */ `
 precision highp float;
@@ -83,7 +97,7 @@ void main(){
  vec3 ray=fromEye/len;
  float on=farOn(ray);
  float gone=farOut(ray,eye);
- if(on<.002||gone<.85*fogFar.y)discard;
+ if(on<.002||gone<mix(${share(FAR_JOIN.floor.from - FAR_JOIN.torn)},${share(FAR_JOIN.veil.from - FAR_JOIN.torn)},veil)*fogFar.y)discard;
  float s=fogSize.x;
  // The lower sheet lies elsewhere in the banks, or it would be a shadow of the upper one.
  vec2 q=fogPlace.xy+at.xz*s+(1.-veil)*vec2(.23,.41);
@@ -92,7 +106,7 @@ void main(){
  vec4 a=fold(q,vec2(.15,.15),vec2(.35,.10),vec2(.0,.0),point);
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
  vec4 b=fold(q+bend,vec2(-.35,.50),vec2(.80,-.30),vec2(.13,.37),point);
- float here=farIn(gone,a.x*.4+b.x*.6)*on;
+ float here=farIn(gone,a.x*.4+b.x*.6,veil)*on;
  if(here<.002)discard;
  float h=.42*a.x+.30*b.x;
  vec2 slope=.50*a.yz+.42*b.yz;
@@ -114,6 +128,8 @@ void main(){
  vec3 c=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
  // Lower down less light arrives.
  c*=mix(.72,1.,veil);
+ // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
+ c*=mix(1.-.55*smoothstep(.4,.8,fogShape.w),1.,smoothstep(.7,2.6,gone/fogFar.y));
  float billow=.05+.9*top*lit+.5*wisp;
  c+=fogStrikeHue*fogSize.w*.09*billow;
  if(fogStrike.w>.001){
@@ -154,17 +170,22 @@ export function createAreaFar(
   noise: BaseTexture,
   order: number,
 ) {
-  const mesh = setMeshRole(new Mesh("area-far", scene), "environment"),
-    positions: number[] = [];
-  // The lower sheet first.
-  for (const y of [0, 1])
-    positions.push(-1, y, -1, 1, y, -1, 1, y, 1, -1, y, 1);
-  mesh.setVerticesData("position", positions);
-  mesh.setIndices([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-  mesh.parent = parent;
-  mesh.isPickable = false;
-  mesh.alwaysSelectAsActiveMesh = true;
-  mesh.alphaIndex = order;
+  const [floor, veil] = [0, 1].map((y) => {
+    const mesh = setMeshRole(
+      new Mesh(y ? "area-far-veil" : "area-far-floor", scene),
+      "environment",
+    );
+    mesh.setVerticesData("position", [-1, y, -1, 1, y, -1, 1, y, 1, -1, y, 1]);
+    mesh.setIndices([0, 1, 2, 0, 2, 3]);
+    mesh.parent = parent;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    // Just under the slices, and just over them.
+    mesh.alphaIndex = order + (y ? 0.05 : -0.05);
+    mesh.setEnabled(false);
+    return mesh;
+  }) as [Mesh, Mesh];
+  const meshes = [floor, veil] as const;
   const material = new ShaderMaterial(
     "area-far",
     scene,
@@ -184,27 +205,26 @@ export function createAreaFar(
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.setTexture("relief", noise);
-  mesh.material = material;
-  mesh.setEnabled(false);
+  for (const mesh of meshes) mesh.material = material;
   const relief = createAreaRelief(scene),
     far = new Vector4(),
     color = new Vector3(),
     sun = new Vector3(0.62, 0.78, 1);
   return {
-    mesh,
+    meshes,
     /** Also paints the next part of its picture. */
     ready() {
       if (!relief.ready()) return false;
       material.setTexture("relief", relief.map!);
-      return material.isReady(mesh);
+      return meshes.every((mesh) => material.isReady(mesh));
     },
     /** What the slices need to know of it. */
     update(shown: boolean, now?: AreaFarNow): Readonly<Vector4> {
-      const share = shown && now && relief.map ? farShare(now.eye.y) : 0;
-      mesh.setEnabled(share > 0);
-      if (!share || !now) return far.set(0, 1, 0, 0);
+      const much = shown && now && relief.map ? farShare(now.eye.y) : 0;
+      for (const mesh of meshes) mesh.setEnabled(much > 0);
+      if (!much || !now) return far.set(0, 1, 0, 0);
       const { fog } = now;
-      far.set(share, fog.reachM, now.point, 0);
+      far.set(much, fog.reachM, now.point, 0);
       if (now.sun) {
         const { x, z } = now.sun,
           l = Math.hypot(x, z);
@@ -225,7 +245,7 @@ export function createAreaFar(
       return far;
     },
     dispose() {
-      mesh.dispose();
+      for (const mesh of meshes) mesh.dispose();
       material.dispose();
       relief.dispose();
     },
