@@ -582,8 +582,8 @@ export function doorPanelCommands(
   return [...entries.values()];
 }
 
-/** Report the actual interlock state until the actor walks through the hatch,
- * even when they have moved beyond reach of the panel. */
+/** Only what somebody in the airlock has to do. The panel of the airlock shows its phase and its time,
+ * and an open hatch is seen. */
 export function airlockNotice(
   rows: readonly ShipLogicRow[],
   shipId: string | undefined,
@@ -614,6 +614,7 @@ export function airlockNotice(
       if (outer && !open && inDoorway(outer, at))
         return {
           title: "Outer hatch closed",
+          icon: "airlock",
           lines: [
             logicButtonAction({ shipId, logic, aboard: at, rows })?.cycle
               ? `Press ${playerControls.word("interact")} to cycle out. Stay clear of the inner door.`
@@ -627,6 +628,7 @@ export function airlockNotice(
       if (inside || blocking)
         return {
           title: leaving ? "Inner door blocked" : "Outer hatch blocked",
+          ...{ icon: "airlock", tone: "warning" },
           lines: [
             !blocking
               ? "Waiting for the doorway to clear."
@@ -637,31 +639,6 @@ export function airlockNotice(
                   : "Step back to let the airlock door close.",
           ],
         };
-    } else if (inside && cycling)
-      return {
-        title: leaving ? "Depressurising" : "Pressurising",
-        lines: [
-          leaving
-            ? "The outer hatch will open automatically."
-            : "The inner door will open automatically.",
-        ],
-      };
-    else if (
-      inside &&
-      controller.state === "vacuum" &&
-      rows.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
-    ) {
-      const outer = logic.doors.find((d) => d.deviceId === device);
-      return {
-        title: "Outer hatch open",
-        lines: [
-          outer && inDoorway(outer, at)
-            ? "Walk out, or step further inside to go back in."
-            : "Walk out, or use the panel to go back in.",
-        ],
-        // It covers the way out, and the hatch itself shows that it is open.
-        seconds: 5,
-      };
     }
   }
 }

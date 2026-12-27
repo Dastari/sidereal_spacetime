@@ -27,6 +27,7 @@ import {
   STRIP_ROOM,
   stripOnTop,
   trigger,
+  wholeSize,
   type Play,
 } from "./play";
 type Command = [string, string, () => void, boolean?];
@@ -162,7 +163,7 @@ export function helm(p: Play) {
       "seat",
       rect(
         right - (tall ? 72 : 186),
-        a.y + (onTop ? 124 : tall ? 88 : 0),
+        a.y + (onTop ? 124 : tall ? 58 : 0),
         72,
         52,
       ),
@@ -184,13 +185,17 @@ export function helm(p: Play) {
   warnings(
     ui,
     s,
-    m,
+    p.say,
     tall
       ? onTop
         ? rect(a.x, a.y + 124, a.w - 80, own.y - a.y - 124)
-        : rect(a.x, a.y + 154, a.w, Math.min(112, own.y - a.y - 154))
+        : rect(a.x, a.y + 118, a.w, Math.min(112, own.y - a.y - 118))
       : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58),
-    status,
+    {
+      text: status,
+      // Between the chat and the seat.
+      ...(onTop ? { at: rect(a.x + 102, a.y + 142, a.w - 182, 20) } : {}),
+    },
   );
   const low = !listing || !tall,
     armed = !listing;
@@ -245,14 +250,14 @@ export function helm(p: Play) {
     (berth && dockingWords(berth)) ||
     selected?.error ||
     selected?.note ||
-    tip?.note ||
-    s.contextNotice?.lines[0];
+    tip?.note;
   const subject =
     berth?.station ??
     (selected ? s.objectDetails?.name : undefined) ??
     (mine.length ? tip?.name : undefined) ??
-    hint?.text ??
     "Targets";
+  /** Right here and nothing chosen: one press takes it. */
+  const offer = selected || berth || mine.length || nav.open ? undefined : hint;
   const chip = berth ? dockingChip(berth)?.text : selected?.chip?.text;
   // Re-read the offered action every frame. A second, distinct tap confirms
   // the exit even when a slow scene takes several seconds to repaint.
@@ -370,7 +375,9 @@ export function helm(p: Play) {
         ? "Weapons"
         : nav.open === "more"
           ? "Ship controls"
-          : nameText(subject) + (chip ? " · " + chip : "");
+          : offer
+            ? `${nameText(offer.name)} · ${offer.text.replace(/\.$/, "")}`
+            : nameText(subject) + (chip ? " · " + chip : "");
   if (onTarget)
     drawPhoneTarget(
       ui,
@@ -393,10 +400,15 @@ export function helm(p: Play) {
       "phone-strip",
       title,
       rect(x, y, width, stripH),
-      () => open(nav.open ? "" : "target"),
+      () =>
+        offer ? m.target?.select(offer.id) : open(nav.open ? "" : "target"),
       {
-        icon: !nav.open === tall ? "chevron-down" : "chevron-up",
-        fontSize: 17,
+        icon: offer
+          ? "crosshair"
+          : !nav.open === tall
+            ? "chevron-down"
+            : "chevron-up",
+        fontSize: wholeSize(ui, title, width - 60, 17),
       },
     );
   if (!nav.open) return;
