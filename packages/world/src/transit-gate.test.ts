@@ -1301,7 +1301,7 @@ describe("a gate with a picture (#248)", () => {
     factionPaletteId: "security",
     look: "halves",
   };
-  function pair() {
+  function pair(look = "halves") {
     const f = makeFixture();
     f.db.stationPlanHost = mockTable("stationId", { by_system: "systemId" });
     f.db.stationTester = mockTable("owner");
@@ -1320,7 +1320,7 @@ describe("a gate with a picture (#248)", () => {
         systemId: "sys-alpha",
         name: "Test Gate",
         ...at,
-        specJson: JSON.stringify(SPEC),
+        specJson: JSON.stringify({ ...SPEC, look }),
         destinationSystemId: "sys-alpha",
         destinationGateId,
         destinationX: to.x,
@@ -1361,6 +1361,57 @@ describe("a gate with a picture (#248)", () => {
       },
     };
   }
+
+  it("limits wild gates to M and keeps repeat and interrupted arrivals clear of other ships", () => {
+    const f = pair("wild");
+    for (const name of ["systemBody", "fieldAsteroid"])
+      f.db[name] = mockTable("id", { by_system: "systemId" });
+    const fit = (size: "L" | "M", revision: bigint) =>
+      f.db.constructionInstance.id.update({
+        id: "ship-1",
+        revision,
+        documentJson: JSON.stringify(
+          prefabConstructionDocument(
+            PREFAB_SHIPS.find((p) => p.sizeClass === size)!,
+            defaultPrefabComponentCatalog(),
+          ),
+        ),
+      });
+    fit("L", 4n);
+    expect(f.ask).toThrow(/up to size M/);
+    fit("M", 5n);
+    const distance = () => {
+      const { x, y } = f.db.shipWorldMotion.shipId.find("ship-1");
+      const d = Math.hypot(x - f.far.x, y - f.far.y);
+      expect(d).toBeGreaterThanOrEqual(2000);
+      expect(d).toBeLessThanOrEqual(5000);
+      return { x, y };
+    };
+    f.ask();
+    f.until("standby");
+    const first = distance();
+    f.move("ship-1", { x: 1000, y: 2000, heading: 0, vx: 0, vy: 0 });
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship-1"),
+      shipId: "ship-2",
+      ...first,
+    });
+    f.ask();
+    f.until("transit");
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "wild-loss",
+      gateId: "gate-near",
+      action: "power_loss",
+      powerAvailableMW: 0,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: f.db.transitGateState.gateId.find("gate-near").revision,
+    });
+    const second = distance();
+    expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThan(
+      150,
+    );
+  });
 
   it("stands as two halves that only testers know, and so does the gate", () => {
     const f = pair();
