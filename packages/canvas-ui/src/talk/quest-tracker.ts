@@ -299,33 +299,3 @@ export interface QuestNoticeView {
   /** On the clock of `performance.now()`. */
   readonly until: number;
 }
-/** "Step done" and what comes next, for a few seconds. */
-export function drawQuestNotice(
-  ui: CanvasUI,
-  area: Pick<Rect, "x" | "y" | "w">,
-  { title, detail, until }: QuestNoticeView,
-) {
-  const w = area.w - 64,
-    heading = clampLines(ui, title, w, 2, 17).lines,
-    next = detail ? clampLines(ui, detail, w, 3, 14).lines : [],
-    extra = (heading.length - 1) * 22,
-    r = { ...area, h: 60 + extra + Math.max(0, next.length - 1) * 18 };
-  drawPlate(ui, r, { accent: palette.green, passive: true });
-  drawIcon(ui, { x: r.x + 14, y: r.y + r.h / 2 - 13, w: 26, h: 26 }, "check", {
-    color: palette.green,
-    weight: 1.3,
-  });
-  heading.forEach((line, i) =>
-    drawText(ui, line, r.x + 52, r.y + (detail ? 10 : 20) + i * 22, {
-      size: 17,
-    }),
-  );
-  next.forEach((line, i) =>
-    drawText(ui, line, r.x + 52, r.y + 34 + extra + i * 18, {
-      size: 14,
-      color: palette.gold,
-    }),
-  );
-  ui.wake(Math.max(50, until - performance.now()));
-  return r;
-}

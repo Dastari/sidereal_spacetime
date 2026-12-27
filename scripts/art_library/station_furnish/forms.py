@@ -36,6 +36,8 @@ sector, GRAPHITE, STEEL = structure.sector, structure.GRAPHITE, structure.STEEL
 FITTINGS = {}
 # Edges from here on get all their steps; thinner ones than FINE_M stay sharp; a round thing may miss its circle by CHORD_M.
 ROUND_M, FINE_M, CHORD_M = 0.06, 0.009, 0.0055
+# Capitals of this height are still read when the far version of a piece is on the screen.
+READ_M = 0.09
 
 
 class Fitting(Piece):
@@ -144,6 +146,16 @@ class Fitting(Piece):
         self.hinges[name] = [round(v, 3) for v in self.matrix @ Vector(pivot)]
         yield
         self.part = old
+
+    def text(self, slot, string, x, y, z, cap=0.3, *rest, **more):
+        """Words on a board stay on it from far away: a board that goes blank when one walks away looks broken."""
+        lod = self.lod
+        if lod and self.group == "den" and cap >= READ_M:
+            self.lod, more["resolution"] = 0, 1
+        try:
+            return super().text(slot, string, x, y, z, cap, *rest, **more)
+        finally:
+            self.lod = lod
 
     @contextmanager
     def fine(self):
