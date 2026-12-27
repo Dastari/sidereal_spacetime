@@ -317,6 +317,7 @@ export const ArrivalGate = __t.object("ArrivalGate", {
   y: __t.f64(),
   heading: __t.f64(),
   look: __t.string(),
+  factionId: __t.string(),
 });
 export type ArrivalGate = __Infer<typeof ArrivalGate>;
 
@@ -5290,6 +5291,8 @@ export type ShipArea = __Infer<typeof ShipArea>;
 export const ShipArrival = __t.object("ShipArrival", {
   shipId: __t.string(),
   startMicros: __t.u64(),
+  plannedMicros: __t.u64(),
+  ready: __t.array(__t.string()),
   systemId: __t.string(),
   x: __t.f64(),
   y: __t.f64(),
@@ -5297,6 +5300,14 @@ export const ShipArrival = __t.object("ShipArrival", {
   mode: __t.string(),
 });
 export type ShipArrival = __Infer<typeof ShipArrival>;
+
+export const ShipArrivalRocks = __t.object("ShipArrivalRocks", {
+  shipId: __t.string(),
+  get rocks() {
+    return __t.array(ArrivalRock);
+  },
+});
+export type ShipArrivalRocks = __Infer<typeof ShipArrivalRocks>;
 
 export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   id: __t.string(),

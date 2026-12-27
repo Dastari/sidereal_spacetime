@@ -1,6 +1,6 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
-import {LET_GO} from "@sidereal/sim/supercruise";
-import {gateParts} from "@sidereal/sim/jump-gate";
+import { LET_GO } from "@sidereal/sim/supercruise";
+import { gateParts } from "@sidereal/sim/jump-gate";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
@@ -26,15 +26,23 @@ export function aboardArrival({ db, sender }: ReadContext) {
     actor.shipId !== row.shipId ||
     db.stationVisit.characterId.find(id) ||
     db.evaBody.characterId.find(id) ||
-    db.shipWorldMotion.shipId.find(row.shipId)?.systemId !== admission.systemId ||
+    db.shipWorldMotion.shipId.find(row.shipId)?.systemId !==
+      admission.systemId ||
     !db.worldSystem.id.find(row.systemId)
   )
     return;
-  if(row.mode==="cruise"){
-    const cruise=db.shipTransit.shipId.find(row.shipId);
-    if(!cruise||cruise.reason||cruise.systemId!==admission.systemId||row.systemId!==cruise.systemId)return;
-    if(cruise.ending&&cruise.ending!==LET_GO)return;
-    if(!cruise.ending&&(cruise.goalX!==row.x||cruise.goalY!==row.y))return;
+  if (row.mode === "cruise") {
+    const cruise = db.shipTransit.shipId.find(row.shipId);
+    if (
+      !cruise ||
+      cruise.reason ||
+      cruise.systemId !== admission.systemId ||
+      row.systemId !== cruise.systemId
+    )
+      return;
+    if (cruise.ending && cruise.ending !== LET_GO) return;
+    if (!cruise.ending && (cruise.goalX !== row.x || cruise.goalY !== row.y))
+      return;
     return row;
   }
   const flight =
@@ -83,22 +91,29 @@ export function ownArrivalScenery(ctx: ReadContext) {
       }),
     );
   const gates = knownGates(db, systemId, sender, (p) => distance(p) <= 10000)
-    .filter(g=>{
-      const look=lookOf(g);
-      return !look||gateParts(g.gateId,look,g).every(p=>{
-        const stage=db.stationPlanHost.stationId.find(p.stationId)?.stage;
-        return stage==="public"||stage==="testers";
-      })
+    .filter((g) => {
+      const look = lookOf(g);
+      return (
+        !look ||
+        gateParts(g.gateId, look, g).every((p) => {
+          const stage = db.stationPlanHost.stationId.find(p.stationId)?.stage;
+          return stage === "public" || stage === "testers";
+        })
+      );
     })
     .sort((a, b) => distance(a) - distance(b))
     .slice(0, 8)
-    .map((s) => {const spec=parseTransitStructureSpec(s.specJson);return {
-      id: s.gateId,
-      x: s.x,
-      y: s.y,
-      heading: s.heading,
-      look: spec.look ?? "",factionId:spec.factionPaletteId,
-    };});
+    .map((s) => {
+      const spec = parseTransitStructureSpec(s.specJson);
+      return {
+        id: s.gateId,
+        x: s.x,
+        y: s.y,
+        heading: s.heading,
+        look: spec.look ?? "",
+        factionId: spec.factionPaletteId,
+      };
+    });
   const sky = row.page >= 1 ? systemScape(ctx, systemId) : undefined;
   const bodies =
     row.page < 1
@@ -136,7 +151,10 @@ export function ownArrivalScenery(ctx: ReadContext) {
           )
           .sort((a, b) => priority(b) - priority(a))
           .slice(0, 16);
-  const rocks = row.page<2?[]:db.shipArrivalRocks.shipId.find(row.shipId)?.rocks??[];
+  const rocks =
+    row.page < 2
+      ? []
+      : (db.shipArrivalRocks.shipId.find(row.shipId)?.rocks ?? []);
   return Array.from({ length: row.page + 1 }, (_, page) => ({
     page,
     startMicros,

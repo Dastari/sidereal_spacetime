@@ -10,9 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 import {
+  ArrivalRock,
   ArrivalStation,
   ArrivalGate,
-  ArrivalRock,
   ArrivalBody,
 } from "./types";
 

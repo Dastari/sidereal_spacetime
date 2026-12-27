@@ -319,6 +319,7 @@ import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SignOutGameReducer from "./sign_out_game_reducer";
+import SignalArrivalReadyReducer from "./signal_arrival_ready_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -2801,6 +2802,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("sign_out_game", SignOutGameReducer),
+  __reducerSchema("signal_arrival_ready", SignalArrivalReadyReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
