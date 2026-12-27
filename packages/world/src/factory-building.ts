@@ -73,7 +73,7 @@ import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { deliver } from "./station-shops";
-import { billsOf, takeLot } from "./goods-origin";
+import { takeLot } from "./goods-origin";
 import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
 
@@ -348,8 +348,7 @@ export function buildFactoryLine(
               ? ". Leave one crate here until last, and they go into it"
               : ". Make room in it first"),
       );
-    for (const { source, goods } of billsOf(taken, packed))
-      changePack(ctx, a, goods, "factory-building", source);
+    changePack(ctx, a, taken, "factory-building", packed);
     if (
       !layout.pieces.length &&
       !layout.machines.length &&

@@ -1423,6 +1423,32 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     expect(other.body()).toBeDefined();
   });
 
+  it("is not held by who left the game in its door or its chamber (#2489)", () => {
+    const v = visitor("N1"),
+      other = visitor("N1", v.f, 2);
+    v.wear();
+    v.stand(2);
+    other.stand(2, 1);
+    other.actor().connected = false;
+    v.f.run(0.1);
+    // They have no suit, and nobody waits for them.
+    v.use();
+    expect(other.place().out).toBeLessThan(-0.9);
+    v.f.run(7);
+    expect(v.body()).toBeDefined();
+    // Nor does the inner door stay open for somebody in it.
+    v.f.run(20);
+    other.actor().connected = true;
+    other.wear();
+    other.stand(0);
+    v.f.run(5);
+    expect(v.phase()).toBe("open");
+    other.actor().connected = false;
+    v.f.run(5);
+    expect(v.phase()).toBeUndefined();
+    expect(other.place().out).toBeLessThan(-0.9);
+  });
+
   it("takes a page from before along that asks from in front of the hatch", () => {
     const v = visitor();
     v.wear();

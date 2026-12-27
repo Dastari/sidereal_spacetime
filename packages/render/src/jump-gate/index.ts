@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import { appearFades, canAppear } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
@@ -332,6 +333,8 @@ export function createJumpGates(
     glow: ReturnType<typeof createStationGlow>;
     /** All its shaders are there, also those of the light that is still off. */
     built: boolean;
+    /** It was in the picture. */
+    seen?: boolean;
     pods?: ReturnType<typeof createPods>;
     dispose(): void;
   }
@@ -348,12 +351,31 @@ export function createJumpGates(
     solids.dispose();
     for (const { mesh } of wild.values()) mesh.dispose();
   }
+  const keyOf = (s: JumpGateState) => `${s.look}|${s.factionId}`;
   const nextFrame = () =>
     new Promise<void>((done) => {
       scene.onAfterRenderObservable.addOnce(() => done());
     });
   const entries = new Map<string, Entry>(),
+    /** Out of sight, with what was known of them last, until nothing of them is left in the picture. */
+    going = new Set<{ entry: Entry; state: JumpGateState }>(),
+    fades = appearFades(scene),
+    shareOf = (entry: Entry) => fades?.share(entry.root) ?? 1,
     shapes = new Map<string, Shape>();
+  /** The last state of each gate in the picture. */
+  const states = new Map<string, JumpGateState>();
+  function leave(id: string, entry: Entry) {
+    const state = states.get(id);
+    entries.delete(id);
+    if (!state || !fades || fades.still || !entry.root.isEnabled(false))
+      return entry.dispose();
+    const own = { entry, state };
+    going.add(own);
+    fades.leave(entry.root, () => {
+      going.delete(own);
+      entry.dispose();
+    });
+  }
   let kit: StationKit | undefined,
     asked = false,
     disposed = false;
@@ -418,10 +440,12 @@ export function createJumpGates(
     seconds: number,
   ): Entry {
     const { solids, wild } = shapeOf(state, look, pieces, seconds),
-      root = answersPing(
-        new TransformNode(`jump-gate:${state.id}`, scene),
-        "station",
-        { clearOnly: true },
+      root = canAppear(
+        answersPing(
+          new TransformNode(`jump-gate:${state.id}`, scene),
+          "station",
+          { clearOnly: true },
+        ),
       ),
       materials = createStationMaterials(
         scene,
@@ -447,7 +471,7 @@ export function createJumpGates(
       ),
     ]);
     return {
-      key: `${state.look}|${state.factionId}`,
+      key: keyOf(state),
       root,
       light,
       lights,
@@ -482,6 +506,7 @@ export function createJumpGates(
     s: JumpGateState,
     seconds: number,
     still: boolean,
+    share: number,
   ) {
     const using = /alignment|charging|opening|transit/.test(s.phase),
       out = /fault|power_loss/.test(s.phase),
@@ -490,7 +515,7 @@ export function createJumpGates(
       speed = using ? 1.4 : 0.5;
     entry.lamps.forEach(({ row, place, big }, i) => {
       if (row === "back") {
-        entry.lights.set(i, STOP, 0.3);
+        entry.lights.set(i, STOP, 0.3 * share);
         return;
       }
       const exit = row === "out",
@@ -505,12 +530,33 @@ export function createJumpGates(
       entry.lights.set(
         i,
         color,
-        out && !exit
-          ? 0.35
-          : (big ? 0.7 : 0.25) + (big ? 0.2 : 0.75) * wave ** 3,
+        share *
+          (out && !exit
+            ? 0.35
+            : (big ? 0.7 : 0.25) + (big ? 0.2 : 0.75) * wave ** 3),
       );
     });
     entry.lights.flush();
+  }
+  /** Where it stands, and all of it that is light. */
+  function draw(
+    entry: Entry,
+    state: JumpGateState,
+    origin: { x: number; y: number },
+    seconds: number,
+    still: boolean,
+  ) {
+    const { root, light, pods, glow } = entry,
+      share = shareOf(entry),
+      power = gatePower(state),
+      time = still ? 0 : seconds;
+    root.position.set(state.x - origin.x, 0, origin.y - state.y);
+    root.rotation.y = state.heading;
+    pods?.turn(power, time);
+    // Light has no dots: it grows with the rest.
+    light.set(power * share, time, !!state.arriving);
+    glow.power(share);
+    shine(entry, state, seconds, still, share);
   }
   return {
     /** True when a gate came or went. */
@@ -532,18 +578,30 @@ export function createJumpGates(
       const kept = new Set(near.map(({ id }) => id));
       for (const [id, entry] of entries)
         if (!kept.has(id)) {
-          entry.dispose();
-          entries.delete(id);
+          if (hidden) entry.root.setEnabled(false);
+          leave(id, entry);
+          states.delete(id);
           changed = true;
         }
+      for (const own of [...going]) {
+        const { entry, state } = own,
+          back = near.find(({ id }) => id === state.id);
+        if (back && !entries.has(back.id) && entry.key === keyOf(back)) {
+          going.delete(own);
+          entries.set(back.id, entry);
+          fades!.arrive(entry.root);
+        } else if (hidden) entry.root.setEnabled(false);
+        else draw(entry, state, origin, seconds, still);
+        changed = true;
+      }
       if (!kit || disposed) return changed;
       for (const state of near) {
         const look = gateLook(state.look);
         if (!look) continue;
         let entry = entries.get(state.id);
-        if (entry?.key !== `${state.look}|${state.factionId}`) {
+        if (entry?.key !== keyOf(state)) {
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
-          entry?.dispose();
+          if (entry) leave(state.id, entry);
           const made = (entry = build(state, look, kit, seconds));
           entries.set(state.id, made);
           made.root.setEnabled(false);
@@ -560,19 +618,19 @@ export function createJumpGates(
         const shown = entry.built && !hidden;
         if (entry.root.isEnabled(false) !== shown) {
           entry.root.setEnabled(shown);
+          // Who comes out of it sees it at once.
+          if (shown && !entry.seen && !state.arriving)
+            fades?.arrive(entry.root);
+          else fades?.drop(entry.root);
+          entry.seen ||= shown;
           changed = true;
         }
+        if (shown) states.set(state.id, state);
         shapes.get(shapeKey(state, look))!.usedAt = seconds;
-        entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
-        entry.root.rotation.y = state.heading;
+        const lit = entry.light.mesh.isEnabled(false);
+        draw(entry, state, origin, seconds, still);
         if (detail(entry)) changed = true;
-        const lit = entry.light.mesh.isEnabled(false),
-          power = gatePower(state),
-          time = still ? 0 : seconds;
-        entry.pods?.turn(power, time);
-        entry.light.set(power, time, !!state.arriving);
         if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
-        shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;
       }
       for (const [key, shape] of shapes)
@@ -584,8 +642,13 @@ export function createJumpGates(
     },
     dispose() {
       disposed = true;
-      for (const entry of entries.values()) entry.dispose();
+      for (const entry of [
+        ...entries.values(),
+        ...[...going].map((own) => own.entry),
+      ])
+        entry.dispose();
       entries.clear();
+      going.clear();
       for (const shape of shapes.values()) dropShape(shape);
       shapes.clear();
     },

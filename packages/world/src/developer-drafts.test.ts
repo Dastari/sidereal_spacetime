@@ -5,6 +5,11 @@ import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import type { DeveloperDone } from "@sidereal/sim/developer-change";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  buttonDoors,
+  buttonPlaceAt,
+  editFittings,
+} from "@sidereal/sim/vessel-fittings";
 import { designLines } from "@sidereal/sim/vessel-lines";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
@@ -130,6 +135,49 @@ describe("rights", () => {
 });
 
 describe("a draft", () => {
+  test("wall buttons and skylights are steps of the draft, and are published with it", () => {
+    const id = open(),
+      { document } = read(id),
+      catalog = defaultPrefabComponentCatalog(),
+      door = buttonDoors(document, catalog).find((d) => !d.refusal)!,
+      [x0, y0, x1, y1] = document.rooms.find(
+        (r) => r.id === door.rooms[0],
+      )!.rect;
+    let place: ReturnType<typeof buttonPlaceAt>;
+    for (let x = x0 + 0.5; x < x1 && !place; x += 0.5)
+      for (let y = y0 + 0.5; y < y1 && !place; y += 0.5) {
+        const here = buttonPlaceAt(document, [x, y], catalog);
+        if (
+          here &&
+          !(
+            "refusal" in
+            editFittings(
+              document,
+              { do: "add-button", ...here, doors: [door.id] },
+              catalog,
+            )
+          )
+        )
+          place = here;
+      }
+    const edit = (command: object) =>
+      change(id, { do: "edit", commands: [command] });
+    edit({ do: "add-button", ...place!, doors: [door.id] });
+    expect(steps(id)[0]).toBe("Added a wall button");
+    expect(() => edit({ do: "take-button", id: "nothing" })).toThrow(
+      "That button is gone",
+    );
+    change(id, { do: "undo" });
+    expect(read(id).document.logic).toEqual(document.logic);
+    change(id, { do: "redo" });
+    change(id, { do: "publish" });
+    const [blueprint] = [...db().constructionBlueprint.iter()].filter(
+      (row: any) => row.workspaceId === "developer:vessel",
+    );
+    expect(
+      JSON.parse(blueprint.canonical).prefab.document.logic.devices,
+    ).toHaveLength((document.logic?.devices.length ?? 0) + 2);
+  });
   test("keeps pipes and cables by the rules of the player, with undo", () => {
     const id = open(),
       { document } = read(id),

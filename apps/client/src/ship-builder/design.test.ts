@@ -793,6 +793,54 @@ test("both sides at once: tiles, lamps, machines and what is taken out", () => {
   );
 });
 
+test("a whole room goes in, moves and comes out on both sides", () => {
+  const core = prefabById("ind.s.station-core")!,
+    design = createShipDesign(core, defaultPrefabComponentCatalog()),
+    tool = roomStampToolId("room.corridor.3x2"),
+    rooms = () =>
+      design.ship.rooms
+        .filter((r) => r.stamp === "room.corridor.3x2")
+        .map(({ rect }) => rect)
+        .sort((a, b) => a[1] - b[1]);
+  design.bothSides(true);
+  design.pick(HULL_ADD_TOOL);
+  for (let x = 5; x < 13; x++) {
+    design.point([x + 0.5, 4.5]);
+    expect(design.place()).toEqual([]);
+  }
+  design.pick(tool);
+  // The cargo hold has its grid along this wall, and says so.
+  design.point([6.5, 4]);
+  expect(design.preview()?.why).toBe(
+    "On the other side: The cargo grid in the neighbouring room blocks the doorway",
+  );
+  design.point([11.5, 4]);
+  const seen = design.preview()!;
+  expect(seen.why).toBeUndefined();
+  expect(seen.twins?.map(({ piece }) => piece.rect)).toEqual([
+    [10, -5, 13, -3],
+  ]);
+  expect(design.place()).toEqual([]);
+  expect(rooms()).toEqual([
+    [10, -5, 13, -3],
+    [10, 3, 13, 5],
+  ]);
+  // One step to undo.
+  design.undo();
+  expect(rooms()).toEqual([]);
+  design.redo();
+  const mine = design.ship.rooms.find(
+    (r) => r.stamp === "room.corridor.3x2" && r.rect[1] === 3,
+  );
+  design.liftRoom(mine!.id);
+  design.point([10.5, 4]);
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+  expect(rooms().map(([x]) => x)).toEqual([9, 9]);
+  expect(design.takeOutRoom(mine!.id)).toEqual([]);
+  expect(rooms()).toEqual([]);
+});
+
 test("several presses of an arrow key are one step to undo", () => {
   const design = open(),
     at = () => design.pieces.find(({ id }) => id === "table")!.at,

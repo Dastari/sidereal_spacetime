@@ -131,7 +131,7 @@ export function releaseForDeath(
   if (!nothingIsLost(ctx, characterId)) spawnCorpseSalvage(ctx, characterId);
 }
 
-function freeOfCrew(
+export function freeOfCrew(
   ctx: Context,
   shipId: string,
   deckId: string,
@@ -284,7 +284,7 @@ function comesBackAtRally(ctx: Context, characterId: string, gear: GearRow) {
   moveOnDeck(ctx, characterId, spot);
   return true;
 }
-function moveOnDeck(
+export function moveOnDeck(
   ctx: Context,
   characterId: string,
   place: RespawnPlacement,

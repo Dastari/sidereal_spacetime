@@ -43,6 +43,7 @@
     "./ship-new": "./src/ship-new.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
     "./vessel-lines": "./src/vessel-lines.ts",
+    "./vessel-fittings": "./src/vessel-fittings.ts",
     "./station-draft": "./src/station-draft.ts",
     "./station-work": "./src/station-work.ts",
     "./station-blueprint": "./src/station-blueprint.ts",
