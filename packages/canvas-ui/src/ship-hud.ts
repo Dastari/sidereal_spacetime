@@ -67,6 +67,7 @@ export type ShipHudState = {
     lastDamage: number;
     shotsLeft: number;
   };
+  ping?: { reason: string; readyMicros: bigint };
   /** Present at the helm. The row comes with the first time that this ship runs dark. */
   dark?: { row?: DarkState & { ended: string } };
   /** Present at the helm, with the kinds of lamps that this ship has. */
@@ -581,6 +582,7 @@ type ShipActions = FireActions & {
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   dark?: () => void;
+  ping?: () => void;
   lamps?: (kind: "front" | "spot") => void;
   cruise?: () => void;
   supercruise?: () => void;
@@ -776,6 +778,7 @@ export function drawShipNavigation(
 const DARK_ENDED: Readonly<Record<string, string>> = {
   fire: "Weapons powering up",
   heat: "Heat store full",
+  ping: "Dark ended · sensor ping",
   burner: "Dark ended · burner",
   jump: "Dark ended · cruise",
   docked: "Dark ended · docked",
@@ -832,6 +835,18 @@ function roundsLeft(rearm: ShipRearm | undefined, width: number) {
   return width < 450
     ? loaded
     : loaded + ", " + rearm.spares.toLocaleString() + " aboard";
+}
+
+export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
+  if (ping.reason)
+    return { label: "Ping", note: ping.reason, disabled: true };
+  if (ping.readyMicros)
+    return { label: "Wait", note: "Sensor ping recharging", disabled: true };
+  return {
+    label: "Ping",
+    note: "Sweep for contacts. Uses battery charge and gives away your position",
+    disabled: false,
+  };
 }
 
 export function drawShipActions(
@@ -984,9 +999,25 @@ export function drawShipActions(
       note: refusal || "Run dark. Harder to find, weapons and shields off",
       action: dark && !refusal ? actions.dark : undefined,
     },
+    ...(state.ping ? [pingSlot(state.ping, actions.ping)] : []),
     ...lampSlots(state.lamps, actions.lamps),
   ];
   drawSlots(ui, r, slots);
+}
+
+function pingSlot(
+  ping: NonNullable<ShipHudState["ping"]>,
+  action: ShipActions["ping"],
+): Slot {
+  const { label, note, disabled } = pingReading(ping);
+  return {
+    id: "ship-ping",
+    key: "9",
+    label,
+    icon: "scan",
+    note,
+    action: disabled ? undefined : action,
+  };
 }
 
 /** Only the lamps that this ship has. */
