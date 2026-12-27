@@ -79,6 +79,7 @@ export function createPlayerControls(
   /** Until the stick rests once, it still means what it meant before. */
   const ignoreMove = { gamepad: false, touch: false };
   const ignored = new Set<number>();
+  const releasedForText = new Set<string>();
   let polledAt: number | undefined;
 
   const use = (next: InputDevice) => {
@@ -208,6 +209,8 @@ export function createPlayerControls(
     /** `own` is false for a key that a controller stands in for. */
     keyDown(code: string, repeat: boolean, own = true) {
       if (own) use("keyboard");
+      if (repeat && releasedForText.has(code)) return false;
+      releasedForText.delete(code);
       if (repeat) {
         // A key held through a window that has closed counts from here on.
         const ids =
@@ -225,7 +228,15 @@ export function createPlayerControls(
       return ids.length > 0 && begin("keyboard", "key:" + code, ids);
     },
     keyUp(code: string) {
+      releasedForText.delete(code);
       end("keyboard", "key:" + code);
+    },
+    /** A held walk key must not resume on auto-repeat after closing the field. */
+    releaseForText() {
+      for (const code of held.keys())
+        if (code.startsWith("key:")) releasedForText.add(code.slice(4));
+      api.ignoreHeldMove();
+      api.blur();
     },
     /** Lost window focus: nothing is held any more. */
     blur() {

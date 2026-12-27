@@ -748,6 +748,37 @@ export const ChartedGiant = __t.object("ChartedGiant", {
 });
 export type ChartedGiant = __Infer<typeof ChartedGiant>;
 
+export const ChatLine = __t.object("ChatLine", {
+  id: __t.string(),
+  reader: __t.string(),
+  peer: __t.string(),
+  expires: __t.u64(),
+  channel: __t.string(),
+  name: __t.string(),
+  own: __t.bool(),
+  body: __t.string(),
+  speaker: __t.string(),
+});
+export type ChatLine = __Infer<typeof ChatLine>;
+
+export const ChatRow = __t.object("ChatRow", {
+  id: __t.string(),
+  channel: __t.string(),
+  name: __t.string(),
+  own: __t.bool(),
+  body: __t.string(),
+  speaker: __t.string(),
+  sentMicros: __t.u64(),
+});
+export type ChatRow = __Infer<typeof ChatRow>;
+
+export const ChatWriter = __t.object("ChatWriter", {
+  characterId: __t.string(),
+  next: __t.u64(),
+  ignored: __t.array(__t.string()),
+});
+export type ChatWriter = __Infer<typeof ChatWriter>;
+
 export const CombatAction = __t.object("CombatAction", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -3190,6 +3221,9 @@ export type OwnCharacterWallet = __Infer<typeof OwnCharacterWallet>;
 
 export const OwnCharacters = __t.object("OwnCharacters", {});
 export type OwnCharacters = __Infer<typeof OwnCharacters>;
+
+export const OwnChat = __t.object("OwnChat", {});
+export type OwnChat = __Infer<typeof OwnChat>;
 
 export const OwnCombat = __t.object("OwnCombat", {});
 export type OwnCombat = __Infer<typeof OwnCombat>;

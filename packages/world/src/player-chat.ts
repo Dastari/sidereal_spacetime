@@ -1,0 +1,243 @@
+/** Chat is delivered once, at send time. A mailbox never re-evaluates old
+ * radio traffic or speech against a new position, crew or login. */
+import {
+  Range,
+  SenderError,
+  t,
+  table,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import { radioRange } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import type world from "./index";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+import { canConsume } from "./auth";
+import { visibleInteriorBodies } from "./construction-passenger-views";
+import { clearThrow, peopleNear } from "./people-near";
+import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
+const lifetime = 600_000_000n;
+const unavailable = "That player is unavailable.";
+const clean = (s: string) =>
+  s
+    .normalize("NFC")
+    .replace(/\s+/gu, " ")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .trim();
+const key = (s: string) => clean(s).toLowerCase();
+
+export const chatLine = table(
+  {
+    name: "chat_line",
+    indexes: [
+      { accessor: "by_reader", algorithm: "btree", columns: ["reader"] },
+      { accessor: "by_expiry", algorithm: "btree", columns: ["expires"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    reader: t.string(),
+    peer: t.string(),
+    expires: t.u64(),
+    channel: t.string(),
+    name: t.string(),
+    own: t.bool(),
+    body: t.string(),
+    speaker: t.string(),
+  },
+);
+export const chatWriter = table(
+  { name: "chat_writer" },
+  {
+    characterId: t.string().primaryKey(),
+    next: t.u64(),
+    ignored: t.array(t.string()),
+  },
+);
+export const chatRow = t.row("ChatRow", {
+  id: t.string().primaryKey(),
+  channel: t.string(),
+  name: t.string(),
+  own: t.bool(),
+  body: t.string(),
+  speaker: t.string(),
+  sentMicros: t.u64(),
+});
+export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
+  const id = activeCharacterIdFor(ctx.db, ctx.sender);
+  if (!id) return [];
+  // Cap the replicated window even in a busy room.
+  return [...ctx.db.chatLine.by_reader.filter(id)]
+    .sort((a, b) => Number(a.expires - b.expires))
+    .slice(-200)
+    .map(({ id, channel, name, own, body, speaker, expires }) => ({
+      id,
+      channel,
+      name,
+      own,
+      body,
+      speaker,
+      sentMicros: expires - lifetime,
+    }));
+}
+export function expireChat(ctx: Context) {
+  const lines = ctx.db.chatLine;
+  if (!lines?.count()) return;
+  const due = new Range(null, {
+    tag: "included",
+    value: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  for (const row of lines.by_expiry.filter(due)) lines.id.delete(row.id);
+}
+
+export function sendChat(
+  ctx: Context,
+  args: { channel: string; body: string; target: string; replyTo: string },
+) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor?.connected) throw new SenderError("Enter the game to chat.");
+  const old = db.chatWriter.characterId.find(actor.id);
+  if (old && now < old.next)
+    throw new SenderError("Wait a moment before sending again.");
+  if (
+    args.body.length > 1024 ||
+    args.target.length > 80 ||
+    args.replyTo.length > 40
+  )
+    throw new SenderError("Message too long.");
+  const writer = {
+    characterId: actor.id,
+    next: now + 500_000n,
+    ignored: old?.ignored ?? [],
+  };
+  const { channel } = args,
+    body = clean(args.body),
+    target = key(args.target);
+  const online = (p: Actor) =>
+    p.connected &&
+    activeCharacterIdFor(db, p.owner) === p.id &&
+    canConsume(ctx, p.owner);
+  const hears = (p: Actor) =>
+    online(p) &&
+    !db.chatWriter.characterId.find(p.id)?.ignored.includes(key(actor.name));
+  function deliver(
+    reader: Actor,
+    peer: Actor,
+    kind: string,
+    text: string,
+    speaker = "",
+  ) {
+    db.chatLine.insert({
+      id: ctx.newUuidV4().toString(),
+      reader: reader.id,
+      peer: peer.id,
+      expires: now + lifetime,
+      channel: kind,
+      name: kind === "system" ? "" : clean(peer.name),
+      own: reader.id === actor!.id,
+      body: text,
+      speaker,
+    });
+  }
+  const note = (text: string) => deliver(actor, actor, "system", text);
+  // Even a failed lookup consumes the cooldown. No lookup for ignores, so
+  // ignoring a name cannot reveal whether a character exists or is online.
+  if (old) db.chatWriter.characterId.update(writer);
+  else db.chatWriter.insert(writer);
+  if (channel === "ignore" || channel === "unignore") {
+    if (!target || target.length > 80)
+      return note("Choose another player's name.");
+    const names = new Set(writer.ignored);
+    if (channel === "ignore") names.add(target);
+    else names.delete(target);
+    if (names.size > 100) return note("Your ignore list is full.");
+    db.chatWriter.characterId.update({ ...writer, ignored: [...names] });
+    return note(
+      (channel === "ignore" ? "Ignoring " : "Listening to ") +
+        clean(args.target).toUpperCase() +
+        ".",
+    );
+  }
+  if (!body || [...body].length > 240)
+    return note("Write between 1 and 240 characters.");
+  if (channel === "whisper") {
+    // Names are unique only within an account. A clicked line or reply
+    // addresses its exact peer without revealing the private character key.
+    const prior = args.replyTo ? db.chatLine.id.find(args.replyTo) : undefined;
+    const matches = args.replyTo
+      ? []
+      : [...db.authSession.iter()].flatMap((s) => {
+          if (!s.game) return [];
+          const p = activeCharacterFor(db, s.owner);
+          return p && key(p.name) === target && online(p) ? [p.id] : [];
+        });
+    const id = args.replyTo
+      ? prior?.reader === actor.id && prior.expires > now
+        ? prior.peer
+        : undefined
+      : new Set(matches).size === 1
+        ? matches[0]
+        : undefined;
+    const peer = id && db.character.id.find(id);
+    if (!peer || peer.id === actor.id || !hears(peer)) return note(unavailable);
+    deliver(peer, actor, channel, body);
+    return deliver(actor, peer, channel, body);
+  }
+  const aboard = (p: Actor) =>
+    !db.evaBody.characterId.find(p.id) &&
+    db.constructionLocation.characterId.find(p.id)?.instanceId === p.shipId;
+  if (channel === "say") {
+    if (db.evaBody.characterId.find(actor.id) || !actor.shipId)
+      return note("Speak aboard a ship or station.");
+    deliver(actor, actor, channel, body, actor.id);
+    for (const p of peopleNear(ctx, actor, 20)) {
+      if (!hears(p) || !clearThrow(ctx, actor, p, 20)) continue;
+      const visible = visibleInteriorBodies({
+        db,
+        sender: p.owner,
+      })?.bodies.some(({ body }) => body.id === actor.id);
+      if (visible) deliver(p, actor, channel, body, actor.id);
+    }
+    return;
+  }
+  if (channel !== "radio" && channel !== "ship")
+    throw new SenderError("Unknown chat channel.");
+  const origin = aboard(actor) && shipMotionOf(db, actor.shipId);
+  if (!origin) return note("Use this channel aboard a ship.");
+  const ships = new Set([actor.shipId]);
+  if (channel === "radio") {
+    if (shipsBelow(db).has(actor.shipId))
+      return note("Leave the hangar to use the radio.");
+    const range = radioRange.read(economyFactors());
+    for (const s of shipMotionsIn(db, origin.systemId)) {
+      if (Math.hypot(s.x - origin.x, s.y - origin.y) <= range)
+        ships.add(s.shipId);
+    }
+  }
+  deliver(actor, actor, channel, body);
+  // Ship crew are accepted passengers aboard. The assigned character
+  // also receives ship traffic while away from their ship.
+  const captain =
+    channel === "ship"
+      ? db.gameShipAccess.shipId.find(actor.shipId)?.characterId
+      : undefined;
+  for (const shipId of ships)
+    for (const p of db.character.by_ship.filter(shipId)) {
+      if (p.id !== actor.id && aboard(p) && hears(p))
+        deliver(p, actor, channel, body);
+    }
+  const away = captain && db.character.id.find(captain);
+  if (
+    away &&
+    away.id !== actor.id &&
+    (away.shipId !== actor.shipId || !aboard(away)) &&
+    hears(away)
+  )
+    deliver(away, actor, channel, body);
+}
