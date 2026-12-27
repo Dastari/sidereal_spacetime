@@ -62,7 +62,7 @@ export function createCrewCharacter(
     }
   }
 
-  if (choice) checkStart(ctx, choice);
+  const keystoneOnly = choice ? checkStart(ctx, choice) : false;
   requireGearPaint(appearanceJson);
   if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
     throw new SenderError("Maximum character slots reached");
@@ -79,7 +79,7 @@ export function createCrewCharacter(
 
   const characterId = onboardNewCharacter(ctx, clean, {
     allowAdditional: true,
-    keystoneOnly: !!choice,
+    keystoneOnly,
   });
   upsertActiveCharacterSession(ctx, ctx.sender, characterId);
   setCharacterAppearance(ctx, {

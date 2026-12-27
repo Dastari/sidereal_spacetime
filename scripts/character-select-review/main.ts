@@ -74,6 +74,8 @@ const read = (): EntryState => {
   return {
     kind: "character",
     starter: {
+      starterShip: "Teal",
+      place: "keystone",
       offer: "fixture",
       credits: 500,
       standing: 10,

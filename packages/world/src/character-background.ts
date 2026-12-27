@@ -13,6 +13,8 @@ import {
   type BackgroundChoice,
   type Biography,
 } from "@sidereal/content/backgrounds";
+import { shipName } from "@sidereal/content/display-names";
+import { prefabById } from "@sidereal/content/prefabs";
 import { startingCredits } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -27,7 +29,7 @@ import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { readEconomy } from "./developer-economy";
 import { introduceCharacter } from "./faction-relations";
 import { learnTalent } from "./progression";
-import { OWNER_STARTER_PREFAB_ID, prefabShipSpawner } from "./ship-assign";
+import { prefabShipSpawner } from "./ship-assign";
 import { SHIP_POLICY_ID } from "./ship-policy";
 import { stationKnownTo } from "./station-near";
 
@@ -51,6 +53,8 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   story: t.string(),
   faction: t.string(),
   offer: t.string(),
+  place: t.string(),
+  starterShip: t.string(),
   standing: t.u32(),
   credits: t.f64(),
   prices: t.array(t.f64()),
@@ -60,13 +64,20 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
 // private setting, operation id or history of skill purchases goes to the client.
 function starterOffer({ db, sender }: Reader) {
   const policy = db.shipPolicy.id.find(SHIP_POLICY_ID);
-  const port = db.stationPlanHost.stationId.find("keystone");
-  const available =
-    policy?.starterPrefabId === OWNER_STARTER_PREFAB_ID &&
-    prefabShipSpawner(policy.starterPrefabId) &&
+  const spawner = policy?.starterPrefabId
+    ? prefabShipSpawner(policy.starterPrefabId)
+    : undefined;
+  const prefab = spawner && prefabById(spawner.prefabId);
+  const starterShip = prefab ? shipName(prefab) : "";
+  const port = spawner && db.stationPlanHost.stationId.find("keystone");
+  // An undiscovered host must produce exactly the same offer as no host.
+  const visiblePort =
     port?.systemId === SHARED_SYSTEM_SEED.systemId &&
     port.planId === "keystone" &&
-    stationKnownTo(db, port, sender);
+    stationKnownTo(db, port, sender)
+      ? port
+      : undefined;
+  const place = !spawner ? "later" : visiblePort ? "keystone" : "space";
   const standing = FIRST_CONTACT.standing,
     credits = startingCredits();
   const prices = STARTER_GEAR.map((group) =>
@@ -76,18 +87,17 @@ function starterOffer({ db, sender }: Reader) {
       0,
     ),
   );
-  const offer = available
-    ? JSON.stringify([
-        1,
-        PROGRESSION_REVISION,
-        String(policy.revision),
-        String(port.revision),
-        standing,
-        credits,
-        prices,
-      ])
-    : "";
-  return { offer, standing, credits, prices };
+  const offer = JSON.stringify([
+    2,
+    PROGRESSION_REVISION,
+    String(policy?.revision ?? 0n),
+    starterShip,
+    visiblePort ? [place, String(visiblePort.revision)] : place,
+    standing,
+    credits,
+    prices,
+  ]);
+  return { offer, starterShip, place, standing, credits, prices };
 }
 export function ownBackground(ctx: Reader) {
   readEconomy(ctx.db);
@@ -115,15 +125,12 @@ export function checkStart(ctx: Context, choice: BackgroundChoice) {
     talentRefusal(choice.perk, new Set(), 1)
   )
     throw new SenderError("Choose a first perk");
-  const { offer } = starterOffer(ctx);
-  if (!offer)
-    throw new SenderError(
-      "The Keystone start is unavailable. Try again later.",
-    );
+  const { offer, place } = starterOffer(ctx);
   if (choice.offer !== offer)
     throw new SenderError(
       "Starting conditions changed. Review your choices again.",
     );
+  return place === "keystone";
 }
 
 export function startBackground(

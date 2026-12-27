@@ -73,7 +73,7 @@ export const STORIES = [
       "You once took a hold full of spare filters through a blockade. The crew at the far end paid you in clean air.",
     faction: "frontier",
     perk: "light-touch",
-    risk: "You still need to slow down before you dock.",
+    risk: "Leave room to slow down as you approach another ship.",
     suit: "#21483f",
     accent: "#d3b783",
   },
@@ -93,6 +93,8 @@ export const firstPerk = (id: string) => TALENTS.find((t) => t.id === id)!;
 export type Biography = { story: string; faction: string };
 export type BackgroundChoice = Biography & { perk: string; offer: string };
 export type StarterOffer = {
+  place: string;
+  starterShip: string;
   offer: string;
   standing: number;
   credits: number;

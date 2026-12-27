@@ -15,6 +15,8 @@ export default __t.row({
   story: __t.string(),
   faction: __t.string(),
   offer: __t.string(),
+  place: __t.string(),
+  starterShip: __t.string().name("starter_ship"),
   standing: __t.u32(),
   credits: __t.f64(),
   prices: __t.array(__t.f64()),

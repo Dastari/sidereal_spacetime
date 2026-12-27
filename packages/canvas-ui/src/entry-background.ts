@@ -1,4 +1,3 @@
-import { SHIP_NAMES } from "@sidereal/content/display-names";
 import { drawSwatch } from "./kit/charts/frame";
 import {
   CONTACTS,
@@ -23,7 +22,6 @@ import type { EntryLayout } from "./entry-layout";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
-const starterName = SHIP_NAMES["fed.s.wren"];
 const icons: Record<string, KitIcon> = {
   dock: "crate",
   miner: "canister",
@@ -102,7 +100,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     story = STORIES[0],
     faction = story.faction,
     perk = story.perk;
-  let reviewed: StarterOffer | undefined;
+  let reviewed: string | undefined;
   const single = () => ui.width < 1000 || ui.height < 600;
   const go = (next: Page) => {
     page = next;
@@ -159,7 +157,6 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     const small = single(),
       review = page === "review",
       picking = page === "factions" || page === "perks";
-    const current = review ? reviewed : offer;
     const skill = firstPerk(perk);
     const heading = review
       ? "Review character"
@@ -220,16 +217,24 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       c.words(story.story);
       c.rule();
       c.line("WAKE UP", "", 14, palette.blue);
+      const aboard = offer?.starterShip
+        ? "Aboard " + offer.starterShip
+        : "Aboard your ship";
       c.words(
-        "Aboard " +
-          starterName +
-          " near Keystone. Dock and ask for your first job at General goods.",
+        !offer
+          ? "Loading your start…"
+          : offer.place === "later"
+            ? "Your ship is assigned later."
+            : offer.place === "keystone"
+              ? aboard +
+                " near Keystone. Dock and ask for your first job at General goods."
+              : aboard + ", in open space.",
       );
       for (const [id, label, value, open] of [
         [
           "factions",
           "Standing",
-          CONTACTS.get(faction) + "  +" + (current?.standing ?? 0),
+          CONTACTS.get(faction) + "  +" + (offer?.standing ?? 0),
           "Change faction",
         ],
         ["perks", "First perk", skill.name, "Change perk"],
@@ -262,19 +267,19 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       c.words(STORIES.find((s) => s.perk === perk)!.risk, palette.gold, 15);
     }
     function gear(c: ReturnType<typeof column>) {
-      if (!current) return;
+      if (!offer) return;
       c.rule();
       c.line(
         "STARTING GEAR",
-        cr(current.prices.reduce((a, b) => a + b, 0)),
+        cr(offer.prices.reduce((a, b) => a + b, 0)),
         16,
         palette.blue,
       );
       STARTER_GEAR.forEach(({ label }, i) =>
-        c.line(label, cr(current.prices[i]), 15),
+        c.line(label, cr(offer.prices[i]), 15),
       );
       c.rule();
-      c.line("Cash", cr(current.credits), 18, palette.gold);
+      c.line("Cash", cr(offer.credits), 18, palette.gold);
     }
     if (!small || page === "stories")
       panel(l.left, left, (c, h) => {
@@ -329,8 +334,8 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     const issue =
       error ||
       (!offer?.offer
-        ? "Keystone start unavailable. Try again later."
-        : review && reviewed?.offer !== offer.offer
+        ? "Waiting for starting conditions…"
+        : review && reviewed !== offer.offer
           ? "Start changed. Go back to review."
           : "");
     const bar = l.bar;
@@ -364,10 +369,10 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         () => {
           if (preview) go("details");
           else if (!review) {
-            reviewed = offer;
+            reviewed = offer?.offer;
             go("review");
           } else if (reviewed)
-            submit({ story: story.id, faction, perk, offer: reviewed.offer });
+            submit({ story: story.id, faction, perk, offer: reviewed });
         },
         {
           variant: "primary",
@@ -375,7 +380,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
           disabled:
             busy ||
             (!preview &&
-              (!offer?.offer || (review && offer.offer !== reviewed?.offer))),
+              (!offer?.offer || (review && offer.offer !== reviewed))),
           fontSize: 17,
         },
       );

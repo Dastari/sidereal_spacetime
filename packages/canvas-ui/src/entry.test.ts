@@ -35,6 +35,8 @@ const chosen = (
   kind: "character",
   characters,
   starter: {
+    starterShip: "Teal",
+    place: "keystone",
     offer: "test",
     credits: 500,
     standing: 10,
