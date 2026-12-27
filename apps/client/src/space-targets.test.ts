@@ -352,3 +352,18 @@ it("says that a larger hull takes less from the guns of the own ship, and only t
   // Out in a suit the ship does not shoot.
   expect(about(small, large, "space")).toBeUndefined();
 });
+
+it("explains a lost gate race without exposing the internal gate name or phase", () => {
+  const c = world();
+  const message = (error: string) =>
+    targetView(c, "space:gate:g", {
+      from,
+      places,
+      canFly: true,
+      offers: [],
+      request: { pending: false, error },
+    })?.error;
+  expect(message('gate_busy: Gate g cannot accept request while in phase "alignment"')).toBe("Gate in use. Try again when it is ready.");
+  expect(message('gate_cooling_down: Gate g cannot accept request while in phase "cooldown"')).toBe("The gate is cooling down. Try again shortly.");
+  expect(message("Undock first")).toBe("Undock first");
+});
