@@ -34,6 +34,7 @@ import {
 } from "@sidereal/sim/ship-logic";
 import {
   LOGIC_PANEL_REACH_M,
+  inChamber,
   inDoorway,
   reachablePanel,
   shipLogicModel,
@@ -400,11 +401,19 @@ export function pressShipButton(
       throw new SenderError("Move closer to the button");
     if (panel.side !== "interior")
       throw new SenderError("That button is on the outside of the hull");
+    const shut = (id: string) => {
+      const door = logicDeviceState(ctx.db, binding, id);
+      return door?.kind === "door" && !door.open;
+    };
     // Every button is an arm's length away, so it is the same from a seat.
     if (
       reachNow(ctx, actor.id, "button", LOGIC_PANEL_REACH_M) === undefined ||
-      reachablePanel(binding.logic, [actor.localX, actor.localY], "interior")
-        ?.deviceId !== panel.deviceId
+      reachablePanel(
+        binding.logic,
+        [actor.localX, actor.localY],
+        "interior",
+        shut,
+      )?.deviceId !== panel.deviceId
     )
       throw new SenderError("Move closer to the button");
   } else if (body) {
@@ -450,11 +459,16 @@ export function pressShipButton(
       if (port !== closing && port.startsWith(device + "."))
         for (const link of links) connected.add(link.device);
     }
+  const at = [actor.localX, actor.localY] as const;
   for (const door of binding.logic.doors) {
     if (!connected.has(door.deviceId)) continue;
     if (
       panel.side === "interior" &&
-      (door.exterior || !door.entryRoom || panel.room !== door.entryRoom)
+      (door.exterior ||
+        !door.entryRoom ||
+        panel.room !== door.entryRoom ||
+        // From the room behind it one always gets out.
+        (chamber && !inChamber(chamber, at) && inDoorway(door, at)))
     )
       continue;
     if (

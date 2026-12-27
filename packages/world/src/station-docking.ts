@@ -55,6 +55,7 @@ import {
 } from "@sidereal/sim/station-berth-floor";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
+import { hatchFront } from "@sidereal/sim/station-airlock";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { inDoorwayLane, type evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
@@ -412,7 +413,7 @@ export function bringBelow(
   if (claim.kind === "pad") fail("This ship is in its own hangar already");
   if (!hangarFor(plan, shipDockingProfile(binding)))
     fail("No landing pad here takes this ship");
-  if (someoneBetween(ctx, plan, claim, binding)) fail("Someone is in its door");
+  if (!clearWay(ctx, plan, claim, binding)) fail("Someone is in its door");
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, args.shipId))
     fail("A crate is in the beams");
   zeroShipPilotInputs(ctx, args.shipId, "Brought below");
@@ -543,7 +544,7 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     host &&
     plan &&
     claim.kind !== "cargo" &&
-    someoneBetween(ctx, plan, claim, binding)
+    !clearWay(ctx, plan, claim, binding)
   )
     fail(
       claim.kind === "pad"
@@ -595,43 +596,56 @@ function stillBelow(ctx: Context, claim: BerthClaim): string {
       : `${names.join(" and ")} ${more === 0 ? "are" : "is"}`
   } still in your hangar`;
 }
-function someoneBetween(
+/** Nobody is between the ship and the station. Who is dead or offline there does not hold the ship: they
+ * lie inside of the hatch from now on, or outside the lock of the hangar. */
+function clearWay(
   ctx: Context,
   plan: StationPlan,
   claim: BerthClaim,
   binding: ShipPrefabBinding,
 ) {
+  const between = peopleBetween(ctx, plan, claim, binding);
+  if (between.some(({ connected, id }) => connected && !isDead(ctx, id)))
+    return false;
+  const berth = plan.berths.find(({ id }) => id === claim.berthId)!,
+    [x, y] = hatchFront(plan, berth);
+  for (const { id } of between)
+    if (claim.kind === "pad") clearHangar(ctx, plan, claim, id);
+    else
+      placeOnStation(ctx, id, claim.stationId, {
+        deck: stationDockDeck(plan),
+        x,
+        y,
+      });
+  return !peopleBetween(ctx, plan, claim, binding).length;
+}
+function peopleBetween(
+  ctx: Context,
+  plan: StationPlan,
+  claim: BerthClaim,
+  binding: ShipPrefabBinding,
+): Actor[] {
   const berth = shipBerths(plan).find(({ id }) => id === claim.berthId);
   const entry = binding.eva.entries.find(({ id }) => id === claim.entryId);
-  if (!berth || !entry) return false;
-  const f = berthFrame(plan, berth),
-    dock = stationDockDeck(plan);
-  const door = shipToStation(
-    { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-    entry.hatch,
-  );
+  if (!berth || !entry) return [];
+  const pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading };
   if (claim.kind === "pad") {
-    const stairs = padStairs(
-      { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-      entry,
-      padStand(binding.eva),
-    );
-    for (const { visit, x, y } of stationPeople(
-      ctx,
-      claim.stationId,
-      claim.shipId,
-    ))
-      if (visit.hangarId && stairs.heightM([x, y]) > 0) return true;
-    return false;
+    const stairs = padStairs(pose, entry, padStand(binding.eva));
+    return [...stationPeople(ctx, claim.stationId, claim.shipId)]
+      .filter(({ visit, x, y }) => visit.hangarId && stairs.heightM([x, y]) > 0)
+      .map(({ body }) => body);
   }
-  for (const { deck, x, y } of stationPeople(ctx, claim.stationId))
-    if (
-      deck === dock &&
-      (Math.hypot(x - door[0], y - door[1]) < 1.6 ||
-        inCollar(f, { ...claim, kind: berth.kind }, [x, y], 0.5))
+  const f = berthFrame(plan, berth),
+    dock = stationDockDeck(plan),
+    door = shipToStation(pose, entry.hatch);
+  return [...stationPeople(ctx, claim.stationId)]
+    .filter(
+      ({ deck, x, y }) =>
+        deck === dock &&
+        (Math.hypot(x - door[0], y - door[1]) < 1.6 ||
+          inCollar(f, { ...claim, kind: berth.kind }, [x, y], 0.5)),
     )
-      return true;
-  return false;
+    .map(({ body }) => body);
 }
 
 /** Traffic control closes or opens a berth. A ship that is already there may stay and leave. */

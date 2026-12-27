@@ -30,6 +30,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
+import { hatchBehind, hatchFront } from "@sidereal/sim/station-airlock";
 import { freeStationSpot, outOfWall } from "@sidereal/sim/station-walk";
 import {
   inUse,
@@ -790,6 +791,14 @@ export function walkStationFloor(
   return micros;
 }
 
+/** Inside of the hatch behind which this place is. */
+function behindHatch(
+  { station: { plan }, deck }: NonNullable<ReturnType<typeof stationPlace>>,
+  [x, y]: readonly [number, number],
+) {
+  const hatch = hatchBehind(plan, { deck, x, y });
+  return hatch && hatchFront(plan, hatch);
+}
 function sweepStation(
   ctx: Context,
   actor: Actor,
@@ -807,9 +816,11 @@ function sweepStation(
       STATION_BODY_RADIUS_M,
     );
   // Like a ship deck: an unsupported body stays where it is. One that is a little inside a wall
-  // comes out of it first.
+  // comes out of it first, and one whose collar is gone with its ship stands inside of the hatch.
   const free = canOccupyDeck(frame, start, STATION_BODY_RADIUS_M),
-    out = free ? undefined : outOfWall(frame, position);
+    out = free
+      ? undefined
+      : (outOfWall(frame, position) ?? behindHatch(place, position));
   if (!free && !out) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
