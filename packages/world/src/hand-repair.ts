@@ -37,6 +37,7 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { CANNIBALISE, hasTalent } from "./ability-state";
 import { STRIPPED, damageComponent, isDead } from "./combat-damage";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
+import { requireFreeArms } from "./crew-carry";
 import { beginCrewWork, endCrewWork } from "./crew-work";
 import { recordLifecycleEvent } from "./lifecycle";
 import { consumePatchKits } from "./patch-kits";
@@ -145,6 +146,7 @@ export function startHandRepair(
     fail("Finish this repair first");
   if (ctx.db.medkitUse?.characterId.find(actor.id))
     fail("Finish using the medkit first");
+  requireFreeArms(ctx.db, actor.id, false);
   const shipId = shipAt(ctx, actor),
     stand = repairStand(ctx, actor, shipId),
     target = maySee(ctx, shipId, targetId)
