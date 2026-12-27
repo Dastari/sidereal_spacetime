@@ -162,11 +162,11 @@ export function shipSystems(
         damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
       }
     }
-    // Exterior losses and owner HP arrive independently. Either can
-    // still show a wreck while the other projection is catching up.
+    // The wound layer owns the empty socket. Keep its lamps off and
+    // remove any damaged casing that was visible before the loss.
     for (const mount of lost) {
       const id = "mount:" + mount;
-      damage.set(id, 1);
+      damage.delete(id);
       faults.set(id, "off");
     }
     for (const id of state?.resting ?? []) faults.set(id, "off");
@@ -460,11 +460,10 @@ export function shipSystems(
   };
   return Object.assign(step, {
     // Public exterior loss may arrive before private HP, or without it.
-    // Only unidentified mounts still need a replacement frame.
     outside(ids: readonly string[]) {
       lost = ids;
       updateDamage(previous);
-      return ids.filter((id) => !covers?.shows(id));
+      return ids;
     },
     /** All lamps as they were made, before another one takes over this view. */
     restore() {

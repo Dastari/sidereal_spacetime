@@ -115,7 +115,7 @@ export const stationCameraFault = table(
     stationId: t.string(),
     cameraId: t.string(),
     health: t.f64(),
-    /** Server milliseconds at which it works again; 0 while it only has scratches. */
+    /** Maintenance deadline even for scratches. Only zero health disables it. */
     brokenUntilMs: t.f64(),
   },
 );

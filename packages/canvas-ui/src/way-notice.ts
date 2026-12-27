@@ -1,7 +1,8 @@
 /**
  * What a place tells whoever is in it: one short line at the top edge when it is news, then a quiet
- * chip beside the name of the ship with the advice in its tooltip. Only real danger speaks again,
- * in red, for as long as it lasts.
+ * chip beside the name of the ship with the advice in its tooltip. A press sends either away for the
+ * whole visit. Only real danger speaks again, in red, for as long as it lasts; a press folds it, and
+ * then it speaks again when it gets worse. All of it stays at the top edge.
  */
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -117,71 +118,110 @@ const lasting = (n: StationWayNotice) =>
   (n.kind === "watch" && n.stage !== "wary") ||
   (n.kind === "struck" && n.step >= 3);
 
+/** How bad it is, 0 while nothing presses. A higher one breaks the silence the player asked for. */
+function gradeOf(n: StationWayNotice, now: number, failsS: number) {
+  if (n.kind === "attacker") return n.armed && n.hostileAtMs <= now ? 2 : 1;
+  if (n.kind !== "hazard") return lasting(n) ? 1 : 0;
+  if (now < n.startsAtMs) return 0;
+  switch (n.stage) {
+    case "fails": {
+      const left = n.failsInS ?? 0;
+      return left <= 0 ? 2 : left <= failsS ? 1 : 0;
+    }
+    case "bare":
+      return 3;
+    case "parts":
+      return 4;
+    default:
+      return 0;
+  }
+}
+
 /** Remembers what has been said. Read it on every paint with what holds now. */
 export function createWayMemory() {
-  /** When each place was last around the player, and until when its line stands. */
-  const known = new Map<string, { seen: number; until: number }>();
-  let danger = "",
+  /** When each place was last around the player, until when its line stands, and whether the player
+   * sent it away. */
+  const known = new Map<
+    string,
+    { seen: number; until: number; gone?: boolean }
+  >();
+  /** The danger the player has folded, or sent away altogether. */
+  let hushed:
+      | {
+          key: string;
+          grade: number;
+          away: boolean;
+          seen: number;
+        }
+      | undefined,
+    grade = 0,
     current = "";
   return {
-    /** The player wants to read the line once more. */
-    again(notice: StationWayNotice, now: number) {
-      known.set(keyOf(notice), { seen: now, until: now + WAY_LINE_MS });
+    /** A press on the line or, `folded`, on the chip. */
+    dismiss(notice: StationWayNotice, now: number, folded = false) {
+      const key = current;
+      if (!key) return;
+      if (grade) hushed = { key, grade, away: folded, seen: now };
+      if (grade && !folded) return;
+      // Whoever sends the place ahead away has heard of the place itself.
+      for (const k of [key, keyOf(notice)])
+        known.set(k, { seen: now, until: 0, gone: true });
     },
     read(
       notice: StationWayNotice | undefined,
       now: number,
     ): WayShown | undefined {
       if (!notice || (notice.kind === "struck" && now >= notice.untilMs)) {
-        danger = current = "";
+        grade = 0;
+        current = "";
         return;
       }
       const base = keyOf(notice),
-        ahead = notice.kind === "hazard" && notice.stage === "ahead",
-        key = ahead ? base + " ahead" : base,
-        fails =
-          notice.kind === "hazard" && notice.stage === "fails"
-            ? (notice.failsInS ?? 0)
-            : Infinity,
-        harmed =
-          notice.kind === "hazard" &&
-          now >= notice.startsAtMs &&
-          (notice.stage === "bare" ||
-            notice.stage === "parts" ||
-            fails <= (danger === base ? SAFE_S : FAILS_S));
-      danger = harmed ? base : "";
+        hazard = notice.kind === "hazard",
+        ahead = hazard && notice.stage === "ahead",
+        key = ahead ? base + " ahead" : base;
+      grade = gradeOf(notice, now, grade && current === key ? SAFE_S : FAILS_S);
       const { title, text } = stationWayNotice(notice, now),
-        keeps = notice.kind === "hazard" ? WAY_KNOWN_MS : DOOR_KNOWN_MS;
+        keeps = hazard ? WAY_KNOWN_MS : DOOR_KNOWN_MS;
       let was = known.get(key);
       // Whoever never left knows it, however long ago that was painted.
       if (!was || (current !== key && now - was.seen > keeps))
         known.set(key, (was = { seen: now, until: now + WAY_LINE_MS }));
       was.seen = now;
       current = key;
-      // Whoever is inside need not hear of it outside, right behind the edge.
-      if (notice.kind === "hazard" && !ahead)
-        known.set(base + " ahead", { seen: now, until: 0 });
-      const stays = harmed || lasting(notice),
-        line = stays || now < was.until;
-      if (!line && !folds(notice)) return;
+      if (hazard) {
+        const other = known.get(base);
+        // Right before the edge the ship has not left. Inside it need not hear of what is behind.
+        if (!ahead) known.set(base + " ahead", { ...was, seen: now, until: 0 });
+        else if (other) other.seen = now;
+      }
+      if (
+        hushed &&
+        (hushed.key !== key ||
+          grade > hushed.grade ||
+          now - hushed.seen > keeps)
+      )
+        hushed = undefined;
+      if (hushed) {
+        if (grade) hushed.seen = now;
+        else hushed = undefined;
+      }
+      const line = grade ? !hushed : !was.gone && now < was.until;
+      if (!line && (grade ? hushed!.away : was.gone || !folds(notice))) return;
       return {
         form: line ? "line" : "chip",
         icon: iconOf(notice),
-        title:
-          notice.kind === "hazard"
-            ? nameText(notice.title) + (ahead ? " AHEAD" : "")
-            : title,
-        text: notice.kind === "hazard" ? shortHazard(notice, now) : text,
+        title: hazard
+          ? nameText(notice.title) + (ahead ? " AHEAD" : "")
+          : title,
+        text: hazard ? shortHazard(notice, now) : text,
         advice: text,
-        danger:
-          harmed ||
-          (notice.kind === "attacker"
-            ? notice.armed && notice.hostileAtMs <= now
-            : notice.kind === "watch"
-              ? notice.stage !== "wary"
-              : (notice.kind === "area" && notice.restricted) ||
-                (notice.kind === "struck" && notice.step >= 3)),
-        until: stays ? undefined : line ? was.until : undefined,
+        danger: hazard
+          ? grade > 0
+          : notice.kind === "attacker"
+            ? grade > 1
+            : grade > 0 || (notice.kind === "area" && notice.restricted),
+        until: grade || !line ? undefined : was.until,
       };
     },
   };
@@ -207,21 +247,37 @@ export function wayRevision(
   if (!shown) return "";
   return shown.form === "line"
     ? shown.title + shown.text
-    : shown.title + (ui.hover === WAY_CHIP ? shown.advice : "");
+    : shown.title + shown.danger + (ui.hover === WAY_CHIP ? shown.advice : "");
 }
 
 const LINE_H = 34,
-  WIDEST = 560;
-export const WAY_CHIP = "way-notice";
+  WIDEST = 560,
+  /** Room for the cross at the end of a line. */
+  CLOSE = 22;
+export const WAY_CHIP = "way-notice",
+  WAY_LINE = "way-line";
+/** Sends away what a press was on. */
+export function dismissWay(
+  ui: CanvasUI,
+  notice: StationWayNotice,
+  folded = false,
+) {
+  memory(ui).dismiss(notice, performance.now(), folded);
+  ui.invalidate();
+}
+const litOn = (ui: CanvasUI, id: string) =>
+  ui.hover === id || (ui.keyboard && ui.focus === id);
 const toneOf = (shown: WayShown) => (shown.danger ? palette.red : palette.gold);
 /** What the line needs to say it all in one row. */
 export const wayLineWidth = (ui: CanvasUI, { title, text }: WayShown) =>
-  Math.ceil(textWidth(ui, title, 15) + textWidth(ui, text, 14) + 62);
+  Math.ceil(textWidth(ui, title, 15) + textWidth(ui, text, 14) + 62 + CLOSE);
 /** One row in the middle of `at`. Without room for it the words stand under the title. */
 export function drawWayLine(
   ui: CanvasUI,
   at: Pick<Rect, "x" | "y" | "w">,
   shown: WayShown,
+  /** Without it the line is only a picture. */
+  notice?: StationWayNotice,
 ): Rect {
   const most = Math.min(WIDEST, at.w),
     one = wayLineWidth(ui, shown),
@@ -232,13 +288,14 @@ export function drawWayLine(
       ...{ x: Math.round(at.x + (at.w - w) / 2), y: at.y, w },
       h: row ? LINE_H : 34 + 18 * lines.length,
     },
-    color = toneOf(shown);
-  drawPlate(ui, r, { accent: color, passive: true });
+    color = toneOf(shown),
+    lit = litOn(ui, WAY_LINE);
+  drawPlate(ui, r, { accent: color });
   drawIcon(ui, { x: r.x + 12, y: r.y + 8, w: 18, h: 18 }, shown.icon, {
     color,
   });
   const used = drawText(ui, shown.title, r.x + 36, r.y + 8, {
-    ...{ size: 15, color, width: w - 48 },
+    ...{ size: 15, color, width: w - 48 - CLOSE },
   });
   if (row) drawText(ui, shown.text, r.x + 48 + used, r.y + 9, { size: 14 });
   lines.forEach((line, i) =>
@@ -246,11 +303,21 @@ export function drawWayLine(
       ...{ size: 14, width: w - 28 },
     }),
   );
+  if (!notice) return r;
+  drawIcon(ui, { x: r.x + w - 28, y: r.y + 10, w: 14, h: 14 }, "close", {
+    color: lit ? palette.text : palette.muted,
+  });
+  ui.hits.push({
+    id: WAY_LINE,
+    rect: ui.pointerType === "touch" ? { ...r, y: r.y - 5, h: r.h + 10 } : r,
+    label: `${shown.title}. ${shown.advice}. Press to ${shown.danger ? "fold" : "hide"}`,
+    action: () => dismissWay(ui, notice),
+  });
   return r;
 }
 export const wayChipWidth = (ui: CanvasUI, shown: WayShown) =>
   Math.ceil(textWidth(ui, shown.title, 14)) + 44;
-/** The place in one word. Its tooltip has the advice, and a press brings the line back. */
+/** The place in one word. Its tooltip has the advice, and a press sends it away. */
 export function drawWayChip(
   ui: CanvasUI,
   at: Rect,
@@ -258,13 +325,14 @@ export function drawWayChip(
   notice: StationWayNotice,
 ): Rect {
   const color = toneOf(shown),
-    lit = ui.hover === WAY_CHIP || (ui.keyboard && ui.focus === WAY_CHIP),
+    lit = litOn(ui, WAY_CHIP),
     named = at.w >= wayChipWidth(ui, shown);
   drawPlate(ui, at, { accent: alpha(color, lit ? 1 : 0.55), opacity: 0.8 });
   drawIcon(
     ui,
     { x: at.x + 11, y: at.y + at.h / 2 - 9, w: 18, h: 18 },
-    shown.icon,
+    // What a press does, for whoever is about to press.
+    lit ? "close" : shown.icon,
     { color },
   );
   if (named)
@@ -274,11 +342,8 @@ export function drawWayChip(
   ui.hits.push({
     id: WAY_CHIP,
     rect: at,
-    label: `${shown.title}. ${shown.advice}`,
-    action: () => {
-      memory(ui).again(notice, performance.now());
-      ui.invalidate();
-    },
+    label: `${shown.title}. ${shown.advice}. Press to hide`,
+    action: () => dismissWay(ui, notice, true),
   });
   drawTooltip(
     ui,
