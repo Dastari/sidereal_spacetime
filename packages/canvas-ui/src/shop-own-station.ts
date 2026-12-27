@@ -10,12 +10,12 @@ import {
   type StationPlace,
 } from "@sidereal/sim/own-station";
 
-import { createMapView, type MapFrame } from "./kit/data/map-view";
+import { clearPlace, createMapView, type MapFrame } from "./kit/data/map-view";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { alpha, clampLines, drawText, nameText } from "./kit/display/text";
+import { alpha, clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import { drawTextField } from "./kit/forms/text-fields";
 import type { Rect } from "./layout";
 
@@ -46,7 +46,7 @@ interface Shared {
 }
 
 const PAD = 14;
-/** What the map shows first: the kilometre round the ship is still a circle one can see (m). Farther away one zooms out. */
+/** The overview reached by fitting the map, in metres to either side. */
 const NEAR_M = 4_000;
 const number = (n: number) => n.toLocaleString("en-US");
 const NAME = /^[A-Za-z0-9 ._/-]{2,16}$/;
@@ -86,6 +86,7 @@ export function createOwnStationPage(ui: CanvasUI) {
       margin: 14,
     }),
     form = createScrollArea(ui, "own-station-form", { label: "your station" });
+  let firstMap = true;
   let place: StationPlace | undefined,
     name = "",
     sure = false;
@@ -95,6 +96,15 @@ export function createOwnStationPage(ui: CanvasUI) {
     const { ship } = view,
       at = place!,
       wrong = stationPlaceProblem(at, ship, view.blocks);
+    if (firstMap) {
+      firstMap = false;
+      // The first safe spot is often just 200 m away. In the overview its
+      // marker covers the ship. Leave room for both, even on a short map.
+      const distance = Math.hypot(at.x - ship.x, at.y - ship.y);
+      const gap = Math.min(96, Math.min(r.w,r.h) / 2 - 26);
+      if (distance && gap > 0)
+        map.focus([ship.x, ship.y], distance / gap);
+    }
     const choose = ([x, y]: readonly [number, number]) => {
       place = roundStationPlace({ x, y });
       sure = false;
@@ -124,12 +134,17 @@ export function createOwnStationPage(ui: CanvasUI) {
         c.setLineDash([]);
       }
     };
+    // The ship is also an exclusion disc. Its own label and a nearby
+    // station can share the same few pixels when deploying beside a dock.
+    const sites = view.blocks.filter(b=>b.x!==ship.x || b.y!==ship.y || b.name!==ship.name);
     const over = (frame: MapFrame) => {
-      for (const block of view.blocks) {
+      for (const block of sites) {
         const [x, y] = frame.pixel([block.x, block.y]);
-        drawText(ui, block.name, x, y + 14, {
-          ...{ size: 13, name: true, align: "center", width: 150 },
-        });
+        if(x<r.x || x>r.x+r.w || y<r.y || y>r.y+r.h)continue;
+        const w=Math.min(150,textWidth(ui,nameText(block.name),13)+6);
+        const box=clearPlace([14,-34,36,-56].map(dy=>({x:x-w/2,y:y+dy,w,h:20})),frame.taken,r);
+        frame.taken.push(box);
+        drawText(ui,block.name,box.x+w/2,box.y+2,{size:13,name:true,align:"center",width:w});
       }
     };
     map.draw(
@@ -142,8 +157,9 @@ export function createOwnStationPage(ui: CanvasUI) {
           ship.y + NEAR_M,
         ],
         grid: 1000,
+        here: {at:[ship.x,ship.y],label:nameText(ship.name)},
         marks: [
-          ...view.blocks.map((b, i) => ({
+          ...sites.filter(b=>Math.hypot(b.x-ship.x,b.y-ship.y)>22*map.camera.scale).map((b, i) => ({
             ...{ id: `block-${i}`, at: [b.x, b.y] as const, label: b.name },
             ...{ icon: "station" as const, color: palette.red, size: 22 },
           })),
