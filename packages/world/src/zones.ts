@@ -326,6 +326,27 @@ export function harmfulAreas(
       : [{ x: z.x, y: z.y, radius, name: z.name }];
   });
 }
+/** A scanner samples the field at both ends of the return. Rocks and
+ * loose cargo have no ship zone row. Keep the same band and priority rules. */
+export function sensorShareAt(db: ReadContext["db"], systemId: string) {
+  const zones = compiledZonesFor(systemId, [
+    ...db.systemZone.by_system.filter(systemId),
+  ]);
+  const ruled = zones.filter(
+    (z) =>
+      z.ambience &&
+      fullAreaAmbience(z.ambience).rules?.sensorShare !== undefined,
+  );
+  return ({ x, y }: { x: number; y: number }) => {
+    if (!ruled.length) return 1;
+    const point = { x, y, height: 0 };
+    return areaRules(
+      ruled.filter((z) => !z.band || fieldInteriorDistance(z, point) > 0),
+      zoneMembership(zones, point),
+    ).sensorShare;
+  };
+}
+
 /** Reads the rules of the areas a ship is in (`ambience.rules`). Made anew for each step or view, because it
  * reads the areas of a system once. */
 export function areaRulesReader(db: ReadContext["db"]) {
