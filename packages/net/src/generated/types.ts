@@ -5918,6 +5918,8 @@ export const ShipPowerMeter = __t.object("ShipPowerMeter", {
   totalJ: __t.f64(),
   generationW: __t.f64(),
   demandW: __t.f64(),
+  thermal: __t.f64(),
+  em: __t.f64(),
 });
 export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 
@@ -5948,6 +5950,8 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   corePowered: __t.bool(),
   networksJson: __t.string(),
   shortJson: __t.string(),
+  signalThermal: __t.f64(),
+  signalEm: __t.f64(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
 
