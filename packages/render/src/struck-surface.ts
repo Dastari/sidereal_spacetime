@@ -16,6 +16,10 @@ import {
 } from "@sidereal/sim/eva";
 import { STONES } from "./mining/look/rock";
 
+/** The armour, ribs and hatches that are drawn stand up to this far above the roof of the plan. What lies
+ * on the hull must lie on them, or they hide it. */
+export const HULL_SKIN_M = 0.7;
+
 export interface Struck {
   kind: "hull" | "rock" | "station" | "open";
   /** Marks and leaks move with it. */
@@ -116,7 +120,8 @@ export function createStruckQuery(sources: Sources): StruckQuery {
       least = away || 1e-6;
       best = {
         ...{ kind: "hull", root, paint: hullPaint(doc) },
-        top: inside ?? Math.max(...model.hull.map((h) => h.roofM)),
+        top:
+          (inside ?? Math.max(...model.hull.map((h) => h.roofM))) + HULL_SKIN_M,
       };
     }
     if (best) return best;
