@@ -2057,6 +2057,42 @@ export function shipPowerIsDead(ctx: Pick<Context, "db">, shipId: string) {
     ),
   };
 }
+/** Draw once from live, switched-on stores. Keep the compact charge order,
+ * including any isolated stores. A pulse is a peak load and can use capacitors. */
+export function spendSensorCharge(
+  ctx: Context,
+  shipId: string,
+  joules: number,
+) {
+  const { db } = ctx;
+  const installed = devicesOf(db, shipId);
+  const { devices, isolated } = prepareShipPowerDevices(
+    db,
+    shipId,
+    compile(ctx, pinnedShip(ctx, shipId)),
+    installed,
+    "combat",
+    false,
+  );
+  const usable = new Set(
+    devices
+      .filter((d) => d.alive && d.capacityJ > 0 && !isolated.has(d.id))
+      .map((d) => d.id),
+  );
+  const stores = new Set(db.shipRunningOrder.shipId.find(shipId)?.stores);
+  const next = installed
+    .filter((d) => stores.has(d.id) || d.energyJ > 0)
+    .map(({ id, mountId, energyJ }) => {
+      const spent = usable.has(mountId) ? Math.min(energyJ, joules) : 0;
+      joules -= spent;
+      return { id, energyJ: energyJ - spent };
+    });
+  if (joules > 0) return false;
+  saveCharge(db, shipId, next);
+  wakeShipPower(db, shipId);
+  return true;
+}
+
 /** The time of an emergency is over, and whatever a battery got meanwhile is gone with it. */
 export function endEmergencyPower(ctx: Context, shipId: string) {
   ctx.db.emergencyPower.shipId.delete(shipId);
