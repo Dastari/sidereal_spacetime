@@ -84,7 +84,9 @@ export function settleHullHit(
     holeM = HOLE_WIDTH_M,
     wornM = GATHER_M;
   const open: (readonly [number, number])[] = [];
-  for (const cell of damaged) {
+  const cells =
+    widen && !Array.isArray(damaged) ? Array.from(damaged) : damaged;
+  for (const cell of cells) {
     const [x, y] = voxelToMetresCenter(cell),
       d = Math.hypot(x - local[0], y - local[1]);
     if (d > 2) continue;
@@ -102,7 +104,7 @@ export function settleHullHit(
       .length < HOLES_PER_METRE
   ) {
     const d = Math.hypot(...outward) || 1;
-    const cells = Array.from(damaged);
+
     for (const step of [1, -1, 2, -2]) {
       const shift = step * (HOLE_WIDTH_M + 1 / 16);
       const p = [

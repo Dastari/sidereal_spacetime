@@ -2658,3 +2658,39 @@ test("an aimed hit passes the rim to the selected Sentinel turret, leaving the p
   );
   expect(guns).toHaveLength(4);
 });
+
+test("tearing away the plate beside a Sentinel mount takes its gun with it", () => {
+  const { ctx, db } = platformFixture();
+  db.shipVoxelDamage = rows("id");
+  db.shipWound = rows("shipId");
+  db.ship = rows("id");
+  const doc = prefabById("fed.s.sentinel")!;
+  const gun = prefabShipObjects(doc, defaultPrefabComponentCatalog()).find(
+    (o) => o.id === "mount:turret-n",
+  )!;
+  const [x, y] = partPoint(doc, gun);
+  const at: [number, number] = [x + (gun.max[1] - gun.min[1]) / 2 + 0.3, y];
+  for (let i = 0; i < 4; i++) {
+    const hit = applyShipStrike(
+      ctx,
+      "near",
+      shipId,
+      at,
+      ARMOUR_HP.hull,
+      "kinetic",
+      "plate-" + i,
+      [1, 0],
+      at,
+    );
+    expect(hit).toMatchObject({ structural: ARMOUR_HP.hull });
+    if (i < 3)
+      expect(
+        db.shipComponentDamage.id.find(shipId + "|" + gun.id),
+      ).toBeUndefined();
+  }
+  expect(db.shipVoxelDamage.count()).toBe(4n);
+  expect(db.shipComponentDamage.id.find(shipId + "|" + gun.id)).toMatchObject({
+    hp: 0,
+    state: "detached",
+  });
+});
