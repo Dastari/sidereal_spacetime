@@ -90,7 +90,10 @@ import {
   isVoxelBreached,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  CRAFTED_ITEM_SOURCE,
+  SHOP_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
 import { repairOffer, replacementOf } from "@sidereal/sim/ship-repair-offer";
 import { shelfNow, tradedShelves } from "@sidereal/sim/station-economy";
 import { CREDITS } from "@sidereal/content/currencies";
@@ -106,6 +109,15 @@ import { touchShipAtmosphere } from "./airlock-field";
 import { connectedActor } from "./cargo-containers";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import {
+  addOrigins,
+  lotsOf,
+  noOrigins,
+  readOrigins,
+  takeLot,
+  type Origins,
+} from "./goods-origin";
+import { keptSource } from "./stack-marks";
 import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
@@ -151,12 +163,7 @@ import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
-import {
-  freightIsCrafted,
-  freightRow,
-  keepFreight,
-  takeFreight,
-} from "./station-freight";
+import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
 import { shopPlace } from "./station-shop-place";
@@ -719,7 +726,7 @@ function isCraftedItem(db: Db, itemId: string): boolean {
 }
 
 /** Atomically deducts as much of `bill` as is currently available across station freight,
- * ship hold, crates aboard, and inventory. Returns reserved quantities, shortfall, and crafted defs. */
+ * ship hold, crates aboard, and inventory. Returns reserved quantities, their origins, and shortfall. */
 export function reserveAvailableMaterials(
   ctx: Context,
   actor: Actor,
@@ -731,11 +738,11 @@ export function reserveAvailableMaterials(
 ): {
   reserved: Bill;
   missing: { definitionId: string; quantity: number }[];
-  craftedDefs: string[];
+  origins: Origins;
 } {
   const containers = sourceContainers(ctx, actor.id, shipId, stationId);
   const touchedShip = new Set<string>();
-  const craftedDefs = new Set<string>();
+  const origins = noOrigins();
   const reserved: Bill = {};
   const missing: { definitionId: string; quantity: number }[] = [];
   let touchedPersonal = false;
@@ -750,8 +757,9 @@ export function reserveAvailableMaterials(
       const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
       if (f && f.quantity > 0) {
         const take = Math.min(left, f.quantity);
-        if (freightIsCrafted(ctx.db, f.id)) craftedDefs.add(definitionId);
-        takeFreight(ctx, f, take);
+        const crafted = takeFreight(ctx, f, take);
+        addBill(origins.crafted, { [definitionId]: crafted });
+        addBill(origins.shop, { [definitionId]: take - crafted });
         left -= take;
         took += take;
       }
@@ -772,7 +780,13 @@ export function reserveAvailableMaterials(
         if (left <= 0) break;
         const have = item.quantity ?? 1;
         const take = Math.min(left, have);
-        if (isCraftedItem(ctx.db, item.id)) craftedDefs.add(definitionId);
+        if (isCraftedItem(ctx.db, item.id))
+          addBill(origins.crafted, { [definitionId]: take });
+        else if (
+          ctx.db.inventoryItemPin.itemId.find(item.id)?.source ===
+          SHOP_ITEM_SOURCE
+        )
+          addBill(origins.shop, { [definitionId]: take });
         if (take < have) {
           ctx.db.inventoryItem.id.update({ ...item, quantity: have - take });
         } else {
@@ -800,18 +814,18 @@ export function reserveAvailableMaterials(
       });
   }
   missing.sort((a, b) => (a.definitionId < b.definitionId ? -1 : 1));
-  return { reserved, missing, craftedDefs: [...craftedDefs].sort() };
+  return { reserved, missing, origins };
 }
 
-/** Takes all of `bill` or refuses. Returns which of it was crafted. */
+/** Takes all of `bill` or refuses. Returns the origins of it. */
 export function takeMaterials(
   ctx: Context,
   actor: Actor,
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
-): string[] {
-  const { missing, craftedDefs } = reserveAvailableMaterials(
+): Origins {
+  const { missing, origins } = reserveAvailableMaterials(
     ctx,
     actor,
     shipId,
@@ -820,7 +834,7 @@ export function takeMaterials(
     false,
   );
   if (missing.length) fail(missingMaterialGuidance(missing, "You still need"));
-  return craftedDefs;
+  return origins;
 }
 
 /** Ship-local [x, y, z] pickup point for drones (the cargo grid aboard, or berth edge when docked). */
@@ -1190,6 +1204,7 @@ export type PlannedReturnOp =
       itemId: string;
       definitionId: string;
       add: number;
+      source?: string;
     }
   | {
       kind: "insert";
@@ -1200,8 +1215,15 @@ export type PlannedReturnOp =
       y: number;
       rotated: boolean;
       quantity: number;
+      /** For its pin, if these were made or bought. */
+      source?: string;
     };
 
+/** Only made and bought goods have one, of the kinds where that counts. */
+const originMark = (definitionId: string, source = "") => {
+  const kept = keptSource(definitionId, source);
+  return kept === CRAFTED_ITEM_SOURCE || kept === SHOP_ITEM_SOURCE ? kept : "";
+};
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
 export function planContainerReturn(
   ctx: Pick<ReadContext, "db">,
@@ -1210,6 +1232,8 @@ export function planContainerReturn(
   bill: Readonly<Bill>,
   /** The stacks it may join. */
   joins: (itemId: string) => boolean = () => true,
+  /** With these, made, bought and other goods stay apart as they do everywhere else (#2287). */
+  origins?: Readonly<Origins>,
 ):
   | { ok: true; ops: PlannedReturnOp[] }
   | { ok: false; definitionId: string; missing: number; reason: string } {
@@ -1217,7 +1241,12 @@ export function planContainerReturn(
     const c = ctx.db.inventoryContainer.id.find(id)!;
     const rawItems = [...ctx.db.inventoryItem.by_container.filter(id)];
     const boxes: { x: number; y: number; w: number; h: number }[] = [];
-    const stacks: { id: string; definitionId: string; quantity: number }[] = [];
+    const stacks: {
+      id: string;
+      definitionId: string;
+      quantity: number;
+      origin: string;
+    }[] = [];
     let usedMassKg = 0;
     for (const item of rawItems) {
       const d = defs.find(item);
@@ -1231,6 +1260,10 @@ export function planContainerReturn(
           id: item.id,
           definitionId: item.definitionId,
           quantity: qty,
+          origin: originMark(
+            item.definitionId,
+            ctx.db.inventoryItemPin?.itemId.find(item.id)?.source,
+          ),
         });
       }
     }
@@ -1247,7 +1280,13 @@ export function planContainerReturn(
   });
 
   const ops: PlannedReturnOp[] = [];
-  for (const [definitionId, total] of Object.entries(bill)) {
+  const lots = Object.entries(bill).flatMap(([definitionId, quantity]) =>
+    (origins
+      ? lotsOf(definitionId, quantity, origins)
+      : [{ quantity, source: undefined }]
+    ).map((lot) => ({ ...lot, definitionId })),
+  );
+  for (const { definitionId, source, quantity: total } of lots) {
     let left = total;
     if (left <= 0) continue;
     const def = defs.preview(definitionId);
@@ -1264,7 +1303,11 @@ export function planContainerReturn(
       if (left <= 0) break;
       for (const stack of c.stacks) {
         if (left <= 0) break;
-        if (stack.definitionId !== definitionId || stack.quantity >= maxStack)
+        if (
+          stack.definitionId !== definitionId ||
+          stack.quantity >= maxStack ||
+          (origins && stack.origin !== originMark(definitionId, source))
+        )
           continue;
         const add = massCapFor(c, Math.min(left, maxStack - stack.quantity));
         if (add <= 0) continue;
@@ -1277,6 +1320,7 @@ export function planContainerReturn(
           itemId: stack.id,
           definitionId,
           add,
+          source,
         });
         left -= add;
       }
@@ -1309,6 +1353,7 @@ export function planContainerReturn(
           y: slot.y,
           rotated: slot.rotated,
           quantity: units,
+          source,
         });
         left -= units;
       }
@@ -1327,14 +1372,14 @@ export function planContainerReturn(
 }
 
 /** Returns materials/parts to station Freight exchange (when docked) or ship hold/crates/inventory.
- * Preserves crafted provenance (#1081) and refuses cleanly if containers away from a station lack room. */
+ * Every unit keeps its origin (#1081, #2287). Refuses cleanly if containers away from a station lack room. */
 export function returnMaterials(
   ctx: Context,
   actor: Actor,
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
-  craftedDefs: ReadonlySet<string>,
+  origins: Readonly<Origins>,
 ) {
   if (stationId) {
     for (const [definitionId, quantity] of Object.entries(bill)) {
@@ -1347,16 +1392,23 @@ export function returnMaterials(
           COMMON,
           quantity,
           Infinity,
-          craftedDefs.has(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
+          origins.crafted[definitionId],
         );
     }
     return;
   }
   const defs = itemDefinitions(ctx);
   const containers = sourceContainers(ctx, actor.id, shipId, "");
-  const plan = planContainerReturn(ctx, defs, containers, bill);
+  const plan = planContainerReturn(
+    ctx,
+    defs,
+    containers,
+    bill,
+    undefined,
+    origins,
+  );
   if (!plan.ok) fail(plan.reason);
-  putGoods(ctx, actor, shipId, plan.ops, craftedDefs);
+  putGoods(ctx, actor, shipId, plan.ops);
 }
 
 /** As much of a bill as goes into the containers on the cargo grid. */
@@ -1390,22 +1442,21 @@ export function putGoods(
   actor: Actor,
   shipId: string,
   ops: readonly PlannedReturnOp[],
-  craftedDefs: ReadonlySet<string>,
-  /** On the pin of what was not made by the player. */
+  /** On the pin of what the plan knows no origin of. */
   source = "created",
 ) {
   const defs = itemDefinitions(ctx);
   const touchedShip = new Set<string>();
   let touchedPersonal = false;
   for (const op of ops) {
-    const isCrafted = craftedDefs.has(op.definitionId);
     if (op.kind === "merge") {
       const item = ctx.db.inventoryItem.id.find(op.itemId)!;
       ctx.db.inventoryItem.id.update({
         ...item,
         quantity: (item.quantity ?? 1) + op.add,
       });
-      if (isCrafted) {
+      // Of kinds that are not kept apart, one made unit makes the stack a made one.
+      if (op.source === CRAFTED_ITEM_SOURCE) {
         const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
         if (pin && pin.source !== CRAFTED_ITEM_SOURCE) {
           ctx.db.inventoryItemPin.itemId.update({
@@ -1441,7 +1492,7 @@ export function putGoods(
           revision: 1n,
         });
       }
-      commitPin(ctx, defs, itemId, isCrafted ? CRAFTED_ITEM_SOURCE : source);
+      commitPin(ctx, defs, itemId, op.source ?? source);
     }
     if (op.isShip) touchedShip.add(op.containerId);
     else touchedPersonal = true;
@@ -1458,6 +1509,19 @@ export function putGoods(
   }
 }
 
+/** Everything an order still has, with the origins. A new ship is no ship until it is finished, so what
+ * is built of it belongs to that as well. */
+export function goodsOfQueue(
+  queue: Pick<
+    QueueRow,
+    "reservedJson" | "spentJson" | "craftedJson" | "newShipJson"
+  >,
+) {
+  const all: Bill = JSON.parse(queue.reservedJson);
+  if (queue.newShipJson) addBill(all, JSON.parse(queue.spentJson));
+  return { all, origins: readOrigins(queue.craftedJson, all) };
+}
+
 interface BoughtGoods {
   shopId: string;
   definitionId: string;
@@ -1467,12 +1531,13 @@ interface BoughtGoods {
 }
 /** What a station sold for a repair and nobody used goes back to its shelf, for what was paid (#1441).
  * Handed out as goods it would be a cheap way to buy where the counter asks more. The material of the
- * owner went in first, so what is left is what they bought. Takes it out of `left`. */
+ * owner went in first, so what is left is what they bought. Takes it out of `left` and `origins`. */
 function returnBought(
   ctx: Context,
   actor: Actor,
   queue: Pick<QueueRow, "shipId" | "stationId" | "operationId" | "boughtJson">,
   left: Bill,
+  origins: Origins,
 ) {
   const host =
     queue.boughtJson && ctx.db.stationPlanHost.stationId.find(queue.stationId);
@@ -1488,7 +1553,7 @@ function returnBought(
         ),
         change = Math.min(line.quantity, left[line.definitionId] ?? 0);
       if (!shelf || !change) return [];
-      addBill(left, { [line.definitionId]: change }, -1);
+      takeLot(left, origins, { [line.definitionId]: change });
       credits += (line.credits * change) / line.quantity;
       const { shop, offer } = shelf;
       return [{ shop, offer, ware: offer, change }];
@@ -1523,7 +1588,8 @@ export function giveBack(
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
-  craftedDefs: ReadonlySet<string>,
+  /** Of the whole bill. */
+  origins: Readonly<Origins>,
   /** Set aside for the steps that come after this. */
   reserved: Readonly<Bill>,
 ) {
@@ -1535,7 +1601,7 @@ export function giveBack(
       shipId,
       stationId,
       stationId ? own : breakUpLargeParts({ ...own }),
-      craftedDefs,
+      origins,
     );
 }
 
@@ -1673,7 +1739,7 @@ export function startShipBuildQueue(
 
   // Atomically reserve everything available now across hold, crates, inventory, and station stock.
   // If anything is missing, drones wait cleanly in `paused_missing_material` with plain-words guidance.
-  const { reserved, missing, craftedDefs } = reserveAvailableMaterials(
+  const { reserved, missing, origins } = reserveAvailableMaterials(
     ctx,
     actor,
     shipId,
@@ -1699,7 +1765,7 @@ export function startShipBuildQueue(
     workSecondsUsed: 0,
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify({}),
-    craftedJson: JSON.stringify(craftedDefs),
+    craftedJson: JSON.stringify(origins),
     status: waitingForMaterial ? "paused_missing_material" : "active",
     statusReason: waitingForMaterial ? missingMaterialGuidance(missing) : "",
     materialsRevision: SHIP_MATERIALS_REVISION,
@@ -1830,7 +1896,7 @@ function queueRepair(
     drones,
     steps: work,
     reserved,
-    craftedDefs,
+    origins,
     missing = [],
     bought = [],
   }: Omit<
@@ -1838,7 +1904,7 @@ function queueRepair(
     "available" | "broken" | "timed"
   > & {
     reserved: Bill;
-    craftedDefs: string[];
+    origins: Origins;
     missing?: { definitionId: string; quantity: number }[];
     bought?: BoughtGoods[];
   },
@@ -1907,7 +1973,7 @@ function queueRepair(
     workSecondsUsed: 0,
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify({}),
-    craftedJson: JSON.stringify(craftedDefs),
+    craftedJson: JSON.stringify(origins),
     status: initialStatus,
     statusReason: initialReason,
     materialsRevision: SHIP_MATERIALS_REVISION,
@@ -2039,7 +2105,7 @@ export function buyShipRepair(
     fail("The price has changed. Look at it again");
 
   const credits = BigInt(offer.credits);
-  const { reserved, craftedDefs } = reserveAvailableMaterials(
+  const { reserved, origins } = reserveAvailableMaterials(
     ctx,
     actor,
     shipId,
@@ -2066,12 +2132,13 @@ export function buyShipRepair(
       spent: credits,
     });
   for (const { shelf, quantity } of offer.bought)
-    addBill(reserved, { [shelf.offer.definitionId]: quantity });
+    for (const goods of [reserved, origins.shop])
+      addBill(goods, { [shelf.offer.definitionId]: quantity });
   queueRepair(ctx, actor, shipId, operationId, {
     ...plan,
     steps: plan.timed(offer.steps),
     reserved,
-    craftedDefs,
+    origins,
     bought: offer.bought.map(({ shelf, quantity, credits }) => ({
       shopId: shelf.shop.id,
       definitionId: shelf.offer.definitionId,
@@ -2198,9 +2265,7 @@ export function waitForMaterial(
     now = ctx.timestamp.microsSinceUnixEpoch;
   let activeQueue = queue;
   const reserved = JSON.parse(activeQueue.reservedJson) as Bill;
-  const craftedDefs = new Set<string>(
-    JSON.parse(activeQueue.craftedJson || "[]") as string[],
-  );
+  const { all, origins } = goodsOfQueue(queue);
   let neededRemaining = remainingStepsNeed(steps, activeQueue.currentStep);
   const hasShortfall = () =>
     Object.entries(neededRemaining).some(
@@ -2313,7 +2378,7 @@ export function waitForMaterial(
           shipId,
           liveStationId,
           surplus,
-          craftedDefs,
+          takeLot(all, origins, surplus),
           reserved,
         );
       }
@@ -2321,6 +2386,7 @@ export function waitForMaterial(
         ...activeQueue,
         stepsJson: JSON.stringify(steps),
         reservedJson: JSON.stringify(reserved),
+        craftedJson: JSON.stringify(origins),
       };
     }
     const shortfall: Bill = {};
@@ -2336,11 +2402,11 @@ export function waitForMaterial(
       shortfall,
     );
     addBill(reserved, topUp.reserved);
-    for (const id of topUp.craftedDefs) craftedDefs.add(id);
+    addOrigins(origins, topUp.origins);
     activeQueue = {
       ...activeQueue,
       reservedJson: JSON.stringify(reserved),
-      craftedJson: JSON.stringify([...craftedDefs].sort()),
+      craftedJson: JSON.stringify(origins),
     };
     if (topUp.missing.length) {
       pauseQueue(
@@ -2425,9 +2491,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   const activeQueue = queue,
     reserved = JSON.parse(queue.reservedJson) as Bill,
-    craftedDefs = new Set<string>(
-      JSON.parse(queue.craftedJson || "[]") as string[],
-    );
+    { origins } = goodsOfQueue(queue);
 
   // 3. If the queue was paused (undock, combat, power, room, occupied) and is now clear, resume
   //    from the exact remaining time on the current piece rather than snapping it finished.
@@ -2494,24 +2558,16 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     )) {
       const taken = Math.min(qty, reserved[id] ?? 0);
       if (taken > 0) {
-        addBill(reserved, { [id]: taken }, -1);
+        takeLot(reserved, origins, { [id]: taken });
         addBill(spent, { [id]: taken });
       }
     }
     const nextIndex = activeQueue.currentStep + 1;
     const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;
     if (nextIndex >= steps.length) {
-      returnBought(ctx, actor, queue, reserved);
+      returnBought(ctx, actor, queue, reserved, origins);
       if (Object.keys(reserved).length)
-        giveBack(
-          ctx,
-          actor,
-          shipId,
-          returnStationId,
-          reserved,
-          craftedDefs,
-          {},
-        );
+        giveBack(ctx, actor, shipId, returnStationId, reserved, origins, {});
       clearQueueWake(db, shipId);
       db.shipBuildQueue.shipId.delete(shipId);
       return;
@@ -2526,7 +2582,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       workSecondsUsed: nextWorkUsed,
       reservedJson: JSON.stringify(reserved),
       spentJson: JSON.stringify(spent),
-      craftedJson: JSON.stringify([...craftedDefs].sort()),
+      craftedJson: JSON.stringify(origins),
       status: "active",
       statusReason: "",
       revision: activeQueue.revision + 1n,
@@ -2609,6 +2665,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     addBill(back, { [id]: take }, -1);
   }
   if (!returnStationId) breakUpLargeParts(back);
+  // What the ship was built of has no origin any more.
+  const backOrigins: Origins = { crafted: madeAboard(rounds), shop: {} };
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
@@ -2616,6 +2674,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       itemDefinitions(ctx),
       sourceContainers(ctx, actor.id, shipId, ""),
       back,
+      undefined,
+      backOrigins,
     );
     if (!fit.ok) {
       pauseQueue(ctx, activeQueue, "paused_no_room", fit.reason, now);
@@ -2647,7 +2707,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   for (const [id, qty] of Object.entries(step.materialBill)) {
     const taken = Math.min(qty, reserved[id] ?? 0);
     if (taken > 0) {
-      addBill(reserved, { [id]: taken }, -1);
+      takeLot(reserved, origins, { [id]: taken });
       addBill(spent, { [id]: taken });
     }
   }
@@ -2655,15 +2715,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
-  giveBack(
-    ctx,
-    actor,
-    shipId,
-    returnStationId,
-    back,
-    new Set([...craftedDefs, ...madeAboard(rounds)]),
-    reserved,
-  );
+  giveBack(ctx, actor, shipId, returnStationId, back, backOrigins, reserved);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
@@ -2696,7 +2748,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   if (nextIndex >= steps.length) {
     // Queue complete! Return any residual reserved material if non-empty.
     if (Object.keys(reserved).length)
-      giveBack(ctx, actor, shipId, returnStationId, reserved, craftedDefs, {});
+      giveBack(ctx, actor, shipId, returnStationId, reserved, origins, {});
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -2712,7 +2764,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     workSecondsUsed: nextWorkUsed,
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify(spent),
-    craftedJson: JSON.stringify([...craftedDefs].sort()),
+    craftedJson: JSON.stringify(origins),
     heldJson: JSON.stringify(held),
     status: "active",
     statusReason: "",
@@ -2756,15 +2808,11 @@ export function cancelShipBuildQueue(
 
   if (queue.operationId.startsWith("station-core:"))
     fail("The anchored core is unfolding");
-  const reserved = JSON.parse(queue.reservedJson) as Bill;
   // No ship stands there yet: what is built of it is taken to pieces again.
-  if (queue.newShipJson) addBill(reserved, JSON.parse(queue.spentJson) as Bill);
-  const back = returnBought(ctx, actor, queue, reserved);
-  const craftedDefs = new Set<string>(
-    JSON.parse(queue.craftedJson || "[]") as string[],
-  );
+  const { all: reserved, origins } = goodsOfQueue(queue);
+  const back = returnBought(ctx, actor, queue, reserved, origins);
   if (Object.keys(reserved).length) {
-    giveBack(ctx, actor, shipId, queue.stationId, reserved, craftedDefs, {});
+    giveBack(ctx, actor, shipId, queue.stationId, reserved, origins, {});
   }
   clearQueueWake(db, shipId);
   db.shipBuildQueue.shipId.delete(shipId);

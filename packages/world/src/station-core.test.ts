@@ -23,6 +23,7 @@ import {
   putGoods,
   wakeShipBuildQueue,
 } from "./ship-build-queue";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { gridStorageOf } from "./grid-storage";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { shipPrefabBinding } from "./ship-logic";
@@ -51,7 +52,7 @@ function deployCore() {
       ctx.db.character.id.find(characterId)!,
       shipId,
       ops,
-      new Set(["station-core"]),
+      CRAFTED_ITEM_SOURCE,
     );
   });
   const preview = () => ownStationOffers(w.harness.viewContext(pilot.auth));
@@ -173,7 +174,7 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
       db.character.id.find(characterId)!,
       shipId,
       ops,
-      new Set(Object.keys(bill)),
+      CRAFTED_ITEM_SOURCE,
     );
     expect(
       Object.fromEntries(availableMaterials(ctx, characterId, home, "")),
@@ -226,7 +227,7 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
       learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
     const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
-    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops, new Set());
+    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops);
   });
   start();
   for (let i = 0; queue() && i < 3; i++) {

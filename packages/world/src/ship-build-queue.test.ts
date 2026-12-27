@@ -63,7 +63,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { devicesOf, tanksOf } from "./ship-running";
 import { placeOnStation } from "./station-plan-host";
-import { keepFreight, loadFreight } from "./station-freight";
+import { craftedFreight, keepFreight, loadFreight } from "./station-freight";
 import { insertPart } from "./ship-parts-kept";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 
@@ -850,7 +850,7 @@ it("preserves crafted provenance on cancel both away from station and through st
       "common",
       1,
       undefined,
-      CRAFTED_ITEM_SOURCE,
+      1,
     );
     const [{ id: freightId }] = [
       ...ctx.db.stationFreight.by_character.filter(me),
@@ -872,6 +872,125 @@ it("preserves crafted provenance on cancel both away from station and through st
     (c: any) => c.parentItemId === pack.id,
   );
   expect(inside).toMatchObject([{ kind: "grid", shipId: S }]);
+}, 120_000);
+
+it("keeps bought and made units apart through freight, crates and cancelled orders (#2287)", () => {
+  // Docked, as the test before left it.
+  const id = "alloy-sheet",
+    crateId = [...db().shipCargoContainer.by_ship.filter(S)].find(
+      (c: any) => c.id !== "grid-hold",
+    )!.id;
+  const clear = () =>
+    operator((ctx) => {
+      for (const box of ["grid-hold", crateId])
+        for (const item of [...ctx.db.inventoryItem.by_container.filter(box)])
+          for (const table of ["inventoryItemMembership", "inventoryItemPin"])
+            ctx.db[table].itemId.delete(item.id) &&
+              ctx.db.inventoryItem.id.delete(item.id);
+      for (const row of [...ctx.db.stationFreight.by_character.filter(me)]) {
+        ctx.db.stationFreight.id.delete(row.id);
+        ctx.db.stationFreightOrigin.freightId.delete(row.id);
+      }
+    });
+  const waiting = () =>
+      [...db().stationFreight.by_character.filter(me)].find(
+        (row: any) => row.definitionId === id,
+      ),
+    /** [all, crafted] at the Freight exchange. */
+    freight = () => [waiting().quantity, craftedFreight(db(), waiting())],
+    aboard = () => {
+      const sums: Record<string, number> = {};
+      for (const box of ["grid-hold", crateId])
+        for (const item of db().inventoryItem.by_container.filter(box))
+          if (item.definitionId === id) {
+            const { source } = db().inventoryItemPin.itemId.find(item.id);
+            sums[source] = (sums[source] ?? 0) + item.quantity;
+          }
+      return sums;
+    };
+  const stools = [6.8, 6.2, 5.6].map((x, i) => ({
+    ...{ do: "place", id: `exact-stool-${i}`, what: "cabin.stool" },
+    ...{ at: [x, 0.4], turn: "port" },
+  }));
+  const order = () => {
+    const { revision } = instance();
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipBuildQueue(ctx, {
+        shipId: S,
+        expectedInstanceRevision: revision,
+        commandsJson: JSON.stringify(stools),
+        operationId: `exact-${++ops}`,
+      }),
+    );
+    return JSON.parse(db().shipBuildQueue.shipId.find(S).reservedJson)[id];
+  };
+  const cancel = () =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.cancelShipBuildQueue(ctx, {
+        shipId: S,
+        operationId: `exact-cancel-${++ops}`,
+      }),
+    );
+  const keep = (n: number, crafted: number) =>
+    operator((ctx) =>
+      keepFreight(
+        ctx,
+        ctx.db.character.id.find(me)!,
+        ...([STATION, id, "common", n, Infinity, crafted] as const),
+      ),
+    );
+
+  clear();
+  keep(500, 0);
+  const need = order();
+  cancel();
+  expect(need).toBeGreaterThan(1);
+  expect(freight()).toEqual([500, 0]);
+
+  // One made unit goes into the order with the bought ones, whatever came first.
+  for (const crafted of [
+    [0, 4],
+    [4, 0],
+  ]) {
+    clear();
+    for (const n of crafted) keep(n || need - 1, n);
+    expect(order()).toBe(need);
+    expect(freight()).toEqual([3, 3]);
+    cancel();
+    expect(freight()).toEqual([need + 3, 4]);
+  }
+
+  // A row from before the count: all of it was made. What comes now was not.
+  const { id: freightId } = waiting();
+  operator((ctx) =>
+    ctx.db.stationFreightOrigin.freightId.update({
+      ...{ freightId, source: CRAFTED_ITEM_SOURCE, crafted: 0 },
+    }),
+  );
+  keep(5, 0);
+  expect(freight()).toEqual([need + 8, need + 3]);
+
+  clear();
+  keep(need - 1, 0);
+  keep(4, 4);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    loadFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      { freightId, shipId: S },
+      `exact-load-${++ops}`,
+    ),
+  );
+  expect(waiting()).toBeUndefined();
+  expect(aboard()).toEqual({ crafted: 4, shop: need - 1 });
+
+  // The same out of the crates, with no station near.
+  operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(S));
+  expect(order()).toBe(need);
+  expect(aboard()).not.toEqual({ crafted: 4, shop: need - 1 });
+  cancel();
+  expect(aboard()).toEqual({ crafted: 4, shop: need - 1 });
 }, 120_000);
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {
