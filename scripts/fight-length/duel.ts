@@ -10,6 +10,7 @@
  * A pirate flies a Jackal; "pirate:marauder" and "pirate:maw" are other ships, "pirate:maw-lg" a Maw with a large shield
  * generator. `{"storm": 0.12}` in RULES lays a plasma storm on both ships; what goes through their shields does no harm here.
  * `{"before": true}` takes the plans from before they got a shield (#1881), to compare.
+ * Append :guns or :missiles to a manned attacker to measure a single bank.
  * Several processes share the work with PART=0/6 to PART=5/6.
  */
 import { readFileSync } from "node:fs";
@@ -270,9 +271,14 @@ export function duel(
     const rig = readShipArmament({ db }, shipId)!;
     return {
       rig,
-      guns: rig.arcs.filter(
-        (g: any) => rig.installed(g.mount)?.weapon,
-      ) as any[],
+      guns: rig.arcs.filter((g: any) => {
+        const weapon = rig.installed(g.mount)?.weapon;
+        if (!weapon) return false;
+        if (shipId !== a.shipId) return true;
+        if (fromShip.endsWith(":guns")) return weapon.class !== "missile";
+        if (fromShip.endsWith(":missiles")) return weapon.class === "missile";
+        return true;
+      }) as any[],
     };
   };
   if (SHIP[from]) Object.assign(a, gunsOf(a.shipId));

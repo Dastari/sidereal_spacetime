@@ -340,7 +340,7 @@ function detonate(
           outward,
         );
     if (typeof strike === "string") continue;
-    noteStationHit(ctx, ship.shipId, row.shipId);
+    if (!("wreck" in strike)) noteStationHit(ctx, ship.shipId, row.shipId);
     if (ship === contact.victim) offset = strike.offsetM;
     damage += strike.damage;
     if (strike.damage > 0) field.guidance.delete(ship.shipId);

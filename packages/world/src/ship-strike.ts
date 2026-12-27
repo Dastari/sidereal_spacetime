@@ -96,11 +96,40 @@ export function applyShipStrike(
       called &&
       !destroyed.has(called.objectId) &&
       objects.find((o) => o.id === called.objectId);
+  // A wreck has no second combat encounter. Only exposed hardware can still
+  // come off, never a tank, cargo, crew, internal machine or another reward.
+  if (isShipLost(ctx, victimId)) {
+    const outside = objects.filter(
+      (o) =>
+        o.kind === "component" && (o.attach === "top" || o.attach === "face"),
+    );
+    const id = impactedMount(other.doc, outside, local, destroyed);
+    const dropped = outside.filter((o) => destroyed.has(o.id)).length;
+    const damage =
+      id && kind !== "emp"
+        ? damageComponent(
+            ctx,
+            victimId,
+            id,
+            amount,
+            false,
+            { causationId },
+            1,
+            { share: SHIP_FIGHT.partShare, vitalS: 0 },
+            {
+              scrap:
+                dropped < GUN_PLATFORM.wreckPieces &&
+                !ctx.db.pirateShip?.shipId.find(victimId),
+            },
+          ).damage
+        : 0;
+    return { damage, offsetM: 0, structural: 0, cell: undefined, wreck: true };
+  }
   const objectId =
     marked && partDistanceM(other.doc, marked, local) <= ABILITY_RULES.markM
       ? marked.id
       : impactedMount(other.doc, objects, local, destroyed);
-  if (!objectId || isShipLost(ctx, victimId)) return "Disabled contact";
+  if (!objectId) return "Disabled contact";
   const result = resolveShipStrike(
     ctx,
     victimId,
@@ -149,6 +178,8 @@ export function applyShipStrike(
       false,
       cause,
       0,
+      // Splash to the reactor shares the same loss budget as direct hits.
+      { share: 1, vitalS: SHIP_FIGHT.vitalS },
     );
   if (
     called?.objectId === objectId &&

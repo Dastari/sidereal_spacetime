@@ -2586,3 +2586,35 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
   fire(ctx, { ...pdCmd, operationId: "pdc-topup" });
   expect(readPdc()).toMatchObject({ ammoLeft: 3 });
 });
+
+test("wreck fire breaks only an exposed fitting without restarting combat or awarding a kill", () => {
+  const { ctx, db } = platformFixture();
+  const reactor = prefabById("fed.s.sentinel")!.mounts.find((m) =>
+    m.component.startsWith("reactor."),
+  )!;
+  const core = {
+    id: shipId + "|mount:" + reactor.id,
+    shipId,
+    objectId: "mount:" + reactor.id,
+    hp: 0,
+    state: "destroyed",
+  };
+  db.shipComponentDamage.insert(core);
+  const hit = applyShipStrike(
+    ctx,
+    "near",
+    shipId,
+    [0, 0],
+    1e6,
+    "kinetic",
+    "wreck",
+  );
+  expect(hit).toMatchObject({ wreck: true, damage: expect.any(Number) });
+  const lost = db.shipComponentDamage.by_ship.filter(shipId);
+  expect(lost).toHaveLength(2);
+  expect(lost[1].hp).toBe(0);
+  expect(db.shipDefense.count()).toBe(0n);
+  expect(
+    [...db.lifecycleEvent.iter()].some((e: any) => e.objectId === shipId),
+  ).toBe(false);
+});
