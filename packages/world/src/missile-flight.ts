@@ -73,6 +73,7 @@ export function spawnMissiles(
   variant: MissileVariant,
   targetShipId: string,
   payload: Payload,
+  aimM?:number,
 ) {
   const n = weapon.projectilesPerShot;
   const flights = ctx.db.shipMissileFlight;
@@ -121,6 +122,7 @@ export function spawnMissiles(
         (payload === "he" ? 1 : payload === "emp" ? 2.5 : 2),
       travelM: 0,
       rangeM: mountTraceRange(arc, variant),
+      aimM: aimM && aimM<=mountTraceRange(arc,variant) ? aimM : 0,
     });
   }
 }
@@ -327,8 +329,13 @@ function detonate(
         ship === contact.victim
           ? rotate([-row.vx, -row.vy], -ship.heading)
           : undefined;
+    // The actual incoming trajectory, including the offset of each rack,
+    // determines where the intended depth falls on the first hull.
+    const extra=row.aimM-row.travelM, length=outward && Math.hypot(...outward);
+    const aim:P2|undefined=outward && length && extra>=0 && extra<=2*ship.hull.radiusM
+      ? [local[0]-outward[0]*extra/length,local[1]-outward[1]*extra/length] : undefined;
     const strike = isStationContact(ship.shipId)
-      ? applyStationStrike(ctx, ship.shipId, local, amount, damageKind, outward)
+      ? applyStationStrike(ctx, ship.shipId, local, amount, damageKind, outward,aim)
       : applyShipStrike(
           ctx,
           row.shipId,
@@ -338,6 +345,7 @@ function detonate(
           damageKind,
           "missile:" + row.id + ":" + ship.shipId,
           outward,
+          aim,
         );
     if (typeof strike === "string") continue;
     if (!("wreck" in strike)) noteStationHit(ctx, ship.shipId, row.shipId);

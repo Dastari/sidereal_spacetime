@@ -1,6 +1,6 @@
 /**
  * What everybody who sees a ship can see of its damage (#422): where the hull is open and which
- * outside parts are gone. No numbers, and nothing of what is broken inside.
+ * outside parts are gone or damaged. No information about the inside.
  *
  * One line of text for each ship: `16,-40 16,-32|turret,dish`. The holes are places on the 1/16 m
  * lattice of the ship.
@@ -15,23 +15,27 @@ export interface ShipWounds {
   readonly holes: readonly [number, number][];
   /** Mount ids. */
   readonly lost: readonly string[];
+  readonly health?: Readonly<Record<string,number>>;
 }
 
 /** Empty when nothing shows. The order does not depend on the order of the rows. */
 export function writeShipWounds(
   holes: Iterable<Pick<VoxelCoord, "vx" | "vy">>,
   lost: Iterable<string>,
+  health: Record<string,number>={},
 ) {
   const places = Array.from(holes, ({ vx, vy }) => `${vx},${vy}`)
       .sort()
       .slice(0, MAX_SHOWN_HOLES)
       .join(" "),
     parts = [...lost].sort().join(",");
+  const keys=Object.keys(health).sort();
+  if(keys.length)return places+"|"+parts+"|"+JSON.stringify(health,keys);
   return places || parts ? `${places}|${parts}` : "";
 }
 
 export function readShipWounds(text: string): ShipWounds {
-  const [places = "", parts = ""] = text.split("|");
+  const [places = "", parts = "", json] = text.split("|");
   return {
     holes: places
       .split(" ")
@@ -43,5 +47,6 @@ export function readShipWounds(text: string): ShipWounds {
         return [[x, y] as [number, number]];
       }),
     lost: parts.split(",").filter(Boolean),
+    ...(json?{health:JSON.parse(json) as Record<string,number>}:{}),
   };
 }

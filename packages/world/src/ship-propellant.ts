@@ -230,7 +230,7 @@ export function tankWorks(db: Db, tank: Tank) {
   return (
     !device ||
     db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)
-      ?.state !== "destroyed"
+      ?.hp !== 0
   );
 }
 

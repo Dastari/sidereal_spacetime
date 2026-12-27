@@ -347,11 +347,11 @@ export function partDamageDirectoryEntries(
         name:
           prefabComponentDefinition(row.componentId, catalog.revision)?.name ??
           "Part",
-        status: `${row.hp > 0 ? "Damaged" : "Broken"}${Number.isFinite(distanceM) ? ` · ${distanceM.toFixed(1)} m` : ""}`,
+        status: row.state==="detached"?"Gone · Fit a new part":`${row.hp > 0 ? "Damaged" : "Broken"}${Number.isFinite(distanceM) ? ` · ${distanceM.toFixed(1)} m` : ""}`,
         details: [],
         links: [],
         ports: [],
-        partRepair: {
+        partRepair: row.state==="detached"?undefined:{
           targetId: row.objectId,
           condition: row.hp / row.maxHp,
           distanceM,

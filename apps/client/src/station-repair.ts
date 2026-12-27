@@ -19,7 +19,7 @@ export function stationRepairOffer(
   return {
     ...row,
     goods: Object.entries(goods).map(([id, quantity]) => ({
-      name: nameOf(id),
+      name: (id.startsWith("part.")?"new ":"")+nameOf(id),
       quantity,
     })),
     short: short.map(nameOf),

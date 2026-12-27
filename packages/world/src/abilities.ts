@@ -291,7 +291,7 @@ const USE: Readonly<
       spent = false;
     const part = [...ctx.db.shipComponentDamage.by_ship.filter(actor.shipId)]
       .filter((d) => {
-        if (d.performance >= 1 || !reach(d.objectId)) return false;
+        if (d.state==="detached" || d.performance >= 1 || !reach(d.objectId)) return false;
         if (ctx.db.juryRig.id.find(d.id)) spent = true;
         else if (d.hp <= 0 && !mastered) destroyed = true;
         else return true;

@@ -20,11 +20,13 @@ export function repairMount(
   ctx: Context,
   row: Pick<DamageRow, "id" | "shipId" | "objectId">,
   hp = Infinity,
+  replacement=false,
 ) {
   const { db } = ctx,
     { shipId } = row;
   let performance = 1;
   const damaged = db.shipComponentDamage.id.find(row.id);
+  if (damaged?.state==="detached"&&!replacement)return;
   if (damaged && hp < damaged.maxHp) {
     const state = componentDamageState(
       hp,

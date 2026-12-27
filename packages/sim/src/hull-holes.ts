@@ -77,6 +77,7 @@ export function settleHullHit(
   physical: number,
   damaged: Iterable<DamagedCell>,
   outward: readonly [number, number] = local,
+  widen=false,
 ): HullHit | undefined {
   let hole: DamagedCell | undefined,
     worn: DamagedCell | undefined,
@@ -91,6 +92,18 @@ export function settleHullHit(
       open.push([x, y]);
       if (d <= holeM) [hole, holeM] = [cell, d];
     } else if (d <= wornM) [worn, wornM] = [cell, d];
+  }
+  // Continued aimed fire tears a metre-wide gap quarter by quarter.
+  // Once open, subsequent hits go through to the equipment behind it.
+  if (hole && widen && open.filter(([x,y])=>Math.hypot(x-local[0],y-local[1])<=1).length<HOLES_PER_METRE){
+    const d=Math.hypot(...outward)||1;
+    const cells=Array.from(damaged);
+    for (const step of [1,-1,2,-2]){
+      const shift=step*(HOLE_WIDTH_M+1/16);
+      const p=[local[0]-outward[1]*shift/d,local[1]+outward[0]*shift/d] as const;
+      const next=settleHullHit(model,p,physical,cells,outward);
+      if(next?.losses.length)return next;
+    }
   }
   if (hole)
     return {

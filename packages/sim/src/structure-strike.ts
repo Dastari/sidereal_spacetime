@@ -1,3 +1,4 @@
+import { tunedRow } from "@sidereal/content/economy-factors";
 import {
   VOXEL_LATTICE_PER_METRE,
   VOXEL_Z_MAX,
@@ -12,7 +13,7 @@ import type { Bill } from "@sidereal/content/manufacturing";
 
 // Test-range tuning per struck structural cell. An impact must first be
 // resolved to an occupied cell by the collision authority.
-export const ARMOUR_HP = { hull: 300, roof: 120, deck: 90, bulkhead: 100 };
+export const ARMOUR_HP = tunedRow("armour","Space defences", { hull: 300, roof: 120, deck: 90, bulkhead: 100 },{ hull:["Hull plate","HP",50,5000] });
 export type Layer = keyof typeof ARMOUR_HP;
 export interface Fracture {
   cell: VoxelCoord;

@@ -851,7 +851,7 @@ export function repairQueueSteps(
         options.availableOf(partItemId) - (usedParts[partItemId] ?? 0),
       ) >= 1;
     // A wrecked advanced module must be replaced. Raw stock cannot bypass its plan and tooling.
-    if (havePart || (destroyed && technologyOf(mount.component) > 1)) {
+    if (havePart || (dmg.state==="detached" && shipPart(partItemId)) || (destroyed && technologyOf(mount.component) > 1)) {
       usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
       materialBill[partItemId] = 1;
     } else {
@@ -874,7 +874,7 @@ export function repairQueueSteps(
     const placed = placeMount(mount, spec, geoms, doc);
     steps.push({
       kind: "repair-component",
-      label: `Repair ${label}`,
+      label: `${dmg.state==="detached"?"Replace":"Repair"} ${label}`,
       commands: [],
       ...UNTIMED,
       distanceM,

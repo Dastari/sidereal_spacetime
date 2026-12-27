@@ -1,3 +1,7 @@
+import {stationServicesOf} from "@sidereal/content/station-services";
+import { writeShipWounds } from "@sidereal/sim/ship-wounds";
+import { exteriorHealth } from "./ship-wounds";
+import { shedStationGun } from "./scrap";
 import { captainSawHit } from "./captain-memory";
 /**
  * A plan station as a target of ship weapons (#490). It joins the ships that a
@@ -19,7 +23,7 @@ import { worldToShip } from "@sidereal/sim/eva";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
-  stationArmAt,
+  stationArmAt,stationBatteries,
   stationTargetModel,
   stationWingAt,
 } from "@sidereal/sim/station-guns";
@@ -97,6 +101,7 @@ export function applyStationStrike(
   amount: number,
   kind: string,
   outward: P2 = local,
+  aim?:P2,
 ) {
   const stationId = contactId.slice(PREFIX.length),
     host = ctx.db.stationPlanHost.stationId.find(stationId),
@@ -118,6 +123,10 @@ export function applyStationStrike(
     kind,
     outward,
   );
+  const gun=aim && stationBatteries(plan,now.net.services).flatMap(b=>b.guns)
+    .map(g=>({g,d:Math.hypot(g.at[0]-aim[0],g.at[1]-aim[1])}))
+    .filter(({d})=>d<=STATION_ARM_HEAD_M/2)
+    .sort((a,b)=>a.d-b.d)[0]?.g;
   const damage =
     physical > 0
       ? damageEquipment(
@@ -129,9 +138,10 @@ export function applyStationStrike(
           physical,
           (id) => plan.outside!.find((o) => o.id === id)!,
           arm,
+          gun?.mount,
         )
       : 0;
-  return { damage, offsetM, structural: 0, cell: undefined };
+  return { damage, offsetM, aimed:!!gun, structural: 0, cell: undefined };
 }
 
 function damageEquipment(
@@ -144,12 +154,13 @@ function damageEquipment(
   batteryAt: (arm: string) => Pick<StationOutsideItem, "at" | "mount">,
   /** The strut it hit: its guns are all in reach, and nothing in the hull is. */
   arm?: string,
+  exact?: string,
 ): number {
   const [hit] = net.services.equipment
     .filter(
       (e) =>
-        e.wing === wing.id &&
-        (e.arm && batteryAt(e.arm).mount ? e.arm : undefined) === arm &&
+        (exact ? e.id===exact : e.wing === wing.id &&
+        (e.arm && batteryAt(e.arm).mount ? e.arm : undefined) === arm) &&
         !broken.has(e.id),
     )
     .map((e) => {
@@ -163,7 +174,7 @@ function damageEquipment(
       }
       return { e, d, reach };
     })
-    .filter(({ reach }) => arm || reach <= STATION_STRIKE_REACH_M)
+    .filter(({ reach }) => exact || arm || reach <= STATION_STRIKE_REACH_M)
     .sort((a, b) => a.d - b.d || (a.e.id < b.e.id ? -1 : 1));
   if (!hit) return 0;
   const catalog = shipComponentCatalogFor(net.services.catalog),
@@ -197,8 +208,14 @@ function damageEquipment(
   if (row) table.id.update(next);
   else table.insert(next);
   // From here the power network knows it: lights, lifts and shields follow.
-  if (state.state === "destroyed")
+  if (state.state === "destroyed"){
     changeStationFault(ctx, stationId, "broken", hit.e.id, true);
+    const host=ctx.db.stationPlanHost.stationId.find(stationId);
+    const part=catalog.components.find(c=>c.id===hit.e.component);
+    // Public piles may never disclose a place that is still hidden.
+    if(host?.stage==="public" && part?.weapon && hit.e.arm && ctx.db.salvageContainer)
+      shedStationGun(ctx,host,part,batteryAt(hit.e.arm).at);
+  }
   return before - hp;
 }
 
@@ -454,5 +471,21 @@ export function visibleStationBarrels(ctx: ViewContext) {
         barrelMask,
       }),
     );
+  });
+}
+
+/** The same station and range checks as visible gunfire. No plant, switches
+ * or other staff-only power information goes into an exterior reading. */
+export function visibleStationGunWounds(ctx:ViewContext){
+  const sees=stationsInSight(ctx);
+  return visibleStations(ctx).flatMap(host=>{
+    const shipId=PREFIX+host.stationId, rows=[...ctx.db.shipComponentDamage.by_ship.filter(shipId)];
+    if(!rows.length||!sees(host))return [];
+    const plan=stationStructureFor(ctx.db,host)?.plan, services=plan&&stationServicesOf(plan.id,plan.revision);
+    if(!plan || !services)return [];
+    const guns=new Set(stationBatteries(plan,services).flatMap(b=>b.guns.map(g=>"equipment:"+g.mount)));
+    const outside=rows.filter(r=>guns.has(r.objectId));
+    if(!outside.length)return [];
+    return [{shipId,wounds:writeShipWounds([],outside.filter(r=>r.hp<=0).map(r=>r.objectId.slice("equipment:".length)),exteriorHealth(outside))}];
   });
 }
