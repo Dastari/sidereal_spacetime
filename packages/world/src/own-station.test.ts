@@ -120,6 +120,14 @@ beforeAll(() => {
   toCounter(me);
 }, 120_000);
 
+it("tells somebody ashore the inside of their own ship, and nobody else", () => {
+  const known = (as = owner) => run(ownInstances, as).map(({ id }) => id);
+  // Also after the page was loaded anew: it is made ready before they step in.
+  expect(db().character.id.find(me).shipId).toBe(YARD_STATION);
+  expect(known()).toContain(wren);
+  expect(known(guest)).not.toContain(wren);
+});
+
 it("keeps the previous yard design usable in older worlds, without offering it for purchase", () => {
   expect(run(ownStationOffers)).toEqual([]);
   home = operator((ctx) =>
