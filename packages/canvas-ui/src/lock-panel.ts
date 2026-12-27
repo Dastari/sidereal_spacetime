@@ -20,9 +20,16 @@ export function drawLockPanel(
   choose: (action: string) => void,
 ) {
   drawPlate(ui, r, { accent: palette.gold });
+  if (panel.grade)
+    ui.button(
+      "lock-close",
+      "×",
+      { x: r.x + r.w - 42, y: r.y + 4, w: 38, h: 38 },
+      () => choose("Dismiss"),
+    );
   drawText(ui, nameText(panel.label), r.x + 12, r.y + 10, {
     size: 16,
-    width: r.w - 24,
+    width: r.w - (panel.grade ? 58 : 24),
     color: palette.text,
   });
   drawText(

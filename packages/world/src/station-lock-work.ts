@@ -153,7 +153,10 @@ function mistake(ctx: Context, actor: Actor, lock: Lock) {
 function done(ctx: Context, actor: Actor, work: Work) {
   if (work.action === "Cut") {
     if (!ctx.db.brokenLock.id.find(work.target))
-      ctx.db.brokenLock.insert({ id: work.target });
+      ctx.db.brokenLock.insert({
+        id: work.target,
+        sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
     bangOf(ctx, actor.id, rules.cutNoise);
   } else {
     const lock = nearbyLock(ctx, actor);

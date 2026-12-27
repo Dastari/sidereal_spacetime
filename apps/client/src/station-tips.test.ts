@@ -215,7 +215,7 @@ test("the wall of screens in the security room goes to the next camera and back"
         feeds,
       }).object("station:piece:hq/screen.wall.4-1")?.offers ?? [];
   // Without power the server sends no pictures, and there is nothing to switch.
-  expect(offers([])).toEqual([]);
+  expect(offers([]).map((o) => o.id)).toEqual(["use-lock"]);
   const at = { screenId: "screen-hq-wall", slot: 0 },
     [next] = offers([{ ...at, cameraId: "cam-atrium-1" }]);
   expect(next).toMatchObject({ label: "Next camera", blocked: false });
@@ -273,4 +273,35 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
   expect(offers("page:orion-quartermaster:board", 2.5)).toMatchObject([
     { near: true, page: { page: "jobs" } },
   ]);
+});
+
+test("Use lock belongs to the door, desk or vault in reach", () => {
+  const station = stationStructure("keystone", 3)!;
+  for (const [id, x, y] of [
+    ["council--traffic", 134, 127],
+    ["hq/top.monitor-1", 97.6, 49.4],
+    ["hq/locker.row.2-1", 92, 37.7],
+  ] as const) {
+    const tips = stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        deck: 3,
+        x,
+        y,
+      },
+      people: [],
+      lines: [],
+      ways: {
+        near: [{ sort: "door", id: "council--traffic" }],
+        door: () => undefined,
+        call: () => undefined,
+      },
+    });
+    expect(
+      tips.near
+        .flatMap((o) => o.offers)
+        .filter((o) => o.run.kind === "lock")
+        .map((o) => o.run),
+    ).toContainEqual({ kind: "lock", id });
+  }
 });

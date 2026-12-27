@@ -1,3 +1,4 @@
+import { LOCK_ITEMS } from "./lock-items";
 import { publishedOver } from "./published-definitions";
 import { CONTRABAND_DEFINITIONS } from "./contraband";
 import { PROVISION_DEFINITIONS } from "./provisions";
@@ -452,21 +453,14 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   ]);
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
-    ...[
-      ["bypass-tool", "Bypass tool"],
-      ["precision-bypass", "Precision bypass tool"],
-      ["card-copier", "Card copier"],
-      ["key-card", "Key card"],
-      ["lock-module", "Lock module"],
-    ].map(([id, name]): InventoryDefinition => ({
+    ...LOCK_ITEMS.map(([id, name]): InventoryDefinition => ({
       id,
       name,
       width: 1,
       height: 1,
       massKg: 0.2,
-      assetId: "data-pad",
-      crewItemId: "data-pad",
-      iconUrl: handheldGridIconUrl("data-pad"),
+      assetId: id,
+      crewItemId: id,
       equipSlot: "hand",
       category: "utility",
       role: "Access",

@@ -1578,6 +1578,8 @@ export function createGameUI(
     else if (state.trade) tradeWindow.leave(state.trade);
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
+    else if (state.lockPanel?.grade)
+      return currentActions.operateLock?.(state.lockPanel.target, "Dismiss");
     else if (objectDetails?.isOpen()) objectDetails.close();
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
@@ -3254,6 +3256,7 @@ export function createGameUI(
             ...(showCombat ? [weapon] : []),
             ...(lock ? [airlock] : []),
             ...(details ? [details] : []),
+            ...(stationPanel ? [stationPanel] : []),
             ...(seat ? [seat] : []),
           ],
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },

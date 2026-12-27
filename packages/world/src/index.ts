@@ -704,6 +704,7 @@ import * as ownStationTrade from "./own-station-trade";
 import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
+import { stepLockMaintenance } from "./station-lock-maintenance";
 import { stepStationEconomy } from "./station-economy";
 import {
   stepDeliveryShips,
@@ -1435,6 +1436,8 @@ const db = schema(
     lockTaking: lockTables.lockTaking,
     lockWork: lockTables.lockWork,
     lockWear: lockTables.lockWear,
+    lockFocus: lockTables.lockFocus,
+    lockRestock: lockTables.lockRestock,
     brokenLock: lockTables.brokenLock,
     accessCard: lockTables.accessCard,
     accessPass: lockTables.accessPass,
@@ -2735,6 +2738,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
+    stepLockMaintenance(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
     stationHauls.stepStationHauls(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
@@ -3285,6 +3289,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
     areaPasses.stepAreaPasses(ctx);
+    locks.stepLockPanels(ctx);
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,

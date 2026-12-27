@@ -188,7 +188,15 @@ export function checkAreas(ctx: Ctx, stationId: string) {
         ) + rules.warningSeconds,
       );
       if (!same || !old || !["first", "last"].includes(old.stage)) {
-        set("first", "Private area · Please leave", seconds);
+        const standing = ctx.db.stationStanding.id.find(
+          lockKey(stationId, "standing", characterId),
+        );
+        if (
+          room.area === "private" &&
+          (standing?.value ?? 0) < -rules.warningDebt
+        )
+          set("last", "Last warning · Leave now", seconds);
+        else set("first", "Private area · Please leave", seconds);
         continue;
       }
       if (!old.message) {
@@ -233,8 +241,13 @@ export function checkAreas(ctx: Ctx, stationId: string) {
         table = ctx.db.stationStanding,
         prior = table.id.find(id);
       const value = Math.max(-100, (prior?.value ?? 0) - rules.standingLoss);
-      if (prior) table.id.update({ id, value });
-      else table.insert({ id, value });
+      const row = {
+        id,
+        value,
+        sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      };
+      if (prior) table.id.update(row);
+      else table.insert(row);
       message = "Escorted out · Standing " + value;
     }
     save(ctx, {

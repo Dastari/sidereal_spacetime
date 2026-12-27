@@ -11,7 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
-import { propertyAllows } from "./station-lock-rights";
+import { propertyAllows, lockKey } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -420,10 +420,33 @@ export function pressShipButton(
       throw new SenderError("The panel does not respond to you");
   } else throw new SenderError("Move closer to the button");
   // Walk the authored wiring, including controllers. Never block an interior airlock exit.
+  // Cycling out closes the inner door. Do not require its entry credential
+  // to seal it. The reverse cycle, from vacuum, still checks that lock.
+  const { graph, chambers } = binding.logic;
+  const pressed = graph.wires.get(panel.deviceId + ".pressed");
+  const direct = pressed?.length === 1 && pressed[0];
+  const chamber =
+    direct &&
+    panel.side === "interior" &&
+    chambers.find(
+      (c) => c.room === panel.room && c.controllerId === direct.device,
+    );
+  const state =
+    chamber && logicDeviceState(ctx.db, binding, chamber.controllerId);
+  const closing =
+    direct &&
+    chamber &&
+    (direct.port === "open_outer" ||
+      (direct.port === "cycle" &&
+        state &&
+        state.kind === "airlock-controller" &&
+        state.phase === "pressurised"))
+      ? chamber.controllerId + ".inner"
+      : undefined;
   const connected = new Set([panel.deviceId]);
   for (const device of connected)
     for (const [port, links] of binding.logic.graph.wires) {
-      if (port.startsWith(device + "."))
+      if (port !== closing && port.startsWith(device + "."))
         for (const link of links) connected.add(link.device);
     }
   for (const door of binding.logic.doors) {
@@ -443,7 +466,14 @@ export function pressShipButton(
         ctx.timestamp.microsSinceUnixEpoch,
       )
     )
-      throw new SenderError("The door is locked");
+      throw new SenderError(
+        door.innerRoom &&
+          ctx.db.propertyLock.id.find(
+            lockKey(args.shipId, "private", door.innerRoom),
+          )
+          ? "Private room · Invitation only"
+          : "The door is locked",
+      );
   }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
 }

@@ -29,6 +29,7 @@ import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { factionDeals } from "./faction-relations";
 import { openWork } from "./open-work";
+import { rewardStationJob } from "./station-lock-maintenance";
 import { payPatrol } from "./progression";
 import { refreshStationWork } from "./rules/work";
 import { shipMotionOf } from "./ship-motion";
@@ -233,6 +234,7 @@ export function payJobTo(
     earned: pay.earned,
   });
   payPatrol(ctx, actor.id, job.name);
+  rewardStationJob(ctx, stationId, actor.id);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
