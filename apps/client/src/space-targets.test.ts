@@ -207,7 +207,7 @@ it("reads the speed of a ship only with the telemetry of a strong scanner", () =
 });
 
 it("names each kind in a few words for the card, and of a strange ship nothing that is not known", () => {
-  const line = (key: string, tier = 0) =>
+  const details = (key: string, tier = 0) =>
     targetDetails(
       world({
         visibleShipDescriptions: table("shipId", [
@@ -225,7 +225,15 @@ it("names each kind in a few words for the card, and of a strange ship nothing t
       key,
       from,
       places,
-    )!.brief!.line;
+    )!;
+  const line = (key: string, tier?: number) => details(key, tier).brief!.line;
+  // The card shows both as unknown: one of them missing would say something.
+  const unknown = (tier: number) =>
+    details("space:ship:other", tier)
+      .stats.filter(({ unknown }) => unknown)
+      .map(({ label }) => label);
+  for (const tier of [0, 1])
+    expect(unknown(tier)).toEqual(expect.arrayContaining(["Shields", "Hull"]));
   expect(line("space:ship:other")).toBe("Ship · not identified");
   expect(line("space:ship:other", 1)).toBe("Ship · not identified");
   expect(line("space:ship:other", 2)).toMatch(/^S · Wren/);

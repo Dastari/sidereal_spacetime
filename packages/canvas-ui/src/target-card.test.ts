@@ -102,6 +102,10 @@ it("says what is left of it, and what nobody aboard knows", () => {
     ["Hull", 62],
     ["Engine", 45],
   ]);
+  // Nothing under the guns is not the same as nothing known.
+  expect(model("ship", {}).meters[2]).toMatchObject({
+    ...{ label: "Aimed part", empty: true },
+  });
   const blind = model("unknown");
   expect(blind.meters.map(({ percent }) => percent)).toEqual([
     undefined,
