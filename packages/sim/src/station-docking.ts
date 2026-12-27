@@ -275,7 +275,7 @@ export type BerthFitResult =
 export const BERTH_REFUSAL_TEXT: Record<BerthRefusal, string> = {
   "no-such-berth": "No such berth",
   "too-big": "Too small for your ship",
-  "collars-only": "Your ship is too large for a landing pad. Dock at a collar",
+  "collars-only": "Your ship is too large for a landing pad",
   "kept-for-large": "Kept for large ships",
   "no-airlock": "Your ship has no airlock",
   "no-cargo-door":
@@ -532,16 +532,51 @@ export function berthOffers(
   });
 }
 
+/** Why the station cannot take this ship at the berth it asks for, or at any, and which ones would do.
+ * Undefined: it can, now or later. */
+export function berthRefusal(
+  plan: StationPlan,
+  ship: ShipDockProfile,
+  wanted = "",
+): string | undefined {
+  const all = berthOffers(plan, ship, { taken: new Set(), closed: new Set() }),
+    asked = all.find(({ berthId }) => berthId === wanted),
+    // Nobody can walk off at a cargo bay, so it is no answer to somebody who asks for a berth.
+    fit = all.filter(
+      ({ state, kind }) => state !== "unfit" && kind !== "cargo",
+    );
+  if (wanted ? asked && asked.state !== "unfit" : fit.length) return;
+  if (wanted && !asked) return BERTH_REFUSAL_TEXT["no-such-berth"];
+  if (asked?.kind === "cargo") return asked.note;
+  if (!ship.airlocks.length)
+    return "This ship has no airlock that can open to a station";
+  if (fit.length) {
+    const names = fit.slice(0, 3).map(({ berthId }) => berthId);
+    return `${wanted}: ${asked!.note}. Dock at ${names.join(" or ")}`;
+  }
+  const largest = shipBerths(plan)
+    .filter(({ kind }) => kind !== "cargo")
+    .map(({ maxClass }) => maxClass)
+    .reduce<ShipClass>((a, b) => (CLASS_RANK[b] > CLASS_RANK[a] ? b : a), "XS");
+  return CLASS_RANK[ship.shipClass] > CLASS_RANK[largest]
+    ? `Your ship is too large to dock here. It is class ${ship.shipClass}, and the berths take up to ${largest}`
+    : "No berth here has room for a ship of this shape";
+}
+
 /**
- * The berth traffic control gives: the one asked for, else the first free one. `undefined` means
+ * The berth traffic control gives: the one asked for, else a free one, the nearest. `undefined` means
  * wait. A ship that fits nowhere is refused before this is asked. A cargo bay is only for ships that
  * ask for it: nobody can walk off there.
  */
 export function assignBerth(
   offers: readonly BerthOffer[],
   wanted = "",
+  /** How far each one is from the ship. Without it they count in the order of the plan. */
+  farM: (berthId: string) => number = () => 0,
 ): string | undefined {
-  const free = offers.filter(({ state }) => state === "free");
+  const free = offers
+    .filter(({ state }) => state === "free")
+    .sort((a, b) => farM(a.berthId) - farM(b.berthId));
   if (wanted) return free.find(({ berthId }) => berthId === wanted)?.berthId;
   // A pad first: its ship is out of everybody's way within seconds.
   return (

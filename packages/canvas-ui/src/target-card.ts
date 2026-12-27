@@ -7,6 +7,7 @@
 import {
   dockingChip,
   dockingKey,
+  leavesBerth,
   dockingWords,
   cargoButtons,
   primary,
@@ -97,7 +98,7 @@ export function cardActions(
     add = (id: string, label: string, run: () => void, more = {}) =>
       out.push({ id, label, icon: iconOf(id), run, ...more });
   if (berth) {
-    const docked = berth.phase === "docked",
+    const docked = leavesBerth(berth),
       key = dockingKey(berth);
     for (const { id, text } of berth.cargo ? cargoButtons(berth.cargo) : [])
       add(
