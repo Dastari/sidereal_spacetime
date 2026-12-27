@@ -7,6 +7,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { expect, it } from "vitest";
 import { areaFarFragment, FAR_JOIN } from "./area-far";
+import { createAreaLies } from "./area-lies";
 import { createAreaFog } from "./area-fog";
 import { createReliefPixels } from "./area-relief";
 
@@ -17,13 +18,18 @@ it("stands from far above in place of the slices, and never at the helm or besid
     noise = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
     fog = createAreaFog(scene, root, noise),
     look = fullAreaAmbience({ look: "grey-fog" }).fog as never,
+    lies = createAreaLies(scene),
     seen = (height: number) => {
       camera.position.set(0, height, 0.1);
       camera.setTarget(Vector3.Zero());
       camera.getViewMatrix(true);
-      fog.update(1, camera, { fog: look, x: 0, y: 0, age: 0 });
+      fog.update(1, camera, {
+        ...{ fog: look, x: 0, y: 0, age: 0 },
+        far: { lies, fog: look, shown: 1, slope: [0, 0] },
+      });
       return fog.far.every((sheet) => sheet.isEnabled());
     };
+  lies.update(0, 0, () => 1);
   // Its picture is not painted yet: the slices do it all.
   expect(seen(2500)).toBe(false);
   let parts = 0;

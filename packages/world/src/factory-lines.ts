@@ -1069,7 +1069,7 @@ function freeMachines(ctx: Context, line: LineRow) {
         "common",
         n,
         Infinity,
-        id === made ? CRAFTED_ITEM_SOURCE : undefined,
+        id === made ? n : 0,
         stockGrade(id),
       );
   }

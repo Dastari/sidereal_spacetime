@@ -54,6 +54,7 @@ import {
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
 import { fitFirstCrate } from "./first-cargo";
+import { takeLot } from "./goods-origin";
 import { connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
 import { assertShipSizeAllowed } from "./hull-plans";
@@ -78,6 +79,7 @@ import {
   clearQueueWake,
   fittedIn,
   giveBack,
+  goodsOfQueue,
   pauseQueue,
   reserveAvailableMaterials,
   resumeQueue,
@@ -224,7 +226,7 @@ export function startNewShip(
       originLocal,
       droneLevel: itemLevel,
     })),
-    { reserved, missing, craftedDefs } = reserveAvailableMaterials(
+    { reserved, missing, origins } = reserveAvailableMaterials(
       ctx,
       actor,
       shipId,
@@ -248,7 +250,7 @@ export function startNewShip(
     workSecondsUsed: 0,
     reservedJson: JSON.stringify(reserved),
     spentJson: "{}",
-    craftedJson: JSON.stringify(craftedDefs),
+    craftedJson: JSON.stringify(origins),
     status: waits ? "paused_missing_material" : "active",
     statusReason: waits ? missingMaterialGuidance(missing) : "",
     materialsRevision: SHIP_MATERIALS_REVISION,
@@ -298,7 +300,7 @@ export function wakeNewShip(
 
   const reserved = JSON.parse(queue.reservedJson) as Bill,
     spent = JSON.parse(queue.spentJson) as Bill,
-    crafted = new Set(JSON.parse(queue.craftedJson || "[]") as string[]);
+    { all, origins } = goodsOfQueue(queue);
   for (const [id, n] of Object.entries(step.materialBill)) {
     addBill(reserved, { [id]: n }, -1);
     addBill(spent, { [id]: n });
@@ -306,7 +308,8 @@ export function wakeNewShip(
   if (last) launch(ctx, queue, actor, catalog, spent);
   if (actor.connected) payFitted(ctx, actor.id, fittedIn(step, catalog));
   if (last) {
-    giveBack(ctx, actor, shipId, stationId, reserved, crafted, {});
+    takeLot(all, origins, spent);
+    giveBack(ctx, actor, shipId, stationId, reserved, origins, {});
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -319,6 +322,7 @@ export function wakeNewShip(
     workSecondsUsed: queue.workSecondsUsed + step.workSeconds,
     reservedJson: JSON.stringify(reserved),
     spentJson: JSON.stringify(spent),
+    craftedJson: JSON.stringify(origins),
     revision: queue.revision + 1n,
   });
   scheduleQueueWake(ctx, shipId, ends);

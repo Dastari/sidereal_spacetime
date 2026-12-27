@@ -36,24 +36,87 @@ export function chartPortraits(ui: CanvasUI) {
   };
 }
 
+/** Towards the nearest star on the map, as long as one. */
+function lightFrom(
+  stars: readonly ChartPoint[],
+  { x, y }: ChartPoint,
+): ChartPoint | undefined {
+  let near = Infinity,
+    light: ChartPoint | undefined;
+  for (const star of stars) {
+    const far = Math.hypot(star.x - x, star.y - y);
+    if (far < near && far > 0) {
+      near = far;
+      light = { x: (star.x - x) / far, y: (star.y - y) / far };
+    }
+  }
+  return light;
+}
+/**
+ * The pictures are lit from the front, so the map says where the star of a planet is. The side towards it is as
+ * colourful as the picture and a little brighter, only the far part is dark, and its rim is still seen on the map.
+ */
+function drawLight(
+  c: CanvasRenderingContext2D,
+  { x, y }: ChartPoint,
+  r: number,
+  light: ChartPoint,
+) {
+  // Rings round a place that lies `at` radii towards the star, clear at `near` and full at `far`.
+  const rings = (at: number, near: number, far: number, colour: string) => {
+    const cx = x + light.x * r * at,
+      cy = y + light.y * r * at,
+      inner = Math.min(near, far),
+      outer = Math.max(near, far),
+      fill = c.createRadialGradient(cx, cy, r * inner, cx, cy, r * outer);
+    for (let i = 0; i <= 4; i++) {
+      const share = (i / 4) ** 1.6;
+      fill.addColorStop(
+        near < far ? i / 4 : 1 - i / 4,
+        `rgba(${colour},${share})`,
+      );
+    }
+    c.fillStyle = fill;
+    c.fill();
+  };
+  c.save();
+  c.beginPath();
+  c.arc(x, y, r * 1.02, 0, 2 * Math.PI);
+  c.globalAlpha = 0.86;
+  rings(1.2, 1.28, 2.02, "3,5,14");
+  c.globalAlpha = 0.45;
+  rings(0.25, 1.08, 1.3, "120,165,225");
+  // Brighter without a veil: dark ground stays dark.
+  c.globalCompositeOperation = "color-dodge";
+  c.globalAlpha = 1;
+  rings(1.2, 1.55, 0.1, "138,122,92");
+  c.restore();
+}
+
 export function layoutBodies(
   bodies: readonly Body[],
   project: (p: ChartPoint) => ChartPoint,
   width: number,
   height: number,
 ) {
+  const stars = bodies
+    .filter((body) => body.kind === "star")
+    .map(project)
+    .filter(({ x, y }) => Number.isFinite(x + y));
   const ranked = bodies
     .map((body) => {
       const asset = body.appearance && celestialAsset(body.appearance);
       const radius =
         body.kind === "star" ? 26 : asset && asset.style === "moon" ? 10 : 18;
+      const pixel = project(body);
       return {
         id: body.id,
         name: body.name,
         point: body,
-        pixel: project(body),
+        pixel,
         radius,
         asset: asset || undefined,
+        light: body.kind === "star" ? undefined : lightFrom(stars, pixel),
       };
     })
     .sort((a, b) => b.radius - a.radius);
@@ -96,11 +159,13 @@ export function drawBodies(
     asset,
     name,
     nearby,
+    light,
   } of marks) {
     const image = asset && portrait(asset.id);
     if (image && asset) {
       const r = radius / portraitRadiusFraction(asset.id);
       c.drawImage(image, x - r, y - r, r * 2, r * 2);
+      if (light) drawLight(c, { x, y }, radius, light);
     } else {
       c.beginPath();
       c.arc(x, y, 5, 0, 2 * Math.PI);

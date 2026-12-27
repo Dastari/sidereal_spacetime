@@ -1310,6 +1310,27 @@ export function readStationThingId(selected: string | undefined) {
     : undefined;
 }
 
+/** Parts of a production line: `<line>#<part>`, and `<line>#<slot>:<stock key>` for
+ * a crate on a belt. */
+export const linePartId = (line: string, part: string | number) =>
+  `${line}#${part}`;
+export const lineCrateId = (line: string, slot: number, product = "") =>
+  linePartId(line, `${slot}:${product}`);
+/** Reads them again. The key of graded goods ends in `#G2` or `#G3`, and the id of a
+ * line may hold both separators, so a crate is cut at its slot number. */
+export function readLinePart(
+  sort: StationThingSort,
+  id: string,
+): { line: string; part: string; product?: string } | undefined {
+  const [, line, part, product] =
+    (sort === "crate" ? /^(.+)#(\d+)(?::(.*))?$/s : /^(.+)#([^#]*)$/s).exec(
+      id,
+    ) ?? [];
+  return line === undefined
+    ? undefined
+    : { line, part: part!, ...(product && { product }) };
+}
+
 export interface StationPieceRow {
   /** `<room>/<kind>-<n>`, the n-th of its kind, as seats and goods name it. */
   id: string;
