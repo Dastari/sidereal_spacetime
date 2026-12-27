@@ -30,6 +30,7 @@ import {
 import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
 import { courseTo, goalPlaces, placesOf } from "./places";
@@ -6140,6 +6141,9 @@ export default function App({
     lastTarget.current = { key, at: now, of: live.current, view, approach };
     return view;
   };
+  const [wholeTarget] = useState(() =>
+    targetWindowChoice(() => live.current.actor?.id),
+  );
   const chooseTarget = (row: string) => {
     const conn = connection.current,
       key = contactKeyNow.current,
@@ -7215,6 +7219,7 @@ export default function App({
                       return hint;
                     },
                     docking: dockingActions(),
+                    whole: wholeTarget,
                   },
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],

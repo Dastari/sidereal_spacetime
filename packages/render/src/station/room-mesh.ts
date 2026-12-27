@@ -102,6 +102,8 @@ const CEILING_M = 3.5;
  * meet in a corner, the ends of one would lie in the planes of the other. Not 1 to 3 mm: there are the
  * jambs of the doors. */
 const CORNER_M = { along: 0.0035, up: 0.0015 };
+/** Half the foot of a rib. */
+const RIB_HALF_M = 0.22;
 /** Pieces of the furnishing that one walks below. */
 const DECK_ON_LEGS = /^(gantry|walkway|crane)\./;
 
@@ -559,6 +561,14 @@ export function* stationRoomSteps(
           pieces.railing(edge, { length });
           pieces.voidEdge(edge, { length });
         }
+        // Walls are lower than a deck is high: below the wall over a hall one looked past the beam.
+        if (worn && room.kind === "void" && /^(wall|hull)$/.test(wall.kind))
+          sink.box(
+            "secondary",
+            [0.004, 0, height - plan.deckPitchM - 0.02],
+            [length - 0.004, 0.2, 0.01],
+            { shade: 0.8 },
+          );
         const cargo =
           wall.kind === "curtain" &&
           stationCargoBay(station, roomId, side, from);
@@ -689,6 +699,21 @@ export function* stationRoomSteps(
     glowOf,
     furnitureSolidOpts,
   );
+  // Ribs of the plan on one stretch of wall, clear of its ends.
+  const ribs = station.furnish?.ribs?.[roomId]?.map((at) =>
+      wingToStation(wingOf(plan, room.wing), at),
+    ),
+    ribsOn = (side: StationSide, from: StationPoint, length: number) =>
+      ribs?.flatMap(([x, y]) => {
+        const [dx, dy] = [x - from[0], y - from[1]],
+          [c, s] = [Math.cos(side.turn), Math.sin(side.turn)],
+          along = dx * c + dy * s;
+        return Math.abs(dy * c - dx * s) < 0.05 &&
+          along > RIB_HALF_M &&
+          along < length - RIB_HALF_M
+          ? [along]
+          : [];
+      });
   const drawSide = (
     side: StationSide,
     low: boolean,
@@ -722,6 +747,7 @@ export function* stationRoomSteps(
           length,
           low,
           rock: room.mood!.wall === "rock",
+          ribs: ribsOn(side, from, length),
           seed: look(from).seed,
           far,
         });
