@@ -124,6 +124,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     return true;
   };
   function arrange(l: EntryLayout) {
+    if (ui.phone) return ui.phone.storySpace(ui, l, page === "details");
     const m = Math.max(l.margin, 10),
       w = ui.width - m * 2;
     const top = ui.height < 600 ? l.brand.y + 44 : Math.max(78, l.brand.y + 66);
@@ -164,7 +165,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         ? "Choose a background"
         : story.name;
     const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
-    header.h = Math.min(64, header.h);
+    header.h = ui.phone ? 48 : Math.min(64, header.h);
     ui.panel(header, true);
     drawText(
       ui,
@@ -202,7 +203,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       paint: (c: ReturnType<typeof column>, h: number) => void,
     ) => {
       ui.panel(r, true);
-      const pad = r.w > 400 ? 20 : 12;
+      const pad = ui.phone ? 10 : r.w > 400 ? 20 : 12;
       scroll.draw(
         { x: r.x + pad, y: r.y + pad, w: r.w - pad * 2, h: r.h - pad * 2 },
         (view) => {
@@ -363,7 +364,9 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         review
           ? "Create character"
           : preview
-            ? "Preview " + story.name
+            ? ui.phone
+              ? "Preview"
+              : "Preview " + story.name
             : "Review character",
         { ...bar, x: bar.x + bar.w - fw, w: fw },
         () => {

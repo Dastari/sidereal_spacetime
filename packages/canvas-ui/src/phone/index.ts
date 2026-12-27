@@ -8,6 +8,7 @@ export { layout, clearMarkers, moveCoveredObjectives, zones } from "./play";
 export { accessOpen, backAccess, accessPage } from "./access";
 export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
+export { qualitySection, graphicChoices } from "./graphics";
 export { menu, backMenu } from "./menu";
 export { bag, backBag, inspectWorn, viewingWorn } from "./bag";
 export { pinch } from "../kit/phone/pinch";
@@ -23,6 +24,8 @@ export { conversation, pageLinks, overview, character } from "./services";
 export {
   entrySpace,
   editorSpace,
+  storySpace,
+  typingName,
   accountPage,
   loadingPage,
   rosterPage,
