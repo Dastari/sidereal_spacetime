@@ -1,3 +1,4 @@
+import { LOCK_ITEMS } from "./lock-items";
 import { publishedOver } from "./published-definitions";
 import { CONTRABAND_DEFINITIONS } from "./contraband";
 import { PROVISION_DEFINITIONS } from "./provisions";
@@ -452,6 +453,30 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   ]);
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
+    ...LOCK_ITEMS.map(([id, name]): InventoryDefinition => ({
+      id,
+      name,
+      width: 1,
+      height: 1,
+      massKg: 0.2,
+      assetId: id,
+      crewItemId: id,
+      equipSlot: "hand",
+      category: "utility",
+      role: "Access",
+      maxStack: 1,
+    })),
+    {
+      id: "station-core",
+      name: "Station core",
+      width: 16,
+      height: 12,
+      massKg: 3600,
+      assetId: "station-core",
+      iconUrl: "/assets/crew/field-items-r001/icons/station_core.png",
+      role: "Load on a cargo grid, then place from the helm",
+      maxStack: 1,
+    },
     ...LAB_DEFINITIONS,
     ...[...SHIP_AMMO_DEFINITIONS, ...SHIP_PART_DEFINITIONS].map((d) => ({
       ...d,

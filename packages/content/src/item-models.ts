@@ -54,6 +54,7 @@ const partModel = (id: string) => ({
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. */
 const GOODS = new Map<string, { key: string; picture?: string }>([
+  ["station-core", { key: "item.station_core" }],
   // The builder drones that fly out of a bay, folded (#986).
   ["repair-drone", { key: "item.builder_drone" }],
   ["power-cell", { key: "item.power_cell" }],

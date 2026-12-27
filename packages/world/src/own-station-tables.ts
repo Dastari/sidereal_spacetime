@@ -7,9 +7,9 @@ export const ownStation = table(
   {
     shipId: t.string().primaryKey(),
     characterId: t.string().unique(),
-    /** As they were called when they bought it. Here, so that the map does not follow every step of them. */
+    /** As they were called when they placed it. Here, so that the map does not follow every step of them. */
     ownerName: t.string(),
-    /** The station that sold it, which also takes it back. */
+    /** Legacy yard ID. Empty on fabricated stations. */
     soldBy: t.string(),
     createdMicros: t.i64(),
   },
@@ -39,12 +39,12 @@ export const ownStationGuestProjection = t.row("OwnStationGuest", {
 export const ownStationOfferProjection = t.row("OwnStationOffer", {
   stationId: t.string().primaryKey(),
   systemId: t.string(),
-  /** Where the yard stands. */
+  /** Origin of the helm preview or the yard taking a station back. */
   x: t.f64(),
   y: t.f64(),
   /** JSON list of what a new station keeps away from (`StationBlock`). */
   blocksJson: t.string(),
-  /** Why the caller cannot buy one now. */
+  /** Reserved for placement refusals. */
   refusal: t.string(),
   /** Their own, when they have one, and what the yard pays for it now. */
   ownId: t.string(),

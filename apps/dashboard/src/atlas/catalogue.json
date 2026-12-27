@@ -24541,6 +24541,40 @@
     "icon": "/assets/crew/field-items-r001/icons/builder_drone.png"
   },
   {
+    "id": "crew/field-items-r001/field/bypass_tool",
+    "name": "Bypass tool",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/bypass_tool.glb",
+    "triangles": 1136,
+    "materials": [
+      "tool:alloy",
+      "tool:amber",
+      "tool:rubber",
+      "tool:signal",
+      "tool:slate"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/bypass_tool.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/card_copier",
+    "name": "Card copier",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/card_copier.glb",
+    "triangles": 904,
+    "materials": [
+      "tool:alloy",
+      "tool:amber",
+      "tool:blue",
+      "tool:ceramic",
+      "tool:rubber",
+      "tool:signal",
+      "tool:slate"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/card_copier.png"
+  },
+  {
     "id": "crew/field-items-r001/field/cargo_box",
     "name": "Cargo box",
     "group": "Equipment",
@@ -24785,6 +24819,32 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/grenade.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/key_card",
+    "name": "Key card",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/key_card.glb",
+    "triangles": 400,
+    "materials": [
+      "tool:amber",
+      "tool:blue",
+      "tool:brass",
+      "tool:ceramic",
+      "tool:slate"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/key_card.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/lock_module",
+    "name": "Lock module",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/lock_module.glb",
+    "triangles": 1364,
+    "materials": ["tool:alloy", "tool:brass", "tool:rubber", "tool:slate"],
+    "icon": "/assets/crew/field-items-r001/icons/lock_module.png"
   },
   {
     "id": "crew/field-items-r001/field/loot_crate",
@@ -25757,6 +25817,23 @@
     "icon": "/assets/crew/field-items-r001/icons/power_cell.png"
   },
   {
+    "id": "crew/field-items-r001/field/precision_bypass",
+    "name": "Precision bypass",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/precision_bypass.glb",
+    "triangles": 1684,
+    "materials": [
+      "tool:alloy",
+      "tool:brass",
+      "tool:ceramic",
+      "tool:rubber",
+      "tool:signal",
+      "tool:slate"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/precision_bypass.png"
+  },
+  {
     "id": "crew/field-items-r001/field/repair_box",
     "name": "Repair box",
     "group": "Equipment",
@@ -26023,6 +26100,25 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/silencer_s.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/station_core",
+    "name": "Station core",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/station_core.glb",
+    "triangles": 2960,
+    "materials": [
+      "core:alloy",
+      "core:frame",
+      "core:industry",
+      "core:ivory",
+      "core:lamp",
+      "core:rubber",
+      "core:solar",
+      "core:trace"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/station_core.png"
   },
   {
     "id": "crew/field-items-r001/field/stun_gun",

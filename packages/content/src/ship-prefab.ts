@@ -1323,6 +1323,8 @@ export function prefabBounds(
 /** Ship origin used by rendering and authority: centre of deck 0's structure bounding box
  * (keeps deck-0 ship-local coordinates invariant when upper decks are stacked). */
 export function prefabOrigin(doc: ShipPrefabDocumentV1): [number, number] {
+  // Extending an anchored station must never move its collar or anything aboard.
+  if (doc.id === "ind.s.station-core") return [7, 0];
   if (isWayfarerGameplay(doc)) return [0, 0];
   const deck0 = doc.volumes.filter((v) => v.deck === 0);
   const [x0, y0, x1, y1] = prefabBounds(

@@ -182,3 +182,16 @@ test("the lamps are never in alarm while a drone aims or fires", () => {
   expect(watchSignal("calm", false)).toBe("patrol");
   expect(watchSignal("dead", true)).toBe("off");
 });
+test("each red room has a clear patrol route", () => {
+  const station = stationStructure("keystone", KEYSTONE_PLAN.revision)!;
+  for (const room of station.plan.rooms.filter(
+    (r) => r.area === "restricted",
+  )) {
+    const beat = WATCH_BEATS.keystone!.find((b) => b.rooms.includes(room.id))!;
+    const model = compileBeat(station, beat);
+    const [a, b] = beat.round;
+    expect
+      .soft(clearWalk(model, ...a!, ...b!, DRONES.trooper.radiusM), room.id)
+      .toBe(true);
+  }
+});

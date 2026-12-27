@@ -136,9 +136,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
 
         // Which parts are short is for the owner and the crew (#337).
         if (power[1].shortJson) untrue.push(`${what}: a guest reads the parts`);
+        // So is how far the ship can be detected.
+        const hidden = { shortJson: "", signalThermal: -1, signalEm: -1 };
+        if (json({ ...power[1], ...hidden }) !== json(power[1]))
+          untrue.push(`${what}: a guest reads the signals`);
         const [mine, theirs] = [
-          { ...power[0], tick: "", shortJson: "" },
-          { ...power[1], tick: "", shortJson: "" },
+          { ...power[0], ...hidden, tick: "" },
+          { ...power[1], ...hidden, tick: "" },
         ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
         guestPower.push({ ...power[1], figures: json(theirs) });

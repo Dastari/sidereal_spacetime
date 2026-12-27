@@ -359,7 +359,8 @@ export function createVoxelHeldItem(
   const hand = () => crew.joints.get("prop.R")!;
   const toHand = (visual: HeldItemVisual) => {
     visual.root.parent = hand();
-    if (visual.item.id === "data-pad") return fitStudyDataPad(visual.root);
+    if (["data-pad", "key-card", "card-copier"].includes(visual.item.id))
+      return fitStudyDataPad(visual.root);
     visual.root.rotationQuaternion = Quaternion.Identity();
     visual.root.position.setAll(0);
   };

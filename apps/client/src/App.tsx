@@ -1,3 +1,4 @@
+import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
@@ -127,6 +128,7 @@ import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
 import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
 import { rescueLook, rescueState } from "./rescue";
@@ -1404,6 +1406,7 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
+            () => openBuilder.current(),
           );
         case "atmosphere":
           return openAtmosphereService(
@@ -1685,6 +1688,11 @@ export default function App({
   // The server decides which of the account's characters is active.
   const actor = (c ? activeCharacter(c.db) : undefined) as
     CharacterRow | undefined;
+  const inbox = useMemo(chatInbox, []);
+  useEffect(
+    () => (c ? inbox.attach(c, () => gui.current?.invalidate()) : undefined),
+    [c, inbox],
+  );
   const passengerInterior =
     c && actor
       ? [...c.db.currentPassengerInterior.iter()].find(
@@ -2845,6 +2853,12 @@ export default function App({
     inspectedScreen &&
     actor &&
     pageScreenDetails(inspectedScreen, { x: actor.localX, y: actor.localY });
+  const trade =
+    ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined;
+  const traders =
+    c && actor && ready && !seated && !trade
+      ? tradeTargets(c, actor, deckHere)
+      : [];
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
       ? stationSpot.current && stationHere
@@ -3262,7 +3276,12 @@ export default function App({
           : []),
         ...(ready && c && ownStationHere(c.db)
           ? [{ id: "own-station", label: "Your station" }]
-          : []),
+          : ready &&
+              c &&
+              seated &&
+              [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+            ? [{ id: "own-station", label: "Place station core" }]
+            : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];
@@ -4089,7 +4108,8 @@ export default function App({
               actions: [],
             }
           : selectedObject?.startsWith(STATION_THING_PREFIX)
-            ? (screenDetails ?? stationDetails)
+            ? (screenDetails ??
+              tradeCard(traders, selectedObject, stationDetails))
             : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
               ? prefabDetails && {
                   ...prefabDetails,
@@ -4182,10 +4202,15 @@ export default function App({
         stationWays?.notice ??
         (lawStage === "open" && servicePanel !== "law"
           ? ({ kind: "case" } as const)
-          : undefined))
+          : undefined) ??
+        (evaBody || stationHere ? undefined : radiation?.notice))
       : c && ready && actor?.connected
         ? (stationAttackNotice(c.db) ??
           (seated ? radiation?.notice : undefined))
+        : undefined,
+    lockPanel:
+      c && ready && actor?.connected
+        ? [...c.db.ownLockPanel.iter()][0]
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:
@@ -4224,6 +4249,7 @@ export default function App({
             home: ship,
           })
         : undefined,
+    trade,
     inventory: {
       ...inventory,
       medkit,
@@ -4509,6 +4535,7 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
+        owner: ownsCurrentShip,
         foreign:
           !!prefabShip &&
           !ownsCurrentShip &&
@@ -4604,8 +4631,8 @@ export default function App({
     if (sits && !near.some(({ own }) => own))
       near = [...near, ownSeatObject("seated", at)];
     return {
-      near,
-      object,
+      near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
+      object: (id) => traders.find((t) => t.id === id) ?? object(id),
       actor: {
         pose,
         dead,
@@ -5143,6 +5170,16 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action === "trade") {
+      const target = readStationThingId(placementId);
+      if (connectionNow && target?.sort === "person") {
+        setSelectedObject(undefined);
+        void perform(() =>
+          connectionNow.reducers.requestPlayerTrade({ characterId: target.id }),
+        );
+      }
+      return;
+    }
     if (action === REFILL_SUIT_PROPELLANT) {
       if (connectionNow?.isActive && live.current.actor?.connected)
         void perform(async () => {
@@ -5817,6 +5854,15 @@ export default function App({
         );
       case "fixture":
         return openFixture(command.action);
+      case "lock":
+        return void perform(() =>
+          current.reducers.operateLock({
+            action: "Inspect",
+            target: command.id,
+            expectedRevision: 0n,
+            operationId: createOperationId(),
+          }),
+        );
       case "door":
         return void perform(() =>
           current.reducers.pressStationDoor({ doorId: command.id }),
@@ -6711,6 +6757,13 @@ export default function App({
                   signOut: () => onSignOutRef.current(),
                   nearPage: pageScreens.near,
                   eachFrame: pageScreens.tick,
+                  trade: (intent) => {
+                    const conn = connection.current;
+                    if (conn)
+                      void perform(() =>
+                        conn.reducers.updatePlayerTrade(intent),
+                      );
+                  },
                   objectDetails: {
                     page: {
                       shape(id) {
@@ -6813,6 +6866,26 @@ export default function App({
                         ...{ shipId, characterId, allowed },
                       }),
                     ),
+                  operateLock: (target, action) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers
+                          .operateLock({
+                            target,
+                            action,
+                            expectedRevision:
+                              [...current.db.ownInventoryState.iter()][0]
+                                ?.revision ?? 0n,
+                            operationId: createOperationId(),
+                          })
+                          .then(() =>
+                            action === "Open storage"
+                              ? untilOpen(target)
+                              : undefined,
+                          ),
+                      );
+                  },
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)
@@ -7067,6 +7140,23 @@ export default function App({
                           Math.hypot(at.x - localX, at.y - localY),
                       }
                     );
+                  },
+                  chat: {
+                    actor: () => live.current.actor?.id,
+                    read: () => inbox.read(connection.current),
+                    head: (id) =>
+                      view.current?.chatHead(id, id === live.current.actor?.id),
+                    release: () => {
+                      playerControls.releaseForText();
+                      heldKeys.current.clear();
+                      trigger.cancel();
+                      combatInputRef.current?.cancel();
+                    },
+                    send: async (args) => {
+                      const c = connection.current;
+                      if (!c?.isActive) throw Error("Disconnected");
+                      await c.reducers.sendChat(args);
+                    },
                   },
                   speech: () => [
                     ...(view.current?.speech() ?? []),

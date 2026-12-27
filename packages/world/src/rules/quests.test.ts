@@ -186,6 +186,7 @@ beforeEach(() => {
     characterWallet: table("characterId"),
     characterCurrency: table("id", mine),
     currencyChange: table("id", mine),
+    stationStanding: table("id"),
     characterJob: table("id", { ...mine, by_state: "state" }),
     stationCommerceReceipt: table("id", { by_actor: "actorId" }),
     stationPlanHost: table("stationId", system),
@@ -879,7 +880,11 @@ describe("a job of the counter", () => {
     w.db.characterJob.id.update({ ...job(), state: "done", pointsDone: 4 });
     start(QUARTERMASTER);
     expect(answers()).toContain("Patrol done.");
+    const id = JSON.stringify([STATION, "standing", "c1"]);
+    w.db.stationStanding.insert({ id, value: -5, sinceMicros: 1n });
     payJobTo(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "2");
+    payJobTo(w.as(1), w.db.character.id.find("c1"), JOB, STATION, "2");
+    expect(w.db.stationStanding.id.find(id).value).toBe(-3);
     refreshTalk(w.as(1));
     expect(answers()).not.toContain("Patrol done.");
   });

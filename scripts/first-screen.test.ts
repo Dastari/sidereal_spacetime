@@ -1,5 +1,33 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { firstScreenCode } from "./first-screen";
+import { firstScreenCode, fontPreloads } from "./first-screen";
+
+it("preloads only the initial canvas fonts at their emitted URLs", () => {
+  const font = (source: string) => ({
+    originalFileNames: [
+      "../../packages/canvas-ui/src/fonts/" + source + ".woff2",
+    ],
+    fileName: "assets/" + source + "-12345678.woff2",
+  });
+  expect(
+    fontPreloads([
+      font("Rajdhani-Bold"),
+      font("Rajdhani-Bold-more"),
+      { ...font("Other"), originalFileNames: ["other/Other.woff2"] },
+    ]),
+  ).toEqual([
+    expect.objectContaining({
+      tag: "link",
+      injectTo: "head",
+      attrs: expect.objectContaining({
+        rel: "preload",
+        as: "font",
+        crossorigin: true,
+        fetchpriority: "low",
+        href: "/assets/Rajdhani-Bold-12345678.woff2",
+      }),
+    }),
+  ]);
+});
 
 /** Just enough of a browser: a page, a canvas and a server that answers or not. */
 function browser({ importmap = true, answers = [] as number[], tries = 0 }) {

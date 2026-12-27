@@ -207,6 +207,20 @@ export function stationWaysView(
       across - a[axis === 0 ? 1 : 0],
     );
   };
+  const warn = (id: string) => {
+    const room = ways.rooms.get(id);
+    if (
+      room &&
+      !room.secret &&
+      (room.area === "restricted" || room.area === "private")
+    )
+      view.notice = {
+        kind: "area",
+        room: room.name,
+        restricted: room.area === "restricted",
+      };
+  };
+  warn(station.roomAt(feet.deck, at.x, at.y)?.id ?? "");
   let nearest = DOOR_BUTTON_REACH_M;
   for (const [id, way] of ways.doorways) {
     if (way.door.wing !== place.wing || way.door.deck !== place.deck) continue;
@@ -225,6 +239,7 @@ export function stationWaysView(
             way: way.pair && live.door(way.pair)?.open ? "airlock" : "door",
           }
         : undefined;
+    if (!state?.locked && !crank && !way.pad) warn(way.inner);
     if (input.staff && metres <= LOCK_M)
       view.staff = { kind: "door", id, shut: !!state?.locked };
     if (way.timing.mode !== "none") near.push({ sort: "door", id });

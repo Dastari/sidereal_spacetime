@@ -201,13 +201,40 @@ export const trialPlaces = defineSetting({
   min: 1,
   max: 16,
 });
+export const radioRange = defineSetting({
+  id: "chat:radio",
+  group: "Chat",
+  name: "Radio range",
+  unit: "m",
+  base: 5000,
+  min: 1,
+  max: 100000,
+});
+export const tradeDeclineSeconds = defineSetting({
+  id: "chat:trade-decline",
+  group: "Chat",
+  name: "Wait after a declined trade",
+  unit: "seconds",
+  base: 30,
+  min: 1,
+  max: 300,
+});
+export const chatMailboxLines = defineSetting({
+  id: "chat:mailbox",
+  group: "Chat",
+  name: "Recent lines per player",
+  unit: "lines",
+  base: 200,
+  min: 10,
+  max: 500,
+});
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
   .filter(
     ({ id, visible }) =>
       !visible &&
-      /^setting:(trial|entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+      /^setting:(chat|trial|entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
         id,
       ),
   )

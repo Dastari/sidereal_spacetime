@@ -270,7 +270,7 @@ def linear(hex_):
     return [round(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4, 5) for c in v] + [1]
 
 
-def glb(p, name):
+def glb(p, name, *, held=False):
     """One mesh, one part for each colour. Same input, same bytes."""
     high = max(v.z for v in p.verts)
     groups = {}
@@ -314,6 +314,15 @@ def glb(p, name):
         count += len(index) // 3
     doc = dict(asset=dict(version="2.0", generator="sidereal provisions"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(name=f"item.{name.replace('-', '_')}", mesh=0)],
                meshes=[dict(name=name, primitives=parts)], materials=materials, accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
+    if held:
+        doc["asset"]["generator"] = "sidereal hand tools"
+        doc["scenes"][0]["nodes"].append(1)
+        doc["nodes"].append(dict(name="socket.grip"))
+        for material in materials:
+            slot = material["name"].split(":")[1]
+            material["name"] = "tool:" + slot
+            if slot == "signal":
+                material["emissiveFactor"] = linear(COLOURS[slot][0])[:3]
     text = json.dumps(doc, separators=(",", ":"), sort_keys=True).encode()
     text += b" " * (-len(text) % 4)
     body = struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(blob), 0x004E4942) + bytes(blob)
@@ -355,4 +364,5 @@ def main():
     print("PROVISIONS", "same as in the repository" if a.check else "written")
 
 
-main()
+if __name__ == "__main__":
+    main()

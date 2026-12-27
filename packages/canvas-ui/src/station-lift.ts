@@ -152,6 +152,7 @@ export function drawStationStaffButton(
 
 /** What a door, gate or lift landing tells the person in front of it. */
 export type StationWayNotice =
+  | { kind: "area"; restricted: boolean; room: string }
   | { kind: "staff-only" }
   /** The hangar behind this door opens to those whose ship is down there. */
   | { kind: "no-ship" }
@@ -216,6 +217,13 @@ export function stationWayNotice(
   text: string;
 } {
   switch (notice.kind) {
+    case "area":
+      return {
+        title: notice.restricted ? "Restricted" : "Private",
+        text:
+          nameText(notice.room) +
+          (notice.restricted ? " · Guards shoot on sight" : " · Crew only"),
+      };
     case "staff-only":
       return { title: "Staff only", text: "You may not open this door" };
     case "no-ship":
@@ -339,6 +347,7 @@ export function drawStationWayNotice(
     lines = ui.wrap(text, at.w - 28, 14),
     r = { ...at, h: 40 + 18 * lines.length };
   const accent =
+    (notice.kind === "area" && !notice.restricted) ||
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
     (notice.kind === "watch" && notice.stage === "wary") ||

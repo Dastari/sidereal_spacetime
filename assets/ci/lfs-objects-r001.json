@@ -37823,6 +37823,93 @@
           "bytes": 6090
         }
       ]
+    },
+    {
+      "path": "assets/ci/lock-items-r001-lfs.tar.xz",
+      "sha256": "81f06055b59cdbe923469e3cc29c28230a1cfc27849eed44b6f5bacd4cc535ce",
+      "bytes": 52568,
+      "objects": [
+        {
+          "sha256": "2d5c61c0860379e51cd4f48eaec3429649cfcfd918bb83bdbed8703db8ce97c4",
+          "bytes": 4396
+        },
+        {
+          "sha256": "308dc292db8e420797a9cc8ebec1d45de0f6639ebf193e48bdc976248651693f",
+          "bytes": 36068
+        },
+        {
+          "sha256": "3f3bb6e472602151914798dbb434b5202fc932b0e46004ebadb778869a0ff945",
+          "bytes": 27776
+        },
+        {
+          "sha256": "45377f9c3e83cf138f1fa4ae4fac2f467ef54693ec9a31829f209d8d5cbda16e",
+          "bytes": 28520
+        },
+        {
+          "sha256": "4538926d6373f16b01e56d44e764c9f7937e7d7b2a6d2bdf925a73a4e0c678ad",
+          "bytes": 18832
+        },
+        {
+          "sha256": "45602c36284846360aa8251c457bfffa33aac2a6f78d685a7babddb7dbd9694c",
+          "bytes": 7366
+        },
+        {
+          "sha256": "598a5d60a3aa30ae66c6771a22fb9e123d5bf0529e18aa0fafbd0e0fb2e6123d",
+          "bytes": 38908
+        },
+        {
+          "sha256": "8138c445d421b888221fbbc254c562d334c0982c3d7bcc8e01c96096f2e7bac9",
+          "bytes": 6349
+        },
+        {
+          "sha256": "8298c403618829463afc61cc3794eb069ea700bb4f2dd7131548b6c9737990e3",
+          "bytes": 3242
+        },
+        {
+          "sha256": "96f8f5abd6d624fdf10aa0595276612ac7b37c85efda456b755d148b535725cc",
+          "bytes": 44824
+        },
+        {
+          "sha256": "9e13dd5f7e4c39c6c3d48a0f5c3663da78f1e86e6003af6db3c6142e7de74007",
+          "bytes": 66496
+        },
+        {
+          "sha256": "b36aba113813b7a53a1239d9fbf46288fe57c1c56af0edb99456e5fd0fd4d7d2",
+          "bytes": 47692
+        },
+        {
+          "sha256": "beedd23a3112e84a44d82c148fa403dc10645a1e789966965c2a4cce8feafeb2",
+          "bytes": 3480
+        },
+        {
+          "sha256": "d579a4509845681d5bc62559a950b1269d50ce7b7758ba38c25cc6bd3c1f054e",
+          "bytes": 32240
+        },
+        {
+          "sha256": "efbf522cff7b963f3be7bac273aa689135ecf772eaa55126ba7325a62ec0c973",
+          "bytes": 14104
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-core-r001-lfs.tar.xz",
+      "status": "Proposed station core crate and icon for owner review",
+      "sha256": "93bf8327d5da86a24eae07b1e520bba201f4adeea1c301ee7a855e3489e3f7e3",
+      "bytes": 84152,
+      "objects": [
+        {
+          "sha256": "f631f914c646963b0bd22480e41a44fa57bf5397bd9d806b43f0bb409d9e4ded",
+          "bytes": 175596
+        },
+        {
+          "sha256": "2005ef943ce84b40dddd90a7bb804fbbb9cb5c3b578d2d07ec306124a7807834",
+          "bytes": 68116
+        },
+        {
+          "sha256": "070883fb82169a3aa68ba15a45c1b36c58888f849fc26508a6eb739b19871310",
+          "bytes": 68739
+        }
+      ]
     }
   ]
 }

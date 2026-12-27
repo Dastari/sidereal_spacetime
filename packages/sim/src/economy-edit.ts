@@ -7,7 +7,7 @@ import "@sidereal/content/research";
 import "@sidereal/content/drone-rules";
 import "@sidereal/content/station-workshops";
 import "@sidereal/content/shop-works";
-import { OWN_STATION } from "@sidereal/content/own-station";
+import "@sidereal/content/own-station";
 import { STATION_ORDERS } from "@sidereal/content/station-orders";
 import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { YARD, YARD_SHIPS } from "@sidereal/content/yard-ships";
@@ -536,10 +536,6 @@ function invalidSettings(
   )
     return [
       "Higher quality must be worth at least as much as the quality before it.",
-    ];
-  if (OWN_STATION.credits <= SHOP_PURSE.most)
-    return [
-      "The station must cost more than a full shop purse to prevent an immediate resale profit.",
     ];
   if (STATION_ORDERS.stepKg > STATION_ORDERS.mostKg)
     return ["The order increment cannot exceed the largest order."];

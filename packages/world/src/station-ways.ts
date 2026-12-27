@@ -51,6 +51,7 @@ import {
   stationPlaceRooms,
   type StationLive,
   type StationPlace as WingPlace,
+  type StationDoorway,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
 import {
@@ -67,12 +68,17 @@ import {
   type StationDoorRow,
 } from "@sidereal/sim/station-ways-client";
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
+import { areaRight, lockKey, validPass } from "./station-lock-rights";
 import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { changeSight, openForSight } from "./station-sight-changes";
 import { stationPower, stationPowered } from "./station-power";
-import { doorsHeldOpen, noteStationClosed } from "./station-state";
+import {
+  stationEvacuated,
+  doorsHeldOpen,
+  noteStationClosed,
+} from "./station-state";
 import { hangarOf } from "./station-hangars";
 import {
   ALL_HANGARS,
@@ -453,6 +459,15 @@ function walkersOf(
     walkers.push({
       ...at,
       id: person.body.id,
+      access: (way) =>
+        !!ctx.db.brokenLock?.id.find(lockKey(stationId, "door", way.id)) ||
+        !!validPass(ctx, person.body.id, lockKey(stationId, "door", way.id)) ||
+        areaRight(
+          ctx,
+          stationId,
+          stationWaysOf(station).rooms.get(way.inner)!,
+          person.body.id,
+        ),
       staff: isStaff(ctx, person.body.owner),
       hangar: (padId) => !!hangarOf(ctx, person.body.id, stationId, padId),
       from:
@@ -528,6 +543,29 @@ export function stepStationWaysFor(
     else db.stationRoomFight.id.delete(fight.id);
   const rules = checkpointRules(station),
     power = stationPower(ctx, stationId);
+  const held = new Set(doorsHeldOpen(ctx, stationId, station));
+  // Only a person leaving can release a staff door during a drill.
+  if (stationEvacuated(ctx, stationId))
+    for (const person of stationPeople(ctx, stationId)) {
+      const inside = station.roomAt(person.deck, person.x, person.y);
+      if (!inside?.area || !person.body.connected) continue;
+      const at = wingPlaceOf(station, person);
+      if (!at) continue;
+      for (const way of ways.doorways.values())
+        if (
+          way.inner === inside.id &&
+          !way.pair &&
+          !way.pad &&
+          !ways.rooms.get(way.door.a)?.secret &&
+          !ways.rooms.get(way.door.b)?.secret &&
+          Math.hypot(at.x - way.door.at[0], at.y - way.door.at[1]) <=
+            DOOR_BUTTON_REACH_M + way.door.width / 2
+        )
+          held.add(way.id);
+    }
+  for (const circuit of db.lockCircuit?.by_station.filter(stationId) ?? [])
+    if (circuit.kind === "release" && circuit.until > now)
+      held.add(circuit.localId);
   const changes = stepStationWays(
     ways,
     stationLive(ctx, stationId),
@@ -550,7 +588,7 @@ export function stepStationWaysFor(
           permits: [],
         }).length,
       pressed,
-      held: doorsHeldOpen(ctx, stationId, station),
+      held,
       fights,
       power: {
         door: (id) => stationDoorDrive(power.door(id), now),
@@ -854,6 +892,14 @@ export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
   if (
     !leaving &&
     !isStaff(ctx, actor.owner) &&
+    !ctx.db.brokenLock?.id.find(lockKey(place.stationId, "door", way.id)) &&
+    !validPass(ctx, actor.id, lockKey(place.stationId, "door", way.id)) &&
+    !areaRight(
+      ctx,
+      place.stationId,
+      stationWaysOf(place.station).rooms.get(way.inner)!,
+      actor.id,
+    ) &&
     (way.staffOnly || state?.locked)
   )
     throw new SenderError(state?.locked ? "Locked" : "Staff only");
@@ -866,11 +912,22 @@ export function lockDoor(
 ) {
   const { actor, place, way } = doorInReach(ctx, doorId, () => 4);
   if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
-  const live = stationLive(ctx, place.stationId);
+  ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "release", way.id));
+  ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "seal", way.id));
+  secureDoor(ctx, place.stationId, way, locked);
+}
+export function secureDoor(
+  ctx: Context,
+  stationId: string,
+  way: StationDoorway,
+  locked: boolean,
+) {
+  const doorId = way.id;
+  const live = stationLive(ctx, stationId);
   for (const id of way.pair ? [doorId, way.pair] : [doorId]) {
     const state = live.door(id);
     if (!!state?.locked === locked) continue;
-    saveDoor(ctx, place.stationId, id, {
+    saveDoor(ctx, stationId, id, {
       open: false,
       from: 0,
       since: ctx.timestamp.microsSinceUnixEpoch,
@@ -880,7 +937,7 @@ export function lockDoor(
       locked,
     });
   }
-  noteStationClosed(ctx, place.stationId);
+  noteStationClosed(ctx, stationId);
 }
 /** Staff close a scanner gate, or open it again. */
 export function closeGate(

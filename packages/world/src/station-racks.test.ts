@@ -1,3 +1,10 @@
+import { stepLockMaintenance } from "./station-lock-maintenance";
+import { tradedShelves } from "@sidereal/sim/station-economy";
+import { setUpShelves, moveStock, shelfRow } from "./station-economy";
+import { checkAreas } from "./station-trespass";
+import { lockKey } from "./station-lock-rights";
+import { returnTaking } from "./station-lockers";
+import { stepLockWork } from "./station-lock-work";
 /** Racks and suit stands of the station against the real module (#654). */
 import { beforeEach, describe, expect, test } from "vitest";
 import * as worldModule from "./index";
@@ -505,4 +512,254 @@ test("nothing in any rack is ever reachable from nowhere near", () => {
   expect(FIXTURE_REACH_M).toBeLessThan(3);
   const [at] = [racks.get(GUNS)!.crate].map((c) => fixtureSide(c, 0, 0));
   expect(at!.deck).toBe(racks.get(GUNS)!.crate.deck);
+});
+
+function inspectLock(target: string) {
+  as(rhea, "operateLock", {
+    target,
+    action: "Inspect",
+    expectedRevision: 0n,
+    operationId: op(),
+  });
+  return view(rhea, "ownLockPanel");
+}
+test("a locked storage has one stock movement and only the opener sees the goods", () => {
+  const other = player("kade");
+  const place = (p: Player) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      placeOnStation(ctx, p.characterId, STATION, {
+        deck: 2,
+        x: 123.6,
+        y: 104.35,
+      }),
+    );
+  place(rhea);
+  place(other);
+  const [lock] = inspectLock("security/locker.row.2-1");
+  expect(lock.label).toBe("Locker");
+  const contents = (p: Player) =>
+    view(p, "ownReachableCargoItems").filter(
+      (i) => i.containerId === lock.target,
+    );
+  const ask = () =>
+    as(rhea, "operateLock", {
+      target: lock.target,
+      action: "Open storage",
+      operationId: op(),
+      expectedRevision: 0n,
+    });
+  expect(contents(rhea)).toEqual([]);
+  ask();
+  expect(hanging(lock.target)).toHaveLength(1);
+  const id = hanging(lock.target)[0]!.id;
+  expect(contents(rhea)).toHaveLength(1);
+  expect(contents(other)).toEqual([]);
+  expect(() =>
+    move(other, id, lock.target, pockets(other).id, {
+      x: 0,
+      y: 0,
+      rotated: false,
+    }),
+  ).toThrow();
+  ask();
+  expect(hanging(lock.target).map((i) => i.id)).toEqual([id]);
+  const pack = bag(worn(rhea, "field-pack"));
+  move(rhea, id, lock.target, pack.id, {
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  ask();
+  expect(hanging(lock.target)).toEqual([]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    returnTaking(ctx, rhea.characterId, STATION),
+  );
+  expect(hanging(lock.target).map((i) => i.id)).toEqual([id]);
+  expect(db().lockRestock.containerId.find(lock.target)).toBeFalsy();
+  move(rhea, id, lock.target, pack.id, { x: 0, y: 0, rotated: false });
+  const count = () => db().stationEconomy.stationId.find(STATION)!.movements;
+  const before = count();
+  const sweep = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      stepLockMaintenance(ctx, undefined),
+    );
+  world.advanceMicros(3599000000n);
+  sweep();
+  expect(hanging(lock.target)).toEqual([]);
+  world.advanceMicros(1000000n);
+  sweep();
+  sweep();
+  expect(hanging(lock.target)).toHaveLength(1);
+  expect(count()).toBe(before + 1n);
+  expect(contents(other)).toEqual([]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.lockSession.characterId.delete(rhea.characterId),
+  );
+  expect(contents(rhea)).toEqual([]);
+});
+test("a vault checks the actual card and a completed tool challenge", () => {
+  const place = (x: number, y: number) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      placeOnStation(ctx, rhea.characterId, STATION, { deck: 3, x, y }),
+    );
+  const card = worn(rhea, "key-card");
+  const ask = (action: string) =>
+    as(rhea, "operateLock", {
+      target: view(rhea, "ownLockPanel")[0].target,
+      action,
+      operationId: op(),
+      expectedRevision: 0n,
+    });
+  place(97.6, 49.4);
+  inspectLock("hq/top.monitor-1");
+  ask("Sign in");
+  ask("Write card");
+  ask("Sign out");
+  place(92, 37.7);
+  const [lock] = inspectLock("hq/locker.row.2-1");
+  expect(lock.grade).toBe(5);
+  ask("Use card");
+  expect(() => ask("Open storage")).toThrow();
+  expect(hanging(lock.target)).toEqual([]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const item = ctx.db.inventoryItem.id.find(card)!;
+    ctx.db.inventoryItem.id.update({
+      ...item,
+      equipmentSlot: "",
+      containerId:
+        ctx.db.inventoryItemMembership.itemId.find(card)!.rootContainerId,
+    });
+  });
+  worn(rhea, "precision-bypass");
+  ask("Automatic");
+  world.advanceMicros(45000000n);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    stepLockWork(ctx, STATION),
+  );
+  ask("Open storage");
+  expect(hanging(lock.target)).toHaveLength(1);
+});
+
+test("placement and blind cameras give no warning, then there are two chances before an escort", () => {
+  const id = rhea.characterId;
+  const look = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      checkAreas(ctx, STATION),
+    );
+  const notice = () => db().areaWarning.characterId.find(id)?.stage;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    placeOnStation(ctx, id, STATION, { deck: 3, x: 156, y: 123 });
+    ctx.db.stationTester.owner.delete(ctx.db.character.id.find(id)!.owner);
+  });
+  look();
+  expect(notice()).toBe("placed");
+  const off = lockKey(STATION, "cameras", "director");
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.areaWarning.characterId.delete(id);
+    ctx.db.lockCircuit.insert({
+      stationId: STATION,
+      id: off,
+      kind: "cameras",
+      localId: "director",
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      until: ctx.timestamp.microsSinceUnixEpoch + 60000000n,
+    });
+  });
+  look();
+  expect(notice()).toBeUndefined();
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.lockCircuit.id.delete(off),
+  );
+  const until = (stage: string) => {
+    for (let i = 0; i < 50 && notice() !== stage; i++) {
+      world.advanceMicros(500000n);
+      look();
+    }
+    expect(notice()).toBe(stage);
+  };
+  until("first");
+  world.advanceMicros(8000000n);
+  look();
+  expect(notice()).toBe("first");
+  until("last");
+  until("escorted");
+  expect(
+    db().stationStanding.id.find(lockKey(STATION, "standing", id)),
+  ).toBeFalsy();
+  expect([...db().areaWarning.iter()]).toHaveLength(1);
+});
+
+test("repairs wait for a module and stale item records disappear", () => {
+  const id = lockKey(STATION, "door", "council--traffic"),
+    { shop, offer } = tradedShelves("keystone").find(
+      (s) => s.offer.definitionId === "lock-module",
+    )!;
+  const itemId = worn(rhea, "precision-bypass");
+  const stock = (change: number) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      moveStock(ctx, STATION, {
+        kind: "test",
+        ref: id,
+        moves: [{ shop, offer, ware: offer, change }],
+      }),
+    );
+  const quantity = () =>
+    shelfRow(world.harness, STATION, shop.id, offer)!.quantity;
+  const sweep = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      stepLockMaintenance(ctx, undefined),
+    );
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    setUpShelves(ctx, STATION, "keystone");
+    ctx.db.brokenLock.insert({
+      id,
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    ctx.db.accessCard.insert({ itemId: "gone", target: id, until: 1n });
+    ctx.db.lockWear.insert({ itemId, uses: 1 });
+    ctx.db.lockWear.insert({ itemId: "gone", uses: 1 });
+  });
+  sweep();
+  expect(db().brokenLock.id.find(id)).toBeTruthy();
+  expect(db().lockWear.itemId.find(itemId)).toBeTruthy();
+  expect(db().lockWear.itemId.find("gone")).toBeFalsy();
+  expect(db().accessCard.itemId.find("gone")).toBeFalsy();
+  stock(-quantity());
+  world.advanceMicros(900000000n);
+  sweep();
+  expect(db().brokenLock.id.find(id)).toBeTruthy();
+  stock(1);
+  const before = quantity();
+  sweep();
+  expect(db().brokenLock.id.find(id)).toBeFalsy();
+  expect(quantity()).toBe(before - 1);
+});
+
+test("only standing below the threshold skips the first private warning, and time heals it", () => {
+  const characterId = rhea.characterId,
+    id = lockKey(STATION, "standing", characterId);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    placeOnStation(ctx, characterId, STATION, { deck: 3, x: 156, y: 123 });
+    ctx.db.stationTester.owner.delete(
+      ctx.db.character.id.find(characterId)!.owner,
+    );
+    ctx.db.stationStanding.insert({
+      id,
+      value: -6,
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  });
+  const warning = () =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      stepLockMaintenance(ctx, undefined);
+      ctx.db.areaWarning.characterId.delete(characterId);
+      checkAreas(ctx, STATION);
+      return ctx.db.areaWarning.characterId.find(characterId)?.stage;
+    });
+  expect(warning()).toBe("last");
+  world.advanceMicros(3600000000n);
+  expect(warning()).toBe("first");
+  world.advanceMicros(18000000000n);
+  warning();
+  expect(db().stationStanding.id.find(id)).toBeFalsy();
 });

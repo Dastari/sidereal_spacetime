@@ -97,6 +97,16 @@ export interface StationRoom {
   /** Printed on the door plate, for example 2-M1. */
   code: string;
   access: StationAccess;
+  /** Omitted on legacy staff facilities such as sealed hangars. */
+  area?: "public" | "private" | "restricted";
+  /** Distance from a doorway to the painted boundary, in metres. */
+  entries?: Record<string, { method: string; grade?: number }>;
+  lockers?: Record<string, { grade: number; stock: string }>;
+  computers?: Record<string, { grade: number; controls: string }>;
+  lockGrade?: number;
+  jobId?: string;
+  questId?: string;
+  lineM?: number;
   /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
    * in the files of the game, so this keeps a room out of what the game says, not out of its files. */
   secret?: boolean;
@@ -696,4 +706,25 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const { id } of plan.berths.length ? solid : [])
     if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);
   return errors;
+}
+
+/** The inside of a door, and whether it is shut to visitors. Whoever is inside may always come out.
+ * The one rule for the doors themselves and for the ways out of a station. */
+export function stationDoorSides(
+  door: Pick<StationDoor, "a" | "b" | "kind">,
+  a: StationRoom,
+  b: StationRoom,
+): { inner: string; staffOnly: boolean } {
+  // The staff side is the inside; between equals it is room b.
+  const room =
+    a.area === "restricted" ||
+    (b.area !== "restricted" && a.access === "staff" && b.access !== "staff")
+      ? a
+      : b;
+  return {
+    inner: room.id,
+    staffOnly: room.area
+      ? room.area === "restricted"
+      : door.kind === "staff" || room.access === "staff",
+  };
 }

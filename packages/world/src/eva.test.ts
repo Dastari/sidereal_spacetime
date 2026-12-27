@@ -288,6 +288,7 @@ function fixture() {
     ...lifecycleTestTables(),
     ...itemDefinitionTestTables(),
     character: table("id", { by_ship: "shipId", by_owner: "owner" }),
+    propertyLock: table("id"),
     ship: table("id", { by_owner: "owner" }),
     characterVitals: table("characterId"),
     characterAppearance: table("characterId"),
@@ -472,6 +473,44 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     expect(doorOpen("door-inner")).toBe(true);
     expect(doorOpen("door-outer")).toBe(false);
     expect(ctx.db.shipLogicState.rows.size).toBe(0);
+  });
+
+  it("a guest can cycle out through two owner-locked doors from a private room", () => {
+    goOutside();
+    ticks(20, () => input("cap", { dx: 1 }));
+    addCharacter("guest", other, "wren", panel("btn-hall").front);
+    suitUp("guest");
+    for (const door of logic.doors) {
+      ctx.db.propertyLock.insert({
+        id: JSON.stringify(["wren", "door", door.deviceId]),
+        mode: "Owner",
+        grade: 5,
+      });
+      if (door.innerRoom)
+        ctx.db.propertyLock.insert({
+          id: JSON.stringify(["wren", "private", door.innerRoom]),
+          mode: "Private",
+          grade: 1,
+        });
+    }
+    expect(innerDoor.innerRoom).toBe(panel("btn-hall").room);
+    expect(doorOpen("door-inner")).toBe(false);
+    press("btn-hall", other);
+    ticks(120);
+    expect(doorOpen("door-inner")).toBe(true);
+    expect(doorOpen("door-outer")).toBe(false);
+    place("guest", panel("btn-lock-in").front);
+    press("btn-lock-in", other);
+    ticks(65);
+    expect(doorOpen("door-outer")).toBe(true);
+    expect(() => press("btn-lock-in", other)).toThrow("Invitation only");
+    place("guest", plusN(lock.hatch, lock.normal, -0.3));
+    expect(
+      tryStepOut(as(other), ctx.db.character.id.find("guest"), {
+        dx: lock.normal[0],
+        dy: lock.normal[1],
+      }),
+    ).toBe(true);
   });
 
   it("inside button: interlocked 3 s cycle, then the outer door opens", () => {

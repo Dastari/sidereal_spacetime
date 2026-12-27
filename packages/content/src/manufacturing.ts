@@ -2,7 +2,7 @@ import { recipeReader } from "./recipe-settings";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
 import { hasShipHead, wholeHeadModel } from "./ship-cameras";
-import { isContraband } from "./contraband";
+import { substance } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
 import { isFound } from "./never-made";
@@ -343,6 +343,11 @@ function personalParts(item: InventoryDefinition): string | undefined {
       ? "armor-liner alloy-sheet pressure-seal"
       : "armor-liner pressure-seal";
   }
+  if (id === "bypass-tool") return "wire logic-board battery-cell";
+  if (id === "precision-bypass" || id === "card-copier")
+    return "optics logic-board logic-board battery-cell";
+  if (id === "key-card") return "logic-board polymer-resin";
+  if (id === "lock-module") return "servo logic-board metal-frame";
   if (id === "medgun") return "med-gel servo metal-frame";
   if (id === "medkit-cuff") return "med-gel polymer-resin servo";
   if (/^medkit/.test(id)) return "med-gel polymer-resin";
@@ -537,9 +542,30 @@ export function manufacturingCatalog() {
   for (const item of INVENTORY_DEFINITIONS) {
     // Material and the parts of a repair bay are products already, with recipes of their own.
     if (products.has(item.id)) continue;
-    if (isFound(item.id) || isContraband(item.id)) continue;
+    // Restricted tools are manufactured. Controlled substances have no recipe.
+    if (isFound(item.id) || substance(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
+    if (item.id === "station-core") {
+      recipe(
+        "item:" + item.id,
+        "fabricator_lg",
+        {
+          "metal-frame": 1500,
+          "alloy-sheet": 900,
+          "pressure-vessel": 450,
+          "logic-board": 300,
+          "battery-cell": 300,
+          servo: 150,
+        },
+        "inventory:" + item.assetId,
+        item.massKg,
+        item.name,
+        0,
+        900,
+      );
+      continue;
+    }
     const parts = personalParts(item);
     if (!parts) continue;
     // A production run makes a box of ammunition or a tray of food. The item

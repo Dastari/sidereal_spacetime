@@ -263,10 +263,28 @@ ui.draw = () => {
     )
       notice = { kind: door.locked ? "locked" : "staff-only" };
   }
+  for (const way of ways.doorways.values()) {
+    if (
+      way.door.deck !== me.deck ||
+      Math.hypot(me.x - way.door.at[0], me.y - way.door.at[1]) > 3
+    )
+      continue;
+    const room = ways.rooms.get(way.inner);
+    if (
+      room &&
+      !room.secret &&
+      (room.area === "restricted" || room.area === "private")
+    )
+      notice = {
+        kind: "area",
+        room: room.name,
+        restricted: room.area === "restricted",
+      };
+  }
   if (notice)
     drawStationWayNotice(
       ui,
-      { x: ui.width / 2 - 140, y: ui.height - 160, w: 280, h: 58 },
+      { x: ui.width / 2 - 220, y: ui.height - 160, w: 440, h: 58 },
       notice,
     );
 };

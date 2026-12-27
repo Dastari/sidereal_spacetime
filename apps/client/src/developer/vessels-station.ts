@@ -3,6 +3,8 @@
  * validation checks, and editable property groups for rooms, doors, and
  * non-service fixtures.
  */
+import { furnishOf } from "@sidereal/sim/station-structure";
+import { stationPieceRows } from "@sidereal/content/station-things";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { workChoices, sectionOf } from "@sidereal/sim/station-work";
 import type {
@@ -13,7 +15,7 @@ import type {
 import type { PropertyGroup } from "@sidereal/canvas-ui/kit";
 import {
   hasDockingControl,
-  type StationAccess,
+  type StationRoom,
   type StationDoorKind,
   type StationPlan,
 } from "@sidereal/content/station-plan";
@@ -128,6 +130,31 @@ export function stationPropertyGroups(
   if (selection?.kind === "room") {
     const room = plan.rooms.find((r) => r.id === selection.id);
     if (room) {
+      const entry = (id: string, patch: { method?: string; grade?: number }) =>
+        commit([
+          {
+            do: "set-room",
+            id: room.id,
+            patch: {
+              entries: {
+                ...room.entries,
+                [id]: { method: "All", ...room.entries?.[id], ...patch },
+              },
+            },
+          },
+        ]);
+      const ways = (id: string) => ({
+        id: "methods-" + id,
+        label: "Ways in",
+        kind: "choice" as const,
+        value: room.entries?.[id]?.method ?? "All",
+        disabled,
+        options: ["All", "Credentials", "Tools", "Rights"].map((v) => ({
+          value: v,
+          label: v,
+        })),
+        onChange: (method: string) => entry(id, { method }),
+      });
       const guarded = prot.rooms.has(room.id);
       const widthM = room.rect[2] - room.rect[0];
       const depthM = room.rect[3] - room.rect[1];
@@ -170,22 +197,203 @@ export function stationPropertyGroups(
                 id: "room-access",
                 label: "Access",
                 kind: "choice",
-                value: room.access,
+                value: room.area ?? room.access,
                 disabled,
                 options: [
                   { value: "public", label: "Public" },
-                  { value: "staff", label: "Staff" },
+                  { value: "private", label: "Private" },
+                  { value: "restricted", label: "Restricted" },
+                  { value: "staff", label: "Staff lock" },
                 ],
                 onChange: (value) => {
-                  if (value !== room.access)
+                  if (value !== (room.area ?? room.access))
                     commit([
                       {
                         do: "set-room",
                         id: room.id,
-                        patch: { access: value as StationAccess },
+                        patch: {
+                          access: value === "public" ? "public" : "staff",
+                          area:
+                            value === "staff"
+                              ? null
+                              : (value as StationRoom["area"]),
+                        },
                       },
                     ]);
                 },
+              },
+              {
+                id: "grade",
+                kind: "choice",
+                label: "Lock grade",
+                value: String(
+                  room.lockGrade ?? (room.area === "restricted" ? 3 : 1),
+                ),
+                disabled,
+                options: [1, 2, 3, 4, 5].map((n) => ({
+                  value: String(n),
+                  label: String(n),
+                })),
+                onChange: (value) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { lockGrade: Number(value) },
+                    },
+                  ]),
+              },
+              ...plan.doors
+                .filter(
+                  (d) =>
+                    [d.a, d.b].includes(room.id) &&
+                    !["arch", "airlock", "counter"].includes(d.kind) &&
+                    !!room.area &&
+                    room.area !== "public",
+                )
+                .flatMap(({ id }) => [
+                  {
+                    id: "door-grade-" + id,
+                    kind: "choice" as const,
+                    label: id + " grade",
+                    value: String(
+                      room.entries?.[id]?.grade ??
+                        room.lockGrade ??
+                        (room.area === "restricted" ? 3 : 1),
+                    ),
+                    disabled,
+                    options: [1, 2, 3, 4].map((n) => ({
+                      value: String(n),
+                      label: String(n),
+                    })),
+                    onChange: (v: string) => entry(id, { grade: Number(v) }),
+                  },
+                  ways(id),
+                ]),
+              ...stationPieceRows(furnishOf(plan), room.id)
+                .filter(({ row }) => row[0].startsWith("locker."))
+                .flatMap(({ id }, i) => {
+                  const c = room.lockers?.[id] ?? { grade: 0, stock: "tool" };
+                  const update = (patch: Partial<typeof c>) => {
+                    const lockers = {
+                      ...room.lockers,
+                      [id]: { ...c, ...patch },
+                    };
+                    if (!lockers[id].grade) delete lockers[id];
+                    commit([
+                      { do: "set-room", id: room.id, patch: { lockers } },
+                    ]);
+                  };
+                  return [
+                    ways(id),
+                    {
+                      id: "grade-" + id,
+                      kind: "choice" as const,
+                      label: "Locker " + (i + 1) + " grade",
+                      value: String(c.grade),
+                      disabled,
+                      options: [0, 1, 2, 3, 4, 5].map((n) => ({
+                        value: String(n),
+                        label: n === 0 ? "Off" : n === 5 ? "Vault" : String(n),
+                      })),
+                      onChange: (v: string) => update({ grade: Number(v) }),
+                    },
+                    {
+                      id: "stock-" + id,
+                      kind: "choice" as const,
+                      label: "First stock",
+                      value: c.stock,
+                      disabled: disabled || !c.grade,
+                      options: ["tool", "sidearm", "medical", "ammo"].map(
+                        (v) => ({ value: v, label: v }),
+                      ),
+                      onChange: (stock: string) => update({ stock }),
+                    },
+                  ];
+                }),
+              ...stationPieceRows(furnishOf(plan), room.id)
+                .filter(({ row }) =>
+                  /^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]),
+                )
+                .flatMap(({ id }, i) => {
+                  const c = room.computers?.[id] ?? {
+                    grade: 2,
+                    controls: "All",
+                  };
+                  const update = (patch: Partial<typeof c>) =>
+                    commit([
+                      {
+                        do: "set-room",
+                        id: room.id,
+                        patch: {
+                          computers: {
+                            ...room.computers,
+                            [id]: { ...c, ...patch },
+                          },
+                        },
+                      },
+                    ]);
+                  return [
+                    ways(id),
+                    {
+                      id: "grade-" + id,
+                      kind: "choice" as const,
+                      label: "Screen " + (i + 1) + " grade",
+                      value: String(c.grade),
+                      disabled,
+                      options: [1, 2, 3, 4].map((n) => ({
+                        value: String(n),
+                        label: String(n),
+                      })),
+                      onChange: (v: string) => update({ grade: Number(v) }),
+                    },
+                    {
+                      id: "controls-" + id,
+                      kind: "choice" as const,
+                      label: "Controls",
+                      value: c.controls,
+                      disabled,
+                      options: ["All", "Doors", "Systems", "Messages"].map(
+                        (v) => ({ value: v, label: v }),
+                      ),
+                      onChange: (controls: string) => update({ controls }),
+                    },
+                  ];
+                }),
+              ...(["jobId", "questId"] as const).map((k) => ({
+                id: k,
+                kind: "text" as const,
+                label: k === "jobId" ? "Job pass" : "Quest pass",
+                value: room[k] ?? "",
+                disabled,
+                max: 80,
+                onChange: (value: string) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { [k]: value.trim() },
+                    },
+                  ]),
+              })),
+              {
+                id: "room-line",
+                label: "Line inside",
+                kind: "choice",
+                value: String(room.lineM ?? 2),
+                options: [1, 2, 3, 4].map((m) => ({
+                  value: String(m),
+                  label: m + " m",
+                })),
+                disabled: disabled || !room.area || room.area === "public",
+                onChange: (value) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { lineM: Number(value) },
+                    },
+                  ]),
               },
               {
                 id: "room-glass",
@@ -253,7 +461,7 @@ export function stationPropertyGroups(
                 id: "room-access",
                 label: "Access",
                 kind: "fact",
-                value: room.access === "public" ? "Public" : "Staff",
+                value: room.area ?? room.access,
               },
               {
                 id: "room-size",

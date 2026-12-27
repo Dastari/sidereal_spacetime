@@ -69,8 +69,9 @@ function climb(v: Vault): Moves {
       [0.44 + late, top + side * 0.04],
       [0.6 + late, top + side * 0.04],
       [0.71 + late, v.farM + 0.12],
-      [0.87 + late, length + side * 0.05],
-      [1, length + side * 0.05],
+      // Set down as a body stands: the left foot a little ahead.
+      [0.87 + late, length - side * 0.05],
+      [1, length - side * 0.05],
     ]),
     up: c([
       [0, ANKLE],
@@ -101,8 +102,8 @@ function climb(v: Vault): Moves {
     ]),
   });
   const on = c([
-    [0.03, 0],
-    [0.12, 1],
+    [0, 0],
+    [0.16, 1],
     [0.42, 1],
     [0.56, 0],
     [1, 0],
@@ -211,8 +212,8 @@ function stride(v: Vault): Moves {
           [0.55, first],
           [0.68, second + 0.15],
           [0.77, v.farM + 0.16],
-          [0.88, length + 0.02],
-          [1, length + 0.02],
+          [0.88, length - 0.05],
+          [1, length - 0.05],
         ]),
         up: c([
           [0, ANKLE],
@@ -246,8 +247,8 @@ function stride(v: Vault): Moves {
           [0.52, second],
           [0.68, second],
           [0.79, v.farM + 0.14],
-          [0.91, length - 0.05],
-          [1, length - 0.05],
+          [0.91, length + 0.05],
+          [1, length + 0.05],
         ]),
         up: c([
           [0, ANKLE],
@@ -290,6 +291,8 @@ function leap(v: Vault): Moves {
     a = Math.max(0.12, (v.nearM - 0.3) / length),
     b = Math.min(0.88, (v.farM + 0.14) / length),
     mid = (a + b) / 2,
+    /** The second foot is down here. */
+    land = b + (1 - b) * 0.8,
     centre = (v.nearM + v.farM) / 2,
     grip = (v.highNearM + v.highFarM) / 2,
     push = v.nearM - Math.min(0.36, v.nearM * 0.6);
@@ -337,8 +340,8 @@ function leap(v: Vault): Moves {
           [a, v.nearM - 0.22],
           [mid, centre + 0.12],
           [b, v.farM + 0.24],
-          [b + (1 - b) * 0.6, length + 0.02],
-          [1, length + 0.02],
+          [b + (1 - b) * 0.6, length + (runs ? 0.02 : -0.05)],
+          [1, length + (runs ? 0.02 : -0.05)],
         ]),
         up: c([
           [0, ANKLE + (runs ? 0.12 : 0)],
@@ -371,7 +374,8 @@ function leap(v: Vault): Moves {
           [a, v.nearM - 0.34],
           [mid, centre - 0.1],
           [b, v.farM + 0.04],
-          [1, length + (runs ? 0.3 : -0.03)],
+          ...(runs ? [] : ([[land, length + 0.05]] as [number, number][])),
+          [1, length + (runs ? 0.3 : 0.05)],
         ]),
         up: c([
           [0, ANKLE],
@@ -379,6 +383,7 @@ function leap(v: Vault): Moves {
           [a, h * 0.7],
           [mid, h + 0.17],
           [b, h + 0.15],
+          ...(runs ? [] : ([[land, ANKLE]] as [number, number][])),
           [1, ANKLE + (runs ? 0.05 : 0)],
         ]),
         out: c([

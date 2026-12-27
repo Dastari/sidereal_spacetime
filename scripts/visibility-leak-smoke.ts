@@ -82,6 +82,8 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "chat_line",
+  "chat_writer",
   "station_beam_job",
   "station_cargo_release",
   "station_crate",
@@ -104,9 +106,26 @@ const PRIVATE_TABLES = [
   "construction_deck",
   "construction_location",
   "game_ship_access",
+  "player_trade",
+  "trade_decline",
+  "trade_notice",
+  "trade_record",
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
+  "lock_session",
+  "lock_circuit",
+  "area_warning",
+  "station_standing",
+  "lock_focus",
+  "lock_restock",
+  "lock_taking",
+  "lock_work",
+  "lock_wear",
+  "broken_lock",
+  "access_card",
+  "access_pass",
+  "property_lock",
   "station_camera_watch",
   "giant_asteroid",
   "giant_asteroid_plan",
@@ -345,6 +364,12 @@ export async function visibilityLeakSmoke(options: {
     (a) => a.shipId === ownShip.id,
   );
   assert(access, "the owner's prefab ship has game-ship access");
+  assert(
+    ![...observer.db.ownLockPanel.iter()].some((row) =>
+      row.target.includes(ownShip.id),
+    ),
+    "foreign locks do not leave the server",
+  );
   const shared = ownIdentifiers(observer);
   const secrets = [...ownIdentifiers(owner)].filter(
     (v) => v !== ownShip.id && !shared.has(v),
@@ -531,10 +556,77 @@ export async function visibilityLeakSmoke(options: {
       owner,
       options.sql,
     );
+    // Different decks in different ships. Radio fences both preceding private lines.
+    const chat = async (channel: string, body: string, target = "") => {
+      await owner.reducers.sendChat({ channel, body, target, replyTo: "" });
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    };
+    await chat("say", "nearby");
+    await chat("ship", "aboard");
+    await chat("radio", "calling");
+    await wait(
+      () => [...spy.db.ownChat.iter()].some((r) => r.channel === "radio"),
+      "radio in range",
+    );
+    const received = [...spy.db.ownChat.iter()];
+    assert.equal(received.length, 1);
+    assert.deepEqual(received[0], {
+      id: received[0]!.id,
+      channel: "radio",
+      name: actor.name,
+      body: "calling",
+      speaker: "",
+      sentMicros: received[0]!.sentMicros,
+      own: false,
+    });
+    await observer.reducers.sendChat({
+      channel: "ignore",
+      target: actor.name,
+      body: "",
+      replyTo: "",
+    });
+    await chat("radio", "ignored");
+    await chat(
+      "whisper",
+      "ignored",
+      [...observer.db.ownCharacters.iter()][0]!.name,
+    );
+    await wait(
+      () => [...spy.db.ownChat.iter()].some((r) => r.channel === "system"),
+      "ignore set",
+    );
+    assert(![...spy.db.ownChat.iter()].some((r) => r.body === "ignored"));
     // A private attack report predates login. The observer is subscribed to
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
+    const notices = owner
+      .subscriptionBuilder()
+      .subscribe([tables.ownPlayerTrade]);
+    try {
+      write(
+        `INSERT INTO trade_notice (character_id, id, message) VALUES ('${actor.id}', 'private-trade', 'Trade declined.')`,
+      );
+      await wait(
+        () => owner.db.ownPlayerTrade.count() === 1n,
+        "trade result for participant",
+      );
+      assert.equal(spy.db.ownPlayerTrade.count(), 0n);
+      await owner.reducers.updatePlayerTrade({
+        id: "private-trade",
+        action: "dismiss",
+        amount: 0n,
+        itemId: "",
+        revision: 0n,
+      });
+      await wait(
+        () => owner.db.ownPlayerTrade.count() === 0n,
+        "dismissal ends delivery",
+      );
+      assert.equal(spy.db.ownPlayerTrade.count(), 0n);
+    } finally {
+      notices.unsubscribe();
+    }
     const station = "smoke-report-station";
     write(
       `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1)`,

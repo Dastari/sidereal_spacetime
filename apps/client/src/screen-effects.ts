@@ -12,6 +12,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 export interface BodyReading {
   readonly vitals?: {
     readonly health: number;
+    readonly radiationDose?: number;
     readonly maxHealth: number;
     readonly state: string;
     readonly downedUntilMicros: bigint;
@@ -110,6 +111,7 @@ export function createBodyEffects(
         (1 -
           share(suit.oxygenLitres, THIN * EVA_SUIT_RESOURCES.maxOxygenLitres));
     ask("low-air", air);
+    ask("poison", (vitals?.radiationDose ?? 0) / 100);
     ask("hurt", (1 - share(health, HURT)) * (air > 0.3 ? 0.4 : 0.9));
     const stunned = (body.stunnedUntil ?? 0) - now();
     if (stunned > 0) ask("stun", Math.min(0.85, 0.25 + stunned / 1000));

@@ -16,6 +16,28 @@ const { ways } = world();
 const door = (id: string) => KEYSTONE_PLAN.doors.find((d) => d.id === id)!;
 
 describe("doors", () => {
+  it("the works, goods lifts and service desks are on public routes", () => {
+    for (const id of [
+      "recycle",
+      "ware",
+      "silos",
+      "hopper",
+      "cargolift",
+      "wlock",
+      "life",
+      "dcontrol",
+      "fcontrol",
+    ]) {
+      const room = ways.rooms.get(id)!;
+      expect(room.access, id).toBe("public");
+      expect(room.area ?? "public", id).toBe("public");
+      const publicWay = [...ways.doorways.values()].some(
+        ({ door, staffOnly }) => !staffOnly && [door.a, door.b].includes(id),
+      );
+      expect(publicWay, id).toBe(true);
+    }
+    expect(ways.doorways.get("dcontrol--hq")?.staffOnly).toBe(true);
+  });
   it("let a running person through without a stop and shut behind them", () => {
     const w = world();
     // From the Atrium through the 12 m sliding door into the lobby.
@@ -43,16 +65,17 @@ describe("doors", () => {
     for (let i = 0; i < 400; i++) w.step();
     w.walkTo("a", 110, 50);
   });
-  it("staff doors refuse visitors, open for staff, and let anybody out", () => {
+  it("private rooms admit a visitor and restricted rooms allow free exit", () => {
     const w = world();
     w.add("guest", 2, 124, 103);
-    expect(() => w.walkTo("guest", 118, 103, { ticks: 60 })).toThrow(
-      "is at 2: 122.",
-    );
-    expect(w.doors.get("security--interview")).toMatchObject({
-      open: false,
-      refused: true,
-    });
+    w.walkTo("guest", 118, 103);
+    const red = world();
+    red.add("guest", 3, 134, 125);
+    expect(() => red.walkTo("guest", 134, 129, { ticks: 60 })).toThrow("is at");
+    expect(red.doors.get("council--traffic")?.refused).toBe(true);
+    const back = world();
+    back.add("guest", 3, 134, 129);
+    back.walkTo("guest", 134, 125);
     const s = world();
     s.add("staff", 2, 124, 103, true);
     s.walkTo("staff", 118, 103);

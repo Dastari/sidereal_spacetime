@@ -246,7 +246,15 @@ export function deckScene(
       short: open ? code : undefined,
       label: `${room.name}, ${code}`,
       tone: open ? "open" : "quiet",
-      color: open ? color.get(room.district) : undefined,
+      color: room.secret
+        ? undefined
+        : room.area === "restricted"
+          ? palette.red
+          : room.area === "private"
+            ? palette.gold
+            : open
+              ? color.get(room.district)
+              : undefined,
       press: open || !!seen,
       loops: [
         [
@@ -289,6 +297,24 @@ export function deckScene(
               ],
       };
     });
+  for (const room of shown) {
+    if (room.secret || room.area !== "restricted") continue;
+    const [x, y, u, v] = room.rect;
+    const h = v - y;
+    for (let t = x + 3; t < u + h; t += 4) {
+      const id = "stripe-" + room.id + "-" + t;
+      options.owners?.set(id, [room.id]);
+      doors.push({
+        id,
+        look: "door",
+        color: alpha(palette.red, 0.4),
+        points: [
+          [Math.max(x, t - h), Math.min(v, y + t - x)],
+          [Math.min(t, u), Math.max(y, y + t - u)],
+        ],
+      });
+    }
+  }
   const marks: MapMark[] = [
     ...plan.links
       .filter(
@@ -992,9 +1018,13 @@ export function createStationMap(
         ? [roomState.label, roomState.color]
         : told
           ? ["You only know the name", palette.gold]
-          : room.access === "staff"
-            ? ["Authorised crew only", palette.gold]
-            : ["", palette.muted];
+          : !room.secret && room.area === "restricted"
+            ? ["Restricted · Guards shoot on sight", palette.red]
+            : !room.secret && room.area === "private"
+              ? ["Private · Crew only", palette.gold]
+              : room.access === "staff"
+                ? ["Authorised crew only", palette.gold]
+                : ["", palette.muted];
     if (line) drawText(ui, line, x, r.y + 61, { size: 16, color, width: w });
     if (!here) return;
     const button = {

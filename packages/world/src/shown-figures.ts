@@ -271,6 +271,7 @@ export function savePowerMeter(
   grid: ShownGrid,
   tick: bigint,
   now: boolean,
+  measure: () => { thermal: number; em: number },
 ) {
   const { shipPowerMeter, shipRunningOrder } = db as ShownDb & RunningDb;
   if (!shipPowerMeter || !shipRunningOrder) return;
@@ -280,6 +281,7 @@ export function savePowerMeter(
     !stepStarts(tick * STEP_MICROS, 1_000_000n, BigInt(id % 20) * STEP_MICROS)
   )
     return;
+  const signal = measure();
   showById(shipPowerMeter, {
     id,
     energyJ: stores.map((s) =>
@@ -289,7 +291,14 @@ export function savePowerMeter(
     totalJ: fourDigits(grid.energyJ),
     generationW: fourDigits(grid.generationW),
     demandW: fourDigits(grid.demandW),
+    thermal: fourDigits(signal.thermal),
+    em: fourDigits(signal.em),
   });
+}
+export function powerSignal(db: ReadDb, shipId: string) {
+  const runId = orderOf(db, shipId)?.runId;
+  const row = runId ? db.shipPowerMeter?.id.find(runId) : undefined;
+  return row && row.thermal >= 0 ? row : undefined;
 }
 type ShownGrid = { energyJ: number; generationW: number; demandW: number };
 const fourDigits = (n: number) => Number(n.toPrecision(4));

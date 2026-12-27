@@ -1,3 +1,5 @@
+import { mayInspect, rememberTaking } from "./station-lockers";
+import { propertyAllows } from "./station-lock-rights";
 import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -135,15 +137,18 @@ export function synchronizeLegacyInventory(
   ctx: Context,
   characterId: string,
   before: LegacyInventorySnapshot,
+  /** A simultaneous transfer preserves these rows for the recipient to update. */
+  transferred?: ReadonlySet<string>,
 ) {
   const after = legacyInventorySnapshot(ctx, characterId),
     plan = planLegacyInventoryMetadata(characterId, before, after);
   const changedContainers = new Set(plan.changedContainerIds),
     changedItems = new Set(plan.changedItemIds);
   for (const id of plan.removedContainerIds)
-    ctx.db.inventoryContainerScope.containerId.delete(id);
+    if (!transferred?.has(id))
+      ctx.db.inventoryContainerScope.containerId.delete(id);
   for (const id of plan.removedItemIds)
-    ctx.db.inventoryItemMembership.itemId.delete(id);
+    if (!transferred?.has(id)) ctx.db.inventoryItemMembership.itemId.delete(id);
   for (const m of plan.containerMembership) {
     const old = ctx.db.inventoryContainerScope.containerId.find(m.containerId);
     if (old?.rootKind === "instance")
@@ -306,7 +311,10 @@ export function readCargoBase(
   let guest: boolean | undefined;
   /** The right to the cargo of a friend's ship leaves the suit lockers to its owner. */
   const clothesOfOwner = (shipId: string, containerId: string) =>
-    (guest ??= isGuestShip(ctx, shipId)) && isSuitLocker(ctx, containerId);
+    (guest ??= isGuestShip(ctx, shipId)) &&
+    (isSuitLocker(ctx, containerId) ||
+      !currentActor() ||
+      !propertyAllows(ctx, shipId, "storage", containerId, currentActor()!));
   /** On a station, or at its guns on a spacewalk. */
   const atStation = () => onStation() ?? outside();
   const stationOf = (instanceId: string) =>
@@ -336,13 +344,21 @@ export function readCargoBase(
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
     if (!row || !m || m.rootKind === "legacy-private") return;
+    if (
+      m.rootContainerId.startsWith("secure:") &&
+      (!currentActor() ||
+        !mayInspect(ctx, currentActor()!.id, m.rootContainerId))
+    )
+      return;
     // A rack is reached from any side that is free, so its point is where the
     // person stands who can reach it.
     const at =
       !options?.skipRackReach &&
-      isRackContainer(id) &&
-      onStation() &&
-      rackInReach(ctx, onStation()!.place, id)
+      (id.startsWith("secure:")
+        ? onStation()
+        : isRackContainer(id) &&
+          onStation() &&
+          rackInReach(ctx, onStation()!.place, id))
         ? {
             ...(beside() ?? {
               x: onStation()!.place.x,
@@ -528,6 +544,16 @@ export function readCargoBase(
       actorId,
       visit,
     }) => {
+      if (containerId.startsWith("secure:"))
+        return intent === "take" && mayInspect(ctx, actorId, containerId)
+          ? { ok: true }
+          : {
+              ok: false,
+              error: {
+                code: "grant-denied",
+                message: "Open the storage first",
+              },
+            };
       const station = stationOf(visit.instanceId);
       if (!station)
         return clothesOfOwner(visit.instanceId, containerId)
@@ -620,6 +646,8 @@ export function readCargoBase(
       return { ok: true };
     },
     stationContainerInspectCheck: ({ containerId, actorId, visit }) => {
+      if (containerId.startsWith("secure:"))
+        return mayInspect(ctx, actorId, containerId);
       const station = stationOf(visit.instanceId);
       if (!station) return !clothesOfOwner(visit.instanceId, containerId);
       if (station.lifecycle !== "active") return false;
@@ -956,6 +984,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     }
     for (const id of affectedRoots) settleAmmoStore(ctx, id);
     if (mover) {
+      rememberTaking(ctx, mover, request.itemId, request.sourceContainerId);
       settleRacks(ctx, mover, racks);
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
       settleWornHealth(ctx, mover);
@@ -985,6 +1014,8 @@ export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
 }
 
 function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
+  if (request.sourceContainerId.startsWith("secure:"))
+    fail("Move it into your pack first");
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
   const actor = actorFor(ctx);
   const repo = buildCargoRepo(ctx, reader, actor?.id, request.operationId);
@@ -1121,7 +1152,7 @@ function cargoReachStamp(
       .map((h) => `${h.berthId}:${h.phase}`)
       .sort()
       .join(",");
-    return `S|${sid}|${onStation.place.deck}|${onStation.place.elevationM}|${doors}|${gates}|${lifts}|${berths}|${hatches}|${factories}|${rootsKey}`;
+    return `S|${db.lockSession?.characterId.find(actor.id)?.target ?? ""}|${sid}|${onStation.place.deck}|${onStation.place.elevationM}|${doors}|${gates}|${lifts}|${berths}|${hatches}|${factories}|${rootsKey}`;
   }
   const station = db.stationInstance?.constructionInstanceId?.find(
     visit.instanceId,

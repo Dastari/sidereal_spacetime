@@ -1088,6 +1088,8 @@ export const vitalsProjection = t.row("CharacterVitalsStatus", {
   downedUntilMicros: t.u64(),
   hitSequence: t.u64(),
   lastHitDamage: t.f64(),
+  radiationDose: t.f64(),
+  radiationExposed: t.bool(),
 });
 /** The actor's own health (full health when never hit). */
 export function vitalsView(ctx: ReadContext) {
@@ -1095,6 +1097,7 @@ export function vitalsView(ctx: ReadContext) {
   if (!actor) return [];
   const row = ctx.db.characterVitals.characterId.find(actor.id);
   const fresh = freshVitals(0n);
+  const radiation = ctx.db.characterRadiation?.characterId.find(actor.id);
   return [
     {
       characterId: actor.id,
@@ -1104,6 +1107,8 @@ export function vitalsView(ctx: ReadContext) {
       downedUntilMicros: row?.downedUntilMicros ?? 0n,
       hitSequence: row?.hitSequence ?? 0n,
       lastHitDamage: row?.lastHitDamage ?? 0,
+      radiationDose: radiation?.dose ?? 0,
+      radiationExposed: !!radiation?.toldMicros,
     },
   ];
 }

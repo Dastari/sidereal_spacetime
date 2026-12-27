@@ -1,4 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { ownLockPanel, operateLock, stepLockPanels } from "./station-locks";
+import { stepLockWork } from "./station-lock-work";
+import { learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -66,6 +69,7 @@ beforeEach(() => {
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     stationVisit: table("characterId", byStation),
     stationTester: table("owner"),
+    lockFocus: table("characterId"),
     stationDoorState: table("id", byStation),
     stationLiftState: table("id", byStation),
     stationGateState: table("id", byStation),
@@ -485,4 +489,167 @@ test("somebody whose gantry is gone from the plan stands on the floor again", ()
   db.stationVisit.characterId.update({ ...visit, linkId: "an-old-gantry" });
   go(0, 93.3, 44);
   expect(at(0)).toMatchObject({ deck: 1, z: -5, linkId: "" });
+});
+
+function inspect(n: number, target: string) {
+  operateLock(as(n), {
+    target,
+    action: "Inspect",
+    expectedRevision: 0n,
+    operationId: "inspect",
+  });
+  return ownLockPanel(as(n));
+}
+
+test("a learned code releases only its door and only for its reader in reach", () => {
+  db.accessPass = table("id");
+  db.lastingSecretRow = table("id");
+  db.lastingSecretRow.insert({ id: 0, value: "42".repeat(32) });
+  put(0, 134, 127, 3);
+  put(1, 135, 127, 3);
+  expect(ownLockPanel(as(0))).toEqual([]);
+  inspect(1, "council--traffic");
+  const [panel] = inspect(0, "council--traffic");
+  expect(panel.label).toBe("Traffic control");
+  const args = {
+    target: panel.target,
+    action: "Use code",
+    expectedRevision: 0n,
+    operationId: "known",
+  };
+  learnCode(ctx, "c0", "keystone", "traffic");
+  expect(ownLockPanel(as(0))).toEqual(ownLockPanel(as(1)));
+  expect(() => operateLock(as(1), args)).toThrow();
+  operateLock(as(0), args);
+  expect(ownLockPanel(as(0))[0].status).toBe("Released");
+  tick(1);
+  expect(db.stationDoorState.id.find("keystone/council--traffic").open).toBe(
+    true,
+  );
+  put(0, 134, 70);
+  stepLockPanels(ctx);
+  expect(ownLockPanel(as(0))).toEqual([]);
+  expect(() => operateLock(as(0), args)).toThrow();
+});
+
+test("a pulse is timed only on the server and a walk away ends automatic work", () => {
+  db.lockWork = table("characterId", { by_station: "stationId" });
+  db.lockWear = table("itemId");
+  db.lastingSecretRow = table("id");
+  db.lastingSecretRow.insert({ id: 0, value: "87".repeat(32) });
+  db.characterSkill = table("id", { by_character: "characterId" });
+  db.inventoryItem = table("id", { by_character: "characterId" });
+  db.inventoryContainer = table("id", { by_character: "characterId" });
+  db.inventoryItem.insert({
+    id: "tool",
+    definitionId: "precision-bypass",
+    characterId: "c0",
+    equipmentSlot: "hand",
+  });
+  put(0, 134, 127, 3);
+  const [panel] = inspect(0, "council--traffic");
+  const ask = (action: string) =>
+    operateLock(as(0), {
+      target: panel.target,
+      action,
+      operationId: "op",
+      expectedRevision: 0n,
+    });
+  ask("Bypass");
+  expect(Object.keys(ownLockPanel(as(0))[0]).sort()).toEqual([
+    "actions",
+    "grade",
+    "label",
+    "status",
+    "target",
+  ]);
+  expect(ownLockPanel(as(0))[0].status).toContain("Wait");
+  ask("Pulse");
+  expect(db.lockWork.characterId.find("c0")).toBeFalsy();
+  ask("Automatic");
+  put(0, 134, 70);
+  stepLockWork(ctx, "keystone");
+  expect(db.lockWork.characterId.find("c0")).toBeFalsy();
+  expect(db.lockWear.itemId.find("tool").uses).toBe(2);
+});
+
+test("only a signed-in visitor can use local desk controls", () => {
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  db.lockCircuit = table("id", { by_station: "stationId" });
+  put(0, 128.5, 109.6, 3);
+  const [panel] = inspect(0, "counter/top.monitor-1");
+  expect(panel.label).toBe("Computer");
+  const ask = (action: string) =>
+    operateLock(as(0), {
+      target: panel.target,
+      action,
+      expectedRevision: 0n,
+      operationId: "op",
+    });
+  expect(() => ask("Open doors")).toThrow();
+  expect(() => ask("Sign in")).toThrow();
+  staff(0);
+  ask("Sign in");
+  ask("Open doors");
+  ask("Lights off");
+  ask("Cameras off");
+  expect(
+    [...db.lockCircuit.by_station.filter("keystone")].map((r) => r.localId),
+  ).toEqual([
+    "counter--office",
+    "counter--council",
+    "counter--director",
+    "counter",
+    "counter",
+  ]);
+  ask("Sign out");
+  expect(() => ask("Lights off")).toThrow();
+});
+
+test("an owner's storage has no visitor action even with the exact target and a forged command", () => {
+  db.ship = table("id");
+  db.ship.insert({ id: "ship0", owner: owners[0] });
+  db.propertyLock = table("id");
+  db.inventoryContainerScope = table("containerId");
+  db.inventoryContainerScope.insert({
+    containerId: "bin",
+    rootContainerId: "bin",
+    lifecycle: "active",
+    rootKind: "instance",
+    accessX: 1,
+    accessY: 2,
+    instanceId: "ship0",
+    deckId: "floor",
+  });
+  for (const characterId of ["c0", "c1"])
+    db.constructionLocation.insert({
+      characterId,
+      instanceId: "ship0",
+      deckId: "floor",
+    });
+  db.character.id.update({ ...db.character.id.find("c1"), shipId: "ship0" });
+  const [panel] = inspect(0, "bin");
+  const ask = (n: number, action: string) =>
+    operateLock(as(n), {
+      target: panel.target,
+      action,
+      expectedRevision: 0n,
+      operationId: "op",
+    });
+  ask(0, "Owner");
+  expect(ownLockPanel(as(1))).toEqual([]);
+  for (const action of [
+    "Open",
+    "Automatic",
+    "Bypass",
+    "Cut",
+    "Use code",
+    "Issue card",
+    "Fit lock",
+  ])
+    expect(() => ask(1, action)).toThrow(/No such control/);
+  expect(db.propertyLock.id.find(panel.target).mode).toBe("Owner");
+  ask(0, "Dismiss");
+  expect(ownLockPanel(as(0))).toEqual([]);
+  expect(() => inspect(1, "bin")).toThrow();
 });

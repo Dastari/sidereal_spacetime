@@ -419,6 +419,7 @@ it("changes the patrols of drones, and asks the world about patrol ships", async
   view.select("beat:arrivals");
   view = await b.settle();
   const beats = () => [...b.drafts.values()][0]!.document.beats;
+  const before = beats().length;
   set("count", 3);
   await b.settle();
   set("type-2", "scout");
@@ -443,11 +444,11 @@ it("changes the patrols of drones, and asks the world about patrol ships", async
   expect(b.ui.said!.at(-1)!.detail).toMatch("no room to fly");
   view.placing!.put({ x: 117, y: 117.2 });
   await b.settle();
-  expect(beats()).toHaveLength(2);
+  expect(beats()).toHaveLength(before + 1);
   expect(b.ui.review.plan!.blocked).toBeUndefined();
   tool("remove").action();
   view = await b.settle();
-  expect(beats()).toHaveLength(1);
+  expect(beats()).toHaveLength(before);
 
   view.select("patrol-ships");
   await b.settle();

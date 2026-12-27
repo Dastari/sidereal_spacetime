@@ -371,6 +371,7 @@ it("the strip over each rack of the armoury does so too", () => {
 
 it("only a shop that nobody may enter loses its neon", () => {
   expect(STATES.filter(noNeon)).toEqual([
+    "restricted",
     "no-power",
     "locked",
     "cycling",

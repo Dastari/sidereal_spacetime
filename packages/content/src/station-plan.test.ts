@@ -50,9 +50,8 @@ it("opens only the four places the owner chose to eyes outside", () => {
     "v-atrium",
     "wharf",
   ]);
-  expect(open.filter((r) => r.access === "staff").map((r) => r.id)).toEqual([
-    "fcontrol",
-  ]);
+  // Everybody may walk into each of them.
+  expect(open.filter((r) => r.access === "staff")).toEqual([]);
 });
 
 it("reports a cargo bay that cannot work", () => {

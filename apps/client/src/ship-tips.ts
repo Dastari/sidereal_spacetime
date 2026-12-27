@@ -5,6 +5,7 @@
  * them, and it checks every request again. Everything is in the frame of the
  * ship the picture is drawn from.
  */
+import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
@@ -82,6 +83,17 @@ export function helmObject(ship: PrefabShipBinding | undefined) {
 }
 /** Everything on a deck that has no reach of its own (m). */
 const REACH_M = 1.8;
+function manageLock(id: string): TipOffer {
+  return {
+    id: "manage-lock",
+    label: "Lock",
+    verb: "button",
+    distanceM: 0,
+    reachM: REACH_M,
+    clickOnly: true,
+    run: { kind: "lock", id },
+  };
+}
 /** Furniture is moved from a step further away (m). */
 const ARRANGE_REACH_M = 3;
 
@@ -209,6 +221,7 @@ export interface ShipTipsInput {
     doorId: string,
   ) => readonly { id: string; label: string; enabled: boolean }[];
   shipId?: string;
+  owner?: boolean;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
   /** The server cycles the desk's cameras. Crew may lack the plan of the next room. */
@@ -422,7 +435,14 @@ export function shipTips(input: ShipTipsInput): {
           inChamber(c, [at.x, at.y]),
       );
     const id = `panel:${button.deviceId}`;
-    add(id, "Wall button", panelBox(panel.surface), [buttonOffer(button)]);
+    const offers = [buttonOffer(button)];
+    if (input.owner) {
+      const nearest = logic?.doors
+        .filter((d) => away(...d.center) <= DOOR_BUTTON_REACH_M)
+        .sort((a, b) => away(...a.center) - away(...b.center))[0];
+      if (nearest) offers.push(manageLock(nearest.deviceId));
+    }
+    add(id, "Wall button", panelBox(panel.surface), offers);
     if (insideAirlock) {
       const entry = found.get(id);
       if (entry)
@@ -460,6 +480,7 @@ export function shipTips(input: ShipTipsInput): {
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
       },
+      ...(input.owner ? [manageLock(row.id)] : []),
       ...(input.shortcuts?.(row.id) ?? []).map((shortcut): TipOffer => ({
         id: shortcut.id,
         verb: "crate",
@@ -590,6 +611,13 @@ export function shipTips(input: ShipTipsInput): {
             run: { kind: "button", shipId: input.shipId, deviceId },
           });
         }
+      if (input.owner && id.startsWith(door)) {
+        const lock = logic?.doors.find(
+          (d) => d.doorId === id.slice(door.length),
+        );
+        if (lock && away(...lock.center) <= DOOR_BUTTON_REACH_M)
+          offers.push(manageLock(lock.deviceId));
+      }
       return { id, name: details.name, box, offers };
     },
   };

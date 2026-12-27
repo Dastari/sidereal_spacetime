@@ -62,7 +62,8 @@ export const LONGEST_COMEDOWN_MS = 720_000;
 const byId = new Map(SUBSTANCES.map((s) => [s.id, s]));
 export const substance = (id: string) => byId.get(id);
 /** Goods the Common Watch takes away. No shop deals in them. */
-export const isContraband = (id: string) => byId.has(id);
+export const isContraband = (id: string) =>
+  byId.has(id) || id === "precision-bypass" || id === "card-copier";
 export const CONTRABAND_DEFINITIONS: readonly InventoryDefinition[] =
   SUBSTANCES.map(({ id, name, role, width, height, massKg }) => ({
     id,

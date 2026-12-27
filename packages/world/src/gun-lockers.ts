@@ -2,6 +2,8 @@
  * The gun lockers of a ship (#654): ordinary containers with the places of a
  * rack. What stands behind the glass is sent to everybody who sees the room.
  */
+import { activeCharacterFor } from "./active-character";
+import { propertyAllows } from "./station-lock-rights";
 import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -89,6 +91,13 @@ export function visibleGunLockers(ctx: ReadContext) {
     if (
       deckId !== visit.deck.id ||
       !SHOWING_STORAGE.has(storagePlaceDesign(placedObjectId) ?? "")
+    )
+      return [];
+    const actor = activeCharacterFor(db, ctx.sender);
+    if (
+      db.propertyLock &&
+      (!actor ||
+        !propertyAllows(ctx, visit.instance.id, "storage", containerId, actor))
     )
       return [];
     const scope = db.inventoryContainerScope.containerId.find(containerId),

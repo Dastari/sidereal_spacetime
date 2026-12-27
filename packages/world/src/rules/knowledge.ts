@@ -1,3 +1,4 @@
+import { lockKey } from "../station-lock-rights";
 /**
  * Learning things (#1783): somebody reads a screen or a note, hears two people talk, or is told. Facts of one
  * topic add up to a lead, which is an area and never the place. The texts leave the server only for whoever has
@@ -30,6 +31,7 @@ import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { stationRoomsInEarshot } from "@sidereal/sim/station-visibility";
 import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isDead } from "../combat-damage";
+import { learnCode } from "../station-lock-rights";
 import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
@@ -266,6 +268,15 @@ function ownBody(ctx: Context) {
 function readingPlace(ctx: Context, characterId: string, piece: string) {
   const place = stationPlaceOf(ctx, characterId),
     thing = place && readablePlaces(place.station).get(piece);
+  if (place && thing?.readable.kind === "terminal" && ctx.db.lockSession) {
+    const session = ctx.db.lockSession.characterId.find(characterId);
+    if (
+      !session ||
+      session.target !== lockKey(place.stationId, "computer", piece) ||
+      session.until <= ctx.timestamp.microsSinceUnixEpoch
+    )
+      return;
+  }
   return thing &&
     canReadAt(thing, place) &&
     !isDead(ctx, characterId) &&
@@ -332,10 +343,16 @@ export function stepReadings(ctx: Context, stationId: string) {
     ctx.db.activeReading.characterId.update({
       ...row,
       state: "read",
-      text: fill(page?.text ?? ""),
+      text:
+        fill(page?.text ?? "") +
+        (key === "keystone:eva/top.tablet-1"
+          ? " You learned today’s entry code for traffic control."
+          : ""),
       briefing: page?.briefing ? fill(JSON.stringify(page.briefing)) : "",
       facts: [...(page?.tells ?? [])],
     });
+    if (key === "keystone:eva/top.tablet-1" && ctx.db.accessPass)
+      learnCode(ctx, row.characterId, stationId, "traffic");
     for (const fact of page?.tells ?? [])
       learnFact(ctx, row.characterId, fact, {
         ...{ kind: readable.kind, id: key },

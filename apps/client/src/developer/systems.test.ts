@@ -263,6 +263,12 @@ it("shows an area in the world while it is changed, and a slider is one step", a
     AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
   );
 
+  expect(field("area-intensity").value).toBe(100);
+  field("area-intensity").onChange(200);
+  await b.settle();
+  expect(fog().intensityPct).toBe(200);
+  field("area-intensity").onChange(100);
+  await b.settle();
   const motion = () => field("ambience-fog-motion");
   expect(motion().value).toBe("streaks");
   motion().onChange("smoke");

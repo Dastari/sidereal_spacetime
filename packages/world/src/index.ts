@@ -79,6 +79,7 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as chat from "./player-chat";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -501,6 +502,14 @@ import {
 } from "./component-catalog-tables";
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
+import {
+  playerTrade,
+  tradeDecline,
+  tradeNotice,
+  tradeRecord,
+  tradeStatus,
+} from "./player-trade-tables";
+import * as trades from "./player-trade";
 import * as itemRollTables from "./item-roll-tables";
 import * as itemBindings from "./item-binding";
 import * as itemBindingTables from "./item-binding-tables";
@@ -695,6 +704,7 @@ import * as ownStationTrade from "./own-station-trade";
 import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
+import { stepLockMaintenance } from "./station-lock-maintenance";
 import { stepStationEconomy } from "./station-economy";
 import {
   stepDeliveryShips,
@@ -826,6 +836,7 @@ import {
 import {
   ownShipRadiationProjection,
   shipRadiation,
+  characterRadiation,
 } from "./star-radiation-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
@@ -846,6 +857,9 @@ import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
+import { expirePasses } from "./station-lock-rights";
+import * as locks from "./station-locks";
+import * as lockTables from "./station-lock-tables";
 import * as stationWays from "./station-ways";
 import * as stationWaysTables from "./station-ways-tables";
 import {
@@ -1207,6 +1221,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    characterRadiation,
     shipLightning,
     shieldImpact,
     shipDisruption,
@@ -1300,6 +1315,8 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    chatLine: chat.chatLine,
+    chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
@@ -1344,6 +1361,10 @@ const db = schema(
     contentDefinitionReceipt,
     contentDefinitionUsage,
     inventoryItemPin,
+    playerTrade,
+    tradeDecline,
+    tradeNotice,
+    tradeRecord,
     ...itemRollTables,
     ...itemBindingTables,
     ...itemEffectTables,
@@ -1408,6 +1429,19 @@ const db = schema(
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
     stationRackTimer: stationRacksTables.stationRackTimer,
+    lockSession: lockTables.lockSession,
+    lockCircuit: lockTables.lockCircuit,
+    areaWarning: lockTables.areaWarning,
+    stationStanding: lockTables.stationStanding,
+    lockTaking: lockTables.lockTaking,
+    lockWork: lockTables.lockWork,
+    lockWear: lockTables.lockWear,
+    lockFocus: lockTables.lockFocus,
+    lockRestock: lockTables.lockRestock,
+    brokenLock: lockTables.brokenLock,
+    accessCard: lockTables.accessCard,
+    accessPass: lockTables.accessPass,
+    propertyLock: lockTables.propertyLock,
     stationDoorState: stationWaysTables.stationDoorState,
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
@@ -1751,6 +1785,9 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
+    trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
@@ -2577,6 +2614,7 @@ export const stepWorld = db.reducer(
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
     else runWorldSteps(ctx, [now], false);
+    trades.stepTrades(ctx);
   },
 );
 type StepContext = ReducerCtx<InferSchema<typeof db>>;
@@ -2651,6 +2689,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    expirePasses(ctx);
+    chat.expireChat(ctx);
     playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -2700,6 +2740,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
+    stepLockMaintenance(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
     stationHauls.stepStationHauls(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
@@ -3250,6 +3291,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
     areaPasses.stepAreaPasses(ctx);
+    locks.stepLockPanels(ctx);
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
@@ -5528,6 +5570,20 @@ export const operatorSetCrewPasses = db.reducer(
   { operationId: t.string(), on: t.bool() },
   crewPasses.setCrewPasses,
 );
+export const sendChat = db.reducer(
+  {
+    channel: t.string(),
+    body: t.string(),
+    target: t.string(),
+    replyTo: t.string(),
+  },
+  auth.gameAction(chat.sendChat),
+);
+export const ownChat = db.view(
+  { name: "own_chat", public: true },
+  t.array(chat.chatRow),
+  auth.gameView(chat.ownChat),
+);
 export const sayCrewReady = db.reducer(
   { pass: t.string() },
   auth.gameAction(crewPasses.sayCrewReady),
@@ -6040,6 +6096,20 @@ export const leaveStation = db.reducer(
 export const useStationAirlock = db.reducer(
   { stationId: t.string() },
   auth.gameAction(alive(stationAirlock.useStationAirlock)),
+);
+export const ownLockPanel = db.view(
+  { name: "own_lock_panel", public: true },
+  t.array(lockTables.lockPanel),
+  auth.gameView(locks.ownLockPanel),
+);
+export const operateLock = db.reducer(
+  {
+    target: t.string(),
+    action: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(locks.operateLock)),
 );
 export const visibleStationDoors = db.view(
   { name: "visible_station_doors", public: true },
@@ -6887,17 +6957,16 @@ export const deliverStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationOrders.deliverStationOrder)),
 );
-/** Additive: a station of one's own, bought at the yard, and whom its owner lets in. */
-export const buyOwnStation = db.reducer(
+export const placeStationCore = db.reducer(
   {
+    shipId: t.string(),
+    systemId: t.string(),
     x: t.f64(),
     y: t.f64(),
     name: t.string(),
-    theme: t.string(),
-    expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(ownStationTrade.buyOwnStation)),
+  auth.gameAction(alive(ownStationTrade.placeStationCore)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },
@@ -7218,4 +7287,24 @@ export const operatorSetShipJumpDrive = db.reducer(
     fuelL: t.f64(),
   },
   jumpDrive.operatorSetShipJumpDrive,
+);
+
+export const ownPlayerTrade = db.view(
+  { name: "own_player_trade", public: true },
+  t.array(tradeStatus),
+  auth.gameView(trades.ownTrade),
+);
+export const requestPlayerTrade = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(trades.requestTrade)),
+);
+export const updatePlayerTrade = db.reducer(
+  {
+    id: t.string(),
+    revision: t.u64(),
+    action: t.string(),
+    itemId: t.string(),
+    amount: t.u64(),
+  },
+  auth.gameAction(trades.updateTrade),
 );

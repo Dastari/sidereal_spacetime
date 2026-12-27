@@ -10,11 +10,12 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  x: __t.f64(),
-  y: __t.f64(),
+export default __t.row({
+  id: __t.string().primaryKey(),
+  channel: __t.string(),
   name: __t.string(),
-  theme: __t.string(),
-  expectedCredits: __t.u64(),
-  operationId: __t.string(),
-};
+  own: __t.bool(),
+  body: __t.string(),
+  speaker: __t.string(),
+  sentMicros: __t.u64().name("sent_micros"),
+});

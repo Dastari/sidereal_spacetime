@@ -6,6 +6,7 @@ import {
 } from "./gantry";
 import {
   stationDoorGlazed,
+  stationDoorSides,
   stationHangars,
   stationLinkOpening,
   stationStairRun,
@@ -235,9 +236,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
     if (door.kind === "arch" || door.kind === "counter") continue;
     const roomA = rooms.get(door.a)!,
       roomB = rooms.get(door.b)!;
-    // The staff side of a door is its inside; between equals it is room b.
-    const inner =
-      roomA.access === "staff" && roomB.access !== "staff" ? door.a : door.b;
+    const { inner, staffOnly } = stationDoorSides(door, roomA, roomB);
     const timing = stationDoorTiming(door.kind, door.width);
     const add = (
       id: string,
@@ -253,8 +252,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
         b: q,
         axis,
         inner,
-        staffOnly:
-          door.kind === "staff" || rooms.get(inner)!.access === "staff",
+        staffOnly,
         ...(hangars.has(inner) && { pad: hangars.get(inner)!.id }),
         ...extra,
       };
@@ -733,6 +731,7 @@ export const HANGAR_LOCK_REACH_M = 5;
 export interface StationWalker extends StationPlace {
   id: string;
   /** May this person open staff doors here? */
+  access?: (door: StationDoorway) => boolean;
   staff: boolean;
   /** There is a hangar for them under this pad. Asked at its door only. */
   hangar?: (padId: string) => boolean;
@@ -876,7 +875,9 @@ export function senseStationDoors(
               sweptNear);
         if (!blocked && !near) continue;
         const free =
-          (way.pad ? !!person.hangar?.(way.pad) : person.staff) ||
+          (way.pad
+            ? !!person.hangar?.(way.pad)
+            : person.staff || !!person.access?.(way)) ||
           inLock ||
           within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
         const crowd = found.get(way.id) ?? {
