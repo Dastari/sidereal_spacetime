@@ -1143,6 +1143,7 @@ export function stepShipPower(
                     undefined)
                 : undefined;
             },
+            safetyRecheck.has(shipId),
           )
         : undefined;
     const lines = hasFactoryLoad ? shipLinesDevice(ctx, shipId) : undefined;

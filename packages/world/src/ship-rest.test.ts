@@ -1,12 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import { createWorldTestContext } from "./module-test-harness";
-import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { FED_BASTION_PIN, CURRENT_SHIP_PINS } from "./prefab-ship-pins";
 import { constructionPilotRepository } from "./construction-pilot-authority";
 import { currentShipPower } from "./ship-power";
 import {
   REST_SAFETY_INTERVAL_TICKS,
   cachedFlightDefinition,
+  noteSafetyChecked,
   rememberFlightDefinition,
   shipRestOf,
   shipRestSlot,
@@ -318,3 +319,37 @@ describe("resting ship world step (#943)", () => {
     expect(afterRelocate?.air ?? false).toBe(false);
   });
 });
+
+test(
+  "a dormant drone bay stays asleep when its power check falls between dispatch scans",
+  { timeout: 60000 },
+  () => {
+    const world = createWorldTestContext();
+    world.configureStarterPrefab(
+      CURRENT_SHIP_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!,
+    );
+    const { shipId } = world.enterPlayer(
+      world.connectDevPlayer("bay-rest"),
+      "Alice",
+    );
+    const { db, clock } = world.harness;
+    const tick = () => clock.now().microsSinceUnixEpoch / 50_000n;
+    for (
+      let i = 0;
+      i < 1200 && (!shipRestOf(db, shipId)?.power || tick() % 10n !== 0n);
+      i++
+    )
+      world.stepWorldTicks(1);
+    expect(shipRestOf(db, shipId)?.power).toBe(true);
+    expect(
+      [...db.shipPowerDevice.by_ship.filter(shipId)].some((d) =>
+        d.definition.includes("drone-bay."),
+      ),
+    ).toBe(true);
+    expect(tick() % 10n).toBe(0n);
+    noteSafetyChecked(shipId, "power", tick() - REST_SAFETY_INTERVAL_TICKS);
+    world.stepWorldTicks(1);
+    expect(shipRestOf(db, shipId)?.power).toBe(true);
+    expect(db.shipRepairBay.count()).toBe(0n);
+  },
+);
