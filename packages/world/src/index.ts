@@ -1,4 +1,5 @@
 import {
+  endScans,
   rememberScans,
   scannerMemory,
   rememberedEcho,
@@ -1825,8 +1826,10 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   componentCatalog.syncComponentSnapshots(ctx.db);
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
-  if (lastDisconnected(ctx, logout)) {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const last = lastDisconnected(ctx, logout);
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor) endScans(ctx, actor.id, last);
+  if (last) {
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });

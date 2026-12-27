@@ -80,6 +80,18 @@ export function recordFixes(
 }
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
+/** The map belongs to the tab that opened it. A loss of all reception
+ * starts the clock here, even if the pilot next logs in days later. */
+export function endScans(ctx: Context, characterId: string, last: boolean) {
+  const focus=ctx.db.explorationFocus?.characterId.find(characterId);
+  if(focus && (last || focus.connectionId===ctx.connectionId?.toHexString()))
+    ctx.db.explorationFocus.characterId.delete(characterId);
+  if(!last)return;
+  const row=ctx.db.scannerMemory?.characterId.find(characterId);
+  if(!row)return;
+  const log=recordFixes(row.log,[], Number(ctx.timestamp.microsSinceUnixEpoch/1000n));
+  if(log!==row.log)ctx.db.scannerMemory.characterId.update({characterId,log});
+}
 export function rememberScans(
   { db, timestamp }: Context,
   crew: Iterable<{ id: string; owner: Identity }>,

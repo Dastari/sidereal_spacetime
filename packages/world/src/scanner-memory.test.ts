@@ -67,3 +67,17 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
   place(35000);
   expect(read().history).toContainEqual(known);
 });
+
+test("disconnect freezes reception at departure and closes the reader's current page", () => {
+ const w=pilotedShip("scanner-disconnect",FED_WREN_PLAN_PIN);
+ const characterId=w.characterId;
+ w.run(w.pilot.auth,ctx=>{
+    const systemId=w.motion().systemId;
+    world.setExplorationFocus(ctx,{systemId,chunkX:0,chunkY:0,active:true});
+    const log=recordFixes(undefined,[{contactId:"fix",x:0,y:0,channel:"EM",systemId,station:false}],1);
+    ctx.db.scannerMemory.insert({characterId,log});
+    world.signOutGame(ctx,{});
+    expect(ctx.db.explorationFocus.characterId.find(characterId)).toBeFalsy();
+    expect(JSON.parse(ctx.db.scannerMemory.characterId.find(characterId)!.log)[0].seenMs).toEqual(Number(ctx.timestamp.microsSinceUnixEpoch/1000n));
+ });
+});
