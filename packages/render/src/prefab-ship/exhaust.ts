@@ -645,6 +645,26 @@ function jetMaterial(scene: Scene, name: string, colour: Color3) {
   return m;
 }
 
+/** Seconds in which a flame grows and dies away; steering jets are short puffs. */
+const FLAME_S = { main: [0.09, 0.2], rcs: [0.02, 0.07] } as const,
+  KICK_S = 0.22;
+/** The flame follows the throttle; returns what burns now. */
+export function burn(
+  e: { kind: ExhaustKind; throttle: number; shown: number; kick: number },
+  dt: number,
+) {
+  const [up, down] = FLAME_S[e.kind === "rcs" ? "rcs" : "main"],
+    gap = e.throttle - e.shown;
+  e.kick *= Math.exp(-dt / KICK_S);
+  if (e.kind === "main" && gap > 0.3 && dt > 0)
+    e.kick = Math.max(e.kick, Math.min(1, gap * 1.2));
+  e.shown =
+    Math.abs(gap) < 0.004
+      ? e.throttle
+      : e.shown + gap * (1 - Math.exp(-dt / (gap > 0 ? up : down)));
+  return e.shown;
+}
+
 export interface ShipExhaust {
   /** Apply the latest achieved outputs (call every frame; `nowMs` drives a small flicker). */
   update(
@@ -732,6 +752,10 @@ export function createShipExhaust(
       clones: AbstractMesh[];
       instances?: AbstractMesh[];
       throttle: number;
+      /** What burns in the picture: it follows the throttle like a real flame. */
+      shown: number;
+      /** The gulp of fuel when an engine is lit or pushed hard, 1 to 0. */
+      kick: number;
       lit: boolean;
       seenStamp: number;
       sides: number[];
@@ -934,11 +958,9 @@ export function createShipExhaust(
   return {
     update(jets, nowMs, redline = false, dark = 0) {
       if (disposed) return;
-      const next = advanceIonHeat(
-        heat,
-        redline,
-        (nowMs - (lastMs ?? nowMs)) / 1000,
-      );
+      const first = lastMs === undefined,
+        dt = Math.max(0, (nowMs - (lastMs ?? nowMs)) / 1000);
+      const next = advanceIonHeat(heat, redline, dt);
       lastMs = nowMs;
       if (next !== heat || dark !== ember) {
         heat = next;
@@ -1004,6 +1026,9 @@ export function createShipExhaust(
             jets: meshes,
             clones: meshes,
             throttle: 0,
+            // Who comes into view with burning engines does not light them again.
+            shown: first ? j.throttle : 0,
+            kick: 0,
             lit: false,
             seenStamp: stamp,
             sides,
@@ -1015,8 +1040,8 @@ export function createShipExhaust(
           e.seenStamp = stamp;
           matchedExisting++;
         }
-        const t = Math.max(0, Math.min(1, j.throttle));
-        e.throttle = t;
+        e.throttle = Math.max(0, Math.min(1, j.throttle));
+        const t = burn(e, dt);
         const on = t > EXHAUST_VISIBLE_THROTTLE;
         if (e.lit !== on) {
           e.lit = on;
@@ -1049,8 +1074,10 @@ export function createShipExhaust(
             Math.min(shapeLength, EMBER_LENGTH),
             dark,
           );
-        const w = j.radius * shapeWidth;
-        const baseLen = j.radius * shapeLength;
+        // It swells out of the nozzle and shrinks back into it.
+        const out = Math.min(1, t / 0.14);
+        const w = j.radius * shapeWidth * (0.5 + 0.5 * out + 0.22 * e.kick);
+        const baseLen = j.radius * shapeLength * out * (1 + 0.32 * e.kick);
         const timePhase = nowMs * 0.037;
         for (let k = 0; k < e.jets.length; k++) {
           const jet = e.jets[k];
