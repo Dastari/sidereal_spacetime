@@ -256,3 +256,13 @@ it("a held lock aims the missiles, so the pointer has no say", () => {
   // Guns in the same group still follow the pointer.
   expect(aimReading(far, lock)).toBe("Out of range");
 });
+it("a stationary pointer updates when the aimed part loses health", () => {
+  const frame = (percent: number) => ({
+    ...overlay,
+    part: { name: "Autocannon", percent },
+  });
+  expect(sample(undefined, frame(65)).labels).toContain("AUTOCANNON · 65%");
+  expect(overlayRevision(frame(65), 640, 480)).not.toBe(
+    overlayRevision(frame(55), 640, 480),
+  );
+});

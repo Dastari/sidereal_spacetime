@@ -75,6 +75,7 @@ import {
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
+  exposedPart,
   canTraverseMount,
   HEAVY_AUTOCANNONS,
   impactedMount,
@@ -783,6 +784,49 @@ export function resolve(
     field && (!launched || target)
       ? traceMount(ctx, field.source, rig.doc, arc, heading, field, variant)
       : undefined;
+  // Side equipment may project beyond the outline. Accept it only at
+  // the requested range, before the first obstruction, on a visible ship.
+  if (field && trace && aimM && aimM < trace.distanceM) {
+    const origin = shipToWorld(field.source, mountOrigin(rig.doc, arc));
+    const angle = field.source.heading + heading;
+    const point: [number, number] = [
+      origin[0] - Math.sin(angle) * aimM,
+      origin[1] + Math.cos(angle) * aimM,
+    ];
+    for (const contact of field.contacts) {
+      if (isStationContact(contact.shipId)) continue;
+      const local = worldToShip(contact, point);
+      const radius = Math.max(
+        contact.hull.radiusM,
+        ...(contact.hull.outside ?? []).map((p) => Math.hypot(...p)),
+      );
+      if (Math.hypot(...local) > radius + GUN_PLATFORM.aimM) continue;
+      const binding = shipPrefabBinding(ctx.db, contact.shipId);
+      if (!binding) continue;
+      const outside = prefabShipObjects(binding.doc, binding.catalog).filter(
+        (o) => o.attach === "face",
+      );
+      const gone = new Set(
+        [...ctx.db.shipComponentDamage.by_ship.filter(contact.shipId)]
+          .filter((d) => !d.hp)
+          .map((d) => d.objectId),
+      );
+      if (
+        !exposedPart(
+          binding.doc,
+          outside,
+          local,
+          gone,
+          undefined,
+          GUN_PLATFORM.aimM,
+        )
+      )
+        continue;
+      trace.hit = { shipId: contact.shipId, local };
+      trace.distanceM = aimM;
+      break;
+    }
+  }
   const flak = component.kind === "flak-cannon";
   const pd = component.kind === "point-defense";
   const intercept =

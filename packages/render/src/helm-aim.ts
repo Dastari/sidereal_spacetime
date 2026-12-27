@@ -131,7 +131,7 @@ export function createHelmAim() {
   }
   return {
     step,
-    part: () => part,
+    part: () => part?.part,
     bearing(id: string) {
       const point = targets.get(id),
         m = lastMounts?.find((m) => m.mount === id);

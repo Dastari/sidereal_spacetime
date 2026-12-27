@@ -206,6 +206,8 @@ export function overlayRevision(
     p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
   return [
     f.distance > 1 ? key(f.pointer) : "-",
+    f.part?.name,
+    f.part?.percent,
     coneTone(f),
     ...f.contacts.map(
       (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
@@ -322,8 +324,21 @@ export function drawEnvelope(
     if (f.part) {
       const label = nameText(f.part.name) + " · " + f.part.percent + "%",
         width = textWidth(ui, label, 14) + 12,
-        cx = Math.max(width / 2, Math.min(w - width / 2, x(f.pointer))),
-        top = y(f.pointer) > 66 ? y(f.pointer) - 54 : y(f.pointer) + 23,
+        place = placeReadout(
+          { x: x(f.pointer), y: y(f.pointer) },
+          { w: width, h: 26 },
+          small,
+          w,
+          h,
+        ),
+        cx = place
+          ? place.x + width / 2
+          : Math.max(width / 2, Math.min(w - width / 2, x(f.pointer))),
+        top = place
+          ? place.y + 2
+          : y(f.pointer) > 66
+            ? y(f.pointer) - 54
+            : y(f.pointer) + 23,
         color = f.part.percent < 35 ? palette.gold : palette.text;
       drawValueTag(ui, label, cx, top, color);
       drawMeterBar(

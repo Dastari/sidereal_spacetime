@@ -125,7 +125,7 @@ export function applyShipStrike(
         o.kind === "component" && (o.attach === "top" || o.attach === "face"),
     );
     const id =
-      selected?.id ??
+      outside.find((o) => o.id === selected?.id)?.id ??
       (aim ? undefined : impactedMount(other.doc, outside, local, destroyed));
     const dropped = outside.filter((o) => destroyed.has(o.id)).length;
     const damage =

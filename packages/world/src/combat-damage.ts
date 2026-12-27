@@ -591,6 +591,13 @@ export function damageComponent(
   const definition =
     mount && prefabComponentDefinition(mount.component, binding!.catalog);
   if (!binding || !mount || !definition) return NO_DAMAGE;
+  // A salvage hit must not consume an inventory item left in a fitted socket.
+  if (
+    wreck &&
+    ctx.db.shipMountSlot?.key?.find(mountSlotKey(shipId, mount.id))
+      ?.socketedItemId
+  )
+    return NO_DAMAGE;
   const id = shipId + "|" + objectId;
   const row = ctx.db.shipComponentDamage.id.find(id);
   const maxHp = row?.maxHp ?? definition.integrity.hp;
@@ -705,7 +712,7 @@ export function damageComponent(
         damage: applied,
         hp,
         maxHp,
-        state: state.state,
+        state: next.state,
         previousState: row?.state ?? "pristine",
       },
     );
