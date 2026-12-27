@@ -50,11 +50,7 @@ import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound, playTargetChange } from "./game-audio-events";
-import {
-  createSensorPingView,
-  hostileContacts,
-  type SensorPingDb,
-} from "./sensor-ping-view";
+import { createSensorPingView, hostileContacts } from "./sensor-ping-view";
 import {
   controls,
   assignment as assignedGroup,
@@ -8004,7 +8000,7 @@ export default function App({
       shipLightning:
         ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
       sensorPings: pingView.read(
-        (ready && c && (c.db as SensorPingDb).visibleSensorPings?.iter()) || [],
+        ready && c ? c.db.visibleSensorPings.iter() : [],
         sharedAdmission?.systemId,
       ),
       hostileShips:

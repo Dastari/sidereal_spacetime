@@ -61,10 +61,6 @@ export function createSensorPingView() {
   };
 }
 const NONE: readonly SensorPing[] = [];
-/** Of the connection: the view of the pings. */
-export interface SensorPingDb {
-  readonly visibleSensorPings?: { iter(): Iterable<SensorPingRow> };
-}
 /** Ships that the scanner marks as enemies. */
 export const hostileContacts = (contacts: {
   iter(): Iterable<{ shipId: string; hostile: boolean }>;
