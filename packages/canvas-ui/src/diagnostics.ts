@@ -212,7 +212,13 @@ export function createDiagnosticsUI(
   controls?: {
     metricsOnly?: boolean;
     capture?: CaptureControls;
-    frameReport?: () => { label(): string; start(): boolean } | undefined;
+    frameReport?: () =>
+      | {
+          label(): string;
+          jumpLabel?(): string;
+          start(travel?: boolean): boolean;
+        }
+      | undefined;
     toggle?: (key: DebugFeature) => void;
     reset?: () => void;
     quality?: (patch: Partial<RenderQuality>) => void;
@@ -520,6 +526,24 @@ export function createDiagnosticsUI(
                     at,
                     "Closes F3 and copies the next 300 frames. Reopen F3 to check or retry.",
                   );
+                  if (frames.jumpLabel) {
+                    drawButton(
+                      ui,
+                      "diagnostics-jump",
+                      frames.jumpLabel(),
+                      { x: at.x, y: at.y, w: at.w, h: 32 },
+                      () => {
+                        if (controls?.frameReport?.()?.start(true)) close();
+                        else ui.invalidate();
+                      },
+                      { fontSize: 14 },
+                    );
+                    at.y += 38;
+                    write(
+                      at,
+                      "Copies JSON five seconds after arrival. Reopen F3 to cancel or retry.",
+                    );
+                  }
                 }
                 for (const [title, facts] of measured(
                   data,
