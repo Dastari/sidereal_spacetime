@@ -130,6 +130,31 @@ test("a crate falls where its carrier is hit, stunned, runs, sits down, leaves o
   });
 });
 
+test("a crate of a friend falls where the guest stands who may use the cargo", () => {
+  const p = hold(),
+    host = p.friend("Host", 1);
+  p.operator((ctx) => {
+    const { owner } = ctx.db.character.id.find(host),
+      guest = ctx.db.character.id.find(p.me);
+    ctx.db.ship.id.update({ ...ctx.db.ship.id.find(p.shipId), owner });
+    ctx.db.shipInventoryGrant.insert({
+      ...{ id: "grant", shipId: p.shipId, owner, granteeId: p.me },
+      ...{ granteeOwner: guest.owner, capability: "inventory.transfer" },
+      ...{ expiresMicros: 1n << 62n, revoked: false, revision: 1n },
+    });
+  });
+  expect(p.lift()).toBe("");
+  const to = deck(12, -2);
+  p.stand(...to);
+  p.seconds(0.1);
+  p.hit(5);
+  p.seconds(0.1);
+  expect(p.carried()).toBeFalsy();
+  const [x, y] = p.at(),
+    [cx, cy] = deck(x! + 0.5, y! + 0.5);
+  expect(Math.hypot(cx - to[0], cy - to[1])).toBeLessThan(1.6);
+});
+
 test("a crate left in an outer door leaves room to step in again", () => {
   const p = hold(),
     { entries } = shipPrefabBinding(p.db, p.shipId)!.eva;
@@ -360,9 +385,18 @@ test("a missile goes from the magazine to the floor, over to a friend and back, 
   const row = p.db.shipCargoContainer.id.find(p.crate);
   p.db.shipCargoContainer.id.update({ ...row, revision: row.revision + 7n });
   p.stand(...deck(8.5, -2));
+  // Everybody who sees the body sees at which crate, on its near side.
+  const hands = () => p.db.crewWork.characterId.find(p.me),
+    [x0, y1] = deck(row.x, row.y);
   expect(p.put(0, 0, p.crate)).toBe("");
   expect(where()).toMatchObject({ containerId: p.crate, characterId: "" });
+  expect(hands()).toMatchObject({ kind: "stow", heightM: 0.5 });
+  expect(hands().x).toBeLessThan(x0);
+  expect(hands().x).toBeGreaterThan(x0 - 1);
+  expect(hands().y).toBeGreaterThan(y1);
+  expect(hands().y).toBeLessThan(y1 + 1);
   expect(p.lift(id, "item")).toBe("");
+  expect(hands()).toMatchObject({ kind: "fetch" });
   expect(p.carried()).toMatchObject({ massKg: 12 });
   p.stand(...deck(8.5, 3.5));
   expect(p.put(0, 0, magazine)).toBe("");

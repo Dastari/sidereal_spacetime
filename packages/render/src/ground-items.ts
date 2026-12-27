@@ -131,7 +131,7 @@ export function createGroundItems(
         entry.root.dispose();
       };
       const d = lifted && entry.enabled && itemDefinitionOf(entry.row);
-      if (d && isBulky(d))
+      if (d)
         leaving.push({
           stays: handover.leave(load(entry.row, entry.root)),
           gone,
@@ -179,6 +179,8 @@ export function createGroundItems(
         if (!d) continue;
         const root = new TransformNode("ground-item:" + row.id, scene);
         root.parent = ship;
+        // Out of sight until it is known that nobody holds it.
+        root.setEnabled(false);
         entry = {
           row,
           root,
@@ -186,7 +188,7 @@ export function createGroundItems(
           x: Number.NaN,
           y: Number.NaN,
           z: Number.NaN,
-          enabled: !shown,
+          enabled: false,
           seenStamp: stamp,
           fresh: true,
         };
@@ -225,11 +227,12 @@ export function createGroundItems(
         entry.y = y;
         entry.z = z;
         entry.root.position.set(x, y, z);
-        if (entry.fresh && stamp > 1 && d && isBulky(d)) {
+        if (entry.fresh && stamp > 1 && d) {
           const owned = entry;
           entry.lands = handover.arrive(
             load(row, entry.root),
             () => !!owned.asset,
+            !isBulky(d),
           );
         }
         entry.fresh = false;
