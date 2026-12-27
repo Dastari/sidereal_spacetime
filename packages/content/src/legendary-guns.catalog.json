@@ -2218,6 +2218,3063 @@
           "hold": false
         }
       }
+    },
+    "item.legend_house_edge": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_house_edge.glb",
+          "sha256": "bf319f3e8daab58e4ce18e0d5adddd16854483fe9808334dea8ac789111c9747",
+          "bytes": 192308,
+          "tris": 3812
+        },
+        "lod1": {
+          "file": "items/legend_house_edge.lod1.glb",
+          "sha256": "c269566de829cf6765fccc0959c5998c744807dd34174130d6bc7e17d944694b",
+          "bytes": 75368,
+          "tris": 912
+        }
+      },
+      "hip": {
+        "liftM": 0.08
+      },
+      "palette": {
+        "suit_primary": "#f1e7d3",
+        "suit_secondary": "#17533f",
+        "accent": "#e2a53a",
+        "metal": "#c9b27a",
+        "dark": "#15161c",
+        "emit": "#ff230b",
+        "emit_b": "#ff230b",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.5,
+          "light": 0.0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.5],
+              [1, 2.4],
+              [4, 1.2],
+              [12, 0.5]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [4, 0.2],
+              [8, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.5],
+              [2.86, 0.12],
+              [23.89, 0.12],
+              [27.4, 0.12],
+              [28.0, 2.0],
+              [29.0, 0.5]
+            ],
+            "light": [
+              [0.0, 0],
+              [27.4, 0],
+              [28.0, 0.5],
+              [29.0, 0]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.5],
+              [48, 0.75],
+              [96, 0.5]
+            ]
+          },
+          "inspect": {
+            "emit": [
+              [0, 0.5],
+              [12, 0.9],
+              [76, 0.5]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit": 2.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.75
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.1,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.12,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff230b",
+          "emit_b": "#ff230b",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 12,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.die", "part.fork_l", "part.fork_r", "part.hammer"]
+        },
+        "reload": {
+          "frames": 29,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.die", "part.fork_l", "part.fork_r"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 28
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.die"]
+        },
+        "inspect": {
+          "frames": 76,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.die"]
+        }
+      }
+    },
+    "item.legend_little_argosy": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_little_argosy.glb",
+          "sha256": "d043b263a04dcbe349799e15fdc01764f76ec681539f4b8413c21e583c4f4230",
+          "bytes": 144336,
+          "tris": 2652
+        },
+        "lod1": {
+          "file": "items/legend_little_argosy.lod1.glb",
+          "sha256": "e983446ce7246026904a3ffed95139fc11b206729413cb7e13a8514a7cd1d456",
+          "bytes": 68240,
+          "tris": 910
+        }
+      },
+      "hip": {
+        "liftM": 0.08
+      },
+      "palette": {
+        "suit_primary": "#8a4a2c",
+        "suit_secondary": "#1d2f57",
+        "accent": "#e3a13c",
+        "metal": "#f6ecd8",
+        "dark": "#141a2a",
+        "emit": "#ff661f",
+        "emit_b": "#0ad9a0",
+        "glass": "#2f6460"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "metal",
+        "metal": "plastic"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.7,
+          "emit_b": 0.45,
+          "light": 0.15
+        },
+        "clips": {
+          "charge": {
+            "emit_b": [
+              [0, 0.45],
+              [20, 1.7]
+            ],
+            "light": [
+              [0, 0.15],
+              [20, 0.6]
+            ]
+          },
+          "fire": {
+            "emit_b": [
+              [0, 0.45],
+              [1, 2.6],
+              [5, 0.25],
+              [12, 0.45]
+            ],
+            "light": [
+              [0, 0.15],
+              [1, 1],
+              [5, 0.1],
+              [12, 0.15]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.45],
+              [6.82, 0.05],
+              [17.73, 0.05],
+              [28.0, 1.1],
+              [29.0, 0.45]
+            ],
+            "light": [
+              [0.0, 0.15],
+              [6.82, 0],
+              [17.73, 0],
+              [28.0, 0.4],
+              [29.0, 0.15]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.45],
+              [40, 0.6],
+              [70, 0.4],
+              [96, 0.45]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.2,
+            "light": 0.42
+          },
+          "firing": {
+            "emit_b": 2.6,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.05,
+            "emit_b": 0.675
+          },
+          "empty": {
+            "emit": 0.21,
+            "emit_b": 0.09,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.05,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#0ad9a0",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 12,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.sea", "part.ship"]
+        },
+        "charge": {
+          "frames": 20,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": ["part.sea", "part.ship"]
+        },
+        "reload": {
+          "frames": 29,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.cap", "part.ship"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 28
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.sea", "part.ship"]
+        }
+      }
+    },
+    "item.legend_keepers_lamp": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_keepers_lamp.glb",
+          "sha256": "917e6500df9d68f97f41c84e5a5218efdf18732432d338a390a434df04c05902",
+          "bytes": 132776,
+          "tris": 2080
+        },
+        "lod1": {
+          "file": "items/legend_keepers_lamp.lod1.glb",
+          "sha256": "64ffa98270cccb687aeeaa0f7d757959b8d8c546d26eb7edec0127d4922ecae6",
+          "bytes": 63840,
+          "tris": 778
+        }
+      },
+      "hip": {
+        "liftM": 0.08
+      },
+      "palette": {
+        "suit_primary": "#f2efe9",
+        "suit_secondary": "#33435c",
+        "accent": "#cf2b2b",
+        "metal": "#c9a558",
+        "dark": "#1a1d28",
+        "emit": "#ff661f",
+        "emit_b": "#ff9a30",
+        "glass": "#ffe6b0"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.4,
+          "light": 0.2
+        },
+        "clips": {
+          "fire": {
+            "emit_b": [
+              [0, 0.4],
+              [1, 2.6],
+              [4, 1.2],
+              [8, 0.4]
+            ],
+            "light": [
+              [0, 0.2],
+              [1, 1],
+              [4, 0.3],
+              [8, 0.2]
+            ]
+          },
+          "charge": {
+            "emit_b": [
+              [0, 0.4],
+              [24, 1.9]
+            ],
+            "light": [
+              [0, 0.2],
+              [24, 0.7]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.4],
+              [5.0, 0.1],
+              [22.89, 0.1],
+              [26.5, 1.3],
+              [29.0, 0.4]
+            ],
+            "light": [
+              [0.0, 0.2],
+              [5.0, 0],
+              [22.89, 0],
+              [26.5, 0.5],
+              [29.0, 0.2]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.9],
+              [18, 0.3],
+              [42, 0.3],
+              [60, 0.9],
+              [78, 0.3],
+              [102, 0.3],
+              [120, 0.9]
+            ],
+            "light": [
+              [0, 0.35],
+              [18, 0.1],
+              [42, 0.1],
+              [60, 0.35],
+              [78, 0.1],
+              [102, 0.1],
+              [120, 0.35]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.3,
+            "light": 0.5
+          },
+          "firing": {
+            "emit_b": 2.6,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.6
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.08,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.1,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff9a30",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 8,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens", "part.shutter_b", "part.shutter_t"]
+        },
+        "charge": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.lens",
+            "part.roof",
+            "part.shutter_b",
+            "part.shutter_t"
+          ]
+        },
+        "reload": {
+          "frames": 29,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens", "part.roof"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 28
+          }
+        },
+        "idle": {
+          "frames": 120,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens"]
+        }
+      }
+    },
+    "item.legend_double_feature": {
+      "class": "smg",
+      "two_handed": true,
+      "holster": "hip.R",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_double_feature.glb",
+          "sha256": "bfaad6bf7ee69e0a07b4774ef77ae4bdb585f2e063a2b377f6ae0b6b2532a92a",
+          "bytes": 277176,
+          "tris": 5896
+        },
+        "lod1": {
+          "file": "items/legend_double_feature.lod1.glb",
+          "sha256": "6799cab59fa63534b07dddf933cca63c8fea2c1906566ad65ead2cbdc756bc18",
+          "bytes": 90140,
+          "tris": 1122
+        }
+      },
+      "hip": {
+        "liftM": 0.09
+      },
+      "palette": {
+        "suit_primary": "#5b2a68",
+        "suit_secondary": "#26233c",
+        "accent": "#e8b04a",
+        "metal": "#cdd2de",
+        "dark": "#15131f",
+        "emit": "#ff661f",
+        "emit_b": "#ff1f78",
+        "glass": "#ffb0d8"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.45,
+          "light": 0.1
+        },
+        "clips": {
+          "fire": {
+            "emit_b": [
+              [0, 0.8],
+              [1, 2.3],
+              [2, 0.7],
+              [3, 1.4],
+              [4, 0.8]
+            ],
+            "emit": [
+              [0, 0.4],
+              [2, 1.3],
+              [4, 0.4]
+            ],
+            "light": [
+              [0, 0.2],
+              [1, 1],
+              [2, 0.2],
+              [4, 0.2]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.45],
+              [4.29, 0.08],
+              [20.56, 0.2],
+              [25.0, 1.6],
+              [36.0, 0.45]
+            ],
+            "emit": [
+              [0.0, 0.6],
+              [4.29, 0.2],
+              [22.04, 0.2],
+              [36.0, 0.6]
+            ],
+            "light": [
+              [0.0, 0.1],
+              [4.29, 0],
+              [25.0, 0.4],
+              [36.0, 0.1]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.45],
+              [20, 0.5],
+              [22, 0.34],
+              [24, 0.5],
+              [60, 0.45],
+              [62, 0.6],
+              [96, 0.45]
+            ]
+          },
+          "inspect": {
+            "emit_b": [
+              [0, 0.45],
+              [12, 0.8],
+              [50, 0.8],
+              [56, 0.3],
+              [58, 1.1],
+              [60, 0.5],
+              [62, 1.1],
+              [64, 0.5],
+              [72, 0.45]
+            ],
+            "emit": [
+              [0, 0.6],
+              [12, 1.0],
+              [60, 1.0],
+              [72, 0.6]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit_b": 2.3,
+            "emit": 1.3,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.675
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.09,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.08,
+            "emit": 0.2,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff1f78",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 4,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.reel_a", "part.reel_b", "part.shutter"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.reel_a", "part.reel_b"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.reel_a", "part.reel_b"]
+        },
+        "inspect": {
+          "frames": 72,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.reel_a", "part.reel_b", "part.shutter"]
+        }
+      }
+    },
+    "item.legend_cradle_song": {
+      "class": "smg",
+      "two_handed": true,
+      "holster": "hip.R",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_cradle_song.glb",
+          "sha256": "2d9baed8c8de925acad071a69994c3ab7b10b86b85916f0229e371a495df0d11",
+          "bytes": 233036,
+          "tris": 4700
+        },
+        "lod1": {
+          "file": "items/legend_cradle_song.lod1.glb",
+          "sha256": "0d8114a2256e29d073ae978d980607a5bea7398e980aabc282736f7d2187b3ca",
+          "bytes": 88868,
+          "tris": 1112
+        }
+      },
+      "hip": {
+        "liftM": 0.09
+      },
+      "palette": {
+        "suit_primary": "#7fc7c4",
+        "suit_secondary": "#5a3029",
+        "accent": "#f2e3c4",
+        "metal": "#e0b04e",
+        "dark": "#30201f",
+        "emit": "#ff661f",
+        "emit_b": "#ff661f",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.5,
+          "light": 0.0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.5],
+              [1, 1.6],
+              [4, 0.5]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.5],
+              [6.74, 0.1],
+              [25.83, 0.1],
+              [36.0, 0.5]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.4],
+              [32, 0.8],
+              [64, 0.35],
+              [96, 0.4]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit": 1.6,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.75
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.1,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.1,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff661f",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 4,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.comb", "part.drum", "part.key"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.comb", "part.drum", "part.key"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.drum", "part.key"]
+        }
+      }
+    },
+    "item.legend_whalefall": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_whalefall.glb",
+          "sha256": "c1cd01b067182f928fc264ad4a3c60d6ae72d449a8b4b2f51708a2429c061c40",
+          "bytes": 236188,
+          "tris": 4268
+        },
+        "lod1": {
+          "file": "items/legend_whalefall.lod1.glb",
+          "sha256": "1c1d15c92298e62023a0933210c489060172eb18ab34d079bf0304c3c04c5d86",
+          "bytes": 86176,
+          "tris": 1134
+        }
+      },
+      "palette": {
+        "suit_primary": "#ece4d2",
+        "suit_secondary": "#1f3050",
+        "accent": "#e8745a",
+        "metal": "#8c94a8",
+        "dark": "#101626",
+        "emit": "#1966ff",
+        "emit_b": "#0f6cff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.4,
+          "light": 0.2
+        },
+        "clips": {
+          "fire": {
+            "emit_b": [
+              [0, 0.5],
+              [1, 2.4],
+              [3, 0.8],
+              [6, 0.5]
+            ],
+            "light": [
+              [0, 0.2],
+              [1, 1],
+              [3, 0.3],
+              [6, 0.2]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.4],
+              [4.29, 0.08],
+              [13.57, 0.08],
+              [27.0, 0.5],
+              [30.0, 1.6],
+              [32.0, 0.5],
+              [34.0, 1.2],
+              [36.0, 0.4]
+            ],
+            "light": [
+              [0.0, 0.2],
+              [4.29, 0],
+              [27.0, 0.1],
+              [30.0, 0.6],
+              [36.0, 0.2]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.3],
+              [40, 0.75],
+              [48, 0.7],
+              [96, 0.3]
+            ],
+            "light": [
+              [0, 0.1],
+              [44, 0.3],
+              [96, 0.1]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit_b": 2.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.6
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.08,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.08,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#1966ff",
+          "emit_b": "#0f6cff",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 6,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.heart", "part.ribs_l", "part.ribs_r"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.heart", "part.ribs_l", "part.ribs_r"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.ribs_l", "part.ribs_r"]
+        }
+      }
+    },
+    "item.legend_gold_seam": {
+      "class": "carbine",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_gold_seam.glb",
+          "sha256": "9983d4b1bde6d8a4b4e12238abf88261dfa74e08b1a1a315fb2adeacb94a8107",
+          "bytes": 143808,
+          "tris": 2264
+        },
+        "lod1": {
+          "file": "items/legend_gold_seam.lod1.glb",
+          "sha256": "d623821f5f3ce2bf398b724aff86d874e507632721722fa27482c55cf9a05c9c",
+          "bytes": 64756,
+          "tris": 776
+        }
+      },
+      "palette": {
+        "suit_primary": "#eef1f0",
+        "suit_secondary": "#2a4f9e",
+        "accent": "#c9d6e6",
+        "metal": "#e8b13a",
+        "dark": "#232738",
+        "emit": "#ff661f",
+        "emit_b": "#ff661f",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic",
+        "dark": "rubber"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.45,
+          "emit_b": 0.45,
+          "light": 0.0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.45],
+              [1, 2.2],
+              [6, 0.45]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [4, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.45],
+              [5.0, 1.4],
+              [20.38, 1.4],
+              [25.0, 2.2],
+              [36.0, 0.45]
+            ],
+            "light": [
+              [0.0, 0],
+              [5.0, 0.2],
+              [25.0, 0.5],
+              [36.0, 0]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.45],
+              [48, 0.8],
+              [96, 0.45]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit": 2.2,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.675,
+            "emit_b": 0.675
+          },
+          "empty": {
+            "emit": 0.135,
+            "emit_b": 0.09,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.45,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff661f",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 6,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.barrel", "part.shard_front", "part.shard_top"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.barrel", "part.shard_front", "part.shard_top"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.shard_top"]
+        }
+      }
+    },
+    "item.legend_night_loom": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_night_loom.glb",
+          "sha256": "ffff87dbc2c9a8615deefd810d5e3cc51b29ffa7a60cb8e041e8caab2d5ef089",
+          "bytes": 180128,
+          "tris": 3268
+        },
+        "lod1": {
+          "file": "items/legend_night_loom.lod1.glb",
+          "sha256": "99d63d5ab27c56dc9ad78702310624f6fe85b20f4b255bbce599de898685471f",
+          "bytes": 85236,
+          "tris": 1004
+        }
+      },
+      "palette": {
+        "suit_primary": "#3d3b66",
+        "suit_secondary": "#1d1c30",
+        "accent": "#e9dcc3",
+        "metal": "#b9bdd0",
+        "dark": "#14131f",
+        "emit": "#19ff28",
+        "emit_b": "#19ff28",
+        "glass": "#a0ffb0"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.24,
+          "light": 0.15
+        },
+        "clips": {
+          "fire": {
+            "emit_b": [
+              [0, 0.3],
+              [1, 1.6],
+              [3, 0.7],
+              [5, 0.3]
+            ],
+            "light": [
+              [0, 0.2],
+              [1, 1],
+              [3, 0.3],
+              [5, 0.2]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.24],
+              [5.0, 0.02],
+              [13.57, 0.02],
+              [23.57, 0.6],
+              [28.33, 1.2],
+              [36.0, 0.24]
+            ],
+            "light": [
+              [0.0, 0.15],
+              [5.0, 0],
+              [23.57, 0.1],
+              [28.33, 0.5],
+              [36.0, 0.15]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.24],
+              [48, 0.36],
+              [96, 0.24]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit_b": 1.6,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.36
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.048,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.02,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#19ff28",
+          "emit_b": "#19ff28",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 5,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.heddle_a",
+            "part.heddle_b",
+            "part.shuttle",
+            "part.warp"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.heddle_a",
+            "part.heddle_b",
+            "part.shuttle",
+            "part.warp"
+          ],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.heddle_a", "part.heddle_b"]
+        }
+      }
+    },
+    "item.legend_spinnaker": {
+      "class": "rail",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_spinnaker.glb",
+          "sha256": "e415dc53dad9b79dbe57f220ab4a87d410f691f7ae5e5914ca829569e5791057",
+          "bytes": 244180,
+          "tris": 3924
+        },
+        "lod1": {
+          "file": "items/legend_spinnaker.lod1.glb",
+          "sha256": "94c65eb1842147d893f1fc7935c37becf8ab8b8859e99ceeaf9c8bf0ad2943f4",
+          "bytes": 81536,
+          "tris": 978
+        }
+      },
+      "palette": {
+        "suit_primary": "#f3f1ee",
+        "suit_secondary": "#20335c",
+        "accent": "#f0702c",
+        "metal": "#b7c0d2",
+        "dark": "#161b2c",
+        "emit": "#ff230b",
+        "emit_b": "#ff4706",
+        "glass": "#9fd0ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.3,
+          "light": 0.05
+        },
+        "clips": {
+          "charge": {
+            "emit_b": [
+              [0, 0.3],
+              [8, 0.5],
+              [30, 1.8]
+            ],
+            "light": [
+              [0, 0.05],
+              [30, 0.7]
+            ]
+          },
+          "fire": {
+            "emit_b": [
+              [0, 1.8],
+              [1, 3.0],
+              [3, 0.2],
+              [12, 0.1],
+              [27, 0.3]
+            ],
+            "light": [
+              [0, 0.7],
+              [1, 1],
+              [3, 0.1],
+              [27, 0.05]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.3],
+              [2.86, 0.05],
+              [22.14, 0.05],
+              [28.33, 0.9],
+              [36.0, 0.3]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.3],
+              [40, 0.42],
+              [96, 0.3]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.091,
+            "light": 0.44
+          },
+          "firing": {
+            "emit_b": 3.0,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.45
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.06,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.05,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff230b",
+          "emit_b": "#ff4706",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 30,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.sail_l1",
+            "part.sail_l2",
+            "part.sail_l3",
+            "part.sail_r1",
+            "part.sail_r2",
+            "part.sail_r3"
+          ]
+        },
+        "fire": {
+          "frames": 27,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.sail_l1",
+            "part.sail_l2",
+            "part.sail_l3",
+            "part.sail_r1",
+            "part.sail_r2",
+            "part.sail_r3"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.core",
+            "part.sail_l1",
+            "part.sail_l2",
+            "part.sail_l3",
+            "part.sail_r1",
+            "part.sail_r2",
+            "part.sail_r3"
+          ],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.sail_l1",
+            "part.sail_l2",
+            "part.sail_l3",
+            "part.sail_r1",
+            "part.sail_r2",
+            "part.sail_r3"
+          ]
+        }
+      }
+    },
+    "item.legend_the_narrows": {
+      "class": "rail",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_the_narrows.glb",
+          "sha256": "08265642cba4caeb93463f958d89c1129774a45e05ee41fcbe5ef8a38e09ccfa",
+          "bytes": 253176,
+          "tris": 4928
+        },
+        "lod1": {
+          "file": "items/legend_the_narrows.lod1.glb",
+          "sha256": "5ab627660b5e7297239684114b82b78a5c719b4c37cfe6a6da95ab99d5d929af",
+          "bytes": 88348,
+          "tris": 1088
+        }
+      },
+      "palette": {
+        "suit_primary": "#4f9088",
+        "suit_secondary": "#4a4e5e",
+        "accent": "#efc443",
+        "metal": "#c3c9d4",
+        "dark": "#1d1f29",
+        "emit": "#ff661f",
+        "emit_b": "#ff661f",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.6,
+          "light": 0.0
+        },
+        "clips": {
+          "charge": {
+            "emit": [
+              [0, 0.6],
+              [24, 1.6]
+            ]
+          },
+          "fire": {
+            "emit": [
+              [0, 1.0],
+              [1, 2.4],
+              [3, 0.1],
+              [6, 0.7],
+              [8, 0.2],
+              [16, 0.6]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [4, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.6],
+              [4.5, 0.9],
+              [5.0, 0.1],
+              [8.64, 0.9],
+              [12.27, 0.1],
+              [15.91, 0.9],
+              [19.55, 0.1],
+              [23.18, 0.9],
+              [36.0, 0.6]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.6],
+              [48, 0.75],
+              [96, 0.6]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2
+          },
+          "firing": {
+            "emit": 2.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.9
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.12,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.1,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff661f",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": ["part.deck"]
+        },
+        "fire": {
+          "frames": 16,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.deck", "part.leaf_a", "part.leaf_b"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.deck", "part.leaf_a", "part.leaf_b", "part.round"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.deck"]
+        }
+      }
+    },
+    "item.legend_long_baseline": {
+      "class": "beam",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_long_baseline.glb",
+          "sha256": "c922da3549c6055fe9eb1bbaa59f005cb65b6205ee766c5c94db6ca7fddd2623",
+          "bytes": 272484,
+          "tris": 5576
+        },
+        "lod1": {
+          "file": "items/legend_long_baseline.lod1.glb",
+          "sha256": "5488ea494c91521cdcdbeaf916581eaef2688caac5801824edf71056a1ce9624",
+          "bytes": 85948,
+          "tris": 1176
+        }
+      },
+      "palette": {
+        "suit_primary": "#e4e8f2",
+        "suit_secondary": "#2b3358",
+        "accent": "#e8874a",
+        "metal": "#d9b66a",
+        "dark": "#171a2c",
+        "emit": "#ff661f",
+        "emit_b": "#5a2cff",
+        "glass": "#b8a8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.4,
+          "light": 0.1
+        },
+        "clips": {
+          "charge": {
+            "emit_b": [
+              [0, 0.4],
+              [13, 0.8],
+              [19, 1.2],
+              [28, 2.0]
+            ],
+            "light": [
+              [0, 0.1],
+              [28, 0.6]
+            ]
+          },
+          "fire": {
+            "emit_b": [
+              [0, 2.0],
+              [1, 3.0],
+              [4, 0.6],
+              [8, 0.15],
+              [24, 0.4]
+            ],
+            "light": [
+              [0, 0.6],
+              [1, 1],
+              [4, 0.1],
+              [24, 0.1]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.4],
+              [5.0, 0.06],
+              [20.38, 0.06],
+              [30.0, 0.9],
+              [36.0, 0.4]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.4],
+              [48, 0.55],
+              [96, 0.4]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.053,
+            "light": 0.4
+          },
+          "firing": {
+            "emit_b": 3.0,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.6
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.08,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.06,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#5a2cff",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 28,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": ["part.lens_0", "part.lens_1", "part.lens_2"]
+        },
+        "fire": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens_0", "part.lens_1", "part.lens_2"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens_0", "part.lens_1", "part.lens_2"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.lens_0", "part.lens_1", "part.lens_2"]
+        }
+      }
+    },
+    "item.legend_borrowed_breath": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_borrowed_breath.glb",
+          "sha256": "a5c8a5a4b2535198e1897c8d829be2c65a624ba5557d34430e0e8f9525f89077",
+          "bytes": 257720,
+          "tris": 4470
+        },
+        "lod1": {
+          "file": "items/legend_borrowed_breath.lod1.glb",
+          "sha256": "9575c248ab61202447d500a4dcb031f8368461f4313336c799dca020443286ff",
+          "bytes": 89448,
+          "tris": 1188
+        }
+      },
+      "palette": {
+        "suit_primary": "#b06a38",
+        "suit_secondary": "#5a2a2c",
+        "accent": "#d9a441",
+        "metal": "#4b4e5c",
+        "dark": "#1b1a20",
+        "emit": "#ff490b",
+        "emit_b": "#ff3b07",
+        "glass": "#ffc890"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "dark": "rubber",
+        "accent": "cloth"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.35,
+          "light": 0.25
+        },
+        "clips": {
+          "charge": {
+            "emit_b": [
+              [0, 0.35],
+              [24, 1.5]
+            ],
+            "light": [
+              [0, 0.25],
+              [24, 0.7]
+            ]
+          },
+          "fire": {
+            "emit_b": [
+              [0, 0.35],
+              [1, 2.8],
+              [4, 1.8],
+              [10, 0.7],
+              [16, 0.18],
+              [24, 0.35]
+            ],
+            "light": [
+              [0, 0.25],
+              [1, 1],
+              [4, 0.7],
+              [12, 0.1],
+              [24, 0.25]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.35],
+              [2.0, 0.04],
+              [4.0, 0.04],
+              [6.82, 0.5],
+              [10.45, 0.15],
+              [16.82, 0.95],
+              [20.45, 0.4],
+              [30.0, 1.9],
+              [36.0, 0.35]
+            ],
+            "light": [
+              [0.0, 0.25],
+              [2.0, 0],
+              [6.82, 0.3],
+              [10.45, 0.1],
+              [16.82, 0.5],
+              [20.45, 0.2],
+              [30.0, 0.9],
+              [36.0, 0.25]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.28],
+              [40, 0.62],
+              [96, 0.28]
+            ],
+            "light": [
+              [0, 0.2],
+              [40, 0.4],
+              [96, 0.2]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.04,
+            "light": 0.52
+          },
+          "firing": {
+            "emit_b": 2.8,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.525
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.07,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.04,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff490b",
+          "emit_b": "#ff3b07",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.board",
+            "part.coal",
+            "part.pleat_0",
+            "part.pleat_1",
+            "part.pleat_2",
+            "part.pleat_3"
+          ]
+        },
+        "fire": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.board",
+            "part.coal",
+            "part.pleat_0",
+            "part.pleat_1",
+            "part.pleat_2",
+            "part.pleat_3"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.board",
+            "part.coal",
+            "part.pleat_0",
+            "part.pleat_1",
+            "part.pleat_2",
+            "part.pleat_3"
+          ],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.board",
+            "part.pleat_0",
+            "part.pleat_1",
+            "part.pleat_2",
+            "part.pleat_3"
+          ]
+        }
+      }
+    },
+    "item.legend_evensong": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_evensong.glb",
+          "sha256": "17c559cf2f896e8487bf7a3e6b114f7af72eb9c1413516d5c309ab56c2da2fd4",
+          "bytes": 208240,
+          "tris": 4136
+        },
+        "lod1": {
+          "file": "items/legend_evensong.lod1.glb",
+          "sha256": "c0e4825d440fce661bea589b4844645164bfae18431437dc808a5184ce249ea1",
+          "bytes": 101160,
+          "tris": 1324
+        }
+      },
+      "palette": {
+        "suit_primary": "#2f4590",
+        "suit_secondary": "#1d2648",
+        "accent": "#e6b550",
+        "metal": "#dfe2ec",
+        "dark": "#171a2a",
+        "emit": "#ff661f",
+        "emit_b": "#ff661f",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.5,
+          "light": 0.0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.5],
+              [1, 2.2],
+              [14, 0.5]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [4, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.5],
+              [3.33, 0.15],
+              [25.0, 0.9],
+              [36.0, 0.5]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.5],
+              [48, 0.75],
+              [96, 0.5]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "emit": 2.2,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.75
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.1,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.15,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff661f",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 14,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.keys",
+            "part.pipe_0",
+            "part.pipe_1",
+            "part.pipe_2",
+            "part.pipe_3"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.pipe_0",
+            "part.pipe_1",
+            "part.pipe_2",
+            "part.pipe_3",
+            "part.stops"
+          ],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.pipe_0", "part.pipe_1", "part.pipe_2", "part.pipe_3"]
+        }
+      }
+    },
+    "item.legend_slow_freight": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_slow_freight.glb",
+          "sha256": "e343187279995f4f3ce5a9b25f738413f2b3ef00e9c8b35dc2bcb1ad4df4d61b",
+          "bytes": 317180,
+          "tris": 6140
+        },
+        "lod1": {
+          "file": "items/legend_slow_freight.lod1.glb",
+          "sha256": "a8ddf5662f1f702a20ceba9f624495fc8f2f357cfe08561232a42e25f5b9fb54",
+          "bytes": 88812,
+          "tris": 1196
+        }
+      },
+      "palette": {
+        "suit_primary": "#8e2434",
+        "suit_secondary": "#2a2a36",
+        "accent": "#e7b23e",
+        "metal": "#c5cad4",
+        "dark": "#17171d",
+        "emit": "#ff661f",
+        "emit_b": "#ff661f",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.6,
+          "light": 0.0
+        },
+        "clips": {
+          "charge": {
+            "emit": [
+              [0, 0.6],
+              [24, 1.4]
+            ]
+          },
+          "fire": {
+            "emit": [
+              [0, 1.4],
+              [2, 1.9],
+              [6, 1.4],
+              [8, 1.9],
+              [12, 1.4]
+            ],
+            "light": [
+              [0, 0.3],
+              [1, 1],
+              [3, 0.3],
+              [7, 1],
+              [9, 0.3],
+              [12, 0.3]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.6],
+              [5.0, 0.3],
+              [25.0, 0.3],
+              [30.0, 1.6],
+              [36.0, 0.6]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 0.6],
+              [6, 0.8],
+              [48, 0.6],
+              [54, 0.8],
+              [96, 0.6]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.08
+          },
+          "firing": {
+            "emit": 1.9,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.9
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.12,
+            "light": 0
+          },
+          "reloading": {
+            "emit": 0.3,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#ff661f",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 12,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.barrels",
+            "part.rod_l",
+            "part.rod_r",
+            "part.stack",
+            "part.wheels_0",
+            "part.wheels_1"
+          ]
+        },
+        "charge": {
+          "frames": 24,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.barrels",
+            "part.rod_l",
+            "part.rod_r",
+            "part.wheels_0",
+            "part.wheels_1"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.mag", "part.stack"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.stack"]
+        }
+      }
+    },
+    "item.legend_late_bloomer": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_late_bloomer.glb",
+          "sha256": "2cc77e5a57f481de4704a6db796d029d541d69e18e5c865bb4360ecfb669d448",
+          "bytes": 216076,
+          "tris": 3334
+        },
+        "lod1": {
+          "file": "items/legend_late_bloomer.lod1.glb",
+          "sha256": "e14ac0a0e9f28e727fb3481b9d48db1833a5b2d431d98a614a3e67addc2e905f",
+          "bytes": 77020,
+          "tris": 1172
+        }
+      },
+      "palette": {
+        "suit_primary": "#f3b7cf",
+        "suit_secondary": "#3f7d4c",
+        "accent": "#a8cf6a",
+        "metal": "#d8c79a",
+        "dark": "#1c2a22",
+        "emit": "#ff661f",
+        "emit_b": "#b01cff",
+        "glass": "#e0b0ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.5,
+          "emit_b": 0.4,
+          "light": 0.05
+        },
+        "clips": {
+          "charge": {
+            "emit_b": [
+              [0, 0.4],
+              [10, 0.6],
+              [28, 1.8]
+            ],
+            "light": [
+              [0, 0.05],
+              [28, 0.8]
+            ]
+          },
+          "fire": {
+            "emit_b": [
+              [0, 1.8],
+              [1, 2.8],
+              [4, 0.5],
+              [14, 0.12],
+              [24, 0.4]
+            ],
+            "light": [
+              [0, 0.8],
+              [1, 1],
+              [4, 0.2],
+              [24, 0.05]
+            ]
+          },
+          "reload": {
+            "emit_b": [
+              [0.0, 0.4],
+              [5.0, 0.1],
+              [13.33, 0.1],
+              [25.0, 1.0],
+              [36.0, 0.4]
+            ],
+            "light": [
+              [0.0, 0.05],
+              [25.0, 0.4],
+              [36.0, 0.05]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.35],
+              [48, 0.6],
+              [96, 0.35]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.053,
+            "light": 0.5
+          },
+          "firing": {
+            "emit_b": 2.8,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.75,
+            "emit_b": 0.6
+          },
+          "empty": {
+            "emit": 0.15,
+            "emit_b": 0.08,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.1,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#b01cff",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 28,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.petal_0",
+            "part.petal_1",
+            "part.petal_2",
+            "part.petal_3",
+            "part.petal_4",
+            "part.petal_5",
+            "part.seed"
+          ]
+        },
+        "fire": {
+          "frames": 24,
+          "loop": false,
+          "from": "charge",
+          "hold": false,
+          "parts": [
+            "part.petal_0",
+            "part.petal_1",
+            "part.petal_2",
+            "part.petal_3",
+            "part.petal_4",
+            "part.petal_5",
+            "part.seed"
+          ]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.petal_0",
+            "part.petal_1",
+            "part.petal_2",
+            "part.petal_3",
+            "part.petal_4",
+            "part.petal_5",
+            "part.seed"
+          ],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        },
+        "idle": {
+          "frames": 96,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.petal_0",
+            "part.petal_1",
+            "part.petal_2",
+            "part.petal_3",
+            "part.petal_4",
+            "part.petal_5"
+          ]
+        }
+      }
+    },
+    "item.legend_folding_moon": {
+      "class": "melee",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_folding_moon.glb",
+          "sha256": "3e4f7975a297e47b6f487594de6ec1e4a3c8fb426e4bb138f012d37d26976a9a",
+          "bytes": 203624,
+          "tris": 3170
+        },
+        "lod1": {
+          "file": "items/legend_folding_moon.lod1.glb",
+          "sha256": "e82db74cb7f6f5c0fce6bf85688e079b65e0e7944c6d152a4874ff7a9bdee39a",
+          "bytes": 92004,
+          "tris": 1242
+        }
+      },
+      "hip": {
+        "liftM": 0.0843,
+        "slantDeg": 50
+      },
+      "palette": {
+        "suit_primary": "#1e2236",
+        "suit_secondary": "#2c3152",
+        "accent": "#d8b45c",
+        "metal": "#d5daea",
+        "dark": "#11131f",
+        "emit": "#ff661f",
+        "emit_b": "#3f7dff",
+        "glass": "#a9d4ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.6,
+          "emit_b": 0.45,
+          "light": 0.15
+        },
+        "clips": {
+          "fire": {
+            "emit_b": [
+              [0, 0.45],
+              [3, 0.2],
+              [6, 2.4],
+              [12, 0.45]
+            ],
+            "light": [
+              [0, 0.15],
+              [3, 0.05],
+              [6, 1],
+              [12, 0.15]
+            ]
+          },
+          "charge": {
+            "emit_b": [
+              [0, 0.45],
+              [18, 1.6]
+            ],
+            "light": [
+              [0, 0.15],
+              [18, 0.6]
+            ]
+          },
+          "draw": {
+            "emit_b": [
+              [0, 0.05],
+              [3, 0.05],
+              [12, 1.4]
+            ]
+          },
+          "holster": {
+            "emit_b": [
+              [0, 0.45],
+              [10, 0.04]
+            ]
+          },
+          "idle": {
+            "emit_b": [
+              [0, 0.45],
+              [55, 0.62],
+              [110, 0.45]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit_b": 1.14,
+            "light": 0.42
+          },
+          "firing": {
+            "emit_b": 2.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 0.9,
+            "emit_b": 0.675
+          },
+          "empty": {
+            "emit": 0.18,
+            "emit_b": 0.09,
+            "light": 0
+          },
+          "reloading": {
+            "emit_b": 0.04,
+            "light": 0
+          }
+        },
+        "heat": null,
+        "shot": null,
+        "steady": {
+          "socket": "socket.core",
+          "colourFrom": "emit_b",
+          "radiusM": 1.6,
+          "maxLights": 1
+        },
+        "colours": {
+          "emit": "#ff661f",
+          "emit_b": "#3f7dff",
+          "theme": "never: the glow keeps these colours in every faction theme"
+        },
+        "authoredStrength": {
+          "emit": 11.0,
+          "emit_b": 11.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 12,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.rib_0",
+            "part.rib_1",
+            "part.rib_2",
+            "part.rib_3",
+            "part.rib_4",
+            "part.rib_5"
+          ]
+        },
+        "charge": {
+          "frames": 18,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": [
+            "part.rib_0",
+            "part.rib_1",
+            "part.rib_2",
+            "part.rib_3",
+            "part.rib_4",
+            "part.rib_5"
+          ]
+        },
+        "draw": {
+          "frames": 12,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.rib_0",
+            "part.rib_1",
+            "part.rib_2",
+            "part.rib_3",
+            "part.rib_4",
+            "part.rib_5"
+          ]
+        },
+        "holster": {
+          "frames": 10,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.rib_0",
+            "part.rib_1",
+            "part.rib_2",
+            "part.rib_3",
+            "part.rib_4",
+            "part.rib_5"
+          ]
+        },
+        "idle": {
+          "frames": 110,
+          "loop": true,
+          "from": "rest",
+          "hold": false,
+          "parts": [
+            "part.rib_0",
+            "part.rib_1",
+            "part.rib_2",
+            "part.rib_3",
+            "part.rib_4",
+            "part.rib_5"
+          ]
+        }
+      }
+    },
+    "item.legend_pl4_breakwater": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_pl4_breakwater.glb",
+          "sha256": "88ce6143c8ae5b211c3e537d84a3f955fa87a6ccec247c02b70ce8d4685c1bb4",
+          "bytes": 301092,
+          "tris": 4752
+        },
+        "lod1": {
+          "file": "items/legend_pl4_breakwater.lod1.glb",
+          "sha256": "82f835d496cb023c386a993aeda19c3940eb6d906309def067562b60f21b4a2f",
+          "bytes": 78956,
+          "tris": 1008
+        }
+      },
+      "palette": {
+        "suit_primary": "#8795a3",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#ee7a1c",
+        "emit": "#ff1fb4",
+        "emit_b": "#ff2fc0",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "charge": {
+            "emit": [
+              [0, 0.35],
+              [20, 1.2]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [8, 0.6],
+              [20, 2.0]
+            ],
+            "light": [
+              [0, 0],
+              [20, 0.35]
+            ]
+          },
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.8],
+              [2, 1.2],
+              [9, 0.5],
+              [18, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.4],
+              [2, 1.8],
+              [9, 0.2],
+              [18, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1.0],
+              [2, 0.45],
+              [9, 0],
+              [18, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.0, 0.04],
+              [24.31, 0.04],
+              [25.0, 0.8],
+              [25.83, 0.08],
+              [28.33, 0.1],
+              [29.17, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.0, 0.03],
+              [25.0, 0.03],
+              [25.42, 0.5],
+              [28.33, 0.4],
+              [29.17, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [28.33, 0],
+              [29.17, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.4,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 20,
+          "loop": false,
+          "from": "rest",
+          "hold": true,
+          "parts": ["part.collar"]
+        },
+        "fire": {
+          "frames": 18,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.collar"]
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "from": "rest",
+          "hold": false,
+          "parts": ["part.cassette", "part.collar"],
+          "marks": {
+            "out": 5,
+            "in": 25,
+            "ready": 30
+          }
+        }
+      }
     }
-  }
+  },
+  "additionalSourceCommit": "c0b65bd1671022ffd34a406df778a646e4d6f242"
 }

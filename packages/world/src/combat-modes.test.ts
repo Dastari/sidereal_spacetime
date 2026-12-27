@@ -1403,3 +1403,35 @@ describe("a heavy gun spins up (#466)", () => {
     expect(f.db.weaponEnergy.itemId.find("second")).toBeUndefined();
   });
 });
+
+test("Breakwater arms one charge, hits friends and needs another round", () => {
+  const { db, ctx, shoot, at, health } = fixture("legend-pl4-breakwater");
+  shoot();
+  expect(health("mate")).toBe(100);
+  expect(() => shoot()).toThrow("Charge still armed");
+  at(11_200_000n);
+  stepCombat(ctx);
+  expect(health("mate")).toBeLessThan(100);
+  expect(health("shooter")).toBeLessThan(100);
+  at(30_000_000n);
+  expect(() => shoot()).toThrow();
+  const itemId = "item-shooter",
+    expectedRevision = db.weaponEnergy.itemId.find(itemId).revision;
+  expect(() =>
+    reload(ctx, { itemId, expectedRevision, operationId: "missing" }),
+  ).toThrow();
+  db.inventoryItem.insert({
+    id: "round",
+    characterId: "shooter",
+    definitionId: "ammo-grenade-charge",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 2,
+  });
+  reload(ctx, { itemId, expectedRevision, operationId: "paid" });
+  expect(db.inventoryItem.id.find("round").quantity).toBe(1);
+  expect(db.weaponEnergy.itemId.find(itemId).energy).toBe(1);
+});

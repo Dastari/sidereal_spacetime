@@ -29,5 +29,7 @@ export const combatActionPin = table(
     characterId: t.string().primaryKey(),
     definitionId: t.string(),
     weaponRevision: t.u64(),
+    /** Includes rolled damage at launch. Zero on charges already in flight at upgrade. */
+    blastDamage: t.f64().default(0),
   },
 );

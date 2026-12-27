@@ -10,7 +10,12 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
-import { contactOutline, type RigidBody } from "./collision";
+import type { RigidBody } from "./collision";
+import {
+  convexPieces,
+  outlineOf,
+  type ContactOutline,
+} from "./collision-outline";
 import { stationChamber, stationHatches } from "./station-airlock";
 import { berthFrame } from "./station-docking";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
@@ -169,24 +174,27 @@ export function stationRoofs(plan: StationPlan): readonly EvaHullPart[] {
 }
 
 const models = new WeakMap<CompiledStation, EvaShipModel>();
+/** The solid rooms of a wing without the bays that ships fly into, in the frame of the wing. */
+const wingOutlines = (plan: StationPlan, wing: string) =>
+  rectOutlines(
+    plan.rooms
+      .filter(
+        (room) =>
+          room.wing === wing &&
+          room.kind !== "void" &&
+          // What ends a deck below the bays lies under ships and people out there.
+          room.deck + (room.storeys ?? 1) >= stationDockDeck(plan),
+      )
+      .map(({ rect }) => rect),
+    stationBaySpace(plan, wing),
+  );
 /** Station frame, metres. Without entries: nobody walks in from space here. */
 export function stationHullModel(station: CompiledStation): EvaShipModel {
   let model = models.get(station);
   if (model) return model;
   const { plan } = station;
   const hull = plan.wings.flatMap((wing): EvaHullPart[] =>
-    rectOutlines(
-      plan.rooms
-        .filter(
-          (room) =>
-            room.wing === wing.id &&
-            room.kind !== "void" &&
-            // What ends a deck below the bays lies under ships and people out there.
-            room.deck + (room.storeys ?? 1) >= stationDockDeck(plan),
-        )
-        .map(({ rect }) => rect),
-      stationBaySpace(plan, wing.id),
-    ).map(({ outer, holes }, i) => {
+    wingOutlines(plan, wing.id).map(({ outer, holes }, i) => {
       const place = (loop: P2[]) => loop.map((p) => wingToStation(wing, p));
       return {
         id: `${wing.id}/${i}`,
@@ -261,6 +269,28 @@ export function stationChamberModels(
   return found;
 }
 
+const contacts = new WeakMap<CompiledStation, ContactOutline>();
+/** The same outline in convex parts for the contact step. Each wing is cut in its own frame, where
+ * its walls are straight: cut after it is turned, a few wings are more parts than a body may have. */
+export function stationContactOutline(
+  station: CompiledStation,
+): ContactOutline {
+  let outline = contacts.get(station);
+  if (outline) return outline;
+  const { plan } = station;
+  outline = outlineOf(
+    plan.wings.flatMap((wing) =>
+      wingOutlines(plan, wing.id)
+        .flatMap(convexPieces)
+        .map((part) => part.map((p): P2 => wingToStation(wing, p))),
+    ),
+  );
+  if (!outline)
+    throw new Error(`Station plan ${plan.id}: outline too detailed`);
+  contacts.set(station, outline);
+  return outline;
+}
+
 /** Anything a ship meets is a feather to it; it never moves by itself. */
 const MASS_KG = 1e12;
 /** The station as one body of the contact step. */
@@ -270,9 +300,7 @@ export function stationRigidBody(
   /** Only these ships meet it; nothing passes when left out. */
   solidFor?: ReadonlySet<string>,
 ): RigidBody {
-  const outline = contactOutline(stationHullModel(station));
-  if (!outline)
-    throw new Error(`Station plan ${station.plan.id}: outline too detailed`);
+  const outline = stationContactOutline(station);
   const c = Math.cos(pose.heading),
     s = Math.sin(pose.heading),
     radius = Math.hypot(outline.halfX, outline.halfY);
