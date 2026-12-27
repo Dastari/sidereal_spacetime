@@ -9,7 +9,7 @@ import {
   SHIP_POWER_STOP,
   type MachineView,
 } from "@sidereal/canvas-ui/machines";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import {
   deriveInterior,
   type ShipPrefabDocumentV1,
@@ -48,7 +48,7 @@ const base = {
 
 /** Production lines as they stand now, between two messages of the server too. */
 export function createShipLines() {
-  const live = createLiveLines(manufacturingCatalog()),
+  const live = createLiveLines(sharedCatalog()),
     named = new Map<string, ReturnType<typeof namedLine>>();
   let last = performance.now();
   return (rows: readonly FactoryLineRow[], localMs = Date.now()) => {

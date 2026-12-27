@@ -399,6 +399,8 @@ export type EvaAction =
       step?: string;
       cycle?: boolean;
       cycleSide?: "inner" | "outer";
+      /** The button is on the other side of a shut lock door: where that door is. */
+      door?: readonly [number, number];
       /** Published wiring for the actual panel target, including on other hulls. */
       airlock?: {
         controllerId: string;
@@ -463,17 +465,30 @@ export function logicButtonAction(input: {
   if (!shipId || !logic) return;
   const at = input.aboard ?? input.outside;
   if (!at) return;
+  const shut = (id: string) =>
+    !!input.rows?.some(
+      (r) => r.shipId === shipId && r.deviceId === id && !r.open,
+    );
   const panel = reachablePanel(
     logic,
     at,
     input.aboard ? "interior" : "exterior",
+    shut,
   );
   if (!panel) return;
   const action = panelAction(logic, shipId, panel.deviceId, input.rows);
   const step =
     input.aboard &&
     closingStep(logic, shipId, action, input.aboard, input.rows);
-  return action && step ? { ...action, step } : action;
+  const chamber =
+      input.aboard && logic.chambers.find(({ room }) => room === panel.room),
+    door =
+      chamber && !inChamber(chamber, at)
+        ? logic.doors.find(
+            (d) => !d.exterior && shut(d.deviceId) && inDoorway(d, at),
+          )?.center
+        : undefined;
+  return action && { ...action, ...(step && { step }), ...(door && { door }) };
 }
 
 /** The button already works in the doorway of the door it closes, and that door never closes on a

@@ -383,7 +383,8 @@ function bill(parts: string, kg: number): Bill {
   for (const id of ids) inputs[id] = (inputs[id] ?? 0) + units;
   return inputs;
 }
-export function manufacturingCatalog() {
+/** With places to stop at: the bills of all hulls take most of the time. */
+function* buildCatalog(): Generator<void, Map<string, Product>> {
   const products = new Map<string, Product>();
   function add(p: Product) {
     if (products.has(p.id)) throw Error("Duplicate product " + p.id);
@@ -523,6 +524,7 @@ export function manufacturingCatalog() {
       r.output,
     );
   }
+  yield;
   // A machine is built in place, for the metal that its owner pays.
   for (const facility of Object.keys(FACILITIES) as Facility[])
     for (const [i, size] of MACHINE_SIZES.entries()) {
@@ -539,6 +541,7 @@ export function manufacturingCatalog() {
         title(facility) + (i ? " " + size.toUpperCase() : ""),
       );
     }
+  yield;
   for (const item of INVENTORY_DEFINITIONS) {
     // Material and the parts of a repair bay are products already, with recipes of their own.
     if (products.has(item.id)) continue;
@@ -591,7 +594,9 @@ export function manufacturingCatalog() {
       output,
     );
   }
+  yield;
   for (const c of playerShipComponents()) {
+    yield;
     const facility = (
       {
         SM: "fabricator_sm",
@@ -628,8 +633,10 @@ export function manufacturingCatalog() {
       c.economy.buildTimeS,
     );
   }
+  yield;
   const shipParts = defaultPrefabComponentCatalog();
   for (const hull of [...PREFAB_SHIPS, FED_SENTINEL, ...SMALL_CRAFT]) {
+    yield;
     const inputs = { ...shipMaterials(hull, shipParts).built };
     for (const mount of hull.mounts) {
       const id = "component:" + mount.component;
@@ -648,6 +655,7 @@ export function manufacturingCatalog() {
       hull.name,
     );
   }
+  yield;
   const visiting = new Set<string>();
   function resolve(id: string): Product {
     const p = products.get(id);
@@ -673,7 +681,9 @@ export function manufacturingCatalog() {
     return p;
   }
   for (const id of products.keys()) resolve(id);
+  let n = 0;
   for (const product of products.values()) {
+    if (n++ % 100 === 0) yield;
     if (product.setAside) continue;
     for (const key of ["recipe", "recycled"] as const) {
       const recipe = product[key];
@@ -687,6 +697,34 @@ export function manufacturingCatalog() {
     }
   }
   return products;
+}
+export function manufacturingCatalog() {
+  const build = buildCatalog();
+  for (;;) {
+    const { done, value } = build.next();
+    if (done) return value;
+  }
+}
+
+let known: ReadonlyMap<string, Product> | undefined;
+let begun: ReturnType<typeof buildCatalog> | undefined;
+/** The one catalogue of a program that only reads it, built when it is first asked for. With `budgetMs`
+ * it works on for about so long and answers nothing until it is done: for whoever may not stop a frame.
+ * Prices and times of recipes follow the settings of the economy, before and after. */
+export function sharedCatalog(): ReadonlyMap<string, Product>;
+export function sharedCatalog(
+  budgetMs: number,
+): ReadonlyMap<string, Product> | undefined;
+export function sharedCatalog(budgetMs?: number) {
+  // The server has no such clock, and gives no budget.
+  const until = budgetMs === undefined ? 0 : performance.now() + budgetMs;
+  while (!known) {
+    begun ??= buildCatalog();
+    const { done, value } = begun.next();
+    if (done) known = value;
+    else if (until && performance.now() >= until) return undefined;
+  }
+  return known;
 }
 
 // Expand any assembly to purchased or extracted inputs, including the

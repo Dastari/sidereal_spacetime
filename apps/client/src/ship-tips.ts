@@ -430,12 +430,13 @@ export function shipTips(input: ShipTipsInput): {
     logic?.panels.find(({ deviceId }) => deviceId === button!.deviceId);
   if (button && panel) {
     const insideAirlock =
-      !!button.airlock &&
-      !!logic?.chambers.some(
-        (c) =>
-          c.controllerId === button.airlock!.controllerId &&
-          inChamber(c, [at.x, at.y]),
-      );
+        !!button.airlock &&
+        !!logic?.chambers.some(
+          (c) =>
+            c.controllerId === button.airlock!.controllerId &&
+            inChamber(c, [at.x, at.y]),
+        ),
+      { door } = button;
     const id = `panel:${button.deviceId}`;
     const offers = [buttonOffer(button)];
     if (input.owner) {
@@ -444,8 +445,14 @@ export function shipTips(input: ShipTipsInput): {
         .sort((a, b) => away(...a.center) - away(...b.center))[0];
       if (nearest) offers.push(manageLock(nearest.deviceId));
     }
-    add(id, "Wall button", panelBox(panel.surface), offers);
-    if (insideAirlock) {
+    add(
+      id,
+      door ? "Airlock door" : "Wall button",
+      panelBox(door ?? panel.surface),
+      offers,
+    );
+    // Behind a shut inner door it is that door one wants to open, not a crate beside it.
+    if (insideAirlock || door) {
       const entry = found.get(id);
       if (entry)
         found.set(id, {

@@ -8,7 +8,11 @@ import {
   shipToWorld,
   worldToShip,
 } from "@sidereal/sim/eva";
-import { inDoorway, shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  inChamber,
+  inDoorway,
+  shipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
@@ -343,6 +347,56 @@ describe("wall buttons (E)", () => {
     ).toContainEqual(
       expect.objectContaining({ id: "panel:btn-hall", enabled: true }),
     );
+  });
+  it("offers the button of the lock in a room that opens only onto it", () => {
+    const crescent = shipLogicModel(
+        prefabById("au.m.crescent-plan")!,
+        catalog,
+      )!,
+      chamber = crescent.chambers[0]!;
+    const row = (deviceId: string, over: Partial<ShipLogicRow>) => ({
+      shipId: "crescent",
+      deviceId,
+      kind: "door",
+      state: "",
+      light: "",
+      open: false,
+      endsMicros: 0n,
+      pressedMicros: 0n,
+      ...over,
+    });
+    const offered = (open: boolean) =>
+      crescent.graph.wires
+        .get(chamber.controllerId + ".inner")!
+        .flatMap(({ device }) => {
+          const { center, normal } = crescent.doors.find(
+            (d) => d.deviceId === device,
+          )!;
+          return [0.6, -0.6]
+            .map((by): [number, number] => [
+              center[0] + normal[0] * by,
+              center[1] + normal[1] * by,
+            ])
+            .filter((at) => !inChamber(chamber, at))
+            .map(
+              (aboard) =>
+                logicButtonAction({
+                  shipId: "crescent",
+                  logic: crescent,
+                  aboard,
+                  rows: [
+                    row(chamber.controllerId, {
+                      kind: "airlock-controller",
+                      state: open ? "pressurised" : "vacuum",
+                    }),
+                    row(device, { open }),
+                  ],
+                })?.label,
+            );
+        });
+    expect(offered(true).every((label) => !label)).toBe(true);
+    expect(offered(false).every((label) => !!label)).toBe(true);
+    expect(offered(false)).toContain("Open inner door");
   });
   it("guides the player through an interlocked exit without offering repeated cycles", () => {
     const at = panel("btn-lock-in").front;

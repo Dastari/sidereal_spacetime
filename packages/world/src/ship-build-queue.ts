@@ -1369,7 +1369,7 @@ export function planContainerReturn(
         ok: false,
         definitionId,
         missing: left,
-        reason: `Make room for ${left} ${itemLabel(definitionId)} first`,
+        reason: `Make room for ${left} ${itemLabel(definitionId).toLowerCase()}${left === 1 ? "" : "s"} on the ship or in your pack first`,
       };
     }
   }
