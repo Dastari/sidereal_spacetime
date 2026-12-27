@@ -2,6 +2,7 @@
  * The Skills window and the experience message (#471). The server owns every number here: this file
  * only words the accepted rows, using the same rules (`@sidereal/sim/progression`) the server runs.
  */
+import { contextNoticeArea } from "./context-notice";
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import {
   LEVELS,
@@ -564,10 +565,11 @@ export function drawGainMessage(
   top: number,
   message: { title: string; detail: string; until: number },
   left = 0,
+  listX = ui.width,
 ) {
-  const w = Math.min(380, ui.width - left - 24);
+  const { x, w } = contextNoticeArea(ui.width, listX, left, 380);
   const r = {
-    x: Math.max(left + 12, (ui.width - w) / 2),
+    x,
     y: top,
     w,
     h: 60,

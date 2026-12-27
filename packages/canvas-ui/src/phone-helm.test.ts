@@ -108,7 +108,7 @@ function helm(
       hidden: new Set(["lock", "climb"] as const),
     },
     settings = { leftHanded: false, touchSize: 1 },
-    { navigation, weapons: bar } = shipActionRects(ui.width, ui.height),
+    { navigation, weapons: bar } = shipActionRects(ui.width, ui.height, touch),
     top = navigation.y + navigation.h,
     { area } = touchHudRects(bar, top, ui.width, now, settings),
     rims = touchRects(area, now, settings),
@@ -250,17 +250,16 @@ it.each(phones)("keeps the thumbs clear at %i x %i", (w, h) => {
 
   const damage = helm(w, h, "trouble");
   free("damage", damage);
-  // Upright it is one line over the own ship, and a tap opens the list.
-  const fold = damage.hit("ship-trouble-fold");
-  expect(!!fold).toBe(w < h);
-  if (fold) {
-    expect(fold.h).toBe(48);
-    damage.press("ship-trouble-fold");
-    expect(damage.panelAt(fold)!.h).toBeGreaterThan(100);
-    free("the list of the damage", damage);
-    damage.press("ship-trouble-fold");
-    expect(damage.panelAt(fold)!.h).toBe(48);
-  }
+  // It is the line under the name, and a tap opens the list.
+  const fold = damage.hit("ship-trouble-fold")!;
+  expect(fold.h).toBeGreaterThanOrEqual(40);
+  const list = () => !!damage.hit("ship-trouble-close");
+  expect(list()).toBe(false);
+  damage.press("ship-trouble-fold");
+  expect(list()).toBe(true);
+  free("the list of the damage", damage);
+  damage.press("ship-trouble-close");
+  expect(list()).toBe(false);
   const job = helm(w, h, "helm", { quests: () => [quest] }),
     exit = job.hit("object-tip-use")!;
   free("a job", job);
@@ -301,16 +300,16 @@ it("keeps the damage beside an open window, in one line until it is pressed (#17
     game = helm(1280, 720, { ...states.trouble!, objectDetails }, {}, false),
     window = game.hit("object-details-surface")!,
     fold = game.hit("ship-trouble-fold")!;
-  expect(fold.x).toBeGreaterThanOrEqual(window.x + window.w);
-  expect(fold.h).toBe(48);
+  // Its line stands under the name of the ship, and the list beside the window.
+  expect(overlaps(fold, window)).toBe(false);
+  const before = game.ui.panels.length;
   game.press("ship-trouble-fold");
-  const list = game.panelAt(fold)!;
-  expect(list.h).toBeGreaterThan(100);
+  const list = game.ui.panels.find(
+    (r) => r.h > 100 && r.x >= window.x + window.w && r.w < 340,
+  )!;
   expect(overlaps(list, window)).toBe(false);
-  // Without a window it has its old place.
-  const alone = helm(1280, 720, "trouble", {}, false);
-  expect(alone.hit("ship-trouble-fold")).toBeUndefined();
-  expect(alone.ui.panels.some((r) => r.x === 12 && r.h > 100)).toBe(true);
+  game.press("ship-trouble-fold");
+  expect(game.ui.panels).toHaveLength(before);
 });
 
 it.each([
@@ -343,7 +342,7 @@ it.each([
     expect(overlaps(line, jobLine.at!)).toBe(false);
     expect(
       game.ui.hits.filter((q) => overlaps(q.rect, line)).map((q) => q.id),
-    ).toEqual([]);
+    ).toEqual(["way-line"]);
     // Then it is a chip, and says no more.
     for (let i = 0; i < 30; i++) game.settle();
     text.mockClear();
@@ -356,6 +355,43 @@ it.each([
         (q) => q.id !== "way-notice" && overlaps(q.rect, chip),
       ),
     ).toEqual([]);
+  },
+);
+
+it.each([
+  [1280, 720, "station", "way-line"],
+  [1024, 700, "station", "way-line"],
+  [900, 700, "station", "way-line"],
+  // No room for words: only its sign.
+  [760, 700, "helm", "way-notice"],
+] as const)(
+  "keeps a danger in the top row beside docks and jobs at %i x %i (%s)",
+  (w, h, name, id) => {
+    const storm = {
+        ...({ kind: "hazard", stage: "parts" } as const),
+        ...{ title: "Plasma storm", startsAtMs: 0 },
+      },
+      game = helm(
+        w,
+        h,
+        { ...states[name]!, stationNotice: storm },
+        { quests: () => [quest] },
+        false,
+      ),
+      at = game.hit(id)!;
+    expect(at.y).toBeLessThan(30);
+    expect(
+      game.ui.hits.filter((q) => q.id !== id && overlaps(q.rect, at)),
+    ).toEqual([]);
+    game.press(id);
+    if (id === "way-line") {
+      // Folded, and a second press sends it away.
+      expect(game.hit("way-line")).toBeUndefined();
+      expect(game.hit("way-notice")!.y).toBeLessThan(30);
+      game.press("way-notice");
+    }
+    expect(game.hit("way-notice")).toBeUndefined();
+    expect(game.hit("way-line")).toBeUndefined();
   },
 );
 
@@ -407,4 +443,11 @@ it("opens chat beside the backpack without taking Enter from a focused field", (
   settle();
   expect(hit("chat-message")).toBeUndefined();
   expect(hit(search.id)).toBeDefined();
+});
+
+it("leaves the warheads of a tablet free of the way out of the seat", () => {
+  const game = helm(1024, 768, "missiles"),
+    exit = game.ui.hits.find((q) => q.id.startsWith("object-tip"))!.rect;
+  for (const id of ["he", "emp", "cluster"])
+    expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
 });

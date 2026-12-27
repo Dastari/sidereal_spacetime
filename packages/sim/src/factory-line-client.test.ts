@@ -86,6 +86,17 @@ test("the last minute does not count goods from before a change of recipe (#1588
   delete floor.state.plants.smelter.job;
   live.update(row(), now);
   expect(made()).toBe(0);
+  expect(live.lastMinute("smelter")).toEqual([]);
+  live.update(row(), now + 2_000_000n);
+  expect(live.lastMinute("smelter")).toEqual([0, 0]);
+});
+test("a damaged belt appears immediately even between beats", () => {
+  const { floor, row } = server();
+  const live = createLiveLine(catalog, row(), START);
+  const id = floor.state.layout.pieces[0]!.id;
+  floor.state.faults[id] = "damaged";
+  expect(live.update(row(), START)).toBe(true);
+  expect(live.floor.state.faults[id]).toBe("damaged");
 });
 test("the belts look the same to somebody who is not told what the crates hold (#1786)", () => {
   const { floor, row } = server();

@@ -17,6 +17,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { placeMount, volumeGeometry } from "@sidereal/content/ship-prefab";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -551,16 +552,26 @@ export function createShipWoundLayer(
       (o) => o.id === `mount:${mountId}`,
     );
     if (!part || view !== "flight") return;
-    const [a, , c] = planRectToShip(doc, [
-      part.min[0],
-      part.min[1],
-      part.max[0],
-      part.max[1],
-    ]) as [P2, P2, P2, P2];
+    // A long barrel shifts the damage envelope forward of its socket.
+    // The burnt frame stays on the tile even when the barrel is gone.
+    const mount = doc.mounts.find((m) => m.id === mountId);
+    const socket =
+      mount?.tile && options.hide
+        ? placeMount(
+            mount,
+            catalog.get(mount.component),
+            doc.volumes.map(volumeGeometry),
+            doc,
+          )
+        : undefined;
+    const [a, , c] = planRectToShip(
+      doc,
+      socket?.rect ?? [part.min[0], part.min[1], part.max[0], part.max[1]],
+    ) as [P2, P2, P2, P2];
     const middle: P2 = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2],
-      low = part.min[2],
+      low = socket ? socket.anchorZ / 16 : part.min[2],
       // What is left where the part is really gone, or else a shell around it.
-      height = (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
+      height = socket ? 0.3 : (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
       grow = options.hide ? 0.9 : 1.08;
     const mesh = instance(
       sourcesOf(scene)[options.hide ? "frame" : "stump"],
