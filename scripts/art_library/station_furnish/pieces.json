@@ -6267,6 +6267,132 @@
       "lod1": { "triangles": 274, "vertices": 371, "draws": 1 }
     },
     {
+      "id": "meal.stew",
+      "group": "tables",
+      "note": "Tray with a bowl of stew, bread and a cup",
+      "size": [0.42, 0.32, 0.15],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.134]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "metal", "dark"],
+      "pinned": ["leaf", "pack:a", "pack:b", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 393, "vertices": 521, "draws": 1 },
+      "lod1": { "triangles": 147, "vertices": 181, "draws": 1 }
+    },
+    {
+      "id": "meal.plate",
+      "group": "tables",
+      "note": "Tray with a plate of dumplings, greens and a glass",
+      "size": [0.42, 0.32, 0.15],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.095]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": ["leaf", "pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 382, "vertices": 429, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 137, "draws": 1 }
+    },
+    {
+      "id": "meal.eaten",
+      "group": "tables",
+      "note": "Tray that somebody left: an empty plate and a crumpled napkin",
+      "size": [0.42, 0.32, 0.13],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.123]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "metal", "dark"],
+      "pinned": ["pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 349, "vertices": 425, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 137, "draws": 1 }
+    },
+    {
+      "id": "place.set",
+      "group": "tables",
+      "note": "A place laid for a guest: plate, folded napkin, cutlery and a glass",
+      "size": [0.36, 0.28, 0.12],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.18, -0.14, 0.0],
+        [0.18, 0.14, 0.095]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "glass"],
+      "pinned": ["lamp", "pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 164, "vertices": 220, "draws": 2 },
+      "lod1": { "triangles": 68, "vertices": 73, "draws": 1 }
+    },
+    {
+      "id": "top.plant",
+      "group": "tables",
+      "note": "Small plant in a pot for the middle of a table",
+      "size": [0.34, 0.34, 0.34],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.157, -0.152, 0.0],
+        [0.174, 0.177, 0.296]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": ["leaf", "paper"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 258, "vertices": 475, "draws": 1 },
+      "lod1": { "triangles": 172, "vertices": 323, "draws": 1 }
+    },
+    {
+      "id": "top.caddy",
+      "group": "tables",
+      "note": "Holder with two sauces, salt and napkins",
+      "size": [0.26, 0.16, 0.22],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.13, -0.075, 0.0],
+        [0.13, 0.075, 0.21]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "dark"],
+      "pinned": ["pack:a", "paper"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 222, "vertices": 230, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
+    },
+    {
+      "id": "top.carafe",
+      "group": "tables",
+      "note": "Carafe with two glasses",
+      "size": [0.32, 0.24, 0.26],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.155, -0.115, 0.0],
+        [0.145, 0.115, 0.24]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "glass"],
+      "pinned": ["lamp", "pack:a", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 214, "vertices": 212, "draws": 2 },
+      "lod1": { "triangles": 72, "vertices": 64, "draws": 1 }
+    },
+    {
       "id": "gantry.edge.1",
       "group": "gantry",
       "note": "Edge of a gantry with its rail, 1 m",

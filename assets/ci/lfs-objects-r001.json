@@ -38516,6 +38516,17 @@
           "bytes": 1474592
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-tables-r001-lfs.tar.xz",
+      "bytes": 17272,
+      "sha256": "975a989a5b87f6657829bcacc8eb6a2f65fcbd4b6f9f5ba2f4e8cfb542d36046",
+      "objects": [
+        {
+          "sha256": "6b8126e34696c51625749d0b5dbf22ad8e1e2c023c4ec9fdfefbf8be9924cb47",
+          "bytes": 117068
+        }
+      ]
     }
   ]
 }

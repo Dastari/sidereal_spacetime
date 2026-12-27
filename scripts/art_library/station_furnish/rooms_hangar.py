@@ -220,8 +220,21 @@ def lobby():
     r.put("bench.2", 0.55, 8.0, 90)
     r.wall("n", 1.5, ["rack.news"], gap=0)
     r.wall("n", 9.5, ["vend.drink", "vend.snack"], gap=0)
+    # Bags go on the rack before the lift comes.
+    r.put("rack.luggage.2", 11.49, 7.0, 270)
+    r.put("bag.case", 0.6, 6.6, 100, RED)
+    r.put("rug.3", 2.5, 8.0, 90, RED)
+    r.put("bench.2", 4.5, 9.49)
     r.person("crew.c", 3.0, 7.4, 90)
     return r
 
 
-SCENES = dict(hangar_1=hangar_1, hangar_2=hangar_2, bay_1=bay_1, bay_2=bay_2, hangar_way=way, hangar_way_2=way_2, hangar_lobby=lobby)
+def lifts():
+    """Below the lobby: the lifts stand in the middle, and the way out takes the whole width: only the walls are free."""
+    r = Room("hangar-lifts")
+    r.wall("w", 5.9, ["screen.wall.1"], gap=0)
+    r.wall("e", 5.9, ["screen.wall.1"], gap=0)
+    return r
+
+
+SCENES = dict(hangar_1=hangar_1, hangar_2=hangar_2, bay_1=bay_1, bay_2=bay_2, hangar_way=way, hangar_way_2=way_2, hangar_lobby=lobby, hangar_lifts=lifts)
