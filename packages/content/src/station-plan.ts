@@ -707,3 +707,24 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);
   return errors;
 }
+
+/** The inside of a door, and whether it is shut to visitors. Whoever is inside may always come out.
+ * The one rule for the doors themselves and for the ways out of a station. */
+export function stationDoorSides(
+  door: Pick<StationDoor, "a" | "b" | "kind">,
+  a: StationRoom,
+  b: StationRoom,
+): { inner: string; staffOnly: boolean } {
+  // The staff side is the inside; between equals it is room b.
+  const room =
+    a.area === "restricted" ||
+    (b.area !== "restricted" && a.access === "staff" && b.access !== "staff")
+      ? a
+      : b;
+  return {
+    inner: room.id,
+    staffOnly: room.area
+      ? room.area === "restricted"
+      : door.kind === "staff" || room.access === "staff",
+  };
+}
