@@ -10,11 +10,128 @@ import {
   STATION_BODY_RADIUS_M,
   stationStructure,
 } from "./station-structure";
+import { OPPOSITE, rectSide, stationGantries } from "./gantry";
+import { OUT } from "./station-rails";
 import { stationDeckFrame } from "./station-walk";
 import {
   settleStationWalk,
   stationWaysPassages,
 } from "./station-ways-passages";
+
+it("a walker who brushes the side of any stair is in no wall when the deck changes (#2252)", () => {
+  const shutIn: string[] = [];
+  for (const { plan } of PINNED_STATION_PLANS) {
+    const station = stationStructure(plan.id, plan.revision)!,
+      still = () => undefined,
+      live = { door: still, lift: still, gate: still },
+      passages = stationWaysPassages(station, live, [], 0n);
+    for (const stair of plan.links.filter((l) => l.kind === "stair")) {
+      const wing = plan.wings.find((w) => w.id === stair.wing)!,
+        [x0, y0, x1, y1] = stair.rect,
+        alongY = stair.up === "n" || stair.up === "s",
+        rise = { n: 1, e: 1, s: -1, w: -1 }[stair.up!],
+        run = (alongY ? y1 - y0 : x1 - x0) - (stair.landing ?? 0),
+        half =
+          (rise > 0 ? (alongY ? y0 : x0) : alongY ? y1 : x1) + (rise * run) / 2,
+        decks = stair.stops.map(({ deck }) => deck);
+      const frame = (deck: number, [x, y]: StationPoint) =>
+        stationDeckFrame(station, "s", deck, passages, { x, y }, stair.id)!;
+      for (const deck of decks)
+        for (const side of [-1, 1])
+          for (let off = -0.35; off <= 0.36; off += 0.05) {
+            const middle: StationPoint = alongY
+                ? [(x0 + x1) / 2, half + off]
+                : [half + off, (y0 + y1) / 2],
+              from = wingToStation(wing, middle),
+              to = wingToStation(wing, [
+                middle[0] + (alongY ? side * 3 : 0),
+                middle[1] + (alongY ? 0 : side * 3),
+              ]),
+              here = frame(deck, from),
+              { position } = walkDeckCircle(
+                here,
+                { shipId: "s", deckId: here.deckId, position: from },
+                [to[0] - from[0], to[1] - from[1]],
+                STATION_BODY_RADIUS_M,
+              );
+            for (const other of decks) {
+              const there = frame(other, [position[0], position[1]]);
+              if (
+                !canOccupyDeck(
+                  there,
+                  { shipId: "s", deckId: there.deckId, position },
+                  STATION_BODY_RADIUS_M,
+                )
+              )
+                shutIn.push(
+                  `${plan.id} ${stair.id} ${deck} to ${other} at ${position}`,
+                );
+            }
+          }
+    }
+  }
+  expect(shutIn).toEqual([]);
+});
+
+it("nobody steps off a gantry stair into the wall beside it (#2252)", () => {
+  const shutIn: string[] = [];
+  for (const { plan } of PINNED_STATION_PLANS) {
+    const station = stationStructure(plan.id, plan.revision)!,
+      still = () => undefined,
+      live = { door: still, lift: still, gate: still },
+      passages = stationWaysPassages(station, live, [], 0n);
+    for (const { gantry } of stationGantries(plan).values())
+      for (const [i, { rect, up }] of gantry.stairs.entries()) {
+        const wing = plan.wings.find((w) => w.id === gantry.wing)!,
+          [a, b] = rectSide(rect, OPPOSITE[up]),
+          [ux, uy] = OUT[OPPOSITE[up]];
+        // From every place at the foot, one running step in every direction.
+        for (let t = 0; t <= 1; t += 0.05)
+          for (let n = 0; n < 32; n++) {
+            const from = wingToStation(wing, [
+                a[0] + (b[0] - a[0]) * t - ux * 0.02,
+                a[1] + (b[1] - a[1]) * t - uy * 0.02,
+              ]),
+              frame = (at: StationPoint, link: string) =>
+                stationDeckFrame(
+                  station,
+                  "s",
+                  gantry.deck,
+                  passages,
+                  { x: at[0], y: at[1] },
+                  link,
+                )!,
+              on = frame(from, gantry.id),
+              body = (position: StationPoint) => ({
+                ...{ shipId: "s", deckId: on.deckId, position },
+              });
+            if (!canOccupyDeck(on, body(from), STATION_BODY_RADIUS_M)) continue;
+            const { position } = walkDeckCircle(
+                on,
+                body(from),
+                [
+                  0.336 * Math.cos((n * Math.PI) / 16),
+                  0.336 * Math.sin((n * Math.PI) / 16),
+                ],
+                STATION_BODY_RADIUS_M,
+              ),
+              to: StationPoint = [position[0], position[1]],
+              { linkId } = settleStationWalk(
+                station,
+                live,
+                { deck: gantry.deck, x: to[0], y: to[1] },
+                0n,
+                gantry.id,
+              );
+            if (
+              !canOccupyDeck(frame(to, linkId), body(to), STATION_BODY_RADIUS_M)
+            )
+              shutIn.push(`${plan.id} ${gantry.id} stair ${i} at ${to}`);
+          }
+      }
+  }
+  expect(shutIn).toEqual([]);
+});
 
 for (const { plan } of PINNED_STATION_PLANS) {
   for (const stair of plan.links.filter((l) => l.kind === "stair")) {

@@ -269,6 +269,32 @@ export function stationBeamModel(
   };
 }
 
+/** Less than the thinnest wall and a body together: nobody comes out on the other side of one. */
+const OUT_OF_WALL_M = 0.2;
+/** Where a body that overlaps a wall by a little comes free, or undefined. A door or a rail
+ * that was moved in an update may stand where somebody already was, and no step begins inside a wall. */
+export function outOfWall(
+  frame: DeckCollisionFrame,
+  [x, y]: StationPoint,
+): StationPoint | undefined {
+  for (let far = 0.025; far <= OUT_OF_WALL_M; far += 0.025)
+    for (let n = 0; n < 16; n++) {
+      const position: StationPoint = [
+        x + far * Math.cos((n * Math.PI) / 8),
+        y + far * Math.sin((n * Math.PI) / 8),
+      ];
+      if (
+        canOccupyDeck(
+          frame,
+          { shipId: frame.shipId, deckId: frame.deckId, position },
+          STATION_BODY_RADIUS_M,
+        )
+      )
+        return position;
+    }
+  return undefined;
+}
+
 /** A free place to stand within three rings of a point, for arrivals. */
 export function freeStationSpot(
   station: CompiledStation,

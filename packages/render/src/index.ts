@@ -62,6 +62,7 @@ import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 export {
+  fetchJumpFiles,
   fetchShipFiles,
   fetchStationFiles,
   fetchWorldFiles,
