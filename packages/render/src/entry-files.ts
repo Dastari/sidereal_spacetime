@@ -23,6 +23,7 @@ import {
   STATION_FURNISH_URLS,
   stationFurnishFilesAt,
   stationFurnishFilesOf,
+  stationFurnishAhead,
 } from "./station-furnish/game-furnish";
 import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
 
@@ -71,6 +72,9 @@ export interface StationPlace {
   x: number;
   y: number;
 }
+/** As soon as a jump to another star system is ordered: a station there can then be put together on the way,
+ * and does not wait for its furniture after the arrival. The server tells which stations it has only later. */
+export const fetchJumpFiles = stationFurnishAhead;
 /** Walls and the furniture in view, as soon as the player is known to be on a station.
  * The rest comes with the outside, after the first picture. For somebody on their way in
  * there is time, so they get all furniture of that station. */
