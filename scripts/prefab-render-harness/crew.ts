@@ -491,7 +491,8 @@ async function main() {
           ? [
               {
                 ...{ id: "review", definitionId: look, reachable: true },
-                ...{ localX: x, localY: y },
+                // On the plates, as the server says it.
+                ...{ localX: x, localY: y, elevationM: 0.1875 },
               },
             ]
           : [],
