@@ -27,6 +27,10 @@ it("offers the tow only where it can come", () => {
   expect(state({}, { tow: [{ shipId: "a", endsMicros: 5n }] })!.tow).toEqual({
     atMicros: 5n,
   });
+  // The air came back, and the called tow still comes.
+  expect(
+    state({ breathable: true }, { tow: [{ shipId: "a", endsMicros: 5n }] }),
+  ).toEqual({ suit: false, air: true, tow: { atMicros: 5n } });
 });
 
 it("says nothing about an open hold while the rest of the ship has air", () => {

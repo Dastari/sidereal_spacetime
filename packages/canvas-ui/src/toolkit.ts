@@ -660,7 +660,8 @@ export class CanvasUI {
   hover = "";
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
-  pointerType: CanvasPointerType = "mouse";
+  /** Until the first press: what the device says of itself. */
+  pointerType: CanvasPointerType = this.touched ? "touch" : "mouse";
   /** What a player presses for an action of the game, on the device in use. */
   actionHints?: (id: ActionId) => readonly InputHint[];
   /** Who has the controller while no window is open. */
