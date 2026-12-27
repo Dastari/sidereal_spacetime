@@ -39,6 +39,8 @@ export interface StationPost {
         at: StationPoint;
         /** 0 looks to +Y, counter-clockwise, like a seat. */
         faceDeg: number;
+        /** Where people stand who talk with them, when a bar is in between. */
+        desk?: StationPoint;
       }
     | { /** `<room>/<piece>-<n>/<place>`, a seat of the plan. */ seat: string };
   /** The post they chat with now and then; it names this one back. */
