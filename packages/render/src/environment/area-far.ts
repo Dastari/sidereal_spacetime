@@ -143,10 +143,11 @@ void main(){
  light*=mix(.84,1.,veil);
  light*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w);
  float billow=.05+.9*top*lit+.5*wisp;
- light+=fogStrikeHue*fogSize.w*.09*billow;
+ // A strike lights them as it lights the slices, or its light would end where they begin.
+ light+=fogStrikeHue*fogSize.w*.22*billow;
  if(fogStrike.w>.001){
-  vec3 d=at-fogStrike.xyz;float gap=dot(d,d)/fogStrikeWide;
-  light+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
+  vec3 d=(at-fogStrike.xyz)*vec3(1.,.35,1.);float gap=dot(d,d)/fogStrikeWide;
+  light+=fogStrikeHue*fogStrike.w*(1.5*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
  // As thick as the slices are there, and its hollows are never as thin as their lanes.
  float lane=mix(1.,.40+1.1*top,fogShape.w);
