@@ -77,7 +77,11 @@ export function watched(ctx: any, read: () => void) {
 /** The charge of a store is shown once a second, so between two showings it is not the same. */
 const ONCE_A_SECOND: Record<string, readonly string[]> = {
   ownShipPowerDevices: ["energyJ", "flowW"],
-  ownShipPower: ["energyJ", "generationW", "demandW"],
+  // The two signals are only in the meter: without it the view says -1.
+  ownShipPower: [
+    ...["energyJ", "generationW", "demandW"],
+    ...["signalThermal", "signalEm"],
+  ],
 };
 const exact = (view: string, rows: string) =>
   ONCE_A_SECOND[view]

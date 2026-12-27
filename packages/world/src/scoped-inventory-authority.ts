@@ -354,9 +354,11 @@ export function readCargoBase(
     // person stands who can reach it.
     const at =
       !options?.skipRackReach &&
-      onStation() &&
-      (id.startsWith("secure:") ||
-        (isRackContainer(id) && rackInReach(ctx, onStation()!.place, id)))
+      (id.startsWith("secure:")
+        ? onStation()
+        : isRackContainer(id) &&
+          onStation() &&
+          rackInReach(ctx, onStation()!.place, id))
         ? {
             ...(beside() ?? {
               x: onStation()!.place.x,

@@ -6,6 +6,7 @@ import {
 } from "./gantry";
 import {
   stationDoorGlazed,
+  stationDoorSides,
   stationHangars,
   stationLinkOpening,
   stationStairRun,
@@ -235,15 +236,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
     if (door.kind === "arch" || door.kind === "counter") continue;
     const roomA = rooms.get(door.a)!,
       roomB = rooms.get(door.b)!;
-    // The staff side of a door is its inside; between equals it is room b.
-    const inner =
-      roomA.area === "restricted" ||
-      (roomB.area !== "restricted" &&
-        roomA.access === "staff" &&
-        roomB.access !== "staff")
-        ? door.a
-        : door.b;
-    const area = rooms.get(inner)!.area;
+    const { inner, staffOnly } = stationDoorSides(door, roomA, roomB);
     const timing = stationDoorTiming(door.kind, door.width);
     const add = (
       id: string,
@@ -259,9 +252,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
         b: q,
         axis,
         inner,
-        staffOnly: area
-          ? area === "restricted"
-          : door.kind === "staff" || rooms.get(inner)!.access === "staff",
+        staffOnly,
         ...(hangars.has(inner) && { pad: hangars.get(inner)!.id }),
         ...extra,
       };

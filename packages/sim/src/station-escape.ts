@@ -7,6 +7,7 @@
  * people may always leave by.
  */
 import {
+  stationDoorSides,
   stationHangars,
   type StationBerth,
   type StationPlan,
@@ -134,13 +135,15 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
     // Nobody climbs over a serving counter, from either side.
     if (node.serves) return false;
     if (door.kind === "arch" || door.kind === "counter") return true;
-    const staff = (id: string) => rooms.get(id)?.access === "staff",
-      inner = staff(door.a) && !staff(door.b) ? door.a : door.b;
+    const { inner, staffOnly } = stationDoorSides(
+      door,
+      rooms.get(door.a)!,
+      rooms.get(door.b)!,
+    );
     return (
       from === inner ||
       !(
-        door.kind === "staff" ||
-        staff(inner) ||
+        staffOnly ||
         // A ship's own hangar opens for nobody else.
         hangars.has(inner) ||
         blocks.doors?.has(door.id)
