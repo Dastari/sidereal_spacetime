@@ -154,6 +154,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
     spare: typeof now | undefined;
   const box = [0, 0, 0, 0];
   let whole = false;
+  let clipped = false;
   let loose: Rect | undefined;
 
   const place = () => {
@@ -406,6 +407,12 @@ export function measureInk(c: CanvasRenderingContext2D) {
     const real = own[name];
     if (typeof real !== "function") continue;
     const note = noted[name];
+    // A partial paint already knows its upload bounds. Keep tracking the path,
+    // clip and state stack, but don't measure or hash the ink we will discard.
+    const paint =
+      /^(fill|stroke|clearRect|drawImage|fillRect|strokeRect|fillText|strokeText)$/.test(
+        name,
+      );
     own[name] = /^create\w+Gradient$/.test(name)
       ? (...args: number[]) => {
           const gradient = real.apply(c, args) as CanvasGradient | undefined;
@@ -432,6 +439,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
             return real.apply(c, args);
           }
         : (...args: number[]) => {
+            if (clipped && paint) return real.apply(c, args);
             begin();
             if (note) note(args);
             else whole = true;
@@ -453,7 +461,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
   };
   return {
     /** The canvas is clean, and a new picture begins. */
-    start() {
+    start(partial = false) {
+      clipped = partial;
       now.length = 0;
       empty(all);
       whole = false;
@@ -518,6 +527,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
     },
     /** Only `part` was painted, and the picture outside it stays. */
     drop(part: Rect) {
+      clipped = false;
       loose = unite(loose, part);
     },
     /** The next picture counts as new: the canvas was emptied, or the same
