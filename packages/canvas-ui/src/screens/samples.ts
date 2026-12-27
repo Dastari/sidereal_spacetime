@@ -4,6 +4,10 @@ import type {
   BriefingKind,
   ScreenBriefing,
 } from "@sidereal/content/screen-briefings";
+import {
+  DEVICE_GLASS,
+  SCREEN_GLASS,
+} from "@sidereal/content/station-screen-glass";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationWays } from "@sidereal/content/station-wayfinding";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
@@ -23,7 +27,11 @@ import { drawScreenGround, drawStrip } from "./frame";
 import { createBerthsSource } from "./pages/berths";
 import { createBriefingSource } from "./pages/briefing";
 import { createMachineSource } from "./pages/machine";
-import { createArenaSource, createSwitchSource } from "./pages/controls";
+import {
+  createArenaSource,
+  createSwitchSource,
+  createVitalsSource,
+} from "./pages/controls";
 import { createPowerSource } from "./pages/power";
 import { createCamerasSource } from "./pages/cameras";
 import { createMapSource } from "./pages/map";
@@ -39,7 +47,27 @@ export const SAMPLE_SIZES = [
   { id: "board", name: "Public board", widthM: 1.04, heightM: 0.68 },
   { id: "wall", name: "Large wall screen", widthM: 2.4, heightM: 1.35 },
   { id: "wide", name: "Ultra wide", widthM: 3.2, heightM: 0.95 },
+  { id: "machine", name: "Service hatch", widthM: 0.291, heightM: 0.097 },
+  { id: "jobs", name: "Jobs board", widthM: 1.8, heightM: 1.0125 },
   { id: "side", name: "Side of the desk", widthM: 0.352, heightM: 0.362 },
+  { id: "centre", name: "Pilot centre", widthM: 0.86, heightM: 0.362 },
+  { id: "systems", name: "Ship systems", widthM: 0.55, heightM: 0.362 },
+  { id: "cabin", name: "Cabin wall", widthM: 1.6, heightM: 0.9 },
+  { id: "reader", name: "Writing desk", widthM: 0.36, heightM: 0.22 },
+  { id: "arena", name: "Damage board", widthM: 4, heightM: 1.8 },
+  { id: "inspect", name: "Inspection", widthM: 0.64, heightM: 0.36 },
+  ...Object.entries(SCREEN_GLASS).map(([id, { widthM, heightM }]) => ({
+    id,
+    name: id,
+    widthM,
+    heightM,
+  })),
+  ...Object.entries(DEVICE_GLASS).map(([id, [{ widthM, heightM }]]) => ({
+    id,
+    name: id,
+    widthM,
+    heightM,
+  })),
 ] as const satisfies readonly (GlassSize & { id: string; name: string })[];
 
 export const SAMPLE_BRIEFINGS: Readonly<Record<BriefingKind, ScreenBriefing>> =
@@ -159,6 +187,8 @@ export const SAMPLE_PAGES = [
   { id: "power", name: "Ship power" },
   { id: "switches", name: "Station power" },
   { id: "drones", name: "Drone console" },
+  { id: "scores", name: "Damage board" },
+  { id: "vitals", name: "Bedside monitor" },
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
   { id: "machine-lanes", name: "Smelter with lanes" },
@@ -258,7 +288,14 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
       { window() {}, change },
     );
   }
-  if (id === "drones") {
+  if (id === "vitals")
+    return createVitalsSource(() => ({
+      health: 78,
+      maxHealth: 100,
+      radiationDose: 16,
+      radiationExposed: false,
+    }));
+  if (id === "drones" || id === "scores") {
     let standing = 0,
       endlessAmmo = false;
     return createArenaSource(
@@ -288,7 +325,7 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
         close() {},
       },
       { change, window() {} },
-      "setup",
+      id === "scores" ? "scores" : "setup",
     );
   }
   if (id === "berths")

@@ -8,11 +8,13 @@ import "@fontsource/barlow-condensed/600.css";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { canvasPixels, glassPixels } from "@sidereal/content/screen-fit";
 import {
+  SCREEN_LOOKS,
   createScreenPage,
   createSignPaper,
   createSheetView,
 } from "../../packages/canvas-ui/src/screens";
 import {
+  SAMPLE_PAGES,
   SAMPLE_SIGNS,
   SAMPLE_SIZES,
   sampleScreen,
@@ -20,6 +22,7 @@ import {
 } from "../../packages/canvas-ui/src/screens/samples";
 import { sampleShop } from "../../packages/canvas-ui/src/shop-gallery";
 import { createShopWindow } from "../../packages/canvas-ui/src/shop-window";
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 
 interface Tile {
@@ -44,6 +47,8 @@ const sizeOf = (t: Tile) =>
 const errors: string[] = [];
 const sheet = {
   sizes: SAMPLE_SIZES,
+  themes: Object.keys(SCREEN_LOOKS),
+  matrix,
   errors,
   /** Draws one glass; the picture is a data URL. */
   async tile(t: Tile): Promise<string> {
@@ -90,7 +95,7 @@ function sign(canvas: HTMLCanvasElement, t: Tile) {
   );
 }
 
-async function glass(canvas: HTMLCanvasElement, t: Tile) {
+async function glass(canvas: HTMLCanvasElement, t: Tile, quick = false) {
   const size = sizeOf(t),
     screen = {
       ...sampleScreen(
@@ -105,12 +110,23 @@ async function glass(canvas: HTMLCanvasElement, t: Tile) {
     source = sampleSource(t.page, () => host.ui?.invalidate());
   canvas.width = pixels.width;
   canvas.height = pixels.height;
-  const g = canvas.getContext("2d")!;
+  const g = canvas.getContext("2d", { willReadFrequently: quick })!;
   const host = createScreenPage({
     view: () => createSheetView(source, () => {}),
     room: () => source.room(),
     reducedMotion: () => true,
+    watch: {
+      cut: (text) =>
+        errors.push([t.theme, t.size, t.page, "cut", text].join(" ")),
+      small: (text, px) =>
+        errors.push([t.theme, t.size, t.page, px, text].join(" ")),
+    },
   });
+  if (quick) {
+    host.paint(g, pixels, screen, 0);
+    host.dispose?.();
+    return;
+  }
   const paint = async () => {
     // The kit paints at most thirty times a second.
     await new Promise((done) => setTimeout(done, 36));
@@ -132,6 +148,7 @@ async function glass(canvas: HTMLCanvasElement, t: Tile) {
   }
   // Pictures of goods load as they are asked for.
   for (let i = 0; i < 8; i++) await paint();
+  host.dispose?.();
 }
 const ids = (ui: CanvasUI) => ui.hits.map((h) => h.id).join(" ");
 
@@ -178,3 +195,55 @@ function today(canvas: HTMLCanvasElement, t: Tile) {
 }
 addEventListener("error", (e) => errors.push(String(e.message)));
 Object.assign(window, { __interface: sheet });
+
+/** Local review only. One row per page, one column per physical device.
+ * Change the theme with the arrow keys or pass ?matrix=medical. */
+async function matrix(theme: ScreenTheme) {
+  await loadCanvasFonts();
+  const canvas = document.createElement("canvas"),
+    w = 260,
+    h = 190,
+    ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  canvas.width = 160 + SAMPLE_SIZES.length * w;
+  canvas.height = 50 + SAMPLE_PAGES.length * h;
+  ctx.fillStyle = "#10141b";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "700 18px Rajdhani";
+  ctx.fillStyle = "#e5ecff";
+  ctx.fillText(theme, 12, 30);
+  const tile = document.createElement("canvas");
+  for (const [i, size] of SAMPLE_SIZES.entries()) {
+    const x = 160 + i * w;
+    ctx.fillText(size.name, x, 30);
+    for (const [j, page] of SAMPLE_PAGES.entries()) {
+      const y = 50 + j * h;
+      if (!i) ctx.fillText(page.name, 12, y + h / 2, 144);
+      await glass(tile, { theme, page: page.id, size: size.id }, true);
+      const k = Math.min((w - 10) / tile.width, (h - 10) / tile.height);
+      ctx.drawImage(
+        tile,
+        x + (w - tile.width * k) / 2,
+        y + (h - tile.height * k) / 2,
+        tile.width * k,
+        tile.height * k,
+      );
+    }
+  }
+  return canvas;
+}
+const theme = new URLSearchParams(location.search).get("matrix");
+if (theme !== null) {
+  let index = Math.max(0, sheet.themes.indexOf(theme));
+  async function show() {
+    const canvas = await matrix(sheet.themes[index] as ScreenTheme);
+    document.body.replaceChildren(canvas);
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    index =
+      (index + (e.key === "ArrowLeft" ? -1 : 1) + sheet.themes.length) %
+      sheet.themes.length;
+    void show();
+  });
+  void show();
+}

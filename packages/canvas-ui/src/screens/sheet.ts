@@ -807,7 +807,9 @@ function drawKeys(
       );
     // Between the keys of a narrow glass there is no room for the count.
     const count =
-        r.w < 300 && keys.length && !upright
+        (r.w < 300 && keys.length && !upright) ||
+        right - left <
+          step * 2 + 16 + textWidth(ui, `${at.page + 1}/${at.pages}`, LARGE)
           ? ""
           : `${at.page + 1}/${at.pages}`,
       w = count ? textWidth(ui, count, LARGE) : -8;
