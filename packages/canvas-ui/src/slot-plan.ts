@@ -38,23 +38,25 @@ const states = new WeakMap<
   CanvasUI,
   Map<string, { left: number; selected?: string; grab?: Grab }>
 >();
-function dimensions(width: number, p: SlotPlan) {
-  const cell = Math.min(
-    26,
-    Math.max(1, Math.floor(240 / p.rows)),
-    Math.max(18, Math.floor(width / p.columns)),
-  );
+function dimensions(width: number, p: SlotPlan, phone: boolean) {
+  const cell = phone
+    ? 52
+    : Math.min(
+        26,
+        Math.max(1, Math.floor(240 / p.rows)),
+        Math.max(18, Math.floor(width / p.columns)),
+      );
   const columns = Math.min(p.columns, Math.max(1, Math.floor(width / cell)));
   return { cell, columns, paged: columns < p.columns };
 }
-export function slotPlanHeight(width: number, p: SlotPlan) {
-  const { cell, paged } = dimensions(width, p);
+export function slotPlanHeight(width: number, p: SlotPlan, phone = false) {
+  const { cell, paged } = dimensions(width, p, phone);
   return p.rows * cell + (paged ? 52 : 0) + 10;
 }
 /** A view of storage slots before committing a move. Only a planned stack can
  * be dragged. Fixed stacks never participate in inventory transfers. */
 export function drawSlotPlan(ui: CanvasUI, r: Rect, p: SlotPlan) {
-  const { cell, columns, paged } = dimensions(r.w, p);
+  const { cell, columns, paged } = dimensions(r.w, p, !!ui.phone);
   let cache = states.get(ui);
   if (!cache) states.set(ui, (cache = new Map()));
   const state = cache.get(p.id) ?? { left: 0 };
@@ -82,7 +84,7 @@ export function drawSlotPlan(ui: CanvasUI, r: Rect, p: SlotPlan) {
         p.id + "-pan-" + dir,
         dir < 0 ? "chevron-left" : "chevron-right",
         dir < 0 ? "Show earlier columns" : "Show later columns",
-        { x: dir < 0 ? r.x : r.x + r.w - 44, y: top, w: 44, h: 44 },
+        { x: dir < 0 ? r.x : r.x + r.w - 48, y: top, w: 48, h: 48 },
         () => {
           state.left = next;
           ui.invalidate();
@@ -95,7 +97,7 @@ export function drawSlotPlan(ui: CanvasUI, r: Rect, p: SlotPlan) {
       left + 1 + "–" + (left + columns) + " / " + p.columns + " columns",
       r.x + r.w / 2,
       top + 12,
-      { align: "center", size: 14, color: palette.muted, width: r.w - 96 },
+      { align: "center", size: 14, color: palette.muted, width: r.w - 112 },
     );
   }
   for (let y = 0; y < p.rows; y++)

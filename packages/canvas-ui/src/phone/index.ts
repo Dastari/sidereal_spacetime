@@ -12,6 +12,7 @@ export { helm, canShoot } from "./helm";
 export { qualitySection, graphicChoices } from "./graphics";
 export { menu, backMenu } from "./menu";
 export { bag, backBag, inspectWorn, viewingWorn } from "./bag";
+export { buildPage } from "./work";
 export { pinch } from "../kit/phone/pinch";
 export {
   stationPage,
@@ -21,6 +22,7 @@ export {
   chartHeader,
   placeStrip,
 } from "./chart";
+export { roomsAt, roomChoices, decks } from "./places";
 export { conversation, pageLinks, overview, character } from "./services";
 export {
   entrySpace,

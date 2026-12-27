@@ -48,9 +48,11 @@ it("gives suppressed ballistic weapons their own shot and keeps the rest of the 
   expect(weaponSoundProfile("ballistic.sniper-rifle.quiet").key).toBe(
     "quiet.heavy",
   );
-  expect(weaponSoundProfile("ballistic.heavy-gun.quiet").key).toBe(
-    "ballistic.heavy-gun",
-  );
+  expect(weaponSoundProfile("ballistic.heavy-gun.quiet")).toMatchObject({
+    key: "quiet.heavy",
+    family: "heavy-gun",
+    weight: weaponSoundProfile("ballistic.heavy-gun").weight,
+  });
   expect(weaponSoundProfile("laser.pistol.quiet").key).toBe("laser.pistol");
 });
 it("pins a complete five-take catalogue with room returns and a fallback within budget", () => {
