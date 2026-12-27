@@ -318,3 +318,18 @@ export function supplierOf({
   if (goods === "ammo" || goods === "ship-ammo") return SUPPLIERS.rounds;
   return SUPPLIERS.workshop;
 }
+
+/** Only unobserved shop cargo is at risk. The ceiling and spacing both
+ * apply so even a long run of unlucky draws cannot empty the shops. */
+export const PIRATE_LOOT = tunedRow(
+  "pirate-loot",
+  "Pirate supplies",
+  { enabled: 1, risk: 0.1, cost: 3000, reserve: 2, fallback: 1 },
+  {
+    enabled: ["Pirate supplies (0 off, 1 on)", "switch", 0, 1],
+    risk: ["Unseen loss ceiling", "share", 0, 0.1, 3],
+    cost: ["Loot for one ship", "value", 1, 1000000],
+    reserve: ["Extra ships in reserve", "ships", 0, 5],
+    fallback: ["Build time without loot", "×", 0.1, 10, 2],
+  },
+);

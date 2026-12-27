@@ -21,7 +21,8 @@ import { activeCharacterFor } from "./active-character";
 import { berthTraffic } from "./station-berths";
 import { floorCrates } from "./station-cargo";
 import { obstructed } from "./station-docking";
-import { deliveriesOf } from "./station-economy";
+import { robbed } from "./pirate-loot";
+import { deliveriesOf, loseDelivery } from "./station-economy";
 import { stationStructureFor } from "./station-plans";
 import { stationKnownTo } from "./station-plan-host";
 import { periodStarts } from "./world-clock";
@@ -63,6 +64,11 @@ function send(
     route = delivery.route as DeliveryRoute,
     plan = stationStructureFor(db, host)?.plan;
   if (!plan) return;
+  // Decide before anyone can see it dock. The berth row marks this visit as settled.
+  if (robbed(ctx, delivery, plan.id)) {
+    loseDelivery(ctx, id);
+    return;
+  }
   // The crates of its last visit make room.
   db.stationDeliveryShip.id.delete(id);
   const berth = deliveryBerth(
