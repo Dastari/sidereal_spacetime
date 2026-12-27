@@ -62,6 +62,7 @@ function pair() {
     ctx.db.stationTester.insert({
       owner: ctx.db.character.id.find(alice!.id)!.owner,
       addedMicros: 1n,
+      visitor: false,
     });
   });
   type Ctx = Parameters<Parameters<typeof w.harness.withReducerTx>[1]>[0];

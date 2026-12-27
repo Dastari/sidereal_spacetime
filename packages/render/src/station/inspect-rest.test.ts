@@ -13,8 +13,10 @@ import { stationThingId } from "@sidereal/content/station-things";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { createStationDockingView } from "../station-docking";
-import { createShopGoods } from "../station-shops/goods";
-import { foldedColors } from "../station-shops/stand-ins";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { createShopGoods, loadGood } from "../station-shops/goods";
+import { wornModel } from "@sidereal/content/item-models";
+import "@babylonjs/loaders/glTF";
 import { createStationView } from "./station-view";
 
 const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 3 };
@@ -28,58 +30,56 @@ function setup() {
   return { engine, scene, root };
 }
 
-function withDiskAssets<T>(run: () => Promise<T>): Promise<T> {
+function withDiskAssets<T>(
+  run: (requested: Set<string>) => Promise<T>,
+): Promise<T> {
+  const requested = new Set<string>();
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url.startsWith("/assets/")) {
+      requested.add(url);
       const bytes = readFileSync(resolve(ASSETS, url.slice("/assets/".length)));
       return new Response(bytes, { status: 200 });
     }
     return new Response(null, { status: 404 });
   }) as typeof fetch;
-  return run().finally(() => {
+  return run(requested).finally(() => {
     globalThis.fetch = original;
   });
 }
 
 describe("station inspect rest (#742)", () => {
   it("picks and builds outline geometry for shop goods even after #1170 per-room batching hides source instances", async () => {
-    await withDiskAssets(async () => {
+    await withDiskAssets(async (requested) => {
       const { engine, scene, root } = setup();
       try {
         const view = createStationView(scene, root, KEYSTONE, {
           passages: () => ({ doors: new Set() }),
         });
-        const foldedLayout = STATION_SHOPS.filter(
-          (s) => s.planId === "keystone",
-        )
-          .map((s) => shopLayout(view.station, s))
-          .find((l) => {
-            if (!l) return false;
-            const folded = l.displays.filter((disp) => {
-              if (disp.hold === "worn") return false;
-              try {
-                return !!foldedColors(inventoryDefinition(disp.definitionId));
-              } catch {
-                return false;
-              }
-            });
-            return folded.length >= 2;
+        // Pick a real packed uniform so this exercises both the garment cut and the
+        // batch geometry. A stand-in would never request the equipped model.
+        const uniforms = (layout: NonNullable<ReturnType<typeof shopLayout>>) =>
+          layout.displays.filter((d) => {
+            if (d.hold === "worn") return false;
+            const item = inventoryDefinition(d.definitionId);
+            return (
+              item.equipSlot === "uniform" &&
+              wornModel(item)?.url.endsWith(".pack")
+            );
           });
-        expect(foldedLayout).toBeDefined();
-        const pickedDisplay = foldedLayout!.displays.find((disp) => {
-          if (disp.hold === "worn") return false;
-          try {
-            return !!foldedColors(inventoryDefinition(disp.definitionId));
-          } catch {
-            return false;
-          }
-        })!;
+        const layout = STATION_SHOPS.filter((s) => s.planId === KEYSTONE.planId)
+          .map((s) => shopLayout(view.station, s))
+          .find((l) => l && uniforms(l).length >= 2)!;
+        expect(layout).toBeDefined();
+        const pickedDisplay = uniforms(layout)[0]!;
         const goods = createShopGoods(scene);
-        const shown = goods.show(foldedLayout!, root, { pieces: false });
+        const shown = goods.show(layout, root, { pieces: false });
         shown.look(pickedDisplay.at, true);
         await shown.ready();
+        expect(requested).toContain(
+          wornModel(inventoryDefinition(pickedDisplay.definitionId))!.url,
+        );
 
         // Confirm #1170 batching hid the batched InstancedMesh sources behind a shop-batch mesh.
         const children = shown.root.getChildMeshes(false);
@@ -114,6 +114,34 @@ describe("station inspect rest (#742)", () => {
         shown.dispose();
         goods.dispose();
         view.dispose();
+      } finally {
+        scene.dispose();
+        engine.dispose();
+      }
+    });
+  });
+
+  it("bakes the tank, light and camera models even outside the fleet kit", async () => {
+    await withDiskAssets(async () => {
+      const { engine, scene } = setup();
+      try {
+        const finishes = {
+          lit: new PBRMaterial("lit", scene),
+          glow: new PBRMaterial("glow", scene),
+        };
+        for (const id of [
+          "part.quantum-tank.md",
+          "part.front-light.sm",
+          "part.outside-camera.sm",
+        ]) {
+          const good = await loadGood(
+            scene,
+            inventoryDefinition(id),
+            finishes,
+            () => false,
+          );
+          expect(good?.parts.length, id).toBeGreaterThan(0);
+        }
       } finally {
         scene.dispose();
         engine.dispose();

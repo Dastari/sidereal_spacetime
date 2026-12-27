@@ -17,6 +17,8 @@ import { isShipLost } from "./ship-lost";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { stepRescueSuits } from "./rescue-suit";
 import { shipMotionOf } from "./ship-motion";
+import { saveFuel, tanksOf } from "./ship-running";
+import { markShipFlightDirty } from "./construction-flight-dirty";
 import { TOW_MICROS } from "./ship-tow";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
 
@@ -293,4 +295,79 @@ test("who wakes up in a ship without air lives there until a tow moors it at a s
     stepRescueSuits(ctx);
   });
   expect(suits()).toBe(0);
+});
+
+test.each([
+  ["public", "empty"],
+  ["public", "wreck"],
+  ["off", "reactor"],
+])("a rescue rechecks the port after the wait (%s, %s)", (stage, cause) => {
+  const s = wren();
+  s.server((ctx) => {
+    ctx.db.characterBackground.insert({
+      characterId: s.characterId,
+      pirateStart: true,
+      watchCleared: false,
+      lastPort: "",
+      story: "raider",
+      faction: "riftjack",
+      operationId: "rescue-test",
+      perk: "",
+      offer: "",
+    });
+    for (const [id, x, revision] of [
+      ["nelcynda", 7000, 1],
+      ["keystone", 2000, KEYSTONE_PLAN.revision],
+    ]) {
+      ctx.db.stationPlanHost.insert({
+        stationId: id,
+        planId: id,
+        planRevision: revision,
+        factionId: "",
+        updatedMicros: 0n,
+        name: id,
+        systemId: HOME_SYSTEM,
+        x,
+        y: 3000,
+        heading: 0,
+        stage: "public",
+        revision: 1n,
+      });
+    }
+  });
+  if (cause === "empty") {
+    s.server((ctx) => {
+      saveFuel(
+        ctx.db,
+        s.shipId,
+        tanksOf(ctx.db, s.shipId).map((t) => ({ ...t, remainingL: 0 })),
+      );
+      markShipFlightDirty(ctx, s.shipId);
+    });
+    s.stepWorldTicks(5);
+  } else {
+    s.destroy(s.parts("reactor."));
+    if (cause === "wreck")
+      s.server((ctx) => void damageCharacter(ctx, s.characterId, 1e6));
+  }
+  s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never));
+  s.server((ctx) => {
+    const host = ctx.db.stationPlanHost.stationId.find("nelcynda");
+    ctx.db.stationPlanHost.stationId.update({ ...host, stage });
+    const row = ctx.db.shipTow.shipId.find(s.shipId);
+    ctx.db.shipTow.shipId.update({
+      ...row,
+      endsMicros: row.endsMicros - TOW_MICROS,
+    });
+  });
+  s.stepWorldTicks(2);
+  const stationId = stage === "off" ? "keystone" : "nelcynda";
+  expect(s.db.stationBerthClaim.shipId.find(s.shipId)).toMatchObject({
+    stationId,
+    phase: "docked",
+  });
+  expect(
+    s.db.characterBackground.characterId.find(s.characterId),
+  ).toMatchObject({ lastPort: stationId, watchCleared: stage === "off" });
+  expect(s.db.character.id.find(s.characterId)?.shipId).toBe(s.shipId);
 });

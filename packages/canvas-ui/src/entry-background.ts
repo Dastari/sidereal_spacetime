@@ -100,6 +100,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     story = STORIES[0],
     faction = story.faction,
     perk = story.perk;
+  let pirate = false;
   let reviewed: string | undefined;
   const single = () => ui.width < 1000 || ui.height < 600;
   const go = (next: Page) => {
@@ -124,6 +125,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     return true;
   };
   function arrange(l: EntryLayout) {
+    if (ui.phone) return ui.phone.storySpace(ui, l, page === "details");
     const m = Math.max(l.margin, 10),
       w = ui.width - m * 2;
     const top = ui.height < 600 ? l.brand.y + 44 : Math.max(78, l.brand.y + 66);
@@ -164,7 +166,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         ? "Choose a background"
         : story.name;
     const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
-    header.h = Math.min(64, header.h);
+    header.h = ui.phone ? 48 : Math.min(64, header.h);
     ui.panel(header, true);
     drawText(
       ui,
@@ -202,7 +204,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       paint: (c: ReturnType<typeof column>, h: number) => void,
     ) => {
       ui.panel(r, true);
-      const pad = r.w > 400 ? 20 : 12;
+      const pad = ui.phone ? 10 : r.w > 400 ? 20 : 12;
       scroll.draw(
         { x: r.x + pad, y: r.y + pad, w: r.w - pad * 2, h: r.h - pad * 2 },
         (view) => {
@@ -223,13 +225,38 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       c.words(
         !offer
           ? "Loading your start…"
-          : offer.place === "later"
-            ? "Your ship is assigned later."
-            : offer.place === "keystone"
+          : pirate
+            ? offer.pirateOffer
               ? aboard +
-                " near Keystone. Dock and ask for your first job at General goods."
-              : aboard + ", in open space.",
+                " by Nelcynda. Follow the pad lights and take a message at the fuel counter. Stop for a free Watch check at your first guarded port."
+              : "Pirate start unavailable. Choose the ordinary start to keep this story."
+            : offer.place === "later"
+              ? "Your ship is assigned later."
+              : offer.place === "keystone"
+                ? aboard +
+                  " near Keystone. Dock and ask for your first job at General goods."
+                : aboard + ", in open space.",
       );
+      if (!review && offer) {
+        if (offer.pirateOffer || pirate)
+          drawButton(
+            ui,
+            "change-start",
+            pirate ? "Use ordinary start" : "Start at pirate port",
+            c.row(44),
+            () => {
+              pirate = !pirate;
+              changed();
+            },
+            { disabled: busy, icon: "compass" },
+          );
+        else
+          c.words(
+            "Pirate start needs an open port and a compatible starter ship. You can still choose any story.",
+            palette.muted,
+            15,
+          );
+      }
       for (const [id, label, value, open] of [
         [
           "factions",
@@ -331,13 +358,16 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
           if (review === small) gear(c);
         }
       });
+    const selected = pirate ? offer?.pirateOffer : offer?.offer;
     const issue =
       error ||
-      (!offer?.offer
-        ? "Waiting for starting conditions…"
-        : review && reviewed !== offer.offer
-          ? "Start changed. Go back to review."
-          : "");
+      (!selected && pirate
+        ? "Pirate start unavailable. Choose another start."
+        : !selected
+          ? "Waiting for starting conditions…"
+          : review && reviewed !== selected
+            ? "Start changed. Go back to review."
+            : "");
     const bar = l.bar;
     const bw = Math.min(bar.w * 0.32, 200),
       fw = Math.min(bar.w - bw - 12, 260);
@@ -363,13 +393,15 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         review
           ? "Create character"
           : preview
-            ? "Preview " + story.name
+            ? ui.phone
+              ? "Preview"
+              : "Preview " + story.name
             : "Review character",
         { ...bar, x: bar.x + bar.w - fw, w: fw },
         () => {
           if (preview) go("details");
           else if (!review) {
-            reviewed = offer?.offer;
+            reviewed = selected;
             go("review");
           } else if (reviewed)
             submit({ story: story.id, faction, perk, offer: reviewed });
@@ -379,8 +411,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
           pending: busy,
           disabled:
             busy ||
-            (!preview &&
-              (!offer?.offer || (review && offer.offer !== reviewed))),
+            (!preview && (!selected || (review && selected !== reviewed))),
           fontSize: 17,
         },
       );

@@ -29,7 +29,7 @@ import {
   shopKeeperLook,
 } from "@sidereal/content/station-shop-keepers";
 import { shipPart } from "@sidereal/content/ship-part-items";
-import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
+import { wornModel } from "@sidereal/content/item-models";
 import { provision } from "@sidereal/content/provisions";
 import type {
   ShopDisplay,
@@ -37,10 +37,8 @@ import type {
   ShopPiece,
   ShopPieceKind,
 } from "@sidereal/content/station-shop-layout";
-import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
-import { studyMaterials } from "../crew/crew-study-materials";
+import { wornAsset } from "../crew/worn-item-view";
 import { groundItemMeshUrl } from "../ground-items";
-import { fleetModel } from "../prefab-ship/fleet-components";
 import { repaintPlasmaLamp } from "../prefab-ship/gun-lamps";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
@@ -54,7 +52,6 @@ import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
-import { foldedColors, standIn, wornPart } from "./stand-ins";
 
 /** How often a good repeats in its place, side by side and one behind another,
  * so shelves of small things look full. `left` caps it: the last one shows. */
@@ -123,27 +120,12 @@ export function seatGood(
 /** A figure on its round plinth fits under the lamp of the stand. */
 const FIGURE_SCALE = 0.94;
 
-/** A piece of clothing or armour in its own colours, as on a body. */
-async function wornModel(scene: Scene, id: string) {
-  const { palette = {}, families } = CREW_STUDY.parts[id]!;
-  const asset = await loadFlightlinePart(
-    scene,
-    crewStudyPartFile(id, false)!.file,
-  );
-  for (const mesh of asset.meshes)
-    if (mesh instanceof Mesh) flightlinePaint(mesh)?.(palette);
-  studyMaterials(asset.materials, palette, families);
-  return asset;
-}
 /** What shows a good that is not worn: the address of a file or, for a part of
  * a ship, the bytes that the ships themselves are drawn from. */
-function modelOf(
-  d: InventoryDefinition,
-): string | Promise<Uint8Array> | undefined {
+function modelOf(d: InventoryDefinition): string | Promise<Uint8Array> {
   const part = shipPart(d.id);
-  if (part && fleetModel(part.id))
-    return shownPart(part.id, true).then(({ data }) => data);
-  return foldedColors(d) ? undefined : groundItemMeshUrl(d);
+  if (part) return shownPart(part.id, true).then(({ data }) => data);
+  return groundItemMeshUrl(d);
 }
 
 /** Grey bodies of the furniture, one per kind, until the kit has them. */
@@ -189,24 +171,14 @@ export async function loadGood(
   finishes: Finishes,
   stopped: () => boolean,
 ): Promise<Model | undefined> {
-  const worn = foldedColors(d) ? undefined : wornPart(d);
-  const source = worn ? undefined : modelOf(d);
+  const worn = wornModel(d);
   const name = `shop-model:${d.id}`;
-  if (!source && !worn) {
-    const meshes = await standIn(scene, d);
-    const baked =
-      stopped() || !meshes.length
-        ? undefined
-        : bake(name, meshes, finishes, scene);
-    for (const mesh of meshes) mesh.dispose();
-    return baked;
-  }
   try {
     const asset = worn
-      ? await wornModel(scene, worn)
+      ? await wornAsset(scene, d, worn)
       : await SceneLoader.LoadAssetContainerAsync(
           "",
-          await source!,
+          await modelOf(d),
           scene,
           undefined,
           ".glb",

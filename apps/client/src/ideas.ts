@@ -2,6 +2,8 @@
  * One line for a new player in space who has no quest: what they could do next. It names only what is
  * really there now: a job whose time has come, an asteroid field on the chart, a station they know.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { npcId, npcProfile } from "@sidereal/content/npcs";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { stationShop } from "@sidereal/content/station-shops";
@@ -20,6 +22,8 @@ export interface Surroundings {
   readonly fields: readonly Pick<ChartedField, "name" | "at">[];
   /** The ship can cut rock. */
   readonly laser: boolean;
+  /** Only aboard an own ship with a helm. */
+  readonly flight?: { seated: boolean; key: string };
   readonly jobs: readonly {
     readonly jobId: string;
     readonly readyMicros: bigint;
@@ -47,21 +51,30 @@ export function ideaInSpace(at: Surroundings): string | undefined {
         const shop = stationShop(job.shopId, one.planId),
           row = at.jobs.find(({ jobId }) => jobId === job.id);
         return shop && (!row || Number(row.readyMicros) <= at.nowMicros)
-          ? [{ again: !!row, shop: shop.name, station: one.name }]
+          ? [
+              {
+                again: !!row,
+                keeper:
+                  npcProfile(npcId(shop.planId, shop.id))?.name ?? shop.name,
+                station: one.name,
+              },
+            ]
           : [];
       }),
     ),
     job = jobs.find(({ again }) => !again) ?? (field ? undefined : jobs[0]);
   // What they have never done goes first, then the rocks, then the same work again.
   if (job)
-    return `You could fly a patrol. Ask at the ${job.shop} on ${job.station}.`;
+    return `For a patrol, ask ${nameText(job.keeper)} on ${nameText(job.station)}.`;
   if (field)
-    return `You could cut ore in the ${field.one.name}, ${far(field.metres)} away.`;
+    return `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`;
   const [home] = stations;
-  return (
-    home &&
-    `You could dock at ${home.one.name}, ${far(home.metres)} away, and ask for work.`
-  );
+  if (home)
+    return `You could dock at ${nameText(home.one.name)}, ${far(home.metres)} away, and ask for work.`;
+  if (!at.flight) return undefined;
+  return at.flight.seated
+    ? `Open the map (${at.flight.key}) to choose a destination.`
+    : `Walk to the bridge. Take the helm (${at.flight.key}) to fly.`;
 }
 
 const KEY = "sidereal.ideas";

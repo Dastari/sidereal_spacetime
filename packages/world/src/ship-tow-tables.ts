@@ -4,7 +4,11 @@ import { table, t } from "spacetimedb/server";
  * called off, or the ship is hit or fires. Whoever sees the ship sees that it waits. */
 export const shipTow = table(
   { name: "ship_tow" },
-  { shipId: t.string().primaryKey(), endsMicros: t.u64() },
+  {
+    shipId: t.string().primaryKey(),
+    endsMicros: t.u64(),
+    requestedBy: t.string().default(""),
+  },
 );
 export const visibleShipTowProjection = t.row("ShipTowReading", {
   shipId: t.string().primaryKey(),

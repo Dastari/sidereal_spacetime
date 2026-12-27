@@ -9,6 +9,7 @@
  * Validates total availability before mutating anything; every consumed item or stock decrement
  * goes through the existing inventory / lifecycle helpers with an audit record.
  */
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -178,7 +179,7 @@ function accessibleCrates(
   const stationDeck = args.deckId ? readStationDeckId(args.deckId) : undefined;
 
   if (stationDeck) {
-    const isStaff = !!ctx.db.stationTester?.owner.find(ctx.sender);
+    const isStaff = stationStaff(ctx.db, ctx.sender);
     const allowed = (containerId: string) => {
       const policy =
         ctx.db.stationContainerPolicy?.containerId.find(containerId);

@@ -5,7 +5,7 @@
  * IDs referenced by live rows, shops, posts, or station services can never be renamed
  * or removed.
  */
-import { workFault } from "./station-work";
+import { workFault, workSize } from "./station-work";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
@@ -1266,7 +1266,17 @@ export function editStation(
             `Fixture "${cmd.fixture.id}" already exists`,
             cmd.fixture.id,
           );
-        fixtures.push({ ...cmd.fixture, at: [...cmd.fixture.at] });
+        const fixture: StationFixture = {
+          ...cmd.fixture,
+          at: [...cmd.fixture.at],
+        };
+        // The game reads the physical panel size for interaction and collision.
+        if (
+          fixture.connection &&
+          (fixture.kind === "drill-panel" || fixture.kind === "supply-board")
+        )
+          fixture.size = workSize(fixture);
+        fixtures.push(fixture);
         undo.unshift({ do: "remove-fixture", id: cmd.fixture.id });
         break;
       }

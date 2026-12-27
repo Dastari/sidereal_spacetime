@@ -1,3 +1,4 @@
+import { piratePort } from "./station-nelcynda";
 import type { Technology } from "./technology";
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
@@ -12,6 +13,7 @@ import {
   KEYSTONE_SERVICES,
   stationServiceFixtures,
   TUMBE_SERVICES,
+  NELCYNDA_SERVICES,
   type StationServices,
 } from "./station-services";
 
@@ -316,10 +318,15 @@ export const TUMBE_PLAN = withServices(
   tumbe as unknown as StationPlan,
   TUMBE_SERVICES,
 );
+export const NELCYNDA_PLAN = withServices(
+  piratePort(tumbe as unknown as StationPlan),
+  NELCYNDA_SERVICES,
+);
 /** Every station that ships with the game. */
 export const STATION_PLANS: readonly StationPlan[] = [
   KEYSTONE_PLAN,
   TUMBE_PLAN,
+  NELCYNDA_PLAN,
 ];
 
 /** What a pilot reads of a berth, the same at the helm, on the map and in the list. */
