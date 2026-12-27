@@ -185,7 +185,7 @@ export function resolveShotImpact(
     : structure;
 }
 
-function resolveStructureImpact(
+export function resolveStructureImpact(
   ctx: Context,
   actor: { id: string; shipId: string; localX: number; localY: number },
   angle: number,

@@ -14,6 +14,7 @@ import {
   fieldSounds,
   environmentSounds,
   handlingSounds,
+  soundscapeSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -101,6 +102,12 @@ type BeltEvent = Located & {
 /** Something that keeps running where it stands: a lift cabin, a drone, its siren, a jump gate. */
 export type LocatedLoop = Located & {
   kind:
+    | "port-mains"
+    | "port-pipes"
+    | "port-draft"
+    | "port-races"
+    | "port-fan"
+    | "coil-field"
     | "storm-bed"
     | "vision-hum"
     | "mask-breath"
@@ -148,6 +155,7 @@ export type ShipTelemetry = StarReading & {
   machines?: readonly Machine[];
   belts?: readonly Belt[];
   beltBeat?: { beat: number; events: readonly BeltEvent[] };
+  reactorRate?: number;
   boost?: number;
   jets?: number;
   breach?: boolean;
@@ -201,6 +209,7 @@ for (const [revision, keys] of [
   ["r011", fieldSounds],
   ["r012", environmentSounds],
   ["r013", handlingSounds],
+  ["r014", soundscapeSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 
@@ -466,7 +475,7 @@ export function shipBeds(
               : 0.56,
       );
       if (!eva && s.powered) {
-        bed("reactor", 0.27);
+        bed("reactor", 0.27, s.reactorRate);
         bed("air", 0.32);
         if (s.room === "engine-room") bed("coolant", 0.53);
       }
@@ -517,7 +526,10 @@ export function shipBeds(
           kind,
           heard(l) *
             unit(l.level ?? 1) *
-            (s.dialogue && equipmentSounds.has(kind) ? 0.3 : 1),
+            (s.dialogue &&
+            (equipmentSounds.has(kind) || soundscapeSounds.has(kind))
+              ? 0.3
+              : 1),
           Math.min(
             kind === "mask-breath" ? 2 : 1.5,
             Math.max(0.6, finite(l.rate ?? 1) || 1),
