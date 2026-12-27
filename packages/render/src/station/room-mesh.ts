@@ -312,6 +312,8 @@ export function* stationRoomSteps(
     row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
     behindGlass = fromSpace && room.kind !== "bay",
+    /** Nobody looks after it: other walls and floors, dirt, and only its own lamps. */
+    worn = !!room.mood && !!pieces.worn?.ready(),
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
@@ -340,8 +342,9 @@ export function* stationRoomSteps(
         ? behindGlass
           ? BEHIND_GLASS.ambient
           : 1
-        : AMBIENT[stationRoomStyle(room)],
+        : (room.mood?.ambient ?? AMBIENT[stationRoomStyle(room)]),
       !fromSpace,
+      worn,
     );
     const meshes = geometry.buildParts(
       `station:${roomId}:${name}`,
@@ -425,7 +428,7 @@ export function* stationRoomSteps(
         b = floor[1]!,
         d = floor[floor.length - 1]!;
       if (floor.length !== 4 || roomId.startsWith("joint:")) {
-        base.plate("metal", floor, 0, 0.7);
+        base.plate("metal", floor, 0, worn ? 0.24 : 0.7);
         continue;
       }
       const sink = base.at(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0])),
@@ -433,20 +436,29 @@ export function* stationRoomSteps(
           w: Math.hypot(b[0] - a[0], b[1] - a[1]),
           d: Math.hypot(d[0] - a[0], d[1] - a[1]),
         };
-      pieces.floor(sink, {
-        ...size,
-        bay: room.kind === "bay",
-        hall: stationHallFloor(roomId, room),
-        walls: wallsOfFloor(layout.sides, a, b, d),
-        ...padOfFloor(plan, roomId, a, b, d),
-        // Many doors: people pass through here on their way.
-        street:
-          deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length >
-          3,
-        far,
-        ...look(a),
-      });
-      if (!collectLights || (fromSpace && !behindGlass)) continue;
+      if (worn)
+        pieces.worn!.floor(sink, {
+          ...size,
+          grate: room.mood!.floor === "grate",
+          seed: look(a).seed,
+          far,
+        });
+      else
+        pieces.floor(sink, {
+          ...size,
+          bay: room.kind === "bay",
+          hall: stationHallFloor(roomId, room),
+          walls: wallsOfFloor(layout.sides, a, b, d),
+          ...padOfFloor(plan, roomId, a, b, d),
+          // Many doors: people pass through here on their way.
+          street:
+            deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length >
+            3,
+          far,
+          ...look(a),
+        });
+      if (!collectLights || (fromSpace && !behindGlass) || (worn && !fromSpace))
+        continue;
       const { tint } = CEILING[stationRoomStyle(room)],
         { step, watts } = behindGlass
           ? BEHIND_GLASS
@@ -631,7 +643,15 @@ export function* stationRoomSteps(
             clear.at(from[0], from[1], 0, side.turn).at(length / 2, 0),
             { width: length, from: 0.95, to: height - 0.5 },
           );
-      } else if (wall.kind === "wall" || wall.kind === "hull")
+      } else if (worn && (wall.kind === "wall" || wall.kind === "hull"))
+        pieces.worn!.wall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
+          length,
+          low,
+          rock: room.mood!.wall === "rock",
+          seed: look(from).seed,
+          far,
+        });
+      else if (wall.kind === "wall" || wall.kind === "hull")
         pieces.wall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
           length,
           height,

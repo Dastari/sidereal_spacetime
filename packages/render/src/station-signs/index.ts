@@ -228,8 +228,11 @@ export function createStationSigns(
     return (panels[how] ??= panelIn(how));
   };
 
-  const floor = stationFloor(plan, furnish);
-  const wallPrints = wallPrintsOf(plan, furnish);
+  // Nobody paints large print in a room that nobody looks after; the lines to the ships are worn, but there.
+  const cared = ({ room }: { room: string }) => !rooms.get(room)?.mood;
+  const wholeFloor = stationFloor(plan, furnish),
+    floor = { ...wholeFloor, prints: wholeFloor.prints.filter(cared) };
+  const wallPrints = wallPrintsOf(plan, furnish).filter(cared);
   const tags = furnish && furnished ? stationFurnishTags(plan, furnish) : [];
   const overhead = stationSigns(plan);
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")
@@ -243,7 +246,10 @@ export function createStationSigns(
   const neonDoors = stationNeons(plan, allDoors);
   /** An open arch has no sign of its own, unless a shop's neon hangs over it. */
   const doors = allDoors.filter(
-    (d) => d.kind !== "arch" || neonDoors.some(({ door }) => door === d),
+    (d) =>
+      (d.kind !== "arch" || neonDoors.some(({ door }) => door === d)) &&
+      // Where nobody looks after the rooms, people hang up signs of their own.
+      !(rooms.get(d.from)?.mood && rooms.get(d.to)?.mood),
   );
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
   const locked = new Set<StationDoorSign>();
@@ -465,7 +471,12 @@ export function createStationSigns(
     }
     for (const band of floor.bands)
       if (band.room === id) floorBand(out, band, z);
-    floorRuns(out, lines ? floor.runs.filter((run) => run.room === id) : [], z);
+    floorRuns(
+      out,
+      lines ? floor.runs.filter((run) => run.room === id) : [],
+      z,
+      !!room.mood,
+    );
     for (const print of floor.prints)
       if (print.room === id) floorPrint(out, print, z);
     // The numbers on lockers and desks are paint too: no mesh of their own.

@@ -15,7 +15,10 @@ import type {
   StationRect,
   StationPlan,
 } from "@sidereal/content/station-plan";
-import type { StationFurnishRow } from "@sidereal/content/station-furnish";
+import type {
+  StationFurnishRow,
+  StationOutsideRow,
+} from "@sidereal/content/station-furnish";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import type { LandingFloor } from "../station-kit/hangar-floor";
 import type { StationSink } from "./geometry";
@@ -753,6 +756,28 @@ export type StationPieceSet = typeof plain & {
     /** `free`: nothing stands on it yet, so its lamps are out. */
     spec: { row: StationFurnishRow; far?: boolean; free?: boolean },
   ) => void;
+  /** What stands round a station outside, in the frame of the station. */
+  scenery?: (sink: StationSink, row: StationOutsideRow, far?: boolean) => void;
+  /** Walls and floors of rooms that nobody looks after (`StationRoom.mood`). */
+  worn?: {
+    /** Its pieces have come; until then such a room has clean walls. */
+    ready: () => boolean;
+    wall: StationPiece<{
+      length: number;
+      low: boolean;
+      rock: boolean;
+      seed: number;
+      far?: boolean;
+    }>;
+    floor: StationPiece<{
+      w: number;
+      d: number;
+      /** Only gratings: one looks through them. */
+      grate: boolean;
+      seed: number;
+      far?: boolean;
+    }>;
+  };
   /** A whole outside front with the corner at its end. Without it every wall is
    * drawn by itself with `hull` and `hullGlass`. */
   front?: (

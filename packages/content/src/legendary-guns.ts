@@ -164,6 +164,14 @@ export function legendaryGunReload(id: string) {
   if (id === "legend-hr12-bailiff") return { out: 0.29, in: 0.83, ready: 1.13 };
   if (id === "legend-bs12-hatchway")
     return { out: 0.17, in: 0.83, ready: 1.46 };
-  if (id === "legend-lp4-proctor") return { out: 0.21, in: 1.04, ready: 1.17 };
+  if (
+    [
+      "legend-lp4-proctor",
+      "legend-house-edge",
+      "legend-little-argosy",
+      "legend-keepers-lamp",
+    ].includes(id)
+  )
+    return { out: 0.21, in: 1.04, ready: 1.17 };
   return { out: 0.21, in: 1.04, ready: 1.25 };
 }
