@@ -467,6 +467,10 @@ export function logicButtonAction(input: {
     logic,
     at,
     input.aboard ? "interior" : "exterior",
+    (id) =>
+      !!input.rows?.some(
+        (r) => r.shipId === shipId && r.deviceId === id && !r.open,
+      ),
   );
   if (!panel) return;
   const action = panelAction(logic, shipId, panel.deviceId, input.rows);
