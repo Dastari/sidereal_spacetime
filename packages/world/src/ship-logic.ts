@@ -52,7 +52,9 @@ import {
 } from "./interior-visibility";
 import { reachNow } from "./seat-reach";
 import { hatchShipIds } from "./shared-world-views";
+import { floatOutOfDoor, isAway, stepOutOfDoor } from "./clear-doorway";
 import { stationWalkerInDoor } from "./station-berths";
+import { clearBerthWay } from "./station-docking";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShipAir } from "./ship-rest";
@@ -229,31 +231,51 @@ export function logicOpeningStates(
   return out;
 }
 
-/** Bodies in the doorway of a door device: crew on the deck and spacewalkers in the ship's frame. */
+/** Bodies in the doorway of a door device: crew on the deck and spacewalkers in the ship's frame. Asked
+ * when the door shuts: who is dead or has left the game steps out of it first (#2489). */
 function doorObstructed(
-  db: Db,
+  ctx: Context,
   binding: ShipPrefabBinding,
   deviceId: string,
 ): boolean {
+  const { db } = ctx;
   const door = binding.logic?.doors.find((d) => d.deviceId === deviceId);
   if (!door) return false;
   // Crowd size is not an obstruction. Inspect the complete indexed membership;
   // stop only when a body actually occupies this doorway.
+  const aboard: string[] = [],
+    outside: string[] = [];
   for (const l of db.constructionLocation.by_instance.filter(binding.shipId)) {
     const c = db.character.id.find(l.characterId);
     if (
       c &&
       c.shipId === binding.shipId &&
       inDoorway(door, [c.localX, c.localY])
-    )
-      return true;
+    ) {
+      if (!isAway(ctx, c)) return true;
+      aboard.push(c.id);
+    }
   }
   for (const b of db.evaBody.by_anchor.filter(binding.shipId)) {
-    if (b.phase === "local" && inDoorway(door, [b.localX, b.localY]))
-      return true;
+    if (b.phase === "local" && inDoorway(door, [b.localX, b.localY])) {
+      const c = db.character.id.find(b.characterId);
+      if (!c || !isAway(ctx, c)) return true;
+      outside.push(c.id);
+    }
   }
   const entry = binding.eva.entries.find(({ id }) => id === door.doorId);
-  return !!entry && stationWalkerInDoor({ db }, binding.shipId, entry);
+  if (
+    entry &&
+    stationWalkerInDoor(ctx, binding.shipId, entry) &&
+    (!clearBerthWay(ctx, binding) ||
+      stationWalkerInDoor(ctx, binding.shipId, entry))
+  )
+    return true;
+  // Everybody is asked, also after one who found no room.
+  return [
+    ...aboard.map((id) => stepOutOfDoor(ctx, binding, door, id)),
+    ...outside.map((id) => floatOutOfDoor(ctx, binding, door, id)),
+  ].includes(false);
 }
 
 function writeStates(
@@ -325,7 +347,7 @@ export function fireShipLogic(ctx: Context, shipId: string, event: LogicEvent) {
     event,
     {
       now: Number(ctx.timestamp.microsSinceUnixEpoch),
-      obstructed: (id) => doorObstructed(ctx.db, binding, id),
+      obstructed: (id) => doorObstructed(ctx, binding, id),
     },
   );
   writeStates(ctx, binding, result.states);

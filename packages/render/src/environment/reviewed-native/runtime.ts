@@ -13,6 +13,7 @@ import type {
 import type { createPlanetWorkerClient } from "../planet-worker-client";
 import { createPlanetLODCache } from "../planet-lod-cache";
 import { planetLOD } from "../layered-planet";
+import { appearFades, canAppear } from "../../appear-fade";
 import { createReviewedUploadLifetime } from "./upload-lifetime";
 import { createReviewedMaterialSet } from "./material-set";
 import { referenceVolcanicSmokeRuntime } from "./volcanic-smoke-runtime";
@@ -68,6 +69,7 @@ export async function createReviewedPlanetRuntime(
     revision: descriptor.revision,
     seed: recipe.seed,
   };
+  canAppear(root);
   const smoke = referenceVolcanicSmokeRuntime(scene, bodyId, recipe);
   let materialSet:
     Awaited<ReturnType<typeof createReviewedMaterialSet>> | undefined;
@@ -258,6 +260,10 @@ export async function createReviewedPlanetRuntime(
         }
       });
     };
+    /** The nodes of the near versions, which are whole only with the shared parts. */
+    const nearLevels = new Set<TransformNode>();
+    /** The one that comes or goes just now. */
+    let follows: TransformNode | undefined;
     const ensureCommon = () => {
       if (!commonPromise)
         commonPromise = (async () => {
@@ -273,12 +279,29 @@ export async function createReviewedPlanetRuntime(
             commonBanks: true,
           };
           node.setEnabled(false);
+          node.onAfterWorldMatrixUpdateObservable.add(() => {
+            if (!follows) return;
+            const own = node.getWorldMatrix(),
+              w = follows.computeWorldMatrix().m[15]!;
+            if (own.m[15] !== w) own.addAtIndex(15, w - own.m[15]!);
+          });
           await upload(node, result, 0);
           lifetime.check();
           common = node;
           return node;
         })();
       return commonPromise;
+    };
+    /** Those shared parts come and go with the near version that is shown. While one near version takes the
+     * place of another they stay whole. */
+    const followLevels = (node: TransformNode) => {
+      const shown = [...nearLevels].filter((near) => near.isEnabled(false)),
+        fades = appearFades(scene),
+        next =
+          shown.length === 1 && fades?.fades(shown[0]!) ? shown[0] : undefined;
+      node.setEnabled(shown.length > 0);
+      if (next || follows) node.markAsDirty();
+      follows = next;
     };
     cache = createPlanetLODCache(
       async (lod) => {
@@ -298,6 +321,10 @@ export async function createReviewedPlanetRuntime(
         };
         node.setEnabled(false);
         await upload(node, result, lod);
+        if (share && !useFar) {
+          nearLevels.add(node);
+          node.onDisposeObservable.addOnce(() => nearLevels.delete(node));
+        }
         return { root: node };
       },
       (value) => {
@@ -310,12 +337,8 @@ export async function createReviewedPlanetRuntime(
       update(projected: number) {
         if (disposed) return;
         previous = planetLOD(projected, previous);
-        const active = cache!.update(
-          descriptor.fixedDetail ? 0 : previous,
-          projected,
-        );
-        const activeLod = cache!.snapshot().active;
-        common?.setEnabled(active !== undefined && !(share && activeLod === 2));
+        cache!.update(descriptor.fixedDetail ? 0 : previous, projected);
+        if (common) followLevels(common);
         lights?.syncWorldScale();
       },
       stats: () => ({

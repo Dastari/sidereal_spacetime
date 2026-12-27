@@ -1,8 +1,10 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { appearFades, takeTurns } from "../appear-fade";
 import type { PlanetLOD } from "./layered-planet";
 /** Ready-only publication. Completion never changes the visible LOD: update commits
  * both enabled states together, retains tiny LOD 2 as instant fallback, and evicts
- * superseded heavy LODs (0/1) to reclaim GPU geometry VRAM. */
+ * superseded heavy LODs (0/1) to reclaim GPU geometry VRAM. In a scene with fades the
+ * two take turns, and the old one is kept until nothing of it is left. */
 export function createPlanetLODCache<T extends { root: TransformNode }>(
   build: (lod: PlanetLOD) => Promise<T>,
   release: (value: T) => void,
@@ -16,8 +18,13 @@ export function createPlanetLODCache<T extends { root: TransformNode }>(
     wantPrefetch0 = false,
     disposed = false,
     error: string | undefined;
+  const fading = (lod: PlanetLOD) => {
+    const root = levels.get(lod)?.root;
+    return !!root && !!appearFades(root.getScene())?.fades(root);
+  };
   function keep(lod: PlanetLOD) {
     return (
+      fading(lod) ||
       lod === 2 ||
       lod === active ||
       lod === desiredLOD ||
@@ -67,9 +74,13 @@ export function createPlanetLODCache<T extends { root: TransformNode }>(
       if (wantPrefetch0) request(0);
       const next = levels.get(desired);
       if (next && active !== desired) {
-        // No render may interleave this synchronous commit.
-        next.root.setEnabled(true);
-        if (active !== undefined) levels.get(active)?.root.setEnabled(false);
+        // No render may interleave this synchronous commit. A third one waits for the two.
+        if ([...levels.keys()].some(fading) && !fading(desired))
+          return levels.get(active!);
+        takeTurns(
+          active === undefined ? undefined : levels.get(active)?.root,
+          next.root,
+        );
         active = desired;
       }
       if (active !== undefined) evictSuperseded();
