@@ -273,15 +273,20 @@ async function main() {
     } as SceneState;
   };
   const real = () => new Event("tick").timeStamp;
-  let looks = 0;
+  let looks = 0,
+    lastRoom: string | undefined;
   async function look(next: Look) {
     const from = real(),
       engine = scene!.getEngine();
+    const at = next.stand ?? ([next.x, next.y] as [number, number]),
+      room = station.roomAt(next.deck ?? 2, ...at)?.id;
     now = next;
-    // Files come, people dress and doors open without a picture.
+    // Files come, people dress and doors open without a picture. Those of another room need longer.
     drawing(false);
-    const least = looks++ ? 60 : 120;
-    for (let i = 0; i < least || real() - from < 2000; i++) {
+    const least = looks++ ? 60 : 120,
+      leastMs = room === lastRoom ? 2000 : 6000;
+    lastRoom = room;
+    for (let i = 0; i < least || real() - from < leastMs; i++) {
       if (i % 6 === 0) world!.update(state());
       tick(50);
       await realWait(8);
@@ -313,10 +318,7 @@ async function main() {
       ),
       draws: counts!.drawCallsCounter.current,
       triangles,
-      room: station.roomAt(
-        next.deck ?? 2,
-        ...(next.stand ?? ([next.x, next.y] as [number, number])),
-      )?.id,
+      room,
     };
   }
   clearInterval(pump);
