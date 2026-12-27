@@ -20,8 +20,9 @@ void main(){
 #include<instancesVertex>
  vec3 way=normalize(finalWorld[0].xyz);
  float size=length(finalWorld[0].xyz);
- // One that is fading in is not all there: it answers when it is.
- float whole=abs(finalWorld[3][3]-1.)<.000001?1.:0.;
+ // How much of it is there (appear-fade.ts). Of two models that take turns the one that shows more answers.
+ float faded=abs(finalWorld[3][3]-1.);
+ float whole=faded<.0000001||faded>.0000078?1.:0.;
  vec4 at=finalWorld*vec4(position,1.);
  gl_Position=whole>0.?viewProjection*vec4(at.xyz,1.):vec4(2.,2.,2.,1.);
  vOwn=position*size;

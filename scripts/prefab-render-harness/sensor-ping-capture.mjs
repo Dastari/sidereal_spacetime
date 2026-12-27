@@ -90,7 +90,7 @@ try {
         if (i % 10 === 9) await new Promise((r) => setTimeout(r, 300));
       }
       engine.setHardwareScalingLevel(1);
-      for (let i = 0; i < 4; i++) await __ping.frame(50);
+      for (let i = 0; i < 12; i++) await __ping.frame(60);
     })()`);
     place = to;
     if (film) mkdirSync(`${out}/${name}`, { recursive: true });
