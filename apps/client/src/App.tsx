@@ -45,6 +45,7 @@ import { gameAudio } from "./game-audio";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
+import { musicContacts } from "./combat-music";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
@@ -8376,6 +8377,15 @@ export default function App({
       return;
     }
     worldSound(sceneState.current, {
+      get ships() {
+        return ready && c && ship && sharedAdmission && !stationHere
+          ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+          : undefined;
+      },
+      radius: shipRadiusM,
+      damage: shipDefense?.lastDamage,
+      struck: ownStruck?.hitMicros,
+      pursued: shipOrder?.struckUntilMicros,
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
