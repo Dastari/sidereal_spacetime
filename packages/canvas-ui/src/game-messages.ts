@@ -11,6 +11,8 @@ interface Passing {
   readonly title: string;
   readonly detail: string;
   readonly until: number;
+  /** It ended badly: no tick, and not in green. */
+  readonly failed?: boolean;
 }
 export interface MessageSources {
   readonly connection?: string;
@@ -114,6 +116,7 @@ export function gameMessages(s: MessageSources): Message[] {
     said &&
     out.push({
       ...{ id: `${kind}:${said.until}`, icon, tone },
+      ...(said.failed && { icon: "close", tone: "danger" }),
       ...{ title: said.title, text: said.detail || undefined },
       ...{ event: true, seconds: NEWS_S },
     });

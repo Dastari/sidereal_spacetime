@@ -411,10 +411,9 @@ function thingsOf(station: CompiledStation) {
           [x, y] = wingToStation(wing, desk.at);
         if (!made) continue;
         made.shop!.desks.push({ x, y });
-        // One deals with the person there, not with a counter (#915).
+        // The shop has one name everywhere. The person there is who one talks with (#915, #2528).
         const npc = shopNpc(shop, plan);
-        made.name = npc?.name ?? shop.name;
-        if (npc) made.note = `${npc.role}, ${shop.name}`;
+        if (npc) made.note = `${npc.name}, ${npc.role.toLowerCase()}`;
       }
     for (const ware of layout.displays) {
       const [x, y] = wingToStation(wing, ware.at),

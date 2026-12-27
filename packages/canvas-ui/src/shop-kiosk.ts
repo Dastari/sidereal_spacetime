@@ -189,7 +189,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         [
           {
             id: "kiosk",
-            title: view.name,
+            title: ui.phone ? view.name : "Shop",
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,

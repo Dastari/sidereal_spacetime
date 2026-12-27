@@ -298,4 +298,6 @@ export interface QuestNoticeView {
   readonly detail: string;
   /** On the clock of `performance.now()`. */
   readonly until: number;
+  /** It ended badly. */
+  readonly failed?: boolean;
 }

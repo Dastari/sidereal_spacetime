@@ -18,7 +18,7 @@ import type { InventoryState } from "./inventory";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, labelSize } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { clampLines, drawText, textWidth } from "./kit/display/text";
+import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
@@ -88,9 +88,10 @@ export interface ShopResale {
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */
 export interface ShopFront {
+  /** The one name of this shop: in its window, over its door, on the map and in every tip (#2528). */
   readonly name: string;
-  /** The words on the front. */
-  readonly sign: string;
+  /** How things stand at a counter that is no shop: "Free to go". */
+  readonly sign?: string;
   readonly icon: KitIcon;
   readonly accent: ShopAccent;
   /** The money this counter takes. Without it: credits. */
@@ -407,7 +408,13 @@ export function drawShopFront(
     const next = end - w - 12;
     const room = stacked
       ? next >= r.x
-      : textWidth(ui, view.sign, SIGN_LEAST, "label", SIGN_TRACKING) <=
+      : textWidth(
+          ui,
+          view.sign ?? nameText(view.name),
+          SIGN_LEAST,
+          "label",
+          SIGN_TRACKING,
+        ) <=
         next - signX;
     if (room) end = next;
     else used += 8 + h;
@@ -434,7 +441,7 @@ export function drawShopFront(
     },
   );
   const width = Math.max(0, (stacked ? right : end) - signX);
-  const sign = signLines(ui, view.sign, width, size);
+  const sign = signLines(ui, view.sign ?? nameText(view.name), width, size);
   const pitch = sign.size + 3;
   sign.lines.forEach((line, i) =>
     drawText(

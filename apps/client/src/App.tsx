@@ -9740,7 +9740,9 @@ export default function App({
                       ? "Outside the ship"
                       : awaitingShip
                         ? "Waiting for a ship"
-                        : "On board",
+                        : stationVisit
+                          ? "On the station"
+                          : "On board",
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,
