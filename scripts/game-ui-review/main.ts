@@ -189,9 +189,9 @@ const review = {
           [
             {
               ...{ id: "page", title, rect, minimizable: false, onClose },
-              draw: ({ viewport }) =>
+              draw: ({ viewport, content }) =>
                 draw({
-                  ...{ area: viewport, viewport },
+                  ...{ area: { ...viewport, w: content.w }, viewport },
                   ...{ reducedMotion: true, time: 0 },
                 }),
             },
