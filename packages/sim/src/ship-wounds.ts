@@ -3,8 +3,8 @@
  * outside parts are gone or damaged. No information about the inside.
  *
  * One line of text for each ship: `16,-40 16,-32|turret,dish`. The holes are places on the 1/16 m
- * lattice of the ship. The optional third field marks final loss. The fourth
- * holds sorted exterior health bands, e.g. `|turret||{"dish":65}`.
+ * lattice of the ship. The optional third field holds letters: `x` for final loss, `o` for a ship without
+ * any power, whose lamps are out. The fourth holds sorted exterior health bands, e.g. `|turret||{"dish":65}`.
  */
 import { voxelToMetresCenter, type VoxelCoord } from "./ship-voxel-damage";
 
@@ -18,10 +18,13 @@ export interface ShipWounds {
   readonly lost: readonly string[];
   /** Beaten for good. */
   readonly ended?: boolean;
+  /** No reactor runs and its batteries are empty: lamps and windows are out. */
+  readonly dark?: boolean;
   readonly health?: Readonly<Record<string, number>>;
 }
 
-const ENDED = "x";
+const ENDED = "x",
+  DARK = "o";
 
 /** Empty when nothing shows. The order does not depend on the order of the rows. */
 export function writeShipWounds(
@@ -29,26 +32,23 @@ export function writeShipWounds(
   lost: Iterable<string>,
   ended = false,
   health: Record<string, number> = {},
+  dark = false,
 ) {
   const places = Array.from(holes, ({ vx, vy }) => `${vx},${vy}`)
       .sort()
       .slice(0, MAX_SHOWN_HOLES)
       .join(" "),
     parts = [...lost].sort().join(",");
-  const keys = Object.keys(health).sort();
+  const state = (ended ? ENDED : "") + (dark ? DARK : ""),
+    keys = Object.keys(health).sort();
   if (keys.length)
-    return [
-      places,
-      parts,
-      ended ? ENDED : "",
-      JSON.stringify(health, keys),
-    ].join("|");
-  if (ended) return `${places}|${parts}|${ENDED}`;
+    return [places, parts, state, JSON.stringify(health, keys)].join("|");
+  if (state) return `${places}|${parts}|${state}`;
   return places || parts ? `${places}|${parts}` : "";
 }
 
 export function readShipWounds(text: string): ShipWounds {
-  const [places = "", parts = "", end, json] = text.split("|");
+  const [places = "", parts = "", state = "", json] = text.split("|");
   return {
     holes: places
       .split(" ")
@@ -60,7 +60,8 @@ export function readShipWounds(text: string): ShipWounds {
         return [[x, y] as [number, number]];
       }),
     lost: parts.split(",").filter(Boolean),
-    ...(end === ENDED && { ended: true }),
+    ...(state.includes(ENDED) && { ended: true }),
+    ...(state.includes(DARK) && { dark: true }),
     ...(json ? { health: JSON.parse(json) as Record<string, number> } : {}),
   };
 }

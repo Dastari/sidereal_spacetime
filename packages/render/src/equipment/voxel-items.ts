@@ -103,7 +103,7 @@ export async function createVoxelItemVisual(
   const registry = studyMaterials(
     materials,
     // A silencer and a lamp wear the colours of the gun.
-    handheldPalette(item, item.look ? studyItem.palette : undefined),
+    handheldPalette(item, studyItem.palette),
     studyItem.families,
   );
   const root = new TransformNode(`crew-item-placement:${item.id}`, scene);

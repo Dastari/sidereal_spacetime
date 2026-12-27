@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
 import { crewArmedClass, crewItem, CREW_ITEMS } from "./crew-items";
 import { FACTION_UNIQUE_CATALOG } from "./crew-study";
+import catalog from "./faction-uniques.catalog.json";
 import { FACTION_UNIQUES, UNIQUE_FACTIONS } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS, inventoryDefinition } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { manufacturingCatalog } from "./manufacturing";
+import { lightHue } from "./ship-themes";
 import { weaponCalibre } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
 import { every } from "./test-every";
@@ -32,6 +34,23 @@ it("names the secret faction in no item text", () => {
       expect(JSON.stringify(item).toLowerCase(), item.id).not.toContain(
         name.toLowerCase(),
       );
+});
+
+it("shines cyan or pink on one gun, never both", () => {
+  for (const [name, colours] of Object.entries(catalog.palettes)) {
+    const third = "emit_c" in colours ? [colours.emit_c] : [];
+    const lights = [colours.emit, colours.emit_b, colours.glass, ...third];
+    const hues = lights.map((hex) => {
+      const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      // Pale and dark colours clash with nothing.
+      return Math.max(...rgb) - Math.min(...rgb) < 0.35
+        ? 0
+        : lightHue(rgb as [number, number, number]);
+    });
+    const cyan = hues.some((hue) => hue > 160 && hue < 205),
+      pink = hues.some((hue) => hue > 260 && hue < 345);
+    expect(cyan && pink, name).toBe(false);
+  }
 });
 
 it("cannot be built in a factory", () => {
