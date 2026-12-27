@@ -371,4 +371,25 @@ export const wearsReservedLivery = (ship: {
 export const offeredEmblems = (all: readonly EmblemId[], current?: EmblemId) =>
   all.filter((id) => id === current || !RESERVED_EMBLEMS.has(id));
 
+/** Hue of a light in degrees. */
+export function lightHue([r, g, b]: readonly [number, number, number]) {
+  const most = Math.max(r, g, b),
+    span = most - Math.min(r, g, b) || 1,
+    sixth =
+      most === r
+        ? (g - b) / span
+        : most === g
+          ? 2 + (b - r) / span
+          : 4 + (r - g) / span;
+  return (sixth * 60 + 360) % 360;
+}
+/** Does the ship wear cyan light? Nothing on it may shine magenta then (Art Bible, Ships). */
+export const lightsCyan = (id: ShipThemeId) =>
+  [SHIP_THEMES[id].slots.emit_a, SHIP_THEMES[id].slots.emit_b].some(
+    ({ colour }) => {
+      const hue = lightHue(colour);
+      return hue > 160 && hue < 205;
+    },
+  );
+
 export const shipTheme = (id: ShipThemeId): ShipTheme => SHIP_THEMES[id];
