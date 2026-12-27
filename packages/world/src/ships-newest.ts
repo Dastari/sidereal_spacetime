@@ -1,4 +1,5 @@
 /** One operator decision per ship. A private timer exists only while the ship is busy. */
+import { fitFirstCrate, needsFirstCrate } from "./first-cargo";
 import { prefabById } from "@sidereal/content/prefabs";
 import { shipBuildId } from "./ship-feature-qualification";
 import { ScheduleAt } from "spacetimedb";
@@ -101,6 +102,15 @@ function inspect(ctx: Context, shipId: string) {
     !!head &&
     db.shipBuild.id.find(shipBuildId(shipId, head.revision))
       ?.blueprintSha256 === head.blueprintSha256;
+  const currentCustom =
+    custom &&
+    head &&
+    prefab === target?.prefabId &&
+    head.blueprintId ===
+      `trusted-prefab:${prefab}:r${prefabById(prefab)?.revision}`;
+  const targetHash = currentCustom
+    ? head.blueprintSha256
+    : target?.blueprintSha256;
   const row = {
     shipId,
     custom,
@@ -109,7 +119,7 @@ function inspect(ctx: Context, shipId: string) {
     source: head?.blueprintSha256,
     revision: String(head?.revision ?? 0),
     targetPrefab: pin?.prefabId,
-    target: target?.blueprintSha256,
+    target: targetHash,
     station: berth?.stationId,
     berth: berth?.berthId,
     kind: berth?.kind,
@@ -117,7 +127,7 @@ function inspect(ctx: Context, shipId: string) {
     pending:
       queued &&
       queued.source === head?.blueprintSha256 &&
-      queued.target === target?.blueprintSha256 &&
+      queued.target === targetHash &&
       queued.revision === head?.revision &&
       queued.principal.toHexString() === validateShipOperatorConfig(ctx)
         ? queued.operationId
@@ -125,20 +135,14 @@ function inspect(ctx: Context, shipId: string) {
   };
   if (!head || !target)
     return { ...row, action: "refused", reason: "no trusted family plan" };
-  if (
-    custom &&
-    prefab === target.prefabId &&
-    head.blueprintId ===
-      `trusted-prefab:${prefab}:r${prefabById(prefab)?.revision}`
-  )
-    return {
-      ...row,
-      target: head.blueprintSha256,
-      action: "current",
-      reason: "",
-    };
-  if (head.blueprintSha256 === target.blueprintSha256)
-    return { ...row, action: "current", reason: "" };
+  if (head.blueprintSha256 === targetHash) {
+    if (!needsFirstCrate(ctx, shipId))
+      return { ...row, action: "current", reason: "" };
+    const reason = waiting(ctx, shipId);
+    return reason
+      ? { ...row, action: "wait", then: "crate", reason }
+      : { ...row, action: "crate", reason: "" };
+  }
   const action =
     target.prefabId === prefab &&
     (custom ||
@@ -190,6 +194,34 @@ export function newestPlan(ctx: Context, shipId: string) {
   return JSON.stringify(inspect(ctx, shipId));
 }
 
+/** A current ship needs no reinstall or pin change. Use the same wait and replay guards. */
+function applyNewest(
+  ctx: Context,
+  row: ReturnType<typeof inspect>,
+  operationId: string,
+) {
+  if (row.action !== "crate")
+    return upgradePrefabShip(ctx, upgradeArgs(row, operationId), true);
+  const { shipId } = row;
+  const firstCrate = fitFirstCrate(ctx, shipId);
+  if (firstCrate?.status === "placed") {
+    const ship = ctx.db.ship.id.find(shipId)!;
+    ctx.db.ship.id.update({ ...ship, revision: ship.revision + 1n });
+  }
+  ctx.db.shipOperatorOperation.insert({
+    operationId,
+    principal: ctx.sender,
+    kind: "first-crate",
+    request: JSON.stringify({
+      shipId,
+      source: row.source,
+      revision: row.revision,
+    }),
+    summaryJson: JSON.stringify({ shipId, firstCrate }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
 export function requestNewest(ctx: Context, args: Request) {
   requireShipOperator(ctx);
   requireOperationId(args.operationId);
@@ -228,7 +260,7 @@ export function requestNewest(ctx: Context, args: Request) {
     });
     return;
   }
-  upgradePrefabShip(ctx, upgradeArgs(row, args.operationId), true);
+  applyNewest(ctx, row, args.operationId);
 }
 
 export function wakeNewest(ctx: Context, { wake }: { wake: Wake }) {
@@ -258,5 +290,5 @@ export function wakeNewest(ctx: Context, { wake }: { wake: Wake }) {
     });
     return;
   }
-  upgradePrefabShip(ctx, upgradeArgs(row, pending.operationId), true);
+  applyNewest(ctx, row, pending.operationId);
 }

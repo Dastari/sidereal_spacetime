@@ -3,6 +3,7 @@
  * The ship is either the one its owner uses, or a parked one such as the ships of
  * `operator_install_faction_fleet` (#926). Then its owner may be anywhere else, and stays there.
  */
+import { fitFirstCrate } from "./first-cargo";
 import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   SenderError,
@@ -715,6 +716,7 @@ export function applyPrefabReplacement(
         furnitureName(socket.designId),
       );
   }
+  fitFirstCrate(ctx, p.ship.id);
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {
     archiveRow(ctx.db, operationId, seq, "inventoryState", "updated", inv);
