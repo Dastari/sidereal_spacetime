@@ -280,10 +280,7 @@ import {
 } from "./ship-skill-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
-export {
-  restoreFloatingOriginOverrides,
-  withSceneCoordinateContext,
-} from "./scene-coordinate-context";
+export { withSceneCoordinateContext } from "./scene-coordinate-context";
 export type { CombatActionState } from "./combat-fx";
 import {
   moldedLightRig,
@@ -296,6 +293,7 @@ import {
   limitedScale,
   fogMotionNow,
   hardwareScalingForRenderScale,
+  smallScreenPixels,
   normalizeRenderQuality,
   RENDER_QUALITY_DEFAULTS,
   type RenderQuality,
@@ -1026,6 +1024,13 @@ async function buildWorld(
       engine.getCaps().maxTextureSize,
       (globalThis.navigator as Navigator & { deviceMemory?: number })
         ?.deviceMemory,
+    );
+  const hardwareScale = () =>
+    hardwareScalingForRenderScale(scaleNow()) /
+    smallScreenPixels(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      globalThis.devicePixelRatio,
     );
   const installQuality = () => {
     setSceneQuality(scene, renderQuality);
@@ -1892,10 +1897,13 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
-        ...ship,
-        state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
-      }));
+      // The lamps of a wreck are not only out: they went with its last blast.
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])]
+        .filter(({ wreck }) => !wreck)
+        .map((ship) => ({
+          ...ship,
+          state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
+        }));
     if (prefabBinding && vesselPresented) {
       const mine = state.practice ?? stateOf(own),
         aims =
@@ -1914,13 +1922,15 @@ async function buildWorld(
           ) ?? spotAim;
         if (spotAim !== undefined) world?.aimSpot?.(spotAim);
       }
-      ships.push({
-        ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
-        state:
-          prefabView?.machinery?.state === "off"
-            ? NO_SHIP_LAMPS
-            : mine && { ...mine, heading: spotAim ?? mine.heading },
-      });
+      const harm = sharedShips?.wounds?.().get(own);
+      if (!harm || !readShipWounds(harm).ended)
+        ships.push({
+          ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
+          state:
+            prefabView?.machinery?.state === "off"
+              ? NO_SHIP_LAMPS
+              : mine && { ...mine, heading: spotAim ?? mine.heading },
+        });
     }
     const shown = lampSources.step(ships, dt);
     state.lampAudio?.(shownLamps(shown), dt);
@@ -2311,7 +2321,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+      engine.setHardwareScalingLevel(hardwareScale());
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2755,7 +2765,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+  engine.setHardwareScalingLevel(hardwareScale());
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -3087,7 +3097,7 @@ async function buildWorld(
     if (resized) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level = hardwareScalingForRenderScale(scaleNow());
+      const level = hardwareScale();
       if (level !== engine.getHardwareScalingLevel())
         engine.setHardwareScalingLevel(level);
       engine.resize();
@@ -3472,6 +3482,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
       shows: placeShown,
+      names: !freeCamera,
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -3999,6 +4010,7 @@ async function buildWorld(
         reducedMotion: state.reducedMotion,
         heightOf: stationHeight(),
         shows: placeShown,
+        names: !freeCamera,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

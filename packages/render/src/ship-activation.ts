@@ -837,7 +837,8 @@ export function createMountEffects(scene: Scene) {
     shieldNear(event.activatedMicros, endX, endZ);
   function landMissile(event: OrdnanceImpactEvent, dx: number, dz: number) {
     const { x, y } = event,
-      shield = shieldNear(event.impactMicros, x, -y);
+      field = shieldNear(event.impactMicros, x, -y),
+      shield = field && shieldTint(field.strength);
     hits.add(
       {
         kind:
@@ -845,13 +846,14 @@ export function createMountEffects(scene: Scene) {
             ? event.payload
             : "blast",
         ...{ x, z: -y, y: 3.6, dx, dz, size: Math.max(2, event.radiusM) },
-        shield: shield && shieldTint(shield.strength),
-        struck: shield
+        shield,
+        struck: field
           ? undefined
           : pass.frame.struck?.(x - pass.frame.x, pass.frame.y - y),
       },
       ...([pass.now, pass.frame] as const),
     );
+    return shield;
   }
   function shieldNear(micros: bigint, endX: number, endZ: number) {
     const { x, y, shieldImpacts = [] } = pass.frame;

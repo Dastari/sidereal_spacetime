@@ -2898,13 +2898,20 @@ export class CanvasUI {
     };
     const tone = hit.disabled ? uiTheme.colors.textMuted : palette.text;
     this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
-    this.text(
-      "▾",
-      r.x + r.w - 15,
-      r.y + (r.h - 15) / 2,
-      14,
-      hit.disabled ? tone : palette.blue,
-    );
+    // The same arrow as the kit's own pickers.
+    const c = this.ctx,
+      x = r.x + r.w - 13,
+      y = r.y + r.h / 2;
+    c.save();
+    c.beginPath();
+    c.moveTo(x - 5, y - 2.5);
+    c.lineTo(x, y + 2.5);
+    c.lineTo(x + 5, y - 2.5);
+    c.strokeStyle = hit.disabled ? tone : palette.blue;
+    c.lineWidth = 1.6;
+    c.lineCap = c.lineJoin = "round";
+    c.stroke();
+    c.restore();
   }
   /** The chamfered control outline. Insets stay parallel at the corners. */
   private framePath(r: Rect, inset = 0) {

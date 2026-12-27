@@ -36,7 +36,7 @@ import {
   createLiveLines,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import {
   inventoryDefinition,
   isInventoryItem,
@@ -378,7 +378,7 @@ export function openMachineService(
   /** Show what lies in a machine in the storage window. */
   openStorage?: (containerId: string) => Promise<void>,
 ) {
-  const live = createLiveLines(manufacturingCatalog());
+  const live = createLiveLines(sharedCatalog());
   const history = (made: number[], output: number) =>
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();

@@ -39,7 +39,7 @@ it("requires a fresh press when a partner edits the offer while Accept is held",
       "",
     );
   f.paint();
-  const { x, y, w, h } = f.find("ACCEPT").rect;
+  const { x, y, w, h } = f.find("Accept").rect;
   f.pointer("pointerdown", x + w / 2, y + h / 2);
   trade.theirs.credits = 1n;
   trade.revision++;
@@ -50,7 +50,7 @@ it("requires a fresh press when a partner edits the offer while Accept is held",
   f.pointer("pointerup", x + w / 2, y + h / 2);
   f.key("Enter", { repeat: true });
   expect(send).not.toHaveBeenCalled();
-  f.click("ACCEPT");
+  f.click("Accept");
   expect(send).toHaveBeenCalledWith(
     expect.objectContaining({ action: "accept", revision: 4n }),
   );

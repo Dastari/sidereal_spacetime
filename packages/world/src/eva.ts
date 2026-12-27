@@ -127,6 +127,7 @@ import {
   isShipInTheLight,
   isShipLockedInTransit,
 } from "./gate-hold";
+import { floorPastCrates } from "./crate-ways";
 import { tryStepAshore } from "./station-docking";
 import {
   clearAllEvaTethersFor,
@@ -1316,8 +1317,12 @@ function stepAboard(
       { shipId, deckId: access.deck.id, position: [point[0], point[1]] },
       EVA.bodyRadiusM,
     )
-  )
-    return false;
+  ) {
+    // Only a crate stands there: nobody is shut out of a ship by it.
+    const past = floorPastCrates(ctx, access.instance, access.deck.id, point);
+    if (!past) return false;
+    point = past;
+  }
   let count = 0;
   for (const l of ctx.db.constructionLocation.by_instance.filter(shipId)) {
     if (++count > 256) return false;

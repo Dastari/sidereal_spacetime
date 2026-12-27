@@ -52,24 +52,45 @@ function lightFrom(
   }
   return light;
 }
-/** The night side of a planet. The pictures are lit from the front, so the map says where its star is. */
-function drawNight(
+/**
+ * The pictures are lit from the front, so the map says where the star of a planet is. The side towards it is as
+ * colourful as the picture and a little brighter, only the far part is dark, and its rim is still seen on the map.
+ */
+function drawLight(
   c: CanvasRenderingContext2D,
   { x, y }: ChartPoint,
   r: number,
   light: ChartPoint,
 ) {
-  const shade = c.createRadialGradient(
-    ...([x + light.x * r * 0.9, y + light.y * r * 0.9, r * 0.7] as const),
-    ...([x + light.x * r * 0.5, y + light.y * r * 0.5, r * 1.5] as const),
-  );
-  shade.addColorStop(0, "rgba(3,5,14,0)");
-  shade.addColorStop(0.45, "rgba(3,5,14,0.5)");
-  shade.addColorStop(1, "rgba(3,5,14,0.86)");
-  c.fillStyle = shade;
+  // Rings round a place that lies `at` radii towards the star, clear at `near` and full at `far`.
+  const rings = (at: number, near: number, far: number, colour: string) => {
+    const cx = x + light.x * r * at,
+      cy = y + light.y * r * at,
+      inner = Math.min(near, far),
+      outer = Math.max(near, far),
+      fill = c.createRadialGradient(cx, cy, r * inner, cx, cy, r * outer);
+    for (let i = 0; i <= 4; i++) {
+      const share = (i / 4) ** 1.6;
+      fill.addColorStop(
+        near < far ? i / 4 : 1 - i / 4,
+        `rgba(${colour},${share})`,
+      );
+    }
+    c.fillStyle = fill;
+    c.fill();
+  };
+  c.save();
   c.beginPath();
   c.arc(x, y, r * 1.02, 0, 2 * Math.PI);
-  c.fill();
+  c.globalAlpha = 0.86;
+  rings(1.2, 1.28, 2.02, "3,5,14");
+  c.globalAlpha = 0.45;
+  rings(0.25, 1.08, 1.3, "120,165,225");
+  // Brighter without a veil: dark ground stays dark.
+  c.globalCompositeOperation = "color-dodge";
+  c.globalAlpha = 1;
+  rings(1.2, 1.55, 0.1, "138,122,92");
+  c.restore();
 }
 
 export function layoutBodies(
@@ -144,7 +165,7 @@ export function drawBodies(
     if (image && asset) {
       const r = radius / portraitRadiusFraction(asset.id);
       c.drawImage(image, x - r, y - r, r * 2, r * 2);
-      if (light) drawNight(c, { x, y }, radius, light);
+      if (light) drawLight(c, { x, y }, radius, light);
     } else {
       c.beginPath();
       c.arc(x, y, 5, 0, 2 * Math.PI);

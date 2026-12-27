@@ -1,9 +1,9 @@
-import { tileLocal, tileWorld } from "@sidereal/content/bow-profiles";
 /**
  * Port/starboard symmetry: mirror editor elements across the horizontal centreline
  * y = c (ship plan frame, +Y port). The centreline sits on the 0.5 m grid so mirrored
  * cells, lattice edges and 0.5 m mount anchors stay on their grids.
  */
+import { tileLocal, tileWorld } from "./bow-profiles";
 import {
   placedTilePolygon,
   placedTileSize,
@@ -11,7 +11,7 @@ import {
   type Pt,
   type QuarterTurn,
   type ShapeTilePlacement,
-} from "@sidereal/content/construction-grammar";
+} from "./construction-grammar";
 import {
   placeMount,
   prefabBounds,
@@ -22,7 +22,7 @@ import {
   type PrefabRoom,
   type PrefabSkylight,
   type ShipPrefabDocumentV1,
-} from "@sidereal/content/ship-prefab";
+} from "./ship-prefab";
 
 export const snapHalf = (v: number) => Math.round(v * 2) / 2;
 

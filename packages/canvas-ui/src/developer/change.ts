@@ -13,7 +13,7 @@ import {
   textWidth,
 } from "../kit/display/text";
 import { drawCheckbox } from "../kit/choices/toggles";
-import { drawTextField } from "../kit/forms/text-fields";
+import { drawTextArea, drawTextField } from "../kit/forms/text-fields";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -277,6 +277,63 @@ export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
             change: p.change,
             submit: accept,
           }),
+      });
+    },
+  };
+}
+
+export interface DeveloperWordsProps {
+  readonly title: string;
+  readonly fields: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly value: string;
+    readonly max: number;
+    readonly long?: boolean;
+    readonly change: (value: string) => void;
+  }[];
+  readonly acceptLabel: string;
+  readonly accept: () => void;
+  readonly closed: () => void;
+}
+/** A few texts at once, such as the role and the description of a design. */
+export function createDeveloperWordsDialog(ui: CanvasUI, id: string) {
+  const dialog = createDialog(ui, id);
+  return {
+    isOpen: dialog.isOpen,
+    open: dialog.open,
+    close: dialog.close,
+    draw(p: DeveloperWordsProps) {
+      dialog.draw({
+        size: "md",
+        title: p.title,
+        icon: iconPainter("edit"),
+        initialFocus: `${id}-${p.fields[0]?.id}`,
+        onClose: p.closed,
+        actions: [
+          { id: "cancel", label: "Cancel", action: () => {} },
+          {
+            id: "accept",
+            label: p.acceptLabel,
+            variant: "primary",
+            action: p.accept,
+          },
+        ],
+        draw(r) {
+          let y = r.y;
+          for (const f of p.fields)
+            y +=
+              (f.long ? drawTextArea : drawTextField)(
+                ui,
+                `${id}-${f.id}`,
+                { ...r, y },
+                {
+                  ...{ label: f.label, value: f.value, max: f.max },
+                  ...{ count: true, change: f.change },
+                },
+              ) + 12;
+          return y - r.y;
+        },
       });
     },
   };
