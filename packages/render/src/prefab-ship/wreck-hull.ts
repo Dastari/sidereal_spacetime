@@ -207,7 +207,8 @@ export function* tornMesh(
   for (const kind of from.getVerticesDataKinds()) {
     const buffer = from.getVertexBuffer(kind) as VertexBuffer | null,
       raw = buffer?.getData();
-    if (!buffer || !raw) continue;
+    // What is told for each copy is not of a corner.
+    if (!buffer || !raw || buffer.getIsInstanced()) continue;
     const size = buffer.getSize();
     data.set(kind, {
       values: yield* unpacked(buffer, raw, count, size),

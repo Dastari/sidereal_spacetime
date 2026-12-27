@@ -165,6 +165,7 @@ export function* wreckFloor(
               .applyRotationQuaternion(turn)
               .add(v(x, 0.06 + size * 0.4, z)),
           );
+        if (corners.some((k) => !free(k.x, k.z, 0.02))) continue;
         blot(x, z, size * 1.9, n * 5 + i);
         const [p, q, r, s] = corners.map((k, j) =>
           metal.point(k.x, Math.max(0.05, k.y), k.z, j % 2 ? PLATE : PLATE_LOW),

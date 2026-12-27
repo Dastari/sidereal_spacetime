@@ -583,7 +583,7 @@ export function createShipWoundLayer(
     if (view === "deck") {
       if (litter) return;
       boneWork ??= layLitter(now);
-      if (workOn(scene, boneWork)) boneWork = undefined;
+      workOn(scene, boneWork);
       changed = true;
       return;
     }
@@ -591,14 +591,16 @@ export function createShipWoundLayer(
     if (!bones) {
       boneWork ??= layBones();
       if (!workOn(scene, boneWork)) return;
+      // Kept when it failed, so that nothing tries again in every picture.
+      if (!bones) return;
       boneWork = undefined;
     }
-    const open = bones!.isEnabled(false),
+    const open = bones.isEnabled(false),
       work = wreckHull.work();
     if (work && !workOn(scene, work) && !open) return;
     if (!open) {
       if (now < breaksAt || wreckHull.work()) return;
-      bones!.setEnabled(true);
+      bones.setEnabled(true);
       gaps = [];
       plan(new Set(), now);
       fx.end(soot);
