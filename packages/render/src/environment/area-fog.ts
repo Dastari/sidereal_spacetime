@@ -46,18 +46,20 @@ uniform vec3 ahead;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
-varying vec3 fromEye;varying float thick;
+varying vec3 fromEye;varying float thick;varying float part;
 void main(){
  float u=(position.z+.5)/span.z,k=span.y/span.x;
  float depth=span.x*pow(k,u);
  vec3 ray=ahead+right*position.x+up*position.y;
  thick=depth*log(k)/span.z*length(ray);
+ part=log(k)/span.z;
  fromEye=ray*depth;
  gl_Position=worldViewProjection*vec4(fromEye,1.);
 }`;
 const fragmentSource = /* glsl */ `
 precision highp float;
 varying vec3 fromEye;varying float thick;
+varying float part; // thickness over distance, the same for all slices
 uniform sampler2D areaNoise;
 uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
 uniform vec4 fogFlow;   // where the ship is in it, metres across, how much of it counts
@@ -165,7 +167,8 @@ void main(){
  // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
  if(fogThreads.w>.001){
   float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
-  if(gap>0.&&abs(log(gap))<=.5*thick/length(fromEye)){
+  // Not from the thickness: that is too large between the corners of the picture, and two slices would draw them.
+  if(gap>0.&&abs(log(gap))<=.5*part){
    vec2 q=(eye+fromEye*gap).xz;float far=length(q);
    // They follow the stream: a wake bends them, a blast bows them outwards.
    vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
@@ -188,7 +191,7 @@ void main(){
    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
    // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
    // edge, where the fog of the nearer one would begin or stop to cover it at once.
-   float share=.5+log(max(.0001,length(q-eye.xz)/max(.0001,length(fromEye.xz))))*length(fromEye)/thick;
+   float share=.5+log(gap)/part;
    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
   }
