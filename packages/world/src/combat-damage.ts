@@ -87,6 +87,7 @@ import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { guestSight } from "./visitor-ship";
 import { isShipCrew } from "./ship-crew-access";
 import { activeCharacterFor } from "./active-character";
 import { isQuantumTankPart } from "@sidereal/content/jump-parts";
@@ -1146,8 +1147,10 @@ export function componentDamageView(ctx: ReadContext) {
       isShipCrew(ctx, actor, actor.shipId))
   )
     ships.add(actor.shipId);
-  for (const shipId of ships)
-    for (const r of ctx.db.shipComponentDamage.by_ship.filter(shipId))
+  for (const shipId of ships) {
+    const guest = guestSight(ctx, shipId);
+    for (const r of ctx.db.shipComponentDamage.by_ship.filter(shipId)) {
+      if (guest && !guest.mount(r.objectId)) continue;
       rows.push({
         id: r.id,
         shipId: r.shipId,
@@ -1159,5 +1162,7 @@ export function componentDamageView(ctx: ReadContext) {
         performance: r.performance,
         revision: r.revision,
       });
+    }
+  }
   return rows;
 }
