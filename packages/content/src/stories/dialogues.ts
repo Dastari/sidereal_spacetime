@@ -15,6 +15,10 @@ import type {
   QuestState,
 } from "@sidereal/scripting/rules";
 
+import { keepsakeTalks } from "./keepsakes";
+import { GUN_JOBS } from "./keepsake-guns";
+import { SUIT_JOBS } from "./keepsake-suits";
+
 type Choice = DialogueNode["choices"][number];
 const bye = (text = "I have to go."): Choice => ({
   id: "bye",
@@ -86,6 +90,7 @@ interface QuestTalk {
   started: string;
   /** Said to somebody who failed. They can try again. */
   failed?: string;
+  retry?: boolean;
   /** Said to somebody who comes back with everything. */
   back: string;
   report: string;
@@ -103,11 +108,17 @@ const state = (quest: string, state: QuestState): Condition => ({
   quest,
   state,
 });
-const canTake = ({ quest, failed }: QuestTalk): Condition =>
-  failed
+const canTake = ({
+  quest,
+  failed,
+  retry,
+}: Pick<QuestTalk, "quest" | "failed" | "retry">): Condition =>
+  failed || retry
     ? { any: [state(quest, "free"), state(quest, "failed")] }
     : state(quest, "free");
-const asksFor = (q: QuestTalk): Choice => ({
+const asksFor = (
+  q: Pick<QuestTalk, "quest" | "ask" | "failed" | "retry">,
+): Choice => ({
   id: q.quest,
   kind: "quest",
   text: q.ask,
@@ -133,6 +144,54 @@ const accepts = ({ quest, accept }: QuestTalk, text = accept): Choice => ({
     { do: "forget", key: `${quest}-failed` },
   ],
   go: `${quest}-started`,
+});
+// Separate one-off jobs need no news, failure speech or second way of reporting.
+// Avoid copying a whole list of conditions into every greeting (16 KiB per talk).
+const oddNodes = (
+  {
+    quest,
+    offer,
+    accept,
+    report,
+    thanks,
+    note,
+  }: ReturnType<typeof keepsakeTalks>[number],
+  goods: readonly Choice[],
+): Record<string, DialogueNode> => ({
+  [`${quest}-offer`]: {
+    cue: "offer",
+    text: offer,
+    quest,
+    choices: [
+      {
+        id: "accept",
+        kind: "quest",
+        text: accept,
+        do: [{ do: "start-quest", quest }],
+        go: "end",
+      },
+      { id: "later", kind: "say", text: "Not now.", go: "again" },
+    ],
+  },
+  [`${quest}-back`]: {
+    text: "What did you find out?",
+    choices: [
+      ...goods,
+      {
+        id: "report",
+        kind: "quest",
+        text: report,
+        hint: "reward",
+        do: [
+          { do: "finish-quest", quest },
+          { do: "remember", key: note },
+        ],
+        go: `${quest}-thanks`,
+      },
+      bye("In a moment."),
+    ],
+  },
+  [`${quest}-thanks`]: { text: thanks, choices: [...goods, bye()] },
 });
 const questNodes = (
   q: QuestTalk,
@@ -297,6 +356,10 @@ function keeper(p: {
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
+    odd = keepsakeTalks([...SUIT_JOBS, ...GUN_JOBS], p.people[0]!).map((q) => ({
+      ...q,
+      retry: true,
+    })),
     sells = p.goods !== false,
     // With more, the work has a page of its own.
     many = quests.length > 2,
@@ -304,6 +367,16 @@ function keeper(p: {
     // What is done comes before what could be next.
     wants: Choice[] = [
       ...quests.map(reports),
+      ...(odd.length
+        ? [
+            {
+              id: "odd-jobs",
+              kind: "quest",
+              text: "Anything out of the ordinary?",
+              go: "odd-jobs",
+            } as const,
+          ]
+        : []),
       ...(many
         ? [
             {
@@ -369,7 +442,7 @@ function keeper(p: {
         when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
       ),
       // Until it is handed in, neither the goods nor other work stand in front of it.
-      ...quests.map(({ quest }) => ({
+      ...[...quests, ...odd].map(({ quest }) => ({
         when: state(quest, "ready"),
         go: `${quest}-back`,
       })),
@@ -480,7 +553,21 @@ function keeper(p: {
           },
         ]),
       ),
-      ...Object.assign({}, ...quests.map((q) => questNodes(q, goods))),
+      ...(odd.length > 0 && {
+        "odd-jobs": {
+          text: "Keep this between us. If the list is empty we’re square.",
+          choices: [
+            ...goods,
+            ...odd.map(asksFor),
+            { id: "later", kind: "say", text: "Not now.", go: "again" },
+          ],
+        } satisfies DialogueNode,
+      }),
+      ...Object.assign(
+        {},
+        ...quests.map((q) => questNodes(q, goods)),
+        ...odd.map((q) => oddNodes(q, goods)),
+      ),
       work: {
         mood: "amused",
         text: sells ? `${p.work} {shelves}` : p.work,
@@ -515,7 +602,9 @@ function keeper(p: {
         mood: "worried",
         text:
           p.wanted ??
-          `The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble ${sells ? "at my counter" : "here"}.`,
+          (odd.length
+            ? "The {faction:security} is looking for you. I want no trouble here."
+            : `The {faction:security} is looking for you. Sort that out in {place:keystone.security} first. I want no trouble ${sells ? "at my counter" : "here"}.`),
         do: [{ do: "remember", key: "told-wanted" }],
         choices: [...goods, bye("Fine.")],
       },
@@ -624,26 +713,26 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "Hands on Nelcynda",
     people: ["nelcynda.fuel-hand"],
     hello:
-      "Keep clear of the lift until it stops. See those dents in the doors?",
+      "Keep clear of the lift until it stops. See those dents in the doors? That was somebody who did not.",
     again: "Back in one piece, then.",
-    work: "Ask at the fuel counter, across the hall.",
-    tip: "The workshop leads to P1. Take the east pier for P2.",
+    work: "Ask at the cage across the hall. They sell the fuel, I only carry it.",
+    tip: "West through the old wash for P1. East past the red doors for P2. If the lamps go, stand still and wait. They come back.",
     goods: false,
   }),
   "port-plant": keeper({
     name: "The plant hand on Nelcynda",
     people: ["nelcynda.plant-hand"],
-    hello: "Feel that through your boots? Pumps are running again.",
+    hello: "Feel that through your boots? It is running. Do not ask me how.",
     again: "Mind the hot pipe.",
-    work: "Keeping the lights on, mostly.",
-    tip: "Follow the amber stripe back to the quay.",
+    work: "I come when it stops. Until then nobody pays me.",
+    tip: "Follow the thick cable back to the hall. It goes there, I taped it myself.",
     goods: false,
   }),
   "port-trader": keeper({
     name: "Fuel and stores on Nelcynda",
     people: ["nelcynda.outpost-trader"],
     hello:
-      "Welcome aboard, {player}. Fuel at the counter. Anything heavy goes to the workshop.",
+      "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the workshop.",
     again: "How is the ship running?",
     work: "We trade in fuel, spares and news. The last one is free.",
     tip: "Stay between the lights on your way in and out. Fire a gun and anyone who sees it can fire back.",
@@ -659,10 +748,71 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       },
     ],
   }),
+  "port-heavy-1": keeper({
+    name: "The first heavy on Nelcynda",
+    people: ["nelcynda.heavy-1"],
+    hello:
+      "We do not ask who you are, {player}. We only remember who shot at the counter.",
+    again: "Still walking. Good. Keep it like that.",
+    work: "I sit here. As long as I sit, everybody is polite.",
+    tip: "Nobody asks for papers, and nobody wants to see your hold. But shoot at the people who work here, or at a ship on a pad, and we stand up.",
+    alarm: "Whoever started this is going to be very sorry. Move, {player}.",
+    goods: false,
+  }),
+  "port-heavy-2": keeper({
+    name: "The second heavy on Nelcynda",
+    people: ["nelcynda.heavy-2"],
+    hello: "You are standing in my light. There is not much of it.",
+    again: "You again. I had just stopped looking at you.",
+    work: "I look at people. Most of them remember then that they have to be somewhere else.",
+    tip: "Walk on the plates that are worn. The others may be loose.",
+    alarm: "Behind the bar, {player}. Not at the bar. Behind it.",
+    goods: false,
+  }),
+  "port-bar": keeper({
+    name: "The bar on Nelcynda",
+    people: ["nelcynda.bar-hand"],
+    hello:
+      "This bar used to carry ore. It still moves a little when the light comes back, so hold on to your cup.",
+    again: "{player}. Same cup, I did not wash it.",
+    work: "I pour what the last ship brought. Today that is brown.",
+    tip: "The boards over the pit say what is not happening tonight. Read the small one, too.",
+    goods: false,
+  }),
+  "port-boards": keeper({
+    name: "The board hand on Nelcynda",
+    people: ["nelcynda.board-hand"],
+    hello:
+      "No race today, {player}. The pilot is asleep, the other pilot sold the ship, and all bets are lost.",
+    again: "Still no race. I would tell you.",
+    work: "I hang the boards. When somebody loses, they throw things at the boards. I hang them again.",
+    tip: "If a board is torn, it told the truth.",
+    goods: false,
+  }),
+  "port-stalls": keeper({
+    name: "The stall hand on Nelcynda",
+    people: ["nelcynda.stall-hand"],
+    hello:
+      "Look with your eyes. If you want to buy, go to the cage. If you have something to sell that nobody should see, go to the workshop.",
+    again: "Nothing new. It is all old, that is why it is here.",
+    work: "I sit beside other people’s things until they are mine.",
+    tip: "The doctor is behind the green tube. The door sticks, push it low.",
+    goods: false,
+  }),
+  "port-clinic": keeper({
+    name: "The medic on Nelcynda",
+    people: ["nelcynda.port-clinic"],
+    hello:
+      "Sit where it is clean. No? Then stand. I sell what stops the bleeding, and I do not ask how it began.",
+    again: "Walking by yourself, {player}. I like that in a customer.",
+    work: "This was the lock where they washed the dust off the miners. The drain in the floor still helps.",
+    tip: "When the light over the table dips, I stop and count to ten. Do the same out there.",
+  }),
   "port-workshop": keeper({
     name: "Workshop on Nelcynda",
     people: ["nelcynda.freight"],
-    hello: "Cargo to the left. Leave the passage to the hangars clear.",
+    hello:
+      "Cargo behind the line. And stay off that hull, half of it is sold already.",
     again: "Here for a load, {player}?",
     work: "Half these plates used to be somebody’s ship. We keep the good bits.",
     tip: "Take the lift beside your pad to get back to your ship.",

@@ -10,6 +10,8 @@ from ship_wipe import cli, sql
 
 SYSTEM = 'ad7bf00a-caa0-50ee-b307-332afaac71a1'
 PORT = 'nelcynda'
+# The plan that ships now. A port with the one before gets it at the same place, as soon as nobody is in the way.
+REVISION = 2
 # Both pad axes, hold points, starter berths and the flight paths between them.
 CLEARANCE = (0, 0, 450)
 
@@ -30,16 +32,16 @@ def main(argv=None):
         return sql(args.server, args.database, query)
 
     old = next((h for h in read('SELECT * FROM station_plan_host') if h['station_id'] == PORT), None)
-    if old and (old['plan_id'], old['system_id'], old['plan_revision'], old['faction_id'], old['heading']) != (
-            PORT, SYSTEM, 1, 'riftjack', 0):
+    if old and ((old['plan_id'], old['system_id'], old['faction_id'], old['heading']) != (PORT, SYSTEM, 'riftjack', 0)
+                or old['plan_revision'] not in (1, REVISION)):
         parser.error('Unexpected existing station or revision. No change.')
     stage = 'off' if args.action == 'undo' else args.stage
     if old:
         at = old['x'], old['y']
-        print('Current stage:', old['stage'], 'at', at)
+        print('Current stage:', old['stage'], 'at', at, 'revision', old['plan_revision'])
         if args.at and tuple(args.at) != at:
             parser.error('This command never moves an existing port')
-        if args.action != 'show' and old['stage'] == stage:
+        if args.action != 'show' and (old['stage'], old['plan_revision']) == (stage, REVISION):
             print('Already at requested stage')
             return
         if stage != 'public' and args.action != 'show':
@@ -57,10 +59,10 @@ def main(argv=None):
             at = args.at or find(6800, 4200, keep, CLEARANCE)
         if not at or not all(map(math.isfinite, at)) or in_the_way(*at, keep, CLEARANCE):
             parser.error('No clear approach here. Check nearby obstacles.')
-    print('Nelcynda revision 1 at', at, 'stage', stage)
+    print('Nelcynda revision', REVISION, 'at', at, 'stage', stage)
     if args.action == 'show':
         return
-    values = [str(uuid.uuid4()), PORT, PORT, 1, SYSTEM, 'Nelcynda', 'riftjack', *at, 0, stage]
+    values = [str(uuid.uuid4()), PORT, PORT, REVISION, SYSTEM, 'Nelcynda', 'riftjack', *at, 0, stage]
     cli(['call', '--server', args.server, '--yes', '--no-config', '--', args.database,
          'operator_place_station', *map(json.dumps, values)])
 

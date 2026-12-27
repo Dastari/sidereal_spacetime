@@ -73,6 +73,10 @@ def layers(piece, pinned, tessellate):
     return {k: (rows, index, pivot) for k, (_, rows, index, pivot) in sorted(out.items()) if index}
 
 
+# Paints that every file names; a file with later ones names those as well.
+FIRST_PINS = 18
+
+
 def write(path, pieces, pinned, tessellate, group):
     """pieces: [(id, lod, piece, facts or None)]. Returns {id: {"lod0": {...counts}}}."""
     blob, nodes, meshes, views, accessors, counts = bytearray(), [], [], [], [], {}
@@ -109,7 +113,7 @@ def write(path, pieces, pinned, tessellate, group):
             c["triangles"] += len(index) // 3
             c["vertices"] += n
             c["draws"] += 1
-    extras = dict(schema=SCHEMA, group=group, slots=list(SLOTS), pinned=list(pinned), shadeScale=SHADE)
+    extras = dict(schema=SCHEMA, group=group, slots=list(SLOTS), pinned=list(pinned[: max(FIRST_PINS, *(pinned.index(q) + 1 for _, _, p, _ in pieces for q in set(p.pins) if q))]), shadeScale=SHADE)
     blob.extend(b"\0" * (-len(blob) % 4))
     doc = dict(asset=dict(version="2.0", generator="sidereal station furnish"), scene=0, scenes=[dict(nodes=list(range(len(nodes))), extras=extras)],
                nodes=nodes, meshes=meshes, accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])

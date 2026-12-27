@@ -47,7 +47,15 @@ export interface StationKitFacts {
     number,
     number,
     number,
-    "emit_a" | "emit_b" | "amber" | "beam" | "interior",
+    (
+      | "emit_a"
+      | "emit_b"
+      | "amber"
+      | "beam"
+      | "interior"
+      /** A paint: the light of its own lamps. */
+      | `den:${string}`
+    ),
   ][];
 }
 interface Part {
@@ -324,7 +332,9 @@ export function createStationKit(
         for (const [lx, ly, lz, watts, color] of piece.lamps ?? []) {
           const [sx, sy, sz] = stretch ?? [1, 1, 1];
           const at: [number, number, number] = [lx * sx, ly * sy, lz * sz];
-          if (color !== "emit_a" && color !== "emit_b")
+          if (color.startsWith("den:"))
+            target.lamp?.(at, watts, "emit_a", paintRow(color));
+          else if (color !== "emit_a" && color !== "emit_b")
             target.lamp?.(
               at,
               watts,
