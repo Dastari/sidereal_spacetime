@@ -23,7 +23,7 @@ export function handCue(now: Hands, old: Hands): SoundCue | undefined {
     case "search":
       return "sleeve";
     case "type":
-      return "panel-key";
+      return "terminal-type";
     case "touch":
       return "sleeve";
   }
@@ -35,7 +35,7 @@ export function glassCue(
   text: boolean,
 ): SoundCue {
   if (sound === "screen-leave") return "screen-page";
-  if (sound === "screen-key") return text ? "text-key" : "panel-key";
+  if (sound === "screen-key") return text ? "terminal-type" : "panel-key";
   if (sound === "screen-line") return text ? "text-line" : "screen-page";
   if (theme === "riftjack") return "port-terminal";
   if (text) return "text-start";
@@ -118,6 +118,7 @@ export function plantRates(s: SceneState, slots?: readonly Slot[]) {
 export function impactCue(
   objectId: string | undefined,
   slots?: readonly Slot[],
+  destroyed = false,
 ): SoundCue {
   if (!objectId?.startsWith("mount:")) return "hull-hit";
   const id = slots?.find(
@@ -127,11 +128,73 @@ export function impactCue(
   if (id.startsWith("armor-plate.")) return "impact-armour";
   try {
     const bill = partMaterials(id, 100);
-    if (bill.glass || bill["polymer-resin"]) return "impact-composite";
+    if (destroyed && bill.glass) return "impact-composite";
     if (bill["metal-frame"] || bill["iron-ingot"] || bill["nickel-ingot"])
       return "impact-frame";
   } catch {
     // An older pinned catalogue may have no bill today.
   }
   return "hull-hit";
+}
+
+/** Start only when an installed reactor has actually switched on. A missing
+ * reading on first subscription, refit or deck change is not a cold start. */
+export function startCue(
+  s: SceneState,
+  prev: SceneState,
+  slots?: readonly Slot[],
+): SoundCue | undefined {
+  if (
+    !slots ||
+    !s.mountShipId ||
+    s.mountShipId !== s.shipSystems?.shipId ||
+    s.mountShipId !== prev.shipSystems?.shipId ||
+    s.eva ||
+    prev.eva ||
+    s.dead ||
+    prev.dead ||
+    s.stationWays ||
+    prev.stationWays
+  )
+    return;
+  let highest: ReturnType<typeof technologyOf> | undefined;
+  for (const { mountId, componentDefinitionId: id } of slots) {
+    const key = "mount:" + mountId;
+    if (
+      !id.startsWith("reactor.") ||
+      s.shipSystems.resting?.has(key) ||
+      !s.shipSystems.reactors?.get(key) ||
+      prev.shipSystems.reactors?.get(key) !== false
+    )
+      continue;
+    const level = technologyOf(id);
+    if (!highest || level > highest) highest = level;
+  }
+  if (highest) return `start-t${highest}`;
+}
+
+/** The last charging sector determines when the common gauge can fill.
+ * A stalled or switched-off bank cannot promise a completion. */
+export function chargeLeft(s: SceneState) {
+  const rows = s.shipSystems?.shields;
+  if (
+    !rows?.length ||
+    !s.mountShipId ||
+    s.mountShipId !== s.shipSystems?.shipId ||
+    s.eva ||
+    s.dead ||
+    s.stationWays
+  )
+    return;
+  let time = 0;
+  for (const bank of rows) {
+    if (!bank.powered || bank.capacityHp <= 0) return;
+    if (bank.chargeHp >= bank.capacityHp) continue;
+    if (!(bank.rechargePerS > 0)) return;
+    time = Math.max(
+      time,
+      (bank.capacityHp - bank.chargeHp) / bank.rechargePerS,
+    );
+  }
+  return time;
 }

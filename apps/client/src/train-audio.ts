@@ -261,7 +261,7 @@ export function createWorkSounds(
         if (now.welding) bed("builder-weld", 0.37);
         bed("hologram-hold", 0.23);
       }
-      if (s.shipSystems) soon.push("hull-breach", "hull-patch", "part-lost");
+      if (s.shipSystems) soon.push("hull-patch", "part-lost");
     }
     const result = { loops, soon, material: false, pressureRoom };
     if (!prev || prev.s.selfCharacterId !== s.selfCharacterId) return result;
@@ -576,7 +576,7 @@ export function createWorkSounds(
     )
       play("builder-finished", 0.65);
     if (s.shipSystems && prev.s.shipSystems) {
-      if (w.holes > old.holes) play("hull-breach", 0.79);
+      if (w.holes > old.holes) play("plate-torn", 0.63);
       else if (w.holes < old.holes) play("hull-patch", 0.6);
     }
     if (room && room === prev.room) {
@@ -596,12 +596,20 @@ export function createWorkSounds(
           play("air-loss", 0.53);
         }
       }
-      if (w.holes && pressure && before && pressure.pressureKpa > 1) {
+      if (
+        s.interior &&
+        w.holes &&
+        pressure &&
+        before &&
+        before.pressureKpa > 1
+      ) {
         const time = performance.now();
-        if (pressure.pressureKpa < before.pressureKpa) leakUntil = time + 1200;
-        else if (pressure.updatedMicros === before.updatedMicros)
+        if (pressure.pressureKpa < before.pressureKpa) {
+          if (time >= leaking) play("breach-wind", 0.62);
+          leakUntil = time + 1200;
+        } else if (pressure.updatedMicros === before.updatedMicros)
           leakUntil = leaking;
-        if (time < leakUntil) bed("hull-air", 0.55);
+        if (time < leakUntil && pressure.pressureKpa > 1) bed("hull-air", 0.55);
       }
     }
     return result;

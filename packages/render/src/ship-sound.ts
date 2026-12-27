@@ -14,6 +14,7 @@ import {
   fieldSounds,
   environmentSounds,
   handlingSounds,
+  flightSounds,
   soundscapeSounds,
   equipmentSounds,
   stellarSounds,
@@ -157,6 +158,7 @@ export type ShipTelemetry = StarReading & {
   beltBeat?: { beat: number; events: readonly BeltEvent[] };
   reactorRate?: number;
   boost?: number;
+  retro?: Omit<DriveSound, "size">;
   jets?: number;
   breach?: boolean;
   exterior?: boolean;
@@ -210,6 +212,7 @@ for (const [revision, keys] of [
   ["r012", environmentSounds],
   ["r013", handlingSounds],
   ["r014", soundscapeSounds],
+  ["r015", flightSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 
@@ -358,6 +361,17 @@ export function shipBeds(
     target(v.source.playbackRate, rate, 0.21);
     target(v.pan.pan, Math.max(-1, Math.min(1, pan)), 0.045);
   }
+  function drivePosition(x: number, z: number) {
+    x -= camera?.target.x ?? 0;
+    z -= camera?.target.z ?? 0;
+    const zoom = Math.max(1, Math.sqrt((camera?.radius ?? 130) / 130));
+    const a = camera?.alpha ?? Math.PI / 2,
+      d = Math.hypot(x, z);
+    return {
+      pan: (x * Math.sin(a) - z * Math.cos(a)) / Math.hypot(8 * zoom, d),
+      falloff: zoom * (1 + d / 55),
+    };
+  }
   function drives(s: SoundState) {
     if (!s.powered || s.scene === "menu" || s.scene === "training") return;
     const suit = s.scene === "eva";
@@ -376,11 +390,16 @@ export function shipBeds(
       0.83 + 0.16 * speed + 0.21 * thrust,
     );
     bed("cruise", s.cruise ? 0.6 * proximity : 0, 0.93 + speed * 0.18);
+    const retro = s.retro,
+      burn = retro ? unit(retro.throttle) : thrust;
+    const place = retro && drivePosition(retro.x, retro.z);
     bed(
-      "burn",
-      proximity *
-        (0.55 * unit((thrust - 0.6) / 0.4) + 0.41 * unit(s.boost ?? 0)),
-      0.92 + 0.19 * thrust,
+      retro ? "burn-retro" : "burn",
+      (proximity *
+        (0.55 * unit((burn - 0.6) / 0.4) + 0.41 * unit(s.boost ?? 0))) /
+        (place?.falloff ?? 1),
+      0.92 + 0.19 * burn,
+      place?.pan,
     );
     for (const size of ["SM", "MD", "LG"] as const) {
       let w = 0,
@@ -400,17 +419,11 @@ export function shipBeds(
         t = thrust;
         w = 1;
       }
-      x = x / w - (camera?.target.x ?? 0);
-      z = z / w - (camera?.target.z ?? 0);
-      const zoom = Math.max(1, Math.sqrt((camera?.radius ?? 130) / 130));
-      const a = camera?.alpha ?? Math.PI / 2,
-        d = Math.hypot(x, z);
-      const pan = (x * Math.sin(a) - z * Math.cos(a)) / Math.hypot(8 * zoom, d);
+      const { pan, falloff } = drivePosition(x / w, z / w);
       const body = Math.min(1.3, 1 + 0.15 * (w - t));
       bed(
         size === "SM" ? "drive-sm" : size === "LG" ? "drive-lg" : "drive-md",
-        (t * proximity * body * (size === "LG" ? 0.73 : 0.57)) /
-          (zoom * (1 + d / 55)),
+        (t * proximity * body * (size === "LG" ? 0.73 : 0.57)) / falloff,
         (size === "LG" ? 0.72 : size === "SM" ? 1.08 : 0.84) + 0.31 * t,
         pan,
       );
@@ -496,7 +509,14 @@ export function shipBeds(
       for (const [name, level] of Object.entries(s.fields ?? {}))
         if (hasLoop(name)) bed(name, level * (s.dialogue ? 0.5 : 1));
       if (before && before.scene === s.scene) {
-        if (!!before.boost !== !!s.boost) play(s.boost ? "boost" : "boost-off");
+        if (!!before.boost !== !!s.boost) {
+          const source = s.boost ? s.retro : before.retro;
+          play(
+            s.boost ? (source ? "jet-light" : "boost") : "boost-off",
+            0.72,
+            source && drivePosition(source.x, source.z).pan,
+          );
+        }
         if (before.thrust < 0.78 && s.thrust >= 0.78 && !eva)
           play("creak", 0.52);
         if (!before.jets && s.jets) play("puff", 0.51);

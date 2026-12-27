@@ -12,14 +12,18 @@ from kit import SR, WORK, bed, bp, db, deband, fade, finish, load, loud, pad, pa
 HERE = Path(__file__).parent
 
 
-def layer(cut):
+def layer(cut, *, pitched=False):
     source, start, duration, rate, low, high, gain, offset, attack, release = cut
     first = round(start * SR)
     x = load(str(source))[first : first + round(duration * SR)]
     if rate < 0:
         x = x[::-1]
     x = bp(speed(x, abs(rate)), low, high, 3)
-    x = fade(deband(x, 2.15, 185), attack, release)
+    # Narrow peaks are the signal in a chime or receiver tone. Removing
+    # them like mechanical ringing leaves just the initial click.
+    if not pitched:
+        x = deband(x, 2.15, 185)
+    x = fade(x, attack, release)
     return round(offset * SR), x * db(gain - 18 - loud(pad(x)))
 
 
@@ -27,7 +31,7 @@ def take(row, layers):
     loop = row["loop"]
     data = np.zeros(round(SR * (row["seconds"] + int(loop))))
     for cut in layers:
-        start, x = layer(cut)
+        start, x = layer(cut, pitched=row.get("pitched", False))
         n = min(len(x), len(data) - start)
         data[start : start + n] += x[:n]
     if not loop:

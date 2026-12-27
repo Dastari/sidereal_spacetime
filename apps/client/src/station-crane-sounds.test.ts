@@ -56,7 +56,7 @@ const trip = (t: number): StationCraneRow =>
 test("a trip is heard part by part, with a quiet sign only while the load travels", () => {
   const { cues, motors } = listen((t) => [trip(t)], times.end + 2);
   expect(cues.filter((cue) => cue !== "crane-carry")).toEqual([
-    ...["crane-start", "crane-stop", "grab-close"],
+    ...["crane-start", "crane-stop", "grab-close", "hoist-load"],
     ...["crane-start", "crane-stop", "crate-set", "grab-open"],
   ]);
   expect(motors).toEqual([

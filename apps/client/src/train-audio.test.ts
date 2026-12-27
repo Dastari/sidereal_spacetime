@@ -23,6 +23,7 @@ function rows(change: Record<string, unknown> = {}): Work {
 }
 const s = {
   selfCharacterId: "me",
+  interior: true,
   mountShipId: "a",
   shipSystems: { shipId: "a", revision: 1n },
 } as unknown as SceneState;
@@ -85,7 +86,8 @@ it("routes material moves once, and keeps escaping air in the affected compartme
   work(s, damage(0, 60), "d");
   expect(play.mock.calls.map((c) => c[0])).toEqual([
     "item-titanium",
-    "hull-breach",
+    "plate-torn",
+    "breach-wind",
     "item-titanium",
     "hull-patch",
   ]);
@@ -431,4 +433,15 @@ it("distinguishes a failed quest from taking it again", () => {
     "quest-accept",
     "quest-done",
   ]);
+});
+
+it("keeps escaping air inside while a plate still transmits through the hull", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const exterior = { ...s, interior: false };
+  const sample = (holes: number, pressureKpa: number) =>
+    rows({ holes, pressure: [{ compartmentId: "c", pressureKpa }] });
+  work(exterior, sample(0, 100), "c");
+  expect(work(exterior, sample(1, 85), "c").loops).toEqual([]);
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual(["plate-torn"]);
 });

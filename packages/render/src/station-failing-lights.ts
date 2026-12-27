@@ -26,6 +26,7 @@ export function createStationFailingLights(
     picture = 1;
   return {
     /** The light of a room, 0..1. */
+    picture: () => picture,
     of: (room: string) => now.get(ofRoom.get(room) ?? "") ?? main,
     /** `still`: no motion or fewer flashes wanted. */
     update(nowMs: number, still = false) {

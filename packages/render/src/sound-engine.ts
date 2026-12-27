@@ -127,6 +127,10 @@ const uiCues = new Set<SoundCue>([
   ...menuCues,
   "touch-glass",
   "bearing",
+  "ping-send",
+  "ping-return",
+  "ping-distant",
+  "helm-danger",
   "trade-change",
   "chat-arrival",
   "target-inspect",
@@ -252,6 +256,8 @@ export function airFraction(s: SoundState) {
     : 1;
 }
 const contactCues = new Set<SoundCue>([
+  "gun-torn",
+  "plate-torn",
   "hull-hit",
   "impact-armour",
   "impact-composite",

@@ -80,6 +80,7 @@ it("uses only installed, active machinery and falls back when a hit has no known
     "shield-generator.t5.md",
     "armor-plate.heavy.sm",
     "fuel-tank.md",
+    "sensor-dish.sm",
   ].map((componentDefinitionId, i) => ({
     mountId: String(i),
     componentDefinitionId,
@@ -102,7 +103,9 @@ it("uses only installed, active machinery and falls back when a hit has no known
     shieldRate: undefined,
   });
   expect(impactCue("mount:2", slots)).toBe("impact-armour");
-  expect(impactCue("mount:3", slots)).toBe("impact-composite");
+  expect(impactCue("mount:3", slots, true)).toBe("impact-frame");
+  expect(impactCue("mount:4", slots)).toBe("impact-frame");
+  expect(impactCue("mount:4", slots, true)).toBe("impact-composite");
   expect(impactCue("mount:0", slots)).toBe("impact-frame");
   expect(impactCue("lost", slots)).toBe("hull-hit");
   expect(glassCue("screen-open", "riftjack", true)).toBe("port-terminal");
@@ -145,7 +148,7 @@ it("locates a used terminal and ignores one outside reach", () => {
   );
   expect(play.mock.calls.map(([cue]) => cue)).toEqual([
     "port-terminal",
-    "text-key",
+    "terminal-type",
   ]);
 });
 
@@ -316,6 +319,87 @@ it("routes only the occupied port hall, a nearby gesture and the drone that turn
   expect(
     read("lock", 50).loops?.find((loop) => loop.kind === "drone-hover")?.rate,
   ).toBeCloseTo(0.78);
-  expect(play.mock.calls.map(([cue]) => cue)).toEqual(["sleeve", "drone-slew"]);
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
+    "sleeve",
+    "rotor-small",
+  ]);
   expect(sounds.update(deck).loops).toBeUndefined();
+});
+
+it("hears the shallow lamp catch and lookout picture without a relay on reduced flashes", () => {
+  const play = vi.fn(),
+    port = createPortSounds(play);
+  const step = (
+    time: number,
+    light: number,
+    picture = 1,
+    steadyLights = false,
+  ) =>
+    port.moment(
+      { lightOf: () => light, picture, steadyLights },
+      "lookout",
+      time,
+    );
+  step(0, 1);
+  step(1, 0.74);
+  step(2, 0.89);
+  step(3, 1);
+  step(4, 1, 0.2);
+  step(5, 1, 0.15);
+  step(6, 0.92, 1, true);
+  step(7, 0.92, 1, true);
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
+    "port-relay",
+    "port-relay",
+    "screen-broken",
+  ]);
+  expect(
+    port.loops().find((b) => b.kind === "port-races")?.muffle,
+  ).toBeGreaterThan(0);
+});
+
+it("starts each real reactor once and waits for the last bank to fill", () => {
+  for (const tech of [1, 2, 3, 4, 5]) {
+    const play = vi.fn(),
+      tick = createWorldSound({ ...createGameAudio(), play });
+    const step = (running: boolean, hp: number, powered = true) =>
+      tick(
+        {
+          ...deck,
+          shipSystems: {
+            shipId: "ship",
+            revision: 1n,
+            reactors: new Map([["mount:a", running]]),
+            shields: [
+              { powered, chargeHp: hp, capacityHp: 10, rechargePerS: 1 },
+            ],
+          },
+        },
+        {
+          cruise: false,
+          engineSlots: [
+            {
+              mountId: "a",
+              componentDefinitionId:
+                tech === 1 ? "reactor.sm" : `reactor.t${tech}.sm`,
+            },
+            { mountId: "b", componentDefinitionId: "shield-generator.sm" },
+          ],
+        },
+      );
+    step(false, 4);
+    step(true, 5);
+    step(true, 7);
+    step(true, 9);
+    step(true, 10);
+    step(true, 10);
+    step(true, 8);
+    step(true, 9, false);
+    step(true, 10);
+    expect(play.mock.calls.map(([cue]) => cue)).toEqual([
+      `start-t${tech}`,
+      "charge-rise",
+      "charge-full",
+    ]);
+  }
 });

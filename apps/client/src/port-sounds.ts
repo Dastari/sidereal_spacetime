@@ -34,6 +34,16 @@ export function portBeds(room: string, light: number): Loops {
       level: 0.25 * level,
       rate: 0.62 + 0.38 * level,
     });
+  if (room === "pit")
+    loops.push({ kind: "port-draft", distance: 0, pan: 0.34, level: 0.15 });
+  if (room === "lookout")
+    loops.push({
+      kind: "port-races",
+      distance: 0,
+      pan: 0.29,
+      level: 0.13 * level,
+      muffle: 0.44,
+    });
   return loops;
 }
 
@@ -48,6 +58,9 @@ export function createPortSounds(play: (cue: SoundCue, level: number) => void) {
   let room: string | undefined,
     light = 1,
     dim = false,
+    tripped = false,
+    blank = false,
+    quiet = false,
     next = -Infinity;
   let loops: Loops = [];
   function clear() {
@@ -59,7 +72,7 @@ export function createPortSounds(play: (cue: SoundCue, level: number) => void) {
     clear,
     loops: () => loops,
     moment(
-      m: Pick<StationMoment, "lightOf">,
+      m: Pick<StationMoment, "lightOf" | "picture" | "steadyLights">,
       here: string | undefined,
       time: number,
     ) {
@@ -71,9 +84,19 @@ export function createPortSounds(play: (cue: SoundCue, level: number) => void) {
       if (room === here && time < next) return false;
       next = time + 0.12;
       const value = Math.round((m.lightOf?.(here) ?? 1) * 12) / 12;
+      const lost = here === "lookout" && (m.picture ?? 1) < 0.5;
+      const same = room === here && !quiet && !m.steadyLights;
+      quiet = !!m.steadyLights;
+      if (same && lost !== blank) play("screen-broken", lost ? 0.2 : 0.13);
+      blank = lost;
       if (room === here && light === value) return false;
-      const low = value < (dim ? 0.83 : 0.59);
-      if (room === here && low !== dim) play("port-relay", low ? 0.24 : 0.32);
+      // A tired circuit can already be brown before the entire port dips.
+      // Release the heavy relay at half light, and catch it only once.
+      const low = value < (room === here && dim ? 0.93 : 0.84);
+      const trip = value < (room === here && tripped ? 0.54 : 0.47);
+      if (same && trip !== tripped) play("port-relay", trip ? 0.24 : 0.32);
+      else if (same && low !== dim) play("port-relay", low ? 0.12 : 0.17);
+      tripped = trip;
       light = value;
       dim = low;
       room = here;

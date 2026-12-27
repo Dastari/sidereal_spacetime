@@ -1,0 +1,1601 @@
+{
+  "status": "Listening draft, awaiting owner review",
+  "originals": {
+    "r015-pulse": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 10.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A powerful classic deep submarine sonar ping. One huge clean rounded sustained low hollow POOOONG resonates from the sonar, dying away into distant watery echoes. Clearly tonal, spacious, unmistakably sonar."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.5,
+            "description": "A powerful classic deep submarine sonar ping. One huge clean rounded sustained low hollow POOOONG resonates from the sonar, dying away into distant watery echoes. Clearly tonal, spacious, unmistakably sonar. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.5,
+            "end": 7,
+            "description": "A powerful classic deep submarine sonar ping. One huge clean rounded sustained low hollow POOOONG resonates from the sonar, dying away into distant watery echoes. Clearly tonal, spacious, unmistakably sonar. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7,
+            "end": 10.5,
+            "description": "A powerful classic deep submarine sonar ping. One huge clean rounded sustained low hollow POOOONG resonates from the sonar, dying away into distant watery echoes. Clearly tonal, spacious, unmistakably sonar. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "3ce94b72caa8a7279126bb0a1cfbd481f2ca04d3b3b6434055361352c59f0ed0"
+    },
+    "r015-return": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 9,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Echo locator sonar return. Two distinctive clear high resonant submarine sonar pings in quick succession. Shimmering delicate doppler echoes fading out in the deep ocean."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3,
+            "description": "Echo locator sonar return. Two distinctive clear high resonant submarine sonar pings in quick succession. Shimmering delicate doppler echoes fading out in the deep ocean. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3,
+            "end": 6,
+            "description": "Echo locator sonar return. Two distinctive clear high resonant submarine sonar pings in quick succession. Shimmering delicate doppler echoes fading out in the deep ocean. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6,
+            "end": 9,
+            "description": "Echo locator sonar return. Two distinctive clear high resonant submarine sonar pings in quick succession. Shimmering delicate doppler echoes fading out in the deep ocean. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "172b5bfdbf55cfacad420b4e2aa899906047a63d742746fcdbf8dd3ec3ba6525"
+    },
+    "r015-reflection": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 9,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Sonar return, two very quiet and ethereal high glassy ping echoes shimmering out in the distance, the second softer and higher, both with long sparkling reverberation and a warm rounded contact. No percussion or hiss."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3,
+            "description": "Sonar return, two very quiet and ethereal high glassy ping echoes shimmering out in the distance, the second softer and higher, both with long sparkling reverberation and a warm rounded contact. No percussion or hiss. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3,
+            "end": 6,
+            "description": "Sonar return, two very quiet and ethereal high glassy ping echoes shimmering out in the distance, the second softer and higher, both with long sparkling reverberation and a warm rounded contact. No percussion or hiss. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6,
+            "end": 9,
+            "description": "Sonar return, two very quiet and ethereal high glassy ping echoes shimmering out in the distance, the second softer and higher, both with long sparkling reverberation and a warm rounded contact. No percussion or hiss. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "b66212708354b7ca33f425280db9978d055e9ca464c7d40cddce06882dc8ac49"
+    },
+    "r015-radio": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 7.800000000000001,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Single distinct far-away hollow underwater sonar ping reverberating softly, echoed and softened by thick water, rounded low oooooong."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2.6,
+            "description": "Single distinct far-away hollow underwater sonar ping reverberating softly, echoed and softened by thick water, rounded low oooooong. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 2.6,
+            "end": 5.2,
+            "description": "Single distinct far-away hollow underwater sonar ping reverberating softly, echoed and softened by thick water, rounded low oooooong. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5.2,
+            "end": 7.800000000000001,
+            "description": "Single distinct far-away hollow underwater sonar ping reverberating softly, echoed and softened by thick water, rounded low oooooong. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "3ab68f5613a3679a091136575e294f4934c81dea20dbd2f52a57d3402bf25c87"
+    },
+    "r015-turret": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 13.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A large swivelling gun turret fires a violent rattling burst of rapid machine gun shots and explodes with a massive bass detonation. Chunky heavy metal debris clatters down and stops. Close and vivid."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4.5,
+            "description": "A large swivelling gun turret fires a violent rattling burst of rapid machine gun shots and explodes with a massive bass detonation. Chunky heavy metal debris clatters down and stops. Close and vivid. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4.5,
+            "end": 9,
+            "description": "A large swivelling gun turret fires a violent rattling burst of rapid machine gun shots and explodes with a massive bass detonation. Chunky heavy metal debris clatters down and stops. Close and vivid. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 9,
+            "end": 13.5,
+            "description": "A large swivelling gun turret fires a violent rattling burst of rapid machine gun shots and explodes with a massive bass detonation. Chunky heavy metal debris clatters down and stops. Close and vivid. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "3f682aceb09b7b1029bace2f44f8bad1f1f99050628fb379ba82e74dc9ca6cd7"
+    },
+    "r015-detonate": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 12,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. One massive explosive detonation, strong initial crack leading into a deep rolling bass shockwave and a long trail of clattering metal debris. Like a dynamite demolition of a steel bridge."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4,
+            "description": "One massive explosive detonation, strong initial crack leading into a deep rolling bass shockwave and a long trail of clattering metal debris. Like a dynamite demolition of a steel bridge. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "description": "One massive explosive detonation, strong initial crack leading into a deep rolling bass shockwave and a long trail of clattering metal debris. Like a dynamite demolition of a steel bridge. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "description": "One massive explosive detonation, strong initial crack leading into a deep rolling bass shockwave and a long trail of clattering metal debris. Like a dynamite demolition of a steel bridge. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "1f13b6b003a4160bd5cd9c7bf58815afebc01ed8b649a2677fbea82df6bf7300"
+    },
+    "r015-wreck": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 12,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Violent automobile wreck. Explosive multi-stage impact with unmistakable metal bodywork crumpling and buckling, cacophony of smaller metal debris flying out, hitting concrete and bouncing to a stop. No motor or traffic."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4,
+            "description": "Violent automobile wreck. Explosive multi-stage impact with unmistakable metal bodywork crumpling and buckling, cacophony of smaller metal debris flying out, hitting concrete and bouncing to a stop. No motor or traffic. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "description": "Violent automobile wreck. Explosive multi-stage impact with unmistakable metal bodywork crumpling and buckling, cacophony of smaller metal debris flying out, hitting concrete and bouncing to a stop. No motor or traffic. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "description": "Violent automobile wreck. Explosive multi-stage impact with unmistakable metal bodywork crumpling and buckling, cacophony of smaller metal debris flying out, hitting concrete and bouncing to a stop. No motor or traffic. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "fd2068dc04336acf43f6b6d900abf6fb69594c6c9dcc065c1195cda4ec548c70"
+    },
+    "r015-wind": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 10.8,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Sudden intense air decompression through a ruptured pressure vessel. Loud whooshing air rushing out through a narrow hole with a sharp hissing whistle that drops in pitch as it runs out of air."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.6,
+            "description": "Sudden intense air decompression through a ruptured pressure vessel. Loud whooshing air rushing out through a narrow hole with a sharp hissing whistle that drops in pitch as it runs out of air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.6,
+            "end": 7.2,
+            "description": "Sudden intense air decompression through a ruptured pressure vessel. Loud whooshing air rushing out through a narrow hole with a sharp hissing whistle that drops in pitch as it runs out of air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7.2,
+            "end": 10.8,
+            "description": "Sudden intense air decompression through a ruptured pressure vessel. Loud whooshing air rushing out through a narrow hole with a sharp hissing whistle that drops in pitch as it runs out of air. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "855902984e6f4fadbee14bc4556ce9ad2f87c9f9ab1b86cfac74b5075c7797a5"
+    },
+    "r015-danger": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 5.4,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Single short dry electronic danger buzzer, a single forceful BRAAP lasting just under half a second, low and urgent. No room echo."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 1.8,
+            "description": "Single short dry electronic danger buzzer, a single forceful BRAAP lasting just under half a second, low and urgent. No room echo. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 1.8,
+            "end": 3.6,
+            "description": "Single short dry electronic danger buzzer, a single forceful BRAAP lasting just under half a second, low and urgent. No room echo. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.6,
+            "end": 5.4,
+            "description": "Single short dry electronic danger buzzer, a single forceful BRAAP lasting just under half a second, low and urgent. No room echo. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "c0f6ce6bb02e4d8738d5003159c471b92219f663aa96ebaf9a02d78a83eeb276"
+    },
+    "r015-helmet": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 10.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Putting on and locking a heavy space helmet, from inside. A deep hollow bowl goes over your head, scraped metal locking ring twists around your ears, distinct double steel latch clack and sharp short pneumatic pressurisation hiss."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.5,
+            "description": "Putting on and locking a heavy space helmet, from inside. A deep hollow bowl goes over your head, scraped metal locking ring twists around your ears, distinct double steel latch clack and sharp short pneumatic pressurisation hiss. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.5,
+            "end": 7,
+            "description": "Putting on and locking a heavy space helmet, from inside. A deep hollow bowl goes over your head, scraped metal locking ring twists around your ears, distinct double steel latch clack and sharp short pneumatic pressurisation hiss. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7,
+            "end": 10.5,
+            "description": "Putting on and locking a heavy space helmet, from inside. A deep hollow bowl goes over your head, scraped metal locking ring twists around your ears, distinct double steel latch clack and sharp short pneumatic pressurisation hiss. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "4a41182d21355d3fd97842be473f2480a0c1f171ba199eb7792394fde179f253"
+    },
+    "r015-drop": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 12,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Exhausted person in a heavy denim jacket collapses to ground, knees buckle, the weight of a human body falls with a dull double thud and clothing rustle on the floor, gasping grunt of exertion."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4,
+            "description": "Exhausted person in a heavy denim jacket collapses to ground, knees buckle, the weight of a human body falls with a dull double thud and clothing rustle on the floor, gasping grunt of exertion. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "description": "Exhausted person in a heavy denim jacket collapses to ground, knees buckle, the weight of a human body falls with a dull double thud and clothing rustle on the floor, gasping grunt of exertion. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "description": "Exhausted person in a heavy denim jacket collapses to ground, knees buckle, the weight of a human body falls with a dull double thud and clothing rustle on the floor, gasping grunt of exertion. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "f0bfbd429a46db0ed930484d7aae9fd5c6aecca09109f6e3a2d653b30e348645"
+    },
+    "r015-foley": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 11.399999999999999,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Human body fall. Someone in a bulky jacket trips and falls down hard on a wood floor, one skid then a huge fleshy body thump and a long tumbling slide on the ground."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.8,
+            "description": "Human body fall. Someone in a bulky jacket trips and falls down hard on a wood floor, one skid then a huge fleshy body thump and a long tumbling slide on the ground. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.8,
+            "end": 7.6,
+            "description": "Human body fall. Someone in a bulky jacket trips and falls down hard on a wood floor, one skid then a huge fleshy body thump and a long tumbling slide on the ground. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7.6,
+            "end": 11.399999999999999,
+            "description": "Human body fall. Someone in a bulky jacket trips and falls down hard on a wood floor, one skid then a huge fleshy body thump and a long tumbling slide on the ground. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "77d2f3e4a0af8ed5075f882da599f37c5e716132e075edd2e09c161a961b1ce1"
+    },
+    "r015-lock": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 10.8,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A key jangling in a keyring, slides into a lock, turns the tumblers with distinct metal clicks, releasing a loud heavy deadbolt with a very definite ka-chunk."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.6,
+            "description": "A key jangling in a keyring, slides into a lock, turns the tumblers with distinct metal clicks, releasing a loud heavy deadbolt with a very definite ka-chunk. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.6,
+            "end": 7.2,
+            "description": "A key jangling in a keyring, slides into a lock, turns the tumblers with distinct metal clicks, releasing a loud heavy deadbolt with a very definite ka-chunk. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7.2,
+            "end": 10.8,
+            "description": "A key jangling in a keyring, slides into a lock, turns the tumblers with distinct metal clicks, releasing a loud heavy deadbolt with a very definite ka-chunk. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "e5647dd3d86860dd187951d7a3585def323f085ff7157699f35d92cf89d0d29e"
+    },
+    "r015-bolt": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 9.600000000000001,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A large electric deadbolt sliding into its keep, close recording. Whirring gear motor pushes the bolt along a metal rail. One very distinct heavy iron locking clunk at the end and the motor stops."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.2,
+            "description": "A large electric deadbolt sliding into its keep, close recording. Whirring gear motor pushes the bolt along a metal rail. One very distinct heavy iron locking clunk at the end and the motor stops. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.2,
+            "end": 6.4,
+            "description": "A large electric deadbolt sliding into its keep, close recording. Whirring gear motor pushes the bolt along a metal rail. One very distinct heavy iron locking clunk at the end and the motor stops. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.4,
+            "end": 9.600000000000001,
+            "description": "A large electric deadbolt sliding into its keep, close recording. Whirring gear motor pushes the bolt along a metal rail. One very distinct heavy iron locking clunk at the end and the motor stops. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "eb8f3ad02d5e0bd0da7d31ff17454f10003e90ef13c5fc8f94cf7a5b8f1c09b9"
+    },
+    "r015-trade": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 7.800000000000001,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A handful of heavy metal coins being poured onto a hard shop counter, distinct bright coin clinks, one coin spins down to a stop."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2.6,
+            "description": "A handful of heavy metal coins being poured onto a hard shop counter, distinct bright coin clinks, one coin spins down to a stop. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 2.6,
+            "end": 5.2,
+            "description": "A handful of heavy metal coins being poured onto a hard shop counter, distinct bright coin clinks, one coin spins down to a stop. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5.2,
+            "end": 7.800000000000001,
+            "description": "A handful of heavy metal coins being poured onto a hard shop counter, distinct bright coin clinks, one coin spins down to a stop. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "701c4d83132bcbe3a7751557f7385591cf46528adda5501f3e4ae87eb85192a1"
+    },
+    "r015-receiver": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 9,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A radio direction finder scans the frequency dial and locks onto a signal. Rapid spectrum tuning static, rising and falling shortwave radio whistles, then one very clear squelch chirp as the carrier is acquired."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3,
+            "description": "A radio direction finder scans the frequency dial and locks onto a signal. Rapid spectrum tuning static, rising and falling shortwave radio whistles, then one very clear squelch chirp as the carrier is acquired. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3,
+            "end": 6,
+            "description": "A radio direction finder scans the frequency dial and locks onto a signal. Rapid spectrum tuning static, rising and falling shortwave radio whistles, then one very clear squelch chirp as the carrier is acquired. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6,
+            "end": 9,
+            "description": "A radio direction finder scans the frequency dial and locks onto a signal. Rapid spectrum tuning static, rising and falling shortwave radio whistles, then one very clear squelch chirp as the carrier is acquired. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "d872d0eda9d37683a825d72aa3febb81186b5ffea2e3706b999f0e63a6b1854c"
+    },
+    "r015-cage": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 9.600000000000001,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A metal shop security grille being pulled shut quickly along its rails. Loose linked steel bars rattle and scrape loudly, then the folding grille bangs into the stop."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.2,
+            "description": "A metal shop security grille being pulled shut quickly along its rails. Loose linked steel bars rattle and scrape loudly, then the folding grille bangs into the stop. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.2,
+            "end": 6.4,
+            "description": "A metal shop security grille being pulled shut quickly along its rails. Loose linked steel bars rattle and scrape loudly, then the folding grille bangs into the stop. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.4,
+            "end": 9.600000000000001,
+            "description": "A metal shop security grille being pulled shut quickly along its rails. Loose linked steel bars rattle and scrape loudly, then the folding grille bangs into the stop. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "45122272926840dc78279284abde690ed3815e38d7817e21b16d7c635bad3b32"
+    },
+    "r015-girder": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 15,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A skyscraper steel beam bends and buckles slowly under enormous strain. One deep bass whale-like moan of resonating stressed metal descending in pitch, with small crunching stress cracks all along its length. No slams, no moving parts."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 5,
+            "description": "A skyscraper steel beam bends and buckles slowly under enormous strain. One deep bass whale-like moan of resonating stressed metal descending in pitch, with small crunching stress cracks all along its length. No slams, no moving parts. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5,
+            "end": 10,
+            "description": "A skyscraper steel beam bends and buckles slowly under enormous strain. One deep bass whale-like moan of resonating stressed metal descending in pitch, with small crunching stress cracks all along its length. No slams, no moving parts. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 10,
+            "end": 15,
+            "description": "A skyscraper steel beam bends and buckles slowly under enormous strain. One deep bass whale-like moan of resonating stressed metal descending in pitch, with small crunching stress cracks all along its length. No slams, no moving parts. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "646163eb471635b00a520d0095994eb0351db00d682b7410508943d6359f7a65"
+    },
+    "r015-data": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 11.399999999999999,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. An old dial-up computer modem connecting, sweeping digital handshake data tones resolving into very fast digital static chirps."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 3.8,
+            "description": "An old dial-up computer modem connecting, sweeping digital handshake data tones resolving into very fast digital static chirps. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3.8,
+            "end": 7.6,
+            "description": "An old dial-up computer modem connecting, sweeping digital handshake data tones resolving into very fast digital static chirps. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 7.6,
+            "end": 11.399999999999999,
+            "description": "An old dial-up computer modem connecting, sweeping digital handshake data tones resolving into very fast digital static chirps. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "f2b33a3141557396d4ac4e77b8cbbb8a50bc8e88f76d9a01d3b04d64bf206377"
+    },
+    "r015-charge": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 13.799999999999999,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A big science fiction energy shield powering up. Electrical charging tone sweeps slowly from a deep sizzling hum into a high resonant rising energy whine that swells then resolves with a satisfying bright full charge chime."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4.6,
+            "description": "A big science fiction energy shield powering up. Electrical charging tone sweeps slowly from a deep sizzling hum into a high resonant rising energy whine that swells then resolves with a satisfying bright full charge chime. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4.6,
+            "end": 9.2,
+            "description": "A big science fiction energy shield powering up. Electrical charging tone sweeps slowly from a deep sizzling hum into a high resonant rising energy whine that swells then resolves with a satisfying bright full charge chime. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 9.2,
+            "end": 13.799999999999999,
+            "description": "A big science fiction energy shield powering up. Electrical charging tone sweeps slowly from a deep sizzling hum into a high resonant rising energy whine that swells then resolves with a satisfying bright full charge chime. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "681c11dd9d7aa9f8cc572d2cdf6a56c8bee9fe759819fbed4be6c23d19612943"
+    },
+    "r015-ready": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 6,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A short warm ascending digital success confirmation sound from a battery charger: one smooth sliding upward rounded electronic dee-ding. Clear high ending tone slowly rings out. No clicks."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2,
+            "description": "A short warm ascending digital success confirmation sound from a battery charger: one smooth sliding upward rounded electronic dee-ding. Clear high ending tone slowly rings out. No clicks. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 2,
+            "end": 4,
+            "description": "A short warm ascending digital success confirmation sound from a battery charger: one smooth sliding upward rounded electronic dee-ding. Clear high ending tone slowly rings out. No clicks. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 6,
+            "description": "A short warm ascending digital success confirmation sound from a battery charger: one smooth sliding upward rounded electronic dee-ding. Clear high ending tone slowly rings out. No clicks. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "6a61527af9ebd3c6e4a9bc8ddafd8d056be5479ed1a77ea246f922266793a064"
+    },
+    "r015-gantry": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 15.899999999999999,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A chain hoist lifting a heavy load. Electric winch starts, distinct loose heavy metal chain clanks rapidly through a ratchet, then pulls taut with a deep load groan before the winch stops."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 5.3,
+            "description": "A chain hoist lifting a heavy load. Electric winch starts, distinct loose heavy metal chain clanks rapidly through a ratchet, then pulls taut with a deep load groan before the winch stops. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5.3,
+            "end": 10.6,
+            "description": "A chain hoist lifting a heavy load. Electric winch starts, distinct loose heavy metal chain clanks rapidly through a ratchet, then pulls taut with a deep load groan before the winch stops. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 10.6,
+            "end": 15.899999999999999,
+            "description": "A chain hoist lifting a heavy load. Electric winch starts, distinct loose heavy metal chain clanks rapidly through a ratchet, then pulls taut with a deep load groan before the winch stops. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "1273485bad2f34ea8ab66ea2c65b755486bced75a9c8bb7257fd66383618b727"
+    },
+    "r015-console": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 7.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A battered old computer terminal switches on with a chunky switch clack, a crackle of electrical static, and a quick unmistakable upward electronic startup chirp."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2.5,
+            "description": "A battered old computer terminal switches on with a chunky switch clack, a crackle of electrical static, and a quick unmistakable upward electronic startup chirp. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 2.5,
+            "end": 5,
+            "description": "A battered old computer terminal switches on with a chunky switch clack, a crackle of electrical static, and a quick unmistakable upward electronic startup chirp. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5,
+            "end": 7.5,
+            "description": "A battered old computer terminal switches on with a chunky switch clack, a crackle of electrical static, and a quick unmistakable upward electronic startup chirp. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "506243823c1d6db8c438be43c7c8b9276ad10dff050065e15641f5b32d7e9281"
+    },
+    "r015-full": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 6,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Single bright beautiful electrical power-up chime. An energy charge has completed. Loud resonant shimmering glassy upward electronic blossom."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 2,
+            "description": "Single bright beautiful electrical power-up chime. An energy charge has completed. Loud resonant shimmering glassy upward electronic blossom. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 2,
+            "end": 4,
+            "description": "Single bright beautiful electrical power-up chime. An energy charge has completed. Loud resonant shimmering glassy upward electronic blossom. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 6,
+            "description": "Single bright beautiful electrical power-up chime. An energy charge has completed. Loud resonant shimmering glassy upward electronic blossom. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "e352c5833397ecc8eb83bd68d5139f0472595d8462650ccb550181b20951d7b6"
+    },
+    "r015-onGlass": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 4.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Two quick light fingertip taps on a tablet glass screen. Hollow, clean, intimate, percussive glassy tick tick."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 1.5,
+            "description": "Two quick light fingertip taps on a tablet glass screen. Hollow, clean, intimate, percussive glassy tick tick. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 1.5,
+            "end": 3,
+            "description": "Two quick light fingertip taps on a tablet glass screen. Hollow, clean, intimate, percussive glassy tick tick. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 3,
+            "end": 4.5,
+            "description": "Two quick light fingertip taps on a tablet glass screen. Hollow, clean, intimate, percussive glassy tick tick. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "fbfb31140e33aab5c6907a1fa90dacc55d3471163f7abae1b45ba79238f1f9ee"
+    },
+    "r015-dronefly": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 16.200000000000003,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A quadcopter flying close past the microphone. Small high rpm buzzing propellers hover, pitch dips quickly then revs up again as the drone swoops past, rotors chopping the air."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 5.4,
+            "description": "A quadcopter flying close past the microphone. Small high rpm buzzing propellers hover, pitch dips quickly then revs up again as the drone swoops past, rotors chopping the air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5.4,
+            "end": 10.8,
+            "description": "A quadcopter flying close past the microphone. Small high rpm buzzing propellers hover, pitch dips quickly then revs up again as the drone swoops past, rotors chopping the air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 10.8,
+            "end": 16.200000000000003,
+            "description": "A quadcopter flying close past the microphone. Small high rpm buzzing propellers hover, pitch dips quickly then revs up again as the drone swoops past, rotors chopping the air. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "e6ee6c50fb4797965d45ef2bf0f545281c1eb5f534f05b5bf959a9519e791c40"
+    },
+    "r015-helicopter": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 16.799999999999997,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A massive cargo helicopter hovering close overhead. Deep distinct periodic WHUP WHUP WHUP blade slap and helicopter rotors chopping through the air."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 5.6,
+            "description": "A massive cargo helicopter hovering close overhead. Deep distinct periodic WHUP WHUP WHUP blade slap and helicopter rotors chopping through the air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 5.6,
+            "end": 11.2,
+            "description": "A massive cargo helicopter hovering close overhead. Deep distinct periodic WHUP WHUP WHUP blade slap and helicopter rotors chopping through the air. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 11.2,
+            "end": 16.799999999999997,
+            "description": "A massive cargo helicopter hovering close overhead. Deep distinct periodic WHUP WHUP WHUP blade slap and helicopter rotors chopping through the air. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "c5c9c6f6a86f1cda37fcbc8cfc6a1e7ab65e107fd4649ef31291fb13aa9f092f"
+    },
+    "r015-fighter": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 18,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. The sustained deafening roar of a fighter jet engine on an outdoor test stand, standing still, throttled all the way up. Heavy low rumbling rocket roar mixed with the constant high whistling shrill scream of its spinning turbine. Constant sound throughout."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6,
+            "description": "The sustained deafening roar of a fighter jet engine on an outdoor test stand, standing still, throttled all the way up. Heavy low rumbling rocket roar mixed with the constant high whistling shrill scream of its spinning turbine. Constant sound throughout. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6,
+            "end": 12,
+            "description": "The sustained deafening roar of a fighter jet engine on an outdoor test stand, standing still, throttled all the way up. Heavy low rumbling rocket roar mixed with the constant high whistling shrill scream of its spinning turbine. Constant sound throughout. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 12,
+            "end": 18,
+            "description": "The sustained deafening roar of a fighter jet engine on an outdoor test stand, standing still, throttled all the way up. Heavy low rumbling rocket roar mixed with the constant high whistling shrill scream of its spinning turbine. Constant sound throughout. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "dc5168bbe22af8557813b224ed9f091224580ab3744c6284d32f384a3e0334ad"
+    },
+    "r015-ignition": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 12,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A turbojet afterburner suddenly ignites with a low loud whoomph, spools up to a screaming jet whine and blasts off with a thunderous rocket roar."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 4,
+            "description": "A turbojet afterburner suddenly ignites with a low loud whoomph, spools up to a screaming jet whine and blasts off with a thunderous rocket roar. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "description": "A turbojet afterburner suddenly ignites with a low loud whoomph, spools up to a screaming jet whine and blasts off with a thunderous rocket roar. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "description": "A turbojet afterburner suddenly ignites with a low loud whoomph, spools up to a screaming jet whine and blasts off with a thunderous rocket roar. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "6e30ce98f8420fdc8c394f1cfe4dca4dea0ad7236b7e857337c3fbf933d59024"
+    },
+    "r015-diesel": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 19.200000000000003,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Diesel generator starter cranks over, catches immediately and runs at a rough steady idle with a deep rhythmic engine chug for four full seconds."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6.4,
+            "description": "Diesel generator starter cranks over, catches immediately and runs at a rough steady idle with a deep rhythmic engine chug for four full seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.4,
+            "end": 12.8,
+            "description": "Diesel generator starter cranks over, catches immediately and runs at a rough steady idle with a deep rhythmic engine chug for four full seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 12.8,
+            "end": 19.200000000000003,
+            "description": "Diesel generator starter cranks over, catches immediately and runs at a rough steady idle with a deep rhythmic engine chug for four full seconds. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "138bb4ca10e93b642dec22a695b55408e9168cb28ad13c160dc79a3a7c1ed0d4"
+    },
+    "r015-alternator": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 19.5,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Loud electrical generator powers up. Electrical buzzing motor comes on with a loud industrial switch click. Steady deep humming drone from the motor holds for five seconds."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6.5,
+            "description": "Loud electrical generator powers up. Electrical buzzing motor comes on with a loud industrial switch click. Steady deep humming drone from the motor holds for five seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.5,
+            "end": 13,
+            "description": "Loud electrical generator powers up. Electrical buzzing motor comes on with a loud industrial switch click. Steady deep humming drone from the motor holds for five seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 13,
+            "end": 19.5,
+            "description": "Loud electrical generator powers up. Electrical buzzing motor comes on with a loud industrial switch click. Steady deep humming drone from the motor holds for five seconds. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "4baf556c396778b30a086efbd2721df3b28a6782261d69be9de314a0eae69514"
+    },
+    "r015-piston": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 19.799999999999997,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Steam locomotive engine starting with a loud steam hiss then huge repeating piston chugs and rhythmic rattling of machinery at speed."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6.6,
+            "description": "Steam locomotive engine starting with a loud steam hiss then huge repeating piston chugs and rhythmic rattling of machinery at speed. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.6,
+            "end": 13.2,
+            "description": "Steam locomotive engine starting with a loud steam hiss then huge repeating piston chugs and rhythmic rattling of machinery at speed. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 13.2,
+            "end": 19.799999999999997,
+            "description": "Steam locomotive engine starting with a loud steam hiss then huge repeating piston chugs and rhythmic rattling of machinery at speed. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "1553f5d71c6e240161d64c6156641b761897bd0286aa7d1d577d824f44d2ebca"
+    },
+    "r015-turbine": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 19.200000000000003,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. A heavy turbine engine starting up and accelerating, roaring air and a turbine whine rising smoothly into a stable constant rushing roar lasting for four seconds."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6.4,
+            "description": "A heavy turbine engine starting up and accelerating, roaring air and a turbine whine rising smoothly into a stable constant rushing roar lasting for four seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.4,
+            "end": 12.8,
+            "description": "A heavy turbine engine starting up and accelerating, roaring air and a turbine whine rising smoothly into a stable constant rushing roar lasting for four seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 12.8,
+            "end": 19.200000000000003,
+            "description": "A heavy turbine engine starting up and accelerating, roaring air and a turbine whine rising smoothly into a stable constant rushing roar lasting for four seconds. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "435d79db8abe29431e30dfbee95e7e34a8dd5cdaf9ffa01c22428db6ffb281bc"
+    },
+    "r015-arc": {
+      "tool": "OpenAI Sound",
+      "date": "2026-12-27",
+      "prompt": {
+        "seconds": 18.9,
+        "caption": {
+          "description": "Professional sound effects field recording, one sound source in close perspective. Three separate performances of the same event with silence between. Crisp natural full bandwidth transients, resonant deep body. Dry acoustic, no ambient background, no music, no speech. Huge electrical system is switched on with a loud crack. Loud sustained high voltage arc buzzing, sizzling and crackling with a deep continuous transformer hum for five seconds."
+        },
+        "sections": [
+          {
+            "start": 0,
+            "end": 6.3,
+            "description": "Huge electrical system is switched on with a loud crack. Loud sustained high voltage arc buzzing, sizzling and crackling with a deep continuous transformer hum for five seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 6.3,
+            "end": 12.6,
+            "description": "Huge electrical system is switched on with a loud crack. Loud sustained high voltage arc buzzing, sizzling and crackling with a deep continuous transformer hum for five seconds. Leave the last 0.45 seconds silent."
+          },
+          {
+            "start": 12.6,
+            "end": 18.9,
+            "description": "Huge electrical system is switched on with a loud crack. Loud sustained high voltage arc buzzing, sizzling and crackling with a deep continuous transformer hum for five seconds. Leave the last 0.45 seconds silent."
+          }
+        ]
+      },
+      "sha256": "b0e436ac70316fb2a7ad6f15f5b5044db9a6d5177c8af4d1bdfa2b4132cd1da8"
+    }
+  },
+  "layerFields": [
+    "source",
+    "startSeconds",
+    "lengthSeconds",
+    "speed",
+    "lowHz",
+    "highHz",
+    "relativeDb",
+    "atSeconds",
+    "fadeInSeconds",
+    "fadeOutSeconds"
+  ],
+  "clips": {
+    "ping-send": {
+      "seconds": 2.7,
+      "level": -21,
+      "loop": false,
+      "takes": [
+        [["r015-pulse", 0, 2.68, 1, 28, 15800, 0, 0, 0.002, 0.3]],
+        [["r015-pulse", 3.5, 2.68, 1, 28, 15800, 0, 0, 0.002, 0.3]],
+        [["r015-pulse", 7, 2.68, 1, 28, 15800, 0, 0, 0.002, 0.3]]
+      ],
+      "sha256": "ddee0479a4566636d200d00c6fdf39fb42761a9dfb376718b97ff6f52ff0b1e1",
+      "momentaryMaxLUFS": [-21.0, -21.0, -21.0]
+    },
+    "ping-return": {
+      "seconds": 2.45,
+      "level": -24,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-return", 0, 2.36, 0.84, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-reflection", 0, 2.2, 1, 28, 15800, -7, 0.16, 0.002, 0.08]
+        ],
+        [
+          ["r015-return", 3, 2.36, 0.84, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-reflection", 3, 2.2, 1, 28, 15800, -7, 0.16, 0.002, 0.08]
+        ],
+        [
+          ["r015-return", 6, 2.36, 0.84, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-reflection", 6, 2.2, 1, 28, 15800, -7, 0.16, 0.002, 0.08]
+        ]
+      ],
+      "pitched": true,
+      "sha256": "f38b914e9a4efaa05a76c05e5069bb2476464998b16826cfdaef99781ead8fba",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0]
+    },
+    "ping-distant": {
+      "seconds": 2.24,
+      "level": -24,
+      "loop": false,
+      "takes": [
+        [["r015-radio", 0, 2.2, 0.72, 28, 15800, 0, 0, 0.002, 0.32]],
+        [["r015-radio", 2.6, 2.2, 0.72, 28, 15800, 0, 0, 0.002, 0.32]],
+        [["r015-radio", 5.2, 2.2, 0.72, 28, 15800, 0, 0, 0.002, 0.32]]
+      ],
+      "pitched": true,
+      "sha256": "fa191e2938d54190186bfe40a6858029d5b8488d4c342a639f34759457daf6e4",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0]
+    },
+    "gun-torn": {
+      "seconds": 3.95,
+      "level": -20,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-turret", 0, 1.55, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["r015-detonate", 0, 2.96, 1, 28, 15800, 1, 0.94, 0.002, 0.08],
+          ["703248", 0, 2.25, 0.93, 28, 15800, -9, 1.45, 0.002, 0.08]
+        ],
+        [
+          ["r015-turret", 4.5, 1.55, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["r015-detonate", 4, 2.96, 1, 28, 15800, 1, 0.94, 0.002, 0.08],
+          ["703248", 0, 2.25, 1.02, 28, 15800, -9, 1.45, 0.002, 0.08]
+        ],
+        [
+          ["r015-turret", 9, 1.55, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["r015-detonate", 8, 2.96, 1, 28, 15800, 1, 0.94, 0.002, 0.08],
+          ["703248", 0, 2.25, 0.86, 28, 15800, -9, 1.45, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "4f3dd49340f6aecea020c729e3039b37408c96a8f03f660ecee5ecf4096bb71f",
+      "momentaryMaxLUFS": [-20.0, -20.0, -20.0]
+    },
+    "plate-torn": {
+      "seconds": 3.41,
+      "level": -20,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-wreck", 0, 3.33, 0.83, 28, 15800, 0, 0, 0.002, 0.08],
+          ["550342", 0, 2.4, 0.69, 28, 15800, -8, 0.8, 0.002, 0.08]
+        ],
+        [
+          ["r015-wreck", 4, 3.33, 0.83, 28, 15800, 0, 0, 0.002, 0.08],
+          ["550342", 0, 2.4, 0.69, 28, 15800, -8, 0.8, 0.002, 0.08]
+        ],
+        [
+          ["r015-wreck", 8, 3.33, 0.83, 28, 15800, 0, 0, 0.002, 0.08],
+          ["550342", 0, 2.4, 0.69, 28, 15800, -8, 0.8, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "e8bf0e7a63ba9754bf7ea960366d976f1f3cf39393930616e0dee7a7a71e2529",
+      "momentaryMaxLUFS": [-20.0, -20.0, -20.0]
+    },
+    "breach-wind": {
+      "seconds": 2.58,
+      "level": -24,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-wind", 0, 1.9, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["398077", 0.68, 2.17, 1, 28, 15800, -3, 0.22, 0.002, 0.36]
+        ],
+        [
+          ["r015-wind", 3.6, 1.9, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["398077", 0.68, 2.17, 0.94, 28, 15800, -3, 0.22, 0.002, 0.36]
+        ],
+        [
+          ["r015-wind", 7.2, 1.9, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["398077", 0.68, 2.17, 1.04, 28, 15800, -3, 0.22, 0.002, 0.36]
+        ]
+      ],
+      "sha256": "b4a28a91aa497b89a19169e6f99c9aa8b113617e1d4d67ff2c100dc44168cccd",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0]
+    },
+    "helm-danger": {
+      "seconds": 0.64,
+      "level": -26,
+      "loop": false,
+      "takes": [
+        [["r015-danger", 0, 0.62, 0.92, 28, 15800, 0, 0, 0.002, 0.04]],
+        [["r015-danger", 1.8, 0.62, 0.92, 28, 15800, 0, 0, 0.002, 0.04]],
+        [["r015-danger", 3.6, 0.62, 0.92, 28, 15800, 0, 0, 0.002, 0.04]]
+      ],
+      "sha256": "0d2a21c20618584cd7786ebd9bb4aa47ad32b17d8c735bf59141785f7411f5ea",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0]
+    },
+    "suit-fasten": {
+      "seconds": 3.22,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["555307", 0, 1, 1, 28, 15800, -8, 0, 0.002, 0.08],
+          ["853605", 0.11, 0.95, 0.83, 28, 15800, 0, 0.15, 0.002, 0.08],
+          ["830198", 2.65, 0.96, 1, 28, 15800, -3, 1.03, 0.002, 0.08],
+          ["435825", 1.25, 1.61, 1.09, 28, 15800, -3, 1.72, 0.002, 0.12]
+        ],
+        [
+          ["555307", 1.55, 1, 1, 28, 15800, -8, 0, 0.002, 0.08],
+          ["853605", 2.07, 0.95, 0.83, 28, 15800, 0, 0.15, 0.002, 0.08],
+          ["830198", 2.65, 0.96, 1.08, 28, 15800, -3, 1.03, 0.002, 0.08],
+          ["435825", 1.25, 1.61, 1.09, 28, 15800, -3, 1.72, 0.002, 0.12]
+        ],
+        [
+          ["555307", 3.22, 1, 1, 28, 15800, -8, 0, 0.002, 0.08],
+          ["853605", 3.23, 0.95, 0.83, 28, 15800, 0, 0.15, 0.002, 0.08],
+          ["830198", 2.65, 0.96, 0.98, 28, 15800, -3, 1.03, 0.002, 0.08],
+          ["435825", 1.25, 1.61, 1.09, 28, 15800, -3, 1.72, 0.002, 0.12]
+        ]
+      ],
+      "sha256": "c64be95f0c7b6ddffddc1833592a4939a1d945d34e0dbb9cd29a37612ad17f7d",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "helmet-seat": {
+      "seconds": 3.5,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-helmet", 0, 1.76, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["328103", 0, 0.46, 1, 28, 15800, 0, 1.23, 0.002, 0.08],
+          ["386142", 0, 1.19, 1.45, 28, 15800, -12, 1.48, 0.002, 0.34],
+          ["435825", 1.24, 1.75, 1.07, 28, 15800, 3, 1.74, 0.002, 0.2]
+        ],
+        [
+          ["r015-helmet", 3.5, 1.76, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["328103", 0, 0.46, 0.89, 28, 15800, 0, 1.23, 0.002, 0.08],
+          ["386142", 0, 1.19, 1.45, 28, 15800, -12, 1.48, 0.002, 0.34],
+          ["435825", 1.24, 1.75, 1.07, 28, 15800, 3, 1.74, 0.002, 0.2]
+        ],
+        [
+          ["r015-helmet", 7, 1.76, 1, 28, 15800, -4, 0, 0.002, 0.08],
+          ["328103", 0, 0.46, 0.97, 28, 15800, 0, 1.23, 0.002, 0.08],
+          ["386142", 0, 1.19, 1.45, 28, 15800, -12, 1.48, 0.002, 0.34],
+          ["435825", 1.24, 1.75, 1.07, 28, 15800, 3, 1.74, 0.002, 0.2]
+        ]
+      ],
+      "sha256": "b5bfbe7b472f6651d0ef10e9b072d75969c64d952cbaca48039224e7e616f5eb",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "sleeve": {
+      "seconds": 1.23,
+      "level": -28,
+      "loop": false,
+      "takes": [
+        [["658410", 0, 1.19, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["658410", 1.2, 1.19, 1.04, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["658410", 2.76, 1.19, 0.96, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "3a73e32c51cb20e276c0478d8758616438996820f7ff6fbe7b7559f8c4bda314",
+      "momentaryMaxLUFS": [-28.0, -28.0, -28.0]
+    },
+    "body-fall": {
+      "seconds": 2.7,
+      "level": -22,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-drop", 0.35, 2.28, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-foley", 0, 2.35, 1, 28, 15800, -7, 0.25, 0.002, 0.08]
+        ],
+        [
+          ["r015-drop", 4, 2.28, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-foley", 3.8, 2.35, 1, 28, 15800, -7, 0.25, 0.002, 0.08]
+        ],
+        [
+          ["r015-drop", 8, 2.28, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-foley", 7.6, 2.35, 1, 28, 15800, -7, 0.25, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "4963baa29ba9140c0fd47146c854f4ec47bd02aed0ec8a980669553924ac1345",
+      "momentaryMaxLUFS": [-22.0, -22.0, -22.0]
+    },
+    "lock-pins": {
+      "seconds": 2.6,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-lock", 0, 1.52, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-bolt", 0.16, 1.8, 1, 28, 15800, -2, 0.74, 0.002, 0.08],
+          ["693569", 0, 0.92, 0.85, 28, 15800, -6, 0.7, 0.002, 0.08]
+        ],
+        [
+          ["r015-lock", 3.6, 1.52, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-bolt", 3.36, 1.8, 1, 28, 15800, -2, 0.74, 0.002, 0.08],
+          ["693569", 0, 0.92, 0.92, 28, 15800, -6, 0.7, 0.002, 0.08]
+        ],
+        [
+          ["r015-lock", 7.2, 1.52, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-bolt", 6.56, 1.8, 1, 28, 15800, -2, 0.74, 0.002, 0.08],
+          ["693569", 0, 0.92, 0.78, 28, 15800, -6, 0.7, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "6b367a75da769e4e40192c34ab1342393ca1f053c6d8ad5f408bc52d07664e79",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "trade-change": {
+      "seconds": 2.61,
+      "level": -26,
+      "loop": false,
+      "takes": [
+        [["r015-trade", 0, 2.55, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-trade", 2.6, 2.55, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-trade", 5.2, 2.55, 1, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "9aa13e0ccb14ea3f64daec59f9c02e8b6b2551cc23f21790823b637edaedd1ca",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0]
+    },
+    "bearing": {
+      "seconds": 2.46,
+      "level": -26,
+      "loop": false,
+      "takes": [
+        [["r015-receiver", 0, 2.44, 0.86, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-receiver", 3, 2.44, 0.86, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-receiver", 6, 2.44, 0.86, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "74e148d6de6ee2956e4290628f4dedbe0f17547357f52e80c2e91b5012c82159",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0]
+    },
+    "port-cage": {
+      "seconds": 1.95,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [["r015-cage", 0, 1.91, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-cage", 3.2, 1.91, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-cage", 6.4, 1.91, 1, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "9bb0b362fd3c49847dc6b4f6f797317a972c91f1a26678c26fdd70ceac0c7d63",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "port-relay": {
+      "seconds": 1.35,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["188194", 0, 0.72, 0.74, 28, 15800, 0, 0, 0.002, 0.08],
+          ["776446", 0.39, 1.16, 1, 28, 15800, -2, 0.08, 0.002, 0.28]
+        ],
+        [
+          ["188194", 1.2, 0.72, 0.8, 28, 15800, 0, 0, 0.002, 0.08],
+          ["776446", 1.45, 1.16, 1, 28, 15800, -2, 0.08, 0.002, 0.28]
+        ],
+        [
+          ["188194", 2.72, 0.72, 0.67, 28, 15800, 0, 0, 0.002, 0.08],
+          ["776446", 3.18, 1.16, 1, 28, 15800, -2, 0.08, 0.002, 0.28]
+        ]
+      ],
+      "sha256": "a13d4b60a12cb4db22f7a6a6bd0d2234112d2995f162b932354b8200bdf7f32c",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "port-plate": {
+      "seconds": 1.68,
+      "level": -24,
+      "loop": false,
+      "takes": [
+        [
+          ["398937", 0.05, 1.52, 0.94, 28, 15800, 0, 0, 0.002, 0.08],
+          ["696374", 0.03, 0.62, 0.76, 28, 15800, -5, 0.055, 0.002, 0.08]
+        ],
+        [
+          ["398937", 2.36, 1.52, 0.94, 28, 15800, 0, 0, 0.002, 0.08],
+          ["696374", 1.09, 0.62, 0.76, 28, 15800, -5, 0.055, 0.002, 0.08]
+        ],
+        [
+          ["398937", 5.42, 1.52, 0.94, 28, 15800, 0, 0, 0.002, 0.08],
+          ["696374", 2.18, 0.62, 0.76, 28, 15800, -5, 0.055, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "644c7781c0cb55cc2db5b66985c9b3c498599e80f7a2b5c4b111ec63e5fde95b",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0]
+    },
+    "port-door": {
+      "seconds": 4.05,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["161230", 0.1, 3.84, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["406197", 0.19, 1, 1, 28, 15800, -4, 2.72, 0.002, 0.08]
+        ],
+        [
+          ["161230", 0.1, 3.84, 1.05, 28, 15800, 0, 0, 0.002, 0.08],
+          ["406197", 0.19, 1, 1, 28, 15800, -4, 2.72, 0.002, 0.08]
+        ],
+        [
+          ["161230", 0.1, 3.84, 0.96, 28, 15800, 0, 0, 0.002, 0.08],
+          ["406197", 0.19, 1, 1, 28, 15800, -4, 2.72, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "7154440558262357dfe9b14e73a5095b317fd0e2c98064f0cf02b6cc7801c7af",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "impact-composite": {
+      "seconds": 2.35,
+      "level": -21,
+      "loop": false,
+      "takes": [
+        [["591069", 3.2, 2.3, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["591069", 3.2, 2.3, 0.93, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["591069", 3.2, 2.3, 1.07, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "1730b54cbf6f56274cf5bd3f4cb62a4ac1493dc445d4687243616266bdac7863",
+      "momentaryMaxLUFS": [-21.0, -21.0, -21.0]
+    },
+    "impact-frame": {
+      "seconds": 3.6,
+      "level": -21,
+      "loop": false,
+      "takes": [
+        [["r015-girder", 0, 3.45, 0.92, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-girder", 5, 3.45, 0.85, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-girder", 10, 3.45, 1.03, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "23d10cb40fbfbbcaedfddd62260b15f1cc4554f480c30c76a549eb17165bb167",
+      "momentaryMaxLUFS": [-21.0, -21.0, -21.0]
+    },
+    "impact-armour": {
+      "seconds": 2.15,
+      "level": -21,
+      "loop": false,
+      "takes": [
+        [
+          ["445775", 0.65, 1.33, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["585575", 0, 2.05, 0.8, 28, 15800, -3, 0.12, 0.002, 0.08]
+        ],
+        [
+          ["445775", 2.43, 1.33, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["585575", 0, 2.05, 0.85, 28, 15800, -3, 0.12, 0.002, 0.08]
+        ],
+        [
+          ["445775", 4.36, 1.33, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["585575", 0, 2.05, 0.72, 28, 15800, -3, 0.12, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "86a4611ebb411df90abd200b3b62ea661e8f936e65a0c45123ae26c204645ec9",
+      "momentaryMaxLUFS": [-21.0, -21.0, -21.0]
+    },
+    "probe-data": {
+      "seconds": 2.95,
+      "level": -26,
+      "loop": false,
+      "takes": [
+        [["r015-data", 0, 2.9, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-data", 3.8, 2.9, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-data", 7.6, 2.9, 1, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "d19b5b2c9b54dad1b12193f0969ed410cfc42a0ee37347d0972a0fb4aad1d870",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0]
+    },
+    "charge-rise": {
+      "seconds": 3,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-charge", 0, 3, 1, 28, 15800, 0, 0, 0.002, 0.14]],
+        [["r015-charge", 4.6, 3, 1, 28, 15800, 0, 0, 0.002, 0.14]],
+        [["r015-charge", 9.2, 3, 1, 28, 15800, 0, 0, 0.002, 0.14]]
+      ],
+      "pitched": true,
+      "sha256": "f6d567d20efeb3a68f194388fa77126619d8adc09a02433f71ff486dbc707941",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "charge-full": {
+      "seconds": 1.68,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-ready", 0, 1.65, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-ready", 2, 1.65, 0.94, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-ready", 4, 1.65, 1.06, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "pitched": true,
+      "sha256": "9830b9b3de3b563ec8a175412de914410dcc9863aa8904a2b55d8f693f11a53b",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "hoist-load": {
+      "seconds": 4.6,
+      "level": -23,
+      "loop": false,
+      "takes": [
+        [
+          ["754342", 0.28, 3.37, 1, 28, 15800, -3, 0, 0.002, 0.42],
+          ["r015-gantry", 0, 3.47, 1, 28, 15800, 0, 0.55, 0.002, 0.08],
+          ["707028", 0, 2.85, 0.89, 28, 15800, -6, 0.38, 0.002, 0.08],
+          ["818299", 0.66, 1.71, 1, 28, 15800, -1, 2.78, 0.002, 0.08]
+        ],
+        [
+          ["754342", 0.28, 3.37, 1.08, 28, 15800, -3, 0, 0.002, 0.42],
+          ["r015-gantry", 5.3, 3.47, 1, 28, 15800, 0, 0.55, 0.002, 0.08],
+          ["707028", 0, 2.85, 0.89, 28, 15800, -6, 0.38, 0.002, 0.08],
+          ["818299", 0.66, 1.71, 1, 28, 15800, -1, 2.78, 0.002, 0.08]
+        ],
+        [
+          ["754342", 0.28, 3.37, 0.92, 28, 15800, -3, 0, 0.002, 0.42],
+          ["r015-gantry", 10.6, 3.47, 1, 28, 15800, 0, 0.55, 0.002, 0.08],
+          ["707028", 0, 2.85, 0.89, 28, 15800, -6, 0.38, 0.002, 0.08],
+          ["818299", 0.66, 1.71, 1, 28, 15800, -1, 2.78, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "caf5b90d31df29b003a2221a4617424d9dce84595b93cf9f6f2907396ded9553",
+      "momentaryMaxLUFS": [-23.0, -23.0, -23.0]
+    },
+    "terminal-type": {
+      "seconds": 0.72,
+      "level": -28,
+      "loop": false,
+      "takes": [
+        [["331656", 0, 0.69, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["331656", 1.13, 0.69, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["331656", 3.71, 0.69, 1, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "a6233d244b0244f6ae3c0a9a28ab8436dfcefc5044a409c86e3a217bb9f2c5b8",
+      "momentaryMaxLUFS": [-28.0, -28.0, -28.0]
+    },
+    "port-terminal": {
+      "seconds": 2.96,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-console", 0, 1.18, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["331656", 4.4, 1.78, 1, 28, 15800, -3, 0.43, 0.002, 0.08],
+          ["r015-full", 0, 1.3, 1, 28, 15800, -5, 1.74, 0.002, 0.08]
+        ],
+        [
+          ["r015-console", 2.5, 1.18, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["331656", 6.9, 1.78, 1, 28, 15800, -3, 0.43, 0.002, 0.08],
+          ["r015-full", 2, 1.3, 1, 28, 15800, -5, 1.74, 0.002, 0.08]
+        ],
+        [
+          ["r015-console", 5, 1.18, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["331656", 9.9, 1.78, 1, 28, 15800, -3, 0.43, 0.002, 0.08],
+          ["r015-full", 2, 1.3, 1, 28, 15800, -5, 1.74, 0.002, 0.08]
+        ]
+      ],
+      "sha256": "96690f4489cf8b8b95defdbbba4d5246ee8efa675547b9c6c518c23d282563e9",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "touch-glass": {
+      "seconds": 0.56,
+      "level": -26,
+      "loop": false,
+      "takes": [
+        [["r015-onGlass", 0, 0.55, 1, 28, 15800, 0, 0, 0.002, 0.03]],
+        [["r015-onGlass", 1.5, 0.55, 1.09, 28, 15800, 0, 0, 0.002, 0.03]],
+        [["r015-onGlass", 3, 0.55, 0.89, 28, 15800, 0, 0, 0.002, 0.03]]
+      ],
+      "sha256": "7efec5cffbd8061235f1a37bb87ba3b4ce2c5e3285d81fb6d76a3003ab5ea01b",
+      "momentaryMaxLUFS": [-26.0, -26.0, -26.0]
+    },
+    "rotor-small": {
+      "seconds": 4.16,
+      "level": -27,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-dronefly", 0, 4, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["635853", 0.77, 3.1, 1, 28, 15800, -4, 0.2, 0.002, 0.4]
+        ],
+        [
+          ["r015-dronefly", 5.4, 4, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["635853", 0.77, 3.1, 1.04, 28, 15800, -4, 0.2, 0.002, 0.4]
+        ],
+        [
+          ["r015-dronefly", 10.8, 4, 1, 28, 15800, 0, 0, 0.002, 0.08],
+          ["635853", 0.77, 3.1, 0.92, 28, 15800, -4, 0.2, 0.002, 0.4]
+        ]
+      ],
+      "sha256": "72d05272a55f6129523e6778c4328417ca0dcbfd1940298bb0719b027247788c",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0]
+    },
+    "rotor-large": {
+      "seconds": 4.6,
+      "level": -27,
+      "loop": false,
+      "takes": [
+        [["r015-helicopter", 0, 4.55, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-helicopter", 5.6, 4.55, 1, 28, 15800, 0, 0, 0.002, 0.08]],
+        [["r015-helicopter", 11.2, 4.55, 1, 28, 15800, 0, 0, 0.002, 0.08]]
+      ],
+      "sha256": "a7155fb610d81c7e628a89c6c81cc2fbae8638f4c07aac16f4347ade9d45686f",
+      "momentaryMaxLUFS": [-27.0, -27.0, -27.0]
+    },
+    "burn-retro": {
+      "seconds": 3.75,
+      "level": -27,
+      "loop": true,
+      "takes": [
+        [
+          ["322178", 1.38, 5.05, 0.92, 28, 15800, 0, 0, 0.002, 0.08],
+          ["r015-fighter", 0.31, 4.75, 1, 28, 15800, -7, 0.0, 0.002, 0.08]
+        ]
+      ],
+      "rotateSamples": 0,
+      "sha256": "394f9c80264f03e47abdd1543b81dea834da7735d29d212d7b80766169c96570",
+      "momentaryMaxLUFS": [-27.0]
+    },
+    "jet-light": {
+      "seconds": 3.42,
+      "level": -24,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-ignition", 0, 3.4, 0.85, 28, 15800, 0, 0, 0.002, 0.08],
+          ["322178", 0.77, 3.3, 0.96, 28, 15800, -4, 0.05, 0.002, 0.38]
+        ],
+        [
+          ["r015-ignition", 4, 3.4, 0.85, 28, 15800, 0, 0, 0.002, 0.08],
+          ["322178", 0.77, 3.3, 0.89, 28, 15800, -4, 0.05, 0.002, 0.38]
+        ],
+        [
+          ["r015-ignition", 8, 3.4, 0.85, 28, 15800, 0, 0, 0.002, 0.08],
+          ["322178", 0.77, 3.3, 0.93, 28, 15800, -4, 0.05, 0.002, 0.38]
+        ]
+      ],
+      "sha256": "46abcf3967c8518d5d5c90f4c1d46390d48f49e13867c8e8b542c94c5f7c8714",
+      "momentaryMaxLUFS": [-24.0, -24.0, -24.0]
+    },
+    "start-t1": {
+      "seconds": 4.15,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-diesel", 0, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-diesel", 6.4, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-diesel", 12.8, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]]
+      ],
+      "sha256": "5ab70d535964c82219f4a3f422ddac06d90c4074af45b4d83ef3979213d456e4",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "start-t2": {
+      "seconds": 4.15,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-alternator", 0, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-alternator", 6.5, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-alternator", 13, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]]
+      ],
+      "sha256": "95cae3e648165f6cc657f39b2d242f880459f84c45bed7dfc32c57c796190b03",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "start-t3": {
+      "seconds": 4.15,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-piston", 0, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-piston", 6.6, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-piston", 13.2, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]]
+      ],
+      "sha256": "b999a652e767264afd29b0a2e9e186113ca4421147f41b5aed16805ef0482596",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "start-t4": {
+      "seconds": 4.15,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [
+          ["r015-turbine", 0, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42],
+          ["704945", 8.3, 4.13, 1, 28, 15800, -1, 0, 0.002, 0.42]
+        ],
+        [
+          ["r015-turbine", 6.4, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42],
+          ["704945", 8.3, 4.13, 0.93, 28, 15800, -1, 0, 0.002, 0.42]
+        ],
+        [
+          ["r015-turbine", 12.8, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42],
+          ["704945", 8.3, 4.13, 1.07, 28, 15800, -1, 0, 0.002, 0.42]
+        ]
+      ],
+      "sha256": "8ec2b224c1ab888a570db2656df3ac4f373f2be110321b40b8556b8b3387d6ef",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    },
+    "start-t5": {
+      "seconds": 4.15,
+      "level": -25,
+      "loop": false,
+      "takes": [
+        [["r015-arc", 0, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-arc", 6.3, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]],
+        [["r015-arc", 12.6, 4.13, 1, 28, 15800, 0, 0, 0.002, 0.42]]
+      ],
+      "sha256": "3644cc9f45e67fea0d0466f9bdf5edda38bf7c1275b406ab8f35c9b1918d6c1d",
+      "momentaryMaxLUFS": [-25.0, -25.0, -25.0]
+    }
+  }
+}
