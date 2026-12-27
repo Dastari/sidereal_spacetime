@@ -6,6 +6,8 @@ import type { AuthoredPrimitive } from "../prefab-ship/wayfarer-authored-study";
 const PLINTHS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   // Over the edge of the drone bay, on the version with one.
   "fed.l.bastion": { flak: 0.3 },
+  // Clear the sensor dish between the two forward mining heads.
+  "ind.m.mule": { "drill-a": 0.65, "drill-b": 0.65 },
   // Over the missile pod beside it and the flak gun ahead of it.
   "rj.l.maw": { guns: 1.8 },
   // Over the barrels of the autocannon beside it.
