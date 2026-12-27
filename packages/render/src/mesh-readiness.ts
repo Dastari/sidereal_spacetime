@@ -77,7 +77,9 @@ export const framePassed = (scene: Scene) =>
   );
 
 const isReady = (mesh: AbstractMesh, copied: boolean) =>
-  mesh instanceof Mesh ? mesh.isReady(true, copied) : mesh.isReady(true);
+  copied && mesh instanceof Mesh
+    ? mesh.isReady(true, true)
+    : mesh.isReady(true);
 /** Builds the shaders of meshes that will be shown, a step for each frame. The
  * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most.
  * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet. */
