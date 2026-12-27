@@ -136,7 +136,9 @@ void main(){
  // Large ones bend the next smaller ones, so that nothing lies in rows.
  vec4 a=fold(q+wave,vec2(.20,.10),vec2(.35,.10),vec2(.0,.0),point);
  // The fog ends where the area ends, along its banks. Outside nothing more is read.
- vec2 lies=clamp(at.xz,-${LIES_EDGE},${LIES_EDGE})+(a.xw-vec2(.5,.4))*vec2(260.,220.);
+ // Further out, where more of it is seen at once, it has wide bays and tongues, or it would be a straight line.
+ float bays=smoothstep(fogFar.y,fogFar.y+420.,gone);
+ vec2 lies=clamp(at.xz,-${LIES_EDGE},${LIES_EDGE})+(a.xw-vec2(.5,.4))*vec2(260.,220.)*(1.+1.5*bays)+wave*1700.*bays;
  float whole=min(1.,texture2DLodEXT(areaLies,fogLies.xy+vec2(lies.x,-lies.y)*fogLies.w,0.).r/max(.004,fogLies.z));
  if(whole<.01)discard;
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);

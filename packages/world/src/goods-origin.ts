@@ -55,6 +55,15 @@ export function takeLot(
   }
   return taken;
 }
+/** The origins of so many units that all come from one place. */
+export const originsOf = (
+  id: string,
+  quantity: number,
+  source?: string,
+): Origins => ({
+  crafted: source === CRAFTED_ITEM_SOURCE ? { [id]: quantity } : {},
+  shop: source === SHOP_ITEM_SOURCE ? { [id]: quantity } : {},
+});
 /** So many units of one product, one lot for each origin. */
 export function lotsOf(
   id: string,

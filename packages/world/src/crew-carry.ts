@@ -57,6 +57,7 @@ import { clearAim } from "./combat";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { waysAround } from "./crate-ways";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { groundWrapper } from "./inventory-ground";
 import { groundItemsInSight } from "./inventory-operations";
@@ -444,7 +445,11 @@ export function putLoadDown(
     if (args.containerId) fail("A crate stands on a floor");
     const now = ctx.timestamp.microsSinceUnixEpoch;
     if (!canAccessShipCargo(ctx, at.shipId, actor, now))
-      fail("Ship cargo access denied");
+      fail(
+        ctx.db.stationVisit?.characterId.find(actor.id)
+          ? "Loose crates may not stand here. Carry it back to your ship"
+          : "Ship cargo access denied",
+      );
     forget(ctx, actor.id);
     standCrate(ctx, row.subjectId, { ...at, ...args });
     // Out of reach: the whole step is taken back, and the load is still in the arms.
@@ -596,6 +601,8 @@ function standCrate(
   id: string,
   to: Pick<Place, "shipId" | "deckId" | "x" | "y"> & { quarterTurns: number },
   floorOnly = false,
+  /** What nobody chose the place for may not close a way. */
+  open?: ReturnType<typeof waysAround>,
 ) {
   const crate = ctx.db.shipCargoContainer.id.find(id);
   if (!crate) fail("Cargo container not found");
@@ -618,6 +625,15 @@ function standCrate(
   if (floorOnly && check.baseZM) fail("No free floor there");
   if (placeKeptForBeam(ctx.db, shipId, deckId, check.footprint))
     fail(CRATE_IN_BEAM);
+  if (open) {
+    const binding = shipPrefabBinding(ctx.db, shipId),
+      { polygonM } = projectCargoFootprintToShipLocal({
+        ...check.footprint,
+        quarterTurns,
+        prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
+      });
+    if (!open(polygonM)) fail("It would block the way");
+  }
   const { centreM, accessPointM } = resolveShipLocalCargoPlacement(ctx, {
     ...check.footprint,
     containerId: id,
@@ -646,12 +662,29 @@ function standCrate(
   markShipFlightDirty(ctx, shipId);
 }
 
-/** To the nearest free floor around this place. In a full room it goes back where it stood, or
- * wherever the deck has room. */
-function dropCrate(ctx: Context, id: string, at: Place) {
+/** To the nearest free floor around this place where it closes no way. False: there is none. When
+ * nobody can hold it any longer it then goes back where it stood, or wherever the deck has room. */
+function dropCrate(
+  ctx: Context,
+  id: string,
+  at: Place | undefined,
+  held: boolean,
+): boolean {
   const crate = ctx.db.shipCargoContainer.id.find(id);
-  if (!crate) return;
-  const binding = shipPrefabBinding(ctx.db, at.shipId),
+  if (!crate) return true;
+  if (!at) {
+    if (held) return false;
+    if (tryCrate(ctx, id, crate, false)) return true;
+    const from = ctx.db.inventoryContainer.id.find(id);
+    if (!from) return false;
+    at = {
+      ...{ shipId: crate.shipId, deckId: crate.deckId, elevationM: 0 },
+      ...{ x: from.localX, y: from.localY },
+    };
+  }
+  const instance = ctx.db.constructionInstance.id.find(at.shipId),
+    open = instance ? waysAround(ctx, instance, at.deckId, id) : undefined,
+    binding = shipPrefabBinding(ctx.db, at.shipId),
     metres = (x: number, y: number) =>
       projectCargoFootprintToShipLocal({
         x,
@@ -673,51 +706,68 @@ function dropCrate(ctx: Context, id: string, at: Place) {
       near.push({ x, y, m: Math.hypot(mx - at.x, my - at.y) });
     }
   near.sort((a, b) => a.m - b.m);
-  const tryAt = (
-    to: Parameters<typeof standCrate>[2],
-    floorOnly: boolean,
-  ): boolean => {
-    try {
-      standCrate(ctx, id, to, floorOnly);
-      return true;
-    } catch (error) {
-      if (error instanceof SenderError) return false;
-      throw error;
-    }
-  };
   const around = (from: number, to: number) =>
     near.some(
       ({ x, y, m }) =>
         m >= from &&
         m < to &&
-        tryAt(
+        tryCrate(
+          ctx,
+          id,
           { shipId: at.shipId, deckId: at.deckId, x, y, quarterTurns: 0 },
           true,
+          open,
         ),
     );
-  if (!around(0, FALLS_WITHIN_M) && !tryAt(crate, false))
-    around(FALLS_WITHIN_M, Infinity);
+  return (
+    around(0, FALLS_WITHIN_M) ||
+    (!held &&
+      (tryCrate(ctx, id, crate, false) || around(FALLS_WITHIN_M, Infinity)))
+  );
+}
+function tryCrate(...args: Parameters<typeof standCrate>): boolean {
+  try {
+    standCrate(...args);
+    return true;
+  } catch (error) {
+    if (error instanceof SenderError) return false;
+    throw error;
+  }
 }
 
 /** The load falls. It is there for everybody again, at the feet of the carrier or, when the body is
- * gone from the deck, where it stood last. */
+ * gone from the deck, where it stood last. With `held` a crate that finds no place near stays in the
+ * arms. */
 export function letGo(
   ctx: Context,
   characterId: string,
-  row = ctx.db.crewCarry?.characterId.find(characterId),
-) {
-  if (!row) return;
+  row = ctx.db.crewCarry?.characterId.find(characterId) ?? undefined,
+  held = false,
+): boolean {
+  if (!row) return true;
   const actor = ctx.db.character.id.find(characterId),
-    last = ctx.db.crewCarryStep.characterId.find(characterId),
-    under = actor && floorUnder(ctx, actor);
+    step = ctx.db.crewCarryStep.characterId.find(characterId),
+    under = actor && floorUnder(ctx, actor),
+    // Somebody who kept it in the arms may stand where no crate can.
+    last =
+      step &&
+      row.kind === "crate" &&
+      !(actor && mayStand(ctx, actor, step.shipId))
+        ? undefined
+        : (step ?? undefined);
   forget(ctx, characterId);
   const at =
     under && (row.kind === "item" || mayStand(ctx, actor, under.shipId))
       ? under
       : last;
-  if (!at) return;
-  if (row.kind === "crate") dropCrate(ctx, row.subjectId, at);
-  else lay(ctx, row.subjectId, at);
+  if (row.kind === "crate") {
+    if (!dropCrate(ctx, row.subjectId, at, held) && held && step) {
+      ctx.db.crewCarry.insert(row);
+      ctx.db.crewCarryStep.insert(step);
+      return false;
+    }
+  } else if (at) lay(ctx, row.subjectId, at);
+  return true;
 }
 /** Crates stand on ships whose cargo the carrier may use. On a station its beams and lifts carry
  * them. */
@@ -740,6 +790,9 @@ export function letGoAboard(ctx: Context, shipId: string) {
       letGo(ctx, row.characterId, row);
 }
 
+/** Where somebody found no floor for a crate: it is tried again a step further on. */
+const noFloorAt = new Map<string, { x: number; y: number }>();
+
 /** Once a world step. */
 export function stepCarried(ctx: Context) {
   for (const row of [...ctx.db.crewCarry.iter()]) {
@@ -756,12 +809,15 @@ export function stepCarried(ctx: Context) {
     }
     const now = counters(ctx, id),
       at = actor && last && floorUnder(ctx, actor);
+    if (!at || !actor.connected || isDead(ctx, id) || seated(ctx, actor)) {
+      letGo(ctx, id, row);
+      continue;
+    }
+    const tried = noFloorAt.get(id);
     if (
-      !at ||
-      !actor.connected ||
-      isDead(ctx, id) ||
-      seated(ctx, actor) ||
-      (row.arms === 2 && actor.sprinting) ||
+      (row.arms === 2 &&
+        actor.sprinting &&
+        !(tried && Math.hypot(at.x - tried.x, at.y - tried.y) < STEP_M)) ||
       now.stuns > last.stuns ||
       (now.hits > last.hits &&
         ctx.db.characterVitals.characterId.find(id)!.lastHitDamage >=
@@ -770,13 +826,16 @@ export function stepCarried(ctx: Context) {
         row.kind === "crate" &&
         !mayStand(ctx, actor, at.shipId))
     ) {
-      letGo(ctx, id, row);
-      continue;
+      noFloorAt.delete(id);
+      if (letGo(ctx, id, row, true)) continue;
+      if (noFloorAt.size > 256) noFloorAt.clear();
+      noFloorAt.set(id, at);
     }
     if (
       at.shipId !== last.shipId ||
       at.deckId !== last.deckId ||
       now.hits !== last.hits ||
+      now.stuns !== last.stuns ||
       Math.hypot(at.x - last.x, at.y - last.y) >= STEP_M
     )
       ctx.db.crewCarryStep.characterId.update({ ...last, ...at, ...now });

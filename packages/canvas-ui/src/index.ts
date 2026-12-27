@@ -447,6 +447,8 @@ export interface QuestGuide {
   y: number;
   distance: number;
   label: string;
+  /** The player, and the person it leads to: the mark stands over them, never on them. */
+  bodies?: readonly Rect[];
 }
 /** So long the game says how a weapon comes up. */
 const NEW_PLAYER_LEVEL = 3;
@@ -1784,7 +1786,13 @@ export function createGameUI(
       framed,
       edge: placed,
       guide: guide?.shown
-        ? { ...guide, y: aboveWords({ ...guide.marker, ...guide }, words) }
+        ? {
+            ...guide,
+            y: aboveWords(
+              { ...guide.marker, ...guide },
+              tipBox ? [...words, tipBox] : words,
+            ),
+          }
         : undefined,
     };
   };
@@ -1794,7 +1802,16 @@ export function createGameUI(
     const at = state.interior ? actions.questGuide?.() : undefined;
     if (!at) return;
     const x = at.x / ui.scale,
-      y = at.y / ui.scale;
+      over = aboveWords(
+        { x, y: at.y / ui.scale, label: at.label },
+        (at.bodies ?? []).map((r) => ({
+          ...{ x: r.x / ui.scale, y: r.y / ui.scale },
+          ...{ w: r.w / ui.scale, h: r.h / ui.scale },
+        })),
+      ),
+      // At the upper edge there is no room over somebody.
+      y = over > 40 ? over : at.y / ui.scale,
+      mark = markerBounds({ x, y, label: at.label });
     return {
       x,
       y,
@@ -1804,13 +1821,7 @@ export function createGameUI(
         y > 40 &&
         y < ui.height - 60 &&
         // Not under a panel: there it goes to the edge like every other mark.
-        !instruments.some(
-          (r) =>
-            x > r.x - 16 &&
-            x < r.x + r.w + 16 &&
-            y > r.y - 44 &&
-            y < r.y + r.h + 16,
-        ),
+        !instruments.some((r) => overlaps(mark, r)),
       marker: {
         kind: "objective" as const,
         dx: x - ui.width / 2,
@@ -1942,8 +1953,9 @@ export function createGameUI(
     if (factions.open || skills.open) return "";
     if (tactical.open)
       return tactical.revision() + targetRevision(targetView());
-    if (!kitGallery.isOpen() && !actions.readService?.()) tracked = bearings();
     const talk = talking();
+    if (!kitGallery.isOpen() && !actions.readService?.() && !(ui.phone && talk))
+      tracked = bearings();
     const activeScene =
       state.hasActor && state.connected && !menu
         ? currentActions.scene?.()
@@ -2730,6 +2742,9 @@ export function createGameUI(
       chat.draw(ui.height);
       return;
     }
+    // A page over the whole screen: nothing of the game shines through its words.
+    if (ui.phone && talking() && !currentActions.scene?.())
+      return talkWindow.draw(ui);
     if (
       ui.phone &&
       !inventory?.isOpen() &&
@@ -2778,6 +2793,12 @@ export function createGameUI(
             { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
           ).rects;
           return said.length > 0;
+        },
+        goal: (area) => {
+          const goal = ui.phone!.goalOf(currentActions.quests?.()),
+            open = actions.openService;
+          if (goal)
+            ui.phone!.goalLine(ui, area, goal, open && (() => open("quests")));
         },
         quick: (i) =>
           state.inventory && inventory?.quickItem(i, state.inventory),
@@ -3283,7 +3304,7 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (state.lockPanel && state.connected) {
+      } else if (state.lockPanel && state.connected && !talking()) {
         const panel = state.lockPanel;
         drawLockPanel(
           ui,
@@ -3426,6 +3447,8 @@ export function createGameUI(
           anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
           avoid: [
             ...(tip.avoid ?? []).map(onUi),
+            // Never over whoever the followed quest leads to.
+            ...(actions.questGuide?.()?.bodies ?? []).map(onUi),
             ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
               speechRoom({
                 x: x / ui.scale,

@@ -36,6 +36,7 @@ import {
 } from "./talk";
 import { drawHangarPanel, hangarPanelHeight } from "./hangar-panel";
 import { createResearchDesk } from "./research-desk";
+import { goalLine } from "./phone/goal";
 import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
 import {
@@ -485,6 +486,14 @@ const lift: KitPage = {
           height: 196,
           draw: (r) =>
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
+        },
+        {
+          label: "The next step on a phone",
+          height: 112,
+          draw: (r) =>
+            QUESTS.forEach((q, i) =>
+              goalLine(ui, { ...r, y: r.y + i * 56, h: 52 }, q, () => {}),
+            ),
         },
         {
           label: "Without a quest: what one could do in space",

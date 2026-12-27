@@ -27,6 +27,7 @@ import { FLOOR_PLATE_M } from "./construction-standing-support";
 import { bodyPresentation } from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
 import { requireDeveloper } from "./developer";
+import { publishedDesignAboard } from "./developer-draft-vessel";
 import { leftCharacterSafety } from "./developer-safety";
 import { furnishingState } from "./ship-furnishings-tables";
 import { publishedShipExterior } from "./shared-world-views";
@@ -197,7 +198,10 @@ const stationFound = (host: Row): DeveloperFound => ({
 });
 const shipFound = (db: Db, id: string, name?: string): DeveloperFound => {
   const instance = db.constructionInstance.id.find(id),
-    design = instance?.blueprintId.split(":").slice(1).join(" ") ?? "";
+    published = publishedDesignAboard(db, id),
+    design = published
+      ? `${published.name}, published rev ${published.revision}`
+      : (instance?.blueprintId.split(":").slice(1).join(" ") ?? "");
   return {
     kind: "ship",
     id,
