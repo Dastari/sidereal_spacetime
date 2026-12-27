@@ -25,6 +25,8 @@ const quiet: Partial<Record<Family, "light" | "rifle" | "heavy">> = {
   "assault-rifle": "rifle",
   "sniper-rifle": "heavy",
   shotgun: "heavy",
+  // Until a dedicated take exists, keep the heavy suppressor bank and the gun's own spin and weight.
+  "heavy-gun": "heavy",
 };
 type Base = StandardProfileId | `ballistic.${Family}.quiet`;
 /** `.quiet` and `.cylinder` come from the weapon's row in `@sidereal/content/weapon-sound`. */
