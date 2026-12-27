@@ -1,3 +1,4 @@
+import { prefabSeats, qualifyPrefabBed, shipSeatPose } from "./prefab-seats";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import {
   deriveInterior,
@@ -162,5 +163,17 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
       return !!locker && !locker.approachesM.some((p) => free(p) && front(p));
     })
     .map(({ name }) => name);
+  // Reuse the same flood from the bunk. A table may have a side against a wall,
+  // but every usable place needs a route and every mattress must accept a sleeper.
+  for (const spot of prefabSeats(ship, catalog)) {
+    if (!qualifyPrefabBed(frame, spot)) {
+      if (shipSeatPose(spot) === "lie") missed.push(spot.placementId);
+    } else if (
+      !reached.some(
+        ([x, y]) => Math.hypot(x - spot.approachX, y - spot.approachY) < 0.2,
+      )
+    )
+      missed.push(spot.placementId);
+  }
   return noSeat ? ["pilot chair", ...missed] : missed;
 }
