@@ -442,3 +442,14 @@ test("the range and switchboard share their window actions and keep their settin
   expect(arena.sheet().headline).toContain("2 in the arena");
   expect(arena.room()).toEqual({ title: "Arena", icon: "drone" });
 });
+
+test("the bedside page never puts readings on the room or busy picture", () => {
+  const size = SAMPLE_SIZES.find((s) => s.id === "monitor.medical")!;
+  const personal = open("vitals", size, "medical");
+  expect(personal.said).toContain("78 / 100");
+  for (const viewer of ["busy", "nobody"] as const) {
+    const other = open("vitals", size, "medical", viewer);
+    expect(other.makeView).not.toHaveBeenCalled();
+    expect(other.said.join(" ")).not.toMatch(/78|16%/);
+  }
+});

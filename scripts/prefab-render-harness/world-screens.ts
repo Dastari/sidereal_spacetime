@@ -30,6 +30,10 @@ interface Look {
   turn?: number;
   /** Nothing is on the glass and no camera draws: the station as it was before. */
   off?: boolean;
+  /** With ?pages, preview the actual device in place using the kit samples. */
+  device?: string;
+  theme?: import("@sidereal/content/world-screens").ScreenTheme;
+  drill?: boolean;
   look?: "colour" | "phosphor" | "dusk";
   /** Another state for some of the pictures, by slot. */
   states?: Record<number, "no-signal" | "no-access">;
@@ -97,6 +101,14 @@ async function main() {
     };
   }
   let close: { x: number; y: number; view: Look["close"] } | undefined;
+  const { stationPageScreens } = await import("@sidereal/sim/page-screens");
+  const { createScreenPage, createSheetView, stationSignKit } =
+    await import("../../packages/canvas-ui/src/screens");
+  const { sampleSource } =
+    await import("../../packages/canvas-ui/src/screens/samples");
+  const { STATION_AT_REST } = await import("@sidereal/content/station-panels");
+  const pages = new URLSearchParams(location.search).has("pages");
+  let theme: Look["theme"], device: Look["device"];
   const world = await createWorld(canvas, () => {}, {
     ...(ship
       ? { construction: { ...ship, deckId: "deck-0" } }
@@ -107,6 +119,29 @@ async function main() {
             planRevision: KEYSTONE_PLAN.revision,
           },
         }),
+    signKit: pages ? stationSignKit : undefined,
+    pageDrawing: !pages
+      ? undefined
+      : (screen) => {
+          const source = sampleSource(
+            screen.shows.kind === "page" ? screen.shows.page : "cameras",
+            () => host.ui?.invalidate(),
+          );
+          const host = createScreenPage({
+            view: () => createSheetView(source, () => {}),
+            room: () => source.room(),
+            reducedMotion: () => true,
+          });
+          const paint = host.paint;
+          host.paint = (g, size, screen, now) =>
+            paint(
+              g,
+              size,
+              theme && screen.id === device ? { ...screen, theme } : screen,
+              now,
+            );
+          return host;
+        },
     blocksCameraInput: () => !zooming,
     onLoadError: (m) => (failed = m),
     onScene: (scene) => {
@@ -115,6 +150,7 @@ async function main() {
       counts = new SceneInstrumentation(scene);
     },
     onFrameCamera: (camera) => {
+      if (device && !close) return;
       camera.alpha = ((turn - 90) * Math.PI) / 180;
       if (!close?.view) return;
       const [height, tilt, away] = close.view;
@@ -182,6 +218,8 @@ async function main() {
   const look = async (l: Look) => {
     const deck = l.deck ?? 3;
     turn = l.turn ?? 180;
+    theme = l.theme;
+    device = l.device;
     close = l.close && {
       ...{ x: l.at[0], y: l.at[1] },
       view: [
@@ -215,6 +253,11 @@ async function main() {
         selfCharacterId: "me",
         crewAppearance: dressed(marine),
         screenPeople: ship ? [] : people(),
+        reducedMotion: pages,
+        pageScreens: l.device ? { used: l.device } : undefined,
+        stationState: l.drill
+          ? { ...STATION_AT_REST, level: "evacuation", drill: true }
+          : undefined,
         watch: { conduct: {}, broken: [], watching: [], notices: [] },
         stationScreens: {
           feeds:
@@ -307,7 +350,24 @@ async function main() {
   };
   clearInterval(pump);
   Object.assign(window, {
-    __screens: { look, picture, save, scene: stage, realNow },
+    __screens: {
+      look,
+      picture,
+      save,
+      scene: stage,
+      realNow,
+      devices: stationPageScreens(station),
+      pointer(id: string, clientX: number, clientY: number) {
+        const at = world.pageScreenPoint({ clientX, clientY }, id);
+        if (!at) return;
+        const host = world.pageScreenDrawing(id) as ReturnType<
+          typeof createScreenPage
+        >;
+        for (const kind of ["move", "down", "up"] as const)
+          host.input?.({ kind, ...at, button: 0 });
+        return host.ui?.hits.map((h) => h.id);
+      },
+    },
     __ready: true,
   });
 }

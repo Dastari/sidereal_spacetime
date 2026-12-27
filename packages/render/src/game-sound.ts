@@ -287,6 +287,7 @@ export function createSoundscape(
     else if (
       cue === "gate-charge" ||
       cue === "gate-charge-ring" ||
+      cue === "shield" ||
       cue === "target-pick"
     ) {
       if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
@@ -306,7 +307,8 @@ export function createSoundscape(
     let head: AudioNode = voice,
       dull: BiquadFilterNode | undefined;
     const throughHull =
-      mix.touching() && (cue === "explosion" || cue === "hull-hit");
+      mix.touching() &&
+      (cue === "explosion" || cue === "hull-hit" || cue.startsWith("impact-"));
     if (throughHull || (from?.muffle ?? 0) > CLEAR) {
       dull = ctx.createBiquadFilter();
       dull.type = "lowpass";
