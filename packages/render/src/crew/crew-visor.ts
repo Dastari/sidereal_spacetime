@@ -157,6 +157,9 @@ export function createVisorMotion(
 /** The room behind an open visor, in helmet voxels: hair and beard stay inside the shell and over
  * the chin seal. -Z is forward. */
 const OPENING = { x: 8.6, bottom: 43, top: 51.4, front: -8.6 };
+/** The openings sit high: behind them the eyes would lie on the chin seal and the mouth below it.
+ * So the head stands this much higher inside the shell, helmet voxels. */
+const RAISE = 3;
 
 /**
  * Trim hair or a beard to the opening of a helmet. The styles are built of closed blocks, so moving
@@ -195,7 +198,7 @@ export function fitBehindVisor(meshes: readonly AbstractMesh[]) {
       const [x, y, z] = [0, 1, 2].map((c) => source[3 * i + c] * 32);
       const cut = [
         Math.max(-OPENING.x, Math.min(OPENING.x, x)),
-        Math.max(OPENING.bottom, Math.min(OPENING.top, y)),
+        Math.max(OPENING.bottom, Math.min(OPENING.top, y + RAISE)),
         Math.max(OPENING.front, z),
       ];
       const b = root(i);
@@ -228,8 +231,9 @@ export function fitBehindVisor(meshes: readonly AbstractMesh[]) {
 
 type Attributes = { kind: string; stride: number; data: number[] }[];
 
-/** The triangles of a geometry above a height, with new corners along the cut. */
-function geometryAbove(source: Geometry, height: number) {
+/** The triangles of a geometry above a height, with new corners along the cut, and that much
+ * higher. Its top stays where it was, inside the shell. */
+function geometryAbove(source: Geometry, height: number, raise: number) {
   const kinds: Attributes = source.getVerticesDataKinds().map((kind) => ({
     kind,
     stride: source.getVertexBuffer(kind)!.getSize(),
@@ -265,6 +269,11 @@ function geometryAbove(source: Geometry, height: number) {
     for (let c = 2; c < shape.length; c++)
       kept.push(shape[0], shape[c - 1], shape[c]);
   }
+  let top = -Infinity;
+  for (let i = 1; i < heights.data.length; i += 3)
+    top = Math.max(top, heights.data[i]);
+  for (let i = 1; i < heights.data.length; i += 3)
+    heights.data[i] = Math.min(top, heights.data[i] + raise);
   const cut = new Geometry(`${source.id}-above-seal`, source.getScene());
   for (const { kind, stride, data } of kinds)
     cut.setVerticesData(kind, new Float32Array(data), false, stride);
@@ -295,7 +304,7 @@ export function createHeadCut(meshes: readonly AbstractMesh[]) {
         geometry =
           known && !known.isDisposed()
             ? known
-            : geometryAbove(whole, OPENING.bottom / 32);
+            : geometryAbove(whole, (OPENING.bottom - RAISE) / 32, RAISE / 32);
         cuts.set(whole, geometry);
       }
       const previous = mesh.geometry;

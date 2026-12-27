@@ -478,7 +478,11 @@ function buildView(
           v.applyToMesh(m);
           m.material =
             plasmaTurret(c.definition.id) && p.material?.startsWith("emit_")
-              ? plasmaLightMaterial(scene, p.material.startsWith("emit_c"))
+              ? plasmaLightMaterial(
+                  scene,
+                  p.material.startsWith("emit_c") ? "chamber" : "lamp",
+                  doc.theme,
+                )
               : (solarCellMaterial(scene, c.definition.id, p.material) ??
                 roleSlotMaterial(
                   scene,

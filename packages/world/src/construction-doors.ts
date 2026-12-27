@@ -1,4 +1,5 @@
 import { inSomeonesArms } from "./cargo-in-beam";
+import { deckGeometryCache } from "./deck-geometry-cache";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -77,22 +78,19 @@ const REVIEW_DURATION_SECONDS = 1,
   MAX_MOVING_DOORS = 256;
 // Walking and nearby interactions use the same immutable plan. Keep its
 // decoded origin with the static collision mesh, never the live door or cargo state.
-const baseCache = new Map<
-  string,
-  {
-    source: string;
-    base: CompiledDeckCollision;
-    origin?: readonly [number, number];
-    prefab?: {
-      doc: ShipPrefabDocumentV1;
-      catalog: PrefabComponentCatalog;
-      deckOrder: number;
-      jumpDrive: Partial<Record<QuantumTankSize, readonly DeckObstacle[]>>;
-    };
-    /** What is solid with the doors, crates and machines of `now`, as it was last asked for. */
-    solid?: { now: string; frame: DeckCollisionFrame };
-  }
->();
+const baseCache = deckGeometryCache<{
+  source: string;
+  base: CompiledDeckCollision;
+  origin?: readonly [number, number];
+  prefab?: {
+    doc: ShipPrefabDocumentV1;
+    catalog: PrefabComponentCatalog;
+    deckOrder: number;
+    jumpDrive: Partial<Record<QuantumTankSize, readonly DeckObstacle[]>>;
+  };
+  /** What is solid with the doors, crates and machines of `now`, as it was last asked for. */
+  solid?: { now: string; frame: DeckCollisionFrame };
+}>((row) => row.source.length);
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
 export function clearConstructionCollisionCache() {
   baseCache.clear();
@@ -206,10 +204,10 @@ function safePrefabJumpBinding(
     return undefined;
   }
 }
-const originCache = new Map<
-  string,
-  { source: string; origin?: readonly [number, number] }
->();
+const originCache = deckGeometryCache<{
+  source: string;
+  origin?: readonly [number, number];
+}>((row) => row.source.length);
 /** Prefab origin of an instance's stored plan, or undefined. The plan is a large text that changes
  * only at a refit, and walking asks for it at every step, so it is read once per text. */
 export function instancePrefabOrigin(instance: {
@@ -224,7 +222,6 @@ export function instancePrefabOrigin(instance: {
     } catch {
       origin = undefined;
     }
-    if (originCache.size >= 32) originCache.clear();
     cached = { source: instance.documentJson, origin };
     originCache.set(instance.id, cached);
   }
@@ -315,7 +312,6 @@ export function constructionCollision(
         deckId,
         compilePublishedNativeExternalAirlock,
       );
-    if (baseCache.size >= 32) baseCache.clear();
     const width = document.boundaryKit?.revision === "r001" ? 0.0625 : 0;
     const base = compileDeckCollision(document.layout, deckId, {
       shipId: instance.id,

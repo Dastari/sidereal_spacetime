@@ -162,7 +162,26 @@ export function overheadBox(
   // bottom still clears a two-metre passage, also at the normal camera.
   const bottom =
     SIGN_BOTTOM_M - (strip ? GUIDE_STRIP_M * Math.cos(SIGN_LEAN) : 0);
-  return { sides, at: at as StationPoint, width, height, bottom };
+  // Hang the hotel guide over the aisle beside the pods, even with
+  // its notice strip lowered. The two posts stay in their sockets.
+  const hotel = sign.room === "hotel" && sign.id === "sign-hanging-149";
+  const stairs = sign.room === "shops" && sign.id === "sign-hanging-157";
+  // The short arms carry the beam clear of the stair landing. Slide
+  // the panel along the beam too, so the stair frame hides no arrow.
+  const offsetX = hotel ? -5.25 : 0,
+    offsetY = stairs ? 1.1 : 0;
+  if (stairs) at[0] -= 2.65;
+  at[1] += offsetY;
+  at[0] += offsetX;
+  return {
+    sides,
+    at: at as StationPoint,
+    width,
+    height,
+    bottom,
+    offsetX,
+    offsetY,
+  };
 }
 /** From the middle of a two-sided sign to each face, at its lower edge. */
 export const signHalfDepth = (height: number) =>
