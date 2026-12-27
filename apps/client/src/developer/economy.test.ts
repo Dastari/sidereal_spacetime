@@ -4,6 +4,8 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { DeveloperDone } from "@sidereal/sim/developer-change";
 import type { EconomyAnswer } from "@sidereal/sim/economy-edit";
 import { planShelves } from "@sidereal/sim/station-economy";
+import { economySettings } from "@sidereal/content/economy-factors";
+import { settingHelp } from "./setting-help";
 import { createEconomyRoom } from "./economy";
 
 vi.mock("@sidereal/canvas-ui/developer", () => ({
@@ -117,6 +119,14 @@ it("edits a setting in its own unit and previews a whole group without writing",
   const id = "setting:patrol-wait";
   expect(line(id).values).toMatchObject({ unit: "min", base: 15, price: 15 });
   view().select(id);
+  const fields = view().form!.groups.flatMap((g) => g.fields);
+  expect(fields.find((f) => f.id === "price")).toMatchObject({
+    unit: "min",
+    description: expect.stringMatching(/another patrol job/),
+  });
+  expect(fields.find((f) => f.id === "default")).toMatchObject({
+    value: "15 min",
+  });
   set("price", 30);
   expect(line(id).before).toMatchObject({ price: 15, base: 15 });
   expect(line(id).values.price).toBe(30);
@@ -132,4 +142,28 @@ it("edits a setting in its own unit and previews a whole group without writing",
     { of: { class: "settings:Jobs" }, field: "price", times: 1.2 },
   ]);
   room.close();
+});
+
+it("restores the original setting through the draft before requesting a live edit", async () => {
+  const id = "setting:patrol-wait";
+  const { view, line, live, room } = await bench({ [id]: { price: 2 } });
+  view().openTab("settings");
+  view().sections!.change("Jobs");
+  view().select(id);
+  expect(line(id).values.price).toBe(30);
+  const restore = view().form!.tools!.find((t) => t.id === "written")!;
+  if (!("action" in restore)) throw Error("Missing reset");
+  restore.action();
+  expect(line(id).values.price).toBe(15);
+  expect(live).not.toHaveBeenCalled();
+  room.close();
+});
+
+it("explains the scale and effect of material, recipe and timing controls", () => {
+  const help = (key: string) =>
+    settingHelp(economySettings.get("setting:" + key)!);
+  expect(help("workshop:mix:2:nickel-ingot")).toContain("0.5 means half");
+  expect(help("workshop:bonus")).toMatch(/bonus material/);
+  expect(help("make:iron-ingot:seconds")).toMatch(/one batch/);
+  expect(help("station-locks:warningSeconds")).toMatch(/visitor/);
 });
