@@ -89,7 +89,7 @@ function drawLight(
   // Brighter without a veil: dark ground stays dark.
   c.globalCompositeOperation = "color-dodge";
   c.globalAlpha = 1;
-  rings(1.2, 1.35, 0.1, "108,86,50");
+  rings(1.2, 1.55, 0.1, "138,122,92");
   c.restore();
 }
 
