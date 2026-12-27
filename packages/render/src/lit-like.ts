@@ -13,6 +13,8 @@ export function litLike(part: Mesh, source: Mesh, glows = false) {
   part.receiveShadows = true;
   part.isPickable = false;
   part.layerMask = source.layerMask;
+  // Drawn models are wound the other way than what is built here: seen from behind it would be dark.
+  part.sideOrientation = source.sideOrientation;
   for (const light of scene.lights)
     for (const field of ["includedOnlyMeshes", "excludedMeshes"] as const)
       if (light[field].includes(source)) {

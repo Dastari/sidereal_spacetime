@@ -4,6 +4,7 @@
  * piece itself, so they keep its colours, wear and lamps. Presentation only.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
@@ -347,6 +348,7 @@ export function createShipCupboards(
       part.material = materials()[lamp ? "lamp" : "lining"];
       part.parent = parent;
       dress(part, like, false);
+      part.sideOrientation = Material.CounterClockWiseSideOrientation;
     };
 
     // Inside: a lined case, shelves with a lighter edge, and a lamp under the top.

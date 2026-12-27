@@ -179,6 +179,8 @@ export function createGroundItems(
         if (!d) continue;
         const root = new TransformNode("ground-item:" + row.id, scene);
         root.parent = ship;
+        // Out of sight until it is known that nobody holds it.
+        root.setEnabled(false);
         entry = {
           row,
           root,
@@ -186,7 +188,7 @@ export function createGroundItems(
           x: Number.NaN,
           y: Number.NaN,
           z: Number.NaN,
-          enabled: !shown,
+          enabled: false,
           seenStamp: stamp,
           fresh: true,
         };
