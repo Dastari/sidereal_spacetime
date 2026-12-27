@@ -800,7 +800,11 @@ export type GameUIActions = FireActions &
       allowed: boolean,
     ) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
-    frameReport?: { label(): string; start(): boolean };
+    frameReport?: {
+      label(): string;
+      jumpLabel?(): string;
+      start(travel?: boolean): boolean;
+    };
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
     diagnosticsReset?: () => void;
