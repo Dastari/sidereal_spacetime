@@ -32,6 +32,7 @@ import { gridStorageOf } from "./grid-storage";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { characterLevel } from "./item-gear";
 import { createRoll } from "./item-rolls";
+import { deliveryMark } from "./stack-marks";
 import { storageOf } from "./station-shops";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
@@ -129,6 +130,7 @@ function loadShip(
           height: d.height,
           unitMassKg: d.massKg,
           nestedMassKg: 0,
+          mark: deliveryMark(definitionId, itemSource),
           maxStack,
         },
       ],
@@ -304,7 +306,9 @@ export function deliveryOptions(
                 defs.preview(row.definitionId).maxStack ?? 1,
               ),
               "",
-              SHOP_ITEM_SOURCE,
+              freightIsCrafted(ctx.db, row.id)
+                ? CRAFTED_ITEM_SOURCE
+                : SHOP_ITEM_SOURCE,
               row.grade ?? 1,
               true,
             ) > 0,

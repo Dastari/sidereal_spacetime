@@ -27,6 +27,7 @@ function build(
   plan: StationPlan,
   elevationM: (deck: number) => number,
   prints: readonly RoofPrint[],
+  worn: boolean,
 ) {
   const { texture, atlas } = createSignAtlas(scene, {
       letters: prints.map(({ text }) => text).join(""),
@@ -37,7 +38,9 @@ function build(
   material.useAlphaFromDiffuseTexture = true;
   // It is read from far off, on the dark side too.
   material.disableLighting = true;
-  material.emissiveColor = new Color3(0.92, 0.92, 0.92);
+  material.emissiveColor = worn
+    ? new Color3(0.56, 0.52, 0.45)
+    : new Color3(0.92, 0.92, 0.92);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   const meshes = new Map<string, Mesh>(),
@@ -114,6 +117,8 @@ export function createStationRoofPrint(
   parent: TransformNode,
   plan: StationPlan,
   elevationM: (deck: number) => number,
+  /** Nobody paints it again. */
+  worn = false,
 ) {
   const prints = stationPrintsBesideCodes(plan);
   let built: ReturnType<typeof build> | undefined,
@@ -136,7 +141,7 @@ export function createStationRoofPrint(
       .catch(() => undefined)
       .then(() => {
         if (disposed) return;
-        built = build(scene, parent, plan, elevationM, prints);
+        built = build(scene, parent, plan, elevationM, prints, worn);
         news = true;
         if (far) built.far(far);
         for (const room of left.keys()) show(room);

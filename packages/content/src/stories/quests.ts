@@ -5,6 +5,10 @@
  */
 import type { Condition, Quest } from "@sidereal/scripting/rules";
 
+import { keepsakeQuests } from "./keepsakes";
+import { GUN_JOBS } from "./keepsake-guns";
+import { SUIT_JOBS } from "./keepsake-suits";
+
 const ON_KEYSTONE: Condition = { is: "on-station", station: "keystone" };
 const HAS_BERTH: Condition = {
   any: [{ is: "berth", station: "keystone", state: "asked" }, ON_KEYSTONE],
@@ -730,4 +734,6 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     ],
     reward: { credits: 50, experience: 10 },
   },
+  ...keepsakeQuests(SUIT_JOBS),
+  ...keepsakeQuests(GUN_JOBS),
 };

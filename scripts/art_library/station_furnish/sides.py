@@ -14,7 +14,7 @@ AWAY = [Vector(d).normalized() for d in product((-1, 0, 1), repeat=3) if sum(map
 
 
 # What only lies inside something else, with its back to it.
-INSIDE = "fill.", "rug."
+INSIDE = "fill.", "rug.", "worn."
 
 
 def tree(p, extra=()):

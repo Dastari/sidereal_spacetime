@@ -14,7 +14,13 @@ import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
 import { shipPart, shipPartItemId } from "./ship-part-items";
-import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
+import {
+  isFleetDrop,
+  isHandmade,
+  isLoot,
+  STATION_SHOPS,
+  shopOffers,
+} from "./station-shops";
 
 export type ItemSource =
   | {
@@ -95,6 +101,8 @@ export function itemSources(d: Thing): readonly ItemSource[] {
     sources.push({ kind: "made", facility, seconds, output, inputs });
   }
   if (isContraband(d.id)) sources.push({ kind: "found", where: "Not told" });
+  else if (isFleetDrop(d.id))
+    sources.push({ kind: "found", where: "Wrecks of raiding ships" });
   else if (arenaPrize(d.id))
     sources.push({ kind: "found", where: "Won from the drones in an arena" });
   else if (isFound(d.id))

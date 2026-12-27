@@ -284,7 +284,7 @@ it("hears a rock break into parts, a part break again and a part leave a rock th
   ]);
   expect(
     heard("r", [vein("r", 900)], [vein("r", 700), vein("r~3.0", 195)]),
-  ).toEqual(["rock-shatter"]);
+  ).toEqual(["rock-breakaway", "rock-shatter"]);
   // A neighbour whose name begins alike, or a part seen before, is no break.
   expect(
     heard(

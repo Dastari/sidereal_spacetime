@@ -252,6 +252,26 @@ export const takes = {
   "ladder-foot": 4,
   "ladder-hand": 4,
   "strike-rock": 4,
+  bearing: 4,
+  "body-fall": 4,
+  "chat-arrival": 4,
+  "core-deploy": 4,
+  "drone-slew": 4,
+  "helmet-seat": 4,
+  "impact-armour": 4,
+  "impact-composite": 4,
+  "impact-frame": 4,
+  "lock-pins": 4,
+  "port-cage": 4,
+  "port-door": 4,
+  "port-plate": 4,
+  "port-relay": 4,
+  "port-terminal": 4,
+  "probe-data": 4,
+  sleeve: 4,
+  "suit-fasten": 4,
+  "touch-glass": 4,
+  "trade-change": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -270,6 +290,7 @@ export type ShipLoop =
   | "capital_forge"
   | "cargo"
   | "chemical_refinery"
+  | "coil-field"
   | "composite_fabricator"
   | "coolant"
   | "corridor"
@@ -302,6 +323,11 @@ export type ShipLoop =
   | "own-hangar"
   | "plasma-surge"
   | "polymer_plant"
+  | "port-draft"
+  | "port-fan"
+  | "port-mains"
+  | "port-pipes"
+  | "port-races"
   | "pulsar-beam"
   | "pulse"
   | "quarters"
@@ -333,12 +359,18 @@ export type ShipLoop =
   | "winch-up";
 const periods: Partial<Record<ShipLoop, number>> = {
   "black-hole": 36.0,
+  "coil-field": 4.9,
   "crane-travel": 11.0,
   "grey-fog": 19.0,
   "mask-breath": 14.0,
   "neutron-hum": 32.0,
   "own-hangar": 24.0,
   "plasma-surge": 22.0,
+  "port-draft": 4.7,
+  "port-fan": 5.1,
+  "port-mains": 4.2,
+  "port-pipes": 5.3,
+  "port-races": 5.65,
   "pulsar-beam": 36.0,
   pulse: 4.0,
   "radiation-shower": 24.0,
@@ -359,6 +391,34 @@ const periods: Partial<Record<ShipLoop, number>> = {
   "winch-up": 9.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const soundscapeSounds = new Set<string>([
+  "bearing",
+  "body-fall",
+  "chat-arrival",
+  "coil-field",
+  "core-deploy",
+  "drone-slew",
+  "helmet-seat",
+  "impact-armour",
+  "impact-composite",
+  "impact-frame",
+  "lock-pins",
+  "port-cage",
+  "port-door",
+  "port-draft",
+  "port-fan",
+  "port-mains",
+  "port-pipes",
+  "port-plate",
+  "port-races",
+  "port-relay",
+  "port-terminal",
+  "probe-data",
+  "sleeve",
+  "suit-fasten",
+  "touch-glass",
+  "trade-change",
+]);
 export const handlingSounds = new Set<string>([
   "arm-turn",
   "crane-carry",
@@ -712,6 +772,26 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "ladder-foot": [16838, 16820],
   "ladder-hand": [15757, 13700],
   "strike-rock": [79724, 75860],
+  bearing: [19241, 19700],
+  "body-fall": [29469, 30980],
+  "chat-arrival": [23856, 22580],
+  "core-deploy": [54170, 64580],
+  "drone-slew": [17022, 17780],
+  "helmet-seat": [23128, 25460],
+  "impact-armour": [28466, 31700],
+  "impact-composite": [28300, 31700],
+  "impact-frame": [28358, 31700],
+  "lock-pins": [23658, 22580],
+  "port-cage": [28930, 32900],
+  "port-door": [26433, 31460],
+  "port-plate": [15058, 17060],
+  "port-relay": [24249, 23300],
+  "port-terminal": [22858, 24260],
+  "probe-data": [26515, 25700],
+  sleeve: [19750, 22100],
+  "suit-fasten": [26650, 29060],
+  "touch-glass": [9541, 7700],
+  "trade-change": [22340, 18260],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",
