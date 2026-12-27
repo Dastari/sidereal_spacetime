@@ -19,6 +19,8 @@ const connection = (patch: Record<string, unknown[]> = {}) =>
       ownCurrencyChanges: rows(),
       ownFactions: rows(),
       ownJobs: rows(),
+      visibleStationPurse: rows(),
+      visibleStationDeliveries: rows(),
       ...Object.fromEntries(
         Object.entries(patch).map(([k, v]) => [k, rows(v)]),
       ),
