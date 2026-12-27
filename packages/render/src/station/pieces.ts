@@ -553,6 +553,8 @@ const roof: StationPiece<{
   clear?: readonly StationRect[];
   /** Where something stands on the roof: bare deck. */
   taken?: readonly StationRect[];
+  /** Where something lies on the plates of a hangar: no small parts there. */
+  plain?: readonly StationRect[];
   /** Small parts on the plates too (`StationPlan.detailedOutside`). */
   busy?: boolean;
 }> = (sink, { w, d, bay }) => {

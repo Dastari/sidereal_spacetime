@@ -10113,152 +10113,55 @@
       "lod1": { "triangles": 162, "vertices": 211, "draws": 1 }
     },
     {
-      "id": "outpost.rock.a",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [12.600000000000001, 10.5, 10.5],
-      "cells": [13, 11],
-      "bounds": [
-        [-5.32, -4.369, 0.0],
-        [6.0, 5.0, 9.916]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
-      "pinned": ["den:rock"],
-      "collision": [[-6.300000000000001, -5.25, 6.300000000000001, 5.25, 10.5]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 82, "vertices": 130, "draws": 1 },
-      "lod1": { "triangles": 54, "vertices": 88, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.b",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [15.75, 9.450000000000001, 8.4],
-      "cells": [16, 10],
-      "bounds": [
-        [-7.5, -4.437, 0.0],
-        [6.784, 4.5, 7.592]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [
-        [-7.875, -4.7250000000000005, 7.875, 4.7250000000000005, 8.4]
-      ],
-      "paint": "den:rock",
-      "lod0": { "triangles": 84, "vertices": 132, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.c",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [10.5, 10.5, 13.65],
-      "cells": [11, 11],
-      "bounds": [
-        [-5.0, -4.224, 0.0],
-        [4.45, 5.0, 12.414]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [[-5.25, -5.25, 5.25, 5.25, 13.65]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 86, "vertices": 136, "draws": 1 },
-      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.d",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [18.900000000000002, 14.700000000000001, 10.5],
-      "cells": [19, 15],
-      "bounds": [
-        [-9.0, -7.0, 0.0],
-        [8.644, 6.753, 9.141]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [
-        [
-          -9.450000000000001, -7.3500000000000005, 9.450000000000001,
-          7.3500000000000005, 10.5
-        ]
-      ],
-      "paint": "den:rock",
-      "lod0": { "triangles": 82, "vertices": 130, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.e",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [8.4, 7.14, 6.300000000000001],
-      "cells": [9, 8],
-      "bounds": [
-        [-3.157, -3.4, 0.0],
-        [4.0, 3.14, 5.772]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
-      "pinned": ["den:rock"],
-      "collision": [[-4.2, -3.57, 4.2, 3.57, 6.300000000000001]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 90, "vertices": 142, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
-    },
-    {
       "id": "outpost.shard.a",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [2.1, 1.6800000000000002, 1.47],
       "cells": [3, 2],
       "bounds": [
         [-1.0, -0.8, 0.0],
-        [0.918, 0.744, 1.395]
+        [1.0, 0.8, 1.4]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [
         [-1.05, -0.8400000000000001, 1.05, 0.8400000000000001, 1.47]
       ],
       "paint": "den:rock",
-      "lod0": { "triangles": 42, "vertices": 70, "draws": 1 },
-      "lod1": { "triangles": 32, "vertices": 54, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.shard.b",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [1.47, 1.26, 1.1550000000000002],
       "cells": [2, 2],
       "bounds": [
-        [-0.7, -0.582, 0.0],
-        [0.68, 0.6, 1.099]
+        [-0.7, -0.6, 0.0],
+        [0.7, 0.6, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [[-0.735, -0.63, 0.735, 0.63, 1.1550000000000002]],
       "paint": "den:rock",
-      "lod0": { "triangles": 44, "vertices": 72, "draws": 1 },
-      "lod1": { "triangles": 30, "vertices": 50, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.shard.c",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [3.1500000000000004, 2.3100000000000005, 1.8900000000000001],
       "cells": [4, 3],
       "bounds": [
         [-1.5, -1.1, 0.0],
-        [1.231, 0.942, 1.78]
+        [1.5, 1.1, 1.8]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [
         [
@@ -10267,8 +10170,8 @@
         ]
       ],
       "paint": "den:rock",
-      "lod0": { "triangles": 40, "vertices": 66, "draws": 1 },
-      "lod1": { "triangles": 36, "vertices": 60, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.lamp.red",
@@ -10310,19 +10213,91 @@
       "id": "outpost.flood",
       "group": "outpost",
       "note": "Floodlight on a bent mast",
-      "size": [1.4, 1.2, 5.2],
+      "size": [1.8, 2.0, 5.6],
       "cells": [2, 2],
       "bounds": [
-        [-0.62, -0.744, 0.0],
-        [0.62, 0.5, 4.938]
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
       ],
       "lamps": 2,
       "slots": ["primary", "secondary", "metal", "emit_a"],
       "pinned": ["den:cold", "den:iron"],
-      "collision": [[-0.7, -0.6, 0.7, 0.6, 5.2]],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
       "paint": "den:iron",
-      "lod0": { "triangles": 130, "vertices": 142, "draws": 1 },
-      "lod1": { "triangles": 74, "vertices": 112, "draws": 1 }
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.warm",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.green",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:green", "den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.red",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:iron", "den:red"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.dead",
+      "group": "outpost",
+      "note": "Floodlight whose glass is broken",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.182, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 204, "vertices": 208, "draws": 1 },
+      "lod1": { "triangles": 110, "vertices": 172, "draws": 1 }
     },
     {
       "id": "outpost.tower",
@@ -10511,6 +10486,352 @@
       "paint": "den:iron",
       "lod0": { "triangles": 204, "vertices": 272, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "outpost.portal",
+      "group": "outpost",
+      "note": "Mouth of a tunnel: a ring of steel with rails that come out of it, half the teeth of its warning gone",
+      "size": [12, 16, 8],
+      "cells": [12, 16],
+      "bounds": [
+        [-4.9, -10.5, 0.0],
+        [4.9, 5.0, 6.951]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron", "den:red", "den:rock"],
+      "collision": [[-6.0, -8.0, 6.0, 8.0, 8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 984, "vertices": 1256, "draws": 1 },
+      "lod1": { "triangles": 664, "vertices": 1232, "draws": 1 }
+    },
+    {
+      "id": "outpost.shaft.fallen",
+      "group": "outpost",
+      "note": "Shaft that fell in: the frame over it leans, its wheel still hangs, and somebody put props under the edge",
+      "size": [21, 21, 13],
+      "cells": [21, 21],
+      "bounds": [
+        [-10.451, -9.625, -9.001],
+        [10.451, 9.625, 12.667]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:green", "den:iron"],
+      "collision": [[-10.5, -10.5, 10.5, 10.5, 13]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1728, "vertices": 1784, "draws": 1 },
+      "lod1": { "triangles": 976, "vertices": 1380, "draws": 1 }
+    },
+    {
+      "id": "outpost.conveyor.30",
+      "group": "outpost",
+      "note": "Conveyor that brought the ore out of the pit, stopped with a load on it",
+      "size": [34, 7, 24],
+      "cells": [34, 7],
+      "bounds": [
+        [-1.8, -2.788, -0.101],
+        [30.9, 3.0, 23.501]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron", "den:rock"],
+      "collision": [[-17.0, -3.5, 17.0, 3.5, 24]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 3256, "vertices": 4912, "draws": 1 },
+      "lod1": { "triangles": 2748, "vertices": 4192, "draws": 1 }
+    },
+    {
+      "id": "outpost.crusher.house",
+      "group": "outpost",
+      "note": "The outdoor crusher: a funnel on legs, two drums with teeth, and the spout below",
+      "size": [12, 11, 12],
+      "cells": [12, 11],
+      "bounds": [
+        [-5.6, -4.86, -2.0],
+        [8.582, 4.86, 9.215]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron", "den:rock"],
+      "collision": [[-6.0, -5.5, 6.0, 5.5, 12]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 2548, "vertices": 3736, "draws": 1 },
+      "lod1": { "triangles": 2012, "vertices": 3584, "draws": 1 }
+    },
+    {
+      "id": "outpost.truss.28",
+      "group": "outpost",
+      "note": "Truss that holds a pad out over the void: it runs along the wall and is bolted to it",
+      "size": [28, 3, 4],
+      "cells": [28, 3],
+      "bounds": [
+        [-0.14, -1.5, -0.3],
+        [28.14, 1.75, 2.8]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "emit_a"],
+      "pinned": ["den:iron", "den:red"],
+      "collision": [[-14.0, -1.5, 14.0, 1.5, 4]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1076, "vertices": 1106, "draws": 1 },
+      "lod1": { "triangles": 636, "vertices": 754, "draws": 1 }
+    },
+    {
+      "id": "outpost.boom",
+      "group": "outpost",
+      "note": "Arm that keeps a wreck at the wall: a truss with a clamp",
+      "size": [3, 9, 3],
+      "cells": [3, 9],
+      "bounds": [
+        [-1.501, -8.99, -0.5],
+        [1.501, 0.3, 2.0]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "metal"],
+      "pinned": ["den:iron"],
+      "collision": [[-1.5, -4.5, 1.5, 4.5, 3]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 540, "vertices": 520, "draws": 1 },
+      "lod1": { "triangles": 264, "vertices": 292, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.a",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [9.4, 6.9, 0.8],
+      "cells": [10, 7],
+      "bounds": [
+        [-2.519, -3.232, -0.055],
+        [4.643, 3.379, 0.55]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-4.7, -3.45, 4.7, 3.45, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 882, "vertices": 1656, "draws": 1 },
+      "lod1": { "triangles": 306, "vertices": 576, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.b",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [6.4, 8.4, 0.8],
+      "cells": [7, 9],
+      "bounds": [
+        [-2.239, -3.189, -0.055],
+        [3.153, 3.98, 0.44]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-3.2, -4.2, 3.2, 4.2, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 686, "vertices": 1288, "draws": 1 },
+      "lod1": { "triangles": 238, "vertices": 448, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.c",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [5.4, 4.4, 0.8],
+      "cells": [6, 5],
+      "bounds": [
+        [-2.518, -2.434, -0.054],
+        [2.436, 1.967, 0.33]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "trim", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-2.7, -2.2, 2.7, 2.2, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 490, "vertices": 920, "draws": 1 },
+      "lod1": { "triangles": 170, "vertices": 320, "draws": 1 }
+    },
+    {
+      "id": "outpost.tarp",
+      "group": "outpost",
+      "note": "Canvas over a hole nobody closed, held by weights",
+      "size": [7, 5, 1.6],
+      "cells": [7, 5],
+      "bounds": [
+        [-3.84, -2.84, 0.0],
+        [3.6, 2.84, 1.014]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": ["den:cloth", "den:iron"],
+      "collision": [[-3.5, -2.5, 3.5, 2.5, 1.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 372, "vertices": 486, "draws": 1 },
+      "lod1": { "triangles": 300, "vertices": 438, "draws": 1 }
+    },
+    {
+      "id": "outpost.stairhouse",
+      "group": "outpost",
+      "note": "House over the head of a stair that comes up through a roof, beside the door it leads to",
+      "size": [6.2, 2.9, 5.4],
+      "cells": [7, 3],
+      "bounds": [
+        [-3.7, -2.45, -0.002],
+        [2.45, 0.401, 5.35]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-3.1, -1.45, 3.1, 1.45, 5.4]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 534, "vertices": 448, "draws": 1 },
+      "lod1": { "triangles": 214, "vertices": 420, "draws": 1 }
+    },
+    {
+      "id": "outpost.hoses",
+      "group": "outpost",
+      "note": "Cables and hoses that go over the edge of a roof and down the wall",
+      "size": [6, 5.5, 14],
+      "cells": [6, 6],
+      "bounds": [
+        [-2.8, -0.74, -11.269],
+        [2.8, 4.2, 0.9]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-3.0, -2.75, 3.0, 2.75, 14]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 960, "vertices": 728, "draws": 1 },
+      "lod1": { "triangles": 476, "vertices": 552, "draws": 1 }
+    },
+    {
+      "id": "outpost.scorch",
+      "group": "outpost",
+      "note": "Soot of thousands of landings, blown over the edge of a pad",
+      "size": [20, 15, 0.05],
+      "cells": [20, 15],
+      "bounds": [
+        [-9.378, -0.0, -0.001],
+        [9.767, 13.424, 0.015]
+      ],
+      "lamps": 0,
+      "slots": ["dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-10.0, -7.5, 10.0, 7.5, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 224, "vertices": 288, "draws": 1 },
+      "lod1": { "triangles": 224, "vertices": 288, "draws": 1 }
+    },
+    {
+      "id": "outpost.paint.ours",
+      "group": "outpost",
+      "note": "Painted on a roof by hand, for whoever flies over: OURS NOW",
+      "size": [16, 12, 0.05],
+      "cells": [16, 12],
+      "bounds": [
+        [-7.542, -5.309, 0.002],
+        [6.403, 5.478, 0.009]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["den:red"],
+      "collision": [[-8.0, -6.0, 8.0, 6.0, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 166, "vertices": 332, "draws": 1 },
+      "lod1": { "triangles": 166, "vertices": 332, "draws": 1 }
+    },
+    {
+      "id": "outpost.paint.pay",
+      "group": "outpost",
+      "note": "Painted on a roof by hand, for whoever flies over: PAY FIRST",
+      "size": [15, 11, 0.05],
+      "cells": [15, 11],
+      "bounds": [
+        [-6.666, -5.152, 0.0],
+        [5.899, 4.393, 0.009]
+      ],
+      "lamps": 0,
+      "slots": ["trim"],
+      "pinned": ["den:board"],
+      "collision": [[-7.5, -5.5, 7.5, 5.5, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 160, "vertices": 320, "draws": 1 },
+      "lod1": { "triangles": 160, "vertices": 320, "draws": 1 }
+    },
+    {
+      "id": "outpost.rig",
+      "group": "outpost",
+      "note": "Drill rig on tracks. It made the row of holes behind it and then stopped",
+      "size": [7, 8, 9],
+      "cells": [7, 8],
+      "bounds": [
+        [-2.2, -3.064, -0.604],
+        [2.2, 12.539, 8.406]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-3.5, -4.0, 3.5, 4.0, 9]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1068, "vertices": 1051, "draws": 1 },
+      "lod1": { "triangles": 580, "vertices": 760, "draws": 1 }
+    },
+    {
+      "id": "outpost.rubble",
+      "group": "outpost",
+      "note": "Broken stone and bits of plate at the foot of a slope",
+      "size": [9, 9, 2],
+      "cells": [9, 9],
+      "bounds": [
+        [-3.925, -3.59, -0.268],
+        [4.067, 3.76, 0.618]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": ["den:iron", "den:rock"],
+      "collision": [[-4.5, -4.5, 4.5, 4.5, 2]],
+      "paint": "den:rock",
+      "lod0": { "triangles": 952, "vertices": 1632, "draws": 1 },
+      "lod1": { "triangles": 476, "vertices": 816, "draws": 1 }
     }
   ]
 }

@@ -630,7 +630,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear, taken, busy }) {
+    roof(sink, { w, d, room, bay, clear, taken, plain, busy }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -659,7 +659,7 @@ export function stationKitPieces(
           );
         }
       const tiles = roofTiles(w, d, seed, bay, clear, taken),
-        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken);
+        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken, plain);
       for (const [x0, y0, x1, y1, z] of small ? small.stripes : [])
         sink.plate(
           "accent",

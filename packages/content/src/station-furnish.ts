@@ -81,6 +81,8 @@ export interface StationFurnish {
   outside?: StationOutsideRow[];
   /** Loose stone that drifts along with it, below the way of ships. */
   drift?: StationOutsideRow[];
+  /** By room, where that lies on its roof: x0, y0, x1, y1 in metres of the wing. */
+  roofs?: Record<string, [x0: number, y0: number, x1: number, y1: number][]>;
 }
 
 /** Use the same final placements in the game and in the geometry survey. */
