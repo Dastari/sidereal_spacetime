@@ -448,7 +448,7 @@ import {
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
-import { cargoCard, hasGridStorage } from "./grid-storage";
+import { cargoCard, hasGridStorage, shipPlan } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -2563,7 +2563,10 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
-  const loads = loadsOf(c?.db.visibleCrewCarry.iter() ?? []),
+  const loads = loadsOf(
+      c?.db.visibleCrewCarry.iter() ?? [],
+      c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
+    ),
     ownArms = c && ready ? ownLoad(c.db, actor?.id) : undefined;
   const [carry] = useState(createCarry);
   /** The own body, and where its crate would stand now. */

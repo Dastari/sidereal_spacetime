@@ -1,0 +1,125 @@
+import { expect, test, vi } from "vitest";
+import type { DbConnection } from "@sidereal/net";
+import { prefabById } from "@sidereal/content/prefabs";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  prefabConstructionDocument,
+  prefabToShipMetres,
+} from "@sidereal/sim/prefab-construction";
+import {
+  carriedTip,
+  carryCommand,
+  crateLanding,
+  liftCrateOffers,
+  liftGoodsOffers,
+} from "./crew-carry";
+
+const wren = prefabById("fed.s.wren-plan")!,
+  toShip = prefabToShipMetres(wren);
+const crate = (id: string, x: number, y: number, baseZm = 0) => ({
+  ...{ id, shipId: "ship-1", deckId: "deck-0", sizeClass: "cargo-crate-small" },
+  ...{ x, y, baseZm, quarterTurns: 0, revision: 1n },
+});
+const deck = (crates: ReturnType<typeof crate>[]) => {
+  const tables: Record<string, unknown[]> = {
+    ownConstructionInstances: [
+      {
+        id: "ship-1",
+        documentJson: JSON.stringify(
+          prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
+        ),
+      },
+    ],
+    ownConstructionDecks: [
+      { id: "deck-0", instanceId: "ship-1", elevation: 0, ceiling: 3 },
+    ],
+    ownShipCargoContainers: crates,
+  };
+  return new Proxy(
+    {},
+    {
+      get: (_, key: string) => ({
+        iter: () => (tables[key] ?? [])[Symbol.iterator](),
+      }),
+    },
+  ) as DbConnection["db"];
+};
+const load = {
+  ...{ characterId: "me", kind: "crate", look: "cargo-crate-small" },
+  ...{ quantity: 1, arms: 2, startedMicros: 1n, massKg: 40, pace: 0.8 },
+  subjectId: "held",
+};
+const here = { shipId: "ship-1", deckId: "deck-0" };
+
+test("a crate goes down on the free cells before the body, and the command sends what was shown", async () => {
+  const [x, y] = toShip([4, -1.5]),
+    [ax, ay] = toShip([5, -1.5]),
+    body = { x, y, facing: Math.atan2(ax - x, ay - y) };
+  const free = crateLanding(deck([]), load, here, body, 0)!;
+  expect(free.refusal).toBeUndefined();
+  expect(Math.hypot(free.centreM[0] - x, free.centreM[1] - y)).toBeGreaterThan(
+    0.6,
+  );
+
+  // Somebody else's crate stands there half: it goes beside that one.
+  const { x: cx, y: cy } = free.row,
+    beside = crateLanding(
+      deck([crate("other", cx, cy + 0.5)]),
+      load,
+      here,
+      body,
+      0,
+    )!;
+  expect(beside.refusal).toBeUndefined();
+  expect([beside.row.x, beside.row.y]).not.toEqual([cx, cy]);
+
+  // On another crate there is room, and up to the ceiling there is none: the hint says why.
+  const high = cargoContainerSpec("cargo-crate-small")!.heightM,
+    piles = (levels: number) =>
+      deck(
+        Array.from({ length: 9 * levels }, (_, i) =>
+          crate(
+            `c${i}`,
+            cx + (i % 3) - 1,
+            cy + (Math.floor(i / 3) % 3) - 1,
+            high * Math.floor(i / 9),
+          ),
+        ),
+      );
+  expect(crateLanding(piles(1), load, here, body, 0)!.refusal).toBeUndefined();
+  const full = crateLanding(piles(2), load, here, body, 0)!;
+  expect(full.refusal).toBeTruthy();
+  const tip = carriedTip({ load, body, landing: full, near: [] });
+  expect(tip.offers[0]).toMatchObject({
+    id: "put-down",
+    refusal: full.refusal,
+  });
+  expect(tip.note).toContain("running drops it");
+
+  const putLoadDown = vi.fn(async () => {});
+  await carryCommand(
+    { reducers: { putLoadDown } } as unknown as DbConnection,
+    { action: "down" },
+    body,
+    beside,
+  );
+  expect(putLoadDown).toHaveBeenCalledWith({
+    ...{ x: beside.row.x, y: beside.row.y, containerId: "" },
+    quarterTurns: beside.row.quarterTurns,
+  });
+});
+
+test("only what two arms can hold is offered, and what is too heavy says so", () => {
+  const offers = (sizeClass: string) =>
+    liftCrateOffers({ id: "a", label: "", sizeClass }, 1).length;
+  expect(offers("cargo-crate-small")).toBe(1);
+  expect(offers("cargo-crate-large")).toBe(0);
+  const goods = (quantity: number) =>
+    liftGoodsOffers(
+      { id: "g", definitionId: "part.rcs.sm", quantity, reachable: true },
+      1,
+    )[0];
+  expect(goods(1)?.refusal).toBeUndefined();
+  expect(goods(50)?.refusal).toMatch(/crane|drone|beam/);
+});
