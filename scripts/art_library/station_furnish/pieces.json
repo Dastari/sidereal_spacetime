@@ -1802,7 +1802,7 @@
       "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "cargo:white"],
       "collision": [[-0.44, -0.36, 0.44, 0.42, 2.06]],
       "paint": "faction",
-      "lod0": { "triangles": 2326, "vertices": 1476, "draws": 1 },
+      "lod0": { "triangles": 2198, "vertices": 1476, "draws": 1 },
       "lod1": { "triangles": 716, "vertices": 1176, "draws": 1 }
     },
     {
@@ -5859,98 +5859,6 @@
       "lod1": { "triangles": 84, "vertices": 158, "draws": 1 }
     },
     {
-      "id": "hull.section.6",
-      "group": "combat",
-      "note": "A length of ship's hull on cradles: frames bare in the middle, its cables open, new plates at both ends",
-      "size": [6, 4, 3.1],
-      "cells": [6, 4],
-      "bounds": [
-        [-2.765, -1.935, 0.0],
-        [2.765, 1.935, 3.035]
-      ],
-      "lamps": 1,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": [
-        "cargo:amber",
-        "cargo:blue",
-        "cargo:red",
-        "cargo:white",
-        "safety"
-      ],
-      "collision": [[-2.75, -1.75, 2.75, 1.75, 3.0]],
-      "paint": "faction",
-      "lod0": { "triangles": 6826, "vertices": 4536, "draws": 1 },
-      "lod1": { "triangles": 1398, "vertices": 2164, "draws": 1 }
-    },
-    {
-      "id": "plate.hull.2",
-      "group": "combat",
-      "note": "A new armour plate, hung in its frame: bevelled blocks, a stripe, a lamp",
-      "size": [2.4, 0.4, 2.6],
-      "cells": [3, 1],
-      "bounds": [
-        [-1.12, -0.166, 0.04],
-        [1.12, 0.12, 2.62]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
-      "pinned": ["cargo:white"],
-      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
-      "paint": "faction",
-      "lod0": { "triangles": 340, "vertices": 288, "draws": 1 },
-      "lod1": { "triangles": 140, "vertices": 264, "draws": 1 }
-    },
-    {
-      "id": "plate.hull.open.2",
-      "group": "combat",
-      "note": "A plate half done: ribs in primer, its cables open, the first blocks on",
-      "size": [2.4, 0.4, 2.6],
-      "cells": [3, 1],
-      "bounds": [
-        [-1.12, -0.14, 0.04],
-        [1.12, 0.1, 2.62]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "metal", "emit_a"],
-      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "cargo:white"],
-      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
-      "paint": "faction",
-      "lod0": { "triangles": 710, "vertices": 480, "draws": 1 },
-      "lod1": { "triangles": 236, "vertices": 360, "draws": 1 }
-    },
-    {
-      "id": "engine.stand.3",
-      "group": "combat",
-      "note": "A ship's engine on its assembly stand: one cover off, pipes and pumps open, the nozzle still bright",
-      "size": [3, 2, 2],
-      "cells": [3, 2],
-      "bounds": [
-        [-1.3, -0.896, 0.004],
-        [1.49, 0.68, 1.76]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "accent", "metal", "dark"],
-      "pinned": [
-        "cargo:amber",
-        "cargo:blue",
-        "cargo:red",
-        "cargo:white",
-        "safety"
-      ],
-      "collision": [[-1.5, -1.0, 1.5, 0.75, 1.8]],
-      "paint": "faction",
-      "lod0": { "triangles": 1652, "vertices": 1190, "draws": 1 },
-      "lod1": { "triangles": 821, "vertices": 865, "draws": 1 }
-    },
-    {
       "id": "kitchen.range.2",
       "group": "kitchen",
       "note": "Range: two big pots, a wok ring, steel hood with a warm lamp",
@@ -6051,6 +5959,98 @@
       "paint": "fit:warm",
       "lod0": { "triangles": 448, "vertices": 360, "draws": 1 },
       "lod1": { "triangles": 250, "vertices": 228, "draws": 1 }
+    },
+    {
+      "id": "hull.section.6",
+      "group": "combat",
+      "note": "A length of ship's hull on cradles: frames bare in the middle, its cables open, new plates at both ends",
+      "size": [6, 4, 3.1],
+      "cells": [6, 4],
+      "bounds": [
+        [-2.765, -1.935, 0.0],
+        [2.765, 1.935, 3.035]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "safety"
+      ],
+      "collision": [[-2.75, -1.75, 2.75, 1.75, 3.0]],
+      "paint": "faction",
+      "lod0": { "triangles": 4466, "vertices": 4136, "draws": 1 },
+      "lod1": { "triangles": 1358, "vertices": 2084, "draws": 1 }
+    },
+    {
+      "id": "plate.hull.2",
+      "group": "combat",
+      "note": "A new armour plate, hung in its frame: bevelled blocks, a stripe, a lamp",
+      "size": [2.4, 0.4, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.12, -0.166, 0.0],
+        [1.12, 0.13, 2.62]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:white"],
+      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
+      "paint": "faction",
+      "lod0": { "triangles": 412, "vertices": 344, "draws": 1 },
+      "lod1": { "triangles": 164, "vertices": 312, "draws": 1 }
+    },
+    {
+      "id": "plate.hull.open.2",
+      "group": "combat",
+      "note": "A plate half done: ribs in primer, its cables open, the first blocks on",
+      "size": [2.4, 0.4, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.12, -0.15, 0.0],
+        [1.12, 0.13, 2.62]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "cargo:white"],
+      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
+      "paint": "faction",
+      "lod0": { "triangles": 782, "vertices": 536, "draws": 1 },
+      "lod1": { "triangles": 260, "vertices": 408, "draws": 1 }
+    },
+    {
+      "id": "engine.stand.3",
+      "group": "combat",
+      "note": "A ship's engine on its assembly stand: one cover off, pipes and pumps open, the nozzle still bright",
+      "size": [3, 2, 2],
+      "cells": [3, 2],
+      "bounds": [
+        [-1.3, -0.896, 0.004],
+        [1.49, 0.68, 1.76]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal", "dark"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "safety"
+      ],
+      "collision": [[-1.5, -1.0, 1.5, 0.75, 1.8]],
+      "paint": "faction",
+      "lod0": { "triangles": 1652, "vertices": 1190, "draws": 1 },
+      "lod1": { "triangles": 821, "vertices": 865, "draws": 1 }
     },
     {
       "id": "stand.show.4",

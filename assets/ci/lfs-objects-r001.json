@@ -38551,24 +38551,24 @@
       ]
     },
     {
-      "path": "assets/ci/station-habitat-r001-lfs.tar.xz",
-      "bytes": 105136,
-      "sha256": "c9724970260e74e22ec9c928f0453aeb4f7e46801d0d2d0954923c9866ffa30b",
+      "path": "assets/ci/station-combat-r001-lfs.tar.xz",
+      "bytes": 56248,
+      "sha256": "4fbeeafadbac4382c02b508fa58fd0561652f8644a425d67d8421a5ddf91d37f",
       "objects": [
         {
-          "sha256": "c02fd8db95cd6d33b6bc444f8e94b3130c27e4dee0aaca52d458f3e5246bc505",
-          "bytes": 1020428
+          "sha256": "7907f0b44a7d222c24a82fdafdb11cbe7eebb395661f23f4c3094cdd232a0c49",
+          "bytes": 537828
         }
       ]
     },
     {
-      "path": "assets/ci/station-combat-r001-lfs.tar.xz",
-      "bytes": 62732,
-      "sha256": "ebb6c964e908fbd2bb18cf0cdc21fa4c4fbcada71d6a9ba828f8e5f3b673d95b",
+      "path": "assets/ci/station-habitat-r001-lfs.tar.xz",
+      "bytes": 105044,
+      "sha256": "00259e53d95e854eb9bf84aee75c1786518bc4958524f60408e3b742770ad427",
       "objects": [
         {
-          "sha256": "9988d77cbd341529d4b5f77bf1bdc7323e97b531bb5c98c8e3041062ef7b0f1b",
-          "bytes": 557668
+          "sha256": "192f55f6eb974d593c3746bdd549dcc4cf21844259562c1cd970fecf2352e693",
+          "bytes": 1019660
         }
       ]
     }

@@ -21,11 +21,13 @@ def skin(p, x0, x1, edge, paint, stripe=False):
             p.box("primary", (-w + 0.03, w - 0.03), (-half + 0.02, half - 0.02), (-0.20, -0.04), 0.045, 2)
         if stripe:
             p.box("accent", (-w + 0.03, w - 0.03), (-0.07, 0.07), (-0.215, -0.19), 0.008, skip="u")
+        if edge == 0:  # under the belly nobody sees fittings
+            return
         p.box("secondary", (-w * 0.55, w * 0.1), (-half * 0.45, half * 0.35), (-0.235, -0.19), 0.02, shade=1.3, skip="u")
         with p.fine():
             for s in (-1, 1):
                 for t in (-1, 1):
-                    p.box("metal", (s * (w - 0.15) - 0.035, s * (w - 0.15) + 0.035), (t * (half - 0.13) - 0.035, t * (half - 0.13) + 0.035), (-0.222, -0.19), 0.01, shade=0.8, skip="u")
+                    p.box("metal", (s * (w - 0.15) - 0.035, s * (w - 0.15) + 0.035), (t * (half - 0.13) - 0.035, t * (half - 0.13) + 0.035), (-0.222, -0.19), 0, shade=0.8, skip="u")
 
 
 @fitting("hull.section.6", (6, 4, 3.1), "A length of ship's hull on cradles: frames bare in the middle, its cables open, new plates at both ends", "combat")
@@ -73,9 +75,16 @@ def _(p):
     p.solid((-2.75, -1.75, 2.75, 1.75, 3.0))
 
 
+def feet(p):
+    """Two blocks of rubber on the floor carry the weight of the plate."""
+    for x in (-0.7, 0.7):
+        p.box("dark", (x - 0.16, x + 0.16), (-0.15, 0.13), (0, 0.10), 0.015, shade=1.5, skip="d")
+
+
 @fitting("plate.hull.2", (2.4, 0.4, 2.6), "A new armour plate, hung in its frame: bevelled blocks, a stripe, a lamp", "combat")
 def _(p):
     p.box("metal", (-1.05, 1.05), (0.02, 0.12), (0.08, 2.5), 0.02, shade=GRAPHITE * 1.6)
+    feet(p)
     p.box("primary", (-1.12, 1.12), (-0.12, 0.05), (0.04, 0.86), 0.05, 2)
     with p.pin(SKIN):
         p.box("primary", (-1.12, 0.28), (-0.15, 0.05), (0.92, 1.92), 0.05, 2)
@@ -97,6 +106,7 @@ def _(p):
             p.box("primary", (x - 0.05, x + 0.05), (-0.06, 0.10), (0.06, 2.5), 0.012)
         for z in (0.10, 0.88, 1.68, 2.46):
             p.box("primary", (-1.10, 1.10), (-0.03, 0.08), (z - 0.05, z + 0.05), 0.012)
+    feet(p)
     p.box("primary", (-1.12, 1.12), (-0.14, -0.03), (0.04, 0.82), 0.045, 2)
     with p.pin(SKIN):
         p.box("primary", (0.02, 1.12), (-0.14, -0.03), (1.74, 2.54), 0.045, 2)
