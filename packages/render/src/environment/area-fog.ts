@@ -83,6 +83,18 @@ uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
 ${PING_FOG_GLSL}
+// The two lines of the threads run where this is zero. coarse: metres of a point of the picture.
+vec2 threadField(vec2 q,bool below,float coarse,out vec4 wide,out vec4 jag,out vec2 on){
+ // They follow the stream: a wake bends them, a blast bows them outwards.
+ vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
+ if(below&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
+ vec2 to=fogPlace.xy+(q-bent)*fogSize.x;
+ float level=coarse*fogSize.x*128.;
+ wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
+ jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,level*11.))));
+ on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
+ return texture2DLodEXT(areaNoise,on,max(0.,log2(max(.001,level*2.2)))).rg-.5;
+}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
@@ -195,36 +207,42 @@ void main(){
  // White-hot threads that crawl through the banks and tear.
  if(threads){
    vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
-   // They follow the stream: a wake bends them, a blast bows them outwards.
-   vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
-   if(ray.y<0.&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
-   vec2 to=fogPlace.xy+(q-bent)*s;
-   vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
-   // From far out a thread is finer than a point of the picture: it gets smoother, wider and paler, or it would
-   // break into dots.
-   float point=fogFar.z*sheet*length(fromEye);
-   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,point*s*1408.))));
-   vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
-   float e=1./128.;
-   vec2 here=texture2DLodEXT(areaNoise,on,0.).rg;
-   vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),0.).rg-here;
-   vec2 south=texture2DLodEXT(areaNoise,on+vec2(0.,e),0.).rg-here;
-   // Metres to the two lines, so that a thread is as thin everywhere.
-   vec2 m=abs(here-.5)/max(vec2(.012),sqrt(east*east+south*south))*e/(2.2*s);
-   vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.));
+   vec4 wide;vec4 jag;vec2 on;
+   // Metres of a point of the picture on the sheet: across the view, and along it, where the sheet lies slanted.
+   float point=fogFar.z*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
+   vec2 here=threadField(q,ray.y<0.,coarse,wide,jag,on);
+   vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.+3.5));
    vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
-   float fine=.16+far*.0022;
-   float w=max(fine,.9*point);
-   vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m)*fine/w;
-   vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
-   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
-   // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
-   // edge, where the fog of the nearer one would begin or stop to cover it at once.
-   float share=.5+log(sheet)/part;
-   // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
-   seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
-   seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
-   c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+   if(some.x+some.y>.002){
+    vec4 wide_;vec4 jag_;vec2 on_;
+    // How fast it changes in a bank at rest: metres to the two lines, so that a thread is as thin everywhere.
+    float e=1./128.;
+    vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),0.).rg-.5-here,south=texture2DLodEXT(areaNoise,on+vec2(0.,e),0.).rg-.5-here;
+    vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
+    // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
+    // banks squeeze a thread.
+    vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.);
+    float texel=1./(281.6*s);
+    vec2 reach=max(vec2(point,slant),vec2(.5*texel));
+    vec2 aside=(threadField(q+vec2(-onward.y,onward.x)*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here)/reach.x;
+    vec2 ahead=(threadField(q+onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here)/reach.y;
+    vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
+    // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
+    // nothing it goes out.
+    some*=smoothstep(vec2(12.),vec2(4.),sqrt(aside*aside+ahead*ahead)/rest);
+    float fine=.16+far*.0022;
+    vec2 w=max(vec2(fine),.8*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
+    vec2 core=smoothstep(w*2.,w*.4,m)*pow(fine/w,vec2(.85));
+    vec2 glow=exp(-m/near)*.374/near+exp(-m/wider)*.65/wider;
+    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
+    // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
+    // edge, where the fog of the nearer one would begin or stop to cover it at once.
+    float share=.5+log(sheet)/part;
+    // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
+    seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
+    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
+    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+   }
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
