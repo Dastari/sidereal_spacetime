@@ -158,6 +158,8 @@ import {
 } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
+import { shopPlace } from "./station-shop-place";
+import { stationPlace } from "./station-visit";
 import { noteShipWounds } from "./ship-wounds";
 import { wakeNewShip } from "./ship-build-new";
 import { shipPrefabBinding } from "./ship-logic";
@@ -452,13 +454,32 @@ export function buildDronesForShip(
 
 // ------------------------------------------------------------------ material sources
 
-/** Where the drones take material from aboard: the cargo grid of the ship (#1241), and what the
- * player carries. */
-function sourceContainers(
-  db: ReadContext["db"],
+type MaterialContext = Pick<ReadContext, "db" | "sender"> &
+  Partial<Parameters<typeof shopPlace>[0]>;
+/** A pack is within reach of the drones of a ship its owner is aboard, or of the station they are on. */
+function packInReach(
+  ctx: MaterialContext,
   actorId: string,
   shipId: string,
+  stationId: string,
+) {
+  const actor = ctx.db.character.id.find(actorId);
+  if (!actor) return false;
+  if (actor.shipId === shipId) return true;
+  return (
+    !!stationId &&
+    (stationPlace(ctx, actor) ?? shopPlace(ctx, actor))?.stationId === stationId
+  );
+}
+/** Where the drones take material from aboard: the cargo grid of the ship (#1241), and what the
+ * player carries there. */
+function sourceContainers(
+  ctx: MaterialContext,
+  actorId: string,
+  shipId: string,
+  stationId: string,
 ): { id: string; isShip: boolean }[] {
+  const { db } = ctx;
   const seen = new Set<string>();
   const out: { id: string; isShip: boolean }[] = [];
   const push = (id: string, isShip: boolean) => {
@@ -487,6 +508,7 @@ function sourceContainers(
     return out;
   }
   // 2. Player's personal inventory (pockets + equipped bags)
+  if (!packInReach(ctx, actorId, shipId, stationId)) return out;
   for (const c of db.inventoryContainer.by_character.filter(actorId))
     push(c.id, false);
   return out;
@@ -495,7 +517,7 @@ function sourceContainers(
 /** Per-source quantities across station storage, the cargo grid of the ship, and personal
  * inventory. `elsewhere` lies aboard where no drone takes it, so it does not count. */
 export function availableMaterialSources(
-  ctx: Pick<Context, "db">,
+  ctx: MaterialContext,
   actorId: string,
   shipId: string,
   stationId: string,
@@ -548,9 +570,10 @@ export function availableMaterialSources(
     }
   };
   for (const { id: containerId, isShip } of sourceContainers(
-    ctx.db,
+    ctx,
     actorId,
     shipId,
+    stationId,
   ))
     scan(containerId, (id, n) => add(id, isShip ? "crates" : "inventory", n));
   for (const container of otherStorageOf(ctx.db, shipId))
@@ -564,7 +587,7 @@ export function availableMaterialSources(
 }
 
 export function availableMaterials(
-  ctx: Pick<ReadContext, "db">,
+  ctx: MaterialContext,
   actorId: string,
   shipId: string,
   stationId: string,
@@ -585,7 +608,7 @@ export function availableMaterials(
         add(row.definitionId, row.quantity);
     }
   }
-  for (const { id } of sourceContainers(ctx.db, actorId, shipId)) {
+  for (const { id } of sourceContainers(ctx, actorId, shipId, stationId)) {
     for (const item of ctx.db.inventoryItem.by_container.filter(id)) {
       if (item.equipmentSlot || (item.grade ?? 1) !== 1) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
@@ -709,7 +732,7 @@ export function reserveAvailableMaterials(
   missing: { definitionId: string; quantity: number }[];
   craftedDefs: string[];
 } {
-  const containers = sourceContainers(ctx.db, actor.id, shipId);
+  const containers = sourceContainers(ctx, actor.id, shipId, stationId);
   const touchedShip = new Set<string>();
   const craftedDefs = new Set<string>();
   const reserved: Bill = {};
@@ -1064,6 +1087,9 @@ function tookRecentWeaponFire(
   return false;
 }
 
+const stationName = (db: ReadContext["db"], id: string) =>
+  db.stationPlanHost.stationId.find(id)?.name ?? "the station";
+
 /** Checks environmental / combat / berth / power blockers without throwing. */
 function queueBlocker(
   ctx: Context,
@@ -1108,9 +1134,7 @@ function queueBlocker(
     const dockedHere =
       claim?.phase === "docked" && claim.stationId === queue.stationId;
     if (!dockedHere && shipBayDrones(ctx, shipId).problem) {
-      const place =
-          db.stationPlanHost.stationId.find(queue.stationId)?.name ??
-          "the station",
+      const place = stationName(db, queue.stationId),
         work = isRepairQueue ? "repair" : "work";
       return {
         status: "paused_undocked",
@@ -1325,7 +1349,7 @@ export function returnMaterials(
     return;
   }
   const defs = itemDefinitions(ctx);
-  const containers = sourceContainers(ctx.db, actor.id, shipId);
+  const containers = sourceContainers(ctx, actor.id, shipId, "");
   const plan = planContainerReturn(ctx, defs, containers, bill);
   if (!plan.ok) fail(plan.reason);
   putGoods(ctx, actor, shipId, plan.ops, craftedDefs);
@@ -2172,6 +2196,23 @@ export function waitForMaterial(
       ([id, qty]) => qty > (reserved[id] ?? 0),
     );
   if (!hasShortfall()) return false;
+  // What is stopped goes back to the station of the order, so nothing joins it from anywhere else.
+  if (queue.stationId && liveStationId !== queue.stationId) {
+    const missing = Object.entries(neededRemaining).flatMap(
+      ([definitionId, needed]) => {
+        const quantity = needed - (reserved[definitionId] ?? 0);
+        return quantity > 0 ? [{ definitionId, quantity }] : [];
+      },
+    );
+    pauseQueue(
+      ctx,
+      queue,
+      "paused_missing_material",
+      `Dock at ${stationName(ctx.db, queue.stationId)} to go on. ${missingMaterialGuidance(missing)}`,
+      now,
+    );
+    return true;
+  }
   {
     const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
     const claimedParts = new Map<string, number>();
@@ -2547,7 +2588,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const fit = planContainerReturn(
       ctx,
       itemDefinitions(ctx),
-      sourceContainers(ctx.db, actor.id, shipId),
+      sourceContainers(ctx, actor.id, shipId, ""),
       back,
     );
     if (!fit.ok) {

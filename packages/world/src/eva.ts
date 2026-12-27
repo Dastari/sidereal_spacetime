@@ -1,3 +1,4 @@
+import { noRoomFor, onShipsOf } from "./player-shares";
 import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
@@ -1273,12 +1274,16 @@ export function resolveBoardingAuthority(
     ).count === "function"
       ? ctx.db.constructionPassengerVisit.count()
       : BigInt([...ctx.db.constructionPassengerVisit.iter()].length);
-  if (!existingVisit && visitCount >= 128n) {
-    return {
-      ok: false,
-      reason: "Ship passenger boarding limit reached",
-    };
-  }
+  const host = ctx.db.ship.id.find(shipId)?.owner,
+    refusal =
+      !existingVisit &&
+      host &&
+      noRoomFor("visitors", visitCount, () =>
+        onShipsOf(ctx.db, host, (id) =>
+          ctx.db.constructionPassengerVisit.by_ship.filter(id),
+        ),
+      );
+  if (refusal) return { ok: false, reason: refusal };
   return { ok: true, access: passenger, homeAccess };
 }
 
