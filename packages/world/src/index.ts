@@ -893,7 +893,7 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
-import { shipArrival, arrivalProjection } from "./arrival-tables";
+import { shipArrival, shipArrivalRocks, arrivalProjection } from "./arrival-tables";
 import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
@@ -1500,6 +1500,7 @@ const db = schema(
     shipTow,
     rescueSuit,
     shipArrival,
+    shipArrivalRocks,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,

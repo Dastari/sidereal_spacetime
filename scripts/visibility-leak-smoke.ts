@@ -94,6 +94,7 @@ const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
   "ship_arrival",
+  "ship_arrival_rocks",
   "merchant_captain",
   "captain_memory",
   "faction_purse",

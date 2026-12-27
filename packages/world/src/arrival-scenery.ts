@@ -1,52 +1,14 @@
-import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import {gateParts} from "@sidereal/sim/jump-gate";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
 import { stationKnownTo } from "./station-near";
 import { shipMotionOf } from "./ship-motion";
-import { fieldRocksAt, systemScape } from "./system-map";
-import { knownGates, parseTransitStructureSpec } from "./transit-gate";
+import { systemScape } from "./system-map";
+import { knownGates, lookOf, parseTransitStructureSpec } from "./transit-gate";
 
-type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-const LAST_PAGE = 5;
-export function advanceArrival(
-  ctx: Context,
-  shipId: string,
-  mode: "gate" | "drive",
-  systemId: string,
-  x: number,
-  y: number,
-  phase: { phaseStartedAtMicros: bigint; phaseDurationMicros: bigint },
-) {
-  const table = ctx.db.shipArrival;
-  if (!table) return;
-  const { phaseStartedAtMicros: startMicros, phaseDurationMicros: duration } =
-    phase;
-  const elapsed = ctx.timestamp.microsSinceUnixEpoch - startMicros;
-  const page =
-    duration > 0n
-      ? Math.min(LAST_PAGE, Math.max(0, Number((10n * elapsed) / duration)))
-      : LAST_PAGE;
-  const old = table.shipId.find(shipId);
-  if (
-    old &&
-    old.page >= page &&
-    old.startMicros === startMicros &&
-    old.systemId === systemId &&
-    old.x === x &&
-    old.y === y &&
-    old.mode === mode
-  )
-    return;
-  const row = { shipId, mode, startMicros, systemId, x, y, page };
-  if (old) table.shipId.update(row);
-  else table.insert(row);
-}
-export function endArrival(ctx: Context, shipId: string) {
-  ctx.db.shipArrival?.shipId.delete(shipId);
-}
-
 /** Check the travel row before reading frequently changing crew or motion rows.
  * The normal view of a pilot who isn't travelling depends only on the session,
  * admission and one absent key. Ownership of a ship never qualifies. */
@@ -63,6 +25,7 @@ export function aboardArrival({ db, sender }: ReadContext) {
     !actor.owner.isEqual(sender) ||
     actor.shipId !== row.shipId ||
     db.stationVisit.characterId.find(id) ||
+    db.evaBody.characterId.find(id) ||
     shipMotionOf(db, row.shipId)?.systemId !== admission.systemId ||
     !db.worldSystem.id.find(row.systemId)
   )
@@ -113,6 +76,13 @@ export function ownArrivalScenery(ctx: ReadContext) {
       }),
     );
   const gates = knownGates(db, systemId, sender, (p) => distance(p) <= 10000)
+    .filter(g=>{
+      const look=lookOf(g);
+      return !look||gateParts(g.gateId,look,g).every(p=>{
+        const stage=db.stationPlanHost.stationId.find(p.stationId)?.stage;
+        return stage==="public"||stage==="testers";
+      })
+    })
     .sort((a, b) => distance(a) - distance(b))
     .slice(0, 8)
     .map((s) => ({
@@ -159,19 +129,7 @@ export function ownArrivalScenery(ctx: ReadContext) {
           )
           .sort((a, b) => priority(b) - priority(a))
           .slice(0, 16);
-  const rocks =
-    row.page < 2
-      ? []
-      : fieldRocksAt(ctx, systemId, row)
-          .sort((a, b) => priority(b) - priority(a))
-          .map(({ id, x, y, height, radius, seed }) => ({
-            id,
-            x,
-            y,
-            height,
-            radius,
-            seed,
-          }));
+  const rocks = row.page<2?[]:db.shipArrivalRocks.shipId.find(row.shipId)?.rocks??[];
   return Array.from({ length: row.page + 1 }, (_, page) => ({
     page,
     startMicros,

@@ -3,11 +3,8 @@ import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import {
-  advanceArrival,
-  ownArrivalScenery,
-  endArrival,
-} from "./arrival-scenery";
+import {advanceArrival,endArrival} from "./arrival-flight";
+import {ownArrivalScenery} from "./arrival-scenery";
 
 function flight(index = 0) {
   const sender = new Identity(BigInt(index + 1)),
@@ -51,7 +48,10 @@ function flight(index = 0) {
     seed: i,
     ore: "private",
   }));
+  let sample:unknown;
   const db = {
+    evaBody:{characterId:{find:():unknown=>undefined}},
+    shipArrivalRocks:{shipId:{find:()=>sample,delete:()=>{sample=undefined;}},insert:(row:unknown)=>{sample=row;}},
     activeCharacterSession: { owner: { find: () => ({ characterId: id }) } },
     character: { id: { find: () => actor } },
     worldAdmission: { characterId: { find: () => admission } },
@@ -135,6 +135,11 @@ test("Only connected crew on the committed crossing receive the public scenery i
   db.stationTester.owner.find = () => true;
   expect(read()[0]?.stations.map((s) => s.id)).toEqual(["public", "testers"]);
   db.stationTester.owner.find = () => undefined;
+  expect(read()).toEqual(all);
+  db.evaBody.characterId.find=()=>true;
+  expect(read()).toEqual([]);
+  db.evaBody.characterId.find=()=>undefined;
+  db.fieldAsteroid.by_cell.filter=()=>[];
   expect(read()).toEqual(all);
   actor.connected = false;
   expect(read()).toEqual([]);

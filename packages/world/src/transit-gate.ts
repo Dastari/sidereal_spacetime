@@ -22,7 +22,7 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
-import { advanceArrival, endArrival } from "./arrival-scenery";
+import { advanceArrival, endArrival } from "./arrival-flight";
 import { wildArrival } from "./jump-arrival";
 import { dropJets } from "./shown-figures";
 import {

@@ -1,4 +1,4 @@
-import { advanceArrival, endArrival } from "./arrival-scenery";
+import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
  * Server-authoritative jump drive for large ships (#248).

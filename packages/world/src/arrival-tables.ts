@@ -16,6 +16,13 @@ export const shipArrival = table(
 
 const point = { id: t.string(), x: t.f64(), y: t.f64() };
 const stone = { ...point, height: t.f64(), radius: t.f64(), seed: t.u32() };
+const arrivalRock=t.object("ArrivalRock",stone);
+/** An immutable sight sample, separate from the frequently checked flight marker.
+ * No subscriptions to changes in mining or respawns during a crossing. */
+export const shipArrivalRocks=table(
+ {name:"ship_arrival_rocks",public:false},
+ {shipId:t.string().primaryKey(),rocks:t.array(arrivalRock)}
+);
 export const arrivalProjection = t.row("ArrivalScenery", {
   page: t.u8().primaryKey(),
   startMicros: t.u64(),
@@ -35,7 +42,7 @@ export const arrivalProjection = t.row("ArrivalScenery", {
   gates: t.array(
     t.object("ArrivalGate", { ...point, heading: t.f64(), look: t.string() }),
   ),
-  rocks: t.array(t.object("ArrivalRock", stone)),
+  rocks: t.array(arrivalRock),
   bodies: t.array(
     t.object("ArrivalBody", {
       ...stone,
