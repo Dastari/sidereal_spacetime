@@ -297,7 +297,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     const { x, z } = place,
       root = hit.struck?.root,
       { cos: c, sin: n } = root ? shipFrame(root) : { cos: 1, sin: 0 },
-      colour = hit.look.colour,
+      colour = hit.shield ?? hit.look.colour,
       step = Math.floor((t * 1000) / BOLT_MS);
     hit.arcs ??= boltsOf(hit);
     hit.arcs.forEach(({ starts, lasts, way }, i) => {
@@ -321,7 +321,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
             way2 = [(bx - ax) / long, (bz - az) / long] as const;
           for (const [wide, tint, energy] of [
             [0.34, colour, 0.95],
-            [0.085, 0xbfe0ff, 1.5],
+            [0.085, mix(colour, 0xffffff, 0.7), 1.5],
           ] as const)
             batch.strip(
               ...([Shape.Wake, ax, at.y, az, ...way2] as const),
@@ -371,6 +371,8 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     many: number,
     bright: number,
   ) {
+    // It eats at the field for a while.
+    if (hit.kind === "emp") drawBolts(batch, hit, t, s);
     const { look, dx, dz, y, seed, gain } = hit,
       { x, z } = place,
       tint = hit.shield!,
