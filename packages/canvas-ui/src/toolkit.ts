@@ -6,6 +6,7 @@ import {
 } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
+import { screenPixels } from "@sidereal/render/screen-pixels";
 import { measureInk, unite } from "./ink";
 import {
   createPadInput,
@@ -2566,9 +2567,7 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = this.onGlass
-      ? 1
-      : Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass ? 1 : screenPixels(window.devicePixelRatio);
     this.pixelRatio = pixelRatio;
     this.selectLayout(w, h);
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
