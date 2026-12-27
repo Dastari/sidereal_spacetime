@@ -236,6 +236,9 @@ export async function stationFurnishPieces(): Promise<
   await loader.load(STATION_FURNISH_URLS);
   return pieces;
 }
+/** Asks for every file that is still missing: 3.6 MB for all of them together (2026-12-28). */
+export const stationFurnishAhead = () =>
+  void loader.ready(STATION_FURNISH_URLS);
 export async function stationFurnishKit() {
   await loader.load(STATION_FURNISH_URLS);
   return loader.kit;
