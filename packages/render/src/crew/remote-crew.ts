@@ -1,3 +1,4 @@
+import { EVA } from "@sidereal/sim/eva";
 import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
@@ -749,7 +750,11 @@ export function createRemoteCrew(
         crew.root.rotation.y = d.yaw;
         const hold =
             state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
-          shown = shownWork(work, d.z, shipRoot),
+          shown = shownWork(
+            work,
+            d.z - (state.eva ? EVA.floatElevationM : 0),
+            shipRoot,
+          ),
           eva =
             state.eva &&
             poseOutside(state.eva, crew.root.position, shipRoot, {

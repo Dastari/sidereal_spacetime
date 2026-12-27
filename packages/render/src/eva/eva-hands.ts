@@ -66,15 +66,16 @@ export function poseOutside<
       ),
       x = there.x - at.x,
       z = there.z - at.z;
-    const far = Math.hypot(x, z);
-    if (far > 0.1) localHeading = Math.atan2(-x, -z);
+    const far = Math.hypot(x, z),
+      aside = eva.hull && still ? (ASIDE[work?.kind ?? ""] ?? 0) : 0;
+    if (far > 0.1) localHeading = Math.atan2(-x, -z) + aside;
     // Armour stands out below the plates that the hands hold: the legs stay clear of it.
     if (eva.hull && still)
       hangs = Math.max(
         -GOES_M,
         Math.min(
           GOES_M,
-          far - (/mend|cut/.test(work?.kind ?? "") ? TOOL_HANGS_M : HANGS_M),
+          far * Math.cos(aside) - (HANGS_M[work?.kind ?? ""] ?? HANGS_M.hold),
         ),
       );
   }
@@ -92,11 +93,21 @@ const FASTEST = 1.3;
 /** How far a hand may miss what it holds before it lets go, metres. */
 const MISS = 0.07,
   MISS_HULL = 0.12;
-/** The chest of a body that hangs at a hull stays so far from it, further with a tool before its
- * hand, and goes no further to get there. */
-const HANGS_M = 0.4,
-  TOOL_HANGS_M = 0.44,
+/** The chest of a body that hangs at a hull stays so far from what it holds, further with a tool
+ * before its hand, and goes no further than the last to get there. */
+const HANGS_M: Partial<Record<string, number>> & { hold: number } = {
+    hold: 0.4,
+    mend: 0.44,
+    cut: 0.44,
+  },
   GOES_M = 0.36;
+/** What the right hand does lies before that shoulder, and never behind the own helmet: the body
+ * turns so far to the left of it, radians. */
+const ASIDE: Partial<Record<string, number>> = {
+  touch: 0.5,
+  mend: 0.35,
+  cut: 0.35,
+};
 
 /** Where both hands are after so many strokes. A hand that goes back for more is off the line. */
 export function lineHand(strokes: number) {
