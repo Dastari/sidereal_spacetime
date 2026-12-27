@@ -53,7 +53,7 @@ export async function buyStationRepair(
     current.connected &&
     current.id === buyer?.id &&
     // Aboard, or on foot beside it at the bench of the hangar.
-    (current.shipId === shipId || !current.shipId)
+    (current.shipId === shipId || current.shipId === offer.stationId)
   )
     gameAudio.play("buy", 0.6);
 }
