@@ -357,6 +357,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     );
   }
   return {
+    prepareArrival(next: SpaceRegion, motion: FogMotion) {
+      if (!warmed && hasAmbience(next)) prepare(motion);
+      return warmed || !hasAmbience(next);
+    },
     bindLens(
       material: import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial,
     ) {

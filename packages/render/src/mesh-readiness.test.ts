@@ -7,7 +7,11 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { cabinLighting } from "./cabin-lighting";
-import { renderRootReady, waitForRenderRoot } from "./mesh-readiness";
+import {
+  buildShadersAhead,
+  renderRootReady,
+  waitForRenderRoot,
+} from "./mesh-readiness";
 const engines: NullEngine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.dispose());
@@ -87,4 +91,33 @@ test("descriptor revocation cancels warming and a ready replacement can finish",
   expect(await waitForRenderRoot(root, () => true)).toBe(true);
   await vi.runAllTimersAsync();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("independent staging roots share one compilation allowance per frame and cancel on revocation", async () => {
+  const { scene, visible } = fixture();
+  const engine = scene.getEngine();
+  let frame = 0,
+    live = true;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const frames: number[] = [];
+  vi.spyOn(visible, "isReady").mockImplementation(() => {
+    frames.push(frame);
+    engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+    return true;
+  });
+  const next: Array<() => void> = [];
+  const run = () =>
+    buildShadersAhead(
+      [visible, visible],
+      () => new Promise((resolve) => next.push(resolve)),
+      () => live,
+    );
+  const done = Promise.all([run(), run()]);
+  for (; frame < 4; frame++) {
+    if (frame === 3) live = false;
+    next.splice(0).forEach((resume) => resume());
+    await Promise.resolve();
+  }
+  await done;
+  expect(frames).toEqual([0, 1, 2]);
 });

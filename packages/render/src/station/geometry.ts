@@ -674,10 +674,21 @@ export function createStationGeometry(
       return finishSteps(this.partSteps(...args));
     },
     *partSteps(name, scene, turn = 0, held = false) {
-      return (yield* partsOf(turn)).map(
-        (part, i) => () =>
-          meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
-      );
+      // A tightly detailed pad can put tens of thousands of triangles in a single
+      // spatial bucket. Bound both vertex packing and the following buffer upload.
+      const builds: (() => Mesh)[] = [];
+      const batch = 3 * 2048;
+      for (const [i, part] of (yield* partsOf(turn)).entries()) {
+        const key = i ? `${name}#${i}` : name;
+        for (let offset = 0; offset < part.length; offset += batch) {
+          const corners =
+            part.length <= batch ? part : part.slice(offset, offset + batch);
+          const label = offset ? `${key}.${offset / batch}` : key;
+          builds.push(() => meshOf(label, scene, corners, held)!);
+          yield;
+        }
+      }
+      return builds;
     },
     buildParts(...args) {
       return this.parts(...args).map((make) => make());

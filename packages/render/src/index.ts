@@ -54,6 +54,7 @@ import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
   buildShadersAhead,
+  shaderFrameBusy,
   framePassed,
   renderRootMeshes,
   renderRootReady,
@@ -361,6 +362,8 @@ import {
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 export type { SpaceBodyState };
+import { arrivalDock, arrivalWork, type ArrivalScene } from "./arrival";
+export type { ArrivalScene };
 export type { ShipStrike };
 import {
   createStationExteriors,
@@ -769,6 +772,8 @@ export interface WorldOptions {
   shareTemperateInvariantBanks?: boolean;
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
+    arrival?: () => ArrivalScene | undefined;
+    arrivalReady?: (startMicros: bigint) => void;
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
@@ -1094,7 +1099,8 @@ async function buildWorld(
   vesselRoot.parent = shipRoot;
   let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
-    deferPlanetShaders: () => resumePlanetShaders !== 0,
+    deferPlanetShaders: () =>
+      resumePlanetShaders !== 0 || shaderFrameBusy(scene),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -1108,6 +1114,7 @@ async function buildWorld(
   const deckLight = cabinLighting(scene, outside);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  const prepareArrival = arrivalWork();
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
   /** Height of the stairs of the ship that stands in the hangar with the player. */
@@ -3801,13 +3808,25 @@ async function buildWorld(
         dt,
         plainMining,
       );
+    const preview =
+      state.practice || focusedBodyId
+        ? undefined
+        : options.sharedWorld?.arrival?.();
+    const fogMotion = fogMotionNow(
+      renderQuality,
+      antialiasing.snapshot().effective.mode !== "off",
+    );
     mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
       transitArrival: focusedBodyId ? undefined : state.transitArrival,
-      beyond: focusedBodyId ? undefined : beyondNow(),
+      beyond: focusedBodyId
+        ? undefined
+        : preview?.bodies.length
+          ? preview
+          : beyondNow(),
       quiet: performance.now() >= quietAt,
       heading: displayed.heading,
       x: displayed.x,
@@ -3831,10 +3850,7 @@ async function buildWorld(
           ...{ x: center.x, z: center.z, radius },
         })),
       hulls: () => fogHulls(displayed),
-      fogMotion: fogMotionNow(
-        renderQuality,
-        antialiasing.snapshot().effective.mode !== "off",
-      ),
+      fogMotion,
       jump: focusedBodyId ? undefined : jumpNow(),
       strikes: state.shipLightning,
       rootOf: (id) =>
@@ -3971,6 +3987,24 @@ async function buildWorld(
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
     mark?.("stations");
+    const stagedDock =
+      preview && !docksNow ? arrivalDock(preview.stations) : undefined;
+    if (preview)
+      prepareArrival(
+        preview,
+        [
+          (until) => stationExteriors.prepare(preview.stations, until),
+          (until) => environment.prepareArrival(preview, until, fogMotion),
+          (until) =>
+            jumpGates.prepare(preview.gates, frameStarted / 1000, until),
+          () => !stagedDock || docks.ready(stagedDock),
+        ],
+        options.sharedWorld?.arrivalReady,
+      );
+    else {
+      prepareArrival(undefined, []);
+      environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
+    }
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -3990,6 +4024,7 @@ async function buildWorld(
         environment.jumpCovers ||
           !!jumpNow() ||
           state.transitSpeed !== undefined,
+        preview?.stations,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -4002,10 +4037,16 @@ async function buildWorld(
     mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
-      jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
-        still: state.reducedMotion,
-        hidden: environment.jumpCovers,
-      })
+      jumpGates.update(
+        gatesNow?.gates ?? [],
+        displayed,
+        frameStarted / 1000,
+        {
+          still: state.reducedMotion,
+          hidden: environment.jumpCovers,
+        },
+        preview?.gates,
+      )
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -4125,7 +4166,7 @@ async function buildWorld(
         // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
         firstFrame && !docksNow?.viewer && !stationVessel
           ? undefined
-          : docksNow,
+          : (docksNow ?? stagedDock),
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
@@ -4136,9 +4177,8 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
-        !!docksNow &&
-          !insideStation &&
-          stationExteriors.assembling(docksNow.stationId),
+        !docksNow ||
+          (!insideStation && stationExteriors.assembling(docksNow.stationId)),
       )
     ) {
       fastSnapshot?.invalidate();

@@ -1,7 +1,9 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { steps, type Pause } from "./steps";
+import type { Pause } from "./steps";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { RenderTargetWrapper } from "@babylonjs/core/Engines/renderTargetWrapper";
 
 /** The draw cohort beneath a hidden staging root. Respect disabled child groups
  * and invisible source meshes, but ignore the staging root's own disabled flag. */
@@ -75,24 +77,99 @@ export const framePassed = (scene: Scene) =>
     scene.onAfterRenderObservable.addOnce(() => done()),
   );
 
-/** Builds the shaders of meshes that will be shown, a step for each frame. The
- * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most. */
+/** Parallel compilation (KHR_parallel_shader_compile when present) belongs
+ * to Babylon. Let a cache hit through immediately but give a new program the
+ * rest of this frame, even when a different root started it. */
+const budgets = new WeakMap<Scene, ReturnType<typeof createBudget>>();
+function createBudget(scene: Scene) {
+  const engine = scene.getEngine();
+  let compiled = -1,
+    frame = -1,
+    until = 0,
+    drawn = -1;
+  let target: RenderTargetWrapper | undefined;
+  const observer = engine.onBeforeShaderCompilationObservable.add(() => {
+    compiled = scene.getFrameId();
+  });
+  scene.onDisposeObservable.addOnce(() => {
+    engine.onBeforeShaderCompilationObservable.remove(observer);
+    target?.dispose();
+  });
+  const due = () => {
+    const now = scene.getFrameId();
+    if (frame !== now) {
+      frame = now;
+      until = performance.now() + 2;
+    }
+    return compiled === now || performance.now() >= until;
+  };
+  return {
+    due,
+    draw(mesh: AbstractMesh) {
+      // A tiny WebGL draw pays first-use driver cost. WebGPU uses its existing
+      // pipeline prewarmer. Ordinary instances need a visible batch, so leave
+      // those with the real instance compilation above.
+      if (
+        engine.isWebGPU ||
+        engine._currentRenderTarget ||
+        (engine.getClassName() !== "ThinEngine" &&
+          engine.getClassName() !== "Engine") ||
+        !(mesh instanceof Mesh) ||
+        mesh.instances.length ||
+        mesh.isEnabled() ||
+        mesh.subMeshes.length !== 1 ||
+        drawn === frame ||
+        due()
+      )
+        return;
+      drawn = frame;
+      target ??= engine.createRenderTargetTexture(2, {
+        generateMipMaps: false,
+      });
+      engine.bindFramebuffer(target, undefined, 2, 2, true);
+      try {
+        mesh.directRender();
+        return true;
+      } finally {
+        engine.restoreDefaultFramebuffer();
+        scene.resetCachedMaterial();
+      }
+    },
+  };
+}
+export function shaderFrameBusy(scene: Scene) {
+  return budgets.get(scene)?.due() ?? false;
+}
+
+/** Drain one cohort, yielding on either CPU time or a shader miss. Always
+ * recheck the lease on resumption, including after descriptor revocation. */
 export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
   current: () => boolean,
+  warmDraw = false,
 ) {
-  const step = steps(pause);
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
-  await step.rest();
+  const scene = waiting[0]?.getScene();
+  if (!scene || scene.isDisposed) return;
+  let budget = budgets.get(scene);
+  if (!budget) budgets.set(scene, (budget = createBudget(scene)));
+  let sampled = false;
   for (let turn = 0; turn < 200 && waiting.length; turn++) {
+    await pause();
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
-      if (step.due()) await step.rest();
-      if (!current() || mesh.getScene().isDisposed) return;
-      if (!mesh.isDisposed() && !mesh.isReady(true)) left.push(mesh);
+      while (current() && !scene.isDisposed && budget.due()) {
+        const at = scene.getFrameId();
+        await pause();
+        // Loading screens can pump a custom scheduler before scene.render runs.
+        if (at === scene.getFrameId()) break;
+      }
+      if (!current() || scene.isDisposed) return;
+      if (mesh.isDisposed()) continue;
+      if (!mesh.isReady(true)) left.push(mesh);
+      else if (warmDraw && !sampled) sampled = budget.draw(mesh) === true;
     }
     waiting = left;
-    await step.rest();
   }
 }

@@ -507,13 +507,61 @@ export function createJumpGates(
     });
     entry.lights.flush();
   }
+  function create(
+    state: JumpGateState,
+    look: GateLook,
+    kit: StationKit,
+    seconds: number,
+  ) {
+    const made = build(state, look, kit, seconds);
+    entries.set(state.id, made);
+    made.root.setEnabled(false);
+    void buildShadersAhead(
+      made.root.getChildMeshes(),
+      nextFrame,
+      () => entries.get(state.id) === made,
+    ).then(() => {
+      made.built = true;
+      if (entries.get(state.id) === made)
+        enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
+    });
+    return made;
+  }
   return {
+    /** Static only. No live power, ships, light or lane state. */
+    prepare(
+      poses: import("../arrival").ArrivalScene["gates"],
+      seconds: number,
+      until: number,
+    ) {
+      if (!poses.length) return true;
+      ask();
+      if (!kit || disposed) return false;
+      for (const pose of poses) {
+        const look = gateLook(pose.look);
+        if (!look || entries.has(pose.id)) continue;
+        if (performance.now() >= until) return false;
+        const state = {
+          ...pose,
+          phase: "idle",
+          elapsed: 0,
+          length: 0,
+          shipId: "",
+          arriving: 0,
+          busy: false,
+        };
+        if (look.pods && makeAhead(state, look, kit, seconds)) return false;
+        create(state, look, kit, seconds);
+      }
+      return poses.every((p) => !gateLook(p.look) || entries.get(p.id)?.built);
+    },
     /** True when a gate came or went. */
     update(
       gates: readonly JumpGateState[],
       origin: { x: number; y: number },
       seconds: number,
       { still = false, hidden = false } = {},
+      preview?: import("../arrival").ArrivalScene["gates"],
     ): boolean {
       let changed = false;
       const near = gates.filter(
@@ -525,6 +573,26 @@ export function createJumpGates(
       );
       if (near.length) ask();
       const kept = new Set(near.map(({ id }) => id));
+      if (preview)
+        for (const pose of preview) {
+          kept.add(pose.id);
+          const gate = entries.get(pose.id);
+          if (!gate) continue;
+          if (
+            !near.some((g) => g.id === pose.id) &&
+            gate.root.isEnabled(false)
+          ) {
+            gate.root.setEnabled(false);
+            changed = true;
+          }
+          const look = gateLook(pose.look);
+          const shape =
+            look &&
+            shapes.get(
+              look.pods ? pose.look + "|" + pose.factionId : pose.look,
+            );
+          if (shape) shape.usedAt = seconds;
+        }
       for (const [id, entry] of entries)
         if (!kept.has(id)) {
           entry.dispose();
@@ -539,18 +607,7 @@ export function createJumpGates(
         if (entry?.key !== `${state.look}|${state.factionId}`) {
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           entry?.dispose();
-          const made = (entry = build(state, look, kit, seconds));
-          entries.set(state.id, made);
-          made.root.setEnabled(false);
-          void buildShadersAhead(
-            made.root.getChildMeshes(),
-            nextFrame,
-            () => entries.get(state.id) === made,
-          ).then(() => {
-            made.built = true;
-            if (entries.get(state.id) === made)
-              enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
-          });
+          entry = create(state, look, kit, seconds);
         }
         const shown = entry.built && !hidden;
         if (entry.root.isEnabled(false) !== shown) {
