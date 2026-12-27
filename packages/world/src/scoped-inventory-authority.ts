@@ -299,13 +299,19 @@ export function readCargoBase(
     return {
       instanceRevision: instance.revision,
       frame,
-      supportHeightAt: (x: number, y: number) =>
-        standingSupport({
-          actor: { ...a, localX: x, localY: y },
-          location: visit,
-          instance,
-          deck,
-        }),
+      // Only where the character stands. Elsewhere the floor of the deck counts.
+      supportHeightAt:
+        a.shipId === instanceId &&
+        visit.instanceId === instanceId &&
+        visit.deckId === deckId
+          ? (x: number, y: number) =>
+              standingSupport({
+                actor: { ...a, localX: x, localY: y },
+                location: visit,
+                instance,
+                deck,
+              })
+          : undefined,
     };
   };
   let guest: boolean | undefined;
@@ -444,7 +450,7 @@ export function readCargoBase(
         },
         get supportedHeightM() {
           const g = visit && geometry(visit.instanceId, visit.deckId);
-          return g?.supportHeightAt(a.localX, a.localY) ?? NaN;
+          return g?.supportHeightAt?.(a.localX, a.localY) ?? NaN;
         },
         supportedStanding:
           (!ctx.db.couchSeat.characterId.find(a.id) || !!beside()) &&

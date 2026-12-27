@@ -249,3 +249,24 @@ export const privateSettings: readonly SettingDefinition[] = [
     max,
     decimals,
   }));
+const requests = "Requests from one player";
+export const requestsPerSecond = defineSetting({
+  id: "requests:rate",
+  group: requests,
+  name: "Requests in the long run",
+  unit: "per second",
+  base: 100,
+  min: 0,
+  max: 10000,
+  description:
+    "0 means no limit. The game itself sends far fewer, also while walking and aiming.",
+});
+export const requestBurst = defineSetting({
+  id: "requests:burst",
+  group: requests,
+  name: "Requests at once",
+  unit: "requests",
+  base: 400,
+  min: 50,
+  max: 10000,
+});
