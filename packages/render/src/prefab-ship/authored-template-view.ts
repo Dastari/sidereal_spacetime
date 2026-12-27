@@ -107,6 +107,9 @@ interface Bank {
   tag: "deck" | "flight";
   /** The same text means the same meshes. Only for ships built from layers. */
   key?: string;
+  room?: string;
+  cargoFloor?: ReturnType<typeof attachCargoFloor>;
+  footings?: ReturnType<typeof bakeOrbitalDeckLighting>;
   parent: TransformNode;
   loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
   lights: ReturnType<typeof createAuthoredAssetLighting>;
@@ -474,6 +477,16 @@ export async function buildAuthoredTemplateView(
       : plan.instances,
     rows = [...fixed, ...objectRows, ...propulsion.instances];
   const { previous, pause } = options;
+  // Only visiting a changed layout needs separate batches. Keep the split
+  // through the last reveal, when there are no anonymous rooms left.
+  const split =
+    layered &&
+    !options.exteriorOnly &&
+    (doc.rooms.some((r) => r.id.startsWith("unseen-")) ||
+      previous?.banks.some((b) => b.room !== undefined));
+  const loose = split && new Set<(typeof rows)[number]>(objectRows);
+  const cells = doc.rooms.filter((r) => r.deck === level);
+
   const banks: Bank[] = [],
     /** Still owned by `previous`, until this view takes its place. */
     borrowed = new Set<Bank>();
@@ -492,11 +505,11 @@ export async function buildAuthoredTemplateView(
       b.parent.dispose();
     }
   };
-  try {
+  async function* batches() {
     for (const tag of options.exteriorOnly
       ? (["flight"] as const)
       : (["deck", "flight"] as const)) {
-      const instances = rows.filter((r) => r.view === "both" || r.view === tag),
+      const all = rows.filter((r) => r.view === "both" || r.view === tag),
         decals = dressed.decals.filter(
           ({ view }) => view === "both" || view === tag,
         ),
@@ -505,7 +518,76 @@ export async function buildAuthoredTemplateView(
           theme: options.theme,
           deck: level,
         }),
-        key = planned && JSON.stringify([planned.key, instances, decals]),
+        full = split && tag === "deck" ? planned!.build() : undefined;
+      if (!full || !loose) {
+        yield {
+          tag,
+          instances: all,
+          room: "",
+          batch: undefined,
+          planned,
+          layers,
+          decals,
+        };
+        continue;
+      }
+      // Furnishings carry their room. Components carry a socket instead and use their position.
+      const groups = new Map<string, typeof all>([["", []]]);
+      for (const room of cells) groups.set(room.id, []);
+      for (const row of all) {
+        const x = row.matrix[0][3],
+          y = row.matrix[1][3];
+        const room = loose.has(row)
+          ? (cells.find((r) => r.id === row.region) ??
+            cells.find(
+              ({ rect: [a, b, c, d] }) => x >= a && x < c && y >= b && y < d,
+            ))
+          : undefined;
+        groups.get(room?.id ?? "")!.push(row);
+      }
+      for (const [room, instances] of groups) {
+        const owns = (zone: string) =>
+          room ? zone === room : !groups.has(zone) || zone === "";
+        const batch = {
+          ...full,
+          layers: full.layers.filter((l) => owns(l.zone)),
+          lamps: full.lamps.filter((l) => owns(l.zone)),
+          ...(room ? { hood: undefined, signs: [], names: [] } : {}),
+        };
+        yield {
+          tag,
+          instances,
+          room,
+          batch,
+          planned,
+          layers,
+          decals: room ? [] : decals,
+        };
+      }
+    }
+  }
+  try {
+    for await (const {
+      tag,
+      instances,
+      room,
+      batch,
+      planned,
+      layers,
+      decals,
+    } of batches()) {
+      const key = batch
+          ? JSON.stringify([
+              room,
+              batch.layers,
+              batch.lamps,
+              instances,
+              batch.hood,
+              batch.signs,
+              batch.names,
+              decals,
+            ])
+          : planned && JSON.stringify([planned.key, instances, decals]),
         kept =
           key && previous?.banks.find((b) => b.tag === tag && b.key === key);
       if (kept) {
@@ -514,7 +596,7 @@ export async function buildAuthoredTemplateView(
         continue;
       }
       const parent = new TransformNode(
-        `authored-template:${doc.id}:${tag}`,
+        `authored-template:${doc.id}:${tag}` + (room ? ":" + room : ""),
         scene,
       );
       parent.parent = root;
@@ -979,7 +1061,7 @@ export async function buildAuthoredTemplateView(
         const controls = review?.playback ?? options.playback ?? playback();
         if (layers) {
           await rest();
-          const built = planned!.build(),
+          const built = batch ?? planned!.build(),
             drawn =
               pause &&
               (await (
@@ -998,6 +1080,8 @@ export async function buildAuthoredTemplateView(
               deck: level,
               decals,
               built,
+              planned,
+              roomOnly: !!room,
               drawn,
             },
           );
@@ -1043,6 +1127,7 @@ export async function buildAuthoredTemplateView(
         banks.push({
           prints,
           tag,
+          room: room || undefined,
           key,
           pattern: shipPatternLayer(doc),
           parent,
@@ -1063,26 +1148,31 @@ export async function buildAuthoredTemplateView(
       }
     }
     const deck = banks.find((b) => b.tag === "deck");
-    const cargoFloor =
-      deck && !review?.services
-        ? attachCargoFloor(deck.parent, doc, level, origin)
-        : undefined;
-    const footings =
-      !review?.services && deck
-        ? bakeOrbitalDeckLighting(
-            cargoFloor
-              ? [...deck.loaded.meshes, cargoFloor]
-              : deck.loaded.meshes,
-            options.theme,
-            {
-              plan,
+    const footings = banks.flatMap((bank) => {
+      if (bank.tag !== "deck" || review?.services) return [];
+      if (borrowed.has(bank)) return bank.footings ?? [];
+      const cargo =
+        bank === deck
+          ? (bank.cargoFloor = attachCargoFloor(
+              bank.parent,
+              doc,
+              level,
               origin,
-              rooms: doc.rooms.filter((r) => r.deck === level),
-              controls: review?.playback ?? options.playback ?? playback(),
-              lamps: deck.structure?.cabinLamps,
-            },
-          )
-        : [];
+            ))
+          : undefined;
+      return (bank.footings = bakeOrbitalDeckLighting(
+        cargo ? [...bank.loaded.meshes, cargo] : bank.loaded.meshes,
+        options.theme,
+        {
+          plan,
+          origin,
+          rooms: cells,
+          controls: review?.playback ?? options.playback ?? playback(),
+          lamps: bank.structure?.cabinLamps,
+        },
+      ));
+    });
+    const cargoFloor = deck?.cargoFloor;
     // Surfaces outside the slots keep the model colour or follow the theme, and can change back.
     const modelColours: ModelColours = previous?.modelColours ?? new WeakMap();
     const repaintModel = (material: PBRMaterial, theme: ShipThemeId) => {
