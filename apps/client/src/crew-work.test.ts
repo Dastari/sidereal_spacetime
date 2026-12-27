@@ -111,3 +111,14 @@ test("what is bought or put away goes through the hands of whoever has the windo
   expect(read(said("old"))).toBeUndefined();
   expect(read(said("new"))).toBe("new");
 });
+
+test("a step that came just before it does not end it", () => {
+  const { work, wait } = hands();
+  work.command({ kind: "container", id: "c" }, LOCKER, BODY, true);
+  const back = { x: BODY.x - 0.4, y: BODY.y };
+  wait(100);
+  expect(work.read(back, true, undefined)?.kind).toBe("search");
+  wait(2000);
+  expect(work.read(back, true, undefined)?.kind).toBe("search");
+  expect(work.read(BODY, true, undefined)).toBeUndefined();
+});

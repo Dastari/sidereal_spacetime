@@ -124,6 +124,8 @@ export function workPlace(
 const MEND_MS = 2600;
 /** Whoever has moved further than this since has walked away, metres. */
 const LEFT_M = 0.2;
+/** After a step of its own, the news of it take so long to get here. */
+const SETTLES_MS = 700;
 
 /**
  * What the own hands are at, from the moment of the click. The server is told when it starts and
@@ -137,6 +139,7 @@ export function createCrewWork(
     work: CrewWorkState | undefined,
     from = { x: 0, y: 0 },
     until = Infinity,
+    settled = 0,
     /** Its window has been seen open: from then on it lasts as long as that. */
     opened = false,
     /** What the server began by itself: a load that goes into a storage or comes out of it. */
@@ -161,11 +164,18 @@ export function createCrewWork(
     work = undefined;
   };
   return {
-    command(command: TipCommand, box: TipBox, body: { x: number; y: number }) {
+    command(
+      command: TipCommand,
+      box: TipBox,
+      body: { x: number; y: number },
+      /** It has just come here with a step. */
+      stepped = false,
+    ) {
       const kind = workOfCommand(command);
       if (!kind) return;
       place = workPlace(kind, box, body);
       start(kind, place, body);
+      settled = stepped ? now() + SETTLES_MS : 0;
     },
     /**
      * Once per picture. `open`: a window of the thing is open. `lock`: what is done to a lock now.
@@ -181,6 +191,7 @@ export function createCrewWork(
         work = place = undefined;
         return undefined;
       }
+      if (now() < settled) from = { ...body };
       const moved = Math.hypot(body.x - from.x, body.y - from.y) > LEFT_M;
       if (moved) place = undefined;
       before ??= said?.thing?.key ?? "";

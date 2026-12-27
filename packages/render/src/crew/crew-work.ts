@@ -5,6 +5,7 @@ import { createHands, type Hands, type Side } from "../station-people/hands";
 import {
   createPassingThing,
   LOW_M,
+  PASS_LOW,
   passingHand,
   type PassingThing,
 } from "./crew-thing";
@@ -107,6 +108,8 @@ export function createWorkSight() {
 }
 /** For so many pictures one waits for a crate to open. */
 const ASKS = 240;
+/** What lies on the floor is lower than this over it, metres. */
+const LYING_M = 0.1;
 /** So far below the edge of an open crate the hands go through it, metres. */
 const INTO_M = 0.17;
 /** Below this height over the floor it is done on one knee, metres. */
@@ -404,8 +407,22 @@ export function createCrewWork(
     lean = 0;
   /** The crate that is searched, open for as long as that. */
   let opened: { key: string; asks: number; here?: OpenedHere } | undefined;
+  const over = (work: VoxelCrewWork) =>
+    work.key === key &&
+    clock >
+      (work.kind === "touch"
+        ? TOUCH_S
+        : /^(take|give)$/.test(work.kind)
+          ? PASS_LOW.over
+          : (ownOf(work)?.s ?? Infinity));
   const openFor = (work: VoxelCrewWork | undefined) => {
-    const searched = work?.kind === "search" ? work : undefined;
+    // Also for one thing out of a storage, but not for one that lies beside it.
+    const goesIn =
+      work?.kind === "search" ||
+      (!!work &&
+        /^(take|give)$/.test(work.kind) &&
+        work.at.y - root.getAbsolutePosition().y > LYING_M);
+    const searched = goesIn && work && !over(work) ? work : undefined;
     if (opened?.key !== searched?.key) {
       opened?.here?.release();
       opened = searched && { key: searched.key, asks: 0 };
@@ -422,9 +439,6 @@ export function createCrewWork(
     root.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(work.at, inverse, to);
   };
-  const over = (work: VoxelCrewWork) =>
-    work.key === key &&
-    clock > (work.kind === "touch" ? TOUCH_S : (ownOf(work)?.s ?? Infinity));
   let reaches = 0;
   /** What the hands still do by themselves, one after the other. */
   let mine: VoxelCrewWork[] = [];
