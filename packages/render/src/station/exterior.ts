@@ -1274,6 +1274,8 @@ export function createStationExteriors(
         of?.get(room)?.node.isEnabled(false),
       );
     },
+    /** Gear has a separate root. Keep it out of the picture until the shell is complete. */
+    assembling: (id: string) => arriving.has(id),
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
     /** Pieces that were missing are here: asks for all of them again. */

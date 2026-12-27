@@ -487,6 +487,7 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
     expect(root.isEnabled()).toBe(false);
     draw();
     expect(root.isEnabled()).toBe(false);
+    expect(exterior.assembling("k")).toBe(true);
     let partial = false,
       frames = 0;
     while (!root.isEnabled() && ++frames < 5000) {
@@ -497,6 +498,7 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
     }
     expect(frames).toBeLessThan(5000);
     expect(partial).toBe(true);
+    expect(exterior.assembling("k")).toBe(false);
     const shell = scene.getMeshByName("station-exterior:shell")!;
     expect(shell.visibility).toBe(0);
     now += 601;

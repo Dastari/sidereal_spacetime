@@ -4120,6 +4120,9 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
+        !!docksNow &&
+          !insideStation &&
+          stationExteriors.assembling(docksNow.stationId),
       )
     ) {
       fastSnapshot?.invalidate();
