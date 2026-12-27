@@ -1,23 +1,20 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import {
-  airDuty,
-  driveHeat,
-  tankSample,
-  type AirPlant,
-} from "@sidereal/sim/part-readings";
-import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { driveHeat, tankSample } from "@sidereal/sim/part-readings";
+import { settleAir, type AirCheckpoint } from "./ship-air";
 import { saveShipInstruments } from "./ship-parts-kept";
 import { shipRestOf } from "./ship-rest";
 import { tanksOf } from "./ship-running";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Reader = ViewCtx<InferSchema<typeof world>>["db"];
-type Samples = {
+export type Samples = {
+  air?: AirCheckpoint;
   heat: Record<string, number>;
   tanks: Record<string, ReturnType<typeof tankSample> & { outletMlS?: number }>;
 };
 export interface PropulsionSample {
+  flying?: boolean;
   drives: Map<string, { load: number; burning: boolean }>;
   /** Installed tank id to delivered fuel on this power step. */
   outlets?: Map<string, number>;
@@ -38,9 +35,14 @@ export function sampleInstruments(
 ) {
   const previous = db.shipInstruments.shipId.find(shipId)?.samplesJson;
   const before = previous ? (JSON.parse(previous) as Samples) : undefined;
+  const air =
+    !loads && !before?.air?.flying
+      ? before?.air
+      : settleAir(db, shipId, Number(tick / 20n), !!loads?.flying, before?.air);
   // Fuel changes wake power. Once the last transfer has settled and all
   // drives are cold, avoid reopening every parked ship's running state.
   if (
+    air === before?.air &&
     !loads &&
     before &&
     !Object.keys(before.heat).length &&
@@ -77,47 +79,8 @@ export function sampleInstruments(
     db,
     shipId,
     previous,
-    Object.keys(heat).length || Object.keys(tanks).length
-      ? JSON.stringify({ heat, tanks })
+    air || Object.keys(heat).length || Object.keys(tanks).length
+      ? JSON.stringify({ heat, tanks, air })
       : undefined,
   );
-}
-
-/** Use only the current grid. Share crew demand in proportion to the
- * working plants' rated capacities. No tank or filter inventory is inferred. */
-export function circulation(
-  db: Reader,
-  shipId: string,
-  devices: readonly { id: string; mountId: string; definition: string }[],
-  grid?: { corePowered: boolean; supplyJson: string } | null,
-) {
-  if (!grid) return;
-  const plants: AirPlant[] = [];
-  let supply: Record<string, number> | undefined;
-  for (const device of devices) {
-    const cut = device.definition.lastIndexOf("/");
-    const component = device.definition.slice(cut + 1).split("@")[0]!;
-    if (!/^(life-support|air-filter)\./.test(component)) continue;
-    const part = prefabComponentDefinition(
-      component,
-      device.definition.slice(0, cut),
-    );
-    if (!part) continue;
-    supply ??= JSON.parse(grid.supplyJson) as Record<string, number>;
-    const performance =
-      db.shipComponentDamage?.id.find(shipId + "|" + device.mountId)
-        ?.performance ?? 1;
-    plants.push({
-      id: device.id,
-      crewSupported: part.fluids.crewSupported,
-      airSupplyM3s: part.fluids.airSupplyM3s,
-      share: grid.corePowered ? performance * (supply[device.mountId] ?? 0) : 0,
-    });
-  }
-  if (!plants.length) return;
-  let aboard = 0;
-  for (const actor of db.character.by_ship.filter(shipId)) {
-    if (!db.evaBody?.characterId.find(actor.id)) aboard++;
-  }
-  return airDuty(plants, aboard);
 }

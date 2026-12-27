@@ -7,8 +7,20 @@ export interface PartSample {
   fuelL?: number;
   airLps?: number;
   airOverCapacity?: boolean;
+  oxygenHours?: number;
+  oxygenMax?: number;
+  oxygenDraw?: number;
+  oxygenMade?: number;
+  filterWear?: number;
+  waterL?: number;
+  waterMaxL?: number;
+  motorC?: number;
+  motorLimitC?: number;
+  airLow?: boolean;
+  airFlying?: boolean;
 }
 export interface Instrument {
+  airWarning?: string;
   heat?: number;
   load?: number;
   filling?: boolean;
@@ -63,19 +75,82 @@ export function partReading(
     });
     return { figures, level, load, filling, overloaded: load > 1 };
   }
+  const hot =
+    row.airFlying &&
+    row.motorC !== undefined &&
+    row.motorLimitC !== undefined &&
+    row.motorC > row.motorLimitC;
+  const airWarning = row.airLow
+    ? "Check life support"
+    : hot
+      ? "Air motor hot"
+      : undefined;
+  if (row.oxygenHours !== undefined && row.oxygenMax) {
+    const level = row.oxygenHours / row.oxygenMax;
+    figures.push({
+      label: "Oxygen",
+      value:
+        row.oxygenHours.toFixed(2) +
+        " / " +
+        Number(row.oxygenMax.toFixed(2)) +
+        " crew-h",
+      meter: level,
+    });
+    if (row.oxygenDraw !== undefined)
+      figures.push({
+        label: "Regulator",
+        value: Number(row.oxygenDraw.toFixed(2)) + " crew-h/h",
+      });
+    if (row.airLps === undefined)
+      return {
+        figures,
+        level,
+        load: row.oxygenDraw ? 1 : 0,
+        overloaded: !!row.airLow,
+        airWarning,
+      };
+  }
   if (row.airLps !== undefined && part.fluids.airSupplyM3s > 0) {
     const load = row.airLps / (1000 * part.fluids.airSupplyM3s);
-    figures.push(
-      { label: "Air delivered", value: row.airLps + " L/s" },
-      {
-        label: "Filter duty",
+    figures.push({
+      label: "Air delivered",
+      value:
+        row.airLps + " L/s" + (row.airOverCapacity ? " · Over capacity" : ""),
+      meter: Math.min(1, load),
+    });
+    if (row.filterWear !== undefined)
+      figures.push({
+        label: "Filter wear",
+        value: Math.round(row.filterWear * 100) + "% · Patch kit to service",
+        meter: row.filterWear,
+      });
+    if (row.waterL !== undefined && row.waterMaxL)
+      figures.push({
+        label: "Water",
+        value: row.waterL.toFixed(2) + " / " + row.waterMaxL + " L",
+        meter: row.waterL / row.waterMaxL,
+      });
+    if (row.motorC !== undefined && row.motorLimitC !== undefined)
+      figures.push({
+        label: "Motor",
         value:
-          Math.round(load * 100) +
-          "%" +
-          (row.airOverCapacity ? " · Over capacity" : ""),
-        meter: Math.min(1, load),
-      },
-    );
-    return { figures, load, overloaded: row.airOverCapacity };
+          row.motorC.toFixed(1) +
+          " / " +
+          row.motorLimitC +
+          " °C" +
+          (hot ? " · Limited" : ""),
+        meter: Math.min(1, row.motorC / row.motorLimitC),
+      });
+    if (row.oxygenMade !== undefined)
+      figures.push({
+        label: "Oxygen maker",
+        value: Number(row.oxygenMade.toFixed(2)) + " crew-h/h",
+      });
+    return {
+      figures,
+      load,
+      overloaded: !!airWarning || row.airOverCapacity,
+      airWarning,
+    };
   }
 }

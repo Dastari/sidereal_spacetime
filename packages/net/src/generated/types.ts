@@ -5550,6 +5550,17 @@ export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
   airLps: __t.option(__t.f64()),
   airOverCapacity: __t.bool(),
   outletMlS: __t.option(__t.u32()),
+  oxygenHours: __t.option(__t.f64()),
+  oxygenMax: __t.option(__t.f64()),
+  oxygenDraw: __t.option(__t.f64()),
+  oxygenMade: __t.option(__t.f64()),
+  filterWear: __t.option(__t.f64()),
+  waterL: __t.option(__t.f64()),
+  waterMaxL: __t.option(__t.f64()),
+  motorC: __t.option(__t.f64()),
+  motorLimitC: __t.option(__t.f64()),
+  airLow: __t.bool(),
+  airFlying: __t.bool(),
 });
 export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
 

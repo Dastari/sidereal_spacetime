@@ -94,6 +94,7 @@
     "./vault": "./src/vault.ts",
     "./afterburner": "./src/afterburner.ts",
     "./part-readings": "./src/part-readings.ts",
+    "./ship-air": "./src/ship-air.ts",
     "./running-dark": "./src/running-dark.ts",
     "./ship-tow": "./src/ship-tow.ts",
     "./station-keeping": "./src/station-keeping.ts",

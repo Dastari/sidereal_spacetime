@@ -20,6 +20,11 @@ export type ConsumableEffect =
   /** Into the tank of the suit somebody wears (#1437). What does not fit is lost. */
   | { readonly kind: "suit_oxygen"; readonly litres: number }
   /** What it does is in `./contraband`. */
+  | {
+      readonly kind: "ship_air";
+      readonly service: "water" | "filter";
+      readonly label: string;
+    }
   | { readonly kind: "substance" };
 
 export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
@@ -47,6 +52,16 @@ export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
       energyAmount: 60,
     }),
     // A kilogram gives hundreds of litres of gas, more than a suit holds.
+    "patch-kit": Object.freeze({
+      kind: "ship_air",
+      service: "filter",
+      label: "Service the ship’s most worn filter",
+    }),
+    "distilled-water": Object.freeze({
+      kind: "ship_air",
+      service: "water",
+      label: "Add water to life support",
+    }),
     "liquid-oxygen": Object.freeze({ kind: "suit_oxygen", litres: 100 }),
     ...Object.fromEntries(
       SUBSTANCES.map(({ id }) => [
