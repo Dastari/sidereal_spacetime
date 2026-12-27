@@ -602,9 +602,7 @@ export function createSystemsMapView(ui: CanvasUI) {
               y += 10;
             }
             heading("Ports", String(entry.ports.length));
-            for (const port of entry.ports.length
-              ? entry.ports
-              : ["No declared ports"])
+            for (const port of entry.ports.length ? entry.ports : ["No ports"])
               write(port, palette.muted);
             return y - view.y;
           },

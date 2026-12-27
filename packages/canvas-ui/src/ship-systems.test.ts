@@ -133,13 +133,13 @@ test("before the readings arrive only the loading note or the error shows", () =
 
 test("a brownout is named above the budget report", () => {
   const f = setup();
-  expect(f.words()).not.toContain("Brownout");
+  expect(f.words()).not.toContain("Too little power");
   f.state.status = "All systems within budget";
   f.paint();
   expect(f.words()).toContain("All systems within budget");
-  f.state.power = "Brownout · 612 kW of 210 kW";
+  f.state.power = "Too little power · 612 kW of 210 kW";
   f.paint();
-  expect(f.words()).toContain("Brownout");
+  expect(f.words()).toContain("Too little power");
   expect(f.words()).not.toContain("All systems within budget");
   // Its own problems still show beside it.
   f.state.status = "Outside catalogue budget: 1 error";

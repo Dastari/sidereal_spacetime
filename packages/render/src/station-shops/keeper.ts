@@ -14,15 +14,19 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { CrewAppearance } from "../crew/appearance";
 import type { VoxelCrewUse } from "../crew/crew-use";
-import { shopFigureLook } from "@sidereal/content/station-shop-keepers";
+import {
+  type NpcLook,
+  shopFigureLook,
+} from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
+import { wearClothes } from "../station-people/worn-clothes";
 import { pointsOf } from "../compact-geometry";
 import { addFarVersion, plainerVersion } from "../screen-detail";
 import { bake, dress, type Finishes, still } from "./bake";
 
-type Look = CrewAppearance & { figure?: true };
+type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
 /** A dressed body has 9,000 triangles and stands 80 dots high on the screen. */
 const FAR_TRIANGLES = 2400;
 /** The crew body looks to -Z, a customer stands at +Z. */
@@ -165,6 +169,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       leave();
       throw error;
     }
+    if (look.wear && !scene.isDisposed)
+      wearClothes(crew, outfit.covers, look.wear, look);
     const body = crew.root
       .getChildMeshes(false)
       .filter(

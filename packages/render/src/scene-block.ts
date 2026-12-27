@@ -1,12 +1,14 @@
 /**
- * Values of our own in the block of numbers that every material reads from the scene. It is sent once
- * for each view, so frozen materials follow it and no shader is built when a value changes. A block of
+ * Values of our own in the block of numbers that every material reads from the scene. What changed in it is
+ * sent once for each view, so frozen materials follow it and no shader is built when a value changes. A block of
  * its own would cost a lamp where only twelve are allowed.
  *
  * Add all values before the first material of the scene is made. `see-player.ts` writes the block into
  * the shaders; whoever reads a value needs only its name (`scene.` before it in WGSL).
  */
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import type { DataBuffer } from "@babylonjs/core/Buffers/dataBuffer";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
@@ -41,8 +43,54 @@ export function sceneBlockCode(
       };
 }
 
+/** Equal numbers between two changes go along up to this many: one call costs more than 256 bytes. */
+const GAP = 64;
+const partly = new WeakMap<AbstractEngine, WeakSet<object>>();
+/**
+ * Babylon sends a whole block again when one number in it changes, and the shadows of the lamps alone are
+ * 12 KB (#2441). Of the scene's blocks only the numbers that changed are sent. The returned set takes the
+ * data of these blocks; all others go out as before.
+ */
+function sendChangesOnly(engine: AbstractEngine): WeakSet<object> {
+  const known = partly.get(engine);
+  if (known) return known;
+  const blocks = new WeakSet<object>(),
+    /** What the graphics card has now, for each of its buffers: WebGPU keeps several for one block. */
+    held = new WeakMap<DataBuffer, Uint32Array>(),
+    send = engine.updateUniformBuffer;
+  partly.set(engine, blocks);
+  engine.updateUniformBuffer = (buffer, data, offset, count) => {
+    if (!blocks.has(data) || !(data instanceof Float32Array)) {
+      held.delete(buffer);
+      return send.call(engine, buffer, data, offset, count);
+    }
+    // As words: a number that is not one never equals itself.
+    const now = new Uint32Array(data.buffer, data.byteOffset, data.length),
+      had = held.get(buffer),
+      last = now.length;
+    const put = (from: number, to: number) =>
+      send.call(engine, buffer, data.subarray(from, to), from * 4);
+    for (let i = 0; i < last; i++) {
+      if (had && now[i] === had[i]) continue;
+      const from = i;
+      let to = i + 1;
+      for (i++; i < last && i - to <= GAP; i++)
+        if (!had || now[i] !== had[i]) to = i + 1;
+      // Never whole: Windows keeps such a block on the card and would have to wait for it at the next part.
+      if (to - from === last) {
+        put(0, last >> 1);
+        put(last >> 1, last);
+      } else put(from, to);
+    }
+    if (had) had.set(now);
+    else held.set(buffer, now.slice());
+  };
+  return blocks;
+}
+
 function install(scene: Scene, parts: ScenePart[]) {
-  const use = scene.setSceneUniformBuffer,
+  const changing = sendChangesOnly(scene.getEngine()),
+    use = scene.setSceneUniformBuffer,
     finish = scene.finalizeSceneUbo,
     written = new WeakMap<UniformBuffer, { at: Vector3; steps: number[] }>();
   // Every view passes here with its own block, before anything is written to it.
@@ -68,6 +116,7 @@ function install(scene: Scene, parts: ScenePart[]) {
       last.steps[i] = step;
     }
     if (moved) last.at.copyFrom(eye);
+    changing.add(block.getData());
     return finish.call(scene);
   };
 }

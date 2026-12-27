@@ -1812,15 +1812,17 @@ export default function App({
       x: actor.localX,
       y: actor.localY,
     };
-  const spotNow = useRef(spotHere);
-  spotNow.current = spotHere;
+  const spotNow = useRef({ here: spotHere, ahead: boarding?.files });
+  spotNow.current = { here: spotHere, ahead: boarding?.files };
   useEffect(() => {
     if (!aboardStation) return;
     let release: (() => void) | undefined,
       left = false;
     void renderModulePreloader.load().then(
       ({ fetchStationFiles }) => {
-        if (!left) release = fetchStationFiles(spotNow.current);
+        if (left) return;
+        const { here, ahead } = spotNow.current;
+        release = fetchStationFiles(here, ahead);
       },
       () => undefined,
     );

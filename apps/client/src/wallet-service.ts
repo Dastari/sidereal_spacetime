@@ -1,3 +1,4 @@
+import { ago } from "@sidereal/canvas-ui/chart-memory";
 import {
   createWalletWindow,
   type WalletView,
@@ -68,13 +69,6 @@ const REASONS: Readonly<Record<string, string>> = {
 };
 export const reasonText = (reason: string, delta: number) =>
   REASONS[reason] ?? (delta < 0 ? "Payment" : "Income");
-export function agoText(ms: number) {
-  const min = Math.floor(ms / 60_000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} min ago`;
-  const h = Math.floor(min / 60);
-  return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
-}
 
 /** Whether the wallet window has more to show than the credits every shop shows. */
 export const hasWallet = ({ db }: Rows) =>
@@ -108,7 +102,7 @@ export function walletView(connection: DbConnection, now: number): WalletView {
                 currency: info.id,
                 delta,
                 text: reasonText(c.reason, delta),
-                when: agoText(now - Number(c.createdMicros / 1000n)),
+                when: ago((now - Number(c.createdMicros / 1000n)) / 1000),
               },
             ]
           : [];

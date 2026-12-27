@@ -644,6 +644,8 @@ export class CanvasUI {
           phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
+          // Sizes and key marks as for a thumb, before the first touch too.
+          this.pointerType = "touch";
           this.invalidate();
         }
       })
@@ -658,7 +660,8 @@ export class CanvasUI {
   hover = "";
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
-  pointerType: CanvasPointerType = "mouse";
+  /** Until the first press: what the device says of itself. */
+  pointerType: CanvasPointerType = this.touched ? "touch" : "mouse";
   /** What a player presses for an action of the game, on the device in use. */
   actionHints?: (id: ActionId) => readonly InputHint[];
   /** Who has the controller while no window is open. */
@@ -3032,6 +3035,7 @@ export class CanvasUI {
     if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
+    if (maxWidth !== undefined) text = text.trimEnd();
     if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
       this.screen?.cut?.(text);
       if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;

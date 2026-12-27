@@ -64,3 +64,15 @@ it("is silent while somebody shouts, and loses nothing", () => {
   expect(said.read([step], 0, true).line).toBeUndefined();
   expect(said.read([], 8000).line?.id).toBe("step");
 });
+
+it("answers a press at once, whatever else it says", () => {
+  const said = createMessageMemory(),
+    refused = say("error:The ship can fly", { rank: 2, answer: true });
+  said.read([say("rescue", { rank: 2 }), say("suit", { rank: 3 })], 0);
+  expect(
+    said.read(
+      [say("rescue", { rank: 2 }), say("suit", { rank: 3 }), refused],
+      100,
+    ).line?.id,
+  ).toBe(refused.id);
+});
