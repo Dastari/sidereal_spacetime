@@ -13,6 +13,7 @@ import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
+import { GOAL_LEAST } from "./goal";
 import { lockHelp, lockStatusWords, lockWord } from "../lock-panel";
 
 const panel = (ui: CanvasUI) =>
@@ -211,6 +212,6 @@ export function warnings(
       ...{ size: 16, width: at.w, color: palette.gold },
     });
   const down = quiet.text && !quiet.at ? 24 : 0;
-  if (area.h - down >= 52)
+  if (area.h - down >= GOAL_LEAST)
     goal?.({ ...area, y: area.y + down, h: area.h - down });
 }
