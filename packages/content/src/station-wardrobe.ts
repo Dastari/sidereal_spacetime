@@ -813,7 +813,7 @@ const CLEAN = {
     ["wear-boots-dockhand-common", { s: BROWN, d: COAL }],
     ["study-headset_orange", {}],
   ]),
-  "office-blue": outfit("Office: sky blue pullover, long skirt", [
+  "office-blue": outfit("Office: sky blue cardigan, long skirt", [
     ["uniform-homeport-common", { s: WHITE, d: NAVY }],
     ["wear-chest-homeport-common", { p: SKY, s: WHITE }],
     ["wear-legs-homeport-common", { m: NAVY }],
