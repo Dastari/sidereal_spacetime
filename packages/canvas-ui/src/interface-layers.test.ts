@@ -222,6 +222,15 @@ test("fuel burnt in flight changes the readings only, also in the tank of the in
   // The engines cool down without a sign on the panels.
   expect(onlyReadingsDiffer(at(800, 0.5), at(799, 0.4))).toBe(true);
   const hot = { locked: true };
+  // Low fuel stands in the line of the ship too.
+  const low = at(800, 0.5),
+    fuel = (remainingL: number) => ({
+      ...low,
+      shipHud: { ...low.shipHud!, propellant: { remainingL, capacityL: 1000 } },
+    });
+  expect(onlyReadingsDiffer(fuel(300), fuel(299))).toBe(true);
+  expect(onlyReadingsDiffer(fuel(151), fuel(149))).toBe(false);
+  expect(onlyReadingsDiffer(fuel(149), fuel(148.9))).toBe(true);
   expect(onlyReadingsDiffer(at(800, 0.5, hot), at(799, 0.4, hot))).toBe(false);
   expect(
     onlyReadingsDiffer(at(800, 0.5), {

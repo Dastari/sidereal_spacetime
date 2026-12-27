@@ -31,6 +31,8 @@ import {
   type SpaceTrack,
   type Sphere,
 } from "./space-projection";
+import { aimAtPart } from "./aimed-part";
+import { readShipWounds } from "@sidereal/sim/ship-wounds";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
@@ -1779,6 +1781,17 @@ async function buildWorld(
         ? state.pilotMounts
         : undefined,
       dt,
+      (ray) =>
+        aimAtPart(
+          ray,
+          shipRoot,
+          remoteShips?.hulls() ?? [],
+          sharedShips?.wounds?.(),
+          docksNow && {
+            id: "station:" + docksNow.stationId,
+            guns: docks.mounts("station:" + docksNow.stationId),
+          },
+        ),
     );
   /** Where the own pilot points the spot light. The picture does not wait for the server. */
   let spotAim: number | undefined, spotServed: number | undefined;
@@ -3683,6 +3696,16 @@ async function buildWorld(
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
+    if (docksNow) {
+      const wounds = sharedShips
+        ?.wounds?.()
+        .get("station:" + docksNow.stationId);
+      if (wounds)
+        docksNow = {
+          ...docksNow,
+          detachedGuns: readShipWounds(wounds).lost,
+        };
+    }
     const order = docksNow?.cargoPlan;
     shipCargo?.destinations(
       order?.shipId,
@@ -5379,6 +5402,7 @@ async function buildWorld(
       if (!envelope) return;
       return {
         ...envelope,
+        part: helmAim.part(),
         contacts: projectContacts(
           contacts,
           displayed,
@@ -5443,6 +5467,8 @@ async function buildWorld(
         (stationVessel ? undefined : prefabPicker?.preview(id, refresh))
       );
     },
+    helmAimDistance: helmAim.distance,
+    helmCursorBearing: helmAim.bearing,
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
     },
