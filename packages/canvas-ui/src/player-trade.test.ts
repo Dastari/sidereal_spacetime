@@ -162,14 +162,12 @@ it("keeps a touch offer exact through rotation and returns to review before acce
   });
   expect(f.has("trade-credits")).toBe(true);
   // The end of it is told on a card, which goes by itself.
-  let now = performance.now();
-  vi.spyOn(performance, "now").mockImplementation(() => now);
   Object.assign(trade, { message: "Trade request expired." });
   f.paint();
-  now += 7000;
+  f.advance(7000);
   f.paint();
   expect(send).toHaveBeenCalledOnce();
-  now += 1100;
+  f.advance(1100);
   f.paint();
   expect(send).toHaveBeenLastCalledWith(
     expect.objectContaining({ action: "dismiss" }),
