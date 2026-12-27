@@ -45,6 +45,8 @@ export const characterBackground = table(
     operationId: t.string(),
     perk: t.string(),
     offer: t.string(),
+    pirateStart: t.bool().default(false),
+    watchCleared: t.bool().default(false),
   },
 );
 
@@ -58,6 +60,7 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   standing: t.u32(),
   credits: t.f64(),
   prices: t.array(t.f64()),
+  watchCheck: t.bool(),
 });
 
 // The version covers the exact terms displayed in Review. No hidden location,
@@ -108,6 +111,7 @@ export function ownBackground(ctx: Reader) {
   return [
     {
       characterId,
+      watchCheck: !!saved?.pirateStart && !saved.watchCleared,
       story: saved?.story ?? "",
       faction: saved?.faction ?? "",
       ...starterOffer(ctx),
@@ -148,6 +152,8 @@ export function startBackground(
   introduceCharacter(ctx, characterId, faction, FIRST_CONTACT.standing);
   ctx.db.characterBackground.insert({
     characterId,
+    pirateStart: false,
+    watchCleared: false,
     operationId,
     story,
     faction,
@@ -178,5 +184,11 @@ export function chooseBackground(
       return;
     throw new SenderError("This character already has a background");
   }
-  ctx.db.characterBackground.insert({ ...args, perk: "", offer: "" });
+  ctx.db.characterBackground.insert({
+    ...args,
+    perk: "",
+    offer: "",
+    pirateStart: false,
+    watchCleared: false,
+  });
 }

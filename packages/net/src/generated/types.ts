@@ -509,6 +509,8 @@ export const CharacterBackground = __t.object("CharacterBackground", {
   operationId: __t.string(),
   perk: __t.string(),
   offer: __t.string(),
+  pirateStart: __t.bool(),
+  watchCleared: __t.bool(),
 });
 export type CharacterBackground = __Infer<typeof CharacterBackground>;
 
@@ -522,6 +524,7 @@ export const CharacterBackgroundStatus = __t.object("CharacterBackgroundStatus",
   standing: __t.u32(),
   credits: __t.f64(),
   prices: __t.array(__t.f64()),
+  watchCheck: __t.bool(),
 });
 export type CharacterBackgroundStatus = __Infer<typeof CharacterBackgroundStatus>;
 
@@ -4463,6 +4466,7 @@ export const PirateShip = __t.object("PirateShip", {
   aimAt: __t.string(),
   stuckMicros: __t.u64(),
   aloneMicros: __t.u64(),
+  laneShooters: __t.array(__t.string()),
 });
 export type PirateShip = __Infer<typeof PirateShip>;
 
