@@ -152,6 +152,8 @@ const MOST_HITS = 56,
   MOST_MARKS = 96,
   /** A new hit this near makes the old mark hot again, in shares of its size. */
   SAME = 0.55;
+/** The char is there for longer than its glow: milliseconds for each second of `burnS`. */
+const CHAR_MS = 3500;
 /** No more strong flashes than this in one second, whatever explodes (photosensitive players). */
 export const STRONG_FLASHES = 3;
 const STRONG_M = 2;
@@ -227,14 +229,14 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     if (near) {
       near.start = now;
       near.size = Math.min(near.size * 1.12, Math.max(near.size, size * 1.6));
-      near.lastsMs = Math.max(near.lastsMs, look.burnS * 1000);
+      near.lastsMs = Math.max(near.lastsMs, look.burnS * CHAR_MS);
       return;
     }
     if (marks.length >= MOST_MARKS) marks.shift();
     marks.push({
       ...{ root, lx, lz, size, start: now, colour: hit.look.colour },
       ...{ y: Math.max(struck.top + 0.06, hit.y - 0.3), seed: hit.seed },
-      ...{ lastsMs: look.burnS * 1000, angle: hit.seed * 6.283 },
+      ...{ lastsMs: look.burnS * CHAR_MS, angle: hit.seed * 6.283 },
     });
   }
   /** The way of the shot in the frame that `lx` and `lz` count in. */
@@ -427,7 +429,9 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         if (v >= 1) continue;
         const a = back + (g - 0.5) * 2 * Math.min(2.2, look.spread * 1.15),
           far = look.reach * (0.25 + 0.75 * h) * size ** 0.6 * 0.9 * t,
-          r = look.chipM * size * (0.5 + 0.9 * k),
+          // They come out of the fire; most are splinters and a few are plates.
+          out = Math.min(1, 0.15 + t * 5),
+          r = look.chipM * size * (0.35 + 1.05 * k ** 2.2) * out,
           spin = (h - 0.5) * 14 * t,
           flip = 0.35 + 0.65 * Math.abs(Math.cos(t * (3 + 6 * k) + h * 6)),
           base = paint[i % paint.length]!,
