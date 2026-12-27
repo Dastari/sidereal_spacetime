@@ -338,7 +338,7 @@ def tags():
     r = Room("tags")
     hang(r, "w", (("den.tags.4", 3.0), ("den.cagelamp.amber", 5.9)))
     hang(r, "e", (("den.tags.4", 3.0), ("den.cagelamp.amber", 5.9)))
-    r.put("den.lamp.amber", 3.5, 2.6, 0)
+    r.put("den.lamp.amber", 3.5, 3.0, 270)
     r.put("den.seat.can", 4.8, 2.4, 60)
     junk(r, ("heap.corner", 1.4, 1.0, 90), ("junk.lamps", 5.4, 1.0, 200), ("junk.cans", 2.4, 3.2, 0), ("scatter.b", 4.4, 3.8, 0))
     return r

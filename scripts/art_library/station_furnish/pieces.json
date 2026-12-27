@@ -9673,8 +9673,8 @@
       "pinned": ["den:amber", "den:iron", "den:red"],
       "collision": [[-1.05, -0.5, 1.05, 0.5, 1.3]],
       "paint": "den:amber",
-      "lod0": { "triangles": 1248, "vertices": 1112, "draws": 1 },
-      "lod1": { "triangles": 816, "vertices": 944, "draws": 1 }
+      "lod0": { "triangles": 1292, "vertices": 1136, "draws": 1 },
+      "lod1": { "triangles": 818, "vertices": 948, "draws": 1 }
     },
     {
       "id": "den.bracket",
