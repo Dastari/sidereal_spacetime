@@ -37,7 +37,7 @@ export interface Cut {
   ])[];
 }
 /** A corner of the cut surface: where it lies between the corners of one triangle. */
-type Corner = readonly [
+export type Corner = readonly [
   a: number,
   b: number,
   c: number,
@@ -102,7 +102,7 @@ export function prismCut(
 }
 
 /** Triangles, or corners, between two looks at the clock. */
-const A_STEP = 1200;
+export const A_STEP = 1200;
 
 /** The triangles of one mesh inside of the planes, given in its own frame. */
 function* clip(
@@ -274,26 +274,33 @@ function* meshesNear(
     };
   }
 }
-/** Places of the corners of hulls that were read not long ago: a lost ship is cut in many pieces. */
+/** The corners of hulls that were read not long ago: a lost ship is cut in many pieces. */
 const read = new WeakMap<VertexBuffer, WeakRef<Float32Array>>();
-function* unpacked(
+export function* unpacked(
   buffer: VertexBuffer,
   raw: DataArray,
   count: number,
+  size = 3,
 ): Generator<void, Float32Array> {
   const known = read.get(buffer)?.deref();
   if (known) return known;
   const { type, byteOffset, byteStride, normalized } = buffer,
-    all = new Float32Array(count * 3),
+    all = new Float32Array(count * size),
     step = 2 * A_STEP;
   for (let i = 0; i < count; i += step) {
     if (i) yield;
     all.set(
       GetFloatData(
-        ...([raw, 3, type, byteOffset + i * byteStride, byteStride] as const),
+        ...([
+          raw,
+          size,
+          type,
+          byteOffset + i * byteStride,
+          byteStride,
+        ] as const),
         ...([normalized, Math.min(step, count - i)] as const),
       ),
-      i * 3,
+      i * size,
     );
   }
   read.set(buffer, new WeakRef(all));
