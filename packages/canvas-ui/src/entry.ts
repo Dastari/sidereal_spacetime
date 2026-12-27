@@ -1871,7 +1871,7 @@ export function createCanvasEntryUI(
         creating
           ? {
               id: "create-character",
-              label: "Background",
+              label: "Choose your story",
               icon: "chevron-right",
               run: create,
               primary: true,
@@ -1891,7 +1891,7 @@ export function createCanvasEntryUI(
         list.push(
           {
             id: "randomise",
-            label: "Random look",
+            label: "Random",
             icon: "dice",
             run: randomise,
             disabled: pending,

@@ -12,8 +12,12 @@ import {
   SHIP_LOGIC_LIMITS,
 } from "@sidereal/content/ship-logic";
 import {
+  buttonApproachRect,
   deriveInterior,
   logicWallPlacement,
+  mountOccupiedRects,
+  placeMount,
+  planRectsOverlap,
   type PrefabComponentCatalog,
   type PrefabSkylight,
   SHIP_PREFAB_LIMITS,
@@ -188,6 +192,9 @@ export function shutIn(
   return undefined;
 }
 
+const noReach = (what: string) =>
+  `Nobody can reach a button there: ${what} is in the way`;
+
 const fresh = (taken: Iterable<string>, base: string) => {
   const used = new Set(taken);
   for (let n = 1; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
@@ -252,7 +259,16 @@ export function editFittings(
     const faults = (d: Doc) =>
         validateShipPrefab(d, catalog)
           .filter((i) => i.severity === "error")
-          .map(({ code, message }) => ({ key: code + message, message })),
+          .map(({ code, message }) => ({
+            key: code + message,
+            message:
+              code === "fixture.button"
+                ? noReach("furniture")
+                : code === "room.cargo-obstruction" &&
+                    command.do.endsWith("-button")
+                  ? noReach("the cargo grid")
+                  : message,
+          })),
       before = new Set(faults(doc).map(({ key }) => key)),
       fault = faults(document).find(({ key }) => !before.has(key));
     return fault ? { refusal: fault.message } : { document, undo, words };
@@ -296,6 +312,22 @@ export function editFittings(
       )
     )
       return { refusal: "Another button is there" };
+    // A hand's width may stand over the edge; beside a wall that is another room.
+    const stand = buttonApproachRect(place),
+      inWay = doc.mounts.find((m) => {
+        const part = catalog.get(m.component);
+        return (
+          m.attach === "interior" &&
+          part &&
+          mountOccupiedRects(placeMount(m, part, [], doc)).some((r) =>
+            planRectsOverlap(stand, r, 0.1),
+          )
+        );
+      });
+    if (inWay)
+      return {
+        refusal: noReach(catalog.get(inWay.component)!.label),
+      };
   }
   switch (command.do) {
     case "add-button": {
