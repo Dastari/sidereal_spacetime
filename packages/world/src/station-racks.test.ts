@@ -1,7 +1,7 @@
 import { stepLockMaintenance } from "./station-lock-maintenance";
 import { tradedShelves } from "@sidereal/sim/station-economy";
 import { setUpShelves, moveStock, shelfRow } from "./station-economy";
-import { checkAreas } from "./station-trespass";
+import { stepStationWatch } from "./station-watch";
 import { lockKey } from "./station-lock-rights";
 import { returnTaking } from "./station-lockers";
 import { stepLockWork } from "./station-lock-work";
@@ -574,9 +574,8 @@ test("a locked storage has one stock movement and only the opener sees the goods
   world.harness.withReducerTx(world.operatorAuth, (ctx) =>
     returnTaking(ctx, rhea.characterId, STATION),
   );
-  expect(hanging(lock.target).map((i) => i.id)).toEqual([id]);
-  expect(db().lockRestock.containerId.find(lock.target)).toBeFalsy();
-  move(rhea, id, lock.target, pack.id, { x: 0, y: 0, rotated: false });
+  expect(hanging(lock.target)).toEqual([]);
+  expect(db().lockTaking.itemId.find(id)).toBeFalsy();
   const count = () => db().stationEconomy.stationId.find(STATION)!.movements;
   const before = count();
   const sweep = () =>
@@ -640,11 +639,11 @@ test("a vault checks the actual card and a completed tool challenge", () => {
   expect(hanging(lock.target)).toHaveLength(1);
 });
 
-test("placement and blind cameras give no warning, then there are two chances before an escort", () => {
+test("placement and blind cameras give no warning, then there are two chances, and no escort without a patrol", () => {
   const id = rhea.characterId;
   const look = () =>
     world.harness.withReducerTx(world.operatorAuth, (ctx) =>
-      checkAreas(ctx, STATION),
+      stepStationWatch(ctx, STATION),
     );
   const notice = () => db().areaWarning.characterId.find(id)?.stage;
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
@@ -682,13 +681,37 @@ test("placement and blind cameras give no warning, then there are two chances be
   look();
   expect(notice()).toBe("first");
   until("last");
-  until("escorted");
+  world.advanceMicros(20000000n);
+  look();
+  expect(notice()).toBe("last");
   expect(
     db().stationStanding.id.find(lockKey(STATION, "standing", id)),
   ).toBeFalsy();
   expect([...db().areaWarning.iter()]).toHaveLength(1);
 });
 
+test("a private escort needs both warnings and a patrol beside the visitor", () => {
+  const id = rhea.characterId;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    placeOnStation(ctx, id, STATION, { deck: 2, x: 73, y: 64 });
+    ctx.db.areaWarning.characterId.delete(id);
+    ctx.db.stationTester.owner.delete(ctx.db.character.id.find(id)!.owner);
+  });
+  const stages = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    world.advanceMicros(200000n);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      stepStationWatch(ctx, STATION),
+    );
+    const stage = db().areaWarning.characterId.find(id)?.stage;
+    if (stage) stages.add(stage);
+    if (stage === "escorted") break;
+  }
+  expect([...stages]).toEqual(["first", "last", "escorted"]);
+  expect(
+    db().stationStanding.id.find(lockKey(STATION, "standing", id)),
+  ).toBeFalsy();
+});
 test("repairs wait for a module and stale item records disappear", () => {
   const id = lockKey(STATION, "door", "council--traffic"),
     { shop, offer } = tradedShelves("keystone").find(
@@ -753,12 +776,17 @@ test("only standing below the threshold skips the first private warning, and tim
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       stepLockMaintenance(ctx, undefined);
       ctx.db.areaWarning.characterId.delete(characterId);
-      checkAreas(ctx, STATION);
+      stepStationWatch(ctx, STATION);
       return ctx.db.areaWarning.characterId.find(characterId)?.stage;
     });
-  expect(warning()).toBe("last");
+  const reported = () => {
+    warning();
+    world.advanceMicros(3200000n);
+    return warning();
+  };
+  expect(reported()).toBe("last");
   world.advanceMicros(3600000000n);
-  expect(warning()).toBe("first");
+  expect(reported()).toBe("first");
   world.advanceMicros(18000000000n);
   warning();
   expect(db().stationStanding.id.find(id)).toBeFalsy();
