@@ -269,13 +269,19 @@ export type { AirlockStatus } from "./airlock-status";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
-  drawStationWayNotice,
-  stationWayNotice,
   stationLiftPanelHeight,
   type StationLiftPanelState,
   type StationStaffControl,
   type StationWayNotice,
 } from "./station-lift";
+import {
+  drawWayChip,
+  drawWayLine,
+  wayChipWidth,
+  wayLineWidth,
+  wayRevision,
+  wayShown,
+} from "./way-notice";
 import {
   drawHangarPanel,
   hangarPanelHeight,
@@ -1946,12 +1952,7 @@ export function createGameUI(
           ) + (currentActions.questTracker && controls.aiming() ? "aim" : "")
         : "") +
       // The seconds of a station's warning, and before radiation wears the ship.
-      (state.stationNotice?.kind === "attacker" ||
-      state.stationNotice?.kind === "hazard"
-        ? stationWayNotice(state.stationNotice).text
-        : state.stationNotice?.kind === "struck"
-          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
-          : "");
+      wayRevision(ui, state.stationNotice);
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
@@ -2937,6 +2938,63 @@ export function createGameUI(
         }
       }
     }
+    // What the place here says: a line at the top edge while it is news, then a chip beside the name.
+    const shout = warned(),
+      // The guard says it already.
+      stationNotice =
+        shout &&
+        state.stationNotice?.kind === "watch" &&
+        state.stationNotice.stage === "wary"
+          ? undefined
+          : state.stationNotice,
+      way = wayShown(ui, showStatus ? stationNotice : undefined);
+    let wayRect: Rect | undefined,
+      underChip = 0;
+    if (way && stationNotice && !(state.stationLift && state.connected)) {
+      const row = menuButton.y + (menuButton.h - 34) / 2,
+        // The suit has the free part of the row first.
+        gap = warning ? 0 : zoneSpace;
+      if (way.form === "line") {
+        const need = wayLineWidth(ui, way);
+        if (gap >= need)
+          wayRect = drawWayLine(
+            ui,
+            {
+              x: Math.max(
+                zoneLeft,
+                Math.min((w - need) / 2, zoneLeft + gap - need),
+              ),
+              ...{ y: row, w: need },
+            },
+            way,
+          );
+        else {
+          wayRect = drawWayLine(
+            ui,
+            {
+              ...contextNoticeArea(
+                w,
+                questsShown ? questX : w,
+                berth ? 306 : 0,
+              ),
+              y: messageTop,
+            },
+            way,
+          );
+          messageTop = wayRect.y + wayRect.h + 8;
+        }
+      } else {
+        const need = wayChipWidth(ui, way),
+          h = ui.pointerType === "touch" ? 44 : 34,
+          y = menuButton.y + (menuButton.h - h) / 2;
+        const at =
+          gap >= 40
+            ? { x: zoneLeft - 4, y, w: gap >= need ? need : 40, h }
+            : { x: 12, y: topHud.bottom + 6, w: need, h };
+        wayRect = drawWayChip(ui, at, way, stationNotice);
+        if (at.y !== y) underChip = at.y + h + 6;
+      }
+    }
     let rescueLeft = Infinity,
       rescueEnd = 0;
     if (
@@ -3083,15 +3141,7 @@ export function createGameUI(
             h: height,
           },
         ));
-      const { stationLift, stationStaff, stationHangar } = state,
-        shout = warned(),
-        // The guard says it already.
-        stationNotice =
-          shout &&
-          state.stationNotice?.kind === "watch" &&
-          state.stationNotice.stage === "wary"
-            ? undefined
-            : state.stationNotice;
+      const { stationLift, stationStaff, stationHangar } = state;
       if (shout) {
         const r = warningRect(ui);
         drawWarning(ui, { ...r, y: Math.max(topHud.bottom + 6, r.y) }, shout);
@@ -3126,27 +3176,6 @@ export function createGameUI(
           stationStaff,
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
-      }
-      // What a station says stands under the notices at the top.
-      let stationTop = Math.max(
-        h * 0.24,
-        stepRect ? stepRect.y + stepRect.h + 8 : messageTop,
-      );
-      if (
-        stationNotice &&
-        !(stationLift && state.connected) &&
-        !(
-          stationNotice.kind === "struck" &&
-          performance.now() >= stationNotice.untilMs
-        )
-      ) {
-        const width = Math.min(300, w - 24);
-        stationTop +=
-          drawStationWayNotice(
-            ui,
-            { x: (w - width) / 2, y: stationTop, w: width },
-            stationNotice,
-          ) + 6;
       }
       const questTop = Math.max(
         underButtons + (small ? 8 : 14),
@@ -3226,7 +3255,8 @@ export function createGameUI(
             x: (w - width) / 2,
             y: Math.max(
               topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
-              stationTop,
+              h * 0.24,
+              stepRect ? stepRect.y + stepRect.h + 8 : messageTop,
             ),
             w: width,
             h: NOTICE_METER_H,
@@ -3555,6 +3585,7 @@ export function createGameUI(
           : 0;
     let leftTop = Math.max(
         rescueLeft < SHIP_TROUBLE_W + 20 ? rescueEnd : topHud.bottom + 10,
+        underChip,
         covered ? room!.y + room!.h + 6 : upright,
       ),
       troublePanel: Rect | undefined;
@@ -4118,7 +4149,7 @@ export function createGameUI(
       ? [
           topHud.vessel,
           ...topHud.buttons,
-          ...[contextPlate, gainRect, stepRect, stationPanel].flatMap(
+          ...[contextPlate, wayRect, gainRect, stepRect, stationPanel].flatMap(
             (r) => r ?? [],
           ),
           ...(readings ? [readings, bar] : []),
