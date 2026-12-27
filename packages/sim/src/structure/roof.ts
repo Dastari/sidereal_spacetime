@@ -232,15 +232,17 @@ export function roof(
   outline.forEach((a, i) => {
     if (covered[i]) return;
     if (volume.nose?.brows.includes(i)) {
-      const b = outline[(i + 1) % n]!;
+      const b = outline[(i + 1) % n]!,
+        curve = curveAt(outline, i);
       browOf(new Pen(out, "outside", frameOf(a, b)), {
         length: lengthOf(a, b) * TEXELS,
-        own: 0.1 * (numbers[i]!.nr % 3),
+        // The short sides of a curve make one edge, without a step between them.
+        own: curve ? 0 : 0.1 * (numbers[i]!.nr % 3),
         ends: mitreOf(outline, i).map((by, k) =>
           volume.nose!.steps.includes((i + (k ? 1 : n - 1)) % n) ? 0 : by,
         ) as Range,
         top,
-        curve: curveAt(outline, i),
+        curve,
         clamps: shape.full && shape.mended,
       });
       return;
