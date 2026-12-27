@@ -14,6 +14,22 @@ from prepare_app import _collect_published_files
 
 CATALOGUE = ROOT / "apps/dashboard/src/atlas/catalogue.json"
 OUT = ROOT / "packages/content/src/game-models.json"
+# The art library has its own words for some machines. These are their names in the game (factory.ts).
+MACHINES = {
+    "Advanced alloy forge ·": "Press ·",
+    "Biotech vat ·": "Plant vat ·",
+    "Chemical refinery ·": "Refinery ·",
+    "Small fabricator ·": "Parts fabricator ·",
+    "Medium fabricator ·": "Module fabricator ·",
+    "Large fabricator ·": "Heavy fabricator ·",
+}
+
+
+def name_of(row):
+    for old, new in MACHINES.items():
+        if row["name"].startswith(old):
+            return row["name"].replace(old, new, 1)
+    return row["name"]
 
 
 def game_models(rows, published):
@@ -24,7 +40,7 @@ def game_models(rows, published):
         path = (row["path"] or "").removeprefix("/assets/")
         if path not in published:
             continue
-        line = [row["id"], row["name"], path, row["triangles"]]
+        line = [row["id"], name_of(row), path, row["triangles"]]
         if piece := row.get("piece"):
             line += [piece["set"], piece["id"]]
         groups.setdefault(row["group"], {}).setdefault(row["category"], []).append(line)

@@ -48,8 +48,8 @@ const GAP = 12,
 /** The list, the stand and the numbers in a row; with less room the list or the numbers below. */
 export function modelsLayout(r: Rect) {
   if (r.w >= 980) {
-    const list = Math.min(320, Math.round(r.w * 0.24)),
-      facts = Math.min(340, Math.round(r.w * 0.26)),
+    const list = Math.min(460, Math.round(r.w * 0.34)),
+      facts = Math.min(340, Math.round(r.w * 0.24)),
       x = r.x + list + GAP;
     return {
       list: { ...r, w: list },
