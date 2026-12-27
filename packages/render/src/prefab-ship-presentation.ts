@@ -668,13 +668,18 @@ export async function loadPrefabShipPresentation(
       },
       setCovers: (kinds) => covers.set(kinds),
       setWounds(text) {
+        const whole = woundText === "";
         woundText = text;
         if (!wounds && !text) return false;
-        wounds ??= createShipWoundLayer(scene, view.root, doc, catalog, {
-          view: interior ? "deck" : "flight",
-          hide: createHiddenPieces(view.root),
-          outside: systems.outside,
-        });
+        if (!wounds) {
+          wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
+            view: interior ? "deck" : "flight",
+            hide: createHiddenPieces(view.root),
+            outside: systems.outside,
+          });
+          // The first damage of a whole ship is news.
+          if (whole) wounds.set("");
+        }
         return wounds.set(text);
       },
       setName(name) {

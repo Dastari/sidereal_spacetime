@@ -1,3 +1,6 @@
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
+import { salvageHold } from "./grid-storage";
 import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { readObjectTip } from "./object-tip";
@@ -164,7 +167,6 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
       projectors,
       droneBays,
       piles: [spacePile],
-      hold: true,
     }),
     object: () => undefined,
     actor: { pose: "helm" },
@@ -177,13 +179,52 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
     ["drone-collect", "Send salvage drone", true],
   ]);
 
+  const document = prefabById("fed.s.wren-plan")!;
+  const [x, y] = prefabCargoGrids(document)[0]!.rect;
+  const rows = (values: unknown[] = []) => ({ iter: () => values });
+  const db = {
+    ownConstructionInstances: rows([
+      {
+        id: "s1",
+        documentJson: JSON.stringify({
+          prefab: { document, catalog: "ship-components-v1@4" },
+        }),
+      },
+    ]),
+    ownConstructionDecks: rows([{ id: "deck", elevation: 0 }]),
+    ownShipCargoContainers: rows([
+      {
+        shipId: "s1",
+        deckId: "deck",
+        id: "rack",
+        label: "Ammunition crate",
+        sizeClass: "cargo-crate-small",
+        x,
+        y,
+        quarterTurns: 0,
+      },
+    ]),
+    ownReachableCargoContainers: rows(),
+    ownReachableCargoSlotPolicies: rows(),
+  } as unknown as DbConnection["db"];
+  const [ore, wreck] = shipSalvageTips({
+    ship: shipWithId,
+    projectors,
+    droneBays,
+    piles: [{ ...spacePile, kind: "ore_chunk", id: "ore" }, spacePile],
+    hold: salvageHold(db, "s1"),
+  });
+  expect(ore!.offers.map((o) => o.refusal)).toEqual(
+    Array(2).fill("Ammo crates only. Add a cargo crate."),
+  );
+  expect(wreck!.offers.every((o) => !o.refusal)).toBe(true);
+
   // A starter ship has neither: the crate says what is missing.
   const bare = readObjectTip({
     near: shipSalvageTips({
       ship: shipWithId,
       projectors: [],
       piles: [spacePile],
-      hold: true,
     }),
     object: () => undefined,
     actor: { pose: "helm" },
@@ -203,7 +244,6 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
       projectors: [],
       droneBays,
       piles: [spacePile],
-      hold: true,
       enemyNear: true,
     }),
     object: () => undefined,
@@ -228,7 +268,6 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
         { salvageId: "other-2", shipId: "s1", mountId: "bay" },
       ],
       piles: [spacePile],
-      hold: true,
     }),
     object: () => undefined,
     actor: { pose: "helm" },

@@ -19,7 +19,11 @@ import {
 } from "./jump-drive-sound";
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
-import { cueBytes, type ShipCue as SoundCue } from "./ship-sound-catalogue";
+import {
+  cueBytes,
+  soundscapeSounds,
+  type ShipCue as SoundCue,
+} from "./ship-sound-catalogue";
 import {
   createWeaponSound,
   type WeaponCue,
@@ -157,6 +161,7 @@ export function createSoundscape(
   }
   function prepare(...cues: SoundCue[]) {
     for (const cue of cues) {
+      if (soundscapeSounds.has(cue)) continue;
       if (disposed || samples.ready(cue) || !admit(cue, cueBytes[cue]))
         continue;
       void samples.prepare(cue);
@@ -206,6 +211,13 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
+    // Hold the r014 one-shots for a new listening pass. Room loops and the
+    // continuous shield field use shipBeds and stay in service.
+    if (soundscapeSounds.has(cue)) {
+      if (!cue.startsWith("impact-")) return;
+      cue = "hull-hit";
+      level = 0.68;
+    }
     const speech = from?.speechMetres;
     const bus = speech === undefined ? category(cue, from?.who) : "comms";
     if (bus === "comms" && from?.who && (from.muffle ?? 0) >= 1) return;

@@ -43,6 +43,7 @@ import {
   type Running,
 } from "./definitions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { HOUSE } from "../port-house";
 import { reportOf, heardByStaff, witnesses } from "../station-witness";
 import { readsSecretly } from "./knowledge";
 
@@ -254,16 +255,22 @@ function react(
   });
   return true;
 }
-/** They leave the station or the game: whatever was running with them ends. */
-export function leaveReactions(ctx: Context, characterId: string) {
+/** Changing character or reconnecting does not end a visit to the port. */
+const staysBarred = (row: StateRow) =>
+  row.behaviourId === HOUSE && row.state !== "shout";
+export function leaveReactions(
+  ctx: Context,
+  characterId: string,
+  leftStation = false,
+) {
   for (const row of [
     ...(ctx.db.ruleState?.by_character.filter(characterId) ?? []),
   ])
-    ctx.db.ruleState.id.delete(row.id);
+    if (leftStation || !staysBarred(row)) ctx.db.ruleState.id.delete(row.id);
 }
 export function leaveOwner(ctx: Context, owner: StateRow["owner"]) {
   for (const row of [...(ctx.db.ruleState?.by_owner.filter(owner) ?? [])])
-    ctx.db.ruleState.id.delete(row.id);
+    if (!staysBarred(row)) ctx.db.ruleState.id.delete(row.id);
 }
 
 // ----------------------------------------------------------------------- views
