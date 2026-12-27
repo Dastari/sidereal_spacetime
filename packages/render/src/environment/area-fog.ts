@@ -29,6 +29,11 @@ import { softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
+/** In a level view things come through the slices, and one that did so at once was cut in two and then clear.
+ * There each slice covers in four turns, each a quarter of the dots of the picture: things come out of the fog
+ * dot by dot. Between two turns lies this share of the way to the next slice. */
+const DOTS = 4,
+  DOT_STEP = "0.13";
 export const FOG_LIGHTS = 8;
 /** Lines of glow that a strike leaves: its way in four pieces, and one arm. */
 export const FOG_TRAILS = 5;
@@ -49,19 +54,23 @@ uniform vec3 ahead;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
-varying vec3 fromEye;varying float thick;varying float part;
+varying vec3 fromEye;varying float thick;varying float part;varying float dots;
 void main(){
- float u=(position.z+.5)/span.z,k=span.y/span.x;
+ float slice=floor(position.z);
+ dots=floor((position.z-slice)*8.+.5);
+ float u=(slice+.5)/span.z,k=span.y/span.x;
  float depth=span.x*pow(k,u);
  vec3 ray=ahead+right*position.x+up*position.y;
  thick=depth*log(k)/span.z*length(ray);
  part=log(k)/span.z;
  fromEye=ray*depth;
- gl_Position=worldViewProjection*vec4(fromEye,1.);
+ // Its place in the picture and its fog stay the same, only what it covers is told at another depth.
+ float before=dots<.5?1.:pow(k,(dots-2.5)*${DOT_STEP}/span.z);
+ gl_Position=worldViewProjection*vec4(fromEye*before,1.);
 }`;
 const fragmentSource = /* glsl */ `
 precision highp float;
-varying vec3 fromEye;varying float thick;
+varying vec3 fromEye;varying float thick;varying float dots;
 varying float part; // thickness over distance, the same for all slices
 uniform sampler2D areaNoise;
 uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
@@ -86,6 +95,9 @@ ${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
 ${PING_FOG_GLSL}
 void main(){
+ // One of the four dots that this part of the slice draws.
+ vec2 cell=mod(floor(gl_FragCoord.xy*.5),2.);
+ if(dots>.5&&abs(dots-1.-(cell.x==cell.y?cell.x:2.+cell.y))>.5)discard;
  vec3 p=eye+fromEye;
  float len=length(p.xz);
  vec3 ray=normalize(fromEye);
@@ -340,11 +352,15 @@ export function createAreaFog(
   const mesh = setMeshRole(new Mesh("area-fog", scene), "environment"),
     positions: number[] = [],
     indices: number[] = [];
-  for (let i = SLICES - 1; i >= 0; i--) {
+  const sheet = (z: number) => {
     const v = positions.length / 3;
-    positions.push(-1, -1, i, 1, -1, i, 1, 1, i, -1, 1, i);
+    positions.push(-1, -1, z, 1, -1, z, 1, 1, z, -1, 1, z);
     indices.push(v, v + 1, v + 2, v, v + 2, v + 3);
-  }
+  };
+  // Seen from above, then in a level view.
+  for (let i = SLICES - 1; i >= 0; i--) sheet(i);
+  for (let i = SLICES - 1; i >= 0; i--)
+    for (let dots = 1; dots <= DOTS; dots++) sheet(i + dots / 8);
   mesh.setVerticesData("position", positions);
   mesh.setIndices(indices);
   mesh.parent = parent;
@@ -432,8 +448,11 @@ export function createAreaFog(
       // Draw the tail of the far-to-near index buffer. The shader integrates the
       // same depth span and optical thickness, even with fewer samples.
       const slices = qualityOf(scene).fogSamples;
-      mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
-      mesh.subMeshes[0]!.indexCount = slices * 6;
+      const level = ahead.y > -0.78,
+        sheets = level ? DOTS : 1;
+      mesh.subMeshes[0]!.indexStart =
+        ((level ? SLICES : 0) + (SLICES - slices) * sheets) * 6;
+      mesh.subMeshes[0]!.indexCount = slices * sheets * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
       material.setVector3("eye", eye);
       // Four banks and lanes to a turn of the picture. It goes on from where it is: when the size of the
