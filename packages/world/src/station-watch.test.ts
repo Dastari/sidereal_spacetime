@@ -198,7 +198,7 @@ describe("the patrol at the checkpoint", () => {
     ).toHaveLength(2);
     expect(
       dronesNear(w.ctx, { shipId: STATION, deckId: stationDeckId(STATION, 1) }),
-    ).toHaveLength(0);
+    ).toHaveLength(2);
   });
 });
 
@@ -563,4 +563,38 @@ describe("a plan with other patrols", () => {
     expect([...w.db.stationDrone.iter()]).toHaveLength(0);
     expect(w.db.watchPerson.characterId.find("c1")?.sees ?? "").toBe("");
   });
+});
+test("a red line needs a witness and a target, and ceases fire when they leave", () => {
+  const db = w.db;
+  db.areaWarning = table("characterId", { by_station: "stationId" });
+  db.stationTester = table("owner");
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  db.lockWork = table("characterId", { by_station: "stationId" });
+  db.stationShopState = table("shopKey");
+  const move = (localX: number, localY: number) =>
+    db.character.id.update({ ...db.character.id.find("c1"), localX, localY });
+  db.characterProgress.insert({ characterId: "c1", experience: 1000000n });
+  db.stationVisit.characterId.update({
+    ...db.stationVisit.characterId.find("c1"),
+    deck: 3,
+    z: 5,
+  });
+  move(134, 129);
+  w.run(1000);
+  expect(db.areaWarning.characterId.find("c1")?.stage).not.toBe("attack");
+  move(117, 131.5);
+  let attacked = false;
+  w.run(4000, () => {
+    if (db.areaWarning.characterId.find("c1")?.stage === "attack")
+      attacked = true;
+  });
+  expect(attacked).toBe(true);
+  expect(
+    [...db.stationDrone.iter()].some(
+      (d) => d.arenaId.endsWith(":traffic") && d.shotSequence > 0,
+    ),
+  ).toBe(true);
+  move(134, 127);
+  w.run(750);
+  expect(db.areaWarning.characterId.find("c1")?.stage).not.toBe("attack");
 });

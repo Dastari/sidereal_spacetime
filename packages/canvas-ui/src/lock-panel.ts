@@ -25,11 +25,17 @@ export function drawLockPanel(
     width: r.w - 24,
     color: palette.text,
   });
-  drawText(ui, `Grade ${panel.grade} · ${panel.status}`, r.x + 12, r.y + 32, {
-    size: 14,
-    width: r.w - 24,
-    color: palette.gold,
-  });
+  drawText(
+    ui,
+    panel.grade ? `Grade ${panel.grade} · ${panel.status}` : panel.status,
+    r.x + 12,
+    r.y + 32,
+    {
+      size: 14,
+      width: r.w - 24,
+      color: palette.gold,
+    },
+  );
   const columns = panel.actions.length > 4 ? 2 : 1;
   const width = (r.w - 16) / columns;
   panel.actions.forEach((action, i) =>

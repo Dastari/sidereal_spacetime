@@ -130,6 +130,31 @@ export function stationPropertyGroups(
   if (selection?.kind === "room") {
     const room = plan.rooms.find((r) => r.id === selection.id);
     if (room) {
+      const entry = (id: string, patch: { method?: string; grade?: number }) =>
+        commit([
+          {
+            do: "set-room",
+            id: room.id,
+            patch: {
+              entries: {
+                ...room.entries,
+                [id]: { method: "All", ...room.entries?.[id], ...patch },
+              },
+            },
+          },
+        ]);
+      const ways = (id: string) => ({
+        id: "methods-" + id,
+        label: "Ways in",
+        kind: "choice" as const,
+        value: room.entries?.[id]?.method ?? "All",
+        disabled,
+        options: ["All", "Credentials", "Tools", "Rights"].map((v) => ({
+          value: v,
+          label: v,
+        })),
+        onChange: (method: string) => entry(id, { method }),
+      });
       const guarded = prot.rooms.has(room.id);
       const widthM = room.rect[2] - room.rect[0];
       const depthM = room.rect[3] - room.rect[1];
@@ -218,6 +243,33 @@ export function stationPropertyGroups(
                     },
                   ]),
               },
+              ...plan.doors
+                .filter(
+                  (d) =>
+                    [d.a, d.b].includes(room.id) &&
+                    !["arch", "airlock", "counter"].includes(d.kind) &&
+                    !!room.area &&
+                    room.area !== "public",
+                )
+                .flatMap(({ id }) => [
+                  {
+                    id: "door-grade-" + id,
+                    kind: "choice" as const,
+                    label: id + " grade",
+                    value: String(
+                      room.entries?.[id]?.grade ??
+                        room.lockGrade ??
+                        (room.area === "restricted" ? 3 : 1),
+                    ),
+                    disabled,
+                    options: [1, 2, 3, 4].map((n) => ({
+                      value: String(n),
+                      label: String(n),
+                    })),
+                    onChange: (v: string) => entry(id, { grade: Number(v) }),
+                  },
+                  ways(id),
+                ]),
               ...stationPieceRows(furnishOf(plan), room.id)
                 .filter(({ row }) => row[0].startsWith("locker."))
                 .flatMap(({ id }, i) => {
@@ -233,6 +285,7 @@ export function stationPropertyGroups(
                     ]);
                   };
                   return [
+                    ways(id),
                     {
                       id: "grade-" + id,
                       kind: "choice" as const,
@@ -281,6 +334,7 @@ export function stationPropertyGroups(
                       },
                     ]);
                   return [
+                    ways(id),
                     {
                       id: "grade-" + id,
                       kind: "choice" as const,

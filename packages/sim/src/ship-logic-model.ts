@@ -45,6 +45,7 @@ export interface LogicDoor {
   doorId: string;
   /** Panel room nearer an exit, or undefined when the way out is ambiguous. */
   entryRoom?: string;
+  innerRoom?: string;
   exterior: boolean;
   /** Door line centre, unit direction along the span, unit normal (outward for exterior doors). */
   center: P2;
@@ -149,7 +150,10 @@ export function shipLogicModel(
             : bRoom
           : undefined;
       doors.push({
-        ...(entryRoom && { entryRoom }),
+        ...(entryRoom && {
+          entryRoom,
+          innerRoom: (entryRoom === aRoom ? bRoom : aRoom) ?? undefined,
+        }),
         deviceId: d.id,
         doorId: door.id,
         exterior: door.exterior,

@@ -160,6 +160,8 @@ function done(ctx: Context, actor: Actor, work: Work) {
     if (
       !lock ||
       lock.property ||
+      (lock.methods !== undefined &&
+        !["All", "Tools"].includes(lock.methods)) ||
       lock.target !== work.target ||
       lock.grade !== work.steps - 1 ||
       (lock.kind === "vault" &&

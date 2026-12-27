@@ -74,7 +74,11 @@ import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { changeSight, openForSight } from "./station-sight-changes";
 import { stationPower, stationPowered } from "./station-power";
-import { doorsHeldOpen, noteStationClosed } from "./station-state";
+import {
+  stationEvacuated,
+  doorsHeldOpen,
+  noteStationClosed,
+} from "./station-state";
 import { hangarOf } from "./station-hangars";
 import {
   ALL_HANGARS,
@@ -540,6 +544,25 @@ export function stepStationWaysFor(
   const rules = checkpointRules(station),
     power = stationPower(ctx, stationId);
   const held = new Set(doorsHeldOpen(ctx, stationId, station));
+  // Only a person leaving can release a staff door during a drill.
+  if (stationEvacuated(ctx, stationId))
+    for (const person of stationPeople(ctx, stationId)) {
+      const inside = station.roomAt(person.deck, person.x, person.y);
+      if (!inside?.area || !person.body.connected) continue;
+      const at = wingPlaceOf(station, person);
+      if (!at) continue;
+      for (const way of ways.doorways.values())
+        if (
+          way.inner === inside.id &&
+          !way.pair &&
+          !way.pad &&
+          !ways.rooms.get(way.door.a)?.secret &&
+          !ways.rooms.get(way.door.b)?.secret &&
+          Math.hypot(at.x - way.door.at[0], at.y - way.door.at[1]) <=
+            DOOR_BUTTON_REACH_M + way.door.width / 2
+        )
+          held.add(way.id);
+    }
   for (const circuit of db.lockCircuit?.by_station.filter(stationId) ?? [])
     if (circuit.kind === "release" && circuit.until > now)
       held.add(circuit.localId);

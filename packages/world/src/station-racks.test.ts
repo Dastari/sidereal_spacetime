@@ -1,3 +1,4 @@
+import { returnTaking } from "./station-lockers";
 import { stepLockWork } from "./station-lock-work";
 /** Racks and suit stands of the station against the real module (#654). */
 import { beforeEach, describe, expect, test } from "vitest";
@@ -555,6 +556,10 @@ test("a locked storage has one stock movement and only the opener sees the goods
   });
   ask();
   expect(hanging(lock.target)).toEqual([]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    returnTaking(ctx, rhea.characterId, STATION),
+  );
+  expect(hanging(lock.target).map((i) => i.id)).toEqual([id]);
   world.harness.withReducerTx(world.operatorAuth, (ctx) =>
     ctx.db.lockSession.characterId.delete(rhea.characterId),
   );

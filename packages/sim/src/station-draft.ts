@@ -183,6 +183,7 @@ export type StationRoomPatch = Partial<
     | "code"
     | "district"
     | "access"
+    | "entries"
     | "lockers"
     | "computers"
     | "lockGrade"
@@ -612,6 +613,29 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             throw new Error("Invalid room area");
           patch.area = p.area;
         }
+        if ("entries" in p && p.entries !== undefined) {
+          if (!isRecord(p.entries) || Object.keys(p.entries).length > 128)
+            throw new Error("Invalid lock methods");
+          patch.entries = {};
+          for (const [id, c] of Object.entries(p.entries)) {
+            if (
+              !/^[a-z0-9][a-z0-9._\/-]{1,100}$/.test(id) ||
+              !isRecord(c) ||
+              typeof c.method !== "string" ||
+              !["All", "Credentials", "Tools", "Rights"].includes(c.method) ||
+              (c.grade !== undefined &&
+                (typeof c.grade !== "number" ||
+                  !Number.isInteger(c.grade) ||
+                  c.grade < 1 ||
+                  c.grade > 4))
+            )
+              throw new Error("Invalid lock method");
+            patch.entries[id] = {
+              method: c.method,
+              ...(typeof c.grade === "number" && { grade: c.grade }),
+            };
+          }
+        }
         if ("lockers" in p && p.lockers !== undefined) {
           if (!isRecord(p.lockers) || Object.keys(p.lockers).length > 64)
             throw new Error("Invalid lockers");
@@ -975,6 +999,7 @@ function applyRoomPatch(
     if (patch.area) next.area = patch.area;
     else delete next.area;
   }
+  if ("entries" in patch) next.entries = patch.entries;
   if ("lockers" in patch) next.lockers = patch.lockers;
   if ("computers" in patch) next.computers = patch.computers;
   if ("lockGrade" in patch) next.lockGrade = patch.lockGrade;

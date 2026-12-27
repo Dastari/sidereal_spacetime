@@ -57,6 +57,11 @@ export function onStationLeave(
   characterId: string,
   _stationId: string,
 ) {
+  ctx.db.areaWarning?.characterId.delete(characterId);
+  for (const row of [
+    ...(ctx.db.lockTaking?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.lockTaking.itemId.delete(row.itemId);
   ctx.db.lockSession?.characterId.delete(characterId);
   ctx.db.lockWork?.characterId.delete(characterId);
   leaveStationSeat(ctx, characterId);

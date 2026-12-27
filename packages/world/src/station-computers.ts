@@ -45,6 +45,7 @@ export function computerAt(ctx: Read, place: StationPlace): Lock | undefined {
     if (gap > distance) continue;
     distance = gap;
     best = {
+      methods: room.entries?.[id]?.method,
       kind: "computer",
       localId: id,
       target: lockKey(stationId, "computer", id),
@@ -68,6 +69,7 @@ function controls(place: StationPlace, lock: Lock) {
         return false;
       const target = place.station.rooms.get(w.inner);
       return (
+        (!target?.entries?.[w.id] || target.entries[w.id].method === "All") &&
         !target?.secret &&
         !!target?.area &&
         target.area !== "public" &&

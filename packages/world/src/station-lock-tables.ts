@@ -90,3 +90,39 @@ export const lockCircuit = table(
     sinceMicros: t.u64(),
   },
 );
+
+export const areaWarning = table(
+  { name: "area_warning", indexes: byStation },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    room: t.string(),
+    stage: t.string(),
+    message: t.string(),
+    until: t.f64(),
+    forget: t.f64(),
+  },
+);
+export const stationStanding = table(
+  { name: "station_standing" },
+  { id: t.string().primaryKey(), value: t.i32() },
+);
+export const lockTaking = table(
+  {
+    name: "lock_taking",
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    itemId: t.string().primaryKey(),
+    stationId: t.string(),
+    characterId: t.string(),
+    containerId: t.string(),
+    until: t.u64(),
+  },
+);

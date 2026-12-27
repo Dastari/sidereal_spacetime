@@ -4,6 +4,17 @@
   "planRevision": 3,
   "cameras": [
     {
+      "id": "cam-shield-1",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "at": [154, 20.125],
+      "wallDeg": 0,
+      "lookDeg": 45,
+      "swingDeg": 24,
+      "periodMs": 13100
+    },
+    {
       "id": "cam-street-1",
       "wing": "main",
       "deck": 2,

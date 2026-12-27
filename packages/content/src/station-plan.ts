@@ -100,6 +100,7 @@ export interface StationRoom {
   /** Omitted on legacy staff facilities such as sealed hangars. */
   area?: "public" | "private" | "restricted";
   /** Distance from a doorway to the painted boundary, in metres. */
+  entries?: Record<string, { method: string; grade?: number }>;
   lockers?: Record<string, { grade: number; stock: string }>;
   computers?: Record<string, { grade: number; controls: string }>;
   lockGrade?: number;
