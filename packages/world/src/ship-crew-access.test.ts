@@ -610,3 +610,82 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
   expect(wire(owner, inside, false)).toBe("");
   expect(wall()).toMatchObject({ wired: [outside[0]], chosen: "" });
 });
+
+test("a closed door stops speech, moving does not replay old speech and ship chat reaches across rooms", () => {
+  const { w, db, owner, guest, mine, theirs, run } = guestAboard();
+  const send = (channel: string, body: string) =>
+    run(owner.auth, (ctx) =>
+      worldModule.sendChat(ctx, { channel, body, target: "", replyTo: "" }),
+    );
+  const heard = () =>
+    [...db.chatLine.by_reader.filter(theirs.characterId)].map((r) => r.body);
+  const stand = (id: string, localX: number, localY: number) =>
+    expect(
+      run(w.operatorAuth, (ctx) =>
+        saveCharacter(ctx, { ...ctx.db.character.id.find(id), localX, localY }),
+      ),
+    ).toBe("");
+  stand(mine.characterId, 0, 1);
+  stand(theirs.characterId, 3, -5.5);
+  expect(send("say", "closed")).toBe("");
+  expect(send("ship", "too soon")).toMatch(/Wait/);
+  w.advanceMicros(600000n);
+  expect(send("ship", "shipwide")).toBe("");
+  stand(theirs.characterId, 0.1, 1);
+  expect(heard()).toEqual(["shipwide"]);
+  w.advanceMicros(600000n);
+  expect(send("say", "near\u0000\nnow")).toBe("");
+  expect(heard().sort()).toEqual(["near now", "shipwide"]);
+  w.advanceMicros(600_000_000n);
+  w.stepWorldTicks();
+  expect(heard()).toEqual([]);
+});
+
+test("ignored, absent and offline whispers have one answer and an exact reply goes back", () => {
+  const { w, db, owner, guest, mine, theirs, run } = guestAboard();
+  const chat = (
+    s: TestSession,
+    channel: string,
+    target: string,
+    body = "hello",
+    replyTo = "",
+  ) => {
+    w.advanceMicros(550000n);
+    expect(
+      run(s.auth, (ctx) =>
+        worldModule.sendChat(ctx, { channel, target, body, replyTo }),
+      ),
+    ).toBe("");
+  };
+  const lines = (id: string) => [...db.chatLine.by_reader.filter(id)];
+  chat(guest, "ignore", "OWNER");
+  chat(owner, "whisper", "guest");
+  chat(owner, "whisper", "absent");
+  expect(lines(mine.characterId).map((r) => r.body)).toEqual(
+    Array(2).fill("That player is unavailable."),
+  );
+  chat(guest, "unignore", "Owner");
+  chat(owner, "whisper", "Guest", "x".repeat(241));
+  expect(lines(theirs.characterId).every((r) => r.channel === "system")).toBe(
+    true,
+  );
+  chat(owner, "whisper", "gUest");
+  const line = lines(theirs.characterId).find((r) => r.channel === "whisper");
+  expect(line?.body).toBe("hello");
+  chat(guest, "whisper", "", "answer", line.id);
+  expect(lines(mine.characterId).some((r) => r.body === "answer")).toBe(true);
+  expect(
+    run(w.operatorAuth, (ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(theirs.characterId),
+        connected: false,
+      }),
+    ),
+  ).toBe("");
+  chat(owner, "whisper", "Guest");
+  expect(
+    lines(mine.characterId).filter(
+      (r) => r.body === "That player is unavailable.",
+    ),
+  ).toHaveLength(3);
+});

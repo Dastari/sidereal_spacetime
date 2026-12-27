@@ -1,4 +1,6 @@
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { createPlayerChat, type ChatActions } from "./player-chat";
+export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { askBeforeBinding } from "./item-binding";
 import {
@@ -637,6 +639,7 @@ export type GameUIActions = FireActions &
   ProgressActions & {
     /** Keys, controller and touch buttons, shared with the game loop. */
     controls?: PlayerControls;
+    chat?: ChatActions;
     /** The Ship Hall runs this same helm on an isolated canvas above the design. */
     practice?: { seconds(): number; leave(): void; release(): void };
     waypoint?(point?: { x: number; y: number }): void;
@@ -869,6 +872,21 @@ export function createGameUI(
     currentActions.trade?.(intent),
   );
   createOnScreenKeyboard(ui).attach();
+  const chat = initialActions.chat && createPlayerChat(ui, initialActions.chat);
+  const canChat = () =>
+    !!chat &&
+    !state.trade &&
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    !talking() &&
+    !currentActions.scene?.() &&
+    !state.objectMenuAt;
+  const viewportChanged = () => {
+    if (chat?.open()) ui.invalidate();
+  };
+  globalThis.visualViewport?.addEventListener("resize", viewportChanged);
+  globalThis.visualViewport?.addEventListener("scroll", viewportChanged);
   const controls = initialActions.controls ?? createPlayerControls();
   ui.reducedMotion = () => state.reducedMotion;
   const liveInventoryActions = askBeforeBinding(
@@ -1095,6 +1113,15 @@ export function createGameUI(
   };
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
+    if (chat?.open()) return false;
+    if (
+      (code === "Enter" || code === "NumpadEnter") &&
+      canChat() &&
+      !windowOpen()
+    ) {
+      chat!.start();
+      return true;
+    }
     const on = (id: ActionId) =>
       code === "@" + id || controls.bindings.keys(id).includes(code);
     const numbered = (
@@ -1387,6 +1414,7 @@ export function createGameUI(
   };
   /** A window, a menu or a talk has the controller and the thumbs. */
   const windowOpen = () =>
+    !!chat?.open() ||
     !!state.trade ||
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
@@ -1524,6 +1552,7 @@ export function createGameUI(
     });
   };
   ui.escape = () => {
+    if (chat?.open()) return chat.close();
     if (currentActions.practice) return askLeave();
     if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
@@ -1890,6 +1919,7 @@ export function createGameUI(
     if (target) objectDetails?.refreshNumbers();
     const hint = targetHint();
     const cue =
+      (chat?.update() ?? "") +
       dockingRevision(dockingState()) +
       targetRevision(target) +
       comms.revision() +
@@ -1989,14 +2019,17 @@ export function createGameUI(
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
       ? actions.noticed?.()
       : undefined;
-  const speechNow = (): readonly SpeechBubble[] =>
+  const speechNow = (playersOnly = false): readonly SpeechBubble[] =>
     state.hasActor &&
     state.connected &&
     !menu &&
     !inventory?.isOpen() &&
     !warned() &&
     !actions.readService?.()
-      ? (actions.speech?.() ?? []).map((said) => ({
+      ? [
+          ...(playersOnly ? [] : (actions.speech?.() ?? [])),
+          ...(chat?.bubbles() ?? []),
+        ].map((said) => ({
           ...said,
           x: said.x / ui.scale,
           y: said.y / ui.scale,
@@ -2427,6 +2460,7 @@ export function createGameUI(
         objectDetails?.draw(state.objectDetails, state.pending);
       return;
     }
+    if (chat?.open() && !canChat()) chat.close();
     if (ui.phone && !menu && state.trade && state.inventory) {
       ui.modal = true;
       return tradeWindow.draw(
@@ -2437,6 +2471,11 @@ export function createGameUI(
       );
     }
     if (ui.phone && menu) return drawSystemMenu();
+    if (ui.phone && chat?.open()) {
+      ui.modal = true;
+      chat.draw(ui.height);
+      return;
+    }
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;
       touch.draw();
@@ -2458,6 +2497,17 @@ export function createGameUI(
         ...ui.phone.zones(ui, controls, state.seated),
       ];
       drawQualityHint(ui.height > ui.width ? 220 : 68, []);
+      if (canChat()) {
+        const avoid = [...instruments];
+        for (const bubble of speechNow(true)) {
+          const box = drawSpeechBubble(ui, bubble, {
+            bounds: ui.phone.room(ui),
+            avoid,
+          });
+          if (box) avoid.push(box);
+        }
+        chat?.draw(ui.height);
+      }
       return;
     }
     const berth = dockingState() ?? targetHint();
@@ -4245,7 +4295,15 @@ export function createGameUI(
         w - 48,
       );
     touch.draw();
-    if (ui.keyboard && !inventory?.isOpen() && !ui.gridHint()) {
+    if (canChat() && !menu && !inventory?.isOpen() && !comms.isOpen()) {
+      chat?.draw(Math.max(180, Math.min(h - 16, (hudReadings?.y ?? h) - 10)));
+    }
+    if (
+      ui.keyboard &&
+      !chat?.open() &&
+      !inventory?.isOpen() &&
+      !ui.gridHint()
+    ) {
       // Leave the bottom instruments and action shortcuts unobstructed.
       const left = topHud.vessel.x + topHud.vessel.w + 12;
       const space = topHud.buttons[0].x - left - 12;
@@ -4483,6 +4541,7 @@ export function createGameUI(
       return opened;
     },
     movementBlocked: () => {
+      if (chat?.open()) return true;
       const service = actions.readService?.();
       return (
         (!!service && !service.allowWalking) ||
@@ -4498,6 +4557,7 @@ export function createGameUI(
     },
     blocked: windowOpen,
     pointerBlocked: () =>
+      !!chat?.open() ||
       flightInfo.open ||
       networkInfo.open ||
       kitGallery.isOpen() ||
@@ -4506,6 +4566,8 @@ export function createGameUI(
       menu ||
       ui.pointerBlocked(),
     dispose: () => {
+      globalThis.visualViewport?.removeEventListener("resize", viewportChanged);
+      globalThis.visualViewport?.removeEventListener("scroll", viewportChanged);
       clearTimeout(breathTimer);
       clearTimeout(towTimer);
       clearTimeout(darkTimer);
