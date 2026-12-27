@@ -18,7 +18,7 @@ import {
   qualifyCargoAccessPoint,
   resolveCargoAccess,
 } from "./scoped-inventory";
-import { readCargo } from "./scoped-inventory-authority";
+import { readCargo, writeScopedReceipt } from "./scoped-inventory-authority";
 
 type Context = Parameters<typeof transaction>[0];
 
@@ -311,7 +311,7 @@ export function transferLiquid(ctx: Context, args: TransferLiquidArgs) {
     ...oldState,
     revision: oldState.revision + 1n,
   });
-  ctx.db.scopedInventoryReceipt.insert({
+  writeScopedReceipt(ctx, {
     id: receiptId,
     actorId: cargoAccess.actorId,
     operationId: args.operationId,
