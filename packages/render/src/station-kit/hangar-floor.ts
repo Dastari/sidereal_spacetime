@@ -65,8 +65,10 @@ function bar(
   );
 }
 /** Stencil letters: seven bars, top, upper right, lower right, bottom, lower
- * left, upper left, middle. Only what pads are called; the letters of the signs
- * come with the outside of a station, which nobody inside has loaded. */
+ * left, upper left, middle. A 1 is drawn on its own: two bars above each other
+ * read as two marks and not as a number. Only what pads are called; the letters
+ * of the signs come with the outside of a station, which nobody inside has
+ * loaded. */
 const STENCIL: Record<string, string> = {
   p: "1100111",
   0: "1111110",
@@ -113,6 +115,25 @@ export function floorName(
       [left, right] = [x0 + thick / 2, x1 - thick / 2],
       high = [y + thick / 2, on(0) ? top - thick : top] as const,
       low = [on(3) ? bottom + thick : bottom, y - thick / 2] as const;
+    if (bars === STENCIL[1]) {
+      const mid = (x0 + x1) / 2;
+      for (const [a, b] of [
+        [
+          [mid, bottom + thick + gap],
+          [mid, top],
+        ],
+        [
+          [x0, bottom + thick / 2],
+          [x1, bottom + thick / 2],
+        ],
+        [
+          [x0 + thick / 2, top - thick / 2],
+          [mid - thick / 2 - gap, top - thick / 2],
+        ],
+      ] as [Spot, Spot][])
+        bar(lay, a, b, thick, z);
+      return;
+    }
     [
       flat(top - thick / 2),
       up(right, ...high, true, on(0)),
