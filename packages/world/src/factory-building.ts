@@ -26,6 +26,7 @@ import {
   isMachineKind,
   buildRooms,
   cargoBoxes,
+  ONLY_OWNER_DISMANTLES,
   createBuildSite,
   inBox,
   readBuildEdits,
@@ -183,6 +184,15 @@ export function buildFactoryLine(
       !instance.owner.isEqual(ctx.sender)
     )
       fail("Only the owner can fit or remove overhead equipment.");
+    // Whoever may use the cargo may build here. A machine that stands is the owner's to take away.
+    if (
+      standing &&
+      !instance.owner.isEqual(ctx.sender) &&
+      layoutOf(standing.layoutJson).layout.machines.some(({ id }) =>
+        back.includes(id),
+      )
+    )
+      fail(ONLY_OWNER_DISMANTLES);
     if (standing && removed.length) {
       for (const loc of db.constructionLocation.by_instance.filter(shipId)) {
         if (!loc.gantryVisit?.startsWith(loc.visitId + "/walk/")) continue;

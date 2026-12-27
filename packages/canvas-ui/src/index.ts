@@ -115,6 +115,7 @@ import {
 } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
+  aimReading,
   drawEnvelope,
   drawFireLines,
   fireLineRevision,
@@ -1808,15 +1809,10 @@ export function createGameUI(
   /** What the marks under the panels show now, read with `frameRevision`.
    * Nothing while a window or the map has the whole screen. */
   let tracked: ReturnType<typeof bearings> | undefined;
-  /** On the way to a berth and at it the docking panel has the word. */
-  let readout = true;
   /** Labels, tooltips and words that move with the world over the panels. */
   let following = "";
-  /** What the range box keeps clear of. The kit has no panels at hand while it draws the marks. */
-  let occupied: Rect[] = [];
   const marksRevision = () => {
     if (!tracked) return "";
-    occupied = [...instruments, ...ui.panels, ...(tipBox ? [tipBox] : [])];
     const { framed, edge, guide } = tracked;
     const hatches = showHatches()
       ? hatchRevision(actions.hatchGuidance?.() ?? [])
@@ -1845,12 +1841,11 @@ export function createGameUI(
       fire &&
         [
           fire,
-          readout,
           missile?.variant,
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() + occupied.map((r) => Object.values(r).map(Math.round)),
+        ].join(),
     ].join(";");
   };
   ui.marks = {
@@ -1885,8 +1880,6 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [...occupied, ...edge.map(markerBounds)],
-          readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
       for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
@@ -1921,9 +1914,7 @@ export function createGameUI(
       state.hasActor && state.connected && !menu
         ? currentActions.scene?.()
         : undefined;
-    const target = targetView(),
-      berth = target?.docking;
-    readout = !berth?.berthId || berth.phase === "hold";
+    const target = targetView();
     if (target) objectDetails?.refreshNumbers();
     const hint = targetHint();
     const cue =
@@ -1983,9 +1974,10 @@ export function createGameUI(
         overlay = { ...overlay, pointer: undefined };
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
-    return cue + (helmAim ?? "") + lockable(overlay);
+    return cue + (helmAim ?? "") + (reading() ?? "") + lockable(overlay);
   };
   ui.followRevision = () => following;
+  const reading = () => aimReading(overlay, state.shipHud?.fire?.missile);
   /** What the lock button of the missile panel says about the overlay. */
   const lockable = (frame: FireOverlay | undefined) => {
     const missile = state.shipHud?.fire?.missile;
@@ -4197,6 +4189,7 @@ export function createGameUI(
       if (helm && state.shipHud) {
         drawShipActions(ui, helm.weapons, state.shipHud, {
           aim: helmAim,
+          reading: reading(),
           selectGroup: atHelm() ? actions.selectGroup : undefined,
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,

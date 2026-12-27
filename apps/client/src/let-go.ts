@@ -4,6 +4,10 @@ import { letGoPoint, letGoSeconds, warnedWay } from "@sidereal/sim/supercruise";
 
 type Point = { x: number; y: number };
 
+/** Switched off by the owner on 2026-12-27: it jumped while the ship moved and its sign was not
+ * understood. The code stays for a better version. A rock in the way is still marked. */
+const STOP_MARK: boolean = false;
+
 const seconds = (left: number) =>
   left < 100 ? `${Math.floor(left)} s` : `${Math.round(left / 60)} min`;
 
@@ -18,6 +22,7 @@ export function letGoMark(
     rocks = [],
     rockDistanceM,
     radiusM = 0,
+    stopMark = STOP_MARK,
   }: {
     /** The running field, if any. */
     field?: { speed: number; ending: string };
@@ -28,6 +33,8 @@ export function letGoMark(
     rocks?: Iterable<Point & { radius: number }>;
     /** Of the ship itself. */
     radiusM?: number;
+    /** Mark in ordinary flight where the ship would stop. */
+    stopMark?: boolean;
   },
 ) {
   const ceiling = cruiseSpeed(envelope),
@@ -48,7 +55,7 @@ export function letGoMark(
           ...{ ...at, label: "Stops", alert: true },
           lines: ["Rock in the way"],
         };
-    return { ...at, label: "Stops" };
+    return stopMark ? { ...at, label: "Stops" } : undefined;
   }
   const left =
     goal && !field.ending

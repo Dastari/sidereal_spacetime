@@ -121,6 +121,19 @@ it("keeps the ship they left for somebody ashore, and loads it again near the ha
   expect(far.key).not.toBe(near.key);
 });
 
+it("makes their ship ready for somebody who loads the page ashore", () => {
+  const ashore = world({ phase: "docked", ashore: doorstep });
+  Object.assign(ashore, {
+    ownConstructionInstances: table("id", [
+      { ...ship, id: "wren", spawnDeckId: "main", revision: 2n },
+    ]),
+  });
+  expect(boardingAhead(ashore)!.ahead).toMatchObject({
+    begin: true,
+    input: { construction: ship },
+  });
+});
+
 it("does not take another ship for the one at the berth", () => {
   const ashore = world({ phase: "docked", ashore: doorstep });
   for (const left of [undefined, { ...ship, instanceId: "heron" }])

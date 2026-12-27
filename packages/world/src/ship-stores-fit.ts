@@ -12,6 +12,7 @@
  * completely or not at all. A repeat fit only reconciles capacity, so lockers are not restocked
  * and the tank is not refilled under a new operation ID.
  */
+import { mostCrates } from "./player-shares";
 import {
   SenderError,
   type InferSchema,
@@ -43,7 +44,6 @@ import {
 import { PREFAB_DECK_ID } from "@sidereal/sim/prefab-construction";
 import {
   MAX_CONTAINERS_PER_SHIP,
-  MAX_TOTAL_CONTAINERS,
   deckCargoGridBounds,
   deckClearHeightM,
   resolveShipLocalCargoPlacement,
@@ -483,7 +483,7 @@ export function crateOnGrid(
   if (
     [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].length >=
       MAX_CONTAINERS_PER_SHIP ||
-    ctx.db.shipCargoContainer.count() >= BigInt(MAX_TOTAL_CONTAINERS)
+    ctx.db.shipCargoContainer.count() >= mostCrates()
   )
     return undefined;
   for (const piece of pieces)
@@ -688,7 +688,7 @@ export function fitShipStores(ctx: Context, args: FitShipStoresArgs) {
       refusals.push("Per-ship cargo container capacity reached");
     else if (
       ctx.db.shipCargoContainer.count() + BigInt(incoming) >
-      BigInt(MAX_TOTAL_CONTAINERS)
+      mostCrates()
     )
       refusals.push("Global cargo container capacity reached");
     else
