@@ -74,7 +74,7 @@ void main(){
   // 1. Where the picture comes from.
   vec2 uv=vUV;
   float ice=0.0,needles=0.0;
-  float tear=0.0,roll=0.0,snow=0.0,loss=0.0,shift=0.0,slip=0.0;
+  float tear=0.0,grit=0.0;vec2 shift=vec2(0.0);
   if(heat>0.0){
     vec2 rise=vec2(p.x*7.0,p.y*4.0-t*1.9);
     uv+=(vec2(noise(rise),noise(rise+31.7))-0.5)*vec2(0.011,0.007)*heat*mix(0.3,1.0,smoothstep(0.1,0.9,r))*mix(0.3,1.0,moves);
@@ -95,40 +95,34 @@ void main(){
     uv+=(vec2(big.z,small.z)-0.5)*0.025*ice;
   }
   if(shock>0.0){
-    // Hold the torn picture through a strike. Only the fine snow changes quickly.
-    float seed=mix(tick*moves,storm.w,step(0.001,storm.z));
-    vec2 px=floor(vUV/pixel.xy);
-    float row=hash(vec2(px.y,seed));
-    float grain=hash(px+floor(t*23.0*moves)*17.0);
-    float focus=smoothstep(0.15,0.72,r);
-    float nearBolt=1.0-smoothstep(0.05,0.82,length((vUV-storm.xy)*vec2(clock.w,1.0)));
-    float power=max(max(place.x,stun*0.4),storm.z*(0.53+0.47*nearBolt));
-    power*=mix(0.09,1.0,focus)*mix(0.27,1.0,moves);
-
-    // A loose ribbon, tapered in both directions. Smaller fragments break away on either side.
-    float y=px.y+seed*7.0;
-    float band=floor(y/76.0);
-    float phase=hash(vec2(band,seed));
-    float x=vUV.x-hash(vec2(seed+11.0,band));
-    float fray=noise(vec2(px.x/43.0,band+seed));
-    float edge=abs(fract(y/76.0)-0.5)*76.0+(row-0.5)*6.0+(fray-0.5)*11.0;
-    float wide=mix(3.0,30.0,phase*phase);
-    float ribbon=(1.0-smoothstep(wide*0.3,wide+3.0,edge))
-      *(1.0-smoothstep(0.04,0.52,abs(x)+(row-0.5)*0.14))*(0.28+fray);
-    float scraps=noise(vec2(px.x/102.0,y/8.0));
-    float bits=smoothstep(0.67,0.95,scraps+0.12*(row-0.5));
-    float block=step(0.987,hash(floor(px/vec2(39.0,13.0))+seed));
-    float drift=fract(vUV.y+t*0.105*moves)-0.5;
-    roll=(1.0-smoothstep(0.0,0.115,abs(drift)))*power;
-    tear=min(1.0,ribbon+bits*0.83+block*0.75)*power;
-    shift=(tear*((phase-0.5)*0.098+(row-0.5)*0.018)+roll*0.004*(row-0.5))*moves;
-    // Near the bolt a strip of the actual image loses sync, then settles back into place.
-    float offset=(vUV.y-storm.y)/pixel.y+18.0*(1.0-storm.z);
-    float torn=1.0-smoothstep(5.0,21.0,abs(offset+7.0*(row-0.5)+9.0*(fray-0.5)));
-    slip=torn*nearBolt*storm.z*focus*moves;
-    shift+=slip*(0.046+0.014*(row-0.5))*sign(phase-0.5);
-    loss=min(1.0,tear*(0.28+0.71*step(0.68,row))+roll*(0.27-1.4*drift));
-    snow=(grain*grain-0.14)*(tear*(0.34+0.57*row)+roll*0.24+power*0.033);
+    // As if a magnet came near an old screen: round the bolt the picture bends softly, its colours part, and it swings
+    // back. One short strip beside it loses its hold. No rows and no dots. A strike does it once, a fault now and
+    // then, a hard hit several times.
+    float often=floor(t/0.7),seldom=floor(t/2.4);
+    float into=fract(t/2.4)*2.4-0.2-1.5*hash(vec2(seldom,3.0));
+    float hiccup=smoothstep(0.0,0.06,into)*(1.0-smoothstep(0.12,0.42,into))*max(smoothstep(0.1,0.42,place.x)*0.6,stun*0.4);
+    float jolt=pow(sin(3.14159*fract(t/0.7)),0.7)*smoothstep(0.28,0.55,place.x);
+    float hit=storm.z*moves,fault=mix(0.22*max(smoothstep(0.1,0.5,place.x),stun*0.4),max(hiccup,jolt),moves);
+    float seed=hit>=fault?storm.w:jolt>=hiccup?often:seldom+0.5;
+    float power=max(hit,fault);
+    vec2 heart=hit>=fault?storm.xy:vec2(0.5+0.7*(hash(vec2(seed,1.7))-0.5),0.5+0.7*(hash(vec2(seed,4.1))-0.5));
+    // It never lies over the middle in full.
+    float focus=mix(0.45,1.0,smoothstep(0.05,0.5,r)),swing=(1.0-power)*4.0+hash(vec2(seed,5.0))*6.0;
+    vec2 d=(vUV-heart)*vec2(clock.w,1.0);
+    // Not round: longer to one side, and torn a little.
+    vec2 lies=d*mix(vec2(1.0),vec2(0.72,1.35),hash(vec2(seed,8.0)));
+    float pull=exp(-dot(lies,lies)/0.050*(0.75+0.5*noise(d*5.0+seed)))*power*focus;
+    vec2 bend=vec2(sin(d.y*13.0+swing)+0.45*sin(d.y*31.0-swing*1.7),0.35*sin(d.x*9.0+swing*0.8))*0.017*pull;
+    // The strip lies above or below it, waves a little and sinks as it fades: never a ruled line.
+    float a=hash(vec2(seed,11.0)),b=hash(vec2(seed,23.0));
+    vec2 mid=heart+vec2((b-0.5)*0.30,(a>0.5?1.0:-1.0)*mix(0.16,0.30,b));
+    float off=(vUV.y-mid.y+0.03*(1.0-power)+(noise(vec2(vUV.x*5.0,seed))-0.5)*0.045)/mix(0.016,0.030,b);
+    float along=(vUV.x-mid.x)/mix(0.10,0.18,a);
+    float strip=exp(-off*off-along*along)*power*focus;
+    bend.x+=strip*(1.0-0.5*off)*(b>0.5?0.024:-0.024);
+    shift=bend*moves;
+    tear=max(pull*0.8,strip);
+    grit=(cloud(vUV/pixel.xy*0.34+floor(t*14.0*moves)*7.3)-0.5)*tear;
   }
   if(air>0.0)uv=0.5+(uv-0.5)*(1.0-0.014*air*breath*moves);
 
@@ -136,10 +130,10 @@ void main(){
   vec3 c=at(uv);
   if(place.x+storm.z>0.0){
     // Keep the unshifted sample as a mask. A tear cannot drag detail into a black room.
-    float apart=(tear*0.009+roll*0.002+slip*0.008)*moves;
-    vec3 warm=at(uv+vec2(shift+apart,0.0)),cool=at(uv+vec2(shift-apart,0.0));
+    float apart=tear*0.0042*moves;
+    vec3 warm=at(uv+shift+vec2(apart,0.0)),cool=at(uv+shift-vec2(apart,0.0));
     vec3 split=warm*vec3(0.93,0.54,0.12)+cool*vec3(0.07,0.46,0.88);
-    c=mix(c,split,min(1.0,tear*1.8+roll*0.6+slip*1.6)*smoothstep(0.0,0.025,luma(c)));
+    c=mix(c,split,smoothstep(0.02,0.22,tear)*smoothstep(0.0,0.025,luma(c)));
   }
   if(stun>0.0){
     vec2 second=vec2(0.016+0.006*sin(t*1.1)*moves,0.005)*stun;
@@ -194,8 +188,8 @@ void main(){
   }
   if(shock>0.0){
     // Receiver noise comes after night vision. Even on empty space it has texture, never scene detail.
-    vec3 dust=mix(vec3(1.0),hue.rgb,0.54);
-    c=c*(1.0-loss)+snow*dust;
+    vec3 dust=mix(vec3(1.0),hue.rgb,0.6);
+    c=max(vec3(0.0),c*(1.0-0.10*tear+0.30*grit)+dust*(grit*0.05+0.014*tear));
   }
 
   // 4. The body: what is left of the picture for somebody who is badly off.
