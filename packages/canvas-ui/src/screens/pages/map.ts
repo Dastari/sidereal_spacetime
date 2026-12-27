@@ -299,12 +299,15 @@ export function createMapSource(
         text: place
           ? `${walkingDistance(place.distance!)} from here.`
           : `You are here, deck ${here.deck}.`,
-        keys: [
-          {
-            ...{ id: "find", label: "Find a place", icon: "search" },
-            ...{ variant: "primary", run: go(() => (finding = true)) },
-          },
-        ],
+        // Where no way leads out of there is nothing to look for.
+        keys: areas.length
+          ? [
+              {
+                ...{ id: "find", label: "Find a place", icon: "search" },
+                ...{ variant: "primary", run: go(() => (finding = true)) },
+              },
+            ]
+          : [],
       };
     },
     room: () => ({

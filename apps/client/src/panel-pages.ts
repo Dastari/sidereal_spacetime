@@ -16,7 +16,7 @@ import {
   type CompiledStation,
   stationToWing,
 } from "@sidereal/sim/station-structure";
-import { waysOf } from "./station-map-service";
+import { waysFrom } from "./station-map-service";
 
 export function createPanelPages(host: {
   station(): CompiledStation | undefined;
@@ -70,7 +70,7 @@ export function createPanelPages(host: {
     if (page !== "map" || !place || !wing) return undefined;
     const { deck, at } = place;
     return createMapSource(
-      waysOf(plan),
+      waysFrom(plan, place.room),
       {
         ...{ wing: wing.id, deck, room: place.room },
         at: stationToWing(wing, [at[0], at[1]]),

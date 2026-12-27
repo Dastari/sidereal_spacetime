@@ -1,5 +1,7 @@
 import type { WirableCamera } from "@sidereal/canvas-ui/screens";
 import { expect, test } from "vitest";
+import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { createPanelPages } from "./panel-pages";
 
 test("a wall screen of a ship: its owner wires a camera to it, the crew only choose", () => {
@@ -42,4 +44,29 @@ test("a wall screen of a ship: its owner wires a camera to it, the crew only cho
   ship = {};
   expect(sheet().title).toBe("Stern, outside");
   expect(page("other", "map")).toBeUndefined();
+});
+
+test("the map on every panel leads to public places, from rooms for staff as well", () => {
+  const station = stationStructure("keystone", 3)!,
+    places = stationPageScreens(station).filter(
+      ({ page, reachM }) => page === "map" && reachM > 0,
+    ),
+    page = createPanelPages({
+      station: () => station,
+      here: () => station,
+      ...{ places: () => places, berths: () => undefined },
+      ...{ guide() {}, change() {}, cameras: () => undefined, choose() {} },
+      ...{ wirable: () => [], wire() {} },
+    });
+  for (const room of new Set(places.map((place) => place.room))) {
+    const map = page(places.find((place) => place.room === room)!.id, "map")!;
+    expect(map.sheet().headline, room).not.toBe("Station");
+    expect(map.sheet().extra?.length, room).toBeGreaterThan(0);
+    map.sheet().keys![0]!.run();
+    const areas = map.sheet().tiles!;
+    expect(areas.length, room).toBeGreaterThan(0);
+    areas[0]!.run!();
+    for (const { id } of map.sheet().tiles!)
+      expect(station.rooms.get(id)?.access, `${room} ${id}`).toBe("public");
+  }
 });

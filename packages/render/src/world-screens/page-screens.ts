@@ -75,6 +75,9 @@ const LIFT_M = 0.006;
  * tablet also needs the small difference in depth between its two edges. */
 const BUILT_CLEAR_M = LIFT_M + 0.0002;
 const TABLET_TILT = 0.01;
+/** The top of a desk ends in this margin as one bright line across the page. Before the
+ * camera the page wins there, in steps of the depth picture. */
+const WINS = -20_000;
 /** From the glass of a panel back to its wall. */
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
@@ -524,6 +527,8 @@ export function attachPageScreens(
         page.state(mode);
         own.light?.show(mode);
         page.brightness(screen.brightness);
+        page.mesh.material!.zOffsetUnits =
+          own === glideTo && way === 1 ? WINS : 0;
         own.light?.brightness(screen.brightness);
         // The distance alone gives a full-size picture even on the back of a wall.
         const world = own.root.computeWorldMatrix();
