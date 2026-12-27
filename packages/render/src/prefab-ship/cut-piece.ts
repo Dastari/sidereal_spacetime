@@ -261,7 +261,8 @@ function* meshesNear(
           : undefined,
       data: from.getVerticesDataKinds().flatMap((kind) => {
         const one = from.getVertexBuffer(kind),
-          read = one && reader(one);
+          // What is told for each copy is not of a corner.
+          read = one && !one.getIsInstanced() && reader(one);
         return read ? { kind, read, size: one.getSize() } : [];
       }),
     };
