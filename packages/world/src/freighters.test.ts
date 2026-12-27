@@ -6,6 +6,10 @@ import { FREIGHTER, HANDOVER_S } from "@sidereal/sim/freighter";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { parseCargo } from "@sidereal/sim/station-economy";
 import * as worldModule from "./index";
+import { remember } from "./captain-memory";
+import { CREDITS } from "@sidereal/content/currencies";
+import { moneyOf } from "./wallet";
+import { stepCaptains } from "./captains";
 import { damageComponent } from "./combat-damage";
 import { freighterNews } from "./freighters";
 import { pilotedShip } from "./pilot-test-support";
@@ -263,3 +267,81 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
 }, 240_000);
 const big = (_: string, x: unknown) =>
   typeof x === "bigint" ? x.toString() : x;
+
+test("the captain remembers only a visible attacker, loses one load and returns in a smaller ship", () => {
+  const v = visit("captain-robbery"),
+    id = "captain.redwing";
+  const captain = () => v.db.merchantCaptain.id.find(id)!;
+  v.operator((ctx) => {
+    ctx.db.merchantCaptain.id.update({
+      ...ctx.db.merchantCaptain.id.find(id)!,
+      stage: "flight",
+      due: ctx.timestamp.microsSinceUnixEpoch + 110n * SECOND,
+      item: "water-ice",
+      quantity: 36,
+      fee: 12n,
+    });
+    remember(ctx, id, v.characterId, "offer");
+  });
+  v.move({ x: v.host.x - 1500, y: v.host.y + 900, vx: 0, vy: 0 });
+  v.until(() => !!v.freighter(), 140);
+  const ship = v.freighter()!;
+  expect(v.db.ship.id.find(ship.shipId)?.name).toBe("Redwing");
+  v.move({ x: v.at().x + 12000, y: v.at().y });
+  v.operator((ctx) => noteStationHit(ctx, ship.shipId, v.shipId));
+  expect([...v.db.captainMemory.iter()]).toMatchObject([
+    { event: "", volunteer: true },
+  ]);
+  v.move({ x: v.at().x + 250, y: v.at().y });
+  for (const part of ENGINES) v.hit(part);
+  v.until(() => !v.freighter(), 200);
+  expect([...v.db.captainMemory.iter()]).toMatchObject([
+    { event: "attacker", volunteer: false },
+  ]);
+  expect(captain()).toMatchObject({ stage: "lost", quantity: 0, small: false });
+  const crates = [...v.db.salvageContainer.iter()].filter(
+    (s) => s.kind === "loot_crate" && s.sourceId === ship.shipId,
+  );
+  const total = crates
+    .flatMap((c) => [...v.db.inventoryItem.by_container.filter(c.containerId)])
+    .filter((i) => i.definitionId === "water-ice")
+    .reduce((sum, i) => sum + i.quantity, 0);
+  expect(total).toBe(36);
+  v.advanceMicros(captain().due - v.now());
+  v.operator((ctx) => stepCaptains(ctx, undefined));
+  expect(captain()).toMatchObject({ stage: "bar", small: true, quantity: 0 });
+}, 240000);
+test("a pilot who volunteers and covers a real approach gets paid once by the arriving captain", () => {
+  const v = visit("captain-escort"),
+    id = "captain.redwing";
+  const captain = () => v.db.merchantCaptain.id.find(id)!;
+  const money = () => moneyOf(v.db, v.characterId, CREDITS).balance;
+  const funds = money(),
+    credits = captain().credits;
+  v.operator((ctx) => {
+    ctx.db.merchantCaptain.id.update({
+      ...ctx.db.merchantCaptain.id.find(id)!,
+      stage: "flight",
+      due: ctx.timestamp.microsSinceUnixEpoch + 110n * SECOND,
+      item: "water-ice",
+      quantity: 36,
+      fee: 12n,
+    });
+    remember(ctx, id, v.characterId, "offer");
+  });
+  v.move({ x: v.host.x - 1500, y: v.host.y + 900, vx: 0, vy: 0 });
+  v.until(() => !!v.freighter(), 140);
+  for (let i = 0; i < 14 && !captain().covered; i++) {
+    v.move({ x: v.at().x + 225, y: v.at().y, vx: 0, vy: 0 });
+    v.stepWorldTicks(20);
+  }
+  expect(captain()).toMatchObject({ covered: true, escort: v.characterId });
+  expect(money()).toBe(funds);
+  v.until(() => !v.freighter(), 1800);
+  v.advanceMicros(captain().due - v.now() + SECOND);
+  v.operator((ctx) => stepCaptains(ctx, undefined));
+  v.operator((ctx) => stepCaptains(ctx, undefined));
+  expect(money()).toBe(funds + 12n);
+  expect(captain().credits).toBe(credits - 12n);
+  expect([...v.db.captainMemory.iter()]).toMatchObject([{ event: "escort" }]);
+}, 240000);
