@@ -609,6 +609,8 @@ def fcheck():
     b = r.put("scan.bag", 4.4, 2.6)
     r.on(b, "goods.1", "tray.bag")
     r.put("booth.guard", 5.9, 10.6)
+    # Who is asked to wait sits here, under the name of the room.
+    r.wall("n", 1.2, ["bench.2"])
     r.wall("s", 1.0, ["bin.sort"])
     r.person("crew.b", 6.0, 8.6, 250)
     return r
