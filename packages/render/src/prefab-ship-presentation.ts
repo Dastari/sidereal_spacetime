@@ -856,8 +856,7 @@ export async function loadPrefabShipPresentation(
             })();
         thrustByMount.clear();
         for (const jet of jets) {
-          if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
-            continue;
+          if (!Number.isFinite(jet.throttle)) continue;
           const index = jet.id.indexOf("#");
           const mount = index < 0 ? jet.id : jet.id.slice(0, index);
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))

@@ -892,7 +892,9 @@ export function formationBank<T extends { mesh: Mesh }>(
           dt: number,
           px: number,
           level: "full" | "proxy" | "hidden",
+          dead = false,
         ) {
+          motion.stop(dead);
           // Preserve the baked silhouette below the access/door tier as well.
           // Past the readable range the single painted instance takes over.
           const visible = level === "proxy" && !!coarse && !!relief && px > 0;

@@ -12,6 +12,7 @@
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -19,6 +20,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { moldedLightRig } from "../molded-plastic";
+import { buildWhenQuiet } from "../shader-keeping";
 
 type Cover = "lamp" | "joint" | "glass" | "engines";
 
@@ -99,6 +101,21 @@ export function createRemoteDarkness(scene: Scene) {
     return mesh;
   }
 
+  /** The lights of a ship go out in the middle of a fight: the shader for it is built in a quiet moment. */
+  let first: Mesh | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    if (!first) {
+      first = CreateBox("remote-dark:first", {}, scene);
+      first.material = material("lamp", "federation", true).material;
+      first.isVisible = first.isPickable = false;
+      first.receiveShadows = true;
+      first.metadata = { role: "remote" };
+      moldedLightRig(scene).include([first]);
+      first.createInstance("first").setEnabled(false);
+    }
+    return [first];
+  });
+
   const isGlass = ({ material }: Mesh) =>
     !!material && covers.get(material) === "glass";
   return {
@@ -132,7 +149,8 @@ export function createRemoteDarkness(scene: Scene) {
           let cover = covers.get(of.material);
           if (!cover)
             covers.set(of.material, (cover = darkCover(of) ?? "none"));
-          if (cover === "none") continue;
+          if (cover === "none" || (cover === "engines" && !of.metadata?.unlit))
+            continue;
           const twin = source(of, cover, theme, black).createInstance(
             `${mesh.name}:dark`,
           );
@@ -160,6 +178,8 @@ export function createRemoteDarkness(scene: Scene) {
       }
     },
     dispose() {
+      forget();
+      first?.dispose(false, false);
       for (const made of sources.values())
         for (const mesh of made.values()) mesh.dispose(false, false);
       sources.clear();
