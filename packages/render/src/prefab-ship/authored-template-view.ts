@@ -34,6 +34,7 @@ import {
 } from "@sidereal/content/authored-template-kit";
 import { type AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import {
+  prefabCargoGrids,
   prefabOrigin,
   type ShipPrefabDocumentV1,
   type ShipThemeId,
@@ -586,6 +587,8 @@ export async function buildAuthoredTemplateView(
               batch.signs,
               batch.names,
               decals,
+              // The deck shell carries the marked floor of all cargo rooms.
+              room ? undefined : prefabCargoGrids(doc, level),
             ])
           : planned && JSON.stringify([planned.key, instances, decals]),
         kept =
