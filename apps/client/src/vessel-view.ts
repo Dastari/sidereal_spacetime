@@ -1,7 +1,7 @@
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 
-/** The hatch stays seamless even on a first visit from the station, when the ship
- * could not be prepared in advance. */
+/** Through a hatch the ship or station is normally prepared in advance and needs
+ * no loading screen. */
 export function dockedCrossing(
   from: string | undefined,
   to: string,
@@ -34,10 +34,14 @@ export function scheduleDeckLoading(
     );
     return () => clearTimeout(timer);
   }
-  if (!destination || hatch) return;
-  const timer = setTimeout(() => {
-    if (!prepared(destination)) change(performance.now() + 500);
-  }, 800);
+  if (!destination) return;
+  // Without its deck nobody has a floor to stand on: better a short loading screen.
+  const timer = setTimeout(
+    () => {
+      if (!prepared(destination)) change(performance.now() + 500);
+    },
+    hatch ? 1500 : 800,
+  );
   return () => clearTimeout(timer);
 }
 

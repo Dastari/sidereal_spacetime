@@ -1,3 +1,4 @@
+import { captainSawHit } from "./captain-memory";
 /**
  * A plan station as a target of ship weapons (#490). It joins the ships that a
  * beam, shell or missile can meet, under the id `station:<id>`. A hit goes to the
@@ -254,6 +255,7 @@ export function noteStationHit(
     return;
   if (struck) {
     if (!shipIdentifies(ctx, contactId, shipId)) return;
+    captainSawHit(ctx, contactId, shipId);
     const id = JSON.stringify([stationId, contactId, shipId]);
     if (!db.shipWitness.id.find(id))
       db.shipWitness.insert({
