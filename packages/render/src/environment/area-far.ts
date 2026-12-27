@@ -171,9 +171,12 @@ export interface AreaFarNow {
   /** Towards the sun, along the plane. */
   readonly sun?: { readonly x: number; readonly z: number };
 }
-/** 0 beside the deck and at the helm, 1 from where the edge of the sight can be in the picture. */
-export const farShare = (eyeY: number) =>
-  Math.min(1, Math.max(0, (eyeY - 60) / 60));
+/** 0 beside the deck, at the helm and where hardly any fog in the picture is out of sight: the slices do that better
+ * and cheaper. 1 from where the edge of the sight comes into the picture. */
+export const farShare = (eyeY: number, reachM: number) => {
+  const from = Math.max(60, 1.4 * reachM);
+  return Math.min(1, Math.max(0, (eyeY / from - 1) / 0.2));
+};
 
 /** 0 up to the usual flight view, 1 from far out. */
 export const fromHigh = (eyeY: number) => {
@@ -237,7 +240,8 @@ export function createAreaFar(
     },
     /** What the slices need to know of it. */
     update(shown: boolean, now?: AreaFarNow): Readonly<Vector4> {
-      const much = shown && now && relief.map ? farShare(now.eye.y) : 0;
+      const much =
+        shown && now && relief.map ? farShare(now.eye.y, now.fog.reachM) : 0;
       for (const mesh of meshes) mesh.setEnabled(much > 0);
       if (!much || !now) return far.set(0, 1, 0, 0);
       const { fog } = now;

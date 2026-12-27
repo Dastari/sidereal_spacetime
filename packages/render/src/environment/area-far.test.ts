@@ -31,6 +31,8 @@ it("stands from far above in place of the slices, and never at the helm or besid
   expect(parts).toBeGreaterThan(8);
   expect(seen(2500)).toBe(true);
   expect(seen(40)).toBe(false);
+  // Its reach is 105 m: from this height nearly all of the picture is in sight.
+  expect(seen(140)).toBe(false);
   fog.update(0, camera, { fog: look, x: 0, y: 0, age: 0 });
   expect(fog.far.some((sheet) => sheet.isEnabled())).toBe(false);
   scene.dispose();
