@@ -86,17 +86,10 @@ uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
 ${PING_FOG_GLSL}
-// The two lines of the threads run where this is zero. coarse: metres of a point of the picture.
-vec2 threadField(vec2 q,bool below,float coarse,out vec4 wide,out vec4 jag,out vec2 on){
- // They follow the stream: a wake bends them, a blast bows them outwards.
- vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
- if(below&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
- vec2 to=fogPlace.xy+(q-bent)*fogSize.x;
- float level=coarse*fogSize.x*128.;
- wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
- jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,level*11.))));
- on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
- return texture2DLodEXT(areaNoise,on,max(0.,log2(max(.001,level*2.2)))).rg-.5;
+// They follow the stream: a wake bends them, a blast bows them outwards. Metres.
+vec2 threadBent(vec2 q){
+ vec2 inIt=(q+fogFlow.xy)/fogFlow.z;
+ return max(abs(inIt.x),abs(inIt.y))<.5?texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w:vec2(0.);
 }
 void main(){
  vec3 p=eye+fromEye;
@@ -224,46 +217,58 @@ void main(){
  // White-hot threads that crawl through the banks and tear.
  if(threads){
    vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
-   vec4 wide;vec4 jag;vec2 on;
-   // Metres of a point of the picture on the sheet: across the view, and along it, where the sheet lies slanted.
-   float point=fogPoint*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
-   vec2 here=threadField(q,ray.y<0.,coarse,wide,jag,on);
-   vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.+3.5));
-   vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
-   if(some.x+some.y>.002){
-    vec4 wide_;vec4 jag_;vec2 on_;
-    // How fast it changes in a bank at rest: metres to the two lines, so that a thread is as thin everywhere.
-    float lod=max(0.,log2(max(.001,coarse*s*281.6))),e=exp2(lod)/128.;
-    vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),lod).rg-.5-here,south=texture2DLodEXT(areaNoise,on+vec2(0.,e),lod).rg-.5-here;
-    vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
-    // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
-    // banks squeeze a thread.
-    vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
-    float texel=1./(281.6*s);
-    vec2 reach=max(vec2(point,slant),vec2(.5*texel));
-    // Half of what it changes both ways together. At a sharp rim that is the same for the point in the middle of it
-    // and for the two beside it, so that they are equally bright.
-    vec2 aside=(abs(threadField(q+beside*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here)
-     +abs(threadField(q-beside*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here))*.5/reach.x;
-    vec2 ahead=(abs(threadField(q+onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here)
-     +abs(threadField(q-onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here))*.5/reach.y;
-    vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
-    // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
-    // nothing it goes out.
-    some*=smoothstep(vec2(8.),vec2(3.),sqrt(aside*aside+ahead*ahead)/rest);
-    float fine=.16+far*.0022;
-    vec2 w=max(vec2(fine),1.2*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
-    vec2 core=smoothstep(w*2.,w*.4,m)*pow(fine/w,vec2(.85));
-    vec2 glow=exp(-m/near)*.374/near+exp(-m/wider)*.65/wider;
-    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
-    // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
-    // edge, where the fog of the nearer one would begin or stop to cover it at once.
-    float share=.5+log(sheet)/part;
-    // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
-    seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
+   // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an edge,
+   // where the fog of the nearer one would begin or stop to cover it at once. In a narrow strip both have a part
+   // of it that makes one together: no point is left out or drawn twice.
+   float share=.5+log(sheet)/part;
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2*clamp((.53-abs(share-.5))/.06,0.,1.);
+   // First what light it can have here at all, then whether its bank has any, and only then the lines.
+   if(seen>.002){
     seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
-    // Only strong ones are white-hot: weak ones would be grey.
-    c+=(mix(fogThreads.rgb,vec3(1.),.78*smoothstep(.1,.5,fogThreads.w))*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+    // Metres of a point of the picture on the sheet: across the view, and along it, where the sheet lies slanted.
+    float point=fogPoint*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
+    bool stirred=ray.y<0.&&fogFlow.w>0.;
+    vec2 bent=stirred?threadBent(q):vec2(0.),to=fogPlace.xy+(q-bent)*s,wideAt=to*1.1+fogPlace.zw;
+    vec4 wide=texture2DLodEXT(areaNoise,wideAt,0.);
+    vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,coarse*s*1408.))));
+    vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4));
+    if(some.x+some.y>.002){
+     // The two lines run where this is zero.
+     vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
+     float lod=max(0.,log2(max(.001,coarse*s*281.6))),e=exp2(lod)/128.;
+     vec2 here=texture2DLodEXT(areaNoise,on,lod).rg-.5;
+     some*=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.+3.5));
+     // How fast it changes in a bank at rest: metres to the two lines, so that a thread is as thin everywhere.
+     vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),lod).rg-.5-here,south=texture2DLodEXT(areaNoise,on+vec2(0.,e),lod).rg-.5-here;
+     vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
+     // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
+     // banks squeeze a thread. From the slope of the clouds, east and south, a metre each: reading the neighbours
+     // in full costs far more.
+     vec2 dx=vec2(2.2,0.)+(texture2DLodEXT(areaNoise,wideAt+vec2(1./128.,0.),0.).rb-wide.rb)*42.24;
+     vec2 dy=vec2(0.,2.2)+(texture2DLodEXT(areaNoise,wideAt+vec2(0.,1./128.),0.).rb-wide.rb)*42.24;
+     vec2 nx=(east*dx.x+south*dx.y)*s/e,ny=(east*dy.x+south*dy.y)*s/e;
+     vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
+     vec2 aside=abs(nx*beside.x+ny*beside.y),ahead=abs(nx*onward.x+ny*onward.y);
+     if(stirred){
+      // Half of what the stream changes both ways together. At a sharp rim that is the same for the point in the
+      // middle of it and for the two beside it, so that they are equally bright.
+      vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
+      vec2 d=u+bent-threadBent(q+u),f=u-bent+threadBent(q-u);
+      aside=(abs(nx*d.x+ny*d.y)+abs(nx*f.x+ny*f.y))*.5/reach.x;
+      d=v+bent-threadBent(q+v);f=v-bent+threadBent(q-v);
+      ahead=(abs(nx*d.x+ny*d.y)+abs(nx*f.x+ny*f.y))*.5/reach.y;
+     }
+     vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
+     // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
+     // nothing it goes out.
+     some*=smoothstep(vec2(8.),vec2(3.),sqrt(aside*aside+ahead*ahead)/rest);
+     float fine=.16+far*.0022;
+     vec2 w=max(vec2(fine),1.2*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
+     vec2 core=smoothstep(w*2.,w*.4,m)*pow(fine/w,vec2(.85));
+     vec2 glow=exp(-m/near)*.374/near+exp(-m/wider)*.65/wider;
+     // Only strong ones are white-hot: weak ones would be grey.
+     c+=(mix(fogThreads.rgb,vec3(1.),.78*smoothstep(.1,.5,fogThreads.w))*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+    }
    }
  }
  // Half a step of colour, so that no bands are seen in the dark.
