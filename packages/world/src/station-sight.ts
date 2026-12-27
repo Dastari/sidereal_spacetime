@@ -399,9 +399,12 @@ const hangs = (
   stationId: string,
   cameraId: string,
   now: number,
-) =>
-  (ctx.db.stationCameraFault?.id.find(cameraKey(stationId, cameraId))
-    ?.brokenUntilMs ?? 0) <= now;
+) => {
+  const fault = ctx.db.stationCameraFault?.id.find(
+    cameraKey(stationId, cameraId),
+  );
+  return !fault || fault.health > 0 || fault.brokenUntilMs <= now;
+};
 function personHere(ctx: Context, stationId: string, characterId: string) {
   const body = ctx.db.character.id.find(characterId);
   return body?.shipId === stationId
@@ -612,16 +615,16 @@ export function hitCamera(
     old = stationCameraFault.id.find(id),
     now = nowMs(ctx);
   // Another pellet of the same shot broke it.
-  if (old && old.brokenUntilMs > now) return undefined;
+  if (old && old.health <= 0 && old.brokenUntilMs > now) return undefined;
   const seen = !!witness();
   const health =
-    (old && !old.brokenUntilMs ? old.health : CAMERA_HEALTH) - damage;
+    (old && old.brokenUntilMs > now ? old.health : CAMERA_HEALTH) - damage;
   const row = {
     id,
     stationId: place.stationId,
     cameraId,
     health: Math.max(0, health),
-    brokenUntilMs: health > 0 ? 0 : now + CAMERA_REPAIR_MS,
+    brokenUntilMs: now + CAMERA_REPAIR_MS,
   };
   if (old) stationCameraFault.id.update(row);
   else stationCameraFault.insert(row);
@@ -637,8 +640,7 @@ export function repairCameras(ctx: Context, stationId: string, now: number) {
   for (const f of [
     ...(ctx.db.stationCameraFault?.by_station.filter(stationId) ?? []),
   ])
-    if (f.brokenUntilMs && f.brokenUntilMs <= now)
-      ctx.db.stationCameraFault.id.delete(f.id);
+    if (f.brokenUntilMs <= now) ctx.db.stationCameraFault.id.delete(f.id);
 }
 
 // ----------------------------------------------------------------------- views
@@ -691,7 +693,7 @@ export function visibleBrokenCameras(ctx: ReadContext) {
     eyes = cameraEyes(place.station);
   const broken = new Set(
     [...ctx.db.stationCameraFault.by_station.filter(visit.stationId)]
-      .filter((r) => r.brokenUntilMs > 0)
+      .filter((r) => r.health <= 0)
       .map((r) => r.cameraId),
   );
   const off = new Set(

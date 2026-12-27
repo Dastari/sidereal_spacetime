@@ -139,6 +139,7 @@ import FieldBenchReducer from "./field_bench_reducer";
 import FillCanisterFromShipReducer from "./fill_canister_from_ship_reducer";
 import FillQuantumTankReducer from "./fill_quantum_tank_reducer";
 import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
+import FireShipMountAtPointReducer from "./fire_ship_mount_at_point_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
 import FireWeaponAtReducer from "./fire_weapon_at_reducer";
 import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
@@ -149,6 +150,7 @@ import InstallMountFrameReducer from "./install_mount_frame_reducer";
 import InteractObjectReducer from "./interact_object_reducer";
 import JoinSharedSystemReducer from "./join_shared_system_reducer";
 import LaunchShipMissileReducer from "./launch_ship_missile_reducer";
+import LaunchShipMissileAtPointReducer from "./launch_ship_missile_at_point_reducer";
 import LearnTalentReducer from "./learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "./leave_authored_pilot_reducer";
 import LeaveDeveloperReducer from "./leave_developer_reducer";
@@ -2621,6 +2623,7 @@ const reducersSchema = __reducers(
   __reducerSchema("fill_canister_from_ship", FillCanisterFromShipReducer),
   __reducerSchema("fill_quantum_tank", FillQuantumTankReducer),
   __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
+  __reducerSchema("fire_ship_mount_at_point", FireShipMountAtPointReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
   __reducerSchema("fire_weapon_at", FireWeaponAtReducer),
   __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
@@ -2631,6 +2634,7 @@ const reducersSchema = __reducers(
   __reducerSchema("interact_object", InteractObjectReducer),
   __reducerSchema("join_shared_system", JoinSharedSystemReducer),
   __reducerSchema("launch_ship_missile", LaunchShipMissileReducer),
+  __reducerSchema("launch_ship_missile_at_point", LaunchShipMissileAtPointReducer),
   __reducerSchema("learn_talent", LearnTalentReducer),
   __reducerSchema("leave_authored_pilot", LeaveAuthoredPilotReducer),
   __reducerSchema("leave_developer", LeaveDeveloperReducer),
