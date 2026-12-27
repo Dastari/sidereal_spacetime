@@ -542,7 +542,13 @@ const lift: KitPage = {
                 { level: 0.2, stage: "unaware", seen: true, by: "person" },
                 { level: 0.6, stage: "suspicious", seen: true, by: "camera" },
                 { level: 1, stage: "alerted", seen: true, by: "drone" },
-                { level: 0.7, stage: "alerted", seen: false, by: "drone" },
+                {
+                  level: 0.7,
+                  stage: "alerted",
+                  seen: false,
+                  by: "drone",
+                  reported: true,
+                },
               ] as const
             ).entries())
               drawNoticeMeter(

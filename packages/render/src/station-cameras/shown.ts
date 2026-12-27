@@ -33,6 +33,7 @@ export interface OwnNotice {
   alerted: boolean;
   watcherId: string;
   watcherKind: string;
+  reason?: string;
 }
 /** A row of `visible_watching_cameras`. */
 export interface CameraFollows extends CameraWatch {

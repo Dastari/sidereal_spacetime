@@ -126,6 +126,7 @@ export function attachStationCameras(
   const desks = cameraDesks(station);
   // Local observation only. Do not query a remote chair again on a shift boundary.
   let sawEmpty = false;
+  const cutRooms = new Set<string>();
   const inverse = new Matrix();
   /** The nearest head on a line: how far along, in lengths of `along`. Render
    * world in. A broken one is only found by who looks at it. */
@@ -303,7 +304,15 @@ export function attachStationCameras(
             f.nowMs,
           )
         : [];
-      if (!f.watch || f.deck === undefined) sawEmpty = false;
+      if (!f.watch || f.deck === undefined) {
+        sawEmpty = false;
+        cutRooms.clear();
+      } else if (
+        f.watch.cutCameras &&
+        room &&
+        !desks.some((d) => d.room === room.id)
+      )
+        cutRooms.add(room.id);
       else if (
         desks.length &&
         room &&
@@ -317,11 +326,19 @@ export function attachStationCameras(
           sawEmpty = !!f.watch.cutCameras || !onCameraShift(f.nowMs) || dark;
         }
       }
-      if (f.watch?.notices.some((n) => n.seen && n.watcherKind === "camera"))
+      for (const n of f.watch?.notices ?? []) {
+        if (!n.seen || n.watcherKind !== "camera") continue;
         sawEmpty = false;
-      if (sawEmpty)
+        const known = eyes.get(n.watcherId);
+        if (known) cutRooms.delete(known.room);
+      }
+      if (sawEmpty || cutRooms.size)
         for (const area of shown)
-          if (area.watcher.kind === "camera") area.quiet = true;
+          if (
+            area.watcher.kind === "camera" &&
+            (sawEmpty || cutRooms.has(eyes.get(area.watcher.id)?.room ?? ""))
+          )
+            area.quiet = true;
       changed =
         areas.update(
           shown,
@@ -365,6 +382,8 @@ export function attachStationCameras(
         .map(({ n, now }) => ({
           ...now,
           seen: n.seen,
+          reported: n.reason === "reported",
+          guard: n.watcherKind === "guard",
           by:
             n.watcherKind === "camera"
               ? ("camera" as const)
