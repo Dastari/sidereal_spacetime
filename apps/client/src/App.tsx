@@ -566,6 +566,7 @@ import {
 import {
   evaBodiesForScene,
   evaModelOfDocument,
+  hullBeside,
   exteriorButtonAction,
   exteriorHatches,
   doorReadings,
@@ -2212,6 +2213,20 @@ export default function App({
 
   const evaView =
     evaBody && evaShipPose ? evaScene(evaBody, evaShipPose) : undefined;
+  /** The hull that a hand of somebody outside could hold on to. */
+  const hullInSight = (shipId: string) => {
+    const row = c?.db.visibleShipDescriptions.shipId.find(shipId),
+      hull =
+        (row &&
+          publishedExteriorModels(
+            row.publishedExteriorAssetId,
+            row.appearanceRevision,
+          )?.eva) ||
+        (shipId === evaShipPose?.id
+          ? evaModelOfDocument(constructionInstance?.documentJson)
+          : undefined);
+    return hull && { hull, pose: c?.db.visibleShipMotion.shipId.find(shipId) };
+  };
   const evaSuitRow =
     c && actor
       ? [...c.db.ownEvaSuit.iter()].find((r) => r.characterId === actor.id)
@@ -2601,8 +2616,12 @@ export default function App({
   const begun = works.get(actor?.id ?? "");
   const ownWork =
     handsBusy.read(
-      c && ready && actor?.connected && deckHere
-        ? { x: actor.localX, y: actor.localY }
+      c && ready && actor?.connected
+        ? evaView
+          ? { x: evaView.localX, y: evaView.localY }
+          : deckHere
+            ? { x: actor.localX, y: actor.localY }
+            : undefined
         : undefined,
       !!servicePanel || !!gui.current?.blocked(),
       lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
@@ -5820,8 +5839,8 @@ export default function App({
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
     handsBusy.command(command, tip.object.box, {
-      x: live.current.actor.localX,
-      y: live.current.actor.localY,
+      x: evaView?.localX ?? live.current.actor.localX,
+      y: evaView?.localY ?? live.current.actor.localY,
     });
     // A window opens or the player goes elsewhere: the thing is done with. A target in space
     // stays until it is let go or gone.
@@ -8072,7 +8091,10 @@ export default function App({
               ...stationHatchCues(stationRows, evaBody, evaShipPose, hatches!),
             ]
           : [],
-      eva: evaView ?? null,
+      eva:
+        evaView && evaBody && evaShipPose
+          ? { ...evaView, hull: hullBeside(evaBody, evaShipPose, hullInSight) }
+          : null,
       airlockCycle: hatches
         ? airlockCycleNow({
             stations: stationRows,
@@ -8158,7 +8180,11 @@ export default function App({
               actor.id,
               evaShipPose,
               presentationLook,
-            ).map((mate) => crewWithMedkit(mate, medkitUsers))
+              hullInSight,
+            ).map((mate) => ({
+              ...crewWithMedkit(mate, medkitUsers),
+              work: works.get(mate.id),
+            }))
           : [],
       inspect: false,
       grid: false,
