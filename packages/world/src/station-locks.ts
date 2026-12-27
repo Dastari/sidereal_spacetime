@@ -7,6 +7,7 @@ import {
 import type world from "./index";
 import { startWork, copyCard, tap } from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
+import { lockerAt, openLocker } from "./station-lockers";
 import { activeCharacterFor } from "./active-character";
 import { stationPlace } from "./station-visit";
 import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
@@ -156,7 +157,7 @@ export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
       mode: shut ? "Locked" : "Open",
     };
   }
-  return best ?? computerAt(ctx, place);
+  return lockerAt(ctx, place) ?? best ?? computerAt(ctx, place);
 }
 
 const modes = ["Open", "Guests", "Crew", "Owner"];
@@ -167,7 +168,14 @@ function options(lock: Lock, staff: boolean) {
       ...(lock.grade < 5 ? ["Fit lock"] : []),
     ];
   return [
-    ...(lock.powered ? ["Use card", "Use code"] : []),
+    ...(lock.powered
+      ? lock.kind === "vault"
+        ? ["Use card"]
+        : ["Use card", "Use code"]
+      : []),
+    ...(lock.powered && ["locker", "vault"].includes(lock.kind)
+      ? ["Open storage"]
+      : []),
     ...(lock.powered ? ["Bypass", "Automatic", "Copy card"] : []),
     ...(lock.kind === "door" && lock.grade <= lockRules.cutGrade
       ? ["Cut"]
@@ -277,6 +285,7 @@ export function operateLock(
     else if (modes.includes(action)) set(action, lock.grade);
     return;
   }
+  if (action === "Open storage") return openLocker(ctx, actor, lock.target);
   if (action === "Copy card") return copyCard(ctx, actor);
   if (["Cut", "Automatic", "Bypass"].includes(action))
     return startWork(ctx, actor, lock, action);
@@ -331,8 +340,17 @@ export function operateLock(
     actor.id,
     target,
     "card",
-    old.until < now + BigInt(lockRules.release) * 1000000n
+    old.until <
+      now +
+        BigInt(
+          lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+        ) *
+          1000000n
       ? old.until
-      : now + BigInt(lockRules.release) * 1000000n,
+      : now +
+          BigInt(
+            lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+          ) *
+            1000000n,
   );
 }

@@ -295,6 +295,7 @@
     },
     {
       "id": "security",
+      "lockers": { "security/locker.row.2-1": { "grade": 3, "stock": "tool" } },
       "wing": "main",
       "deck": 2,
       "rect": [122, 100, 146, 106],
@@ -888,6 +889,7 @@
     },
     {
       "id": "hq",
+      "lockers": { "hq/locker.row.2-1": { "grade": 5, "stock": "sidearm" } },
       "wing": "main",
       "deck": 3,
       "rect": [84, 36, 104, 54],

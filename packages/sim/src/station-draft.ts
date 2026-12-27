@@ -183,6 +183,7 @@ export type StationRoomPatch = Partial<
     | "code"
     | "district"
     | "access"
+    | "lockers"
     | "computers"
     | "lockGrade"
     | "jobId"
@@ -611,6 +612,25 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             throw new Error("Invalid room area");
           patch.area = p.area;
         }
+        if ("lockers" in p && p.lockers !== undefined) {
+          if (!isRecord(p.lockers) || Object.keys(p.lockers).length > 64)
+            throw new Error("Invalid lockers");
+          patch.lockers = {};
+          for (const [id, c] of Object.entries(p.lockers)) {
+            if (
+              !/^[a-z0-9_-]+\/locker\.[a-z0-9._-]{1,80}$/.test(id) ||
+              !isRecord(c) ||
+              typeof c.grade !== "number" ||
+              !Number.isInteger(c.grade) ||
+              c.grade < 1 ||
+              c.grade > 5 ||
+              typeof c.stock !== "string" ||
+              !["tool", "sidearm", "medical", "ammo"].includes(c.stock)
+            )
+              throw new Error("Invalid locker");
+            patch.lockers[id] = { grade: c.grade, stock: c.stock };
+          }
+        }
         if ("computers" in p && p.computers !== undefined) {
           if (!isRecord(p.computers) || Object.keys(p.computers).length > 64)
             throw new Error("Invalid terminals");
@@ -955,6 +975,7 @@ function applyRoomPatch(
     if (patch.area) next.area = patch.area;
     else delete next.area;
   }
+  if ("lockers" in patch) next.lockers = patch.lockers;
   if ("computers" in patch) next.computers = patch.computers;
   if ("lockGrade" in patch) next.lockGrade = patch.lockGrade;
   for (const k of ["jobId", "questId"] as const)

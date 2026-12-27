@@ -15,7 +15,7 @@ import { stationPlace } from "./station-visit";
 import { isTestCopy } from "./armoury";
 import { carriedItems } from "./law-case";
 import { lastingSecret } from "./lasting-secret";
-import { issuePass } from "./station-lock-rights";
+import { issuePass, validPass } from "./station-lock-rights";
 import { nearbyLock, type Lock } from "./station-locks";
 import { isDead } from "./combat-damage";
 
@@ -111,7 +111,10 @@ export function startWork(
         grade <= rules.cutGrade
       : held.definitionId === "bypass-tool"
         ? grade <= 2
-        : held.definitionId === "precision-bypass" && grade <= 4)
+        : held.definitionId === "precision-bypass" &&
+          (grade <= 4 ||
+            (lock.kind === "vault" &&
+              validPass(ctx, actor.id, lock.target) === "card")))
   )
     throw new SenderError(
       cut
@@ -153,7 +156,24 @@ function done(ctx: Context, actor: Actor, work: Work) {
       ctx.db.brokenLock.insert({ id: work.target });
     bangOf(ctx, actor.id, rules.cutNoise);
   } else {
-    issuePass(ctx, actor.id, work.target, "bypass");
+    const lock = nearbyLock(ctx, actor);
+    if (
+      !lock ||
+      lock.property ||
+      lock.target !== work.target ||
+      lock.grade !== work.steps - 1 ||
+      (lock.kind === "vault" &&
+        validPass(ctx, actor.id, work.target) !== "card")
+    ) {
+      ctx.db.lockWork.characterId.delete(actor.id);
+      return;
+    }
+    issuePass(
+      ctx,
+      actor.id,
+      work.target,
+      lock.kind === "vault" ? "paired" : "bypass",
+    );
     payExperience(ctx, actor.id, {
       name: "Bypassed lock",
       skill: "engineering",
