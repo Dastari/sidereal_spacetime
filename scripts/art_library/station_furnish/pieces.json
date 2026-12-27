@@ -10692,6 +10692,32 @@
       "lod1": { "triangles": 300, "vertices": 438, "draws": 1 }
     },
     {
+      "id": "outpost.stairhouse",
+      "group": "outpost",
+      "note": "House over the head of a stair that comes up through a roof, beside the door it leads to",
+      "size": [6.2, 2.9, 5.4],
+      "cells": [7, 3],
+      "bounds": [
+        [-3.7, -2.45, -0.002],
+        [2.45, 0.401, 5.35]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-3.1, -1.45, 3.1, 1.45, 5.4]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 534, "vertices": 448, "draws": 1 },
+      "lod1": { "triangles": 214, "vertices": 420, "draws": 1 }
+    },
+    {
       "id": "outpost.hoses",
       "group": "outpost",
       "note": "Cables and hoses that go over the edge of a roof and down the wall",

@@ -529,6 +529,31 @@ def _(p):
             p.cylinder("secondary", (x, y), 0.42, (0, 0.5), 8, 0.04, 1.3)
 
 
+@fitting("outpost.stairhouse", (6.2, 2.9, 5.4), "House over the head of a stair that comes up through a roof, beside the door it leads to", NAME, IRON)
+def _(p):
+    """The wall it leans on is at y 0, its door between x 0 and 2; the stair goes down to -X."""
+    with p.pin(IRON):
+        # Its back goes a little into the wall, so the edges of the wall end inside it.
+        p.cbox("primary", (-0.3, 2.3), (-2.1, 0.4), (0, 5.2), 0.18, 0.05, shade=0.95)
+        p.box("secondary", (-0.45, 2.45), (-2.3, 0.4), (5.1, 5.35), 0.03, shade=1.1)
+        for z in (0.0, 2.5):
+            p.box("secondary", (-0.38, 2.38), (-2.18, 0.3), (z, z + 0.22), 0.02, shade=0.9)
+        # The flight under its lean-to.
+        p.prism("trim", [(-3.7, 0.0), (-0.25, 0.0), (-0.25, 3.3), (-3.7, 0.7)], -1.85, 0.2, "y", 0.03, 1, 0.9)
+        for x in (-0.55, -2.0, -3.45):
+            p.box("secondary", (x - 0.1, x + 0.1), (-1.95, 0.1), (0, 0.84 + (x + 3.7) * 0.7536), 0.02, shade=1.1)
+        # A barred gate, and plates over what leaked.
+        p.box("dark", (0.3, 1.7), (-2.15, -2.08), (0.3, 2.3), 0, shade=2.0, skip="b")
+        for x in (0.4, 0.8, 1.2, 1.6):
+            p.box("metal", (x - 0.05, x + 0.05), (-2.23, -2.1), (0.25, 2.35), 0, shade=0.8)
+        p.box("accent", (-0.1, 1.0), (-2.16, -2.08), (3.3, 4.5), 0, shade=0.7, skip="b")
+        p.box("metal", (0.8, 2.0), (-2.2, -2.08), (3.7, 4.8), 0, shade=0.8, skip="b")
+        p.box("secondary", (0.55, 1.45), (-2.45, -2.08), (2.86, 3.02), 0.02, shade=1.2)
+    with p.pin(AMBER):
+        p.box("emit_b", (0.62, 1.38), (-2.42, -2.2), (2.78, 2.86), 0)
+    shine(p, 1.0, -3.1, 2.2, AMBER, 34)
+
+
 @fitting("outpost.hoses", (6, 5.5, 14), "Cables and hoses that go over the edge of a roof and down the wall", NAME, IRON)
 def _(p):
     """The roof ends at y 0, its wall looks to -Y; z 0 is the edge."""

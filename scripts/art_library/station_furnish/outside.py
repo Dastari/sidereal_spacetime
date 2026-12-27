@@ -110,6 +110,18 @@ def refuse(site, plan, roofs):
     assert not faults, "\n".join(map(str, faults))
 
 
+def stairs(site, on):
+    """A stair may come up beside the room it leads to: then its head is a hole in the wall over the roof below."""
+    for link in site.plan["links"]:
+        top = max(link["stops"], key=lambda s: s["deck"])
+        room = next(r for r in site.rooms if r["id"] == top["room"])
+        x0, y0, x1, y1 = link["rect"]
+        if link["kind"] != "stair" or y0 < room["rect"][3] - 0.01:
+            continue
+        assert (link["up"], link["exit"]) == ("w", "s"), (link["id"], "the house fits a stair that goes up to -X and out to -Y")
+        on(link["wing"], "stairhouse", x0 + link["landing"], y0 + 0.01, 180)
+
+
 def rows(plan):
     """Where everything stands, by hand for this plan; heights are measured from the main deck. The stone itself comes
     from the plan (`rock`), and so do the level places in it: what stands on one names its height."""
@@ -167,6 +179,7 @@ def rows(plan):
     on("core", "tank", 39.0, 26.0)
     on("core", "tank", 39.0, 29.9, 180)
     on("core", "aerials", 14.0, 13.6)
+    stairs(site, on)
     on("core", "tarp", 26.15, 2.0, 4)
     on("core", "patch.c", 19.6, -1.5, 90)
     on("west", "cabins", 11.2, 9.8, 0)
