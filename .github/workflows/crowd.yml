@@ -35,16 +35,36 @@ jobs:
       fail-fast: false
       matrix:
         players: ${{ fromJSON(inputs.players == 'all' && '[50,100,200]' || format('[{0}]', inputs.players)) }}
-        scene: ${{ fromJSON(inputs.scene == 'all' && '["atrium","space","mixed"]' || format('["{0}"]', inputs.scene)) }}
+        scene: ${{ fromJSON(inputs.scene == 'all' && '["atrium","mixed"]' || format('["{0}"]', inputs.scene)) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: false
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: python scripts/crowd.py "$PLAYERS" "$SCENE"
+      - shell: bash
+        run: |
+          lscpu | grep -E 'Model name|CPU\(s\)|Core\(s\)|Thread\(s\)'
+          trial() {
+            echo "Variant $1 profiling=$2"
+            git restore --worktree -- packages/world/src
+            if [[ $1 = both ]]; then git apply scripts/crowd-input.patch scripts/crowd-room.patch; fi
+            CROWD_PHASES=$2 CROWD_MODULE="$RUNNER_TEMP/$1.js" python scripts/crowd.py "$PLAYERS" "$SCENE" > "$RUNNER_TEMP/trace" 2>&1 || { grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace" || true; tail -24 "$RUNNER_TEMP/trace" | cut -c1-280; exit 1; }
+            grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace"
+          }
+          for i in 1 2 3; do
+            if [[ $i = 2 ]]; then
+              trial both false
+              trial base false
+            else
+              trial base false
+              trial both false
+            fi
+          done
+          trial base true
+          trial both true
         env:
           PLAYERS: ${{ matrix.players }}
           SCENE: ${{ matrix.scene }}

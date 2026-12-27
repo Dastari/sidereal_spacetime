@@ -1,0 +1,138 @@
+diff --git a/packages/world/src/index.ts b/packages/world/src/index.ts
+index 1e8a31f00c..c72d687105 100644
+--- a/packages/world/src/index.ts
++++ b/packages/world/src/index.ts
+@@ -2155,7 +2155,13 @@ export const setIntent = db.reducer(
+     const actor = activeCharacterFor(ctx.db, ctx.sender);
+     if (!actor?.connected) throw new SenderError("Enter the lab first");
+     const command = ctx.db.input.characterId.find(actor.id);
+-    if (!command || !inputControl.canRecordInput(ctx, actor.id, args.sequence))
++    if (
++      !command ||
++      !inputControl.canRecordInput(ctx, actor.id, args.sequence, {
++        actor,
++        command,
++      })
++    )
+       return;
+     // While the world step is late, walk the outgoing command up to its replacement.
+     // Heartbeats, turns and releases then neither lose nor invent walking time.
+@@ -2205,9 +2211,14 @@ export const setIntent = db.reducer(
+     // Dead characters' movement and helm intents are ignored (their input was zeroed).
+     if (combatDamage.isDead(ctx, actor.id)) return;
+     // The update below commits the validated sequence with the controls.
+-    // Only walking can have changed the lease since canRecordInput above.
++    // A turn or release can have walked through a hatch and changed the lease.
++    // An identical walking heartbeat only accrued time. It did not move the body.
+     if (
+       (command.dx || command.dy) &&
++      (seat?.occupantId === actor.id ||
++        args.dx !== command.dx ||
++        args.dy !== command.dy ||
++        args.sprint !== command.sprint) &&
+       !inputControl.canRecordInput(ctx, actor.id, args.sequence)
+     )
+       return;
+@@ -2450,7 +2461,9 @@ function walkUpToNow(
+   const noted = command.walkDueMicros;
+   if (lastStep === undefined || (due + noted <= 0n && owed <= 0n))
+     return open();
+-  if (!holdsWalk(ctx, actor, command))
++  // setIntent has just checked the same live connection, actor and lease.
++  // Changing floors and consuming the input later still check them afresh.
++  if (!holdsWalk(ctx, actor, command, next !== undefined))
+     return { walkOwedMicros: 0n, walkDueMicros: 0n };
+   if (next && same && next.sprint === command.sprint)
+     return open(
+@@ -2497,11 +2510,12 @@ function holdsWalk(
+   ctx: WorldContext,
+   actor: Infer<typeof character.rowType>,
+   command: WalkCommand | null | undefined,
++  leaseChecked = false,
+ ): command is WalkCommand {
+   return (
+     !!command &&
+     (command.dx !== 0 || command.dy !== 0) &&
+-    inputControl.consumeInputControl(ctx, actor.id) &&
++    (leaseChecked || inputControl.consumeInputControl(ctx, actor.id)) &&
+     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
+     !ctx.db.couchSeat.characterId.find(actor.id) &&
+     !combatDamage.isDead(ctx, actor.id) &&
+diff --git a/packages/world/src/input-control.ts b/packages/world/src/input-control.ts
+index f13b3aa121..217a85186b 100644
+--- a/packages/world/src/input-control.ts
++++ b/packages/world/src/input-control.ts
+@@ -191,6 +191,8 @@ export function canRecordInput(
+   ctx: InputControlContext,
+   characterId: string,
+   sequence: bigint,
++  /** The rows read by setIntent at the beginning of this transaction. */
++  current?: { actor: Actor; command: Motion },
+ ): boolean {
+   if (
+     typeof sequence !== "bigint" ||
+@@ -200,7 +202,13 @@ export function canRecordInput(
+     return false;
+   const connectionId = ctx.connectionId?.toHexString();
+   const lease = ctx.db.inputControl.characterId.find(characterId);
+-  const actor = ctx.db.character.id.find(characterId);
++  const actor = current?.actor ?? ctx.db.character.id.find(characterId);
++  if (
++    current &&
++    (current.actor.id !== characterId ||
++      current.command.characterId !== characterId)
++  )
++    return false;
+   return !!(
+     connectionId &&
+     lease &&
+@@ -208,7 +216,8 @@ export function canRecordInput(
+     same(actor.owner, ctx.sender) &&
+     same(lease.owner, ctx.sender) &&
+     lease.connectionId === connectionId &&
+-    sequence > lastSequence(ctx, lease) &&
++    sequence > lease.sequence &&
++    sequence > (current?.command.sequence ?? lastSequence(ctx, lease)) &&
+     live(ctx, ctx.sender, connectionId)
+   );
+ }
+diff --git a/packages/world/src/walking-catch-up-module.test.ts b/packages/world/src/walking-catch-up-module.test.ts
+index 2d34ccc4c3..4723fe34c6 100644
+--- a/packages/world/src/walking-catch-up-module.test.ts
++++ b/packages/world/src/walking-catch-up-module.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, test, vi } from "vitest";
+ import * as characterPlace from "./character-place";
++import * as inputControl from "./input-control";
+ import * as worldModule from "./index";
+ import { createWorldTestContext } from "./module-test-harness";
+ import { markShipFlightDirty } from "./construction-flight-dirty";
+@@ -546,3 +547,28 @@ describe("production world module: walking while the world step is late (#435)",
+     },
+   );
+ });
++
++test("one lease check per walking repeat, then a fresh check on consumption", () => {
++  const f = aboardBastion();
++  f.send({ dx: 1 });
++  f.wait(100);
++  const record = vi.spyOn(inputControl, "canRecordInput");
++  const consume = vi.spyOn(inputControl, "consumeInputControl");
++  try {
++    const start = f.at();
++    f.send({ dx: 1 });
++    expect(record).toHaveBeenCalledTimes(1);
++    expect(consume).not.toHaveBeenCalled();
++    expect(f.at()).toEqual(start);
++    f.step(50);
++    expect(consume).toHaveBeenCalled();
++    expect(f.at()[0]).toBeCloseTo(start[0] + 3 * WALK_STEP_M, 6);
++    f.wait(100);
++    record.mockClear();
++    f.send({ dy: 1 });
++    expect(record).toHaveBeenCalledTimes(2);
++  } finally {
++    record.mockRestore();
++    consume.mockRestore();
++  }
++});
