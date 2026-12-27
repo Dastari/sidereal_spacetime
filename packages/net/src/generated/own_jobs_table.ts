@@ -20,4 +20,6 @@ export default __t.row({
   x: __t.f64(),
   y: __t.f64(),
   readyMicros: __t.i64().name("ready_micros"),
+  reserved: __t.u64(),
+  reason: __t.string(),
 });

@@ -576,6 +576,8 @@ export const CharacterJob = __t.object("CharacterJob", {
   takenMicros: __t.i64(),
   updatedMicros: __t.i64(),
   paidCount: __t.u32(),
+  reserved: __t.u64(),
+  reason: __t.string(),
 });
 export type CharacterJob = __Infer<typeof CharacterJob>;
 
@@ -3591,6 +3593,8 @@ export const OwnJob = __t.object("OwnJob", {
   x: __t.f64(),
   y: __t.f64(),
   readyMicros: __t.i64(),
+  reserved: __t.u64(),
+  reason: __t.string(),
 });
 export type OwnJob = __Infer<typeof OwnJob>;
 
@@ -7153,6 +7157,9 @@ export const StationDelivery = __t.object("StationDelivery", {
   flown: __t.bool(),
   safeTrips: __t.u32(),
   robbedLast: __t.bool(),
+  lastRaid: __t.i64(),
+  previousRaid: __t.i64(),
+  funded: __t.bool(),
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 
@@ -7337,6 +7344,9 @@ export const StationHaul = __t.object("StationHaul", {
 export type StationHaul = __Infer<typeof StationHaul>;
 
 export const StationInView = __t.object("StationInView", {
+  get routes() {
+    return __t.array(StationRouteReport);
+  },
   stationId: __t.string(),
   planId: __t.string(),
   planRevision: __t.u32(),
@@ -7587,6 +7597,13 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
   updatedMicros: __t.u64(),
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
+
+export const StationRouteReport = __t.object("StationRouteReport", {
+  route: __t.string(),
+  lastRaid: __t.i64(),
+  previousRaid: __t.i64(),
+});
+export type StationRouteReport = __Infer<typeof StationRouteReport>;
 
 export const StationScreenPick = __t.object("StationScreenPick", {
   id: __t.string(),
@@ -8790,6 +8807,9 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   loaded: __t.bool(),
   goods: __t.string(),
   news: __t.string(),
+  lastRaid: __t.i64(),
+  previousRaid: __t.i64(),
+  funded: __t.bool(),
   brings: __t.string(),
   short: __t.string(),
 });

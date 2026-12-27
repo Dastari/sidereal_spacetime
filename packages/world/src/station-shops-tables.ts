@@ -121,6 +121,9 @@ export const visibleStationDeliveryProjection = t.row(
     goods: t.string(),
     /** lost: the ship before this one never came (#1441). late: this one was held up. */
     news: t.string(),
+    lastRaid: t.i64(),
+    previousRaid: t.i64(),
+    funded: t.bool(),
     /** JSON list: the kinds of goods for all shops of the station, most first, for the board (#1438). */
     brings: t.string(),
     /** Unfilled lines for the shops in this room only. */

@@ -87,6 +87,10 @@ export const stationDelivery = table(
     flown: t.bool().default(false),
     safeTrips: t.u32().default(0),
     robbedLast: t.bool().default(false),
+    lastRaid: t.i64().default(0n),
+    previousRaid: t.i64().default(0n),
+    /** The most recent incident has already funded one job. */
+    funded: t.bool().default(false),
   },
 );
 /** What a station had of the goods that others trade with it (#1441), as its last supply ship saw it. */

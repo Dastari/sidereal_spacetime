@@ -1,3 +1,8 @@
+import {
+  DELIVERY_ROUTES,
+  ROUTE_SAFETY,
+  type DeliveryRoute,
+} from "./shop-economy";
 import type { ChitFaction } from "./currencies";
 import { defineSetting, economyFactors, sumNow } from "./economy-factors";
 
@@ -25,7 +30,8 @@ export interface StationJob {
   faction: ChitFaction;
   name: string;
   /** What one does for it; its sign goes by this. */
-  kind: "patrol";
+  kind: "patrol" | "escort";
+  delivery?: DeliveryRoute;
   text: string;
   /** The same in a few words, for the task at the edge of the screen. */
   step: string;
@@ -69,7 +75,43 @@ export const STATION_JOBS: readonly StationJob[] = [
     },
   },
 ];
-export const stationJob = (id: string) => STATION_JOBS.find((j) => j.id === id);
+/** These templates never appear as standing offers or in the story. Only a
+ * local, recent, unclaimed loss can open one at the counter. */
+export const routeJobs: readonly StationJob[] = [
+  "orion-quartermaster",
+  "outpost-trader",
+].flatMap((shopId) =>
+  (Object.keys(DELIVERY_ROUTES) as DeliveryRoute[]).flatMap((delivery) =>
+    (["patrol", "escort"] as const).map((kind) => {
+      const escort = kind === "escort",
+        ship = DELIVERY_ROUTES[delivery].name.toLowerCase();
+      const step = escort
+        ? "Meet the ship and cover its approach"
+        : "Check four points and report back";
+      return {
+        ...STATION_JOBS[0]!,
+        shopId,
+        delivery,
+        kind,
+        id: [kind, shopId, delivery].join("-"),
+        name: escort
+          ? "Escort the " + ship
+          : "Patrol the " + delivery + " route",
+        step,
+        text: step,
+        waitMs: 0,
+        get pay() {
+          return {
+            credits: escort ? ROUTE_SAFETY.escort : ROUTE_SAFETY.patrol,
+            chits: 0,
+          };
+        },
+      };
+    }),
+  ),
+);
+export const stationJob = (id: string) =>
+  STATION_JOBS.find((j) => j.id === id) ?? routeJobs.find((j) => j.id === id);
 export const jobWages = ({ id, pay }: StationJob): StationJob["pay"] => ({
   credits: sumNow(`sum:${id}:credits`, pay.credits),
   chits: sumNow(`sum:${id}:chits`, pay.chits),

@@ -8,6 +8,7 @@ import { OPENING_STOCK } from "../packages/content/src/economy-private";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { shopLayout } from "../packages/content/src/station-shop-layout";
 import { shopOffers, stationShop } from "../packages/content/src/station-shops";
+import { waitUntil } from "./smoke-wait";
 import { tables } from "../packages/net/src/generated";
 import {
   openingAmount,
@@ -76,9 +77,11 @@ export async function stationShopSmoke(
     [desk[0], desk[1]],
   ]);
   // Keep the subscription through departure (stationStateLeakSmoke).
-  await wait(
+  // Newly placed stations get their first dispatches on the next minute tick.
+  await waitUntil(
     () => c.db.visibleStationDeliveries.count() > 0n,
     "shop dispatch reports",
+    80_000,
   );
   const here = new Set(
     [...c.db.visibleStationShops.iter()].map((s) => s.shopId),

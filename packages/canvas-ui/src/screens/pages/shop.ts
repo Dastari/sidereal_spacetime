@@ -421,6 +421,7 @@ type Job = Pick<ShopJob, "kind" | "credits"> & Partial<ShopJob>;
 /** What a job is, as a picture. */
 const jobPicture = (job: Job): ScreenArt => {
   switch (job.kind) {
+    case "escort":
     case "patrol": {
       const draw = patrolPicture(job.points || 4, job.pointsDone);
       return (ui, r) => draw(ui, r, 0);
@@ -435,7 +436,7 @@ export const jobsRoomPage = (
   ...(jobs.length
     ? {
         turns: jobs.map(({ kind, credits, points }) => ({
-          picture: { patrol: patrolPicture(points) }[kind],
+          picture: patrolPicture(points),
           ...{ value: creditText(credits), word: capital(kind) },
         })),
       }

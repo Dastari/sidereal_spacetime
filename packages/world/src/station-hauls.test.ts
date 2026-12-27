@@ -287,3 +287,30 @@ it("a robbed crate and one that is too late end the haul, and the money goes whe
   ).toMatchObject({ state: "failed", failed: "time" });
   expect(credits()).toBe(5_000n - 2n * deposit);
 });
+
+it("pays the dangerous metal route premium from the destination purse", () => {
+  const normal = offer("iron-ingot", 70).credits;
+  const id = JSON.stringify(["tumbe", "metal"]);
+  operator((ctx) =>
+    ctx.db.stationDelivery.insert({
+      id,
+      stationId: "tumbe",
+      route: "metal",
+      arrivesMicros: 0n,
+      loaded: false,
+      goods: "[]",
+      short: "",
+      flown: false,
+      safeTrips: 0,
+      robbedLast: true,
+      lastRaid: ctx.timestamp.microsSinceUnixEpoch,
+      previousRaid: 0n,
+      funded: false,
+    }),
+  );
+  later(MINUTE);
+  const before = purse("tumbe"),
+    paid = take("iron-ingot", 70).credits;
+  expect(paid).toBe(BigInt(Math.floor(Number(normal) * 1.25)));
+  expect(purse("tumbe")).toBe(before - paid);
+});

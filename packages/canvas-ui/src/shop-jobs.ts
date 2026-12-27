@@ -88,14 +88,15 @@ export function drawShopJobs(
       card.y + 110,
       { size: 16 },
     );
-    drawMoney(
-      ui,
-      chitsOf(job.faction),
-      job.chits,
-      x + pays + credits + 32,
-      card.y + 110,
-      { size: 16 },
-    );
+    if (job.chits)
+      drawMoney(
+        ui,
+        chitsOf(job.faction),
+        job.chits,
+        x + pays + credits + 32,
+        card.y + 110,
+        { size: 16 },
+      );
     // One mark for each point: ticked, next, or still to come.
     if (open)
       for (let n = 0; n < job.points; n++) {
@@ -163,7 +164,12 @@ export function drawShopJobs(
     drawButton(
       ui,
       `shop-job-${job.id}`,
-      block ?? (job.state === "done" ? "Get paid" : "Take the patrol"),
+      block ??
+        (job.state === "done"
+          ? "Get paid"
+          : job.kind === "escort"
+            ? "Take the escort"
+            : "Take the patrol"),
       at,
       () =>
         job.state === "done" ? p.actions.claim(job.id) : p.actions.take(job.id),
