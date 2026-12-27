@@ -114,6 +114,7 @@ import {
   devicesOf,
   fittedDevices,
   ensureDurableBurnsOnIsolateMiss,
+  orderOf,
   saveCharge,
   saveFigures,
   settleCharge,
@@ -2079,7 +2080,7 @@ export function spendSensorCharge(
       .filter((d) => d.alive && d.capacityJ > 0 && !isolated.has(d.id))
       .map((d) => d.id),
   );
-  const stores = new Set(db.shipRunningOrder.shipId.find(shipId)?.stores);
+  const stores = new Set(orderOf(db, shipId)?.stores);
   const next = installed
     .filter((d) => stores.has(d.id) || d.energyJ > 0)
     .map(({ id, mountId, energyJ }) => {

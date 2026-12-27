@@ -3,6 +3,9 @@ import { RUNNING_DARK } from "@sidereal/sim/running-dark";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { newSystemMap } from "@sidereal/content/system-map";
+import { newMapZone } from "@sidereal/content/zones";
+import { compileZones } from "@sidereal/sim/zones";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
@@ -18,6 +21,7 @@ import { spawnMiningPiece } from "./salvage";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { endEmergencyPower } from "./ship-power";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
 
 /** The module remembers compiled ships by id, across test worlds. */
@@ -421,6 +425,9 @@ test("a pulse costs one charge, ends darkness and gives only brief, anonymous fi
   expect(db.shipSensorWindow.count()).toBe(0n);
   t.seconds(6);
   expect(db.shipSensorPing.count()).toBe(0n);
+  t.operator((ctx) => endEmergencyPower(ctx, S));
+  expect(ping()).toMatch(/charge/i);
+  expect(db.shipSensorPing.count()).toBe(0n);
 }, 120000);
 
 test("disruption blocks a pulse and a dark ship beyond its reduced range leaves no pulse return", () => {
@@ -448,6 +455,20 @@ test("disruption blocks a pulse and a dark ship beyond its reduced range leaves 
       me.characterId,
     ).systemId;
     ctx.db.shipDisruption.key.delete(key);
+    const fog = {
+      ...newMapZone("ping-fog", 5000, 6200),
+      width: 500,
+      length: 500,
+      ambience: { rules: { sensorShare: 0.5 } },
+    };
+    const [zone] = compileZones({ ...newSystemMap(systemId), zones: [fog] });
+    ctx.db.systemZone.insert({
+      id: fog.id,
+      systemId,
+      zoneId: fog.id,
+      revision: 1n,
+      definitionJson: JSON.stringify(zone),
+    });
     ctx.db.shipRunningDark.insert({
       shipId: stranger.shipId,
       characterId: stranger.characterId,
@@ -485,7 +506,8 @@ test("disruption blocks a pulse and a dark ship beyond its reduced range leaves 
     ).toBeDefined();
   });
   expect(send()).toBe("");
-  t.fly(22, 0);
+  expect(db.shipSensorPing.shipId.find(S).rangeM).toBe(1500);
+  t.fly(26, 0);
   const echoes = t.see("ownScannerPlot", session)[0].echoes;
   expect(echoes).toContainEqual(
     expect.objectContaining({ channel: "Rock", x: 5800, y: 6200 }),
