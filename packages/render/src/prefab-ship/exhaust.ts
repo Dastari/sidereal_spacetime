@@ -386,8 +386,9 @@ export function exhaustLength(kind: ExhaustKind, t: number) {
   return 2 + 8 * t + 9 * t * t;
 }
 
-/** Half of a flame stands out of the small nozzles in the bow when they are overdriven. */
-const BOOST = { radius: 1.6, stretch: 1.9 },
+/** The nozzles in the bow are the same on every ship. Their flame is wider and longer the larger her engines are,
+ * or it would be lost beside a long hull. `engine`: nozzle of a small ship's engine (m). */
+const BOOST = { radius: 1.6, stretch: 1.9, engine: 0.52 },
   BOOSTED = "boost:";
 /**
  * The small jets in the bow that brake a ship and push it backwards are cold gas. While the overdrive
@@ -402,6 +403,10 @@ export function boostedBow(
   if (heat <= 0 || jets.some((j) => j.kind === "main" && j.throttle > 0.1))
     return jets;
   const bow = jets.filter((j) => j.kind === "rcs" && j.exhaustY > 0.75);
+  let engine = BOOST.engine;
+  for (const j of jets)
+    if (j.kind === "main") engine = Math.max(engine, j.radius);
+  const larger = Math.min(1, engine / BOOST.engine - 1);
   return bow.length
     ? [
         ...jets,
@@ -409,8 +414,8 @@ export function boostedBow(
           ...j,
           id: BOOSTED + j.id,
           kind: "main" as const,
-          radius: j.radius * BOOST.radius,
-          stretch: BOOST.stretch,
+          radius: j.radius * BOOST.radius * (1 + 0.4 * larger),
+          stretch: BOOST.stretch * (1 + 0.3 * larger),
           throttle: on ? j.throttle * heat : 0,
         })),
       ]
