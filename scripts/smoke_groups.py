@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -20,6 +21,8 @@ import urllib.request
 SMOKE_GROUPS = ('ships', 'inventory', 'combat', 'station', 'yard')
 PRIVATE_SMOKE_HOST = '127.0.0.2'
 FORBIDDEN_PORTS = (3100, 3200)
+# The longest group takes about 400 s. One that waits for an answer that never comes is ended here.
+GROUP_LIMIT_S = 1500
 
 
 def parse_groups(spec):
@@ -155,6 +158,27 @@ def _publish_group_database(dev_module, database, url, *, reset, env, module=Non
     dev_module.cli(*arguments, env=env)
 
 
+def _run_limited(command, cwd, env, limit_s):
+    """Run a group and keep what it printed, also when it hangs: then all its processes are ended."""
+    proc = subprocess.Popen(
+        command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=limit_s)
+        return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        stdout, stderr = proc.communicate()
+        last = next((line for line in reversed(stdout.splitlines()) if ' START ' in line or ' PASS ' in line), 'no step started')
+        return subprocess.CompletedProcess(
+            command, 124, stdout, f'{stderr}\nno end after {limit_s:g} s, ended by the runner; last step: {last}',
+        )
+    except BaseException:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        raise
+
+
 def _run_one_group(dev_module, group, database, url, evidence_dir):
     started = time.monotonic()
     print(f'[smoke-runner] START group={group} db={database}', flush=True)
@@ -165,7 +189,7 @@ def _run_one_group(dev_module, group, database, url, evidence_dir):
     else:
         env.pop('SIDEREAL_SMOKE_EVIDENCE_DIR', None)
     command = [str(dev_module.ROOT / 'node_modules/.bin/tsx'), 'scripts/smoke.ts', '--group', group]
-    completed = subprocess.run(command, cwd=dev_module.ROOT, env=env, capture_output=True, text=True)
+    completed = _run_limited(command, dev_module.ROOT, env, GROUP_LIMIT_S)
     duration_s = time.monotonic() - started
     if completed.stdout:
         for line in completed.stdout.splitlines():

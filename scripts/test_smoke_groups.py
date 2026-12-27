@@ -1,5 +1,7 @@
 """Unit tests for grouped/parallel smoke orchestration and port-3100 guards (#970)."""
 import json
+import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -47,6 +49,21 @@ class SmokeGroupsTests(unittest.TestCase):
             self.assertIn('exited early', str(ctx.exception))
             self.assertIn('bind failed', str(ctx.exception))
 
+    def test_a_group_that_hangs_is_ended_and_names_its_last_step(self):
+        # The child of the child holds the output open, as node does under tsx.
+        code = (
+            "import subprocess, sys; print('[smoke:combat] START station-watch', flush=True); "
+            "subprocess.run([sys.executable, '-c', 'import time; time.sleep(60)'])"
+        )
+        started = time.monotonic()
+        done = sg._run_limited([sys.executable, '-c', code], None, None, 2)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(done.returncode, 124)
+        self.assertIn('START station-watch', done.stdout)
+        self.assertIn('last step: [smoke:combat] START station-watch', done.stderr.splitlines()[-1])
+        ended = sg._run_limited([sys.executable, '-c', "print('ok')"], None, None, 20)
+        self.assertEqual((ended.returncode, ended.stdout), (0, 'ok\n'))
+
     def test_parallel_run_continues_after_fault_and_collects_all_faults(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -65,7 +82,7 @@ class SmokeGroupsTests(unittest.TestCase):
             )
             executed = []
 
-            def fake_subprocess(command, cwd, env, capture_output, text):
+            def fake_group(command, cwd, env, limit_s):
                 group = command[-1]
                 executed.append((group, env['SIDEREAL_SMOKE_DATABASE'], env['SIDEREAL_SMOKE_URL']))
                 if group == 'combat':
@@ -81,7 +98,7 @@ class SmokeGroupsTests(unittest.TestCase):
                 (evidence / f'smoke-results-{group}.json').write_text(json.dumps({'faults': []}))
                 return SimpleNamespace(returncode=0, stdout=f'[smoke:{group}] PASS', stderr='')
 
-            with patch.object(sg.subprocess, 'run', side_effect=fake_subprocess):
+            with patch.object(sg, '_run_limited', side_effect=fake_group):
                 with self.assertRaises(RuntimeError) as ctx:
                     sg.run_smoke_groups(
                         dev_stub,
@@ -111,7 +128,7 @@ class SmokeGroupsTests(unittest.TestCase):
             # With a built world, as in a release, nothing is built again.
             dev_stub.run.reset_mock()
             dev_stub.cli.reset_mock()
-            with patch.object(sg.subprocess, 'run', side_effect=fake_subprocess):
+            with patch.object(sg, '_run_limited', side_effect=fake_group):
                 sg.run_smoke_groups(dev_stub, ['ships'], url='http://127.0.0.2:5883', evidence=evidence, module='world.js')
             dev_stub.run.assert_not_called()
             published = dev_stub.cli.call_args.args
