@@ -878,6 +878,7 @@ import {
   shipJumpDriveReceipt,
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
+import { admitCall, shortRefusal } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
@@ -1559,10 +1560,16 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
+          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent))
+            return;
           const watched = watchedContext(ctx);
-          if (kind !== "init" && run !== walkCommand)
-            settleWalk(watched as WorldContext);
-          return run(watched, sent);
+          try {
+            if (kind !== "init" && run !== walkCommand)
+              settleWalk(watched as WorldContext);
+            return run(watched, sent);
+          } catch (error) {
+            throw shortRefusal(error);
+          }
         },
       );
     },
