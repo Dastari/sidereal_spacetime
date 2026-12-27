@@ -1,3 +1,4 @@
+import { playerTradeSmoke } from "./player-trade-smoke";
 import {
   enterNativePilotSeatFresh,
   runSmokePhase,
@@ -1190,6 +1191,9 @@ if (restore) {
       }
     });
 
+    await runner.step("inventory", "player-trade", async () => {
+      await playerTradeSmoke(client, wait, operator, lifecycleSql, sqlQuery);
+    });
     if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE) {
       await runner.step("inventory", "oidc-identity-link", async () => {
         summary.real_oidc_identity_link = await identityLinkSmoke(

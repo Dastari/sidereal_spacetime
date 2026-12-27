@@ -79,6 +79,7 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as chat from "./player-chat";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -501,6 +502,13 @@ import {
 } from "./component-catalog-tables";
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
+import {
+  playerTrade,
+  tradeNotice,
+  tradeRecord,
+  tradeStatus,
+} from "./player-trade-tables";
+import * as trades from "./player-trade";
 import * as itemRollTables from "./item-roll-tables";
 import * as itemBindings from "./item-binding";
 import * as itemBindingTables from "./item-binding-tables";
@@ -1302,6 +1310,8 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    chatLine: chat.chatLine,
+    chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
@@ -1346,6 +1356,9 @@ const db = schema(
     contentDefinitionReceipt,
     contentDefinitionUsage,
     inventoryItemPin,
+    playerTrade,
+    tradeNotice,
+    tradeRecord,
     ...itemRollTables,
     ...itemBindingTables,
     ...itemEffectTables,
@@ -1759,6 +1772,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
@@ -2585,6 +2599,7 @@ export const stepWorld = db.reducer(
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
     else runWorldSteps(ctx, [now], false);
+    trades.stepTrades(ctx);
   },
 );
 type StepContext = ReducerCtx<InferSchema<typeof db>>;
@@ -2659,6 +2674,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    chat.expireChat(ctx);
     playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -5536,6 +5552,20 @@ export const operatorSetCrewPasses = db.reducer(
   { operationId: t.string(), on: t.bool() },
   crewPasses.setCrewPasses,
 );
+export const sendChat = db.reducer(
+  {
+    channel: t.string(),
+    body: t.string(),
+    target: t.string(),
+    replyTo: t.string(),
+  },
+  auth.gameAction(chat.sendChat),
+);
+export const ownChat = db.view(
+  { name: "own_chat", public: true },
+  t.array(chat.chatRow),
+  auth.gameView(chat.ownChat),
+);
 export const sayCrewReady = db.reducer(
   { pass: t.string() },
   auth.gameAction(crewPasses.sayCrewReady),
@@ -7240,4 +7270,24 @@ export const operatorSetShipJumpDrive = db.reducer(
     fuelL: t.f64(),
   },
   jumpDrive.operatorSetShipJumpDrive,
+);
+
+export const ownPlayerTrade = db.view(
+  { name: "own_player_trade", public: true },
+  t.array(tradeStatus),
+  auth.gameView(trades.ownTrade),
+);
+export const requestPlayerTrade = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(trades.requestTrade)),
+);
+export const updatePlayerTrade = db.reducer(
+  {
+    id: t.string(),
+    revision: t.u64(),
+    action: t.string(),
+    itemId: t.string(),
+    amount: t.u64(),
+  },
+  auth.gameAction(trades.updateTrade),
 );

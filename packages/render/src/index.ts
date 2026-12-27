@@ -5646,6 +5646,16 @@ async function buildWorld(
     tellPerson(next?: Parameters<StationVessel["tellPerson"]>[0]) {
       stationVessel?.tellPerson(next);
     },
+    /** Only an enabled body in the current rendered crew can carry speech. */
+    chatHead(id: string, self: boolean) {
+      if (focusedBodyId || state.eva || state.dead || state.awaitingInterior)
+        return;
+      const root = self ? avatar : remoteCrew?.body(id)?.crew.root;
+      if (!root?.isEnabled()) return;
+      return pointOnScreen(
+        root.getAbsolutePosition().add(new Vector3(0, 2.25, 0)),
+      );
+    },
     /** What people on the station say now: where above their heads on the
      * canvas, in CSS pixels. */
     speech() {
