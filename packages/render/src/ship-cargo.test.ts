@@ -33,6 +33,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+/** Longer than a crate that has left the deck is drawn on for whoever lifts it. */
+function later(update: () => void) {
+  const now = performance.now() + 100;
+  vi.spyOn(performance, "now").mockReturnValue(now);
+  update();
+  vi.mocked(performance.now).mockRestore();
+}
 const row: ShipCargoPlacement = {
   id: "alpha",
   deckId: "main",
@@ -136,6 +143,7 @@ it("loads one real Blender GLB per class, mounts all four shapes within their ro
   vessel.setEnabled(false);
   expect(meshes().every((m) => !m.isEnabled())).toBe(true);
   cargo.update([], "main", true);
+  later(() => cargo.update([], "main", true));
   expect(meshes()).toHaveLength(0);
   expect(scene.meshes).toHaveLength(0);
   expect(casters).toHaveLength(0);
@@ -165,6 +173,9 @@ it("updates thin-instance bounds in place, handles removals and stale revisions,
   const moved = { ...row, x: 10, quarterTurns: 1, revision: 2n };
   cargo.update([moved], "main", true);
   expect(meshes()[0]).toBe(first);
+  // Somebody may be lifting the one that is gone.
+  expect(first.metadata.shipCargoIds).toEqual(["alpha", "beta"]);
+  later(() => cargo.update([moved], "main", true));
   expect(first.thinInstanceCount).toBe(1);
   expect(bounds("alpha").center.x).toBeCloseTo(10.5);
   expect(bounds("alpha").center.z).toBeCloseTo(-2);
@@ -296,7 +307,9 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   cargo.showPreview(target, true);
   expect(pad.material!.depthFunction).not.toBe(Constants.ALWAYS);
   expect(scene.getMeshByName("cargo-hologram")).toBe(ghost);
-  cargo.update([{ ...row, x: 9, revision: 3n }], "main", true);
+  const last = [{ ...row, x: 9, revision: 3n }];
+  cargo.update(last, "main", true);
+  later(() => cargo.update(last, "main", true));
   expect(source.isEnabled()).toBe(false);
   expect(ghost.isEnabled()).toBe(true);
   cargo.clearPreview();
@@ -428,6 +441,7 @@ it("matches every installed prop in all four poses on Wren and clears revoked mo
       if (quarterTurns !== 3) cargo.clearPreview();
       else {
         cargo.update([], "main", true);
+        later(() => cargo.update([], "main", true));
         expect(cargo.previewActive).toBe(false);
         expect(ghost.isDisposed()).toBe(true);
         expect(meshes()).toHaveLength(0);
