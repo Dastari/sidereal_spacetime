@@ -104,7 +104,12 @@ export function cardActions(
         id === "dock-stop"
           ? docking.stopCargo
           : () => docking.moveCargo(id === "dock-load"),
-        { icon: "cargo" },
+        {
+          icon:
+            ({ "dock-unload": "upload", "dock-load": "download" } as const)[
+              id
+            ] ?? "cargo",
+        },
       );
     if (
       berth.control &&
@@ -223,7 +228,7 @@ export function drawPhoneTarget(
     first = open.on || model.pending ? undefined : model.actions[0],
     color = chip ? toneColor(chip.tone) : palette.blue,
     act = first
-      ? Math.min(r.w * 0.42, Math.max(76, textWidth(ui, first.label, 14) + 18))
+      ? Math.min(r.w * 0.42, Math.max(76, textWidth(ui, first.label, 14) + 26))
       : 0,
     w = r.w - act - 40;
   drawPlate(ui, r, {
@@ -249,12 +254,22 @@ export function drawPhoneTarget(
     { color: palette.muted },
   );
   const known = model.meters.filter(({ percent }) => percent !== undefined),
-    said2 = readings
+    numbers = readings
       .slice(0, 2)
       .map(({ value }) => value)
-      .filter((value) => value !== "—")
-      .join("  ");
-  let at = x + drawText(ui, said2, x, r.y + 33, { size: 14 }) + 14;
+      .filter((value) => value !== "—"),
+    all = numbers.join("  "),
+    // A sign with "100%" beside it. On a narrow phone they go before the speed.
+    tight =
+      x + textWidth(ui, all, 14) + 14 + known.length * 52 > x + w - 10
+        ? numbers[0]
+        : all;
+  let at =
+    x +
+    drawText(ui, known.length ? (tight ?? "") : all, x, r.y + 33, {
+      size: 14,
+    }) +
+    14;
   const room = x + w - 10 - at;
   if (known.length) {
     // The signs and colours of the own gauges at the top.
@@ -270,10 +285,11 @@ export function drawPhoneTarget(
       at += each;
     }
   } else {
-    // Whole words or none: the advice stands over the orders as well.
-    const words = [note, refused ? "Not possible now" : model.line].find(
-      (text) => text && textWidth(ui, text, 13) <= room,
-    );
+    // Whole words or none. While the orders are open the advice stands over them.
+    const words = [
+      open.on ? undefined : note,
+      refused ? "Not possible now" : model.line,
+    ].find((text) => text && textWidth(ui, text, 13) <= room);
     if (words)
       drawText(ui, words, at, r.y + 34, {
         ...{ size: 13, color: refused ? palette.red : palette.muted },
@@ -414,7 +430,8 @@ export function cardCells(
     if (full <= left || !out.length) {
       out.push({ cell: worded, w: Math.min(full, left) });
       left -= full + 2;
-    } else if (icon && sign <= left) {
+      // A second cross beside the one that lets go would be a trap.
+    } else if (icon && icon !== "close" && sign <= left) {
       out.push({ cell, w: sign });
       left -= sign + 2;
     }

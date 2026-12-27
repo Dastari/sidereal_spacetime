@@ -23,7 +23,7 @@ const docking = {
   choose = vi.fn();
 const screen = () => {
   const f = kitFixture(1280, 720);
-  f.ui.draw(() => {});
+  f.ui.draw = () => {};
   f.paint();
   return f.ui;
 };

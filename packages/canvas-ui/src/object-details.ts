@@ -799,6 +799,10 @@ export function createObjectDetailsUI(
       invalidate();
       return true;
     },
+    /** Another window stands at its place now. */
+    hideCard() {
+      card = undefined;
+    },
     /** In flight: a card at `y` under the strip of the ship. Returns where it stands, or nothing
      * when there is no room above `floor`: then the window has to do. */
     drawCard(

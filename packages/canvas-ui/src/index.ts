@@ -3726,8 +3726,10 @@ export function createGameUI(
         !tactical.open &&
         targetShown() &&
         !(state.objectMenuAt && state.connected),
+      // Comms opens at the same place: one of them at a time.
+      cardWaits = inFlight && !wholeTarget() && comms.isOpen(),
       cardAt =
-        inFlight && !wholeTarget()
+        inFlight && !wholeTarget() && !cardWaits
           ? objectDetails?.drawCard(
               state.objectDetails!,
               leftTop,
@@ -3736,6 +3738,7 @@ export function createGameUI(
               aimedPart(),
             )
           : undefined;
+    if (cardWaits) objectDetails?.hideCard();
     if (cardAt) leftTop = cardAt.y + cardAt.h + 8;
     /** An open window on the left lies over the damage: there it stands beside it, under the
      * notice in the middle, and in one line until it is pressed. */
@@ -4421,7 +4424,13 @@ export function createGameUI(
       state.connected &&
       state.objectMenuAt &&
       state.objectDetails;
-    if (!cardAt && !menu && state.hasActor && state.status === "ready") {
+    if (
+      !cardAt &&
+      !cardWaits &&
+      !menu &&
+      state.hasActor &&
+      state.status === "ready"
+    ) {
       const shown =
           context || (state.objectDetails?.target && !targetShown())
             ? undefined
