@@ -8,7 +8,8 @@
  * - ssao: the contact-shading SSAO pass (contact-shading.ts); OFF by default for frame rate;
  * - clearCoat: the plastic clear-coat lobe (off by default, as in #59);
  * - glow: bloom (every effect layer);
- * - renderScale: canvas resolution relative to CSS pixels (hardware scaling 1 / scale).
+ * - renderScale: resolution of the 3D picture relative to CSS pixels; the interface always has
+ *   all pixels of the screen (world-resolution.ts).
  *
  * - fogMotion: how fine the fog of an area moves with ships and blasts (environment/fog-flow.ts).
  *
@@ -120,16 +121,10 @@ export function writeRenderQuality(
   }
 }
 
-/** Hardware scaling level for a render scale (Babylon renders at CSS size / level). */
-export function hardwareScalingForRenderScale(scale: number) {
-  return 1 / clampScale(scale);
-}
-
 /** As many pixels as a window of 1280 by 720 draws. */
 const SMALL_SCREEN = 1280 * 720;
-/** A phone has two or three pixels where the page counts one, and small letters
- * need them. The interface is drawn into the same picture as the world, so a
- * small screen gets its own pixels, but never more than a small window draws. */
+/** A phone has two or three pixels where the page counts one. Its 3D picture gets
+ * more of them too, but never more than a small window draws. */
 export const smallScreenPixels = (w: number, h: number, pixelRatio = 1) =>
   w > 0 && h > 0
     ? Math.max(

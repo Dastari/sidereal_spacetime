@@ -81,6 +81,42 @@ it("does not move a world that is not selected", () => {
   f.click("map-body-sun");
   expect(state.select).toHaveBeenLastCalledWith("sun");
 });
+it("never writes one name over another, and always the chosen one", () => {
+  const point = (id: string, x: number) => ({
+      ...{ id, name: id, x, y: 0 },
+      ...{ icon: "station" as const, color: "#fff" },
+    }),
+    // All of them within a few pixels of the star.
+    at = { edge: { x: 0, y: 0, radius: 1e7 }, areas: [], things: [] },
+    map = {
+      ...at,
+      bodies: [world("sun", 0, 0)],
+      points: ["berth depot", "north gate", "south gate", "far depot"].map(
+        (name, i) => point(name, i * 2e4),
+      ),
+    };
+  const f = open({ map, selected: "south gate" }),
+    c = f.ui.ctx,
+    said = new Map<string, { x: number; y: number; w: number; h: number }>();
+  c.fillText = (text: string, x: number, y: number) => {
+    if (!/depot|gate|sun/i.test(text)) return;
+    const w = text.length * 7,
+      left = { center: w / 2, right: w }[c.textAlign as string] ?? 0;
+    said.set(text, { x: x - left, y, w, h: 12 });
+  };
+  f.paint();
+  const boxes = [...said].map(([text, box]) => ({ text, ...box }));
+  expect(boxes.map(({ text }) => text)).toContain("SOUTH GATE");
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      expect(
+        a.x < b.x + b.w &&
+          b.x < a.x + a.w &&
+          a.y < b.y + b.h &&
+          b.y < a.y + a.h,
+        a.text + " / " + b.text,
+      ).toBe(false);
+});
 it("puts a new thing where the map is pressed, also on top of another", () => {
   const put = vi.fn(),
     f = open({ placing: { label: "Click", put } }),

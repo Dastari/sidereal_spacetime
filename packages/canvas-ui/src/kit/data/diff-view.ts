@@ -229,7 +229,7 @@ export interface ChangeItem {
   /** Items are listed under this heading, in the order given. */
   readonly group?: string;
   readonly icon?: DataIcon;
-  /** Missing before means added; missing after means removed. */
+  /** Missing before means added; missing after means removed. Without both the label says it all. */
   readonly before?: string;
   readonly after?: string;
   readonly delta?: string;
@@ -275,20 +275,23 @@ export function createChangeList(
       }
       const narrow = r.w < 460;
       const kind = (i: ChangeItem) =>
-        i.before === undefined
-          ? "add"
-          : i.after === undefined
-            ? "remove"
-            : i.before === i.after
-              ? "same"
-              : "change";
+        i.before === undefined && i.after === undefined
+          ? "said"
+          : i.before === undefined
+            ? "add"
+            : i.after === undefined
+              ? "remove"
+              : i.before === i.after
+                ? "same"
+                : "change";
       list.draw(r, {
         items: cache.rows,
         layoutKey: `${narrow}${fontKey(ui)}`,
         rowHeight: (row) =>
           "heading" in row
             ? 32
-            : (narrow ? 50 : 34) + (row.item.problem ? 18 : 0),
+            : (narrow && kind(row.item) !== "said" ? 50 : 34) +
+              (row.item.problem ? 18 : 0),
         keyOf: (row) =>
           "heading" in row ? `heading-${row.heading}` : row.item.id,
         labelOf: (row) => ("heading" in row ? row.heading : row.item.label),
@@ -303,11 +306,13 @@ export function createChangeList(
             ? {}
             : {
                 valueText:
-                  kind(row.item) === "add"
-                    ? `added ${row.item.after}`
-                    : kind(row.item) === "remove"
-                      ? `removed ${row.item.before}`
-                      : `${row.item.before} to ${row.item.after}`,
+                  kind(row.item) === "said"
+                    ? ""
+                    : kind(row.item) === "add"
+                      ? `added ${row.item.after}`
+                      : kind(row.item) === "remove"
+                        ? `removed ${row.item.before}`
+                        : `${row.item.before} to ${row.item.after}`,
                 description: [
                   row.item.delta,
                   row.item.better === undefined
@@ -332,7 +337,8 @@ export function createChangeList(
           }
           const { item } = row,
             c = ui.ctx,
-            what = kind(item);
+            what = kind(item),
+            narrow = r.w < 460 && what !== "said";
           const sign =
             what === "add"
               ? colors.success
@@ -398,47 +404,51 @@ export function createChangeList(
           }
           const labelW = narrow
             ? right - deltaW - x - 20
-            : // Kept close together, so a wide row still reads across.
-              Math.min(260, (right - deltaW - x) * 0.4);
+            : what === "said"
+              ? right - x
+              : // Kept close together, so a wide row still reads across.
+                Math.min(260, (right - deltaW - x) * 0.4);
           boxText(
             ui,
             item.label,
             { x, y: narrow ? at.y + 2 : at.y, w: labelW, h: narrow ? 24 : h },
             15,
           );
-          const vx = narrow ? x : x + labelW + 10,
-            vw = narrow ? right - x : Math.min(460, right - deltaW - vx - 24),
-            vy = narrow ? at.y + 25 : at.y,
-            vh = narrow ? 18 : h;
-          const dash = "—";
-          const bw = narrow
-            ? Math.min(vw * 0.45, textWidth(ui, item.before ?? dash, 14) + 1)
-            : (vw - 26) / 2;
-          boxText(
-            ui,
-            item.before ?? dash,
-            { x: vx, y: vy, w: bw, h: vh },
-            14,
-            colors.textMuted,
-            narrow ? "start" : "end",
-          );
-          drawGlyph(
-            ui,
-            { x: vx + bw + 7, y: vy, w: 11, h: vh },
-            "right",
-            what === "same" ? colors.textMuted : colors.primary,
-          );
-          boxText(
-            ui,
-            item.after ?? "Removed",
-            { x: vx + bw + 26, y: vy, w: vw - bw - 26, h: vh },
-            14,
-            item.after === undefined
-              ? colors.danger
-              : what === "same"
-                ? colors.textSecondary
-                : colors.text,
-          );
+          if (what !== "said") {
+            const vx = narrow ? x : x + labelW + 10,
+              vw = narrow ? right - x : Math.min(460, right - deltaW - vx - 24),
+              vy = narrow ? at.y + 25 : at.y,
+              vh = narrow ? 18 : h;
+            const dash = "—";
+            const bw = narrow
+              ? Math.min(vw * 0.45, textWidth(ui, item.before ?? dash, 14) + 1)
+              : (vw - 26) / 2;
+            boxText(
+              ui,
+              item.before ?? dash,
+              { x: vx, y: vy, w: bw, h: vh },
+              14,
+              colors.textMuted,
+              narrow ? "start" : "end",
+            );
+            drawGlyph(
+              ui,
+              { x: vx + bw + 7, y: vy, w: 11, h: vh },
+              "right",
+              what === "same" ? colors.textMuted : colors.primary,
+            );
+            boxText(
+              ui,
+              item.after ?? "Removed",
+              { x: vx + bw + 26, y: vy, w: vw - bw - 26, h: vh },
+              14,
+              item.after === undefined
+                ? colors.danger
+                : what === "same"
+                  ? colors.textSecondary
+                  : colors.text,
+            );
+          }
           if (item.problem) {
             drawGlyph(
               ui,

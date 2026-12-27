@@ -72,6 +72,7 @@ export function createNativePlanetAtmosphere(
     lightDirection,
     haze,
     spread,
+    style === "moon" && /^crystal-/.test(id),
   );
 }
 
@@ -90,6 +91,8 @@ export function createPlanetAtmosphere(
   lightDirection = new Vector3(0.6, 1, -0.45).normalize(),
   haze = 0,
   spread = 0,
+  /** Light between loose plates, not air round a whole ground. */
+  within = false,
 ) {
   const mesh = CreatePlane(
     name + "-atmosphere-glow",
@@ -112,6 +115,7 @@ export function createPlanetAtmosphere(
         "strength",
         "haze",
         "spread",
+        "within",
         "lightDirection",
         "radius",
       ],
@@ -127,6 +131,7 @@ export function createPlanetAtmosphere(
   material.setFloat("strength", strength);
   material.setFloat("haze", haze);
   material.setFloat("spread", spread);
+  material.setFloat("within", within ? 1 : 0);
   mesh.material = material;
   return { mesh, material };
 }

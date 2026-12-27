@@ -62,7 +62,7 @@ export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
         : [
             `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
           ]),
-    ...(trade.captainNews ? [nameText(trade.captainNews)] : []),
+    ...(trade.captainNews ? [trade.captainNews] : []),
     ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
   ];
 }
@@ -97,20 +97,25 @@ export function drawShopTrade(
       },
     );
   }
-  lines.forEach((text, i) =>
-    drawText(
+  // A narrow screen gets a second row for the last one, so nothing of it is cut off.
+  const rows = lines.flatMap((text, i) =>
+    clampLines(
       ui,
-      clampLines(ui, text, w, 1, 14, "label").lines[0]!,
-      r.x + 2,
-      r.y + 2 + i * LINE,
-      {
-        size: 14,
-        color: i ? palette.muted : palette.text,
-        width: w,
-      },
-    ),
+      text,
+      w - 2,
+      i && !options.low ? 2 : 1,
+      14,
+      "label",
+    ).lines.map((line) => ({ line, i })),
   );
-  return Math.max(least, lines.length * LINE);
+  rows.forEach(({ line, i }, row) =>
+    drawText(ui, line, r.x + 2, r.y + 2 + row * LINE, {
+      size: 14,
+      color: i ? palette.muted : palette.text,
+      width: w,
+    }),
+  );
+  return Math.max(least, rows.length * LINE);
 }
 
 /** What the details of one good say about its shelf and its price. */
