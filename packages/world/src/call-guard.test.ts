@@ -1,6 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { SenderError } from "spacetimedb/server";
-import { admitCall, shortRefusal } from "./call-guard";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
+import { admitCall, answered, shortRefusal } from "./call-guard";
+import { createWorldTestContext } from "./module-test-harness";
+import * as world from "./index";
 import { DEFAULT_SHIP_OPERATOR } from "./ship-operator";
 
 const caller = (who: string, seconds: number) =>
@@ -36,4 +39,42 @@ test("neither a request nor a refusal is a book", () => {
   ).toThrow("too long");
   const refusal = new SenderError(`Unknown plan: ${"x".repeat(5_000)}`);
   expect((shortRefusal(refusal) as Error).message.length).toBeLessThan(2_010);
+});
+
+test("a question that goes wrong is answered, never thrown", () => {
+  const refuses = () => {
+      throw new SenderError("There is no shop here");
+    },
+    breaks = () => {
+      throw new TypeError("inside");
+    };
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(() =>
+    readServerAnswer(answered(refuses, false)(caller("q", 1), {})),
+  ).toThrow("There is no shop here");
+  expect(answered(breaks, false)(caller("q", 1), {})).not.toContain("inside");
+  expect(log).toHaveBeenCalledOnce();
+  log.mockRestore();
+  expect(answered(refuses, true)(caller("q", 1), {})).toEqual([]);
+  // Questions are counted like requests.
+  const ask = answered(() => "yes", false);
+  const answers = Array.from({ length: 500 }, () => ask(caller("r", 1), {}));
+  expect(answers.filter((a) => a === "yes")).toHaveLength(400);
+});
+
+test("no question of the module throws at a stranger", () => {
+  const w = createWorldTestContext(),
+    stranger = w.harness.procedureContext(w.connectDevPlayer("stranger").auth);
+  const refused = [
+    world.shipsAtCounter(stranger, {}),
+    world.operatorNewestPlan(stranger, { shipId: "x" }),
+    world.shopDelivery(stranger, {
+      bulk: false,
+      shopId: "x",
+      definitionId: "x",
+      quantity: 1,
+    }),
+  ];
+  for (const answer of refused)
+    expect(() => readServerAnswer(answer)).toThrow();
 });

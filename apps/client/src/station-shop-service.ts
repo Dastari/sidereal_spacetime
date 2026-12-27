@@ -58,6 +58,7 @@ import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { yardShip } from "@sidereal/sim/station-yard";
 import {
   HULL_PLANS_TESTER_ONLY_ABOVE_S,
@@ -444,7 +445,7 @@ function deliveryAt(
         void connection.procedures
           .shopDelivery(args)
           .then((text) => {
-            entry.quote = JSON.parse(text) as Quote;
+            entry.quote = readServerAnswer<Quote>(text);
           })
           .catch((error) => {
             entry.error = reason(error);

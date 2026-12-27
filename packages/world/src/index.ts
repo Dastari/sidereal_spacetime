@@ -881,7 +881,7 @@ import {
   shipJumpDriveReceipt,
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
-import { admitCall, shortRefusal } from "./call-guard";
+import { admitCall, answered, shortRefusal } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1576,6 +1576,19 @@ for (const kind of [
             throw shortRefusal(error);
           }
         },
+      );
+    },
+  });
+}
+{
+  const define = db.procedure.bind(db) as (...args: unknown[]) => unknown;
+  Object.assign(db, {
+    procedure: (...args: unknown[]) => {
+      const run = args.pop() as Parameters<typeof answered>[0],
+        returns = args.at(-1) as { algebraicType: { tag: string } };
+      return define(
+        ...args,
+        answered(run, returns.algebraicType.tag === "Array"),
       );
     },
   });

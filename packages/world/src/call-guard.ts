@@ -6,13 +6,15 @@ import {
   requestsPerSecond,
 } from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
+import { refusalAnswer } from "@sidereal/sim/server-answer";
 import { isShipOperator } from "./ship-operator";
 
 type Caller = Parameters<typeof isShipOperator>[0] & {
   timestamp: { microsSinceUnixEpoch: bigint };
   databaseIdentity?: { toHexString(): string };
 };
-const TEXT_MOST = 1_048_576,
+const TOO_MANY = "Too many requests at once. Wait a moment",
+  TEXT_MOST = 1_048_576,
   ANSWER_MOST = 2_000,
   /** So many refusals are worded. A client that still goes on gets no more answers. */
   WORDED_REFUSALS = 50,
@@ -45,7 +47,7 @@ export function admitCall(ctx: Caller, args: unknown): boolean {
     mine.atMicros = now;
     if (mine.left < 1) {
       if (++mine.refused > WORDED_REFUSALS) return false;
-      throw new SenderError("Too many requests at once. Wait a moment");
+      throw new SenderError(TOO_MANY);
     }
     mine.left--;
     if (mine.left >= most / 2) mine.refused = 0;
@@ -63,3 +65,22 @@ export function shortRefusal(error: unknown): unknown {
     ? new SenderError(error.message.slice(0, ANSWER_MOST) + "…")
     : error;
 }
+
+/** Every question to the server (a procedure): the same limits, and whatever goes wrong becomes an
+ * answer. Asking may never cost the server its module instance. */
+export const answered =
+  <C extends Caller, A, R>(run: (ctx: C, args: A) => R, isList: boolean) =>
+  (ctx: C, args: A): R => {
+    try {
+      if (!admitCall(ctx, args)) throw new SenderError(TOO_MANY);
+      return run(ctx, args);
+    } catch (error) {
+      if (!(error instanceof SenderError))
+        console.error("A question to the server failed", error);
+      const why =
+        error instanceof SenderError
+          ? (shortRefusal(error) as Error).message
+          : "The server could not answer that";
+      return (isList ? [] : refusalAnswer(why)) as R;
+    }
+  };
