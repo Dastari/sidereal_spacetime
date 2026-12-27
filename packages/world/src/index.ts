@@ -2155,7 +2155,13 @@ export const setIntent = db.reducer(
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Enter the lab first");
     const command = ctx.db.input.characterId.find(actor.id);
-    if (!command || !inputControl.canRecordInput(ctx, actor.id, args.sequence))
+    if (
+      !command ||
+      !inputControl.canRecordInput(ctx, actor.id, args.sequence, {
+        actor,
+        command,
+      })
+    )
       return;
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
@@ -2205,9 +2211,14 @@ export const setIntent = db.reducer(
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     // The update below commits the validated sequence with the controls.
-    // Only walking can have changed the lease since canRecordInput above.
+    // A turn or release can have walked through a hatch and changed the lease.
+    // An identical walking heartbeat only accrued time. It did not move the body.
     if (
       (command.dx || command.dy) &&
+      (seat?.occupantId === actor.id ||
+        args.dx !== command.dx ||
+        args.dy !== command.dy ||
+        args.sprint !== command.sprint) &&
       !inputControl.canRecordInput(ctx, actor.id, args.sequence)
     )
       return;
@@ -2450,7 +2461,9 @@ function walkUpToNow(
   const noted = command.walkDueMicros;
   if (lastStep === undefined || (due + noted <= 0n && owed <= 0n))
     return open();
-  if (!holdsWalk(ctx, actor, command))
+  // setIntent has just checked the same live connection, actor and lease.
+  // Changing floors and consuming the input later still check them afresh.
+  if (!holdsWalk(ctx, actor, command, next !== undefined))
     return { walkOwedMicros: 0n, walkDueMicros: 0n };
   if (next && same && next.sprint === command.sprint)
     return open(
@@ -2497,11 +2510,12 @@ function holdsWalk(
   ctx: WorldContext,
   actor: Infer<typeof character.rowType>,
   command: WalkCommand | null | undefined,
+  leaseChecked = false,
 ): command is WalkCommand {
   return (
     !!command &&
     (command.dx !== 0 || command.dy !== 0) &&
-    inputControl.consumeInputControl(ctx, actor.id) &&
+    (leaseChecked || inputControl.consumeInputControl(ctx, actor.id)) &&
     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
     !ctx.db.couchSeat.characterId.find(actor.id) &&
     !combatDamage.isDead(ctx, actor.id) &&
