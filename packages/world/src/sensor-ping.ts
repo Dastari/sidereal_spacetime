@@ -69,9 +69,9 @@ export function ownSensorPing(ctx: Read, docked: Docked) {
   const reason =
     obstacle(ctx, shipId, docked) ||
     (workingScannerReach(ctx, shipId) <= 0
-      ? "Needs a powered scanner"
+      ? "Scanner offline"
       : (shownGrid(ctx.db, shipId)?.energyJ ?? Infinity) < tuning.energy
-        ? "Not enough battery charge"
+        ? "Low battery"
         : "");
   return [{ shipId, readyMicros, reason }];
 }

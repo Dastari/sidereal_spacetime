@@ -843,7 +843,7 @@ function roundsLeft(rearm: ShipRearm | undefined, width: number) {
 export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
   if (ping.reason) return { label: "Ping", note: ping.reason, disabled: true };
   if (ping.readyMicros)
-    return { label: "Wait", note: "Sensor ping recharging", disabled: true };
+    return { label: "Wait", note: "Ping recharging", disabled: true };
   return {
     label: "Ping",
     note: "Sweep for contacts. Uses battery charge and gives away your position",
