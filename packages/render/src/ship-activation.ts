@@ -553,9 +553,10 @@ function drawBurst(
         mx - frame.x,
         barrel.y,
         mz + frame.y,
-        (rail ? 1.9 : heavy ? 1.22 : 0.84) * flashScale,
+        // Quick guns fire up to nine times a second: small and calm, or the bow flickers white.
+        (rail ? 1.9 : heavy ? 1.22 : 0.58) * flashScale,
         colour,
-        energy * (rail ? 2.4 : heavy ? 2.05 : 1.5),
+        energy * (rail ? 2.4 : heavy ? 2.05 : 1),
       );
       // Its light on the hull it stands on: one for the whole shot, and faint for quick guns,
       // or three of them flicker a pale bow to white.
