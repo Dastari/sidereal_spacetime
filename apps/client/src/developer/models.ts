@@ -82,6 +82,10 @@ export function readModels(list: ModelList): GameModel[] {
 export const metres = (m: number) =>
   m < 1 ? `${Number((m * 100).toFixed(1))} cm` : `${Number(m.toFixed(2))} m`;
 
+/** Clips are called "processing" or "door.open" in their files. */
+const said = (clip: string) =>
+  clip.charAt(0).toUpperCase() + clip.slice(1).replace(/[._]+/g, " ");
+
 const readFile = async (path: string) => {
   const r = await fetch(encodeURI("/assets/" + path));
   if (!r.ok || !r.body) throw Error("missing");
@@ -268,7 +272,7 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
                   { value: STILL, label: "Standing still" },
                   ...clips.map((name, i) => ({
                     value: String(i),
-                    label: name || `Animation ${i + 1}`,
+                    label: said(name) || `Animation ${i + 1}`,
                   })),
                 ],
                 onChange: (next: string) => {
