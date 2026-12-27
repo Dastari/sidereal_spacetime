@@ -18,6 +18,7 @@ def pipes(r, x, y, turn, kinds, paint=AMBER):
 def quay():
     """Where the first ship lies: the fuel post beside its door, the tanks behind glass in the south."""
     r = Room("quay")
+    r.pipe_returns = True
     # The view over the berth on the west side.
     r.put("seat.row.3", 2.5, 5.0, 0)
     r.put("seat.row.3", 2.5, 6.5, 180)
@@ -51,6 +52,7 @@ def quay():
 def tanks():
     """The fuel of the outpost: two large tanks and two pumps, seen from the hall, the quay and through the roof."""
     r = Room("tanks", "cargo:amber")
+    r.pipe_returns = True
     r.put("tank.4", 3.0, 8.5, 90, "faction")
     r.put("tank.4", 3.0, 3.5, 90, RED)
     r.put("tank.2", 9.5, 1.5, 0, BLUE)
@@ -131,7 +133,8 @@ def workshop():
     r.fill(spares[1], "coils", "pumps", "boxes")
     r.fill(spares[2], "boxes", "tubes", None)
     r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
-    r.wall("s", 11.0, ["locker.row.2"])
+    # Clear the projecting bench vise while keeping the existing collision grid.
+    r.wall("s", 11.0, ["locker.row.2"])[0]["draw_offset"] = (-0.2, 0)
     # Heavy goods are handed in beside the counter: a belt under the arm.
     belt = r.put("scan.belt.2", 6.0, 6.5)
     r.on(belt, "goods.1", "crate.store", 0, AMBER)
@@ -193,6 +196,7 @@ def pier():
 def plant():
     """One reactor and all that keeps it alive, in one room."""
     r = Room("plant")
+    r.pipe_returns = True
     r.put("board.main", 10.25, 13.33)
     r.wall("s", 4.0, ["cabinet.power", "cabinet.power"], gap=0)
     pipes(r, 10.95, 7.0, 0, ["valve", "straight"])
@@ -238,6 +242,7 @@ def hangar_way():
 def own_hangar():
     """The repair hangar. The plate with the ship lies in the middle, so everything stands along the walls."""
     r = Room("own-hangar-P1")
+    r.pipe_returns = True
     # The workshop side, beside the lock.
     r.wall("e", 2.5, ["bench.work.3", "rack.paint", "bench.work.3"], gap=0)
     r.wall("e", 11.0, ["locker.row.2", "locker.row.2"], gap=0)
