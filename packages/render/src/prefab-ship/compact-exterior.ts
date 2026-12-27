@@ -525,6 +525,36 @@ function hoodOn<T extends { mesh: Mesh }>(
   };
 }
 
+/** Fixed mounts share paint batches. Cut their index ranges only on the damaged
+ * contact. Other ships keep the original geometry, as does this one after refit. */
+export function remainingExterior<T extends { mesh: Mesh }>(
+  parts: T[],
+  missing: ReadonlySet<string>,
+  parent: TransformNode,
+): T[] {
+  if (!missing.size) return parts;
+  return parts.flatMap((part) => {
+    const ranges = part.mesh.metadata?.authoredStudy?.placementRanges as
+      { object: string; indexStart: number; indexCount: number }[] | undefined;
+    const cut = ranges?.filter(
+      ({ object }) =>
+        /^(?:mount|propulsion|core):/.test(object) &&
+        missing.has(object.slice(object.indexOf(":") + 1)),
+    );
+    if (!cut?.length) return [part];
+    if (cut.length === ranges!.length) return [];
+    const indices = Uint32Array.from(part.mesh.getIndices() ?? []);
+    if (!indices.length) return [part];
+    const mesh = part.mesh.clone(part.mesh.name + ":damaged", null, true);
+    mesh.makeGeometryUnique();
+    for (const { indexStart, indexCount } of cut)
+      indices.fill(indices[indexStart]!, indexStart, indexStart + indexCount);
+    mesh.setIndices(indices);
+    parent.onDisposeObservable.addOnce(() => mesh.dispose());
+    return [{ ...part, mesh }];
+  });
+}
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -705,18 +735,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           const all = read();
           if (!all || full.isDisposed()) return;
           const bank = partition(all);
-          // Keep shared batches intact. Only the damaged instance has
-          // individual fixed parts until it is refitted.
-          const parts = missing.size
-            ? bank.stationary.filter((p) => {
-                const key =
-                  p.mesh.metadata?.authoredStudy?.placementRanges?.[0]?.object;
-                return (
-                  !key ||
-                  !missing.has(key.replace(/^(?:mount|propulsion):/, ""))
-                );
-              })
-            : bank.stationary;
+          const parts = bank.stationary;
           const next = !missing.size && px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
           raiseHood(full);
@@ -743,7 +762,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (!next && !close) {
             close = new TransformNode(full.name + ":close", scene);
             close.parent = full;
-            place(parts, close);
+            place(remainingExterior(parts, missing, close), close);
           }
           if (name !== undefined)
             board ??= createNameBoard(
