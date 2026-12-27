@@ -78,18 +78,3 @@ export function lotsOf(
     { quantity: quantity - made - bought },
   ].filter((lot) => lot.quantity > 0);
 }
-/** The same for a whole list. What is below zero, goods to take away, stands in the first bill. */
-export function billsOf(
-  goods: Readonly<Bill>,
-  origins: Readonly<Origins>,
-): { source?: string; goods: Bill }[] {
-  const bills = new Map<string | undefined, Bill>([[undefined, {}]]);
-  for (const [id, n] of Object.entries(goods))
-    for (const { source, quantity } of n > 0
-      ? lotsOf(id, n, origins)
-      : [{ source: undefined, quantity: n }]) {
-      const bill = bills.get(source) ?? {};
-      bills.set(source, addBill(bill, { [id]: quantity }));
-    }
-  return [...bills].map(([source, goods]) => ({ source, goods }));
-}
