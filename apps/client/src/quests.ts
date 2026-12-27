@@ -197,6 +197,7 @@ export interface QuestNotice {
   readonly title: string;
   readonly detail: string;
   readonly until: number;
+  readonly failed?: boolean;
 }
 
 /** Near enough to have talked, and far enough to have walked on. */

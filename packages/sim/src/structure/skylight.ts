@@ -74,7 +74,7 @@ export function skylights(
       "sky.path",
       "secondary",
       { u: room.u, v: [m - 7, m + 7] },
-      [floor, floor + 0.4],
+      [floor, floor + 1],
       0.9,
     );
     // A table with a bench on both sides, along the window.
@@ -181,7 +181,7 @@ export function skylights(
       pen.box(
         ...(["sky.sheen", "glass", "glass", "up"] as const),
         ...(long ? ([streak, inner.v] as const) : ([inner.u, streak] as const)),
-        [top + 1, top + 1.1],
+        [top + 1, top + 2],
         { skip: "<|" },
       );
     }

@@ -331,7 +331,10 @@ function signLines(ui: CanvasUI, sign: string, width: number, size: number) {
       const lines = [words.slice(0, n).join(" "), words.slice(n).join(" ")];
       if (lines.every((line) => fits(line, at))) return { size: at, lines };
     }
-  return { size: 12, lines: [sign] };
+  // The very narrowest: a line for each word.
+  if (words.length === 3 && words.every((word) => fits(word, 12)))
+    return { size: 12, lines: words };
+  return undefined;
 }
 /** The shop's own front: its sign in its own colour, and what you have to spend. On a narrow screen
  * the button for test credits goes on a row of its own. Returns the height used. */
@@ -397,7 +400,8 @@ export function drawShopFront(
       "primary",
       view.service.run,
     );
-  const size = r.w < 520 ? 20 : 26;
+  const size = r.w < 520 ? 20 : 26,
+    name = view.sign ?? nameText(view.name);
   const mark = size + 2;
   const signX = r.x + 24 + mark;
   let used = r.h;
@@ -408,14 +412,11 @@ export function drawShopFront(
     const next = end - w - 12;
     const room = stacked
       ? next >= r.x
-      : textWidth(
-          ui,
-          view.sign ?? nameText(view.name),
-          SIGN_LEAST,
-          "label",
-          SIGN_TRACKING,
-        ) <=
-        next - signX;
+      : // On a low screen two lines are better than a row less for the goods.
+        ui.height < 480
+        ? !!signLines(ui, name, next - signX, size)
+        : textWidth(ui, name, SIGN_LEAST, "label", SIGN_TRACKING) <=
+          next - signX;
     if (room) end = next;
     else used += 8 + h;
     drawButton(
@@ -441,7 +442,7 @@ export function drawShopFront(
     },
   );
   const width = Math.max(0, (stacked ? right : end) - signX);
-  const sign = signLines(ui, view.sign ?? nameText(view.name), width, size);
+  const sign = signLines(ui, name, width, size) ?? { size: 12, lines: [name] };
   const pitch = sign.size + 3;
   sign.lines.forEach((line, i) =>
     drawText(

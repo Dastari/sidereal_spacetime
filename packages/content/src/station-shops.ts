@@ -743,7 +743,7 @@ const SHOPS: readonly StationShop[] = [
   {
     id: "orion-quartermaster",
     planId,
-    name: "Orion Crest quartermaster",
+    name: "Orion Crest stores",
     neon: { icon: "weapon", color: "cyan" },
     kind: "full",
     fitout: "clean",
@@ -810,6 +810,8 @@ export const STATION_SHOPS: readonly StationShop[] = [
   ...SHOPS.filter((s) => s.planId === "tumbe").map((s) => ({
     ...s,
     planId: "nelcynda",
+    // Called after the room it stands in there.
+    ...(s.id === "outpost-trader" && { name: "Tool store" }),
   })),
   // Behind torn curtains, where the old works washed the dust off its people. No questions, and dear.
   {

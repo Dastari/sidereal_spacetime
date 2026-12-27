@@ -137,12 +137,19 @@ export interface StationTipsInput {
   feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
+  /** The own ship here with damage: a workbench of the own hangar mends it. */
+  mend?: string;
 }
 export interface StationTips {
   near: TipObject[];
   object(id: string): TipObject | undefined;
 }
 
+/** The panel that a workbench of the own hangar opens (#2528). */
+export const BENCH_PANEL = "bench-repair";
+/** The rooms where only the owner of the ship on the pad walks. */
+const OWN_HANGAR = "own-hangar-",
+  BENCH_REACH_M = 2.2;
 type Crate = ReturnType<typeof openableFixtures>[number];
 /** One thing with something to offer, from the plan alone. */
 interface Thing {
@@ -156,6 +163,8 @@ interface Thing {
   accent?: string;
   seats?: StationSeat[];
   crates?: Crate[];
+  /** A workbench of the own hangar. With nothing to mend it is furniture. */
+  bench?: { x: number; y: number };
   shop?: {
     shop: StationShop;
     rooms: readonly string[];
@@ -302,6 +311,15 @@ function thingsOf(station: CompiledStation) {
       made.lock = locker
         ? { id, x, y, reachM: FIXTURE_REACH_M }
         : { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
+    }
+  }
+  for (const room of station.rooms.values()) {
+    if (!room.id.startsWith(OWN_HANGAR)) continue;
+    for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+      if (!row[0].startsWith("bench.work.")) continue;
+      const made = thing("piece", id, room.id),
+        [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]);
+      if (made) made.bench = { x, y };
     }
   }
   for (const page of readablePlaces(station).values()) {
@@ -742,6 +760,20 @@ export function stationTips(
           },
         ]
       : [];
+  const benchOffers = ({ bench, room: at }: Thing): TipOffer[] =>
+    bench && input.mend
+      ? [
+          {
+            id: "mend",
+            verb: "screen",
+            label: actionText("Repair", input.mend),
+            distanceM: away(bench),
+            reachM: BENCH_REACH_M,
+            blocked: at !== room,
+            run: { kind: "panel", panel: BENCH_PANEL },
+          },
+        ]
+      : [];
   const useLock = (
     id: string,
     distanceM: number,
@@ -806,6 +838,7 @@ export function stationTips(
       ...fixtureOffers(thing),
       ...screenOffers(thing),
       ...pageOffers(thing),
+      ...benchOffers(thing),
     );
     if (
       thing.lock &&

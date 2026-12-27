@@ -37,7 +37,12 @@ import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
-import { buyStationRepair, stationRepairOffer } from "./station-repair";
+import {
+  benchWork,
+  buyStationRepair,
+  openBenchRepair,
+  stationRepairOffer,
+} from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -442,7 +447,7 @@ import {
   tractorBeamsForScene,
   tractorLanding,
 } from "./tractor-beam-service";
-import { READ_PANEL, stationTips } from "./station-tips";
+import { BENCH_PANEL, READ_PANEL, stationTips } from "./station-tips";
 import {
   createPageScreens,
   type PageOptions,
@@ -1453,6 +1458,12 @@ export default function App({
             closeServicePanel,
             invalidate,
           );
+        case BENCH_PANEL:
+          return openBenchRepair(
+            connection,
+            stationSpot.current?.station.stationId ?? "",
+            { close: closeServicePanel, invalidate },
+          );
         case "contraband":
           return openContrabandService(connection, {
             close: closeServicePanel,
@@ -1610,6 +1621,7 @@ export default function App({
                 "drones",
                 "machine",
                 "contraband",
+                BENCH_PANEL,
                 "research",
                 "crane",
                 "law",
@@ -4634,6 +4646,7 @@ export default function App({
             );
           },
           shops: shopThings(c),
+          mend: benchWork(c.db, spot.station.stationId)?.name,
           work: quests.marks(),
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),

@@ -314,7 +314,7 @@
       "rect": [2, 8, 11, 16],
       "kind": "room",
       "district": "market",
-      "name": "Decon lock",
+      "name": "Clinic",
       "code": "2-M5",
       "access": "public",
       "storeys": 1,

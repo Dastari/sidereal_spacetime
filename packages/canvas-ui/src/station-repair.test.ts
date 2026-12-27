@@ -1,6 +1,11 @@
 import { expect, test, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { drawStationRepair, type StationRepair } from "./station-repair";
+import {
+  createRepairWindow,
+  drawStationRepair,
+  type RepairDeskView,
+  type StationRepair,
+} from "./station-repair";
 
 const offer: StationRepair = {
   ...{ stationId: "keystone", stationName: "Keystone", seconds: 250 },
@@ -47,5 +52,41 @@ test("the station says what it mends, for how much and with what, before anythin
     expect(ui.hits.find((hit) => hit.id === "station-repair")?.disabled).toBe(
       true,
     );
+  }
+});
+
+test("the bench of the own hangar takes the price it shows, and says when nothing is left to do", () => {
+  for (const [w, h] of [
+    [1280, 720],
+    [390, 844],
+    [667, 375],
+  ] as const) {
+    const { ui } = kitFixture(w, h),
+      words: string[] = [],
+      pay = vi.fn(),
+      close = vi.fn();
+    Object.assign(ui.ctx, { fillText: (s: string) => void words.push(s) });
+    let view: RepairDeskView = {
+      ...{ ship: "Wren", offer, connected: true, pending: false },
+    };
+    const desk = createRepairWindow(() => view, { pay, close }),
+      draw = () => {
+        ui.hits = [];
+        words.length = 0;
+        desk.draw(ui);
+        return words.join(" ").replace(/\s+/g, " ");
+      };
+    draw();
+    draw();
+    expect(ui.hits.map((hit) => hit.label).join()).toContain("Repair WREN");
+    ui.hits.find((hit) => hit.id === "station-repair")!.action!();
+    expect(pay).toHaveBeenCalledExactlyOnceWith(offer.credits);
+    view = { ...view, offer: undefined, working: true };
+    expect(draw()).toContain("drones are at work");
+    view = { ...view, working: false };
+    expect(draw()).toContain("nothing to repair");
+    view = { ...view, pending: true };
+    desk.close();
+    expect(close).not.toHaveBeenCalled();
   }
 });

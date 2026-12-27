@@ -1,9 +1,13 @@
-import type { StationRepair } from "@sidereal/canvas-ui/station-repair";
+import {
+  createRepairWindow,
+  type StationRepair,
+} from "@sidereal/canvas-ui/station-repair";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { DbConnection } from "@sidereal/net";
 import { activeCharacter } from "./character-roster";
 import { gameAudio } from "./game-audio";
 import { createOperationId } from "./operation-id";
+import { createOrders } from "./station-shop-service";
 
 const nameOf = (id: string) => inventoryDefinition(id).name.toLowerCase();
 
@@ -48,7 +52,73 @@ export async function buyStationRepair(
     current &&
     current.connected &&
     current.id === buyer?.id &&
-    current.shipId === shipId
+    // Aboard, or on foot beside it at the bench of the hangar.
+    (current.shipId === shipId || !current.shipId)
   )
     gameAudio.play("buy", 0.6);
+}
+
+/** The own ship that a bench at this station can mend now, and what it is called. */
+export function benchWork(
+  db: Pick<DbConnection["db"], "ownRepairOffer" | "ownShips">,
+  stationId: string,
+): { shipId: string; name: string } | undefined {
+  const row = [...db.ownRepairOffer.iter()].find(
+    (r) => r.stationId === stationId,
+  );
+  return (
+    row && {
+      shipId: row.shipId,
+      name: db.ownShips.id.find(row.shipId)?.name || "your ship",
+    }
+  );
+}
+export function openBenchRepair(
+  connection: DbConnection,
+  stationId: string,
+  host: { close(): void; invalidate(): void },
+) {
+  const { db } = connection,
+    orders = createOrders(connection, host);
+  let last = benchWork(db, stationId);
+  const display = createRepairWindow(
+    () => {
+      last = benchWork(db, stationId) ?? last;
+      const at =
+        last &&
+        [...db.ownShipBuildQueue.iter()].some((q) => q.shipId === last!.shipId);
+      return {
+        ship: last?.name ?? "Your ship",
+        ...orders.state(),
+        connected: connection.isActive,
+        offer: last && stationRepairOffer(db, last.shipId),
+        working: !!at,
+      };
+    },
+    {
+      pay(credits) {
+        const { shipId } = last ?? {};
+        if (shipId)
+          void orders.send("Paid. The drones begin.", () =>
+            buyStationRepair(connection, shipId, credits),
+          );
+      },
+      close: host.close,
+    },
+  );
+  const tables = [db.ownRepairOffer, db.ownShipBuildQueue];
+  for (const t of tables) {
+    t.onInsert(host.invalidate);
+    t.onDelete(host.invalidate);
+  }
+  return {
+    display,
+    dispose() {
+      orders.dispose();
+      for (const t of tables) {
+        t.removeOnInsert(host.invalidate);
+        t.removeOnDelete(host.invalidate);
+      }
+    },
+  };
 }
