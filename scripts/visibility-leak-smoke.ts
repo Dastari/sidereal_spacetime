@@ -977,6 +977,28 @@ export async function stationStateLeakSmoke(
         ...{ stationId, shopId: "general" },
         open,
       });
+  // Shared aboard by design. No subscription is replaced on the way home.
+  const clear = (c: DbConnection) =>
+    !c.db.visibleStationSections.count() &&
+    !c.db.visibleStationBatteries.count() &&
+    !c.db.visibleStationMachines.count() &&
+    !c.db.visibleWatchingCameras.count() &&
+    !c.db.visibleBrokenCameras.count() &&
+    !c.db.visibleDrones.count() &&
+    ![...c.db.visibleSalvageContainers.iter()].some(
+      (r) => r.shipId === stationId,
+    ) &&
+    ![...c.db.visibleTractorBeamLinks.iter()].some(
+      (r) => r.shipId === stationId,
+    );
+  assert(
+    clear(stranger),
+    "no station equipment or activity on a stranger's ship",
+  );
+  assert(
+    visitor.db.visibleStationSections.count() > 0n,
+    "power sections are known aboard",
+  );
   await shut(false);
   for (const c of [staff, visitor])
     await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
@@ -998,7 +1020,8 @@ export async function stationStateLeakSmoke(
         await wait(
           () =>
             c.db.ownStationState.count() === 0n &&
-            c.db.ownStationRooms.count() === 0n,
+            c.db.ownStationRooms.count() === 0n &&
+            clear(c),
           "whoever left the station is told no more",
         );
       await wait(
@@ -1172,4 +1195,68 @@ export async function visitorRepairSmoke(
       ),
       key + " after passenger revocation",
     );
+}
+
+/** Exercise the publisher as well as the materialised views. The fixture
+ * changes only the text in one room. It adds no doors or obstacles to the walk. */
+export async function publishVisibilityStation(
+  c: DbConnection,
+  operator: (name: string, ...args: string[]) => void,
+  planId: string,
+) {
+  const draftId = crypto.randomUUID();
+  const marker = "Visit " + draftId.slice(0, 8);
+  const grant = (revoke: boolean) => {
+    for(const capability of ["developer.inspect","developer.design"]) operator(
+      "operator_set_developer_grant",
+      JSON.stringify(crypto.randomUUID()),
+      JSON.stringify(c.identity!.toHexString()),
+      JSON.stringify(capability),
+      "18446744073709551615",
+      String(revoke),
+    );}
+  const change = (expectedRevision: bigint, change: object) =>
+    c.reducers.developerDraftChange({
+      draftId,
+      operationId: crypto.randomUUID(),
+      expectedRevision,
+      changeJson: JSON.stringify(change),
+    });
+  grant(false);
+  try {
+    await change(0n, {
+      do: "open",
+      kind: "station",
+      name: "Visitor check",
+      design: planId,
+    });
+    await change(1n, {
+      do: "edit",
+      commands: [{ do: "set-room", id: "wharf", patch: { name: marker } }],
+    });
+    await change(2n, { do: "publish" });
+  } finally {
+    grant(true);
+  }
+  const ref = { planId, planRevision: 1000001 };
+  return {
+    revision: ref.planRevision,
+    async shell(visitor: DbConnection, stranger: DbConnection) {
+      const layout = await visitor.procedures.publishedStationPlan(ref);
+      assert(
+        layout.length > 0 && !layout.includes(marker),
+        "the visitor shell has no room text",
+      );
+      assert.equal(
+        await stranger.procedures.publishedStationPlan(ref),
+        "",
+        "no shell before the station is known",
+      );
+    },
+    seesWharf(visitor: DbConnection) {
+      return [...visitor.db.ownStationRooms.iter()].some(
+        (r) => r.roomId === "wharf" && r.contentJson.includes(marker),
+      );
+    },
+  };
 }

@@ -32,8 +32,6 @@ export function visitorStationShell(canonical: string) {
         outer,
         roof,
         glassMode,
-        secret,
-        factionId,
       }) => ({
         id,
         wing,
@@ -46,8 +44,8 @@ export function visitorStationShell(canonical: string) {
         outer,
         roof,
         glassMode,
-        secret,
-        factionId,
+        // Unknown rooms all look alike to the map, including their doors.
+        secret: true,
         name: "",
         code: "",
       }),
@@ -133,7 +131,7 @@ function roomJson(station: CompiledStation, roomId: string) {
       ),
     ) ?? [];
   const json = JSON.stringify({
-    room: { name, code, area, screenTheme, lineM, floor },
+    room: { name, code, area, screenTheme, lineM, floor, secret: !!room.secret, factionId: room.factionId },
     fixtures: plan.fixtures.filter((f) => f.room === roomId),
     furniture,
     hung: plan.furnish?.hung[roomId],

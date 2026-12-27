@@ -76,7 +76,11 @@ import {
   visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { addStationRooms } from "./station-room-loader";
-import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
+import {
+  stationKept,
+  stationReader,
+  syncVisibleStationPlans,
+} from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import {
   enterOnFreshPower,
@@ -1722,6 +1726,7 @@ export default function App({
         )
       : undefined;
   // Plan stations (#490): on foot in one, the station takes the ship's place.
+  stationReader(c ?? undefined, actor?.id);
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
   const stationRowsRef = useRef(stationRows);
   stationRowsRef.current = stationRows;
@@ -1751,7 +1756,7 @@ export default function App({
       cancelled = true;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
     };
-  }, [c, stationPlanKeys]);
+  }, [c, actor?.id, stationPlanKeys]);
   const stationVisit =
     c && actor
       ? [...c.db.ownStationVisit.iter()].find(

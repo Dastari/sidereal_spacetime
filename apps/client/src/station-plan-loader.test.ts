@@ -11,6 +11,7 @@ import {
   ensurePublishedStationPlan,
   resetStationPlanLoaderForTest,
   stationKept,
+  stationReader,
   stationPlanLoaderStats,
   syncVisibleStationPlans,
   type StationPlanFetcher,
@@ -269,4 +270,24 @@ test("a visible room joins an already compiled station exactly once and refreshe
   expect(frame().segments.filter((s) => !s.id.startsWith("obstacle:"))).toEqual(
     before.segments.filter((s) => !s.id.startsWith("obstacle:")),
   );
+});
+
+test("a new reader cannot inherit an edited plan or a late answer for the last character", async () => {
+  const conn: StationPlanFetcher = {
+    procedures: {
+      publishedStationPlan: async ({ planRevision }) =>
+        canonicalPublished(planRevision, "First visit"),
+    },
+  };
+  const id = KEYSTONE_PLAN.id,
+    rev = 1_001_076;
+  stationReader(conn, "first");
+  expect(await ensurePublishedStationPlan(conn, id, rev)).toBe(true);
+  const pending = ensurePublishedStationPlan(conn, id, rev + 1);
+  stationReader(conn, "second");
+  expect(hasStationPlan(id, rev)).toBe(false);
+  expect(await pending).toBe(false);
+  expect(hasStationPlan(id, rev + 1)).toBe(false);
+  expect(await ensurePublishedStationPlan(conn, id, rev)).toBe(true);
+  stationReader(undefined, undefined);
 });
