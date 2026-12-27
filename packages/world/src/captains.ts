@@ -320,11 +320,11 @@ export function captainNews(ctx: Read, stationId: string) {
   const m = one && MASTERS.find((m) => m.id === one.id);
   if (!one || !m) return "";
   // The interface writes names in capitals.
-  const ship = "The freighter " + m.ship.toUpperCase(),
+  const ship = "Freighter " + m.ship.toUpperCase(),
     captain = m.profile.name.toUpperCase();
   if (!next)
     return one.stage === "bar"
-      ? `${captain} of the freighter ${m.ship.toUpperCase()} is at the bar`
+      ? `${captain} of freighter ${m.ship.toUpperCase()} is at the bar`
       : `${ship} of ${captain} is at its berth`;
   const minutes = (next.due % DAY) / minute;
   const eta = [minutes / 60n, minutes % 60n]
