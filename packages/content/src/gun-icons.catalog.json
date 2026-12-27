@@ -41,14 +41,14 @@
       "colours": "bfe8dc03b435314e"
     },
     "crew/faction-uniques-r001/icons/unique-aurelian-escarp.png": {
-      "sha256": "b632b0fd6343ee27bd76fb7a1910c9c7722d45c94d985033a48c5f2bfbfac53e",
+      "sha256": "2b007d941dd21ba5d711dc626a94878f601b0e1d95ee0c0e7ea16daf47528b05",
       "model": "ac2295088cdb66578251e2c13249996b4b7ba71c6519170b5090591700168c89",
-      "colours": "190c92dadf10774f"
+      "colours": "9ff84246d353dda5"
     },
     "crew/faction-uniques-r001/icons/unique-aurelian-gantry.png": {
-      "sha256": "419adff3271edf2c642dc87513032ea7fa6292377227b44641ed9777622ffa71",
+      "sha256": "01dab601accb850f195983de33241bb00aa5bd0c18d31bb4bdd56c2c466de52f",
       "model": "b05ef1746be11b2169a968559d20192b884550e3313d2fe9ec18820ddd093fc7",
-      "colours": "190c92dadf10774f"
+      "colours": "9ff84246d353dda5"
     },
     "crew/faction-uniques-r001/icons/unique-aurelian-glacis.png": {
       "sha256": "83f837fee378772ff48f4cc99f8b9734373dd59eb1371059c7177319b854757d",
@@ -71,14 +71,14 @@
       "colours": "e3bccd7207e1cfc8"
     },
     "crew/faction-uniques-r001/icons/unique-aurelian-tenon.png": {
-      "sha256": "af89de8b535c77301956e37e23be9952068b3edcb0c4cd229e08fd80e8030163",
+      "sha256": "73b5542e5eb3818c33784996c4b3070ee3f318201437fb0279b271a7d7b6d340",
       "model": "37c2174eb3eccfeaed2bc2d938d2cfed124837c0846a39ee8f7ea4dbba7b7e8c",
-      "colours": "190c92dadf10774f"
+      "colours": "9ff84246d353dda5"
     },
     "crew/faction-uniques-r001/icons/unique-aurelian-wicket.png": {
-      "sha256": "33a457f492a9770a172199b997112d2fab35f12bf2f93e7535fc8dabc406805a",
+      "sha256": "e930990ae950b69ab2f764180d212632d3aab89573f5925de5555a270ab5e8c2",
       "model": "0730ed0e43b72573c0d082780cce6e8af091c545f6f68bbf2bef0083fe561a96",
-      "colours": "190c92dadf10774f"
+      "colours": "9ff84246d353dda5"
     },
     "crew/faction-uniques-r001/icons/unique-corsair-abutment.png": {
       "sha256": "4795ce4c444158be1a0343e3c541a3e6147a6ddde1e8fd4d28685bb4d7681b11",
@@ -161,44 +161,44 @@
       "colours": "9f60bfb566d00c02"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-barbican.png": {
-      "sha256": "4841e5ece66554b6ebb398e9d15eb082e3354ba5917fca64fb89a29deb11ea14",
+      "sha256": "176d80beb32041e6658c70136865d9905d0eb24f593e5aaa44e72c10455591be",
       "model": "11f98c51c950c9685f26219e2fcf73738f0eede6fc241ef582df6480632342d8",
-      "colours": "5181bf8814511b0d"
+      "colours": "0cff6ece15e20031"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-cairn.png": {
-      "sha256": "79ca910fe1b6dd7db4c1163aa4879d36cc505eb9572caaccb67f9e93ec534841",
+      "sha256": "ae03191b4a0c4381d198c304d60eea86bd273359ece9b1c9f9aeb4742a8a6abf",
       "model": "2c756f4fce0ec88ee7b69b1f620c0c10386e06ef1cee8ce3824bfca9359952a5",
-      "colours": "acd9d82249e39235"
+      "colours": "bc9c2be4ec065d38"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-casemate.png": {
-      "sha256": "a234b62f6ded9cb7d39f27851517624ad2326cace249b4aba27a314ecb58ecdc",
+      "sha256": "7610a462823be758bb211a420bcd727592c7df94901b0597984adc6a374d7e4e",
       "model": "62d3c5641d1edc3eb4e28cabf17a49815173f99ec5d5963ad2b0f3e42f80d718",
-      "colours": "acd9d82249e39235"
+      "colours": "bc9c2be4ec065d38"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-drover.png": {
-      "sha256": "e33e02e76c88156d0bc5a17b6174a47c0837866523346aadba08e9652f4874d0",
+      "sha256": "a7cea4048ca5afdf891a1c5449260840dc786a2acf3aec1d7e763f1a98b119ac",
       "model": "216626485817769e47b3990fd866454ed79b6e91fba12a89a355f91de94dd5b0",
-      "colours": "acd9d82249e39235"
+      "colours": "bc9c2be4ec065d38"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-mandrel.png": {
-      "sha256": "8b01d0ef492f0e640e5d498c209ab86479b701c1b5e3e03f9a4bc29afefa29b5",
+      "sha256": "77dc5a2707ada429f1da126f527ff0ef066c65984b6c7af520c84169b367a61e",
       "model": "5d2ffa1275da934d6b900603ee22a030e4fa237e43354539a7932ef305018911",
-      "colours": "5181bf8814511b0d"
+      "colours": "0cff6ece15e20031"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-revet.png": {
-      "sha256": "ebf10c5a5c0be652998e739e82df39b7e7118930308584ffecf7c5d0391c4261",
+      "sha256": "59ac495bcef11158710e98eeee28de226cf27f5cacced28de9a2d398610930c1",
       "model": "2eaa981cb5fb4d7f9d806fa26a4c95aef4452f82d907971187d022e39c02d8f6",
-      "colours": "5181bf8814511b0d"
+      "colours": "0cff6ece15e20031"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-sally.png": {
-      "sha256": "ad8cabae10b56f9981e58bde4a2646c17c71145e1aae08f0af41c2086112d952",
+      "sha256": "16adf674d9f4dccdc7b2a550c7f0ad415bb7b855918146bdf3aa5990db22c598",
       "model": "9969ac46cc336cf44b7aa31eee26244f16baa319069ec61ca57ff891bd880d5e",
-      "colours": "acd9d82249e39235"
+      "colours": "bc9c2be4ec065d38"
     },
     "crew/faction-uniques-r001/icons/unique-crystalline-wicket.png": {
-      "sha256": "f25caaa2a93232ccfa1ab69cdc2710000766d0977025984921e965c6cc4dc42d",
+      "sha256": "9d50d9ac2c4cfeb0b3000c5a20e92f76501a8bb387b2c2766438d99310b9e5b8",
       "model": "fb1c48505cce6b2d3d04ac9f633f07ddfc552f99d3b7f8efd8f9317a676b6e9f",
-      "colours": "acd9d82249e39235"
+      "colours": "bc9c2be4ec065d38"
     },
     "crew/faction-uniques-r001/icons/unique-federation-drover.png": {
       "sha256": "fee0dfbb3ed5992cd1e0f4dcd90a0eee86f3ecda096cff8c1428e927ae635d2d",
@@ -256,9 +256,9 @@
       "colours": "f270b6c59a438705"
     },
     "crew/faction-uniques-r001/icons/unique-helix-sally.png": {
-      "sha256": "c8ce29527f1f0ce4a0139eef636770e98fb0f2359041686f344b9934a562e439",
+      "sha256": "afb53e0f21671ae98db80035b645ad7663add5bbb36d9960946de1bd24e6f6fd",
       "model": "09e0c60ee220668e735a394ae3250da8127d8d1c5c7087411fb496145a0d93af",
-      "colours": "d614def6303abf52"
+      "colours": "1b03e725f097527b"
     },
     "crew/faction-uniques-r001/icons/unique-helix-tenon.png": {
       "sha256": "e9944f2a3ed7e18f35a4b7ba5457e15db5a2d15e5c890b81241bcb623332512f",
@@ -271,14 +271,14 @@
       "colours": "f270b6c59a438705"
     },
     "crew/faction-uniques-r001/icons/unique-helix-vantage.png": {
-      "sha256": "10a6103cc9ab38c1f2e88043c996987496470de82c9776bc841599474fed17c8",
+      "sha256": "f70efad37ac6a43bf219785af834215fe6bd8040eb168cb2895f0fa6b49dac58",
       "model": "586fae8f12e6056b7d505e3af89307f05877d5d2eb212d91cf299ec5bcc66717",
-      "colours": "d614def6303abf52"
+      "colours": "1b03e725f097527b"
     },
     "crew/faction-uniques-r001/icons/unique-helix-wicket.png": {
-      "sha256": "943134a2121fe1aeebafa29040b25e4f9945e7969426c48f687e95090b56c4bf",
+      "sha256": "d070556af1d0c1c735a1b33ab72440786028cb0aa7b8ca88055d72370613d5a5",
       "model": "80eefadafb1821be262e3b12fb1f09eec7c7e5906cb8d8694fbee0ba4e5edfc7",
-      "colours": "d614def6303abf52"
+      "colours": "1b03e725f097527b"
     },
     "crew/faction-uniques-r001/icons/unique-industrial-buttress.png": {
       "sha256": "11800c62b622e0908777130a4990fc9cb0275d4753f673500fb26c108b960979",
@@ -401,9 +401,9 @@
       "colours": "741b81c9611269e4"
     },
     "crew/faction-uniques-r001/icons/unique-umbra-hasp.png": {
-      "sha256": "271f34ef56a6beb7e84fa6c09377298bc8694e3d42eecf6afc8849a33ed6849a",
+      "sha256": "693a67ad76bfd10c429e243b5faf2e06bad5c210e26261a8a0306bc70d0a4cc7",
       "model": "a30a989c528a81528cad6840f267621e85296701eb29bd7fdea0726c44fb40e4",
-      "colours": "7582f9788e4f5a1f"
+      "colours": "bba719f05eb9854f"
     },
     "crew/faction-uniques-r001/icons/unique-umbra-merlon.png": {
       "sha256": "6282a07911999dd68728e85942b3dc9e16cd904d997fc63acaca0fd942c2ad13",
@@ -421,9 +421,9 @@
       "colours": "a93e3037b1f0039a"
     },
     "crew/faction-uniques-r001/icons/unique-umbra-redoubt.png": {
-      "sha256": "1f4d3a813cf1d963719e3b2de114ce00facddd673b2ae5ed033e9e5bfd195008",
+      "sha256": "41e4cbdadb3c1cee1dfc1b35f21922afeaff03985d30aabee8bf06c7638d704f",
       "model": "f87e8e7487768e849ba94ed46ef75dd0ccd5067c834e94b52efba641561a7466",
-      "colours": "7582f9788e4f5a1f"
+      "colours": "bba719f05eb9854f"
     },
     "crew/faction-uniques-r001/icons/unique-umbra-tenon.png": {
       "sha256": "9b70f8573e2a136d09f9f3eee25b66c24fe334e894fca040d8f4549436a77d0f",

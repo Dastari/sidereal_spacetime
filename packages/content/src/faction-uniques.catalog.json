@@ -47,8 +47,8 @@
       "metal": "#cdb98a",
       "dark": "#1c0f2c",
       "emit": "#f07bff",
-      "emit_b": "#2fdcff",
-      "glass": "#2fdcff"
+      "emit_b": "#ffe9b8",
+      "glass": "#ffe9b8"
     },
     "aurelian.plasma": {
       "suit_primary": "#ffffff",
@@ -107,8 +107,9 @@
       "metal": "#a9d3dc",
       "dark": "#0b252d",
       "emit": "#5affed",
-      "emit_b": "#ff3fd0",
-      "glass": "#c07bff"
+      "emit_b": "#ff9430",
+      "emit_c": "#a8e9ff",
+      "glass": "#c9f6ff"
     },
     "crystalline.laser": {
       "suit_primary": "#ffffff",
@@ -118,7 +119,8 @@
       "dark": "#0b252d",
       "emit": "#5affed",
       "emit_b": "#2fdcff",
-      "glass": "#c07bff"
+      "emit_c": "#a8e9ff",
+      "glass": "#c9f6ff"
     },
     "federation.laser": {
       "suit_primary": "#ffffff",
@@ -167,8 +169,8 @@
       "metal": "#a9c0c6",
       "dark": "#0e2229",
       "emit": "#22ffd0",
-      "emit_b": "#ff3fd0",
-      "glass": "#ff3fd0"
+      "emit_b": "#ff9430",
+      "glass": "#ff9430"
     },
     "industrial.ballistic": {
       "suit_primary": "#ffffff",
@@ -247,8 +249,8 @@
       "metal": "#8f88b4",
       "dark": "#0d0a18",
       "emit": "#b36bff",
-      "emit_b": "#2fdcff",
-      "glass": "#2fdcff"
+      "emit_b": "#e4d6ff",
+      "glass": "#e4d6ff"
     },
     "umbra.plasma": {
       "suit_primary": "#ffffff",
