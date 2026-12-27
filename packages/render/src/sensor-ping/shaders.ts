@@ -128,7 +128,7 @@ void main(){
   float seen=length(ground-pings[i].xy);
   seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),70.+.12*way),level);
   // Far below it comes later, over the longer way.
-  if(kind>4.5)seen=length(vec3(p.xz-pings[i].xy,p.y).xzy);
+  if(kind>4.5){float deep=length(vec3(p.xz-pings[i].xy,p.y));seen=mix(deep,min(deep,70.+.12*deep),level);}
   float since=when[i].x-when[i].y*pow(max(seen,.01)/pings[i].w,when[i].z);
   if(since<=0.)continue;
   float t=since/holds[i].y;
