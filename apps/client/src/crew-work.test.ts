@@ -53,3 +53,9 @@ test("the hands stay at the lock that was touched until its work is done", () =>
   expect(work.read(BODY, false, undefined)).toBeUndefined();
   expect(told).toEqual(["touch", "pick", undefined]);
 });
+
+test("collecting a pile from the helm never reaches for it on deck", () => {
+  const { work, told } = hands();
+  work.command({ kind: "collect", pile: "pile" }, [80, 20, 0, 81, 21, 1], BODY);
+  expect(told).toEqual([]);
+});

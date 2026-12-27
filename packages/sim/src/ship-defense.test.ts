@@ -19,6 +19,8 @@ import {
   scanBearing,
   turnMount,
   impactedMount,
+  exposedPart,
+  partPoint,
 } from "./ship-defense";
 const doc = prefabById("fed.s.wren")!,
   catalog = defaultPrefabComponentCatalog();
@@ -213,4 +215,27 @@ test("PDCs pay for every burst round and do little shield damage per second comp
       pd.damagePerShot,
     );
   }
+});
+
+test("a clear deck point has no automatic target and only taller hardware screens a chosen gun", () => {
+  const platform = prefabById("fed.s.sentinel")!;
+  const objects = prefabShipObjects(platform, catalog);
+  const gun = objects.find((p) => p.id === "mount:turret-n")!;
+  const mast = objects.find((p) => p.id === "mount:sensor")!;
+  const at = partPoint(platform, gun),
+    from = partPoint(
+      platform,
+      objects.find((p) => p.id === "mount:turret-s")!,
+    );
+  const taller = {
+    ...mast,
+    max: [mast.max[0], mast.max[1], gun.max[2] + 1] as typeof mast.max,
+  };
+  expect(exposedPart(platform, [gun], from, new Set())).toBeUndefined();
+  expect(exposedPart(platform, [gun, taller], at, new Set(), from)).toBe(
+    taller,
+  );
+  expect(
+    exposedPart(platform, [gun, taller], at, new Set([mast.id]), from),
+  ).toBe(gun);
 });
