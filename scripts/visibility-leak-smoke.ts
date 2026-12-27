@@ -55,6 +55,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
+  visibleShipWounds: ["shipId", "wounds"],
   visibleShipExhaust: EXHAUST_COLUMNS,
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
