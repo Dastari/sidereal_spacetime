@@ -219,6 +219,46 @@ export function stationPropertyGroups(
                   ]),
               },
               ...stationPieceRows(furnishOf(plan), room.id)
+                .filter(({ row }) => row[0].startsWith("locker."))
+                .flatMap(({ id }, i) => {
+                  const c = room.lockers?.[id] ?? { grade: 0, stock: "tool" };
+                  const update = (patch: Partial<typeof c>) => {
+                    const lockers = {
+                      ...room.lockers,
+                      [id]: { ...c, ...patch },
+                    };
+                    if (!lockers[id].grade) delete lockers[id];
+                    commit([
+                      { do: "set-room", id: room.id, patch: { lockers } },
+                    ]);
+                  };
+                  return [
+                    {
+                      id: "grade-" + id,
+                      kind: "choice" as const,
+                      label: "Locker " + (i + 1) + " grade",
+                      value: String(c.grade),
+                      disabled,
+                      options: [0, 1, 2, 3, 4, 5].map((n) => ({
+                        value: String(n),
+                        label: n === 0 ? "Off" : n === 5 ? "Vault" : String(n),
+                      })),
+                      onChange: (v: string) => update({ grade: Number(v) }),
+                    },
+                    {
+                      id: "stock-" + id,
+                      kind: "choice" as const,
+                      label: "First stock",
+                      value: c.stock,
+                      disabled: disabled || !c.grade,
+                      options: ["tool", "sidearm", "medical", "ammo"].map(
+                        (v) => ({ value: v, label: v }),
+                      ),
+                      onChange: (stock: string) => update({ stock }),
+                    },
+                  ];
+                }),
+              ...stationPieceRows(furnishOf(plan), room.id)
                 .filter(({ row }) =>
                   /^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]),
                 )

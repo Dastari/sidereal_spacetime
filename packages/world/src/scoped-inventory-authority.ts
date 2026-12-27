@@ -1,3 +1,4 @@
+import { mayInspect } from "./station-lockers";
 import { propertyAllows } from "./station-lock-rights";
 import { carryLimitOf } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
@@ -343,13 +344,19 @@ export function readCargoBase(
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
     if (!row || !m || m.rootKind === "legacy-private") return;
+    if (
+      m.rootContainerId.startsWith("secure:") &&
+      (!currentActor() ||
+        !mayInspect(ctx, currentActor()!.id, m.rootContainerId))
+    )
+      return;
     // A rack is reached from any side that is free, so its point is where the
     // person stands who can reach it.
     const at =
       !options?.skipRackReach &&
-      isRackContainer(id) &&
       onStation() &&
-      rackInReach(ctx, onStation()!.place, id)
+      (id.startsWith("secure:") ||
+        (isRackContainer(id) && rackInReach(ctx, onStation()!.place, id)))
         ? {
             ...(beside() ?? {
               x: onStation()!.place.x,
@@ -535,6 +542,16 @@ export function readCargoBase(
       actorId,
       visit,
     }) => {
+      if (containerId.startsWith("secure:"))
+        return intent === "take" && mayInspect(ctx, actorId, containerId)
+          ? { ok: true }
+          : {
+              ok: false,
+              error: {
+                code: "grant-denied",
+                message: "Open the storage first",
+              },
+            };
       const station = stationOf(visit.instanceId);
       if (!station)
         return clothesOfOwner(visit.instanceId, containerId)
@@ -627,6 +644,8 @@ export function readCargoBase(
       return { ok: true };
     },
     stationContainerInspectCheck: ({ containerId, actorId, visit }) => {
+      if (containerId.startsWith("secure:"))
+        return mayInspect(ctx, actorId, containerId);
       const station = stationOf(visit.instanceId);
       if (!station) return !clothesOfOwner(visit.instanceId, containerId);
       if (station.lifecycle !== "active") return false;
@@ -1128,7 +1147,7 @@ function cargoReachStamp(
       .map((h) => `${h.berthId}:${h.phase}`)
       .sort()
       .join(",");
-    return `S|${sid}|${onStation.place.deck}|${onStation.place.elevationM}|${doors}|${gates}|${lifts}|${berths}|${hatches}|${factories}|${rootsKey}`;
+    return `S|${db.lockSession?.characterId.find(actor.id)?.target ?? ""}|${sid}|${onStation.place.deck}|${onStation.place.elevationM}|${doors}|${gates}|${lifts}|${berths}|${hatches}|${factories}|${rootsKey}`;
   }
   const station = db.stationInstance?.constructionInstanceId?.find(
     visit.instanceId,

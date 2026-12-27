@@ -24,6 +24,8 @@ import {
 } from "./station-lock-rights";
 import { nearbyLock, type Lock } from "./station-locks";
 import { stationLive, secureDoor } from "./station-ways";
+import { carriedItems } from "./law-case";
+import { isTestCopy } from "./armoury";
 import { lastingSecret } from "./lasting-secret";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -79,6 +81,11 @@ function controls(place: StationPlace, lock: Lock) {
     actions.push("Open doors", "Lock doors");
   if (policy === "All" || policy === "Systems")
     actions.push("Cameras off", "Lights off");
+  if (
+    policy === "All" &&
+    Object.values(room.lockers ?? {}).some((c) => c.grade === 5)
+  )
+    actions.push("Write card");
   actions.push("Sign out");
   return { actions, doors };
 }
@@ -139,7 +146,28 @@ export function computerAction(
     return;
   }
   let message = "";
-  if (action === "Messages") {
+  if (action === "Write card") {
+    const slot = Object.entries(
+      station.rooms.get(lock.room)!.lockers ?? {},
+    ).find(([, c]) => c.grade === 5)![0];
+    const blank = carriedItems(ctx.db, actor.id, () => true).find(
+      (i) =>
+        i.definitionId === "key-card" &&
+        i.equipmentSlot === "hand" &&
+        !isTestCopy(ctx, i.id),
+    );
+    const prior = blank && ctx.db.accessCard.itemId.find(blank.id);
+    if (!blank || (prior && prior.until > now))
+      throw new SenderError("Hold a blank card");
+    const card = {
+      itemId: blank.id,
+      target: "secure:" + lockKey(stationId, "storage", slot),
+      until: now + BigInt(lockRules.copySeconds) * 1000000n,
+    };
+    if (prior) ctx.db.accessCard.itemId.update(card);
+    else ctx.db.accessCard.insert(card);
+    message = "Card written";
+  } else if (action === "Messages") {
     const note = lastingSecret(ctx.db, "computer-notes", lock.target);
     const record =
       doors.length && note && note[0] % 2 === 0

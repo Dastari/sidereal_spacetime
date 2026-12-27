@@ -6856,14 +6856,20 @@ export default function App({
                     const current = connection.current;
                     if (current)
                       void perform(() =>
-                        current.reducers.operateLock({
-                          target,
-                          action,
-                          expectedRevision:
-                            [...current.db.ownInventoryState.iter()][0]
-                              ?.revision ?? 0n,
-                          operationId: createOperationId(),
-                        }),
+                        current.reducers
+                          .operateLock({
+                            target,
+                            action,
+                            expectedRevision:
+                              [...current.db.ownInventoryState.iter()][0]
+                                ?.revision ?? 0n,
+                            operationId: createOperationId(),
+                          })
+                          .then(() =>
+                            action === "Open storage"
+                              ? untilOpen(target)
+                              : undefined,
+                          ),
                       );
                   },
                   setStationLock: ({ kind, id }, shut) => {
