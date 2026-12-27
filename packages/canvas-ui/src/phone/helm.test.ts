@@ -4,7 +4,12 @@ import { helm, berthOrders, canShoot } from "./helm";
 import type { GameUIState } from "../index";
 import { kitFixture } from "../kit/test-fixture";
 import { createPlayerControls } from "../input/controls";
-import type { Play } from "./play";
+import { overlaps } from "../layout";
+import {
+  fixtureActions,
+  states,
+} from "../../../../scripts/game-ui-review/fixtures";
+import { ownPlace, type Play } from "./play";
 
 it("requests only an offered berth and keeps undocking explicit", () => {
   const requestBerth = vi.fn(),
@@ -67,4 +72,47 @@ it("keeps leaving distinct from staying and withdraws the choice when seat acces
   f.click("phone-leave");
   f.click("order-leave");
   expect(action).toHaveBeenCalledExactlyOnceWith("leave-helm");
+});
+
+it.each([
+  [320, 568],
+  [360, 640],
+  [375, 667],
+  [390, 844],
+  [430, 932],
+  [568, 320],
+  [667, 375],
+  [844, 390],
+])("never covers the own ship on a phone of %i x %i", (w, h) => {
+  const f = kitFixture(w, h),
+    state = states["target-station"]!;
+  const p: Play = {
+    ui: f.ui,
+    controls: createPlayerControls(),
+    state,
+    actions: fixtureActions(
+      () => state,
+      () => {},
+      () => {},
+    ),
+    menu: vi.fn(),
+    map: vi.fn(),
+  };
+  f.ui.draw = () => helm(p);
+  const clear = () => {
+    f.paint();
+    const own = ownPlace(f.ui);
+    for (const { id, rect } of f.ui.hits)
+      expect(overlaps(rect, own), id).toBe(false);
+    for (const rect of f.ui.panels) expect(overlaps(rect, own)).toBe(false);
+  };
+  clear();
+  // The orders of the target, and whatever else opens a list.
+  for (const id of ["phone-strip", "phone-more", "phone-group"]) {
+    f.click(id);
+    clear();
+    expect(f.ui.hits.some((hit) => hit.id.startsWith("order-"))).toBe(true);
+    f.click("phone-strip");
+    clear();
+  }
 });
