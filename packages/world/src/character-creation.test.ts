@@ -33,6 +33,9 @@ const PRIMARY: Record<string, string> = {
   characterTalent: "key",
   factionStance: "key",
   stationPlanHost: "stationId",
+  stationBerthState: "key",
+  stationState: "stationId",
+  stationPower: "stationId",
   activeCharacterSession: "owner",
   characterSelectionReceipt: "key",
   characterAppearance: "characterId",
@@ -709,4 +712,63 @@ test("existing character can add biography once without changing any other row",
       ([key]: [string]) => key !== "characterBackground",
     ),
   ).toEqual(JSON.parse(before));
+});
+
+test("only an authorised, open port offers a new pilot a marked lane", () => {
+  const f = fixture(),
+    { db, ctx } = f;
+  db.shipPolicy.insert({
+    id: "global",
+    starterPrefabId: "fed.s.wren-plan",
+    revision: 1n,
+  });
+  const host = {
+    stationId: "nelcynda",
+    planId: "nelcynda",
+    planRevision: 1,
+    factionId: "riftjack",
+    name: "Nelcynda",
+    systemId: SHARED_SYSTEM_SEED.systemId,
+    revision: 7n,
+    x: 6800,
+    y: 4200,
+    heading: 0,
+    stage: "testers",
+  };
+  const before = ownBackground(ctx);
+  db.stationPlanHost.insert(host);
+  expect(ownBackground(ctx)).toEqual(before);
+  db.stationPlanHost.stationId.update({ ...host, stage: "public" });
+  const [available] = ownBackground(ctx);
+  expect(available.pirateOffer).toBeTruthy();
+  expect(available.place).toBe("space");
+  const args = {
+    name: "Test crew",
+    appearanceJson: "{}",
+    operationId: "create-port",
+  };
+  const choice = {
+    story: "medic",
+    faction: "security",
+    perk: "strong-back",
+    offer: available.pirateOffer,
+  };
+  for (const id of ["P1", "P2"])
+    db.stationBerthState.insert({ key: "nelcynda/" + id, closed: true });
+  expect(ownBackground(ctx)[0].pirateOffer).toBe("");
+  expect(() => createCrewCharacter(ctx, args, choice)).toThrow(/Review/);
+  expect(db.character.rows).toHaveLength(0);
+  db.stationBerthState.key.delete("nelcynda/P2");
+  createCrewCharacter(ctx, args, choice);
+  createCrewCharacter(ctx, args, choice);
+  expect(db.ship.rows).toHaveLength(1);
+  expect(db.shipWorldMotion.rows).toMatchObject([{ x: 6979, y: 4447.82 }]);
+  expect(ownBackground(ctx)[0]).toMatchObject({
+    watchCheck: true,
+    story: "medic",
+    returnPort: "Nelcynda",
+  });
+  expect(db.characterQuest.rows.map((q: Row) => q.questId)).toEqual([
+    "port-message",
+  ]);
 });
