@@ -187,7 +187,10 @@ void main(){
    if(ray.y<0.&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
    vec2 to=fogPlace.xy+(q-bent)*s;
    vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
-   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,0.);
+   // From far out a thread is finer than a point of the picture: it gets smoother, wider and paler, or it would
+   // break into dots.
+   float point=fogFar.z*sheet*length(fromEye);
+   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,point*s*1408.))));
    vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
    float e=1./128.;
    vec2 here=texture2DLodEXT(areaNoise,on,0.).rg;
@@ -197,9 +200,8 @@ void main(){
    vec2 m=abs(here-.5)/max(vec2(.012),sqrt(east*east+south*south))*e/(2.2*s);
    vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.));
    vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
-   // From far out a thread is finer than a point of the picture: it gets wider and paler, or it would break into dots.
    float fine=.16+far*.0022;
-   float w=max(fine,.9*fogFar.z*sheet*length(fromEye));
+   float w=max(fine,.9*point);
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m)*fine/w;
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
