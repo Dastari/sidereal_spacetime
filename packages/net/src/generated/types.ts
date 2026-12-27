@@ -527,6 +527,8 @@ export const CharacterBackgroundStatus = __t.object("CharacterBackgroundStatus",
   prices: __t.array(__t.f64()),
   watchCheck: __t.bool(),
   returnPort: __t.string(),
+  returnStationId: __t.string(),
+  pirateOffer: __t.string(),
 });
 export type CharacterBackgroundStatus = __Infer<typeof CharacterBackgroundStatus>;
 

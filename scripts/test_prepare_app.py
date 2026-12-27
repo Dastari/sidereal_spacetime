@@ -66,6 +66,8 @@ class PrepareAppTests(unittest.TestCase):
             selected = "ship-study/wayfarer-authored-r001"
             for name in (f"{selected}/glb/props/crate.glb", f"{selected}/rcs.md.glb",
                          "ship-study/wayfarer-dorsal-r001/glb/roof/skin.glb",
+                         "ship-study/wayfarer-object-lighting-r001/descriptor.json",
+                         "ship-study/wayfarer-object-lighting-r002/descriptor.json",
                          "ship-study/unselected-roof/roof.glb"):
                 write(root, f"assets/runtime/{name}")
             prepare("client", root)
@@ -74,6 +76,8 @@ class PrepareAppTests(unittest.TestCase):
             self.assertTrue((public / selected / "rcs.md.glb").is_file())
             self.assertTrue((public / "ship-study/wayfarer-dorsal-r001/glb/roof/skin.glb").is_file())
             self.assertFalse((public / "ship-study/unselected-roof").exists())
+            self.assertTrue((public / "ship-study/wayfarer-object-lighting-r002/descriptor.json").is_file())
+            self.assertFalse((public / "ship-study/wayfarer-object-lighting-r001").exists())
 
     def test_only_allowlisted_help_and_runtime_survive(self):
         with tempfile.TemporaryDirectory() as folder:

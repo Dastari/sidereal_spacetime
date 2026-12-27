@@ -3,6 +3,7 @@ import type {
   EntryCast,
   EntryItem,
 } from "@sidereal/canvas-ui/entry";
+import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { STARTER_EQUIPMENT } from "@sidereal/content/definition-references";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
@@ -169,9 +170,19 @@ export function createRosterReader() {
         const vitals = [...db.ownCharacterVitals.iter()].find(
           (entry) => entry.characterId === row.id,
         );
-        const suit = [...db.ownEvaSuit.iter()].find(
-          (entry) => entry.characterId === row.id,
+        // The server keeps reserves even in civilian clothes. Only show them
+        // beside the character who is wearing a complete EVA set.
+        const protection = evaSuitCheck(
+          worn.map(({ equipmentSlot, definitionId }) => ({
+            slot: equipmentSlot,
+            id: definitionId,
+          })),
         );
+        const suit = protection.ready
+          ? [...db.ownEvaSuit.iter()].find(
+              (entry) => entry.characterId === row.id,
+            )
+          : undefined;
         return {
           ...entry,
           appearance: {
