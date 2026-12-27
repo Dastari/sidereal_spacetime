@@ -3829,6 +3829,18 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    /** Where the body is drawn: at a hull it leans in, away from its place. */
+    const bodyPlace = () => {
+      const at = avatar.getAbsolutePosition(),
+        chest = eva?.upright && crew?.joints.get("chest");
+      if (!chest) return at;
+      // With hands at work the opening shows them and the trunk.
+      const { x, z } = chest.getAbsolutePosition(),
+        hands = workShown?.at;
+      return hands
+        ? new Vector3((x + hands.x) / 2, at.y, (z + hands.z) / 2)
+        : new Vector3(x, at.y, z);
+    };
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
@@ -3838,7 +3850,7 @@ async function buildWorld(
           roomsPresented: vesselPresented,
           away: !!focusedBodyId || !!freePose,
         })
-          ? avatar.getAbsolutePosition()
+          ? bodyPlace()
           : undefined,
         camera.globalPosition,
         dt,
@@ -3859,7 +3871,7 @@ async function buildWorld(
               pad?.openM,
             )
           : undefined,
-        !!eva,
+        !!eva && (eva.upright ? "upright" : "flat"),
         buildRoom && vesselPresented && state.interior && !eva
           ? buildArea(
               shipRoot,
