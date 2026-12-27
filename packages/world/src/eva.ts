@@ -2660,6 +2660,12 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
     : [];
 }
 
+/** Whether somebody floating there is in sight for this observer. */
+export const seesOutside = (
+  origin: NonNullable<ReturnType<typeof spaceObserver>>,
+  body: { x: number; y: number },
+) => withinSpaceDiscovery(origin.point, body) && origin.sees(body);
+
 /**
  * EVA bodies a viewer can see: the same admission as `visible_ship_motion` (one admitted,
  * connected character), bodies in the observer's 3×3 spatial cells within the exact 400 m
@@ -2683,11 +2689,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (
-        body.characterId !== actor.id &&
-        !(withinSpaceDiscovery(origin.point, body) && origin.sees(body))
-      )
-        continue;
+      if (body.characterId !== actor.id && !seesOutside(origin, body)) continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;
       const vitals = ctx.db.characterVitals.characterId.find(body.characterId),

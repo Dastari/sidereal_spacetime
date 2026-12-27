@@ -373,12 +373,14 @@ export function createCrewWork(
     get busy() {
       return hands.part("R") > 0 || hands.part("L") > 0;
     },
-    /** `one`: the only hand that is free, or the one with the tool. */
+    /** `one`: the only hand that is free, or the one with the tool. `afloat`: no feet on the
+     * floor to lean from. */
     step(
       dt: number,
       work: VoxelCrewWork | undefined,
       one: Side | undefined,
       still: boolean,
+      afloat = false,
     ) {
       if (work && work.key !== key) {
         key = work.key;
@@ -398,7 +400,7 @@ export function createCrewWork(
             Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
               (work.kind === "touch" ? 0 : 0.06),
           );
-          if (ownOf(work)) leans = 0;
+          if (afloat || ownOf(work)) leans = 0;
         }
       }
       lean += (leans - lean) * (1 - Math.exp((-Math.LN2 * dt) / 0.12));

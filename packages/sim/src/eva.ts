@@ -390,7 +390,7 @@ function closestOnSegment(p: readonly number[], a: P2, b: P2): P2 {
 
 /** Distance from a ship-local point to the nearest hull edge (any loop of any part). */
 export function hullEdgeDistance(
-  model: EvaShipModel,
+  model: Pick<EvaShipModel, "hull">,
   local: readonly [number, number],
 ): { distance: number; point: P2 } | undefined {
   let best: { distance: number; point: P2 } | undefined;

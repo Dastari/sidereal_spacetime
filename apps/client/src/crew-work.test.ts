@@ -17,6 +17,8 @@ function hands() {
 test("hands go to the near side of a thing, and to the top of a low one", () => {
   expect(workPlace("touch", LOCKER, BODY)).toMatchObject({ x: 1.02, y: 0.2 });
   expect(workPlace("search", LOCKER, BODY).heightM).toBeCloseTo(0.9);
+  const button: TipBox = [1, 0, 1.05, 1.15, 0.15, 1.45];
+  expect(workPlace("touch", button, BODY).heightM).toBeCloseTo(1.2);
   const crate: TipBox = [1, -0.5, 0, 1.6, 0.5, 0.4];
   expect(workPlace("search", crate, BODY).heightM).toBeCloseTo(0.4);
 });

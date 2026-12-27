@@ -59,6 +59,8 @@ export type VoxelCrewMotion = {
   use?: VoxelCrewUse;
   /** What its hands are busy with where it stands or kneels. Weapons and wounds come first. */
   work?: VoxelCrewWork;
+  /** Outside: its safety line or the hull beside it, while the hands have nothing else to do. */
+  hold?: import("../eva/eva-hands").SpaceHold;
   /** Going over an obstacle. The owner moves the body's place along the way. */
   vault?: VoxelCrewVault;
   /** Outside a ship (EVA): jetpack flight or maglocked on a hull (wiki `Systems/EVA`). */
@@ -82,6 +84,22 @@ export function inUse(m: VoxelCrewMotion): VoxelCrewUse | undefined {
     : m.use;
 }
 
+/** The jets of the suit are at work. */
+const thrusts = ({ eva }: VoxelCrewMotion) =>
+  !!eva && (Math.abs(eva.forward) > 0.05 || Math.abs(eva.strafe) > 0.05);
+/** What the hands of a body outside hold on to. A line that is drawn in needs them also on the way. */
+export function holdsOn(m: VoxelCrewMotion) {
+  return !m.eva ||
+    m.eva.cycling ||
+    m.combat ||
+    m.dead ||
+    m.downed ||
+    m.load ||
+    (!m.hold?.pulls && (thrusts(m) || Math.abs(m.eva.turn) > 0.05))
+    ? undefined
+    : m.hold;
+}
+
 /** What the hands are busy with, unless something else has the body. */
 export function atWork(m: VoxelCrewMotion): VoxelCrewWork | undefined {
   return m.vault ||
@@ -91,8 +109,8 @@ export function atWork(m: VoxelCrewMotion): VoxelCrewWork | undefined {
     m.hovering ||
     m.downed ||
     m.dead ||
-    m.eva ||
-    (m.moving && m.work?.kind !== "touch")
+    m.eva?.cycling ||
+    ((m.moving || thrusts(m)) && m.work?.kind !== "touch")
     ? undefined
     : m.work;
 }
@@ -107,11 +125,17 @@ export interface VoxelCrewEva {
   walking: boolean;
   /** Held at an airlock hatch while it cycles. */
   cycling: boolean;
+  /** Upright and loose instead of flat: beside a hull, at work, or going along its line. */
+  upright?: boolean;
+  /** It holds on or works at something: the legs trail away from it, and the chest goes so far
+   * ahead, metres. */
+  hangs?: number;
 }
 
 /** The EVA loop for a state (owner-named clips; the runtime falls back while one is missing). */
 export function voxelCrewEvaClip(eva: VoxelCrewEva): VoxelCrewAction {
-  if (eva.cycling) return "Maglock_Idle";
+  if (eva.cycling || (eva.upright && eva.phase === "free"))
+    return "Maglock_Idle";
   if (eva.phase === "maglocked")
     return eva.walking ? "Maglock_Walk" : "Maglock_Idle";
   if (eva.forward > 0.3) return "ZeroG_Flight";

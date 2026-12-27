@@ -1,3 +1,4 @@
+import { EVA } from "@sidereal/sim/eva";
 import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
@@ -17,6 +18,13 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
+import {
+  hullHold,
+  poseOutside,
+  turnOutside,
+  type HullPoint,
+  type SpaceHold,
+} from "../eva/eva-hands";
 import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -40,10 +48,8 @@ import {
 } from "./crew-work";
 import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
-import {
-  createEvaBodyPresentation,
-  evaHipLiftCorrection,
-} from "../eva/eva-body";
+import { angleDelta } from "../camera";
+import { createEvaBodyPresentation } from "../eva/eva-body";
 
 /** Server-projected presentation of another character (current_interior_crew + visible_crew_presentation). */
 export interface RemoteCrewState {
@@ -81,7 +87,7 @@ export interface RemoteCrewState {
   heldItem: string | null;
   secondaryHandOccupied?: boolean;
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
-  eva?: VoxelCrewEva & { localHeading: number };
+  eva?: VoxelCrewEva & { localHeading: number; hull?: HullPoint };
 }
 
 /** The body on its way over an obstacle instead of where the walk has it. */
@@ -135,6 +141,8 @@ interface Entry {
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
+  /** The way it is turned outside. */
+  evaYaw?: number;
   /** Not in the picture yet: it fades in with the first model that can be drawn. */
   fresh?: boolean;
   /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
@@ -198,6 +206,8 @@ export function createRemoteCrew(
     onEffectMesh?: (mesh: Mesh) => void;
     /** A load in the arms of somebody has come into the scene. */
     onLoad?: (meshes: AbstractMesh[]) => void;
+    /** The safety line of somebody outside. */
+    line?: (id: string) => SpaceHold | undefined;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
   } = {},
@@ -233,6 +243,7 @@ export function createRemoteCrew(
   let visible = true;
   let reducedMotion = false;
   let lastFrameAt: number | undefined;
+  const outside = options.line;
   const onEffectMesh = options.onEffectMesh;
   const changed = () => {
     if (!disposed) options.onMeshesChanged?.();
@@ -738,22 +749,37 @@ export function createRemoteCrew(
           -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
-        if (state.eva) {
-          crew.root.position.y -= evaHipLiftCorrection(state.eva, (clip) =>
-            crew.hasClip(clip),
-          );
+        const hold =
+            state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
+          shown = shownWork(
+            work,
+            d.z - (state.eva ? EVA.floatElevationM : 0),
+            shipRoot,
+          ),
+          eva =
+            state.eva &&
+            poseOutside(state.eva, crew.root.position, shipRoot, {
+              hold,
+              work: shown,
+              aims: state.aimActive || !!state.dead,
+            });
+        if (eva) {
           // Outside a ship: the accepted heading (or the aim) turns the body; zero-g clips play.
-          crew.root.rotation.y = state.aimActive
-            ? -state.aimAngle
-            : state.eva.localHeading;
+          const yaw = state.aimActive ? -state.aimAngle : eva.localHeading;
+          entry.evaYaw =
+            entry.evaYaw === undefined || reducedMotion || state.aimActive
+              ? yaw
+              : entry.evaYaw + turnOutside(angleDelta(entry.evaYaw, yaw), dt);
+          crew.root.rotation.y = entry.evaYaw;
           entry.evaBody ??= createEvaBodyPresentation(scene, crew, {
             onMeshes: (meshes) => meshes.forEach((m) => onEffectMesh?.(m)),
           });
-        }
-        entry.evaBody?.update(state.eva, dt, {
+        } else entry.evaYaw = undefined;
+        entry.evaBody?.update(eva, dt, {
           reducedMotion,
           dead: state.dead,
         });
+        if (eva) crew.root.position.y -= entry.evaBody?.lift ?? 0;
         const gait = entry.gait(
           d.speed,
           dt,
@@ -762,7 +788,7 @@ export function createRemoteCrew(
         );
         crew.update({
           weaponPose: entry.held?.phase === "stowed" ? "none" : undefined,
-          eva: state.eva,
+          eva,
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
@@ -772,7 +798,8 @@ export function createRemoteCrew(
           vault: over?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,
-          work: shownWork(work, d.z, shipRoot),
+          work: shown,
+          hold,
           load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
@@ -823,6 +850,9 @@ export function createRemoteCrew(
           : [],
       );
     },
+    /** Where the line runs through its hands. */
+    lineGrip: (id: string, out: Vector3) =>
+      entries.get(id)?.crew?.lineGrip(out) ?? 0,
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
       if (!entry?.state.eva || entry.leaving) return false;

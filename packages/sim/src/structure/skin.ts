@@ -7,6 +7,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
+  hullEdgeDistance,
   prefabEvaModel,
   type EvaHullPart,
   type EvaShipModel,
@@ -254,4 +255,69 @@ export function evaBodyModel(
   }
   known.set(doc, model);
   return model;
+}
+
+/** Texels over the plan where hands lie against a hull: before the shoulders. */
+const HANDS = 26,
+  /** How far behind the line there may be the plate they reach for, texels. */
+  BEHIND = 12;
+const atHands = new WeakMap<ShipPrefabDocumentV1, StructureLayer[]>();
+interface AtHands {
+  point: P2;
+  distance: number;
+}
+/** Whoever holds on hardly moves, and is asked for in every picture. */
+const lately = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, AtHands | undefined>
+>();
+/** Where somebody outside finds the hull with their hands, and how far that is from them: the
+ * plate before them, or the line that stops their body where there is no plate at this height. */
+export function hullAtHands(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  from: readonly [number, number],
+): AtHands | undefined {
+  const all = lately.get(doc) ?? new Map<string, AtHands | undefined>(),
+    key = `${from[0].toFixed(3)},${from[1].toFixed(3)}`;
+  lately.set(doc, all);
+  if (!all.has(key)) {
+    if (all.size > 64) all.clear();
+    all.set(key, findAtHands(doc, catalog, from));
+  }
+  return all.get(key);
+}
+function findAtHands(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  from: readonly [number, number],
+): AtHands | undefined {
+  const edge = hullEdgeDistance(evaBodyModel(doc, catalog), from);
+  if (!edge || edge.distance < 1e-3 || !shipWearsStructure(doc.id)) return edge;
+  let layers = atHands.get(doc);
+  if (!layers)
+    atHands.set(
+      doc,
+      (layers = outsideLayers(doc, catalog)
+        .filter((layer) => {
+          const { low, high } = layerBounds(layer);
+          return low[2]! < HANDS && high[2]! > HANDS;
+        })
+        // The last layer wins.
+        .reverse()),
+    );
+  const [ox, oy] = prefabOrigin(doc),
+    [px, py] = edge.point,
+    nx = (px - from[0]) / edge.distance,
+    ny = (py - from[1]) / edge.distance;
+  for (let d = -2; d <= BEHIND; d += 0.5) {
+    const x = px + (nx * d) / TEXELS,
+      y = py + (ny * d) / TEXELS,
+      top = layers.find((layer) =>
+        layerHolds(layer, (ox + y) * TEXELS, (oy - x) * TEXELS, HANDS),
+      );
+    if (top && top.role !== "void")
+      return { point: [x, y], distance: edge.distance + d / TEXELS };
+  }
+  return edge;
 }
