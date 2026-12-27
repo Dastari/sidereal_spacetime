@@ -8997,24 +8997,26 @@ export default function App({
           return guided &&
             group.enabled.some((m) => m.mount === id && m.group === "missiles")
             ? lock?.ready
-              ? 0
+              ? (view.current?.helmCursorBearing(id) ?? 0)
               : undefined
             : view.current?.helmBearing(ship.id, id);
         },
         (m, localHeading) =>
           m.group === "missiles"
-            ? conn.reducers.launchShipMissile({
+            ? conn.reducers.launchShipMissileAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 targetShipId: guided && lock?.ready ? lock.targetShipId : "",
                 variant,
                 payload: warhead,
                 operationId: createOperationId(),
               })
-            : conn.reducers.fireShipMountAt({
+            : conn.reducers.fireShipMountAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 operationId: createOperationId(),
               }),
