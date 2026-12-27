@@ -3971,6 +3971,9 @@ async function buildWorld(
           (vesselPresented || !options.station),
         environment.jumpCovers,
         performance.now() >= quietAt,
+        environment.jumpCovers ||
+          !!jumpNow() ||
+          state.transitSpeed !== undefined,
       ) ||
       dronesChanged ||
       watchChanged ||
