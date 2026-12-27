@@ -19,9 +19,10 @@ export const crowdPrepare = db.reducer(
     ids.forEach((id, index) => {
       const actor = ctx.db.character.id.find(id)!;
       const motion = shipMotionOf(ctx.db, actor.shipId)!;
-      const x = 100000 + (index % 15) * 1500, y = 100000 + Math.floor(index / 15) * 1500;
+      // Every other row starts one metre short of an area border.
+      const x = 100000 + (index % 15) * 1500, y = 99999 + Math.floor(index / 15) * 1500;
       const { cellX, cellY } = crowdCell({x, y});
-      parkCrowd(ctx.db, {...motion, x, y, vx:0, vy:0, omega:0, cellX:BigInt(cellX), cellY:BigInt(cellY)});
+      parkCrowd(ctx.db, {...motion, x, y, vx:0, vy:0, heading:0, omega:0, cellX:BigInt(cellX), cellY:BigInt(cellY)});
       saveCharacter(ctx, {...actor, localX, localY});
     });
   },
@@ -40,12 +41,17 @@ def main():
         dev.run(["npm", "run", "world:build"])
     finally:
         source.write_text(original)
-    with private_smoke_server(dev, host="127.0.0.1") as url:
+    env = dict(os.environ, CROWD_CLOCK_HZ=str(os.sysconf("SC_CLK_TCK")))
+
+    def started(pid):
+        env["CROWD_SERVER_PID"] = str(pid)
+
+    with private_smoke_server(dev, host="127.0.0.1", on_started=started) as url:
         database = "crowd-smoke"
         _publish_group_database(dev, database, url, reset=False, env=_smoke_env_for_url(dev, url),
                                 module=dev.ROOT / "packages/world/dist/bundle.js")
         dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
-                env=dict(os.environ, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
+                env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
 
 
 if __name__ == "__main__":

@@ -60,6 +60,16 @@ export function menu(
       },
     ]);
   }
+  const service = (id: string, icon: KitIcon) => {
+    const found = p.vessel.services.find((s) => s.id === id);
+    if (found && p.vessel.open)
+      entries.push([
+        "open-" + id,
+        found.label,
+        icon,
+        () => p.vessel.open?.(id),
+      ]);
+  };
   if (title === "Home") {
     const command = (id: string) => {
       const choice = p.commands.find((c) => c.id === "open-" + id);
@@ -70,16 +80,6 @@ export function menu(
           choice.icon,
           choice.run,
           choice.selected,
-        ]);
-    };
-    const service = (id: string, icon: KitIcon) => {
-      const found = p.vessel.services.find((s) => s.id === id);
-      if (found && p.vessel.open)
-        entries.push([
-          "open-" + id,
-          found.label,
-          icon,
-          () => p.vessel.open?.(id),
         ]);
     };
     command("inventory");
@@ -108,6 +108,7 @@ export function menu(
       "Account",
     ] as const)
       tab(item);
+    service("developer", "settings");
     entries.push(["camera", "Reset camera", "camera", p.resetCamera]);
   }
   const columns = page.w < 376 ? 2 : page.w >= 570 ? 5 : page.w >= 460 ? 4 : 3,

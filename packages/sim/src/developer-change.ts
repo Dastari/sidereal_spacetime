@@ -180,6 +180,12 @@ export type DeveloperChange =
       /** Whole. Less than nothing: they lose it. */
       readonly amount: number;
     }
+  | {
+      readonly do: "gift";
+      readonly id: string;
+      readonly definitionId: string;
+      readonly quantity: number;
+    }
   | { readonly do: "undo"; readonly operationId: string };
 /** The most that one change gives or takes. */
 export const MONEY_MOST = 1e7;
@@ -468,6 +474,17 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     } catch (error) {
       return refuse((error as Error).message);
     }
+  },
+  gift: (v) => {
+    const quantity = number(v.quantity, 0xffffffff);
+    if (!Number.isInteger(quantity) || quantity < 1)
+      refuse("Choose a positive whole quantity");
+    return {
+      do: "gift",
+      id: id(v.id),
+      definitionId: id(v.definitionId),
+      quantity,
+    };
   },
   money: (v) => {
     const amount = number(v.amount, MONEY_MOST);
