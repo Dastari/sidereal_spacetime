@@ -4938,7 +4938,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         const n = naming_;
         naming.draw({
           title: n.copy
-            ? "Name the copy (starts switched off)"
+            ? "Name the inactive copy"
             : n.kind === "dialogue"
               ? "What is this conversation called?"
               : n.kind === "quest"
