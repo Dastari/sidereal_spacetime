@@ -30,6 +30,7 @@ import {
 import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
 import { courseTo, goalPlaces, placesOf } from "./places";
@@ -577,6 +578,7 @@ import {
   evaBodiesForScene,
   evaModelOfDocument,
   hullBeside,
+  hullPlanOfDocument,
   exteriorButtonAction,
   exteriorHatches,
   doorReadings,
@@ -2235,16 +2237,21 @@ export default function App({
   /** The hull that a hand of somebody outside could hold on to. */
   const hullInSight = (shipId: string) => {
     const row = c?.db.visibleShipDescriptions.shipId.find(shipId),
-      hull =
-        (row &&
-          publishedExteriorModels(
-            row.publishedExteriorAssetId,
-            row.appearanceRevision,
-          )?.eva) ||
-        (shipId === evaShipPose?.id
-          ? evaModelOfDocument(constructionInstance?.documentJson)
-          : undefined);
-    return hull && { hull, pose: c?.db.visibleShipMotion.shipId.find(shipId) };
+      own = shipId === evaShipPose?.id && constructionInstance?.documentJson,
+      seen =
+        row &&
+        publishedExteriorModels(
+          row.publishedExteriorAssetId,
+          row.appearanceRevision,
+        ),
+      hull = seen?.eva ?? (own ? evaModelOfDocument(own) : undefined);
+    return (
+      hull && {
+        hull,
+        plan: seen?.plan ?? (own ? hullPlanOfDocument(own) : undefined),
+        pose: c?.db.visibleShipMotion.shipId.find(shipId),
+      }
+    );
   };
   const evaSuitRow =
     c && actor
@@ -6212,6 +6219,9 @@ export default function App({
     lastTarget.current = { key, at: now, of: live.current, view, approach };
     return view;
   };
+  const [wholeTarget] = useState(() =>
+    targetWindowChoice(() => live.current.actor?.id),
+  );
   const chooseTarget = (row: string) => {
     const conn = connection.current,
       key = contactKeyNow.current,
@@ -7287,6 +7297,7 @@ export default function App({
                       return hint;
                     },
                     docking: dockingActions(),
+                    whole: wholeTarget,
                   },
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],

@@ -950,6 +950,10 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        sun: primaryLight && {
+          x: -primaryLight.direction.x,
+          z: -primaryLight.direction.z,
+        },
         // Less motion also means a fog that stands still.
         motion: options.reducedMotion ? "off" : (options.fogMotion ?? "full"),
         ...{ strikes: options.strikes, rootOf: options.rootOf },

@@ -1,7 +1,7 @@
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
-import type { Material } from "@babylonjs/core/Materials/material";
+import { Material } from "@babylonjs/core/Materials/material";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
@@ -57,6 +57,48 @@ function effectiveLightCount(length: number, cap: number | undefined): number {
 
 const stockStdTextures = StandardMaterial.prototype.getActiveTextures;
 const stockPbrTextures = PBRBaseMaterial.prototype.getActiveTextures;
+
+/** Babylon's stock freeze and unfreeze each call markDirty(false), which walks
+ * every submesh of the scene. Do the same pass once for the whole group. Check
+ * the actual material and context of each render pass, including hidden uses. */
+function setFrozen(scene: Scene, changes: Set<Material>, frozen: boolean) {
+  if (!changes.size) return;
+  const method = frozen ? "freeze" : "unfreeze";
+  for (const material of changes) {
+    if (
+      changes.size === 1 ||
+      material[method] !== Material.prototype[method] ||
+      material.markDirty !== Material.prototype.markDirty ||
+      material.getScene() !== scene
+    ) {
+      changes.delete(material);
+      material[method]();
+    }
+  }
+  if (!changes.size) return;
+  for (const mesh of scene.meshes) {
+    if (!mesh.subMeshes) continue;
+    for (const sub of mesh.subMeshes) {
+      const wrappers = sub._drawWrappers;
+      for (let pass = 0; pass < wrappers.length; pass++) {
+        const wrapper = wrappers[pass];
+        if (!wrapper) continue;
+        const material = sub.getMaterial(true, pass);
+        if (
+          material &&
+          changes.has(material) &&
+          material._materialContext === wrapper.materialContext
+        ) {
+          wrapper._wasPreviouslyReady = false;
+          wrapper._wasPreviouslyUsingInstances = null;
+          wrapper._forceRebindOnNextCall = false;
+        }
+      }
+    }
+  }
+  for (const material of changes) material.checkReadyOnlyOnce = frozen;
+  changes.clear();
+}
 function isAnimatedTex(tex: unknown): boolean {
   if (!tex || typeof tex !== "object") return false;
   const t = tex as { animations?: unknown[]; getClassName?: () => string };
@@ -140,6 +182,7 @@ export function createStaticMaterialFreeze(
   let epoch = 0,
     disposed = false;
   const pendingFreeze: FreezeEntry[] = [];
+  const changes = new Set<Material>();
   let sceneValuesInit = false;
   let prevLightsEnabled = false;
   let prevShadowsEnabled = false;
@@ -150,11 +193,14 @@ export function createStaticMaterialFreeze(
   let prevAmbientG = NaN;
   let prevAmbientB = NaN;
   const invalidate = () => {
-    for (const [material, entry] of entries) {
+    for (const entry of entryList) {
       if (entry.owned) {
-        material.unfreeze();
+        changes.add(entry.material);
         entry.owned = false;
       }
+    }
+    setFrozen(scene, changes, false);
+    for (const entry of entryList) {
       // AssetContainer prototypes can be outside scene.meshes. Babylon's global
       // material dirty scan then visits instances, but their effects live here.
       for (const binding of entry.bindings)
@@ -319,7 +365,7 @@ export function createStaticMaterialFreeze(
               !samePrefix(entry.lights, currentLights, count)
             ) {
               if (entry.owned && entry.hasLights) {
-                material.unfreeze();
+                changes.add(material);
                 entry.owned = false;
               }
               entry.lights.length = count;
@@ -365,7 +411,7 @@ export function createStaticMaterialFreeze(
           !entry.ready ||
           entry.dirty)
       ) {
-        material.unfreeze();
+        changes.add(material);
         entry.owned = false;
       }
       if (entry.epoch !== epoch) {
@@ -378,7 +424,7 @@ export function createStaticMaterialFreeze(
           entry.used &&
           entry.ready &&
           !entry.owned &&
-          !material.isFrozen &&
+          (!material.isFrozen || changes.has(material)) &&
           !entry.dirty
         ) {
           pendingFreeze.push(entry);
@@ -386,6 +432,7 @@ export function createStaticMaterialFreeze(
       }
     }
     entryList.length = write;
+    setFrozen(scene, changes, false);
   });
   const after = scene.onAfterRenderObservable.add(() => {
     for (let i = 0; i < pendingFreeze.length; i++) {
@@ -400,10 +447,11 @@ export function createStaticMaterialFreeze(
         // Dirty uses need one normal frame to rebuild their shader state first.
         !entry.dirty
       ) {
-        material.freeze();
+        changes.add(material);
         entry.owned = true;
       }
     }
+    setFrozen(scene, changes, true);
     pendingFreeze.length = 0;
   });
   const owner = { invalidate };

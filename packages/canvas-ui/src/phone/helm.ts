@@ -1,4 +1,5 @@
 import { pingReading } from "../ship-hud";
+import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
 import { shipSpeed } from "../helm-strip";
 import type { GameUIState } from "../index";
@@ -10,6 +11,7 @@ import { thumbButton } from "../kit/phone/thumb";
 import { palette, type CanvasUI } from "../toolkit";
 import {
   dockingChip,
+  dockingWords,
   primary,
   type DockingPanelActions,
   type DockingPanelState,
@@ -221,6 +223,7 @@ export function helm(p: Play) {
     berth?.refusal ||
     berth?.approach?.text ||
     berth?.gate?.text ||
+    (berth && dockingWords(berth)) ||
     selected?.error ||
     selected?.note ||
     tip?.note ||
@@ -335,7 +338,12 @@ export function helm(p: Play) {
   }
   const width = Math.min(360, tall ? a.w : a.w - 310),
     x = a.x + (a.w - width) / 2,
-    y = b - (tall ? 258 : 54);
+    onTarget =
+      !!selected &&
+      !!s.objectDetails?.target &&
+      (!nav.open || nav.open === "target"),
+    stripH = onTarget ? 58 : 50,
+    y = b - (tall ? 208 : 4) - stripH;
   const title =
     nav.open === "leave"
       ? "Leave seat?"
@@ -344,14 +352,27 @@ export function helm(p: Play) {
         : nav.open === "more"
           ? "Ship controls"
           : nameText(subject) + (chip ? " · " + chip : "");
-  drawButton(
-    ui,
-    "phone-strip",
-    title,
-    rect(x, y, width, 50),
-    () => open(nav.open ? "" : "target"),
-    { icon: nav.open ? "chevron-down" : "chevron-up", fontSize: 17 },
-  );
+  if (onTarget)
+    drawPhoneTarget(
+      ui,
+      rect(x, y, width, stripH),
+      targetCard(
+        s.objectDetails!,
+        selected,
+        cardActions(selected, (id) => m.target?.choose(id), m.target!.docking),
+      ),
+      m.target!.readings(),
+      { on: !!nav.open, toggle: () => open(nav.open ? "" : "target") },
+    );
+  else
+    drawButton(
+      ui,
+      "phone-strip",
+      title,
+      rect(x, y, width, stripH),
+      () => open(nav.open ? "" : "target"),
+      { icon: nav.open ? "chevron-down" : "chevron-up", fontSize: 17 },
+    );
   if (!nav.open) return;
   const detail =
     nav.open === "target"

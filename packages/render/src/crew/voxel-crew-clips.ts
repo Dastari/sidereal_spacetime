@@ -127,6 +127,9 @@ export interface VoxelCrewEva {
   cycling: boolean;
   /** Upright and loose instead of flat: beside a hull, at work, or going along its line. */
   upright?: boolean;
+  /** It holds on or works at something: the legs trail away from it, and the chest goes so far
+   * ahead, metres. */
+  hangs?: number;
 }
 
 /** The EVA loop for a state (owner-named clips; the runtime falls back while one is missing). */

@@ -106,11 +106,11 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
   step({ hold: hull }, 90, up);
   for (const side of ["L", "R"] as const)
     expect(Math.abs(hand(side).z - plates)).toBeLessThan(0.12);
-  // A little too far off, they still reach out to it.
+  // Too far off, they let go: a hand never holds on to nothing.
   const far = crew.root.position.z - 0.7;
   step({ hold: { kind: "hull", to: new Vector3(0, 0, far) } }, 90, up);
   for (const side of ["L", "R"] as const)
-    expect(crew.root.position.z - hand(side).z).toBeGreaterThan(0.3);
+    expect(crew.root.position.z - hand(side).z).toBeLessThan(0.3);
   step({ hold: hull }, 60, up);
   const button = new Vector3(0.15, 0.95, plates),
     work = { kind: "touch", key: "a", at: button } as const;

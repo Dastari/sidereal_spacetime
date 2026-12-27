@@ -57,7 +57,8 @@ export function poseOutside<
     to = still || pulls ? (work?.at ?? hold?.to) : undefined,
     upright = !!eva.hull || !!work || pulls || (still && hold?.kind === "beam");
   if (!upright) return eva;
-  let { localHeading } = eva;
+  let { localHeading } = eva,
+    hangs: number | undefined;
   if (to && Math.abs(eva.turn) < 0.05) {
     const there = Vector3.TransformCoordinates(
         to,
@@ -65,9 +66,13 @@ export function poseOutside<
       ),
       x = there.x - at.x,
       z = there.z - at.z;
-    if (Math.hypot(x, z) > 0.1) localHeading = Math.atan2(-x, -z);
+    const far = Math.hypot(x, z);
+    if (far > 0.1) localHeading = Math.atan2(-x, -z);
+    // Armour stands out below the plates that the hands hold: the legs stay clear of it.
+    if (eva.hull && still)
+      hangs = Math.max(-GOES_M, Math.min(GOES_M, far - HANGS_M));
   }
-  return { ...eva, upright, localHeading };
+  return { ...eva, upright, localHeading, hangs };
 }
 /** Where the line is held: so far before the shoulders and below them, metres. */
 const BEFORE = 0.1,
@@ -78,9 +83,12 @@ const FAR = 0.34,
   STROKE = FAR - NEAR;
 /** Strokes of one hand in a second, at most: a fast line runs through the gloves. */
 const FASTEST = 1.3;
-/** How far a hand may miss what it holds before it lets go, metres. To a hull it only reaches out. */
+/** How far a hand may miss what it holds before it lets go, metres. */
 const MISS = 0.07,
-  MISS_HULL = 0.3;
+  MISS_HULL = 0.12;
+/** The chest of a body that hangs at a hull stays so far from it, and goes no further to get there. */
+const HANGS_M = 0.4,
+  GOES_M = 0.3;
 
 /** Where both hands are after so many strokes. A hand that goes back for more is off the line. */
 export function lineHand(strokes: number) {

@@ -13,7 +13,8 @@ import type { StationMounts } from "./ship-activation";
 export type AimedPart = {
   x: number;
   y: number;
-  part?: { name: string; percent: number };
+  /** `of`: the ship or the station it belongs to. */
+  part?: { name: string; percent: number; of?: string };
 };
 type Hull = {
   id: string;
@@ -93,7 +94,10 @@ export function aimAtPart(
       if (!local.intersectsBoxMinMax(min, max)) continue;
       wounds ??= readShipWounds(damage?.get(id) ?? "");
       if (wounds.lost.includes(key)) continue;
-      select(centre, { name, percent: wounds.health?.[key] ?? 100 });
+      select(centre, {
+        ...{ name, of: id },
+        percent: wounds.health?.[key] ?? 100,
+      });
     }
     if (!model || Math.abs(local.direction.y) < 1e-6) return;
     for (const height of model.levels) {

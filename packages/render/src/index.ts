@@ -1205,11 +1205,9 @@ async function buildWorld(
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
-  let pingPrepared = false;
   /** True while one is drawn. */
   const showSensorPings = () => {
-    if (!pingPrepared && performance.now() >= quietAt)
-      pingPrepared = sensorPings.prepare();
+    if (performance.now() >= quietAt) sensorPings.prepare(!!state.seated);
     const hulls = () => fogHulls(displayed),
       own = state.sensorPings?.length
         ? hulls().find(({ id }) => id === "own")
@@ -4048,6 +4046,8 @@ async function buildWorld(
           (vesselPresented || !options.station),
         environment.jumpCovers,
         performance.now() >= quietAt,
+        Date.now(),
+        state.reducedMotion || state.reducedFlash,
         environment.jumpCovers ||
           !!jumpNow() ||
           state.transitSpeed !== undefined,
