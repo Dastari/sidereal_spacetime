@@ -235,6 +235,7 @@ import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
+import { EVA } from "@sidereal/sim/eva";
 import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
@@ -3238,6 +3239,12 @@ async function buildWorld(
         state.constructionSupportElevation!;
     if (stationVessel)
       walkingElevation += stairsM(displayed.localX, displayed.localY);
+    // Who floats outside is above the deck that places aboard are measured from.
+    const workShown = shownWork(
+      state.work,
+      state.eva ? state.eva.elevation - EVA.floatElevationM : walkingElevation,
+      shipRoot,
+    );
     const outsideHold =
         state.eva &&
         ((state.selfCharacterId
@@ -3247,7 +3254,7 @@ async function buildWorld(
       eva = state.eva
         ? poseOutside(state.eva, avatar.position, shipRoot, {
             hold: outsideHold ?? undefined,
-            work: shownWork(state.work, walkingElevation, shipRoot),
+            work: workShown,
             aims: !!state.combat?.active || !!state.dead,
           })
         : undefined;
@@ -3435,7 +3442,7 @@ async function buildWorld(
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
-        work: shownWork(state.work, walkingElevation, shipRoot),
+        work: workShown,
         hold: outsideHold ?? undefined,
         load: state.load,
         sprinting,
