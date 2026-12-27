@@ -121,7 +121,7 @@ export function ownShipVoxelDamage(ctx: ReadContext) {
 }
 
 /** Undefined for the owner and the crew. */
-function hiddenFromGuest(ctx: ReadContext, shipId: string) {
+export function hiddenFromGuest(ctx: ReadContext, shipId: string) {
   const guest = guestSight(ctx, shipId);
   if (!guest) return undefined;
   const decks = new Map(
@@ -409,7 +409,8 @@ export function repairShipVoxel(
 
   const damageId = shipVoxelDamageId(args.shipId, coord);
   const row = ctx.db.shipVoxelDamage.id.find(damageId);
-  if (!row) throw new SenderError("Voxel cell is already intact");
+  if (!row || (!ownsShip && hiddenFromGuest(ctx, args.shipId)?.(row)))
+    throw new SenderError("Voxel cell is already intact");
   if (args.expectedRevision !== row.revision)
     throw new SenderError("Voxel damage revision conflict");
 
