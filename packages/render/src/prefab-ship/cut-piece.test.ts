@@ -1,0 +1,79 @@
+import { expect, test } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { boxCut, cutPiece } from "./cut-piece";
+
+function ship() {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    layer = new TransformNode("layer", scene),
+    hull = MeshBuilder.CreateBox("hull", { size: 4 }, scene);
+  root.position.set(100, 0, -40);
+  root.rotation.y = 0.7;
+  layer.parent = hull.parent = root;
+  hull.material = new PBRMaterial("armour", scene);
+  hull.setVerticesData("shipSkin", new Float32Array(48).fill(0.5), false, 2);
+  scene.render = () => {};
+  return { scene, root, layer, hull };
+}
+/** Volume by its faces, which is right only while all of them look outwards. */
+function facing(mesh: AbstractMesh) {
+  const p = mesh.getVerticesData("position")!,
+    n = mesh.getVerticesData("normal")!,
+    at = (a: ArrayLike<number>, i: number) =>
+      new Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]),
+    index = mesh.getIndices()!,
+    signs = new Set<number>();
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(p, index[i + k]!)),
+      face = Vector3.Cross(b!.subtract(a!), c!.subtract(a!));
+    if (face.length() > 1e-6)
+      signs.add(Math.sign(Vector3.Dot(face, at(n, index[i]!))));
+  }
+  return [...signs];
+}
+
+test("a piece is the armour of the ship as it lies there, with its paint and no more than the cut", () => {
+  const { root, layer, hull } = ship();
+  // One corner of the box, on a ship that is turned and far from the origin.
+  const node = cutPiece(
+      root,
+      layer,
+      boxCut(new Vector3(2, 2, 2), 0.5, 1, 1.4, 3),
+      "remote",
+    )!,
+    [piece] = node.getChildMeshes().filter((m) => m.isVisible);
+  expect(piece!.material).toBe(hull.material);
+  const positions = piece!.getVerticesData("position")!,
+    axis = (k: number) => positions.filter((_, i) => i % 3 === k);
+  expect(Math.min(...axis(0))).toBeCloseTo(-0.5);
+  expect(Math.max(...axis(0))).toBeCloseTo(0);
+  expect(Math.min(...axis(1))).toBeCloseTo(-0.6);
+  expect(Math.min(...axis(2))).toBeCloseTo(-1);
+  // What the shader of the hull reads is there for each corner.
+  expect(piece!.getVerticesData("shipSkin")).toHaveLength(
+    (positions.length / 3) * 2,
+  );
+  expect(facing(piece!)).toEqual(facing(hull));
+  expect(
+    cutPiece(root, layer, boxCut(new Vector3(9, 2, 0), 1, 1, 0, 3), "remote"),
+  ).toBeUndefined();
+});
+
+test("a part that is drawn mirrored does not come off inside out", () => {
+  const { root, layer, hull } = ship(),
+    right = facing(hull);
+  hull.scaling.x = -1;
+  const node = cutPiece(
+    root,
+    layer,
+    boxCut(new Vector3(2, 2, 2), 0.5, 1, 1.4, 3),
+    "equipment",
+  )!;
+  expect(facing(node.getChildMeshes()[0]!)).toEqual(right);
+});
