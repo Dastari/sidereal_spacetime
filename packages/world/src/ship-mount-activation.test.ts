@@ -1838,9 +1838,12 @@ test("a rock echo is anonymous, coarse and goes away with coverage", () => {
   ctx.db.giantAsteroidPlan = rows("id");
   ctx.db.giantAsteroid.insert(place);
   ctx.db.giantAsteroidPlan.insert(place);
-  ctx.db.giantDiscovery=rows("key");
+  ctx.db.giantDiscovery = rows("key");
   expect(plot().echoes).toEqual([]);
-  ctx.db.giantDiscovery.insert({...place,key:JSON.stringify(["pilot","home",place.id])});
+  ctx.db.giantDiscovery.insert({
+    ...place,
+    key: JSON.stringify(["pilot", "home", place.id]),
+  });
   expect(plot().echoes).toEqual([
     {
       channel: "Rock",

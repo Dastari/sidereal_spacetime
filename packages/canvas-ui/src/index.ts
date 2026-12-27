@@ -1,4 +1,4 @@
-import {ageOf,type EchoAge} from "./sensor-echoes";
+import { ageOf, type EchoAge } from "./sensor-echoes";
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
@@ -646,7 +646,12 @@ export type GameUIActions = FireActions &
     practice?: { seconds(): number; leave(): void; release(): void };
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
-    sensorContacts?():readonly ({x:number;y:number;channel:string;hostile:boolean}&EchoAge)[];
+    sensorContacts?(): readonly ({
+      x: number;
+      y: number;
+      channel: string;
+      hostile: boolean;
+    } & EchoAge)[];
     chartContacts?(): ChartContact[];
     chartHull?(kind: "ship" | "sentinel"): HTMLCanvasElement | undefined;
     chart?(
@@ -1634,7 +1639,14 @@ export function createGameUI(
       local = false,
       track?: Pick<
         TrackedMarker,
-        "key" | "position" | "vitals" | "label" | "lines" | "alert" | "seenMs" | "appearedMs"
+        | "key"
+        | "position"
+        | "vitals"
+        | "label"
+        | "lines"
+        | "alert"
+        | "seenMs"
+        | "appearedMs"
       >,
     ) => {
       const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
@@ -1651,8 +1663,14 @@ export function createGameUI(
         ...track,
       });
     };
-    if(!state.interior && !state.floating)
-      for(const e of actions.sensorContacts?.()??[]) add("sensor",e,false,{label:e.seenMs?ageOf(e.seenMs):e.channel,seenMs:e.seenMs,appearedMs:e.appearedMs,alert:e.hostile});
+    if (!state.interior && !state.floating)
+      for (const e of actions.sensorContacts?.() ?? [])
+        add("sensor", e, false, {
+          label: e.seenMs ? ageOf(e.seenMs) : e.channel,
+          seenMs: e.seenMs,
+          appearedMs: e.appearedMs,
+          alert: e.hostile,
+        });
     const course = state.tactical?.waypoint,
       task = state.objective;
     // A course to the point of the task: that has its own mark, which says more.

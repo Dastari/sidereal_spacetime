@@ -431,6 +431,23 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert(
+      !spy.db.ownScannerPlot.sourceId.find(ownShip.id),
+      "no other ship's plot",
+    );
+    for (const fix of spy.db.ownScannerHistory.iter()) {
+      assert.match(fix.contactId, /^[0-9a-f]{32}$/);
+      assert.deepEqual(Object.keys(fix).sort(), [
+        "channel",
+        "contactId",
+        "seenMs",
+        "station",
+        "systemId",
+        "x",
+        "y",
+      ]);
+      assert(fix.seenMs > 0 && fix.x % 100 === 0 && fix.y % 100 === 0);
+    }
     assert.equal(
       spy.db.visibleBusyScreens.count(),
       0n,
