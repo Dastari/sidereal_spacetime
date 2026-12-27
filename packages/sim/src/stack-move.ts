@@ -31,6 +31,9 @@ export interface StackMove {
 }
 type To = Pick<GridItem, "containerId" | "x" | "y" | "rotated">;
 
+// Outside the 128-character range of real inventory IDs.
+const PREVIEW_ID = "s".repeat(129);
+
 /** The contents after the move. */
 export function afterStackMove<T extends GridItem>(
   items: readonly T[],
@@ -119,9 +122,10 @@ export function planStackMove(
       validateInventory(
         {
           containers: snapshot.containers,
-          items: afterStackMove(snapshot.items, item, to, move(n), "part"),
+          items: afterStackMove(snapshot.items, item, to, move(n), PREVIEW_ID),
         },
-        rules.definitions,
+        // The new part inherits the source pin. It has no ID in the registry yet.
+        (i) => (i.id === PREVIEW_ID ? d : defs(i)),
         rules.liquidDensity,
         rules.pocketsId,
         rules.carryLimitKg,

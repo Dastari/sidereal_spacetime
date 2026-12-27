@@ -82,6 +82,7 @@ import {
   takeEconomyBack,
   type EconomyEffect,
 } from "./developer-economy";
+import { testItems, testGift, type GiftEffect } from "./developer-items";
 import { giveMoney, type MoneyEffect } from "./developer-money";
 import { setPatrol, type PatrolEffect } from "./developer-patrols";
 import {
@@ -199,6 +200,7 @@ type Effect =
         | { installed: false };
     }
   | ShopEffect
+  | GiftEffect
   | MoneyEffect
   | PatrolEffect
   | EconomyEffect;
@@ -1343,6 +1345,8 @@ function undo(w: Work, operationId: string): Effect {
       return setPatrol(w, effect.before);
     case "economy":
       return takeEconomyBack(w, effect.moves);
+    case "gift":
+      return testGift(w, effect, effect.itemId);
     case "money":
       return giveMoney(w, { ...effect, amount: -effect.amount });
   }
@@ -1444,6 +1448,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
     case "economy":
       if (change.reason) w.lines.push(change.reason);
       return changeEconomy(w, change.edits);
+    case "gift":
+      return testGift(w, change);
     case "money":
       return giveMoney(w, change);
     case "undo":
@@ -1604,6 +1610,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   shop: "station",
   stock: "station",
   economy: "goods",
+  gift: "person",
   money: "person",
 };
 /** Designs that can be put into the world now. */
@@ -1621,6 +1628,7 @@ export function developerDesigns(ctx: Context): string {
   }));
   return JSON.stringify({
     ship: [...published, ...shipped],
+    items: testItems(ctx.db),
     station: stationDesigns(ctx.db).map(({ id, name, detail }) => ({
       id,
       name,

@@ -4,6 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -434,9 +435,6 @@ export function stationPersonRooms(
 
 // -------------------------------------------------------------------- the step
 
-/** Testers count as staff until stations have staff. */
-const isStaff = (ctx: Context, owner: Context["sender"]) =>
-  !!ctx.db.stationTester.owner.find(owner);
 function walkersOf(
   ctx: Context,
   stationId: string,
@@ -468,7 +466,7 @@ function walkersOf(
           stationWaysOf(station).rooms.get(way.inner)!,
           person.body.id,
         ),
-      staff: isStaff(ctx, person.body.owner),
+      staff: stationStaff(ctx.db, person.body.owner),
       hangar: (padId) => !!hangarOf(ctx, person.body.id, stationId, padId),
       from:
         fromPlace && fromPlace.wing === at.wing && fromPlace.deck === at.deck
@@ -891,7 +889,7 @@ export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
   const state = stationLive(ctx, place.stationId).door(doorId);
   if (
     !leaving &&
-    !isStaff(ctx, actor.owner) &&
+    !stationStaff(ctx.db, actor.owner) &&
     !ctx.db.brokenLock?.id.find(lockKey(place.stationId, "door", way.id)) &&
     !validPass(ctx, actor.id, lockKey(place.stationId, "door", way.id)) &&
     !areaRight(
@@ -911,7 +909,7 @@ export function lockDoor(
   { doorId, locked }: { doorId: string; locked: boolean },
 ) {
   const { actor, place, way } = doorInReach(ctx, doorId, () => 4);
-  if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
+  if (!stationStaff(ctx.db, actor.owner)) throw new SenderError("Staff only");
   ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "release", way.id));
   ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "seal", way.id));
   secureDoor(ctx, place.stationId, way, locked);
@@ -953,7 +951,7 @@ export function closeGate(
     Math.hypot(at.x - gate.a[0], at.y - gate.a[1]) > 4
   )
     throw new SenderError("Go to the gate first");
-  if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
+  if (!stationStaff(ctx.db, actor.owner)) throw new SenderError("Staff only");
   const state = stationLive(ctx, place.stationId).gate(gateId);
   if (!!state?.closed === closed) return;
   if (!closed && state?.shows === "ready")

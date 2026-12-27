@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -287,7 +288,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
       label: lock.privateRoom ? "Private room" : label,
       grade,
       status,
-      actions: options(lock, !!ctx.db.stationTester.owner.find(actor.owner)),
+      actions: options(lock, stationStaff(ctx.db, actor.owner)),
     },
   ];
 }
@@ -382,11 +383,7 @@ function useControl(
       return deny("Stop first");
     }
   }
-  if (
-    !options(lock, !!ctx.db.stationTester.owner.find(actor.owner)).includes(
-      args.action,
-    )
-  )
+  if (!options(lock, stationStaff(ctx.db, actor.owner)).includes(args.action))
     return deny("No such control here");
   const { target, room } = lock,
     { action } = args,
@@ -433,7 +430,7 @@ function useControl(
   const zone = stationPlace(ctx, actor)!.station.plan.rooms.find(
     (r) => r.id === room,
   )!;
-  const staff = !!ctx.db.stationTester.owner.find(actor.owner);
+  const staff = stationStaff(ctx.db, actor.owner);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (action === "Use code") {
     if (!validPass(ctx, actor.id, lockKey(station, "code", room)))

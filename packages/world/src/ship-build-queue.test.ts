@@ -4,7 +4,7 @@ import {
   editDesignLines,
 } from "@sidereal/sim/vessel-lines";
 import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import * as worldModule from "./index";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import {
@@ -53,7 +53,12 @@ import {
 } from "./ship-build-queue";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import { setUpShelves } from "./station-economy";
-import { keptWithShip, noteShipIssue } from "./ship-kept-material";
+import {
+  keptWithShip,
+  noteShipIssue,
+  ownersPart,
+  takeKept,
+} from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { devicesOf, tanksOf } from "./ship-running";
@@ -1009,7 +1014,7 @@ it("refuses cancel away from a station when containers are full instead of overl
   expect(coords.size).toBe(returned.length);
 }, 120_000);
 
-it("builds an exterior hull tile via the drone build queue and applies it to the live ship (#940)", () => {
+function buildHullTile() {
   if (shipBuildMode(db()) !== "queue") {
     operator((ctx) =>
       worldModule.operatorSetShipBuildMode(ctx, {
@@ -1034,7 +1039,7 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
     profile: PLAYER_PROFILE,
   });
   expect(after.ok).toBe(true);
-  if (!after.ok) return;
+  if (!after.ok) throw Error("No valid hull tile");
   const ord = shipOrder(binding.doc, after.document, binding.catalog);
 
   operator((ctx) => {
@@ -1096,6 +1101,11 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
   expect(shipPrefabBinding(db(), S)!.doc.volumes[0]!.tiles.length).toBe(
     beforeTiles + 1,
   );
+  return cell;
+}
+
+it("builds an exterior hull tile via the drone build queue and applies it to the live ship (#940)", () => {
+  buildHullTile();
 }, 120_000);
 
 it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
@@ -1835,9 +1845,27 @@ it("keeps the material of a further free ship with that ship, and uses it first 
     expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
   };
   const { doc, catalog } = shipPrefabBinding(db(), S)!;
-  const [x, y] = hullRemoveCandidates(doc, catalog, PLAYER_PROFILE)[0]!;
+  // When run alone the starter hull has no spare tile to remove.
+  const [x, y] =
+    hullRemoveCandidates(doc, catalog, PLAYER_PROFILE)[0] ?? buildHullTile();
   operator((ctx) => {
     noteShipIssue(ctx, S);
+    // No stock kept yet. An owner's own material passes straight back.
+    const issued = ctx.db.shipIssue.shipId;
+    const writes = vi.fn();
+    const observed = {
+      db: Object.create(ctx.db, {
+        shipIssue: {
+          value: {
+            shipId: { find: (id: string) => issued.find(id), update: writes },
+          },
+        },
+      }),
+    };
+    const sheets = { "alloy-sheet": 3 };
+    expect(takeKept(observed, S, sheets)).toEqual({});
+    expect(ownersPart(observed, S, sheets)).toEqual(sheets);
+    expect(writes).not.toHaveBeenCalled();
     for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
       ctx.db.stationFreight.id.delete(row.id);
   });

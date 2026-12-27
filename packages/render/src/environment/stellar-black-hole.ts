@@ -5,6 +5,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { StarLook } from "@sidereal/content/stars";
+import { AREA_SKY, AREA_SKY_UNIFORMS } from "./area-sky";
 import { noise, skyPlates } from "./shaders";
 import {
   nearest,
@@ -24,8 +25,16 @@ const SEEN = "2.6";
 const lensSky = skyPlates
   .replace("varying vec3 vLocal;", "")
   .replace(/texture2D\((\w+),([\w.]+)\)/g, "texture2DLodEXT($1,$2,0.)");
+// Branches and discarded rays make implicit texture derivatives invalid on WebGPU.
+const lensArea = AREA_SKY.replace(
+  "vec3 areaSky(vec3 d){",
+  `
+vec4 lensSample(vec2 uv){return texture2DLodEXT(areaNoise,uv,0.);}
+vec3 areaSky(vec3 d){`,
+).replaceAll("texture2D(areaNoise,", "lensSample(");
 const fragment = (sky: boolean, cube: boolean) => /* glsl */ `
 ${lensSky}
+${sky ? "uniform float areaShare;\n" + lensArea : ""}
 ${cube ? "uniform samplerCube skyCube;" : ""}
 varying vec3 vRel;
 uniform vec3 eye;
@@ -40,6 +49,7 @@ vec3 behind(vec3 d){
  ${sky ? "" : "return vec3(0.);"}
  vec3 c=vec3(.005,.008,.028)+skyPictures(d);
  ${cube ? "c+=textureCubeLodEXT(skyCube,d,0.).rgb*gasStrength;" : ""}
+ ${sky ? "if(areaShare>.001)c=mix(c,areaSky(d),areaShare);" : ""}
  vec3 g=d*46.,i=floor(g);
  float h=hash31(i+3.1);
  if(h>.72){
@@ -144,9 +154,15 @@ export function createBlackHole(
       attributes: ["position"],
       uniforms: [
         ...["world", "viewProjection", "radius", "eye", "time", "axis"],
+        ...(options.sky ? ["areaShare", ...AREA_SKY_UNIFORMS] : []),
         ...["deep", "body", "core", "tint", "tint2", "gasStrength"],
       ],
-      samplers: ["nebula", "nebula2", ...(cube ? ["skyCube"] : [])],
+      samplers: [
+        "nebula",
+        "nebula2",
+        ...(options.sky ? ["areaNoise"] : []),
+        ...(cube ? ["skyCube"] : []),
+      ],
     },
   );
   // Seen from above, where the ships fly, the ring is nearly on edge: that is where it shows its arch.

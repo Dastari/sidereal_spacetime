@@ -483,7 +483,7 @@ function quartermaster({ guns, uniforms }: Quartermaster): ShopRule[] {
   ];
 }
 
-export const STATION_SHOPS: readonly StationShop[] = [
+const SHOPS: readonly StationShop[] = [
   {
     id: "weapons",
     planId,
@@ -813,6 +813,13 @@ export const STATION_SHOPS: readonly StationShop[] = [
     markup: 1,
     service: "freight",
   },
+];
+export const STATION_SHOPS: readonly StationShop[] = [
+  ...SHOPS,
+  ...SHOPS.filter((s) => s.planId === "tumbe").map((s) => ({
+    ...s,
+    planId: "nelcynda",
+  })),
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);

@@ -3,6 +3,7 @@
  * step writes down which of them an arm reaches (`character_cargo_reach`, on the deck `outside`), and
  * everything else is the one inventory of `scoped-inventory-authority.ts`.
  */
+import { stationStaff } from "./station-staff";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { prefabHull, worldToShip } from "@sidereal/sim/eva";
 import {
@@ -73,7 +74,7 @@ export function outsideReach(db: Db, characterId: string) {
           ...{ stationId, constructionInstanceId: row.instanceId, owner },
           ...{ visitId: visit.visitId, characterId },
           // Testers count as staff until stations have staff.
-          role: db.stationTester.owner.find(owner)
+          role: stationStaff(db, owner)
             ? ("staff" as const)
             : ("visitor" as const),
           admittedVia: "dock" as const,

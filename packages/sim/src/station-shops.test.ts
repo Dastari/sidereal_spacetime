@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { ITEM_QUALITIES, type ItemQuality } from "@sidereal/content/item-rolls";
-import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN,
+  NELCYNDA_PLAN,
+  TUMBE_PLAN,
+} from "@sidereal/content/station-plan";
 import {
   shopOffers,
   STATION_SHOPS,
@@ -25,14 +29,20 @@ import {
 import { stationDeckFrame } from "./station-walk";
 import {
   KEYSTONE_FURNISH,
+  NELCYNDA_FURNISH,
   TUMBE_FURNISH,
 } from "@sidereal/content/station-furnish";
 import { every } from "@sidereal/content/test-every";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  NELCYNDA = { plan: NELCYNDA_PLAN, furnish: NELCYNDA_FURNISH },
   TUMBE = { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH };
 /** The station a shop is on. */
 const homeOf = ({ planId }: { planId: string }) =>
-  planId === TUMBE_PLAN.id ? TUMBE : KEYSTONE;
+  planId === TUMBE_PLAN.id
+    ? TUMBE
+    : planId === NELCYNDA_PLAN.id
+      ? NELCYNDA
+      : KEYSTONE;
 
 const shop = stationShop("weapons")!;
 const def = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
@@ -168,13 +178,16 @@ describe("walking in a shop", () => {
   // Compiled once: every shop is walked on both.
   const stations = {
     "with its furniture": new Map(
-      [KEYSTONE, TUMBE].map((home) => [
+      [KEYSTONE, TUMBE, NELCYNDA].map((home) => [
         home,
         compileStation(home.plan, home.furnish),
       ]),
     ),
     "without a furniture list": new Map(
-      [KEYSTONE, TUMBE].map((home) => [home, compileStation(home.plan)]),
+      [KEYSTONE, TUMBE, NELCYNDA].map((home) => [
+        home,
+        compileStation(home.plan),
+      ]),
     ),
   };
   it("lets a customer of every shop reach the counter and every good, but not walk through them", () =>

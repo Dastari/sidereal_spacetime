@@ -88,6 +88,7 @@ export interface Look {
   on?: "star";
   time?: number;
   sky?: string;
+  reducedFlash?: boolean;
   props?: boolean;
   others?: SpaceBodyState[];
   star?: object;
@@ -182,6 +183,7 @@ const stars = {
       environment.update({
         ...{ id: l.sky ?? "deep-space", x: 0, y: 0, dt, enabled: true },
         reducedMotion: false,
+        reducedFlash: l.reducedFlash,
         bodies: [
           body,
           ...(l.others ?? []),

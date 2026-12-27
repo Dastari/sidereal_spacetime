@@ -86,7 +86,15 @@ export function drawHangarPanel(
     letIn(shipId: string, characterId: string, allowed: boolean): void;
   },
 ): Rect {
-  const r = { ...area, h: hangarPanelHeight(state) },
+  const row = ui.phone ? 48 : ROW;
+  const r = {
+      ...area,
+      h:
+        hangarPanelHeight(state) +
+        (ui.phone
+          ? linesOf(state).filter((line) => !("label" in line)).length * 10
+          : 0),
+    },
     { own } = state;
   if (!r.h) return r;
   drawPlate(ui, r, { accent: palette.blue });
@@ -105,8 +113,8 @@ export function drawHangarPanel(
     });
   let y = r.y + HEAD;
   for (const line of linesOf(state)) {
-    const at = { x: r.x + 10, y, w: r.w - 20, h: ROW };
-    y += heightOf(line);
+    const at = { x: r.x + 10, y, w: r.w - 20, h: row };
+    y += "label" in line ? LABEL : row + (ui.phone ? 8 : GAP);
     if ("label" in line)
       drawText(ui, line.label, at.x + 4, at.y + 4, {
         size: 13,
