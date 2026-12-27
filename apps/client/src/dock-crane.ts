@@ -5,6 +5,7 @@ import {
 import { nameText, actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
 import {
   cargoBayAt,
   dockCrane,
@@ -267,7 +268,7 @@ export function openDockCrane(
             disabled: pending || !selected.size,
             run: () =>
               void orders.send("", async () => {
-                const targets: DockTarget[] = JSON.parse(
+                const targets = readServerAnswer<DockTarget[]>(
                   await connection.procedures.previewDockCrane(request),
                 );
                 if (disposed) return;
