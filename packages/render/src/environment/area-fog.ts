@@ -29,11 +29,12 @@ import { SKY_PLANE, softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
-/** In a level view things come through the slices, and one that did so at once was cut in two and then clear.
- * There each slice covers in four turns, each a quarter of the dots of the picture: things come out of the fog
- * dot by dot. Between two turns lies this share of the way to the next slice. */
-const DOTS = 4,
-  DOT_STEP = "0.13";
+/** In a level view things come through the slices, and one that did so at once was cut in two and then clear. There
+ * each dot of a slice covers what lies behind another depth, so things come out of the fog dot by dot. That takes
+ * this share of the way from a slice to the next. */
+const DOTS = "0.60";
+/** Steeper down than this the view is one from above, where nothing comes through a slice. */
+const LEVEL = -0.78;
 export const FOG_LIGHTS = 8;
 /** Lines of glow that a strike leaves: its way in four pieces, and one arm. */
 export const FOG_TRAILS = 5;
@@ -54,24 +55,26 @@ uniform vec3 ahead;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
-varying vec3 fromEye;varying float thick;varying float part;varying float dots;
+varying vec3 fromEye;varying float thick;varying float part;varying float ahead_;
 void main(){
- float slice=floor(position.z);
- dots=floor((position.z-slice)*8.+.5);
- float u=(slice+.5)/span.z,k=span.y/span.x;
+ float u=(position.z+.5)/span.z,k=span.y/span.x;
  float depth=span.x*pow(k,u);
  vec3 ray=ahead+right*position.x+up*position.y;
  thick=depth*log(k)/span.z*length(ray);
  part=log(k)/span.z;
+ ahead_=depth;
  fromEye=ray*depth;
- // Its place in the picture and its fog stay the same, only what it covers is told at another depth.
- float before=dots<.5?1.:pow(k,(dots-2.5)*${DOT_STEP}/span.z);
- gl_Position=worldViewProjection*vec4(fromEye*before,1.);
+ gl_Position=worldViewProjection*vec4(fromEye,1.);
 }`;
 const fragmentSource = /* glsl */ `
 precision highp float;
-varying vec3 fromEye;varying float thick;varying float dots;
+varying vec3 fromEye;varying float thick;
 varying float part; // thickness over distance, the same for all slices
+#ifdef DOTS
+varying float ahead_;  // metres from the camera to the slice
+uniform vec4 depthOf; // from metres to depth
+float four(vec2 at){at=mod(floor(at),2.);return mod(2.*at.x+3.*at.y,4.);}
+#endif
 uniform sampler2D areaNoise;
 uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
 uniform vec4 fogFlow;   // where the ship is in it, metres across, how much of it counts
@@ -96,9 +99,6 @@ ${softCeiling(0.3, 2.2)}
 ${SKY_PLANE}
 ${PING_FOG_GLSL}
 void main(){
- // One of the four dots that this part of the slice draws.
- vec2 cell=mod(floor(gl_FragCoord.xy*.5),2.);
- if(dots>.5&&abs(dots-1.-(cell.x==cell.y?cell.x:2.+cell.y))>.5)discard;
  vec3 p=eye+fromEye;
  float len=length(p.xz);
  vec3 ray=normalize(fromEye);
@@ -258,6 +258,11 @@ void main(){
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
  gl_FragColor=vec4(c+grain/255./4.,a);
+#ifdef DOTS
+ float turn=(four(gl_FragCoord.xy)*4.+four(gl_FragCoord.xy*.5)+.5)/16.-.5;
+ float reaches=ahead_*exp(part*turn*${DOTS});
+ gl_FragDepthEXT=clamp((depthOf.x+depthOf.y/reaches)*depthOf.z+depthOf.w,0.,1.);
+#endif
 }`;
 
 /** Something that shines into the fog. */
@@ -350,49 +355,54 @@ export function createAreaFog(
   parent: TransformNode,
   noise: BaseTexture,
 ) {
-  const mesh = setMeshRole(new Mesh("area-fog", scene), "environment"),
-    positions: number[] = [],
+  const positions: number[] = [],
     indices: number[] = [];
-  const sheet = (z: number) => {
+  for (let i = SLICES - 1; i >= 0; i--) {
     const v = positions.length / 3;
-    positions.push(-1, -1, z, 1, -1, z, 1, 1, z, -1, 1, z);
+    positions.push(-1, -1, i, 1, -1, i, 1, 1, i, -1, 1, i);
     indices.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  }
+  /** The same slices for a view from above and for a level one. Only the second writes depth of its own: with that a
+   * card no longer leaves out what a hull covers, and from above a hull covers much. */
+  const make = (name: string, defines: string[]) => {
+    const mesh = setMeshRole(new Mesh(name, scene), "environment");
+    mesh.setVerticesData("position", positions);
+    mesh.setIndices(indices);
+    mesh.parent = parent;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.alphaIndex = AREA_FOG_ORDER;
+    const material = new ShaderMaterial(
+      name,
+      scene,
+      { vertexSource, fragmentSource },
+      {
+        attributes: ["position"],
+        uniforms: [
+          ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
+          ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
+          ...["fogStrike", "fogStrikeHue", "fogThreads"],
+          ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo", "fogEdge"],
+          ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
+          ...(defines.length ? ["depthOf"] : []),
+          ...PING_FOG_UNIFORMS,
+        ],
+        samplers: ["areaNoise", "fogBody"],
+        needAlphaBlending: true,
+        defines,
+      },
+    );
+    material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    material.disableDepthWrite = true;
+    material.backFaceCulling = false;
+    material.setTexture("areaNoise", noise);
+    material.setTexture("fogBody", noise);
+    mesh.material = material;
+    mesh.setEnabled(false);
+    return { mesh, material };
   };
-  // Seen from above, then in a level view.
-  for (let i = SLICES - 1; i >= 0; i--) sheet(i);
-  for (let i = SLICES - 1; i >= 0; i--)
-    for (let dots = 1; dots <= DOTS; dots++) sheet(i + dots / 8);
-  mesh.setVerticesData("position", positions);
-  mesh.setIndices(indices);
-  mesh.parent = parent;
-  mesh.isPickable = false;
-  mesh.alwaysSelectAsActiveMesh = true;
-  mesh.alphaIndex = AREA_FOG_ORDER;
-  const material = new ShaderMaterial(
-    "area-fog",
-    scene,
-    { vertexSource, fragmentSource },
-    {
-      attributes: ["position"],
-      uniforms: [
-        ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
-        ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
-        ...["fogStrike", "fogStrikeHue", "fogThreads"],
-        ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo", "fogEdge"],
-        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
-        ...PING_FOG_UNIFORMS,
-      ],
-      samplers: ["areaNoise", "fogBody"],
-      needAlphaBlending: true,
-    },
-  );
-  material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
-  material.disableDepthWrite = true;
-  material.backFaceCulling = false;
-  material.setTexture("areaNoise", noise);
-  material.setTexture("fogBody", noise);
-  mesh.material = material;
-  mesh.setEnabled(false);
+  const above = make("area-fog", []),
+    level = make("area-fog-level", ["#define DOTS"]);
   // Under and over the slices, which go where it has come. The stream round the ships lies over both.
   const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER);
   const axes = createViewAxes(),
@@ -409,39 +419,61 @@ export function createAreaFog(
     flowAt = new Vector4(0, 0, 1, 0),
     threads = new Vector4(),
     pingHue = new Vector4(),
+    depthOf = new Vector4(),
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
     hue = new Array<number>(FOG_LIGHTS * 4).fill(0),
     trailFrom = new Array<number>(FOG_TRAILS * 4).fill(0),
     trailTo = new Array<number>(FOG_TRAILS * 4).fill(0);
   let last: { x: number; y: number; age: number } | undefined;
-  material.setArray4("fogLightAt", at);
-  material.setArray4("fogLightHue", hue);
-  material.setFloat("fogLights", 0);
+  for (const { material } of [above, level]) {
+    material.setArray4("fogLightAt", at);
+    material.setArray4("fogLightHue", hue);
+    material.setFloat("fogLights", 0);
+  }
   return {
-    mesh,
+    /** The slices, seen from above and in a level view: at most one of them is drawn. */
+    meshes: [above.mesh, level.mesh] as const,
     /** Where the ship is in the banks, for what drifts with them. */
     place: place as Readonly<Vector4>,
     /** The sheets of the fog out of sight. */
     far: far.meshes,
     /** Asked in each picture until it is: every time a part is done. */
-    ready: () => far.ready() && material.isReady(mesh),
+    ready: () =>
+      far.ready() &&
+      [above, level].every(({ mesh, material }) => material.isReady(mesh)),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
       const { fog } = now,
         on = !!camera && shown > 0.001 && fog.density > 0.002,
         out = camera && now.far && now.far.shown > 0.001 ? now.far : undefined;
-      mesh.setEnabled(on);
       // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
-      material.setTexture("fogBody", now.flow?.body ?? noise);
+      for (const { mesh, material } of [above, level]) {
+        mesh.setEnabled(false);
+        material.setTexture("fogBody", now.flow?.body ?? noise);
+      }
       if (!camera || (!on && !out)) return void far.update(false);
+      const engine = scene.getEngine(),
+        { ahead, right, up } = axes.of(
+          camera,
+          engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
+        ),
+        { mesh, material } = ahead.y > LEVEL ? level : above;
+      mesh.setEnabled(on);
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
-      const { ahead, right, up } = axes.of(
-        camera,
-        scene.getEngine().getRenderWidth() /
-          Math.max(1, scene.getEngine().getRenderHeight()),
-      );
+      if (material === level.material) {
+        const m = camera.getProjectionMatrix().m,
+          half = (engine as { isNDCHalfZRange?: boolean }).isNDCHalfZRange;
+        material.setVector4(
+          "depthOf",
+          depthOf.set(
+            ...([m[10]! / m[11]!, m[14]!] as const),
+            half ? 1 : 0.5,
+            half ? 0 : 0.5,
+          ),
+        );
+      }
       const [first, end] = fogSpan(eye.y, ahead, right, up, fog.reachM);
       material.setVector3("ahead", ahead);
       material.setVector3("right", right);
@@ -449,11 +481,8 @@ export function createAreaFog(
       // Draw the tail of the far-to-near index buffer. The shader integrates the
       // same depth span and optical thickness, even with fewer samples.
       const slices = qualityOf(scene).fogSamples;
-      const level = ahead.y > -0.78,
-        sheets = level ? DOTS : 1;
-      mesh.subMeshes[0]!.indexStart =
-        ((level ? SLICES : 0) + (SLICES - slices) * sheets) * 6;
-      mesh.subMeshes[0]!.indexCount = slices * sheets * 6;
+      mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
+      mesh.subMeshes[0]!.indexCount = slices * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
       material.setVector3("eye", eye);
       // Four banks and lanes to a turn of the picture. It goes on from where it is: when the size of the
@@ -553,8 +582,10 @@ export function createAreaFog(
     },
     dispose() {
       far.dispose();
-      mesh.dispose();
-      material.dispose();
+      for (const { mesh, material } of [above, level]) {
+        mesh.dispose();
+        material.dispose();
+      }
     },
   };
 }
