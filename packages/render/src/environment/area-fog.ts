@@ -78,6 +78,7 @@ uniform float fogStrikeWide; // how large its glow is, 1 for a strike beside the
 uniform vec4 fogTrailFrom[${FOG_TRAILS}]; // place from the ship, how bright
 uniform vec4 fogTrailTo[${FOG_TRAILS}]; // and how bright there
 uniform vec4 fogThreads; // colour of their light, and how many
+uniform float fogPoint; // metres of a point of the picture that is 1 m away
 uniform vec2 fogEdge; // how fast it gets thicker with each metre to the side, seen from above
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
@@ -216,7 +217,7 @@ void main(){
    vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
    vec4 wide;vec4 jag;vec2 on;
    // Metres of a point of the picture on the sheet: across the view, and along it, where the sheet lies slanted.
-   float point=fogFar.z*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
+   float point=fogPoint*sheet*length(fromEye),slant=point/max(.03,abs(ray.y)),coarse=mix(point,slant,.7);
    vec2 here=threadField(q,ray.y<0.,coarse,wide,jag,on);
    vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.+3.5));
    vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
@@ -228,17 +229,21 @@ void main(){
     vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
     // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
     // banks squeeze a thread.
-    vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.);
+    vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
     float texel=1./(281.6*s);
     vec2 reach=max(vec2(point,slant),vec2(.5*texel));
-    vec2 aside=(threadField(q+vec2(-onward.y,onward.x)*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here)/reach.x;
-    vec2 ahead=(threadField(q+onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here)/reach.y;
+    // Half of what it changes both ways together. At a sharp rim that is the same for the point in the middle of it
+    // and for the two beside it, so that they are equally bright.
+    vec2 aside=(abs(threadField(q+beside*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here)
+     +abs(threadField(q-beside*reach.x,ray.y<0.,coarse,wide_,jag_,on_)-here))*.5/reach.x;
+    vec2 ahead=(abs(threadField(q+onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here)
+     +abs(threadField(q-onward*reach.y,ray.y<0.,coarse,wide_,jag_,on_)-here))*.5/reach.y;
     vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
     // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
     // nothing it goes out.
-    some*=smoothstep(vec2(12.),vec2(4.),sqrt(aside*aside+ahead*ahead)/rest);
+    some*=smoothstep(vec2(8.),vec2(3.),sqrt(aside*aside+ahead*ahead)/rest);
     float fine=.16+far*.0022;
-    vec2 w=max(vec2(fine),.8*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
+    vec2 w=max(vec2(fine),1.2*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
     vec2 core=smoothstep(w*2.,w*.4,m)*pow(fine/w,vec2(.85));
     vec2 glow=exp(-m/near)*.374/near+exp(-m/wider)*.65/wider;
     float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
@@ -372,6 +377,7 @@ export function createAreaFog(
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue", "fogThreads"],
         ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo", "fogEdge"],
+        "fogPoint",
         ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
         ...PING_FOG_UNIFORMS,
       ],
@@ -494,6 +500,9 @@ export function createAreaFog(
       material.setArray4("fogTrailTo", trailTo);
       const strikeHue = Vector3.FromArray(strike?.hue ?? [0, 0, 0]);
       material.setVector3("fogStrikeHue", strikeHue);
+      // Known at the helm too, where nothing is drawn of what lies far out.
+      const point = (2 * up.length()) / scene.getEngine().getRenderHeight();
+      material.setFloat("fogPoint", point);
       material.setVector4(
         "fogFar",
         far.update(
@@ -513,7 +522,7 @@ export function createAreaFog(
             size: farSize.set(turns, out.shown, now.age, light),
             glow: Vector3.FromArray(out.fog.glow).scaleInPlace(seen),
             ...{ strike: strikeAt, strikeWide: strike?.wide ?? 1 },
-            point: (2 * up.length()) / scene.getEngine().getRenderHeight(),
+            point,
             sun: now.sun,
           },
         ) as Vector4,
