@@ -5358,6 +5358,8 @@ async function buildWorld(
         gpu: stats?.gpuFrameMs,
       };
     },
+    /** Pictures a second of the cameras on screens. 0: they stand still. */
+    cameraRate: () => renderQuality.cameras,
     getGraphicsSettings() {
       return graphics.snapshot();
     },

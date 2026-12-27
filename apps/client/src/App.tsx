@@ -2960,6 +2960,7 @@ export default function App({
         view = shipScreensView({ ...shipView, screens });
       return shipPanelCameras(shipDoc, screens, view, screenId);
     },
+    still: () => view.current?.cameraRate() === 0,
     wirable(screenId) {
       const { shipDoc, ownsCurrentShip } = panelFacts.current,
         db = connection.current?.db;

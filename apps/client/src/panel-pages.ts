@@ -27,6 +27,8 @@ export function createPanelPages(host: {
   berths(): readonly BerthNow[] | undefined;
   /** What a camera panel offers. Undefined: the server tells this player nothing. */
   cameras(screenId: string): CamerasNow | undefined;
+  /** Camera pictures stand still at the graphics quality of this player. */
+  still?(): boolean;
   choose(screenId: string, cameraId: string): void;
   /** Every camera of the own ship, for its owner. Those of a station are wired by its plan. */
   wirable(screenId: string): readonly WirableCamera[];
@@ -41,7 +43,10 @@ export function createPanelPages(host: {
   function create(id: string, page: PageKind): ScreenSource | undefined {
     if (page === "cameras")
       return createCamerasSource(
-        () => host.cameras(id),
+        () => {
+          const now = host.cameras(id);
+          return now && { ...now, still: host.still?.() };
+        },
         {
           choose: (cameraId) => host.choose(id, cameraId),
           wirable: () => host.wirable(id),
