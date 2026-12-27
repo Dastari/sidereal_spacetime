@@ -351,8 +351,11 @@ def refitgal():
     for x in (12.0, 18.0, 34.0, 40.0):
         r.wall("n", x - 1, ["bench.2"])
         r.green(x + 1.7, 5.2, ("plant.big", "plant.fern")[int(x) % 4 == 0])
-    r.wall("s", 8.0, ["locker.row.2"] * 4 + ["rack.paint"])
-    r.wall("s", 28.0, ["bench.work.3", 0.3, "cabinet.power", "cabinet.power"])
+    # Only low things on this side: the camera would see the backs of lockers.
+    r.wall("s", 8.0, ["rack.luggage.2", 0.4, "bench.2", 0.4, "bench.2", 0.4, "rack.luggage.2"])
+    r.wall("s", 28.0, ["bench.2", 0.4, "bench.2"])
+    for x in (6.6, 33.6):
+        r.green(x, 0.8, "plant.fern")
     r.wall("e", 1.0, ["vend.drink", "vend.snack", "bin.sort"])
     # Carpets before the glass, and tables for whoever waits until the ship is ready.
     for x in (42.6, 14.0, 37.6):
