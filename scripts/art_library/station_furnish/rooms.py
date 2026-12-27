@@ -798,6 +798,7 @@ def hotel():
 def silos():
     """Raw stock silos beside the refinery."""
     r = Room("silos", window=(22, 22, 40, 40))
+    r.pipe_returns = True
     for x in (3, 7.4, 11.8):
         r.put("tank.4", x, 37)
     for y in (32.4, 28.0, 23.6):
@@ -825,7 +826,7 @@ def silos():
     r.put("pipe.pump", 36.5, y, 0, "cargo:amber")
     for i in range(3):
         r.put("pipe.straight", 32.5, y - 1 - i, 90, "cargo:amber")
-    r.put("pipe.riser", 32.5, y - 4, 90, "cargo:amber")
+    r.put("pipe.riser", 32.5, y - 4, 90, "cargo:amber")["draw_offset"] = (0, 0, 180)
     for i in range(4):
         r.put("rail.guard.2", 29.5 + i * 2, 25.6)
     r.put("cabinet.power", 29.0, 28.8, 90)

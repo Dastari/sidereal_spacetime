@@ -59,6 +59,7 @@ import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
 import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
+import { answersPing, createSensorPings } from "./sensor-ping";
 import { createSelectionSilhouette } from "./selection-silhouette";
 import { createGraphicsSettings } from "./graphics-settings";
 import { createBuildHologram } from "./build-hologram";
@@ -218,6 +219,35 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "build hologram");
     expect(modules).toBeGreaterThanOrEqual(4);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles a sensor ping, for single things and both kinds of copies", async () => {
+    const scene = sceneWithCamera(),
+      kinds = {
+        single: () => {},
+        copied: (mesh: Mesh) =>
+          void answersPing(mesh.createInstance("copy"), "rock"),
+        thin: (mesh: Mesh) =>
+          void mesh.thinInstanceSetBuffer(
+            "matrix",
+            new Float32Array(Matrix.Identity().asArray()),
+          ),
+      };
+    for (const [kind, prepare] of Object.entries(kinds)) {
+      const mesh = CreateBox(kind, {}, scene);
+      mesh.material = new StandardMaterial(kind, scene);
+      answersPing(mesh, "ship", { shipId: kind });
+      prepare(mesh);
+    }
+    const pings = createSensorPings(scene);
+    const failed = harness.failures.length,
+      stages = harness.glslStages.count;
+    await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
+    expectClean(harness.failures.slice(failed), "sensor ping");
+    // The front, the hologram, and what answers: alone and as copies.
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(8);
+    pings.dispose();
     scene.dispose();
   }, 30_000);
 

@@ -353,7 +353,7 @@ export function overheadSign(
   now: GuideNow = {},
 ) {
   const { way, look = PANEL_LOOKS.normal } = now;
-  const { sides, at, width, height, bottom } = overheadBox(
+  const { sides, at, width, height, bottom, offsetX, offsetY } = overheadBox(
     sign,
     room,
     !!(out.painter && now.strip),
@@ -362,6 +362,8 @@ export function overheadSign(
     at,
     width,
     height: height + bottom - SIGN_BOTTOM_M,
+    offsetX,
+    offsetY,
   });
   backToBack(
     out,
@@ -455,7 +457,13 @@ function signFrame(
   floorZ: number,
   facing: StationFacing,
   room: StationRect,
-  board: { at: StationPoint; width: number; height: number },
+  board: {
+    at: StationPoint;
+    width: number;
+    height: number;
+    offsetX: number;
+    offsetY: number;
+  },
 ) {
   if (!frame?.posts.length) {
     // A beam from wall to wall would be a dark line through the whole picture.
@@ -480,18 +488,48 @@ function signFrame(
     out,
     // An end without a post is held by the wall and stops at its face.
     [
-      Math.max(room[0] + WALL_FACE_M, Math.min(a[0], b[0]) - pad),
-      Math.max(room[1] + WALL_FACE_M, Math.min(a[1], b[1]) - pad),
+      Math.max(
+        room[0] + WALL_FACE_M,
+        (board.offsetY
+          ? Math.min(a[0], b[0], board.at[0] - board.width / 2)
+          : Math.min(a[0], b[0])) +
+          board.offsetX -
+          pad,
+      ),
+      Math.max(
+        room[1] + WALL_FACE_M,
+        Math.min(a[1], b[1]) + board.offsetY - pad,
+      ),
       z - 0.14,
     ],
     [
-      Math.min(room[2] - WALL_FACE_M, Math.max(a[0], b[0]) + pad),
-      Math.min(room[3] - WALL_FACE_M, Math.max(a[1], b[1]) + pad),
+      Math.min(
+        room[2] - WALL_FACE_M,
+        Math.max(a[0], b[0]) + board.offsetX + pad,
+      ),
+      Math.min(
+        room[3] - WALL_FACE_M,
+        Math.max(a[1], b[1]) + board.offsetY + pad,
+      ),
       z,
     ],
     STEEL,
   );
   for (const [x, y] of posts) {
+    if (board.offsetY > 0)
+      boxPart(
+        out,
+        [x - pad, y + 0.07, z - 0.14],
+        [x + pad, y + board.offsetY - pad, z],
+        STEEL,
+      );
+    if (board.offsetX < 0)
+      boxPart(
+        out,
+        [x + board.offsetX + pad, y - pad, z - 0.14],
+        [x - 0.07, y + pad, z],
+        STEEL,
+      );
     boxPart(out, [x - 0.07, y - 0.07, floorZ], [x + 0.07, y + 0.07, z], STEEL);
     // A wider foot with a warm lamp, so nobody walks into it.
     boxPart(

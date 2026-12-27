@@ -6,6 +6,7 @@ import { qualityOf } from "../quality-presets";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { rockHash } from "@sidereal/sim/rock-shape";
 import type { RockField } from "../mining/look/field";
+import { answersPing } from "../sensor-ping/answers";
 
 const CELL_M = 105,
   /** Cells to each side of the ship. */
@@ -76,6 +77,7 @@ export function createDeepRocks(root: TransformNode, make: RockField) {
           made = true;
           const { node, detail } = make({ id: `deep-${rock.key}`, ...rock });
           detail(DEEP_PX);
+          answersPing(node, "deep");
           node.parent = root;
           node.rotation.set(rock.seed % 7, rock.seed % 5, rock.seed % 3);
           here.set(rock.key, (there = { node, rock, age: 0 }));

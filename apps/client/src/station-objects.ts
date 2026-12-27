@@ -14,7 +14,7 @@ import {
   FACTION_EMBLEMS,
 } from "@sidereal/content/faction-emblems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { productName } from "@sidereal/content/item-sources";
 import {
   NPC_MANNER_TEXT,
   npcId,
@@ -177,9 +177,7 @@ function linePart(
   const layout = JSON.parse(line.layoutJson) as FactoryLayout,
     itemName = (item: string) => {
       const id = stockId(item);
-      const name =
-        manufacturingCatalog().get(id)?.name ??
-        safeInventoryDefinition(id)?.name;
+      const name = productName(id) ?? safeInventoryDefinition(id)?.name;
       return name && name + gradeMark(item);
     };
   switch (sort) {
