@@ -9,6 +9,9 @@ import {
   SOLAR_SYSTEM_BODY_LIMIT,
   solarBodyForLegacyKey,
 } from "@sidereal/content/shared-system";
+import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { berthRoute, pointAlong } from "@sidereal/sim/station-lanes";
+import { stationToWorld } from "@sidereal/sim/station-docking";
 import { LAB_HULL } from "@sidereal/content/space";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
@@ -61,6 +64,7 @@ export interface SharedWorldDatabase {
   /** Not there in the databases of older tests. */
   systemMapDefinition?: { id: { find(id: string): unknown } };
   stationPlanHost?: { by_system: { filter(id: string): Iterable<Station> } };
+  stationBerthState?: {key:{find(key:string): {closed:boolean}|null|undefined}};
   stationTester?: { owner: { find(owner: Identity): unknown } };
   stationFound?: { key: { find(key: string): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
@@ -310,11 +314,11 @@ export function reserveBerth(
   systemId: string,
   ownRadiusM?: number,
   owner?: Identity,
-  keystoneOnly = false,
+  starterPort?: "keystone" | "nelcynda",
 ) {
   if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     throw new SenderError(SYSTEM_FULL);
-  const berth = freeBerth(db, systemId, ownRadiusM, owner, keystoneOnly);
+  const berth = freeBerth(db, systemId, ownRadiusM, owner, starterPort);
   if (!berth) throw new SenderError("No safe shared-system berth available");
   return berth;
 }
@@ -344,7 +348,7 @@ export function freeBerth(
   systemId: string,
   ownRadiusM?: number,
   owner?: Identity,
-  keystoneOnly = false,
+  starterPort?: "keystone" | "nelcynda",
 ) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
@@ -384,7 +388,7 @@ export function freeBerth(
           owner,
         ),
     ),
-    near = known.find(({ planId }) => planId === "keystone") ?? known[0];
+    near = known.find(({ planId }) => planId === "keystone") ?? known.find(s=>s.planId!=="nelcynda");
   const free = (berth: { x: number; y: number }) =>
     obstacles.every(
       (o) => Math.hypot(berth.x - o.x, berth.y - o.y) > own + o.radius + 4,
@@ -392,7 +396,20 @@ export function freeBerth(
     stations.every(
       (host) => distanceToStation(db, host, berth) > own + STATION_CLEAR_M,
     );
-  if (keystoneOnly) {
+  if(starterPort==="nelcynda"){
+    const host=known.find(s=>s.stationId===starterPort && s.planId===starterPort);
+    if(!host) return;
+    // Alternate the two marked axes before trying another place on one.
+    const lanes=["P1","P2"].filter(id=>!db.stationBerthState?.key.find(host.stationId+"/"+id)?.closed)
+      .map(id=>berthRoute(NELCYNDA_PLAN,id)!.inbound);
+    for(let s=0;s<=STATION_CLEAR_M;s+=50)
+      for(const lane of lanes) {
+        const [x,y]=stationToWorld(host,pointAlong(lane,s).at);
+        if(free({x,y})) return {x,y};
+      }
+    return;
+  }
+  if (starterPort) {
     const port = known.find((s) => s.stationId === "keystone");
     if (port)
       for (const berth of aboutStation(port)) if (free(berth)) return berth;

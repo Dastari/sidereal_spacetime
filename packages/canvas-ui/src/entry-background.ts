@@ -100,6 +100,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     story = STORIES[0],
     faction = story.faction,
     perk = story.perk;
+  let pirate=false;
   let reviewed: string | undefined;
   const single = () => ui.width < 1000 || ui.height < 600;
   const go = (next: Page) => {
@@ -223,6 +224,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       c.words(
         !offer
           ? "Loading your start…"
+          : pirate ? offer.pirateOffer ? aboard + " by Nelcynda. Follow the pad lights and take a message at the fuel counter. Stop for a free Watch check at your first guarded port." : "Pirate start unavailable. Choose the ordinary start to keep this story."
           : offer.place === "later"
             ? "Your ship is assigned later."
             : offer.place === "keystone"
@@ -230,6 +232,11 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
                 " near Keystone. Dock and ask for your first job at General goods."
               : aboard + ", in open space.",
       );
+      if(!review && offer){
+        if(offer.pirateOffer || pirate)
+          drawButton(ui,"change-start",pirate?"Use ordinary start":"Start at pirate port",c.row(44),()=>{pirate=!pirate;changed();},{disabled:busy,icon:"compass"});
+        else c.words("Pirate start needs an open port and a compatible starter ship. You can still choose any story.",palette.muted,15);
+      }
       for (const [id, label, value, open] of [
         [
           "factions",
@@ -331,11 +338,12 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
           if (review === small) gear(c);
         }
       });
+    const selected=pirate ? offer?.pirateOffer : offer?.offer;
     const issue =
       error ||
-      (!offer?.offer
+      (!selected && pirate ? "Pirate start unavailable. Choose another start." : !selected
         ? "Waiting for starting conditions…"
-        : review && reviewed !== offer.offer
+        : review && reviewed !== selected
           ? "Start changed. Go back to review."
           : "");
     const bar = l.bar;
@@ -369,7 +377,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         () => {
           if (preview) go("details");
           else if (!review) {
-            reviewed = offer?.offer;
+            reviewed = selected;
             go("review");
           } else if (reviewed)
             submit({ story: story.id, faction, perk, offer: reviewed });
@@ -380,7 +388,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
           disabled:
             busy ||
             (!preview &&
-              (!offer?.offer || (review && offer.offer !== reviewed))),
+              (!selected || (review && selected !== reviewed))),
           fontSize: 17,
         },
       );
