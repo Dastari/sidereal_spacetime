@@ -64,6 +64,11 @@ export interface PageScreensFrame {
 }
 /** Nobody reads a page this small, pixels of the player's screen. */
 const LEAST_PX = 12;
+/** A device with a housing of its own stands there long after its page is too small
+ * to read: in a small window that is the usual view of a till. */
+const HOUSING_PX = 3;
+const hasHousing = ({ mount }: PageScreen) =>
+  mount === "desk" || mount === "wall";
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
 /** In use, everything farther than this before the glass is left out. */
@@ -352,8 +357,7 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
-    const own = screen.mount === "desk" || screen.mount === "wall",
-      stand = own ? standOf(screen) : undefined,
+    const stand = hasHousing(screen) ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
         : createScreenLight(scene, `page-screen:${screen.id}:light`, {
@@ -478,7 +482,10 @@ export function attachPageScreens(
       let changed = false;
       used = inUse;
       player = camera;
-      const near = range(camera, LEAST_PX),
+      const page = range(camera, LEAST_PX),
+        housing = range(camera, HOUSING_PX),
+        near = (screen: PageScreen, now: boolean) =>
+          (hasHousing(screen) ? housing : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
         readable: Shown[] = [];
       for (const screen of list) {
