@@ -64,7 +64,8 @@ it("fires, reloads, clicks empty and is handled with fitting recordings, for eve
             ? "plasma"
             : "ballistic",
     );
-    expect(key).toBe(own!.suppressed ? key : `${damage}.${family}`);
+    if (legend?.silenced) expect(own!.suppressed).toBe(true);
+    if (!own!.suppressed) expect(key).toBe(`${damage}.${family}`);
     expect(key.startsWith("quiet.")).toBe(!!own!.suppressed);
     // Look and sound agree on the class, also when the look is the weapon's own.
     const item = CREW_ITEMS.find((i) => i.id === id) ?? { id };
@@ -93,6 +94,7 @@ it("gives every suppressed weapon its own quiet shot", () =>
       "assault-rifle",
       "sniper-rifle",
       "shotgun",
+      "heavy-gun",
     ] as const,
     (family) => {
       const loud = soundProfile({ profile: `ballistic.${family}` });

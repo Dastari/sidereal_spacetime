@@ -51,7 +51,12 @@ export function drawPatchButton(
     ui,
     "patch-by-hand-" + targetId,
     `Patch · ${Math.round(seconds)} s`,
-    { x: r.x, y: r.y, w: Math.min(200, r.w), h: 36 },
+    {
+      x: r.x,
+      y: r.y,
+      w: ui.phone ? r.w : Math.min(200, r.w),
+      h: ui.phone ? 48 : 36,
+    },
     () => work?.(targetId, false),
     {
       icon: "patch",
@@ -60,10 +65,10 @@ export function drawPatchButton(
       fontSize: 14,
     },
   );
-  let y = r.y + 44;
-  for (const line of ui.wrap(note, r.w, 13, "body")) {
+  let y = r.y + (ui.phone ? 56 : 44);
+  for (const line of ui.wrap(note, r.w, 14, "body")) {
     drawText(ui, line.trimEnd(), r.x, y, {
-      size: 13,
+      size: 14,
       face: "body",
       color: palette.muted,
     });
@@ -121,7 +126,12 @@ export function drawPartRepair(
     ui,
     "repair-by-hand-" + targetId,
     `Repair · ${Math.round(repair.repairS)} s`,
-    { x: r.x, y, w: Math.min(200, r.w), h: 36 },
+    {
+      x: r.x,
+      y,
+      w: ui.phone ? r.w : Math.min(200, r.w),
+      h: ui.phone ? 48 : 36,
+    },
     () => work(targetId, true),
     {
       variant: "primary",
@@ -135,7 +145,7 @@ export function drawPartRepair(
       fontSize: 14,
     },
   );
-  y += 46;
+  y += ui.phone ? 56 : 46;
   if (condition <= 0)
     y += drawPatchButton(
       ui,
@@ -150,11 +160,16 @@ export function drawPartRepair(
       ui,
       "drones-first-" + targetId,
       first ? "Let the drones choose" : "Drones here first",
-      { x: r.x, y, w: Math.min(200, r.w), h: 36 },
+      {
+        x: r.x,
+        y,
+        w: ui.phone ? r.w : Math.min(200, r.w),
+        h: ui.phone ? 48 : 36,
+      },
       () => aimDrones(targetId, !first),
       { icon: "wrench", disabled: !ready, fontSize: 14 },
     );
-    y += 44;
+    y += ui.phone ? 56 : 44;
   }
   if (strip && repair.donors?.length) {
     for (const donor of repair.donors) {
@@ -165,7 +180,12 @@ export function drawPartRepair(
           "Strip",
           `${donor.name} · ${Math.round(donor.condition * 100)} %`,
         ),
-        { x: r.x, y, w: Math.min(320, r.w), h: 36 },
+        {
+          x: r.x,
+          y,
+          w: ui.phone ? r.w : Math.min(320, r.w),
+          h: ui.phone ? 48 : 36,
+        },
         () => strip(targetId, donor.id),
         {
           icon: "wrench",
@@ -174,16 +194,16 @@ export function drawPartRepair(
           fontSize: 14,
         },
       );
-      y += 42;
+      y += ui.phone ? 56 : 42;
     }
     for (const line of ui.wrap(
       "Its health moves into this part, and the stripped part is dead.",
       r.w,
-      13,
+      14,
       "body",
     )) {
       drawText(ui, line.trimEnd(), r.x, y, {
-        size: 13,
+        size: 14,
         face: "body",
         color: palette.muted,
       });

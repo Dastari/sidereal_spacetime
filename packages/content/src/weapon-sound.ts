@@ -8,8 +8,8 @@ import {
 import { SILENCED_GUN_IDS, silencedId } from "./silencers";
 import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
 
-/** Families that have a recorded suppressed shot. */
-export type SuppressedFamily = Exclude<WeaponFamily, "heavy-gun" | "launcher">;
+/** Families served by a recorded suppressor bank. */
+export type SuppressedFamily = Exclude<WeaponFamily, "launcher">;
 
 /** Seconds into a reload when the old rounds leave, the new ones are home and the action closes. */
 export interface ReloadTimes {
@@ -44,7 +44,7 @@ const CYLINDER = new Set(["mandrel-ballistic", "barbican-ballistic"]);
 
 /** The sound of one shot, quiet when the gun is silenced. No quiet machine gun has been recorded yet. */
 const shotOf = ({ fxProfile, silenced }: GunItem): WeaponSound =>
-  silenced && fxProfile !== "ballistic.heavy-gun"
+  silenced
     ? {
         profile: fxProfile as `ballistic.${SuppressedFamily}`,
         suppressed: true,

@@ -31,6 +31,21 @@ export async function loadWornItem(
   worn: WornModel,
   own?: CrewAppearance,
 ) {
+  const asset = await wornAsset(scene, d, worn, own);
+  asset.addAllToScene();
+  const root = new TransformNode("item-model", scene);
+  for (const node of asset.rootNodes) node.parent = root;
+  root.scaling.setAll(CREW_STUDY_SCALE);
+  return { asset, root };
+}
+
+/** Shelves bake the same cut and palette without adding a skinned model to the scene. */
+export async function wornAsset(
+  scene: Scene,
+  d: { id: string },
+  worn: WornModel,
+  own?: CrewAppearance,
+) {
   const asset = await loadFlightlinePart(scene, worn.file);
   const meshes = asset.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
   if (worn.regions) cutToRegions(meshes, worn.regions);
@@ -42,9 +57,5 @@ export async function loadWornItem(
     colours,
     CREW_STUDY.parts[worn.part].families,
   );
-  asset.addAllToScene();
-  const root = new TransformNode("item-model", scene);
-  for (const node of asset.rootNodes) node.parent = root;
-  root.scaling.setAll(CREW_STUDY_SCALE);
-  return { asset, root };
+  return asset;
 }
