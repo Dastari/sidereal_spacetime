@@ -487,6 +487,11 @@ def exchange():
     r.wall("e", 5.0, ["chart.orbit", 0.4, "chart.orbit"])
     r.wall("w", 0.8, ["locker.row.2", "locker.row.2"])
     r.wall("w", 10.4, ["vend.drink", 0.3, "bench.2"])
+    # Where people wait and talk about a price, and where the staff sit.
+    r.put("rug.6", 9.0, 9.8)
+    r.put("rug.6", 14.0, 5.2)
+    r.put("rug.4", 4.2, 5.2)
+    _nook(r, 4.2, 5.2)
     t = r.put("table.council", 9.0, 9.8)
     for x in (-1.8, -0.6, 0.6, 1.8):
         r.put("chair.desk", 9 + x, 8.2, 180)
@@ -696,7 +701,22 @@ def h3():
 
 
 def ore():
-    return _bay("ore", 40, 20, 10, (22, 0, 40, 20), side=False, hopper=True)
+    """Ore on its way down to the hoppers of the works: four bunkers in a row, and what came in by the piece."""
+    r = _bay("ore", 40, 20, 10, (4, 0, 28, 20), side=False, hopper=True)
+    for i, x in enumerate((8.0, 14.0, 20.0, 26.0)):
+        r.put("hopper.4", x, 14.5, 0, ("cargo:amber", "cargo:dark")[i % 2])
+    for i in range(14):
+        r.put("pipe." + ("valve" if i in (2, 6, 10) else "straight"), 7.0 + i * 1.5, 18.0, 90, "cargo:amber")
+    for i, x in enumerate((7.0, 10.0, 13.0)):
+        r.put("cage.2", x, 4.0, 0, CARGO[i])
+    for i, x in enumerate((17.0, 19.5, 22.0)):
+        r.put("pallet", x, 4.0, 0, "cargo:amber")
+        r.put("crate.m", x, 4.0, 0, CARGO[i + 2], 0.16)
+    r.put("barrel.4", 25.5, 4.0, 0, "cargo:red")
+    r.put("lifter", 28.5, 6.5, 200)
+    r.put("cart.tool", 11.0, 10.6, 30, "cargo:red")
+    r.person("crew.a", 17.0, 10.6, 0)
+    return r
 
 
 # ---- deck 3 -------------------------------------------------------------------------------------------
