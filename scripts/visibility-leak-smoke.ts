@@ -8,6 +8,7 @@
  * interior: A's character (crew position inside), deck, instance, containers, items, fittings or
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
+import { spatialCell } from "../packages/sim/src/spatial-cells";
 import { createConnectionResources } from "../packages/net/src/connection-resources";
 import { crewSight } from "../packages/net/src/crew-sight";
 import assert from "node:assert/strict";
@@ -1344,4 +1345,58 @@ export async function publishVisibilityStation(
       );
     },
   };
+}
+
+/** These rows come from real station guns in the defence smoke. The second
+ * pilot first sees no station, gets permission, then flies out of visual
+ * range while still entitled to the station's route and berth reports. */
+export async function stationGunVisibility(
+  shipId: string,
+  stationId: string,
+  close: DbConnection,
+  other: DbConnection,
+  allow: (yes: boolean) => void,
+  write: (query: string) => string,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const key = "station:" + stationId,
+    barrels = (c: DbConnection) =>
+      [...c.db.visibleShipBarrels.iter()].filter((b) => b.shipId === key),
+    traces = (c: DbConnection) =>
+      [...c.db.visibleShipMountTraces.iter()].filter((b) => b.shipId === key),
+    impacts = (c: DbConnection) =>
+      [...c.db.visibleShieldImpacts.iter()].filter((b) =>
+        b.shipId.startsWith(key + "/"),
+      ),
+    quiet = () =>
+      !barrels(other).length && !traces(other).length && !impacts(other).length,
+    motion = () => other.db.visibleShipMotion.shipId.find(shipId)!;
+  await wait(
+    () => barrels(close).length > 0,
+    "barrels of the station in sight",
+  );
+  assert(quiet(), "a nearby stranger receives no station weapons");
+  allow(true);
+  try {
+    await wait(
+      () => barrels(other).length > 0,
+      "the new tester sees the station guns",
+    );
+    const x = motion().x + 20000;
+    write(
+      `UPDATE ship_world_motion SET x=${x}, cell_x=${spatialCell({ x, y: motion().y }).cellX}, vx=0, vy=0, motion_id=0 WHERE ship_id='${shipId}'`,
+    );
+    await wait(
+      () => Math.abs(motion().x - x) < 1 && quiet(),
+      "a known station out of sight sends no shots, barrel changes or shield hits",
+    );
+    assert(other.db.visibleStations.stationId.find(stationId));
+    assert(barrels(close).length > 0, "the barrels are still there");
+  } finally {
+    allow(false);
+  }
+  await wait(
+    () => !other.db.visibleStations.stationId.find(stationId),
+    "revoking tester access hides the station again",
+  );
 }

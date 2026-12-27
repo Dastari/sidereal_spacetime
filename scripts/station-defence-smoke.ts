@@ -10,6 +10,7 @@ import { KEYSTONE_SERVICES } from "../packages/content/src/station-services";
 import { tables } from "../packages/net/src/generated";
 import { spatialCell } from "../packages/sim/src/spatial-cells";
 import { STATION_DEFENCE } from "../packages/sim/src/station-defence";
+import { stationGunVisibility } from "./visibility-leak-smoke";
 import { takeSeat } from "./station-dock-smoke";
 import { isStaleShipPowerError } from "./smoke-phase";
 import {
@@ -39,6 +40,7 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
       tables.ownShipPower,
       tables.ownAuthoredFlightPhysics,
       tables.visibleShipMountTraces,
+      tables.visibleShipBarrels,
       tables.ownStationWarnings,
       tables.ownStationCautions,
       tables.visibleShieldImpacts,
@@ -277,6 +279,21 @@ export async function stationDefenceSmoke(
     assert.equal(seen(stranger), 0);
     await sleep(3000);
     assert.equal(JSON.stringify(shots()), fired, "a gun that is off fires");
+    await stationGunVisibility(
+      stranger.actor().shipId,
+      STATION,
+      one.c,
+      stranger.c,
+      (allowed) =>
+        operator(
+          "operator_set_station_tester",
+          JSON.stringify(crypto.randomUUID()),
+          JSON.stringify(stranger.actor().id),
+          String(allowed),
+        ),
+      sql,
+      wait,
+    );
     return {
       wallAtM: Math.round(trace.distanceM),
       fieldLost: Math.round(full - left),
