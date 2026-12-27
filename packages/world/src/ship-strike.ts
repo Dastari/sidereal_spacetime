@@ -1,3 +1,4 @@
+import { shipIdentifies } from "./space-witness";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
@@ -176,10 +177,12 @@ export function applyShipStrike(
     const victim = readState(ctx, victimId),
       now = ctx.timestamp.microsSinceUnixEpoch;
     // A patrol helps: the fight, and what is learned from it, stays with whoever fought before it.
-    if (!patrol || !victim.attacker || victim.untilMicros < now)
-      victim.attacker = shipId;
-    victim.untilMicros = now + 30000000n;
-    save(ctx, victim);
+    if (shipIdentifies(ctx, victimId, shipId)) {
+      if (!patrol || !victim.attacker || victim.untilMicros < now)
+        victim.attacker = shipId;
+      victim.untilMicros = now + 30000000n;
+      save(ctx, victim);
+    }
     // A resting ship gets its guns and shields back at once.
     wakeShipPower(ctx.db, victimId);
     hitInField(ctx.db, victimId);
