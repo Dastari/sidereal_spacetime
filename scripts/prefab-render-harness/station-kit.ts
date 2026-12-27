@@ -1,7 +1,8 @@
 /**
  * Review scene for the station kit: a station plan drawn by the game's own
- * station view with the kit files, seen by its deck camera. No server.
- *   station-kit.html?faction=riftjack
+ * station view with the kit files, seen by its deck camera. No server. For what the game has no
+ * such view of; rooms as players see them come from station-room.ts, the same page without `parts`.
+ *   station-kit.html?parts&faction=riftjack
  *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
 import { prefabById } from "@sidereal/content/prefabs";

@@ -90,7 +90,7 @@ const descriptions: Record<string, string> = {
   "heavy-handgun":
     "A reinforced heavy sidearm with a substantial power chamber. Built to stop a threat before it closes the gap.",
   carbine:
-    "A versatile frontier carbine with a stabilized receiver and compact stock. Balanced for patrols and boarding operations.",
+    "A versatile frontier carbine with a stabilised receiver and compact stock. Balanced for patrols and boarding operations.",
   "long-rifle":
     "A precision survey rifle with an extended barrel and optical sight. Designed for deliberate fire across open terrain.",
   scanner:

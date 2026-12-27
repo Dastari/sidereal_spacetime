@@ -125,6 +125,19 @@ export function hardwareScalingForRenderScale(scale: number) {
   return 1 / clampScale(scale);
 }
 
+/** As many pixels as a window of 1280 by 720 draws. */
+const SMALL_SCREEN = 1280 * 720;
+/** A phone has two or three pixels where the page counts one, and small letters
+ * need them. The interface is drawn into the same picture as the world, so a
+ * small screen gets its own pixels, but never more than a small window draws. */
+export const smallScreenPixels = (w: number, h: number, pixelRatio = 1) =>
+  w > 0 && h > 0
+    ? Math.max(
+        1,
+        Math.min(pixelRatio || 1, 2, Math.sqrt(SMALL_SCREEN / (w * h))),
+      )
+    : 1;
+
 /** Conservative allowance for colour, depth, MSAA and intermediate targets.
  * Never downscale the existing 1x view to fit a supersampling request. */
 export function limitedScale(

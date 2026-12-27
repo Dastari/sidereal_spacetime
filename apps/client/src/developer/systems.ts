@@ -53,7 +53,7 @@ import {
   type SystemList,
 } from "@sidereal/sim/system-draft";
 import { fieldBounds, fieldCount } from "@sidereal/sim/system-map";
-import { splitZoneEdge } from "@sidereal/sim/zone-path";
+import { setZoneHandle, splitZoneEdge } from "@sidereal/sim/zone-path";
 import { ambienceGroups, type HasAmbience } from "./ambience-form";
 import {
   areaGroups,
@@ -716,10 +716,26 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const isField = "seed" in area;
     const o = isField ? fieldOrigin(area, d.bodies) : area;
     if (area.shape === "polygon" || area.shape === "belt") {
-      return area.vertices.map((v, i) => ({
-        ...{ id: `point-${i}`, x: o.x + v.x, y: o.y + v.y },
-        ...{ label: `Point ${i + 1}`, chosen: i === point },
-      }));
+      const bent = area.shape === "polygon" && area.vertices[point ?? -1];
+      return [
+        ...area.vertices.map((v, i) => ({
+          ...{ id: `point-${i}`, x: o.x + v.x, y: o.y + v.y },
+          ...{ label: `Point ${i + 1}`, chosen: i === point },
+        })),
+        // How the line bends on its way to the chosen point and away from it.
+        ...(["in", "out"] as const).flatMap((side) => {
+          const pull = bent && bent[side];
+          if (!bent || !pull) return [];
+          const from = { x: o.x + bent.x, y: o.y + bent.y };
+          return [
+            {
+              ...{ id: `bend-${side}`, from },
+              ...{ x: from.x + pull.x, y: from.y + pull.y },
+              label: `Bend ${side === "in" ? "before" : "after"} point ${point! + 1}`,
+            },
+          ];
+        }),
+      ];
     }
     if (area.shape === "ring") {
       const f = area as Field;
@@ -820,6 +836,13 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         if (corner) {
           const v = a.vertices[Number(corner[1])];
           if (v) Object.assign(v, { x: dx, y: dy });
+        } else if (handle === "bend-in" || handle === "bend-out") {
+          const v = a.vertices[point ?? -1];
+          if (v)
+            setZoneHandle(v, handle === "bend-in" ? "in" : "out", {
+              x: dx - v.x,
+              y: dy - v.y,
+            });
         } else if (handle === "outer") {
           const r = Math.max(10, Math.hypot(dx, dy));
           a.outerRadius =
@@ -1740,6 +1763,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? during(done, (map) => moveTo(map, selected!, to))
             : reshape(handle, to, done),
         pickHandle: (handle) => {
+          if (handle.startsWith("bend-")) return;
           const corner = /^point-(\d+)$/.exec(handle);
           point = corner ? Number(corner[1]) : undefined;
           ui.invalidate();
