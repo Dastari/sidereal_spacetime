@@ -9,6 +9,7 @@ import {
   type GridContainer,
   type GridDefinition,
   type GridDefinitions,
+  type DefinitionResolver,
   type GridItem,
 } from "./inventory";
 import {
@@ -673,13 +674,20 @@ export function planScopedInventoryTransfer(
                 : { ...i, revision: i.revision + 1n },
         )
       : state.items.map((i) => (i.id === item.id ? nextItem : i));
+    // writeStackMove copies the source pin after validation. Use it for both
+    // payload and slot checks while the new stack has no registry entry.
+    const defs = definitionResolver(definitions);
+    const resolveDef: DefinitionResolver =
+      part && !part.ontoId
+        ? (i) => defs(i.id === state.newItemId ? item : i)
+        : defs;
     try {
       validateInventory(
         {
           items: nextSnapshotItems,
           containers: state.containers,
         },
-        definitions,
+        resolveDef,
         liquidDensity,
         state.character.pocketsId,
         state.character.carryLimitKg,
@@ -694,7 +702,6 @@ export function planScopedInventoryTransfer(
           "Transfer violates placement, nesting, payload or carry limits",
       );
     }
-    const resolveDef = definitionResolver(definitions);
     const parentItemIds = new Set(
       state.containers.filter((c) => c.parentItemId).map((c) => c.parentItemId),
     );

@@ -36,13 +36,14 @@ export function noteShipIssue({ db }: Context, shipId: string) {
 /** Takes from what lies ready for this ship, as far as it goes. */
 export function takeKept({ db }: Context, shipId: string, bill: Bill): Bill {
   const row = db.shipIssue?.shipId.find(shipId);
-  if (!row) return {};
+  if (!row || row.keptJson === "{}") return {};
   const kept: Bill = JSON.parse(row.keptJson),
     taken: Bill = {};
   for (const [id, n] of Object.entries(bill)) {
     const take = Math.min(n, kept[id] ?? 0);
     if (take > 0) addBill(taken, { [id]: take });
   }
+  if (!Object.keys(taken).length) return taken;
   addBill(kept, taken, -1);
   db.shipIssue.shipId.update({ ...row, keptJson: JSON.stringify(kept) });
   return taken;
@@ -69,11 +70,10 @@ export function ownersPart(
       back: Object.fromEntries(goods.filter(ofShip)),
     },
   );
-  db.shipIssue.shipId.update({
-    ...row,
-    issuedJson: JSON.stringify(settled.issued),
-    keptJson: JSON.stringify(settled.kept),
-  });
+  const issuedJson = JSON.stringify(settled.issued),
+    keptJson = JSON.stringify(settled.kept);
+  if (issuedJson !== row.issuedJson || keptJson !== row.keptJson)
+    db.shipIssue.shipId.update({ ...row, issuedJson, keptJson });
   return {
     ...Object.fromEntries(goods.filter((g) => !ofShip(g))),
     ...settled.back,
