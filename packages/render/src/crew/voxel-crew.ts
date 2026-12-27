@@ -111,14 +111,14 @@ const SIT_DOWN = "sit_down" as VoxelCrewAction,
   GET_UP = "get_up" as VoxelCrewAction;
 /** How hard a shot pushes the body that fires it, beside a blow of strength 1. */
 const KICK: Record<string, number> = {
-  pistol: 0.16,
-  pistol1h: 0.2,
-  smg: 0.1,
-  carbine: 0.2,
-  rifle: 0.28,
+  pistol: 0.2,
+  pistol1h: 0.25,
+  smg: 0.13,
+  carbine: 0.27,
+  rifle: 0.36,
   shotgun: 0.6,
   rail: 0.7,
-  heavy: 0.3,
+  heavy: 0.34,
 };
 /** Where a hand should be in the world, and how firmly it is taken there. */
 export type HandGuide = () => { goal: Matrix; weight: number } | undefined;
