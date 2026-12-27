@@ -3,6 +3,7 @@ import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { insertCharacter } from "./character-place";
 import type world from "./index";
+import { clean as plainText } from "./plain-text";
 import {
   archiveJson,
   priorOperation,
@@ -137,7 +138,7 @@ export function createShiplessCharacter(
   name: string,
   options: { allowAdditional?: boolean } = {},
 ) {
-  const clean = name.trim();
+  const clean = plainText(name);
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
   const ownedCount = [...ctx.db.character.by_owner.filter(ctx.sender)].length;

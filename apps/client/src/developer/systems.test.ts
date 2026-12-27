@@ -509,3 +509,38 @@ it("places, edits, and lists jump gates and service depots on the map", async ()
     expect.arrayContaining(["gates", "depots"]),
   );
 });
+
+it.each(["zones", "fields"] as const)(
+  "copies %s at a new position and undoes only that placement",
+  async (list) => {
+    const b = bench();
+    b.room.open();
+    await b.settle();
+    await b.press("draft");
+    const adding = await b.press("new-" + list);
+    adding.placing!.put({ x: 5.1e6, y: 2e5 });
+    await b.settle();
+    const read = () => [...b.drafts.values()][0]!.document[list]!;
+    const first = read()[0]!;
+    let placing = await b.press("copy-area");
+    expect(placing.placing!.label).toContain("copy");
+    expect(b.room.stop()).toBe(true);
+    expect(read()).toHaveLength(1);
+    placing = await b.press("copy-area");
+    placing.placing!.put({ x: 5.8e6, y: 3e5 });
+    await b.settle();
+    expect(read()).toHaveLength(2);
+    const second = read()[1]!;
+    expect(second.id).not.toBe(first.id);
+    expect(second).toEqual({
+      ...first,
+      id: second.id,
+      name: first.name + " copy",
+      x: 5.8e6,
+      y: 3e5,
+    });
+    b.room.steps().undo!.run();
+    await b.settle();
+    expect(read()).toEqual([first]);
+  },
+);

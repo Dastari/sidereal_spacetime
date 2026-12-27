@@ -16,6 +16,23 @@ export class InstrumentGlass extends MaterialPluginBase {
     // heights. Each straight glass has two rows of vertices. Mark its top
     // row once and let the GPU interpolate 0..1 on each face independently.
     const positions = mesh.getVerticesData("position")!;
+    // Oxygen bottles carry stacked bars or a round dial. The entire face
+    // spans one reservoir, including the two identical banks on a MD tank.
+    if (material.name === "scr_blue@mid") {
+      const ys = Float32Array.from(
+        { length: positions.length / 3 },
+        (_, i) => positions[3 * i + 1],
+      );
+      const bottom = Math.min(...ys),
+        span = Math.max(...ys) - bottom;
+      mesh.setVerticesData(
+        "glassHeight",
+        ys.map((y) => (span ? (y - bottom) / span : 0)),
+        false,
+        1,
+      );
+      return;
+    }
     const indices = mesh.getIndices()!;
     const tops = new Set<number>();
     for (let i = 0; i < indices.length; i += 3) {

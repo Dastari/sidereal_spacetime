@@ -45,6 +45,7 @@ import {
   compartmentAtmosphereId,
   touchShipAtmosphere,
 } from "./airlock-field";
+import { readSamples } from "./ship-instruments";
 import { airPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
@@ -350,6 +351,22 @@ function shipVoxelBreaches(
   return summary;
 }
 
+/** Same exterior holes and airlock fields as the pressure solver. */
+export function shipAirLeaks(db: ReadContext["db"], shipId: string) {
+  const binding = shipPrefabBinding(db, shipId);
+  if (!binding) return 0;
+  const { openOuterDoors, hullLeakCells } = directShipBreaches(
+    { db },
+    binding,
+    compartmentGeometry(binding),
+  );
+  let lost = openOuterDoors.size;
+  for (const [room, cells] of hullLeakCells)
+    if (!openOuterDoors.has(room))
+      lost += Math.min(1, cells / COMPARTMENT_PRESSURE.fullLeakHullCells);
+  return lost;
+}
+
 function directShipBreaches(
   ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   binding: ShipPrefabBinding,
@@ -594,6 +611,7 @@ function pressureAt(
   now: bigint,
   sealed: boolean,
   powered: boolean,
+  recovery: number,
 ) {
   if (row.updatedMicros <= 0n || now <= row.updatedMicros)
     return row.pressureKpa;
@@ -611,6 +629,7 @@ function pressureAt(
     sealed,
     Math.min(limit, Number(now - row.updatedMicros) / 1e6),
     powered,
+    recovery,
   );
 }
 
@@ -676,7 +695,13 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
   );
   const sealed = isCompartmentSealed(ctx, args.shipId, args.compartmentId);
   const pressureKpa = existing
-    ? pressureAt(existing, now, sealed, powered)
+    ? pressureAt(
+        existing,
+        now,
+        sealed,
+        powered,
+        readSamples(ctx.db, args.shipId)?.air?.recovery ?? 1,
+      )
     : COMPARTMENT_PRESSURE.nominalKpa;
 
   const nextRevision = currentRevision + 1n;
@@ -753,6 +778,7 @@ export function stepShipAtmospheres(ctx: Context) {
     const safetyDue = Boolean(rest?.air && safetyCheckDue(shipId, "air", tick));
     if (rest?.air && rest.airRows === rows.length && !safetyDue) continue;
 
+    const recovery = readSamples(ctx.db, shipId)?.air?.recovery ?? 1;
     const binding = ctx.db.constructionInstance
       ? shipPrefabBinding(ctx.db, shipId)
       : null;
@@ -766,7 +792,7 @@ export function stepShipAtmospheres(ctx: Context) {
           row.compartmentId,
         );
         const powered = isCompartmentPowered(solved, row.shipId, row.powered);
-        const nextPressure = pressureAt(row, now, sealed, powered);
+        const nextPressure = pressureAt(row, now, sealed, powered, recovery);
         if (nextPressure !== row.pressureKpa || powered !== row.powered) {
           wrote = true;
           steady = false;
@@ -833,7 +859,7 @@ export function stepShipAtmospheres(ctx: Context) {
         !powered ||
         leakFraction >= 1 ||
         COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leakFraction >
-          COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec
+          COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * recovery
       ) {
         anyHullLoss = true;
         break;
@@ -912,6 +938,7 @@ export function stepShipAtmospheres(ctx: Context) {
       links,
       dtSeconds,
       powered,
+      recovery,
     );
 
     let wrote = false;

@@ -150,3 +150,29 @@ export function roundFurniture(
     );
   });
 }
+
+/**
+ * A held step can carry us past the foot before the next position arrives.
+ * Check the line on every step. Outside the rails, back away from the hull
+ * before crossing to the middle. A collar has no such turn.
+ */
+export function boardingStep(at: P, home: P, foot?: P): P {
+  if (foot) {
+    const dx = foot[0] - home[0],
+      dy = foot[1] - home[1],
+      length = Math.hypot(dx, dy),
+      outX = dx / length,
+      outY = dy / length,
+      x = foot[0] - at[0],
+      y = foot[1] - at[1];
+    if (Math.abs(x * outY - y * outX) > 0.2) {
+      if (x * outX + y * outY > 0.2) return [outX, outY];
+      const scale = Math.max(1.2, Math.hypot(x, y));
+      return [x / scale, y / scale];
+    }
+  }
+  const x = home[0] - at[0],
+    y = home[1] - at[1],
+    length = Math.hypot(x, y) || 1;
+  return [x / length, y / length];
+}

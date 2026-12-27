@@ -1457,6 +1457,7 @@ export const ConstructionPassengerReceipt = __t.object("ConstructionPassengerRec
   requestJson: __t.string(),
   resultId: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ConstructionPassengerReceipt = __Infer<typeof ConstructionPassengerReceipt>;
 
@@ -1815,6 +1816,27 @@ export const CrewStanceReading = __t.object("CrewStanceReading", {
   quick: __t.bool(),
 });
 export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
+
+export const CrewWork = __t.object("CrewWork", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWork = __Infer<typeof CrewWork>;
+
+export const CrewWorkReading = __t.object("CrewWorkReading", {
+  characterId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWorkReading = __Infer<typeof CrewWorkReading>;
 
 export const CurrencyChange = __t.object("CurrencyChange", {
   id: __t.string(),
@@ -4914,6 +4936,7 @@ export const ScopedInventoryReceipt = __t.object("ScopedInventoryReceipt", {
   sourceContainerId: __t.string(),
   destinationContainerId: __t.string(),
   resultingItemRevision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ScopedInventoryReceipt = __Infer<typeof ScopedInventoryReceipt>;
 
@@ -5558,6 +5581,17 @@ export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
   airLps: __t.option(__t.f64()),
   airOverCapacity: __t.bool(),
   outletMlS: __t.option(__t.u32()),
+  oxygenHours: __t.option(__t.f64()),
+  oxygenMax: __t.option(__t.f64()),
+  oxygenDraw: __t.option(__t.f64()),
+  oxygenMade: __t.option(__t.f64()),
+  filterWear: __t.option(__t.f64()),
+  waterL: __t.option(__t.f64()),
+  waterMaxL: __t.option(__t.f64()),
+  motorC: __t.option(__t.f64()),
+  motorLimitC: __t.option(__t.f64()),
+  airLow: __t.bool(),
+  airFlying: __t.bool(),
 });
 export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
 
@@ -5856,6 +5890,7 @@ export const ShipMountReceipt = __t.object("ShipMountReceipt", {
   actorId: __t.string(),
   requestJson: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ShipMountReceipt = __Infer<typeof ShipMountReceipt>;
 
@@ -8303,6 +8338,9 @@ export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
 
 export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
 export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
+
+export const VisibleCrewWork = __t.object("VisibleCrewWork", {});
+export type VisibleCrewWork = __Infer<typeof VisibleCrewWork>;
 
 export const VisibleDeliveryShips = __t.object("VisibleDeliveryShips", {});
 export type VisibleDeliveryShips = __Infer<typeof VisibleDeliveryShips>;
