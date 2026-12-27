@@ -180,9 +180,9 @@ void main(){
     // The lamps high on the walls, and the light of the stars that now falls in.
     vec3 room=high-low;
     vec2 beside=min(q.xz-low.xz,high.xz-q.xz);
-    float glow=lamps*(0.8+0.8*exp(-min(beside.x,beside.y)*0.9));
+    float glow=lamps*(1.9+1.3*exp(-min(beside.x,beside.y)*0.9));
     float pool=1.0-smoothstep(0.35,1.5,length(q.xz-opening.xz));
-    colour*=vec3(1.0,0.93,0.82)*glow+vec3(0.62,0.7,0.85)*(0.16+0.6*pool);
+    colour*=vec3(1.0,0.9,0.74)*glow+vec3(0.62,0.7,0.85)*(0.16+0.6*pool);
     // A white wall right under a lamp keeps its panels.
     colour/=1.0+0.8*max(colour.r,max(colour.g,colour.b));
     colour=mix(colour,vec3(1.0,0.78,0.42)*(0.04+1.1*lamps),lampLight);
