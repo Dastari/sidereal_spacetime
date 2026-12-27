@@ -110,12 +110,6 @@ export const CODE_MADE = [
     "Keystone",
   ],
   [
-    "loose-goods",
-    "Goods stand-ins of the shops",
-    "packages/render/src/station-shops/stand-ins.ts",
-    "shops",
-  ],
-  [
     "creation-stage",
     "Character creation stage",
     "packages/render/src/character-stage-set.ts",

@@ -22,6 +22,7 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
+import { wildArrival } from "./jump-arrival";
 import { dropJets } from "./shown-figures";
 import {
   SenderError,
@@ -87,6 +88,7 @@ import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import {
   gateFare,
+  gateSizeAdvice,
   gateDurations,
   gateAdvice,
   gateBeside,
@@ -369,6 +371,18 @@ export function shipHeldBack(
   return undefined;
 }
 
+function gateSizeProblem(
+  ctx: Context,
+  shipId: string,
+  structure: StructureRow,
+  look: GateLook,
+) {
+  const size = shipPrefabBinding(ctx.db, shipId)?.doc.sizeClass;
+  return size
+    ? gateSizeAdvice(look, size, wayOutOf(ctx, structure).look)
+    : "Cannot check ship size for this gate";
+}
+
 /** Another ship between this one and the light. */
 function runBlocked(
   { db }: Context,
@@ -480,12 +494,17 @@ function arrivalPose(
   ctx: Context,
   structure: StructureRow,
   shipId: string,
+  sequence: bigint,
   /** Without the way from the light: a gate that broke down lets go of the ship there. */
   settled: boolean,
 ) {
   const out = laneOut(ctx, structure, shipId);
   if (!out) return wayOutOf(ctx, structure).pose;
   const { gate, look, ship, others, lane } = out;
+  if (look.light.kind === "storm") {
+    const at = wildArrival(ctx.db, shipId, sequence, gate);
+    if (at) return { ...at, heading: gateWayOut(gate).heading };
+  }
   return lane === undefined
     ? gateBeside(gate, look, ship, others)
     : gateThrow(gate, look, settled ? Infinity : 0, lane);
@@ -522,7 +541,21 @@ function throwShip(
 ) {
   const { gate, look } = wayOutOf(ctx, structure),
     lane = gate && look && gateLaneOf(gate, look, motion);
-  if (lane === undefined) return;
+  // A scattered ship behind the gate can line up with a lane by chance.
+  if (
+    lane === undefined ||
+    Math.hypot(motion.x - gate!.x, motion.y - gate!.y) > look!.reachM
+  ) {
+    // Thrown far out: it stays where it is, but a rough gate still lets go of it askew.
+    if (letGo && look?.rough)
+      updateShipWorldPose(ctx, motion, {
+        ...{ x: motion.x, y: motion.y, heading: motion.heading },
+        vx: motion.vx + Math.cos(motion.heading) * letGo * look.rough.asideMs,
+        vy: motion.vy + Math.sin(motion.heading) * letGo * look.rough.asideMs,
+        omega: letGo * look.rough.spin,
+      });
+    return;
+  }
   const pose = gateThrow(gate!, look!, t, lane),
     aside = letGo * (look!.rough?.asideMs ?? 0);
   updateShipWorldPose(ctx, motion, {
@@ -925,7 +958,13 @@ function commitShipArrival(
   event: Extract<TransitGateEvent, { kind: "arrival_commit" }>,
   pilotCharacterId: string,
 ): void {
-  const at = arrivalPose(ctx, structure, event.shipId, !!event.failsafe),
+  const at = arrivalPose(
+      ctx,
+      structure,
+      event.shipId,
+      event.sequenceId,
+      !!event.failsafe,
+    ),
     aboardIds = relocateShip(
       ctx,
       event.shipId,
@@ -1790,6 +1829,7 @@ export function requestShipTransit(
   if (look) {
     const wrong =
       shipHeldBack(ctx, args.shipId, structure) ??
+      gateSizeProblem(ctx, args.shipId, structure, look) ??
       gateAdvice(structure, look, motion) ??
       (runBlocked(ctx, structure, look, motion)
         ? "Another ship is in front of the light. Wait until it is away"
@@ -2086,6 +2126,7 @@ export function stepTransitGatesTick(ctx: Context): number {
         if (
           look &&
           (shipHeldBack(ctx, stateRow.activeShipId, structure) ||
+            gateSizeProblem(ctx, stateRow.activeShipId, structure, look) ||
             (stateRow.activePilotCharacterId &&
               fareOf(
                 ctx,

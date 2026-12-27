@@ -90,6 +90,7 @@ export function createOwnStationPage(ui: CanvasUI) {
     name = "",
     sure = false;
   let todo: OwnStationActions = {};
+  let steps: ReturnType<typeof import("./phone/core").coreSteps> | undefined;
   function drawMap(r: Rect, view: CoreSite) {
     const { ship } = view,
       at = place!,
@@ -167,6 +168,28 @@ export function createOwnStationPage(ui: CanvasUI) {
       top = { ...r, h };
     place ??= freeStationPlace(ship, blocks) ?? { x: ship.x, y: ship.y };
 
+    if (ui.phone) {
+      const at = place;
+      steps ??= ui.phone.coreSteps(ui);
+      return steps({
+        map: (box) => drawMap(box, view),
+        place: placeText(at, ship),
+        wrong: stationPlaceProblem(at, ship, blocks) ?? undefined,
+        name,
+        badName: NAME.test(name.trim())
+          ? undefined
+          : "Use 2 to 16 letters, digits, dots or dashes",
+        change: (value) => {
+          name = value;
+          ui.invalidate();
+        },
+        error: view.error,
+        block: shared.block,
+        pending: shared.pending,
+        back: () => todo.close?.(),
+        submit: () => todo.place?.({ ...at, name: name.trim() }),
+      });
+    }
     drawButton(
       ui,
       "own-station-back",
@@ -259,7 +282,7 @@ export function createOwnStationPage(ui: CanvasUI) {
     );
   }
   function drawCard(r: Rect, own: OwnStationView, shared: Shared) {
-    const h = controlHeight(ui, "lg"),
+    const h = ui.phone ? 48 : controlHeight(ui, "lg"),
       x = r.x + PAD,
       w = r.w - PAD * 2;
     const message = !sure
@@ -344,6 +367,7 @@ export function stationCoreWindow(
         h = Math.min(600, ui.height - 32),
         rect = { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h };
       const state = read();
+      if (ui.phone) return page.drawPlace(rect, state, state);
       if (!manager.isOpen("core")) manager.open("core", rect);
       manager.draw(
         [

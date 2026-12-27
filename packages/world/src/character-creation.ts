@@ -62,7 +62,7 @@ export function createCrewCharacter(
     }
   }
 
-  const keystoneOnly = choice ? checkStart(ctx, choice) : false;
+  const starterPort = choice ? checkStart(ctx, choice) : undefined;
   requireGearPaint(appearanceJson);
   if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
     throw new SenderError("Maximum character slots reached");
@@ -79,7 +79,7 @@ export function createCrewCharacter(
 
   const characterId = onboardNewCharacter(ctx, clean, {
     allowAdditional: true,
-    keystoneOnly,
+    starterPort,
   });
   upsertActiveCharacterSession(ctx, ctx.sender, characterId);
   setCharacterAppearance(ctx, {
@@ -87,7 +87,14 @@ export function createCrewCharacter(
     expectedRevision: 0n,
     operationId: args.operationId,
   });
-  if (choice) startBackground(ctx, characterId, args.operationId, choice);
+  if (choice)
+    startBackground(
+      ctx,
+      characterId,
+      args.operationId,
+      choice,
+      starterPort === "nelcynda",
+    );
   ctx.db.characterCreationReceipt.insert({
     characterId,
     operationId: args.operationId,

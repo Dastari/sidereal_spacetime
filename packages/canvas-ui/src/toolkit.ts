@@ -1858,6 +1858,12 @@ export class CanvasUI {
       e.stopImmediatePropagation();
     }
   };
+  /** When the terms behind a button change, a held press or repeating key
+   * must not activate the replacement, even if it is enabled again on release. */
+  resetButtonPress(id: string) {
+    if (this.active?.hit.id === id) this.cancel();
+    if (this.focus === id) this.focus = "";
+  }
   private cancel = (e?: PointerEvent) => {
     if (e) this.mapGesture?.(e);
     this.guest?.input.pointer("leave", this.lastAt);

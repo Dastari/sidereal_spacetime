@@ -114,6 +114,13 @@ const PRIVATE_TABLES = [
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
+  "ship_service_route",
+  "ship_service_route_receipt",
+  "ship_service_feedthrough",
+  "ship_component_damage",
+  "ship_voxel_damage",
+  "hand_repair",
+  "ship_repair_bay",
   "lock_session",
   "lock_circuit",
   "area_warning",
@@ -828,7 +835,8 @@ export async function areaPassSmoke(options: {
     (v) => v !== shipId && !shared.has(v),
   );
   /** Everything a stranger without a character gets for one pass. */
-  const open = async (pass: string) => {
+  let retained: DbConnection | undefined;
+  const open = async (pass: string, keep = false) => {
     let applied = false,
       failure = "";
     const c = DbConnection.builder()
@@ -859,9 +867,10 @@ export async function areaPassSmoke(options: {
           for (const secret of secrets)
             assert(!text.includes(secret), `an area view leaks ${secret}`);
         }
+      if (keep) retained = c;
       return { motion, exhaust };
     } finally {
-      c.disconnect();
+      if (retained !== c) c.disconnect();
     }
   };
   let ready = false;
@@ -907,7 +916,7 @@ export async function areaPassSmoke(options: {
       theirs = passes.find(({ area }) => area === cell(at)),
       empty = passes.find(({ area }) => area !== cell(at));
     assert(theirs && empty, "there is a pass for the area of the other ship");
-    const seen = await open(theirs.pass);
+    const seen = await open(theirs.pass, true);
     assert(
       seen.motion.some((row) => row.shipId === shipId),
       "a pass shows the ship in its area",
@@ -936,6 +945,8 @@ export async function areaPassSmoke(options: {
     options.turn(false);
     await wait(
       () =>
+        retained?.db.areaShipMotion.count() === 0n &&
+        retained.db.areaShipExhaust.count() === 0n &&
         observer.db.ownAreaPasses.count() === 0n &&
         !!observer.db.nearShipMotion.shipId.find(shipId),
       "without passes the server shows everything itself",
@@ -947,6 +958,7 @@ export async function areaPassSmoke(options: {
     );
     return { passes: passes.length, shipsInArea: seen.motion.length };
   } finally {
+    retained?.disconnect();
     views.unsubscribe();
   }
 }
@@ -1072,4 +1084,92 @@ export async function crewPassSmoke(
       return () => resources.dispose();
     },
   };
+}
+
+/** Keep an all-views subscription open through both downgrades. Use an owner
+ * authored route id that would reveal equipment even with both ends blank. */
+export async function visitorRepairSmoke(
+  host: DbConnection,
+  spy: DbConnection,
+  shipId: string,
+  write: (statement: string) => void,
+  wait: (check: () => boolean, label: string) => Promise<void>,
+) {
+  const actor = [...spy.db.ownCharacters.iter()][0]!;
+  const deckId = [...spy.db.ownConstructionLocation.iter()][0]!.deckId;
+  const marker = "private-equipment-" + crypto.randomUUID();
+  const cut = JSON.stringify({ deckId, x: actor.localX, y: actor.localY });
+  write(
+    `INSERT INTO ship_service_route (key, ship_id, route_id, deck_id, network_kind, from_node_id, to_node_id, waypoints_json, severed, severed_by_cell_json, revision) VALUES ('${shipId}/${marker}', '${shipId}', '${marker}', '${deckId}', 'power', 'mount:${marker}', 'mount:unknown', '[[0,0],[1,0]]', true, '${cut}', 1)`,
+  );
+  const rows = () =>
+    [...spy.db.ownShipServiceRoutes.iter()].filter((r) => r.shipId === shipId);
+  const named = () =>
+    PLAIN_VIEWS.filter((key) =>
+      json([...(spy.db as unknown as Db)[key]!.iter()]).includes(marker),
+    );
+  const ref = () => rows().find((r) => r.severedByCellJson === cut);
+  await wait(() => !!ref(), "guest sees local cut");
+  assert.deepEqual(named(), []);
+  const repair = ref()!;
+  assert.equal(
+    repair.fromNodeId + repair.toNodeId + repair.waypointsJson,
+    "[]",
+  );
+  assert.match(repair.routeId, /^cut-[0-9a-f]{32}$/);
+  const share = (allow: boolean, expectedRevision: bigint) =>
+    host.reducers.setShipInventoryGrant({
+      shipId,
+      granteeId: actor.id,
+      allow,
+      durationSeconds: 600,
+      expectedRevision,
+      operationId: crypto.randomUUID(),
+    });
+  await share(true, 0n);
+  await wait(() => ref()?.routeId === marker, "crew can read both ends");
+  await share(false, 1n);
+  await wait(
+    () => ref()?.routeId === repair.routeId,
+    "guest loses crew details without resubscribing",
+  );
+  assert.deepEqual(named(), []);
+  const grant = [...spy.db.ownPassengerGrants.iter()].find(
+    (g) => g.shipId === shipId,
+  )!;
+  await host.reducers.revokeShipPassenger({
+    grantId: grant.id,
+    expectedRevision: grant.revision,
+    operationId: crypto.randomUUID(),
+  });
+  await wait(
+    () =>
+      ![...spy.db.ownInteriorRooms.iter()].some(
+        (r) => r.instanceId === shipId,
+      ) && !rows().length,
+    "leave ends room and cut access",
+  );
+  write(
+    `UPDATE ship_service_route SET revision = 2 WHERE key = '${shipId}/${marker}'`,
+  );
+  await spy.reducers.claimInputControl({});
+  assert.deepEqual(named(), []);
+  for (const key of [
+    "ownShipMountSlots",
+    "ownShipServiceRoutes",
+    "ownShipServiceFeedthroughs",
+    "ownShipComponentDamage",
+    "ownShipVoxelDamage",
+    "ownRepairBays",
+    "ownShipPowerDevices",
+    "ownShipSwitches",
+    "visiblePlacedGear",
+    "ownInteriorRooms",
+  ] as const)
+    assert(
+      ![...(spy.db as unknown as Db)[key]!.iter()].some((r) =>
+        json(r).includes(shipId),
+      ),
+      key + " after passenger revocation",
+    );
 }

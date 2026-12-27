@@ -121,6 +121,7 @@ type WorkTool = {
   choice: WorkChoice;
   turn: number;
   moves?: string;
+  text?: string;
 };
 type Placing =
   | WorkTool
@@ -454,6 +455,7 @@ export function createStationDesigner(host: StationDesignerHost) {
       choice,
       turn: fixture.rotationDeg,
       moves: fixture.id,
+      text: fixture.text,
     };
     return { tool, fixture };
   };
@@ -474,6 +476,7 @@ export function createStationDesigner(host: StationDesignerHost) {
       at,
       kind: choice.kind,
       connection: choice.target,
+      ...(p.text && { text: p.text }),
     };
     fixture.at = snapWork(plan, fixture);
     const commands: StationCommand[] = p.moves
@@ -725,13 +728,31 @@ export function createStationDesigner(host: StationDesignerHost) {
           run: () => start({ what: "door" }),
         },
         ...(room
-          ? workChoices(work!.plan, room).map((choice): PaletteCommand => ({
-              id: choice.kind + "-" + choice.target,
-              label: nameText(choice.label),
-              detail: nameText(choice.detail),
-              group: "Working fixtures",
-              run: () => start({ what: "work", choice, turn: 0 }),
-            }))
+          ? workChoices(work!.plan, room).map((choice): PaletteCommand => {
+              const counter =
+                choice.kind === "work-counter"
+                  ? work!.plan.fixtures.find(
+                      (f) =>
+                        f.kind === choice.kind &&
+                        f.connection === choice.target,
+                    )
+                  : undefined;
+              return {
+                id: choice.kind + "-" + choice.target,
+                label: (counter ? "Move " : "") + nameText(choice.label),
+                detail: nameText(choice.detail),
+                keywords:
+                  choice.kind.replace("work-", "") + " " + choice.target,
+                group: "Working fixtures",
+                run: () =>
+                  start({
+                    what: "work",
+                    choice,
+                    turn: counter?.rotationDeg ?? 0,
+                    moves: counter?.id,
+                  }),
+              };
+            })
           : []),
         ...ROOM_SIZES.map((size): PaletteCommand => ({
           id: `room-${size.join("x")}`,
@@ -896,6 +917,15 @@ export function createStationDesigner(host: StationDesignerHost) {
               ...{ what: "piece", piece: piece.row[0] },
               ...{ turn: piece.row[4], paint: piece.row[5] },
             }),
+        });
+      if (marked && !placing && marked.fixture.kind !== "work-counter")
+        out.push({
+          id: "copy-work",
+          label: "Copy",
+          text: true,
+          priority: 6,
+          icon: iconPainter("copy"),
+          action: () => start({ ...marked.tool, moves: undefined }),
         });
       if (marked && !placing)
         out.push({

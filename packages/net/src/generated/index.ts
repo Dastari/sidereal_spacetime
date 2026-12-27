@@ -108,6 +108,7 @@ import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
 import DeveloperDraftChangeReducer from "./developer_draft_change_reducer";
+import DeveloperVisitorReducer from "./developer_visitor_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DockAtOwnStationReducer from "./dock_at_own_station_reducer";
 import DockShipAutopilotReducer from "./dock_ship_autopilot_reducer";
@@ -2553,6 +2554,7 @@ const reducersSchema = __reducers(
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
   __reducerSchema("developer_draft_change", DeveloperDraftChangeReducer),
+  __reducerSchema("developer_visitor", DeveloperVisitorReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("dock_at_own_station", DockAtOwnStationReducer),
   __reducerSchema("dock_ship_autopilot", DockShipAutopilotReducer),

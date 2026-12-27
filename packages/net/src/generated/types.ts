@@ -509,6 +509,9 @@ export const CharacterBackground = __t.object("CharacterBackground", {
   operationId: __t.string(),
   perk: __t.string(),
   offer: __t.string(),
+  pirateStart: __t.bool(),
+  watchCleared: __t.bool(),
+  lastPort: __t.string(),
 });
 export type CharacterBackground = __Infer<typeof CharacterBackground>;
 
@@ -522,6 +525,10 @@ export const CharacterBackgroundStatus = __t.object("CharacterBackgroundStatus",
   standing: __t.u32(),
   credits: __t.f64(),
   prices: __t.array(__t.f64()),
+  watchCheck: __t.bool(),
+  returnPort: __t.string(),
+  returnStationId: __t.string(),
+  pirateOffer: __t.string(),
 });
 export type CharacterBackgroundStatus = __Infer<typeof CharacterBackgroundStatus>;
 
@@ -4466,6 +4473,7 @@ export const PirateShip = __t.object("PirateShip", {
   aimAt: __t.string(),
   stuckMicros: __t.u64(),
   aloneMicros: __t.u64(),
+  laneShooters: __t.array(__t.string()),
 });
 export type PirateShip = __Infer<typeof PirateShip>;
 
@@ -6519,6 +6527,7 @@ export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
 export const ShipTow = __t.object("ShipTow", {
   shipId: __t.string(),
   endsMicros: __t.u64(),
+  requestedBy: __t.string(),
 });
 export type ShipTow = __Infer<typeof ShipTow>;
 
@@ -7792,6 +7801,7 @@ export type StationStockChange = __Infer<typeof StationStockChange>;
 export const StationTester = __t.object("StationTester", {
   owner: __t.identity(),
   addedMicros: __t.u64(),
+  visitor: __t.bool(),
 });
 export type StationTester = __Infer<typeof StationTester>;
 

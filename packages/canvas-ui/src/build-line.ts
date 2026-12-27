@@ -740,6 +740,7 @@ export function createBuildLineView(
       ui.allowScenePointer = true;
       ui.sceneKeyCodes = SCENE_KEYS;
       ui.sceneDraws = read().laying;
+      if (ui.phone) return ui.phone.buildPage(ui, read, close);
       // The entry canvas can give way to the game canvas while this view stays open.
       if (fields?.ui !== ui) fields = orderFields(ui);
       drawBuildLine(

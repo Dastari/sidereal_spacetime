@@ -276,7 +276,8 @@ export function createShopWindow(
   }
 
   function pickerHeight(ui: CanvasUI) {
-    return ui.pointerType === "touch" ? 180 : 150;
+    // A slider on a phone is a full target high, a little more than elsewhere.
+    return (ui.pointerType === "touch" ? 180 : 150) + (ui.phone ? 4 : 0);
   }
 
   function details(ui: CanvasUI, r: Rect, view: ShopView, good: ShopGood) {

@@ -88,7 +88,7 @@ test("all pilot() helm commands report stale power instead of lost pilot control
     ),
   ).toBe("");
 
-  // Every change of the controls asks this check: it reads the long ship document once (#616).
+  // Every change of the controls asks this check. The step already read the ship plan.
   let read = 0;
   const counting = (act: (ctx: any) => void) => (ctx: any) => {
     const { constructionInstance } = ctx.db,
@@ -110,7 +110,7 @@ test("all pilot() helm commands report stale power instead of lost pilot control
       ),
     ),
   ).toBe("");
-  expect(read).toBe(1);
+  expect(read).toBe(0);
 
   // A ship can miss several physics turns while the fleet still solves its
   // power. Only an identical, live command may use the heartbeat path.

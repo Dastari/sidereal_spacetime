@@ -3596,6 +3596,13 @@ export default function App({
           })),
           fields: activeSpaceRegion?.charted ?? [],
           laser: shipMiningLasers.length > 0,
+          flight:
+            ownsCurrentShip && helmHere && !couch && !transit && !cruise.active
+              ? {
+                  seated,
+                  key: playerControls.word(seated ? "map" : "interact"),
+                }
+              : undefined,
           jobs: [...c.db.ownJobs.iter()],
           nowMicros: Date.now() * 1000,
         })
@@ -3619,7 +3626,7 @@ export default function App({
     actor?.connected &&
     !evaBody &&
     (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
-      ? nextGoal(readMeans(c, inventory.items, goalShip.current))
+      ? nextGoal(readMeans(c, inventory.items, goalShip.current, stationRows))
       : undefined;
   const exposureDueMicros =
     (evaSuitRow &&

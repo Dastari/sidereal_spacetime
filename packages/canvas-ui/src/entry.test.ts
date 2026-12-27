@@ -38,6 +38,7 @@ const chosen = (
     starterShip: "Teal",
     place: "keystone",
     offer: "test",
+    pirateOffer: "port-test",
     credits: 500,
     standing: 10,
     prices: [260, 170, 1220, 48, 128, 75],
@@ -458,6 +459,31 @@ describe("creating a character", () => {
     await tick();
     f.set(chosen(crew("new")));
     expect(f.ui.snapshot().mode).toBe("select");
+    f.ui.dispose();
+  });
+  it("keeps the story when a pirate start closes during review", () => {
+    const f = create(1920, 1080, chosen([]));
+    f.press("character-name");
+    f.type("Ana");
+    f.press("create-character");
+    f.press("story-raider");
+    f.press("change-start");
+    f.press("background-next");
+    const next = chosen([]);
+    if (next.kind === "character" && next.starter)
+      next.starter = { ...next.starter, pirateOffer: "" };
+    f.set(next);
+    f.press("confirm-character");
+    expect(f.actions.create).not.toHaveBeenCalled();
+    f.press("entry-back");
+    f.press("change-start");
+    f.press("background-next");
+    f.press("confirm-character");
+    expect(f.actions.create).toHaveBeenCalledWith(
+      "Ana",
+      expect.anything(),
+      expect.objectContaining({ story: "raider", offer: "test" }),
+    );
     f.ui.dispose();
   });
   it("keeps the name and look when the server refuses or the connection drops", async () => {
