@@ -4,6 +4,7 @@
  * old ones, and lets the server say what would go wrong before it happens. The prices of the shops keep
  * moving with their shelves on top of that.
  */
+import { settingHelp } from "./setting-help";
 import {
   createDeveloperDefinitions,
   type DefinitionColumn,
@@ -519,7 +520,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           unit,
           step: 10 ** -decimals,
           value: setting.read(draft),
-          description: setting.description ?? `${min} to ${max} ${unit}`,
+          description: settingHelp(setting),
           onChange: (value) =>
             put({
               of,

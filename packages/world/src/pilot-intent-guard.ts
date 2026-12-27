@@ -14,6 +14,7 @@ import { isHelmBroken } from "./helm-damage";
 import { HELM_BROKEN_ERROR } from "./construction-pilot";
 export { HELM_BROKEN_ERROR };
 import { shipPowerExpired, shipPowerPassedCommand } from "./ship-power";
+import { shipPlan } from "./ship-parts-kept";
 import { tanksOf } from "./ship-running";
 
 /** Exact `SenderError` message when a seated, authorized pilot's ship power solve lagged past 100 ms. */
@@ -122,7 +123,17 @@ export function classifyPilotIntentRejection(
   ctx: ConstructionPilotContext,
   characterId: string,
 ): PilotIntentRejectionReason {
-  const repo = constructionPilotRepository(ctx, characterId, false);
+  // A refused command can arrive for every pilot between two steps. Reuse the
+  // plan for pose, access and helm checks, but always recheck the live seat,
+  // lease, grant, damage and power before selecting a refusal.
+  const shipId =
+    ctx.db.constructionPilotSeat.characterId.find(characterId)?.shipId;
+  if (!shipId) return "occupy-station";
+  const instance = shipPlan(ctx.db, shipId);
+  const repo = constructionPilotRepository(ctx, characterId, false, {
+    shipId,
+    instance,
+  });
   const actor = repo.actor();
   const seat = repo.seat(characterId);
   const station = seat && repo.station(seat.stationId);
@@ -150,7 +161,8 @@ export function classifyPilotIntentRejection(
   ) {
     return "occupy-station";
   }
-  if (isHelmBroken(ctx.db, station.shipId)) return "broken-helm";
+  if (isHelmBroken(ctx.db, station.shipId, () => instance))
+    return "broken-helm";
   // A hit invalidates the previous solve before the scheduled compiler runs.
   // Report this distinct transient only after every seat and grant check above.
   const dirty = ctx.db.shipSystemsDirty.shipId.find(station.shipId);
