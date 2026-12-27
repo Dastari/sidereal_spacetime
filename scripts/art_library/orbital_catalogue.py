@@ -312,6 +312,10 @@ def classify(path, crew):
         if revision == "displays":
             return "Interiors", "Racks and stands", name
         if revision == "legendary-guns-r001":
+            if stem == "legend_pl4_breakwater":
+                return "Equipment", "Firearms", "PL-4 Breakwater"
+            if not any(c.isdigit() for c in stem):
+                return "Equipment", "Firearms", stem.removeprefix("legend_").replace("_", " ").title().replace("Keepers Lamp", "Keeper’s Lamp")
             code, title = stem.split("_")[1:]
             return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
         if revision == "faction-uniques-r001":

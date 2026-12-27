@@ -1,4 +1,3 @@
-import { piratePort } from "./station-nelcynda";
 import type { Technology } from "./technology";
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
@@ -9,6 +8,7 @@ import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
 import tumbe from "./station-tumbe.v1.json";
+import nelcynda from "./station-nelcynda.v1.json";
 import {
   KEYSTONE_SERVICES,
   stationServiceFixtures,
@@ -124,7 +124,32 @@ export interface StationRoom {
   /** The landing pad in this bay is made of plates of many old ships, each in
    * the colour that it came with. */
   floor?: "patched";
+  /** Nobody looks after this room; without it a room is lit and clean. */
+  mood?: StationMood;
 }
+/** A room in a place that nobody maintains: it stands in the light of its own few
+ * lamps, and everything in it has aged. */
+export interface StationMood {
+  /** Even light besides the lamps; clean rooms have about 0.5. */
+  ambient: number;
+  /** Colour of the light lines on doors and posts. */
+  lamp: MoodLamp;
+  /** rock: bare rock between steel ribs. patched: old plates, some missing. */
+  wall: "rock" | "patched";
+  /** Without it plates of all kinds; grate: one looks through it. */
+  floor?: "grate";
+  /** How badly its circuit holds: 1 dips now and then, 2 often. */
+  flicker?: 1 | 2;
+}
+export const MOOD_LAMPS = [
+  "red",
+  "teal",
+  "green",
+  "cold",
+  "amber",
+  "violet",
+] as const;
+export type MoodLamp = (typeof MOOD_LAMPS)[number];
 export interface StationDoor {
   id: string;
   wing: string;
@@ -291,6 +316,9 @@ export interface StationPlan {
   /** Small parts on every plate of the roofs, and berth numbers beside the
    * airlocks: for a small station, which is seen from near. */
   detailedOutside?: boolean;
+  /** Nobody maintains it unless it breaks: about this often the light of the whole station sags for
+   * some seconds and comes back room by room; see `@sidereal/sim/station-failing-power`. */
+  failingPower?: { dipEveryS: number };
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
   /** Rooms whose furniture was changed in the game (#876), in place of what ships
@@ -318,8 +346,10 @@ export const TUMBE_PLAN = withServices(
   tumbe as unknown as StationPlan,
   TUMBE_SERVICES,
 );
+/** An ore works in a small rock that was given up, and what free traders and
+ * raiders made of it. */
 export const NELCYNDA_PLAN = withServices(
-  piratePort(tumbe as unknown as StationPlan),
+  nelcynda as unknown as StationPlan,
   NELCYNDA_SERVICES,
 );
 /** Every station that ships with the game. */
