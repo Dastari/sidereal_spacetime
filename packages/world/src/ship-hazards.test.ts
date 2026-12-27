@@ -98,6 +98,7 @@ function world(charge = 100) {
     bodyWorldMotion: { bodyId: { find: () => ({ x: 0, y: 0 }) } },
     shipTransit: { shipId: { find: () => undefined } },
     station: { shipId: { find: () => ({ occupantId: "pilot" }) } },
+    character: table("id"),
     shipRadiation: table("shipId"),
     shipLightning: table("shipId"),
     shipDisruption: table("key"),
@@ -162,7 +163,7 @@ test("the pilot has twenty seconds, then the shields wear, then the outside part
     new Set(["mount:gun"]),
   );
 });
-test("without a connected pilot nothing happens, and a pilot who comes back has the whole time again", () => {
+test("an unattended ship is safe and a returning pilot gets the whole warning again", () => {
   const { db, wait, shields } = world();
   seen.ship.x = 1000;
   wait(15);

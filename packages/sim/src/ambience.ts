@@ -116,8 +116,15 @@ function towardsSeen<K extends string, T extends { [P in K]: number }>(
     sum > 0 ? add / sum : 1,
   );
 }
+/** Threads emit their own light. Unlike fog colour they must fade even as density goes to zero. */
+function blendFog(now: Mixed["fog"], to: Partial<AmbienceFog>, share: number) {
+  const { threads, ...fog } = to;
+  towardsSeen(now, fog as never, "density", share);
+  if (threads !== undefined || to.density === 0)
+    now.threads = (now.threads ?? 0) * (1 - share) + (threads ?? 0) * share;
+}
 function mix(now: Mixed, a: AreaAmbience, share: number) {
-  if (a.fog) towardsSeen(now.fog, a.fog as never, "density", share);
+  if (a.fog) blendFog(now.fog, a.fog, share);
   if (a.light) towards(now.light, a.light as never, share);
   if (a.storm) {
     const { pace = a.storm.perMinute, ...storm }: Partial<PacedStorm> = a.storm;
@@ -149,6 +156,7 @@ function scaled(a: AreaAmbience): AreaAmbience {
     if (density > 1 && fog.reachM)
       fog.reachM = Math.max((fog.clearM ?? 0) + 1, fog.reachM / density);
   }
+  if (fog.threads !== undefined) fog.threads = amplify(fog.threads);
   if (fog.glow)
     fog.glow = [
       amplify(fog.glow[0]),
@@ -262,7 +270,7 @@ export function createAmbienceGlide() {
     return m;
   };
   const step = (from: Mixed, to: Mixed, share: number) => {
-    towardsSeen(from.fog, to.fog, "density", share);
+    blendFog(from.fog, to.fog, share);
     towards(from.light, to.light, share);
     const { pace, ...storm } = to.storm;
     towardsSeen(from.storm, storm, "perMinute", share);

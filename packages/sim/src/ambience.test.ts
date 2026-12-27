@@ -69,6 +69,31 @@ it("rolls smoothly from plasma streaks into smoke, including a local override", 
   ).toBe(0);
 });
 
+it("the plasma threads fade with the fog and the disabled zone leaves no storm or sound", () => {
+  const glide = createAmbienceGlide();
+  const plasma = (intensityPct: number) =>
+    at(
+      map({
+        backgroundId: "plasma-storm",
+        ambience: { look: "plasma-storm", intensityPct },
+      }),
+      0,
+    );
+  const on = plasma(100),
+    off = plasma(0);
+  glide.update(on, 1, true);
+  const fading = glide.update(off, 2);
+  expect(fading.fog.threads! / on.fog.threads!).toBeCloseTo(
+    fading.fog.density / on.fog.density,
+  );
+  const gone = glide.update(off, 10);
+  expect(gone.fog.threads).toBeLessThan(0.001);
+  expect(gone.fog.density).toBeLessThan(0.002);
+  expect(gone.storm.perMinute).toBeLessThan(0.001);
+  expect(gone.effects).toEqual([]);
+  expect(ambienceLooksIn(gone.backdrop)).toEqual([]);
+});
+
 it("never cuts: a jump into the middle of an area takes seconds", () => {
   const region = map({
       ambience: { look: "dark-field" },

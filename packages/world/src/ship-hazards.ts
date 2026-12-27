@@ -1,7 +1,6 @@
 /** What places in space do to ships: the radiation of a star (#1716), a plasma storm, glowing dust, and
- * lightning. One way for all of them; the rules are in `area-hazards.ts` of the sim. A ship is only told and
- * harmed while a connected pilot is at its helm; computer ships never are. Stations are not placed in one,
- * and radiation reaches people outside at their own position. */
+ * lightning. Radiation reaches occupied ships even without a pilot and people outside at their own
+ * position. Other hazards require a connected pilot. */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import {
   HAZARD,
@@ -22,7 +21,7 @@ import { radiationStep } from "./crew-radiation";
 import { shipsDockedTo } from "./eva-docking";
 import { isOwnStation } from "./own-station";
 import { fieldRocksAlong } from "./asteroid-fields";
-import { damageComponent, wearComponent } from "./combat-damage";
+import { damageComponent, isDead, wearComponent } from "./combat-damage";
 import { chargeCrystals, chargesCrystals } from "./crystal-charging";
 import type world from "./index";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
@@ -51,12 +50,24 @@ const TELL = micros(HAZARD.tellS),
   /** So long a gun that fired makes a ship a better mark. */
   FIRED = micros(6);
 
-function atRisk(ctx: Context, shipId: string) {
-  const { db } = ctx,
-    pilot = db.station.shipId.find(shipId)?.occupantId;
+function piloted(ctx: Context, shipId: string) {
+  const pilot = ctx.db.station.shipId.find(shipId)?.occupantId;
+  return !!pilot && pilotHoldsHelm(ctx, pilot, shipId);
+}
+function occupied(ctx: Context, shipId: string) {
+  const { db } = ctx;
+  for (const person of db.character.by_ship.filter(shipId))
+    if (
+      person.connected &&
+      !db.evaBody.characterId.find(person.id) &&
+      !db.stationVisit.characterId.find(person.id) &&
+      !isDead(ctx, person.id)
+    )
+      return true;
+  return false;
+}
+function inSpace({ db }: Context, shipId: string) {
   return (
-    !!pilot &&
-    pilotHoldsHelm(ctx, pilot, shipId) &&
     !isShipClamped(db, shipId) &&
     !shipsDockedTo(db, shipId) &&
     !isOwnStation(db, shipId)
@@ -97,7 +108,7 @@ const outsideObjects = ({
 function maybeStrike(
   ctx: Context,
   ship: ShipMotionRow,
-  { strikes }: Hazard,
+  { strikes, id }: Hazard,
   share: number,
   now: bigint,
 ) {
@@ -143,6 +154,7 @@ function maybeStrike(
         shipId,
         seed: Math.floor(ctx.random() * 1e9),
         damage: strikes.damage,
+        zoneKey: JSON.stringify([ship.systemId, id]),
       },
       ...{ startMicros: now, hitMicros: now + LEAD, localX, localY },
       ...{ caught: !!rock, x: rock?.x ?? 0, y: rock?.y ?? 0, result: "" },
@@ -161,7 +173,12 @@ function hitShip(
 ): "shield" | "hull" | "none" {
   const binding = shipPrefabBinding(ctx.db, shipId);
   // The pilot can get up or dock while the lightning leader is visible.
-  if (!binding || isShipLost(ctx, shipId) || !atRisk(ctx, shipId))
+  if (
+    !binding ||
+    isShipLost(ctx, shipId) ||
+    !piloted(ctx, shipId) ||
+    !inSpace(ctx, shipId)
+  )
     return "none";
   const { physical } = resolveShipStrike(
     ctx,
@@ -254,13 +271,21 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
       }
       // In supercruise it is past in a moment, and the field ends before the edge.
       if (db.shipTransit.shipId.find(shipId)?.reason === "") continue;
-      if (!atRisk(ctx, shipId)) {
+      const helm = piloted(ctx, shipId);
+      const active = helm
+        ? near
+        : near.filter((h) => h.harm?.kind === "radiation");
+      if (
+        !active.length ||
+        (!helm && !occupied(ctx, shipId)) ||
+        !inSpace(ctx, shipId)
+      ) {
         // Who comes back is told anew, and has the whole time again.
         if (row) db.shipRadiation.shipId.delete(shipId);
         continue;
       }
       // The one it is deepest in is what the pilot reads.
-      const worst = near.reduce((a, b) =>
+      const worst = active.reduce((a, b) =>
         b.depth(ship) > a.depth(ship) ? b : a,
       );
       if (!row) {
@@ -275,7 +300,7 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
       const toldS = Number(now - row.toldMicros) / 1e6;
       let wear = 0,
         points = 0;
-      for (const hazard of near) {
+      for (const hazard of active) {
         const load = hazardLoad(ship, hazard, toldS);
         if (load) {
           const { through } = loadShipShields(ctx, shipId, load, HAZARD.stepS);
@@ -288,7 +313,7 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
             wear += loss || (through * RADIATION.hullPct) / 100;
           } else wear += loss;
         }
-        if (toldS < HAZARD.tellS) continue;
+        if (!helm || toldS < HAZARD.tellS) continue;
         maybeStrike(ctx, ship, hazard, hazard.share(hazard.depth(ship)), now);
         if (chargesCrystals(hazard, hazard.depth(ship)))
           chargeCrystals(ctx, shipId, previous, now);
@@ -323,7 +348,7 @@ export function visibleShipLightning(ctx: ReadContext) {
   return visibleShipIds(ctx).flatMap((id) => {
     const row = ctx.db.shipLightning.shipId.find(id);
     if (!row) return [];
-    const { damage: _, ...seen } = row;
+    const { damage: _, zoneKey: _zone, ...seen } = row;
     return [seen];
   });
 }
