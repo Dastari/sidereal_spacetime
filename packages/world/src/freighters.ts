@@ -1,3 +1,4 @@
+import { roomForTraffic, nearAudience } from "./traffic-watch";
 import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { lostCaptain, type Captain } from "./captains";
@@ -407,7 +408,12 @@ function wake(
   if (nearest > FREIGHTER.callM || nearest < FREIGHTER.outOfSightM) return;
   if (shipPlacesIn(db, place.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     return;
-  if (rockInCircle(db, place.systemId, at, 40)) return;
+  if (
+    !roomForTraffic(db, place.systemId) ||
+    !nearAudience(ctx, players(place.systemId), at) ||
+    rockInCircle(db, place.systemId, at, 40)
+  )
+    return;
   for (const other of shipMotionsIn<ShipMotionRow>(db, place.systemId))
     if (apart(other, at) < 80) return;
   const rule = DELIVERY_ROUTES[delivery.route as DeliveryRoute],
@@ -461,10 +467,11 @@ function think(
   )
     return lost(ctx, row, ship);
 
+  const seen = nearAudience(ctx, players(ship.systemId), ship);
   const master = captainOf(db, row.deliveryId);
   // A disabled engine is a repairable loss while another main still
   // runs. Destruction or loss of all thrust above still settles the wreck.
-  if (master?.stage === "flight" && row.stage !== "leaving") {
+  if (seen && master?.stage === "flight" && row.stage !== "leaving") {
     if (row.stage === "adrift") {
       if (
         mains < 1 &&
@@ -508,14 +515,14 @@ function think(
     aloneMicros = busy ? 0n : row.aloneMicros || now;
   // A stray round changes nothing. Whoever goes on after the first word means it.
   const threat = shooter && meansIt(db, row.stationId, shooter) ? shooter : "";
-  if (threat && row.stage === "hauling") {
+  if (seen && threat && row.stage === "hauling") {
     return put(delayed(ctx, row, now + micros(FREIGHTER.lateS)), {
       ...{ stage: "fleeing", stageMicros: now, threatShipId: threat },
       aloneMicros,
     });
   }
   const aloneS = fleeing ? FREIGHTER.lostSightS : FREIGHTER.aloneS;
-  if (!busy && now - aloneMicros >= micros(aloneS)) {
+  if (!seen || (!busy && now - aloneMicros >= micros(aloneS))) {
     const kept = fleeing ? row : inTime(ctx, row, ship);
     // Its damage stays for the rest of its trip.
     const damage = damageOf(db, shipId);

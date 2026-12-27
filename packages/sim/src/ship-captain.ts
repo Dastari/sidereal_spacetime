@@ -79,7 +79,11 @@ export interface CaptainFacts {
     spared: boolean;
   };
 }
-export function nextCaptainStage(f: CaptainFacts): CaptainStage {
+export function nextCaptainStage(
+  f: CaptainFacts,
+  warningS: number = CAPTAIN.warningS,
+  brokenShare: number = CAPTAIN.brokenShare,
+): CaptainStage {
   // Manoeuvring jets alone take nobody anywhere.
   if (f.stage === "beaten" || f.stuckS >= CAPTAIN.stuckS || f.mains <= 0)
     return "beaten";
@@ -87,8 +91,8 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
     f.stage === "leaving" ||
     f.recalled ||
     !f.loaded ||
-    f.guns <= CAPTAIN.brokenShare ||
-    f.mains <= CAPTAIN.brokenShare
+    f.guns <= brokenShare ||
+    f.mains <= brokenShare
   )
     return "leaving";
   if (!f.target) return "patrol";
@@ -98,7 +102,7 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   if (f.target.spared) return f.target.inSight ? "watching" : "patrol";
   if (f.stage === "attack") return "attack";
   if (f.stage === "warning")
-    return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
+    return f.inStageS >= warningS ? "attack" : "warning";
   // Until then it comes nearer without a word.
   return f.target.inSight ? "warning" : "patrol";
 }
@@ -112,8 +116,11 @@ export function pirateShotShare(level: number = CAPTAIN.fullLevel) {
 }
 
 /** Whether it holds the trigger, so many seconds into the fight. */
-export const holdsTrigger = (inStageS: number) =>
-  inStageS % (CAPTAIN.burstS + CAPTAIN.pauseS) < CAPTAIN.burstS;
+export const holdsTrigger = (
+  inStageS: number,
+  burst: number = CAPTAIN.burstS,
+  pause: number = CAPTAIN.pauseS,
+) => inStageS % (burst + pause) < burst;
 
 export interface TargetPart extends Fix {
   id: string;
@@ -233,10 +240,57 @@ export function facePast(
     way = roundRocks(ship, goal, rocks, shipRadiusM) ?? goal;
   } else if (Math.hypot(target.x - ship.x, target.y - ship.y) > keepM * 1.1)
     way = roundRocks(ship, target, rocks, shipRadiusM);
-  return way
+  const order = way
     ? holdNoseOn(ship, { ...way, vx: 0, vy: 0 }, way, 0, envelope)
     : holdNoseOn(ship, target, aim, keepM, envelope);
+  if (
+    order.throttle < 0 &&
+    !backIsClear(ship, SHIP_FLIGHT_SPEED.reverse, rocks, shipRadiusM)
+  )
+    order.throttle = 0;
+  return order;
 }
+
+/** When a broadside can take the next impact and the bow cannot, show
+ * the stronger shoulder while the batteries cool. No sideways thrust. */
+export function shieldTurn(
+  ship: RouteMotion,
+  target: Fix,
+  envelope: FlightEnvelope,
+  side: number,
+) {
+  const bearing = Math.atan2(ship.x - target.x, target.y - ship.y);
+  const error = wrap(bearing + (side * Math.PI) / 4 - ship.heading);
+  const profile = PREFAB_FLIGHT_PROFILE;
+  return {
+    ...STILL,
+    turn:
+      headingCaptureRate(error, profile, envelope, 0.05) /
+      profile.maxAngularSpeed,
+  };
+}
+
+/** A captain reversing to its preferred range must also see the rock
+ * behind it. Ignore any obstruction a reverse would carry it away from. */
+function backIsClear(
+  ship: RouteMotion,
+  span: number,
+  rocks: readonly RouteObstacle[],
+  radius: number,
+) {
+  const end = {
+    x: ship.x + Math.sin(ship.heading) * span,
+    y: ship.y - Math.cos(ship.heading) * span,
+  };
+  return rocks.every((rock) => {
+    const apart = Math.hypot(ship.x - rock.x, ship.y - rock.y);
+    return (
+      wayClearOf(ship, end, rock) >=
+      Math.min(apart, rock.radius + radius + ROCK_ROOM_M)
+    );
+  });
+}
+
 /** Slowly round the middle of its area. Its place on the circle follows from where it is. */
 export function patrolSteering(
   ship: RouteMotion,
