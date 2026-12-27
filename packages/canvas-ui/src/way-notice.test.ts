@@ -129,3 +129,26 @@ it("a press on the chip brings the line back, and a folded clock paints nothing"
   expect(kit.has(WAY_CHIP)).toBe(false);
   expect(wayRevision(kit.ui, notice)).toContain("Shield fails in 70 s");
 });
+it("the advice opens to the right of the chip, never over the panel of the ship", () => {
+  const notice = hazard("fails", { failsInS: 90 }),
+    chip = { x: 400, y: 10, w: 200, h: 34 };
+  let fold = 0;
+  kit.ui.draw = () => {
+    const shown = wayShown(kit.ui, notice);
+    if (shown?.form === "chip")
+      fold = drawWayChip(kit.ui, chip, shown, notice)!.x;
+  };
+  kit.paint();
+  kit.advance(WAY_LINE_MS);
+  kit.paint();
+  const { x, y } = kit.find(WAY_CHIP).rect;
+  kit.pointer("pointermove", x + 9, y + 9);
+  kit.paint();
+  kit.advance(1000);
+  const words = vi.fn();
+  kit.ui.ctx.fillText = words;
+  kit.paint();
+  const xs = words.mock.calls.map(([, x]) => x as number);
+  expect(xs.length).toBeGreaterThan(3);
+  expect(Math.min(...xs)).toBeGreaterThanOrEqual(fold);
+});

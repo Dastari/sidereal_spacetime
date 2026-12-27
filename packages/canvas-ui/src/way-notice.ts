@@ -284,7 +284,8 @@ export function drawWayChip(
     ui,
     WAY_CHIP,
     { title: shown.title, text: shown.advice },
-    { side: "bottom" },
+    // From the edge of the chip to the right: the panel of the ship beside it stays free.
+    { side: "bottom", align: "start" },
   );
   return at;
 }
