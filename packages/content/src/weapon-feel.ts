@@ -625,6 +625,102 @@ export interface LegendFeel {
  * legends lane exports one; its own light keys, part clips and projectile go in `over`.
  */
 export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
+  "legend.house-edge": {
+    base: "ballistic.heavy-pistol",
+    over: {
+      color: "#ff230b",
+    },
+  },
+  "legend.little-argosy": {
+    base: "plasma.pistol",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.keepers-lamp": {
+    base: "laser.pistol",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.double-feature": {
+    base: "laser.smg",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.cradle-song": {
+    base: "ballistic.smg",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.whalefall": {
+    base: "plasma.assault-rifle",
+    over: {
+      color: "#1966ff",
+    },
+  },
+  "legend.gold-seam": {
+    base: "ballistic.carbine",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.night-loom": {
+    base: "laser.assault-rifle",
+    over: {
+      color: "#19ff28",
+    },
+  },
+  "legend.spinnaker": {
+    base: "plasma.sniper-rifle",
+    over: {
+      color: "#ff230b",
+    },
+  },
+  "legend.the-narrows": {
+    base: "ballistic.sniper-rifle",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.long-baseline": {
+    base: "laser.sniper-rifle",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.borrowed-breath": {
+    base: "plasma.shotgun",
+    over: {
+      color: "#ff490b",
+    },
+  },
+  "legend.evensong": {
+    base: "ballistic.shotgun",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.slow-freight": {
+    base: "ballistic.heavy-gun",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.late-bloomer": {
+    base: "plasma.launcher",
+    over: {
+      color: "#ff661f",
+    },
+  },
+  "legend.pl4-breakwater": {
+    base: "ballistic.launcher",
+    over: {
+      color: "#ff1fb4",
+    },
+  },
   // Six heavy rounds: gas bursts from the cylinder gap too, and the cases stay in the cylinder.
   "legend.hr12-bailiff": {
     base: "ballistic.heavy-pistol",

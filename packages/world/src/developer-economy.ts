@@ -36,6 +36,7 @@ import {
 import { isJobQuest, type Quest } from "@sidereal/scripting/rules";
 import {
   applyEconomyEdits,
+  questTerms,
   economyGoods,
   economyFaults,
   economyLines,
@@ -47,8 +48,8 @@ import {
 import { shelfNow, tradedShelves } from "@sidereal/sim/station-economy";
 import { requireDeveloper } from "./developer";
 import { readMachineNumbers } from "./machine-numbers";
-import { runningQuests } from "./rules/definitions";
-import { shelfRow, tradingStations } from "./station-economy";
+import { readableQuests, runningQuests } from "./rules/definitions";
+import { shelfRow, shopPurse, tradingStations } from "./station-economy";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Partial<
@@ -272,6 +273,7 @@ export function developerEconomy(ctx: Context): string {
       return [
         {
           id: stationId,
+          purse: Number(shopPurse(ctx, stationId, now)),
           name: db.stationPlanHost.stationId.find(stationId)?.name ?? "",
           planId,
           shelves: tradedShelves(planId)
@@ -307,6 +309,15 @@ export function developerEconomy(ctx: Context): string {
   );
   return JSON.stringify({
     privateSettings,
+    quests: questTerms(readableQuests(ctx)),
+    hauls: [...db.stationHaul.by_state.filter("open")].map(
+      ({ definitionId, quantity, credits, deposit }) => ({
+        definitionId,
+        quantity,
+        credits: Number(credits),
+        deposit: Number(deposit),
+      }),
+    ),
     ...{ key: keyOf(db), factors: economyFactors(), stations },
   } satisfies EconomyAnswer);
 }
