@@ -4408,6 +4408,7 @@ export const PirateBase = __t.object("PirateBase", {
   stock: __t.u32(),
   stockMicros: __t.u64(),
   restMicros: __t.u64(),
+  loot: __t.u32(),
 });
 export type PirateBase = __Infer<typeof PirateBase>;
 
@@ -7149,6 +7150,9 @@ export const StationDelivery = __t.object("StationDelivery", {
   loaded: __t.bool(),
   goods: __t.string(),
   short: __t.string(),
+  flown: __t.bool(),
+  safeTrips: __t.u32(),
+  robbedLast: __t.bool(),
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 

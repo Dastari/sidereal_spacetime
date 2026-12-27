@@ -50,6 +50,7 @@ import {
   worksRound,
   workshopRound,
 } from "@sidereal/sim/station-economy";
+import { robbed } from "./pirate-loot";
 import { stepYard } from "./station-yard";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import { periodStarts } from "./world-clock";
@@ -325,9 +326,7 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
 }
 /** Its ship is lost with everything aboard (#1441): nothing comes before the next visit. Returns what it
  * carried, once. */
-export function loseDelivery(ctx: Context, id: string): Cargo {
-  const row = ctx.db.stationDelivery.id.find(id);
-  if (!row?.loaded || row.arrivesMicros <= micros(ctx)) return [];
+function recordLoss(ctx: Context, row: Delivery) {
   const goods = parseCargo(row.goods);
   record(
     ctx,
@@ -335,12 +334,21 @@ export function loseDelivery(ctx: Context, id: string): Cargo {
     { kind: "freighter-lost", ref: visitOf(row) },
     goods.map((line) => [...line, null]),
   );
+  return goods;
+}
+export function loseDelivery(ctx: Context, id: string): Cargo {
+  const row = ctx.db.stationDelivery.id.find(id);
+  if (!row?.loaded || row.arrivesMicros <= micros(ctx)) return [];
+  const goods = recordLoss(ctx, row);
   ctx.db.stationDelivery.id.update({
     ...row,
     arrivesMicros: nextVisit(row.route as DeliveryRoute, row.arrivesMicros),
     loaded: false,
     goods: "[]",
     short: "",
+    flown: false,
+    safeTrips: 0,
+    robbedLast: true,
   });
   // Without its row nobody sees it fly in, and its berth is free.
   ctx.db.stationDeliveryShip.id.delete(id);
@@ -491,20 +499,34 @@ function visit(
   const now = micros(ctx);
   const id = deliveryId(stationId, route);
   const old = ctx.db.stationDelivery.id.find(id);
-  const next = (): Delivery => ({
+  const next = (safeTrips = 0, robbedLast = false): Delivery => ({
     id,
     stationId,
     route,
     arrivesMicros: nextVisit(route, now),
+    flown: false,
+    safeTrips,
+    robbedLast,
     loaded: false,
     goods: "[]",
     short: "",
   });
   let row = old ?? next();
   if (row.arrivesMicros <= now) {
-    unload(ctx, row.loaded ? row : load(ctx, row, planId), planId);
-    if (route === "supply") takeNews(ctx, stationId, planId);
-    row = next();
+    // A station settles the risk before its berth animation. Depots and
+    // visits missed during downtime settle here, once, instead.
+    const sent =
+      ctx.db.stationDeliveryShip?.id.find(id)?.arrivesMicros ===
+      row.arrivesMicros;
+    if (!sent && robbed(ctx, row, planId)) {
+      recordLoss(ctx, row);
+      row = next(0, true);
+    } else {
+      const shipment = row.loaded ? row : load(ctx, row, planId);
+      unload(ctx, shipment, planId);
+      if (route === "supply") takeNews(ctx, stationId, planId);
+      row = next(Math.min(9, row.safeTrips + Number(shipment.goods !== "[]")));
+    }
   }
   if (!row.loaded && loadedAt(row.arrivesMicros) <= now)
     row = load(ctx, row, planId);

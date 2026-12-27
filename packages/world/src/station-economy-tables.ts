@@ -83,6 +83,10 @@ export const stationDelivery = table(
     goods: t.string(),
     /** Cargo lines the supplier could not fill. Empty string for legacy visits. */
     short: t.string().default(""),
+    /** An actual ship took over this visit, even if it went back to sleep. */
+    flown: t.bool().default(false),
+    safeTrips: t.u32().default(0),
+    robbedLast: t.bool().default(false),
   },
 );
 /** What a station had of the goods that others trade with it (#1441), as its last supply ship saw it. */

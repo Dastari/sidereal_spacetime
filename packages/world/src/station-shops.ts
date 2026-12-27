@@ -895,7 +895,16 @@ export function visibleStationDeliveries(ctx: ReadContext) {
   const localLines = (json: string) =>
     JSON.stringify(parseCargo(json).filter(([shopId]) => here.has(shopId)));
   return deliveriesOf(ctx, seen.place.stationId).map(
-    ({ id, stationId, route, arrivesMicros, loaded, goods, short }) => ({
+    ({
+      id,
+      stationId,
+      route,
+      arrivesMicros,
+      loaded,
+      goods,
+      short,
+      robbedLast,
+    }) => ({
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,
@@ -908,7 +917,8 @@ export function visibleStationDeliveries(ctx: ReadContext) {
         : !loaded && SUPPLY_ORIGINS.enabled
           ? "[]"
           : "",
-      news: freighterNews(ctx.db, id, arrivesMicros),
+      news:
+        freighterNews(ctx.db, id, arrivesMicros) || (robbedLast ? "lost" : ""),
     }),
   );
 }

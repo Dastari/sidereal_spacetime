@@ -132,6 +132,7 @@ const PRIVATE_TABLES = [
   "giant_discovery",
   "station_state",
   "supply_stock",
+  "pirate_base",
   "station_screen_pick",
   "station_screen_watch",
   "station_screen_room",

@@ -14,6 +14,8 @@ export const pirateBase = table(
     stockMicros: t.u64(),
     /** No ship before this: one has just fled home. */
     restMicros: t.u64().default(0n),
+    /** Value of captured cargo left after building ships. Never spendable credits. */
+    loot: t.u32().default(0),
   },
 );
 /** The computer captain of one of their ships. Private. Written when its stage, its target or the

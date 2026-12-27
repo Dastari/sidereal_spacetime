@@ -84,6 +84,7 @@ import {
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { noteShipWounds } from "./ship-wounds";
 import { isShipClamped } from "./station-berths";
+import { takePrize } from "./pirate-loot";
 import { delayDelivery, deliveriesOf, loseDelivery } from "./station-economy";
 import { markStationAttack } from "./station-defence";
 import { stationStructureFor } from "./station-plans";
@@ -396,6 +397,8 @@ function wake(
   const trip = db.freighterTrip.id.find(id);
   if (trip?.arrivesMicros === arrivesMicros)
     putDamage(ctx, shipId, trip.damage);
+  if (!delivery.flown)
+    db.stationDelivery.id.update({ ...delivery, flown: true });
   db.freighter.insert({
     ...{ shipId, deliveryId: id, stationId, arrivesMicros },
     ...{ stage: "hauling", stageMicros: nowOf(ctx), threatShipId: "" },
@@ -567,6 +570,8 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
       ? loseDelivery(ctx, deliveryId)
       : [];
   if (goods.length) noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  const captured =
+    shooter && goods.length && takePrize(ctx, shooter, row.stationId, goods);
   const hull = shipPrefabBinding(db, shipId);
   layCargo(
     ctx,
@@ -576,7 +581,7 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
       name: `${due ? DELIVERY_ROUTES[due.route as DeliveryRoute].name : "Ship"} crate`,
       besideM: (hull?.eva.radiusM ?? 20) + 12,
     },
-    [...crateGoods(goods), ...takeRoundsOff(ctx, shipId)],
+    [...crateGoods(captured ? [] : goods), ...takeRoundsOff(ctx, shipId)],
   );
 }
 /** Fuel is in tanks and goes with the ship. */

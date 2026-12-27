@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+import { ACUBENS } from "@sidereal/content/star-systems";
+import { captured, stockAt, cargoValue } from "./pirate-loot";
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { stationShop, shopOffers } from "@sidereal/content/station-shops";
 import {
@@ -78,6 +80,67 @@ const supplyOnItsWay = () =>
 const left = (id: string) => ctx.db.stationShopStock.id.find(id)?.quantity;
 
 describe("shop economy on the server", () => {
+  it("turns only captured shop cargo into reserve ships without raising the active limit", () => {
+    const base = {
+      id: "gregale",
+      on: true,
+      ships: 1,
+      stock: 2,
+      stockMicros: now,
+      restMicros: 0n,
+      loot: 0,
+    };
+    const first = captured(base, now, 2900);
+    expect(first).toMatchObject({ stock: 2, loot: 2900 });
+    const second = captured(first, now, 100);
+    expect(stockAt(second, now + DAY)).toMatchObject({ stock: 3 });
+    expect(captured(second, now + DAY, 50000)).toMatchObject({
+      ships: 1,
+      stock: 4,
+    });
+    expect(
+      cargoValue(DEPOT_PLAN, [["freight", "sealed-order", "common", 1]]),
+    ).toBe(0);
+  });
+  it("settles an unseen depot visit once and protects the next nine loads and any flown visit", () => {
+    const db = ctx.db,
+      id = JSON.stringify([ACUBENS.depot.id, "supply"]);
+    db.pirateBase = table("id");
+    db.pirateBase.insert({
+      id: "gregale",
+      on: true,
+      ships: 1,
+      stock: 2,
+      stockMicros: now,
+      restMicros: 0n,
+      loot: 0,
+    });
+    const writes = vi.spyOn(db.pirateBase.id, "update");
+    db.lastingSecretRow = table("id");
+    db.lastingSecretRow.insert({ id: 0, value: "ac".repeat(32) });
+    step();
+    const delivery = () => db.stationDelivery.id.find(id);
+    const trips = () =>
+      recordsOf(ACUBENS.depot.id).filter(
+        (r: any) => r.kind === "freighter-lost",
+      );
+    for (let i = 0; i < 9; i++) step(DAY / 4n);
+    expect(trips()).toHaveLength(0);
+    expect(writes).not.toHaveBeenCalled();
+    // Repeat until the fixed seed's first successful draw.
+    for (let i = 0; i < 120 && !trips().length; i++) step(DAY / 4n);
+    expect(trips()).toHaveLength(1);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(delivery()).toMatchObject({ safeTrips: 0, robbedLast: true });
+    expect(db.pirateBase.id.find("gregale").stock).toBeGreaterThan(2);
+    for (let i = 0; i < 9; i++) step(DAY / 4n);
+    for (let i = 0; i < 100; i++) {
+      db.stationDelivery.id.update({ ...delivery(), flown: true });
+      step(DAY / 4n);
+    }
+    expect(trips()).toHaveLength(1);
+    expect(writes).toHaveBeenCalledTimes(1);
+  });
   it("writes one supplier row per nonempty loading on a quiet day, none between visits", () => {
     const stock = ctx.db.supplyStock;
     step();
