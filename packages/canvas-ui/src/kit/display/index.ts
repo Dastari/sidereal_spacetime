@@ -26,6 +26,7 @@ export * from "./loading";
 export * from "./media";
 export * from "./rich-text";
 export * from "./status";
+export * from "./strip";
 export {
   clampLines,
   drawCaption,

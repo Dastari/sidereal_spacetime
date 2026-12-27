@@ -347,24 +347,30 @@ export function partDamageDirectoryEntries(
         name:
           prefabComponentDefinition(row.componentId, catalog.revision)?.name ??
           "Part",
-        status: `${row.hp > 0 ? "Damaged" : "Broken"}${Number.isFinite(distanceM) ? ` · ${distanceM.toFixed(1)} m` : ""}`,
+        status:
+          row.state === "detached"
+            ? "Gone · Fit a new part"
+            : `${row.hp > 0 ? "Damaged" : "Broken"}${Number.isFinite(distanceM) ? ` · ${distanceM.toFixed(1)} m` : ""}`,
         details: [],
         links: [],
         ports: [],
-        partRepair: {
-          targetId: row.objectId,
-          condition: row.hp / row.maxHp,
-          distanceM,
-          reachM: HAND_REPAIR_REACH_M,
-          kitsNeeded: repair.kits,
-          kitsHave,
-          patchS: REPAIRS.patchPart,
-          repairS: repair.ms / 1000,
-          donors: donorsFor(row),
-          ...(sendsDrones && {
-            dronesFirst: bays.some((bay) => bay.focus === row.objectId),
-          }),
-        },
+        partRepair:
+          row.state === "detached"
+            ? undefined
+            : {
+                targetId: row.objectId,
+                condition: row.hp / row.maxHp,
+                distanceM,
+                reachM: HAND_REPAIR_REACH_M,
+                kitsNeeded: repair.kits,
+                kitsHave,
+                patchS: REPAIRS.patchPart,
+                repairS: repair.ms / 1000,
+                donors: donorsFor(row),
+                ...(sendsDrones && {
+                  dronesFirst: bays.some((bay) => bay.focus === row.objectId),
+                }),
+              },
       };
     });
 }

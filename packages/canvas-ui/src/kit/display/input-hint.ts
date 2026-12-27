@@ -150,19 +150,26 @@ export const hintWords = (ui: CanvasUI, hint: InputHint) =>
   shownHints(ui, hint).map(hintLabel).join(" + ") || hintLabel(hint);
 const isRound = (pad: PadButton) => "abxy".includes(pad) || /^[lr]s$/.test(pad);
 
-export function hintWidth(ui: CanvasUI, hint: InputHint, size = 22): number {
+export function hintWidth(
+  ui: CanvasUI,
+  hint: InputHint,
+  size = 22,
+  bare = false,
+): number {
   const shown = shownHints(ui, hint);
   return shown.reduce(
-    (sum, one, i) => sum + (i ? JOIN : 0) + oneWidth(ui, one, size),
+    (sum, one, i) => sum + (i ? JOIN : 0) + oneWidth(ui, one, size, bare),
     0,
   );
 }
-function oneWidth(ui: CanvasUI, hint: ShownHint, size: number) {
+function oneWidth(ui: CanvasUI, hint: ShownHint, size: number, bare = false) {
   if (typeof hint !== "string" && "mouse" in hint) return size * 0.8;
   if (typeof hint !== "string" && "pad" in hint)
     return /^[lr][bt]$/.test(hint.pad) ? size * 1.35 : size;
   const key = typeof hint === "string" ? hint : hint.key;
   if (keyIcons[key]) return size;
+  if (bare)
+    return Math.ceil(textWidth(ui, keyName(key), Math.round(size * 0.76))) + 3;
   return Math.max(
     size,
     textWidth(ui, keyName(key), Math.round(size * 0.62)) + size * 0.55,
@@ -181,6 +188,8 @@ export function drawInputHint(
     readonly pressed?: boolean;
     readonly disabled?: boolean;
     readonly color?: string;
+    /** The letter alone, without the cap of its key. */
+    readonly bare?: boolean;
   } = {},
 ) {
   const start = x;
@@ -198,7 +207,7 @@ function drawOneHint(
   options: NonNullable<Parameters<typeof drawInputHint>[4]>,
 ) {
   const size = options.size ?? 22;
-  const w = oneWidth(ui, hint, size);
+  const w = oneWidth(ui, hint, size, options.bare);
   const c = ui.ctx;
   const color =
     options.color ??
@@ -217,17 +226,19 @@ function drawOneHint(
   } else {
     const key = typeof hint === "string" ? hint : hint.key;
     const down = options.pressed ? 1.5 : 0;
-    // The lower lip reads as a key top; it disappears while pressed.
-    chamfer(ui, { x, y: y + 2, w, h: size - 1 }, 3);
-    c.fillStyle = alpha(rim, 0.45);
-    c.fill();
-    chamfer(ui, { x, y: y + down, w, h: size - 2 }, 3);
-    c.fillStyle = options.pressed
-      ? uiTheme.surface.raised
-      : uiTheme.surface.inset;
-    c.fill();
-    c.strokeStyle = rim;
-    c.stroke();
+    if (!options.bare) {
+      // The lower lip reads as a key top; it disappears while pressed.
+      chamfer(ui, { x, y: y + 2, w, h: size - 1 }, 3);
+      c.fillStyle = alpha(rim, 0.45);
+      c.fill();
+      chamfer(ui, { x, y: y + down, w, h: size - 2 }, 3);
+      c.fillStyle = options.pressed
+        ? uiTheme.surface.raised
+        : uiTheme.surface.inset;
+      c.fill();
+      c.strokeStyle = rim;
+      c.stroke();
+    }
     const icon = keyIcons[key];
     if (icon) {
       const s = size * 0.66;
@@ -238,7 +249,7 @@ function drawOneHint(
         { color },
       );
     } else {
-      const text = Math.round(size * 0.62);
+      const text = Math.round(size * (options.bare ? 0.76 : 0.62));
       drawText(ui, keyName(key), x + w / 2, y + down + (size - text) / 2 - 1, {
         size: text,
         color,

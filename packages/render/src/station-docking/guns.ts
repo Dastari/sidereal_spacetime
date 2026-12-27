@@ -239,6 +239,7 @@ export function createStationGuns(
       stationPowered = true,
       seen: "all" | "struts" | "none" = "all",
       broken?: readonly string[],
+      detached?: readonly string[],
     ): boolean {
       const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)));
       last = seconds;
@@ -265,7 +266,8 @@ export function createStationGuns(
               across / (2 * Math.max(1, away) * Math.tan(camera.fov / 2));
           gun.far = pixels < (gun.far ? NEAR_ABOVE : FAR_BELOW);
         }
-        const failed = broken?.includes(gun.id),
+        const gone = !!detached?.includes(gun.id),
+          failed = gone || broken?.includes(gun.id),
           powered = stationPowered && !failed;
         const state: GunState = !powered
           ? "off"
@@ -300,13 +302,19 @@ export function createStationGuns(
           pitch.rotation.x = gun.sunk;
           changed = true;
         }
-        if (failed && !gun.cover && gun.look) {
+        // A fault leaves a torn casing. A gun shot off the station
+        // leaves only its fixed ring until the next refit.
+        if (yaw.isEnabled(false) === gone) {
+          yaw.setEnabled(!gone);
+          changed = true;
+        }
+        if (!gone && failed && !gun.cover && gun.look) {
           gun.cover = machineCover(yaw, gun.looks.get(gun.look)!, true, gun.id);
           if (gun.cover) {
             alwaysOpens(setMeshRole(gun.cover, "environment"));
             changed = true;
           }
-        } else if (!failed && gun.cover) {
+        } else if ((!failed || gone) && gun.cover) {
           gun.cover.dispose();
           gun.cover = undefined;
           changed = true;

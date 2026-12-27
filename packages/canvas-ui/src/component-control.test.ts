@@ -25,7 +25,7 @@ const entry = (id: string, rest: Partial<ControlEntry> = {}): ControlEntry => ({
   deck: "1",
   ...rest,
 });
-function setup(width = 1024, focus?: string) {
+function setup(width = 1024, focus?: string, preceding = 0) {
   const state: ComponentControlState = {
     title: "Machines and lines",
     ready: true,
@@ -43,6 +43,7 @@ function setup(width = 1024, focus?: string) {
       },
     ],
     entries: [
+      ...Array.from({ length: preceding }, (_, i) => entry("device" + i)),
       entry("pump", {
         tone: "danger",
         missing: ["Its power line is cut"],
@@ -206,4 +207,11 @@ test("a vent opens only after a yes, and the same trouble is told once", () => {
   expect(f.actions.flip).not.toHaveBeenCalled();
   f.click("control-confirm-action");
   expect(f.actions.flip).toHaveBeenCalledWith("bridge", true);
+});
+
+test("locate a production machine without an individual service route", () => {
+  const f = setup(1024, "far", 24);
+  expect(f.has("control-list:far")).toBe(true);
+  f.click("control-show-lines");
+  expect(f.has("control-node-far")).toBe(true);
 });

@@ -480,7 +480,7 @@ def board(p, w, h, page, r, tilt=0.0):
         p.plate("primary", -w / 2 + 0.03, -h / 2 + 0.03, w / 2 - 0.03, h / 2 - 0.03, -0.032, 0)
         cap = min(h * 0.10, w * 0.13)
         p.plate("emit_a", -w / 2 + 0.04, h / 2 - cap * 1.9, w / 2 - 0.04, h / 2 - 0.04, -0.034, 0, shade=0.55)
-        p.text("dark", head, 0, -0.036, h / 2 - cap * 1.45, min(cap, (w - 0.2) / (len(head) * 0.62)), "center")
+        p.text("dark", head, 0, -0.036, h / 2 - cap * 1.45, min(cap, (w - 0.2) / (len(head) * 0.74)), "center")
         if h > 0.6:
             p.plate("trim", -w / 2 + 0.04, -h / 2 + 0.05, w / 2 - 0.04, -h / 2 + 0.05 + cap * 0.9, -0.034, 0, shade=0.9)
             p.text("dark", foot, 0, -0.036, -h / 2 + 0.05 + cap * 0.2, min(cap * 0.5, (w - 0.2) / (len(foot) * 0.6)), "center")
@@ -1203,24 +1203,24 @@ for key, word in OLD.items():
                 p.prism("secondary", octagon(-1.35, -0.27, 1.35, 0.27, 0.05), -0.02, 0.045, "y", 0.008, 1, 1.1)
                 p.plate("accent", -1.3, -0.24, 1.3, -0.19, -0.0215, 0, shade=0.5)
             with p.pin("paper"):
-                p.text("primary", word, 0, -0.024, -cap / 2 + 0.02, cap, "center", shade=0.62)
-            # A roller went over some of the letters and ran dry at both ends.
+                p.text("primary", word, 0, -0.03, -cap / 2 + 0.02, cap, "center", shade=0.62)
+            # A roller went over some of the letters and ran dry at both ends; the letters are raised and show through.
             with p.pin(RED if key in ("crusher", "cabins", "dock") else CLOTH):
                 w = min(1.15, len(word) * cap * 0.3)
                 x, tone = r.uniform(-0.9, 0.9 - w), 0.5
                 edge = [(x + w * i / 6, -0.21 + r.uniform(-0.012, 0.012)) for i in range(7)] + [(x + w + 0.05 * (k % 2) + 0.02, -0.12 + k * 0.1) for k in range(4)]
                 edge += [(x + w * i / 6, 0.215 + r.uniform(-0.012, 0.012)) for i in range(6, -1, -1)] + [(x - 0.05 * (k % 2) - 0.02, 0.18 - k * 0.1) for k in range(4)]
-                p.flat("primary", edge, 0, -0.0255, 0, shade=tone)
+                p.flat("primary", edge, 0, -0.0245, 0, shade=tone)
                 for k in range(11):
                     z = -0.19 + k * 0.038
                     for a, s in ((x + w, 1), (x, -1)):
                         d = r.uniform(0.05, 0.4)
                         lo, hi = sorted((a, max(-1.3, min(1.3, a + s * d))))
                         if hi - lo > 0.03:
-                            p.plate("primary", lo, z, hi, z + r.uniform(0.006, 0.02), -0.0258, 0, shade=tone)
+                            p.plate("primary", lo, z, hi, z + r.uniform(0.006, 0.02), -0.0245, 0, shade=tone)
                 for _ in range(3):
                     d = x + r.uniform(0.1, 0.9) * w
-                    p.plate("primary", d, -0.265, d + 0.018, -0.2, -0.0258, 0, shade=tone)
+                    p.plate("primary", d, -0.265, d + 0.018, -0.2, -0.0245, 0, shade=tone)
         p.solid()
 
 
@@ -1230,7 +1230,7 @@ for key, (word, paint) in HANDS.items():
     @fitting(f"den.sign.{key}", (2.0, 0.2, 3.5), f"Sign bent from old tubes: {word}; not every letter works", "den", paint)
     def _(p, word=word, paint=paint):
         wide = [{"W": 0.9, "M": 0.85, "I": 0.3, " ": 0.3}.get(c, 0.62) + 0.16 for c in word]  # of a letter with the gap behind it, in caps
-        cap = min(0.40, 1.68 / (sum(wide) - 0.16))
+        cap = min(0.40, 1.58 / (sum(wide) - 0.16))
         with p.pin(IRON), p.at(0, 0, 3.0, 0, 0, 0.03):
             p.prism("secondary", octagon(-0.95, -0.32, 0.95, 0.32, 0.05), -0.0, 0.08, "y", 0.012, 1, 0.9)
         dead = len(word) - 2
