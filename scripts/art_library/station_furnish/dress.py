@@ -253,7 +253,9 @@ def open_pipes(room, placed, facts):
         for end in PIPE_ENDS.get(piece, ()):
             dx, dy = turned(*end, turn)
             ends.append((i, x + dx, y + dy, dx, dy))
-    solid = [reach_of(q, facts) for q in placed if q[0] not in PIPE_ENDS and q[3] < 0.3 and not q[0].startswith(("rug.", "mark.", "crew.", "sit."))]
+    solid = [(q[0], reach_of(q, facts)) for q in placed if q[0] not in PIPE_ENDS and q[3] < 0.3 and not q[0].startswith(("rug.", "mark.", "crew.", "sit."))]
+    # Under a hopper only its chute counts.
+    solid = [((x0 + x1) / 2 - 0.5, (y0 + y1) / 2 - 0.5, (x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z) if q == "hopper.4" else (x0, y0, x1, y1, z) for q, (x0, y0, x1, y1, z) in solid]
     for cx, cy, hw, hd, c, sn, _ in of_plan(room):  # reactors, pumps and the like
         ex, ey = hw * abs(c) + hd * abs(sn), hw * abs(sn) + hd * abs(c)
         solid.append((cx - ex, cy - ey, cx + ex, cy + ey, 0))

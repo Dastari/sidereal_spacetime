@@ -170,6 +170,9 @@ export function freeWall(
       );
     }
   }
+  for (const g of plan.gantries ?? [])
+    if (g.room === room.id)
+      for (const floor of g.floors) block(floor, g.heightM + 1);
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
     if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
       block([a, b, c, d], height);

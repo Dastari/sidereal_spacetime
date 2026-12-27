@@ -363,7 +363,9 @@ def refit():
     r.put("lifter", 30.0, 12.5, 180)
     r.put("arm.loader", 28.0, 25.6, 180)
     r.put("arm.loader", 45.0, 25.6, 180)
-    r.wall("w", 9.0, ["gantry.4", "gantry.4"])
+    row = r.wall("w", 9.0, ["gantry.4", "gantry.4"], gap=0)
+    r.put("gantry.stair", row[0]["x"], 19.0, 270)
+    r.put("gantry.edge.1", row[0]["x"], 9.0, 180, "safety", 3.0)
     r.put("cart.tool", 6.6, 25.2, 200, "cargo:red")
     r.put("cart.tool", 35.0, 25.2, 160, "cargo:red")
     r.put("drum.cable", 13.4, 25.2, 30, "cargo:amber")
@@ -725,8 +727,11 @@ def ore():
     r = _bay("ore", 40, 20, 10, (4, 0, 28, 20), side=False, hopper=True)
     for i, x in enumerate((8.0, 14.0, 20.0, 26.0)):
         r.put("hopper.4", x, 14.5, 0, ("cargo:amber", "cargo:dark")[i % 2])
-    for x in (8.0, 20.0):  # blown air keeps the ore loose
+    for x in (8.0, 20.0):  # blown air under the chutes keeps the ore loose
         pipe_loop(r, x, 17.0, "cargo:amber", side=-1, long=6)
+        for i in (0, 6):
+            for y in (16.0, 15.0):
+                r.put("pipe.straight", x + i, y, 90, "cargo:amber")
     for i, x in enumerate((7.0, 10.0, 13.0)):
         r.put("cage.2", x, 4.0, 0, CARGO[i])
     for i, x in enumerate((17.0, 19.5, 22.0)):
@@ -1021,7 +1026,7 @@ def zenith():
         _nook(r, 2.6, y)
     # A runner along the stools, and a carpet for the tables beside the glass.
     for y in (22.5, 25.5, 28.5, 31.5):
-        r.put("rug.3", 10.6, y, 90, "cargo:red")
+        r.put("rug.3", 11.2, y, 90, "cargo:red")
     r.put("rug.4", 11.0, 8.0, 90)
     r.put("rug.4", 11.0, 12.0, 90)
     for y in (11.0, 23.0, 35.0):
@@ -1166,6 +1171,9 @@ def hopper():
     for x in (11.4, 26.0):
         r.put("gantry.4", x + 2, 17.6 - 6.4)
     r.put("gantry.stair", 9.4, 11.2)
+    r.put("gantry.stair", 32.0, 11.2, 180)
+    for x, turn in ((15.4, 270), (26.0, 90)):  # nobody falls off the far end
+        r.put("gantry.edge.1", x, 11.2, turn, "safety", 3.0)
     r.wall("s", 1.0, ["cabinet.power"] * 3 + [0.4, "bench.work.3", 0.4, "locker.row.2", 0.4, "crate.stack.b"])
     r.wall("s", 24.0, ["barrel.4", "barrel.4", 0.4, ("tank.2", "cargo:blue"), 0.2, ("tank.2", "cargo:blue"), 0.2, ("tank.2", "cargo:red")])
     r.put("cart.tool", 20.0, 2.6, 20, "cargo:red")
@@ -1187,6 +1195,7 @@ def refinery():
     r.put("gantry.stair", 6.9, 23.4, 90)
     for y in (27.5, 31.5, 35.5):
         r.put("gantry.4", 6.9, y, 90)
+    r.put("gantry.edge.1", 6.9, 37.5, 0, "safety", 3.0)
     for i in range(12):
         r.put("pipe." + ("valve" if i in (3, 8) else "tee" if i == 5 else "straight"), 9.0 + i, 40.6, 0, "cargo:amber")
     r.put("pipe.pump", 21.5, 40.6, 0, "cargo:amber")

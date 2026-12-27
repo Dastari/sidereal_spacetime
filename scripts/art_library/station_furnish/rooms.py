@@ -828,7 +828,7 @@ def silos():
         r.put("tank.2", x, 1.6, 180, "cargo:blue")
     r.put("hopper.4", 9.0, 26.0, 0, "cargo:amber")
     r.put("hopper.4", 9.0, 18.0, 0, "cargo:dark")
-    for y in (2.5, 3.5, 4.5, 5.5, 6.5, *(9.5 + i for i in range(7))):  # from the water tanks to the hopper
+    for y in (2.5, 3.5, 4.5, 5.5, 6.5, *(9.5 + i for i in range(9))):  # from the water tanks to the chute of the hopper
         r.put("pipe.straight", 9.0, y, 90, "cargo:amber")
     r.put("pipe.pump", 9.0, 8.0, 90, "cargo:amber")
     r.wall("w", 3.0, ["cabinet.power"] * 3 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
@@ -840,10 +840,14 @@ def silos():
     r.put("gantry.stair", 24.2, 33.6)
     for x in (28.2, 32.2):
         r.put("gantry.4", x, 33.6)
+    r.put("gantry.edge.1", 34.2, 33.6, 270, "safety", 3.0)
     r.put("hopper.4", 25.6, 28.5, 0, "cargo:amber")
     y = 31.2
-    r.put("pipe.turn", 26.5, y, 90, "cargo:amber")
-    r.put("pipe.straight", 27.5, y, 0, "cargo:amber")
+    r.put("pipe.turn", 25.5, y, 90, "cargo:amber")
+    for x in (26.5, 27.5):
+        r.put("pipe.straight", x, y, 0, "cargo:amber")
+    for dy in (1, 2):
+        r.put("pipe.straight", 25.5, y - dy, 90, "cargo:amber")
     for i, k in enumerate(("straight", "straight", "valve", "straight", "tee", "straight", "straight")):
         r.put("pipe." + k, 28.5 + i, y, 0, "cargo:amber")
     r.put("pipe.pump", 36.0, y, 0, "cargo:amber")
