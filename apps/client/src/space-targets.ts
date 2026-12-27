@@ -419,7 +419,13 @@ function bodyFacts(
     brief: {
       icon: star ? "sun" : moon ? "moon" : "planet",
       line: words(
-        dead && asset ? asset.label : upper(type ?? body.kind),
+        dead && asset
+          ? asset.label
+          : // "Temperate" alone says little; "Gas giant" and "Rocky moon" do.
+            upper(type ?? body.kind) +
+              (type && !star && !moon && !/giant|planet|world/.test(type)
+                ? " planet"
+                : ""),
         size,
         harm && "Radiation",
       ),

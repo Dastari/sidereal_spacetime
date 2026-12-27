@@ -46,6 +46,8 @@ export interface CardMeter {
   readonly label: string;
   /** Percent. Undefined: nobody aboard knows. */
   readonly percent?: number;
+  /** Nothing is under the guns, which is not the same as not known. */
+  readonly empty?: boolean;
   readonly kind: "shield" | "hull";
 }
 export interface CardAction {
@@ -188,6 +190,7 @@ export function targetCard(
       kind: "hull",
       label: aim.part?.name ?? "Aimed part",
       percent: aim.part?.percent,
+      empty: !aim.part,
     });
   const berth = view?.docking,
     error = view?.error || berth?.error;
@@ -367,9 +370,9 @@ const hue = ({ kind, percent }: CardMeter) =>
       ? palette.blue
       : hullTone(percent);
 function drawCardMeter(ui: CanvasUI, r: Rect, meter: CardMeter) {
-  const { label, percent } = meter,
+  const { label, percent, empty } = meter,
     color = hue(meter),
-    value = percent === undefined ? "?" : percent + "%",
+    value = empty ? "—" : percent === undefined ? "?" : percent + "%",
     used = drawText(ui, value, r.x + r.w, r.y, {
       ...{ size: 13, align: "right", color },
     });
@@ -379,7 +382,7 @@ function drawCardMeter(ui: CanvasUI, r: Rect, meter: CardMeter) {
   drawMeterBar(
     ui,
     { x: r.x, y: r.y + 17, w: r.w, h: 4 },
-    percent === undefined ? NaN : percent / 100,
+    empty ? 0 : percent === undefined ? NaN : percent / 100,
     color,
   );
 }
