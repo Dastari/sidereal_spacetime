@@ -39,6 +39,8 @@ export const TRIAGE = "triage-field";
 export const SHIELD_PATIENT = "shield-patient";
 export const SHARED_AIR = "shared-air";
 export const SCOOP = "scoop";
+/** No skill: somebody on a safety line is asked whether they want to be pulled aboard. */
+export const BRING_ABOARD = "bring-aboard";
 export const PARTING_SHOT = "parting-shot";
 export const VENT_ARC = "vent-arc";
 export const DRONE_FOREMAN = "drone-foreman";
