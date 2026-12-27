@@ -38417,8 +38417,8 @@
     {
       "path": "assets/ci/station-furnish-port-r001-lfs.tar.xz",
       "status": "Rough furniture, worn walls and rock outside for the pirate port, for owner review",
-      "sha256": "04979760c92569610d76943e3500a0cd8bc139476fa50dfda279025d2c3a996d",
-      "bytes": 764848,
+      "sha256": "438b9867f4c4bba775a70c0e11942f2cddfd8870a75c3623c1dec17740f13415",
+      "bytes": 799956,
       "objects": [
         {
           "sha256": "1ef4640444043fbc96356761505b2cef705e6c1c2fb0f0ed23af9111cfee6187",
@@ -38429,8 +38429,8 @@
           "bytes": 977624
         },
         {
-          "sha256": "5a1ad85c47d6d0793a46861495983843e8ee3136b0a1c64ac11eae878a7860bf",
-          "bytes": 3255300
+          "sha256": "efede66eaa1e5eab0a106a148d1b3a318fb783086fe112a661242fde65d16daf",
+          "bytes": 3598196
         },
         {
           "sha256": "364fbcf0b9feee8aa285aad619d41e1c11a5aa063c41d44473f0c1bb7756810c",

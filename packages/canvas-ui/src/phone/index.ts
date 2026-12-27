@@ -4,7 +4,13 @@ export { frame, room } from "../kit/phone/frame";
 export { coreSteps } from "./core";
 export { jobCards } from "./jobs";
 export { workshopLayout, freightPage, fuelPage } from "./industry";
-export { layout, clearMarkers, moveCoveredObjectives, zones } from "./play";
+export {
+  layout,
+  clearMarkers,
+  moveCoveredObjectives,
+  zones,
+  chatRect,
+} from "./play";
 export { accessOpen, backAccess, accessPage } from "./access";
 export { waitingForShip, assignmentPage } from "./assignment";
 export { foot, playing, pickerOpen } from "./foot";

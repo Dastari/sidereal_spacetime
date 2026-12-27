@@ -76,7 +76,6 @@ import {
   CODE_FONT_PX,
   CODE_ROW_PX,
   roofHeight,
-  stationBerthSigns,
   stationRoofCodes,
 } from "./roof-codes";
 import {
@@ -478,10 +477,19 @@ export { roofHeight };
 
 const PALE = "#dfe6f0";
 
-/** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
+/** Just above the top of an armour plate, which ends 0.36 m over the deck pitch. */
+const CODE_UP_M = 0.45;
+
+/** Berth numbers on the roofs, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   if (typeof document === "undefined") return;
-  type Mark = { text: string; at: StationPoint; up: number; height: number };
+  type Mark = {
+    text: string;
+    at: StationPoint;
+    up: number;
+    height: number;
+    turn?: number;
+  };
   const colors: string[] = [];
   const marks: Mark[] = [];
   const add = (mark: Mark, color: string) => {
@@ -508,15 +516,10 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       district(ring.lane)?.color ?? PALE,
     );
   const onLanes = marks.length;
-  for (const { berth, text, at, height } of stationRoofCodes(plan))
+  for (const { berth, text, at, height, turn } of stationRoofCodes(plan))
     add(
-      { text, at, up: roofHeight(plan, at) + 0.6, height },
+      { text, at, up: roofHeight(plan, at) + CODE_UP_M, height, turn },
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
-    );
-  for (const { berth, text, at, roofAt, height } of stationBerthSigns(plan))
-    add(
-      { text, at, up: roofHeight(plan, roofAt) + 0.6, height },
-      district(berth.lane)?.color ?? PALE,
     );
   const row = CODE_ROW_PX,
     width = 512,
@@ -538,20 +541,24 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   const paint = () => {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "alphabetic";
     ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
+      // The letters themselves in the middle, not their line of text.
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } =
+        ctx.measureText(text);
       ctx.fillText(
         text,
         width * ((i % cols) + 0.5),
-        row * (Math.floor(i / cols) + 0.54),
+        row * (Math.floor(i / cols) + 0.5) + (up - down) / 2,
       );
     });
     texture.update();
   };
-  marks.forEach(({ at, up, height }, i) => {
-    const h = height / 2,
+  marks.forEach(({ at, up, height, turn = 0 }, i) => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)],
+      h = height / 2,
       w = (h * width) / row,
       n = quads.positions.length / 3;
     for (const [u, v] of [
@@ -560,7 +567,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       [1, 1],
       [-1, 1],
     ] as const) {
-      quads.positions.push(at[0] + u * w, up, -(at[1] + v * h));
+      quads.positions.push(
+        at[0] + c * u * w - s * v * h,
+        up,
+        -(at[1] + s * u * w + c * v * h),
+      );
       quads.normals.push(0, 1, 0);
       quads.uvs.push(
         ((i % cols) + (u + 1) / 2) / cols,

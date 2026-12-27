@@ -7,7 +7,16 @@ import { thumbButton } from "../kit/phone/thumb";
 import { drawButton } from "../kit/display/button";
 import { actionText, nameText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
-import { instruments, pads, press, rect, trigger, type Play } from "./play";
+import {
+  instruments,
+  ownPlace,
+  pads,
+  press,
+  rect,
+  trigger,
+  wholeSize,
+  type Play,
+} from "./play";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
 const pickers = new WeakMap<CanvasUI, string>();
@@ -20,10 +29,7 @@ export function playing(s: GameUIState) {
     !s.objectMenuAt &&
     !s.objectDetails?.placement &&
     !s.airlock &&
-    !s.suitWarning &&
     !s.offer &&
-    !s.rescue &&
-    !s.error &&
     s.vitals?.state !== "downed"
   );
 }
@@ -145,19 +151,14 @@ export function foot(p: Play) {
     return;
   }
   accessPrompt(ui, s, tip);
-  const prompt = !!(
-    s.stationLift ||
-    s.stationHangar ||
-    s.stationStaff ||
-    (tip && tip.rows.length > 1)
-  );
   warnings(
     ui,
     s,
-    actions,
+    p.say,
     tall
-      ? rect(a.x, a.y + 150, a.w, 112)
-      : rect(a.x + 102, a.y + 58, a.w - (prompt ? 274 : 112), 90),
+      ? // Under the row of the chat and the lift.
+        rect(a.x, a.y + 114, a.w, Math.min(112, ownPlace(ui).y - a.y - 114))
+      : rect(a.x + 146, a.y + 58, a.w - 156, 90),
   );
   if (armed) {
     trigger(p, fire);
@@ -243,7 +244,10 @@ export function foot(p: Play) {
       label,
       reflect(box),
       () => actions.objectAction?.(row.id),
-      { fontSize: 16, variant: "primary" },
+      {
+        fontSize: wholeSize(ui, label, width - 30, 16),
+        variant: "primary",
+      },
     );
   }
 }

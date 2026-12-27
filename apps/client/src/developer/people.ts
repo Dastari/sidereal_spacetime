@@ -1216,6 +1216,18 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             }),
         },
         {
+          id: "asleep",
+          label: "Asleep",
+          kind: "toggle",
+          disabled: disabled || !("seat" in post.place) || !!round,
+          value: !!post.asleep,
+          onChange: (on: boolean) =>
+            change((p) => {
+              if (on) p.asleep = true;
+              else delete p.asleep;
+            }),
+        },
+        {
           id: "watches",
           label: "Tells the security",
           kind: "toggle",
