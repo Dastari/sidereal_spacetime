@@ -183,6 +183,21 @@
       "sit": [[-0.35, -0.35, 0]]
     },
     { "id": "cabin.tree", "name": "Tree in a planter", "texels": [24, 24, 35] },
-    { "id": "cabin.crystal", "name": "Singing crystal", "texels": [24, 24, 34] }
+    {
+      "id": "cabin.crystal",
+      "name": "Singing crystal",
+      "texels": [24, 24, 34]
+    },
+    { "id": "cabin.bed.head", "name": "Sickbed panel", "texels": [20, 4, 28] },
+    { "id": "cabin.monitor", "name": "Bedside monitor", "texels": [10, 8, 28] },
+    { "id": "cabin.drill", "name": "Pillar drill", "texels": [12, 14, 28] },
+    { "id": "cabin.pump", "name": "Pump in pieces", "texels": [22, 14, 16] },
+    { "id": "cabin.lifter", "name": "Fork lifter", "texels": [34, 18, 31] },
+    {
+      "id": "cabin.cabinet.power",
+      "name": "Power cabinet",
+      "texels": [16, 8, 32]
+    },
+    { "id": "cabin.planter", "name": "Planter", "texels": [16, 16, 24] }
   ]
 }

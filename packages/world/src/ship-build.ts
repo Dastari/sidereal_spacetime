@@ -68,6 +68,7 @@ import {
 import {
   planDesignUpgrade,
   summarizeDesignUpdate,
+  ordersForNewPlan,
 } from "@sidereal/sim/ship-design-upgrade";
 import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
 import {
@@ -1056,9 +1057,10 @@ export function replayShipOrders(
 ) {
   if (isBuiltFromHull(db, shipId))
     fail("A bare-hull build has no stock interior to upgrade");
-  const commands = shipBuildHistory(db, shipId, true).flat(),
-    catalog = shipBuildCatalogFor(pin);
-  if (!commands.length) fail("No recorded Ship Hall orders");
+  const catalog = shipBuildCatalogFor(pin),
+    recorded = shipBuildHistory(db, shipId, true).flat();
+  if (!recorded.length) fail("No recorded Ship Hall orders");
+  const commands = ordersForNewPlan(latest, recorded, catalog);
   const changed = editVessel(latest, commands, {
     catalog,
     profile: PLAYER_PROFILE,
