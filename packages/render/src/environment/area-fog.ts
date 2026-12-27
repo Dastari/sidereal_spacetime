@@ -113,7 +113,7 @@ void main(){
  // above: along one line the two would cancel out between the views, and a streak would run across the picture. The
  // change lies between what a window shows and what is seen from above.
  float level=1.-smoothstep(.5,.78,-ray.y);
- vec2 lies=p.xz+p.y*mix(vec2(.41,-.29),vec2(.83,1.17),level);
+ vec2 lies=p.xz+p.y*mix(vec2(.41,-.29),vec2(.52,.74),level);
  if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farOn(ray)/fogFar.x);
  vec2 at=fogPlace.xy+lies*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
