@@ -3,7 +3,7 @@ import { overlaps, type Rect } from "./layout";
 import { palette } from "./toolkit";
 import { createChatLog, type ChatEntry } from "./kit/data/chat-log";
 import { nameText } from "./kit/display/text";
-import { drawButton } from "./kit/display/button";
+import { drawButton, drawIconButton } from "./kit/display/button";
 import { focusField } from "./kit/forms/field";
 import { drawTabs } from "./kit/overlays/tabs";
 import { parseChat, type ChatIntent } from "./player-chat-command";
@@ -58,6 +58,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     shown: ChatEntry[] = [],
     notes: PlayerLine[] = [];
   let serial = 0;
+  let window: Rect | undefined;
   const unread = new Set<string>();
   const close = () => {
     open = false;
@@ -291,19 +292,20 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       const panel = { x, y, w, h };
       ui.panel(panel, true);
       ui.panels.push(panel);
+      window = panel;
       drawTabs(
         ui,
         "chat-tabs",
         { x: x + 10, y: y + 6, w: w - 60, h: 36 },
         tabProps,
       );
-      drawButton(
+      drawIconButton(
         ui,
         "chat-close",
-        "×",
+        "close",
+        "Close chat",
         { x: x + w - 42, y: y + 6, w: 34, h: 34 },
         close,
-        { description: "Close chat" },
       );
       return { x: x + 10, y: y + 48, w: w - 20, h: h - 58 };
     };
@@ -393,5 +395,10 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       );
     }
   };
-  return { open: () => open, start, close, update, draw, bubbles };
+  return {
+    open: () => open,
+    /** Where its window stands, so nothing else is put behind it. */
+    window: () => (open ? window : undefined),
+    ...{ start, close, update, draw, bubbles },
+  };
 }

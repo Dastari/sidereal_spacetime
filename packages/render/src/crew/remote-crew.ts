@@ -27,6 +27,12 @@ import {
 } from "../eva/eva-hands";
 import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
+import {
+  nameScale,
+  NAME_PLATE,
+  pagePixelsPerMetre,
+  paintName,
+} from "./name-label";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VisorEvent } from "./crew-visor";
 import type { LampBearer } from "../ship-lamps/bodies";
@@ -296,7 +302,7 @@ export function createRemoteCrew(
     if (!canDrawText) return undefined;
     const plane = CreatePlane(
       "remote-crew-label-" + id,
-      { width: 1.4, height: 0.22 },
+      { width: NAME_PLATE.width, height: NAME_PLATE.height },
       scene,
     );
     setMeshRole(plane, "effect");
@@ -304,9 +310,9 @@ export function createRemoteCrew(
     plane.isPickable = false;
     const texture = new DynamicTexture(
       "remote-crew-label-" + id,
-      { width: 512, height: 80 },
+      { width: NAME_PLATE.px, height: NAME_PLATE.py },
       scene,
-      false,
+      true,
     );
     texture.hasAlpha = true;
     const material = new StandardMaterial("remote-crew-label-" + id, scene);
@@ -327,25 +333,24 @@ export function createRemoteCrew(
     const material = entry.label.material as StandardMaterial;
     const texture = material.diffuseTexture as DynamicTexture;
     const ctx = texture.getContext();
-    ctx.clearRect(0, 0, 512, 80);
-    ctx.fillStyle = "rgba(8, 14, 24, 0.62)";
-    ctx.beginPath();
-    ctx.arc(86, 40, 30, Math.PI / 2, (Math.PI * 3) / 2);
-    ctx.arc(426, 40, 30, (Math.PI * 3) / 2, Math.PI / 2);
-    ctx.closePath();
-    ctx.fill();
-    const text = name.length > 22 ? name.slice(0, 21) + "…" : name;
-    // x null centres the text; no clear colour keeps the pill drawn above.
-    texture.drawText(
-      text,
-      null,
-      54,
-      "600 38px sans-serif",
+    paintName(
+      ctx as CanvasRenderingContext2D,
+      name,
       dead ? "#ff8f8f" : connected ? "#e8f1ff" : "#8b98ab",
-      null,
-      true,
-      true,
     );
+    texture.update();
+  };
+  /** A name can be read from as far away as the camera goes in play. */
+  const sizeLabel = (entry: Entry) => {
+    const { label } = entry,
+      camera = scene.activeCamera;
+    if (!label?.isEnabled() || !camera) return;
+    const scale = nameScale(
+      pagePixelsPerMetre(camera, entry.crew!.root.getAbsolutePosition()),
+    );
+    if (!scale) return label.setEnabled(false);
+    label.scaling.setAll(scale);
+    label.position.y = 2.04 + (NAME_PLATE.height / 2) * scale;
   };
 
   const applyLook = (entry: Entry) => {
@@ -749,6 +754,7 @@ export function createRemoteCrew(
           -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
+        sizeLabel(entry);
         const hold =
             state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
           shown = shownWork(

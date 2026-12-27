@@ -102,7 +102,7 @@ export function createDesignerReview(ui: CanvasUI) {
         ],
         draw(r) {
           const split = r.w >= 760,
-            side = split ? 330 : r.w,
+            side = split ? 372 : r.w,
             x = split ? r.x + r.w - side : r.x,
             listH = split ? r.h : Math.min(320, 60 + p.changes.length * 52);
           list.draw(

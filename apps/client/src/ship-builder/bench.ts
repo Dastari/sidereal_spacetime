@@ -322,8 +322,10 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     ui.invalidate();
   };
   /** Says why something did not work, where the player looks. */
-  const tell = (said: readonly { text: string }[]) => {
-    if (said.length)
+  const tell = (said: readonly { text: string }[], beside = false) => {
+    // What was wrong before is over with the next step that works.
+    if (!said.length) toasts.dismiss("why");
+    else if (!beside)
       toasts.push({
         ...{ id: "why", tone: "warning", title: said[0]!.text },
         duration: 5000,
@@ -631,7 +633,12 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         at[1] < r.rect[3],
     );
   };
+  /** Where a piece was just put down. The next one of its kind is not shown in
+   * the same place, or a warning would follow every step that worked. */
+  let laid: { x: number; y: number } | undefined;
   const carry = (e: { clientX: number; clientY: number }) => {
+    if (laid && Math.hypot(e.clientX - laid.x, e.clientY - laid.y) < 12) return;
+    laid = undefined;
     const at = planAt(e.clientX, e.clientY);
     if (at) design.point(at);
     show();
@@ -702,9 +709,15 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       else if (!hit) return;
       const prior = design.ship;
       const problems = design.held ? design.place() : design.fitInto(hit!.id);
-      if (prior !== design.ship && !problems.length)
+      if (prior !== design.ship && !problems.length) {
         gameAudio.play("snap", 0.58);
-      return tell(problems);
+        if (design.held) {
+          laid = { x: e.clientX, y: e.clientY };
+          design.point(undefined);
+        }
+      }
+      // The label beside the pointer says it already. A finger has none.
+      return tell(problems, !!design.held && e.pointerType !== "touch");
     }
     if (hit) design.select(hit.id);
     else design.selectRoom(roomUnder(e)?.id);

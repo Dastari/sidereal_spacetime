@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { STATION_CORE_PLAN, STATION_PLANS } from "@sidereal/content/prefabs";
 import { OWN_STATION } from "@sidereal/content/own-station";
-import { validateShipPrefab } from "@sidereal/content/ship-prefab";
+import { prefabStats, validateShipPrefab } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { roundStationPlace, stationPlaceProblem } from "./own-station";
 import {
@@ -58,4 +58,20 @@ it("stands only in free space within range of the pilot", () => {
   expect(why(Number.NaN, 0)).toBeTruthy();
   expect(why(5_000, 8_000)).toBeUndefined();
   expect(roundStationPlace({ x: -12, y: 5_031 })).toEqual({ x: 0, y: 5_050 });
+});
+
+it("cools a fresh station core, and nothing that has no pump", () => {
+  const stats = prefabStats(STATION_CORE_PLAN, catalog),
+    dry = prefabStats(
+      {
+        ...STATION_CORE_PLAN,
+        mounts: STATION_CORE_PLAN.mounts.filter(
+          (m) => catalog.get(m.component)?.id !== "coolant-pump.sm",
+        ),
+      },
+      catalog,
+    );
+  expect(stats.heatUsableW).toBeGreaterThan(stats.heatGenerationW);
+  expect(dry.heatUsableW).toBe(0);
+  expect(dry.heatDissipationW).toBeGreaterThan(0);
 });

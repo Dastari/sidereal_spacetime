@@ -293,6 +293,7 @@ import {
   limitedScale,
   fogMotionNow,
   hardwareScalingForRenderScale,
+  smallScreenPixels,
   normalizeRenderQuality,
   RENDER_QUALITY_DEFAULTS,
   type RenderQuality,
@@ -1023,6 +1024,13 @@ async function buildWorld(
       engine.getCaps().maxTextureSize,
       (globalThis.navigator as Navigator & { deviceMemory?: number })
         ?.deviceMemory,
+    );
+  const hardwareScale = () =>
+    hardwareScalingForRenderScale(scaleNow()) /
+    smallScreenPixels(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      globalThis.devicePixelRatio,
     );
   const installQuality = () => {
     setSceneQuality(scene, renderQuality);
@@ -2308,7 +2316,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+      engine.setHardwareScalingLevel(hardwareScale());
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2752,7 +2760,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
+  engine.setHardwareScalingLevel(hardwareScale());
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -3084,7 +3092,7 @@ async function buildWorld(
     if (resized) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level = hardwareScalingForRenderScale(scaleNow());
+      const level = hardwareScale();
       if (level !== engine.getHardwareScalingLevel())
         engine.setHardwareScalingLevel(level);
       engine.resize();
