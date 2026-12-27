@@ -45,8 +45,9 @@ export const bayLeft = (hatch: number) =>
 const LEAF_TOP_M = -2.05,
   LEAF_FRONT_M = 0.6,
   /** Room for the open leaves beside the opening (m). They push together in there: at their full
-   * width they would stick out of the station. */
-  LEAF_ROOM_M = 2,
+   * width they would stick out of the station. With more room they show below the wall of the bay,
+   * because the camera looks under it at them. */
+  LEAF_ROOM_M = 1,
   RIM_M = 2.02,
   /** Height of a wall piece of the kit (m). */
   WALL_M = 1.5,
