@@ -271,6 +271,8 @@ import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import {
   atStationBerth,
+  SHIP_AWAY_NOTICE,
+  shipIsAway,
   cratesInBeams,
   berthLead,
   createDockingCommands,
@@ -3704,6 +3706,7 @@ export default function App({
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
     ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
+    shuttle: !!stationSpot.current && !!c && shipIsAway(c.db),
     aboard:
       acceptedInterior && actor?.connected && !seated && !evaBody
         ? {
@@ -3985,7 +3988,10 @@ export default function App({
             },
           })
         : undefined) ??
-      autopilotNotice(ship?.id, shipOrder) ??
+      autopilotNotice(ship?.id, shipOrder, undefined, seated) ??
+      (stationSpot.current && c && shipIsAway(c.db)
+        ? SHIP_AWAY_NOTICE
+        : undefined) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??

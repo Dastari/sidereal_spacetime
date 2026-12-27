@@ -1241,7 +1241,7 @@ export function createGameUI(
     }
     // The autopilot flies to what is selected. Without that, to the waypoint.
     if (on("autopilot") && !state.tactical?.active) {
-      const way = targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+      const way = flyRow();
       if (way) {
         currentActions.target!.choose(way.id);
         return true;
@@ -2150,6 +2150,9 @@ export function createGameUI(
     !inventory?.isOpen()
       ? currentActions.target?.read()
       : undefined;
+  /** What the key of the autopilot does with the selected thing. */
+  const flyRow = () =>
+    targetView()?.rows.find((r) => r.key === "P" && r.allowed);
   const targetHint = (): TargetHint | undefined =>
     state.hasActor &&
     state.connected &&
@@ -3373,6 +3376,7 @@ export function createGameUI(
                   helm: state.seated,
                   deck: state.interior,
                   outside: !!state.eva,
+                  fly: flyRow()?.label,
                   call: canCall() && !phase,
                   docked: phase === "docked",
                   held: !!phase && berthHoldsShip(phase),

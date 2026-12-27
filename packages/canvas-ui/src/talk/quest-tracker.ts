@@ -22,6 +22,8 @@ export const lessonKeys = (at: {
   readonly deck: boolean;
   /** Floating outside in a suit. */
   readonly outside?: boolean;
+  /** The autopilot can fly to what is selected: what its key does. */
+  readonly fly?: string;
   /** No station has been asked yet, and one can be called. */
   readonly call?: boolean;
   /** At the berth: there is nothing left to fly. */
@@ -38,6 +40,7 @@ export const lessonKeys = (at: {
       : at.helm
         ? [
             ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
+            ...(at.fly ? ([[["autopilot"], at.fly]] as const) : []),
             ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
             ...(at.control === "offered"
               ? ([[["interact"], "Dock for me"]] as const)

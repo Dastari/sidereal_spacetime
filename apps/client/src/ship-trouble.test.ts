@@ -195,7 +195,7 @@ test("drones are offered only where there are some, and say what they wait for",
   const short = {
     ...queue,
     status: "paused_missing_material",
-    statusReason: "Bring alloy",
+    statusReason: "Bring alloy or smelt it from ore",
   };
   expect(droneRepair(short, bay)).toMatchObject({
     detail: "Bring alloy",

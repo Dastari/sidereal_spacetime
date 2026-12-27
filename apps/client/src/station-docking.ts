@@ -8,6 +8,7 @@ import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
   StationCargoRow,
@@ -605,6 +606,27 @@ function freeBerths(
   return offers;
 }
 
+/** Somebody walks a station while their ship is not at a berth there: they came in through an airlock, or
+ * the ship was moved. */
+export function shipIsAway(db: Db): boolean {
+  const actor = activeCharacter(db);
+  return (
+    !!actor &&
+    [...db.ownStationVisit.iter()].some(
+      (row) =>
+        row.characterId === actor.id &&
+        row.stationId === actor.shipId &&
+        !!row.returnShipId,
+    ) &&
+    !atStationBerth(db)
+  );
+}
+export const SHIP_AWAY_NOTICE = {
+  title: "Your ship is not at a berth here",
+  short: "A shuttle goes there from every berth board",
+  lines: ["A shuttle takes you to it. It leaves from every berth board."],
+  ...{ icon: "ship", folds: true },
+} satisfies ContextNotice;
 /** The ship is held where people walk across, so no other way over is offered. */
 export function atStationBerth(db: Db): boolean {
   const near = around(db),
