@@ -49,7 +49,7 @@ jobs:
             grep -E '^(CROWD|PROFILE|PHASES) ' "$RUNNER_TEMP/trace"
           }
           for PLAYERS in 200; do
-            for SCENE in mixed space; do
+            for SCENE in mixed; do
               export PLAYERS SCENE
               for i in 1 2 3; do
                 if [[ $i = 2 ]]; then

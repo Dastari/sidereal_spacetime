@@ -246,20 +246,28 @@ async function run(players: Player[], waiting = 0) {
   let done = false;
   const motion = movementGaps(),
     responseMs: number[] = [];
+  const study=()=>({responses:[] as number[], waits:[] as number[], total:0, staleRepeat:0, staleInitial:0, late:0, other:0, updates:0, first:[] as number[]});
+  const fly=study(),walk=study();
+  const report=(r:ReturnType<typeof study>)=>({
+    p95:distribution(r.responses).p95,max:Math.max(...r.responses),pending:Math.max(...r.waits),
+    pendingOver2s:r.waits.filter(d=>d>2000).length,updates:r.updates,completed:r.responses.length,
+    calls:r.total,first:Math.max(...r.first),staleRepeat:r.staleRepeat,staleInitial:r.staleInitial,late:r.late,other:r.other
+  });
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
       mid = actor().localY;
+    const role=pilot?fly:walk;let got=false;
     let sent = 0,
       accepted = false,
       moved = false;
     const sample = motion.player();
     const seen = () => {
       if (done) return;
-      moved = true;
+      role.updates++;moved = true;
       if (!accepted) return;
       const delay = performance.now() - sent;
-      responseMs.push(delay);
+      responseMs.push(delay);role.responses.push(delay);
       worst = Math.max(worst, delay);
       replies++;
       sent = 0;
@@ -288,7 +296,7 @@ async function run(players: Player[], waiting = 0) {
         sign = actor().localY > mid ? -1 : 1;
       const now = performance.now();
       if (!sent) sent = now;
-      inputs++;
+      inputs++;role.total++;
       try {
         await c.reducers.setIntent({
           sequence: nextSequence(c),
@@ -300,8 +308,11 @@ async function run(players: Player[], waiting = 0) {
         });
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
-        if (sent) accepted = true;
+        if(!got)role.first.push(performance.now()-before.at);got=true; if (sent) accepted = true;
       } catch (error) {
+        if(String(error).includes("power state is stale")){if(got)role.staleRepeat++;else role.staleInitial++;}
+        else if(String(error).includes("arrived too late"))role.late++;
+        else role.other++;
         if (!accepted) sent = 0;
         if (String(error).includes("power state is stale")) stalePower++;
         refused++;
@@ -309,7 +320,7 @@ async function run(players: Player[], waiting = 0) {
       await sleep(Math.max(0, 100 - (performance.now() - now)));
     }
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
-    return moved;
+    if (sent)role.waits.push(end-sent);return moved;
   });
   await sleep(60000);
   const end = performance.now();
@@ -363,7 +374,7 @@ async function run(players: Player[], waiting = 0) {
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
   console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
-    steps:step.count,
+    fly:report(fly),walk:report(walk),steps:step.count,
     scene,
     waiting,
     lineCalls: delta("view_calls:own_player_place"),
