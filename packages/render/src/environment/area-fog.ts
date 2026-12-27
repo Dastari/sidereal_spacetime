@@ -48,18 +48,20 @@ uniform vec3 ahead;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
-varying vec3 fromEye;varying float thick;
+varying vec3 fromEye;varying float thick;varying float part;
 void main(){
  float u=(position.z+.5)/span.z,k=span.y/span.x;
  float depth=span.x*pow(k,u);
  vec3 ray=ahead+right*position.x+up*position.y;
  thick=depth*log(k)/span.z*length(ray);
+ part=log(k)/span.z;
  fromEye=ray*depth;
  gl_Position=worldViewProjection*vec4(fromEye,1.);
 }`;
 const fragmentSource = /* glsl */ `
 precision highp float;
 varying vec3 fromEye;varying float thick;
+varying float part; // thickness over distance, the same for all slices
 uniform sampler2D areaNoise;
 uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
 uniform vec4 fogFlow;   // where the ship is in it, metres across, how much of it counts
@@ -86,9 +88,10 @@ void main(){
  float len=length(p.xz);
  vec3 ray=normalize(fromEye);
  // Threads lie in one sheet below the ships and one over the horizon, and only the slice that holds the sheet
- // draws them, or each slice would show its own.
+ // draws them, or each slice would show its own. Not from the thickness: that is too large between the corners
+ // of the picture, and two slices would draw them.
  float sheet=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
- bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.5*thick/length(fromEye);
+ bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.53*part;
  // Out of sight and seen from above, the sheets of the far fog are there instead.
  float stays=1.,gone=0.;
  if(fogFar.x>0.){
@@ -214,7 +217,13 @@ void main(){
    float w=max(fine,.9*point);
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m)*fine/w;
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
-   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
+   // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
+   // edge, where the fog of the nearer one would begin or stop to cover it at once.
+   float share=.5+log(sheet)/part;
+   // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
+   seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
+   seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
  }
  // Half a step of colour, so that no bands are seen in the dark.
