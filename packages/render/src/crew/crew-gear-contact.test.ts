@@ -128,6 +128,8 @@ async function dressed(
   if (size) sized.push(Object.assign(entry, { handScale: size }));
   const held = createVoxelHeldItem(scene, crew, {
     resting: () => !motion.combat,
+    // Where the camera of the game stands on foot.
+    distance: () => 40,
     loadVisual: async (s, parent, id, options) => {
       const visual = await createVoxelItemVisual(s, parent, id, {
         ...options,
