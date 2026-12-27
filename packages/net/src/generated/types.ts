@@ -748,6 +748,37 @@ export const ChartedGiant = __t.object("ChartedGiant", {
 });
 export type ChartedGiant = __Infer<typeof ChartedGiant>;
 
+export const ChatLine = __t.object("ChatLine", {
+  id: __t.string(),
+  reader: __t.string(),
+  peer: __t.string(),
+  expires: __t.u64(),
+  channel: __t.string(),
+  name: __t.string(),
+  own: __t.bool(),
+  body: __t.string(),
+  speaker: __t.string(),
+});
+export type ChatLine = __Infer<typeof ChatLine>;
+
+export const ChatRow = __t.object("ChatRow", {
+  id: __t.string(),
+  channel: __t.string(),
+  name: __t.string(),
+  own: __t.bool(),
+  body: __t.string(),
+  speaker: __t.string(),
+  sentMicros: __t.u64(),
+});
+export type ChatRow = __Infer<typeof ChatRow>;
+
+export const ChatWriter = __t.object("ChatWriter", {
+  characterId: __t.string(),
+  next: __t.u64(),
+  ignored: __t.array(__t.string()),
+});
+export type ChatWriter = __Infer<typeof ChatWriter>;
+
 export const CombatAction = __t.object("CombatAction", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -3060,6 +3091,24 @@ export const ObjectLifecycle = __t.object("ObjectLifecycle", {
 });
 export type ObjectLifecycle = __Infer<typeof ObjectLifecycle>;
 
+export const OfferedItem = __t.object("OfferedItem", {
+  itemId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  grade: __t.u8(),
+  itemRevision: __t.u64(),
+  weaponRevision: __t.u64(),
+  quality: __t.string(),
+  itemLevel: __t.u32(),
+  statsJson: __t.string(),
+  makerName: __t.string(),
+  mark: __t.u8(),
+  skin: __t.string(),
+  silenced: __t.bool(),
+  effectsJson: __t.string(),
+});
+export type OfferedItem = __Infer<typeof OfferedItem>;
+
 export const OrdnanceImpactStatus = __t.object("OrdnanceImpactStatus", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3172,6 +3221,9 @@ export type OwnCharacterWallet = __Infer<typeof OwnCharacterWallet>;
 
 export const OwnCharacters = __t.object("OwnCharacters", {});
 export type OwnCharacters = __Infer<typeof OwnCharacters>;
+
+export const OwnChat = __t.object("OwnChat", {});
+export type OwnChat = __Infer<typeof OwnChat>;
 
 export const OwnCombat = __t.object("OwnCombat", {});
 export type OwnCombat = __Infer<typeof OwnCombat>;
@@ -3546,6 +3598,9 @@ export type OwnPirateNotices = __Infer<typeof OwnPirateNotices>;
 
 export const OwnPlayerPlace = __t.object("OwnPlayerPlace", {});
 export type OwnPlayerPlace = __Infer<typeof OwnPlayerPlace>;
+
+export const OwnPlayerTrade = __t.object("OwnPlayerTrade", {});
+export type OwnPlayerTrade = __Infer<typeof OwnPlayerTrade>;
 
 export const OwnProgress = __t.object("OwnProgress", {});
 export type OwnProgress = __Infer<typeof OwnProgress>;
@@ -4330,6 +4385,26 @@ export const PlayerPlace = __t.object("PlayerPlace", {
   untilMicros: __t.u64(),
 });
 export type PlayerPlace = __Infer<typeof PlayerPlace>;
+
+export const PlayerTrade = __t.object("PlayerTrade", {
+  id: __t.string(),
+  revision: __t.u64(),
+  expires: __t.u64(),
+  unlock: __t.u64(),
+  change: __t.string(),
+  requester: __t.string(),
+  recipient: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  get left() {
+    return TradeSide;
+  },
+  get right() {
+    return TradeSide;
+  },
+  stamps: __t.array(__t.string()),
+});
+export type PlayerTrade = __Infer<typeof PlayerTrade>;
 
 export const PrefabCompartmentAtmosphere = __t.object("PrefabCompartmentAtmosphere", {
   id: __t.string(),
@@ -7786,6 +7861,56 @@ export const TractorBeamReceipt = __t.object("TractorBeamReceipt", {
   revision: __t.u64(),
 });
 export type TractorBeamReceipt = __Infer<typeof TractorBeamReceipt>;
+
+export const TradeNotice = __t.object("TradeNotice", {
+  characterId: __t.string(),
+  id: __t.string(),
+  message: __t.string(),
+});
+export type TradeNotice = __Infer<typeof TradeNotice>;
+
+export const TradeRecord = __t.object("TradeRecord", {
+  id: __t.string(),
+  createdMicros: __t.u64(),
+  requester: __t.string(),
+  recipient: __t.string(),
+  revision: __t.u64(),
+  get left() {
+    return TradeSide;
+  },
+  get right() {
+    return TradeSide;
+  },
+  receivedIds: __t.array(__t.string()),
+});
+export type TradeRecord = __Infer<typeof TradeRecord>;
+
+export const TradeSide = __t.object("TradeSide", {
+  name: __t.string(),
+  credits: __t.u64(),
+  get items() {
+    return __t.array(OfferedItem);
+  },
+  accepted: __t.bool(),
+});
+export type TradeSide = __Infer<typeof TradeSide>;
+
+export const TradeStatus = __t.object("TradeStatus", {
+  id: __t.string(),
+  revision: __t.u64(),
+  expires: __t.u64(),
+  unlock: __t.u64(),
+  change: __t.string(),
+  incoming: __t.bool(),
+  get mine() {
+    return TradeSide;
+  },
+  get theirs() {
+    return TradeSide;
+  },
+  message: __t.string(),
+});
+export type TradeStatus = __Infer<typeof TradeStatus>;
 
 export const TransitGateReceipt = __t.object("TransitGateReceipt", {
   key: __t.string(),

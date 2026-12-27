@@ -29,7 +29,11 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
-import { CRAFTED_ITEM_SOURCE, isLent } from "@sidereal/sim/station-shops";
+import {
+  CRAFTED_ITEM_SOURCE,
+  isLent,
+  QUEST_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
 import { missingItemLevel, rollOf } from "./item-gear";
 import {
   bindPickedUp,
@@ -941,8 +945,15 @@ export function splitStack(
         ctx,
         a.defs,
         childId,
-        sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : undefined,
+        sourceOrigin === CRAFTED_ITEM_SOURCE ||
+          sourceOrigin === QUEST_ITEM_SOURCE ||
+          isLent(sourceOrigin)
+          ? sourceOrigin
+          : undefined,
       );
+      // Splitting a stack must not create a transferable copy of restricted goods.
+      const binding = ctx.db.itemBinding?.itemId.find(source.id);
+      if (binding) ctx.db.itemBinding.insert({ ...binding, itemId: childId });
       keepTestMark(ctx, source.id, childId);
       const cause = {
         causationId: a.causationId ?? `split:${a.actor.id}`,
@@ -1012,6 +1023,21 @@ export function mergeStacks(
       if ((source.grade ?? 1) !== (target.grade ?? 1))
         throw new SenderError("Material grades differ");
       refuseMixedStacks(ctx, source.id, target.id);
+      const restriction = (id: string) => {
+        const source = ctx.db.inventoryItemPin?.itemId.find(id)?.source;
+        return source === QUEST_ITEM_SOURCE || isLent(source)
+          ? source
+          : undefined;
+      };
+      const binding = ctx.db.itemBinding?.itemId.find(source.id);
+      if (
+        restriction(source.id) !== restriction(target.id) ||
+        binding?.characterId !==
+          ctx.db.itemBinding?.itemId.find(target.id)?.characterId
+      )
+        throw new SenderError(
+          "Stacks with different trade restrictions cannot merge",
+        );
       const sourcePin = a.defs.pin(source);
       const targetPin = a.defs.pin(target);
       if (
@@ -1091,6 +1117,7 @@ export function mergeStacks(
         );
       } else {
         ctx.db.inventoryItem.id.delete(source.id);
+        if (binding) ctx.db.itemBinding.itemId.delete(source.id);
         if (ctx.db.inventoryItemPin?.itemId.find(source.id))
           ctx.db.inventoryItemPin.itemId.delete(source.id);
         if (ctx.db.weaponEnergy?.itemId.find(source.id))

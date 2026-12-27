@@ -248,6 +248,7 @@ import RepairShipServiceRouteReducer from "./repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
 import RequestDockedBoardingReducer from "./request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
+import RequestPlayerTradeReducer from "./request_player_trade_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RequestShipJumpDriveReducer from "./request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
@@ -272,6 +273,7 @@ import SellOwnStationReducer from "./sell_own_station_reducer";
 import SellShipCargoReducer from "./sell_ship_cargo_reducer";
 import SellShipToYardReducer from "./sell_ship_to_yard_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
+import SendChatReducer from "./send_chat_reducer";
 import SendRepairDronesReducer from "./send_repair_drones_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
@@ -350,6 +352,7 @@ import UndockShipAutopilotReducer from "./undock_ship_autopilot_reducer";
 import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "./unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
+import UpdatePlayerTradeReducer from "./update_player_trade_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UpgradeChangedShipReducer from "./upgrade_changed_ship_reducer";
 import UseAbilityReducer from "./use_ability_reducer";
@@ -423,6 +426,7 @@ import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_t
 import OwnCharacterVitalsRow from "./own_character_vitals_table";
 import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
+import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
@@ -482,6 +486,7 @@ import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
 import OwnPlayerPlaceRow from "./own_player_place_table";
+import OwnPlayerTradeRow from "./own_player_trade_table";
 import OwnProgressRow from "./own_progress_table";
 import OwnQuestPastRow from "./own_quest_past_table";
 import OwnQuestsRow from "./own_quests_table";
@@ -912,6 +917,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCharactersRow),
+  ownChat: __table({
+    name: 'own_chat',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnChatRow),
   ownCombat: __table({
     name: 'own_combat',
     indexes: [
@@ -1325,6 +1337,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnPlayerPlaceRow),
+  ownPlayerTrade: __table({
+    name: 'own_player_trade',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnPlayerTradeRow),
   ownProgress: __table({
     name: 'own_progress',
     indexes: [
@@ -2656,6 +2675,7 @@ const reducersSchema = __reducers(
   __reducerSchema("repair_ship_voxel", RepairShipVoxelReducer),
   __reducerSchema("request_docked_boarding", RequestDockedBoardingReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
+  __reducerSchema("request_player_trade", RequestPlayerTradeReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
   __reducerSchema("request_ship_jump_drive", RequestShipJumpDriveReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
@@ -2680,6 +2700,7 @@ const reducersSchema = __reducers(
   __reducerSchema("sell_ship_cargo", SellShipCargoReducer),
   __reducerSchema("sell_ship_to_yard", SellShipToYardReducer),
   __reducerSchema("sell_shop_item", SellShopItemReducer),
+  __reducerSchema("send_chat", SendChatReducer),
   __reducerSchema("send_repair_drones", SendRepairDronesReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),
@@ -2758,6 +2779,7 @@ const reducersSchema = __reducers(
   __reducerSchema("unequip_inventory_item", UnequipInventoryItemReducer),
   __reducerSchema("unload_factory_machine", UnloadFactoryMachineReducer),
   __reducerSchema("unsocket_ship_component", UnsocketShipComponentReducer),
+  __reducerSchema("update_player_trade", UpdatePlayerTradeReducer),
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),
   __reducerSchema("upgrade_changed_ship", UpgradeChangedShipReducer),
   __reducerSchema("use_ability", UseAbilityReducer),

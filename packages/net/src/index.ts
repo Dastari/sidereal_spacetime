@@ -232,6 +232,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownItemDefinitionPins: "inventory",
     ownItemRolls: "inventory",
     ownItemBindings: "inventory",
+    ownPlayerTrade: "inventory",
     ownItemEffects: "inventory",
     // Wallet and the shops in reach
     ownCharacterWallet: "inventory",
@@ -349,6 +350,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionNativePressure: "world",
     ownNativeAirlocks: "world",
     ownCharacters: "world",
+    ownChat: "world",
     ownActiveCharacter: "world",
     ownShips: "world",
     ownStations: "world",
@@ -538,6 +540,7 @@ export function bindGameTableRevisions(options: {
       key === "ownItemRolls" ||
       key === "visibleEconomy" ||
       key === "ownItemBindings" ||
+      key === "ownPlayerTrade" ||
       key === "ownItemEffects" ||
       key === "ownTestItems"
     ) {

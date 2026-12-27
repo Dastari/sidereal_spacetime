@@ -114,6 +114,7 @@ const PRIMARY: Record<string, string> = {
   constructionCargoPlacement: "containerId",
   weaponEnergy: "itemId",
   inventoryItemPin: "itemId",
+  itemBinding: "itemId",
   combatActionPin: "characterId",
   combatAim: "characterId",
   combatAction: "characterId",
@@ -420,6 +421,67 @@ async function setupWrenWithOwnerAndCrew() {
 }
 
 describe("Slice 1 Part 1: item stacking, splitting, merging", () => {
+  it.each(["quest", "lent:station", "bound"])(
+    "keeps %s restrictions across stack edits",
+    async (source) => {
+      const s = await setupWrenWithOwnerAndCrew();
+      const { f, ownerId } = s;
+      f.as(OWNER);
+      f.publishItemRevision("power-cell", 2n, { maxStack: 5 });
+      const cell = s.charItem(ownerId, "power-cell");
+      const pin = {
+        ...f.db.inventoryItemPin.itemId.find(cell.id),
+        itemRevision: 2n,
+      };
+      f.db.inventoryItemPin.itemId.update({
+        ...pin,
+        source: source === "bound" ? pin.source : source,
+      });
+      if (source === "bound")
+        f.db.itemBinding.insert({
+          itemId: cell.id,
+          characterId: ownerId,
+          cause: "purchase",
+          boundMicros: 1n,
+        });
+      f.db.inventoryItem.id.update({ ...cell, quantity: 2 });
+      splitStack(f.ctx, {
+        itemId: cell.id,
+        splitQuantity: 1,
+        destinationContainerId: s.charPockets(ownerId).id,
+        x: 0,
+        y: 0,
+        rotated: false,
+        expectedRevision: s.rev(ownerId),
+        operationId: "split-restricted",
+      });
+      const child = f.db.inventoryItem.rows.find(
+        (i: Row) =>
+          i.characterId === ownerId &&
+          i.definitionId === "power-cell" &&
+          i.id !== cell.id,
+      );
+      if (source === "bound") {
+        expect(f.db.itemBinding.itemId.find(child.id)?.characterId).toBe(
+          ownerId,
+        );
+        f.db.itemBinding.itemId.delete(cell.id);
+      } else {
+        expect(f.db.inventoryItemPin.itemId.find(child.id)?.source).toBe(
+          source,
+        );
+        f.db.inventoryItemPin.itemId.update(pin);
+      }
+      expect(() =>
+        mergeStacks(f.ctx, {
+          sourceItemId: child.id,
+          targetItemId: cell.id,
+          expectedRevision: s.rev(ownerId),
+          operationId: "merge-restricted",
+        }),
+      ).toThrow(/trade restrictions/);
+    },
+  );
   it("splits and merges stackable pinned items, preserves ItemPin, enforces pin match, cleans up hotbar/pin, and blocks equipping stacks", async () => {
     const s = await setupWrenWithOwnerAndCrew();
     const { f, ownerId } = s;
