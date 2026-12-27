@@ -8,22 +8,22 @@ import { createJumpWaves } from "./environment/jump-wave-pass";
 import { watchWebGPUFailures } from "./webgpu-backend";
 import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
 
-/** A graphics card that refuses all shaders, or none. */
-async function card(refuses: boolean) {
-  const harness = await createWebGPUShaderHarness({
-      getCompilationInfo: () => ({
-        messages: refuses
-          ? [{ type: "error", message: "not uniform", lineNum: 3, linePos: 1 }]
-          : [],
-      }),
-    }),
+/** A graphics card that refuses all shaders, or none. It answers after `read`. */
+async function card(refuses: boolean, read?: Promise<void>) {
+  const info = {
+      messages: refuses
+        ? [{ type: "error", message: "not uniform", lineNum: 3, linePos: 1 }]
+        : [],
+    },
+    asked = vi.fn(() => (read ? read.then(() => info) : info)),
+    harness = await createWebGPUShaderHarness({ getCompilationInfo: asked }),
     scene = new Scene(harness.engine),
     failed = vi.fn(),
     log = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   new FreeCamera("camera", new Vector3(0, 10, 0), scene);
   watchWebGPUFailures(harness.engine, failed);
-  return { harness, scene, failed, log };
+  return { harness, scene, failed, log, asked };
 }
 afterEach(() => vi.restoreAllMocks());
 /** The real compilers block the thread, for seconds on a busy machine. So it counts
@@ -52,12 +52,22 @@ it("a jump goes on without its pressure wave when the card refuses the shader", 
 }, 60_000);
 
 it("the wave is drawn once the card has read its shader, not before", async () => {
-  const { harness, scene } = await card(false),
+  let answer!: () => void;
+  const { harness, scene, asked } = await card(
+      false,
+      new Promise<void>((done) => (answer = done)),
+    ),
     waves = createJumpWaves(scene),
     frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
   waves.update([wave], wave);
-  frame();
-  expect(waves.attached).toBe(false);
+  // Babylon has compiled both parts long before the card has answered.
+  await until(() => (frame(), asked.mock.calls.length > 1));
+  for (let i = 0; i < 5; i++) {
+    await new Promise((turn) => setTimeout(turn));
+    frame();
+    expect(waves.attached).toBe(false);
+  }
+  answer();
   await until(() => (frame(), waves.attached));
   harness.dispose();
 }, 60_000);
