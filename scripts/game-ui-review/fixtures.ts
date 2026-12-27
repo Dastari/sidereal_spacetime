@@ -205,6 +205,8 @@ const ship: NonNullable<GameUIState["shipHud"]> = {
     guns: { count: 6 },
     missiles: { count: 2 },
   },
+  ping: { reason: "", readyMicros: 0n },
+  lamps: { front: true, spot: false },
   defense: {
     enabled: false,
     status: "Watching",
@@ -714,6 +716,8 @@ export function fixtureActions(
     supercruise: call("supercruise"),
     autopilot: call("autopilot"),
     defense: call("defense"),
+    ping: call("ping"),
+    lamps: call("lamps"),
     selectGroup: call("select-group"),
     selectShipWeapon: call("select-weapon"),
     warhead: call("warhead"),

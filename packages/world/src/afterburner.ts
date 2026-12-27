@@ -1,7 +1,7 @@
 import {
   cruiseBrakes,
   isMainDrive,
-  overdrive,
+  pilotDrive,
   scaleThrust,
   stepEngineHeat,
   type OverdriveMode,
@@ -28,16 +28,19 @@ export interface AfterburnerHooks {
   /** The main engines stay out: their heat was dumped just now (#471). */
   vented?(shipId: string): boolean;
   /** Whether this pilot may burn past the heat limit with these engines. */
-  redline?(row: AfterburnerRow, mains: ReadonlySet<string>): boolean;
+  redline?(row: AfterburnerRow, engines: ReadonlySet<string>): boolean;
 }
-export type Overdriven = { mode: OverdriveMode; mains: ReadonlySet<string> };
+export type Overdriven = {
+  mode: OverdriveMode;
+  reverse?: boolean;
+  engines: ReadonlySet<string>;
+};
 
 /** Choose this tick's engine mode from already validated pilot authority. */
 export function applyOverdrive(
   control: SystemFlightControl,
   motion: { heading: number; vx: number; vy: number },
   ordinaryLimit: number,
-  burnLimit: number,
   input: { sprint: boolean },
   pilot: { characterId: string; connectionId: string | undefined },
   hooks: AfterburnerHooks,
@@ -52,40 +55,24 @@ export function applyOverdrive(
         0,
         control.mass.massKg,
       ),
-      overdriven: { mode: "", mains: new Set() },
+      overdriven: { mode: "", engines: new Set() },
     };
-  // A main drive without power or switched off neither burns nor heats up.
-  const mains = new Set(
-    control.actuators
-      .filter((a) => a.availability > 0 && isMainDrive(a))
-      .map((a) => a.id),
+  const requested = !!(
+    control.enabled &&
+    row?.requested &&
+    !row.locked &&
+    row.characterId === pilot.characterId &&
+    row.connectionId === pilot.connectionId &&
+    control.intent.throttle !== 0 &&
+    hooks.supplied(control.bodyId)
   );
-  let mode: OverdriveMode = "";
-  const brakes = input.sprint ? [] : cruiseBrakes(motion, ordinaryLimit);
-  if (control.enabled) {
-    if (
-      row?.requested &&
-      !row.locked &&
-      row.characterId === pilot.characterId &&
-      row.connectionId === pilot.connectionId &&
-      control.intent.throttle > 0 &&
-      mains.size > 0 &&
-      hooks.supplied(control.bodyId)
-    )
-      mode = "burn";
-    else if (brakes.length) mode = "brake";
-  }
-  const next = overdrive(control, mode, control.mass.massKg, brakes);
-  return {
-    control:
-      mode === "burn"
-        ? {
-            ...next,
-            maxForwardSpeed: Math.max(next.maxForwardSpeed, burnLimit),
-          }
-        : next,
-    overdriven: { mode, mains },
-  };
+  const { control: next, ...overdriven } = pilotDrive(
+    control,
+    input.sprint ? [] : cruiseBrakes(motion, ordinaryLimit),
+    requested,
+    ordinaryLimit,
+  );
+  return { control: next, overdriven };
 }
 
 /** One temperature step per admitted ship, after its commands are accepted. */
@@ -98,19 +85,19 @@ export function recordEngineHeat(
   const byShip = new Map(commands.map((c) => [c.bodyId, c.actuators]));
   for (const { shipId } of ships) {
     const old = hooks.read(shipId);
-    const { mode, mains } = overdriven.get(shipId) ?? {
+    const { mode, engines } = overdriven.get(shipId) ?? {
       mode: "" as const,
-      mains: new Set<string>(),
+      engines: new Set<string>(),
     };
     let load = 0;
     for (const a of byShip.get(shipId) ?? [])
-      if (mains.has(a.id)) load = Math.max(load, a.throttle);
+      if (engines.has(a.id)) load = Math.max(load, a.throttle);
     if (!old && !load && !mode) continue;
     const redline =
       mode === "burn" &&
       !!old &&
       old.heat > 0.95 &&
-      !!hooks.redline?.(old, mains);
+      !!hooks.redline?.(old, engines);
     const next = stepEngineHeat(
       old ?? { heat: 0, locked: false },
       load,

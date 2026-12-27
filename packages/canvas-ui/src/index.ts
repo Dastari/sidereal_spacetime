@@ -754,6 +754,7 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     dark?: () => void;
+    ping?: () => void;
     /** Front lights or spot light of the ship, on or off. */
     lamps?: (kind: "front" | "spot") => void;
     cruise?: () => void;
@@ -4257,6 +4258,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
+          ping: atHelm() ? actions.ping : undefined,
           lamps: atHelm() ? actions.lamps : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;

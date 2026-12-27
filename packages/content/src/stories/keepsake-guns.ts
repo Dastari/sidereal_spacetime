@@ -15,7 +15,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
       "Six people owe me the same coin. Take the die to the workshop and ask them to check its balance. Don’t roll it near a drain.",
     steps: [
       n.talk("freight", "Have the workshop weigh the die"),
-      n.visit("hall", "Roll the die on the common room table", 20),
+      n.visit("hall", "Roll the die on a table in the crusher hall", 20),
       n.visit("wash", "Listen at the drain for the missing coin", 20),
     ],
     report: "I found a seventh face.",
@@ -46,10 +46,15 @@ export const GUN_JOBS: readonly Keepsake[] = [
     items: weapon("keepers-lamp"),
     ask: "Did that lamp just wink?",
     summary:
-      "The pier lamp has been answering questions all week. Find out if it’s lonely. You’ll need a spare power cell in case it gets talkative.",
+      "The lookout lamp has been answering questions all week. Find out if it’s lonely. You’ll need a spare power cell in case it gets talkative.",
     steps: [
       n.buy("power-cell", "Buy a power cell for the lamp"),
-      n.visit("pier", "Fit the cell and count the flashes", 25, "power-cell"),
+      n.visit(
+        "lookout",
+        "Fit the cell and count the flashes",
+        25,
+        "power-cell",
+      ),
       n.visit(
         "hangar-lobby-east",
         "Look for an answering flash at the east lift",
@@ -70,7 +75,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
     summary:
       "The projector shows the same scene twice. In the second showing one more person is sitting in the audience. Stay for both.",
     steps: [
-      n.visit("hall", "Watch the first reel in the common room", 35),
+      n.visit("hall", "Watch the first reel in the crusher hall", 35),
       n.visit("store", "Check the ticket stub at the store", 12),
       n.visit("hall", "Watch the second reel from the same room", 35),
       n.talk("plant-hand", "Ask who turned the projector on"),
@@ -130,7 +135,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
         35,
         "copper-cathode",
       ),
-      n.visit("pier", "Check the join against the light", 25),
+      n.visit("lookout", "Check the join against the light", 25),
     ],
     report: "The crack looks like a river.",
     thanks: "Then there’s no point polishing it away.",
@@ -147,7 +152,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
     steps: [
       n.visit("hangar-lobby", "Pick up the loose end by P1", 10),
       n.visit("hall", "Trace the line across the hall", 12),
-      n.visit("pier", "Find the knot on the pier", 18),
+      n.visit("walk", "Find the knot on the pit bridge", 18),
       n.visit("hangar-lobby-east", "Fasten the thread at P2", 12),
       n.visit("hangar-lobby", "Check the tension at P1", 15),
     ],
@@ -203,7 +208,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
       n.visit("hangar-lobby", "Take a reading beside P1", 25),
       n.visit("hangar-lobby-east", "Take another reading beside P2", 25),
       n.talk("plant-hand", "Compare the two readings"),
-      n.visit("pier", "Look through the glass on the pier", 18),
+      n.visit("lookout", "Look through the glass in the lookout", 18),
     ],
     report: "A pinhole in the blind.",
     thanks: "We’ll leave it. That’s somebody’s lucky star.",
@@ -240,7 +245,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
     steps: [
       n.visit("wash", "Listen to the short pipe", 16),
       n.talk("plant-hand", "Ask about the long pipe"),
-      n.visit("pier", "Listen to the pipe under the pier", 20),
+      n.visit("walk", "Listen to the pipe under the pit bridge", 20),
       n.visit("hall", "Wait for the chord to fade", 30),
     ],
     report: "The missing note was the lift.",
@@ -287,7 +292,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
         "Measure the height of the east landing",
         15,
       ),
-      n.visit("pier", "Watch from the pier", 35),
+      n.visit("lookout", "Watch from the lookout", 35),
     ],
     report: "It flowered all at once.",
     thanks: "That’s the last time I order bulbs by weight.",

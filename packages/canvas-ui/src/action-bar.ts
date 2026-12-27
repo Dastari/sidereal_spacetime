@@ -43,7 +43,7 @@ export function actionBarRect(width: number, height: number): Rect {
     return { x: centred, y: height - 97, w: full, h: 87 };
   return { x: reserve, y: height - 97, w: beside, h: 87 };
 }
-/** Room for ten keys of a ship with lamps, and for the words above them. */
+/** Room for the eleven keys of a ship with ping and lamps, and for the words above them. */
 const HELM_BAR_WIDTH = 460;
 /** The smaller helm row never shifts off the centreline. */
 export function helmBarRect(
@@ -57,9 +57,9 @@ export function helmBarRect(
     STATUS_EDGE +
     STATUS_GAP;
   const w =
-    width < 2 * minSide + 390
+    width < 2 * minSide + 400
       ? Math.min(width - 24, HELM_BAR_WIDTH)
-      : Math.min(HELM_BAR_WIDTH, Math.max(390, width - 2 * idealSide));
+      : Math.min(HELM_BAR_WIDTH, Math.max(400, width - 2 * idealSide));
   // A finger needs more than the pointer.
   const h = touch ? 72 : 62;
   return { x: (width - w) / 2, y: height - 10 - h, w, h };

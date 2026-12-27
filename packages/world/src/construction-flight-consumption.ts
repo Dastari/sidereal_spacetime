@@ -4,6 +4,7 @@ import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   SIDE,
+  REVERSE_BURN,
   burnsOf,
   clearTransientBurns,
   durableBurnTickOf,
@@ -22,6 +23,7 @@ function byDrive(
   shipId: string,
   burns: readonly Burn[],
   preReadFittings?: Iterable<FittingRow>,
+  reverseBurn?: ReadonlySet<string>,
 ) {
   const byId = new Map(burns.map((b) => [b.id, b.newtonSeconds]));
   const sums = new Map<string, number>();
@@ -32,7 +34,10 @@ function byDrive(
       mount = prefabSourceMountId(source);
     if (impulse === undefined || !mount) continue;
     const side = source.endsWith("#port") || source.endsWith("#starboard"),
-      key = "mount:" + mount + (side ? SIDE : "");
+      key =
+        "mount:" +
+        mount +
+        (reverseBurn?.has(fitting.id) ? REVERSE_BURN : side ? SIDE : "");
     sums.set(key, (sums.get(key) ?? 0) + impulse);
   }
   return sums;
@@ -91,7 +96,11 @@ export function recordFlightConsumption(
         throw Error("Invalid flight consumption actuator");
       ids.add(actuator.id);
     }
-    if (!sample.actuators.some((a) => a.newtonSeconds > 0)) continue;
+    if (
+      !sample.reverseBurn?.size &&
+      !sample.actuators.some((a) => a.newtonSeconds > 0)
+    )
+      continue;
     const compiled = options?.compiledOf
       ? options.compiledOf(sample.bodyId)
       : ctx.db.constructionFlightCompiled.shipId.find(sample.bodyId);
@@ -102,6 +111,7 @@ export function recordFlightConsumption(
       sample.bodyId,
       sample.actuators,
       options?.fittingsOf?.(sample.bodyId),
+      sample.reverseBurn,
     );
     const old = lastBurn(ctx.db, sample.bodyId);
     if (old && old.tick >= sampleTick) {

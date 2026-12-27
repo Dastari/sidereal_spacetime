@@ -85,6 +85,7 @@ beforeEach(() =>
 it("shows a hidden place only when the server sent one", () => {
   expect(contrabandPrompt(world().connection)).toBeUndefined();
   const { connection } = world({ ownContrabandOffers: [offer(true)] });
+  expect(contrabandPrompt(connection, { planId: "nelcynda" })).toBeUndefined();
   expect(contrabandPrompt(connection)).toEqual({
     panel: "contraband",
     label: "A place",
