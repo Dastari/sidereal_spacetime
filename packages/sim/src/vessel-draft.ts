@@ -22,6 +22,52 @@ export type VesselDraftChange = DraftChange<
 >;
 export type VesselDraftDetail = DraftDetail<ShipPrefabDocumentV1>;
 
+/** What a design says about itself. It changes nothing that is built. */
+export type VesselAbout = Pick<
+  ShipPrefabDocumentV1,
+  "role" | "faction" | "description"
+>;
+export type VesselAboutCommand = { do: "about" } & VesselAbout;
+export const VESSEL_ABOUT_MAX = {
+  role: 40,
+  faction: 40,
+  description: 400,
+} as const;
+/** Undefined: another kind of step. Throws for one that cannot be read. */
+export function readAboutCommand(
+  value: unknown,
+): VesselAboutCommand | undefined {
+  const [c, more] = Array.isArray(value) ? (value as unknown[]) : [];
+  if (more !== undefined || !c || typeof c !== "object") return undefined;
+  const v = c as Record<string, unknown>;
+  if (v.do !== "about") return undefined;
+  const text = (key: keyof VesselAbout) => {
+    const said = v[key];
+    if (typeof said !== "string" || said.trim().length > VESSEL_ABOUT_MAX[key])
+      throw new Error(
+        `The ${key} of a design is a text of at most ${VESSEL_ABOUT_MAX[key]} letters`,
+      );
+    return said.trim();
+  };
+  return {
+    do: "about",
+    role: text("role"),
+    faction: text("faction"),
+    description: text("description"),
+  };
+}
+export function describeVessel(
+  doc: ShipPrefabDocumentV1,
+  { do: _, ...about }: VesselAboutCommand,
+) {
+  const { role, faction, description } = doc;
+  return {
+    document: { ...doc, ...about },
+    undo: [{ do: "about" as const, role, faction, description }],
+    words: "Changed what the design says",
+  };
+}
+
 const VERBS = {
   place: "Placed",
   move: "Moved",

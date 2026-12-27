@@ -31,6 +31,12 @@ vi.mock("@sidereal/canvas-ui/developer", async (actual) => {
       close: vi.fn(),
       draw: vi.fn(),
     }),
+    createDeveloperWordsDialog: () => ({
+      isOpen: () => false,
+      open: vi.fn(),
+      close: vi.fn(),
+      draw: vi.fn(),
+    }),
     createDeveloperReview: () => ({
       isOpen: () => false,
       open: vi.fn(),
