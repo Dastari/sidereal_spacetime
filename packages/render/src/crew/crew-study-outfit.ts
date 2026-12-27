@@ -254,6 +254,9 @@ export function createStudyCrewOutfit(
       packed,
     );
   };
+  /** Hair stays until the helmet that hides it is there: nobody is bald in between. */
+  const leaving = new Set<string>();
+  let covering = false;
   const changed = () => {
     if (disposed) return;
     fitHeadwear();
@@ -320,7 +323,12 @@ export function createStudyCrewOutfit(
     wanted.set(slot, key);
     const generation = (generations.get(slot) ?? 0) + 1;
     generations.set(slot, generation);
+    leaving.delete(slot);
     if (!file || !request) {
+      if (covering && active.has(slot) && /^(hair|facial)$/.test(slot)) {
+        leaving.add(slot);
+        return;
+      }
       active.get(slot)?.dispose();
       active.delete(slot);
       changed();
@@ -441,6 +449,13 @@ export function createStudyCrewOutfit(
         // stowed against a chair. A late load must honor the current seat state.
         if (slot === "back") attachment.stow(seated);
         active.set(slot, attachment);
+        if (slot === "helmet") {
+          for (const under of leaving) {
+            active.get(under)?.dispose();
+            active.delete(under);
+          }
+          leaving.clear();
+        }
         changed();
         attachment.motion?.captureLights();
         attachment.motion?.play("equip");
@@ -473,6 +488,15 @@ export function createStudyCrewOutfit(
       appearance.visorOpen !== undefined &&
       next.visorOpen !== undefined &&
       !crew.reducedMotion;
+    // Somebody who comes into view is dressed already; what changes after that is put on.
+    const worn = appearance.equippedComponents ?? {},
+      puts = next.equippedComponents ?? {};
+    if (Object.values(worn).some(Boolean)) {
+      const on = (slot: "uniform" | "chest" | "helmet") =>
+        !!puts[slot] && puts[slot] !== worn[slot];
+      if (on("uniform") || on("chest")) crew.reachOwn("suit");
+      if (on("helmet")) crew.reachOwn("helmet");
+    }
     appearance = next;
     const look = resolveCrewAppearance(next);
     const female = look.bodyType === "female";
@@ -622,6 +646,8 @@ export function createStudyCrewOutfit(
     ]);
     const recolor = paletteKey !== nextPaletteKey;
     paletteKey = nextPaletteKey;
+    const helmetId = requests.get("helmet")?.id;
+    covering = !!helmetId && helmetId !== active.get("helmet")?.id;
     for (const slot of new Set([...wanted.keys(), ...requests.keys()]))
       sync(slot, requests.get(slot), female, recolor);
     const helmet = active.get("helmet");
@@ -632,7 +658,7 @@ export function createStudyCrewOutfit(
       const seconds = visor.set(open, !visorMoves || helmet.id !== visored);
       changed();
       if (seconds) {
-        crew.reachVisor(open);
+        crew.reachOwn(open ? "visor-up" : "visor");
         options.onVisor?.({ open, seconds });
       }
     } else if (recolor) options.onChange?.();

@@ -32,6 +32,7 @@ import {
   medkitClipSeconds,
 } from "./crew-medkit-clips";
 import { createCrewFlinch } from "./crew-flinch";
+import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
 import { createCrewWork } from "./crew-work";
@@ -396,12 +397,13 @@ export async function createVoxelCrewVisual(
         )
       : undefined;
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
+  const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
   const working = options.mannequin ? undefined : createCrewWork(root, joints);
   /** A hand at the own helmet: standing, walking or floating, but not with a gun up. */
   const selfWork = (m: VoxelCrewMotion) => {
     if (!m.combat && !m.dead && !m.downed && !m.vault && !oneShot)
-      return working?.own();
-    working?.forgetVisor();
+      return working?.own(m.moving);
+    working?.forgetOwn();
     return undefined;
   };
   const slingArms = !options.mannequin
@@ -644,6 +646,7 @@ export async function createVoxelCrewVisual(
       heldMotion?.restore();
       slingArms?.restore();
       flinch?.restore();
+      afloat?.restore();
       const spine = joints.get("spine");
       if (spine && seatSpineOriginal)
         spine.rotationQuaternion = seatSpineOriginal;
@@ -809,6 +812,14 @@ export async function createVoxelCrewVisual(
         leanSeatSpine(visual, spine, -working.lean);
       }
     }
+    afloat?.step(
+      frameS,
+      m.eva?.phase === "free" &&
+        !(m.eva.cycling || m.reducedMotion || m.dead || m.downed)
+        ? m.eva
+        : undefined,
+      !poseClass(m) && !m.combat,
+    );
     flinch?.step(frameS, !!(m.reducedMotion || m.dead || m.downed));
     slingArms?.update(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
@@ -1838,9 +1849,9 @@ export async function createVoxelCrewVisual(
       if (disposed || operatorPose || !root.isEnabled()) return;
       flinch?.hit(way, strength);
     },
-    /** The visor of the helmet starts to move: a hand goes with it. */
-    reachVisor(open: boolean) {
-      if (!lastMotion.reducedMotion) working?.toVisor(open);
+    /** The visor starts to move, or something was put on: the hands go to it. */
+    reachOwn(what: "visor" | "visor-up" | "helmet" | "suit") {
+      if (!lastMotion.reducedMotion) working?.toOwn(what);
     },
     /** Break an action off. The body goes back to what it was doing. */
     stop(action: VoxelCrewAction) {

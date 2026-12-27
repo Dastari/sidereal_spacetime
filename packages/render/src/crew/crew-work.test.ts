@@ -93,11 +93,27 @@ it("brings the hands to the thing, kneels to what is low, and lets go to walk", 
       .addInPlaceFromFloats(0, 0.2, 0);
   step({}, 60);
   expect(away("L", face())).toBeGreaterThan(0.5);
-  crew.reachVisor(true);
+  crew.reachOwn("visor-up");
   step({}, 32);
   expect(away("L", face())).toBeLessThan(0.33);
   step({}, 60);
   expect(away("L", face())).toBeGreaterThan(0.5);
+
+  // A suit is closed first, whatever came first, and then the helmet with both hands.
+  crew.reachOwn("helmet");
+  crew.reachOwn("suit");
+  step({}, 40);
+  expect(away("R", face())).toBeGreaterThan(0.25);
+  expect(away("R", world(0, 0.95, -0.2))).toBeLessThan(0.35);
+  step({}, 60);
+  expect(away("L", face())).toBeLessThan(0.33);
+  expect(away("R", face())).toBeLessThan(0.33);
+  step({}, 100);
+  expect(away("R", face())).toBeGreaterThan(0.5);
+  // Whoever walks off leaves it at that.
+  crew.reachOwn("helmet");
+  step({ moving: true }, 45);
+  expect(away("R", face())).toBeGreaterThan(0.4);
   scene.dispose();
   engine.dispose();
 });
