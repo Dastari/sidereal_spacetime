@@ -7,6 +7,7 @@ export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
 export { menu, backMenu } from "./menu";
 export { bag, backBag, inspectWorn, viewingWorn } from "./bag";
+export { buildPage } from "./work";
 export { pinch } from "../kit/phone/pinch";
 export {
   stationPage,
