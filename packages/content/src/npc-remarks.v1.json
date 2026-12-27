@@ -994,6 +994,373 @@
       "on": "alarm",
       "text": "Is there another way out?",
       "trades": ["visitor"]
+    },
+    {
+      "id": "greet-port-watch-1",
+      "on": "greet",
+      "text": "Hands where I can see them. Habit, nothing personal.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-port-watch-2",
+      "on": "greet",
+      "text": "Lost? Nobody gets lost here twice.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-port-watch-3",
+      "on": "greet",
+      "text": "Drink, bet or leave. All three is fine too.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-port-watch-1",
+      "on": "browse",
+      "text": "I am not looking at you. I look at everybody.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-port-watch-2",
+      "on": "browse",
+      "text": "Stand there long enough and somebody will want rent.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-port-watch-1",
+      "on": "leave",
+      "text": "Mind the pit on your way out.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-port-watch-2",
+      "on": "leave",
+      "text": "Go on. I never saw you. That one is free.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-port-watch-1",
+      "on": "idle",
+      "text": "Too quiet tonight. Somebody is planning something.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-port-watch-2",
+      "on": "idle",
+      "text": "He said the scales were fair. I laughed for an hour.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-port-watch-3",
+      "on": "idle",
+      "text": "That door was a good door. Then came Tuesday.",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-port-watch-1",
+      "on": "alarm",
+      "text": "Take it outside!",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-port-watch-2",
+      "on": "alarm",
+      "text": "Not at the bar!",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-port-watch-3",
+      "on": "alarm",
+      "text": "Who started that?",
+      "home": "nelcynda",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-port-dock-1",
+      "on": "greet",
+      "text": "If it sparks, it works. If it stops, shout.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-port-dock-2",
+      "on": "greet",
+      "text": "Step over the hose. It is the good one.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-port-dock-3",
+      "on": "greet",
+      "text": "Yes, it leaks. It leaked when we found it.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-port-dock-1",
+      "on": "browse",
+      "text": "That wire holds the ceiling up. Leave it.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-port-dock-2",
+      "on": "browse",
+      "text": "Do not lean there. Or there. Best not to lean.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-port-dock-1",
+      "on": "leave",
+      "text": "Left at the leak, then straight on.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-port-dock-2",
+      "on": "leave",
+      "text": "Bye. If something falls off, bring it back.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-port-dock-1",
+      "on": "idle",
+      "text": "Fixed it last year. No. The year before.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-port-dock-2",
+      "on": "idle",
+      "text": "Tape on the tape. Holds better than the pipe.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-port-dock-3",
+      "on": "idle",
+      "text": "The label says somebody else. So did the last one.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "alarm-port-dock-1",
+      "on": "alarm",
+      "text": "Down! Not behind the tank!",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "alarm-port-dock-2",
+      "on": "alarm",
+      "text": "That was no generator.",
+      "home": "nelcynda",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-port-visitor-1",
+      "on": "greet",
+      "text": "Not so loud. Half the row is still asleep.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-port-visitor-2",
+      "on": "greet",
+      "text": "Is that your ship out there? Does it lock?",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-port-visitor-3",
+      "on": "greet",
+      "text": "Hello. If you want the seat, it is taken. Soon.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-port-visitor-1",
+      "on": "browse",
+      "text": "I had money on the drone. Do not ask.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-port-visitor-2",
+      "on": "browse",
+      "text": "The stew is safe. The spoon, I would wipe.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-port-visitor-1",
+      "on": "leave",
+      "text": "Watch the third step. There is no third step.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-port-visitor-2",
+      "on": "leave",
+      "text": "Bye. Count your pockets at the door.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-port-visitor-1",
+      "on": "idle",
+      "text": "My gran worked this pit. Same smell, she says.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-port-visitor-2",
+      "on": "idle",
+      "text": "They took the meter off my door. Now it is free.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-port-visitor-3",
+      "on": "idle",
+      "text": "Four days for a part. It was here all the time.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "alarm-port-visitor-1",
+      "on": "alarm",
+      "text": "Down! Behind something thick!",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "alarm-port-visitor-2",
+      "on": "alarm",
+      "text": "Again? I just sat down.",
+      "home": "nelcynda",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-port-shop-1",
+      "on": "greet",
+      "text": "No names, no receipts. What do you need?",
+      "home": "nelcynda"
+    },
+    {
+      "id": "greet-port-shop-2",
+      "on": "greet",
+      "text": "Talk to the gap in the bars. I hear well.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "greet-port-shop-3",
+      "on": "greet",
+      "text": "Closed at night. Nobody has told me when that is.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "browse-port-shop-1",
+      "on": "browse",
+      "text": "Look all you like. The cage is for the goods.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "browse-port-shop-2",
+      "on": "browse",
+      "text": "If it has a number on it, that is not my number.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "buy-port-shop-1",
+      "on": "buy",
+      "text": "You did not get it here. Enjoy.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "buy-port-shop-2",
+      "on": "buy",
+      "text": "Good choice. It was hard to come by. Very.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "leave-port-shop-1",
+      "on": "leave",
+      "text": "If it breaks, it was never from here.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "leave-port-shop-2",
+      "on": "leave",
+      "text": "Go straight home. Wherever that is this week.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "idle-port-shop-1",
+      "on": "idle",
+      "text": "Count it twice. Then count it in front of them.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "idle-port-shop-2",
+      "on": "idle",
+      "text": "Somebody paid with a door. I have a door now.",
+      "home": "nelcynda"
+    },
+    {
+      "id": "alarm-port-shop-1",
+      "on": "alarm",
+      "text": "Bars down!",
+      "home": "nelcynda"
+    },
+    {
+      "id": "alarm-port-shop-2",
+      "on": "alarm",
+      "text": "Shoot at each other, not at the shelves!",
+      "home": "nelcynda"
+    },
+    {
+      "id": "dip-1",
+      "on": "dip",
+      "text": "Here we go again."
+    },
+    {
+      "id": "dip-2",
+      "on": "dip",
+      "text": "Somebody kick the box!"
+    },
+    {
+      "id": "dip-3",
+      "on": "dip",
+      "text": "Who plugged in the heater?"
+    },
+    {
+      "id": "dip-4",
+      "on": "dip",
+      "text": "Give it a minute. It always comes back."
+    },
+    {
+      "id": "dip-5",
+      "on": "dip",
+      "text": "Not now! I was winning."
+    },
+    {
+      "id": "dip-6",
+      "on": "dip",
+      "text": "Nobody move. I know what I had in my hand."
     }
   ]
 }

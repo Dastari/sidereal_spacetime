@@ -1,7 +1,7 @@
-import { piratePower } from "./station-nelcynda";
 import keystone from "./station-keystone-services.v1.json";
 import keystonePlan from "./station-keystone.v1.json";
 import tumbe from "./station-tumbe-services.v1.json";
+import nelcynda from "./station-nelcynda-services.v1.json";
 import {
   stationBaseRevision,
   stationBaseRevisionFor,
@@ -170,7 +170,7 @@ export const KEYSTONE_SERVICES = withStationArms(
   keystone as unknown as StationServices,
 );
 export const TUMBE_SERVICES = tumbe as unknown as StationServices;
-export const NELCYNDA_SERVICES = piratePower(TUMBE_SERVICES);
+export const NELCYNDA_SERVICES = nelcynda as unknown as StationServices;
 const ALL = [KEYSTONE_SERVICES, TUMBE_SERVICES, NELCYNDA_SERVICES];
 
 /** What ships with the game for a plan, whatever its revision. */

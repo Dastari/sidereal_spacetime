@@ -125,6 +125,10 @@ export const menuCues: SoundCue[] = [
 ];
 const uiCues = new Set<SoundCue>([
   ...menuCues,
+  "touch-glass",
+  "bearing",
+  "trade-change",
+  "chat-arrival",
   "target-inspect",
   "target-pick",
   "quest-accept",
@@ -201,6 +205,10 @@ const acoustic: Record<SoundState["scene"], number> = {
 };
 
 const bodyCues = new Set<SoundCue>([
+  "sleeve",
+  "body-fall",
+  "suit-fasten",
+  "helmet-seat",
   "magboot",
   "step",
   "soft-carpet",
@@ -245,6 +253,9 @@ export function airFraction(s: SoundState) {
 }
 const contactCues = new Set<SoundCue>([
   "hull-hit",
+  "impact-armour",
+  "impact-composite",
+  "impact-frame",
   "frame",
   "hull-deep",
   "creak",
