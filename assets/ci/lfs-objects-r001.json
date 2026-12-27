@@ -38527,6 +38527,17 @@
           "bytes": 117068
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-channels-r001-lfs.tar.xz",
+      "bytes": 177668,
+      "sha256": "fbba9887d8564c5bf87540049f5fc9fc20f7b23db6b88beb4709543ff7850968",
+      "objects": [
+        {
+          "sha256": "4a329d5c5d697f9df958482d9205938649315e596f507a3f90da34be0a0506ea",
+          "bytes": 3540308
+        }
+      ]
     }
   ]
 }
