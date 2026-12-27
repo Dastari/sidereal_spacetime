@@ -181,6 +181,7 @@ interface SourcePart {
   scaling: Vector3;
 }
 interface ExteriorMotion {
+  lostMounts?: (ids: readonly string[]) => boolean;
   activeMounts?: (
     active: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
@@ -808,8 +809,10 @@ export function createRemoteShipExteriors(
     entry.dark = entry.covered = undefined;
     entry.covers?.dispose();
     entry.covers = undefined;
+    entry.lostMounts = undefined;
     entry.wounds?.dispose();
     entry.wounds = undefined;
+    entry.whole = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1602,7 +1605,7 @@ export function createRemoteShipExteriors(
             entry.root,
             design.doc,
             design.catalog,
-            { exteriorOnly: true },
+            { exteriorOnly: true, hide: entry.lostMounts },
           );
           if (entry.whole) entry.wounds.set("");
           entry.whole = false;

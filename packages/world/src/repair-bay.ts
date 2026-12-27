@@ -857,7 +857,8 @@ function targets(
     const mount = input.components.find(
       (p) => p.id === r.objectId && p.componentId === r.componentId,
     );
-    if (!mount || !r.objectId.startsWith("mount:")) continue;
+    if (!mount || r.state === "detached" || !r.objectId.startsWith("mount:"))
+      continue;
     const key = "m/" + r.id + "/" + r.updatedMicros + "/" + r.revision;
     const kits = repairPatchKitsForComponent(r.hp, r.maxHp, REPAIRS.component);
     const [vx, vy, vz] = mount.position.map(metresToVoxel);

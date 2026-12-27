@@ -45,6 +45,9 @@ export const shipMissileFlight = table(
     radiusM: t.f64(),
     travelM: t.f64(),
     rangeM: t.f64(),
+    aimM: t.f64().default(0),
+    aimX: t.f64().default(0),
+    aimY: t.f64().default(0),
   },
 );
 export const shipOrdnanceImpact = table(

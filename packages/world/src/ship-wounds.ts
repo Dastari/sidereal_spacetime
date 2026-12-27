@@ -1,7 +1,6 @@
 /**
  * The damage that shows on the outside of a ship (#422): one short row for each damaged ship. It is
- * written when a hole opens or closes and when an outside part breaks or works again, not with each
- * hit, so what others see costs next to nothing in a fight.
+ * written only for changes to holes, missing parts or exterior health bands.
  */
 import {
   t,
@@ -29,8 +28,7 @@ export const visibleShipWoundsProjection = t.row("ShipWoundsSeen", {
   wounds: t.string(),
 });
 
-/** Call after a hole or an outside part changed, and with `ended` when nobody can save the ship any more.
- * Writes only a new picture. */
+/** Call after a hole or an outside part changed. Writes only a new picture. */
 export function noteShipWounds({ db }: Context, shipId: string, ended = false) {
   if (!db.shipWound) return;
   const mounts = shipPrefabBinding(db, shipId)?.doc.mounts,
@@ -39,18 +37,21 @@ export function noteShipWounds({ db }: Context, shipId: string, ended = false) {
         ?.filter((m) => m.attach === "top" || m.attach === "face")
         .map((m) => `mount:${m.id}`),
     ),
-    lost = [...db.shipComponentDamage.by_ship.filter(shipId)]
-      .filter((row) => row.hp <= 0 && outside.has(row.objectId))
+    damage = [...db.shipComponentDamage.by_ship.filter(shipId)].filter((r) =>
+      outside.has(r.objectId),
+    ),
+    lost = damage
+      .filter((row) => row.hp <= 0)
       .map((row) => row.objectId.slice("mount:".length)),
     holes = hullHoles(db.shipVoxelDamage.by_ship.filter(shipId)),
     old = db.shipWound.shipId.find(shipId),
-    // A lost ship stays one with each later hit, until it is whole again.
     wounds = writeShipWounds(
       holes,
       lost,
       ended ||
         (holes.length + lost.length > 0 &&
           !!readShipWounds(old?.wounds ?? "").ended),
+      exteriorHealth(damage),
     );
   if ((old?.wounds ?? "") === wounds) return;
   if (!wounds) db.shipWound.shipId.delete(shipId);
@@ -64,4 +65,19 @@ export function visibleShipWounds(ctx: ReadContext) {
     const row = ctx.db.shipWound.shipId.find(shipId);
     return row ? [row] : [];
   });
+}
+
+/** Public damage is rounded to five percent. Only the caller's allowlisted
+ * external mounts belong in here. Zero belongs in the lost list. */
+export function exteriorHealth(
+  rows: Iterable<{ objectId: string; hp: number; maxHp: number }>,
+) {
+  const health: Record<string, number> = Object.create(null);
+  for (const r of rows)
+    if (r.hp > 0 && r.hp < r.maxHp)
+      health[r.objectId.slice(r.objectId.indexOf(":") + 1)] = Math.max(
+        5,
+        Math.floor((20 * r.hp) / r.maxHp) * 5,
+      );
+  return health;
 }

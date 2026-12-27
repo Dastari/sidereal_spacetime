@@ -18,6 +18,8 @@ import { setMeshRole } from "./mesh-roles";
 import { buildWhenQuiet } from "./shader-keeping";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import { composeDebris } from "./salvage-debris";
+import { outline, rectangle } from "./ship-lamps/shadow-outlines";
+import type { LampBlocker, LampOutline } from "./ship-lamps/types";
 
 /** What a lost ship or fallen body leaves behind in the world. */
 export interface SalvagePileSceneState {
@@ -84,6 +86,7 @@ interface Shown {
   fading?: boolean;
   /** Out of sight: nobody can find it any more. */
   leaving?: boolean;
+  shadow?: LampOutline;
   /** A beam or a drone has it. */
   taken?: boolean;
   /** Seconds in the beam of a ship, and where that comes from. */
@@ -145,6 +148,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     const slots = new Map<ShipKitSlot, Shape>();
     for (const pile of piles) {
       const k = pile.local ? DECK_SCALE : 1;
+      const edges: number[] = [];
       const place = pile.local
         ? Matrix.Identity()
         : Matrix.Translation(pile.x - x, 0, y - pile.y);
@@ -158,6 +162,10 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           Quaternion.FromEulerAngles(...turn),
           new Vector3(at[0] * k, at[1] * k, at[2] * k),
         ).multiply(place);
+        let x0 = Infinity,
+          z0 = Infinity,
+          x1 = -Infinity,
+          z1 = -Infinity;
         for (const { slot, positions, normals, indices } of pieces!.get(
           piece,
         )!) {
@@ -170,8 +178,20 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           const first = to.positions.length / 3;
           append(to, positions, normals, world);
           for (const i of indices) to.indices.push(first + i);
+          // Keep a footprint per broken part in the pile's own frame.
+          if (!pile.local)
+            for (let j = first * 3; j < to.positions.length; j += 3) {
+              const px = to.positions[j]! - (pile.x - x),
+                pz = to.positions[j + 2]! - (y - pile.y);
+              x0 = Math.min(x0, px);
+              x1 = Math.max(x1, px);
+              z0 = Math.min(z0, pz);
+              z1 = Math.max(z1, pz);
+            }
         }
+        if (x1 > x0) rectangle(edges, x0, z0, x1, z1);
       }
+      if (edges.length) pile.shadow = outline(edges);
     }
     return [...slots.values()].map((shape) => solid(shape, piles[0]!.theme));
   }
@@ -465,6 +485,22 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       }
       atOnce.clear();
       if (pieces) draw(deck);
+    },
+    *shadows(): Generator<LampBlocker> {
+      for (const pile of shown.values()) {
+        if (!pile.shadow || pile.local || pile.find) continue;
+        const root = heaps.get("pile:" + pile.id)?.root,
+          scale = root && fades ? fades.share(root) : 1;
+        if (scale > 0)
+          yield {
+            outline: pile.shadow,
+            x: pile.x - at.x,
+            z: at.y - pile.y,
+            cos: 1,
+            sin: 0,
+            scale,
+          };
+      }
     },
     worldPositions() {
       return [...placed.values()];

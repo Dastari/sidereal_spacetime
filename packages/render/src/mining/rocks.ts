@@ -1,3 +1,4 @@
+import { setRockRim } from "../ship-lamps/shadow-outlines";
 import { appearFades } from "../appear-fade";
 import type { createRockFades } from "../environment/rock-fades";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -356,6 +357,13 @@ export function createWorkedRocks(
     if (parts) Object.assign(rock, { crack, parts });
     rock.step = stepOf(rock);
     rock.picture = pictureOf(rock, rock.step);
+    setRockRim(
+      rock.root,
+      cells,
+      form.rockRadius,
+      body.x - form.frameX,
+      body.y - form.frameY,
+    );
     worked.set(body.id, rock);
     return rock;
   }
@@ -496,6 +504,13 @@ export function createWorkedRocks(
       const cells = unpackCells(form.cellsLeft, grid),
         { gone, hit } = cutCells(rock.cells, cells, grid, loose());
       rock.cells = cells;
+      setRockRim(
+        rock.root,
+        cells,
+        form.rockRadius,
+        body.x - form.frameX,
+        body.y - form.frameY,
+      );
       touched = gone;
       for (const k of hit) rock.cutAt[k] = time;
       if (hit.length) {

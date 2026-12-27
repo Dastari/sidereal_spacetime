@@ -114,12 +114,20 @@ const againText = (minutes: number) =>
       : minutes < 2880
         ? `Again after ${Math.round(minutes / 60)} h`
         : `Again after ${Math.round(minutes / 1440)} days`;
+/** A step has no room for a link card. Keep the same person as in the dialogue and the log. */
+const stepWords = (text: string, host: LinkHost) =>
+  text.includes("{person:")
+    ? talkParts(text, host)
+        .map((part) => (typeof part === "string" ? part : nameText(part.label)))
+        .join("")
+    : text;
+
 export const offerView = (offer: Offer, host: LinkHost): QuestOfferView => ({
   name: offer.name,
   summary: talkWords(offer.summary, host),
   level: offer.level,
   repeat: againText(offer.repeatMinutes),
-  steps: offer.steps,
+  steps: offer.steps.map((step) => stepWords(step, host)),
   reward: rewardView(offer.reward),
 });
 
@@ -317,7 +325,10 @@ export function createQuests(host: QuestHost) {
         },
       }),
       parts: talkParts(row.summary, host),
-      steps: row.steps,
+      steps: row.steps.map((step) => ({
+        ...step,
+        text: stepWords(step.text, host),
+      })),
       reward: rewardView(row.reward),
       ready: row.state === "ready",
       tracked: !wishes.hidden.has(row.questId),
@@ -327,7 +338,9 @@ export function createQuests(host: QuestHost) {
       map: onChart(row),
       ...(row.failed && { failed: FAILED[row.failed] ?? "" }),
       gone: row.questId.startsWith(HAUL_QUEST),
-      lesson: row.questId === "first-job" && !!row.leadsTo,
+      lesson:
+        (row.questId === "first-job" || row.questId === "port-message") &&
+        !!row.leadsTo,
     };
   }
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
@@ -367,7 +380,7 @@ export function createQuests(host: QuestHost) {
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
         is = told.get(row.questId)!,
-        next = row.steps.find((s) => !s.done)?.text ?? "";
+        next = stepWords(row.steps.find((s) => !s.done)?.text ?? "", host);
       if (!was) say(`New quest: ${row.name}`, next);
       else if (is.ready && !was.ready)
         say(

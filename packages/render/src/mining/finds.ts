@@ -1,3 +1,5 @@
+import { outline, rectangle } from "../ship-lamps/shadow-outlines";
+import type { LampBlocker } from "../ship-lamps/types";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -29,7 +31,10 @@ const HEIGHT_M = 0.9;
 const OUT_S = 1.9;
 const LID_S = 1.1;
 const LID_OPEN = -1.92;
-/** The hinge of the crate and its lamp, in metres (`scripts/art_library/mining/build.py`). */
+/** The crate footprint, hinge and lamp in metres (`scripts/art_library/mining/build.py`). */
+const footprint: number[] = [];
+rectangle(footprint, -1.05, -0.7, 1.05, 0.7);
+const CRATE = outline(footprint);
 const HINGE = { y: 0.8, z: -0.75 };
 const LAMP = new Vector3(0.86, 1.13, -0.5);
 
@@ -249,6 +254,21 @@ export function createFinds(
     state.leaving = true;
   }
   return {
+    *shadows(): Generator<LampBlocker> {
+      for (const { root } of crates.values()) {
+        const m = root.computeWorldMatrix().m,
+          scale = shareOf(root);
+        if (scale > 0 && root.isEnabled())
+          yield {
+            outline: CRATE,
+            x: m[12],
+            z: m[14],
+            cos: m[0],
+            sin: m[2],
+            scale,
+          };
+      }
+    },
     /** `cutAt`: where a beam has just cut near a place, so that the piece comes out of the rock,
      * from over or under the ships too, to the height at which they gather it.
      * `time` is in seconds and stands still in the plain version. */

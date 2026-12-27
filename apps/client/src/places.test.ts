@@ -15,7 +15,7 @@ import {
 } from "@sidereal/sim/station-docking";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { autopilotLine } from "./autopilot";
+import { createShipRoute } from "./autopilot";
 import { courseTo, goalPlaces, placesOf } from "./places";
 
 const gate = {
@@ -80,7 +80,7 @@ it("calls the goal beside a gate by the station the ship flies to, not by the ga
     near = { stations: [outpost], gates: [ring] },
     ship = { x: 0, y: 197 },
     named = (goal: { x: number; y: number }) =>
-      autopilotLine(
+      createShipRoute()(
         {
           ...{ active: true, stage: "Cruising", reason: "" },
           goalX: goal.x,
@@ -90,7 +90,7 @@ it("calls the goal beside a gate by the station the ship flies to, not by the ga
         goalPlaces(near, "home"),
         undefined,
         false,
-      );
+      ).goal;
   expect(named(courseTo(near, "k", ship)!)).toBe("Outpost");
   expect(named(courseTo(near, "g", ship)!)).toBe("Gate");
   // The small station of a player, a kilometre from the big one: its own name at its lock.
