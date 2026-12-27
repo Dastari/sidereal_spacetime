@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/world-screens";
 import type { Point3 } from "../station/geometry";
 import { CanvasTexture } from "../canvas-texture";
+import { readingDistance } from "./reading-distance";
 import { createCameraPage, type CameraPageFeed } from "./camera-page";
 import type { ScreenDrawing } from "./drawing";
 import {
@@ -123,7 +124,8 @@ export function attachScreens(
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
   } = {},
 ) {
-  const list = place.screens,
+  const range = readingDistance(parent, place.floorM),
+    list = place.screens,
     shown = new Map<string, Shown>();
   let latest: ScreensFrame | undefined;
   const feeds = createCameraFeeds(scene, parent, {
@@ -254,8 +256,12 @@ export function attachScreens(
         eyes.push([x, z, -y]);
         rooms.set(room, eyes);
       }
+      const readable = range(f.camera, LEAST_PX);
       for (const screen of list) {
-        const near = f.deck === screen.deck && place.shows(screen);
+        const near =
+          f.deck === screen.deck &&
+          (f.inUse === screen.id || readable(screen, shown.has(screen.id))) &&
+          place.shows(screen);
         let own = shown.get(screen.id);
         if (!near) {
           if (own) {
@@ -277,7 +283,8 @@ export function attachScreens(
           !hidden &&
           f.camera.isInFrustum(own.page?.mesh ?? own.slots[0]!.glass.mesh);
         own.pxPerM = pxPerM(own, f.camera);
-        const large = own.pxPerM * screen.heightM >= LEAST_PX;
+        const large =
+          f.inUse === screen.id || own.pxPerM * screen.heightM >= LEAST_PX;
         for (const [i, slot] of own.slots.entries()) {
           const row = f.feeds?.find(
               (r) => r.screenId === screen.id && r.slot === i,
@@ -302,7 +309,7 @@ export function attachScreens(
             wanted.push({ id, shape, main: !!part.main, close: slot.close });
           };
           const ready = feeds.picture(camera, shape);
-          if (large || !ready) request(camera);
+          if (large) request(camera);
           // Keep the next room through the server beat just after a cut.
           if (large && part.cycle) {
             const scheduled = slotCamera(part, f.nowMs);

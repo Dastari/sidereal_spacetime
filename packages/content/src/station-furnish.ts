@@ -1,4 +1,3 @@
-import { pirateFurnish } from "./station-nelcynda";
 /**
  * Loose furniture of a station plan: what stands where in each room, and the
  * boxes nobody can walk through. Written by
@@ -7,6 +6,7 @@ import { pirateFurnish } from "./station-nelcynda";
  */
 import keystone from "./station-keystone-furnish.v1.json";
 import tumbe from "./station-tumbe-furnish.v1.json";
+import nelcynda from "./station-nelcynda-furnish.v1.json";
 
 /** Piece, x, y, z in metres of the wing, degrees about Z, fixed paint. */
 export type StationFurnishRow = [
@@ -16,6 +16,15 @@ export type StationFurnishRow = [
   z: number,
   turnDeg: number,
   paint?: string,
+];
+/** Piece, x, y, z in metres of the station, degrees about Z, size. */
+export type StationOutsideRow = [
+  piece: string,
+  x: number,
+  y: number,
+  z: number,
+  turnDeg: number,
+  scale: number,
 ];
 /** Middle, width, depth and height in metres of the wing, degrees about Z. */
 export type StationFurnishBlocker = [
@@ -57,11 +66,17 @@ export interface StationFurnish {
   >;
   /** Places for goods by kind of piece, numbered from 1 as in the kit. */
   goods: Record<string, StationGoodsSocket[]>;
+  /** What stands round and on it outside: the stone it was built into, tanks,
+   * masts, lamps. Only to look at; no ship can come where it is higher than the
+   * dock deck. */
+  outside?: StationOutsideRow[];
+  /** Loose stone that drifts along with it, below the way of ships. */
+  drift?: StationOutsideRow[];
 }
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
 export const TUMBE_FURNISH = tumbe as unknown as StationFurnish;
-export const NELCYNDA_FURNISH = pirateFurnish(TUMBE_FURNISH);
+export const NELCYNDA_FURNISH = nelcynda as unknown as StationFurnish;
 
 /**
  * Pieces that nobody may climb over although their size allows it, each with its reason. For
