@@ -15,7 +15,7 @@ const LIFT = 0.75;
 /** How many radii in front of the middle it lies: before mountains and clouds. */
 const BEFORE = 1.35;
 /** The shade reaches out to here, over what stands on the ground at the edge. */
-const REACH = 1.18;
+const REACH = 1.26;
 
 export const planetNightVertex = /* glsl */ `
 precision highp float;
@@ -37,7 +37,7 @@ void main(){
  vec3 n=vOff+toEye*sqrt(max(0.,1.-r*r));
  float day=dot(n/max(1.,r),toStar);
  float night=1.-smoothstep(-.42,.42,day);
- gl_FragColor=vec4(.006,.010,.030,.84*night*(1.-smoothstep(1.02,${REACH.toFixed(2)},r)));
+ gl_FragColor=vec4(.006,.010,.030,.84*night*(1.-smoothstep(1.08,${REACH.toFixed(2)},r)));
 }`;
 
 interface Place {
