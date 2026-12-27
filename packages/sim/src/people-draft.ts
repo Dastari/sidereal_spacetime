@@ -304,6 +304,7 @@ export function readPost(v: unknown, planId?: string): StationPost {
     ...(r.cameraDesk === true && "seat" in place && !round
       ? { cameraDesk: true }
       : {}),
+    ...(r.asleep === true && "seat" in place && !round ? { asleep: true } : {}),
   };
 }
 
@@ -627,6 +628,8 @@ export function peopleDifference(
       parts.push(
         post.cameraDesk ? "Watches the cameras" : "Leaves the camera desk",
       );
+    if (old.asleep !== post.asleep)
+      parts.push(post.asleep ? "falls asleep" : "wakes up");
     if (!same(old.watches, post.watches))
       parts.push(
         post.watches ? "watches for the security" : "watches for nobody",

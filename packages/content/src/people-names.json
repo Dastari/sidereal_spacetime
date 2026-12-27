@@ -67,7 +67,11 @@
     "nelcynda.port-clinic": "Gabriel Olsen",
     "nelcynda.board-hand": "Facundo Salazar",
     "nelcynda.stall-hand": "Hanna Robinson",
-    "nelcynda.visitor-row": "Zoe Sanz"
+    "nelcynda.visitor-row": "Zoe Sanz",
+    "nelcynda.punter-1": "Jorge Jansons",
+    "nelcynda.punter-2": "Emilia Hansen",
+    "nelcynda.sleeper-row": "Mustafo Murphy",
+    "nelcynda.heavy-row": "Jakob Korhonen"
   },
   "male": {
     "Ahmed": "Kuwait",
@@ -195,6 +199,10 @@
     "Olsen": "Iceland",
     "Salazar": "Peru",
     "Robinson": "United Kingdom",
-    "Sanz": "Spain"
+    "Sanz": "Spain",
+    "Korhonen": "Finland",
+    "Hansen": "Norway",
+    "Jansons": "Latvia",
+    "Murphy": "Ireland"
   }
 }
