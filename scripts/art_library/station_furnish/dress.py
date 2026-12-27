@@ -583,8 +583,10 @@ def main():
         drawn = [(p, q) for p, q in zip(room.rows, placed) if not p.get("plan")]
         # Over a hall there is no floor to walk on.
         bad = [] if ROOMS[room.id]["kind"] == "void" else check(room.id, [q for _, q in drawn], facts, [p for p, _ in drawn], check_snap=True if force_snap else None)
-        wrong, steel = clashes(room.id, [q for _, q in drawn], [p for p, _ in drawn])
-        if rooms.STATION in SOLID_STATIONS or "--clash" in argv:
+        # Slow. The ribs of a room in the rock come from it too, whether its faults count or not.
+        solid = rooms.STATION in SOLID_STATIONS or "--clash" in argv
+        wrong, steel = clashes(room.id, [q for _, q in drawn], [p for p, _ in drawn]) if solid or ROOMS[room.id].get("mood", {}).get("wall") == "rock" else ([], [])
+        if solid:
             bad += wrong
         faults += len(bad)
         for line in dict.fromkeys(bad):
