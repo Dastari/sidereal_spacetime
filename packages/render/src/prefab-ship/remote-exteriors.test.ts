@@ -727,7 +727,9 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     expect(lit("near")).toBe(1);
     expect(lit("far")).toBe(0);
     expect(lit("odd")).toBe(0); // unpublished hull: marker only, no guessed nozzles
-    remote.update({ x: 0, y: 0 }, 32, camera, 1000, new Map());
+    // The flame dies away, it does not vanish.
+    for (const at of [32, 1032])
+      remote.update({ x: 0, y: 0 }, at, camera, 1000, new Map());
     expect(lit("near")).toBe(0);
     // A row leaving the view removes the ship at once.
     store.replace([

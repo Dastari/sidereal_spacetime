@@ -4,6 +4,7 @@ import {
   drawEnvelope,
   drawFireLines,
   drawPayload,
+  payloadHeight,
   fireLineRevision,
   lockTarget,
   placeReadout,
@@ -115,6 +116,40 @@ it("short missile captions retain their accessible names and actions", () => {
   ]);
   missiles[2][3]();
   expect(payload).toHaveBeenCalledWith("breaker");
+});
+
+it("missile, warhead and lock are one row for the pointer and two for thumbs", () => {
+  expect(payloadHeight(460, true)).toBeLessThan(40);
+  expect(payloadHeight(460)).toBe(80);
+  expect(payloadHeight(300, true)).toBe(80);
+  const row = (missile: NonNullable<FireControl["missile"]>) => {
+    const actions = { payload: vi.fn(), warhead: vi.fn(), lock: vi.fn() },
+      ui = serviceTestUi({});
+    drawPayload(ui, { x: 0, y: 0, w: 460, h: 38 }, missile, actions, overlay);
+    const hit = (id: string) => ui.hits.find((h) => h.id === id)!;
+    return { ...{ actions, ui, hit }, lock: hit("missile-lock") };
+  };
+  const { ui, hit, actions, lock } = row({ variant: "seeker" });
+  expect(ui.hits).toHaveLength(7);
+  for (const [i, { rect }] of ui.hits.entries()) {
+    expect(Math.min(rect.w, rect.h)).toBeGreaterThanOrEqual(32);
+    const before = ui.hits[i - 1]?.rect;
+    if (before) expect(rect.x).toBeGreaterThanOrEqual(before.x + before.w);
+    expect(rect.x + rect.w).toBeLessThanOrEqual(460);
+  }
+  expect(hit("missile-seeker").label).toContain("active");
+  expect(hit("warhead-he").label).toContain("active");
+  hit("missile-breaker").action?.();
+  hit("warhead-emp").action?.();
+  lock.action?.();
+  expect(actions.payload).toHaveBeenCalledWith("breaker");
+  expect(actions.warhead).toHaveBeenCalledWith("emp");
+  expect(actions.lock).toHaveBeenCalledWith("a");
+  const held = row({ variant: "seeker", target: "a", name: "Nearest" });
+  expect(held.lock.label).toContain("charging");
+  held.lock.action?.();
+  expect(held.actions.lock).toHaveBeenCalledWith("");
+  expect(row({ variant: "standard" }).lock.disabled).toBe(true);
 });
 
 it("draws one cone per selected mount and a turn paints no canvas anew", () => {

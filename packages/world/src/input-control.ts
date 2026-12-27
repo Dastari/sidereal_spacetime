@@ -191,6 +191,8 @@ export function canRecordInput(
   ctx: InputControlContext,
   characterId: string,
   sequence: bigint,
+  /** The rows read by setIntent at the beginning of this transaction. */
+  current?: { actor: Actor; command: Motion },
 ): boolean {
   if (
     typeof sequence !== "bigint" ||
@@ -200,7 +202,13 @@ export function canRecordInput(
     return false;
   const connectionId = ctx.connectionId?.toHexString();
   const lease = ctx.db.inputControl.characterId.find(characterId);
-  const actor = ctx.db.character.id.find(characterId);
+  const actor = current?.actor ?? ctx.db.character.id.find(characterId);
+  if (
+    current &&
+    (current.actor.id !== characterId ||
+      current.command.characterId !== characterId)
+  )
+    return false;
   return !!(
     connectionId &&
     lease &&
@@ -208,7 +216,8 @@ export function canRecordInput(
     same(actor.owner, ctx.sender) &&
     same(lease.owner, ctx.sender) &&
     lease.connectionId === connectionId &&
-    sequence > lastSequence(ctx, lease) &&
+    sequence > lease.sequence &&
+    sequence > (current?.command.sequence ?? lastSequence(ctx, lease)) &&
     live(ctx, ctx.sender, connectionId)
   );
 }

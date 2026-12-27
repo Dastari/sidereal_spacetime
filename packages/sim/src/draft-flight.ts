@@ -21,8 +21,8 @@ import {
   overdriveLoad,
   stepEngineHeat,
   cruiseBrakes,
-  overdrive,
-  AFTERBURNER,
+  pilotDrive,
+  type OverdriveMode,
 } from "./afterburner";
 import { catalogAfterBuild } from "./prefab-catalog";
 import {
@@ -174,7 +174,6 @@ export function compileDraftFlight(doc: ShipPrefabDocumentV1, pin: string) {
             part.kind === "ion-drive"
               ? 0
               : part.fluids.fuelActiveLps * FUEL_RULES.use,
-          jets: part.id.startsWith("rcs"),
           nozzles: actuators
             .filter((a) => deviceOf(a.placedObjectId) === c.id)
             .map((a) => ({
@@ -230,6 +229,8 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     reset: rangeTargets.map(() => 0),
     braking: undefined as { seconds: number; metres: number } | undefined,
     loads: model.drives.map(() => 0),
+    driveMode: "" as OverdriveMode,
+    boosted: {} as Record<string, number>,
     engine: { heat: 0, locked: false },
     guns: model.guns.map(({ arc, rounds, cycle }) => ({
       pulse: cycle.energyPerShotJ,
@@ -353,23 +354,19 @@ export function stepDraftFlight(
     const brakes = cruising
       ? []
       : cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
-    const driveMode =
-      controls.boost &&
-      controls.throttle > 0 &&
-      !state.engine.locked &&
-      f.fuel > 0
-        ? "burn"
-        : brakes.length
-          ? "brake"
-          : "";
-    f.boosting = driveMode === "burn";
     // As in ship-power, a laser has one pulse, charged by supply above idle and mount draw.
     const devices = m[mode].slice();
     // As on the ship, the previous solve's delivered impulse sets each drive's
     // electrical load and fuel draw, including the side nozzles of an RCS cluster.
     let burning = 0;
     for (const [j, drive] of m.drives.entries()) {
-      const load = overdriveLoad(state.loads[j]!, driveMode, !drive.jets);
+      const boosted = state.boosted?.[drive.id];
+      const load = overdriveLoad(
+        boosted ?? state.loads[j]!,
+        state.driveMode ?? "",
+        boosted !== undefined,
+        boosted === undefined ? 0 : state.loads[j]!,
+      );
       const at = devices.findIndex((d) => d.id === drive.id),
         device = devices[at]!;
       devices[at] = {
@@ -425,7 +422,11 @@ export function stepDraftFlight(
           ? 0
           : 1),
     }));
-    const control = overdrive(
+    const {
+      control,
+      mode: driveMode,
+      engines,
+    } = pilotDrive(
       {
         bodyId: "draft",
         intent: { throttle: controls.throttle, turn: controls.turn },
@@ -434,16 +435,19 @@ export function stepDraftFlight(
         mass: m.mass,
         envelope: m.envelope,
         profile,
-        maxForwardSpeed: Math.max(
-          cruising ? compiledCruiseSpeed(actuators) : SHIP_FLIGHT_SPEED.forward,
-          f.boosting ? SHIP_FLIGHT_SPEED.forward * AFTERBURNER.speed : 0,
-        ),
+        maxForwardSpeed: cruising
+          ? compiledCruiseSpeed(actuators)
+          : SHIP_FLIGHT_SPEED.forward,
         maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
       },
-      driveMode,
-      m.mass.massKg,
       brakes,
+      controls.boost &&
+        !state.engine.locked &&
+        !p.networks.some((n) => n.brownout),
+      SHIP_FLIGHT_SPEED.forward,
     );
+    f.boosting = driveMode === "burn";
+    state.driveMode = driveMode;
     const result = stepSystemSpace(
       [
         {
@@ -489,17 +493,20 @@ export function stepDraftFlight(
     const impulses = new Map(
       result.consumption[0]?.actuators.map((a) => [a.id, a.newtonSeconds]),
     );
-    state.loads = m.drives.map(
-      (d) =>
-        d.nozzles.reduce(
-          (total, n) => total + (impulses.get(n.id) ?? 0) / n.scale,
-          0,
-        ) /
-        (dt * d.thrustN),
-    );
+    state.boosted = {};
+    state.loads = m.drives.map((d) => {
+      let ordinary = 0;
+      for (const n of d.nozzles) {
+        const load = (impulses.get(n.id) ?? 0) / (n.scale * dt * d.thrustN);
+        if (f.boosting && engines.has(n.id))
+          state.boosted[d.id] = (state.boosted[d.id] ?? 0) + load;
+        else ordinary += load;
+      }
+      return ordinary;
+    });
     const main = Math.max(
       0,
-      ...state.loads.filter((_, j) => !m.drives[j]!.jets),
+      ...f.jets.filter((_, j) => engines.has(m.actuators[j]!.id)),
     );
     state.engine = stepEngineHeat(state.engine, main, driveMode);
     f.locked = state.engine.locked;

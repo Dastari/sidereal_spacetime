@@ -103,6 +103,39 @@ it("travels in both directions from the contact, follows the rotating root and v
   }
 });
 
+it("breaks into pieces where its last charge is gone, and only there", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("target", scene),
+      batch = createCombatBatch(scene),
+      piece = vi.spyOn(batch, "piece"),
+      hit = {
+        ...{ key: "ship:0", shipId: "ship", activatedMicros: 1000000n },
+        ...{ localX: 0, localY: 6.45, absorbed: 25, kind: "kinetic" },
+        ...{ sector: 0, offsetM: 0.45 },
+      },
+      pieces = (strength: number) => {
+        piece.mockClear();
+        const wave = createShieldWaves();
+        for (const t of [0, 300])
+          wave(
+            [{ ...hit, sequence: 1n, strength }],
+            () => ({ root, doc: wren, catalog }),
+            ...([t, 1000 + t, batch, 1, false] as const),
+          );
+        return piece.mock.calls;
+      };
+    expect(pieces(0.3)).toHaveLength(0);
+    const broken = pieces(0);
+    expect(broken.length).toBeGreaterThan(20);
+    // They leave from the side that was hit, not from all around the ship.
+    expect(broken.every((call) => call[3] < 3)).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
 it("bridges the Bastion's wing notches with one convex rim for the roof and the deck", () => {
   const model = prefabEvaModel(prefabById("fed.l.bastion")!, catalog);
   const loops = shieldLoops(model, 0.45);

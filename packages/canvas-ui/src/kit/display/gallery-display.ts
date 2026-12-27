@@ -26,13 +26,7 @@ import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
 import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
-import {
-  drawKeyPrompt,
-  drawKeyTile,
-  drawPlate,
-  drawReadings,
-  drawValueTag,
-} from "./hud";
+import { drawKeyPrompt, drawPlate, drawReadings, drawValueTag } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
 import { drawLoadBar, loadBarHeight } from "./load-bar";
@@ -48,6 +42,14 @@ import {
 import { createRichTextReader } from "./rich-text";
 import { drawHoloFrame, drawNamePlate, drawPortrait } from "./stage";
 import { createTicker, drawStatusBar } from "./status";
+import {
+  drawStripCells,
+  drawStripLine,
+  drawStripProgress,
+  drawStripRule,
+  type StripCell,
+  type StripLine,
+} from "./strip";
 import {
   alpha,
   drawCaption,
@@ -1050,46 +1052,73 @@ const hud = page("hud", "HUD instruments", (ui) => {
       color: colors.stamina,
     },
   ] as const;
-  const tiles = [
-    { id: "cruise", label: "Cruise", icon: "thruster", hint: "X" },
-    { id: "map", label: "Map", icon: "star-map", hint: "M" },
-    { id: "systems", label: "Systems", icon: "gauge", hint: "Y" },
-    { id: "flags", label: "Factions", icon: "flag", hint: "F", disabled: true },
-    { id: "dock", label: "Dock", icon: "dock", hint: "K", pending: true },
-  ] as const;
-  const bar = (r: Rect, gap: number, prefix: string) => {
-    drawPlate(ui, r);
-    const w = (r.w - 16 - gap * (tiles.length - 1)) / tiles.length;
-    tiles.forEach((tile, i) =>
-      drawKeyTile(
-        ui,
-        prefix + tile.id,
-        { x: r.x + 8 + i * (w + gap), y: r.y + 8, w, h: r.h - 16 },
-        {
-          ...tile,
-          selected: selected === tile.id,
-          action: () => {
-            selected = tile.id;
-            ui.invalidate();
-          },
-        },
-      ),
-    );
-  };
+  const cells = (prefix: string, quiet = false): StripCell[] =>
+    (
+      [
+        ["Cruise", "thruster", "X"],
+        ["Transit", "warp", "Q", "charging"],
+        ["Map", "star-map", "M"],
+        ["Autopilot", "autopilot", "P", "blocked"],
+      ] as const
+    ).map(([label, icon, hint, state]) => ({
+      ...{ id: prefix + label, label, icon, hint, quiet, progress: 0.6 },
+      state: state ?? (selected === label ? "on" : "off"),
+      note: state === "blocked" ? "No fuel." : undefined,
+      action: () => {
+        selected = label;
+        ui.invalidate();
+      },
+    }));
   return ({ area }) =>
     drawSpecimens(
       ui,
       area,
       [
         {
-          label: "Key tiles",
-          height: 74,
-          draw: (r) => bar({ ...r, w: Math.min(r.w, 330) }, 5, "tile-"),
+          label: "A strip: off, charging, on and not possible now",
+          height: 40,
+          draw: (r) => {
+            const box = { ...r, w: Math.min(r.w, 380) };
+            drawPlate(ui, box);
+            const at = drawStripCells(
+              ui,
+              { ...box, x: box.x + 8, y: box.y + 1, w: 42, h: 38 },
+              cells("strip-"),
+            );
+            drawStripRule(ui, at + 4, box.y + 11, 18);
+            drawStripCells(
+              ui,
+              { ...box, x: at + 9, y: box.y + 1, w: 36, h: 38 },
+              cells("quiet-", true),
+            );
+          },
         },
         {
-          label: "Narrow key tiles keep the key and the icon",
-          height: 74,
-          draw: (r) => bar({ ...r, w: Math.min(r.w, 226) }, 3, "narrow-"),
+          label: "What goes on now, with the time that is left",
+          height: 96,
+          draw: (r) =>
+            (
+              [
+                { text: "Keystone", value: "40 s left", progress: 0.7 },
+                {
+                  text: "Burner",
+                  value: "72%",
+                  progress: 0.72,
+                  tone: "warn",
+                  icon: "flame",
+                },
+                { text: "Hull open", tone: "danger", icon: "siren" },
+              ] satisfies StripLine[]
+            ).forEach((line, i) => {
+              const box = {
+                ...r,
+                y: r.y + i * 32,
+                w: Math.min(r.w, 260),
+                h: 26,
+              };
+              drawStripLine(ui, box, line);
+              drawStripProgress(ui, { ...box, y: box.y + 26, h: 2 }, line);
+            }),
         },
         {
           label: "Readings, bars lined up. Fuel is unknown",
