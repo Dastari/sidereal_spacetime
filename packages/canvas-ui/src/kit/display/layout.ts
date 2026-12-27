@@ -141,12 +141,11 @@ export function aspectRect(r: Rect, ratio: number, x = 0.5, y = 0.5): Rect {
 
 /** Control height for a size. Touch raises small controls to a full target. */
 export function controlHeight(
-  ui: Pick<CanvasUI, "pointerType"> & { readonly phone?: unknown },
+  ui: Pick<CanvasUI, "pointerType">,
   size: ControlSize = "md",
 ) {
   const { control } = uiTheme;
-  // A phone has touch sizes before the first touch too, so nothing grows then.
-  return ui.phone || ui.pointerType === "touch"
+  return ui.pointerType === "touch"
     ? Math.max(control.touch, control[size])
     : control[size];
 }

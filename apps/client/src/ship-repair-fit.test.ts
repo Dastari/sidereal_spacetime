@@ -97,9 +97,9 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
   const entries = hullDamageDirectoryEntries(db, "ship-1", doc);
   expect(entries).toHaveLength(3);
   // Plain-word names by nearest room + side, numbered only when two read the same.
-  expect(entries[0]?.name).toBe("Hull at the hall, starboard side 1");
-  expect(entries[1]?.name).toBe("Hull at the hall, starboard side 2");
-  expect(entries[2]?.name).toMatch(/^Hull at the .+, starboard side$/);
+  expect(entries[0]?.name).toBe("Hull, hall, starboard side 1");
+  expect(entries[1]?.name).toBe("Hull, hall, starboard side 2");
+  expect(entries[2]?.name).toMatch(/^Hull, .+, starboard side$/);
   expect(entries[2]?.name).not.toMatch(/\d$/);
   expect(entries[0]?.status).toMatch(/^\d+\.\d m$/);
   expect(entries[0]?.details).toEqual([]);

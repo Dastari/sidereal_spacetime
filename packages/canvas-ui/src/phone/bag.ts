@@ -1,3 +1,4 @@
+import { gradeMark } from "@sidereal/content/material-stock";
 import { iconPainter } from "../kit/display/icon";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
@@ -423,7 +424,10 @@ export function bag(ui: CanvasUI, p: Bag) {
         thumbButton(
           ui,
           "bag-item-" + item.id,
-          nameText(def?.name ?? item.definitionId),
+          nameText(
+            (def?.name ?? item.definitionId) +
+              gradeMark(item.definitionId, item.grade),
+          ),
           "crate",
           cell,
           () => show(item),
@@ -431,6 +435,7 @@ export function bag(ui: CanvasUI, p: Bag) {
             hold: () => show(item, true),
             selected: item === current,
             picture: (r) => p.art(item, r),
+            name: true,
           },
         );
         if ((item.quantity ?? 1) > 1)

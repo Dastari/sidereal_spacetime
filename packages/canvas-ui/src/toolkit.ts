@@ -644,6 +644,8 @@ export class CanvasUI {
           phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
+          // Sizes and key marks as for a thumb, before the first touch too.
+          this.pointerType = "touch";
           this.invalidate();
         }
       })
