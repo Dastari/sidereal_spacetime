@@ -46,6 +46,7 @@ export interface SpaceRegion {
   charted?: ChartedField[];
 }
 export interface BackgroundWeight {
+  gain?: number;
   id: string;
   weight: number;
 }
@@ -243,17 +244,35 @@ export function prepareSpaceBackground(region: SpaceRegion | undefined) {
   const at = prepareSpaceAreas(region);
   return (p: MapPoint): BackgroundWeight[] => {
     const weights = new Map<string, number>([[DEFAULT_SPACE_VISTA, 1]]);
-    const overlay = (id: string | undefined, alpha: number) => {
+    const gains = new Map<string, number>();
+    const overlay = (id: string | undefined, alpha: number, gain = 1) => {
       if (!id || alpha <= 0) return;
       for (const [key, w] of weights) weights.set(key, w * (1 - alpha));
-      weights.set(id, (weights.get(id) ?? 0) + alpha);
+      const before = weights.get(id) ?? 0;
+      if (gain !== 1 || gains.has(id))
+        gains.set(
+          id,
+          (before * (gains.get(id) ?? 1) + alpha * gain) / (before + alpha),
+        );
+      weights.set(id, before + alpha);
     };
     const { system, areas } = at(p);
     overlay(region?.backgroundId, system);
-    for (const { area, share } of areas) overlay(area.backgroundId, share);
+    for (const { area, share } of areas) {
+      const factor = (area.ambience?.intensityPct ?? 100) / 100;
+      overlay(
+        area.backgroundId,
+        share * Math.min(1, factor),
+        Math.max(1, factor),
+      );
+    }
     return [...weights]
       .filter(([, weight]) => weight > 0)
-      .map(([id, weight]) => ({ id, weight }));
+      .map(([id, weight]) => ({
+        id,
+        weight,
+        ...(gains.has(id) ? { gain: gains.get(id) } : {}),
+      }));
   };
 }
 /** Deep space, system, then higher-priority fields; all weights remain normalized. */

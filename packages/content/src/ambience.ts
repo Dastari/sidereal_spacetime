@@ -84,6 +84,8 @@ export interface AreaHazards {
 }
 /** What an area changes. Everything that is left out stays as it is around the area. */
 export interface AreaAmbience {
+  /** Multiplier for this area only. An omitted value keeps the original map. */
+  readonly intensityPct?: number;
   /** `id` of a ready look in `AMBIENCE_LOOKS`. What else is set here changes that look. */
   readonly look?: string;
   readonly fog?: Partial<AmbienceFog>;
@@ -329,11 +331,15 @@ export const ambienceLook = (id: string | undefined) =>
 
 /** The kinds of fields in a mixture of backdrops, with their shares. */
 export const ambienceLooksIn = (
-  backdrop: readonly { readonly id: string; readonly weight: number }[],
+  backdrop: readonly {
+    readonly id: string;
+    readonly weight: number;
+    readonly gain?: number;
+  }[],
 ) =>
-  backdrop.flatMap(({ id, weight }) => {
+  backdrop.flatMap(({ id, weight, gain = 1 }) => {
     const look = AMBIENCE_LOOKS.find((l) => l.backgroundId === id);
-    return look ? [{ look: look.id, weight }] : [];
+    return look ? [{ look: look.id, weight: weight * gain }] : [];
   });
 
 /** An area's own values on top of the ready look it names. */
@@ -358,10 +364,22 @@ export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
 export function areaHazards(
   a: AreaAmbience | undefined,
 ): AreaHazards | undefined {
+  const factor = (a?.intensityPct ?? 100) / 100;
+  if (!factor) return;
   const { harm, strikes } = (a && fullAreaAmbience(a).hazards) ?? {},
     hurts = !!harm?.perM2S,
     hits = !!strikes?.perMinute && !!strikes.damage;
   return hurts || hits
-    ? { ...(hurts ? { harm } : {}), ...(hits ? { strikes } : {}) }
+    ? {
+        ...(hurts ? { harm: { ...harm, perM2S: harm.perM2S * factor } } : {}),
+        ...(hits
+          ? {
+              strikes: {
+                perMinute: strikes.perMinute * factor,
+                damage: strikes.damage * factor,
+              },
+            }
+          : {}),
+      }
     : undefined;
 }
