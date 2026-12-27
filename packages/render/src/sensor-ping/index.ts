@@ -303,7 +303,7 @@ export function createSensorPings(scene: Scene) {
           return {
             x,
             z,
-            wide: hull ? Math.max(hull.length, hull.width) + 3 : 20,
+            wide: hull ? Math.hypot(hull.length, hull.width) + 6 : 24,
           };
         },
       )

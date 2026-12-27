@@ -98,8 +98,8 @@ vec3 facing(vec2 f){
  return normalize(n);
 }
 vec4 over(vec4 z){return step(vec4(.05),z)/max(z,vec4(.05));}
-/** How far a surface turns between two places. Where there is nothing it does not say no. */
-float turn(vec4 a,vec4 b,vec3 na,vec3 nb){return a.z>.05&&b.z>.05?1.-dot(na,nb):1.;}
+/** How far a surface turns between two places. Next to nothing it is the outline that counts. */
+float turn(vec4 a,vec4 b,vec3 na,vec3 nb){return a.z>.05&&b.z>.05?1.-dot(na,nb):0.;}
 void main(){
  vec4 here=read(vUV);
  if(here.z<=.05)discard;
@@ -126,7 +126,7 @@ void main(){
   float way=length(p.xz-pings[i].xy);
   if(way>pings[i].w)continue;
   float seen=length(ground-pings[i].xy);
-  seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),85.+.15*way),level);
+  seen=mix(clamp(seen,way*.7,way*1.15+10.),min(min(seen,way),70.+.12*way),level);
   // Far below it comes later, over the longer way.
   if(kind>4.5)seen=length(vec3(p.xz-pings[i].xy,p.y).xzy);
   float since=when[i].x-when[i].y*pow(max(seen,.01)/pings[i].w,when[i].z);
@@ -158,9 +158,10 @@ void main(){
  mine*=1.-smoothstep(vec2(.25),vec2(.6),busy);
  float big=max(gone.x*mine.x,gone.y*mine.y)*here.z*here.z;
  float dent=smoothstep(1.,2.,big/max(.4,4.*pixel.w*here.z));
- // The outline against the empty space behind, two points wide.
- float least=min(min(near.x,near.y),min(near.z,near.w)),less=min(min(wide.x,wide.y),min(wide.z,wide.w));
- float outline=least<=.05?1.:less<=.05?.55:0.;
+ // The outline against the empty space behind, two points wide. A gap between two plates is none.
+ vec4 is1=step(vec4(.05),near),is2=step(vec4(.05),wide),is4=step(vec4(.05),vec4(a4.z,b4.z,c4.z,d4.z));
+ vec4 open=(1.-is2)*(1.-is4)*is1.yxwz;
+ float outline=max(max(open.x*mix(1.,.55,is1.x),open.y*mix(1.,.55,is1.y)),max(open.z*mix(1.,.55,is1.z),open.w*mix(1.,.55,is1.w)));
  vec3 na=facing(a.xy),nb=facing(b.xy),nc=facing(c.xy),nd=facing(d.xy);
  vec3 na2=facing(a2.xy),nb2=facing(b2.xy),nc2=facing(c2.xy),nd2=facing(d2.xy);
  vec2 turns=min(vec2(turn(a,b,na,nb),turn(c,d,nc,nd)),vec2(turn(a2,b2,na2,nb2),turn(c2,d2,nc2,nd2)));
@@ -171,7 +172,6 @@ void main(){
   turns*=smoothstep(vec2(.75),vec2(.95),vec2(min(dot(na,na2),dot(nb,nb2)),min(dot(nc,nc2),dot(nd,nd2))));
   corner=smoothstep(.12,.45,max(turns.x,turns.y));
  }
- vec4 is1=step(vec4(.05),near),is2=step(vec4(.05),wide);
  n=normalize(n*.5+na*is1.x+nb*is1.y+nc*is1.z+nd*is1.w+na2*is2.x+nb2*is2.y+nc2*is2.z+nd2*is2.w+vec3(0.,.001,0.));
  float fine=(mod(code,16.)+mod(floor(a.w+.5),16.)*is1.x+mod(floor(b.w+.5),16.)*is1.y+mod(floor(c.w+.5),16.)*is1.z+mod(floor(d.w+.5),16.)*is1.w)
   /(15.*(1.+is1.x+is1.y+is1.z+is1.w));
@@ -272,7 +272,7 @@ void main(){
   float a=pow(1.-h,2.2)*smoothstep(0.,.12,h)*.42;
   // Blocks as large in the picture as those of the things, near and far.
   float cell=exp2(ceil(log2(max(.05,px*7.))));
-  float teeth=how.x>.5?1.:.74+.26*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)*(how.w>.5?1.6:1.)/cell))));
+  float teeth=how.x>.5?1.:.82+.18*step(.35,hash(vec2(floor(turn*ping.z/cell),floor(h*(2.5+ping.z*.05)*(how.w>.5?1.6:1.)/cell))));
   a*=teeth*light*mix(1.,.6,how.y);
   if(a<.003)discard;
   gl_FragColor=vec4(mix(hue,white,.4)*a,a*.25);
