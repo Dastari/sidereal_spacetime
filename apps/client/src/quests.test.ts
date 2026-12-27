@@ -3,7 +3,13 @@ import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
 import { questLead, shownFrom } from "./quest-lead";
-import { createQuests, roomOf, targetOf, type QuestHost } from "./quests";
+import {
+  createQuests,
+  offerView,
+  roomOf,
+  targetOf,
+  type QuestHost,
+} from "./quests";
 
 const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
@@ -96,19 +102,22 @@ it("shows what can be handed in first, and the same list until something changes
   rows = [rows[0]!];
   expect(quests.read()).toHaveLength(1);
 });
-it("keeps a paused lesson followed without controls, map or marker until its target returns", () => {
-  rows = [row("first-job", { leadsTo: "" })];
-  const quests = createQuests(host);
-  expect(quests.followed()[0]).toMatchObject({
-    lesson: false,
-    map: false,
-    way: false,
-  });
-  expect(quests.target()).toBeUndefined();
-  rows = [row("first-job", { leadsTo: "helm" })];
-  expect(quests.followed()[0]?.lesson).toBe(true);
-  expect(quests.target()).toEqual({ kind: "helm" });
-});
+it.each(["first-job", "port-message"])(
+  "keeps %s followed without controls, map or marker until its target returns",
+  (id) => {
+    rows = [row(id, { leadsTo: "" })];
+    const quests = createQuests(host);
+    expect(quests.followed()[0]).toMatchObject({
+      lesson: false,
+      map: false,
+      way: false,
+    });
+    expect(quests.target()).toBeUndefined();
+    rows = [row(id, { leadsTo: "helm" })];
+    expect(quests.followed()[0]?.lesson).toBe(true);
+    expect(quests.target()).toEqual({ kind: "helm" });
+  },
+);
 it("gives a quest up one time", async () => {
   createQuests(host).open(() => {});
   log.abandon("a");
@@ -534,4 +543,20 @@ it("lists what is over, the latest first, and says when it can be taken again", 
     ["old", "done", "2 days ago", undefined],
   ]);
   past = [];
+});
+
+it("names the same person on the offer, tracker and next step notice", () => {
+  const first = { text: "Dock", done: false, have: 0, of: 0 };
+  const second = { ...first, text: "Ask {person:keystone.general} for work" };
+  const expected = `Ask ${npcProfile("keystone.general")!.name.toUpperCase()} for work`;
+  const quests = createQuests({ ...host, who: () => "me" });
+  rows = [row("first-job", { steps: [first] })];
+  quests.read();
+  rows = [row("first-job", { steps: [{ ...first, done: true }, second] })];
+  expect(quests.followed()[0]!.steps[1]!.text).toBe(expected);
+  expect(quests.notice()?.detail).toBe(`Next: ${expected}`);
+  expect(
+    offerView({ ...rows[0]!, steps: [second.text], repeatMinutes: 0 }, host)
+      .steps,
+  ).toEqual([expected]);
 });

@@ -110,6 +110,7 @@ export interface FieldReadDb
     };
   };
   asteroidRockState?: {
+    count?(): bigint;
     rockId: {
       find(id: string): AsteroidRockStateRow | null | undefined;
     };
@@ -1324,4 +1325,71 @@ export function pruneFieldRockStates(
     }
   }
   return removed;
+}
+
+/** Active scanner only. Visit intersecting field cells from the centre out.
+ * Stop after the first full ring of returns, without generating a whole
+ * system or consulting secret ore or find state. */
+export function scanFieldRocks(
+  db: FieldReadDb,
+  systemId: string,
+  origin: { x: number; y: number },
+  range: number,
+  visit: (rock: ProceduralFieldRock) => boolean,
+) {
+  const compiled = compiledFieldsFor(db, systemId);
+  if (!compiled?.fields.length) return;
+  const { cellX: cx, cellY: cy } = spatialCell(origin),
+    width = SPATIAL_CELL_WIDTH_METERS;
+  const fields = compiled.fields.filter(
+    ({ bounds: b }) =>
+      b.minX <= origin.x + range &&
+      b.maxX >= origin.x - range &&
+      b.minY <= origin.y + range &&
+      b.maxY >= origin.y - range,
+  );
+  if (!fields.length) return;
+  const moved = db.asteroidRockState?.count?.() !== 0n;
+  let enough = false;
+  for (let ring = 0; ring <= Math.ceil(range / width) && !enough; ring++) {
+    for (let x = cx - ring; x <= cx + ring; x++)
+      for (
+        let y = cy - ring;
+        y <= cy + ring;
+        y += Math.abs(x - cx) === ring ? 1 : 2 * ring
+      ) {
+        if (
+          Math.hypot(
+            (x + 0.5) * width - origin.x,
+            (y + 0.5) * width - origin.y,
+          ) >
+          range + width * Math.SQRT1_2
+        )
+          continue;
+        for (const entry of fields) {
+          const b = entry.bounds;
+          if (
+            x * width > b.maxX ||
+            (x + 1) * width < b.minX ||
+            y * width > b.maxY ||
+            (y + 1) * width < b.minY
+          )
+            continue;
+          for (const rock of cachedFieldRocksInCell(
+            compiled,
+            entry,
+            systemId,
+            x,
+            y,
+          )) {
+            const state = db.asteroidRockState?.rockId.find(rock.id);
+            if (state && (state.respawnCount > 0 || state.depleted)) continue;
+            if (visit(rock)) enough = true;
+          }
+        }
+        if (moved)
+          for (const rock of relocatedRocksInCell(db, compiled, systemId, x, y))
+            if (visit(rock)) enough = true;
+      }
+  }
 }

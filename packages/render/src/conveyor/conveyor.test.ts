@@ -26,6 +26,9 @@ import {
   transportFor,
 } from "@sidereal/content/factory";
 import { batchMesh, conveyorMaterials, crateShape } from "./assets";
+import { displayedLane } from "./floor-view";
+import { createFloor } from "@sidereal/sim/factory-floor";
+import { LINE_DESIGNS } from "@sidereal/sim/factory-line-designs";
 import { createMachine } from "./machines";
 import type { PlantStatus } from "@sidereal/sim/factory-floor";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
@@ -379,4 +382,27 @@ test("conveyor paint shows the outside of imported models", async () => {
   }
   scene.dispose();
   engine.dispose();
+});
+
+test("the outside lamp follows a second lane when the first one is idle", () => {
+  const { layout, orders } = LINE_DESIGNS[0]!;
+  const { state } = createFloor(manufacturingCatalog(), layout, orders, {
+    ore: { stock: {}, capacity: 100 },
+    goods: { stock: {}, capacity: 100 },
+  });
+  const lanes = ["smelter", "smelter~2"];
+  state.status.smelter = "idle";
+  for (const status of [
+    "starved",
+    "blocked",
+    "completed",
+    "working",
+  ] as const) {
+    state.status["smelter~2"] = status;
+    expect(displayedLane(state, lanes)).toBe("smelter~2");
+  }
+  state.status.smelter = "blocked";
+  expect(displayedLane(state, lanes)).toBe("smelter~2");
+  state.status["smelter~2"] = "starved";
+  expect(displayedLane(state, lanes)).toBe("smelter");
 });

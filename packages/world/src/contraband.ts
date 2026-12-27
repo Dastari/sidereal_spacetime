@@ -1,11 +1,13 @@
 /**
- * Hidden places that sell and buy contraband (#718). A player learns of one only
- * by standing right beside it: the world step notices that, and only then is
- * there a row for them to see. The trades are in contraband-trade.ts, so that the
- * step does not pull the shops in.
+ * Hidden contacts and open desks that trade contraband (#718). The world
+ * step shows offers only within reach. The trade checks reach again.
  */
+import { shutReason } from "./station-shops";
+import { barred } from "./port-house";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { npcPlaces } from "@sidereal/sim/npc-places";
+import { stationShop } from "@sidereal/content/station-shops";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
@@ -14,7 +16,8 @@ import {
   CONTACT_REACH_M,
   HIDDEN_CONTACTS,
   type ContactOffer,
-  type HiddenContact,
+  PORT_CONTACTS,
+  type Contact,
 } from "./contraband-places";
 import { caseAt } from "./law-case";
 import {
@@ -40,8 +43,37 @@ const contactsOf = (station: CompiledStation) =>
 export function contactAt(
   ctx: Context,
   place: StationPlace | undefined,
-): HiddenContact | undefined {
+): Contact | undefined {
   if (!place) return undefined;
+  if (place.station.plan.id === "nelcynda") {
+    const { station, stationId, visit } = place;
+    if (place.hangarId || barred(ctx.db, visit.characterId, stationId)) return;
+    return PORT_CONTACTS.find((c) => {
+      const counter = npcPlaces(station).get(station.plan.id + "." + c.shop),
+        shop = stationShop(c.shop, station.plan.id);
+      return (
+        counter &&
+        shop &&
+        counter.deck === place.deck &&
+        counter.rooms.includes(place.room ?? "") &&
+        counter.desks.some(
+          ([x, y]) =>
+            Math.hypot(x - place.x, y - place.y) <= CONTACT_REACH_M &&
+            stationReach(
+              ctx,
+              place,
+              { x, y, deck: counter.deck },
+              CONTACT_REACH_M,
+            ),
+        ) &&
+        !shutReason(
+          ctx,
+          { stationId, plan: station.plan, furnish: station.furnish },
+          shop,
+        )
+      );
+    });
+  }
   return contactsOf(place.station).find((c) => {
     const room = place.station.rooms.get(c.room),
       wing = place.station.plan.wings.find(({ id }) => id === room?.wing);
@@ -56,14 +88,14 @@ export function contactAt(
 
 // ------------------------------------------------------------- how much a day
 
-const demandId = (characterId: string, contact: HiddenContact, id: string) =>
+const demandId = (characterId: string, contact: Contact, id: string) =>
   [characterId, contact.id, id].join("|");
 const today = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch / DAY_MICROS);
 export function leftToday(
   ctx: Context,
   characterId: string,
-  contact: HiddenContact,
+  contact: Contact,
   offer: ContactOffer,
 ) {
   const row = ctx.db.contrabandDemand.id.find(
@@ -74,7 +106,7 @@ export function leftToday(
 export function countTrade(
   ctx: Context,
   characterId: string,
-  contact: HiddenContact,
+  contact: Contact,
   offer: ContactOffer,
 ) {
   const id = demandId(characterId, contact, offer.definitionId),
@@ -90,7 +122,7 @@ export function countTrade(
 export function noteReach(
   ctx: Context,
   character: { id: string; owner: Context["sender"] },
-  contact: HiddenContact | undefined,
+  contact: Contact | undefined,
 ) {
   const old = ctx.db.contrabandReach.characterId.find(character.id);
   if (!contact) {
@@ -122,7 +154,7 @@ export function lookForContacts(
   stationId: string,
   station: CompiledStation,
 ) {
-  if (!contactsOf(station).length) return;
+  if (station.plan.id !== "nelcynda" && !contactsOf(station).length) return;
   for (const { body } of stationPeople(ctx, stationId))
     noteReach(
       ctx,
@@ -143,9 +175,11 @@ export function ownContrabandOffers(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     row = actor && ctx.db.contrabandReach.characterId.find(actor.id);
   if (!actor?.connected || !row) return [];
-  const contact = Object.values(HIDDEN_CONTACTS)
-    .flat()
-    .find((c) => c.id === row.contactId);
+  const contact =
+    PORT_CONTACTS.find((c) => c.id === row.contactId) ??
+    Object.values(HIDDEN_CONTACTS)
+      .flat()
+      .find((c) => c.id === row.contactId);
   if (!contact || caseAt(ctx.db, actor.id, actor.shipId)) return [];
   return (JSON.parse(row.offersJson) as OfferView[]).map((o) => ({
     ...o,

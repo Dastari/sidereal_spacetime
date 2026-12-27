@@ -13,6 +13,8 @@ export const GAME_VIEW_KEYS = [
   "ownAuthoredFlightPowerFittings",
   "ownShipSwitches",
   "ownShipRunningDark",
+  "ownSensorPing",
+  "visibleSensorPings",
   "visibleShipsRunningDark",
   "visibleShipLamps",
   "ownShipScreens",

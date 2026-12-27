@@ -1,4 +1,5 @@
 {
+  "ammo.grenade": ["ammo-grenade-charge", "grenade"],
   "armor.back.t3": ["crew-marine-back", "wardrobe-study-eva-marine-back"],
   "armor.chest.t1": ["crew-legacy-armor-expedition-chest", "wardrobe-t1-chest"],
   "armor.chest.t3": ["crew-marine-chest", "wardrobe-study-eva-marine-chest"],

@@ -5,6 +5,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { createMining, type MiningSceneState } from ".";
+import { createRockFades } from "../environment/rock-fades";
+import { rockRim, rockShadow } from "../ship-lamps/shadow-outlines";
 import {
   bite,
   breakLines,
@@ -87,12 +89,17 @@ const frame = (
 };
 
 it("cuts the rock under a beam, and the last bit of it falls to dust", () => {
-  const mining = createMining(scene, () => {});
+  const fades = createRockFades(scene),
+    mining = createMining(scene, () => {}, fades);
   expect(frame(mining, [rock, far], mined(40))).toEqual(["far"]);
+  // Mining has taken over this rock. It still stops lamps, at the new rim on every cut.
+  const rim = () => rockShadow(fades.cutNode(rock.id)!, 1)!.outline.edges;
+  expect(rim()).toEqual(rockRim(grid.solid).edges);
   const whole = rockMeshes()[0]!.getTotalVertices();
   for (let i = 0; i < 12; i++) frame(mining, [rock, far], mined(20));
   expect(rockMeshes()).toHaveLength(1);
   expect(rockMeshes()[0]!.getTotalVertices()).not.toBe(whole);
+  expect(rim()).toEqual(rockRim(eaten(20)).edges);
   // The server takes an empty rock away: it flies apart, in place from the first picture on.
   frame(mining, [far], { beams: [], rocks: [] });
   expect(rockMeshes().length).toBeGreaterThan(2);

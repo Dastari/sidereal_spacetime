@@ -20,7 +20,7 @@ import {
 } from "./ship-operator";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { readShipArmament, stepPlatformDefense } from "./ship-mount-activation";
-import { isShipDestroyed } from "./combat-damage";
+import { repairsDue, nobodyNear, refitStationBatteries } from "./npc-recovery";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { restoreHull } from "./ship-rearm";
@@ -203,19 +203,10 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
   });
 }
 
-/** Some time after its loss somebody has put it in order again, when no player is there to see it: not
- * at the wreck, and not where it will stand (#1423). */
-function refitLost(ctx: Context, shipId: string) {
-  const { db } = ctx,
-    now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!isShipDestroyed(ctx, shipId)) return;
-  // The last part that broke. Hits on what is broken already change nothing.
-  let lost = 0n;
-  for (const { hp, updatedMicros } of db.shipComponentDamage.by_ship.filter(
-    shipId,
-  ))
-    if (hp <= 0 && updatedMicros > lost) lost = updatedMicros;
-  if (now < lost + BigInt(GUN_PLATFORM.refitMs) * 1000n) return;
+/** Repair only in the absence of players, at both the wreck and its berth. */
+function refitDamage(ctx: Context, shipId: string) {
+  const { db } = ctx;
+  if (!repairsDue(ctx, shipId, true)) return;
   const wreck = shipMotionOf(db, shipId),
     berth = db.defensePlatformBerth.shipId.find(shipId),
     rig = readShipArmament(ctx, shipId);
@@ -223,12 +214,9 @@ function refitLost(ctx: Context, shipId: string) {
   const clearM =
       GUN_PLATFORM.refitClearM +
       Math.max(0, ...rig.arcs.map((arc) => mountTraceRange(arc))),
-    near = (at: { systemId: string; x: number; y: number } | undefined) =>
-      at?.systemId === wreck.systemId &&
+    near = (at: { x: number; y: number }) =>
       [wreck, berth].some((p) => Math.hypot(at.x - p.x, at.y - p.y) < clearM);
-  for (const body of db.evaBody.iter()) if (near(body)) return;
-  for (const { connected, shipId: aboard } of db.character.iter())
-    if (connected && near(shipMotionOf(db, aboard))) return;
+  if (!nobodyNear(ctx, wreck.systemId, near)) return;
   refit(ctx, shipId);
 }
 /** Scans five times a second, on the first step of each fifth. The world's step clock
@@ -236,10 +224,12 @@ function refitLost(ctx: Context, shipId: string) {
 export function stepDefensePlatforms(ctx: Context, previousStep?: bigint) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (!periodStarts(previousStep, now, 200_000n)) return;
+  const maintenance = periodStarts(previousStep, now, 10_000_000n);
+  if (maintenance) refitStationBatteries(ctx);
   const platform = ctx.db.defensePlatform.id.find("sentinel");
   if (!platform) return;
   ensureBerth(ctx, platform.shipId);
-  refitLost(ctx, platform.shipId);
+  if (maintenance) refitDamage(ctx, platform.shipId);
   const hit = ctx.db.shipDefense.shipId.find(platform.shipId);
   stepPlatformDefense(
     ctx,
