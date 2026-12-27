@@ -54135,19 +54135,6 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r008/combat/case.cups.2",
-    "name": "Case cups 2",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 1832,
-    "piece": {
-      "set": "station",
-      "id": "case.cups.2"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
     "id": "station/furnish-r008/combat/cover.glass.1",
     "name": "Cover glass 1",
     "group": "Interiors",
@@ -54239,19 +54226,6 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r008/combat/dummy.spar",
-    "name": "Dummy spar",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 1542,
-    "piece": {
-      "set": "station",
-      "id": "dummy.spar"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
     "id": "station/furnish-r008/combat/engine.stand.3",
     "name": "Engine stand 3",
     "group": "Interiors",
@@ -54312,32 +54286,6 @@
     "piece": {
       "set": "station",
       "id": "leg.test"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
-    "id": "station/furnish-r008/combat/mat.corner.2",
-    "name": "Mat corner 2",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 44,
-    "piece": {
-      "set": "station",
-      "id": "mat.corner.2"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
-    "id": "station/furnish-r008/combat/mat.spar.3",
-    "name": "Mat spar 3",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 168,
-    "piece": {
-      "set": "station",
-      "id": "mat.spar.3"
     }
   },
   {
@@ -54416,32 +54364,6 @@
     "piece": {
       "set": "station",
       "id": "range.table.2"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
-    "id": "station/furnish-r008/combat/sign.fighter.l",
-    "name": "Sign fighter l",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 309,
-    "piece": {
-      "set": "station",
-      "id": "sign.fighter.l"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/combat.glb",
-    "materials": [],
-    "id": "station/furnish-r008/combat/sign.fighter.r",
-    "name": "Sign fighter r",
-    "group": "Interiors",
-    "category": "Station combat",
-    "triangles": 309,
-    "piece": {
-      "set": "station",
-      "id": "sign.fighter.r"
     }
   },
   {
@@ -57879,19 +57801,6 @@
   {
     "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r008/kitchen/bar.wall.3",
-    "name": "Bar wall 3",
-    "group": "Interiors",
-    "category": "Station kitchen",
-    "triangles": 2142,
-    "piece": {
-      "set": "station",
-      "id": "bar.wall.3"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/kitchen.glb",
-    "materials": [],
     "id": "station/furnish-r008/kitchen/kitchen.prep.2",
     "name": "Kitchen prep 2",
     "group": "Interiors",
@@ -58173,19 +58082,6 @@
     "piece": {
       "set": "station",
       "id": "stool.medical"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/office.glb",
-    "materials": [],
-    "id": "station/furnish-r008/office/banner.hang.1",
-    "name": "Banner hang 1",
-    "group": "Interiors",
-    "category": "Station office",
-    "triangles": 206,
-    "piece": {
-      "set": "station",
-      "id": "banner.hang.1"
     }
   },
   {
