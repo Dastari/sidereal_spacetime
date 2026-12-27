@@ -1,7 +1,6 @@
 /** What stands round a station outside: the stone it was built into with its tanks and masts, and the loose
  * stone that drifts along with it (`StationFurnish.outside` and `drift`). */
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
@@ -29,42 +28,46 @@ export function drawScenery(
 }
 
 export interface StationDrift {
+  /** Their meshes come from the rock of the station (`rock-view.ts`). */
+  groups: readonly {
+    node: TransformNode;
+    middle: readonly [number, number, number];
+    stones: readonly (readonly [number, number, number, number])[];
+  }[];
   frame(seconds: number): void;
 }
-/** `mesh` makes one mesh of what is drawn into its sink. */
 export function createStationDrift(
   scene: Scene,
   parent: TransformNode,
-  pieces: StationPieceSet,
   furnish: StationFurnish | undefined,
-  mesh: (draw: (sink: StationSink) => void) => Mesh | undefined,
 ): StationDrift | undefined {
   const rows = furnish?.drift ?? [];
-  if (!rows.length || !pieces.scenery) return;
+  if (!rows.length) return;
   const groups = Array.from({ length: GROUPS }, (_, g) => {
     const own = rows.filter((_, i) => i % GROUPS === g);
-    if (!own.length) return;
     // Each group turns about its own middle.
-    const [x, y, z] = [1, 2, 3].map(
-      (k) => own.reduce((sum, row) => sum + (row[k] as number), 0) / own.length,
+    const middle = [1, 2, 3].map(
+      (k) =>
+        own.reduce((sum, row) => sum + (row[k] as number), 0) /
+        (own.length || 1),
     ) as [number, number, number];
     const node = new TransformNode(`station-drift:${g}`, scene);
     node.parent = parent;
-    const made = mesh((sink) => {
-      for (const row of own) pieces.scenery!(sink.at(-x, -y, -z), row);
-    });
-    if (made) made.parent = node;
-    return { node, x, y, z, phase: g * 1.7 };
-  });
+    return {
+      ...{ node, middle, phase: g * 1.7 },
+      stones: own.map(([, x, y, z, , size]) => [x, y, z, size] as const),
+    };
+  }).filter(({ stones }) => stones.length);
   const drift = {
+    groups,
     frame(seconds: number) {
       for (const group of groups) {
-        if (!group) continue;
-        const t = (seconds / ROUND_S) * 2 * Math.PI + group.phase;
+        const t = (seconds / ROUND_S) * 2 * Math.PI + group.phase,
+          [x, y, z] = group.middle;
         group.node.position.set(
-          group.x + SWAY_M * Math.sin(t),
-          group.z + 0.5 * SWAY_M * Math.sin(0.7 * t),
-          -(group.y + SWAY_M * Math.cos(0.8 * t)),
+          x + SWAY_M * Math.sin(t),
+          z + 0.5 * SWAY_M * Math.sin(0.7 * t),
+          -(y + SWAY_M * Math.cos(0.8 * t)),
         );
         group.node.rotation.set(
           TURN * Math.sin(0.9 * t),

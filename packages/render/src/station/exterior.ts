@@ -39,6 +39,8 @@ import { approachFront, padRooms } from "./pad-fronts";
 import { stationFronts } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
+import { createStationRock } from "./rock-view";
+import { createStationFailingLights } from "../station-failing-lights";
 import { createFadeIn, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
@@ -601,22 +603,8 @@ function* buildExterior(
     put(make(), near, materials.solid);
     yield;
   }
-  const drift = createStationDrift(
-    scene,
-    near,
-    pieces,
-    station.furnish,
-    (draw) => {
-      const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw(geometry);
-      const mesh = geometry.build("station-exterior:drift", scene);
-      if (mesh) {
-        mesh.material = materials.solid;
-        setMeshRole(mesh, "remote");
-      }
-      return mesh;
-    },
-  );
+  const drift = createStationDrift(scene, near, station.furnish),
+    rock = createStationRock(scene, parent, plan, drift);
   const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
@@ -711,6 +699,7 @@ function* buildExterior(
     light,
     tilt,
     drift,
+    rock,
     far: undefined as Mesh | undefined,
     /** Works on the far version for a while; true once it is there. */
     measureFar(sliceMs: number) {
@@ -832,6 +821,8 @@ export function createStationExteriors(
     warmed?: boolean;
     materials?: StationMaterials;
     structure?: CompiledStation;
+    /** The lamps of a station that nobody maintains sag outside too. */
+    failing?: ReturnType<typeof createStationFailingLights>;
     crew?: StationCrew;
     /** The halls whose glass is changing, and the bays whose roof is. */
     glass: ReturnType<typeof createGlassFade>;
@@ -922,11 +913,20 @@ export function createStationExteriors(
         this.crew?.dispose();
         this.built?.glow.dispose();
         this.built?.print.dispose();
+        this.built?.rock?.dispose();
         root.dispose();
         materials.dispose();
       },
     };
     fadeableMaterial(materials.solid);
+    const own = found;
+    own.failing = createStationFailingLights(structure.plan, {
+      sag(shares, main, shown) {
+        materials.sag(shares, main, shown, main);
+        own.built?.rock?.lamps(main);
+        own.built?.glow.power(main);
+      },
+    });
     entries.set(pose.id, found);
     return found;
   }
@@ -1063,6 +1063,9 @@ export function createStationExteriors(
       hidden = false,
       /** There is time for what is not in the picture yet. */
       quiet = false,
+      /** The shared clock, for lamps that sag, and whether they shall burn steady. */
+      nowMs = Date.now(),
+      still = false,
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
@@ -1134,7 +1137,9 @@ export function createStationExteriors(
           built.far?.setEnabled(far && !alone);
           changed = true;
         }
+        if (built.rock?.show({ far, hidden: alone })) changed = true;
         if (alone) continue;
+        if (own.failing?.update(nowMs, still)) changed = true;
         if (!far) built.drift?.frame(performance.now() / 1000);
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
