@@ -1,4 +1,9 @@
-import { shipPart, shipParts, shipPlan, updatePart } from "./ship-parts-kept";
+import {
+  flightFittings,
+  shipPart,
+  shipPlan,
+  updatePart,
+} from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { fleetSolve, prefabPowerReady, prefabPowerStatus } from "./ship-power";
@@ -167,13 +172,10 @@ export function constructionPilotRepository(
             : ctx.db.constructionFlightBinding.shipId.find(id),
         constructionInstanceExists: (id) => !!instanceOf(id),
         currentInstanceRevision: (id) => instanceOf(id)?.revision,
-        fittings: (id) => {
-          const read = () =>
-            ctx.db.constructionFlightFitting.by_ship.filter(id);
-          return readOnly
-            ? shipParts(ctx.db, id, "constructionFlightFitting", read)
-            : read();
-        },
+        fittings: (id) =>
+          readOnly
+            ? flightFittings(ctx.db, id)
+            : ctx.db.constructionFlightFitting.by_ship.filter(id),
         compiled: (id) =>
           readOnly
             ? shipPart(ctx.db, "constructionFlightCompiled", id)
