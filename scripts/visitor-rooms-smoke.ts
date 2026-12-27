@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
-import { PLAIN_VIEWS } from "./visibility-leak-smoke";
+import { PLAIN_VIEWS, visitorRepairSmoke } from "./visibility-leak-smoke";
 import { prefabShipObjects } from "../packages/sim/src/prefab-deck-objects";
 import { isRoomSocket } from "../packages/content/src/wayfarer-furnishings";
 import type { ownerSql } from "./lifecycle-smoke";
@@ -219,6 +219,7 @@ export async function visitorRoomsSmoke(options: {
     );
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
+    await visitorRepairSmoke(host.c, spy, shipId, write, wait);
     return { changedRooms: all.length, told: known, hidden: hidden.length };
   } finally {
     for (const c of open) c.disconnect();
