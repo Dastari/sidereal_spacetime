@@ -300,6 +300,7 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
 export const STATION_POSTS: readonly StationPost[] = [
   ...KEYSTONE.map((post) => ({ planId: "keystone", ...post })),
   ...TUMBE.map((post) => ({ planId: "tumbe", ...post })),
+  ...TUMBE.map((post) => ({ planId: "nelcynda", ...post })),
 ].map(({ planId, ...post }) => {
   const known = VISITOR_ROUNDS.find(
     (round) => round.planId === planId && round.postId === post.id,

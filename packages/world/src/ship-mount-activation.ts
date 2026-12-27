@@ -94,6 +94,7 @@ import {
   type Contact,
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
+import { passageShot } from "./pirate-passage";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
 import { isOwnStation } from "./own-station";
 import { isShipLost } from "./ship-lost";
@@ -942,6 +943,7 @@ export function resolve(
     });
   }
   ammo.commit();
+  passageShot(ctx, shipId);
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge) {
     ctx.db.shipWeaponCharge.key.update({
