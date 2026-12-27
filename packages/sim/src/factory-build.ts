@@ -396,6 +396,7 @@ export type BuildDraft = {
   /** Why it cannot be built, in words for the player. */
   problem?: string;
 };
+export const ONLY_OWNER_DISMANTLES = "Only the owner may take a machine away";
 /** One that only an operator can place counts as the machine of its kind that people build. */
 export const machineKindOf = (
   facility: Facility,

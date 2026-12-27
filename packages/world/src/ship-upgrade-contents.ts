@@ -2,6 +2,7 @@
  * What is in a ship when an operator upgrades it in place (#1605): an account of everything of worth
  * aboard, the rounds of the magazines that the newer plan has no more, and the people.
  */
+import { mostCrates } from "./player-shares";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import {
   isQuantumTankPart,
@@ -38,10 +39,7 @@ import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { crateSealed } from "./cargo-in-beam";
 import { isTestCopy } from "./armoury";
-import {
-  MAX_CONTAINERS_PER_SHIP,
-  MAX_TOTAL_CONTAINERS,
-} from "./cargo-containers";
+import { MAX_CONTAINERS_PER_SHIP } from "./cargo-containers";
 import { saveCharacter } from "./character-place";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import type world from "./index";
@@ -477,8 +475,7 @@ export function planRounds(
   }
   if (
     taken.length > MAX_CONTAINERS_PER_SHIP ||
-    db.shipCargoContainer.count() + BigInt(newCrates.length) >
-      BigInt(MAX_TOTAL_CONTAINERS)
+    db.shipCargoContainer.count() + BigInt(newCrates.length) > mostCrates()
   )
     refusals.push("there are too many crates");
   return { refusals, from, empty, parts, inCrates, newCrates, taken };
