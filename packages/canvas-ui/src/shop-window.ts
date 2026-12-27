@@ -1038,9 +1038,11 @@ export function createShopWindow(
     }
     if (mode === "jobs") {
       figure?.release();
+      const block = !view.connected ? "Offline" : view.closed ?? view.atShelf;
+      if (!view.jobs?.length) return empty(block ?? "No jobs now", "");
       board.draw(body, (page) => ({
         h: drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
-          block: !view.connected ? "Offline" : view.closed,
+          block,
           pending: view.pending,
           asking: dropping,
           ask(id) {
