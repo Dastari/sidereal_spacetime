@@ -71,9 +71,9 @@ export function createTornMachines(
     add(Shape.Glow, ARC, {
       ...{ fade: Fade.Quick, hot: 0.8, bright: true },
       ...{ x: p.x, y: p.y + 0.05, z: p.z },
-      ...{ size: 0.55 * strong + r, life: 0.14, power: 0.7 },
+      ...{ size: 0.8 * strong + r, life: 0.16, power: 0.9 },
     });
-    for (let i = some(11 * strong); i > 0; i--) {
+    for (let i = some(17 * strong); i > 0; i--) {
       const a = random() * 6.283,
         v = 0.7 + random() * 1.9;
       add(Shape.Spark, ARC, {
@@ -82,7 +82,7 @@ export function createTornMachines(
         ...{ vx: Math.cos(a) * v, vz: Math.sin(a) * v },
         vy: 1.3 + random() * 1.9,
         ...{ gravity: 8.5, drag: 0.5, floor: 0.03 },
-        ...{ streak: 0.03, size: 0.009, life: 0.4 + random() * 0.45 },
+        ...{ streak: 0.03, size: 0.012, life: 0.45 + random() * 0.45 },
       });
     }
   }
@@ -92,9 +92,13 @@ export function createTornMachines(
       add(Shape.Flame, FLAME, {
         ...{ fade: Fade.Burst, bright: true, hot: 1 },
         ...{ x: p.x + spread(0.12), y: p.y + 0.12 * i, z: p.z + spread(0.12) },
-        ...{ size: (0.7 - 0.14 * i) * k, grow: 1.4, roll: random() * 6.28 },
+        ...{ size: (1.05 - 0.2 * i) * k, grow: 1.4, roll: random() * 6.28 },
         ...{ life: 0.09 + 0.04 * i, delay: 0.02 * i },
       });
+    add(Shape.Pool, FLAME, {
+      ...{ fade: Fade.Quick, bright: true, pool: 2, ay: 1 },
+      ...{ x: p.x, y: 0.03, z: p.z, size: 2.6 * k, life: 0.45, power: 0.8 },
+    });
     shower(p, r, 2);
     kit.pieces(some(9), p.x, p.y, p.z, Vector3.UpReadOnly, SCRAP, 0, 1.7, 1.6);
   }
@@ -107,8 +111,8 @@ export function createTornMachines(
         ...{ x: p.x + spread(r * 0.35), y: p.y, z: p.z + spread(r * 0.35) },
         ...{ vx: 0.09 + spread(0.06), vy: 0.55 + random() * 0.25 },
         vz: spread(0.08),
-        ...{ size: 0.12 + 0.3 * r * thick, grow: 2.9 },
-        ...{ life: 1.5 + random() * 0.8, power: 0.5 * thick },
+        ...{ size: 0.2 + 0.42 * r * thick, grow: 2.9 },
+        ...{ life: 1.7 + random() * 0.9, power: 0.85 * thick },
         ...{ roll: random() * 6.28, spin: spread(0.5) },
       },
       true,
@@ -123,10 +127,10 @@ export function createTornMachines(
           y: p.y - 0.04,
           z: p.z + spread(r * 0.6),
         },
-        ...{ ax: spread(0.08), ay: (0.22 + random() * 0.3) * strong },
+        ...{ ax: spread(0.08), ay: (0.34 + random() * 0.42) * strong },
         az: spread(0.08),
         vy: 0.35,
-        ...{ size: (0.07 + random() * 0.07) * strong },
+        ...{ size: (0.11 + random() * 0.1) * strong },
         ...{ life: kit.calm() ? 0.4 : 0.2 + random() * 0.14, power: 0.85 },
       });
   }

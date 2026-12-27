@@ -28,9 +28,15 @@ try {
     }),
     send = (method, params) => client.send(method, params, sessionId),
     run = async (expression) => {
-      const r = await send("Runtime.evaluate", {
-        ...{ expression, returnByValue: true, awaitPromise: true },
-      });
+      const r = await Promise.race([
+        send("Runtime.evaluate", {
+          ...{ expression, returnByValue: true, awaitPromise: true },
+        }),
+        // A fault while drawing ends the frames, and nobody would say so.
+        sleep(150_000).then(() => {
+          throw Error("No picture any more after: " + expression.slice(0, 80));
+        }),
+      ]);
       if (r.exceptionDetails)
         throw Error(r.exceptionDetails.exception?.description);
       return r.result.value;

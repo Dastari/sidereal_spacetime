@@ -415,16 +415,23 @@ export function createShipWoundLayer(
       y: height ?? hullSurfaceAt(hull, [x, y]) ?? struck.top,
     };
   };
-  /** The ends of the ship and its middle, each in turn on the other side. */
-  function lostShip(now: number) {
+  /** Places all over the hull, each in turn on the other side; the first is its middle. */
+  function allOver(count: number, salt: number) {
     const spots = [spotAt([0, 0])];
-    for (let i = 0; i < 60 && spots.length < 7; i++) {
-      const far = hull.radiusM * (0.25 + 0.7 * noise(i + 3)),
+    for (let i = salt; i < salt + 90 && spots.length < count; i++) {
+      const far = hull.radiusM * (0.2 + 0.75 * noise(i + 3)),
         angle = (spots.length % 2 ? 0 : Math.PI) + (noise(i + 61) - 0.5) * 2.4,
         at: P2 = [Math.sin(angle) * far * 0.6, Math.cos(angle) * far];
       if (hullSurfaceAt(hull, at) !== undefined) spots.push(spotAt(at));
     }
+    return spots;
+  }
+  const wreck = (now: number) =>
+    fx.scars(allOver(11, 200), hull.radiusM, now, node);
+  function lostShip(now: number) {
+    const spots = allOver(7, 0);
     fx.shipLost(root, spots, hull.radiusM, struck, now, node);
+    wreck(now + 260 * spots.length + 700);
   }
   const placed = new Map<string, InstancedMesh>();
   const flying: {
@@ -683,7 +690,9 @@ export function createShipWoundLayer(
           for (const leak of leaks.slice(0, 4))
             fx.breach(spotAt(leak), struck, now, node);
           if (wounds.ended && !ended) lostShip(now);
-        }
+          // Saved after all.
+          else if (ended && !wounds.ended) fx.end(node);
+        } else if (view === "flight" && wounds.ended) wreck(now);
         if (options.hide?.(wounds.lost)) changed = true;
         changed = true;
       }
@@ -726,6 +735,7 @@ export function createShipWoundLayer(
       spots.clear();
       clear();
       plan(new Set(), 0);
+      if (view === "flight" && wounds.ended) wreck(0);
       changed = true;
     },
     setEnabled(next) {
