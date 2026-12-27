@@ -15,6 +15,7 @@ export const stationEconomy = table(
     movements: t.u64(),
     /** Which goods have a shelf row, as `goodsKey` names them. A release with new goods changes it. */
     goodsKey: t.string().default(""),
+    captainTotals: t.string().default(""),
   },
 );
 /** One design that the yard of a station builds and sells (`@sidereal/sim/station-yard`). */
