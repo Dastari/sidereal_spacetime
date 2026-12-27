@@ -566,6 +566,28 @@ function niche(pen: Pen, along: Range, z: Range, kind: "mirror" | "hooks") {
     });
   }
 }
+/** The approved medical mark, one unit to each side: a diamond above an open V. It stands instead
+ * of any cross; the same numbers as `medmark` of the station furniture. */
+const MEDICAL_MARK: readonly (readonly Pt2[])[] = [
+  [
+    [-1, 0.2],
+    [0, -0.9],
+    [0, -0.33],
+    [-0.48, 0.2],
+  ],
+  [
+    [0, -0.9],
+    [1, 0.2],
+    [0.48, 0.2],
+    [0, -0.33],
+  ],
+  [
+    [0, 0.08],
+    [0.42, 0.5],
+    [0, 0.92],
+    [-0.42, 0.5],
+  ],
+];
 /** What tells at the first look what is done in a room, also from the far side of the ship. */
 function trade(
   pen: Pen,
@@ -627,7 +649,7 @@ function trade(
       box("dark", [u0, u1], [v0, v1], [1, 1.05], { ...flat, shade });
   if (kind === "medicine") {
     back(1.5);
-    // A lit cross on dark glass. On a narrow plate it hangs alone.
+    // The lit medical mark on dark glass. On a narrow plate it hangs alone.
     const s = Math.min(wide, v1 - v0 - 1.8, 13),
       m = wide > 24 ? u0 + 0.6 + s / 2 : (u0 + u1) / 2,
       c = v0 + (v1 - v0 - 1.8) / 2,
@@ -639,16 +661,14 @@ function trade(
       [2, 2.05],
       { ...flat, shade: 1.3 },
     );
-    const [arm, half] = [r * 0.66, r * 0.23];
-    // Three pieces that meet, so that nothing lies in one plane.
-    for (const [u, v] of [
-      [half, arm],
-      [arm, half],
-    ] as const)
-      box("emit_a", [m - u, m + u], [c - v, c + v], [2.05, u > v ? 2.5 : 2.6], {
-        shade: 1.2,
-        soft: [0, 0],
-      });
+    const k = r * 0.74;
+    for (const points of MEDICAL_MARK)
+      shape(
+        "emit_a",
+        points.map(([x, y]) => [m + x * k, c + y * k] as const),
+        [2.05, 2.5],
+        { shade: 1.2, soft: [0, 0] },
+      );
     lamp("emit_a", 5);
     if (wide <= 24) return;
     const from = m + r + 1.4,
