@@ -70,6 +70,7 @@ import {
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { requireMovable } from "./own-station";
 import type world from "./index";
+import { clean as plainText } from "./plain-text";
 import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { arrivalObstaclesIn, freeOfRocks, shipRadiusOf } from "./jump-arrival";
@@ -655,8 +656,8 @@ function validateTargetSystemBounds(
 }
 
 function fallbackTargetName(targetSystemId: string, given: string): string {
-  const clean = given.replace(/\s+/g, " ").trim().slice(0, 48);
-  if (clean && !/[\u0000-\u001f\u007f<>]/.test(clean)) return clean;
+  const clean = plainText(given).slice(0, 48);
+  if (clean && !/[<>]/.test(clean)) return clean;
   if (targetSystemId === HOME_SYSTEM) return "Bosona";
   return (
     STAR_SYSTEMS.find((s) => s.id === targetSystemId)?.name ?? "Destination"

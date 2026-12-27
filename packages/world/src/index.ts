@@ -80,6 +80,7 @@ import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
+import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -1785,7 +1786,7 @@ export const init = db.init((ctx) => {
 });
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
-  const clean = name.trim();
+  const clean = plainText(name);
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
   const owned = [...ctx.db.character.by_owner.filter(ctx.sender)];
@@ -2332,7 +2333,7 @@ export const renameShip = db.reducer(
     const target = ctx.db.ship.id.find(args.shipId);
     if (!target || !target.owner.isEqual(ctx.sender))
       throw new SenderError("Ship edit denied");
-    const name = args.name.trim();
+    const name = plainText(args.name);
     if (
       name.length < 2 ||
       name.length > 48 ||
