@@ -18,7 +18,7 @@ export type ShipOrder = {
 };
 /** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
 type OwnStage = "Docking" | "Undocking" | "Waiting" | "Queueing" | "Stopping";
-/** The pilot did this, or the docking panel says it, so it needs no notice. */
+/** Routine stops do not count as a failure in the flight panel. */
 const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
 /** It ended because it did what it was asked to. */
 const DONE: Record<string, string> = {
@@ -81,6 +81,13 @@ export function createAutopilot(now = () => performance.now()) {
     get active() {
       return waiting()?.on ?? !!order?.active;
     },
+    /** A real order from another helm supersedes this tab's old cruise. The
+     * automatic brake while the lease was absent is not a new destination. */
+    get ordered() {
+      return (
+        waiting()?.on ?? (!!order?.active && order.reason !== NOBODY_FLIES)
+      );
+    },
     /** Why it gave up, for the flight panel, for a while. */
     get gaveUp() {
       return gaveUp && now() - gaveUp.at < TOLD_MS ? gaveUp.why : undefined;
@@ -125,28 +132,53 @@ export function timeLeft(seconds: number) {
     ? `${Math.max(5, Math.ceil(seconds / 5) * 5)} s left`
     : `${Math.round(seconds / 60)} min left`;
 }
-/** For everybody aboard: where the ship flies by itself, and how long still. */
-export function autopilotLine(
-  order: ShipOrder,
-  ship: Fix,
-  /** `reachM`: only a goal so near is about this place. */
-  places: readonly (Fix & { name: string; reachM?: number })[],
-  envelope: FlightEnvelope | undefined,
-  inField: boolean,
-) {
-  if (order.stage === "Stopping") return "Stopping";
-  const distance = (at: Fix) =>
-    Math.hypot(at.x - order.goalX, at.y - order.goalY);
-  const place = places
-    .filter((at) => distance(at) <= (at.reachM ?? NEAR_PLACE_M))
-    .sort((a, b) => distance(a) - distance(b))[0];
-  if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
-    return [place?.name, order.stage].filter(Boolean).join(" · ");
-  const left =
-    envelope &&
-    timeLeft(routeSeconds(Math.max(0, distance(ship)), envelope, inField));
-  return [place?.name ?? "Waypoint", left].filter(Boolean).join(" · ");
+export interface ShipRoute {
+  /** The place by its name. */
+  readonly goal: string;
+  /** The time left, or what the ship does there. */
+  readonly left?: string;
+  /** How much of the way is done, 0 to 1. It moves together with the time left. */
+  readonly progress?: number;
 }
+/** For everybody aboard: where the ship flies by itself, and how long still. */
+export function createShipRoute() {
+  let way: { goal: string; total: number; at?: ShipRoute } | undefined;
+  return (
+    order: ShipOrder,
+    ship: Fix,
+    /** `reachM`: only a goal so near is about this place. */
+    places: readonly (Fix & { name: string; reachM?: number })[],
+    envelope: FlightEnvelope | undefined,
+    inField: boolean,
+  ): ShipRoute => {
+    if (order.stage === "Stopping") return { goal: "Stopping" };
+    const distance = (at: Fix) =>
+        Math.hypot(at.x - order.goalX, at.y - order.goalY),
+      place = places
+        .filter((at) => distance(at) <= (at.reachM ?? NEAR_PLACE_M))
+        .sort((a, b) => distance(a) - distance(b))[0]?.name;
+    if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
+      return place ? { goal: place, left: order.stage } : { goal: order.stage };
+    const key = `${order.goalX} ${order.goalY}`,
+      far = Math.max(0, distance(ship)),
+      goal = place ?? "Waypoint",
+      left =
+        (envelope && timeLeft(routeSeconds(far, envelope, inField))) ||
+        undefined;
+    if (way?.goal !== key) way = { goal: key, total: far };
+    way.total = Math.max(way.total, far);
+    // The bar steps with the words, so it costs no paint of its own.
+    if (way.at?.goal !== goal || way.at.left !== left)
+      way.at = {
+        ...{ goal, left },
+        progress: left && way.total > 0 ? 1 - far / way.total : undefined,
+      };
+    return way.at;
+  };
+}
+/** The same in one row of words. */
+export const routeLine = ({ goal, left }: ShipRoute) =>
+  [goal, left].filter(Boolean).join(" · ");
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,
@@ -176,8 +208,18 @@ export function createAutopilotNotice() {
         ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
         : undefined;
     }
-    if (flying && !QUIET.includes(order.reason)) ended = order.reason;
+    if (flying && order.reason !== "Docked" && order.reason !== NOBODY_FLIES)
+      ended = order.reason;
     flying = false;
+    if (ended === "Manual control" || ended === "Stopped")
+      return {
+        title:
+          ended === "Stopped"
+            ? "Autopilot off · Stop command"
+            : "Autopilot off · Manual control",
+        lines: [],
+        seconds: 3,
+      };
     return ended
       ? {
           title: DONE[ended] ? ended : "Autopilot ended",

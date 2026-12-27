@@ -28,6 +28,7 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
+import { payFromCrates } from "./building-metal";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -910,6 +911,63 @@ test("only in the room, on free floor, and never by a stranger", () => {
   expect(lineRow()).toBeUndefined();
 });
 
+test("a guest with access to the cargo builds, and only the owner takes a machine away", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 16, "copper-cathode": 4 });
+  build([SMELTER]);
+  const session = world.connectDevPlayer("building-guest");
+  const entered = world.enterPlayer(session, "Building guest");
+  const guest = { session, id: entered.characterId };
+  const grantee = { granteeId: guest.id, durationSeconds: 3600, shipId };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const { x, y } = ctx.db.shipWorldMotion.shipId.find(shipId)!;
+    ctx.db.shipWorldMotion.shipId.update({
+      ...ctx.db.shipWorldMotion.shipId.find(entered.shipId)!,
+      x: x + 30,
+      y: y + 30,
+    });
+  });
+  as(owner, "grantShipPassenger", {
+    ...grantee,
+    expectedInstanceRevision:
+      db().constructionInstance.id.find(shipId)!.revision,
+    expectedFlightRevision:
+      db().constructionFlightBinding.shipId.find(shipId)!.revision,
+    operationId: op(),
+  });
+  as(owner, "setShipInventoryGrant", {
+    ...grantee,
+    allow: true,
+    expectedRevision: 0n,
+    operationId: op(),
+  });
+  const [pass] = [
+    ...db().constructionPassengerGrant.by_grantee.filter(session.identity),
+  ];
+  const at = db().constructionLocation.characterId.find(guest.id)!;
+  as(guest, "boardShipPassenger", {
+    grantId: pass!.id,
+    expectedGrantRevision: pass!.revision,
+    expectedVisitId: at.visitId,
+    expectedLocationRevision: at.revision,
+    expectedAdmissionRevision: db().worldAdmission.characterId.find(guest.id)!
+      .revision,
+    operationId: op(),
+  });
+  const { localX, localY } = db().character.id.find(owner.id)!;
+  put(guest, localX, localY + 0.7);
+  strip(guest);
+  give(guest, { "iron-ingot": 9 });
+  build(GOODS, guest);
+  const smelter: BuildEdit = { do: "take", x: 1, y: 5 };
+  expect(() => build([smelter], guest)).toThrow("Only the owner");
+  expect(state().plants.p1).toBeDefined();
+  // The belts beside it are for everybody who builds here.
+  build([{ do: "take", x: 1, y: 7 }], guest);
+  build([smelter]);
+  expect(state().plants.p1).toBeUndefined();
+});
+
 test("a recycler takes scrap and unwanted things, never what a player would miss", () => {
   strip(owner);
   const price = BUILD_PRICES.recycler;
@@ -1526,4 +1584,33 @@ test("an engine of a large ship is made from what lies in the crates here, and l
     "crafted",
   );
   expect(collect).toThrow("Nothing lies in this slot");
+});
+
+test("an unavailable line cannot pay from a crate it did not debit", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 8 });
+  build([ORE[0]!]);
+  const line = lineRow()!;
+  const [crate] = db().factoryStore.by_line.filter(line.id);
+  give(owner, { "iron-ingot": 10 });
+  stow("iron-ingot", crate!.containerId);
+  const room = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find((r) => r.id === ROOM)!;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.factoryRun.lineId.delete(line.id);
+  });
+  expect(() =>
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      payFromCrates(
+        ctx as any,
+        access(ctx as any, ctx.timestamp.microsSinceUnixEpoch)!,
+        room,
+        line.deckId,
+        { "iron-ingot": -4 },
+      );
+    }),
+  ).toThrow("Cannot take goods");
+  expect(holds(crate!.containerId)).toBe(10);
 });

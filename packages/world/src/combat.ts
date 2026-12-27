@@ -1,3 +1,8 @@
+import { houseShot } from "./port-house";
+import {
+  actorDeckIndexFromLocation,
+  applyShipVoxelDamage,
+} from "./ship-voxel-damage";
 import { isTestCopy, noteReload } from "./armoury";
 import { stationDeckOf } from "./station-visit";
 import { stoppedReload } from "@sidereal/sim/abilities";
@@ -29,6 +34,8 @@ import {
 import type world from "./index";
 import {
   LAB_WEAPONS,
+  breaching,
+  keepsakeShot,
   weaponMode,
   type WeaponDefinition,
 } from "@sidereal/content/weapons";
@@ -53,6 +60,7 @@ import {
 } from "@sidereal/sim/combat";
 import {
   applyEvaHullHit,
+  resolveStructureImpact,
   resolveShotImpact,
   standsInTheOpen,
   type ShotHit,
@@ -182,8 +190,19 @@ export function combatView(ctx: ReadContext) {
     item = [...ctx.db.inventoryItem.by_character.filter(actor.id)].find(
       (i) => i.equipmentSlot === "hand",
     ),
-    definition = item && itemDefinitions(ctx).weapon(item),
-    energy = item && ctx.db.weaponEnergy.itemId.find(item.id);
+    base = item && itemDefinitions(ctx).weapon(item),
+    energy = item && ctx.db.weaponEnergy.itemId.find(item.id),
+    definition =
+      item &&
+      base &&
+      keepsakeShot(
+        item.definitionId,
+        base,
+        energy,
+        energy?.energy ?? base.capacity,
+        aim?.angle,
+        false,
+      );
   return [
     {
       characterId: actor.id,
@@ -263,6 +282,19 @@ function weaponIntent(
   if ((old?.revision ?? 0n) !== args.expectedRevision)
     throw new SenderError("Weapon revision conflict");
   const action = ctx.db.combatAction.characterId.find(actor.id);
+  // The action slot owns the charge until it has gone off. A new shot or
+  // spin-up must not replace it, even after swapping to another weapon.
+  if (
+    action?.mode === "thrown" &&
+    !action.detonated &&
+    action.detonateMicros > 0n &&
+    weaponCalibre(
+      ctx.db.combatActionPin.characterId.find(actor.id)?.definitionId ??
+        action.definitionId,
+    )?.id === "sidereal-launch-charge" &&
+    (kind !== "reload" || actor.shipId !== action.shipId)
+  )
+    throw new SenderError("Charge still armed");
   if (action?.reloadItemId === item.id && action.reloadUntilMicros > now) {
     if (kind === "reload" && hasTalent(ctx.db, actor.id, "half-load")) {
       stopReload(ctx, action, definition, now);
@@ -400,7 +432,12 @@ function writeAction(
 }
 
 /** Stun a struck character: no aiming or firing until the stun ends; their aim drops now. */
-function stun(ctx: Context, characterId: string, stunMs: number, now: bigint) {
+export function stun(
+  ctx: Context,
+  characterId: string,
+  stunMs: number,
+  now: bigint,
+) {
   if (!(stunMs > 0) || isDead(ctx, characterId)) return;
   const shorter = 1 - figuresNow(ctx, characterId).stun / 100;
   const until = now + BigInt(Math.round(stunMs * shorter)) * 1000n;
@@ -522,6 +559,8 @@ function resolveRays(
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);
   }
+  if (!evaBody && weaponMode(definition) !== "melee")
+    houseShot(ctx, actor.id, hits);
   // The impact row reports the ray nearest the aim (the middle pellet).
   const main = hits[Math.floor((hits.length - 1) / 2)];
   return { hits, main, applied };
@@ -559,7 +598,7 @@ function executeShot(
   const {
     actor,
     item,
-    definition,
+    definition: base,
     weaponRevision,
     old,
     energy,
@@ -567,6 +606,14 @@ function executeShot(
     id,
     request,
   } = intent;
+  const definition = keepsakeShot(
+    item.definitionId,
+    base,
+    old,
+    energy,
+    angle,
+    false,
+  );
   const evaBody = ctx.db.evaBody.characterId.find(actor.id);
   // A thrown charge lands and detonates on a deck; space has no deck to land on yet.
   if (evaBody && weaponMode(definition) === "thrown")
@@ -767,6 +814,7 @@ function executeShot(
     characterId: actor.id,
     definitionId: item.definitionId,
     weaponRevision,
+    blastDamage: landing ? definition.damage : 0,
   };
   if (ctx.db.combatActionPin.characterId.find(actor.id))
     ctx.db.combatActionPin.characterId.update(actionPin);
@@ -953,7 +1001,24 @@ function consumeCompatibleReloadItem(
 export function reload(ctx: Context, args: WeaponArgs) {
   const intent = weaponIntent(ctx, args, "reload");
   if (!intent) return;
-  const { actor, item, definition, old, energy, now, id, request } = intent;
+  const {
+    actor,
+    item,
+    definition: base,
+    old,
+    energy,
+    now,
+    id,
+    request,
+  } = intent;
+  const definition = keepsakeShot(
+    item.definitionId,
+    base,
+    old,
+    energy,
+    undefined,
+    true,
+  );
   if (!definition.reloadMs) throw new SenderError("This weapon has no reload");
   if (
     !canReloadWeapon(
@@ -1066,13 +1131,17 @@ function detonate(ctx: Context, action: CombatActionRow) {
   const pin = ctx.db.combatActionPin.characterId.find(action.characterId);
   // Another gun may be loading or spinning up by now, so the pin names what was thrown.
   const thrownId = pin?.definitionId ?? action.definitionId;
-  const definition = pin
+  const base = pin
     ? resolveWeaponDefinition(
         registryReader(ctx.db),
         pin.definitionId,
         pin.weaponRevision,
       )
     : LAB_WEAPONS[thrownId];
+  const definition =
+    base && pin && pin.blastDamage > 0
+      ? { ...base, damage: pin.blastDamage }
+      : base;
   const thrower = ctx.db.character.id.find(action.characterId);
   writeAction(ctx, action.characterId, (row) => ({ ...row, detonated: true }));
   if (!definition || !(action.blastRadiusM > 0)) return;
@@ -1224,6 +1293,70 @@ function detonate(ctx: Context, action: CombatActionRow) {
     },
   ))
     total = merge(total, hit);
+  // A shaped charge follows its last heading into the first solid face. Resolve
+  // after checking cover for people and gear. Never cut station or hull panels.
+  if (
+    thrownId === "legend-pl4-breakwater" &&
+    !floor &&
+    thrower &&
+    thrower.shipId === action.shipId &&
+    !stationDeckOf(ctx, thrower.id) &&
+    (ctx.db.constructionLocation.characterId.find(thrower.id)?.deckId ?? "") ===
+      action.deckId
+  ) {
+    const dx = action.landX - action.originX,
+      dy = action.landY - action.originY;
+    if (dx || dy) {
+      const hit = resolveStructureImpact(
+        ctx,
+        {
+          id: thrower.id,
+          shipId: action.shipId,
+          localX: action.landX,
+          localY: action.landY,
+        },
+        Math.atan2(dx, dy),
+        action.blastRadiusM,
+        0,
+      );
+      const damage = blastDamage(
+        definition.damage,
+        hit.distanceM,
+        action.blastRadiusM,
+        definition.blastEdgeFraction ?? 1,
+      );
+      if (damage > 0 && hit.kind === "object") {
+        total = merge(
+          total,
+          applyShotDamage(
+            ctx,
+            thrower,
+            hit,
+            damage,
+            {
+              causationId: "charge:" + action.shotSequence,
+              actorId: thrower.id,
+            },
+            calibreBallisticsForWeapon(thrownId),
+          ),
+        );
+      } else if (
+        damage > 0 &&
+        (hit.kind === "wall" || hit.kind === "glass") &&
+        /^wall-\d+$/.test(hit.targetId)
+      ) {
+        const deckIndex = actorDeckIndexFromLocation(ctx, action.deckId) ?? 0;
+        applyShipVoxelDamage(ctx, action.shipId, {
+          deckIndex,
+          x: hit.point[0],
+          y: hit.point[1],
+          z: 1.3,
+          radiusM: breaching.radius,
+          damage: Math.min(1, damage / breaching.full),
+        });
+      }
+    }
+  }
   const impact = ctx.db.combatImpact.characterId.find(action.characterId);
   if (impact && impact.shotSequence === action.shotSequence)
     ctx.db.combatImpact.characterId.update({

@@ -102,7 +102,12 @@ export function drawStrip(
     c = ui.ctx,
     mark = look.emblem || p.icon ? r.h * 0.68 : 0,
     lead = mark ? mark + p.edge * 0.8 : 0,
-    room = r.w - lead - p.edge * 2 - (p.leave ?? 0),
+    room =
+      r.w -
+      lead -
+      p.edge * 2 -
+      (p.leave ?? 0) -
+      (look.text && p.cursor ? p.size * 0.8 : 0),
     whole = p.title.toUpperCase(),
     title =
       p.short &&

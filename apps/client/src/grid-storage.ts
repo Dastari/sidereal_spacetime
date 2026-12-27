@@ -1,3 +1,8 @@
+import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { AMMO_CRATE_LABEL, AMMO_CRATE_SIZES } from "@sidereal/sim/ammo-crate";
+import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
+import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import type { DbConnection } from "@sidereal/net";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { cargoLayout } from "./cargo-service-layout";
@@ -26,19 +31,59 @@ export function shipPlan(db: DbConnection["db"], shipId: string) {
   return planOf.layout;
 }
 
-/** A crate of this ship stands on its cargo grid, where beams, drones and shops reach it (#1241). */
-export function hasGridStorage(db: DbConnection["db"], shipId: string) {
+/** At the helm only the owner knows every placement. Contents and policies
+ * are in reach much less often. Leave uncertain decisions to the server. */
+export function salvageHold(db: DbConnection["db"], shipId: string) {
   const plan = shipPlan(db, shipId);
-  if (!plan) return false;
+  if (!plan?.isPrefab) return;
   const decks = new Map(
     [...db.ownConstructionDecks.iter()].map((d) => [d.id, d]),
   );
-  return [...db.ownShipCargoContainers.iter()].some(
-    (crate) =>
-      crate.shipId === shipId &&
-      !crate.sealed &&
-      plan.onGrid(decks.get(crate.deckId), crate),
+  const crates = [...db.ownShipCargoContainers.iter()].filter(
+    (c) =>
+      c.shipId === shipId &&
+      !c.sealed &&
+      isPlayerCargoSizeClass(c.sizeClass) &&
+      cargoContainerSpec(c.sizeClass)?.freightKind === "dry" &&
+      plan.onGrid(decks.get(c.deckId), c),
   );
+  if (!crates.length) return { all: HOLD_REFUSAL.missing };
+  const reachable = new Set(
+    [...db.ownReachableCargoContainers.iter()].map((c) => c.id),
+  );
+  const racks = new Set(
+    [...db.ownReachableCargoSlotPolicies.iter()]
+      .filter((p) => p.fixtureKind === AMMO_MAGAZINE_KIND)
+      .map((p) => p.containerId),
+  );
+  // The upgrade labels its magazines. Prefer actual policy whenever in reach.
+  const ordinary = crates.filter(
+    (c) =>
+      !racks.has(c.id) &&
+      (reachable.has(c.id) ||
+        c.label !== AMMO_CRATE_LABEL ||
+        !AMMO_CRATE_SIZES.some((size) => size === c.sizeClass)),
+  );
+  if (!ordinary.length) return { ore: HOLD_REFUSAL.ammo };
+  if (!ordinary.every((c) => reachable.has(c.id))) return;
+  const items = [...db.ownReachableCargoItems.iter()];
+  let heavy = false;
+  for (const c of ordinary) {
+    let cells = c.slotCount,
+      kg = c.maxMassKg,
+      openStack = false;
+    for (const item of items) {
+      if (item.containerId !== c.id) continue;
+      const def = itemDefinitionOf(item);
+      if (!def) return;
+      cells -= def.width * def.height;
+      kg -= def.massKg * item.quantity;
+      if (item.quantity < (def.maxStack ?? 1)) openStack = true;
+    }
+    if (kg <= 1e-8) heavy = true;
+    else if (cells > 0 || openStack) return;
+  }
+  return { ore: heavy ? HOLD_REFUSAL.weight : HOLD_REFUSAL.space };
 }
 
 /** What a placed crate, tank or locker is: its name, where it stands and what it

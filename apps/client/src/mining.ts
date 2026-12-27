@@ -1,3 +1,4 @@
+import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import { gradeMark } from "@sidereal/content/material-stock";
 /**
  * Client-side helpers for asteroid mining tooltips and cargo-full notices (#1180, #1045).
@@ -244,11 +245,14 @@ export function miningBeamsForScene(input: {
 
 /** What to do about a notice, by a word in it. */
 const NOTICE_HELP: readonly (readonly [word: string, help: string])[] = [
-  ["Cargo full", "Make room in your cargo hold to collect floating ore."],
+  [HOLD_REFUSAL.space, "Clear space on the cargo grid for floating ore."],
+  [HOLD_REFUSAL.weight, "Make room by unloading heavy goods."],
+  [HOLD_REFUSAL.ammo, "Cargo manager → Place a container on the cargo grid."],
+  [HOLD_REFUSAL.missing, "Place a dry crate on the cargo grid."],
   ["charged crystals", "Free one square in a container on the cargo grid."],
   ["take up a charge", "4 kg a minute, for as long as the ship stays here."],
 ];
-/** Active server mining notice for the player's ship (e.g. "Cargo full"). */
+/** Active server mining notice for the player's ship. */
 export function activeMiningNotice(
   db: DbConnection["db"] | null | undefined,
   shipId: string | undefined,

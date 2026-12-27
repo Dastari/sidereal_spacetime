@@ -879,6 +879,7 @@ export function furnishOf(plan: StationPlan): StationFurnish | undefined {
   if (!all) {
     const { rooms, blockers, hung, high, goods } = shipped ?? {};
     all = {
+      ...shipped,
       schema: "sidereal.station-furnish/1",
       plan: plan.id,
       revision: plan.revision,

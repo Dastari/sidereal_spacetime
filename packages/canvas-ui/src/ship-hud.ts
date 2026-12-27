@@ -11,15 +11,25 @@ import {
 import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
 import { helmBarRect } from "./action-bar";
+import {
+  helmAction,
+  helmStripRect,
+  shipSpeed,
+  type HelmActions,
+} from "./helm-strip";
+import {
+  drawStripCells,
+  drawStripRule,
+  type StripCell,
+} from "./kit/display/strip";
 import { drawVital } from "./kit/display/composed";
 import {
   drawKeyPrompt,
-  drawKeyTile,
   drawPlate,
   drawReadings,
   type Reading,
 } from "./kit/display/hud";
-import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawIcon } from "./kit/display/icon";
 import {
   alpha,
   drawSeparator,
@@ -67,6 +77,7 @@ export type ShipHudState = {
     lastDamage: number;
     shotsLeft: number;
   };
+  ping?: { reason: string; readyMicros: bigint };
   /** Present at the helm. The row comes with the first time that this ship runs dark. */
   dark?: { row?: DarkState & { ended: string } };
   /** Present at the helm, with the kinds of lamps that this ship has. */
@@ -79,6 +90,8 @@ export type ShipHudState = {
   cruiseActive: boolean;
   /** The running autopilot in one line: goal and time left. */
   autopilot?: string;
+  /** Where it flies, the time left in words, and how much of the way is done, 0 to 1. */
+  route?: { goal: string; left?: string; progress?: number };
   cruiseSpeed?: number;
   transitSpeed?: number;
   /** The supercruise field is running down. */
@@ -117,12 +130,6 @@ type HudStatus = {
 
 /** `summary` is the short value; the exact one shows under the pointer. */
 type StatusMeter = Reading & { readonly summary?: string };
-
-function transitReading(speed: number) {
-  return speed < 1000
-    ? Math.round(speed) + " m/s"
-    : (speed / 1000).toFixed(1) + " km/s";
-}
 
 function ratio(value?: number, maximum?: number) {
   if (
@@ -293,9 +300,7 @@ const facing = (heading?: number) =>
     ? (Math.round(compassDegrees(heading)) % 360) + "°"
     : "—";
 const velocity = (speed?: number) =>
-  speed !== undefined && Number.isFinite(speed)
-    ? speed.toFixed(1) + " m/s"
-    : "—";
+  speed !== undefined && Number.isFinite(speed) ? shipSpeed(speed, 1) : "—";
 
 /** Vessel movement in one line: caption and value at either end. */
 function drawMotion(
@@ -357,7 +362,7 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   if (state.ship || state.eva) {
     const speed =
       state.ship?.transitSpeed !== undefined
-        ? transitReading(state.ship.transitSpeed)
+        ? shipSpeed(state.ship.transitSpeed)
         : velocity(state.speed);
     const course = `${speed}  ${facing(state.heading)}`;
     if (stacked)
@@ -421,8 +426,10 @@ function drawHelmStatus(
   ship: ShipHudState,
 ) {
   const exact = ui.passiveHover(r);
-  const small = r.h < 110;
-  const pad = small ? 6 : 10;
+  // Under the pointer the plate grows upwards, with the exact values below each other.
+  const small = r.h < 100;
+  const tall = exact && !small;
+  const pad = small ? 6 : 8;
   const title =
     exact || ship.flight !== "Core powered" || state.mode !== "Helm";
   const titleH = !title ? 0 : small ? 15 : 20;
@@ -431,11 +438,11 @@ function drawHelmStatus(
     ...row,
     value: exact ? row.value : (row.summary ?? row.value),
   }));
-  const lines = small ? Math.ceil(readings.length / 2) : readings.length;
-  const rowsH = Math.min(
-    lines * (small ? 24 : 21),
-    r.h - 2 * pad - titleH - motionH,
-  );
+  const columns = tall ? 1 : 2,
+    lines = Math.ceil(readings.length / columns);
+  const rowsH = tall
+    ? lines * 21
+    : Math.min(lines * (small ? 24 : 25), r.h - 2 * pad - titleH - motionH);
   const h = 2 * pad + titleH + motionH + rowsH;
   const box = { ...r, y: r.y + r.h - h, h };
   drawPlate(ui, box, { passive: true });
@@ -461,7 +468,7 @@ function drawHelmStatus(
     [
       "",
       ship.transitSpeed !== undefined
-        ? transitReading(ship.transitSpeed)
+        ? shipSpeed(ship.transitSpeed)
         : velocity(state.speed),
     ],
     facing(state.heading),
@@ -471,7 +478,7 @@ function drawHelmStatus(
     ui,
     { x, y, w, h: rowsH },
     readings,
-    small ? { layout: "under", columns: 2 } : {},
+    tall ? {} : { layout: "under", columns },
   );
   return box;
 }
@@ -576,24 +583,17 @@ function drawCrewStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
   return box;
 }
 
-type ShipActions = FireActions & {
-  aim?: HelmAim;
-  selectShipWeapon?: (group: ShipWeaponGroup) => void;
-  defense?: () => void;
-  dark?: () => void;
-  lamps?: (kind: "front" | "spot") => void;
-  cruise?: () => void;
-  supercruise?: () => void;
-  systems?: () => void;
-  factions?: () => void;
-  navigation?: () => void;
-  map?: () => void;
-  autopilot?: () => void;
-  comms?: () => void;
-  commsOpen?: boolean;
-  pilotActive?: boolean;
-  navigationOpen?: boolean;
-};
+type ShipActions = FireActions &
+  HelmActions & {
+    aim?: HelmAim;
+    /** Why the shot is less than full while the guns bear, see `aimReading`. */
+    reading?: string;
+    selectShipWeapon?: (group: ShipWeaponGroup) => void;
+    defense?: () => void;
+    dark?: () => void;
+    ping?: () => void;
+    lamps?: (kind: "front" | "spot") => void;
+  };
 
 /** Selecting a bank never fires a weapon or grants control. Installed but
  * inhibited banks can still be inspected, including while in cruise. */
@@ -607,175 +607,19 @@ export function selectShipWeapon(
     helmAction(ui, () => select(group));
 }
 
-function helmAction(ui: CanvasUI, action: () => void) {
-  if (ui.modal || ui.hits.some((hit) => hit.id === ui.focus && hit.edit))
-    return;
-  // Deliberate keyboard activation hands input back to the helm.
-  ui.keyboard = false;
-  ui.focus = "";
-  action();
-}
-
-type Slot = {
-  id: string;
-  key?: string;
-  label: string;
-  icon: KitIcon;
-  active?: boolean;
-  note?: string;
-  action?: () => void;
-};
-
-/** Keep flight commands by the ship identity, clear of the Menu button.
+/** The name, the ways to fly and the pages stand clear of the Menu button.
  * The weapons stay on the screen centreline independent of the status HUD. */
-export function shipActionRects(width: number, height: number) {
+export function shipActionRects(width: number, height: number, touch = false) {
   return {
-    navigation: { x: 12, y: 12, w: Math.min(486, width - 91), h: 104 },
-    weapons: helmBarRect(width, height),
+    navigation: helmStripRect(width, touch),
+    weapons: helmBarRect(width, height, touch),
   };
-}
-
-export function drawShipNavigation(
-  ui: CanvasUI,
-  r: Rect,
-  name: string,
-  state: ShipHudState,
-  actions: ShipActions,
-) {
-  const { cruiseActive, cruiseAvailable, cruiseSpeed } = state;
-  const compact = r.w < 340;
-  drawPlate(ui, r);
-  drawIcon(ui, { x: r.x + 10, y: r.y + 8, w: 24, h: 24 }, "ship", {
-    color: palette.blue,
-  });
-  const burner = state.afterburner;
-  const engineHeat =
-    burner && Number.isFinite(burner.heat)
-      ? Math.round(Math.max(0, Math.min(1, burner.heat)) * 100) + "%"
-      : undefined;
-  const cruise =
-    state.transitSpeed === undefined &&
-    engineHeat &&
-    (burner!.active || burner!.locked)
-      ? (burner!.locked ? "Engines hot · " : "Burner · ") + engineHeat
-      : state.transitSpeed !== undefined
-        ? (compact
-            ? ""
-            : state.transitEnding
-              ? "Slowing · "
-              : state.transitSpeed < 200000
-                ? "Spooling · "
-                : "Transit · ") + transitReading(state.transitSpeed)
-        : state.autopilot && !compact
-          ? state.autopilot
-          : cruiseActive
-            ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
-              ? (compact ? "" : "Cruise · ") +
-                cruiseSpeed.toFixed(compact ? 0 : 1) +
-                " m/s"
-              : "Cruising"
-            : cruiseAvailable
-              ? "Cruise off"
-              : compact
-                ? "Offline"
-                : "Cruise offline";
-  const status = drawText(ui, cruise, r.x + r.w - 12, r.y + 13, {
-    size: compact ? 13 : 15,
-    align: "right",
-    color:
-      burner?.locked && state.transitSpeed === undefined
-        ? palette.red
-        : burner?.active
-          ? palette.gold
-          : cruiseActive
-            ? palette.green
-            : palette.muted,
-    width: r.w * 0.5,
-  });
-  drawText(ui, name, r.x + 42, r.y + (compact ? 11 : 10), {
-    name: true,
-    size: compact ? 17 : 20,
-    width: r.w - status - 64,
-  });
-  const slots: Slot[] = [
-    {
-      id: "ship-cruise",
-      key: "X",
-      label: "Cruise",
-      icon: "thruster",
-      active: cruiseActive,
-      action: state.cruiseAvailable ? actions.cruise : undefined,
-    },
-    {
-      id: "ship-supercruise",
-      key: "Q",
-      label: state.transitSpeed === undefined ? "Transit" : "Drop",
-      icon: "warp",
-      note: "Supercruise · A/D trim · Q to drop",
-      active: state.transitSpeed !== undefined,
-      action:
-        !state.transitEnding &&
-        (state.cruiseAvailable || state.transitSpeed !== undefined)
-          ? actions.supercruise
-          : undefined,
-    },
-    {
-      id: "ship-autopilot",
-      key: "P",
-      label: actions.pilotActive ? "Stop" : "Pilot",
-      icon: "autopilot",
-      active: actions.pilotActive,
-      note: actions.pilotActive
-        ? "Stop the autopilot"
-        : "Autopilot to waypoint",
-      action: actions.autopilot,
-    },
-    {
-      id: "ship-comms",
-      key: "/",
-      label: "Comms",
-      icon: "antenna",
-      active: actions.commsOpen,
-      note: "Call a station or a gate",
-      action: actions.comms,
-    },
-    {
-      id: "ship-map",
-      key: "M",
-      label: "Map",
-      icon: "star-map",
-      action: actions.map,
-    },
-    {
-      id: "ship-navigation",
-      key: "N",
-      label: "Nav",
-      icon: "compass",
-      active: actions.navigationOpen,
-      action: actions.navigation,
-    },
-    {
-      id: "ship-systems",
-      key: "Y",
-      label: "Systems",
-      icon: "gauge",
-      action: actions.systems,
-    },
-    {
-      id: "ship-factions",
-      key: "F",
-      label: "Factions",
-      icon: "flag",
-      action: actions.factions,
-    },
-  ];
-  // Keep the full 24 px ship icon and name above the navigation keys.
-  drawSlots(ui, r, slots, 36);
 }
 
 const DARK_ENDED: Readonly<Record<string, string>> = {
   fire: "Weapons powering up",
   heat: "Heat store full",
+  ping: "Dark ended · sensor ping",
   burner: "Dark ended · burner",
   jump: "Dark ended · cruise",
   docked: "Dark ended · docked",
@@ -834,6 +678,17 @@ function roundsLeft(rearm: ShipRearm | undefined, width: number) {
     : loaded + ", " + rearm.spares.toLocaleString() + " aboard";
 }
 
+export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
+  if (ping.reason) return { label: "Ping", note: ping.reason, disabled: true };
+  if (ping.readyMicros)
+    return { label: "Wait", note: "Ping recharging", disabled: true };
+  return {
+    label: "Ping",
+    note: "Sweep for contacts. Uses battery charge and gives away your position",
+    disabled: false,
+  };
+}
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
@@ -868,10 +723,11 @@ export function drawShipActions(
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
       const rounds = out ? "" : roundsLeft(rearm, r.w);
+      const says = (aim === "In arc" && actions.reading) || aim;
       bankLabel =
         r.w < 350
-          ? (out ?? aim)
-          : bankName + count + " · " + (out ?? aim) + rounds;
+          ? (out ?? says)
+          : bankName + count + " · " + (out ?? says) + rounds;
     } else {
       const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
@@ -884,13 +740,15 @@ export function drawShipActions(
         : palette.gold
       : aim === "Out of arc"
         ? palette.red
-        : aim === "In arc" || aim === "Locked"
-          ? palette.green
-          : aim === "Tracking" ||
-              aim === "Locking" ||
-              (bank?.count && (bank.blocked || reading?.cold))
-            ? palette.gold
-            : palette.blue;
+        : aim === "In arc" && actions.reading
+          ? palette.gold
+          : aim === "In arc" || aim === "Locked"
+            ? palette.green
+            : aim === "Tracking" ||
+                aim === "Locking" ||
+                (bank?.count && (bank.blocked || reading?.cold))
+              ? palette.gold
+              : palette.blue;
   drawPlate(ui, r);
   // Incoming missiles take priority over routine defense/dark readings in the warning slot.
   const incomingCount = state.incomingMissiles ?? 0;
@@ -910,8 +768,8 @@ export function drawShipActions(
     (defense?.enabled && !reading?.urgent
       ? { text: defense.status, color: palette.blue }
       : reading);
-  const titleSize = r.h < 70 ? 12 : 14,
-    titleY = r.y + (r.h < 70 ? 3 : 7);
+  const titleSize = r.w < 350 ? 13 : 14,
+    titleY = r.y + 5;
   const status = right
     ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
         size: titleSize,
@@ -925,140 +783,140 @@ export function drawShipActions(
     color: aimColor,
     width: r.w - status - 32,
   });
-  const weapon = (group: ShipWeaponGroup): Slot => {
-    const info = weapons?.[group];
-    const guns = group === "guns";
+  const weapon = (group: ShipWeaponGroup): StripCell => {
+    const info = weapons?.[group],
+      guns = group === "guns",
+      select = actions.selectShipWeapon;
     return {
-      id: "ship-" + group,
-      key: guns ? "1" : "2",
-      label: guns ? "Guns" : "Missiles",
-      icon: guns ? "guns" : "missile",
-      active: !!info?.count && weapons?.selected === group,
+      ...{ id: "ship-" + group, label: guns ? "Guns" : "Missiles" },
+      ...{ icon: guns ? "guns" : "missile", hint: key(guns ? "1" : "2") },
+      state: !info?.count
+        ? "blocked"
+        : weapons?.selected === group
+          ? "on"
+          : "off",
       note: info?.count
         ? info.blocked || info.count + " mounted"
         : "Not installed",
-      action:
-        info?.count && actions.selectShipWeapon
-          ? () => actions.selectShipWeapon?.(group)
-          : undefined,
+      action: info?.count && select ? () => select(group) : undefined,
     };
   };
   const refusal = darkRefusal(dark?.row, BigInt(Math.round(Date.now() * 1000)));
-  const slots: Slot[] = [
-    ...(fire
-      ? fire.groups.map(({ number, guns, missiles }): Slot => ({
-          id: "fire-group-" + number,
-          key: String(number),
-          label:
-            guns && missiles
-              ? "Mixed"
-              : missiles
-                ? "Missiles"
-                : guns
-                  ? "Guns"
-                  : "Empty",
-          icon: missiles && !guns ? "missile" : "guns",
-          active: number === fire.number,
-          note: guns + " guns · " + missiles + " launchers",
-          action:
-            guns + missiles && actions.selectGroup
-              ? () => actions.selectGroup?.(number)
-              : undefined,
-        }))
-      : [weapon("guns"), weapon("missiles")]),
-    {
-      id: "ship-defense",
-      key: "T",
-      label: "Auto",
-      icon: "crosshair",
-      active: defense?.enabled,
-      note: defense?.enabled ? defense.status : "Return fire",
-      action: defense ? actions.defense : undefined,
-    },
-    {
-      id: "ship-dark",
-      key: "G",
-      label: "Dark",
-      icon: "moon",
-      active: dark?.row?.dark,
-      note: refusal || "Run dark. Harder to find, weapons and shields off",
-      action: dark && !refusal ? actions.dark : undefined,
-    },
-    ...lampSlots(state.lamps, actions.lamps),
-  ];
-  drawSlots(ui, r, slots);
+  const groups: StripCell[] = fire
+      ? fire.groups.map(({ number, guns, missiles }) => {
+          const { selectGroup } = actions;
+          return {
+            id: "fire-group-" + number,
+            hint: key(String(number)),
+            label: `Group ${number}`,
+            // A group without weapons is only its number.
+            icon: missiles && !guns ? "missile" : guns ? "guns" : undefined,
+            state:
+              number === fire.number
+                ? "on"
+                : guns + missiles
+                  ? "off"
+                  : "blocked",
+            note:
+              [
+                guns && `${guns} ${guns === 1 ? "gun" : "guns"}`,
+                missiles &&
+                  `${missiles} ${missiles === 1 ? "launcher" : "launchers"}`,
+              ]
+                .filter(Boolean)
+                .join(", ") || "Empty. Set it up in the ship systems.",
+            action:
+              guns + missiles && selectGroup
+                ? () => selectGroup(number)
+                : undefined,
+          };
+        })
+      : [weapon("guns"), weapon("missiles")],
+    switches: StripCell[] = [
+      {
+        ...{ id: "ship-defense", label: "Return fire", icon: "crosshair" },
+        ...{ hint: key("T"), quiet: true },
+        state: defense?.enabled ? "on" : defense ? "off" : "blocked",
+        note: defense?.enabled
+          ? defense.status
+          : defense
+            ? "Guns shoot back by themselves."
+            : "No weapon can do it.",
+        action: defense ? actions.defense : undefined,
+      },
+      {
+        ...{ id: "ship-dark", label: "Run dark", icon: "moon", quiet: true },
+        hint: key("G"),
+        state: dark?.row?.dark ? "on" : dark && !refusal ? "off" : "blocked",
+        note: refusal || "Harder to find, weapons and shields off.",
+        action: dark && !refusal ? actions.dark : undefined,
+      },
+      ...(state.ping ? [pingCell(state.ping, actions.ping)] : []),
+      ...lampCells(state.lamps, actions.lamps),
+    ],
+    pad = r.w < 380 ? 4 : 8,
+    each =
+      (r.w - 2 * pad - 7 - (groups.length + switches.length - 2) * 2) /
+      (groups.length + switches.length),
+    y = r.y + 24,
+    h = r.h - 27,
+    row = (x: number, cells: StripCell[]) =>
+      drawStripCells(
+        ui,
+        { x, y, w: each, h },
+        cells.map((cell) => ({
+          ...cell,
+          action: cell.action && (() => helmAction(ui, cell.action!)),
+        })),
+        2,
+        cells.map(() => each),
+      ),
+    at = row(r.x + pad, groups);
+  drawStripRule(ui, at + 3, y + h / 2 - 9, 18);
+  row(at + 7, switches);
+}
+const key = (code: string) => actionHint(code, "helm");
+
+/** Listens for everything around with one loud call. */
+function pingCell(
+  ping: NonNullable<ShipHudState["ping"]>,
+  action: ShipActions["ping"],
+): StripCell {
+  const { note, disabled } = pingReading(ping);
+  return {
+    ...{ id: "ship-ping", label: "Sensor ping", icon: "scan", quiet: true },
+    ...{ hint: key("9"), note, state: disabled ? "blocked" : "off" },
+    action: disabled ? undefined : action,
+  };
 }
 
 /** Only the lamps that this ship has. */
-function lampSlots(
+function lampCells(
   lamps: ShipHudState["lamps"],
   turn: ShipActions["lamps"],
-): Slot[] {
-  const slot = (kind: "front" | "spot", more: Omit<Slot, "id">): Slot[] =>
+): StripCell[] {
+  const cell = (
+    kind: "front" | "spot",
+    more: Omit<StripCell, "id">,
+  ): StripCell[] =>
     lamps?.[kind] === undefined
       ? []
       : [
           {
             ...more,
-            id: "ship-lamp-" + kind,
-            active: lamps[kind],
+            ...{ id: "ship-lamp-" + kind, quiet: true },
+            state: lamps[kind] ? "on" : "off",
             action: turn && (() => turn(kind)),
           },
         ];
   return [
-    ...slot("front", {
-      key: "O",
-      label: "Lights",
-      icon: "headlights",
-      note: "Front lights",
+    ...cell("front", {
+      ...{ hint: key("O"), label: "Front lights", icon: "headlights" },
+      note: "Light the way ahead.",
     }),
-    ...slot("spot", {
-      key: "8",
-      label: "Spot",
-      icon: "spotlight",
-      note: "Spot light. It follows your aim",
+    ...cell("spot", {
+      ...{ hint: key("8"), label: "Spot light", icon: "spotlight" },
+      note: "It follows your aim.",
     }),
   ];
-}
-
-function drawSlots(
-  ui: CanvasUI,
-  r: Rect,
-  slots: Slot[],
-  top = r.h < 70 ? 17 : 24,
-) {
-  const tight = r.w < 380;
-  const pad = r.w < 245 ? 2 : tight ? 5 : 8,
-    gap = r.w < 245 ? 1 : tight ? 2 : 5;
-  const size = (r.w - 2 * pad - (slots.length - 1) * gap) / slots.length;
-  slots.forEach((slot, i) =>
-    drawKeyTile(
-      ui,
-      slot.id,
-      {
-        x: r.x + pad + i * (size + gap),
-        y: r.y + top,
-        w: size,
-        h: r.h - top - (r.h < 70 ? 3 : 6),
-      },
-      {
-        label: slot.label,
-        icon: slot.icon,
-        hint: slot.key && actionHint(slot.key, "helm"),
-        selected: slot.active,
-        disabled: !slot.action,
-        description: [
-          slot.key,
-          slot.label,
-          slot.active ? "active" : "",
-          slot.note,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        action: () => {
-          if (slot.action) helmAction(ui, slot.action);
-        },
-      },
-    ),
-  );
 }

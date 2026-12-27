@@ -114,6 +114,33 @@ const softened = (light: number) => {
 };
 /** Long walls, floors and roofs are cut into meshes of about this length. */
 export const STATION_PART_M = 24;
+const SHINES = new Set(
+  STATION_SLOTS.flatMap((slot, i) => (slot.startsWith("emit") ? [i] : [])),
+);
+/** What dirt takes of red, green and blue: it leaves a brown. */
+const DIRT = [0.42, 0.56, 0.66] as const;
+/** A number from 0 to 1 for each corner of a grid. */
+const speck = (x: number, y: number, z: number) => {
+  let n =
+    Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 974711);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+};
+/** How dirty it is here, 0 to 1: clouds of a good metre, more of it at the floor. */
+function dirtAt(x: number, y: number, z: number) {
+  const [u, v, w] = [x / 1.3, y / 1.7, z / 1.3],
+    [i, j, k] = [Math.floor(u), Math.floor(v), Math.floor(w)],
+    smooth = (t: number) => t * t * (3 - 2 * t),
+    [a, b, c] = [smooth(u - i), smooth(v - j), smooth(w - k)];
+  let sum = 0;
+  for (let n = 0; n < 8; n++)
+    sum +=
+      speck(i + (n & 1), j + ((n >> 1) & 1), k + (n >> 2)) *
+      (n & 1 ? a : 1 - a) *
+      ((n >> 1) & 1 ? b : 1 - b) *
+      (n >> 2 ? c : 1 - c);
+  return Math.min(1, Math.max(0, sum * 1.6 - 0.35) + (y < 0.4 ? 0.12 : 0));
+}
 /** A lamp lights nothing beyond this distance, metres. */
 const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
@@ -131,6 +158,8 @@ export interface StationGeometry extends StationSink {
     lights: readonly StationLight[],
     ambient: number,
     inside?: boolean,
+    /** Dirt of years: patches of rust and soot over all that is painted. */
+    dirty?: boolean,
   ): void;
   /** The bare triangles, for picking and outlines: positions and corners, and
    * the paint slot and row of each vertex. */
@@ -570,7 +599,7 @@ export function createStationGeometry(
     glows,
     raw: () => ({ positions, indices, paints }),
     shades: () => colors,
-    light(lights, ambient, inside = false) {
+    light(lights, ambient, inside = false, dirty = false) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.
       const grid = new Map<string, StationLight[]>(),
         cell = (v: number) => Math.floor(v / LAMP_REACH_M);
@@ -615,7 +644,13 @@ export function createStationGeometry(
           inside && paints[(v / 3) * 2] === PLATE_SLOT
             ? softened(Math.max(...sum))
             : 1;
-        for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]! * soft;
+        const dirt =
+          dirty && !SHINES.has(paints[(v / 3) * 2]!)
+            ? dirtAt(x, y, z)
+            : undefined;
+        for (let k = 0; k < 3; k++)
+          colors[(v / 3) * 4 + k]! *=
+            sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
     },
     build: (name, scene, held = false) => meshOf(name, scene, indices, held),

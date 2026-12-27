@@ -110,6 +110,7 @@ export interface StationTipsInput {
   /** The character sits or lies on something here. */
   sitting?: boolean;
   lines: Iterable<FactoryLineRow>;
+  machinePages?: readonly PageScreenPlace[];
   /** Whether the server lets this container be opened from here. */
   opens?: (containerId: string) => boolean;
   ways?: Pick<StationWaysView, "near" | "door" | "call">;
@@ -508,18 +509,25 @@ export function stationTips(
       const npc = shopNpc(at.shop, station.plan),
         counter = shops.counter(at.shop),
         { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
-      return [
-        {
-          id: npc ? "talk" : "shop",
-          verb: "screen",
-          label,
-          distanceM: Math.min(...at.desks.map(away)),
-          reachM: DESK_REACH_M,
-          blocked: outside,
-          refusal,
-          run: { kind: "panel", panel },
-        },
-      ];
+      const desk: TipOffer = {
+        id: npc ? "talk" : "shop",
+        verb: "screen",
+        label,
+        distanceM: Math.min(...at.desks.map(away)),
+        reachM: DESK_REACH_M,
+        blocked: outside,
+        refusal,
+        run: { kind: "panel", panel },
+      };
+      offers.push(desk);
+      if (counter.trade && !outside && desk.distanceM <= desk.reachM)
+        offers.push({
+          ...desk,
+          id: "contraband",
+          label: counter.trade,
+          run: { kind: "panel", panel: "contraband" },
+        });
+      return offers;
     }
     const seen = new Set<string>();
     for (const ware of [...at.wares].sort((a, b) => away(a) - away(b))) {
@@ -974,12 +982,19 @@ export function stationTips(
       blocked: !(board ? [place.room] : (counter?.rooms ?? [])).includes(
         room ?? "",
       ),
-      refusal: counter && shops?.counter(counter.shop).refusal,
+      refusal:
+        counter &&
+        (shops?.counter(counter.shop).refusal ||
+          (place.mount === "built" &&
+          !counter.desks.some((d) => away(d) <= DESK_REACH_M)
+            ? "Go to the counter"
+            : undefined)),
     });
   }
-  const pageThings = stationPageScreens(station).filter(
-    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
-  );
+  const pageThings = [
+    ...stationPageScreens(station),
+    ...(input.machinePages ?? []),
+  ].filter(({ deck, reachM }) => deck === spot.deck && reachM > 0);
 
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {

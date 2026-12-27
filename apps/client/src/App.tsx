@@ -45,6 +45,7 @@ import { gameAudio } from "./game-audio";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
+import { musicContacts } from "./combat-music";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
@@ -84,13 +85,15 @@ import {
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import {
   enterOnFreshPower,
+  isDamageUpdate,
   isSeatRefused,
   isStalePower,
   pressOnFreshPower,
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
-  autopilotLine,
+  createShipRoute,
+  routeLine,
   createAutopilot,
   createAutopilotNotice,
   flightInput,
@@ -114,7 +117,12 @@ import {
   viewSwitch,
 } from "./vessel-view";
 import { evaSteering } from "./steering";
-import { evaHelp, listenForPlayer, playerControls } from "./player-input";
+import {
+  evaHelp,
+  guardFlightReturn,
+  listenForPlayer,
+  playerControls,
+} from "./player-input";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -440,12 +448,13 @@ import {
 } from "./page-screens";
 import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
 import {
+  machineScreens,
   type PageScreenPlace,
   shipPageScreens,
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
-import { cargoCard, hasGridStorage } from "./grid-storage";
+import { cargoCard, salvageHold } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -694,6 +703,7 @@ export default function App({
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [autopilotNotice] = useState(createAutopilotNotice);
+  const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
   useEffect(
     () => () => {
@@ -703,6 +713,7 @@ export default function App({
     [],
   );
   const [cruise] = useState(createCruiseControl);
+  const [continuity] = useState(createHelmContinuity);
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState(""),
@@ -744,11 +755,17 @@ export default function App({
       createPageScreens({
         view: () => view.current ?? undefined,
         leave: closeServicePanel,
+        heard: (sound, id, text) =>
+          worldSound.screen(
+            sound,
+            screenPlaces.current.find((p) => p.id === id),
+            text,
+          ),
         goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
         own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
-    [closeServicePanel],
+    [closeServicePanel, worldSound],
   );
   /** Screens whose page is there without going close: the one in the window about it,
    * or else a large one near the player. */
@@ -2809,6 +2826,16 @@ export default function App({
     : prefabShip
       ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
       : [];
+  const machinePages = machineScreens(
+    factoryLines ?? [],
+    deckHere,
+    stationVisit?.deck ?? 0,
+    stationNow,
+    prefabShip?.doc.theme,
+  );
+  pageScreens.state.machines = machinePages;
+  if (machinePages.length)
+    screenPlaces.current = [...screenPlaces.current, ...machinePages];
   pageScreens.state.busy = new Set(
     Array.from(c?.db.visibleBusyScreens.iter() ?? [], (row) => row.screenId),
   );
@@ -2852,6 +2879,7 @@ export default function App({
   panelPages.current ??= createPanelPages({
     station: () => panelFacts.current.stationNow,
     here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
+    vitals: () => live.current.uiState.vitals,
     berths: () => panelFacts.current.berthsHere,
     places: () => screenPlaces.current,
     cameras(screenId) {
@@ -3227,8 +3255,7 @@ export default function App({
     }
     previousField.current = !!transit;
   }, [!!transit, field?.reason, seated]);
-  // The seat and socket decide who flies. Power and flight readings can pause
-  // for a moment during a damage or refit solve without changing either.
+  // The seat survives a socket renewal. A fresh lease is still required to send.
   const helmIdentity =
     ready &&
     actor?.connected &&
@@ -3239,14 +3266,17 @@ export default function App({
     station.occupantId === actor.id &&
     authoredFlight.status?.seatState === "seated"
       ? [
-          c?.connectionId?.toHexString(),
           actor.id,
-          ship?.id,
+          actor.shipId,
           station.id,
           authoredFlight.status.seatRevision,
           authoredFlight.status.admissionRevision,
         ].join(":")
       : undefined;
+  const driveOffline =
+    flightComputer?.powered === false ||
+    shipPower?.corePowered === false ||
+    availableForwardThrust === 0;
   const cruiseRelation =
     authoredFlight.admitted &&
     compiledPhysics?.status === "ready" &&
@@ -3336,9 +3366,9 @@ export default function App({
   autopilot.follow(routeScope ?? "", shipOrder);
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
-  const autopilotText =
+  const shipRoute =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
-      ? autopilotLine(
+      ? routeOf(
           shipOrder,
           evaShipPose,
           [
@@ -3355,7 +3385,8 @@ export default function App({
           envelope,
           !!transit,
         )
-      : autopilot.gaveUp;
+      : undefined;
+  const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
@@ -4074,6 +4105,10 @@ export default function App({
                 }
               : undefined,
           defense: shipDefense,
+          ping:
+            seated && c && ready && prefabShip
+              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -4121,6 +4156,7 @@ export default function App({
             !!cruiseRelation,
           cruiseSpeed: cruise.active ? cruiseSpeed(envelope) : undefined,
           autopilot: autopilotText,
+          route: shipRoute,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
@@ -4498,6 +4534,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          machinePages,
           captains: [...c.db.visibleCaptains.iter()],
           spot,
           sitting: sits,
@@ -4657,7 +4694,15 @@ export default function App({
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??
         consoles.find((item) => item.id === id);
-      if (seated && evaShipPose)
+      // In a fight nothing may stand in front of the target.
+      if (
+        seated &&
+        evaShipPose &&
+        !enemyNear(c.db, {
+          ...evaShipPose,
+          systemId: sharedAdmission?.systemId ?? "",
+        })
+      )
         near = [
           ...near,
           ...shipSalvageTips({
@@ -4666,7 +4711,9 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: hasGridStorage(c.db, evaShipPose.id),
+            hold: ownsCurrentShip
+              ? salvageHold(c.db, evaShipPose.id)
+              : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -4762,6 +4809,7 @@ export default function App({
     pinnedMount,
     cruiseRelation,
     helmIdentity,
+    driveOffline,
     transit,
     envelope,
     evaShipPose,
@@ -4806,6 +4854,7 @@ export default function App({
     pinnedMount,
     cruiseRelation,
     helmIdentity,
+    driveOffline,
     transit,
     envelope,
     evaShipPose,
@@ -4869,6 +4918,12 @@ export default function App({
         enabled: !defense.enabled,
       }),
     );
+  };
+  const sendSensorPing = () => {
+    const { ship, uiState } = live.current,
+      conn = connection.current;
+    if (!conn?.isActive || !ship || !uiState.seated) return;
+    void perform(() => conn.reducers.sensorPing({ shipId: ship.id }));
   };
   const toggleDark = () => {
     const { ship, uiState } = live.current;
@@ -6685,6 +6740,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  ping: sendSensorPing,
                   lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
@@ -7984,8 +8040,9 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation &&
-        (!!transit || cruise.active || autopilot.stage === "Cruising"),
+        !!uiState.shipHud?.afterburner?.active ||
+        (!!cruiseRelation &&
+          (!!transit || cruise.active || autopilot.stage === "Cruising")),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -8343,6 +8400,15 @@ export default function App({
       return;
     }
     worldSound(sceneState.current, {
+      get ships() {
+        return ready && c && ship && sharedAdmission && !stationHere
+          ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+          : undefined;
+      },
+      radius: shipRadiusM,
+      damage: shipDefense?.lastDamage,
+      struck: ownStruck?.hitMicros,
+      pursued: shipOrder?.struckUntilMicros,
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
@@ -8540,13 +8606,26 @@ export default function App({
   }, [hasActiveBuildQueue, builder, developer]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   useEffect(listenForPlayer, []);
+  useEffect(
+    () =>
+      guardFlightReturn(
+        () =>
+          cruise.active ||
+          autopilot.active ||
+          !!live.current.transit ||
+          fieldRequest.current === "enter",
+      ),
+    [],
+  );
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
   clearControlsRef.current = () => {
     connectionEpoch.current++;
     heldKeys.current.clear();
+    playerControls.ignoreHeldMove();
     view.current?.setWalkCommand();
-    cruise.cancel();
+    // A transport reset clears every physical input. Revalidate the latched
+    // speed against the admitted pilot and seat when the new rows arrive.
     autopilot.refused();
     burner.reset();
     trigger.reset();
@@ -8586,7 +8665,6 @@ export default function App({
     const handover = createKeyHandover(keys, () =>
       playerControls.ignoreHeldMove(),
     );
-    const continuity = createHelmContinuity();
     let acceptedAt = 0;
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
@@ -8611,10 +8689,8 @@ export default function App({
           });
       },
       onError: (e) => {
-        cruise.cancel();
-        refresh((v) => v + 1);
         // A server that is behind takes the controls again by itself.
-        if (isStalePower(e)) return;
+        if (isStalePower(e) || isDamageUpdate(e)) return;
         // Death, a hit on the helm or a lost seat overtook the last command. The ship and the character
         // say that themselves; only a refusal that lasts is an error.
         if (isSeatRefused(e)) {
@@ -8638,6 +8714,26 @@ export default function App({
       const c = connection.current,
         control = movementControl.current;
       const focused = document.hasFocus() && !document.hidden;
+      // A missing lease pauses transmission. Only an authoritative change of
+      // helm or drive invalidates a latched speed while the lease is pending.
+      const current = live.current;
+      const online = ready && current.ready && !!c?.isActive;
+      const relation = online
+        ? continuity(
+            current.driveOffline ? undefined : current.helmIdentity,
+            !!current.cruiseRelation,
+          )
+        : undefined;
+      if (cruise.revalidate(online, relation, autopilot.ordered)) {
+        if (!autopilot.ordered)
+          setError(
+            current.helmIdentity && !relation
+              ? "Cruise ended · Drive offline"
+              : "Cruise ended · Helm lost",
+            "ship",
+          );
+        refresh((v) => v + 1);
+      }
       const guided =
         seated &&
         (!!live.current.transit ||
@@ -8647,29 +8743,22 @@ export default function App({
       // supercruise need its commands.
       const automated =
         seated &&
-        !autopilot.active &&
+        !autopilot.ordered &&
         (cruise.active ||
           !!live.current.transit ||
           fieldRequest.current === "enter");
       handover.sync(guided ? "guided" : automated ? "cruise" : "");
       ticker.sync(automated && document.hidden);
       const active =
-        !!c?.isActive && !!actor?.connected && ready && (focused || automated);
+        online &&
+        !!actor?.connected &&
+        (focused || (automated && c && control?.canSend(c)));
       control?.activate(active ? c : null, actor?.id);
-      if (!active || !c || !control?.canSend(c)) {
-        if (cruise.active) {
-          cruise.cancel();
-          refresh((v) => v + 1);
-        }
-        return;
-      }
-      const relation = continuity(
-        live.current.helmIdentity,
-        !!live.current.cruiseRelation,
-      );
+      if (!active || !c || !control?.canSend(c)) return;
       // Reloading the ship's visuals blocks the keys, not an engaged flight.
-      const suspended = entryBlocked.current || !!live.current.couch;
+      const suspended = !!live.current.couch;
       const windowOpen =
+        entryBlocked.current ||
         !focused ||
         (seated && !!servicePanelOpen.current) ||
         isEditableTarget(document.activeElement) ||
@@ -8718,7 +8807,7 @@ export default function App({
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
         // deliberate control ends the run from here.
-        if ((suspended && !field?.guided) || intent.throttle) stopField();
+        if (intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
         // Let go: what the ship is to do as soon as the field is gone.
         const after =
@@ -8852,24 +8941,26 @@ export default function App({
           return guided &&
             group.enabled.some((m) => m.mount === id && m.group === "missiles")
             ? lock?.ready
-              ? 0
+              ? (view.current?.helmCursorBearing(id) ?? 0)
               : undefined
             : view.current?.helmBearing(ship.id, id);
         },
         (m, localHeading) =>
           m.group === "missiles"
-            ? conn.reducers.launchShipMissile({
+            ? conn.reducers.launchShipMissileAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 targetShipId: guided && lock?.ready ? lock.targetShipId : "",
                 variant,
                 payload: warhead,
                 operationId: createOperationId(),
               })
-            : conn.reducers.fireShipMountAt({
+            : conn.reducers.fireShipMountAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 operationId: createOperationId(),
               }),
@@ -8962,6 +9053,7 @@ export default function App({
         send();
         return;
       }
+      if (document.hidden || !document.hasFocus()) return;
       if (isEditableTarget(document.activeElement)) return;
       if (!actor?.connected || !ready) return;
       const direction = DIRECTIONS.some((d) => d === id);
@@ -9027,6 +9119,8 @@ export default function App({
       switch (id) {
         case "return-fire":
           return once(toggleDefense);
+        case "sensor-ping":
+          return once(sendSensorPing);
         case "dark":
           return once(toggleDark);
         case "front-lights":
@@ -9111,8 +9205,18 @@ export default function App({
         send();
       else movementControl.current?.activate(null);
     };
+    const focus = () => {
+      keys.clear();
+      // A different tab may have claimed the same pilot while this one was
+      // away. The server silently ignores intents from a displaced lease.
+      const c = connection.current,
+        control = movementControl.current;
+      if (c && seated && control?.canSend(c)) control.reset();
+      send();
+    };
     const visibility = () => {
       keys.clear();
+      if (document.hidden) playerControls.blur();
       send();
     };
     // Stop the old walk as soon as the crossing arrives. Waiting for the next
@@ -9137,7 +9241,7 @@ export default function App({
     };
     characters?.onUpdate(crossed);
     const unlisten = playerControls.subscribe({ press: act });
-    window.addEventListener("focus", send);
+    window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);
     element.addEventListener("pointerdown", pointerDown);
@@ -9184,7 +9288,7 @@ export default function App({
       characters?.removeOnUpdate(crossed);
       unlisten();
       transmitter.dispose();
-      window.removeEventListener("focus", send);
+      window.removeEventListener("focus", focus);
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };

@@ -33,6 +33,20 @@ PAINTS = {
     # Sick bay teal. There is no cross anywhere; "mark" holds the approved colours.
     "medical": table("#dfe6e6", "#2f4a4c", "#1fb8a6", "#7fa6a8", "#aab6b8", "#0a1112", "#5fffe6", "#d8f5ff", 2.4, 2.4),
     "mark": table("#dfe6e6", "#2f4a4c", "#1c7f72", "#7fa6a8", "#aab6b8", "#0a1112", "#2ff0a4", "#2ff0a4", 1.6, 1.6),
+    # A place that nobody looks after: iron, rock, cloth and refuse, and one set for each colour of light.
+    "den:iron": table("#7d3f28", "#26282b", "#b5852a", "#4d5b4a", "#7c7f80", "#0c0b0b", "#e8f4ff", "#ffb04a", 2.4, 2.4),
+    "den:rock": table("#4a423d", "#403935", "#8a7a68", "#6d3f2b", "#5d5a57", "#141110", "#e8f4ff", "#ffb04a", 2.0, 2.0),
+    "den:cloth": table("#9a7b4c", "#5c3b2c", "#8e2f27", "#3f5a63", "#8a8680", "#15120f", "#e8f4ff", "#ffb04a", 1.0, 1.0),
+    "den:junk": table("#a07748", "#1b1c20", "#b5382a", "#5c7a3e", "#8f949a", "#121212", "#e8f4ff", "#ffb04a", 1.0, 1.0),
+    "den:board": table("#141a2a", "#22252c", "#e8dcc0", "#e0a21e", "#7c7f80", "#0c0b0b", "#ff5a1e", "#ffc46a", 2.2, 0.7),
+    "den:red": table("#9c241b", "#4f1511", "#e0d6c8", "#5a2a20", "#8a8680", "#0d0707", "#ff2a16", "#ff6a3a", 3.0, 2.6),
+    "den:teal": table("#2c6a66", "#173a3a", "#d8e0d8", "#3a5a58", "#7f8c8c", "#060b0b", "#28e0c0", "#9affea", 2.6, 2.4),
+    "den:green": table("#5f7440", "#2c3822", "#c8cfa8", "#46553a", "#7f8674", "#080a06", "#a6ff6a", "#d8ffae", 2.4, 2.4),
+    "den:cold": table("#a9b1b4", "#3a4247", "#c23a2c", "#6d787e", "#8d9599", "#07090a", "#d6ecff", "#eef7ff", 3.0, 2.6),
+    "den:amber": table("#a8782a", "#4a3418", "#e0d6c8", "#6b4a20", "#8a8274", "#0c0906", "#ff9a2e", "#ffc870", 2.8, 2.6),
+    "den:violet": table("#7a2f6e", "#3a1a3c", "#e0d6e0", "#543050", "#867f88", "#0b070b", "#ff3ab0", "#ff8ad2", 2.8, 2.4),
+    # A screen that loses its picture now and then: the renderer dims this one by itself.
+    "den:screen": table("#a9b1b4", "#3a4247", "#c23a2c", "#6d787e", "#8d9599", "#07090a", "#d6ecff", "#ff2a16", 3.0, 3.0),
     # Armoury crates: one body, one set per category of the plan's `group`.
     "crate:weapon": table("#70767e", "#23262b", "#e0a01e", "#3a3f46", "#8d9299", "#090a0c", "#ffb14c", "#ff9430", 2.4, 2.8),
     "crate:legendary": table("#5b4a86", "#201a2e", "#e6b84a", "#3b2f5c", "#a08fc8", "#0a0810", "#c79bff", "#ffc45e", 2.8, 2.8),
@@ -43,7 +57,8 @@ PAINTS = {
 }
 # Row 0 of the export means "the set of the placement"; the pinned sets follow in this order.
 PINNED = ("lamp", "signal", "safety", "wood", "leather", "paper", "pack:a", "pack:b", "leaf", "leaf:dark", "medical", "mark", "screen",
-          "cargo:dark", "cargo:white", "cargo:amber", "cargo:blue", "cargo:red")
+          "cargo:dark", "cargo:white", "cargo:amber", "cargo:blue", "cargo:red",
+          "den:iron", "den:rock", "den:cloth", "den:junk", "den:board", "den:red", "den:teal", "den:green", "den:cold", "den:amber", "den:violet", "den:screen")
 
 
 # ---- the tables for the game ---------------------------------------------------------------------------
@@ -61,7 +76,7 @@ def tables(names):
             base, k = DIM.get(slot, (slot, 1.0))
             rough, metal, _ = themes.FINISH[base]
             lit = base.startswith("emit")
-            surface[slot] = dict(color=[round(v, 4) for v in ((0.01, 0.01, 0.01) if lit else t[base])], roughness=0.7 if name.startswith("leaf") else rough, metallic=metal)
+            surface[slot] = dict(color=[round(v, 4) for v in ((0.01, 0.01, 0.01) if lit else t[base])], roughness=0.7 if name.startswith("leaf") else 0.95 if name in ("den:rock", "den:cloth", "den:junk") else rough, metallic=metal)
             if lit:
                 full = [round(v * t["strength"][base] * k, 4) for v in t[base]]
                 lamps["normal"][slot], lamps["emergency"][slot], lamps["off"][slot] = full, [round(v * 0.1, 4) for v in full], [0, 0, 0]

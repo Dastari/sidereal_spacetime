@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rooms  # noqa: E402
+import outside  # noqa: E402
 import paints  # noqa: E402
 from rooms import PLAN, ROOMS  # noqa: E402
 
@@ -35,8 +36,10 @@ ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 # Rule F2 (#743): loose pieces may stand at free angles; solid pieces >= 0.9 m snap to half-tiles / wall face.
 LOOSE_PREFIXES = frozenset(
-    ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "lifter", "mug", "pallet", "pipe", "plant", "rug", "stool", "tray", "tree", "trolley")
+    ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "heap", "junk", "lifter", "mug", "pallet", "pipe", "plant", "rug", "scatter", "stool", "tray", "tree", "trolley")
 )
+# Loose pieces among the den's own.
+LOOSE_DEN = ("den.conveyor.", "den.curtain.", "den.lamp.", "den.mattress", "den.medcart", "den.seat.", "den.suitcase", "den.surgery", "den.table.")
 SNAP_MIN_M = 0.9
 SNAP_TOL_M = 0.055  # 0..5 cm model inset inside half-tile lines
 WALL_FACE_TOL_M = 0.025
@@ -125,7 +128,7 @@ def of_plan(room):
         if f["room"] == room and size and f["kind"] not in ("drone-pad", "sign-hanging"):
             out.append(box(-size[0] / 2, -size[1] / 2, size[0] / 2, size[1] / 2, size[2], (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]))
     for v in ROOMS.values():  # a hall that is open to the deck below
-        if v["kind"] == "void" and v["deck"] == ROOMS[room]["deck"]:
+        if v["kind"] == "void" and (v["wing"], v["deck"]) == (ROOMS[room]["wing"], ROOMS[room]["deck"]):
             a = v["rect"]
             out.append(box(a[0] - x0, a[1] - y0, a[2] - x0, a[3] - y0, 1, (0, 0), 0))
     return out
@@ -136,7 +139,7 @@ def shafts(room):
     x0, y0, x1, y1 = r["rect"]
     for link in PLAN["links"]:
         a = link["rect"]
-        if any(s["deck"] == r["deck"] for s in link["stops"]) and a[0] < x1 and a[2] > x0 and a[1] < y1 and a[3] > y0:
+        if link["wing"] == r["wing"] and any(s["deck"] == r["deck"] for s in link["stops"]) and a[0] < x1 and a[2] > x0 and a[1] < y1 and a[3] > y0:
             yield link["id"], (a[0] - x0, a[1] - y0, a[2] - x0, a[3] - y0)
 
 
@@ -368,7 +371,7 @@ def snap_faults(room, placed, facts, rows=None):
         if raw is not None and (raw.get("plan") or "on" in raw):
             continue
         piece, x, y, z, turn, _ = q
-        if z >= 0.05 or piece.split(".")[0] in LOOSE_PREFIXES:
+        if z >= 0.05 or piece.split(".")[0] in LOOSE_PREFIXES or piece.startswith(LOOSE_DEN):
             continue
         info = facts[piece]
         if not info.get("collision") or max(info["size"][:2]) < SNAP_MIN_M:
@@ -505,7 +508,11 @@ def main():
     block = lambda name, rows: f'  "{name}": {{\n' + ",\n".join(f'    "{k}": [\n      ' + ",\n      ".join(json.dumps(r) for r in v) + "\n    ]" if v else f'    "{k}": []' for k, v in rows.items()) + "\n  }"
     text += block("rooms", out) + ",\n" + block("blockers", blocks) + ",\n" + block("high", high)
     text += ",\n" + block("goods", goods_of({r[0] for rows in out.values() for r in rows}, facts))
-    text += ',\n  "hung": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in hung.items()) + "\n  }\n}\n"
+    text += ',\n  "hung": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in hung.items()) + "\n  }"
+    # What stands round a station in a rock, in the frame of the station (outside.py).
+    for name, many in outside.PLANS.get(PLAN["id"], lambda _: {})(PLAN).items():
+        text += f',\n  "{name}": [\n    ' + ",\n    ".join(json.dumps(r) for r in many) + "\n  ]"
+    text += "\n}\n"
     print(len(out), "rooms", total, "triangles", faults, "faults")
     if only or "FURNISH_PIECES" in os.environ:
         return

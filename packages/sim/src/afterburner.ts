@@ -1,23 +1,36 @@
+import { tunedRow } from "@sidereal/content/economy-factors";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import type { Actuator, FlightEnvelope, FlightProfile } from "./ifcs";
+import type { SystemFlightControl } from "./system-space";
 
 /** Short overdrive of installed engines. Proposed balance, not owner-approved.
  * "burn" is the pilot's held afterburner. "brake" is the flight computer
  * shedding cruise speed. Both still push through the normal allocator, so mass,
  * damage, supply and collisions keep their ordinary effect. */
 export type OverdriveMode = "" | "burn" | "brake";
-export const AFTERBURNER = Object.freeze({
-  /** Main drive thrust while lit. */
-  thrust: 1.8,
-  /** Forward speed request over the ordinary limit. */
-  speed: 2,
-  /** Propellant per unit of impulse, against rated burn. */
-  fuel: 1.6,
-  /** Electrical load against rated full thrust. */
-  energy: 1.5,
-  /** Pilot flame: a lit burner draws at least this share of rated burn. */
-  minimumLoad: 0.5,
-});
+export const AFTERBURNER = tunedRow(
+  "afterburner",
+  "Afterburner",
+  {
+    /** Axial thrust while lit. */
+    thrust: 1.8,
+    /** Directional speed request over the ordinary limit. */
+    speed: 2,
+    /** Propellant per unit of impulse, against rated burn. */
+    fuel: 1.6,
+    /** Electrical load against rated full thrust. */
+    energy: 1.5,
+    /** Pilot flame: a lit burner draws at least this share of rated burn. */
+    minimumLoad: 0.5,
+  },
+  {
+    thrust: ["Thrust", "×", 1, 4, 2],
+    speed: ["Speed limit", "×", 1, 4, 2],
+    fuel: ["Fuel per impulse", "×", 1, 5, 2],
+    energy: ["Electrical load", "×", 1, 4, 2],
+    minimumLoad: ["Minimum fuel load", "share", 0, 1, 2],
+  },
+);
 /** Cruise drop-out: retro engines aim for this deceleration, up to the limit. In a slide the side jets
  * do so too, up to `side` times their thrust; 1 gives back the slides before release 51. */
 export const CRUISE_BRAKE = Object.freeze({
@@ -28,13 +41,23 @@ export const CRUISE_BRAKE = Object.freeze({
 
 /** Engine temperature as a fraction of its limit. Full ordinary thrust settles
  * near 0.45, so a hot engine lights for less time than a cold one. */
-export const ENGINE_HEAT = Object.freeze({
-  rated: 0.05,
-  burn: 0.16,
-  cooling: 0.11,
-  limit: 1,
-  relight: 0.6,
-});
+export const ENGINE_HEAT = tunedRow(
+  "engine-heat",
+  "Afterburner",
+  {
+    rated: 0.05,
+    burn: 0.16,
+    cooling: 0.11,
+    limit: 1,
+    relight: 0.6,
+  },
+  {
+    rated: ["Heat at rated thrust", "share/s", 0, 0.3, 3],
+    burn: ["Heat while lit", "share/s", 0, 1, 3],
+    cooling: ["Cooling", "share/s", 0.01, 1, 3],
+    relight: ["Relight below", "share", 0.1, 0.95, 2],
+  },
+);
 const DT = 0.05;
 
 export interface EngineHeat {
@@ -219,14 +242,15 @@ export function overdrive<T extends ThrustControl>(
   mode: OverdriveMode,
   massKg: number,
   brakes: ReturnType<typeof cruiseBrakes> = ["reverse"],
+  reverse = false,
 ): T {
   const e = control.envelope;
   if (!mode || !e) return control;
   if (mode === "burn")
     return scaleThrust(
       control,
-      isMainDrive,
-      "forward",
+      reverse ? pushes.reverse : isMainDrive,
+      reverse ? "reverse" : "forward",
       AFTERBURNER.thrust,
       massKg,
     );
@@ -240,22 +264,67 @@ export function overdrive<T extends ThrustControl>(
   }, control);
 }
 
+/** The real helm and the trial use the same nozzles, heat and directional speed request.
+ * Let the stronger cruise brake finish before engaging manual reverse. */
+export function pilotDrive(
+  control: SystemFlightControl,
+  brakes: ReturnType<typeof cruiseBrakes>,
+  requested: boolean,
+  ordinaryForward: number,
+) {
+  const { throttle } = control.intent;
+  const reverse = throttle < 0 && requested && !brakes.length;
+  const selected = reverse ? pushes.reverse : isMainDrive;
+  const engines = new Set<string>();
+  for (const a of control.actuators)
+    if (a.availability > 0 && a.maxThrustN > 0 && selected(a))
+      engines.add(a.id);
+  const axis = reverse ? "reverse" : "forward";
+  let mode: OverdriveMode = "";
+  if (control.enabled) {
+    if (
+      requested &&
+      (throttle > 0 || reverse) &&
+      engines.size &&
+      (control.envelope?.[axis] ?? 0) > 0
+    )
+      mode = "burn";
+    else if (brakes.length) mode = "brake";
+  }
+  let next = overdrive(control, mode, control.mass.massKg, brakes, reverse);
+  if (mode === "burn") {
+    next = reverse
+      ? { ...next, maxReverseSpeed: next.maxReverseSpeed * AFTERBURNER.speed }
+      : {
+          ...next,
+          maxForwardSpeed: Math.max(
+            next.maxForwardSpeed,
+            ordinaryForward * AFTERBURNER.speed,
+          ),
+        };
+  }
+  return { control: next, mode, engines, reverse };
+}
+
 /** Drive load on the installed stores. Impulse already includes extra thrust. */
 export function overdriveLoad(
   load: number,
   mode: OverdriveMode,
-  main: boolean,
+  lit: boolean,
+  /** Unboosted nozzles on the same physical drive. */
+  other = 0,
 ): { fuel: number; energy: number } {
   if (mode === "brake")
     return {
       fuel: Math.min(CRUISE_BRAKE.thrust, load),
       energy: Math.min(1, load),
     };
-  if (mode === "burn" && main)
+  if (mode === "burn" && lit)
     return {
       fuel:
         Math.min(AFTERBURNER.thrust, Math.max(AFTERBURNER.minimumLoad, load)) *
-        AFTERBURNER.fuel,
+          AFTERBURNER.fuel +
+        Math.min(1, other),
       energy: AFTERBURNER.energy,
     };
   return { fuel: Math.min(1, load), energy: Math.min(1, load) };

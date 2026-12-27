@@ -30,6 +30,17 @@ precision highp float;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
+float hash(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*0.1031);
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p);
+  vec2 f=fract(p);
+  f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
+}
 void main(){
   float u=abs(coord.x);
   float t=coord.y;
@@ -93,6 +104,71 @@ void main(){
     float opacity=tint.a*(1.-smoothstep(.02,.98,d));
     gl_FragColor=vec4(tint.rgb*opacity,opacity);
     return;
+  } else if(shape>10.7) {
+    // Solid and burning things. The fraction of the profile is a number of
+    // their own, so that no two look the same.
+    float seed=fract(shape)*2.5;
+    vec2 p=vec2(coord.x,2.0*t-1.0);
+    float r=length(p);
+    if(shape<11.5) {
+      // A ball of fire: white, then its own colour, then dull red, then the
+      // smoke of it. Alpha is its age.
+      float age=tint.a;
+      float n=0.62*noise(p*2.3+seed*71.0+vec2(0.0,age*1.3))+0.38*noise(p*5.6-seed*37.0-vec2(age*2.0,0.0));
+      float d=r+0.62*(n-0.5);
+      float body=1.0-smoothstep(0.55,0.86,d);
+      float heat=(1.0-smoothstep(0.0,0.62,d*0.55+age*0.86+0.42*(n-0.5)));
+      vec3 ember=vec3(0.62,0.09,0.02);
+      vec3 glow=mix(ember,tint.rgb,smoothstep(0.08,0.42,heat));
+      glow=mix(glow,vec3(1.0),smoothstep(0.55,0.95,heat));
+      float cover=body*(1.0-smoothstep(0.5,1.0,age));
+      vec3 soot=vec3(0.045,0.04,0.05)*(0.7+0.9*n);
+      gl_FragColor=vec4((soot+glow*heat*2.1*(1.0-smoothstep(0.6,0.95,age)))*cover,cover*0.94);
+    } else if(shape<12.5) {
+      // A torn piece of plate, brighter where it is bent.
+      float cut=u+0.42*abs(t-0.5+0.3*(seed-0.5))+0.22*step(0.55,noise(vec2(t*5.0,seed*50.0)));
+      float solid=1.0-smoothstep(0.86,0.98,cut);
+      float fold=0.72+0.5*step(0.12*(seed-0.4),coord.x*0.6+(t-0.5));
+      gl_FragColor=vec4(tint.rgb*fold*solid*tint.a,solid*tint.a);
+    } else if(shape<13.5) {
+      // A burnt place: ragged char. The heat goes out of the middle first and
+      // stays longest in the cracks.
+      float age=tint.a;
+      float n=noise(p*2.9+seed*53.0);
+      float d=r+0.5*(n-0.5)+0.12*(noise(p*9.0-seed*31.0)-0.5);
+      float heat=exp(-7.0*age);
+      float gone=1.0-smoothstep(0.7,1.0,age);
+      float cover=(1.0-smoothstep(0.5,0.74,d))*0.93*gone;
+      float crack=1.0-smoothstep(0.02,0.1,abs(noise(p*4.4+seed*17.0)-0.5));
+      float hot=crack*(1.0-smoothstep(0.3,0.62,d))+0.55*exp(-60.0*(d-0.55)*(d-0.55))*heat;
+      hot+=(1.0-smoothstep(0.0,0.5,d))*exp(-34.0*age)*1.4;
+      vec3 glow=mix(vec3(0.85,0.13,0.02),mix(tint.rgb,vec3(1.0),0.45*heat),smoothstep(0.1,0.75,heat));
+      vec3 soot=vec3(0.03,0.026,0.031)*(0.55+0.9*n);
+      gl_FragColor=vec4(soot*cover+glow*hot*heat*1.9*cover,cover);
+    } else if(shape<14.5) {
+      // Gas that shoots out of a hole and thins: torn threads that run along
+      // it. Here the number is the time, and comes round without a jump.
+      float wide=0.16+0.84*t;
+      float d=u/wide;
+      float thread=noise(vec2(coord.x*4.2/wide+9.0,t*1.3));
+      float run=0.5+0.5*sin(6.28318*(2.0*t-3.0*seed)+9.0*thread);
+      run*=0.35+0.9*thread;
+      float body=(1.0-smoothstep(0.35,1.0,d))*(1.0-t)*(0.45+0.95*run);
+      float cover=body*tint.a;
+      gl_FragColor=vec4(tint.rgb*cover,cover*0.5);
+    } else if(shape>15.5) {
+      // Light of a burst that lies on whatever is around it.
+      float f=max(0.0,1.0-r);
+      gl_FragColor=vec4(tint.rgb*f*f*tint.a,0.0);
+    } else {
+      // Smoke with an upper, lit side.
+      float n=0.6*noise(p*2.1+seed*47.0)+0.4*noise(p*4.7+seed*19.0);
+      float d=r+0.7*(n-0.5);
+      float cover=tint.a*(1.0-smoothstep(0.28,0.92,d));
+      float shade=0.6+0.55*n+0.28*p.x;
+      gl_FragColor=vec4(tint.rgb*shade*cover,cover);
+    }
+    return;
   } else {
     // A wave in ship space. UV is relative to the strike, measured in hull
     // diameters. Alpha carries normalized time for this profile only.
@@ -128,9 +204,16 @@ export const enum Shape {
   Wake,
   Smoke,
   ShieldSurface,
+  // From here on `strip` takes a seed. Of Fire and Burn the intensity is the age, 0 to 1.
+  Fire,
+  Chip,
+  Burn,
+  Gas,
+  Billow,
+  Wash,
 }
 const STRIDE = 10;
-const MAX_STRIPS = 4096 + 1024;
+const MAX_STRIPS = 8192;
 
 export type RibbonPoint = {
   x: number;
@@ -188,6 +271,8 @@ export function createCombatBatch(scene: Scene) {
     radius: number,
     colour: number,
     intensity = 1,
+    /** 0 to 1: which of its kind, from Fire on. */
+    seed = 0,
   ) {
     if (count >= MAX_STRIPS || intensity <= 0 || length <= 0) return;
     let cursor = count++ * 4 * STRIDE;
@@ -206,7 +291,8 @@ export function createCombatBatch(scene: Scene) {
       vertices[cursor++] = g;
       vertices[cursor++] = b;
       vertices[cursor++] = intensity;
-      vertices[cursor++] = shape;
+      // The shader finds the kind by its distance to a half, so a seed stays well below.
+      vertices[cursor++] = shape + seed * 0.4;
     }
   }
   return {
@@ -297,6 +383,27 @@ export function createCombatBatch(scene: Scene) {
         radius,
         colour,
         intensity,
+      );
+    },
+    /** A square piece round its middle, turned by `angle`. */
+    piece(
+      shape: Shape,
+      x: number,
+      y: number,
+      z: number,
+      radius: number,
+      angle: number,
+      colour: number,
+      strength: number,
+      seed: number,
+      wide = radius,
+    ) {
+      const dx = Math.sin(angle),
+        dz = Math.cos(angle);
+      strip(
+        shape,
+        ...([x - dx * radius, y, z - dz * radius, dx, dz] as const),
+        ...([radius * 2, wide, colour, strength, seed] as const),
       );
     },
     flush() {

@@ -260,10 +260,9 @@ export async function droneSmoke(
     const save = trace ? recorder(a!) : undefined;
     if (save) await sleep(1000);
     await a!.c.reducers.spawnDrones(order);
-    await a!.walkTo([
-      [114, 48],
-      [118.5, 48],
-    ]);
+    await a!.walkTo([[115, 48]]);
+    await a!.c.reducers.pressStationDoor({ doorId: "ready--arena" });
+    await a!.walkTo([[118.5, 48]]);
     await wait(() => a!.c.db.visibleDrones.count() === 3n, "three Troopers");
     assert.equal(b!.c.db.visibleDrones.count(), 0n, "Medical sees no drone");
     let cover = 0,
@@ -552,7 +551,10 @@ async function alone() {
       JSON.stringify(`arena-starter-${Date.now()}`),
       JSON.stringify(prefabId),
       JSON.stringify(STARTER_CATALOG.revision),
-      "false",
+      // Only the hold regression still uses this earlier layout.
+      JSON.stringify(
+        process.argv[2] === "factory" && prefabId === "fed.l.bastion",
+      ),
     );
   starter(STARTER_PREFAB_ID);
   const put = (id: string, x: number, y: number) =>

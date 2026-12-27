@@ -672,15 +672,28 @@ export function settleLine(
   for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
     fillMachineBox(ctx, defs, floor, machine.id, id);
   const changed = !!change || turned || behind || autoRepaired;
-  ctx.db.factoryRun.lineId.update({
-    lineId,
-    stateJson: saveLine(floor),
-    stockJson: stockJson(floor, stock),
-    savedMicros: at,
-    turns,
-    coolTurns,
-    restMicros: changed ? 0n : run.restMicros,
-  });
+  const stateJson = saveLine(floor);
+  const stockNow = stockJson(floor, stock);
+  const restMicros = changed ? 0n : run.restMicros;
+  // A second settlement in the same transaction can still change stock, or
+  // consume a power transition. Only replay removes entries from the queues.
+  if (
+    at !== run.savedMicros ||
+    restMicros !== run.restMicros ||
+    turns.length !== run.turns.length ||
+    coolTurns.length !== run.coolTurns.length ||
+    stateJson !== run.stateJson ||
+    stockNow !== run.stockJson
+  )
+    ctx.db.factoryRun.lineId.update({
+      lineId,
+      stateJson,
+      stockJson: stockNow,
+      savedMicros: at,
+      turns,
+      coolTurns,
+      restMicros,
+    });
   if (changed) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
   if (change || finished.length)
     for (const job of ctx.db.factoryCrane?.by_line.filter(lineId) ?? [])
@@ -791,7 +804,8 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   );
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
-  ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
+  if (run.restMicros !== rest)
+    ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
   const planned =
     ticks === undefined
       ? nowOf(ctx) + UNKNOWN_REST_MICROS
@@ -1270,7 +1284,7 @@ function* shipLinesInView(
     if (sight.isPointVisible(x, y)) yield line;
   }
 }
-function* linesInView(ctx: ViewContext & StationReadContext) {
+export function* linesInView(ctx: ViewContext & StationReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return;
   const place = stationPlace(ctx, actor);
