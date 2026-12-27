@@ -577,16 +577,23 @@ export function compileStation(
         [a0, b0],
         [a1, b1],
       ].entries())
-        if (apart(p!, q!) > 0.01)
+        if (apart(p!, q!) > 0.01) {
+          // Its room is on the left of it, as with every other wall: seen from in there it has a face.
+          const ahead = polygon.some(
+              (corner, n) =>
+                corner === p && polygon[(n + 1) % polygon.length] === q,
+            ),
+            [from, to] = ahead ? [p!, q!] : [q!, p!];
           deck.walls.push({
             id: `joint:${joint.id}:${i}`,
             deck: joint.deck,
             wing: joint.a.wing,
             kind: "hull",
-            a: p!,
-            b: q!,
+            a: from,
+            b: to,
             rooms: [room.id, undefined],
           });
+        }
       for (const [i, [p, q, into]] of (
         [
           [a0, a1, joint.a.room],
