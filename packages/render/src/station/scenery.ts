@@ -21,10 +21,13 @@ export function drawScenery(
   pieces: StationPieceSet,
   furnish: StationFurnish | undefined,
   far = false,
+  /** What lies on a roof that opens belongs to that roof. */
+  roofAt: (x: number, y: number, z: number) => StationSink | undefined = () =>
+    undefined,
 ) {
   for (const row of furnish?.outside ?? [])
-    if (!far || !/\.(lamp|flood|aerials|scars|rock\.e)/.test(row[0]))
-      pieces.scenery?.(sink, row, far);
+    if (!far || !/\.(lamp|flood|aerials|scars|hoses|tarp)/.test(row[0]))
+      pieces.scenery?.(roofAt(row[1], row[2], row[3]) ?? sink, row, far);
 }
 
 export interface StationDrift {

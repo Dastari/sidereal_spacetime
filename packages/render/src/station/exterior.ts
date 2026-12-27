@@ -539,7 +539,26 @@ function* buildExterior(
   // Its lamps shine on the walls and roofs too, but it is a mesh of its own: no
   // front is cut into parts by a stone.
   const scenery = createStationGeometry(STATION_OUTSIDE_ROW);
-  drawScenery(scenery, pieces, station.furnish);
+  drawScenery(scenery, pieces, station.furnish, false, (x, y, z) => {
+    for (const [id, roof] of bayRoofs) {
+      const bay = station.rooms.get(id)!,
+        { origin, angle } = turn(bay.wing),
+        [dx, dy] = [x - origin[0], y - origin[1]],
+        [u, v] = [
+          dx * Math.cos(angle) + dy * Math.sin(angle),
+          dy * Math.cos(angle) - dx * Math.sin(angle),
+        ],
+        [x0, y0, x1, y1] = bay.rect;
+      if (
+        u > x0 &&
+        u < x1 &&
+        v > y0 &&
+        v < y1 &&
+        z > station.decks.get(bay.deck)!.elevationM + top
+      )
+        return roof;
+    }
+  });
   yield;
   for (const part of shells.values()) part.aside();
   for (const { kind, at, mount } of plan.outside ?? [])

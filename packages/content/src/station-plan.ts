@@ -304,8 +304,14 @@ export interface StationRock {
   flats?: StationRockSpot[];
   /** Open pits: benches that wind down to the floor. */
   pits?: { at: StationPoint; r: number; topM: number; floorM: number }[];
-  /** Cuts with a level floor, for ways and tunnels. */
-  cuts?: { a: StationPoint; b: StationPoint; halfM: number; z: number }[];
+  /** Cuts for ways and tunnels. The floor is level, or climbs from `z` at `a` to `end` at `b`. */
+  cuts?: {
+    a: StationPoint;
+    b: StationPoint;
+    halfM: number;
+    z: number;
+    end?: number;
+  }[];
   /** Funnels where the ground fell in; the height is that of the bottom. */
   holes?: StationRockSpot[];
   /** Heaps of broken stone; the height is that of the top. */

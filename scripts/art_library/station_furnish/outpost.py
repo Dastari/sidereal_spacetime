@@ -403,7 +403,7 @@ def conveyor(p, a, b, legs, gap=None):
 
 @fitting("outpost.conveyor.30", (34, 7, 24), "Conveyor that brought the ore out of the pit, stopped with a load on it", NAME, IRON)
 def _(p):
-    conveyor(p, (0, 0, 0), (30, 0, 15), ((7, -4), (14.5, -3), (22, -2)))
+    conveyor(p, (0, 0, 0), (30, 0, 21), ((7.5, 1.5), (15.5, 5.5), (23.5, 9.5)))
 
 
 @fitting("outpost.crusher.house", (12, 11, 12), "The outdoor crusher: a funnel on legs, two drums with teeth, and the spout below", NAME, IRON)
@@ -478,16 +478,15 @@ def _(p):
         glow(p, RED, (x - 0.2, x + 0.2), (-1.5, -1.4), (1.7, 2.2))
 
 
-@fitting("outpost.strut", (3, 14, 12), "Leg that props a pad against the rock: a thick tube with a foot and a joint", NAME, IRON)
+@fitting("outpost.boom", (3, 9, 3), "Arm that keeps a wreck at the wall: a truss with a clamp", NAME, IRON)
 def _(p):
-    """From a shoe on the wall (+Y 0) down and out to -Y."""
+    """The wall is at +Y 0; the clamp holds at -Y 7."""
     with p.pin(IRON):
-        p.box("secondary", (-1.2, 1.2), (-0.5, 0.35), (-1.4, 1.4), 0.08, shade=1.3)
-        p.tube("primary", [(0, -0.4, 0), (0, -11, -9.0)], 0.55, 8, shade=1.0)
-        p.tube("metal", [(0, -4.2, -3.22), (0, -6.4, -5.1)], 0.72, 8, shade=0.9)
-        for s in (-1, 1):
-            p.tube("metal", [(s * 1.0, -0.4, -0.8), (s * 0.1, -7.6, -6.2)], 0.16, 5, shade=0.8)
-        p.prism("secondary", octagon(-1.5, -12.6, 1.5, -9.4, 0.5), -10.6, -9.0, "z", 0.08, 1, 1.2)
+        p.box("secondary", (-1.2, 1.2), (-0.35, 0.3), (-0.4, 2.0), 0.05, shade=1.2)
+        lattice(p, (0, -0.2, 0), (0, -7.0, 0), 1.7, 1.5, 2.2, "accent", 0.8, 0.14)
+        p.box("secondary", (-1.5, 1.5), (-7.5, -6.9), (-0.5, 2.0), 0.05, shade=1.3)
+        for x in (-1.3, 1.3):
+            p.prism("metal", [(-7.4, 1.9), (-8.6, 1.5), (-9.0, 0.4), (-8.6, 0.4), (-8.3, 1.1), (-7.4, 1.4)], x - 0.2, x + 0.2, "x", 0.03, 1, 0.9)
 
 
 def sheets(p, seed, w, d, n, over=0.0):
@@ -542,12 +541,12 @@ def _(p):
             slot, r = (("dark", 0.17), ("accent", 0.12), ("trim", 0.2), ("dark", 0.14), ("primary", 0.17), ("dark", 0.2), ("metal", 0.12))[k]
             low = -q.uniform(6.5, 11.0)
             u = x + q.uniform(-0.3, 0.3)
-            p.tube(slot, [(x, 2.6, 0.35), (x, 1.2, 0.3 + r), (x + 0.1, 0.15, 0.2 + r), (x + 0.15, -0.75, -0.2), (u, -0.95, -1.6), (u, -0.95, low)], r, 6, shade=2.0 if slot == "dark" else 0.9)
-            p.box("secondary", (u - 0.35, u + 0.35), (-1.2, 0), (low - 0.5, low + 0.2), 0.03, shade=1.3)
+            p.tube(slot, [(x, 2.6, 0.35), (x, 1.2, 0.3 + r), (x + 0.1, 0.15, 0.2 + r), (x + 0.15, -0.38, -0.2), (u, -0.42, -1.6), (u, -0.42, low)], r, 6, shade=2.0 if slot == "dark" else 0.9)
+            p.box("secondary", (u - 0.35, u + 0.35), (-0.72, 0), (low - 0.5, low + 0.2), 0.03, shade=1.3)
         for z in (-2.0, -5.0):
-            p.box("secondary", (-2.7, 2.7), (-1.22, -1.1), (z - 0.16, z + 0.16), 0, shade=1.2)
+            p.box("secondary", (-2.7, 2.7), (-0.74, -0.62), (z - 0.16, z + 0.16), 0, shade=1.2)
             for x in (-2.7, 2.7):
-                p.box("secondary", (x - 0.1, x + 0.1), (-1.2, 0), (z - 0.16, z + 0.16), 0, shade=1.0)
+                p.box("secondary", (x - 0.1, x + 0.1), (-0.72, 0), (z - 0.16, z + 0.16), 0, shade=1.0)
 
 
 @fitting("outpost.scorch", (20, 15, 0.05), "Soot of thousands of landings, blown over the edge of a pad", NAME, IRON)

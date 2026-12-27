@@ -1,19 +1,16 @@
-"""What stands round a station that was built into a rock (`outpost.py`): stone under and between its wings, and the
-tanks, masts, pipes and lamps that were bolted on. Called by dress.py; the rows are in the frame of the station.
+"""What stands round a station that was built into a rock (`outpost.py`): the pit with its belt and crusher, tunnels, the
+fallen shaft, and the tanks, masts, pipes and lamps that were bolted on. Called by dress.py; the rows are in the frame of
+the station. The stone comes from `rock` in the plan (packages/render/src/mining/look/works.ts).
 
-No stone may lie where a ship flies: outside the outline of the wings it stays under DEEP, and only in notches too
-narrow for a ship, or inside the outline where there is no room, it stands higher."""
+Nothing may stand where a ship flies: outside the outline of the wings and the rock it stays under LOW."""
 
-from math import atan2, cos, degrees, hypot, pi, radians, sin
+from math import atan2, cos, degrees, hypot, radians, sin
 from random import Random
 
-DEEP = -8.0  # top of the stone beside a wall; ships hang 5 m under the dock deck
-NOTCH_M = 7.0  # a ship needs twice this between two walls
+LOW = -10.8  # what stands beside a wall is no higher than 2.7 m over this; ships hang 5 m under the dock deck
 ROOF_DROP = 0.5
 EDGE = 0.55  # the edge of a roof stands so much above it (station_kit/facade.py)
 WALL_M = 1.4  # a wall is as thick as this outside a room
-HALF = {"a": (6, 5), "b": (7.5, 4.5), "c": (5, 5), "d": (9, 7), "e": (4, 3.4)}
-TALL = {"a": 10, "b": 8, "c": 13, "d": 10, "e": 6}
 
 
 class Site:
@@ -69,68 +66,12 @@ def grid(site, step, reach):
             yield x0 + (i + 0.5 * (j % 2)) * step, y0 + j * step
 
 
-def notch(site, x, y):
-    """Can no ship come here? The outline of a wing is closed to them, and so is a gap too narrow for one: every
-    circle of NOTCH_M that holds this point touches a wall."""
-    for w in site.plan["wings"]:
-        u, v = site.into(w["id"], x, y)
-        x0, y0, x1, y1 = w["bounds"]
-        if x0 + 2 < u < x1 - 2 and y0 + 2 < v < y1 - 2:
-            return True
-    for k in range(24):
-        for r in (0, NOTCH_M * 0.5, NOTCH_M * 0.97):
-            a = 2 * pi * k / 24
-            if site.far(x + r * cos(a), y + r * sin(a)) > NOTCH_M:
-                return False
-    return True
-
-
-def stones(site, q):
-    out = []
-    height = lambda r: ((r["deck"] - 2) * 5, (r["deck"] - 2 + r.get("storeys", 1)) * 5)
-
-    def put(kind, x, y, top, k):
-        """No stone comes through a wall: it shrinks, or stays away."""
-        for _ in range(6):
-            low = top - TALL[kind] * k
-            near = [r for r in site.rooms if height(r)[0] - 3 < top and height(r)[1] > low]
-            if not near or HALF[kind][0] * k * 0.92 < site.far(x, y, near) + WALL_M:
-                break
-            k *= 0.82
-        else:
-            return
-        out.append([f"outpost.rock.{kind}", x, y, top - TALL[kind] * k, q.uniform(0, 360), k])
-
-    # The body: large stones deep down, further out the deeper.
-    for x, y in grid(site, 12, 36):
-        x, y = x + q.uniform(-3, 3), y + q.uniform(-3, 3)
-        d = site.far(x, y)
-        if d > 34 or q.random() < (d - 20) / 24:
-            continue
-        kind, k = q.choice("aabdd"), q.uniform(1.6, 2.3)
-        # Under a hangar it lies lower still.
-        hangar = min([99.0] + [site.far(x, y, [r]) for r in site.rooms if r["deck"] < 0])
-        put(kind, x, y, -19 - q.uniform(0, 3) if hangar < 4 else DEEP - 1.5 - d * 0.45 - q.uniform(0, 4), k)
-    # A broken edge close to the walls.
-    for x, y in grid(site, 7.5, 9):
-        x, y = x + q.uniform(-2, 2), y + q.uniform(-2, 2)
-        d = site.far(x, y)
-        if 1.0 < d < 9 and q.random() < 0.75:
-            put(q.choice("abce"), x, y, DEEP - q.uniform(0, 3.5) - d * 0.2, q.uniform(0.7, 1.15))
-    # Notches between the wings are full of it, nearly up to the roofs.
-    for x, y in grid(site, 5, 4):
-        x, y = x + q.uniform(-1.2, 1.2), y + q.uniform(-1.2, 1.2)
-        d = site.far(x, y)
-        if d > 1.2 and notch(site, x, y):
-            kind = q.choice("aceb")
-            put(kind, x, y, q.uniform(0.5, 5.5), 1.0)
-    return out
-
-
 def rows(plan):
-    """Where everything stands, by hand for this plan; heights are measured from the main deck."""
+    """Where everything stands, by hand for this plan; heights are measured from the main deck. The stone itself comes
+    from the plan (`rock`), and so do the level places in it: what stands on one names its height."""
     site, q = Site(plan), Random(f"{plan['id']}-{plan['revision']}-outside")
-    out = stones(site, q)
+    out = []
+    flats = {tuple(f[:2]): f[3] for f in plan["rock"]["flats"]}
 
     def on(wing, piece, x, y, turn=0.0, z=None, k=1.0, sink=0.0):
         """On the roof of a wing, or at a height."""
@@ -139,46 +80,92 @@ def rows(plan):
         assert up is not None, (piece, wing, x, y, "no roof there")
         out.append([f"outpost.{piece}", *at, up - sink, site.wings[wing]["angleDeg"] + turn, k])
 
+    def ground(piece, x, y, turn=0.0, z=0.0, k=1.0):
+        """In the rock, metres of the station."""
+        out.append([f"outpost.{piece}", x, y, z, turn, k])
+
+    def towards(a, b):
+        """The turn that makes the front (-Y) of a piece at `a` look to `b`."""
+        return degrees(atan2(b[1] - a[1], b[0] - a[0])) + 90
+
     # The mast is what one looks for from far away: it stands in the rock beside the hall.
-    on("core", "tower", 37.5, 18.2, z=1.5)
-    # Stone that comes over the edges of the old halls.
-    for wing, x, y, kind, k, sink in (("core", 10.8, 9.5, "e", 0.62, 1.6), ("core", 31.0, 8.6, "e", 0.7, 1.6), ("core", 11.0, 24.6, "e", 0.6, 1.4),
-                                      ("core", 43.0, 24.2, "e", 0.66, 1.6), ("core", 14.0, 7.0, "e", 0.6, 1.6), ("west", 2.9, 9.4, "e", 0.7, 1.7), ("west", 20.0, 15.2, "e", 0.75, 1.7),
-                                      ("east", 3.0, 11.2, "e", 0.7, 1.6), ("east", 24.2, -13.0, "e", 0.7, 1.7), ("east", 8.2, -13.2, "e", 0.55, 1.4)):
-        on(wing, f"rock.{kind}", x, y, q.uniform(0, 360), None, k, sink * 1.5)
-    # Works on the roofs: tanks over the pumps, silos over the breakers, cabins over the cabins.
+    ground("tower", 41, 21.5, 0, flats[41, 21.5])
+    # The pit: a belt climbs out of it to the crusher, a tunnel opens on a bench.
+    foot, mouth = (24.2, -43.0), (22.0, -12.9)
+    ground("conveyor.30", *foot, degrees(atan2(mouth[1] - foot[1], mouth[0] - foot[0])), -12.7)
+    ground("crusher.house", 22, -12.5, 0, flats[22, -12.5])
+    for cut in plan["rock"]["cuts"]:
+        if "end" not in cut:
+            ground("portal", *cut["a"], towards(cut["a"], cut["b"]), cut["z"])
+    ground("rubble", 27, -53, 20, -13.2)
+    ground("rubble", 32.5, -44, 200, -13.2, 0.8)
+    ground("flood.warm", 33.5, -50.5, 50, -13.1)
+    ground("rig", 47, -70, 170, flats[47, -68], 0.95)
+    ground("flood.dead", 50.6, -65.6, 100, flats[47, -68])
+    # The old shaft fell in, and people still go down there.
+    ground("shaft.fallen", -20, -46, 25, flats[-20, -46])
+    ground("cabins", -31.6, -50.4, 120, flats[-34, -52], 0.8)
+    ground("flood.green", -10.8, -41.2, 210, flats[-20, -46])
+    ground("silo", -46.6, -47.4, 0, flats[-45, -46] - 1.5)
+    ground("silo", -42.2, -45.0, 60, flats[-45, -46] - 2.4)
+    ground("dome", 56, 24, 10, flats[56, 24], 1.05)
+    ground("flood", 60.4, 20.8, 60, flats[56, 24])
+    # Works on the roofs: tanks over the pumps, cabins over the cabins.
     on("core", "tank", 39.0, 26.0)
     on("core", "tank", 39.0, 29.9, 180)
-    on("core", "silo", 41.6, 20.6, 20, z=-3.0)
-    on("core", "dome", 27.0, 12.2)
     on("core", "aerials", 14.0, 13.6)
-    on("core", "silo", 33.4, -1.0, 0, z=-3.2)
-    on("core", "silo", 33.6, 4.2, 40, z=-2.4)
-    on("core", "pipe.up", 22.0, -8.2, 0, z=-4.5)
-    on("core", "pipe.up", 19.4, -8.4, 0, z=-5.0)
-    on("core", "cabins", 38.4, 10.2, -8, z=-1.4)
+    on("core", "patch.a", 21.5, 28.5, 0, None)
+    on("core", "tarp", 27.5, 2.0, 12)
+    on("core", "patch.c", 17.5, -1.5, 90)
     on("west", "cabins", 11.2, 13.0, 0)
     on("west", "pipe.8", 11.0, 1.4, 0)
     on("west", "aerials", 4.0, 13.0, 30)
+    on("west", "patch.c", 17.6, 5.0, 0)
     on("east", "tank", 16.0, 10.0)
     on("east", "pipe.8", 6.0, 2.0, 0)
     on("east", "pipe.8", 14.0, 2.0, 0)
-    on("east", "silo", 3.4, -4.0, 0, k=0.62)
-    # Half a freighter lies where it struck, on the stone south of the halls.
-    on("core", "wreck", 4.0, -12.0, -28, z=DEEP - 1.0, k=1.15)
-    # Pads: red lamps along the edges, on the second one every fourth is burnt out; one cold floodlight each.
-    for wing, bad in (("pad", 0), ("east-pad", 4)):
-        n = 0
-        edge = [(x, y) for y in (-0.6, 40.6) for x in range(2, 52, 4)] + [(x, y) for x in (52.6,) for y in range(4, 40, 4)]
-        for x, y in edge:
-            n += 1
-            dead = n % bad == 0 if bad else n in (5, 17)
-            on(wing, "lamp.dead" if dead else "lamp.red", x, y, 0, z=site.roof(wing, 4, 4) + EDGE)
-        on(wing, "scars", 26, 20, 0, z=site.roof(wing, 4, 4) + 1.03)
-        on(wing, "flood", 53.3, 24.6, 262)
-        on(wing, "cabins", 59.5, 6.5, 0, z=-1.5, k=0.95)
-        on(wing, "tank", 59.0, 33.0, 80, z=-1.5)
-        on(wing, "aerials", 64.2, 15.8, 0)
+    on("east", "patch.b", 12.5, -7.5, 0)
+
+    # Two pads that nobody would take for each other. The first lies half in the hill, the second hangs over the void.
+    print_z = lambda wing: site.roof(wing, 4, 4) + 1.03
+    edge = [(x, y) for y in (-0.6, 40.6) for x in range(2, 52, 4)] + [(52.6, y) for y in range(4, 40, 4)]
+    under = plan["rock"]["covers"]
+    for wing, dead in (("pad", (5, 9, 17, 18)), ("east-pad", (2, 3, 7, 11, 12, 13, 16, 20, 24, 25, 29, 31))):
+        for n, (x, y) in enumerate(edge, 1):
+            at = site.out(wing, x, y)
+            if all(hypot(at[0] - cx, at[1] - cy) > r + 0.6 for cx, cy, r, _ in under):
+                on(wing, "lamp.dead" if n in dead else "lamp.red", x, y, 0, z=site.roof(wing, 4, 4) + EDGE)
+        on(wing, "scars", 26, 20, 0, z=print_z(wing))
+        on(wing, "scorch", 0.2, 20, -90, z=print_z(wing) - 0.02)
+    on("pad", "paint.ours", 9.0, 20.0, 90, z=print_z("pad") + 0.02)
+    on("pad", "flood.red", 53.3, 21.0, 262)
+    on("pad", "cabins", 59.5, 21.5, 0, k=0.9)
+    on("pad", "patch.c", 45.5, 21.0, 0, z=print_z("pad"))
+    on("east-pad", "paint.pay", 9.0, 20.0, 270, z=print_z("east-pad") + 0.02)
+    on("east-pad", "patch.a", 20.0, 6.0, 0, z=print_z("east-pad"))
+    on("east-pad", "patch.b", 45.6, 10.5, 0, z=print_z("east-pad"))
+    on("east-pad", "patch.a", 34.0, 34.4, 180, z=print_z("east-pad"))
+    on("east-pad", "patch.c", 46.5, 30.0, 90, z=print_z("east-pad"))
+    on("east-pad", "tarp", 20.5, 34.0, -8, z=print_z("east-pad"))
+    on("east-pad", "flood.warm", 53.3, 24.6, 262)
+    on("east-pad", "flood.dead", 53.3, 15.4, 280)
+    on("east-pad", "tank", 60.0, 23.4, 0)
+    on("east-pad", "aerials", 63.4, 16.0, 0)
+    side = {-1: -1.0 - WALL_M / 2, 1: 41.0 + WALL_M / 2}
+    top = site.roof("east-pad", 4, 4) + EDGE
+    on("east-pad", "hoses", 13.0, side[-1], 0, z=top)
+    on("east-pad", "hoses", 40.0, side[-1], 0, z=top)
+    on("east-pad", "hoses", 28.0, side[1], 180, z=top)
+    # The trusses that carry it start in the hill.
+    on("east-pad", "truss.28", 53.0, side[-1] - 1.6, 180, z=LOW)
+    on("east-pad", "truss.28", 53.0, side[1] + 1.6, 180, z=LOW)
+    # Somebody's ship is moored beside it, for its parts.
+    on("east-pad", "wreck", 24.0, side[1] + 11.0, 8, z=LOW - 2.6, k=1.0)
+    for x in (20.4, 27.2):
+        on("east-pad", "boom", x, side[1], 180, z=LOW - 1.2)
+    # Half a freighter lies where it struck, on a bench of the pit.
+    ground("wreck", 11, -62.5, 200, -9.6, 0.95)
+
     # Loose stone that keeps the rock company, clear of every way for ships.
     drift = []
     for x, y in grid(site, 11, 30):

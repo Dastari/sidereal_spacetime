@@ -195,7 +195,9 @@ export function worksFields({ rock, boxes }: WorksPlan) {
       });
       // From a low shoulder at the edge it climbs to the top of the hill in ledges.
       const top = sum / share,
-        t = smooth(-1, 19, most) * 2.6 + 0.55 * noise3(seed + 21, x / 17, 0, y / 17),
+        t =
+          smooth(-1, 19, most) * 2.6 +
+          0.55 * noise3(seed + 21, x / 17, 0, y / 17),
         k = Math.floor(t),
         ledge = (k + smooth(0.5, 0.95, t - k)) / 2.6;
       h =
@@ -218,16 +220,6 @@ export function worksFields({ rock, boxes }: WorksPlan) {
     if (h === -Infinity) return Math.min(foot.topM + 0.9, low + scree);
     const { deep } = bench(x, y);
     h -= deep;
-    for (const [hx, hy, r, z] of rock.holes ?? []) {
-      const d =
-        Math.hypot(x - hx, y - hy) / r +
-        0.22 * noise3(seed + 27, x / 5, 0, y / 5);
-      if (d < 1) {
-        const t = (1 - d) * 3.2,
-          k = Math.floor(t);
-        h += (z - h) * clamp((k + smooth(0.2, 0.7, t - k)) / 2);
-      }
-    }
     for (const [hx, hy, r, z] of rock.heaps ?? []) {
       const d = Math.hypot(x - hx, y - hy) / r;
       if (d < 1.2)
@@ -238,15 +230,25 @@ export function worksFields({ rock, boxes }: WorksPlan) {
             0.4 * noise3(seed + 28, x / 2.2, 0, y / 2.2),
         );
     }
-    for (const { a, b, halfM, z } of rock.cuts ?? []) {
+    for (const { a, b, halfM, z, end = z } of rock.cuts ?? []) {
       const dx = b[0] - a[0],
         dy = b[1] - a[1],
         t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)),
         d = Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
-      h = Math.min(h, z + Math.max(0, d - halfM) * 5);
+      h = Math.min(h, z + (end - z) * t + Math.max(0, d - halfM) * 5);
     }
     for (const [fx, fy, r, z] of rock.flats ?? [])
       h += (z - h) * smooth(r + 2.2, r, Math.hypot(x - fx, y - fy));
+    for (const [hx, hy, r, z] of rock.holes ?? []) {
+      const d =
+        Math.hypot(x - hx, y - hy) / r +
+        0.14 * noise3(seed + 27, x / 5, 0, y / 5);
+      if (d < 1) {
+        const t = (1 - d) * 5,
+          k = Math.floor(t);
+        h += (z - h) * clamp((k + smooth(0.2, 0.7, t - k)) / 2);
+      }
+    }
     return h + 0.35 * scree * smooth(2, 6, most);
   };
   /** More than 0 in stone. The picture has x, height and z, which is -y of the station. */
@@ -260,8 +262,7 @@ export function worksFields({ rock, boxes }: WorksPlan) {
       top = ground(x, y, most);
     // The wall of the hills: as high as ships its edge is where they stop. Over them it leans back.
     let wall = most + 0.45 * Math.min(0.4, ragged) - 0.15;
-    if (h > SHIP_TOP_M - 3)
-      wall -= 0.35 * (h - SHIP_TOP_M + 3) - 0.6 * ragged;
+    if (h > SHIP_TOP_M - 3) wall -= 0.35 * (h - SHIP_TOP_M + 3) - 0.6 * ragged;
     if (h < SHIP_LOW_M + 1.5) wall += 1.1 * (SHIP_LOW_M + 1.5 - h);
     // The low foot runs out in blocks, each broken off at another place.
     cells3(seed + 3, x / 19, 0.5, z / 19, cell);
@@ -289,9 +290,12 @@ export function worksFields({ rock, boxes }: WorksPlan) {
           ),
         );
     }
+    const fars = turned.map((b) => beside(b, x, y));
+    // It lies on a roof, and hangs over its edge no farther than a ship would notice.
+    if (over > -1) over = Math.min(over, Math.max(most, 1 - Math.min(...fars)));
     v = Math.max(v, over);
-    for (const b of turned) {
-      const far = beside(b, x, y);
+    for (const [i, b] of turned.entries()) {
+      const far = fars[i]!;
       if (far > 12) continue;
       // Over a roof only what lies on it on purpose; beside it the stone may stand higher.
       const room = Math.max(far - WALL_M, b.low - h, h - b.top),
@@ -456,7 +460,9 @@ function paint(
       const [dx, dy, dz] = [lamp.x - x, lamp.h - h, lamp.z - z],
         d = Math.hypot(dx, dy, dz);
       if (d > lamp.reach * 1.6) continue;
-      const facing = clamp(0.25 + 0.75 * ((a * dx + b * dy + c * dz) / (d || 1))),
+      const facing = clamp(
+          0.25 + 0.75 * ((a * dx + b * dy + c * dz) / (d || 1)),
+        ),
         w =
           (4.2 * facing * smooth(1.6, 0.1, d / lamp.reach)) /
           (1 + (2.2 * d) / lamp.reach) ** 2;
