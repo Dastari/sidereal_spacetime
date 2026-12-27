@@ -72,6 +72,7 @@ it("does not blow up what was already broken when it came into view", () => {
   layer.set("55,31|turret|x", 0);
   layer.set("55,31|turret|x", 10);
   const seen = look(1000);
+  expect(seen(Shape.Burn)).toBeGreaterThan(5);
   expect(seen(Shape.Gas) + seen(Shape.Fire) + seen(Shape.Billow)).toBe(0);
   // It still sparks now and then, and stops with the ship.
   expect(fx.busy).toBe(true);
@@ -93,7 +94,11 @@ it("takes a lost ship apart in a row of blasts and lets the wreck burn out", () 
   layer.set("55,31 -56,-1||x", 4100);
   look(120_000);
   layer.set("55,31 -56,-1||x", 120_100);
-  expect(look(121_000)(Shape.Fire)).toBe(0);
+  const wreck = look(121_000);
+  expect(wreck(Shape.Fire)).toBe(0);
+  // It stays burnt until somebody saves it.
+  expect(wreck(Shape.Burn)).toBeGreaterThan(5);
+  layer.set("", 121_100);
   expect(fx.busy).toBe(false);
   scene.dispose();
 });

@@ -31,7 +31,7 @@ export interface Spot {
 export type PartKind = "gun" | "engine" | "shield" | "other";
 
 interface Trouble extends Spot {
-  kind: "air" | "fire" | "sparks";
+  kind: "air" | "fire" | "sparks" | "core" | "scar";
   size: number;
   start: number;
   /** Milliseconds; for sparks that go on until the repair, Infinity. */
@@ -45,7 +45,8 @@ interface Later {
   run(now: number): void;
 }
 
-const MOST = 72,
+const MOST = 140,
+  CORE_MS = 2600,
   AIR_MS = 5200,
   FIRE_MS = 15_000,
   GAS = 0xcfe4f7,
@@ -212,8 +213,22 @@ function create() {
         soon(now + core, (at) => {
           if (root.isDisposed()) return;
           burst("blast", middle, Math.max(8, radiusM * 1.15), struck, at);
+          // Above the whole ship, or the hull would hide it.
+          const over = { ...middle, y: struck.top + 1.5 };
+          trouble("core", over, radiusM, at, CORE_MS, of);
           trouble("fire", middle, 1.6 + radiusM / 10, at, FIRE_MS * 2, of);
         });
+    },
+    /** The burnt hull of a wreck, for as long as it is one. */
+    scars(spots: readonly Spot[], radiusM: number, now: number, of: object) {
+      spots.forEach((spot, i) =>
+        trouble(
+          "scar",
+          spot,
+          radiusM * (0.13 + 0.17 * dice(i * 5 + spot.x)),
+          ...([now, Infinity, of] as const),
+        ),
+      );
     },
     draw(
       ...[batch, at, now, scale, many, reduced]: [
@@ -240,12 +255,102 @@ function create() {
         find(one);
         if (one.kind === "air") air(batch, one, t, s, many, reduced);
         else if (one.kind === "fire") fire(batch, one, t, s, many, reduced);
+        else if (one.kind === "core") core(batch, one, t, now, many, reduced);
+        else if (one.kind === "scar")
+          batch.piece(
+            Shape.Burn,
+            ...([place.x, place.y + 0.08, place.z, one.size] as const),
+            ...([one.seed * 6.283, FLAME] as const),
+            // Its cracks still glow a little, now more and now less.
+            reduced
+              ? 0.3
+              : 0.27 + 0.07 * Math.sin(now * 0.0011 + one.seed * 40),
+            one.seed,
+          );
         else if (!reduced) sparks(batch, one, t, s, many);
       }
       impacts.draw(batch, at, now, scale, many, reduced);
     },
   };
 
+  /** The core of a ship goes: light on everything around, fire over the whole hull, a wave of gas and burning pieces. */
+  function core(
+    batch: CombatBatch,
+    { seed, size: R }: Trouble,
+    ms: number,
+    now: number,
+    many: number,
+    reduced: boolean,
+  ) {
+    const { x, y, z } = place,
+      t = ms / 1000,
+      slow = Math.min(1.5, Math.max(0.8, (R / 18) ** 0.5)),
+      bright = reduced ? 0.35 : 1;
+    const light = 1 - t / (1.5 * slow);
+    if (light > 0)
+      batch.piece(
+        Shape.Wash,
+        ...([x, y + 1, z, R * 5.5, 0, 0xffa24a] as const),
+        ...([0.75 * light ** 2 * bright, 0] as const),
+      );
+    const flash = 1 - t / (0.26 * slow);
+    if (flash > 0 && !reduced) {
+      const power = flash * limit(now, R);
+      batch.flash(x, y + 1.2, z, R * (1.9 - 0.5 * flash), 0xffc27a, 2 * power);
+      batch.flash(x, y + 1.3, z, R * 0.95, 0xffffff, 2 * power * flash);
+    }
+    // The gas runs ahead of the fire.
+    for (const [late, far, power] of [
+      [0, 3.4, 1.1],
+      [0.16, 2.3, 0.7],
+    ] as const) {
+      const u = (t - late) / (1.25 * slow);
+      if (u <= 0 || u >= 1) continue;
+      const wide = R * (0.4 + far * (1 - (1 - u) ** 2.2));
+      batch.strip(
+        ...([Shape.Shock, x, y + 0.9, z - wide, 0, 1, wide * 2, wide] as const),
+        ...([0xffb766, power * (1 - u) ** 1.5 * bright] as const),
+      );
+    }
+    const balls = Math.max(5, Math.round(11 * many));
+    for (let i = 0; i < balls; i++) {
+      const h = dice(seed * 19 + i),
+        g = dice(seed * 43 + i * 3),
+        age = (t - 0.34 * (i / balls) * slow) / ((0.95 + 0.75 * h) * slow);
+      if (age <= 0 || age >= 1) continue;
+      const a = i * 2.4 + seed * 6,
+        off = i ? R * (0.18 + 0.5 * g) * (0.7 + 0.75 * age) : 0,
+        r =
+          R * (i ? 0.27 + 0.2 * h : 0.62) * (0.5 + 0.8 * (1 - (1 - age) ** 3));
+      batch.piece(
+        ...([Shape.Fire, x + Math.sin(a) * off, y + 0.5 + i * 0.03] as const),
+        ...([z + Math.cos(a) * off, r, h * 6.283, FLAME, age, h] as const),
+      );
+    }
+    if (reduced) return;
+    // Pieces that burn as they fly, each with its own tail.
+    const n = Math.round(13 * many);
+    for (let i = 0; i < n; i++) {
+      const h = dice(seed * 83 + i),
+        g = dice(seed * 61 + i * 7),
+        lasts = (1.3 + 1.2 * h) * slow,
+        v = t / lasts;
+      if (v >= 1) continue;
+      const a = (i / n) * 6.283 + g,
+        sx = Math.sin(a),
+        sz = Math.cos(a),
+        d = R * (0.3 + (1.3 + 1.9 * h) * t);
+      batch.strip(
+        ...([Shape.Wake, x + sx * (d - R * 0.6 * (1 - v)), y + 0.7] as const),
+        ...([z + sz * (d - R * 0.6 * (1 - v)), sx, sz] as const),
+        ...([R * 0.6 * (1 - v), R * 0.035, FLAME, 0.9 * (1 - v)] as const),
+      );
+      batch.piece(
+        ...([Shape.Fire, x + sx * d, y + 0.75, z + sz * d] as const),
+        ...([R * 0.075 * (0.7 + h), a, FLAME, 0.1 + 0.8 * v, g] as const),
+      );
+    }
+  }
   function air(
     batch: CombatBatch,
     { seed, size, lasts }: Trouble,
