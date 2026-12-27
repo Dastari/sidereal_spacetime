@@ -35106,7 +35106,7 @@
     "group": "Interiors",
     "category": "Conveyors",
     "path": "/assets/factory/conveyor/r003/stock-2.glb",
-    "triangles": 26145,
+    "triangles": 26351,
     "materials": ["stock"]
   },
   {
@@ -54226,6 +54226,19 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/engine.stand.3",
+    "name": "Engine stand 3",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 1652,
+    "piece": {
+      "set": "station",
+      "id": "engine.stand.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/frame.target",
     "name": "Frame target",
     "group": "Interiors",
@@ -54252,6 +54265,19 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/hull.section.6",
+    "name": "Hull section 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 4466,
+    "piece": {
+      "set": "station",
+      "id": "hull.section.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/leg.test",
     "name": "Leg test",
     "group": "Interiors",
@@ -54273,6 +54299,32 @@
     "piece": {
       "set": "station",
       "id": "pad.drone"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/plate.hull.2",
+    "name": "Plate hull 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 412,
+    "piece": {
+      "set": "station",
+      "id": "plate.hull.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/plate.hull.open.2",
+    "name": "Plate hull open 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 782,
+    "piece": {
+      "set": "station",
+      "id": "plate.hull.open.2"
     }
   },
   {
@@ -55136,6 +55188,19 @@
   {
     "path": "/assets/station/furnish-r008/den.glb",
     "materials": [],
+    "id": "station/furnish-r008/den/den.bucket.drip",
+    "name": "Den bucket drip",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 354,
+    "piece": {
+      "set": "station",
+      "id": "den.bucket.drip"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
     "id": "station/furnish-r008/den/den.bullets.2",
     "name": "Den bullets 2",
     "group": "Interiors",
@@ -55799,6 +55864,19 @@
   {
     "path": "/assets/station/furnish-r008/den.glb",
     "materials": [],
+    "id": "station/furnish-r008/den/den.pipe.leak",
+    "name": "Den pipe leak",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 1124,
+    "piece": {
+      "set": "station",
+      "id": "den.pipe.leak"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
     "id": "station/furnish-r008/den/den.pledge.3",
     "name": "Den pledge 3",
     "group": "Interiors",
@@ -55989,6 +56067,19 @@
     "piece": {
       "set": "station",
       "id": "den.surgery"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.sweeper",
+    "name": "Den sweeper",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 714,
+    "piece": {
+      "set": "station",
+      "id": "den.sweeper"
     }
   },
   {
@@ -57073,6 +57164,19 @@
   {
     "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
+    "id": "station/furnish-r008/habitat/bunk.open.2",
+    "name": "Bunk open 2",
+    "group": "Interiors",
+    "category": "Station habitat",
+    "triangles": 1866,
+    "piece": {
+      "set": "station",
+      "id": "bunk.open.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/habitat.glb",
+    "materials": [],
     "id": "station/furnish-r008/habitat/camera.stand",
     "name": "Camera stand",
     "group": "Interiors",
@@ -57315,6 +57419,19 @@
     "piece": {
       "set": "station",
       "id": "shelf.linen.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/habitat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/habitat/suit.stand.1",
+    "name": "Suit stand 1",
+    "group": "Interiors",
+    "category": "Station habitat",
+    "triangles": 2198,
+    "piece": {
+      "set": "station",
+      "id": "suit.stand.1"
     }
   },
   {
@@ -58893,6 +59010,19 @@
   {
     "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
+    "id": "station/furnish-r008/seating/rug.10",
+    "name": "Rug 10",
+    "group": "Interiors",
+    "category": "Station seating",
+    "triangles": 40,
+    "piece": {
+      "set": "station",
+      "id": "rug.10"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/seating.glb",
+    "materials": [],
     "id": "station/furnish-r008/seating/rug.3",
     "name": "Rug 3",
     "group": "Interiors",
@@ -59278,6 +59408,97 @@
     "piece": {
       "set": "station",
       "id": "stand.show.pair"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.eaten",
+    "name": "Meal eaten",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 349,
+    "piece": {
+      "set": "station",
+      "id": "meal.eaten"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.plate",
+    "name": "Meal plate",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 382,
+    "piece": {
+      "set": "station",
+      "id": "meal.plate"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.stew",
+    "name": "Meal stew",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 393,
+    "piece": {
+      "set": "station",
+      "id": "meal.stew"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/place.set",
+    "name": "Place set",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 164,
+    "piece": {
+      "set": "station",
+      "id": "place.set"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.caddy",
+    "name": "Top caddy",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 222,
+    "piece": {
+      "set": "station",
+      "id": "top.caddy"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.carafe",
+    "name": "Top carafe",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 214,
+    "piece": {
+      "set": "station",
+      "id": "top.carafe"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.plant",
+    "name": "Top plant",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 258,
+    "piece": {
+      "set": "station",
+      "id": "top.plant"
     }
   },
   {
@@ -66255,7 +66476,7 @@
     "name": "Floor glass run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 314,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.1"
@@ -66268,7 +66489,7 @@
     "name": "Floor glass run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 314,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.2"
@@ -66281,7 +66502,7 @@
     "name": "Floor glass run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 334,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.4"
@@ -66294,7 +66515,7 @@
     "name": "Floor grate run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 266,
+    "triangles": 346,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.1"
@@ -66307,7 +66528,7 @@
     "name": "Floor grate run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 308,
+    "triangles": 388,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.2"
@@ -66320,7 +66541,7 @@
     "name": "Floor grate run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 392,
+    "triangles": 492,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.4"
