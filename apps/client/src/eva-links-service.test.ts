@@ -98,7 +98,11 @@ function setup() {
       shipId: string;
       otherShipId: string;
     }[],
-    visibleAbilityCues: [] as { characterId: string; ability: string }[],
+    visibleAbilityCues: [] as {
+      characterId: string;
+      ability: string;
+      target?: string;
+    }[],
     ownConstructionLocation: [] as {
       characterId: string;
       instanceId: string;
@@ -397,6 +401,13 @@ it("requires a current boarding route and both suits near the same open exterior
     shipId: "b",
     operationId: expect.any(String),
   });
+  data.visibleAbilityCues.push({
+    characterId: "me",
+    ability: "bring-aboard",
+    target: "bea",
+  });
+  expect(paint().get("Bring")).toBeUndefined();
+  expect(paint().text).toContain("Waiting for Bea to say yes");
 });
 
 it("limits incoming links to detach, rejects stale revisions and never replaces an outgoing line", async () => {
