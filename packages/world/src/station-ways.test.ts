@@ -508,6 +508,7 @@ test("a learned code releases only its door and only for its reader in reach", (
   expect(ownLockPanel(as(0))).toEqual(ownLockPanel(as(1)));
   expect(() => operateLock(as(1), args)).toThrow();
   operateLock(as(0), args);
+  expect(ownLockPanel(as(0))[0].status).toBe("Released");
   tick(1);
   expect(db.stationDoorState.id.find("keystone/council--traffic").open).toBe(
     true,
@@ -589,4 +590,19 @@ test("only a signed-in visitor can use local desk controls", () => {
   ]);
   ask("Sign out");
   expect(() => ask("Lights off")).toThrow();
+});
+
+test("an owner's storage has no visitor action even with the exact target and a forged command",()=>{
+ db.ship=table("id");
+ db.ship.insert({id:"ship0",owner:owners[0]});
+ db.propertyLock=table("id");
+ db.inventoryContainerScope={by_instance_deck:{filter:()=>[{containerId:"bin",rootContainerId:"bin",lifecycle:"active",rootKind:"instance",accessX:1,accessY:2}]}};
+ for(const characterId of ["c0","c1"]) db.constructionLocation.insert({characterId,instanceId:"ship0",deckId:"floor"});
+ db.character.id.update({...db.character.id.find("c1"),shipId:"ship0"});
+ const [panel]=ownLockPanel(as(0));
+ const ask=(n:number,action:string)=>operateLock(as(n),{target:panel.target,action,expectedRevision:0n,operationId:"op"});
+ ask(0,"Owner");
+ expect(ownLockPanel(as(1))).toEqual([]);
+ for(const action of ["Open","Automatic","Bypass","Cut","Use code","Issue card","Fit lock"])expect(()=>ask(1,action)).toThrow(/No such control/);
+ expect(db.propertyLock.id.find(panel.target).mode).toBe("Owner");
 });

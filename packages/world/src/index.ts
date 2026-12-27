@@ -854,6 +854,7 @@ import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
+import {expirePasses} from "./station-lock-rights";
 import * as locks from "./station-locks";
 import * as lockTables from "./station-lock-tables";
 import * as stationWays from "./station-ways";
@@ -2679,6 +2680,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    expirePasses(ctx);
     chat.expireChat(ctx);
     playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);

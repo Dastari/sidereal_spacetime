@@ -55,3 +55,22 @@ export function drawLockPanel(
     ),
   );
 }
+
+export const lockPage:import("./kit/gallery-page").KitPage={
+ id:"locks",title:"Locks and security",
+ create(ui){
+ const sample:LockPanel={target:"sample",label:"Computer",grade:2,status:"Locked",actions:["Use card","Use code","Bypass","Automatic","Sign in"]};
+ const panel={...sample};
+ return ({area})=>{
+ const h=lockPanelHeight(panel);
+ drawLockPanel(ui,{...area,w:Math.min(260,area.w),h},panel,action=>{
+ if(action==="Bypass")Object.assign(panel,{status:"NOW · 1 / 3",actions:["Pulse","Stop"]});
+ else if(action==="Sign in")Object.assign(panel,{status:"Local controls",actions:["Messages","Open doors","Lights off","Sign out"]});
+ else if(action==="Stop"||action==="Sign out")Object.assign(panel,sample);
+ else Object.assign(panel,{status:action,actions:["Stop"]});
+ ui.invalidate();
+ });
+ return h;
+ };
+ }
+};

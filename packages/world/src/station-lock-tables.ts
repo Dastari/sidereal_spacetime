@@ -10,7 +10,7 @@ export const accessCard = table(
   },
 );
 export const accessPass = table(
-  { name: "access_pass" },
+  {name:"access_pass",indexes:[{accessor:"by_expiry",algorithm:"btree",columns:["until"]}]},
   {
     id: t.string().primaryKey(),
     source: t.string(),
