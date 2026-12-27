@@ -40,6 +40,17 @@ const sample = (off: ReadonlySet<string>): ComponentControlState => {
       state: "Stands still",
       missing: cut ? ["Its power line is cut"] : [],
     }),
+    part("smelter", "Small smelter", [1, 2], {
+      group: "Production",
+      channels: [],
+      switchable: false,
+      state: "Working",
+      rate: "480/h",
+      figures: [
+        { label: "Makes", value: "Iron ingot" },
+        { label: "Observed rate", value: "480/h (8 in 60 s)" },
+      ],
+    }),
     part("shield", "Shield generator", [3, 1.5], {
       group: "Shields and weapons",
       refusal: "Go to the machine or to a console",

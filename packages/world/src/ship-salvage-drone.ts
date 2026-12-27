@@ -34,7 +34,7 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { scannerDisposition } from "./faction-relations";
-import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
+import { collectPile, holdRefusal } from "./salvage";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
@@ -163,8 +163,8 @@ export function collectSalvageByDrone(
     fail("Another collector has it");
   const bays = salvageDroneBays(binding.doc);
   if (!bays.length) fail("This ship has no drone bay");
-  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
-  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  const refusal = holdRefusal(ctx, pile, shipId);
+  if (refusal) fail(refusal);
   if (enemyNearSalvage(ctx, shipId, actor.id, pose, pile, now))
     fail("Enemy near");
 
@@ -318,7 +318,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       !rest ||
       moved === 0 ||
       apart > bay.rangeM ||
-      !holdHasRoom(ctx, rest, shipId) ||
+      holdRefusal(ctx, rest, shipId) ||
       enemyNearSalvage(ctx, shipId, job.characterId, pose, rest, now) ||
       hullBetween(ctx, pose.systemId, { x: bx, y: by }, rest, shipId)
     ) {

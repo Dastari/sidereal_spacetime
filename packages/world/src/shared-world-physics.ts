@@ -11,12 +11,7 @@ import {
   type Overdriven,
 } from "./afterburner";
 import { dropJets, saveJets } from "./shown-figures";
-import {
-  AFTERBURNER,
-  isMainDrive,
-  pushJets,
-  scaleThrust,
-} from "@sidereal/sim/afterburner";
+import { isMainDrive, pushJets, scaleThrust } from "@sidereal/sim/afterburner";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import {
   darkThrust,
@@ -1089,7 +1084,7 @@ export function stepSharedWorld(
         const ids = (of: typeof isMainDrive) =>
           new Set(control.actuators.filter(of).map((a) => a.id));
         heldBack.set(ship.shipId, ids(heldInTheDark));
-        overdriven.set(ship.shipId, { mode: "", mains: ids(isMainDrive) });
+        overdriven.set(ship.shipId, { mode: "", engines: ids(isMainDrive) });
         controls.push(control);
       } else if (hooks.afterburner) {
         const restingPassive =
@@ -1101,13 +1096,13 @@ export function stepSharedWorld(
             control,
             ship,
             definition.speed.forward,
-            definition.speed.forward * AFTERBURNER.speed,
             { sprint: inField || !!(steered ?? input)?.sprint },
             {
               characterId: actor?.id ?? "",
-              connectionId: actor
-                ? ctx.db.inputControl.characterId.find(actor.id)?.connectionId
-                : undefined,
+              connectionId:
+                actor && piloted && !steered && !inField
+                  ? ctx.db.inputControl.characterId.find(actor.id)?.connectionId
+                  : undefined,
             },
             hooks.afterburner,
           );
@@ -1280,8 +1275,15 @@ export function stepSharedWorld(
       );
       return { ...command, actuators };
     });
-  const consumed = result.consumption.some((s) =>
-    s.actuators.some((a) => a.newtonSeconds > 0),
+  // Preserve the selected fittings until the power solve. A reverse jet may share a
+  // mount with both an ordinary side jet and a forward nozzle.
+  for (const sample of result.consumption) {
+    const drive = overdriven.get(sample.bodyId);
+    if (drive?.mode === "burn" && drive.reverse)
+      sample.reverseBurn = drive.engines;
+  }
+  const consumed = result.consumption.some(
+    (s) => s.reverseBurn?.size || s.actuators.some((a) => a.newtonSeconds > 0),
   );
   report.status = result.exhausted
     ? "exhausted"
