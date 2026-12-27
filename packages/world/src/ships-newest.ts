@@ -33,6 +33,14 @@ import { planPrefabUpgrade, upgradePrefabShip } from "./ship-upgrade";
 import { shipMotionOf } from "./ship-motion";
 import { isShipLockedInTransit } from "./gate-hold";
 import { berthClaimOf } from "./station-berths";
+import { publishedDesignAboard } from "./developer-draft-vessel";
+import { isOwnStation } from "./own-station";
+import {
+  addStationPump,
+  needsStationPump,
+  planStationPump,
+  STATION_PUMP,
+} from "./station-pump";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export const shipNewestWake = table(
@@ -85,6 +93,19 @@ function waiting({ db }: Context, id: string) {
   return "";
 }
 
+/** A station that a player owns grows from its core and has no plan to follow. Only what the core of
+ * today brings and an older one lacks is added. Ships at its collar can stay. */
+function stationWaiting({ db }: Context, id: string) {
+  const { occupantId } = db.station.shipId.find(id) ?? {};
+  if (db.shipBuildQueue.shipId.find(id)) return "being built";
+  if (occupantId) return "occupied helm";
+  if ([...db.constructionPassengerVisit.by_ship.filter(id)].length)
+    return "a guest is aboard";
+  if ([...db.character.by_ship.filter(id)].some((c) => c.connected))
+    return "crew aboard";
+  return "";
+}
+
 function inspect(ctx: Context, shipId: string) {
   const { db } = ctx,
     head = db.constructionInstanceHead.id.find(shipId);
@@ -102,18 +123,25 @@ function inspect(ctx: Context, shipId: string) {
     !!head &&
     db.shipBuild.id.find(shipBuildId(shipId, head.revision))
       ?.blueprintSha256 === head.blueprintSha256;
+  // What a developer published and gave to this ship stays until the game brings a newer plan.
   const currentCustom =
-    custom &&
+    (custom || !!(head && publishedDesignAboard(db, shipId))) &&
     head &&
     prefab === target?.prefabId &&
     head.blueprintId ===
       `trusted-prefab:${prefab}:r${prefabById(prefab)?.revision}`;
-  const targetHash = currentCustom
-    ? head.blueprintSha256
-    : target?.blueprintSha256;
+  const station = !!head && isOwnStation(db, shipId);
+  const targetHash = station
+    ? needsStationPump(db, shipId)
+      ? STATION_PUMP
+      : head.blueprintSha256
+    : currentCustom
+      ? head.blueprintSha256
+      : target?.blueprintSha256;
   const row = {
     shipId,
-    custom,
+    // Its owner builds on it, so what it becomes is in the receipt and not known before.
+    custom: custom || station,
     name: db.ship.id.find(shipId)?.name,
     prefab,
     source: head?.blueprintSha256,
@@ -133,6 +161,24 @@ function inspect(ctx: Context, shipId: string) {
         ? queued.operationId
         : undefined,
   };
+  if (station) {
+    if (targetHash !== STATION_PUMP)
+      return { ...row, action: "current", reason: "" };
+    const reason = stationWaiting(ctx, shipId);
+    if (reason) return { ...row, action: "wait", then: "upgrade", reason };
+    try {
+      return planStationPump(ctx, shipId)
+        ? { ...row, action: "upgrade", reason: "" }
+        : {
+            ...row,
+            target: head.blueprintSha256,
+            action: "current",
+            reason: "no free place for a coolant pump, its owner has to add it",
+          };
+    } catch (error) {
+      return { ...row, action: "refused", reason: String(error) };
+    }
+  }
   if (!head || !target)
     return { ...row, action: "refused", reason: "no trusted family plan" };
   if (head.blueprintSha256 === targetHash) {
@@ -200,6 +246,8 @@ function applyNewest(
   row: ReturnType<typeof inspect>,
   operationId: string,
 ) {
+  if (row.target === STATION_PUMP)
+    return addStationPump(ctx, row.shipId, operationId);
   if (row.action !== "crate")
     return upgradePrefabShip(ctx, upgradeArgs(row, operationId), true);
   const { shipId } = row;
@@ -269,13 +317,16 @@ export function wakeNewest(ctx: Context, { wake }: { wake: Wake }) {
   const { db } = ctx,
     pending = db.shipNewestWake.scheduledId.find(wake.scheduledId);
   if (!pending) return;
-  if (waiting(ctx, pending.shipId)) return;
+  if (pending.target !== STATION_PUMP && waiting(ctx, pending.shipId)) return;
   const row = inspect(ctx, pending.shipId);
+  if (row.action === "wait") return;
   db.shipNewestWake.scheduledId.delete(pending.scheduledId);
   if (
-    row.source !== pending.source ||
+    // Its owner has built on meanwhile: the pump finds its place in the station as it is now.
+    (pending.target !== STATION_PUMP &&
+      (row.source !== pending.source ||
+        row.revision !== String(pending.revision))) ||
     row.target !== pending.target ||
-    row.revision !== String(pending.revision) ||
     validateShipOperatorConfig(ctx) !== pending.principal.toHexString() ||
     row.action === "refused" ||
     row.action === "current"

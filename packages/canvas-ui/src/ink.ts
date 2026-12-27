@@ -467,9 +467,13 @@ export function measureInk(c: CanvasRenderingContext2D) {
       empty(all);
       whole = false;
     },
-    /** The picture is complete. Returns the area of all its ink and the areas
-     * that differ from the one before, in whole device pixels. */
-    end(width: number, height: number): { ink?: Rect; changed: Rect[] } {
+    /** The picture is complete. Returns the area of all its ink, the areas that
+     * differ from the one before and the bands outside of which there is none, in
+     * whole device pixels. */
+    end(
+      width: number,
+      height: number,
+    ): { ink?: Rect; changed: Rect[]; bands?: Rect[] } {
       const full = { x: 0, y: 0, w: width, h: height };
       const area = whole ? full : pixels(all, width, height);
       let changed: Rect[] = [];
@@ -517,13 +521,14 @@ export function measureInk(c: CanvasRenderingContext2D) {
         fresh(now.length);
         gone(old.length);
       }
+      const bands = whole ? undefined : bandsOf(now, width, height);
       const last = now;
       before = whole ? undefined : last;
       now = old ??
         spare ?? { data: new Float64Array(now.data.length), length: 0 };
       spare = whole ? last : undefined;
       loose = undefined;
-      return { ink: area, changed };
+      return { ink: area, changed, bands };
     },
     /** Only `part` was painted, and the picture outside it stays. */
     drop(part: Rect) {
@@ -541,6 +546,65 @@ export function measureInk(c: CanvasRenderingContext2D) {
       at = undefined;
     },
   };
+}
+
+/** So many bands at most, and the picture in so many rows to find them. */
+const BANDS = 3,
+  ROWS = 64;
+/** The parts of the height that hold ink. Most of the picture is empty while
+ * nothing is open, and the empty parts need not be drawn. */
+function bandsOf(
+  { data, length }: { data: Float64Array; length: number },
+  width: number,
+  height: number,
+) {
+  const row = Math.max(1, Math.ceil(height / ROWS)),
+    left = new Float64Array(ROWS).fill(Infinity),
+    right = new Float64Array(ROWS).fill(-Infinity);
+  for (let i = 0; i < length; i += 6) {
+    const from = Math.max(0, Math.floor(data[i + 3]! / row)),
+      to = Math.min(ROWS - 1, Math.floor(data[i + 5]! / row));
+    for (let n = from; n <= to; n++) {
+      left[n] = Math.min(left[n]!, data[i + 2]!);
+      right[n] = Math.max(right[n]!, data[i + 4]!);
+    }
+  }
+  const bands: Rect[] = [];
+  let open: Rect | undefined;
+  for (let n = 0; n < ROWS && n * row < height; n++) {
+    const x = Math.max(0, Math.floor(left[n]!)),
+      w = Math.min(width, Math.ceil(right[n]!)) - x;
+    if (!(w > 0)) {
+      open = undefined;
+      continue;
+    }
+    const part = { x, y: n * row, w, h: Math.min(row, height - n * row) };
+    if (open) Object.assign(open, unite(open, part));
+    else bands.push((open = part));
+  }
+  while (bands.length > BANDS) {
+    const gap = (i: number) => bands[i + 1]!.y - bands[i]!.y - bands[i]!.h;
+    let least = 0;
+    for (let i = 1; i < bands.length - 1; i++)
+      if (gap(i) < gap(least)) least = i;
+    bands.splice(least, 2, unite(bands[least], bands[least + 1])!);
+  }
+  return bands;
+}
+
+/** With a part that was painted later. Bands never lie on each other: ink that is
+ * drawn twice shines too much. */
+export function widenBands(bands: readonly Rect[], part: Rect): Rect[] {
+  let all = part;
+  const apart: Rect[] = [];
+  for (const band of [...bands].sort((a, b) => a.y - b.y))
+    if (band.y < all.y + all.h && all.y < band.y + band.h)
+      all = unite(all, band)!;
+    else apart.push(band);
+  // It has grown, and may now reach one that was passed.
+  return apart.some((b) => b.y < all.y + all.h && all.y < b.y + b.h)
+    ? widenBands(apart, all)
+    : [...apart, all];
 }
 
 export const unite = (a: Rect | undefined, b: Rect | undefined) => {
