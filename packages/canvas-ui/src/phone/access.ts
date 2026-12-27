@@ -13,6 +13,7 @@ import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
+import { lockHelp, lockStatusWords, lockWord } from "../lock-panel";
 
 const panel = (ui: CanvasUI) =>
   local(ui, "station-access", () => ({ open: "", scroll: scrollState() }));
@@ -89,7 +90,7 @@ export function accessPage(
     if (lock) {
       const signal = lock.status.startsWith("NOW");
       note(
-        "Grade " + lock.grade + " · " + lock.status,
+        "Grade " + lock.grade + " · " + lockStatusWords(lock.status),
         signal ? palette.green : palette.gold,
       );
       const cols = w >= 510 ? 3 : w >= 306 ? 2 : 1,
@@ -98,7 +99,7 @@ export function accessPage(
         drawButton(
           ui,
           "lock-" + lock.target + "-" + action,
-          action,
+          lockWord(action),
           {
             x: x + (i % cols) * (width + 8),
             y: y + Math.floor(i / cols) * 56,
@@ -114,6 +115,7 @@ export function accessPage(
         );
       });
       y += Math.ceil(lock.actions.length / cols) * 56;
+      for (const line of lockHelp(lock)) note(line);
     } else if (s.stationLift) {
       const lift = s.stationLift;
       y += drawStationLiftPanel(ui, { ...area, y }, lift, (d) =>

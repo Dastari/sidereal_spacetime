@@ -22,6 +22,8 @@ import {
   type StatusItem,
   type ToolbarItem,
   type TreeItem,
+  clockText,
+  dateText,
 } from "@sidereal/canvas-ui/kit";
 import { createTalkPortrait, createTalkWindow } from "@sidereal/canvas-ui/talk";
 import { npcProfile } from "@sidereal/content/npcs";
@@ -199,8 +201,7 @@ const parseStory = (json: string | undefined) =>
 function formatMicrosTime(micros: bigint) {
   const ms = Number(micros / 1000n);
   if (!Number.isFinite(ms) || ms <= 0) return "--:--";
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return clockText(ms);
 }
 
 interface Work {
@@ -920,7 +921,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       [
         p.by && `by ${p.by}`,
         Number(p.micros) &&
-          new Date(Number(p.micros) / 1000).toLocaleDateString(undefined, {
+          dateText(Number(p.micros) / 1000, {
             day: "numeric",
             month: "short",
             year: "numeric",

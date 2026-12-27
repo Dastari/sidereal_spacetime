@@ -24,7 +24,7 @@ type Target = Pick<
 
 export function condition(row: AirReading) {
   if (row.exposureSeverity === "vacuum") return "Vacuum";
-  if (row.exposureSeverity === "hypoxia") return "Hypoxia";
+  if (row.exposureSeverity === "hypoxia") return "Too little oxygen";
   return row.breathable ? "Breathable" : "Unsafe air";
 }
 export function pressure(row: AirReading) {

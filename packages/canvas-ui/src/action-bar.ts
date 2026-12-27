@@ -287,8 +287,13 @@ export function drawActionBar(
       rarity: entry ? itemRarity(entry.definition.id) : "common",
     });
     const cx = box.x + box.w / 2;
-    const cy = box.y + box.h / 2 + (narrow ? 8 : 4);
-    const side = Math.max(1, Math.min(box.w - 5, box.h - (narrow ? 22 : 10)));
+    // Without a key above it the picture has the whole place.
+    const keyed = ui.pointerType !== "touch",
+      cy = box.y + box.h / 2 + (keyed ? (narrow ? 8 : 4) : 0);
+    const side = Math.max(
+      1,
+      Math.min(box.w - 5, box.h - (narrow && keyed ? 22 : 10)),
+    );
     if (entry) {
       options.icon(ui, entry.definition, {
         x: cx - side / 2,

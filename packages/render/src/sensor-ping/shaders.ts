@@ -188,6 +188,8 @@ void main(){
  // Close by only the edges are lit. Far away, and in the fog, all of it is a hologram.
  float whole=max(smoothstep(70.,330.,len)*.8,hidden);
  if(kind>3.5&&kind<4.5)whole=max(whole,.75);
+ // A ship that is small in the picture is little more than its outline, and on white paint that is lost.
+ if(kind>.5&&kind<1.5)whole=max(whole,.8*smoothstep(.1,.32,pixel.w*here.z));
  float key=.5+.5*clamp(dot(n,normalize(vec3(-.5,.7,.5))),0.,1.);
  float face=(.10+.30*key+.20*fine+.12*block+.35*rim*rim*rim)*mix(.13,1.,whole);
  if(kind>4.5){line*=.5;face*=.3;whole*=.4;}

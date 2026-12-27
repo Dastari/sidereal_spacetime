@@ -28,10 +28,10 @@ export function jobCards(
         (job.state === "waiting"
           ? "Ready in " + job.waitMin + " min"
           : undefined));
-    const text = [
+    // Each of them a line of its own: run together they read as one sentence.
+    const said = [
       job.text,
       job.rule,
-      job.step,
       active
         ? "Point " +
           (job.pointsDone + 1) +
@@ -43,11 +43,17 @@ export function jobCards(
           : undefined,
       sure ? "The wait for the next one stays." : undefined,
       blocked,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    const lines = ui.wrap(text, w, 16, "body");
-    const h = 142 + lines.length * 22;
+    ].filter((text) => text !== undefined);
+    let below = 0;
+    const lines = said.flatMap((text, i) => {
+      if (i) below += 8;
+      return ui.wrap(text, w, 16, "body").map((line) => ({
+        line,
+        plain: i !== 1,
+        y: (below += 22) - 22,
+      }));
+    });
+    const h = 142 + below;
     drawSurface(
       ui,
       { x: r.x, y, w: r.w, h },
@@ -69,14 +75,13 @@ export function jobCards(
         done ? palette.green : palette.gold,
         { segments: job.points },
       );
-    lines.forEach((line, i) =>
-      drawText(ui, line, x, y + 72 + i * 22, {
+    for (const { line, plain, y: at } of lines)
+      drawText(ui, line, x, y + 72 + at, {
         size: 16,
         width: w,
         face: "body",
-        color: sure ? palette.gold : palette.text,
-      }),
-    );
+        color: sure ? palette.gold : plain ? palette.text : palette.muted,
+      });
     const label = active
       ? sure
         ? "Yes, give it up"
