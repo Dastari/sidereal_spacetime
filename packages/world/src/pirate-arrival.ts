@@ -4,6 +4,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import { CAPTURE } from "@sidereal/sim/station-docking";
+import { stepStationPower } from "./station-power";
 import { stationIdentifies } from "./space-witness";
 import type world from "./index";
 
@@ -24,6 +25,7 @@ export function arrivalCheck(
     throw new SenderError(
       "Watch check. Stop before requesting a berth, or turn back. No fee.",
     );
+  stepStationPower(ctx, host.stationId);
   if (!stationIdentifies(ctx, host.stationId, ship.shipId))
     throw new SenderError(
       "Watch needs a clear contact. Come closer or turn back.",
