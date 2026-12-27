@@ -9,11 +9,15 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import type { EvaEntry } from "@sidereal/sim/eva";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import { prefabSeats } from "@sidereal/sim/prefab-seats";
 import {
   constructionCollision,
   constructionProtectedOpenings,
 } from "./construction-doors";
+import { furnishingState } from "./ship-furnishings-tables";
 import { shipPrefabBinding } from "./ship-logic";
 
 type ReadContext = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
@@ -87,9 +91,37 @@ export function waysAround(
       (id) => id === own || id.startsWith(`${own}:`),
     ),
     constructionProtectedOpenings(instance, deckId, true),
+    placesOf(ctx, instance, deckId),
   );
 }
-export function keepsWays(floor: DeckCollisionFrame, doors: readonly Line[]) {
+/** Where people get up from the helm, a seat or a bed, and stand before a switch: with a crate there
+ * they could not get out of the seat. */
+function placesOf(
+  { db }: ReadContext,
+  instance: Instance,
+  deckId: string,
+): P[] {
+  const binding = shipPrefabBinding(db, instance.id);
+  if (!binding || deckId !== instance.spawnDeckId) return [];
+  const { doc, catalog, logic } = binding,
+    helm = prefabFlightModel(doc, catalog).station;
+  return [
+    ...(helm ? [prefabPilotPose(helm).approach] : []),
+    ...prefabSeats(
+      doc,
+      catalog,
+      furnishingState(db, instance.id).overrides,
+    ).map((s) => [s.approachX, s.approachY] as const),
+    ...(logic?.panels ?? [])
+      .filter((p) => p.side === "interior")
+      .map((p) => [p.front[0], p.front[1]] as const),
+  ];
+}
+export function keepsWays(
+  floor: DeckCollisionFrame,
+  doors: readonly Line[],
+  places: readonly P[] = [],
+) {
   const shut = new Set(doors.map(({ id }) => id)),
     frame = without(floor, (id) => shut.has(id)),
     ways: Line[] = doors.map(({ id, a, b }) => {
@@ -105,6 +137,7 @@ export function keepsWays(floor: DeckCollisionFrame, doors: readonly Line[]) {
         b: [m[0] + n[0], m[1] + n[1]],
       };
     });
+  for (const [x, y] of places) ways.push({ id: "place", a: [x, y], b: [x, y] });
   const seen = new Map<string, boolean>(),
     at = ([i, j]: P): P => [i * CELL_M, j * CELL_M],
     free = (cell: P) => {

@@ -11,6 +11,8 @@ import { addGridCrate } from "./grid-storage-test-fixture";
 import { emptyAction } from "./combat";
 import { floorPastCrates, keepsWays } from "./crate-ways";
 import { letGo } from "./crew-carry";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { saveCharacter } from "./character-place";
 import { shipPrefabBinding } from "./ship-logic";
 import { skilledWorld } from "./skilled-world-test-support";
@@ -184,6 +186,7 @@ const floorPlan = () => {
       ],
     } as never,
     [door],
+    [[14.5, 2.5]],
   );
 };
 
@@ -198,6 +201,7 @@ test("a crate that falls closes no passage and no door, also when the door is sh
       ["before the shut door", 11, 1.5, false],
       ["behind it", 12, 1.5, false],
       ["beside it", 11, 0, true],
+      ["where one gets up from a seat", 14, 2, false],
     ] as [string, number, number, boolean][],
     (_, x, y, open) =>
       expect(
@@ -238,6 +242,18 @@ test("without a free place near, a crate stays in the arms, and goes back where 
     x: 7,
     y: -3.5,
   });
+});
+
+test("whoever sits down at the helm with a crate can get up again", () => {
+  const p = hold(),
+    { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!,
+    pose = prefabPilotPose(prefabFlightModel(doc, catalog).station!);
+  expect(p.lift()).toBe("");
+  p.stand(...pose.position);
+  p.operator((ctx) => letGo(ctx, p.me));
+  const [cx, cy] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5),
+    [x, y] = pose.approach;
+  expect(Math.max(Math.abs(cx - x), Math.abs(cy - y))).toBeGreaterThan(0.8);
 });
 
 test("a crate that already stands behind an outer door is passed by whoever comes in", () => {
