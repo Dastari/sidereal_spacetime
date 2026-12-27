@@ -131,8 +131,11 @@ async function buildSmoke(
     .onApplied(() => (ready = true))
     .subscribe([tables.ownBuildingMetal]);
   await wait(() => ready, "metal in the crates");
-  const [seen] = [...db.ownBuildingMetal.iter()];
-  assert(JSON.parse(seen!.goodsJson)["iron-ingot"] >= 24);
+  // The ore crate also appears here. Subscription order is unspecified.
+  const seen = [...db.ownBuildingMetal.iter()].find(
+    (c) => c.containerId === madeBy + "/goods",
+  );
+  assert(seen && JSON.parse(seen.goodsJson)["iron-ingot"] >= 24);
 
   const take = async (store: string, id: string, atLeast: number) => {
     const crateId = `${madeBy}/${store}`;
@@ -141,9 +144,9 @@ async function buildSmoke(
     put(origin[0] + x, origin[1] + y);
     while (carried(id) < atLeast) {
       const find = () =>
-        [...db.ownReachableCargoItems.iter()].find(
-          (i) => i.containerId === crateId && i.definitionId === id,
-        );
+        [...db.ownReachableCargoItems.iter()]
+          .filter((i) => i.containerId === crateId && i.definitionId === id)
+          .sort((a, b) => b.quantity - a.quantity)[0];
       await wait(() => !!find(), `${id} in reach`);
       const before = carried(id);
       await moveItem(p.c, find()!.id, carriedGrids(p.c));
