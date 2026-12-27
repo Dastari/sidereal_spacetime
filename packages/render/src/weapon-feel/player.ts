@@ -1777,6 +1777,8 @@ export function createFeelPlayer(
       void (gone() || effects.blast(shooterId, at, deck, radiusM)),
     /** Parts come off an arena drone, as `createDroneHits` tells it. */
     droneLoss: (event: DroneBreak) => void (gone() || droneLoses(event)),
+    /** For effects that belong to no weapon: they share the pools and the caps. */
+    kit,
     /**
      * A gun handled without firing: an empty trigger, drawn, or put away. `pose` is where it is.
      */

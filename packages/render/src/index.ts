@@ -239,6 +239,8 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
+import { createTornMachines } from "./torn-machines";
+import type { WallQuery } from "./hit-surface";
 import {
   createCombatFx,
   type BodyEffect,
@@ -2363,17 +2365,21 @@ async function buildWorld(
     });
   }
   // r001 weapon effects for every accepted combat action on this deck (local and remote).
+  const wallAhead: WallQuery = (...way) =>
+    (stationVessel
+      ? stationVessel.wall(state.constructionDeckId, ...way)
+      : prefabBeamClip?.wall(...way)) ?? Infinity;
   const fxPlayer = heldItem
     ? createVoxelFxPlayer(scene, shipRoot, {
         onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
-        wall: (...way) =>
-          (stationVessel
-            ? stationVessel.wall(state.constructionDeckId, ...way)
-            : prefabBeamClip?.wall(...way)) ?? Infinity,
+        wall: wallAhead,
       })
     : undefined;
+  const tornMachines =
+    fxPlayer &&
+    createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
   const fieldJolt = createFieldJolt();
@@ -3523,6 +3529,8 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
+    if (cabinShown || stationVessel)
+      tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     const jolted =
