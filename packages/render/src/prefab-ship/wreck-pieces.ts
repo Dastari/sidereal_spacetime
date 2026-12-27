@@ -4,12 +4,13 @@
  * slowly, burn for a while and go out of view in dots.
  */
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { appearFades } from "../appear-fade";
 import type { MeshRole } from "../mesh-roles";
 import type { shipFx } from "../ship-breaks";
-import { cutPiece, prismCut, type Cut } from "./cut-piece";
+import { cutting, prismCut, type Cut } from "./cut-piece";
 
 /** A piece of hull seen from above: no two sides alike, one metre from the middle at the most. */
 export const TORN_OUTLINE = [
@@ -41,6 +42,23 @@ interface Flying extends Drift {
 /** Not more at a time on one ship. */
 const MOST = 30;
 
+/** Milliseconds of cutting in one picture, for all ships together. */
+const CUTTING_MS = 1.2;
+const spent = new WeakMap<Scene, { frame: number; ms: number }>();
+/** Goes on with the work until it is done or this picture has had its share. True when it is done. */
+function cutOn(scene: Scene, work: Iterator<void>) {
+  const frame = scene.getFrameId();
+  let used = spent.get(scene);
+  if (used?.frame !== frame) spent.set(scene, (used = { frame, ms: 0 }));
+  while (used.ms < CUTTING_MS) {
+    const begun = performance.now(),
+      { done } = work.next();
+    used.ms += performance.now() - begun;
+    if (done) return true;
+  }
+  return false;
+}
+
 export function createWreckPieces(
   root: TransformNode,
   node: TransformNode,
@@ -50,10 +68,12 @@ export function createWreckPieces(
   frames: () => InstancedMesh,
 ) {
   const flying: Flying[] = [],
-    /** One cut in a frame, or a salvo would hold up the picture. */
-    cuts: (() => void)[] = [],
+    /** A few steps in each picture, or a salvo would hold it up. */
+    cuts: Generator<void, void>[] = [],
     ready: { when: number; free(now: number): void }[] = [];
   const turn = new Quaternion();
+  /** When the ship was drawn last. */
+  let time = 0;
   const gone = (one: Flying) => {
     fx.end(one.node);
     one.node.dispose();
@@ -78,10 +98,17 @@ export function createWreckPieces(
   return {
     add,
     /** Takes a part along as it stands on the ship. Call before the ship leaves it out. */
-    part(cut: Cut, drift: Drift, now: number, burns: number) {
-      const piece = cutPiece(root, node, cut, role);
-      if (piece) add(piece, drift, now, burns);
-      return !!piece;
+    part(cut: Cut, drift: Drift, burns: number) {
+      const work = cutting(root, node, cut, role);
+      // What stands there now is taken down at once, the rest may take a few pictures.
+      const first = work.next();
+      if (first.done) return;
+      cuts.unshift(
+        (function* () {
+          const piece = yield* work;
+          if (piece) add(piece, drift, time, burns);
+        })(),
+      );
     },
     /** A piece of the hull with the frames under it, `at` on its roof. It comes off at `when`. */
     hull(
@@ -102,13 +129,13 @@ export function createWreckPieces(
           x * halfX * c - z * halfZ * s,
           x * halfX * s + z * halfZ * c,
         ]);
-      cuts.push(() => {
+      const cutOut = function* () {
         // The armour bends down over the edge of the hull, and nothing that stands on it comes along.
         const cut = {
           ...prismCut(at, outline, at.y - 1.3, at.y + 1.15),
           covered: 1.7 * halfX * halfZ,
         };
-        const piece = cutPiece(root, node, cut, role);
+        const piece = yield* cutting(root, node, cut, role);
         if (!piece) return;
         const under = frames();
         under.parent = piece;
@@ -128,15 +155,18 @@ export function createWreckPieces(
             off?.(now);
           },
         });
-      });
+      };
+      cuts.push(cutOut());
     },
     /** Says whether anything moved. */
     step(now: number) {
-      const busy = flying.length + cuts.length > 0;
-      cuts.shift()?.();
+      const busy = flying.length + cuts.length > 0,
+        scene = root.getScene();
+      time = now;
+      while (cuts.length && cutOn(scene, cuts[0]!)) cuts.shift();
       for (let i = ready.length - 1; i >= 0; i--)
         if (now >= ready[i]!.when) ready.splice(i, 1)[0]!.free(now);
-      const fades = appearFades(root.getScene());
+      const fades = appearFades(scene);
       for (const one of [...flying]) {
         const ms = now - one.since,
           t = ms / 1000;
@@ -154,6 +184,7 @@ export function createWreckPieces(
       return busy;
     },
     clear() {
+      for (const work of cuts) work.return();
       cuts.length = ready.length = 0;
       for (const one of [...flying]) gone(one);
     },

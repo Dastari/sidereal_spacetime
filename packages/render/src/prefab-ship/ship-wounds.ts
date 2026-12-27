@@ -832,7 +832,7 @@ export function createShipWoundLayer(
           ),
           lastsMs: 7000 + 3000 * noise(middle[0] + 17),
         },
-        ...([now, 0.35 + size * 0.14] as const),
+        0.35 + size * 0.14,
       );
     }
     for (let i = 0; i < FLYING; i++) {

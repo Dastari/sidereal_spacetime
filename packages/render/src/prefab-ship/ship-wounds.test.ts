@@ -103,6 +103,9 @@ test("a lost ship throws pieces of its hull, and whoever comes later sees only w
     },
     count = (part: string) =>
       scene.getNodes().filter(({ name }) => name.includes(part)).length;
+  // Each look is a picture of its own: the pieces are cut a little in each.
+  let picture = 0;
+  scene.getFrameId = () => picture++;
   const seen = ship();
   seen.set("", 0);
   seen.set("||x", 100);
