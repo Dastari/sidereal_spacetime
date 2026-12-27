@@ -26,9 +26,7 @@ export function leanCatalogue(value: unknown): unknown {
   );
 }
 
-/** Only item-models.ts reads these three catalogues in the browser. Its icon
- * URLs use eight characters of the image hash. Keep the full pins, source
- * models and layout metadata in the original files for the art checks. */
+/** Keep full pins and authoring metadata in the original files for art checks. */
 export function clientCatalogue(
   id: string,
   value: unknown,
@@ -47,6 +45,25 @@ export function clientCatalogue(
       ),
     };
   }
+  // crewStudyUrl and crewAdditionRevision only ask Object.hasOwn to choose
+  // the revision. Keep the part definitions and first animation data intact.
+  const index = id.endsWith("/crew-refit.catalog.json")
+    ? "files"
+    : /\/crew-(?:anims|medical|medical-cap|packs|visors)\.catalog\.json$/.test(
+          id,
+        )
+      ? "packs"
+      : undefined;
+  if (index) {
+    const crew = value as Record<string, object>;
+    return leanCatalogue({
+      ...crew,
+      [index]: Object.fromEntries(
+        Object.keys(crew[index]).map((file) => [file, 1]),
+      ),
+    });
+  }
+  // item-models.ts uses eight characters of each image hash for icon URLs.
   const group = id.endsWith("/item-icons.catalog.json")
     ? "items"
     : /\/(?:ship-part|cabin)-icons\.catalog\.json$/.test(id)
