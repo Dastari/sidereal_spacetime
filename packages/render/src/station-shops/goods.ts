@@ -119,6 +119,10 @@ export function seatGood(
 
 /** A figure on its round plinth fits under the lamp of the stand. */
 const FIGURE_SCALE = 0.94;
+/** The shelves of a shop fill and empty as one, this far from the nearest good, metres: about where
+ * its room comes into sight and goes out of it. An empty shelf means sold out. */
+const GOODS_COME_M = 18,
+  GOODS_STAY_M = 28;
 
 /** What shows a good that is not worn: the address of a file or, for a part of
  * a ship, the bytes that the ships themselves are drawn from. */
@@ -424,13 +428,20 @@ export function createShopGoods(
       look([x, y]: StationPoint, own: boolean) {
         const come: { display: ShopDisplay; distance: number }[] = [];
         let toggled = false;
+        const far = ({ at }: ShopDisplay) => Math.hypot(at[0] - x, at[1] - y),
+          shelves = layout.displays.filter(({ floor }) => !floor),
+          filled = shelves.some(({ id }) => near.has(id)),
+          fill =
+            Math.min(...shelves.map(far)) <
+            (filled ? GOODS_STAY_M : GOODS_COME_M);
         for (const display of layout.displays) {
-          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
+          const distance = far(display),
             was = near.has(display.id),
             // An empty stand means sold out, so what stands on a floor shows
             // from anywhere in its own hall.
             is =
               (own && !!display.floor) ||
+              (!display.floor && fill) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);

@@ -245,7 +245,11 @@ export function attachStationShops(
     /** After `look`: the people behind the counters go on with their day. */
     live(frame: Omit<PeopleFrame, "visible" | "sold" | "dip">) {
       const dip = stationDip(plan, frame.sharedMs);
-      const shift = posts.shift(frame.sharedMs, !!frame.escape);
+      const shift = posts.shift(
+        frame.sharedMs,
+        !!frame.escape,
+        frame.reducedMotion,
+      );
       const moved = visitors.follow(frame.sharedMs, !!frame.escape);
       const changed = people.update({
         ...frame,

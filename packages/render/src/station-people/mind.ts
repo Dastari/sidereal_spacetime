@@ -332,8 +332,8 @@ export function createMind(person: MindOptions) {
     return ((state ^ (state >>> 13)) >>> 0) / 0x100000000;
   };
   const within = (lo: number, hi: number) => lo + random() * (hi - lo);
-  const one = <T>(from: readonly T[]) =>
-    from[Math.floor(random() * from.length)]!;
+  const one = <T>(from: readonly T[]): T | undefined =>
+    from[Math.floor(random() * from.length)];
   const shop = servesShop(person.trade),
     ways: Ways = {
       ...WAYS[person.manner],
@@ -455,12 +455,14 @@ export function createMind(person: MindOptions) {
   }
   const nextJob = (attending: boolean) =>
     begin(
-      attending
+      (attending
         ? one(serving)
         : // Between two jobs people often just stand there.
           act.job !== "rest" && random() < 0.35
           ? "rest"
-          : one(jobs.filter((job) => job !== act.job)),
+          : one(jobs.filter((job) => job !== act.job))) ??
+        // Some on a chair have nothing else to do.
+        "rest",
     );
 
   function follow(sense: Sense, dt: number) {
@@ -816,7 +818,10 @@ export function createMind(person: MindOptions) {
       case "count":
         return at(1.6, 0.7 - ((act.jobS * 1.35) % 5) * 0.3, 0.75);
       default:
-        return undefined;
+        // A guard on a chair looks at the floor until somebody comes by.
+        return person.seated && person.trade === "watch"
+          ? at(0.55, 0.1, 0.3)
+          : undefined;
     }
   }
 }

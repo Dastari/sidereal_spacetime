@@ -47,6 +47,8 @@ export interface StationPost {
   round?: PostRound;
   /** What they see and hear, the security of the station knows. */
   watches?: PostWatch;
+  /** On a bed or a bench with closed eyes: they see and answer nobody. */
+  asleep?: boolean;
   /** Seated at a monitor. During a break the seat stays reserved. */
   cameraDesk?: boolean;
 }
