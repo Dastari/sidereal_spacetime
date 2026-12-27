@@ -169,8 +169,7 @@ def bunks():
     r.put("bench.2", 5.0, 1.0, 180, RED)
     t = r.put("table.low", 5.0, 2.5)
     r.on(t, "top.1", "good.cup")
-    # What people hang up and leave behind while they sleep.
-    r.wall("n", 2.6, ["hooks.2"])
+    # What people leave behind while they sleep.
     r.put("rack.shoes.2", 3.5, 0.5, 180)
     r.put("bag.case", 6.8, 1.0, 20, BLUE)
     r.put("bag.case", 3.4, 5.4, 70, RED)

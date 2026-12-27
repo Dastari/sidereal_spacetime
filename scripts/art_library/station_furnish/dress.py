@@ -284,6 +284,25 @@ def off_rails(placed):
                 yield f"a crane stands off its rails at {x + dx:.1f},{y + dy:.1f}"
 
 
+def over_doors(room, placed, facts):
+    """What hangs on a wall, or lies on something, stays off the leaves and the posts of a door."""
+    r = ROOMS[room]
+    for o in PLAN["doors"]:
+        if room not in (o["a"], o["b"]) or o["kind"] in ("window", "counter"):
+            continue
+        k = 0 if o["axis"] == "x" else 1  # the way the opening runs
+        at, line = o["at"][k] - r["rect"][k], o["at"][1 - k] - r["rect"][1 - k]
+        for piece, x, y, z, turn, _ in placed:
+            (x0, y0, z0), (x1, y1, z1) = facts[piece]["bounds"]
+            if z + z1 < 0.1 or z + z0 > 2.4:
+                continue  # a carpet, or a sign over the door
+            ends = [(x + p, y + q) for p, q in (turned(a, b, turn) for a in (x0, x1) for b in (y0, y1))]
+            along, off = [e[k] - at for e in ends], [e[1 - k] - line for e in ends]
+            half = o["width"] / 2 + 0.24
+            if min(along) < half - 0.02 and max(along) > 0.02 - half and min(off) < 0.36 and max(off) > -0.36:
+                yield f"{piece} hangs over the door to {o['b'] if o['a'] == room else o['a']} at {x:.1f},{y:.1f}"
+
+
 def walk(room, boxes, uses):
     """Problems of a room for people on foot."""
     r = ROOMS[room]
@@ -531,7 +550,7 @@ def check(room, placed, facts, rows=None, check_snap=None):
         check_snap = room not in LEGACY_SNAP_ROOMS
     if check_snap:
         bad += snap_faults(room, placed, facts, rows)
-    return bad + list(chairs(placed, facts)) + list(off_rails(placed)) + ([] if r.get("mood") else list(open_pipes(room, placed, facts))) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
+    return bad + list(chairs(placed, facts)) + list(off_rails(placed)) + ([] if r.get("mood") else list(open_pipes(room, placed, facts)) + list(over_doors(room, placed, facts))) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
 def main():

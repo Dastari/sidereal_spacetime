@@ -735,11 +735,11 @@ def ore():
     """Ore on its way down to the hoppers of the works: four bunkers in a row, and what came in by the piece."""
     r = _bay("ore", 40, 20, 10, (4, 0, 28, 20), side=False, hopper=True)
     for i, x in enumerate((8.0, 14.0, 20.0, 26.0)):
-        r.put("hopper.4", x, 14.5, 0, ("cargo:amber", "cargo:dark")[i % 2])
+        r.put("hopper.4", x, 13.9, 0, ("cargo:amber", "cargo:dark")[i % 2])
     for x in (8.0, 20.0):  # blown air under the chutes keeps the ore loose
-        pipe_loop(r, x, 17.0, "cargo:amber", side=-1, long=6)
+        pipe_loop(r, x, 16.4, "cargo:amber", side=-1, long=6)
         for i in (0, 6):
-            for y in (16.0, 15.0):
+            for y in (15.4, 14.4):
                 r.put("pipe.straight", x + i, y, 90, "cargo:amber")
     for i, x in enumerate((7.0, 10.0, 13.0)):
         r.put("cage.2", x, 4.0, 0, CARGO[i])
@@ -913,7 +913,7 @@ def guild():
     for x in (2.4, 4.4):
         r.goods(r.put("stand.plinth", x, 12.8), [LONG[int(x)]])
     r.wall("w", 13.8, ["chart.orbit"])
-    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2"])
+    r.wall("n", 0.6, ["slats.2", "shelf.office", "slats.2"])
     r.wall("n", 11.4, ["slats.2", "shelf.office", "slats.2"])
     r.tree(4.0, 17.2)
     r.person("crew.b", 4.2, 4.2, 180)
@@ -1176,7 +1176,7 @@ def hopper():
     """Ore hoppers. The belt in front of them is a real one (keystone-sorting in factory-line-designs.ts)."""
     r = Room("hopper", window=(0, 0, 24, 20))
     for x, paint in ((4.0, "amber"), (9.0, "dark"), (31.0, "dark"), (36.0, "amber")):
-        r.put("hopper.4", x, 14.6, 0, "cargo:" + paint)
+        r.put("hopper.4", x, 14.0, 0, "cargo:" + paint)  # so far from the wall that its name shows over them
     for x in (11.4, 26.0):
         r.put("gantry.4", x + 2, 17.6 - 6.4)
     r.put("gantry.stair", 9.4, 11.2)
