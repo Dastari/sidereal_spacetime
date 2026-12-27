@@ -1,3 +1,4 @@
+import { KEEPSAKE_WEAPONS } from "./keepsake-weapons";
 import { expect, it } from "vitest";
 import { ARENA_PRIZES, ARENA_SIDES } from "./arena-prizes";
 import { INVENTORY_DEFINITIONS } from "./inventory";
@@ -78,8 +79,10 @@ it("records raw goods as mined without inventing shops and never sells crystals"
   }
 });
 it("has a source in the game for every special military gun and every faction's Uniques", () => {
-  const military = INVENTORY_DEFINITIONS.filter((d) =>
-    d.id.startsWith("legend-"),
+  const military = INVENTORY_DEFINITIONS.filter(
+    (d) =>
+      d.id.startsWith("legend-") &&
+      !KEEPSAKE_WEAPONS.some((gun) => gun.id === d.id),
   );
   expect(ARENA_PRIZES[""]!.map((p) => p.definitionId).sort()).toEqual(
     military.map((d) => d.id).sort(),

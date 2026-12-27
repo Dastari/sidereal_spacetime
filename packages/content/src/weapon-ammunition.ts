@@ -40,6 +40,7 @@ export type WeaponCalibreId =
   | "sidereal-rail-capacitor"
   | "sidereal-arc-cell"
   | "sidereal-arc-capacitor"
+  | "sidereal-launch-charge"
   | "sidereal-thermal-charge";
 
 export interface WeaponCalibreSpec {
@@ -155,6 +156,16 @@ export const WEAPON_CALIBRES: Readonly<
     componentArmorMultiplier: 1.25,
     effectKind: "melee-arc",
   }),
+  "sidereal-launch-charge": Object.freeze({
+    id: "sidereal-launch-charge",
+    label: "Launcher charge",
+    shortLabel: "Charge",
+    supplyKind: "magazine",
+    ammoDefinitionIds: Object.freeze(["ammo-grenade-charge"]),
+    characterArmorPenetration: 0.25,
+    componentArmorMultiplier: 0.8,
+    effectKind: "blast-thermal",
+  }),
   "sidereal-thermal-charge": Object.freeze({
     id: "sidereal-thermal-charge",
     label: "Thermal Breaching Charge",
@@ -200,7 +211,15 @@ export const WEAPON_AMMO_PROFILES: Readonly<Record<string, WeaponAmmoProfile>> =
     Object.fromEntries(
       [
         ...Object.entries(WEAPON_CALIBRE_BY_ID),
-        ...GUN_ITEMS.map((g) => [g.id, WEAPON_CALIBRE_BY_ID[g.rules]] as const),
+        ...GUN_ITEMS.map(
+          (g) =>
+            [
+              g.id,
+              g.rules === "grenade"
+                ? "sidereal-launch-charge"
+                : WEAPON_CALIBRE_BY_ID[g.rules],
+            ] as const,
+        ),
       ].map(([weaponId, calibreId]) => [
         weaponId,
         Object.freeze({ weaponId, calibreId }),
@@ -218,6 +237,11 @@ export interface AmmoRefillSpec {
 
 export const AMMO_REFILL_SPECS: Readonly<Record<string, AmmoRefillSpec>> =
   Object.freeze({
+    "ammo-grenade-charge": Object.freeze({
+      itemId: "ammo-grenade-charge",
+      supplyKind: "magazine",
+      calibreIds: Object.freeze(["sidereal-launch-charge"] as const),
+    }),
     "ammo-mag-sidearm": Object.freeze({
       itemId: "ammo-mag-sidearm",
       supplyKind: "magazine",
@@ -261,6 +285,16 @@ export const AMMO_REFILL_SPECS: Readonly<Record<string, AmmoRefillSpec>> =
  */
 export const AMMO_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   Object.freeze([
+    Object.freeze({
+      id: "ammo-grenade-charge",
+      name: "Launcher charge",
+      width: 1,
+      height: 1,
+      massKg: 0.4,
+      assetId: "ammo-grenade-charge",
+      role: "Single breaching charge",
+      maxStack: 4,
+    }),
     Object.freeze({
       id: "ammo-mag-sidearm",
       name: "6.2mm Dart Magazine",

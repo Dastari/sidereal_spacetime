@@ -56,6 +56,10 @@ export interface StationKitPaint {
     { color: number[]; roughness: number; metallic: number }
   >;
   lamps: Record<StationLampState, Partial<Record<StationSlot, number[]>>>;
+  /** Lamps on a battery of their own: they burn on when the power of a room sags. */
+  steady?: boolean;
+  /** Screens that lose their picture now and then (`failingPicture`). */
+  picture?: boolean;
 }
 /** The light of plasma, linear: the same on a gun as in its shots, whatever the
  * faction, so the tables of the kit do not hold it. It fills large faces and

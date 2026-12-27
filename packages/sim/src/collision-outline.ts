@@ -16,7 +16,10 @@ const cache = new WeakMap<EvaShipModel, ContactOutline | undefined>();
 // Most volumes (including both Wren wings) already are convex. Split only
 // concave or hollow ones into exact trapezoids between successive vertex
 // heights. Even/odd crossings keep notches and holes empty.
-function pieces({ outer, holes }: EvaShipModel["hull"][number]["outline"]) {
+export function convexPieces({
+  outer,
+  holes,
+}: EvaShipModel["hull"][number]["outline"]) {
   const convex = outer.every(([x, y], i) => {
     const [ax, ay] = outer[(i + 1) % outer.length],
       [bx, by] = outer[(i + 2) % outer.length];
@@ -73,11 +76,14 @@ export function contactOutline(
     cache.set(model, undefined);
     return;
   }
-  const parts = model.hull.flatMap((part) => pieces(part.outline));
-  if (!parts.length || parts.length > 64) {
-    cache.set(model, undefined);
-    return;
-  }
+  const parts = model.hull.flatMap((part) => convexPieces(part.outline)),
+    outline = outlineOf(parts);
+  cache.set(model, outline);
+  return outline;
+}
+/** Of convex parts; none when they are too many for the contact step. */
+export function outlineOf(parts: readonly P2[][]): ContactOutline | undefined {
+  if (!parts.length || parts.length > 64) return;
   const points = parts.flat(),
     xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1]);
@@ -85,15 +91,13 @@ export function contactOutline(
     x1 = Math.max(...xs),
     y0 = Math.min(...ys),
     y1 = Math.max(...ys);
-  const outline = {
+  return {
     parts,
     x: (x0 + x1) / 2,
     y: (y0 + y1) / 2,
     halfX: (x1 - x0) / 2,
     halfY: (y1 - y0) / 2,
   };
-  cache.set(model, outline);
-  return outline;
 }
 
 export function sweptOutlineBounds(
