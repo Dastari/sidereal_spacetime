@@ -39,7 +39,8 @@ export const FAR_JOIN = {
 } as const;
 const share = (v: number) => v.toFixed(3);
 /** How far the sheets have come in at a place, and the slices have gone. Both read the same line of sight, where
- * it meets the plane of the ships. `fogFar`: 1 from above, reach, metres of a point at 1 m. */
+ * it meets the plane of the ships. `fogFar`: 1 from above, reach, metres of a point at 1 m,
+ * and how much the slices lie straight under each other. */
 export const FOG_FAR = /* glsl */ `
 uniform vec4 fogFar;
 float farOut(vec3 ray,vec3 eye){
@@ -168,6 +169,12 @@ export interface AreaFarNow {
 export const farShare = (eyeY: number) =>
   Math.min(1, Math.max(0, (eyeY - 60) / 60));
 
+/** 0 up to the usual flight view, 1 from far out. */
+export const fromHigh = (eyeY: number) => {
+  const t = Math.min(1, Math.max(0, (eyeY - 300) / 1000));
+  return t * t * (3 - 2 * t);
+};
+
 export function createAreaFar(
   scene: Scene,
   parent: TransformNode,
@@ -228,7 +235,7 @@ export function createAreaFar(
       for (const mesh of meshes) mesh.setEnabled(much > 0);
       if (!much || !now) return far.set(0, 1, 0, 0);
       const { fog } = now;
-      far.set(much, fog.reachM, now.point, 0);
+      far.set(much, fog.reachM, now.point, 0.88 * fromHigh(now.eye.y));
       if (now.sun) {
         const { x, z } = now.sun,
           l = Math.hypot(x, z);

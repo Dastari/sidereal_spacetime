@@ -16,6 +16,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER, FOG_LIGHTS, type FogLight } from "./area-fog";
+import { fromHigh } from "./area-far";
 import { softCeiling } from "./area-sky";
 import { FLOW_M, type FogFlow } from "./fog-flow";
 
@@ -105,7 +106,7 @@ void main(){
  float heap=smoothstep(0.,1.1,body.z);
  float stir=clamp(body.w,0.,1.);
  // Thin bright rims are for a look from near.
- thread=mix(thread,.35,.7*wide);heap*=1.-.72*wide;stir*=1.-.6*wide;
+ thread=mix(thread,.35,.85*wide);heap*=1.-.94*wide;stir*=1.-.85*wide;hole*=1.-.35*wide;
  // The slope of a heap catches the light on one side: that is what makes it look round.
  float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.6,0.,1.);
  float puff=smoothstep(.22,.83,.20*big.g+.32*mid.r+.48*fine.g);
@@ -139,12 +140,6 @@ void main(){
  }
  gl_FragColor=vec4(ceiling(c)*a,a);
 }`;
-
-/** How far above the ships it is seen from: 0 up to the usual flight view, 1 from far out. */
-export const streamWide = (eyeY: number) => {
-  const t = Math.min(1, Math.max(0, (eyeY - 300) / 1000));
-  return t * t * (3 - 2 * t);
-};
 
 export interface FogStreamNow {
   readonly fog: AmbienceFog;
@@ -256,7 +251,7 @@ export function createFogStream(
       kind === "auto" ? (fog.smoke ?? 0) : kind === "smoke" ? 1 : 0,
     );
     effect.setFloat("lights", n);
-    effect.setFloat("wide", streamWide(camera.globalPosition.y));
+    effect.setFloat("wide", fromHigh(camera.globalPosition.y));
 
     effect.setArray4("lightAt", at);
     effect.setArray4("lightHue", hue);
