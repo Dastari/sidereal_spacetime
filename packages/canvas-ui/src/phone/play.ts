@@ -111,6 +111,16 @@ export function layout(
   }
   return { stick, stickZone, buttons };
 }
+/** The size in which a label is whole, rather a little smaller on a narrow phone. */
+export const wholeSize = (
+  ui: CanvasUI,
+  label: string,
+  width: number,
+  size: number,
+) => {
+  while (size > 12 && textWidth(ui, label, size, "label") > width) size--;
+  return size;
+};
 export type Reading = [KitIcon, string, number, string];
 export function instruments(p: Play, readings: Reading[]) {
   const { ui, state } = p,

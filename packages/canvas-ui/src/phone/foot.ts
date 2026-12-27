@@ -14,6 +14,7 @@ import {
   press,
   rect,
   trigger,
+  wholeSize,
   type Play,
 } from "./play";
 import type { GameUIState } from "../index";
@@ -244,11 +245,7 @@ export function foot(p: Play) {
       reflect(box),
       () => actions.objectAction?.(row.id),
       {
-        // Whole, and rather a little smaller on a narrow phone.
-        fontSize: Math.max(
-          12,
-          Math.min(16, Math.floor((16 * (width - 30)) / (desired - 30))),
-        ),
+        fontSize: wholeSize(ui, label, width - 30, 16),
         variant: "primary",
       },
     );

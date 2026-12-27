@@ -27,6 +27,7 @@ import {
   STRIP_ROOM,
   stripOnTop,
   trigger,
+  wholeSize,
   type Play,
 } from "./play";
 type Command = [string, string, () => void, boolean?];
@@ -407,7 +408,7 @@ export function helm(p: Play) {
           : !nav.open === tall
             ? "chevron-down"
             : "chevron-up",
-        fontSize: 17,
+        fontSize: wholeSize(ui, title, width - 60, 17),
       },
     );
   if (!nav.open) return;
