@@ -4541,7 +4541,10 @@ export const visibleShipCovers = db.view(
 export const visibleShipWounds = db.view(
   { name: "visible_ship_wounds", public: true },
   t.array(visibleShipWoundsProjection),
-  auth.gameView(shipWoundsSeen),
+  auth.gameView((ctx) => [
+    ...shipWoundsSeen(ctx),
+    ...stationDefence.visibleStationGunWounds(ctx),
+  ]),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
@@ -4583,6 +4586,29 @@ export const fireShipMountAt = db.reducer(
     mountId: t.string(),
     operationId: t.string(),
     localHeading: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.fireShipMountAt)),
+);
+export const launchShipMissileAtPoint = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    payload: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+    aimM: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.launchShipMissile)),
+);
+export const fireShipMountAtPoint = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+    aimM: t.f64(),
   },
   auth.gameAction(alive(shipMountActivations.fireShipMountAt)),
 );

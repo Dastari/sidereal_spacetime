@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
@@ -579,6 +580,7 @@ export function damageComponent(
   armorMultiplier = 1,
   /** What of it counts, and how long a part lasts at least that the ship cannot do without (s). */
   { share, vitalS } = WHOLE_HIT,
+  wreck?: { scrap: boolean },
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -589,6 +591,13 @@ export function damageComponent(
   const definition =
     mount && prefabComponentDefinition(mount.component, binding!.catalog);
   if (!binding || !mount || !definition) return NO_DAMAGE;
+  // A salvage hit must not consume an inventory item left in a fitted socket.
+  if (
+    wreck &&
+    ctx.db.shipMountSlot?.key?.find(mountSlotKey(shipId, mount.id))
+      ?.socketedItemId
+  )
+    return NO_DAMAGE;
   const id = shipId + "|" + objectId;
   const row = ctx.db.shipComponentDamage.id.find(id);
   const maxHp = row?.maxHp ?? definition.integrity.hp;
@@ -621,10 +630,12 @@ export function damageComponent(
   );
   if (applied > 0) {
     // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
-    const wreckAlready = platform && isShipDestroyed(ctx, shipId, binding);
-    ctx.db.shipTow?.shipId.delete(shipId);
+    const wreckAlready =
+      !!wreck || (platform && isShipDestroyed(ctx, shipId, binding));
+    if (!wreck) ctx.db.shipTow?.shipId.delete(shipId);
     // Wear is no hit: a pushed reactor may fill the jump drive.
     if (
+      !wreck &&
       armorMultiplier > 0 &&
       (definition.kind === "reactor" ||
         definition.kind === "warp-drive" ||
@@ -640,8 +651,16 @@ export function damageComponent(
           : "reactor_hit",
       );
     }
-    if (state.state === "destroyed" && isQuantumTankPart(mount.component))
+    if (
+      !wreck &&
+      state.state === "destroyed" &&
+      isQuantumTankPart(mount.component)
+    )
       spillQuantumFuel(ctx, shipId);
+    // Old zero-health rows stay repairable. Only new exterior losses
+    // leave a socket that requires a complete replacement.
+    const exterior = mount.attach === "top" || mount.attach === "face";
+    const detached = hp === 0 && exterior;
     const next = {
       id,
       shipId,
@@ -650,7 +669,7 @@ export function damageComponent(
       catalog: binding.catalog,
       hp,
       maxHp,
-      state: state.state,
+      state: detached ? "detached" : state.state,
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -660,7 +679,23 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
-    if (hp <= 0 && before > 0) noteShipWounds(ctx, shipId);
+    if (exterior) noteShipWounds(ctx, shipId);
+    if (detached) {
+      const slot = ctx.db.shipMountSlot?.key?.find(
+        mountSlotKey(shipId, mount.id),
+      );
+      if (slot?.socketedItemId) {
+        // A fitted item has no container membership. Its frame stays put.
+        ctx.db.inventoryItem.id.delete(slot.socketedItemId);
+        ctx.db.inventoryItemPin?.itemId.delete(slot.socketedItemId);
+        ctx.db.shipMountSlot.key.update({
+          ...slot,
+          socketedItemId: "",
+          componentDefinitionId: "",
+          revision: slot.revision + 1n,
+        });
+      }
+    }
     wakeShipPower(ctx.db, shipId);
     recordLifecycleEvent(
       ctx,
@@ -677,7 +712,7 @@ export function damageComponent(
         damage: applied,
         hp,
         maxHp,
-        state: state.state,
+        state: next.state,
         previousState: row?.state ?? "pristine",
       },
     );
@@ -691,6 +726,7 @@ export function damageComponent(
     // A part that was stripped for another has nothing left to lose into space (#1465).
     const parts =
       lost &&
+      (!wreck || wreck.scrap) &&
       !cause.causationId.startsWith(STRIPPED) &&
       shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
