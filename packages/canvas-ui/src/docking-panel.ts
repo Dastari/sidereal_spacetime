@@ -271,15 +271,18 @@ export function createDockingPanel() {
         size: 16,
         width: width - used - 10,
       });
-      const approach = !state.flies && state.approach;
-      drawText(
-        ui,
-        state.error ||
+      const approach = !state.flies && state.approach,
+        said =
+          state.error ||
           (approach
             ? `${metres(approach.distanceM)}, ${readings(approach)[1]![1]}. ${approach.text}`
             : state.cargo
               ? cargoNote(state.cargo)
-              : note(state, "")),
+              : note(state, ""));
+      drawText(
+        ui,
+        // Rather one whole sentence than two halves.
+        textWidth(ui, said, 14) > width ? said.split(". ")[0]! : said,
         x,
         r.y + 27,
         { size: 14, color: state.error ? palette.red : palette.muted, width },
@@ -512,7 +515,6 @@ export function createDockingPanel() {
           });
           drawText(ui, value!, x + i * third, y + 16, {
             size: 18,
-            face: "number",
             width: third - 6,
           });
         });
@@ -698,7 +700,8 @@ export function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
 const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
-  if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
+  if (s.phase === "hold")
+    return `Number ${s.queue} in line. Wait at the hold ring.`;
   if (s.flies)
     return s.flies === "waits"
       ? "Something is in the way. Your ship waits."
@@ -743,7 +746,7 @@ export function primary(
   if (s.phase === "hold")
     return {
       id: "dock-cancel",
-      text: `Leave the queue (place ${s.queue})`,
+      text: "Leave the line",
     };
   if (s.flies) return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")
