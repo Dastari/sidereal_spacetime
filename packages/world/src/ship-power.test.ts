@@ -1835,7 +1835,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     const f = fixture(prefabById(prefab)!);
     const ships = ["ship"];
     const instance = f.db.constructionInstance.id.find("ship");
-    for (let i = 1; i < 8; i++) {
+    for (let i = 1; i < 12; i++) {
       const id = `ship-${i}`;
       ships.push(id);
       f.db.ship.insert({ id, owner: OWNER });
@@ -1850,7 +1850,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       installPrefabPower(f.ctx, id);
       markShipSystemsDirty(f.ctx, id, "install");
     }
-    for (let i = 0; i < 8; i++) stepShipSystems(f.ctx);
+    for (let i = 0; i < 12; i++) stepShipSystems(f.ctx);
     f.tick();
     f.tick();
     settle(f);
@@ -2172,4 +2172,91 @@ test("only the firing RCS heats up, its own tank drains and a settled grid stops
   m.take();
   for (let i = 0; i < 40; i++) f.tick();
   expect(m.take().writes["shipInstruments.update"]).toBeUndefined();
+});
+
+test("only human flight draws reserve, stopping freezes it across a long park and shore service restores it", () => {
+  const f = fixture(prefabById("fed.m.wayfarer-plan")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.db.character.id.update({
+    ...f.db.character.id.find("pilot"),
+    connected: true,
+  });
+  f.db.station.insert({
+    shipId: "ship",
+    operational: true,
+    occupantId: "pilot",
+  });
+  const speed = (vx: number) =>
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship"),
+      vx,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+    });
+  const oxygen = () =>
+    ownShipInstruments(f.ctx).find((r) => r.oxygenHours !== undefined)!;
+  speed(10);
+  f.tick();
+  settle(f);
+  expect(oxygen()).toMatchObject({ oxygenHours: 48, oxygenDraw: 1 });
+  const next = (sec: number) =>
+    scheduleAt(
+      f,
+      f.ctx.timestamp.microsSinceUnixEpoch + BigInt(sec) * 1000000n,
+    );
+  next(30);
+  expect(oxygen().oxygenHours).toBeCloseTo(48 - 33 / 3600, 3);
+  f.db.shipAutopilot.insert({
+    shipId: "ship",
+    active: true,
+    stage: "Cruising",
+  });
+  next(1);
+  const held = oxygen().oxygenHours;
+  next(90);
+  expect(oxygen().oxygenHours).toBe(held);
+  f.db.shipAutopilot.shipId.delete("ship");
+  speed(0);
+  next(1);
+  const m = meter(f);
+  next(28 * 86400);
+  expect(m.take().writes["shipInstruments.update"]).toBeUndefined();
+  expect(oxygen().oxygenHours).toBe(held);
+  f.db.stationBerthClaim.insert({
+    shipId: "ship",
+    phase: "docked",
+    stationId: "dock",
+  });
+  f.db.stationPlanHost.insert({ stationId: "dock" });
+  next(1);
+  expect(oxygen().oxygenHours).toBe(48);
+});
+
+test("two reactors off: a drained battery stops the recycler and circulation, the reserve is still measured", () => {
+  const f = physicalSwitchFixture("fed.l.bastion-plan");
+  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  settle(f);
+  const plant = () =>
+    ownShipInstruments(f.ctx).find((r) => r.airLps !== undefined)!;
+  expect(plant().airLps).toBeGreaterThan(0);
+  f.toggle("reactor-p", false);
+  f.toggle("reactor-s", false);
+  f.tick();
+  expect(f.device("reactor-p").running).toBe(false);
+  expect(f.device("reactor-s").running).toBe(false);
+  expect(plant().airLps).toBeGreaterThan(0);
+  f.charge("battery", 0);
+  f.charge("capacitor", 0);
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")?.corePowered).toBe(false);
+  expect(plant()).toMatchObject({
+    oxygenHours: 288,
+    airLps: 0,
+    oxygenMade: 0,
+    waterL: 48,
+    motorC: 20,
+  });
 });

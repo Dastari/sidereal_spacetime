@@ -492,6 +492,17 @@ export function shipControl(
               },
             ]
           : []),
+    ...([...devices.values()].some((d) => d.airLow)
+      ? [
+          {
+            id: "life-support",
+            tone: "warning" as const,
+            title: "Check life support",
+            detail:
+              "Dock to refill oxygen and water. Use a patch kit to service a worn filter.",
+          },
+        ]
+      : []),
     ...(cuts
       ? [
           {

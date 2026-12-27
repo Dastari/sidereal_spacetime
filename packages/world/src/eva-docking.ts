@@ -56,6 +56,8 @@ const OPERATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$/;
 const MAX_RECEIPTS_PER_ACTOR = 128;
 const MAX_BOARDING_REQUESTS_PER_LINK = 32;
 const BOARDING_REQUEST_TTL_MICROS = 300_000_000n;
+/** So long the other ship has to answer. Then both collars are free again. */
+const DOCK_REQUEST_TTL_MICROS = 120_000_000n;
 
 export const shipDockingLinkProjection = t.row("ShipDockingLinkStatus", {
   id: t.string().primaryKey(),
@@ -691,11 +693,8 @@ const MOTION_KEYS = ["x", "y", "vx", "vy", "heading", "omega"] as const;
  */
 export function stepDockedShips(ctx: Context) {
   if (!ctx.db.shipDockingLink) return;
-  const links: DockingLinkRow[] = [];
-  for (const link of ctx.db.shipDockingLink.iter()) {
-    if (links.length >= 64) break;
-    links.push(link);
-  }
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const links = [...ctx.db.shipDockingLink.iter()];
   links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const link of links) {
     const motionA = shipMotionOf(ctx.db, link.shipAId);
@@ -707,7 +706,14 @@ export function stepDockedShips(ctx: Context) {
       clearDockedBoardingRequestsForLink(ctx, link.id);
       continue;
     }
-    if (link.state !== "docked") continue;
+    if (link.state !== "docked") {
+      if (now - link.createdMicros >= DOCK_REQUEST_TTL_MICROS) {
+        ctx.db.shipDockingLink.id.delete(link.id);
+        wakeShip(ctx.db, link.shipAId);
+        wakeShip(ctx.db, link.shipBId);
+      }
+      continue;
+    }
     const bindingA = shipPrefabBinding(ctx.db, link.shipAId);
     const bindingB = shipPrefabBinding(ctx.db, link.shipBId);
     const entryA = bindingA?.eva.entries.find((e) => e.id === link.entryAId);

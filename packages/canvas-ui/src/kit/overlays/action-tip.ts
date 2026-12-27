@@ -15,6 +15,7 @@ import {
   rule,
   viewportOf,
 } from "./parts";
+import { drawMenuButton } from "./menu";
 import { popupPanel, type PlacedPopup, type PopupSide } from "./place";
 
 /** One thing the player can do with the object, possible or not. */
@@ -28,6 +29,8 @@ export interface ActionTipRow {
   readonly why?: string;
 }
 export interface ActionTipProps {
+  /** The object that owns the menu, even when a different object has the same name. */
+  readonly id?: string;
   /** The object on the screen. */
   readonly anchor?: Rect;
   readonly name: string;
@@ -151,6 +154,7 @@ export function placeActionTip(
   return best?.placed;
 }
 
+const MORE_WIDTH = 62;
 const PAD = 10,
   KEY = 20,
   HEAD = 26,
@@ -168,12 +172,12 @@ const shown = ({ rows, brief }: Pick<ActionTipProps, "rows" | "brief">) => {
 
 export function actionTipSize(
   ui: CanvasUI,
-  props: Pick<ActionTipProps, "name" | "note" | "rows" | "brief">,
+  props: Pick<ActionTipProps, "name" | "note" | "rows" | "brief" | "passive">,
 ) {
   const rows = shown(props),
     row = rowHeight(ui, 28),
     keys = keyColumn(ui, rows),
-    more = props.brief ? props.rows.length - rows.length : 0;
+    more = props.brief && !props.passive ? props.rows.length - rows.length : 0;
   const w = Math.max(
     props.brief ? 0 : textWidth(ui, nameText(props.name), SMALL),
     props.brief || !props.note ? 0 : textWidth(ui, props.note, SMALL),
@@ -186,9 +190,7 @@ export function actionTipSize(
   );
   return {
     w: Math.min(
-      Math.ceil(
-        w + PAD * 2 + (more ? textWidth(ui, `+${more}`, SMALL) + 12 : 0),
-      ),
+      Math.ceil(w + PAD * 2 + (more ? MORE_WIDTH : 0)),
       ui.width - 16,
     ),
     h:
@@ -226,8 +228,6 @@ export function drawActionRows(
     readonly row: number;
     readonly gap?: number;
     readonly keys?: number;
-    /** That many more are not shown. */
-    readonly more?: number;
     /** An edge around each row, where they stand among other things. */
     readonly outline?: boolean;
     readonly passive?: boolean;
@@ -236,7 +236,7 @@ export function drawActionRows(
     readonly choose: (id: string) => void;
   },
 ) {
-  const { row, gap = 0, keys = keyColumn(ui, rows), more, outline } = options,
+  const { row, gap = 0, keys = keyColumn(ui, rows), outline } = options,
     inner = PAD - 4 + (outline ? 4 : 0);
   let y = at.y;
   for (const { id: action, label, key, allowed: may, why } of rows) {
@@ -256,25 +256,18 @@ export function drawActionRows(
         color: allowed ? colors.text : undefined,
       });
     const reason =
-        !may && why
-          ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
-              size: SMALL,
-              color: colors.warning,
-              align: "right",
-              width: (end - left - keys) * 0.6,
-            }) + 18
-          : 0,
-      extra = more
-        ? drawText(ui, `+${more}`, end, y + (row - SMALL) / 2 - 1, {
+      !may && why
+        ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
             size: SMALL,
-            color: colors.textSecondary,
+            color: colors.warning,
             align: "right",
-          }) + 12
+            width: (end - left - keys) * 0.6,
+          }) + 18
         : 0;
     drawText(ui, label, left + keys, y + (row - 15) / 2 - 1, {
       size: 15,
       color: allowed ? colors.text : alpha(colors.textSecondary, 0.72),
-      width: end - left - keys - reason - extra,
+      width: end - left - keys - reason,
     });
     if (!options.passive)
       press(
@@ -343,13 +336,30 @@ export function drawActionTip(
       if (rows.length) rule(ui, rect.x + PAD, y + HEAD - 2, rect.w - PAD * 2);
       y += HEAD;
     }
-    drawActionRows(ui, id, { x: rect.x + 4, y, w: rect.w - 8 }, rows, {
+    const width = rect.w - 8 - (more ? MORE_WIDTH : 0);
+    drawActionRows(ui, id, { x: rect.x + 4, y, w: width }, rows, {
       row,
       keys,
-      more,
       passive: props.passive,
       choose: props.choose,
     });
+    if (more) {
+      const others = props.rows.filter((r) => r !== rows[0]);
+      drawMenuButton(
+        ui,
+        `${id}-more-${props.id ?? props.name}`,
+        `+${more}`,
+        { x: rect.x + width + 8, y, w: MORE_WIDTH - 4, h: row },
+        others.map(({ id, label, allowed, why }) => ({
+          id,
+          label,
+          disabled: !allowed,
+          disabledReason: !allowed ? why : undefined,
+          action: () => props.choose(id),
+        })),
+        { title: props.name },
+      );
+    }
   };
   if (props.passive)
     // Drawn without controls, and clicks go through to the scene.
