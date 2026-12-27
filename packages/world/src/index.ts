@@ -881,7 +881,7 @@ import {
   shipJumpDriveReceipt,
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
-import { admitCall, answered, shortRefusal } from "./call-guard";
+import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1573,7 +1573,9 @@ for (const kind of [
               settleWalk(watched as WorldContext);
             return run(watched, sent);
           } catch (error) {
-            throw shortRefusal(error);
+            throw kind === "reducer" && !isOwnStep(ctx as WorldContext)
+              ? refusalOf(error)
+              : error;
           }
         },
       );

@@ -6,7 +6,7 @@ import {
   requestsPerSecond,
 } from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
-import { refusalAnswer } from "@sidereal/sim/server-answer";
+import { refusalAnswer, SERVER_FAULT } from "@sidereal/sim/server-answer";
 import { isShipOperator } from "./ship-operator";
 
 type Caller = Parameters<typeof isShipOperator>[0] & {
@@ -28,10 +28,9 @@ const allowances = new Map<string, Allowance>();
 
 /** False: this call is passed over in silence. */
 export function admitCall(ctx: Caller, args: unknown): boolean {
-  const who = ctx.sender.toHexString();
   // The world's own steps, and the deployment.
-  if (who === ctx.databaseIdentity?.toHexString() || isShipOperator(ctx))
-    return true;
+  if (isOwnStep(ctx) || isShipOperator(ctx)) return true;
+  const who = ctx.sender.toHexString();
   const factors = economyFactors(),
     rate = requestsPerSecond.read(factors),
     most = requestBurst.read(factors),
@@ -59,15 +58,22 @@ export function admitCall(ctx: Caller, args: unknown): boolean {
   return true;
 }
 
-/** A refusal may repeat a word of the request, never a whole page of it. */
-export function shortRefusal(error: unknown): unknown {
-  return error instanceof SenderError && error.message.length > ANSWER_MOST
+/** A refusal may repeat a word of the request, never a whole page of it. A mistake of the server
+ * becomes a refusal too: anything else costs it the module instance, and then everybody waits. */
+export function refusalOf(error: unknown): SenderError {
+  if (!(error instanceof SenderError)) {
+    console.error("A request failed inside", error);
+    return new SenderError(SERVER_FAULT);
+  }
+  return error.message.length > ANSWER_MOST
     ? new SenderError(error.message.slice(0, ANSWER_MOST) + "…")
     : error;
 }
+/** The steps of the world itself fail loudly, as before. */
+export const isOwnStep = ({ sender, databaseIdentity }: Caller) =>
+  sender.toHexString() === databaseIdentity?.toHexString();
 
-/** Every question to the server (a procedure): the same limits, and whatever goes wrong becomes an
- * answer. Asking may never cost the server its module instance. */
+/** Every question to the server (a procedure): the same limits, and a refusal is an answer. */
 export const answered =
   <C extends Caller, A, R>(run: (ctx: C, args: A) => R, isList: boolean) =>
   (ctx: C, args: A): R => {
@@ -75,12 +81,7 @@ export const answered =
       if (!admitCall(ctx, args)) throw new SenderError(TOO_MANY);
       return run(ctx, args);
     } catch (error) {
-      if (!(error instanceof SenderError))
-        console.error("A question to the server failed", error);
-      const why =
-        error instanceof SenderError
-          ? (shortRefusal(error) as Error).message
-          : "The server could not answer that";
-      return (isList ? [] : refusalAnswer(why)) as R;
+      const { message } = refusalOf(error);
+      return (isList ? [] : refusalAnswer(message)) as R;
     }
   };

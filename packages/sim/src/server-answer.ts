@@ -10,3 +10,5 @@ export function readServerAnswer<T>(text: string): T {
     throw new Error(String(answer.refused));
   return answer as T;
 }
+/** All that a player learns of a mistake inside the server. Its log has the rest. */
+export const SERVER_FAULT = "The server could not do that";
