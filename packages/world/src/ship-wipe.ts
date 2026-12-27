@@ -32,6 +32,7 @@ export const WIPED_SHIP_TABLES = [
   // Ship core
   "ship",
   "station",
+  "playerTrade",
   "shipWorldMotion",
   "shipMotion",
   "shipPlace",

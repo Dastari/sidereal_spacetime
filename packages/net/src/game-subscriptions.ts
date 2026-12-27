@@ -186,6 +186,7 @@ export const GAME_VIEW_KEYS = [
   "ownItemDefinitionPins",
   "ownItemRolls",
   "ownItemBindings",
+  "ownPlayerTrade",
   "ownItemEffects",
   "visibleActiveEffects",
   "componentCatalogSnapshots",
