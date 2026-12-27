@@ -43,14 +43,16 @@ const said: Record<StripState, string> = {
   on: "active",
   blocked: "not possible now",
 };
-const ICON = 20;
+const ICON = 20,
+  /** Clear of the icon: its lines go to its very edge. */
+  KEY_GAP = 2;
 /** What a cell needs with its key, and its text if it has one. */
 export function stripCellWidth(ui: CanvasUI, cell: StripCell, least = 34) {
   const key = cell.hint ? hintWidth(ui, cell.hint, 16, true) : 0,
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   return Math.max(
     least,
-    Math.ceil((cell.icon ? ICON : 0) + text + (key && key - 1) + 9),
+    Math.ceil((cell.icon ? ICON : 0) + text + (key && key + KEY_GAP) + 8),
   );
 }
 /** A command of a strip. On: a solid block with dark signs, so it stands out without its colour
@@ -109,7 +111,7 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
             ? palette.muted
             : palette.blue,
     size = cell.icon ? ICON - (cell.quiet ? 2 : 0) : 0,
-    key = hint ? hintWidth(ui, hint, 16, true) - 1 : 0,
+    key = hint ? hintWidth(ui, hint, 16, true) + KEY_GAP : 0,
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   let x = r.x + (r.w - size - text - key) / 2;
   if (cell.icon)
@@ -121,12 +123,12 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     );
   x += size;
   if (cell.text)
-    drawText(ui, cell.text, x + (cell.icon ? 5 : 0), r.y + r.h / 2 - 8, {
+    drawText(ui, cell.text, x + (cell.icon ? 5 : 0), r.y + r.h / 2 - 6, {
       size: 14,
       color: ink,
     });
   if (hint)
-    drawInputHint(ui, x + text, r.y + r.h / 2 - 8, hint, {
+    drawInputHint(ui, x + text + KEY_GAP, r.y + r.h / 2 - 6, hint, {
       ...{ size: 16, bare: true },
       color: on || dead ? ink : lit ? palette.text : palette.muted,
     });
@@ -218,7 +220,7 @@ export function drawStripLine(
   if (line.icon)
     drawIcon(
       ui,
-      { x: x - 20, y: r.y + (r.h - 16) / 2, w: 16, h: 16 },
+      { x: x - 20, y: r.y + (r.h - 16) / 2 - 2, w: 16, h: 16 },
       line.icon,
       {
         color,

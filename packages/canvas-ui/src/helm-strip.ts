@@ -270,7 +270,7 @@ export function drawHelmStrip(
   });
   drawIcon(
     ui,
-    { x: r.x + (tight ? 7 : 10), y: r.y + row / 2 - 10, w: 21, h: 21 },
+    { x: r.x + (tight ? 7 : 10), y: r.y + row / 2 - 11.5, w: 21, h: 21 },
     "ship",
     { color: palette.blue },
   );
@@ -291,7 +291,7 @@ export function drawHelmStrip(
   if (list) {
     drawIcon(
       ui,
-      { x: right + 3, y: r.y + row / 2 - 7.5, w: 16, h: 16 },
+      { x: right + 3, y: r.y + row / 2 - 8.5, w: 16, h: 16 },
       damage.open ? "chevron-up" : "chevron-down",
       { color: lit ? palette.text : stripTone(line?.tone) },
     );
