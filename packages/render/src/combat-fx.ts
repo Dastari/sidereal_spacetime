@@ -333,7 +333,11 @@ export function createCombatFx(
         -p[1],
       );
     if (action.mode === "thrown") {
-      body?.play?.("throw", GRENADE.throwS);
+      const launched = item.id !== "grenade";
+      if (launched) {
+        const feel = feelOf(item, action);
+        if (feel) inHand(action.characterId, body)?.fire(feel);
+      } else body?.play?.("throw", GRENADE.throwS);
       entry.thrown?.dispose();
       const to = new Vector3(
         action.landX,
@@ -343,12 +347,17 @@ export function createCombatFx(
       const from = muzzle.position.clone();
       const flightS = Math.max(
         0.25,
-        Math.min(1.1, Vector3.Distance(from, to) / THROW_SPEED_MPS),
+        Math.min(
+          launched ? 0.45 : 1.1,
+          Vector3.Distance(from, to) / THROW_SPEED_MPS,
+        ),
       );
       let node: TransformNode | undefined;
       let cancelled = false;
       const start = performance.now();
-      const arc = Math.min(1.2, 0.3 + Vector3.Distance(from, to) * 0.1);
+      const arc = launched
+        ? 0.18
+        : Math.min(1.2, 0.3 + Vector3.Distance(from, to) * 0.1);
       const step = scene.onBeforeRenderObservable.add(() => {
         if (!node) return;
         const u = Math.min(1, (performance.now() - start) / 1000 / flightS);
@@ -371,7 +380,7 @@ export function createCombatFx(
           holder.dispose();
         },
       };
-      void createVoxelItemVisual(scene, holder, item.id)
+      void createVoxelItemVisual(scene, holder, "grenade")
         .then((visual) => {
           if (cancelled) return visual.dispose();
           node = visual.root;

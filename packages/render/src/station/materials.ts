@@ -6,7 +6,12 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
-import type { StationPlan, StationRoom } from "@sidereal/content/station-plan";
+import type {
+  MoodLamp,
+  StationPlan,
+  StationRoom,
+} from "@sidereal/content/station-plan";
+import { stationCircuits } from "@sidereal/sim/station-failing-power";
 import { stationSections } from "@sidereal/sim/station-sections";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -55,6 +60,16 @@ const ALARM_OTHER_LAMPS = 0.45;
 const ALARM_PAINT = [0.8, 0.7, 0.72] as const;
 /** Red light that a surface throws back at the top of a swell, as a part of its own paint. */
 const ALARM_WASH = [0.4, 0.05, 0.05] as const;
+/** Light lines of rooms with a mood, and how bright they burn: old lamps. */
+const MOOD_LINE: Record<MoodLamp, string> = {
+  red: "#ff3a20",
+  teal: "#35e6c8",
+  green: "#b4ff78",
+  cold: "#dcefff",
+  amber: "#ffa436",
+  violet: "#ff48b4",
+};
+const MOOD_LAMP = 0.5;
 type Paint = readonly [r: number, g: number, b: number];
 const read = (hex: string, part = 1): Paint => [
   parseInt(hex.slice(1, 3), 16) * part,
@@ -113,15 +128,24 @@ export const stationPaletteRow = (plan: StationPlan, district: string) =>
  * its district or alone. A faction without a paint wears the station's.
  */
 function roomPaints(plan: StationPlan) {
-  const out: { district: string; faction: StationKitFaction }[] = [];
-  for (const { district, factionId } of plan.rooms) {
+  const out: {
+    district: string;
+    faction: StationKitFaction;
+    lamp?: MoodLamp;
+  }[] = [];
+  for (const { district, factionId, mood } of plan.rooms) {
     const faction = stationKitFaction(factionId);
     if (
       faction &&
       plan.districts.length + out.length < STATION_OUTSIDE_ROW &&
-      !out.some((p) => p.district === district && p.faction === faction)
+      !out.some(
+        (p) =>
+          p.district === district &&
+          p.faction === faction &&
+          p.lamp === mood?.lamp,
+      )
     )
-      out.push({ district, faction });
+      out.push({ district, faction, lamp: mood?.lamp });
   }
   return out;
 }
@@ -145,6 +169,15 @@ function sectionBlock(plan: StationPlan, section?: string) {
   );
   return at + 1 < STATION_TABLE_BLOCKS ? at + 1 : 0;
 }
+/** Blocks after those of the sections, for lamp circuits that sag by themselves. */
+function circuitBlocks(plan: StationPlan) {
+  const from = (stationSections(plan)?.sections.size ?? 0) + 1;
+  return new Map(
+    stationCircuits(plan)
+      .circuits.slice(0, Math.max(0, STATION_TABLE_BLOCKS - from))
+      .map((circuit, i) => [circuit.id, { circuit, block: from + i }]),
+  );
+}
 /** Row of the paint table for the inside of a room, in the block of its power
  * section. */
 export function stationRoomRow(
@@ -153,18 +186,25 @@ export function stationRoomRow(
     id,
     district,
     factionId,
-  }: Pick<StationRoom, "district" | "factionId"> & { id?: string },
+    mood,
+  }: Pick<StationRoom, "district" | "factionId" | "mood"> & { id?: string },
 ) {
-  const block =
-    ROWS *
-    sectionBlock(
-      plan,
-      id === undefined ? id : stationSections(plan)?.ofRoom.get(id),
-    );
+  const wire =
+      id === undefined ? undefined : stationCircuits(plan).ofRoom.get(id),
+    block =
+      ROWS *
+      ((wire && circuitBlocks(plan).get(wire)?.block) ||
+        sectionBlock(
+          plan,
+          id === undefined ? id : stationSections(plan)?.ofRoom.get(id),
+        ));
   const faction = stationKitFaction(factionId),
     own = faction
       ? roomPaints(plan).findIndex(
-          (p) => p.district === district && p.faction === faction,
+          (p) =>
+            p.district === district &&
+            p.faction === faction &&
+            p.lamp === mood?.lamp,
         )
       : -1;
   return (
@@ -220,9 +260,24 @@ export function createStationMaterials(
       wear(district === undefined ? faction : kitRow(faction, district), row);
     }
   sets.forEach((paint, i) => wear(paint, STATION_PAINT_SET_ROW + i));
-  roomPaints(plan).forEach(({ district, faction }, i) =>
-    wear(kitRow(faction, district), plan.districts.length + i),
-  );
+  roomPaints(plan).forEach(({ district, faction, lamp }, i) => {
+    const row = plan.districts.length + i;
+    wear(kitRow(faction, district), row);
+    // The light lines of such a room have the colour of what somebody screwed in.
+    if (lamp)
+      STATION_SLOTS.forEach((slot, column) => {
+        const part = slot.endsWith("_mid")
+          ? 0.4
+          : slot.endsWith("_low")
+            ? 0.2
+            : 1;
+        if (GLOWING.has(slot) && slot !== "emit_c")
+          emissive.set(
+            read(MOOD_LINE[lamp], MOOD_LAMP * part),
+            (row * COLUMNS + column) * 4,
+          );
+      });
+  });
   for (const { id, factionId } of plan.wings) {
     const row = stationWingRow(plan, id);
     if (row !== STATION_OUTSIDE_ROW) wear(stationKitFaction(factionId)!, row);
@@ -322,12 +377,67 @@ export function createStationMaterials(
     return block;
   }
   const lit = new Map<string, StationLighting>();
+  const wires = circuitBlocks(plan);
+  /** Every block that a switchboard feeds. */
+  const blocksOf = (section: string) => [
+    sectionBlock(plan, section),
+    ...[...wires.values()]
+      .filter(({ circuit }) => circuit.section === section)
+      .map(({ block }) => block),
+  ];
+  /** What a block gives of its light, where the power fails, and rows that burn on. */
+  const sagged = new Map<number, number>(),
+    steady = new Set(
+      [...worn].flatMap(([row, kit]) =>
+        typeof kit !== "string" && kit.steady ? [row] : [],
+      ),
+    ),
+    screens = [...worn].flatMap(([row, kit]) =>
+      typeof kit !== "string" && kit.picture ? [row] : [],
+    );
+  let picture = 1;
+  let sag:
+    | { albedo: Uint8Array<ArrayBuffer>; emissive: Uint8Array<ArrayBuffer> }
+    | undefined;
+  /** The tables as they are, or less bright where the power sags. */
+  function send(paints = true) {
+    if (!sag) {
+      if (paints) colors.update(albedo);
+      lamps.update(emissive);
+      return;
+    }
+    sag.albedo.set(albedo);
+    sag.emissive.set(emissive);
+    for (const [block, share] of sagged) {
+      if (share >= 1) continue;
+      for (let row = 0; row < ROWS; row++)
+        for (let column = 0; column < COLUMNS; column++) {
+          const texel = block * BLOCK + (row * COLUMNS + column) * 4;
+          for (let i = texel; i < texel + 3; i++) {
+            // Paint is what the baked light falls on; stored as sRGB.
+            sag.albedo[i]! *= share ** (1 / 2.2);
+            if (!steady.has(row)) sag.emissive[i]! *= share ** (1 / 1.6);
+          }
+        }
+    }
+    if (picture < 1)
+      for (let block = 0; block < STATION_TABLE_BLOCKS; block++)
+        for (const row of screens)
+          for (let i = 0; i < COLUMNS * 4; i++)
+            if (i % 4 < 3)
+              sag.emissive[block * BLOCK + row * COLUMNS * 4 + i]! *=
+                picture ** (1 / 1.6);
+    colors.update(sag.albedo);
+    lamps.update(sag.emissive);
+  }
   let alarmed: ReadonlySet<string> = new Set();
   /** The part of the turn that the paints show now. Only the red swells, they do not. */
   let turned = 0;
   function alarmRows(section: string, tone?: StationAlarmTone) {
-    const at = sectionBlock(plan, section) * BLOCK;
-    if (!at) return;
+    for (const block of blocksOf(section))
+      if (block) alarmBlock(section, block * BLOCK, tone);
+  }
+  function alarmBlock(section: string, at: number, tone?: StationAlarmTone) {
     const own = blockOf(lit.get(section) ?? "mains"),
       share = tone?.in ?? 0,
       red = share * (tone?.level ?? 0);
@@ -360,22 +470,42 @@ export function createStationMaterials(
       if (!sections.size && !alarmed.size) return;
       for (const id of alarmed) if (!sections.has(id)) alarmRows(id);
       for (const id of sections) alarmRows(id, tone);
-      if (sections !== alarmed || tone.in !== turned) colors.update(albedo);
+      const paints = sections !== alarmed || tone.in !== turned;
       alarmed = sections;
       turned = tone.in;
-      lamps.update(emissive);
+      send(paints);
+    },
+    /** The light of rooms whose power sags, by wire; `main` is every room of its switchboard that has
+     * no wire of its own, `shown` what broken screens show of their picture. Two small textures, like
+     * `light`. */
+    sag(shares: ReadonlyMap<string, number>, main: number, shown = 1) {
+      const next = new Map(
+        [...wires].map(([id, { block }]) => [block, shares.get(id) ?? 1]),
+      );
+      for (const id of stationSections(plan)?.sections.keys() ?? [])
+        next.set(sectionBlock(plan, id), main);
+      next.delete(0);
+      if (
+        shown === picture &&
+        ![...next].some(([block, share]) => (sagged.get(block) ?? 1) !== share)
+      )
+        return;
+      picture = shown;
+      for (const [block, share] of next) sagged.set(block, share);
+      sag ??= { albedo: albedo.slice(), emissive: emissive.slice() };
+      send();
     },
     /** Light one power section differently: its rooms with all that stands in
      * them. Cheap: two small textures. */
     light(section: string, how: StationLighting) {
-      const at = sectionBlock(plan, section) * BLOCK;
-      if (!at) return;
+      if (!sectionBlock(plan, section)) return;
       const block = blockOf(how);
       lit.set(section, how);
-      albedo.set(block.albedo, at);
-      emissive.set(block.emissive, at);
-      colors.update(albedo);
-      lamps.update(emissive);
+      for (const at of blocksOf(section)) {
+        albedo.set(block.albedo, at * BLOCK);
+        emissive.set(block.emissive, at * BLOCK);
+      }
+      send();
     },
     /** How a surface looks in plain light, linear; lamps as bright as they are. */
     paint(slot: number, row: number): [number, number, number] {

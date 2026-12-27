@@ -1,8 +1,9 @@
+import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { canvasPixels, fitScreen } from "@sidereal/content/screen-fit";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { placeTheme } from "@sidereal/content/world-screens";
 import { expect, test } from "vitest";
-import { stationPageScreens } from "./page-screens";
+import { shipPageScreens, stationPageScreens } from "./page-screens";
 import { stationStructure } from "./station-structure";
 
 test("a board on a wall hangs beside the doors and never in one", () => {
@@ -33,11 +34,21 @@ test("a room may look different from its station, and whoever runs it comes befo
   expect(placeTheme(undefined, undefined)).toBe("plain");
 });
 
-test("every panel on the walls of both stations has a page and looks into its room", () => {
-  for (const id of ["keystone", "tumbe"]) {
+test("the pirate port has orange terminals for public directions", () => {
+  const maps = stationPageScreens(stationStructure("nelcynda", 1)!).filter(
+    (p) => p.page === "map",
+  );
+  expect(maps.length).toBeGreaterThan(0);
+  for (const map of maps) expect(map.theme, map.id).toBe("riftjack");
+});
+
+test("every panel on the station walls has a page and looks into its room", () => {
+  for (const id of ["keystone", "tumbe", "nelcynda"]) {
     const station = stationStructure(id, 1)!,
       panels = stationPageScreens(station).filter((p) => p.mount === "panel");
-    expect(panels.length).toBeGreaterThan(3);
+    // Nobody hangs panels in the old ore works: its pages are on desks.
+    if (id === "nelcynda") expect(panels).toEqual([]);
+    else expect(panels.length).toBeGreaterThan(3);
     for (const { id, deck, room, at, facingDeg } of panels) {
       const turn = (facingDeg * Math.PI) / 180,
         before = station.roomAt(
@@ -53,7 +64,7 @@ test("every panel on the walls of both stations has a page and looks into its ro
 test("a page has the shape of its glass on every screen of the game", () => {
   const glasses = [
     ...Object.entries(SCREEN_GLASS).map(([id, glass]) => ({ id, ...glass })),
-    ...["keystone", "tumbe"].flatMap((id) =>
+    ...["keystone", "tumbe", "nelcynda"].flatMap((id) =>
       stationPageScreens(stationStructure(id, 1)!),
     ),
     // Shapes that no part has yet.
@@ -72,4 +83,92 @@ test("a page has the shape of its glass on every screen of the game", () => {
       ).toBeLessThan(0.01);
       expect(page.width / page.height).toBeCloseTo(shape, 5);
     }
+});
+
+test("authored glass gets one page per pane, with room and wing overrides", () => {
+  const station = stationStructure("keystone", 3)!;
+  const devices = stationPageScreens(station).filter((p) =>
+    p.id.startsWith("device:"),
+  );
+  expect(new Set(devices.map((p) => p.id)).size).toBe(devices.length);
+  expect(devices.find((p) => p.page === "vitals")).toMatchObject({
+    theme: "medical",
+    about: "",
+  });
+  expect(devices.find((p) => p.leanDeg === 90)).toMatchObject({
+    page: "berths",
+  });
+  for (const widthM of [0.65, 0.19])
+    expect(
+      devices.some((p) => p.widthM === widthM && p.page === "shop" && p.about),
+    ).toBe(true);
+  const pair = devices.find((p) => p.widthM === 0.81)!;
+  const other = devices.find((p) => p.id === pair.id.slice(0, -1) + "1")!;
+  expect(other.page).toBe("map");
+  expect(
+    Math.hypot(pair.at[0] - other.at[0], pair.at[1] - other.at[1]),
+  ).toBeCloseTo(0.96);
+  const plan = {
+    wings: [{ id: "a", factionId: "corsair" }],
+    screenTheme: "plain",
+  } as const;
+  expect(placeTheme(plan, { wing: "a" })).toBe("corsair");
+  expect(placeTheme(plan, { wing: "a", screenTheme: "market" })).toBe("market");
+});
+
+test("a power fixture uses the two existing panes at the height of its mounted glass", () => {
+  const places = stationPageScreens(stationStructure("keystone", 3)!);
+  const controls = places.filter((p) => p.page === "switches");
+  expect(controls.length).toBeGreaterThan(0);
+  for (const p of controls) {
+    expect(p.mount).toBe("built");
+    expect(p.at[2]).toBeCloseTo(0.939, 3);
+    expect(places.find((m) => m.id === p.id + ":map")).toMatchObject({
+      page: "map",
+      heightM: p.heightM,
+      room: p.room,
+    });
+  }
+});
+
+test("ship desk monitors carry only the owner's systems page and keep the ship look", () => {
+  const doc = SHIP_PLANS.find((p) => p.name === "Wayfarer")!;
+  const room = doc.rooms.find((r) => r.cargoGrid)!;
+  const [x, y] = room.rect;
+  const pages = shipPageScreens({
+    ...doc,
+    faction: "corsair",
+    fixtures: [
+      {
+        id: "reader",
+        design: "cabin.desk",
+        at: [x + 1, y + 1],
+        facing: "fore",
+      },
+      {
+        id: "duty",
+        design: "cabin.desk.custody",
+        at: [x + 1, y + 2],
+        facing: "starboard",
+      },
+    ],
+  });
+  expect(pages).toMatchObject([
+    {
+      id: "page:desk:reader",
+      page: "power",
+      theme: "corsair",
+      widthM: 0.36,
+      facingDeg: 0,
+      room: room.id,
+    },
+    {
+      id: "page:desk:duty",
+      page: "power",
+      theme: "corsair",
+      widthM: 0.46,
+      facingDeg: 270,
+      room: room.id,
+    },
+  ]);
 });

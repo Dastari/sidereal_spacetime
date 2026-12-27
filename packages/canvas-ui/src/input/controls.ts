@@ -79,8 +79,9 @@ export function createPlayerControls(
   /** Until the stick rests once, it still means what it meant before. */
   const ignoreMove = { gamepad: false, touch: false };
   const ignored = new Set<number>();
-  const releasedForText = new Set<string>();
+  const releasedUntilPress = new Set<string>();
   let polledAt: number | undefined;
+  let resumePad = false;
 
   const use = (next: InputDevice) => {
     if (device === next) return;
@@ -209,8 +210,8 @@ export function createPlayerControls(
     /** `own` is false for a key that a controller stands in for. */
     keyDown(code: string, repeat: boolean, own = true) {
       if (own) use("keyboard");
-      if (repeat && releasedForText.has(code)) return false;
-      releasedForText.delete(code);
+      if (repeat && releasedUntilPress.has(code)) return false;
+      releasedUntilPress.delete(code);
       if (repeat) {
         // A key held through a window that has closed counts from here on.
         const ids =
@@ -228,18 +229,22 @@ export function createPlayerControls(
       return ids.length > 0 && begin("keyboard", "key:" + code, ids);
     },
     keyUp(code: string) {
-      releasedForText.delete(code);
+      releasedUntilPress.delete(code);
       end("keyboard", "key:" + code);
     },
     /** A held walk key must not resume on auto-repeat after closing the field. */
     releaseForText() {
-      for (const code of held.keys())
-        if (code.startsWith("key:")) releasedForText.add(code.slice(4));
       api.ignoreHeldMove();
       api.blur();
     },
     /** Lost window focus: nothing is held any more. */
     blur() {
+      // A hidden page may not poll again until focus returns. The first
+      // snapshot then belongs to the old window, just like leavePad.
+      if (polledAt !== undefined) resumePad = true;
+      // The OS can resume auto-repeat without sending us the missing keyup.
+      for (const code of held.keys())
+        if (code.startsWith("key:")) releasedUntilPress.add(code.slice(4));
       for (const code of [...held.keys()])
         end(
           code.startsWith("key:")
@@ -255,6 +260,10 @@ export function createPlayerControls(
     },
     /** One reading of the controller while the game world has it. */
     readPad(pad: Pad) {
+      if (resumePad) {
+        resumePad = false;
+        api.leavePad(pad);
+      }
       const time = now();
       const dt = Math.min(0.1, (time - (polledAt ?? time)) / 1000);
       polledAt = time;
@@ -318,7 +327,7 @@ export function createPlayerControls(
     leavePad(pad?: Pad) {
       ignored.clear();
       pad?.buttons.forEach((b, i) => {
-        if (b.pressed) ignored.add(i);
+        if (b.pressed || (b.value ?? 0) > 0.35) ignored.add(i);
       });
       releaseAll("gamepad");
       const [x = 0, y = 0, z = 0, w = 0] = pad?.axes ?? [];
