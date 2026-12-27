@@ -1137,9 +1137,13 @@ export async function visitorRepairSmoke(
       expectedRevision,
       operationId: crypto.randomUUID(),
     });
+  const scan = () => spy.db.ownScannerPlot.sourceId.find(shipId);
+  assert(!scan(), "boarding alone does not grant the plot");
   await share(true, 0n);
+  await wait(() => !!scan()?.arcs.length, "crew can use the powered scanner");
   await wait(() => ref()?.routeId === marker, "crew can read both ends");
   await share(false, 1n);
+  await wait(() => !scan(), "the same plot subscription loses crew access");
   await wait(
     () => ref()?.routeId === repair.routeId,
     "guest loses crew details without resubscribing",

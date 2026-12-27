@@ -57,7 +57,6 @@ export function sensorPicture(
   }
   for (const [id, prior] of memory) {
     if (
-      id === key ||
       next.has(id) ||
       next.size >= 32 ||
       (prior.seenMs && now - prior.seenMs > 2000)
