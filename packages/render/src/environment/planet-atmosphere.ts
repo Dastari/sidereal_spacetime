@@ -110,6 +110,7 @@ export function createPlanetAtmosphere(
         "viewProjection",
         "primary",
         "strength",
+        "open",
         "haze",
         "spread",
         "lightDirection",
@@ -125,6 +126,7 @@ export function createPlanetAtmosphere(
   material.setFloat("radius", radius);
   material.setColor3("primary", color);
   material.setFloat("strength", strength);
+  material.setFloat("open", 0);
   material.setFloat("haze", haze);
   material.setFloat("spread", spread);
   mesh.material = material;
@@ -132,6 +134,9 @@ export function createPlanetAtmosphere(
     mesh,
     material,
     /** How much of the planet is there, 0 to 1. */
-    shine: (share: number) => material.setFloat("strength", strength * share),
+    shine(share: number) {
+      material.setFloat("strength", strength * share);
+      material.setFloat("open", share < 1 ? 1 : 0);
+    },
   };
 }
