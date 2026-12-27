@@ -211,7 +211,14 @@ test("orders set the warning, damage threshold and spacing of volleys", () => {
 
 test("a convoy brakes for the stopped leader, not for a ship abeam or astern", () => {
   const ship = { x: 0, y: 0, vx: 0, vy: 30, heading: 0, omega: 0 };
-  const envelope = { forward: 7, reverse: 5, left: 1, right: 1, angularPositive: 1, angularNegative: 1 };
+  const envelope = {
+    forward: 7,
+    reverse: 5,
+    left: 1,
+    right: 1,
+    angularPositive: 1,
+    angularNegative: 1,
+  };
   const limit = (x: number, y: number, vy = 0) =>
     convoyThrottle(ship, { ...ship, x, y, vy }, 90, envelope);
   expect(limit(0, 90)).toBe(0);

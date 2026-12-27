@@ -326,11 +326,20 @@ export function freightersAtTheHelm(ctx: Context) {
       if (!course) return;
       const order = haulSteering(ship, course.to, envelope, round);
       for (const other of flying.values()) {
-        if (other.shipId === ship.shipId || other.stationId !== row.stationId) continue;
+        if (other.shipId === ship.shipId || other.stationId !== row.stationId)
+          continue;
         const lead = shipMotionOf<ShipMotionRow>(db, other.shipId);
-        if (!lead || lead.systemId !== ship.systemId || apart(ship,lead) > CAPTAIN.seesM) continue;
+        if (
+          !lead ||
+          lead.systemId !== ship.systemId ||
+          apart(ship, lead) > CAPTAIN.seesM
+        )
+          continue;
         const width = shipPrefabBinding(db, lead.shipId)?.eva.radiusM ?? 30;
-        order.throttle = Math.min(order.throttle,convoyThrottle(ship,lead,wide+width+ROCK_ROOM_M,envelope));
+        order.throttle = Math.min(
+          order.throttle,
+          convoyThrottle(ship, lead, wide + width + ROCK_ROOM_M, envelope),
+        );
       }
       return order;
     },
