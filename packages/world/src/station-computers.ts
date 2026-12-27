@@ -31,7 +31,11 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Actor = NonNullable<ReturnType<Read["db"]["character"]["id"]["find"]>>;
 
-export function computerAt(ctx: Read, place: StationPlace): Lock | undefined {
+export function computerAt(
+  ctx: Read,
+  place: StationPlace,
+  selected: string,
+): Lock | undefined {
   const { station, stationId } = place,
     room = place.room && station.rooms.get(place.room);
   if (!room || room.secret) return;
@@ -39,6 +43,7 @@ export function computerAt(ctx: Read, place: StationPlace): Lock | undefined {
   let best: Lock | undefined,
     distance = READ_REACH_M;
   for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+    if (id !== selected) continue;
     if (!/^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0])) continue;
     const [x, y] = wingToStation(wing, [row[1], row[2]]),
       gap = Math.hypot(x - place.x, y - place.y);

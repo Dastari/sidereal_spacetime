@@ -718,8 +718,7 @@
       "district": "freight",
       "name": "Freight control",
       "code": "3-F1",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1,
       "outer": [
         {
@@ -883,8 +882,7 @@
       "district": "proving",
       "name": "Drone control",
       "code": "3-P3",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -911,8 +909,7 @@
       "district": "works",
       "name": "Ore hoppers",
       "code": "1-W1",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -936,8 +933,7 @@
       "district": "works",
       "name": "Raw stock silos",
       "code": "1-W3",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -949,8 +945,7 @@
       "district": "works",
       "name": "Automated warehouse",
       "code": "1-W4",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -962,8 +957,7 @@
       "district": "works",
       "name": "Recycling",
       "code": "1-W5",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -987,8 +981,7 @@
       "district": "works",
       "name": "Crew lockers",
       "code": "1-W7",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -1036,8 +1029,7 @@
       "district": "works",
       "name": "Air & water",
       "code": "1-W11",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {
@@ -1099,8 +1091,7 @@
       "district": "works",
       "name": "Cargo lifts",
       "code": "1-W15",
-      "area": "private",
-      "access": "staff",
+      "access": "public",
       "storeys": 1
     },
     {

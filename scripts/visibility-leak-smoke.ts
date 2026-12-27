@@ -116,6 +116,8 @@ const PRIVATE_TABLES = [
   "lock_circuit",
   "area_warning",
   "station_standing",
+  "lock_focus",
+  "lock_restock",
   "lock_taking",
   "lock_work",
   "lock_wear",

@@ -58,6 +58,7 @@ export function onStationLeave(
   _stationId: string,
 ) {
   ctx.db.areaWarning?.characterId.delete(characterId);
+  ctx.db.lockFocus?.characterId.delete(characterId);
   for (const row of [
     ...(ctx.db.lockTaking?.by_character.filter(characterId) ?? []),
   ])

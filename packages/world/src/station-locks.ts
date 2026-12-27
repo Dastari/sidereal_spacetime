@@ -8,7 +8,8 @@ import type world from "./index";
 import { startWork, copyCard, tap } from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
 import { lockerAt, openLocker } from "./station-lockers";
-import { activeCharacterFor } from "./active-character";
+import { isDead } from "./combat-damage";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { stationPlace } from "./station-visit";
 import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
 import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
@@ -48,8 +49,8 @@ export const deny = (why: string): never => {
   throw new SenderError(why);
 };
 
-/** Only owner controls appear on a player's property. A crafted request never selects an object. */
-function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
+/** A tooltip names a candidate. Only an owner's own deck and controls qualify. */
+function ownProperty(ctx: Read, actor: Actor, id: string): Lock | undefined {
   const ship = actor.shipId,
     visit = ctx.db.constructionLocation.characterId.find(actor.id);
   if (
@@ -87,16 +88,14 @@ function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
       localId: id,
     };
   }
-  for (const row of ctx.db.inventoryContainerScope.by_instance_deck.filter([
-    ship,
-    visit.deckId,
-  ])) {
-    if (
-      row.rootKind !== "instance" ||
-      row.rootContainerId !== row.containerId ||
-      row.lifecycle !== "active"
-    )
-      continue;
+  const row = ctx.db.inventoryContainerScope.containerId.find(id);
+  if (
+    row?.instanceId === ship &&
+    row.deckId === visit.deckId &&
+    row.rootKind === "instance" &&
+    row.rootContainerId === row.containerId &&
+    row.lifecycle === "active"
+  ) {
     offer(
       "storage",
       row.containerId,
@@ -105,8 +104,11 @@ function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
       row.accessY,
     );
   }
-  const logic = shipPrefabBinding(ctx.db, ship)?.logic;
-  for (const door of logic?.doors ?? [])
+  if (best) return best;
+  const door = shipPrefabBinding(ctx.db, ship)?.logic?.doors.find(
+    (d) => d.deviceId === id,
+  );
+  if (door)
     offer(
       "door",
       door.deviceId,
@@ -117,9 +119,14 @@ function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
   return best;
 }
 
-export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
+export function nearbyLock(
+  ctx: Read,
+  actor: Actor,
+  id = ctx.db.lockFocus.characterId.find(actor.id)?.localId,
+): Lock | undefined {
+  if (!id) return;
   const place = stationPlace(ctx, actor);
-  if (!place) return ownProperty(ctx, actor);
+  if (!place) return ownProperty(ctx, actor, id);
   if (place.hangarId || place.visit.linkId) return;
   const { station, stationId } = place,
     at = wingPlace(station, place);
@@ -128,7 +135,8 @@ export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
     room = place.room;
   let best: Lock | undefined,
     distance = DOOR_BUTTON_REACH_M;
-  for (const way of ways.doorways.values()) {
+  const candidate = ways.doorways.get(id);
+  for (const way of candidate ? [candidate] : []) {
     const { door, inner, axis, a, b } = way;
     if (
       way.pad ||
@@ -169,7 +177,7 @@ export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
       mode: shut ? "Locked" : "Private · Open",
     };
   }
-  return lockerAt(ctx, place) ?? best ?? computerAt(ctx, place);
+  return best ?? lockerAt(ctx, place, id) ?? computerAt(ctx, place, id);
 }
 
 const modes = ["Open", "Guests", "Crew", "Owner"];
@@ -215,10 +223,10 @@ function options(lock: Lock, staff: boolean) {
   ];
 }
 export function ownLockPanel(ctx: Read) {
-  const actor = activeCharacterFor(ctx.db, ctx.sender);
-  if (!actor?.connected) return [];
-  const notice = ctx.db.areaWarning?.characterId.find(actor.id);
-  if (notice?.message && notice.stationId === actor.shipId)
+  const id = activeCharacterIdFor(ctx.db, ctx.sender);
+  if (!id) return [];
+  const notice = ctx.db.areaWarning?.characterId.find(id);
+  if (notice?.message)
     return [
       {
         target: "notice",
@@ -228,37 +236,13 @@ export function ownLockPanel(ctx: Read) {
         actions: [],
       },
     ];
-  const lock = nearbyLock(ctx, actor);
-  if (!lock) {
-    if (
-      isOwnStation(ctx.db, actor.shipId) &&
-      ctx.db.constructionLocation.characterId.find(actor.id)?.instanceId ===
-        actor.shipId
-    ) {
-      for (const door of shipPrefabBinding(ctx.db, actor.shipId)?.logic
-        ?.doors ?? [])
-        if (
-          door.innerRoom &&
-          Math.hypot(
-            actor.localX - door.center[0],
-            actor.localY - door.center[1],
-          ) <= DOOR_BUTTON_REACH_M &&
-          ctx.db.propertyLock.id.find(
-            lockKey(actor.shipId, "private", door.innerRoom),
-          )
-        )
-          return [
-            {
-              target: "notice",
-              grade: 0,
-              label: "Private room",
-              status: "Invitation only",
-              actions: [],
-            },
-          ];
-    }
-    return [];
-  }
+  const focus = ctx.db.lockFocus.characterId.find(id);
+  if (!focus) return [];
+  const { target, label, grade, status, actions } = focus;
+  return [{ target, label, grade, status, actions }];
+}
+
+function describeLock(ctx: Read, actor: Actor, lock: Lock) {
   const work = ctx.db.lockWork?.characterId.find(actor.id);
   if (work && !lock.property && work.target === lock.target) {
     const pulse = work.action === "Bypass";
@@ -311,6 +295,43 @@ export function ownLockPanel(ctx: Read) {
   ];
 }
 
+function closePanel(ctx: Context, id: string) {
+  ctx.db.lockFocus.characterId.delete(id);
+  ctx.db.lockWork?.characterId.delete(id);
+  ctx.db.lockSession?.characterId.delete(id);
+}
+
+function showPanel(ctx: Context, actor: Actor, lock: Lock) {
+  const characterId = actor.id,
+    table = ctx.db.lockFocus;
+  const [panel] = describeLock(ctx, actor, lock);
+  const row = { characterId, localId: lock.localId, ...panel };
+  const old = table.characterId.find(characterId);
+  if (!old) table.insert(row);
+  else if (
+    old.target !== row.target ||
+    old.label !== row.label ||
+    old.status !== row.status ||
+    old.grade !== row.grade ||
+    old.actions.length !== row.actions.length ||
+    old.actions.some((action, i) => action !== row.actions[i])
+  )
+    table.characterId.update(row);
+}
+
+// Only open panels cost a reach check. Do not write a fresh row just because somebody moved.
+export function stepLockPanels(ctx: Context) {
+  for (const { characterId, localId, target } of [...ctx.db.lockFocus.iter()]) {
+    const actor = ctx.db.character.id.find(characterId);
+    const lock =
+      actor?.connected &&
+      !isDead(ctx, characterId) &&
+      nearbyLock(ctx, actor, localId);
+    if (!actor || !lock || lock.target !== target) closePanel(ctx, characterId);
+    else showPanel(ctx, actor, lock);
+  }
+}
+
 export function operateLock(
   ctx: Context,
   args: {
@@ -322,8 +343,32 @@ export function operateLock(
 ) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return deny("Enter the world first");
-  const lock = nearbyLock(ctx, actor);
-  if (lock && !lock.property && lock.target === args.target) {
+  const focus = ctx.db.lockFocus.characterId.find(actor.id);
+  if (args.action === "Dismiss") {
+    if (focus?.target === args.target) closePanel(ctx, actor.id);
+    return;
+  }
+  if (args.action === "Inspect") {
+    const selected = nearbyLock(ctx, actor, args.target);
+    if (!selected) return deny("No lock in reach");
+    if (focus && focus.target !== selected.target) closePanel(ctx, actor.id);
+    return showPanel(ctx, actor, selected);
+  }
+  const lock =
+    focus?.target === args.target && nearbyLock(ctx, actor, focus.localId);
+  if (!lock || lock.target !== args.target) return deny("No such control here");
+  useControl(ctx, actor, lock, args);
+  const after = nearbyLock(ctx, actor, lock.localId);
+  if (after) showPanel(ctx, actor, after);
+  else closePanel(ctx, actor.id);
+}
+function useControl(
+  ctx: Context,
+  actor: Actor,
+  lock: Lock,
+  args: Parameters<typeof operateLock>[1],
+) {
+  if (!lock.property) {
     if (
       lock.kind === "computer" &&
       lock.powered &&
@@ -341,8 +386,6 @@ export function operateLock(
     }
   }
   if (
-    !lock ||
-    lock.target !== args.target ||
     !options(lock, !!ctx.db.stationTester.owner.find(actor.owner)).includes(
       args.action,
     )

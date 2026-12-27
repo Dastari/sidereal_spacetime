@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { ownLockPanel, operateLock } from "./station-locks";
+import { ownLockPanel, operateLock, stepLockPanels } from "./station-locks";
 import { stepLockWork } from "./station-lock-work";
 import { learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
@@ -69,6 +69,7 @@ beforeEach(() => {
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     stationVisit: table("characterId", byStation),
     stationTester: table("owner"),
+    lockFocus: table("characterId"),
     stationDoorState: table("id", byStation),
     stationLiftState: table("id", byStation),
     stationGateState: table("id", byStation),
@@ -490,13 +491,25 @@ test("somebody whose gantry is gone from the plan stands on the floor again", ()
   expect(at(0)).toMatchObject({ deck: 1, z: -5, linkId: "" });
 });
 
+function inspect(n: number, target: string) {
+  operateLock(as(n), {
+    target,
+    action: "Inspect",
+    expectedRevision: 0n,
+    operationId: "inspect",
+  });
+  return ownLockPanel(as(n));
+}
+
 test("a learned code releases only its door and only for its reader in reach", () => {
   db.accessPass = table("id");
   db.lastingSecretRow = table("id");
   db.lastingSecretRow.insert({ id: 0, value: "42".repeat(32) });
   put(0, 134, 127, 3);
   put(1, 135, 127, 3);
-  const [panel] = ownLockPanel(as(0));
+  expect(ownLockPanel(as(0))).toEqual([]);
+  inspect(1, "council--traffic");
+  const [panel] = inspect(0, "council--traffic");
   expect(panel.label).toBe("Traffic control");
   const args = {
     target: panel.target,
@@ -514,6 +527,7 @@ test("a learned code releases only its door and only for its reader in reach", (
     true,
   );
   put(0, 134, 70);
+  stepLockPanels(ctx);
   expect(ownLockPanel(as(0))).toEqual([]);
   expect(() => operateLock(as(0), args)).toThrow();
 });
@@ -533,7 +547,7 @@ test("a pulse is timed only on the server and a walk away ends automatic work", 
     equipmentSlot: "hand",
   });
   put(0, 134, 127, 3);
-  const [panel] = ownLockPanel(as(0));
+  const [panel] = inspect(0, "council--traffic");
   const ask = (action: string) =>
     operateLock(as(0), {
       target: panel.target,
@@ -563,7 +577,7 @@ test("only a signed-in visitor can use local desk controls", () => {
   db.lockSession = table("characterId", { by_station: "stationId" });
   db.lockCircuit = table("id", { by_station: "stationId" });
   put(0, 128.5, 109.6, 3);
-  const [panel] = ownLockPanel(as(0));
+  const [panel] = inspect(0, "counter/top.monitor-1");
   expect(panel.label).toBe("Computer");
   const ask = (action: string) =>
     operateLock(as(0), {
@@ -596,20 +610,17 @@ test("an owner's storage has no visitor action even with the exact target and a 
   db.ship = table("id");
   db.ship.insert({ id: "ship0", owner: owners[0] });
   db.propertyLock = table("id");
-  db.inventoryContainerScope = {
-    by_instance_deck: {
-      filter: () => [
-        {
-          containerId: "bin",
-          rootContainerId: "bin",
-          lifecycle: "active",
-          rootKind: "instance",
-          accessX: 1,
-          accessY: 2,
-        },
-      ],
-    },
-  };
+  db.inventoryContainerScope = table("containerId");
+  db.inventoryContainerScope.insert({
+    containerId: "bin",
+    rootContainerId: "bin",
+    lifecycle: "active",
+    rootKind: "instance",
+    accessX: 1,
+    accessY: 2,
+    instanceId: "ship0",
+    deckId: "floor",
+  });
   for (const characterId of ["c0", "c1"])
     db.constructionLocation.insert({
       characterId,
@@ -617,7 +628,7 @@ test("an owner's storage has no visitor action even with the exact target and a 
       deckId: "floor",
     });
   db.character.id.update({ ...db.character.id.find("c1"), shipId: "ship0" });
-  const [panel] = ownLockPanel(as(0));
+  const [panel] = inspect(0, "bin");
   const ask = (n: number, action: string) =>
     operateLock(as(n), {
       target: panel.target,
@@ -638,4 +649,7 @@ test("an owner's storage has no visitor action even with the exact target and a 
   ])
     expect(() => ask(1, action)).toThrow(/No such control/);
   expect(db.propertyLock.id.find(panel.target).mode).toBe("Owner");
+  ask(0, "Dismiss");
+  expect(ownLockPanel(as(0))).toEqual([]);
+  expect(() => inspect(1, "bin")).toThrow();
 });

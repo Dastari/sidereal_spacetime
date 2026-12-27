@@ -24,7 +24,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Actor = NonNullable<ReturnType<Read["db"]["character"]["id"]["find"]>>;
 
-export function lockerAt(ctx: Read, place: StationPlace) {
+export function lockerAt(ctx: Read, place: StationPlace, selected?: string) {
   const { station, stationId } = place,
     room = place.room && station.rooms.get(place.room);
   if (
@@ -39,6 +39,7 @@ export function lockerAt(ctx: Read, place: StationPlace) {
   let best: (Lock & { x: number; y: number; stock: string }) | undefined,
     distance = FIXTURE_REACH_M;
   for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+    if (selected && id !== selected) continue;
     const spec = room.lockers[id];
     if (!spec || !row[0].startsWith("locker.")) continue;
     const [x, y] = wingToStation(wing, [row[1], row[2]]),
@@ -70,12 +71,20 @@ export function mayInspect(ctx: Read, actorId: string, containerId: string) {
   if (session?.target !== containerId) return false;
   const actor = ctx.db.character.id.find(actorId);
   const place = actor?.connected && stationPlace(ctx, actor);
-  const lock = place && lockerAt(ctx, place);
+  const lock =
+    place &&
+    lockerAt(ctx, place, ctx.db.lockFocus.characterId.find(actor.id)?.localId);
   return !!lock && lock.target === containerId && lock.powered;
 }
 export function openLocker(ctx: Context, actor: Actor, target: string) {
   const place = stationPlace(ctx, actor),
-    lock = place && lockerAt(ctx, place);
+    lock =
+      place &&
+      lockerAt(
+        ctx,
+        place,
+        ctx.db.lockFocus.characterId.find(actor.id)?.localId,
+      );
   if (!place || !lock || lock.target !== target || !lock.powered)
     throw new SenderError("Step up to a powered lock");
   const { stationId, station } = place;
@@ -98,8 +107,11 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
   };
   if (rows.characterId.find(characterId)) rows.characterId.update(row);
   else rows.insert(row);
-  if (ctx.db.inventoryContainer.id.find(target)) return;
-  const container = ctx.db.inventoryContainer.insert({
+  if (ctx.db.inventoryContainer.id.find(target)) {
+    queueRefill(ctx, stationId, target, lock.stock);
+    return;
+  }
+  ctx.db.inventoryContainer.insert({
     id: target,
     characterId: "",
     parentItemId: "",
@@ -116,7 +128,7 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
     localY: lock.y,
     carried: false,
   });
-  const scope = ctx.db.inventoryContainerScope.insert({
+  ctx.db.inventoryContainerScope.insert({
     containerId: target,
     rootContainerId: target,
     revision: 1n,
@@ -132,13 +144,53 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
     accessZ: place.elevationM,
     lifecycle: "active",
   });
-  // One physical item, moved once. An empty container remains empty.
+
   if (!ctx.db.stationEconomy.stationId.find(stationId))
     setUpShelves(ctx, stationId, station.plan.id);
-  const source = tradedShelves(station.plan.id)
+  if (!fillLocker(ctx, stationId, target, lock.stock, station.plan.id))
+    queueRefill(ctx, stationId, target, lock.stock);
+}
+
+function queueRefill(
+  ctx: Context,
+  stationId: string,
+  containerId: string,
+  stock: string,
+) {
+  if (
+    ctx.db.lockRestock.containerId.find(containerId) ||
+    [...ctx.db.inventoryItem.by_container.filter(containerId)].length
+  )
+    return;
+  ctx.db.lockRestock.insert({
+    containerId,
+    stationId,
+    stock,
+    sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+// False means wait for a delivery. A return or a removed locker cancels the order.
+export function fillLocker(
+  ctx: Context,
+  stationId: string,
+  target: string,
+  stock: string,
+  planId: string,
+) {
+  const container = ctx.db.inventoryContainer.id.find(target),
+    scope = ctx.db.inventoryContainerScope.containerId.find(target);
+  if (
+    !container ||
+    scope?.instanceId !== stationId ||
+    scope.definitionRevision !== "secure" ||
+    [...ctx.db.inventoryItem.by_container.filter(target)].length
+  )
+    return true;
+  const source = tradedShelves(planId)
     .filter(
       ({ offer }) =>
-        offer.goods === lock.stock &&
+        offer.goods === stock &&
         !offer.freight &&
         offer.full > 0 &&
         !inventoryDefinition(offer.definitionId)?.storage,
@@ -148,7 +200,7 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
       ({ shop, offer }) =>
         (shelfRow(ctx, stationId, shop.id, offer)?.quantity ?? 0) > 0,
     );
-  if (!source) return;
+  if (!source) return false;
   const { shop, offer } = source;
   moveStock(ctx, stationId, {
     kind: "secure",
@@ -172,6 +224,11 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
     ],
     "station",
   );
+  ctx.db.inventoryContainerScope.containerId.update({
+    ...scope,
+    revision: scope.revision + 1n,
+  });
+  return true;
 }
 
 export function rememberTaking(
@@ -181,13 +238,22 @@ export function rememberTaking(
   containerId: string,
 ) {
   if (!containerId.startsWith("secure:")) return;
-  const visit = ctx.db.stationVisit.characterId.find(characterId);
-  if (!visit) return;
+  const actor = ctx.db.character.id.find(characterId),
+    place = actor && stationPlace(ctx, actor),
+    lock =
+      place &&
+      lockerAt(
+        ctx,
+        place,
+        ctx.db.lockFocus.characterId.find(characterId)?.localId,
+      );
+  if (!place || lock?.target !== containerId) return;
+  queueRefill(ctx, place.stationId, containerId, lock.stock);
   const row = {
     itemId,
     characterId,
     containerId,
-    stationId: visit.stationId,
+    stationId: place.stationId,
     until:
       ctx.timestamp.microsSinceUnixEpoch +
       BigInt(lockRules.controlSeconds) * 1000000n,
@@ -220,6 +286,7 @@ export function returnTaking(
       [...db.inventoryItem.by_container.filter(containerId)].length
     )
       continue;
+    db.lockRestock.containerId.delete(containerId);
     const before = db.inventoryContainerScope.containerId.find(
       member.rootContainerId,
     );

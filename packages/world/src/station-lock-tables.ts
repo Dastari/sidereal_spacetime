@@ -30,6 +30,19 @@ export const propertyLock = table(
     grade: t.u8(),
   },
 );
+// A short-lived selection. The view never observes a walking character.
+export const lockFocus = table(
+  { name: "lock_focus" },
+  {
+    characterId: t.string().primaryKey(),
+    localId: t.string(),
+    target: t.string(),
+    label: t.string(),
+    grade: t.u8(),
+    status: t.string(),
+    actions: t.array(t.string()),
+  },
+);
 export const lockPanel = t.row("LockPanel", {
   target: t.string().primaryKey(),
   label: t.string(),
@@ -64,7 +77,16 @@ export const lockWear = table(
 );
 export const brokenLock = table(
   { name: "broken_lock" },
-  { id: t.string().primaryKey() },
+  { id: t.string().primaryKey(), sinceMicros: t.u64().default(0n) },
+);
+export const lockRestock = table(
+  { name: "lock_restock" },
+  {
+    containerId: t.string().primaryKey(),
+    stationId: t.string(),
+    stock: t.string(),
+    sinceMicros: t.u64(),
+  },
 );
 
 const byStation = [
@@ -110,7 +132,11 @@ export const areaWarning = table(
 );
 export const stationStanding = table(
   { name: "station_standing" },
-  { id: t.string().primaryKey(), value: t.i32() },
+  {
+    id: t.string().primaryKey(),
+    value: t.i32(),
+    sinceMicros: t.u64().default(0n),
+  },
 );
 export const lockTaking = table(
   {
