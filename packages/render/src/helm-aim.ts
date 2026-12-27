@@ -1,3 +1,5 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AimedPart } from "./aimed-part";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Ray } from "@babylonjs/core/Culling/ray";
@@ -74,6 +76,7 @@ export function pointerHeading(
 }
 
 export function createHelmAim() {
+  let part: AimedPart | undefined;
   const aim = new Map<string, number>();
   const targets = new Map<string, { x: number; y: number }>();
   const aligned = new Map<string, number>();
@@ -128,6 +131,17 @@ export function createHelmAim() {
   }
   return {
     step,
+    part: () => part?.part,
+    bearing(id: string) {
+      const point = targets.get(id),
+        m = lastMounts?.find((m) => m.mount === id);
+      if (point && m) return Math.atan2(m.x - point.x, point.y - m.y);
+    },
+    distance(id: string) {
+      const point = targets.get(id),
+        m = lastMounts?.find((m) => m.mount === id);
+      if (point && m) return Math.hypot(point.x - m.x, point.y - m.y);
+    },
     cursor: (mount: string) => targets.get(mount),
     track(
       scene: Scene,
@@ -137,11 +151,25 @@ export function createHelmAim() {
       scope: string | undefined,
       mounts: readonly PilotMount[] | undefined,
       dt: number,
+      pick?: (ray: Ray) => AimedPart | undefined,
     ) {
+      part = undefined;
       if (!mounts?.length || !pointer || !scene.activeCamera)
         return step(scope, mounts, undefined, dt);
       const ray = pointerRay(scene, canvas, root, pointer);
-      return step(scope, ray && mounts, ray, dt);
+      part = ray && pick?.(ray);
+      // The guns converge on the same picked fitting even at a shallow camera angle.
+      return step(
+        scope,
+        ray && mounts,
+        part
+          ? {
+              origin: new Vector3(part.x, ray!.origin.y, -part.y),
+              direction: new Vector3(0, -1, 0),
+            }
+          : ray,
+        dt,
+      );
     },
     fire(scope: string, mount: string) {
       if (scope !== lastScope || !allowed.has(mount)) return;

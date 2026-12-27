@@ -8,6 +8,8 @@ import type { FogMotion } from "./fog-flow";
 import type { FogHull } from "./fog-stir";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
+import { rockShadow, setRockRim } from "../ship-lamps/shadow-outlines";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,
@@ -490,6 +492,7 @@ export function createSpaceEnvironment(
     const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
       ({ node, detail, ready } = rocks(body));
+      setRockRim(node, rockGrid(body.seed, body.radius).solid, body.radius);
     } else {
       node = new TransformNode("world-body-" + body.id, scene);
       node.parent = root;
@@ -795,13 +798,20 @@ export function createSpaceEnvironment(
         ? root.position
         : reviewedSystem.bodyPosition(id);
     },
-    /** How large a body throws its shadow: it grows and goes with the fade. */
-    shadeOf(id: string, radius: number) {
-      const node = entries.get(id)?.node ?? rockFades.cutNode(id);
-      return node ? radius * rockFades.share(id, node) : radius;
+    /** Include rocks whose cut surface has taken over from the field. */
+    *lampRocks(bodies: readonly SpaceBodyState[]) {
+      for (const { id, kind } of bodies) {
+        if (kind !== "asteroid") continue;
+        const node = entries.get(id)?.node ?? rockFades.cutNode(id);
+        if (!node?.isEnabled()) continue;
+        const blocker = rockShadow(node, rockFades.share(id, node));
+        if (blocker) yield blocker;
+      }
+      for (const { node, share } of rockFades.leaving()) {
+        const blocker = rockShadow(node, share);
+        if (blocker) yield blocker;
+      }
     },
-    /** Rocks that are out of sight and still fade. */
-    leavingRocks: rockFades.leaving,
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
     /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */

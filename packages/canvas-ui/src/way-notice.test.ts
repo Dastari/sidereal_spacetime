@@ -4,7 +4,9 @@ import type { StationWayNotice } from "./station-lift";
 import {
   createWayMemory,
   drawWayChip,
+  drawWayLine,
   WAY_CHIP,
+  WAY_LINE,
   WAY_KNOWN_MS,
   WAY_LINE_MS,
   wayRevision,
@@ -105,18 +107,82 @@ it("lets a door say its word and go, and keeps what is still true", () => {
   expect(way.read(struck(3), 209_000)).toBeUndefined();
 });
 
+it("a press sends the line away for the whole visit, and the chip too", () => {
+  const way = createWayMemory(),
+    calm = hazard("calm", { lightning: true });
+  way.read(calm, 0);
+  way.dismiss(calm, 1000);
+  expect(way.read(calm, 1000)).toBeUndefined();
+  // Not after its time, not behind the edge and not at the next hop over it.
+  expect(way.read(calm, 60_000)).toBeUndefined();
+  expect(way.read(hazard("ahead"), 61_000)).toBeUndefined();
+  way.read(undefined, 70_000);
+  expect(way.read(calm, 90_000)).toBeUndefined();
+  // Another visit, much later.
+  way.read(undefined, 100_000);
+  expect(way.read(calm, 100_000 + WAY_KNOWN_MS)?.form).toBe("line");
+  const later = 100_000 + WAY_KNOWN_MS + WAY_LINE_MS;
+  expect(way.read(calm, later)?.form).toBe("chip");
+  way.dismiss(calm, later, true);
+  expect(way.read(calm, later + 1)).toBeUndefined();
+});
+
+it("whoever sends the field ahead away is not told again inside", () => {
+  const way = createWayMemory();
+  way.read(hazard("ahead"), 0);
+  way.dismiss(hazard("ahead"), 1000);
+  expect(way.read(hazard("ahead"), 2000)).toBeUndefined();
+  expect(way.read(hazard("calm"), 3000)).toBeUndefined();
+});
+
+it("a press folds a danger, and only a worse one speaks again", () => {
+  const way = createWayMemory(),
+    at = (t: number, stage: Hazard["stage"], failsInS?: number) =>
+      way.read(hazard(stage, { failsInS }), t);
+  at(0, "holds");
+  way.dismiss(hazard("holds"), 100);
+  // Sent away, but this is danger.
+  expect(at(1000, "fails", 15)?.form).toBe("line");
+  way.dismiss(hazard("fails", { failsInS: 15 }), 1500);
+  expect(at(2000, "fails", 14)).toMatchObject({ form: "chip", danger: true });
+  way.dismiss(hazard("fails", { failsInS: 14 }), 2500, true);
+  expect(at(3000, "fails", 3)).toBeUndefined();
+  // A side is down: worse. Up again and down once more: known.
+  expect(at(4000, "fails", 0)?.form).toBe("line");
+  way.dismiss(hazard("fails", { failsInS: 0 }), 4500);
+  expect(at(5000, "fails", 5)?.form).toBe("chip");
+  expect(at(6000, "fails", 0)?.form).toBe("chip");
+  expect(at(7000, "parts")?.form).toBe("line");
+  // Out of danger and in it again is worse than before.
+  expect(at(8000, "holds")).toBeUndefined();
+  expect(at(9000, "fails", 0)?.form).toBe("line");
+
+  const attacker: StationWayNotice = {
+    ...{ kind: "attacker", station: "Keystone", armed: true },
+    ...{ hostileAtMs: 21_000, untilMs: 140_000 },
+  };
+  way.read(attacker, 20_000);
+  way.dismiss(attacker, 20_100);
+  expect(way.read(attacker, 20_200)?.form).toBe("chip");
+  // Its guns may shoot now.
+  expect(way.read(attacker, 21_000)).toMatchObject({
+    ...{ form: "line", danger: true },
+  });
+});
+
 let kit: ReturnType<typeof kitFixture>;
 beforeEach(() => (kit = kitFixture()));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-it("a press on the chip brings the line back, and a folded clock paints nothing", () => {
+it("a press on the line and on the chip hides them, and a folded clock paints nothing", () => {
   let notice = hazard("fails", { failsInS: 90 });
+  const box = { x: 10, y: 10, w: 500, h: 34 };
   kit.ui.draw = () => {
     const shown = wayShown(kit.ui, notice);
-    if (shown?.form === "chip")
-      drawWayChip(kit.ui, { x: 10, y: 10, w: 200, h: 34 }, shown, notice);
+    if (shown?.form === "chip") drawWayChip(kit.ui, box, shown, notice);
+    else if (shown) drawWayLine(kit.ui, box, shown, notice);
   };
   kit.paint();
   expect(kit.has(WAY_CHIP)).toBe(false);
@@ -126,8 +192,13 @@ it("a press on the chip brings the line back, and a folded clock paints nothing"
   notice = hazard("fails", { failsInS: 70 });
   expect(wayRevision(kit.ui, notice)).toBe(before);
   kit.click(WAY_CHIP);
-  expect(kit.has(WAY_CHIP)).toBe(false);
-  expect(wayRevision(kit.ui, notice)).toContain("Shield fails in 70 s");
+  expect(kit.has(WAY_CHIP) || kit.has(WAY_LINE)).toBe(false);
+  notice = hazard("fails", { failsInS: 12 });
+  kit.paint();
+  expect(wayRevision(kit.ui, notice)).toContain("Shield fails in 12 s");
+  kit.click(WAY_LINE);
+  expect(kit.has(WAY_LINE)).toBe(false);
+  expect(kit.has(WAY_CHIP)).toBe(true);
 });
 it("the advice opens to the right of the chip, never over the panel of the ship", () => {
   const notice = hazard("fails", { failsInS: 90 }),

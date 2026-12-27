@@ -29,7 +29,6 @@ import {
   drawQuestOffer,
   drawQuestNotice,
   drawQuestTracker,
-  QUEST_NOTICE_H,
   type QuestView,
   drawTalkChoice,
   drawWarning,
@@ -509,11 +508,11 @@ const lift: KitPage = {
         },
         {
           label: "A step of a quest is done",
-          height: 70,
+          height: 100,
           draw: (r) =>
             drawQuestNotice(
               ui,
-              { ...r, w: Math.min(360, r.w), h: QUEST_NOTICE_H },
+              { ...r, w: Math.min(360, r.w) },
               {
                 title: "Step done",
                 detail: "Next: bring two medkits to the quartermaster",
