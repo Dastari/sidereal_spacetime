@@ -878,6 +878,7 @@ export const CombatActionPin = __t.object("CombatActionPin", {
   characterId: __t.string(),
   definitionId: __t.string(),
   weaponRevision: __t.u64(),
+  blastDamage: __t.f64(),
 });
 export type CombatActionPin = __Infer<typeof CombatActionPin>;
 

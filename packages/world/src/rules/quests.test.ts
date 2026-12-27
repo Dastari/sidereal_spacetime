@@ -277,6 +277,8 @@ describe("the authored quests", () => {
       "keel-song.task-2",
       "keel-song.task-3",
       "teeth-marks.task-1",
+      "blue-bones.task-1",
+      "high-water.task-1",
     ]);
   });
   test("a definition that names a quest nobody has written is held back", () => {
@@ -564,9 +566,9 @@ describe("the work of the people on the stations", () => {
       : [],
   );
   test("every new keepsake has exactly one giver", () => {
-    expect(keepsakes).toHaveLength(15);
+    expect(keepsakes).toHaveLength(32);
     const ids = keepsakes.flatMap((j) => j.items.map((i) => i.item));
-    expect(new Set(ids).size).toBe(15 * 8);
+    expect(new Set(ids).size).toBe(15 * 8 + 17);
   });
   test.each(keepsakes)(
     "earns $id through the giver once, bound and complete",

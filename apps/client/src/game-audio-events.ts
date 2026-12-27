@@ -907,7 +907,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (self && fired) audio.combatMusic?.();
       if (fired && !directed) {
         const place = self ? undefined : placeOf(s, a.originX, a.originY);
-        if (a.mode === "thrown") {
+        if (a.mode === "thrown" && a.definitionId === "grenade") {
           // The arm and the pin; the charge itself is heard where it goes off.
           audio.weapon(
             {
