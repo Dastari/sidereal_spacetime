@@ -25,14 +25,14 @@ import { createAreaRelief, RELIEF_SIZE, RELIEF_SLOPE } from "./area-relief";
 const VEIL_M = 45,
   FLOOR_M = -26;
 /** Metres of fog that each of them stands for: what the slices have over and under it. */
-const VEIL_DEEP_M = 36,
+const VEIL_DEEP_M = 42,
   FLOOR_DEEP_M = 100;
 
 /** Shares of the reach of the fog: where a sheet comes in, how far the banks tear that edge, and where the slices go
  * for which it stands. They stay until it is whole everywhere. */
 export const FAR_JOIN = {
   floor: { from: 0.4, to: 0.75, slices: [0.9, 1.15] },
-  veil: { from: 0.8, to: 1.2, slices: [1.35, 1.5] },
+  veil: { from: 0.8, to: 1.2, slices: [1.35, 1.9] },
   torn: 0.15,
 } as const;
 const share = (v: number) => v.toFixed(3);
@@ -127,9 +127,10 @@ void main(){
  wisp*=smoothstep(.3,.7,h);
  vec3 c=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
  // Lower down less light arrives.
- c*=mix(.72,1.,veil);
+ c*=mix(.84,1.,veil);
  // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
- c*=mix(1.-.55*smoothstep(.4,.8,fogShape.w),1.,smoothstep(.7,2.6,gone/fogFar.y));
+ float lanes=smoothstep(.4,.8,fogShape.w);
+ c*=mix(1.-.55*lanes,1.+.3*lanes,smoothstep(.7,3.,gone/fogFar.y));
  float billow=.05+.9*top*lit+.5*wisp;
  c+=fogStrikeHue*fogSize.w*.09*billow;
  if(fogStrike.w>.001){

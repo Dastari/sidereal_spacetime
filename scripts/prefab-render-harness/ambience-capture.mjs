@@ -1,7 +1,7 @@
 /**
  * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
- * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes], "slices": true for the fog without its far sheets }]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes], "quality": {settings of the graphics}, "slices": true for the fog without its far sheets }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -65,6 +65,7 @@ try {
       measure = 0,
       hide = [],
       slices = false,
+      quality,
       ...set
     } = shot;
     const facts = await run(`(async()=>{
@@ -72,6 +73,7 @@ try {
       ${storm ? `__areas.storm(${JSON.stringify(storm)}, ${after}); __areas.show();` : "__areas.go();"}
       ${strike ? `__areas.strike(...${JSON.stringify(strike)});` : ""}
       const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => __scene.onAfterRenderObservable.addOnce(r)); };
+      ${quality ? `__world.setRenderQuality(${JSON.stringify(quality)});` : ""}
       const engine = __scene.getEngine(), start = performance.now();
       // The glide takes seconds of the game: small pictures until it is there.
       if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }

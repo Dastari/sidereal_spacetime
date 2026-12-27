@@ -120,8 +120,8 @@ void main(){
  // Far away it ends softly, or the edge of each slice would be a line at the horizon.
  float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
- float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)))*stays;
- float a=(1.-exp(-sigma*thick))*fogSize.y;
+ float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
+ float a=(1.-exp(-sigma*thick))*fogSize.y*stays;
  if(a<.0015&&!threads&&fogTrailTo[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);

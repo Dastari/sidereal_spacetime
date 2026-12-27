@@ -1,7 +1,7 @@
 /**
  * The fog that moves with ships, missiles, blasts and lightning, as numbered pictures, fifteen a second.
  *   node scripts/prefab-render-harness/living-fog.mjs OUT_DIR [--motion full|low|off] [--port 5463]
- *     [--size 640x360] [--seconds 13] [--style smoke|streaks] [--only 40,90,150] [--view flight|helm] [--quiet] [--half 66]
+ *     [--size 640x360] [--seconds 13] [--style smoke|streaks] [--only 40,90,150] [--view flight|helm] [--quiet [--speed 5]] [--half 66]
  *     [--looks dark-field,plasma-storm] [--from 60]   one folder for each kind of field, from this picture on
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -113,7 +113,7 @@ try {
     const way = [{ x: 1480, y: -180, heading: 0 }];
     for (let i = 1; i < 400; i++) {
       const t = i / 15, a = way[i - 1];
-      const speed = quiet ? 5 : t < 3 ? 48 : t < 7 ? 62 : Math.max(14, 62 - (t - 7) * 16);
+      const speed = quiet ? ${Number(option("speed", 5))} : t < 3 ? 48 : t < 7 ? 62 : Math.max(14, 62 - (t - 7) * 16);
       const turn = quiet ? 0 : t > 3 && t < 6.4 ? -0.62 * Math.min(1, (t - 3) * 2, (6.4 - t) * 2) : 0;
       const heading = a.heading + turn / 15;
       way.push({ heading, x: a.x - Math.sin(heading) * speed / 15, y: a.y + Math.cos(heading) * speed / 15 });
