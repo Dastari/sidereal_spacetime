@@ -119,6 +119,9 @@ export function seatGood(
 
 /** A figure on its round plinth fits under the lamp of the stand. */
 const FIGURE_SCALE = 0.94;
+/** Goods seen from the next room come and go this far away, metres: an empty shelf means sold out. */
+const GOODS_COME_M = 13,
+  GOODS_STAY_M = 20;
 
 /** What shows a good that is not worn: the address of a file or, for a part of
  * a ship, the bytes that the ships themselves are drawn from. */
@@ -431,6 +434,8 @@ export function createShopGoods(
             // from anywhere in its own hall.
             is =
               (own && !!display.floor) ||
+              // From the next room: before one reads the shelf, and until it is out of sight.
+              distance < (was ? GOODS_STAY_M : GOODS_COME_M) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);
