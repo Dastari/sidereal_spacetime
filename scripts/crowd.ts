@@ -24,7 +24,7 @@ import {
   acquireNativePilot,
   nextSequence,
 } from "./native-starter-smoke";
-import { placeKeystone, putAboard } from "./station-smoke";
+import { placeKeystone } from "./station-smoke";
 import { operatorCall } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -36,7 +36,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![40, 50, 100, 200].includes(n) ||
+  ![40, 50, 60, 100, 200].includes(n) ||
   !["atrium", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -154,10 +154,11 @@ async function setup() {
       operator,
       { x: 50000, y: 50000 },
       system,
-      ids.slice(0, walkers),
+      [],
     );
-    for (const p of players.slice(0, walkers))
-      await putAboard(operator, p, wait, "keystone-test", "atrium");
+    for (let i = 0; i < walkers; i += 10)
+      operator("crowd_station", JSON.stringify(ids.slice(i, Math.min(i + 10, walkers))));
+    await wait(() => players.slice(0, walkers).every(p => p.actor().shipId === "keystone-test"), "station arrival");
   }
   if (walkers < n)
     operator(
@@ -362,6 +363,7 @@ async function run(players: Player[], waiting = 0) {
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
   console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
+    steps:step.count,
     scene,
     waiting,
     lineCalls: delta("view_calls:own_player_place"),
@@ -390,23 +392,15 @@ async function run(players: Player[], waiting = 0) {
     refused,
   };
   if (windows) {
-    const inputKey = "spacetime_reducer_plus_query_duration_sec:set_intent";
     appendFileSync(
       windows,
       JSON.stringify({
         start: Math.round((performance.timeOrigin + before.at) * 1000),
         end: Math.round((performance.timeOrigin + after.at) * 1000),
-        n,
-        scene,
-        waiting,
-        pilots: n - walkers,
-        steps: step.count,
-        inputs:
-          (after.histograms[inputKey]?.count ?? 0) -
-          (before.histograms[inputKey]?.count ?? 0),
+        n, scene, waiting, pilots: n - walkers, steps: step.count,
+        inputs: histogramDeltas(before, after)["spacetime_reducer_plus_query_duration_sec:set_intent"]?.count,
         views: views.reduce((sum, v) => sum + v.runs, 0),
-        inputMs: perStep.inputReducerMs,
-        viewMs: result.viewMsPerStep,
+        inputMs: perStep.inputReducerMs, viewMs: result.viewMsPerStep,
       }) + "\n",
     );
   }
