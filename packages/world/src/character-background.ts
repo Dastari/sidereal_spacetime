@@ -68,7 +68,7 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   prices: t.array(t.f64()),
   watchCheck: t.bool(),
   returnPort: t.string(),
-  returnStationId:t.string(),
+  returnStationId: t.string(),
   pirateOffer: t.string(),
 });
 
@@ -141,12 +141,12 @@ export function ownBackground(ctx: Reader) {
   const saved = characterId
     ? ctx.db.characterBackground.characterId.find(characterId)
     : undefined;
-  const home=saved?.pirateStart?returnPort(ctx,characterId):undefined;
+  const home = saved?.pirateStart ? returnPort(ctx, characterId) : undefined;
   return [
     {
       characterId,
-      returnPort:home?.name??"",
-      returnStationId:home?.stationId??"",
+      returnPort: home?.name ?? "",
+      returnStationId: home?.stationId ?? "",
       watchCheck: !!saved?.pirateStart && !saved.watchCleared,
       story: saved?.story ?? "",
       faction: saved?.faction ?? "",

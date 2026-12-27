@@ -635,19 +635,29 @@ describe("the work of the people on the stations", () => {
   });
 });
 
-test("an unfinished message can continue at a known fallback without paying twice",()=>{
- const host=w.db.stationPlanHost.stationId.find(STATION);
- Object.assign(host,{planId:"nelcynda",planRevision:1,stage:"public"});
- beginFirstQuests(w.as(1),"c1",true);
- Object.assign(host,{planId:"keystone",planRevision:3,stage:"testers"});
- const change=()=>continueFirstJob(w.as(1),"c1");
- change();
- expect(w.db.characterQuest.id.find("first-job|c1")).toBeFalsy();
- host.stage="public";
- change();
- change();
- expect(w.db.characterQuest.id.find("port-message|c1")).toMatchObject({open:false,finished:0});
- expect(w.db.characterQuest.id.find("first-job|c1")).toMatchObject({open:true,finished:0});
+test("an unfinished message can continue at a known fallback without paying twice", () => {
+  const host = w.db.stationPlanHost.stationId.find(STATION);
+  Object.assign(host, { planId: "nelcynda", planRevision: 1, stage: "public" });
+  beginFirstQuests(w.as(1), "c1", true);
+  Object.assign(host, {
+    planId: "keystone",
+    planRevision: 3,
+    stage: "testers",
+  });
+  const change = () => continueFirstJob(w.as(1), "c1");
+  change();
+  expect(w.db.characterQuest.id.find("first-job|c1")).toBeFalsy();
+  host.stage = "public";
+  change();
+  change();
+  expect(w.db.characterQuest.id.find("port-message|c1")).toMatchObject({
+    open: false,
+    finished: 0,
+  });
+  expect(w.db.characterQuest.id.find("first-job|c1")).toMatchObject({
+    open: true,
+    finished: 0,
+  });
 });
 test("a port arrival carries the reply once, without the ordinary introduction", () => {
   Object.assign(w.db.stationPlanHost.stationId.find(STATION), {
@@ -674,8 +684,11 @@ test("a port arrival carries the reply once, without the ordinary introduction",
     { state: "done", reward: { experience: 40 } },
   ]);
   expect(w.db.characterQuest.id.find("port-message|c1").finished).toBe(1);
-  Object.assign(w.db.stationPlanHost.stationId.find(STATION),{planId:"keystone",planRevision:3});
-  continueFirstJob(w.as(1),"c1");
+  Object.assign(w.db.stationPlanHost.stationId.find(STATION), {
+    planId: "keystone",
+    planRevision: 3,
+  });
+  continueFirstJob(w.as(1), "c1");
   expect(w.db.characterQuest.id.find("first-job|c1")).toBeFalsy();
   // The standard rested bonus doubles the single 40 XP reward.
   expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
