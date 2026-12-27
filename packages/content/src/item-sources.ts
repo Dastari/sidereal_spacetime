@@ -53,7 +53,9 @@ function shopsWith(id: string): readonly string[] {
     sellers = new Map();
     for (const shop of STATION_SHOPS)
       for (const item of new Set(shopOffers(shop).map((o) => o.definitionId)))
-        sellers.set(item, [...(sellers.get(item) ?? []), shop.id]);
+        // The same shop stands on more than one station.
+        if (!sellers.get(item)?.includes(shop.id))
+          sellers.set(item, [...(sellers.get(item) ?? []), shop.id]);
   }
   return sellers.get(id) ?? [];
 }

@@ -502,6 +502,8 @@ test("a shot by hand at a beaten ship flies and does no harm", () => {
   const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   ctx.db.contacts = [source, { ...source, shipId: "pirate", y: 80 }];
   ctx.db.pirateShip = {
+    count: () => 1n,
+    iter: () => [],
     shipId: { find: (id: string) => id === "pirate" && { stage: "beaten" } },
   };
   fireShipMountAt(ctx, { ...cmd, localHeading: 0 });

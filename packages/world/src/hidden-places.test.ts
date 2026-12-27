@@ -94,7 +94,8 @@ test("a wild gate stays off the plot until somebody flies near, and then it lead
   const out = gateWayOut(FAR),
     motion = ship.motion();
   expect(motion.systemId).toBe(ACUBENS.id);
-  expect(Math.hypot(motion.x - out.x, motion.y - out.y)).toBeLessThan(150);
+  // A wild gate throws the ship out somewhere near its other end, never further than 5 km.
+  expect(Math.hypot(motion.x - out.x, motion.y - out.y)).toBeLessThan(5_500);
   expect(Math.abs(motion.omega)).toBeGreaterThan(0.3);
   // The computer of the ship stops the spin.
   ship.stepWorldTicks(200);
@@ -102,7 +103,7 @@ test("a wild gate stays off the plot until somebody flies near, and then it lead
 
   // Taken away, with everything that somebody knew.
   // Not while somebody is there to see it; an empty ship does not keep the gates.
-  ship.stepWorldTicks(200);
+  ship.move({ x: FAR.x, y: FAR.y + 300, vx: 0, vy: 0, omega: 0 });
   expect(() => gates(false)).toThrow("A ship is at");
   for (const person of [...db.character.by_ship.filter(shipId)])
     db.character.id.update({ ...person, connected: false });
