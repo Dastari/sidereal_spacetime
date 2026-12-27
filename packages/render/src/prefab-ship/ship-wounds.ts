@@ -656,7 +656,7 @@ export function createShipWoundLayer(
       bones.setEnabled(true);
       changed = true;
     }
-    wreckHull.show();
+    if (wreckHull.show()) changed = true;
   }
   /** All that takes long and does not wait for the first hit. */
   const ahead = (function* (): Generator<void, void> {

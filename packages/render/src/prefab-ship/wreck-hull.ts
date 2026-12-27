@@ -26,6 +26,7 @@ import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
 import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
+import { darkCover } from "./remote-dark";
 import { noise } from "./torn-metal";
 import { inTear, tearsNear, type Tear } from "./wreck-tears";
 
@@ -273,12 +274,18 @@ interface Kept {
   /** What it was made of. The far version of a ship gets its shape and its paint some time after it is seen. */
   material: Material | null;
   corners: number;
+  /** A ship of single meshes leaves out the triangles of a part that it lost. */
+  triangles: number;
   /** There is nothing left of it. */
   gone?: boolean;
 }
 /** Torn meshes by whole mesh and its place in the ship. */
 const torn = new WeakMap<Mesh, Map<string, Kept>>();
 const placeKey = ({ m }: Matrix) => Array.from(m, (n) => n.toFixed(2)).join();
+
+/** The one that has the shape: ships near by are copies of one design, the own ship is made of single meshes. */
+const shapeOf = (mesh: AbstractMesh) =>
+  mesh instanceof InstancedMesh ? mesh.sourceMesh : (mesh as Mesh);
 
 /** Shows the torn hull of one ship instead of its whole one. */
 export function createWreckHull(
@@ -293,7 +300,7 @@ export function createWreckHull(
   ]);
   const twins = new Map<
     AbstractMesh,
-    { twin?: InstancedMesh; kept?: Kept; mask: number; on: boolean }
+    { twin?: AbstractMesh; kept?: Kept; mask: number; on: boolean }
   >();
   const ours = new WeakSet<AbstractMesh>();
   /** The holes that burn the paint of a place. */
@@ -304,14 +311,23 @@ export function createWreckHull(
     root
       .getChildMeshes()
       .filter(
-        (mesh): mesh is InstancedMesh =>
-          mesh instanceof InstancedMesh &&
+        (mesh) =>
           !ours.has(mesh) &&
+          (mesh instanceof InstancedMesh || single(mesh)) &&
           !mesh.isDescendantOf(skip) &&
           (mesh.layerMask !== 0 || !!twins.get(mesh)?.on) &&
-          !!mesh.sourceMesh.material &&
-          mesh.sourceMesh.getTotalIndices() > 0,
+          !!shapeOf(mesh).material &&
+          shapeOf(mesh).getTotalIndices() > 0,
       );
+  /** Of the own ship. Its rooms are switched off while it is seen from outside; its doors only burn. */
+  const single = (mesh: AbstractMesh) =>
+    mesh instanceof Mesh &&
+    mesh.isVisible &&
+    mesh.isEnabled() &&
+    // Fans that are drawn together are blown out; what else is drawn so is inside.
+    (!mesh.hasThinInstances || !!mesh.metadata?.instancedJoints) &&
+    !mesh.name.startsWith("prefab-doors:") &&
+    mesh.metadata?.role !== "remote";
   const jointOf = (mesh: AbstractMesh): boolean =>
     !!mesh.metadata?.orbitalJoint ||
     (mesh.parent !== root &&
@@ -322,10 +338,15 @@ export function createWreckHull(
       (metadata?.orbitalFrame ?? parent?.metadata?.orbitalFrame) as
         Matrix | undefined
     )?.getTranslation();
-  const sizeOf = (mesh: InstancedMesh) =>
+  const sizeOf = (mesh: AbstractMesh) =>
     mesh.getBoundingInfo().boundingSphere.radiusWorld;
+  /** A copy goes, a shape is kept for the next time. */
+  const drop = (twin?: AbstractMesh) => {
+    if (twin instanceof InstancedMesh) twin.dispose();
+    else twin?.setEnabled(false);
+  };
   const keys = new WeakMap<AbstractMesh, string>();
-  function keyOf(mesh: InstancedMesh) {
+  function keyOf(mesh: AbstractMesh) {
     let key = keys.get(mesh);
     if (key) return key;
     key = jointOf(mesh)
@@ -338,11 +359,12 @@ export function createWreckHull(
     keys.set(mesh, key);
     return key;
   }
-  const keptOf = (mesh: InstancedMesh) => {
-    const from = mesh.sourceMesh,
+  const keptOf = (mesh: AbstractMesh) => {
+    const from = shapeOf(mesh),
       kept = torn.get(from)?.get(keyOf(mesh));
     return kept?.material === from.material &&
-      kept?.corners === from.getTotalVertices()
+      kept?.corners === from.getTotalVertices() &&
+      kept.triangles === from.getTotalIndices()
       ? kept
       : undefined;
   };
@@ -359,14 +381,19 @@ export function createWreckHull(
         material.albedoColor.scaleInPlace(0.3);
       }
   }
-  function* make(mesh: InstancedMesh): Generator<void, void> {
-    const from = mesh.sourceMesh,
+  function* make(mesh: AbstractMesh): Generator<void, void> {
+    const from = shapeOf(mesh),
       key = keyOf(mesh);
     let known = torn.get(from);
     if (!known) torn.set(from, (known = new Map()));
     if (keptOf(mesh)) return;
     const { material } = from,
-      of = { material, corners: from.getTotalVertices() };
+      of = {
+        ...{ material, corners: from.getTotalVertices() },
+        triangles: from.getTotalIndices(),
+      };
+    if (from.hasThinInstances)
+      return void known.set(key, { ...of, gone: true });
     const joint = key === "joint",
       stand = joint && standOf(mesh),
       holes = joint ? [] : tears(),
@@ -403,13 +430,20 @@ export function createWreckHull(
     }
     made.setIndices(found.indices);
     made.parent = from.parent;
-    made.material = material instanceof PBRMaterial ? matt(material) : material;
+    // A lamp keeps its own, which goes dark with the ship.
+    made.material =
+      material instanceof PBRMaterial && darkCover(from) !== "lamp"
+        ? matt(material)
+        : material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
     made.receiveShadows = from.receiveShadows;
     made.isVisible = made.isPickable = false;
     // The simple version of a ship names the paint it wears without its lights.
-    made.metadata = { role: "remote", unlit: from.metadata?.unlit };
+    made.metadata = {
+      role: mesh === from ? from.metadata?.role : "remote",
+      unlit: from.metadata?.unlit,
+    };
     moldedLightRig(scene).include([made]);
     from.onDisposeObservable.addOnce(() => {
       if (known.get(key)?.mesh === made) known.delete(key);
@@ -419,7 +453,7 @@ export function createWreckHull(
     before?.dispose(false, false);
   }
   return {
-    /** Only ships that are copies of one design can be torn: not the own one, which is made of single meshes. */
+    /** Whether anything of it is in the picture. */
     can: () => wanted().length > 0,
     /** The next steps of tearing it. Undefined when all that is drawn now is there. */
     work() {
@@ -434,8 +468,10 @@ export function createWreckHull(
         work = undefined;
       })());
     },
-    /** Call in each picture from the moment it breaks. What is not torn yet is not shown. */
+    /** Call in each picture from the moment it breaks. What is not torn yet is not shown. Says whether other
+     * meshes are shown now. */
     show() {
+      let news = false;
       burnDoors();
       for (const mesh of wanted()) {
         const kept = keptOf(mesh);
@@ -448,15 +484,27 @@ export function createWreckHull(
           if (!kept) continue;
         }
         if (kept && row.kept !== kept) {
+          news = true;
           row.kept = kept;
-          row.twin?.dispose();
+          drop(row.twin);
           row.twin = undefined;
-          const twin = kept.mesh?.createInstance(`${mesh.name}:torn`);
+          // One of a kind is shown itself: a copy of it would need a shader of its own.
+          const alone = shapeOf(mesh) === mesh,
+            twin = alone
+              ? kept.mesh
+              : kept.mesh?.createInstance(`${mesh.name}:torn`);
           if (twin) {
             ours.add(twin);
             twin.parent = mesh;
             twin.isPickable = false;
-            twin.metadata = { ...mesh.metadata, torn: true };
+            // The list of its parts belongs to the whole mesh, by the order of its triangles.
+            twin.metadata = alone
+              ? { role: mesh.metadata?.role, torn: true }
+              : { ...mesh.metadata, torn: true };
+            if (alone) {
+              twin.setEnabled(true);
+              twin.isVisible = true;
+            }
             const stand = jointOf(mesh) && standOf(mesh);
             if (stand) {
               // Out of its bearing, all parts of one machine together.
@@ -488,7 +536,7 @@ export function createWreckHull(
           }
         }
         if (!row.on) {
-          row.on = true;
+          news = row.on = true;
           row.mask = mesh.layerMask;
           mesh.layerMask = 0;
           if (row.twin) row.twin.layerMask = row.mask;
@@ -496,6 +544,7 @@ export function createWreckHull(
         if (row.twin && row.twin.isVisible !== mesh.isVisible)
           row.twin.isVisible = mesh.isVisible;
       }
+      return news;
     },
     /** Whole again. */
     hide() {
@@ -503,7 +552,7 @@ export function createWreckHull(
       work = undefined;
       for (const [mesh, row] of twins) {
         if (row.on) mesh.layerMask = row.mask;
-        row.twin?.dispose();
+        drop(row.twin);
       }
       twins.clear();
       for (const [paint, colour] of doors) paint.albedoColor.copyFrom(colour);

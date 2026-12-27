@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -170,5 +171,72 @@ test("whoever comes later sees the torn hull, and a ship that is saved is whole 
   layer.set("", 12016);
   expect(shown.layerMask).not.toBe(0);
   expect(late!.isDisposed()).toBe(true);
+  scene.dispose();
+});
+
+test("the own ship, made of single meshes, is torn too, without its lost gun, and is whole again", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    hull = MeshBuilder.CreateGround(
+      "own hull",
+      { width: 14, height: 22, subdivisions: 8 },
+      scene,
+    ),
+    rooms = MeshBuilder.CreateGround("own rooms", { width: 5 }, scene);
+  for (const mesh of [hull, rooms]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial(mesh.name, scene);
+    mesh.metadata = { role: "hull", authoredStudy: { placementRanges: [] } };
+  }
+  const lamp = MeshBuilder.CreateBox("own lamp", { size: 1 }, scene),
+    fans = MeshBuilder.CreateBox("own fans", { size: 1 }, scene);
+  lamp.position.set(-6, 0, 9);
+  for (const mesh of [lamp, fans]) mesh.parent = root;
+  lamp.material = new PBRMaterial("emit_a", scene);
+  fans.material = hull.material;
+  scene.getEngine().getCaps().instancedArrays = true;
+  fans.thinInstanceAdd(Matrix.Translation(-6, 0, 8));
+  fans.metadata = { instancedJoints: [{}] };
+  // Seen from outside its rooms are switched off.
+  rooms.setEnabled(false);
+  let picture = 0;
+  scene.getFrameId = () => picture++;
+  const layer = createShipWoundLayer(
+    scene,
+    root,
+    prefabById("fed.s.wren-plan")!,
+    catalog,
+  );
+  let news = 0;
+  const run = (text: string, from: number) => {
+    for (let i = 0; i < 300; i++) news += +layer.set(text, from + i * 16);
+  };
+  run("||x", 5000);
+  const torn = hull.getChildMeshes()[0]!;
+  expect(torn.isEnabled() && torn.isVisible && torn.layerMask).toBeTruthy();
+  expect(hull.layerMask).toBe(0);
+  // One mesh is not a copy: that would need a shader of its own.
+  expect(torn.getClassName()).toBe("Mesh");
+  // The list of parts goes with the triangles of the whole mesh.
+  expect(torn.metadata.authoredStudy).toBeUndefined();
+  expect(rooms.getChildMeshes()).toHaveLength(0);
+  // A lamp still goes dark with the ship, and the fans are blown out of their rings.
+  expect(lamp.getChildMeshes()[0]!.material).toBe(lamp.material);
+  expect(fans.layerMask).toBe(0);
+  expect(fans.getChildMeshes().map((m) => m.name)).toEqual([]);
+  // It rests: nothing is said to have changed when nothing has.
+  news = 0;
+  run("||x", 20_000);
+  expect(news).toBe(0);
+  // A gun that is left out of the hull now is left out of the torn one as well.
+  const before = torn.getTotalIndices();
+  hull.setIndices(hull.getIndices()!.slice(0, 300));
+  run("|turret|x", 40_000);
+  const next = hull.getChildMeshes().find((m) => m.isEnabled())!;
+  expect(next.getTotalIndices()).toBeLessThan(before);
+  layer.set("", 60_000);
+  layer.set("", 60_016);
+  expect(hull.layerMask && fans.layerMask).not.toBe(0);
+  expect(hull.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(0);
   scene.dispose();
 });
