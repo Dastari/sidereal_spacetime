@@ -131,7 +131,16 @@ function roomJson(station: CompiledStation, roomId: string) {
       ),
     ) ?? [];
   const json = JSON.stringify({
-    room: { name, code, area, screenTheme, lineM, floor, secret: !!room.secret, factionId: room.factionId },
+    room: {
+      name,
+      code,
+      area,
+      screenTheme,
+      lineM,
+      floor,
+      secret: !!room.secret,
+      factionId: room.factionId,
+    },
     fixtures: plan.fixtures.filter((f) => f.room === roomId),
     furniture,
     hung: plan.furnish?.hung[roomId],

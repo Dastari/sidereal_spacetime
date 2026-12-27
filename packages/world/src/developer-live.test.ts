@@ -1081,7 +1081,9 @@ describe("stations and people", () => {
     expect(playerCanonical.length).toBeGreaterThan(0);
     const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
     expect(parsedForPlayer.revision).toBe(1_000_001);
-    expect(parsedForPlayer.rooms.every(r=>r.secret && !r.factionId)).toBe(true);
+    expect(parsedForPlayer.rooms.every((r) => r.secret && !r.factionId)).toBe(
+      true,
+    );
     expect(parsedForPlayer.baseRevision).toBe(KEYSTONE_PLAN.revision);
     expect(playerCanonical).not.toMatch(
       /The Main Wharf|sign-world-apply|work-test-machine/,

@@ -1219,14 +1219,16 @@ export async function publishVisibilityStation(
   const draftId = crypto.randomUUID();
   const marker = "Visit " + draftId.slice(0, 8);
   const grant = (revoke: boolean) => {
-    for(const capability of ["developer.inspect","developer.design"]) operator(
-      "operator_set_developer_grant",
-      JSON.stringify(crypto.randomUUID()),
-      JSON.stringify(c.identity!.toHexString()),
-      JSON.stringify(capability),
-      "18446744073709551615",
-      String(revoke),
-    );}
+    for (const capability of ["developer.inspect", "developer.design"])
+      operator(
+        "operator_set_developer_grant",
+        JSON.stringify(crypto.randomUUID()),
+        JSON.stringify(c.identity!.toHexString()),
+        JSON.stringify(capability),
+        "18446744073709551615",
+        String(revoke),
+      );
+  };
   const change = (expectedRevision: bigint, change: object) =>
     c.reducers.developerDraftChange({
       draftId,
