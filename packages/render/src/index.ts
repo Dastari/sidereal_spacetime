@@ -405,6 +405,7 @@ import {
   type LiveLine,
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
+import { stationShadows } from "./ship-lamps/shadow-outlines";
 import { createShipLamps } from "./ship-lamps";
 import { bodyLampsOf, type LampBearer } from "./ship-lamps/bodies";
 import { createShipLampModels } from "./ship-lamps/models";
@@ -1868,22 +1869,10 @@ async function buildWorld(
       [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
-        for (const { id, kind, x, y, height, radius } of rocks) {
-          const shade =
-            kind === "asteroid" ? environment.shadeOf(id, radius) * 0.9 : 0;
-          if (shade)
-            yield {
-              kind: "ball",
-              ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-              radius: shade,
-            };
-        }
-        for (const { x, y, height, radius } of environment.leavingRocks())
-          yield {
-            kind: "ball",
-            ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-            radius: radius * 0.9,
-          };
+        yield* environment.lampRocks(rocks);
+        yield* stationShadows(state.stations ?? [], stationExteriors.root);
+        yield* salvagePiles.shadows();
+        yield* mining.shadows();
       },
       camera.target,
       displayed,
@@ -4091,10 +4080,6 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    if (lightLamps(wholeBodies, dt, frameStarted / 1000)) {
-      flightActiveSet.invalidate();
-      fastSnapshot?.invalidate();
-    }
     if (docksNow) {
       const { stationId } = docksNow,
         rooms = insideStation?.visible;
@@ -4216,6 +4201,10 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    if (lightLamps(bodies, dt, frameStarted / 1000)) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     // Behind the walls of a jump the picture becomes another one.
     if (environment.jumpCovers || !renderQuality.fade) appearances.settle();
     if (appearances.step(frameStarted)) {
@@ -4357,6 +4346,8 @@ async function buildWorld(
       presentationFrames.ready();
     }
   };
+  // Prepare the disabled fans too when the player enters with all lights off.
+  void prepareDrawsAhead(scene, shipLamps.prepare(), () => !scene.isDisposed);
   await remoteShips?.warmLocal();
   const gatedRenderFrame = guardTextureBindingFailure(
     createdEngine.active,
