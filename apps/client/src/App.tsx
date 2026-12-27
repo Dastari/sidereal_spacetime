@@ -1,3 +1,4 @@
+import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
@@ -1686,6 +1687,11 @@ export default function App({
   // The server decides which of the account's characters is active.
   const actor = (c ? activeCharacter(c.db) : undefined) as
     CharacterRow | undefined;
+  const inbox = useMemo(chatInbox, []);
+  useEffect(
+    () => (c ? inbox.attach(c, () => gui.current?.invalidate()) : undefined),
+    [c, inbox],
+  );
   const passengerInterior =
     c && actor
       ? [...c.db.currentPassengerInterior.iter()].find(
@@ -7090,6 +7096,23 @@ export default function App({
                           Math.hypot(at.x - localX, at.y - localY),
                       }
                     );
+                  },
+                  chat: {
+                    actor: () => live.current.actor?.id,
+                    read: () => inbox.read(connection.current),
+                    head: (id) =>
+                      view.current?.chatHead(id, id === live.current.actor?.id),
+                    release: () => {
+                      playerControls.releaseForText();
+                      heldKeys.current.clear();
+                      trigger.cancel();
+                      combatInputRef.current?.cancel();
+                    },
+                    send: async (args) => {
+                      const c = connection.current;
+                      if (!c?.isActive) throw Error("Disconnected");
+                      await c.reducers.sendChat(args);
+                    },
                   },
                   speech: () => [
                     ...(view.current?.speech() ?? []),

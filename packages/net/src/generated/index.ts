@@ -272,6 +272,7 @@ import SellOwnStationReducer from "./sell_own_station_reducer";
 import SellShipCargoReducer from "./sell_ship_cargo_reducer";
 import SellShipToYardReducer from "./sell_ship_to_yard_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
+import SendChatReducer from "./send_chat_reducer";
 import SendRepairDronesReducer from "./send_repair_drones_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
@@ -424,6 +425,7 @@ import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_t
 import OwnCharacterVitalsRow from "./own_character_vitals_table";
 import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
+import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
@@ -913,6 +915,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCharactersRow),
+  ownChat: __table({
+    name: 'own_chat',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnChatRow),
   ownCombat: __table({
     name: 'own_combat',
     indexes: [
@@ -2681,6 +2690,7 @@ const reducersSchema = __reducers(
   __reducerSchema("sell_ship_cargo", SellShipCargoReducer),
   __reducerSchema("sell_ship_to_yard", SellShipToYardReducer),
   __reducerSchema("sell_shop_item", SellShopItemReducer),
+  __reducerSchema("send_chat", SendChatReducer),
   __reducerSchema("send_repair_drones", SendRepairDronesReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),
