@@ -351,3 +351,53 @@ test("Use lock belongs to the door or vault in reach, Use computer to the desk",
     ).toContainEqual([{ kind: "lock", id }, label]);
   }
 });
+
+test("a glass and its computer are one thing, and the key goes to the page on it", () => {
+  const station = stationStructure("keystone", 3)!,
+    places = stationPageScreens(station);
+  for (const [id, metresBefore] of [
+    ["device:guns:35:0", 0.9],
+    ["device:h2:33:0", 0.9],
+    ["panel:h2:7", 1],
+  ] as const) {
+    const place = places.find((p) => p.id === id)!,
+      turn = (place.facingDeg * Math.PI) / 180,
+      at = {
+        x: place.at[0] + Math.sin(turn) * metresBefore,
+        y: place.at[1] + Math.cos(turn) * metresBefore,
+      },
+      tips = stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
+          ...{ deck: place.deck, ...at },
+        },
+        people: [],
+        lines: [],
+        shops: {
+          counter: (shop) => ({ panel: shop.id, label: "Open" }),
+          ware: () => undefined,
+        },
+      }),
+      tip = readObjectTip({
+        ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+        pointer: pageScreenThing(id),
+      });
+    expect(
+      tip?.rows.map(({ key, label }) => [key, label]),
+      id,
+    ).toEqual([
+      ["E", "Use the screen"],
+      ["X", "Use computer"],
+    ]);
+    // Beside it there is no second thing with the same computer.
+    expect(
+      tips.near.filter((o) =>
+        o.offers.some(
+          ({ run }) =>
+            run.kind === "panel" && readScreenPanel(run.panel)?.id === id,
+        ),
+      ),
+      id,
+    ).toHaveLength(1);
+  }
+});
