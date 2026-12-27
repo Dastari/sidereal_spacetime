@@ -1,4 +1,8 @@
-import { renderRootReady } from "../mesh-readiness";
+import {
+  buildShadersAhead,
+  framePassed,
+  renderRootReady,
+} from "../mesh-readiness";
 import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
@@ -599,6 +603,8 @@ export function remainingExterior<T extends { mesh: Mesh }>(
     const mesh = part.mesh.clone(part.mesh.name + ":damaged", null, true);
     mesh.makeGeometryUnique();
     mesh.setIndices(indices as Uint32Array);
+    // The same light as before, and so the shader that is there already.
+    moldedLightRig(mesh.getScene()).include([mesh]);
     parent.onDisposeObservable.addOnce(() => mesh.dispose());
     return [{ ...part, mesh }];
   });
@@ -635,6 +641,19 @@ export function formationBank<T extends { mesh: Mesh }>(
   let cancel: (() => void) | undefined;
   let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
   let hoods: T[] = [];
+  /** With the first lost gun a ship shows its single parts instead of the merged hull. Their shaders are built
+   * while it comes nearer, one in a picture, and not in the moment of the hit. */
+  let ahead = false;
+  const partsAhead = (all: readonly T[]) => {
+    if (ahead) return;
+    ahead = true;
+    void buildShadersAhead(
+      all.map(({ mesh }) => mesh),
+      () => framePassed(scene),
+      () => !root.isDisposed(),
+      true,
+    );
+  };
   const partition = (all: T[]) => {
     if (split) return split;
     hoods = all.filter(({ mesh }) => hingeOf(mesh));
@@ -957,6 +976,7 @@ export function formationBank<T extends { mesh: Mesh }>(
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
             const merged = compactParts(parts, all);
+            partsAhead(all);
             if (cancel) {
               // Keep transparent surfaces, lamps and effects identical at both sizes.
               place(merged.slice(1), distant);

@@ -1,4 +1,5 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { steps, type Pause } from "./steps";
@@ -75,12 +76,16 @@ export const framePassed = (scene: Scene) =>
     scene.onAfterRenderObservable.addOnce(() => done()),
   );
 
+const isReady = (mesh: AbstractMesh, copied: boolean) =>
+  mesh instanceof Mesh ? mesh.isReady(true, copied) : mesh.isReady(true);
 /** Builds the shaders of meshes that will be shown, a step for each frame. The
- * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most. */
+ * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most.
+ * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet. */
 export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
   current: () => boolean,
+  copied = false,
 ) {
   const step = steps(pause);
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
@@ -90,7 +95,7 @@ export async function buildShadersAhead(
     for (const mesh of waiting) {
       if (step.due()) await step.rest();
       if (!current() || mesh.getScene().isDisposed) return;
-      if (!mesh.isDisposed() && !mesh.isReady(true)) left.push(mesh);
+      if (!mesh.isDisposed() && !isReady(mesh, copied)) left.push(mesh);
     }
     waiting = left;
     await step.rest();
