@@ -1,5 +1,3 @@
-import { rockGrid } from "@sidereal/sim/rock-pieces";
-import { rockShadow, setRockRim } from "../ship-lamps/shadow-outlines";
 import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
@@ -10,6 +8,8 @@ import type { FogMotion } from "./fog-flow";
 import type { FogHull } from "./fog-stir";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
+import { rockShadow, setRockRim } from "../ship-lamps/shadow-outlines";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,

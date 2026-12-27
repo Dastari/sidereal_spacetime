@@ -1,5 +1,3 @@
-import { outline, rectangle } from "./ship-lamps/shadow-outlines";
-import type { LampBlocker, LampOutline } from "./ship-lamps/types";
 import { appearFades, canAppear } from "./appear-fade";
 import { lateFiles } from "./late-files";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -19,6 +17,8 @@ import { setMeshRole } from "./mesh-roles";
 import { buildWhenQuiet } from "./shader-keeping";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import { composeDebris } from "./salvage-debris";
+import { outline, rectangle } from "./ship-lamps/shadow-outlines";
+import type { LampBlocker, LampOutline } from "./ship-lamps/types";
 
 /** What a lost ship or fallen body leaves behind in the world. */
 export interface SalvagePileSceneState {
