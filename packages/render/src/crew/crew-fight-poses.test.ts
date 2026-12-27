@@ -115,11 +115,26 @@ it("stands firm to shoot, and a body that dies lets go of its gun and lies limp 
   expect(gun.phase).toBe("dropped");
   expect(Math.min(...heights)).toBeGreaterThan(-0.01);
   expect(Math.max(...heights)).toBeLessThan(0.2);
+  // Beside the legs, not under them.
+  expect(
+    Vector3.TransformCoordinates(Vector3.Zero(), toBody).x,
+  ).toBeGreaterThan(0.45);
   for (const side of ["R", "L"])
     expect(at("hand." + side).y).toBeLessThan(0.16);
 
+  // It stays on the floor until the hand comes by, and is taken along from there.
   step({}, 0.3);
   expect(at("head").y).toBeLessThan(0.7 * tall);
+  expect(gun.phase).toBe("dropped");
+  let before = box.getAbsolutePosition().clone(),
+    jump = 0;
+  for (let i = 0; i < 60; i++) {
+    step({}, DT / 2);
+    const now = box.computeWorldMatrix(true).getTranslation();
+    jump = Math.max(jump, Vector3.Distance(before, now));
+    before = now;
+  }
+  expect(jump).toBeLessThan(0.15);
   step({}, 2);
   expect(at("head").y).toBeCloseTo(tall, 1);
   expect(gun.phase).toBe("stowed");

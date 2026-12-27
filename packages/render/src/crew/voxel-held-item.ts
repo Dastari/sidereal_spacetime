@@ -284,6 +284,8 @@ const DUCKED = { clipped: 0.2, strap: 0.25, turn: 1.1 };
 
 /** So long the hand of a body that goes down still holds on, seconds. */
 const HOLDS_ON_S = 0.12;
+/** A body that gets up reaches for what it dropped this long after it begins, while it is low. */
+const PICKS_UP_S = 0.45;
 type Phase = "held" | "stowed" | "dropped";
 const contacts = new Map<string, Float32Array>();
 interface Held {
@@ -705,7 +707,18 @@ export function createVoxelHeldItem(
     } else {
       slipping = 0;
       if (held?.phase === "dropped") {
+        const rise = crew.acting;
+        if (
+          (rise?.clip as string) === "get_up" &&
+          rise!.seconds < PICKS_UP_S &&
+          (options.resting?.() ?? true)
+        )
+          return;
         if (options.resting) stowed = resting(held.item);
+        if (chest && chestBind && distance() <= HANDS_SEEN_M) {
+          last.copyFrom(fromChest(held));
+          seen = true;
+        }
         attach(held);
       } else if (held && options.resting) setStowed(resting(held.item));
     }

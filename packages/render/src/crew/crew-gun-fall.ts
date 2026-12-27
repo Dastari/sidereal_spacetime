@@ -7,7 +7,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
  */
 const FALL_MPS2 = 9.8;
 /** To the right and back, out from under the body whichever way that goes down. */
-const THROWN = { x: 0.8, y: 0.3, z: 0.5 };
+const THROWN = { x: 1.15, y: 0.6, z: 0.3 };
 /** It turns across the way the body looks. */
 const ACROSS_RAD = 1;
 /** It bounces once: so high and so long. */
