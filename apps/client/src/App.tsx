@@ -753,11 +753,17 @@ export default function App({
       createPageScreens({
         view: () => view.current ?? undefined,
         leave: closeServicePanel,
+        heard: (sound, id, text) =>
+          worldSound.screen(
+            sound,
+            screenPlaces.current.find((p) => p.id === id),
+            text,
+          ),
         goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
         own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
-    [closeServicePanel],
+    [closeServicePanel, worldSound],
   );
   /** Screens whose page is there without going close: the one in the window about it,
    * or else a large one near the player. */

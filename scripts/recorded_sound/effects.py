@@ -1,4 +1,4 @@
-"""Cut the effects banks from pinned CC0 recordings."""
+"""Cut the effects banks from pinned CC0 recordings and original Sound takes."""
 
 import hashlib
 import json
@@ -38,13 +38,19 @@ def take(row, layers):
 
 
 def render(revision="r010"):
-    rows = json.loads((HERE / f"effects-{revision}.json").read_text())["clips"]
+    ledger = json.loads((HERE / f"effects-{revision}.json").read_text())
+    rows = ledger["clips"]
     sources = {r["id"]: r for r in json.loads((HERE / "sources.json").read_text())}
     out = WORK / "out/ship"
     out.mkdir(exist_ok=True, parents=True)
     for i in {str(cut[0]) for row in rows.values() for layers in row["takes"] for cut in layers}:
-        assert sources[i]["licence"].startswith("CC0")
-        assert hashlib.sha256(path(i).read_bytes()).hexdigest() == sources[i]["sha256"], i
+        if i in sources:
+            assert sources[i]["licence"].startswith("CC0")
+            source = sources[i]
+        else:
+            source = ledger["originals"][i]
+            assert source["tool"] == "OpenAI Sound" and source["prompt"]["caption"]["description"]
+        assert hashlib.sha256(path(i).read_bytes()).hexdigest() == source["sha256"], i
     for name, row in rows.items():
         file = out / (name + ".wav")
         x = np.concatenate([take(row, layers) for layers in row["takes"]])

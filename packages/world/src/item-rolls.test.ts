@@ -228,8 +228,8 @@ test(
 test("every Unique counts as once for a character, and a test copy as nothing", () => {
   const { world, characterId, db } = setup(),
     uniques = INVENTORY_DEFINITIONS.filter((d) => uniqueQuality(d.id));
-  // 128 pieces of the themed sets, 15 themed guns, and 96 guns and 10 worn pieces of the factions.
-  expect(uniques).toHaveLength(249);
+  // 128 themed suit pieces, 16 military and 16 themed weapons, 96 faction guns and 10 signatures.
+  expect(uniques).toHaveLength(128 + 16 + 16 + 96 + 10);
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
     for (const { id } of uniques) {
       const make = (copy: string, source: "found" | "test") =>

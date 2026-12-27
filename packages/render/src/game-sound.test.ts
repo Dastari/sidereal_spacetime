@@ -2,7 +2,7 @@ import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { beltMix, shipUrl } from "./ship-sound";
-import { cueBytes, takes } from "./ship-sound-catalogue";
+import { cueBytes, soundscapeSounds, takes } from "./ship-sound-catalogue";
 import { every } from "@sidereal/content/test-every";
 const files = vi.hoisted(() => ({
   cold: new Set<string>(),
@@ -214,6 +214,10 @@ describe("game soundscape", () => {
   it("caps simultaneous effects and reserves space for warnings and UI", () => {
     const { sound, voices, ctx } = graph();
     const ui = [
+      "touch-glass",
+      "bearing",
+      "trade-change",
+      "chat-arrival",
       "target-inspect",
       "target-pick",
       "click",
@@ -1168,5 +1172,14 @@ it("runs one capped blast recovery, keeps the switch independent and clears it o
   expect(ring()).toHaveLength(2);
   sound.update({ ...helm, dead: true });
   expect(ring()[1].stop).toHaveBeenCalled();
+  sound.dispose();
+});
+
+it("holds the r014 one-shots and restores the earlier hull hit", () => {
+  const { sound, voices } = graph();
+  for (const cue of all) if (soundscapeSounds.has(cue)) sound.play(cue);
+  expect(
+    voices().map((n) => (n.buffer as unknown as { url: string })?.url),
+  ).toEqual([shipUrl("hull-hit")]);
   sound.dispose();
 });
