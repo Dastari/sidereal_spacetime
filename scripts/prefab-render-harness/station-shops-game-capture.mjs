@@ -54,7 +54,7 @@ try {
     mobile: false,
   });
   await send("Page.navigate", {
-    url: `http://127.0.0.1:${port}/station-kit.html?faction=federation`,
+    url: `http://127.0.0.1:${port}/station-kit.html?parts&faction=federation`,
   });
   for (let i = 0; i < 400 && !(await run("!!window.__kitReady")); i++)
     await sleep(250);

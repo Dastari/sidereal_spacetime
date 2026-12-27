@@ -71,7 +71,24 @@
     "nelcynda.punter-1": "Jorge Jansons",
     "nelcynda.punter-2": "Emilia Hansen",
     "nelcynda.sleeper-row": "Mustafo Murphy",
-    "nelcynda.heavy-row": "Jakob Korhonen"
+    "nelcynda.heavy-row": "Jakob Korhonen",
+    "keystone.store-clerk": "Emilija Soriano",
+    "keystone.traffic-1": "Sophie Ravelli",
+    "keystone.traffic-2": "Alidar Ashkenazi",
+    "keystone.freight-control": "Kathem Ahmadov",
+    "keystone.office-clerk": "Fatou Shimada",
+    "keystone.reactor-operator": "Wichian Abuladze",
+    "keystone.air-hand": "Isla Evans",
+    "keystone.refinery-hand": "Ashot Palumbo",
+    "keystone.factory-hand": "Misk Martins",
+    "keystone.recycling-hand": "Roel Morina",
+    "tumbe.tank-hand": "Mahmoud Sanjeewa",
+    "keystone.refit-hand": "Paula Inoue",
+    "keystone.parts-hand": "Biel Chun",
+    "keystone.suit-fitter": "Robert Gabai",
+    "keystone.medic": "Nkanyezi Martino",
+    "keystone.counter-clerk": "Ramesh Jayaweera",
+    "keystone.hotel-host": "Milica Tabatadze"
   },
   "male": {
     "Ahmed": "Kuwait",
@@ -103,7 +120,16 @@
     "Umar": "Nigeria",
     "Enzo": "Mexico",
     "Styrmir": "Iceland",
-    "Facundo": "Colombia"
+    "Facundo": "Colombia",
+    "Alidar": "Kazakhstan",
+    "Kathem": "Iraq",
+    "Wichian": "Thailand",
+    "Ashot": "Armenia",
+    "Roel": "Albania",
+    "Mahmoud": "Egypt",
+    "Robert": "Armenia",
+    "Ramesh": "India",
+    "Biel": "Andorra"
   },
   "female": {
     "Aino": "Finland",
@@ -138,7 +164,15 @@
     "Bintou": "Mali",
     "Emilia": "Uruguay",
     "Hanna": "Hungary",
-    "Zoe": "Peru"
+    "Zoe": "Peru",
+    "Emilija": "Lithuania",
+    "Sophie": "Cambodia",
+    "Fatou": "Senegal",
+    "Isla": "Finland",
+    "Misk": "Jordan",
+    "Paula": "Spain",
+    "Nkanyezi": "South Africa",
+    "Milica": "Bosnia and Herzegovina"
   },
   "last": {
     "Ademi": "North Macedonia",
@@ -203,6 +237,23 @@
     "Korhonen": "Finland",
     "Hansen": "Norway",
     "Jansons": "Latvia",
-    "Murphy": "Ireland"
+    "Murphy": "Ireland",
+    "Soriano": "Philippines",
+    "Ravelli": "Switzerland",
+    "Ashkenazi": "Israel",
+    "Ahmadov": "Azerbaijan",
+    "Shimada": "Japan",
+    "Abuladze": "Georgia",
+    "Evans": "United Kingdom",
+    "Palumbo": "Italy",
+    "Martins": "Portugal",
+    "Morina": "Kosovo",
+    "Sanjeewa": "Sri Lanka",
+    "Inoue": "Japan",
+    "Gabai": "Israel",
+    "Martino": "Italy",
+    "Jayaweera": "Sri Lanka",
+    "Tabatadze": "Georgia",
+    "Chun": "Taiwan"
   }
 }
