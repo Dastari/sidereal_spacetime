@@ -301,7 +301,11 @@ function stationWorld() {
       ...{ revision: 1n, updatedMicros: 0n },
     });
     for (const { session } of people)
-      ctx.db.stationTester.insert({ owner: session.identity, addedMicros: 0n });
+      ctx.db.stationTester.insert({
+        owner: session.identity,
+        addedMicros: 0n,
+        visitor: false,
+      });
   });
   return {
     ...w,

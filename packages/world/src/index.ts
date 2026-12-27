@@ -4791,6 +4791,10 @@ export const operatorSetDeveloperGrant = db.reducer(
   },
   developer.operatorSetDeveloperGrant,
 );
+export const developerVisitor = db.reducer(
+  { visitor: t.bool() },
+  developer.developerVisitor,
+);
 export const enterDeveloper = db.reducer(developer.enterDeveloper);
 export const leaveDeveloper = db.reducer(developer.leaveDeveloper);
 export const developerRights = db.procedure(t.array(t.string()), (ctx) => {

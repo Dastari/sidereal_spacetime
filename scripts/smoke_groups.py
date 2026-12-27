@@ -110,7 +110,7 @@ def _private_data_root():
 
 
 @contextmanager
-def private_smoke_server(dev_module, *, host=PRIVATE_SMOKE_HOST, port=None):
+def private_smoke_server(dev_module, *, host=PRIVATE_SMOKE_HOST, port=None, on_started=None):
     """Launch a throw-away SpacetimeDB instance on a private non-3100/3200 port outside the repo."""
     chosen_port = pick_private_port(host, port)
     url = f'http://{host}:{chosen_port}'
@@ -128,6 +128,8 @@ def private_smoke_server(dev_module, *, host=PRIVATE_SMOKE_HOST, port=None):
         proc = subprocess.Popen(cmd, cwd=dev_module.ROOT, stdout=log_file, stderr=subprocess.STDOUT)
     try:
         _wait_private_ping(url, proc, log_path)
+        if on_started is not None:
+            on_started(proc.pid)
         yield url
     finally:
         if proc.poll() is None:

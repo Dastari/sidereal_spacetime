@@ -1,4 +1,4 @@
-import { stationWayNotice } from "../station-lift";
+import { warnings } from "./access";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
 import { drawText, nameText } from "../kit/display/text";
@@ -163,18 +163,16 @@ export function helm(p: Play) {
     ? "Incoming ×" + ship.incomingMissiles
     : ship.grid?.brownout
       ? "Brownout"
-      : (s.contextNotice?.title ??
-        s.autopilot ??
-        bank?.active.blocked ??
-        (s.stationNotice
-          ? stationWayNotice(s.stationNotice).title
-          : undefined));
-  if (status)
-    drawText(ui, status, a.x, a.y + (tall ? 154 : 62), {
-      width: a.w - 90,
-      size: 16,
-      color: palette.gold,
-    });
+      : (s.autopilot ?? bank?.active.blocked);
+  warnings(
+    ui,
+    s,
+    m,
+    tall
+      ? rect(a.x, a.y + 154, a.w, 112)
+      : rect(a.x + 102, a.y + 58, a.w - 112, 90),
+    status,
+  );
   if (!held && !s.interior && m.cruise && ship.cruiseAvailable)
     thumbButton(
       ui,

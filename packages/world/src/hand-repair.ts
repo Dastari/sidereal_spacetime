@@ -43,7 +43,8 @@ import { noteMountRepair } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
 import { repairMount } from "./ship-mount-repair";
 import { wakeShipPower } from "./ship-rest";
-import { repairStand } from "./ship-voxel-damage";
+import { guestSight } from "./visitor-ship";
+import { hiddenFromGuest, repairStand } from "./ship-voxel-damage";
 import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -55,6 +56,14 @@ type Point = readonly [number, number];
 
 function fail(message: string): never {
   throw new SenderError(message);
+}
+
+// Use the worker's identity, also when called from the scheduled world step.
+function maySee(ctx: ReadContext, shipId: string, targetId: string) {
+  if (targetId.startsWith("mount:"))
+    return guestSight(ctx, shipId)?.mount(targetId) ?? true;
+  const row = ctx.db.shipVoxelDamage.id.find(targetId);
+  return row?.shipId === shipId && !hiddenFromGuest(ctx, shipId)?.(row);
 }
 
 /** The damage, how far it is from a point in the ship, and what mends it. */
@@ -130,7 +139,9 @@ export function startHandRepair(
     fail("Finish using the medkit first");
   const shipId = shipAt(ctx, actor),
     stand = repairStand(ctx, actor, shipId),
-    target = targetOf(ctx, targetId, shipId);
+    target = maySee(ctx, shipId, targetId)
+      ? targetOf(ctx, targetId, shipId)
+      : undefined;
   if (!target) fail("There is nothing to repair here");
   if (target.distanceM([stand.x, stand.y]) > HAND_REPAIR_REACH_M)
     fail(`Move within ${HAND_REPAIR_REACH_M} m of the damage`);
@@ -249,7 +260,11 @@ function interruption(ctx: Context, work: Work): HandRepairOutcome | undefined {
       ctx.timestamp.microsSinceUnixEpoch
   )
     return "hurt";
-  if (shipAt(ctx, actor) !== work.shipId) return "left";
+  if (
+    shipAt(ctx, actor) !== work.shipId ||
+    !maySee({ db: ctx.db, sender: actor.owner }, work.shipId, work.targetId)
+  )
+    return "left";
   try {
     const { x, y } = repairStand(ctx, actor, work.shipId);
     if (Math.hypot(x - work.x, y - work.y) > HAND_REPAIR_SLACK_M)
@@ -324,7 +339,11 @@ export const handRepairProjection = t.row("OwnHandRepairRow", {
 export function ownHandRepairView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
-  const work = ctx.db.handRepair.characterId.find(actor.id),
+  const current = ctx.db.handRepair.characterId.find(actor.id),
+    work =
+      current && maySee(ctx, current.shipId, current.targetId)
+        ? current
+        : undefined,
     last = ctx.db.handRepairEnd.characterId.find(actor.id);
   if (!work && !last) return [];
   return [

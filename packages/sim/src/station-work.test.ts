@@ -62,3 +62,29 @@ test("a moved shop uses its actual stock and staff, and a landing button only ca
   );
   expect(workFault({ ...plan, id: "unpowered" }, counter)).toMatch(/No power/);
 });
+
+test("a drill panel uses the same size after saving and undo restores the room", () => {
+  const fixture = {
+    id: "work-panel",
+    wing: "main",
+    room: "guns",
+    deck: 2,
+    at: [92, 92],
+    rotationDeg: 0,
+    kind: "drill-panel",
+    connection: "drill",
+  };
+  const added = editStation(
+    plan,
+    readStationCommands([{ do: "add-fixture", fixture }]),
+    { baseline: plan },
+  );
+  if (!added.ok) throw Error(added.problems[0]!.text);
+  const placed = added.document.fixtures.find((f) => f.id === fixture.id)!;
+  expect(placed.size).toEqual(
+    plan.fixtures.find((f) => f.kind === "drill-panel")!.size,
+  );
+  expect(workFault(plan, { ...placed, connection: "deliveries" })).toBeTruthy();
+  const undone = editStation(added.document, added.undo, { baseline: plan });
+  expect(undone.ok && undone.document.fixtures).toEqual(plan.fixtures);
+});

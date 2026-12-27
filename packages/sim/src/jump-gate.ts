@@ -183,6 +183,19 @@ export function gateAdvice(
   return undefined;
 }
 
+/** The smaller aperture at either end limits the whole route. */
+export function gateSizeAdvice(
+  look: GateLook,
+  size: keyof GateFares,
+  exit?: GateLook,
+) {
+  const wild = look.light.kind === "storm" || exit?.light.kind === "storm";
+  if (size === "XL" || (wild && size === "L"))
+    return wild
+      ? "Wild gates take ships up to size M"
+      : "This gate takes ships up to size L";
+}
+
 /** What the pilot pays. Nobody is kept in another star system for lack of money: there the gate takes
  * what the pilot has. `short`: the credits that are missing, and the gate does not open. */
 export function gateFare(

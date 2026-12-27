@@ -426,6 +426,7 @@ export function developerLook(
   const own = [...db.developerSession.by_owner.filter(ctx.sender)][0],
     safety = own && leftCharacterSafety(ctx, own.characterId);
   return archiveJson({
+    visitor: db.stationTester.owner.find(ctx.sender)?.visitor,
     micros: String(ctx.timestamp.microsSinceUnixEpoch),
     tick: String(
       db.worldSystem.id.find(args.systemId)?.lastSimulationTick ?? 0n,
