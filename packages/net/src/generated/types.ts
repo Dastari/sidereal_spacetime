@@ -446,6 +446,7 @@ export type BodyWorldMotion = __Infer<typeof BodyWorldMotion>;
 
 export const BrokenLock = __t.object("BrokenLock", {
   id: __t.string(),
+  sinceMicros: __t.u64(),
 });
 export type BrokenLock = __Infer<typeof BrokenLock>;
 
@@ -2918,6 +2919,17 @@ export const LockCircuit = __t.object("LockCircuit", {
 });
 export type LockCircuit = __Infer<typeof LockCircuit>;
 
+export const LockFocus = __t.object("LockFocus", {
+  characterId: __t.string(),
+  localId: __t.string(),
+  target: __t.string(),
+  label: __t.string(),
+  grade: __t.u8(),
+  status: __t.string(),
+  actions: __t.array(__t.string()),
+});
+export type LockFocus = __Infer<typeof LockFocus>;
+
 export const LockPanel = __t.object("LockPanel", {
   target: __t.string(),
   label: __t.string(),
@@ -2926,6 +2938,14 @@ export const LockPanel = __t.object("LockPanel", {
   actions: __t.array(__t.string()),
 });
 export type LockPanel = __Infer<typeof LockPanel>;
+
+export const LockRestock = __t.object("LockRestock", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  stock: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type LockRestock = __Infer<typeof LockRestock>;
 
 export const LockSession = __t.object("LockSession", {
   characterId: __t.string(),
@@ -7665,6 +7685,7 @@ export type StationSight = __Infer<typeof StationSight>;
 export const StationStanding = __t.object("StationStanding", {
   id: __t.string(),
   value: __t.i32(),
+  sinceMicros: __t.u64(),
 });
 export type StationStanding = __Infer<typeof StationStanding>;
 
