@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/station-plan";
 import { stationGateRed, type StationGateState } from "./station-checkpoint";
 import type { DeckColliderSegment } from "./construction-collision";
+import { RAIL_HALF_M, stairSide } from "./station-rails";
 import { stationDockDeck } from "./station-structure";
 import {
   stationDoorClearance,
@@ -132,7 +133,6 @@ export interface StationWays {
 
 export const BODY_RADIUS_M = 0.3;
 const LEAF_HALF_M = 0.08;
-const RAIL_HALF_M = 0.06;
 /** A body this close to the line of the leaves is in their way. */
 const IN_THE_WAY_M = BODY_RADIUS_M + LEAF_HALF_M + 0.07;
 /** Scanner gate: clear width, post thickness and depth. */
@@ -355,14 +355,21 @@ export function compileStationWays(plan: StationPlan): StationWays {
         ["w", [x0, y0], [x0, y1]],
         ["e", [x1, y0], [x1, y1]],
       ];
+      const along = stair && (link.up === "n" || link.up === "s" ? "we" : "ns");
       for (const [side, a, b] of sides) {
         const id = `${link.kind}:${link.id}:${deck}:${side}`;
+        const piece = (name: string, from: StationPoint, to: StationPoint) => {
+          const rail = along?.includes(side)
+            ? stairSide(side, from, to)
+            : { a: from, b: to, halfWidthM: RAIL_HALF_M };
+          wall(link.wing, deck, name, rail.a, rail.b, rail.halfWidthM);
+        };
         if (opening?.side !== side) {
-          wall(link.wing, deck, id, a, b, RAIL_HALF_M);
+          piece(id, a, b);
           continue;
         }
-        wall(link.wing, deck, `${id}:1`, a, opening.a, RAIL_HALF_M);
-        wall(link.wing, deck, `${id}:2`, opening.b, b, RAIL_HALF_M);
+        piece(`${id}:1`, a, opening.a);
+        piece(`${id}:2`, opening.b, b);
       }
     }
   }
