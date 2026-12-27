@@ -38,7 +38,8 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { isTestCopy, keepTestMark, refuseMixedStacks } from "./armoury";
+import { isTestCopy, refuseMixedStacks } from "./armoury";
+import { keepStackMarks, stackMark } from "./stack-marks";
 import { constructionCollision } from "./construction-doors";
 import type world from "./index";
 import { visitedDeck } from "./interior-visibility";
@@ -822,6 +823,8 @@ export function writeStackMove(
   const pin = db.inventoryItemPin.itemId.find(fromId);
   if (mergedInto) {
     refuseMixedStacks(ctx, fromId, mergedInto);
+    if (stackMark(ctx, fromId) !== stackMark(ctx, mergedInto))
+      throw new SenderError("These rounds cannot lie in one stack");
     const other = db.inventoryItemPin.itemId.find(mergedInto);
     if (
       pin?.itemRevision !== other?.itemRevision ||
@@ -857,7 +860,7 @@ export function writeStackMove(
       rootCharacterId: root.rootCharacterId,
     });
     if (pin) db.inventoryItemPin.insert({ ...pin, itemId: item.id });
-    keepTestMark(ctx, fromId, item.id);
+    keepStackMarks(ctx, fromId, item.id);
     log(item, "object.created", {
       quantity: item.quantity ?? 1,
       splitFrom: fromId,

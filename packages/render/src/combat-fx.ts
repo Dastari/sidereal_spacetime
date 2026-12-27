@@ -68,6 +68,8 @@ interface Body {
     };
   /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
   play?: (clip: string, lastsS?: number) => void;
+  /** Gives way to a blow that goes this way in the world. 1 is a rifle shot. */
+  flinch?: (way: Vector3, strength: number) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
 }
@@ -83,6 +85,10 @@ export interface BodyEffect {
 export interface CombatFxOptions {
   /** Something that moves at this ship-local point, so a hit there leaves no mark in the air. */
   onBody?: (x: number, y: number, shooterId: string) => HitMaterial | undefined;
+  /** Who stands at this ship-local point. */
+  bodyAt?: (x: number, y: number, shooterId: string) => string | undefined;
+  /** Everybody within so many metres of this ship-local point. */
+  bodiesNear?: (x: number, y: number, withinM: number) => readonly string[];
   /** Face of the structure an accepted end point lies on. */
   surface?: HitSurfaceQuery;
   /** Firing look (profile id) to show for an action, instead of its item's own. */
@@ -100,6 +106,10 @@ interface Seen {
 /** Beam height above the standing support (the server shot is planar; see remote-crew). */
 const BEAM_HEIGHT_M = 1.3;
 const THROW_SPEED_MPS = 11;
+/** How hard a body gives way, where a rifle shot is 1. */
+const BLOW = { blast: 1.8, stun: 1.1, melee: 1.1, least: 0.55, most: 1.7 };
+/** Camera nudge of the weapon whose shot is a blow of 1, metres. */
+const RIFLE_KICK_M = 0.014;
 /** Speed of the barrel clip when they start and when they are ready; how long they wait for a shot
  * before they run down, and how long that takes. */
 const SPIN_RATE = [0.35, 2] as const;
@@ -388,6 +398,32 @@ export function createCombatFx(
       ray.surface = face?.material;
       ray.normal = face?.normal;
     });
+    const feel = feelOf(item, action);
+    const blow =
+      action.mode === "melee"
+        ? BLOW.melee
+        : feel
+          ? Math.min(
+              BLOW.most,
+              Math.max(BLOW.least, Math.sqrt(feel.kick.metres / RIFLE_KICK_M)),
+            )
+          : BLOW.least;
+    const pellets = new Map<string, number>();
+    for (const [x, y, struck] of action.points) {
+      const id = struck === 1 && options.bodyAt?.(x, y, action.characterId);
+      if (id) pellets.set(id, (pellets.get(id) ?? 0) + 1);
+    }
+    // Pellets share the blow: one that grazes somebody does not throw them back like all of them.
+    for (const [id, count] of pellets) {
+      const to = bodyOf(id)?.root.position;
+      if (to)
+        flinch(
+          id,
+          to.x - action.originX,
+          -to.z - action.originY,
+          blow * Math.sqrt(count / action.points.length),
+        );
+    }
     if (action.mode === "melee") {
       // The body swings on its own for every accepted hit; the light follows the end of the weapon.
       const root = body?.held?.visual?.root;
@@ -412,7 +448,6 @@ export function createCombatFx(
       );
       return;
     }
-    const feel = feelOf(item, action);
     if (!feel) {
       fx.shot(item, muzzle, rays, { shooterId: action.characterId });
       if (closeWeapon(item.id) === "stun-gun")
@@ -445,6 +480,16 @@ export function createCombatFx(
     if (action.characterId === own && !weaponFeelSettings(scene).reducedMotion)
       kick.push(feel.kick, muzzle.direction);
   };
+
+  /** Struck by something that goes this way in the ship. */
+  const flinch = (id: string, dx: number, dy: number, strength: number) =>
+    bodyOf(id)?.flinch?.(
+      Vector3.TransformNormal(
+        new Vector3(dx, 0, -dy),
+        shipRoot.computeWorldMatrix(),
+      ),
+      strength,
+    );
 
   /** A charge going off near the player pushes the view away from it. */
   const shake = (at: Vector3) => {
@@ -609,7 +654,9 @@ export function createCombatFx(
         }
         if (action.stunSequence !== entry.stun) {
           entry.stun = action.stunSequence;
-          const root = bodyOf(action.characterId)?.root;
+          const body = bodyOf(action.characterId),
+            root = body?.root;
+          body?.play?.("stagger");
           if (root)
             fx.feel.stunned(() =>
               root.isDisposed() || !root.isEnabled()
@@ -625,6 +672,15 @@ export function createCombatFx(
           const at = new Vector3(action.landX, deck + 0.12, -action.landY);
           fx.feel.blast(action.characterId, at, deck, action.blastRadiusM);
           shake(at);
+          for (const id of options.bodiesNear?.(
+            action.landX,
+            action.landY,
+            action.blastRadiusM,
+          ) ?? []) {
+            const to = bodyOf(id)?.root.position;
+            if (to)
+              flinch(id, to.x - action.landX, -to.z - action.landY, BLOW.blast);
+          }
         }
       }
     },

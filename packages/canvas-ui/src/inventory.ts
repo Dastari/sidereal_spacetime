@@ -3318,7 +3318,7 @@ export function createInventoryUI(
             ? "medkit"
             : effect.kind === "substance"
               ? "bowl"
-              : effect.kind === "suit_oxygen"
+              : effect.kind === "suit_oxygen" || effect.kind === "ship_air"
                 ? "oxygen"
                 : "battery-charging",
         label:
@@ -3328,11 +3328,13 @@ export function createInventoryUI(
               : "Use medkit…"
             : effect.kind === "substance"
               ? `Drink the ${d.name}`
-              : effect.kind === "suit_oxygen"
-                ? "Fill the oxygen of your suit"
-                : effect.kind === "reload_magazine"
-                  ? "Reload equipment…"
-                  : "Recharge equipment…",
+              : effect.kind === "ship_air"
+                ? effect.label
+                : effect.kind === "suit_oxygen"
+                  ? "Fill the oxygen of your suit"
+                  : effect.kind === "reload_magazine"
+                    ? "Reload equipment…"
+                    : "Recharge equipment…",
         action: () => {
           if (!usedAtOnce(item.definitionId) || !actions.useSupply)
             return actions.openSupply?.(item.id);
