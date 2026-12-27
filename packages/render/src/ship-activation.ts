@@ -12,7 +12,12 @@ import {
   type StationField,
 } from "./ship-shield-wave";
 import { shipFx } from "./ship-breaks";
-import { SIZE_GAIN, type ImpactKind, type ShipImpacts } from "./ship-impacts";
+import {
+  dice,
+  SIZE_GAIN,
+  type ImpactKind,
+  type ShipImpacts,
+} from "./ship-impacts";
 import type { StruckQuery } from "./struck-surface";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
@@ -552,6 +557,15 @@ function drawBurst(
         colour,
         energy * (rail ? 2.4 : heavy ? 2.05 : 1.5),
       );
+      // Its light on the hull it stands on.
+      batch.piece(
+        Shape.Wash,
+        mx - frame.x,
+        barrel.y + 0.2,
+        mz + frame.y,
+        ...([rail ? 9 : heavy ? 7.5 : 3.2, 0, colour] as const),
+        ...([energy * (rail || heavy ? 0.6 : 0.4), 0] as const),
+      );
       if (heavy || rail)
         batch.strip(
           Shape.Trail,
@@ -612,6 +626,8 @@ function drawBurst(
           b.type === "flak",
         );
     }
+    if (batch && !reduced && smokes(b))
+      muzzleSmoke(batch, b.pulses[k], frame, age, heavy ? 1.7 : 1);
     if (batch && !reduced && rail)
       railTrail(batch, b.pulses[k], frame, elapsed, b.travel, scale);
     if (batch && !reduced && age < b.travel)
@@ -632,6 +648,37 @@ function drawBurst(
   }
   if (!batch) return;
   if (hit) land(b, y, elapsed, pass);
+}
+
+/** How long the smoke of a big gun hangs before its muzzle. */
+const MUZZLE_SMOKE_MS = 1100;
+const smokes = ({ type }: Burst) => type === "heavy" || type === "flak";
+/** Burnt powder: thrown out with the round, then slower, wider and thinner. */
+function muzzleSmoke(
+  batch: CombatBatch,
+  pulse: Pulse,
+  frame: MountFrame,
+  age: number,
+  size: number,
+) {
+  const v = age / MUZZLE_SMOKE_MS;
+  if (v <= 0 || v >= 1) return;
+  for (let i = 0; i < 3; i++) {
+    const h = dice(pulse.x * 7 + pulse.z * 3 + i * 11),
+      out = (0.5 + (1.6 + 1.5 * i) * (1 - (1 - v) ** 3)) * size,
+      aside = (h - 0.5) * size * 1.4 * v;
+    batch.piece(
+      Shape.Billow,
+      pulse.x - frame.x + pulse.dx * out - pulse.dz * aside,
+      pulse.y + 0.1,
+      pulse.z + frame.y + pulse.dz * out + pulse.dx * aside,
+      size * (0.4 + (0.8 + 0.4 * h) * v),
+      h * 6.283 + v,
+      0x57504e,
+      0.5 * (1 - v) ** 1.6 * Math.min(1, v * 14),
+      h,
+    );
+  }
 }
 
 // Energy climbs the rails and gathers at the muzzle that will fire next.
@@ -1049,7 +1096,10 @@ export function createMountEffects(scene: Scene) {
             : b.type === "rail" && !reduced
               ? arrival + RAIL_TRAIL_MS
               : // One picture more, for the hit.
-                arrival + (b.hit && b.type !== "beam" ? LAND_MS : 0);
+                Math.max(
+                  arrival + (b.hit && b.type !== "beam" ? LAND_MS : 0),
+                  !reduced && smokes(b) ? b.release + MUZZLE_SMOKE_MS : 0,
+                );
         if (
           !target ||
           target.root !== root ||
