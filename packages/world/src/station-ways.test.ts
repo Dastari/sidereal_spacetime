@@ -321,6 +321,26 @@ test("nobody operates a lift, door or gate from afar", () => {
   expect(() => pressDoor(as(0), { doorId: "atrium--lobby" })).toThrow(/door/);
 });
 
+test("a visiting tester is refused a locked door until returning to staff duty", () => {
+  staff(0);
+  staff(1);
+  put(0, 134, 62);
+  put(1, 136, 65);
+  tick(6);
+  const doorId = "atrium--lobby";
+  lockDoor(as(0), { doorId, locked: true });
+  const tester = db.stationTester.owner.find(owners[1]);
+  db.stationTester.owner.update({ ...tester, visitor: true });
+  go(0, 134, 66);
+  tick(6);
+  expect(() => go(1, 136, 57)).toThrow(/stuck/);
+  expect(() => lockDoor(as(1), { doorId, locked: false })).toThrow(
+    /Staff only/,
+  );
+  db.stationTester.owner.update({ ...tester, visitor: false });
+  go(1, 136, 57);
+});
+
 test("staff lock a door for visitors, who see why, and nobody is locked in", () => {
   staff(0);
   put(0, 134, 62);

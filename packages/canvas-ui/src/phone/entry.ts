@@ -340,3 +340,35 @@ export function editorSpace(ui: CanvasUI, l: EntryLayout) {
     l.free = rect(l.left.x + left, top, l.right.x - l.left.x - left, h);
   }
 }
+
+/** Keep the character in view beside the story when held across. The whole
+ * safe width belongs to the list of choices and to the final review. */
+export function storySpace(ui: CanvasUI, l: EntryLayout, preview: boolean) {
+  const a = room(ui),
+    side = a.w > a.h;
+  const h = Math.max(0, a.h - 124);
+  const area = rect(a.x, a.y + 58, a.w, h);
+  l.brand.y = a.y;
+  l.bar = rect(a.x, a.y + a.h - 56, a.w, 56);
+  l.free = preview
+    ? side
+      ? rect(area.x, area.y, Math.floor(a.w * 0.34), h)
+      : rect(area.x, area.y, a.w, Math.floor(h * 0.34))
+    : area;
+  const offset = preview ? (side ? l.free.w : l.free.h) + 8 : 0;
+  l.left = l.right = side
+    ? rect(area.x + offset, area.y, area.w - offset, h)
+    : rect(area.x, area.y + offset, a.w, h - offset);
+  l.region = rect(0, 0, ui.width, preview && !side ? l.left.y : ui.height);
+}
+export function typingName(ui: CanvasUI) {
+  if (ui.focus !== "character-name") return;
+  ui.wake(120);
+  const vv = globalThis.visualViewport;
+  if (!vv || vv.height >= ui.height * ui.scale - 48) return;
+  const a = room(
+    ui,
+    rect(0, vv.offsetTop / ui.scale, ui.width, vv.height / ui.scale),
+  );
+  return rect(a.x, a.y, a.w, 48);
+}

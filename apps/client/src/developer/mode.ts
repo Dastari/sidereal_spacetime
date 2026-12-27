@@ -101,6 +101,7 @@ import { createVesselsRoom } from "./vessels";
 /** The calls of the server, each answered with JSON. */
 export interface DeveloperCalls
   extends DeveloperEditCalls, DefinitionCalls, DraftCalls {
+  visitor(on: boolean): Promise<unknown>;
   enter(): Promise<unknown>;
   leave(): Promise<unknown>;
   look(args: {
@@ -652,6 +653,26 @@ export function openDeveloperMode(host: DeveloperHost) {
 
   // ---------------------------------------------------------------- find
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let savingVisitor = false,
+    visitorError = "";
+  const setVisitor = async (on: boolean) => {
+    const calls = host.calls();
+    if (!calls || savingVisitor || look?.visitor === undefined) return;
+    savingVisitor = true;
+    visitorError = "";
+    ui.invalidate();
+    try {
+      await calls.visitor(on);
+      if (look) look = { ...look, visitor: on };
+    } catch (error) {
+      visitorError = message(error);
+    } finally {
+      savingVisitor = false;
+      lookedAt = -Infinity;
+      if (!closed) ui.invalidate();
+    }
+  };
+  const visitorLabel = "Guards treat me as a visitor";
   const always = (): PaletteCommand[] => [
     {
       id: "go-self",
@@ -668,6 +689,16 @@ export function openDeveloperMode(host: DeveloperHost) {
       shortcut: "V",
       run: toggleInside,
     },
+    ...(look?.visitor === undefined
+      ? []
+      : [
+          {
+            id: "visitor",
+            label: visitorLabel + (look.visitor ? " · turn off" : " · turn on"),
+            group: "Commands",
+            run: () => void setVisitor(!look?.visitor),
+          },
+        ]),
     ...(editor?.commands() ?? []),
     ...(definitions.any()
       ? [
@@ -1531,6 +1562,21 @@ export function openDeveloperMode(host: DeveloperHost) {
           if (selected) goTo(selected);
         },
         load,
+        preference:
+          look?.visitor === undefined
+            ? undefined
+            : {
+                label: visitorLabel,
+                on: look.visitor,
+                pending: savingVisitor,
+                description:
+                  visitorError ||
+                  (look.visitor
+                    ? "Visitor rules apply when you leave"
+                    : "Staff access on stations"),
+                invalid: !!visitorError,
+                change: setVisitor,
+              },
         add: editor && {
           label: "Place something new",
           run: editor.placeNew,

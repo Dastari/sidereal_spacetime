@@ -7788,6 +7788,7 @@ export type StationStockChange = __Infer<typeof StationStockChange>;
 export const StationTester = __t.object("StationTester", {
   owner: __t.identity(),
   addedMicros: __t.u64(),
+  visitor: __t.bool(),
 });
 export type StationTester = __Infer<typeof StationTester>;
 
