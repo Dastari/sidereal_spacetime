@@ -912,13 +912,13 @@ it("keeps bought and made units apart through freight, crates and cancelled orde
     ...{ do: "place", id: `exact-stool-${i}`, what: "cabin.stool" },
     ...{ at: [x, 0.4], turn: "port" },
   }));
-  const order = () => {
+  const order = (commands: unknown[] = stools) => {
     const { revision } = instance();
     world.harness.withReducerTx(session.auth, (ctx) =>
       worldModule.startShipBuildQueue(ctx, {
         shipId: S,
         expectedInstanceRevision: revision,
-        commandsJson: JSON.stringify(stools),
+        commandsJson: JSON.stringify(commands),
         operationId: `exact-${++ops}`,
       }),
     );
@@ -991,6 +991,31 @@ it("keeps bought and made units apart through freight, crates and cancelled orde
   expect(aboard()).not.toEqual({ crafted: 4, shop: need - 1 });
   cancel();
   expect(aboard()).toEqual({ crafted: 4, shop: need - 1 });
+
+  // Bought units are built in first. What comes out of the ship again is no work of the player.
+  const finish = () => {
+    for (let i = 0; i < 9 && db().shipBuildQueue.shipId.find(S); i++) {
+      advanceTo(db().shipBuildQueue.shipId.find(S).stepFinishesMicros + 1n);
+      const wake = db().shipBuildWake.shipId.find(S);
+      operator((ctx) => {
+        installTestDroneBay(ctx);
+        worldModule.wakeShipBuildQueue(ctx, { wake });
+      });
+    }
+    expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  };
+  const fixtures = () =>
+      (shipPrefabBinding(db(), S)!.doc.fixtures ?? []).map(({ id }) => id),
+    before = fixtures();
+  order();
+  finish();
+  expect(aboard()).toEqual({ crafted: 3 });
+  operator(installTestDroneBay);
+  const built = fixtures().filter((id) => !before.includes(id));
+  expect(built).toHaveLength(3);
+  order(built.map((id) => ({ do: "remove", id })));
+  finish();
+  expect(aboard()).toEqual({ crafted: 3, shop: need });
 }, 120_000);
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {

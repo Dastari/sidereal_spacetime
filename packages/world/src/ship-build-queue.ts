@@ -775,7 +775,12 @@ export function reserveAvailableMaterials(
             !i.equipmentSlot &&
             ![...ctx.db.inventoryContainer.by_parent_item.filter(i.id)].length,
         )
-        .sort((a, b) => (a.id < b.id ? -1 : 1));
+        // Bought units first, as at the Freight exchange: the player's own work is worth more to them.
+        .sort(
+          (a, b) =>
+            Number(isCraftedItem(ctx.db, a.id)) -
+              Number(isCraftedItem(ctx.db, b.id)) || (a.id < b.id ? -1 : 1),
+        );
       for (const item of items) {
         if (left <= 0) break;
         const have = item.quantity ?? 1;
@@ -2665,8 +2670,14 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     addBill(back, { [id]: take }, -1);
   }
   if (!returnStationId) breakUpLargeParts(back);
-  // What the ship was built of has no origin any more.
-  const backOrigins: Origins = { crafted: madeAboard(rounds), shop: {} };
+  // Nobody knows any more who made what the ship was built of. It counts as bought, as it does at the
+  // Freight exchange: else sheets from the shop would pay experience after a while in a wall.
+  const backOrigins: Origins = {
+    crafted: madeAboard(rounds),
+    shop: Object.fromEntries(
+      Object.entries(back).filter(([id]) => !(id in rounds)),
+    ),
+  };
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
