@@ -31,7 +31,7 @@ import {
   shipLogicModel,
   type LogicPanel,
 } from "@sidereal/sim/ship-logic-model";
-import { hullButton } from "@sidereal/sim/structure/from-ship";
+import { plainHullButton } from "@sidereal/sim/structure/from-ship";
 import { slotMaterial, slotOfMaterialName } from "./materials";
 import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
@@ -62,6 +62,21 @@ const STANDIN: readonly Part[] = [
   { slot: "accent", c: [0, 0.055, -0.03], s: [0.14, 0.03, 0.14] },
   { slot: "light", c: [0, 0.047, 0.12], s: [0.09, 0.015, 0.035] },
 ];
+/** Behind a panel whose wall is uneven: one metre deep, and as deep as the gap when it is placed. */
+const HOUSING: Part = {
+  slot: "dark",
+  c: [0, -0.5, 0],
+  s: [0.24, 1, 0.32],
+};
+
+type HullButtonRule =
+  (typeof import("@sidereal/sim/structure/button"))["hullButton"];
+/** The rules that ships are drawn from load later than the first picture. */
+const hullButtonRule = () =>
+  import("@sidereal/sim/structure/button").then(
+    (m) => m.hullButton,
+    () => plainHullButton,
+  );
 
 type Mat = number[];
 /** Row-major instance matrix: panel frame (x along, y out, z up) into the view root frame. */
@@ -169,7 +184,10 @@ function buildPanelParts(
     lightMeshes.set(key, mesh);
   }
 
-  return { bodies, lightMeshes };
+  const housing = boxMesh(`logic-panel:${doc.id}:housing`, HOUSING);
+  housing.material = slotMaterial(scene, theme, "dark");
+  finish(housing);
+  return { bodies, lightMeshes, housing };
 }
 
 export function createLogicPanels(
@@ -186,17 +204,19 @@ export function createLogicPanels(
 ) {
   const model = shipLogicModel(doc, catalog);
   const panels = model?.panels ?? [];
-  const outside = hullButton(doc),
-    /** Pushed in by some metres. */
-    place = (p: LogicPanel, pushIn = 0) =>
-      p.side === "exterior"
-        ? panelMatrix(p, pushIn - outside.out, outside.height)
-        : panelMatrix(p, pushIn);
+  let outside: HullButtonRule = plainHullButton;
+  /** Pushed in by some metres. */
+  const place = (p: LogicPanel, pushIn = 0) => {
+    if (p.side !== "exterior") return panelMatrix(p, pushIn);
+    const { out, height } = outside(doc, catalog, p);
+    return panelMatrix(p, pushIn - out, height);
+  };
   let view: "deck" | "flight" = "deck";
   let lights = new Map<string, { light: string; pressedMicros: number }>();
   /** Meshes: body parts (drawn per panel) and one light mesh per colour. */
   const bodies: { mesh: Mesh; button: boolean }[] = [];
   const lightMeshes = new Map<string, Mesh>();
+  let housing: Mesh | undefined;
   let disposed = false;
   let visible: ((x: number, y: number) => boolean) | undefined;
   const finish = (mesh: Mesh) => {
@@ -212,7 +232,12 @@ export function createLogicPanels(
     const parts = buildPanelParts(scene, doc, theme, geom, finish);
     bodies.push(...parts.bodies);
     for (const [key, mesh] of parts.lightMeshes) lightMeshes.set(key, mesh);
-    options.finish?.([...bodies.map((b) => b.mesh), ...lightMeshes.values()]);
+    housing = parts.housing;
+    options.finish?.([
+      ...bodies.map((b) => b.mesh),
+      ...lightMeshes.values(),
+      housing,
+    ]);
     rebuild(Date.now());
   }
 
@@ -230,6 +255,7 @@ export function createLogicPanels(
     );
     const body: number[] = [];
     const pressedBody: number[] = [];
+    const housings: number[] = [];
     const byLight = new Map<string, number[]>();
     // A hidden mesh keeps one empty copy: its shader is then built for copies
     // ahead of time, and not when the first button comes into view.
@@ -240,6 +266,12 @@ export function createLogicPanels(
         !!state?.pressedMicros &&
         nowMs - state.pressedMicros / 1000 < PRESS_FLASH_MS;
       body.push(...place(p));
+      const { gap } =
+        p.side === "exterior" ? outside(doc, catalog, p) : { gap: 0 };
+      if (gap)
+        housings.push(
+          ...place(p).map((v, i) => (i > 7 && i < 11 ? v * gap : v)),
+        );
       // The button protrudes only 10 mm beyond the authored faceplate.
       pressedBody.push(...place(p, pressed ? 0.006 : 0));
       const key = state && LIGHT_COLOURS[state.light] ? state.light : "off";
@@ -252,6 +284,8 @@ export function createLogicPanels(
       b.mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
       b.mesh.setEnabled(m.length > 0);
     }
+    housing?.thinInstanceSetBuffer("matrix", copies(housings), 16, false);
+    housing?.setEnabled(housings.length > 0);
     for (const [key, mesh] of lightMeshes) {
       const m = byLight.get(key) ?? [];
       mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
@@ -261,7 +295,13 @@ export function createLogicPanels(
 
   // Without a button too: a guest may not have seen the room with the first yet.
   const url = options.url === undefined ? LOGIC_PANEL_GLB : options.url;
-  if (url) void loadGlbGeometry(scene, url).then(build);
+  if (url)
+    void Promise.all([loadGlbGeometry(scene, url), hullButtonRule()]).then(
+      ([geom, rule]) => {
+        outside = rule;
+        build(geom);
+      },
+    );
   else build(null);
 
   let hasInitialized = false;
@@ -314,10 +354,15 @@ export function createLogicPanels(
       if (changed) lights = new Map(next ?? []);
       rebuild(nowMs);
     },
-    meshes: () => [...bodies.map((b) => b.mesh), ...lightMeshes.values()],
+    meshes: () => [
+      ...bodies.map((b) => b.mesh),
+      ...lightMeshes.values(),
+      ...(housing ? [housing] : []),
+    ],
     dispose() {
       disposed = true;
       for (const b of bodies) b.mesh.dispose();
+      housing?.dispose();
       for (const m of lightMeshes.values()) {
         m.material?.dispose();
         m.dispose();
@@ -347,7 +392,6 @@ export function createExteriorPanelLibrary(
       shipLogicModel(doc, catalog)?.panels.filter(
         (p) => p.side === "exterior",
       ) ?? [];
-    const { height, out } = hullButton(doc);
     const controls: {
       root: TransformNode;
       deviceId: string;
@@ -367,7 +411,7 @@ export function createExteriorPanelLibrary(
           light.setEnabled(key === name);
       }
     }
-    function mount(geom: GlbGeometry | null) {
+    function mount(geom: GlbGeometry | null, rule: HullButtonRule) {
       if (disposed || closed || scene.isDisposed || parent.isDisposed()) return;
       let bank = banks.get(doc.theme);
       if (!bank) {
@@ -379,6 +423,7 @@ export function createExteriorPanelLibrary(
         banks.set(doc.theme, bank);
       }
       for (const panel of panels) {
+        const { height, out, gap } = rule(doc, catalog, panel);
         const root = new TransformNode("remote-panel:" + panel.deviceId, scene);
         root.parent = parent;
         root.setPreTransformMatrix(
@@ -393,6 +438,7 @@ export function createExteriorPanelLibrary(
           return mesh;
         }
         for (const { mesh } of bank.bodies) instance(mesh);
+        if (gap) instance(bank.housing).scaling.z = gap;
         const lights = new Map(
           [...bank.lightMeshes].map(([key, source]) => [key, instance(source)]),
         );
@@ -401,8 +447,11 @@ export function createExteriorPanelLibrary(
       update(status);
     }
     if (panels.length) {
-      if (url) void loadGlbGeometry(scene, url).then(mount);
-      else mount(null);
+      if (url)
+        void Promise.all([loadGlbGeometry(scene, url), hullButtonRule()]).then(
+          ([geom, rule]) => mount(geom, rule),
+        );
+      else mount(null, plainHullButton);
     }
     return {
       update,
@@ -420,6 +469,7 @@ export function createExteriorPanelLibrary(
       closed = true;
       for (const bank of banks.values()) {
         for (const { mesh } of bank.bodies) mesh.dispose();
+        bank.housing.dispose();
         for (const mesh of bank.lightMeshes.values()) {
           mesh.material?.dispose();
           mesh.dispose();

@@ -6,7 +6,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
-import { hasHood, hullButton } from "@sidereal/sim/structure/from-ship";
+import { hasHood, plainHullButton } from "@sidereal/sim/structure/from-ship";
 import {
   createExteriorPanelLibrary,
   createLogicPanels,
@@ -105,6 +105,6 @@ test("the button of a fighter ends below the edge that its hood lifts from", () 
   expect(hasHood(fighter)).toBe(true);
   // Its plate is 0.36 m high; the edge of the tub is 17 texels over the deck.
   expect(
-    panelMatrix(button, 0, hullButton(fighter).height)[13] + 0.18,
+    panelMatrix(button, 0, plainHullButton(fighter).height)[13] + 0.18,
   ).toBeLessThan(17 / 16);
 });
