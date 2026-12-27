@@ -13,6 +13,7 @@ import {
   createAmbienceGlide,
   hasAmbience,
   prepareAmbience,
+  prepareFogDensity,
   STRIKE_RUN_S,
   strikeAt,
   strikeBend,
@@ -33,6 +34,7 @@ import {
   type AreaFogNow,
   type FogLight,
 } from "./area-fog";
+import { createAreaLies, createSeenFog } from "./area-lies";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky, mixSkies } from "./area-sky";
 import {
@@ -115,6 +117,8 @@ interface GlowPiece {
 }
 /** Seconds in which fog and sky come in once they are built, when the ship is in them already. */
 const COME_IN_S = 1.6;
+/** Metres of the camera over the ships from which the fog of the areas is seen from outside. */
+const FAR_FROM_M = 60;
 /** A near strike runs through the fog this far below the ships, a deep one glows at the bottom of it or, at the
  * helm, this far away in it. A far one is this far away. Half their length. */
 const DEPTH_M = 38,
@@ -126,6 +130,8 @@ const DEPTH_M = 38,
 export function createAreaView(scene: Scene, root: TransformNode) {
   let region: SpaceRegion | undefined,
     at = prepareAmbience(undefined),
+    densityAt = prepareFogDensity(undefined),
+    farIn = 0,
     any = false,
     noise: BaseTexture | undefined,
     sky: ReturnType<typeof createAreaSky> | undefined,
@@ -152,6 +158,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     skyLook: MovingSky | undefined;
   const stir = fogStir(scene);
   const glide = createAmbienceGlide(),
+    fogMap = createAreaLies(scene),
+    seenFog = createSeenFog(),
     toStrike = new Vector3(),
     center = new Vector3(),
     inFog = new Vector3(),
@@ -371,6 +379,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     setRegion(next?: SpaceRegion) {
       region = next;
       at = prepareAmbience(next);
+      densityAt = prepareFogDensity(next);
+      fogMap.forget();
       any = hasAmbience(next);
     },
     update(f: AreaFrame): AreaView {
@@ -432,6 +442,21 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       else if (!showsSky) skyIn = 0;
       if (showsFog && theFog().ready()) fogIn = Math.min(1, fogIn + step);
       else if (!showsFog) fogIn = 0;
+      // From far out one sees where the fog of the areas lies, also from outside.
+      const far =
+        any && region && f.camera && !f.hidden && eye.y > FAR_FROM_M
+          ? region
+          : undefined;
+      if (far) fogMap.update(f.x, f.y, densityAt);
+      const { thickest } = fogMap,
+        farFog = seenFog(
+          ambience.fog,
+          far && thickest && at({ ...thickest, height: 0 }).fog,
+          f.dt,
+        );
+      if (far && thickest && farFog && theFog().ready())
+        farIn = Math.min(1, farIn + step);
+      else farIn = 0;
       sky?.update(showsSky ? moving * skyIn : 0, eye, {
         ...{ age: skyAge, x: f.x, y: f.y },
         still: f.reducedFlash,
@@ -525,6 +550,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
         ...{ trails, strike: shines, flow: moved, sun: f.sun },
+        far: farFog && {
+          ...{ lies: fogMap, fog: farFog, shown: farIn },
+          slope: far ? fogMap.slope(f.x, f.y, densityAt) : [0, 0],
+        },
       });
       if (fog && (moved || stream?.mesh.isEnabled()))
         stream?.update(moved?.share ?? 0, f.camera, flow, {
@@ -590,6 +619,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     dispose() {
       sky?.dispose();
       fog?.dispose();
+      fogMap.dispose();
       wisps?.dispose();
       flow?.dispose();
       stream?.dispose();

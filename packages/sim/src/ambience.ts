@@ -197,22 +197,44 @@ export const hasAmbience = (region: SpaceRegion | undefined) =>
       (a) => !!areaAmbience(a),
     ));
 
+/** Every look is put together once. */
+function wholeAmbience() {
+  const full = new Map<AreaAmbience, AreaAmbience>();
+  return (a: AreaAmbience, sky?: AreaAmbience) => {
+    let whole = full.get(a);
+    if (!whole)
+      full.set(
+        a,
+        (whole = scaled(
+          sky && sky !== a ? { ...sky, ...a } : fullAreaAmbience(a),
+        )),
+      );
+    return whole;
+  };
+}
+/** Only how thick the fog is at a place, as `prepareAmbience` says it, for a map of many places. */
+export function prepareFogDensity(region: SpaceRegion | undefined) {
+  const areasAt = prepareSpaceAreas(region),
+    of = wholeAmbience(),
+    all = region?.ambience && of(region.ambience).fog?.density;
+  return (p: MapPoint): number => {
+    const { system, areas } = areasAt(p);
+    let density = (all ?? 0) * system;
+    for (const { area, share } of areas) {
+      if (area.ambience?.intensityPct === 0) continue;
+      const a = areaAmbience(area),
+        own = area.ambience ?? a,
+        goal = own && of(own, a).fog?.density;
+      if (goal !== undefined) density += (goal - density) * share;
+    }
+    return density;
+  };
+}
 /** What a place in a system is like. Its cost is that of the areas round it. */
 export function prepareAmbience(region: SpaceRegion | undefined) {
   const areasAt = prepareSpaceAreas(region),
     backdropAt = prepareSpaceBackground(region),
-    full = new Map<AreaAmbience, AreaAmbience>(),
-    of = (a: AreaAmbience, sky?: AreaAmbience) => {
-      let whole = full.get(a);
-      if (!whole)
-        full.set(
-          a,
-          (whole = scaled(
-            sky && sky !== a ? { ...sky, ...a } : fullAreaAmbience(a),
-          )),
-        );
-      return whole;
-    };
+    of = wholeAmbience();
   return (p: MapPoint): Ambience => {
     const backdrop = backdropAt(p),
       now = clear(),
