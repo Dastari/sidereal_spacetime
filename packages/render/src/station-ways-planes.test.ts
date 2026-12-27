@@ -156,6 +156,8 @@ const places: Place[] = ALL
       before("l3-lift-9", 1), // hoists beside each other are near
       inside("exchange"), // a counter that belongs to two rooms
       inside("counter"), // over a lift whose wall is cut on the deck below
+      // The place of the plate, with its ring, corner marks and name.
+      { id: "own-hangar-P2", deck: -1, at: [20, -50], reachM: 33.5 },
     ];
 let visits = 0;
 const CODE = [

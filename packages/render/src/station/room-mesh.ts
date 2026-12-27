@@ -179,15 +179,18 @@ function wallsOfFloor(
   return out;
 }
 
-/** The opening over the landing pad in this bay, in the floor's own metres. */
-function openingOfFloor(
+/** The landing pad of this room in the floor's own metres: the opening over it
+ * in its bay, or the place where it comes down in its hangar. */
+function padOfFloor(
   plan: CompiledStation["plan"],
   roomId: string,
   a: StationPoint,
   b: StationPoint,
   d: StationPoint,
-): Pick<StationFloorSpec, "hole"> {
-  const berth = plan.berths.find(({ room }) => room === roomId),
+): Pick<StationFloorSpec, "hole" | "landing"> {
+  const berth = plan.berths.find(
+      ({ room, hangar }) => room === roomId || hangar === roomId,
+    ),
     pad = berth?.kind === "pad" && padRect(plan, berth);
   if (!pad) return {};
   const wing = wingOf(plan, berth.wing),
@@ -198,15 +201,16 @@ function openingOfFloor(
     on = (end: StationPoint, [x, y]: StationPoint) =>
       ((x - a[0]) * (end[0] - a[0]) + (y - a[1]) * (end[1] - a[1])) /
       Math.hypot(end[0] - a[0], end[1] - a[1]),
-    [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p)));
-  return {
-    hole: [
+    [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p))),
+    rect = [
       Math.min(...us!),
       Math.min(...vs!),
       Math.max(...us!),
       Math.max(...vs!),
-    ],
-  };
+    ] as const;
+  return berth.room === roomId
+    ? { hole: rect }
+    : { landing: { rect, name: berth.id, size: berth.maxClass } };
 }
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
@@ -445,7 +449,7 @@ export function* stationRoomSteps(
           ...size,
           bay: room.kind === "bay",
           walls: wallsOfFloor(layout.sides, a, b, d),
-          ...openingOfFloor(plan, roomId, a, b, d),
+          ...padOfFloor(plan, roomId, a, b, d),
           // Many doors: people pass through here on their way.
           street:
             deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length >

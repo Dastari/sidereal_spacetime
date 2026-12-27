@@ -14,6 +14,7 @@ import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
 import { stampFacade, stampFacadeCorner } from "./facade-pieces";
+import { landingFloor, landingTaken } from "./hangar-floor";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -313,7 +314,17 @@ export function stationKitPieces(
 
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style, walls = [], street, hole: open } = spec,
+      const {
+          w,
+          d,
+          bay,
+          seed,
+          style,
+          walls = [],
+          street,
+          hole: open,
+          landing,
+        } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
         look = style ?? (bay ? "bay" : "public"),
@@ -335,7 +346,9 @@ export function stationKitPieces(
           x + 0.99 > open[0] &&
           x + 0.01 < open[2] &&
           y + 0.99 > open[1] &&
-          y + 0.01 < open[3];
+          y + 0.01 < open[3],
+        under = landing && landingTaken(landing);
+      if (landing) landingFloor(kit, sink, landing, spec.far);
       for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
         // The rim of a landing pad has marks of its own.
         if (open) {
@@ -369,7 +382,7 @@ export function stationKitPieces(
         rows,
         look,
         from,
-        (x, y) => pit(x, y) || !!border?.taken(x, y),
+        (x, y) => pit(x, y) || !!under?.(x, y) || !!border?.taken(x, y),
         kind === "street" ? 2 : kind === "shop" ? 1 : 0,
         look === "works" ? border?.tread : undefined,
       ))

@@ -1085,9 +1085,11 @@ def _more():
         SCENES.clear()
         SCENES.update({name: stocked(hung(scene)) for name, scene in rooms_outpost.SCENES.items()})
         return
+    import rooms_hangar
     import rooms_more
 
     SCENES.update(rooms_more.SCENES)
+    SCENES.update(rooms_hangar.SCENES)
     SCENES.update({name: stocked(hung(scene)) for name, scene in SCENES.items()})
 
 

@@ -20,6 +20,7 @@ import type {
   StationOutsideRow,
 } from "@sidereal/content/station-furnish";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
+import type { LandingFloor } from "../station-kit/hangar-floor";
 import type { StationSink } from "./geometry";
 import type { StationFront } from "./facades";
 import type { StationRoomStyle } from "./layout";
@@ -119,6 +120,8 @@ export interface StationFloorSpec extends StationLookSpec {
   street?: boolean;
   /** The opening over a landing pad, x0, y0, x1, y1: nothing lies there. */
   hole?: readonly [number, number, number, number];
+  /** Where the plate of a landing pad comes down in its hangar. */
+  landing?: LandingFloor;
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }

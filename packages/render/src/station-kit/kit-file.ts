@@ -86,6 +86,8 @@ export interface StampOptions {
   moving?: string;
   /** Stretch along the piece's own axes, for sizes that are no whole metres. */
   stretch?: readonly [number, number, number];
+  /** Another paint for the whole piece. */
+  slot?: StationSlot;
 }
 export interface StationKit {
   has(id: string): boolean;
@@ -363,7 +365,11 @@ export function createStationKit(
             shade === undefined
               ? part.shades
               : part.shades.map((v) => v * shade),
-          palette: part.paint === undefined ? undefined : paintRow(part.paint),
+          palette:
+            part.paint === undefined || options.slot
+              ? undefined
+              : paintRow(part.paint),
+          ...(options.slot && { slot: options.slot }),
           positions: stretch
             ? part.positions.map((v, i) => v * stretch[i % 3]!)
             : part.positions,
