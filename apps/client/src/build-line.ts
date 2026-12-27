@@ -109,7 +109,8 @@ const goodsText = (bill: Bill) =>
   Object.entries(bill)
     .filter(([, n]) => n > 0)
     .map(([id, n]) => `${n} ${goodsName(id, n)}`)
-    .join(" and ");
+    .join(", ")
+    .replace(/, ([^,]*)$/, " and $1");
 /** What anything here is paid with. */
 const METALS = Object.keys(addBills(Object.values(BUILD_PRICES)));
 /** "16 iron, 4 copper": the button has no room for more. */
@@ -448,6 +449,8 @@ export function openBuildLineService(
   let pressed: { id: number; at: StationPoint; level: number } | undefined;
   let pending = false;
   let refused = "";
+  /** What was just built, until something new is chosen or planned. */
+  let built = "";
   let disposed = false;
   /** Where the last piece was put. The pointer still rests there: until it moves on,
    * nobody asks whether a second one fits on top of the first. */
@@ -773,7 +776,7 @@ export function openBuildLineService(
   }
   function change(next: () => void) {
     if (pending || disposed) return;
-    refused = "";
+    refused = built = "";
     next();
     invalidate();
   }
@@ -803,6 +806,10 @@ export function openBuildLineService(
         expectedRevision: state.revision,
         operationId: createOperationId(),
       });
+      const { added } = now.site.draft(edits);
+      built = added.length
+        ? `Built: ${piecesText(added.map(({ kind }) => kind))}`
+        : "Taken away";
       edits = [];
       if (cue && !disposed && connection.isActive) gameAudio.play(cue, 0.52);
     } catch (error) {
@@ -1162,25 +1169,27 @@ export function openBuildLineService(
           : undefined));
     const said: Pick<BuildLineState, "status" | "tone"> = refused
       ? { status: refused, tone: "problem" }
-      : stopText
-        ? { status: stopText, tone: "problem" }
-        : hover && problem
-          ? { status: problem, tone: "problem" }
-          : !edits.length
-            ? {
-                status:
-                  tool === "take"
-                    ? "Choose a piece to take away"
-                    : hover
-                      ? "It fits here"
-                      : "Choose a place on the grid",
-                tone: hover && tool !== "take" ? "ok" : "idle",
-              }
-            : price.missing
-              ? { status: `You need ${price.missing} more`, tone: "problem" }
-              : loose
-                ? { status: loose, tone: "idle" }
-                : { status: wants + powerText(added), tone: "ok" };
+      : built && !hover && !edits.length
+        ? { status: built, tone: "ok" }
+        : stopText
+          ? { status: stopText, tone: "problem" }
+          : hover && problem
+            ? { status: problem, tone: "problem" }
+            : !edits.length
+              ? {
+                  status:
+                    tool === "take"
+                      ? "Choose a piece to take away"
+                      : hover
+                        ? "It fits here"
+                        : "Choose a place on the grid",
+                  tone: hover && tool !== "take" ? "ok" : "idle",
+                }
+              : price.missing
+                ? { status: `You need ${price.missing} more`, tone: "problem" }
+                : loose
+                  ? { status: loose, tone: "idle" }
+                  : { status: wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,

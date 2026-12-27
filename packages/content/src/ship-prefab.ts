@@ -552,6 +552,8 @@ export interface PrefabComponentSpec {
   powerDrawW?: number;
   heatW?: number;
   heatRejectionW?: number;
+  /** Heat that its pump brings to the radiators. */
+  coolantHeatW?: number;
   /** Crew station this component provides (pilot seats grant flight control). */
   station?: string | null;
   berths?: number;
@@ -4290,6 +4292,8 @@ export interface PrefabStats {
   powerBalanceW: number;
   heatGenerationW: number;
   heatDissipationW: number;
+  /** What the radiators really carry away: without a coolant pump, nothing. */
+  heatUsableW: number;
   heatBalanceW: number;
   mountsBySize: Record<MountSizeId, number>;
   mountsByCategory: Record<string, number>;
@@ -4519,6 +4523,7 @@ export function prefabStats(
   let pd = 0;
   let hg = 0;
   let hd = 0;
+  let pumped = 0;
   let berths = 0;
   for (const m of doc.mounts) {
     const spec = catalog.get(m.component);
@@ -4533,6 +4538,7 @@ export function prefabStats(
     pd += spec.powerDrawW ?? 0;
     hg += spec.heatW ?? 0;
     hd += spec.heatRejectionW ?? 0;
+    pumped += spec.coolantHeatW ?? 0;
     berths += spec.berths ?? 0;
   }
   // Roof mount tiles: plinth/ring mass; turret traverse drives draw power and make heat.
@@ -4571,6 +4577,7 @@ export function prefabStats(
     powerBalanceW: pg - pd,
     heatGenerationW: hg,
     heatDissipationW: hd,
+    heatUsableW: Math.min(hd, pumped),
     heatBalanceW: hg - hd,
     mountsBySize,
     mountsByCategory,

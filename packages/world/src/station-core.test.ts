@@ -12,6 +12,10 @@ import { buildOrderMaterials } from "@sidereal/sim/ship-build-queue";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { expect, it } from "vitest";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabById } from "@sidereal/content/prefabs";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
+import { machineBudget } from "@sidereal/sim/machine-budget";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 
@@ -286,3 +290,18 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
   commands.splice(0, commands.length, { do: "room-remove", id: room.id });
   expect(start).toThrow(/clear path/);
 }, 120000);
+
+it("cools what it holds, so its owner can set up a first machine", () => {
+  const { revision } = defaultPrefabComponentCatalog(),
+    core = prefabById("ind.s.station-core")!;
+  const budget = machineBudget(core, revision);
+  expect(budget.pumpShort).toBeUndefined();
+  expect(budget.heatKw).toBeGreaterThan(machineNumbers("smelter").heatKw);
+  expect(budget.powerKw).toBeGreaterThan(machineNumbers("smelter").powerKw);
+  // Without its pump the radiator does nothing, and the reason names the pump.
+  const dry = {
+    ...core,
+    mounts: core.mounts.filter(({ id }) => id !== "pump"),
+  };
+  expect(machineBudget(dry, revision).pumpShort).toBe(true);
+});

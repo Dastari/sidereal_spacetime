@@ -622,7 +622,15 @@ export function numberGroups(
       title: "How it runs",
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
-        level("heat", "Heat", now.heatGenerationW, now.heatDissipationW),
+        level("heat", "Heat", now.heatGenerationW, now.heatUsableW),
+        ...(now.heatUsableW < now.heatDissipationW
+          ? [
+              {
+                ...plain("pump", "Cooling", "Add a coolant pump"),
+                tone: "warning" as const,
+              },
+            ]
+          : []),
       ],
     },
     {

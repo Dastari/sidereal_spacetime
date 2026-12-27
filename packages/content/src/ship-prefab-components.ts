@@ -12,6 +12,7 @@ import {
   type PrefabComponentCatalog,
   type PrefabComponentSpec,
 } from "./ship-prefab";
+import { SHIP_THERMAL_MODEL } from "./ship-components";
 
 type Vec3 = readonly [number, number, number];
 
@@ -34,6 +35,7 @@ export interface ShipComponentLike {
   crew: { station: string | null; berths: number };
   power: { idleKw?: number; activeKw: number; generationKw: number };
   heat: { idleKw?: number; activeKw: number; rejectionKw: number };
+  fluids?: { coolantSupplyLps: number };
   propulsion: {
     role: string;
     thrustKn: number;
@@ -123,6 +125,10 @@ export function prefabSpecFromComponent(
     powerDrawW: ((jumps && c.power.idleKw) || c.power.activeKw) * 1000,
     heatW: ((jumps && c.heat.idleKw) || c.heat.activeKw) * 1000,
     heatRejectionW: c.heat.rejectionKw * 1000,
+    coolantHeatW:
+      (c.fluids?.coolantSupplyLps ?? 0) *
+      SHIP_THERMAL_MODEL.coolantKwPerLps *
+      1000,
     // Only control components (consoles) provide stations; crew.station on other parts names
     // the operator role, not a seat.
     station: c.control
