@@ -109,7 +109,12 @@ try {
       width,
       height,
       deviceScaleFactor: 1,
-      mobile: false,
+      mobile: Math.min(width, height) < 500,
+    });
+    // A phone: its own pages and no hover.
+    await send("Emulation.setTouchEmulationEnabled", {
+      enabled: Math.min(width, height) < 500,
+      maxTouchPoints: 5,
     });
     const started = Date.now();
     await send("Page.navigate", { url: `${base}?${query}` });

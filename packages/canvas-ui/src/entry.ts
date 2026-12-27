@@ -1383,7 +1383,7 @@ export function createCanvasEntryUI(
       });
       y += wide ? 54 : ui.phone ? 56 : 50;
     };
-    button("randomise", "Randomize", "dice", randomise);
+    button("randomise", "Random look", "dice", randomise);
     button(
       "reset-look",
       creating ? "Reset look" : "Undo changes",
@@ -1654,27 +1654,32 @@ export function createCanvasEntryUI(
       cover,
       Math.min(l.free.w / subject.w, l.free.h / subject.h),
     );
+    // On a very wide screen the painting makes the character taller than the room
+    // above the loading bar. It then moves up until its name is clear of the bar.
+    const over = (subject.h * scale - l.free.h) / 2 - NAME_ABOVE_FLOOR * scale;
+    const up = state.kind === "loading" ? Math.max(0, over) : 0;
+    const plate = fitPlate(
+        l.region,
+        { ...l.free, y: l.free.y - up },
+        // The crew stands around the centre character, not around the plate's middle.
+        subject === crew ? { ...crew, x: 836 - crew.w / 2 } : subject,
+      ),
+      // The painting ends at its edges, so the crew is not always in the middle of its room.
+      middle = (836 - plate.x) * plate.scale,
+      beside = Math.min(
+        middle - l.free.x,
+        l.free.x + l.free.w - middle,
+        l.free.w / 2,
+      );
     layout.arrange({
       ids: cast.map((c) => c.id),
       selected: id,
       solo,
       // Neighbours close in behind the centre when there is no room beside it.
-      spread: Math.max(0.5, Math.min(1, l.free.w / (crew.w * scale))),
+      spread: Math.max(0.5, Math.min(1, (beside * 2) / (crew.w * scale))),
       platforms: Math.max(3, roster.length),
     });
-    // On a very wide screen the painting makes the character taller than the room
-    // above the loading bar. It then moves up until its name is clear of the bar.
-    const over = (subject.h * scale - l.free.h) / 2 - NAME_ABOVE_FLOOR * scale;
-    const up = state.kind === "loading" ? Math.max(0, over) : 0;
-    layout.aim(
-      { w: ui.width, h: ui.height },
-      // The crew stands around the centre character, not around the plate's middle.
-      fitPlate(
-        l.region,
-        { ...l.free, y: l.free.y - up },
-        subject === crew ? { ...crew, x: 836 - crew.w / 2 } : subject,
-      ),
-    );
+    layout.aim({ w: ui.width, h: ui.height }, plate);
   }
 
   ui.draw = () => {
@@ -1783,7 +1788,7 @@ export function createCanvasEntryUI(
         ? "Character select"
         : mode === "create"
           ? "01   Name & look"
-          : "Customize character",
+          : "Change look",
     );
     drawStage(l, state, id);
     drawBar(l);
@@ -1814,7 +1819,7 @@ export function createCanvasEntryUI(
         },
         {
           id: "customize",
-          label: "Customize",
+          label: "Change look",
           icon: "wrench",
           run: startCustomize,
           disabled: !ready,
@@ -1886,7 +1891,7 @@ export function createCanvasEntryUI(
         list.push(
           {
             id: "randomise",
-            label: "Randomize",
+            label: "Random look",
             icon: "dice",
             run: randomise,
             disabled: pending,

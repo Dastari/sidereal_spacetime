@@ -432,14 +432,22 @@ export function createShopGoods(
           filled = shelves.some(({ id }) => near.has(id)),
           fill =
             Math.min(...shelves.map(far)) <
-            (filled ? GOODS_STAY_M : GOODS_COME_M);
+            (filled ? GOODS_STAY_M : GOODS_COME_M),
+          // From the room beside it, a hall of stands comes and goes as one too.
+          onFloor = layout.displays.filter(({ floor }) => floor),
+          hall =
+            own ||
+            Math.min(...onFloor.map(far)) <
+              (onFloor.some(({ id }) => near.has(id))
+                ? GOODS_STAY_M
+                : GOODS_COME_M);
         for (const display of layout.displays) {
           const distance = far(display),
             was = near.has(display.id),
             // An empty stand means sold out, so what stands on a floor shows
             // from anywhere in its own hall.
             is =
-              (own && !!display.floor) ||
+              (hall && !!display.floor) ||
               (!display.floor && fill) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;

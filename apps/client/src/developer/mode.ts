@@ -68,6 +68,7 @@ import type {
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
+import { createModelsRoom } from "./models";
 import { createMusicRoom } from "./music";
 import type {
   DeveloperChange,
@@ -217,7 +218,10 @@ export function openDeveloperMode(host: DeveloperHost) {
   ui.reducedMotion = still;
   // Stories, music and the economy are windows only: a controller goes through them like through any other.
   ui.padPoints = () =>
-    room !== "stories" && room !== "music" && room !== "economy";
+    room !== "stories" &&
+    room !== "music" &&
+    room !== "models" &&
+    room !== "economy";
   ui.padEdits = true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
@@ -268,6 +272,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     | "people"
     | "economy"
     | "music"
+    | "models"
     | "stories" = "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
@@ -300,6 +305,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     people.close();
     economy.close();
     music.close();
+    models.close();
     stories.close();
     closed = true;
     clearInterval(timer);
@@ -751,6 +757,20 @@ export function openDeveloperMode(host: DeveloperHost) {
           },
         ]
       : []),
+    ...(models.any()
+      ? [
+          {
+            id: "models",
+            label: "Open the models",
+            detail:
+              "Turn any model of the game and see its size and animations",
+            group: "Commands",
+            icon: iconPainter("container"),
+            run: () => openRoom("models"),
+          },
+          ...(room === "models" ? models.commands() : []),
+        ]
+      : []),
     ...(music.any()
       ? [
           {
@@ -1109,6 +1129,9 @@ export function openDeveloperMode(host: DeveloperHost) {
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
+  const models = createModelsRoom(ui, {
+    may: () => host.rights().includes("developer.inspect"),
+  });
   const stories = createStoriesRoom(ui, {
     ask,
     choose: pickOne,
@@ -1157,9 +1180,11 @@ export function openDeveloperMode(host: DeveloperHost) {
               ? economy
               : room === "music"
                 ? music
-                : room === "stories"
-                  ? stories
-                  : undefined;
+                : room === "models"
+                  ? models
+                  : room === "stories"
+                    ? stories
+                    : undefined;
   /** The world is the picture, and the camera flies through it. */
   const flies = () =>
     room === "world" || (room === "systems" && maps.inWorld());
@@ -1173,6 +1198,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       (next === "people" && !people.any()) ||
       (next === "economy" && !economy.any()) ||
       (next === "music" && !music.any()) ||
+      (next === "models" && !models.any()) ||
       (next === "stories" && !stories.any())
     )
       return;
@@ -1449,6 +1475,15 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(models.any()
+        ? [
+            {
+              id: "models",
+              label: "Models",
+              icon: iconPainter("container"),
+            },
+          ]
+        : []),
       ...(music.any()
         ? [
             {
@@ -1486,13 +1521,15 @@ export function openDeveloperMode(host: DeveloperHost) {
               ? { ...economy.badge(), history: economy.steps() }
               : room === "music"
                 ? { ...music.badge(), history: music.steps() }
-                : {
-                    world: { label: "LIVE WORLD", tone: "danger" },
-                    access: editor
-                      ? "You can look and change"
-                      : "You can look, not change",
-                    history: editor?.steps(),
-                  }),
+                : room === "models"
+                  ? { ...models.badge(), history: models.steps() }
+                  : {
+                      world: { label: "LIVE WORLD", tone: "danger" },
+                      access: editor
+                        ? "You can look and change"
+                        : "You can look, not change",
+                      history: editor?.steps(),
+                    }),
     search: openSearch,
     leave: () => close(),
   });

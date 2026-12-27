@@ -329,6 +329,7 @@
   "hull.arc4c.c": {
     "triangles": 81884
   },
+  "hull.section.6": { "triangles": 4466 },
   "hull.straight.a": {
     "triangles": 4320
   },
