@@ -34,7 +34,10 @@ def inspect(args):
         result = cli(['call', '--server', args.server, '--yes', '--no-config', '--',
                       args.database, 'operator_newest_plan', json.dumps(ship_id)])
         row = json.loads(result)
-        rows.append(json.loads(row) if isinstance(row, str) else row)
+        row = json.loads(row) if isinstance(row, str) else row
+        if 'refused' in row:
+            raise SystemExit(row['refused'])
+        rows.append(row)
     return rows
 
 
