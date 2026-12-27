@@ -18,7 +18,7 @@
       "manner": "grumpy",
       "hair": ["hair.bun", "#743A2A"],
       "clothes": "wardrobe-study-clothing-engineer",
-      "place": { "deck": 2, "at": [53.51, 1.23], "faceDeg": -32 }
+      "place": { "deck": 2, "at": [54.32, 6.01], "faceDeg": 12 }
     },
     {
       "id": "loader",

@@ -543,6 +543,12 @@ export function openMachineService(
     const { reducers } = connection;
     // Everybody who may use the machine takes things out, whatever its size.
     const storage: Omit<MachineActions, "showLine"> = {
+      toGrid: connection.db.visibleOwnStations?.shipId.find(row.instanceId)
+        ? () =>
+            hand("Sending it to the cargo grid", (once) =>
+              reducers.unloadFactoryMachine({ ...once, slot: "grid" }),
+            )
+        : undefined,
       openStorage:
         openStorage &&
         (() =>

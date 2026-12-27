@@ -2,10 +2,8 @@
  * What a fight leaves on the outside of a ship (#422): torn holes in the hull and burnt stumps where
  * outside parts were. Every ship shows its own from the row that the server sends to all who see it.
  *
- * All holes of all ships are instances of one mesh, all broken frames and all burnt casings of two
- * more, with their shading in the vertices: three draws for a whole battle, and no hull is ever
- * built again. Each wound looks once for
- * the surface it lies on.
+ * Ships share one hole mesh, three torn frames and one burnt casing with vertex shading.
+ * Each wound looks once for the surface it lies on. No hull has to be built again.
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";
@@ -180,7 +178,7 @@ function holeShape() {
 }
 
 /** What is left of a part that is gone: its burnt base and the broken posts of its frame, in one metre. */
-function frameShape() {
+function frameShape(shape: number) {
   const s = new Shape(),
     light = new Vector3(0.35, 0.85, 0.4).normalize();
   /** A bar from a to b; its far end is torn and may still glow. */
@@ -231,21 +229,30 @@ function frameShape() {
   // The base plate, and a smaller broken one on it.
   bar(v(-0.5, 0.06, 0), v(0.5, 0.06, 0), 0.5, 0.06, 0.13);
   bar(v(-0.3, 0.17, -0.06), v(0.26, 0.15, 0.04), 0.27, 0.06, 0.07, true);
-  // Posts at the corners, each broken at another height.
-  for (const [x, z, h, leanX, leanZ] of [
-    [-0.4, -0.4, 0.95, 0.12, 0.05],
-    [0.4, -0.38, 0.42, 0.1, -0.12],
-    [0.38, 0.4, 0.74, -0.16, 0.04],
-    [-0.4, 0.38, 0.3, -0.08, 0.1],
-  ] as const)
-    bar(v(x, 0.1, z), v(x + leanX, h, z + leanZ), 0.045, 0.045, 0.34, true);
-  // What still hangs between them.
-  bar(v(-0.32, 0.72, -0.37), v(0.12, 0.5, -0.42), 0.03, 0.035, 0.26, true);
-  bar(v(0.27, 0.55, 0.42), v(-0.18, 0.3, 0.3), 0.03, 0.035, 0.24, true);
-  // Bent plates of the casing.
-  bar(v(-0.47, 0.1, -0.12), v(-0.56, 0.52, -0.02), 0.2, 0.015, 0.42, true);
-  bar(v(0.12, 0.1, 0.47), v(0.2, 0.4, 0.58), 0.18, 0.015, 0.36, true);
-  bar(v(0.1, 0.18, -0.02), v(0.2, 0.48, 0.1), 0.09, 0.07, 0.1, true);
+  // The two ends of a torn rail meet their own posts. The loose end
+  // bends inwards, away from the plates surrounding the socket.
+  const post = (x: number, z: number, h: number) => {
+    const top = v(x * 0.86, h, z * 0.94);
+    bar(v(x, 0.08, z), top, 0.045, 0.045, 0.34, true);
+    return top;
+  };
+  const a = post(-0.39, -0.39, shape === 1 ? 0.32 : 0.91);
+  const b = post(0.39, -0.39, shape === 2 ? 0.8 : 0.41);
+  const c = post(0.39, 0.39, shape === 0 ? 0.68 : 0.29);
+  if (shape === 0) {
+    bar(a, v(0.06, 0.47, -0.31), 0.035, 0.045, 0.26, true);
+    bar(c, v(-0.23, 0.22, 0.26), 0.03, 0.035, 0.24, true);
+    bar(v(-0.44, 0.1, 0.07), v(-0.29, 0.62, 0.1), 0.18, 0.02, 0.42, true);
+  } else if (shape === 1) {
+    const d = post(-0.39, 0.39, 0.84);
+    bar(d, v(-0.23, 0.45, -0.04), 0.04, 0.045, 0.3, true);
+    bar(v(-0.08, 0.1, 0.31), v(0.08, 0.76, 0.13), 0.18, 0.035, 0.42, true);
+    bar(b, v(0.15, 0.29, -0.14), 0.08, 0.04, 0.34, true);
+  } else {
+    bar(a, b, 0.05, 0.04, 0.3);
+    bar(v(0, 0.85, -0.36), v(0.08, 0.25, -0.04), 0.09, 0.035, 0.42, true);
+    bar(v(-0.34, 0.1, 0.26), v(-0.17, 0.46, 0.16), 0.14, 0.02, 0.38, true);
+  }
   return s;
 }
 
@@ -363,7 +370,7 @@ function slabShape() {
 interface Sources {
   hole: Mesh;
   stump: Mesh;
-  frame: Mesh;
+  frames: Mesh[];
   slab: Mesh;
 }
 const shared = new WeakMap<Scene, Sources>();
@@ -383,10 +390,13 @@ function sourcesOf(scene: Scene): Sources {
     }
     return material;
   };
+  const metal = paint("ship-frame", false);
   found = {
     hole: holeShape().mesh("ship-hole", scene, paint("ship-hole", true)),
     stump: stumpShape().mesh("ship-stump", scene, paint("ship-stump", false)),
-    frame: frameShape().mesh("ship-frame", scene, paint("ship-frame", false)),
+    frames: [0, 1, 2].map((shape) =>
+      frameShape(shape).mesh("ship-frame-" + shape, scene, metal),
+    ),
     slab: slabShape().mesh("ship-slab", scene, paint("ship-slab", false)),
   };
   shared.set(scene, found);
@@ -759,15 +769,28 @@ export function createShipWoundLayer(
       // What is left where the part is really gone, or else a shell around it.
       height = socket ? 0.3 : (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
       grow = options.hide ? 0.9 : 1.08;
+    // A refit or a different order of hits must not change the other sockets.
+    let seed = 2166136261;
+    for (const ch of doc.id + "/" + mountId)
+      seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
+    const turn = options.hide ? (seed >>> 8) % 4 : 0;
+    const { frames, stump } = sourcesOf(scene);
     const mesh = instance(
-      sourcesOf(scene)[options.hide ? "frame" : "stump"],
+      options.hide ? frames[seed % frames.length]! : stump,
       `${node.name}:${id}`,
     );
     mesh.position = inShip(middle, low);
+    mesh.rotationQuaternion = Quaternion.RotationAxis(
+      Vector3.Up(),
+      (turn * Math.PI) / 2,
+    );
+    // A quarter turn swaps the axes of a rectangular fitting.
+    const x = turn % 2,
+      y = 1 - x;
     mesh.scaling.set(
-      Math.abs(c[0] - a[0]) * grow,
+      Math.abs(c[x]! - a[x]!) * grow,
       Math.max(0.3, height),
-      Math.abs(c[1] - a[1]) * grow,
+      Math.abs(c[y]! - a[y]!) * grow,
     );
     placed.set(id, mesh);
     const size = Math.max(Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])),

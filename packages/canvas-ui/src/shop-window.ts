@@ -949,11 +949,11 @@ export function createShopWindow(
         { icon: "chevron-left", variant: "ghost" },
       );
     };
-    const empty = (title: string, detail: string) =>
+    const empty = (title: string, detail: string, area = left) =>
       drawEmptyState(
         ui,
         "shop-empty",
-        { ...left, h: Math.min(220, left.h) },
+        { ...area, h: Math.min(220, area.h) },
         {
           icon: "store",
           title,
@@ -1038,9 +1038,12 @@ export function createShopWindow(
     }
     if (mode === "jobs") {
       figure?.release();
+      const block = !view.connected ? "Offline" : (view.closed ?? view.atShelf);
+      const jobs = view.jobs;
+      if (!jobs?.length) return empty(block ?? "No jobs now", "", body);
       board.draw(body, (page) => ({
-        h: drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
-          block: !view.connected ? "Offline" : view.closed,
+        h: drawShopJobs(ui, { ...page, h: 0 }, jobs, {
+          block,
           pending: view.pending,
           asking: dropping,
           ask(id) {

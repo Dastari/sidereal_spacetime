@@ -28,7 +28,7 @@ import {
 import type world from "./index";
 import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { FACILITY_NAMES } from "@sidereal/content/factory";
+import { FACILITY_NAMES, goesToFreight } from "@sidereal/content/factory";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import { REPAIRS, type Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
@@ -114,6 +114,7 @@ import {
 import { layoutOf } from "./factory-floor-space";
 import {
   addMachineBox,
+  checkStationProduct,
   boxGoods,
   dropMachineBox,
   fillMachineBox,
@@ -138,6 +139,7 @@ import { noteShipGoodsMade } from "./hull-plans";
 import { payBatches } from "./progression";
 import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
+import { isOwnStation } from "./own-station";
 import { keepFreight } from "./station-freight";
 import { changeStationLoad, stepStationPower } from "./station-power";
 import { shotAtStationProperty } from "./station-watch";
@@ -869,8 +871,20 @@ export function afterCrateChange(
           if (n < 0) {
             const product =
               Object.keys(handStock(floor, machineId, side)).find(
-                (id) => handmadeOf(id) === good,
+                (id) => ofHands(id) === good,
               ) ?? good;
+            if (
+              side === "out" &&
+              ofHands(product) &&
+              goesToFreight(floor.catalog.get(product)!) &&
+              isOwnStation(
+                ctx.db,
+                ctx.db.factoryLine.id.find(lineId)!.instanceId,
+              )
+            )
+              fail(
+                "Choose “To cargo grid” on the machine to store this on the station",
+              );
             handTake(floor, machineId, side, { [product]: -n });
           }
           if (n <= 0) continue;
@@ -1138,11 +1152,12 @@ function tellMachine(
 ) {
   const { lineId, machineId } = args;
   const productId = args.productId.split("|")[0]!;
-  const { actor } = commanded(ctx, args);
+  const { actor, line } = commanded(ctx, args);
   assertTechnologyPlan(ctx, actor.id, productId);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
+      checkStationProduct(ctx, line.instanceId, productId);
       const owner = args.productId.includes("workshop/accept/")
         ? access(ctx, ctx.timestamp.microsSinceUnixEpoch)
         : undefined;
