@@ -6,6 +6,7 @@ import type { ShopGood, ShopView } from "./shop-parts";
 import { type CanvasUI, palette } from "./toolkit";
 
 export interface ShopTrade {
+  readonly captainNews?: string;
   /** The next ship with goods of the kind this shop sells. */
   readonly ship?: {
     readonly name: string;
@@ -61,6 +62,7 @@ export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
         : [
             `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
           ]),
+    ...(trade.captainNews ? [nameText(trade.captainNews)] : []),
     ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
   ];
 }
