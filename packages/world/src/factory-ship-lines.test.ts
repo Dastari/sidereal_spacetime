@@ -582,3 +582,38 @@ test("the owner gives the machine its order; a guest and a far owner cannot", ()
   // A machine without an order draws nothing.
   expect(db().factoryLoad.lineId.find(line)!.loadW).toBe(0);
 });
+
+test("ingots of a line do not turn the bought ones in its crate into work of the player (#2463)", () => {
+  const box = `${line}/goods`;
+  const bought = { itemId: "bought-ingots", definitionId: "iron-ingot" };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.inventoryItem.insert({
+      ...{ id: bought.itemId, definitionId: bought.definitionId },
+      ...{ characterId: "", containerId: box, equipmentSlot: "" },
+      ...{ x: 0, y: 0, rotated: false, quantity: 5, grade: 1 },
+    });
+    ctx.db.inventoryItemMembership.insert({
+      ...{ itemId: bought.itemId, revision: 1n, containerId: box },
+      ...{ rootContainerId: box, rootCharacterId: "" },
+    });
+    ctx.db.inventoryItemPin.insert({
+      ...bought,
+      ...{ itemRevision: 1n, weaponRevision: 0n, pinnedMicros: 0n },
+      source: "shop",
+    });
+  });
+  supply(20);
+  pass(60_000_000n);
+  const lots: Record<string, number> = {};
+  for (const item of db().inventoryItem.by_container.filter(box)) {
+    if (item.definitionId !== bought.definitionId) continue;
+    const { source } = db().inventoryItemPin.itemId.find(item.id)!;
+    lots[source] = (lots[source] ?? 0) + item.quantity!;
+  }
+  expect(lots).toEqual({ shop: 5, crafted: 16 });
+  // Nothing is left inside that would say otherwise.
+  expect(JSON.parse(db().factoryRun.lineId.find(line)!.originsJson)).toEqual({
+    crafted: {},
+    shop: {},
+  });
+});
