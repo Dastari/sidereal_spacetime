@@ -497,7 +497,7 @@ test("rotated helm salvo damages only the first admitted hull on the requested b
   expect(ctx.db.lifecycleEvent.values.size).toBe(1);
 });
 
-test("a shot by hand at a beaten ship flies and does no harm", () => {
+test("a shot at a beaten pirate can reach the outside without restarting the fight", () => {
   const { ctx } = fixture();
   const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   ctx.db.contacts = [source, { ...source, shipId: "pirate", y: 80 }];
@@ -508,7 +508,13 @@ test("a shot by hand at a beaten ship flies and does no harm", () => {
   };
   fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
   expect(visibleShipMountTraces(ctx)[0].hit).toBe(true);
-  expect(ctx.db.shipComponentDamage.values.size).toBe(0);
+  const damage = ctx.db.shipComponentDamage.by_ship.filter("pirate");
+  expect(damage).toHaveLength(1);
+  const mount = document.mounts.find(
+    (m) => "mount:" + m.id === damage[0].objectId,
+  );
+  expect(["face", "top"]).toContain(mount?.attach);
+  expect(ctx.db.shipDefense.shipId.find("pirate")).toBeUndefined();
 });
 
 test("a helm shot strikes the occupied hull cell it touched and records private repairable damage", () => {
