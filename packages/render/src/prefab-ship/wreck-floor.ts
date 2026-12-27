@@ -19,7 +19,8 @@ import {
   Shape,
   SOOT,
   STEEL,
-  STEEL_LIT,
+  STEEL_DIM,
+  tornPlate,
   type Paint,
 } from "./torn-metal";
 import type { Tear } from "./wreck-hull";
@@ -29,9 +30,9 @@ const CABLES: readonly Paint[] = [
   [0.05, 0.22, 0.8, 1],
   [0.7, 0.05, 0.04, 1],
 ];
-/** Sprung plates have the grey of the deck. */
-const PLATE: Paint = [0.34, 0.345, 0.37, 1],
-  PLATE_LOW: Paint = [0.13, 0.13, 0.145, 1];
+/** The light aboard a wreck is dim, and nothing on its floor may shine brighter than the floor. */
+const DIM = 0.42,
+  PLATE: Paint = [0.13, 0.13, 0.145, 1];
 /** Between two looks at the clock. */
 const LOOKS = 6;
 
@@ -46,6 +47,8 @@ export function* wreckFloor(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   tears: readonly Tear[],
+  /** The colours of its hull. */
+  paint: readonly Paint[],
 ): Generator<void, WreckFloor> {
   const soot = new Shape(),
     metal = new Shape(),
@@ -132,7 +135,7 @@ export function* wreckFloor(
         const lip = points
           .map((p) => v(p.x + 0.03, 0.07, p.z + 0.12))
           .filter((p) => free(p.x, p.z, 0.04));
-        if (lip.length === points.length) ribbon(lip, 0.025, STEEL_LIT);
+        if (lip.length === points.length) ribbon(lip, 0.025, STEEL_DIM);
       }
     }
     let laid = 0;
@@ -148,7 +151,7 @@ export function* wreckFloor(
       const kind = laid++ % 6;
       if (kind === 0) blot(x, z, 1.1 + 1.1 * h, n * 9 + i);
       else if (kind === 1 || kind === 4) {
-        // A plate of the deck that sprang up on one side.
+        // A plate of the hull that came down: thick, in the paint of the ship, burnt all along its edge.
         // Large where there is room for it.
         const size = (free(x, z, 0.6) ? 0.34 : 0.17) + 0.17 * h,
           turn = Quaternion.RotationYawPitchRoll(
@@ -156,23 +159,15 @@ export function* wreckFloor(
             (0.16 + 0.3 * g) * Math.min(1, 0.26 / size),
             0.1 * (h - 0.5),
           ),
-          corners = [
-            [-1, -1],
-            [1, -0.9],
-            [0.9, 1],
-            [-0.85, 0.8],
-          ].map(([u, w]) =>
-            v(u! * size, 0, w! * size)
-              .applyRotationQuaternion(turn)
-              .add(v(x, 0.06 + size * 0.4, z)),
-          );
-        if (corners.some((k) => !free(k.x, k.z, 0.02))) continue;
+          plate = tornPlate(v(x, 0.06 + size * 0.4, z), turn, size, n * 13 + i);
+        if (plate.edge.some((k) => !free(k.x, k.z, 0.02))) continue;
         blot(x, z, size * 1.9, n * 5 + i);
-        const [p, q, r, s] = corners.map((k, j) =>
-          metal.point(k.x, Math.max(0.05, k.y), k.z, j % 2 ? PLATE : PLATE_LOW),
+        plate.add(
+          metal,
+          paint[(n * 3 + i) % paint.length]!,
+          DIM * (0.8 + 0.35 * h),
+          0.05,
         );
-        metal.tri(p!, q!, r!);
-        metal.tri(p!, r!, s!);
       } else if (kind === 2) {
         // A frame that came down.
         const long = 0.8 + 1.3 * h,
@@ -186,14 +181,14 @@ export function* wreckFloor(
           v(ex, 0.09 + 0.12 * g, ez),
           0.075,
           0.06,
-          0.62,
+          0.24,
         );
         const [bx, bz] = [x + (ez - z) * 0.35, z - (ex - x) * 0.35];
         if (h > 0.4 && free(bx, bz, 0.1))
           addBar(
             ...([metal, v(x, 0.1, z)] as const),
             v(bx, 0.14, bz),
-            ...([0.05, 0.045, 0.5] as const),
+            ...([0.05, 0.045, 0.2] as const),
           );
       } else if (kind === 3) {
         const points: Vector3[] = [];
@@ -219,7 +214,7 @@ export function* wreckFloor(
           if (!free(px, pz, 0.17)) continue;
           metal.tri(
             metal.point(px - size, 0.06, pz, STEEL),
-            metal.point(px + size, 0.07, pz - size * 0.6, STEEL_LIT),
+            metal.point(px + size, 0.07, pz - size * 0.6, STEEL_DIM),
             metal.point(px, 0.09, pz + size, PLATE),
           );
         }

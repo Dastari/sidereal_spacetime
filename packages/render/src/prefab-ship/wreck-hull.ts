@@ -26,8 +26,8 @@ import {
 import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
-import { finishRow, hasShipFinishes } from "./ship-finishes";
-import { addBar, noise, Shape, type Paint } from "./torn-metal";
+import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
+import { addBar, noise, Shape, tornPlate, type Paint } from "./torn-metal";
 import { TORN_OUTLINE } from "./wreck-pieces";
 
 /** A hole through the whole hull. Places are x and minus y of the ship, metres. */
@@ -565,25 +565,40 @@ export function* wreckBones(
           h * 6.3,
           (g - 0.5) * 1.6,
           (h - 0.5) * 1.6,
-        ),
-        c = paint[(n + i) % paint.length]!,
-        dull: Paint = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 1];
-      quad(
-        [
-          [-1, -0.55],
-          [0.8, -0.7],
-          [1, 0.45],
-          [-0.55, 0.75],
-        ].map(([u, w]) =>
-          v(u! * size, 0, w! * size)
-            .applyRotationQuaternion(turn)
-            .add(middle),
-        ),
-        [c, dull, c, WALL_HIGH],
+        );
+      tornPlate(middle, turn, size, n * 7 + i).add(
+        s,
+        paint[(n + i) % paint.length]!,
+        0.8,
       );
     }
   }
   return s;
+}
+
+/** Parts of one material each are polished metal or glossy plastic. On a wreck they are matt: the same material
+ * with other numbers, so that no shader has to be built for it. */
+const mattOf = new WeakMap<PBRMaterial, PBRMaterial>();
+function matt(material: PBRMaterial) {
+  if (
+    hasShipFinishes(material) ||
+    /glass|decal|relief|^remote-dark/.test(material.name)
+  )
+    return material;
+  let made = mattOf.get(material);
+  if (!made) {
+    made = cloneShipMaterial(material);
+    made.metadata = null;
+    made.metallic = 0;
+    made.roughness = made.metallicTexture ? 1 : 0.8;
+    made.specularIntensity = 0.4;
+    made.environmentIntensity = material.environmentIntensity * 0.6;
+    made.clearCoat.intensity = 0;
+    mattOf.set(material, made);
+    const own = made;
+    material.onDisposeObservable.addOnce(() => own.dispose(false, false));
+  }
+  return made;
 }
 
 interface Kept {
@@ -691,12 +706,13 @@ export function createWreckHull(
     }
     made.setIndices(found.indices);
     made.parent = from.parent;
-    made.material = material;
+    made.material = material instanceof PBRMaterial ? matt(material) : material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
     made.receiveShadows = from.receiveShadows;
     made.isVisible = made.isPickable = false;
-    made.metadata = { role: "remote" };
+    // The simple version of a ship names the paint it wears without its lights.
+    made.metadata = { role: "remote", unlit: from.metadata?.unlit };
     moldedLightRig(scene).include([made]);
     from.onDisposeObservable.addOnce(() => {
       if (known.get(key)?.mesh === made) known.delete(key);

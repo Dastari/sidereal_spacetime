@@ -3,7 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, type Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { canAppear } from "../appear-fade";
 
 /** The same noise on every machine. */
@@ -19,6 +19,7 @@ export const SOOT: Paint = [0.012, 0.01, 0.012, 0.78],
   EMBER: Paint = [1.5, 0.3, 0.03, 1],
   HOT: Paint = [2.4, 0.95, 0.2, 1],
   STEEL: Paint = [0.075, 0.075, 0.085, 1],
+  STEEL_DIM: Paint = [0.2, 0.195, 0.205, 1],
   STEEL_LIT: Paint = [0.34, 0.33, 0.35, 1],
   FRAME: Paint = [0.13, 0.13, 0.15, 1];
 
@@ -97,4 +98,66 @@ export function addBar(
   }
   quad(high, hot);
   quad(low, false);
+}
+
+/** The outline of a torn plate: a bitten off corner and a tongue. */
+const OUTLINE = [
+  [-1, -0.7],
+  [-0.55, -1],
+  [0.35, -0.86],
+  [0.6, -0.5],
+  [1, -0.62],
+  [0.9, 0.55],
+  [0.4, 1],
+  [0.1, 0.72],
+  [-0.8, 0.88],
+] as const;
+/** A piece of armour that came off: thick, in the paint of its ship, burnt all along its edge. */
+export function tornPlate(
+  middle: Vector3,
+  turn: Quaternion,
+  size: number,
+  seed: number,
+) {
+  const ring = (scale: number, y: number) =>
+      OUTLINE.map(([u, w], i) => {
+        const far = size * scale * (0.86 + 0.28 * noise(seed + i));
+        return new Vector3(u * far, y, w * far)
+          .applyRotationQuaternion(turn)
+          .add(middle);
+      }),
+    edge = ring(1, 0.05);
+  return {
+    edge,
+    /** `lowest`: no corner of it goes below this. */
+    add(s: Shape, [r, g, b]: Paint, light: number, lowest = -Infinity) {
+      const tone = (k: number): Paint => [
+          r * light * k,
+          g * light * k,
+          b * light * k,
+          1,
+        ],
+        layer = (points: readonly Vector3[], c: Paint) =>
+          points.map(({ x, y, z }) => s.point(x, Math.max(lowest, y), z, c)),
+        band = (a: readonly number[], to: readonly number[]) =>
+          a.forEach((_, i) => {
+            const j = (i + 1) % a.length;
+            s.tri(a[i]!, a[j]!, to[j]!);
+            s.tri(a[i]!, to[j]!, to[i]!);
+          }),
+        fan = (a: readonly number[]) => {
+          for (let i = 2; i < a.length; i++) s.tri(a[0]!, a[i - 1]!, a[i]!);
+        },
+        under = ring(1, -0.035),
+        inner = layer(ring(0.74, 0.05), tone(1)),
+        top = layer(ring(0.4, 0.075), tone(1.25));
+      band(layer(under, STEEL), layer(edge, STEEL_DIM));
+      fan(layer(under, STEEL));
+      band(layer(edge, BLACK), inner);
+      fan(inner);
+      // The panel that is raised on it.
+      band(layer(ring(0.46, 0.062), tone(0.6)), top);
+      fan(top);
+    },
+  };
 }

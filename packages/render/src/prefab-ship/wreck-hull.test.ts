@@ -12,6 +12,7 @@ import { hullSurfaceAt, prefabEvaModel } from "@sidereal/sim/eva";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { createShipWoundLayer } from "./ship-wounds";
+import { createRemoteDarkness } from "./remote-dark";
 import { wreckFloor } from "./wreck-floor";
 import { tearsOf, tornMesh } from "./wreck-hull";
 
@@ -88,7 +89,9 @@ test("what lies on the deck of a wreck is low and never inside of a wall or a ma
   const doc = prefabById("fed.m.wayfarer-plan")!,
     hull = prefabEvaModel(doc, catalog),
     tears = tearsOf(hull, [{ at: [0, 3], half: [3, 2], angle: 0 }], () => true),
-    { value, steps } = finish(wreckFloor(doc, catalog, tears)),
+    { value, steps } = finish(
+      wreckFloor(doc, catalog, tears, [[0.4, 0.4, 0.4, 1]]),
+    ),
     frame = prefabWalkFrame(doc, catalog),
     { positions } = value.metal;
   expect(steps).toBeGreaterThan(20);
@@ -142,9 +145,17 @@ test("whoever comes later sees the torn hull, and a ship that is saved is whole 
   expect(scene.meshes.filter((m) => m.name.endsWith(":bones"))).toHaveLength(1);
   // The far version of a ship gets its paint late: the torn one then as well.
   source.material = new PBRMaterial("late paint", scene);
+  const unlit = new PBRMaterial("late paint without its lights", scene);
+  source.metadata = { role: "remote", unlit };
   for (let i = 0; i < 100; i++) layer.set("||x", 11500 + i);
   const [late] = shown.getChildMeshes() as InstancedMesh[];
   expect(late!.sourceMesh.material!.name).toBe("late paint");
+  // Its lights go out, its paint stays: without a paint it would be drawn white.
+  const darkness = createRemoteDarkness(scene);
+  for (let i = 0; i < 3; i++) darkness.apply(root, "federation", true, true);
+  const dark = late!.getChildMeshes()[0] as InstancedMesh;
+  expect(dark.sourceMesh.material).toBe(unlit);
+  darkness.apply(root, "federation", false);
   layer.set("", 12000);
   layer.set("", 12016);
   expect(shown.layerMask).not.toBe(0);

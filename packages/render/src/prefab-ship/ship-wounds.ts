@@ -530,14 +530,15 @@ export function createShipWoundLayer(
     breaksAt = 0,
     /** Broken in the picture as well: nothing whole is shown of it any more. */
     broken = false;
+  const metalPaint = () =>
+    hullPaint(doc).map((hex): Paint => {
+      const part = (k: number) => (((hex >> k) & 255) / 255) ** 2.2 * 0.6;
+      return [part(16), part(8), part(0), 1];
+    });
   function* layBones(): Generator<void, void> {
     const known = wreckPartsOf(scene, doc);
     if (!known.bones || known.bones.isDisposed()) {
-      const metal = hullPaint(doc).map((hex): Paint => {
-        const part = (k: number) => (((hex >> k) & 255) / 255) ** 2.2 * 0.6;
-        return [part(16), part(8), part(0), 1];
-      });
-      const shape = yield* wreckBones(hull, tears(), metal);
+      const shape = yield* wreckBones(hull, tears(), metalPaint());
       known.bones = shape.mesh(
         ...(["ship-bones", scene, sourcesOf(scene).metal] as const),
       );
@@ -551,7 +552,9 @@ export function createShipWoundLayer(
   function* layLitter(now: number): Generator<void, void> {
     const known = wreckPartsOf(scene, doc);
     if (!known.floor || known.floor.metal.isDisposed()) {
-      const { soot, metal, sparks } = yield* wreckFloor(doc, catalog, tears()),
+      const { soot, metal, sparks } = yield* wreckFloor(
+          ...([doc, catalog, tears(), metalPaint()] as const),
+        ),
         { hole, metal: steel } = sourcesOf(scene);
       known.floor = {
         soot: soot.mesh(
