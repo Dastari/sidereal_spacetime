@@ -23,14 +23,20 @@ import { inTear, tearsNear, wholeHoles, type Tear } from "./wreck-tears";
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const STEEL: Paint = [0.2, 0.198, 0.21, 1],
   DARK: Paint = [0.04, 0.04, 0.048, 1],
-  WALL: Paint = [0.21, 0.205, 0.205, 1],
-  FLOOR: Paint = [0.085, 0.085, 0.095, 1],
-  MACHINE: Paint = [0.14, 0.138, 0.145, 1],
+  WALL: Paint = [0.33, 0.325, 0.33, 1],
+  FLOOR: Paint = [0.16, 0.16, 0.175, 1],
+  MACHINE: Paint = [0.25, 0.245, 0.255, 1],
   CABLES: readonly Paint[] = [
     [0.36, 0.15, 0.02, 1],
     [0.03, 0.09, 0.3, 1],
     [0.3, 0.03, 0.025, 1],
   ];
+const blend = (a: Paint, b: Paint, k: number): Paint => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+  1,
+];
 const times = ([r, g, b]: Paint, k: number): Paint => [r * k, g * k, b * k, 1];
 /** How far the walls of the dark stand back under the roof, so that its torn edge juts out over the room. */
 const UNDER_M = 0.4,
@@ -123,9 +129,18 @@ export function* wreckBones(
         const x = a[0] + (dx * l * i) / count,
           z = -a[1] + (dz * l * i) / count,
           roof = Math.min(2.6, (roofAt(x, z) ?? 2.2) - 0.1),
-          h = noise(x * 7.7 + z * 3.3);
+          far = (l * i) / count,
+          // Whole for a stretch, then down in one slanting tear.
+          rough = (k: number) => noise(Math.floor(k) * 3.7 + a[0] * 7.7 + a[1]),
+          [low, high] = [rough(far / 1.7), rough(far / 1.7 + 1)],
+          h =
+            low +
+            (high - low) * Math.min(1, ((far / 1.7) % 1) * 2.2) +
+            (noise(x * 7.7 + z * 3.3) - 0.5) * 0.22;
         // Under the roof that is left it stands as it was.
-        return open(x, z, -0.1) ? roof * (0.22 + 0.72 * h * h) : roof;
+        return open(x, z, -0.1)
+          ? roof * Math.min(1, Math.max(0.16, 0.2 + 0.95 * h * h))
+          : roof;
       };
     for (let i = 0; i < count; i++) {
       const at = (k: number, side: number, y: number) =>
@@ -137,7 +152,13 @@ export function* wreckBones(
         m = at(i + 0.5, 0, 0);
       if (!open(m.x, m.z, UNDER_M)) continue;
       const [h, g] = [height(i), height(i + 1)],
-        c = times(WALL, 0.75 + 0.35 * noise(i * 3.1 + a[0] + a[1] * 5));
+        // Panels of a metre, some in the colour of the ship.
+        panel = noise(Math.floor(i / 2) * 3.1 + a[0] + a[1] * 5),
+        c = blend(
+          times(WALL, 0.72 + 0.4 * panel),
+          paint[Math.floor(panel * 91) % paint.length]!,
+          panel > 0.72 ? 0.45 : 0.1,
+        );
       for (const side of [-0.07, 0.07])
         face(
           [
@@ -189,11 +210,28 @@ export function* wreckBones(
           face([p[0]!, p[i - 1]!, p[i]!, p[i]!], c);
       };
     sides(ring(0.97, 0.1), ring(0.97, h * 0.62), c, 0.45);
-    sides(ring(0.99, h * 0.62), ring(0.99, h * 0.74), times(band, 0.55));
+    sides(ring(0.99, h * 0.62), ring(0.99, h * 0.74), times(band, 0.8));
     sides(ring(0.95, h * 0.74), ring(0.86, h), c);
     lid(ring(0.86, h), times(c, 1.15));
-    // Its cover is gone, and there is nothing in it any more.
-    lid(ring(0.5, h + 0.012), DARK);
+    const kind = noise(n * 5.3 + mx);
+    if (kind < 0.4) {
+      // Its cover is gone, and there is nothing in it any more.
+      sides(ring(0.62, h), ring(0.58, h + 0.07), times(c, 0.8));
+      lid(ring(0.5, h + 0.075), DARK);
+    } else if (kind < 0.75) {
+      // A second block on it, knocked over.
+      const [dx, dz] = [(kind - 0.57) * 0.6, (noise(n + 3) - 0.5) * 0.3],
+        over = (p: Vector3[], k: number) =>
+          p.map(({ x, y, z }) =>
+            v(x + dx * k, y + (x - mx) * 0.22 * k, z + dz * k),
+          );
+      sides(
+        ring(0.6, h - 0.02),
+        over(ring(0.52, h + 0.3), 1),
+        times(band, 0.6),
+      );
+      lid(over(ring(0.52, h + 0.3), 1), times(band, 0.75));
+    }
   }
 
   const roofFrames = new Set<string>();
@@ -212,6 +250,28 @@ export function* wreckBones(
           y,
           az + tz * ((l * k) / parts) + nz * out,
         );
+      // The dark under the roof, up to where the light still comes. Strips beside each other have one together.
+      const step = l / parts,
+        more = Math.ceil(UNDER_M / step);
+      for (let k = -more; k < parts + more; k++) {
+        const m = point(k + 0.5, UNDER_M, 0),
+          roof = roofAt(m.x, m.z);
+        if (
+          (k < 0 && -k * step > UNDER_M + step * 0.6) ||
+          roof === undefined ||
+          open(m.x, m.z, UNDER_M - 0.03, one)
+        )
+          continue;
+        const [p, q] = [point(k, UNDER_M, 0), point(k + 1, UNDER_M, 0)],
+          low = times(DARK, 1.3 + 0.5 * noise(n * 31 + i * 7 + k));
+        quad(
+          [
+            ...[v(p.x, 0.05, p.z), v(q.x, 0.05, q.z)],
+            ...[v(q.x, roof + 0.05, q.z), v(p.x, roof + 0.05, p.z)],
+          ],
+          [low, low, times(DARK, 0.4), times(DARK, 0.4)],
+        );
+      }
       /** Until here a plate hangs already. */
       let taken = -1;
       for (let k = 0; k < parts; k++) {
@@ -224,28 +284,6 @@ export function* wreckBones(
           seed = (at: number) => noise(n * 41 + i * 13 + at),
           c = paint[Math.floor(g * 53) % paint.length]!,
           top = roof + ARMOUR_M;
-        // The dark under the roof, up to where the light still comes.
-        const stretch = (at: number, way: number) => {
-          const p = point(at, UNDER_M, 0);
-          return open(p.x, p.z, 0.02) ? 0 : way;
-        };
-        const [from, to] = [
-          k - (stretch(k, 0.9) || 0),
-          k + 1 + (stretch(k + 1, 0.9) || 0),
-        ];
-        const wall = [point(from, UNDER_M, 0), point(to, UNDER_M, 0)];
-        quad(
-          [
-            v(wall[0]!.x, 0.05, wall[0]!.z),
-            v(wall[1]!.x, 0.05, wall[1]!.z),
-            v(wall[1]!.x, roof + 0.05, wall[1]!.z),
-            v(wall[0]!.x, roof + 0.05, wall[0]!.z),
-          ],
-          [
-            ...[times(DARK, 1.1 + 0.5 * h), times(DARK, 1.1 + 0.5 * h)],
-            ...[times(DARK, 0.4), times(DARK, 0.4)],
-          ],
-        );
         // The torn edge of the roof: armour, what is under it, and splinters that point into the hole.
         const [p, q] = [k, k + 1],
           deep = (at: number) => roof - 0.02 - 0.26 * seed(at),
@@ -273,15 +311,15 @@ export function* wreckBones(
           [p + 0.5, q],
         ] as const) {
           const d = seed(u * 2 + 9);
-          if (d < 0.35) continue;
+          if (d < 0.62) continue;
           const a = point(u, 0.02, top - 0.05),
             b = point(w, 0.02, top - 0.05),
             tip = point(
               u + (w - u) * (0.2 + 0.6 * seed(u + 3)),
-              -0.08 - 0.3 * d,
-              top - 0.12 + 0.22 * (d - 0.5),
+              -0.05 - 1.1 * (d - 0.6),
+              top - 0.16 + 0.5 * (d - 0.8),
             );
-          face([a, b, tip, tip], times(d > 0.7 ? c : STEEL, 0.75));
+          face([a, b, tip, tip], times(d > 0.8 ? c : STEEL, 0.75));
         }
         // A plate that still hangs by this side: bent up by what burst out, or down into the room.
         if (k > taken && h > 0.7 && l > 0.5) {

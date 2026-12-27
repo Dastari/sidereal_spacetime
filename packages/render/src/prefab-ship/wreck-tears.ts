@@ -219,7 +219,7 @@ export function tearsOf(
       gash(
         ...([
           [x, -y],
-          [half[0] * 1.45, half[1] * 1.05],
+          [half[0] * 1.35, half[1] * 0.95],
         ] as const),
         ...([Math.abs(Math.cos(angle)) > 0.7, i + 1, free] as const),
       ),
@@ -320,7 +320,7 @@ export function tearsOf(
       ...gash(
         // Rather long than deep, and more of it on the hull than beside it.
         ...([[x - nx * size * 0.2, -(y - nz * size * 0.2)]] as const),
-        ...([[size * 1.15, size * 0.8]] as const),
+        ...([[size * 1.05, size * 0.66]] as const),
         ...([Math.abs(nz) > Math.abs(nx), BITE + i, free] as const),
       ),
     );
