@@ -38606,6 +38606,25 @@
           "bytes": 8408
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-rooms-r001-lfs.tar.xz",
+      "bytes": 149736,
+      "sha256": "7834429afcbc8b04b7edcbacf4a77e4126a2628306173e4c71368681c48a616b",
+      "objects": [
+        {
+          "sha256": "10ac45f5e3bf4e2801e05b7544c17b6ed0d9ab20b45bddf8f4731616c2f2f201",
+          "bytes": 256648
+        },
+        {
+          "sha256": "b5d679085a09390dd1af320303e788e8326f86e610886b5c7444c41b6a0c893e",
+          "bytes": 743128
+        },
+        {
+          "sha256": "e470cf1a406a1f9aaeef409441e418839002b6246fce4bede45846b86e0c3ac7",
+          "bytes": 331712
+        }
+      ]
     }
   ]
 }
