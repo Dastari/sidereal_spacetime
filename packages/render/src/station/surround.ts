@@ -42,6 +42,10 @@ const ROOMS = 32,
   FADE_S = 0.4,
   /** Walls, and what hangs on their outer face. */
   WALL_M = 0.6,
+  /** So far below a floor the black starts at the edge of a room. */
+  BELOW_M = 0.3,
+  /** Through gratings and glass one sees to the bottom of the channel (0.62 m). */
+  CHANNEL_M = 0.65,
   /** Signs stand above the walls. */
   ABOVE_M = 3,
   /** Beside its gate and out from the wall, with the way there: what the
@@ -92,6 +96,11 @@ void main() {
     vec3 t0 = (vec3(-size.x,size.z,-size.y)-p)/d, t1 = (vec3(size.x,size.w,size.y)-p)/d;
     vec3 near = min(t0,t1), far = max(t0,t1);
     float enter = max(max(near.x,near.y),near.z), leave = min(min(far.x,far.y),far.z);
+    // Down through the floor itself: to the bottom of the channels in it.
+    float ground = (size.z+${BELOW_M.toFixed(2)}-p.y)/d.y;
+    vec2 at = abs(p.xz+d.xz*ground);
+    if (d.y<0.0&&ground>0.0&&at.x<size.x-${WALL_M.toFixed(2)}&&at.y<size.y-${WALL_M.toFixed(2)})
+      leave = max(leave,ground-${CHANNEL_M.toFixed(2)}/d.y);
     if (leave>max(enter,0.0)) leaves = max(leaves,leave);
   }
   // Through the hole of a stair or shaft one sees down to the next floor. Only
@@ -239,7 +248,7 @@ export function createStationSurround(scene: Scene) {
         found.flatMap(({ half: [u, v], from, to }) => [
           u + WALL_M,
           v + WALL_M,
-          from - 0.3,
+          from - BELOW_M,
           to + ABOVE_M,
         ]),
         ROOMS,

@@ -58,6 +58,14 @@ function look(
       enter = Math.max(enter, Math.min(...ends));
       leave = Math.min(leave, Math.max(...ends));
     }
+    const ground = (from + 0.3 - eye.y) / dir.y;
+    if (
+      dir.y < 0 &&
+      ground > 0 &&
+      Math.abs(pu + du * ground) < halfU - 0.6 &&
+      Math.abs(pv + dv * ground) < halfV - 0.6
+    )
+      leave = Math.max(leave, ground - 0.65 / dir.y);
     if (leave > enter) leaves = Math.max(leaves, leave);
   }
   for (let i = 0; i < counts.y; i++) {
@@ -194,6 +202,34 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
     expect(sky.get(270)).toBeGreaterThan(20);
     expect(sky.get(90)).toBe(0);
     expect(surround.complete).toBe(false);
+  });
+  it("shows what lies in the channels of a hall, but nothing below its walls", () => {
+    const { surround, visible, from } = stand(1, [74, 32]),
+      room = station.rooms.get("recycle")!,
+      floor = station.decks.get(room.deck)!.elevationM,
+      [x0, y0, x1, y1] = room.rect;
+    expect(visible.has("recycle")).toBe(true);
+    for (const degrees of [0, 90, 180, 270]) {
+      const eye = from(degrees),
+        behind = (x: number, y: number, below: number) => {
+          const way = new Vector3(x, floor - below, -y).subtract(eye);
+          return look(surround, way.normalizeToNew()).black > way.length();
+        };
+      // The bottom of a channel is 0.62 m down.
+      for (const [x, y] of [
+        [74, 32],
+        [x0 + 3, y0 + 3],
+        [x1 - 3, y1 - 3],
+      ] as const)
+        expect(behind(x, y, 0.62), `${degrees}: ${x},${y}`).toBe(true);
+      expect(behind(74, 32, 0.9), `${degrees}`).toBe(false);
+    }
+    // Under the wall that the camera looks over it stays black.
+    const eye = from(270),
+      way = new Vector3(74, floor - 0.5, 0.55 - y0).subtract(eye);
+    expect(look(surround, way.normalizeToNew()).black).toBeLessThan(
+      way.length(),
+    );
   });
   it("draws no sky for glass that is cut low", () => {
     const { surround, from } = stand(2, [100, 134]);
