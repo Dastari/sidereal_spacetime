@@ -84,9 +84,10 @@ void main(){
  float sheet=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
  bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.5*thick/length(fromEye);
  // Out of sight and seen from above, the sheets of the far fog are there instead.
- float stays=1.;
+ float stays=1.,gone=0.;
  if(fogFar.x>0.){
-  stays=1.-farOn(ray)*slicesGo(farOut(ray,eye),p.y);
+  gone=farOut(ray,eye);
+  stays=1.-farOn(ray)*slicesGo(gone,p.y,1.);
   if(stays<.004&&!threads&&fogTrailTo[0].w<.001)discard;
  }
  // Nothing can be here, over the banks. Most of the picture ends at this line.
@@ -113,6 +114,8 @@ void main(){
  vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
+ // They end along the banks, not on a circle round the ship.
+ if(fogFar.x>0.)stays=1.-farOn(ray)*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*1.5+(small.r-.5)*.5,0.,1.));
  float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.

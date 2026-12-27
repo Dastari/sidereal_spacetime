@@ -31,9 +31,11 @@ const VEIL_DEEP_M = 42,
 /** Shares of the reach of the fog: where a sheet comes in, how far the banks tear that edge, and where the slices go
  * for which it stands. They stay until it is whole everywhere. */
 export const FAR_JOIN = {
-  floor: { from: 0.4, to: 0.75, slices: [0.9, 1.15] },
-  veil: { from: 0.8, to: 1.2, slices: [1.35, 1.9] },
-  torn: 0.15,
+  floor: { from: 0.48, to: 0.65, slices: [0.9, 1.2] },
+  veil: { from: 0.85, to: 1.1, slices: [1.35, 1.75] },
+  torn: 0.25,
+  /** The slices go this much later at the most: where they end is as torn as the banks, never an arc. */
+  later: 0.5,
 } as const;
 const share = (v: number) => v.toFixed(3);
 /** How far the sheets have come in at a place, and the slices have gone. Both read the same line of sight, where
@@ -47,11 +49,12 @@ float farOut(vec3 ray,vec3 eye){
 float farOn(vec3 ray){return fogFar.x*smoothstep(.30,.50,-ray.y);}
 float farIn(float gone,float torn,float veil){
  return smoothstep(mix(${share(FAR_JOIN.floor.from)},${share(FAR_JOIN.veil.from)},veil),mix(${share(FAR_JOIN.floor.to)},${share(FAR_JOIN.veil.to)},veil),
-  gone/fogFar.y+clamp((torn-.5)*.5,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
+  gone/fogFar.y+clamp((torn-.5)*1.1,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
 }
-float slicesGo(float gone,float y){
+// torn: 0 to 1
+float slicesGo(float gone,float y,float torn){
  float high=smoothstep(${(FLOOR_M - 14).toFixed(1)},${FLOOR_M.toFixed(1)},y);
- return smoothstep(mix(${share(FAR_JOIN.floor.slices[0])},${share(FAR_JOIN.veil.slices[0])},high),mix(${share(FAR_JOIN.floor.slices[1])},${share(FAR_JOIN.veil.slices[1])},high),gone/fogFar.y);
+ return smoothstep(mix(${share(FAR_JOIN.floor.slices[0])},${share(FAR_JOIN.veil.slices[0])},high),mix(${share(FAR_JOIN.floor.slices[1])},${share(FAR_JOIN.veil.slices[1])},high),gone/fogFar.y-${share(FAR_JOIN.later)}*torn);
 }
 `;
 const vertexSource = /* glsl */ `
