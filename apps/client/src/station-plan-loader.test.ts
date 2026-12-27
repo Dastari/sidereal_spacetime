@@ -203,3 +203,70 @@ describe("station-plan-loader", () => {
     ).toBe("Recovered Wharf");
   });
 });
+
+test("a visible room joins an already compiled station exactly once and refreshes walking obstacles", async () => {
+  const { addStationRooms } = await import("./station-room-loader");
+  const { stationDeckFrame } = await import("@sidereal/sim/station-walk");
+  const { roomAvailable } = await import("@sidereal/sim/station-blueprint");
+  const ref = {
+    stationId: "edited",
+    planId: KEYSTONE_PLAN.id,
+    planRevision: 1_000_987,
+  };
+  const shell = JSON.parse(canonicalPublished(ref.planRevision, ""));
+  Object.assign(shell.plan, {
+    fixtures: [],
+    furnish: { rooms: {}, hung: {}, high: {}, blockers: {}, goods: {} },
+  });
+  shell.visitor = true;
+  await ensurePublishedStationPlan(
+    { procedures: { publishedStationPlan: async () => JSON.stringify(shell) } },
+    ref.planId,
+    ref.planRevision,
+  );
+  const station = hostedStation(ref)!;
+  const frame = () =>
+    stationDeckFrame(station, ref.stationId, 2, { doors: new Set() })!;
+  const before = frame(),
+    roomId = "wharf",
+    room = station.rooms.get(roomId)!;
+  const row = {
+    ...ref,
+    roomId,
+    contentJson: JSON.stringify({
+      room: { name: "Visited" },
+      fixtures: [{ id: "new-sign", room: roomId }],
+      furniture: [],
+      goods: {},
+      posts: [],
+      keepers: [],
+      blockers: [
+        {
+          id: "chair",
+          kind: "furnish",
+          room: roomId,
+          deck: 2,
+          heightM: 1,
+          polygon: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+        },
+      ],
+    }),
+  };
+  expect(roomAvailable(station.plan, roomId)).toBe(false);
+  addStationRooms([row, row]);
+  expect(hostedStation(ref)).toBe(station);
+  expect(room.name).toBe("Visited");
+  expect(roomAvailable(station.plan, roomId)).toBe(true);
+  expect(roomAvailable(station.plan, "h1")).toBe(false);
+  expect(station.plan.fixtures).toHaveLength(1);
+  expect(frame().obstacles.some((b) => b.id === "chair")).toBe(true);
+  expect(frame().floors).toEqual(before.floors);
+  expect(frame().segments.filter((s) => !s.id.startsWith("obstacle:"))).toEqual(
+    before.segments.filter((s) => !s.id.startsWith("obstacle:")),
+  );
+});

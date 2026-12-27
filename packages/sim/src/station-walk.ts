@@ -38,6 +38,7 @@ interface Colliders {
   links: { key: string; obstacle: DeckObstacle }[];
 }
 interface Index {
+  blockers: CompiledStationDeck["blockers"];
   whole: Colliders;
   cells: Map<string, Colliders>;
 }
@@ -92,10 +93,11 @@ function gantryFrame(station: CompiledStation, model: GantryModel) {
 }
 function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
   let index = indexes.get(deck);
-  if (!index)
+  if (index?.blockers !== deck.blockers)
     indexes.set(
       deck,
       (index = {
+        blockers: deck.blockers,
         cells: new Map(),
         whole: {
           floors: deck.rooms.flatMap((room) => room.floors),

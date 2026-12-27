@@ -4,6 +4,7 @@
  * the server decides separately which people and items are sent, with the same
  * rules.
  */
+import { roomAvailable, visitorRooms } from "@sidereal/sim/station-blueprint";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -384,7 +385,8 @@ export function createStationView(
     started = startedNode = undefined;
   }
   const canBuild = (id: string) =>
-    tried.has(id) || (options.ready?.(station, id) ?? true);
+    tried.has(id) ||
+    (roomAvailable(station.plan, id) && (options.ready?.(station, id) ?? true));
   function room(id: string) {
     if (!tried.has(id)) buildUntil(id, Infinity);
     return rooms.get(id);
@@ -805,6 +807,16 @@ export function createStationView(
       lastBuildFocus = { player: frame.player, own };
       // All are asked, so that everything they need comes in together.
       const late = new Set([...inView].filter((id) => !canBuild(id)));
+      // A newly delivered room can take several frames. Keep the other
+      // batches and the frame loop alive while its generator runs.
+      if (!first && visitorRooms(station.plan)) {
+        const until = performance.now() + TEND.from;
+        for (const id of inView) {
+          if (late.has(id) || tried.has(id)) continue;
+          if (performance.now() >= until || !buildUntil(id, until))
+            late.add(id);
+        }
+      }
       settled = !late.size;
       if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
       if (first || frame.overview) {
@@ -840,7 +852,8 @@ export function createStationView(
         for (const id of visible) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(visible.has(id));
       }
-      if (!first && !moved) tend(frame);
+      if (!first && !moved && (!late.size || !visitorRooms(station.plan)))
+        tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
       let most = first ? Infinity : 1;
       let structureUp = first ? Infinity : 2;

@@ -75,6 +75,7 @@ import {
   hostedStation,
   visitDeckId,
 } from "@sidereal/sim/station-structure";
+import { addStationRooms } from "./station-room-loader";
 import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import {
@@ -1758,6 +1759,7 @@ export default function App({
             row.characterId === actor.id && row.stationId === actor.shipId,
         )
       : undefined;
+  if (stationVisit && c) addStationRooms(c.db.ownStationRooms.iter());
   const stationBefore = useRef<(typeof stationRows)[number] | undefined>(
     undefined,
   );

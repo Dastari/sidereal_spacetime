@@ -84,8 +84,14 @@ function withoutOpeningFloors(plan: StationPlan): StationPlan {
   };
 }
 
+/** Present only on a partial station in the browser. A room is installed once per revision. */
+const received = new WeakMap<StationPlan, Set<string>>();
+export const visitorRooms = (plan: StationPlan) => received.get(plan);
+export const roomAvailable = (plan: StationPlan, id: string) =>
+  !received.has(plan) || id.startsWith("joint:") || received.get(plan)!.has(id);
 export function parseStationPlanBlueprint(canonical: string): StationPlan {
   const parsed = JSON.parse(canonical) as {
+    visitor?: boolean;
     schema?: unknown;
     baseRevision?: unknown;
     plan?: unknown;
@@ -115,5 +121,6 @@ export function parseStationPlanBlueprint(canonical: string): StationPlan {
       withBase.baseRevision,
     );
   }
+  if (parsed.visitor) received.set(withBase, new Set());
   return withBase;
 }

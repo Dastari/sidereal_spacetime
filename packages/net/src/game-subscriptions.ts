@@ -45,6 +45,7 @@ export const GAME_VIEW_KEYS = [
   "visibleShipDockingLinks",
   "visibleStations",
   "visibleOwnStations",
+  "ownStationRooms",
   "ownStationVisit",
   "ownLockPanel",
   "ownStationRole",

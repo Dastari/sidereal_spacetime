@@ -973,13 +973,20 @@ export async function stationStateLeakSmoke(
     ["before", "closed", "danger", "drill", "level", "sinceMs", "stationId"],
     "own_station_state exposes only its columns",
   );
+  assert.equal(
+    stranger.db.ownStationRooms.count(),
+    0n,
+    "no layout from another station",
+  );
   assert.equal(stranger.db.ownStationState.count(), 0n, "nothing elsewhere");
   return {
     /** After they have left, while the shop is still shut. */
     async left() {
       for (const c of [staff, visitor])
         await wait(
-          () => c.db.ownStationState.count() === 0n,
+          () =>
+            c.db.ownStationState.count() === 0n &&
+            c.db.ownStationRooms.count() === 0n,
           "whoever left the station is told no more",
         );
       await wait(

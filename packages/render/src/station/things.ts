@@ -8,6 +8,7 @@ import {
   stationFurnishWalls,
   type StationFurnishRow,
 } from "@sidereal/content/station-furnish";
+import { roomAvailable } from "@sidereal/sim/station-blueprint";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   stationPieceRows,
@@ -530,6 +531,7 @@ export function createStationThings(
   const lists = new Map<string, StationThing[]>(),
     byId = new Map<string, StationThing>();
   function of(roomId: string) {
+    if (!roomAvailable(plan, roomId)) return [];
     let list = lists.get(roomId);
     if (!list) {
       const room = station.rooms.get(roomId);

@@ -38,6 +38,7 @@ export async function stationPlayer(
       tables.visibleStations,
       tables.ownStationVisit,
       tables.ownStationState,
+      tables.ownStationRooms,
       tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
