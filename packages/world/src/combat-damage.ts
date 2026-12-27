@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
@@ -590,6 +591,13 @@ export function damageComponent(
   const definition =
     mount && prefabComponentDefinition(mount.component, binding!.catalog);
   if (!binding || !mount || !definition) return NO_DAMAGE;
+  // A salvage hit must not consume an inventory item left in a fitted socket.
+  if (
+    wreck &&
+    ctx.db.shipMountSlot?.key?.find(mountSlotKey(shipId, mount.id))
+      ?.socketedItemId
+  )
+    return NO_DAMAGE;
   const id = shipId + "|" + objectId;
   const row = ctx.db.shipComponentDamage.id.find(id);
   const maxHp = row?.maxHp ?? definition.integrity.hp;
@@ -649,6 +657,10 @@ export function damageComponent(
       isQuantumTankPart(mount.component)
     )
       spillQuantumFuel(ctx, shipId);
+    // Old zero-health rows stay repairable. Only new exterior losses
+    // leave a socket that requires a complete replacement.
+    const exterior = mount.attach === "top" || mount.attach === "face";
+    const detached = hp === 0 && exterior;
     const next = {
       id,
       shipId,
@@ -657,7 +669,7 @@ export function damageComponent(
       catalog: binding.catalog,
       hp,
       maxHp,
-      state: state.state,
+      state: detached ? "detached" : state.state,
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -667,7 +679,23 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
-    if (hp <= 0 && before > 0) noteShipWounds(ctx, shipId);
+    if (exterior) noteShipWounds(ctx, shipId);
+    if (detached) {
+      const slot = ctx.db.shipMountSlot?.key?.find(
+        mountSlotKey(shipId, mount.id),
+      );
+      if (slot?.socketedItemId) {
+        // A fitted item has no container membership. Its frame stays put.
+        ctx.db.inventoryItem.id.delete(slot.socketedItemId);
+        ctx.db.inventoryItemPin?.itemId.delete(slot.socketedItemId);
+        ctx.db.shipMountSlot.key.update({
+          ...slot,
+          socketedItemId: "",
+          componentDefinitionId: "",
+          revision: slot.revision + 1n,
+        });
+      }
+    }
     wakeShipPower(ctx.db, shipId);
     recordLifecycleEvent(
       ctx,
@@ -684,7 +712,7 @@ export function damageComponent(
         damage: applied,
         hp,
         maxHp,
-        state: state.state,
+        state: next.state,
         previousState: row?.state ?? "pristine",
       },
     );

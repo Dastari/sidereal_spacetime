@@ -20,7 +20,8 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
-import { scanBearing } from "@sidereal/sim/ship-defense";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { scanBearing, mountOrigin } from "@sidereal/sim/ship-defense";
 import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
@@ -282,6 +283,8 @@ export function duel(
     };
   };
   if (SHIP[from]) Object.assign(a, gunsOf(a.shipId));
+  if (SHIP[from] && !a.guns.length)
+    return { from: fromShip, to: toShip, aim, shots: 0, unfitted: true };
   const bound = shipPrefabBinding(db, b.shipId)!,
     R = bound.eva.radiusM,
     cores = vitalMounts(bound.doc).filter((id) =>
@@ -319,10 +322,12 @@ export function duel(
       if (cycle && cycle.nextFireMicros > now + 1_600_000n) continue;
       const off = aim === "helm" ? 0 : reachM * (2 * rnd() - 1),
         d = Math.hypot(it.x - me.x, it.y - me.y);
-      const bearing = scanBearing(me, side.rig.doc, gun, {
+      const target = {
         x: it.x + (off * (it.y - me.y)) / d,
         y: it.y - (off * (it.x - me.x)) / d,
-      });
+      };
+      const [x, y] = shipToWorld(me, mountOrigin(side.rig.doc, gun));
+      const bearing = scanBearing(me, side.rig.doc, gun, target);
       if (bearing === undefined) {
         refused["no bearing " + gun.mount] = 1;
         continue;
@@ -334,17 +339,18 @@ export function duel(
         mountId: gun.mount,
         operationId: `s-${++n}`,
         localHeading: bearing,
+        aimM: Math.hypot(x - target.x, y - target.y),
       };
       try {
         tx(side.s.auth, (ctx) =>
           missile
-            ? worldModule.launchShipMissile(ctx, {
+            ? worldModule.launchShipMissileAtPoint(ctx, {
                 ...cmd,
                 payload: "he",
                 variant: "standard",
                 targetShipId: "",
               } as any)
-            : worldModule.fireShipMountAt(ctx, cmd),
+            : worldModule.fireShipMountAtPoint(ctx, cmd),
         );
         shots++;
       } catch (e: any) {

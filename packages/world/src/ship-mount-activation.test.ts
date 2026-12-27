@@ -1,6 +1,7 @@
 import { giantAsRow } from "./giant-asteroids";
 import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
-import { mountOrigin } from "@sidereal/sim/ship-defense";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { mountOrigin, partPoint } from "@sidereal/sim/ship-defense";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { resolveShipStrike, tickShipShields } from "./ship-shields";
 import {
@@ -2623,4 +2624,73 @@ test("wreck fire breaks only an exposed fitting without restarting combat or awa
   expect(
     [...db.lifecycleEvent.iter()].some((e: any) => e.objectId === shipId),
   ).toBe(false);
+});
+
+test("an aimed hit passes the rim to the selected Sentinel turret, leaving the plates and the other three intact", () => {
+  const { ctx, db, guns, events, tick } = platformFixture();
+  db.shipVoxelDamage = rows("id");
+  db.shipWound = rows("shipId");
+  const plan = prefabById("fed.s.sentinel")!;
+  const turret = prefabShipObjects(plan, defaultPrefabComponentCatalog()).find(
+    (o) => o.id === "mount:turret-e",
+  )!;
+  const at = partPoint(plan, turret);
+  const hit = applyShipStrike(
+    ctx,
+    "near",
+    shipId,
+    [at[0], -4],
+    1e6,
+    "kinetic",
+    "turret",
+    [0, -1],
+    at,
+  );
+  expect(hit).toMatchObject({ aimed: true });
+  expect(db.shipVoxelDamage.count()).toBe(0n);
+  expect(db.shipComponentDamage.by_ship.filter(shipId)).toMatchObject([
+    { objectId: turret.id, hp: 0, state: "detached" },
+  ]);
+  expect(db.shipWound.shipId.find(shipId).wounds).toBe("|turret-e");
+  tick();
+  expect([...events.values()].some((e) => e.mountId === "turret-e")).toBe(
+    false,
+  );
+  expect(guns).toHaveLength(4);
+});
+
+test("tearing away the plate beside a Sentinel mount takes its gun with it", () => {
+  const { ctx, db } = platformFixture();
+  db.shipVoxelDamage = rows("id");
+  db.shipWound = rows("shipId");
+  db.ship = rows("id");
+  const doc = prefabById("fed.s.sentinel")!;
+  const gun = prefabShipObjects(doc, defaultPrefabComponentCatalog()).find(
+    (o) => o.id === "mount:turret-n",
+  )!;
+  const [x, y] = partPoint(doc, gun);
+  const at: [number, number] = [x + (gun.max[1] - gun.min[1]) / 2 + 0.3, y];
+  for (let i = 0; i < 4; i++) {
+    const hit = applyShipStrike(
+      ctx,
+      "near",
+      shipId,
+      at,
+      ARMOUR_HP.hull,
+      "kinetic",
+      "plate-" + i,
+      [1, 0],
+      at,
+    );
+    expect(hit).toMatchObject({ structural: ARMOUR_HP.hull });
+    if (i < 3)
+      expect(
+        db.shipComponentDamage.id.find(shipId + "|" + gun.id),
+      ).toBeUndefined();
+  }
+  expect(db.shipVoxelDamage.count()).toBe(4n);
+  expect(db.shipComponentDamage.id.find(shipId + "|" + gun.id)).toMatchObject({
+    hp: 0,
+    state: "detached",
+  });
 });

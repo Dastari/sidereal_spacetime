@@ -73,7 +73,7 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
         }),
       );
 
-    // Everything can be patched from inside, without a suit.
+    // The pilot can reach every fitting from inside, without a suit.
     ship.helm(false);
     const { deckId } = db.constructionLocation.characterId.find(characterId),
       instance = db.constructionInstance.id.find(shipId),
@@ -127,6 +127,13 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
     stand(at);
     operator((ctx) => {
       damageComponent(ctx, shipId, `mount:${engine}`, 1e6, false);
+      // Existing zero-health drives must still accept the old rescue
+      // patch. A drive lost after the upgrade leaves an empty socket.
+      const row = ctx.db.shipComponentDamage.id.find(
+        `${shipId}|mount:${engine}`,
+      )!;
+      expect(row.state).toBe("detached");
+      ctx.db.shipComponentDamage.id.update({ ...row, state: "destroyed" });
       applyShipVoxelDamage(ctx, shipId, {
         ...{ deckIndex: 0, x: at[0], y: at[1] + 1, z: 0.5 },
         ...{ radiusM: VOXEL_SIZE_M / 2, damage: 1, maxCells: 1 },

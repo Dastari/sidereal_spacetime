@@ -27,10 +27,16 @@ export const GUN_PLATFORM = tunedRow(
     refitMs: 30 * 60_000,
     refitClearM: 200,
     wreckPieces: 4,
+    aimM: 0.18,
+    supportM: 0.5,
+    markScale: 1.3,
   } as const,
   {
     refitMs: ["Quiet time before refit", "ms", 1000, 86400000],
     refitClearM: ["Clearance beyond weapons", "m", 0, 10000],
+    aimM: ["Exterior aim tolerance", "m", 0, 0.5, 2],
+    supportM: ["Mount support reach", "m", 0, 1, 2],
+    markScale: ["Called shot damage", "×", 1, 3, 2],
     wreckPieces: ["Scrap from exterior losses per wreck", "parts", 0, 16],
   },
 );
