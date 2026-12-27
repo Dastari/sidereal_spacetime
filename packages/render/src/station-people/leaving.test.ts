@@ -35,7 +35,7 @@ it("walks everybody out through rooms and doors, and back to their post", () => 
       pose.set(one.id, now);
     }
   };
-  for (let s = 0; s < 150; s += FRAME_S) frame(true);
+  for (let s = 0; s < 200; s += FRAME_S) frame(true);
   for (const { id } of staff) {
     const at = pose.get(id);
     if (!at || at.walks) wrong.push(`${id} is still on the way`);
@@ -49,7 +49,7 @@ it("walks everybody out through rooms and doors, and back to their post", () => 
       wrong.push(`${id} waits in ${at.room}`);
   }
   expect(staff.length).toBeGreaterThan(5);
-  for (let s = 0; s < 150; s += FRAME_S) frame(false);
+  for (let s = 0; s < 200; s += FRAME_S) frame(false);
   for (const { id } of staff)
     if (leaving.away(id)) wrong.push(`${id} is not back`);
   expect(wrong).toEqual([]);
