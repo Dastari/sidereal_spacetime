@@ -266,12 +266,17 @@ describe("the authored quests", () => {
             )
             .map((s) => `${id}.${s.id}`),
     );
-    // Forbidden goods, wrecks, what the player has made themselves, and the check for testers.
+    // Forbidden goods, wrecks, ship panels, what the player has made themselves, and the check for testers.
     expect(lost).toEqual([
       "three-bottles.bottles",
       "kits-for-the-berths.bring",
       "floor-of-ships.salvage",
       "quest-system-check.bring",
+      "bright-nest.task-1",
+      "keel-song.task-1",
+      "keel-song.task-2",
+      "keel-song.task-3",
+      "teeth-marks.task-1",
     ]);
   });
   test("a definition that names a quest nobody has written is held back", () => {
@@ -503,7 +508,12 @@ describe("the work of the people on the stations", () => {
         .find((c) => c.id === id)!.text,
       offered = () => talk().choices.some((c: any) => c.text === ask);
     start(giver);
-    for (const on of ["Not now.", "Something else.", "Do you have any work?"])
+    for (const on of [
+      "Not now.",
+      "Something else.",
+      "Do you have any work?",
+      "Anything out of the ordinary?",
+    ])
       if (!offered() && talk().choices.some((c: any) => c.text === on))
         choose(on);
     choose(ask);
@@ -544,6 +554,83 @@ describe("the work of the people on the stations", () => {
     expect(credits(), id).toBe(before + quest.reward.credits!);
     for (const { item } of quest.gives ?? []) expect(carried(item)).toBe(0);
   };
+  const keepsakes = Object.entries(QUESTS).flatMap(([id, q]) =>
+    !isJobQuest(q) &&
+    !q.giver.startsWith("keystone.") &&
+    q.reward.items?.some(
+      ({ item }) => item.startsWith("wardrobe-") || item.startsWith("legend-"),
+    )
+      ? [{ id, giver: q.giver, items: q.reward.items }]
+      : [],
+  );
+  test("every new keepsake has exactly one giver", () => {
+    expect(keepsakes).toHaveLength(15);
+    const ids = keepsakes.flatMap((j) => j.items.map((i) => i.item));
+    expect(new Set(ids).size).toBe(15 * 8);
+  });
+  test.each(keepsakes)(
+    "earns $id through the giver once, bound and complete",
+    ({ id, giver, items }) => {
+      const move = (planId: string) => {
+        Object.assign(w.db.stationPlanHost.stationId.find(STATION), {
+          planId,
+          planRevision: planId === "nelcynda" ? 1 : 3,
+          stage: "public",
+        });
+        w.structure = () =>
+          stationStructure(planId, planId === "nelcynda" ? 1 : 3)!;
+      };
+      move(giver.split(".")[0]!);
+      for (const { id, equipmentSlot } of w.db.inventoryItem.iter())
+        if (!equipmentSlot) {
+          w.db.inventoryItem.id.delete(id);
+          for (const c of w.db.inventoryContainer.iter())
+            if (c.parentItemId === id) w.db.inventoryContainer.id.delete(c.id);
+        }
+      w.db.characterProgress.insert({
+        characterId: "c1",
+        experience: 100_000_000n,
+        treeRevision: 0n,
+        gainSequence: 0n,
+      });
+      const report = take(id),
+        quest = QUESTS[id]!;
+      if (isJobQuest(quest)) throw Error(id);
+      expect(quest.repeatMinutes).toBeUndefined();
+      for (const step of quest.steps) {
+        expect(quests()[0].state).toBe("active");
+        switch (step.kind) {
+          case "talk":
+            start(step.person);
+            break;
+          case "buy":
+            giveItems(w.as(1), "c1", [step]);
+            questEvent(w.as(1), "c1", step);
+            break;
+          case "visit":
+            for (let i = 0; i < (step.seconds ?? 1); i++)
+              inRoom(step.place.split(".")[1]!);
+            break;
+          case "deed":
+            questDeed(w.as(1), "c1", step.deed, step.count, step.item);
+            break;
+          case "bring":
+            giveItems(w.as(1), "c1", [step]);
+            break;
+          case "until":
+            move(step.leads.split(":")[1]!);
+            inRoom("hall");
+            break;
+        }
+      }
+      expect(quests()[0].state).toBe("ready");
+      start(giver);
+      choose(report);
+      expect(w.db.itemBinding.iter()).toHaveLength(items.length);
+      for (const { item } of items) expect(carried(item), item).toBe(1);
+      expect(() => take(id)).toThrow();
+    },
+  );
   const short = Object.entries(QUESTS).filter(
     ([, q]) => !isJobQuest(q) && !q.off && q.repeatMinutes,
   );
