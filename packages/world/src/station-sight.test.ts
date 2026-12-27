@@ -566,7 +566,17 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(ids(pass()!)).toEqual([characterId]);
   place("general");
   const together = pass()!;
+  // The very same people and positions, but a different generation.
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const enabled = ctx.db.crewPassSwitch.id.find(0)!;
+    ctx.db.crewPassSwitch.id.update({...enabled, generation:"another-generation"});
+  });
+  expect(open(together)).toEqual([]);
+  const fresh = pass()!;
+  expect(fresh).not.toBe(together);
+  expect(ids(fresh)).toEqual([characterId,other].sort());
   w.disconnectPlayer(bob);
+  expect(open(fresh)).toEqual([]);
   expect(open(together)).toEqual([]);
   expect(ids(pass()!)).toEqual([characterId, other].sort());
   const last = pass()!;

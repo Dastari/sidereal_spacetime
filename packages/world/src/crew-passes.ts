@@ -95,13 +95,41 @@ function seal(ctx: Shared, area: string) {
   const bytes = lastingSecret(ctx.db, "station-crew-area", area);
   return bytes && bytesToHex(bytes);
 }
+type Reader = readonly [characterId: string, visitId: string, connectionId: string];
+/** Only the deterministic encoding is reusable. Every call still reads the
+ * live server seal and all the rows that decide who may read the room. A
+ * different order simply signs the canonical list again. */
+const recent = new Map<string, {generation: string; area: string; readers: Reader[]; pass: string}>();
+function signedRoom(ctx: Shared, generation: string, area: string, readers: Reader[]) {
+  const prefix = seal(ctx, area);
+  if (!prefix) return;
+  const old = recent.get(prefix);
+  if (old && old.generation === generation && old.area === area &&
+    old.readers.length === readers.length &&
+    readers.every(([id,visit,connection],i) => {
+      const member = old.readers[i]!;
+      return id === member[0] && visit === member[1] && connection === member[2];
+    })) return old.pass;
+  const signature = lastingSecret(
+    ctx.db,
+    "station-crew",
+    JSON.stringify([generation, area, readers.map((r) => JSON.stringify(r)).sort()]),
+  );
+  if (!signature) return;
+  const pass = prefix + bytesToHex(signature) + area;
+  if (readers.length <= 512) {
+    if (recent.size >= 8 && !old) recent.clear();
+    recent.set(prefix, {generation, area, readers, pass});
+  }
+  return pass;
+}
 function room(ctx: Shared, stationId: string, roomId: string) {
   const generation = ctx.db.crewPassSwitch.id.find(0)?.generation;
   if (!generation) return;
   const station = stationStructureOf(ctx, stationId);
   if (!station?.rooms.has(roomId)) return;
   const bodies = [],
-    readers: string[] = [];
+    readers: Reader[] = [];
   // Filter before reading a body. The shared position view needs exact
   // character rows for this room only. The personal views still use places.
   for (const person of stationPeople(
@@ -127,19 +155,12 @@ function room(ctx: Shared, stationId: string, roomId: string) {
       continue;
     for (const session of ctx.db.authSession.by_owner.filter(body.owner))
       if (session.game)
-        readers.push(
-          JSON.stringify([body.id, visit.visitId, session.connectionId]),
-        );
+        readers.push([body.id, visit.visitId, session.connectionId]);
   }
   if (!readers.length) return;
   const area = JSON.stringify([stationId, roomId]);
-  const signature = lastingSecret(
-    ctx.db,
-    "station-crew",
-    JSON.stringify([generation, area, readers.sort()]),
-  );
-  if (signature)
-    return { pass: seal(ctx, area) + bytesToHex(signature) + area, bodies };
+  const pass = signedRoom(ctx, generation, area, readers);
+  if (pass) return { pass, bodies };
 }
 
 function ownRoom(ctx: View) {
