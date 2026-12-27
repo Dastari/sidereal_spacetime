@@ -182,7 +182,7 @@ export function createShiplessCharacter(
 export function onboardNewCharacter(
   ctx: Context,
   name: string,
-  options: { allowAdditional?: boolean } = {},
+  options: { allowAdditional?: boolean; keystoneOnly?: boolean } = {},
 ) {
   const prefabId = starterPrefabId(ctx);
   const spawner = prefabId ? prefabShipSpawner(prefabId) : undefined;
@@ -194,7 +194,7 @@ export function onboardNewCharacter(
     ctx,
     actor,
     spawner,
-    { pose: { kind: "berth" }, name: "" },
+    { pose: { kind: "berth", keystoneOnly: options.keystoneOnly }, name: "" },
     `starter:${characterId}`,
     { next: 0 },
   );

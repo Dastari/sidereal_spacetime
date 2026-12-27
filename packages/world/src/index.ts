@@ -551,6 +551,7 @@ import {
   characterCreationReceipt,
 } from "./appearance-tables";
 import * as appearance from "./appearance";
+import * as backgrounds from "./character-background";
 import * as characterCreation from "./character-creation";
 import { storageBinding } from "./storage-tables";
 import {
@@ -1204,6 +1205,7 @@ const db = schema(
     characterAppearance,
     appearanceReceipt,
     characterCreationReceipt,
+    characterBackground: backgrounds.characterBackground,
     storageBinding,
     combatAim,
     weaponEnergy,
@@ -1617,6 +1619,34 @@ export const createCrewCharacter = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(characterCreation.createCrewCharacter),
+);
+export const createWithBackground = db.reducer(
+  {
+    name: t.string(),
+    appearanceJson: t.string(),
+    operationId: t.string(),
+    story: t.string(),
+    faction: t.string(),
+    perk: t.string(),
+    offer: t.string(),
+  },
+  auth.gameAction((ctx, args) =>
+    characterCreation.createCrewCharacter(ctx, args, args),
+  ),
+);
+export const chooseBackground = db.reducer(
+  {
+    characterId: t.string(),
+    operationId: t.string(),
+    story: t.string(),
+    faction: t.string(),
+  },
+  auth.gameAction(backgrounds.chooseBackground),
+);
+export const ownBackground = db.view(
+  { name: "own_background", public: true },
+  t.array(backgrounds.backgroundProjection),
+  auth.gameView(backgrounds.ownBackground),
 );
 export const ownActiveCharacter = db.view(
   { name: "own_active_character", public: true },

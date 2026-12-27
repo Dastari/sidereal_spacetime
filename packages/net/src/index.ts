@@ -350,6 +350,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionNativePressure: "world",
     ownNativeAirlocks: "world",
     ownCharacters: "world",
+    ownBackground: "world",
     ownChat: "world",
     ownActiveCharacter: "world",
     ownShips: "world",

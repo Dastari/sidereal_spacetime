@@ -91,6 +91,7 @@ export const GAME_VIEW_KEYS = [
   "ownIdentityLinks",
   "ownAppearance",
   "ownCharacters",
+  "ownBackground",
   "ownChat",
   "ownActiveCharacter",
   "ownShips",
