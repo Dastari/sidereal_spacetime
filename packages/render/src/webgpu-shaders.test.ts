@@ -76,6 +76,7 @@ import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
 import { createDistantStarfield } from "./environment/starfield";
+import { createPlanetNight } from "./environment/planet-night";
 import { createPlanetAtmosphere } from "./environment/planet-atmosphere";
 import { createLavaSpill } from "./environment/planet-lava-spill";
 import { createOceanGlints } from "./environment/planet-sparkles";
@@ -659,6 +660,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         createPlanetAtmosphere(scene, name, 1, Color3.White(), 1);
       else environmentMaterial(scene, name, source, name !== "skyFragment");
     }
+    createPlanetNight(scene, "planet", new TransformNode("planet", scene));
     environmentMaterial(scene, "jump-sky", hyperspaceFragment, false);
     environmentMaterial(
       scene,
