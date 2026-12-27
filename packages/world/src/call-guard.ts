@@ -13,7 +13,7 @@ type Caller = Parameters<typeof isShipOperator>[0] & {
   databaseIdentity?: { toHexString(): string };
 };
 const TEXT_MOST = 1_048_576,
-  ANSWER_MOST = 300,
+  ANSWER_MOST = 2_000,
   /** So many refusals are worded. A client that still goes on gets no more answers. */
   WORDED_REFUSALS = 50,
   PLAYERS_KEPT = 4_096;

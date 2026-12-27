@@ -35,5 +35,5 @@ test("neither a request nor a refusal is a book", () => {
     admitCall(caller("long", 1), { name: "x".repeat(2_000_000) }),
   ).toThrow("too long");
   const refusal = new SenderError(`Unknown plan: ${"x".repeat(5_000)}`);
-  expect((shortRefusal(refusal) as Error).message.length).toBeLessThan(310);
+  expect((shortRefusal(refusal) as Error).message.length).toBeLessThan(2_010);
 });

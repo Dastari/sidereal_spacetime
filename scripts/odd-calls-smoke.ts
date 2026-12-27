@@ -160,7 +160,7 @@ export async function oddCallsSmoke(
       } catch (error) {
         if ((error as Error).name !== "SenderError")
           faults.push(`${name}: ${(error as Error).message}`);
-        else assert.ok((error as Error).message.length <= 301, name);
+        else assert.ok((error as Error).message.length <= 2_001, name);
       }
     };
     const names = Object.keys(reducers).filter((name) => !LEFT_OUT.test(name)),
