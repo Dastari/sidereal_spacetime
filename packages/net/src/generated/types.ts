@@ -2458,6 +2458,7 @@ export const FactoryRun = __t.object("FactoryRun", {
   get coolTurns() {
     return __t.array(FactoryPowerTurn);
   },
+  originsJson: __t.string(),
 });
 export type FactoryRun = __Infer<typeof FactoryRun>;
 

@@ -57,6 +57,7 @@ import {
 } from "./construction-doors";
 import { placeAtStorage, showPassing } from "./crew-work";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { entryStandingRoom } from "./crate-ways";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
@@ -345,10 +346,13 @@ export function resolveShipLocalCargoPlacement(
       }
     }
     const frame = constructionCollision(ctx, instance, args.deckId);
-    const protectedSegments = constructionProtectedOpenings(
-      instance,
-      args.deckId,
-    );
+    const protectedSegments = [
+      ...constructionProtectedOpenings(instance, args.deckId),
+      // The outer doors of a prefab are all on its lowest deck.
+      ...(binding && !deck.elevation
+        ? binding.eva.entries.map(entryStandingRoom)
+        : []),
+    ];
     const crewPositionsM: [number, number][] = [];
     if (ctx.db.character?.by_ship && ctx.db.constructionLocation?.characterId) {
       for (const c of ctx.db.character.by_ship.filter(args.shipId)) {

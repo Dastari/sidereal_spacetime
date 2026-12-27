@@ -87,7 +87,11 @@ import {
   stepShipLogic,
   visibleShipLogic,
 } from "./ship-logic";
-import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  inChamber,
+  reachablePanel,
+  shipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
@@ -511,6 +515,63 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
         dy: lock.normal[1],
       }),
     ).toBe(true);
+  });
+
+  it("a guest gets out of a room that opens only onto the lock", () => {
+    const shard = shipLogicModel(prefabById("cry.m.shard-plan")!, catalog)!,
+      chamber = shard.chambers[0]!,
+      inner = shard.graph.wires
+        .get(chamber.controllerId + ".inner")!
+        .map(({ device }) => shard.doors.find((d) => d.deviceId === device)!),
+      // The hold: no button there works on the lock.
+      { door, at } = inner
+        .flatMap((door) =>
+          [0.6, -0.6].map((by) => ({
+            door,
+            at: plusN(door.center, door.normal, by),
+          })),
+        )
+        .find(
+          ({ at }) =>
+            !inChamber(chamber, at) && !reachablePanel(shard, at, "interior"),
+        )!;
+    const inside = shard.panels.find(
+      (p) => p.side === "interior" && p.room === chamber.room,
+    )!;
+    const instance = ctx.db.constructionInstance.id.find("wren");
+    ctx.db.constructionInstance.id.update({
+      ...instance,
+      revision: 485n,
+      documentJson: JSON.stringify({
+        prefab: {
+          document: prefabById("cry.m.shard-plan")!,
+          catalog: catalog.revision,
+        },
+      }),
+    });
+    ctx.db.constructionFlightBinding.shipId.update({
+      ...ctx.db.constructionFlightBinding.shipId.find("wren"),
+      instanceRevision: 485n,
+    });
+    ctx.db.propertyLock.insert({
+      id: JSON.stringify(["wren", "door", door.deviceId]),
+      mode: "Owner",
+      grade: 5,
+    });
+    addCharacter("guest", other, "wren", at);
+    // The door stands open: there is nothing to press.
+    expect(() => press(inside.deviceId, other)).toThrow("Move closer");
+    // It does not shut on a body.
+    const off = (i: 0 | 1) => at[i] + 2 * (at[i] - door.center[i]);
+    place("guest", [off(0), off(1)]);
+    place("cap", inside.front);
+    press(inside.deviceId);
+    ticks(65);
+    expect(doorOpen(door.deviceId)).toBe(false);
+    place("guest", at);
+    press(inside.deviceId, other);
+    ticks(65);
+    expect(doorOpen(door.deviceId)).toBe(true);
   });
 
   it("inside button: interlocked 3 s cycle, then the outer door opens", () => {
