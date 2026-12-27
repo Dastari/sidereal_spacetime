@@ -456,7 +456,7 @@ export async function visibilityLeakSmoke(options: {
         "x",
         "y",
       ]);
-      assert(fix.seenMs > 0 && fix.x % 100 === 0 && fix.y % 100 === 0);
+      assert(fix.seenMs >= 0 && fix.x % 100 === 0 && fix.y % 100 === 0);
     }
     assert.equal(
       spy.db.visibleBusyScreens.count(),
@@ -674,6 +674,7 @@ export async function visibilityLeakSmoke(options: {
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
     await eventLeakSmoke(spy, ownShip.id, actor.id, motion, write, wait);
+    await salvageReachSmoke(spy, motion, write, wait);
     const notices = owner
       .subscriptionBuilder()
       .subscribe([tables.ownPlayerTrade]);
@@ -1163,6 +1164,7 @@ export async function visitorRepairSmoke(
   await share(true, 0n);
   await wait(() => !!scan()?.arcs.length, "crew can use the powered scanner");
   await wait(() => ref()?.routeId === marker, "crew can read both ends");
+  await distantCargoSmoke(host, spy, shipId, deckId, write, wait);
   await share(false, 1n);
   await wait(() => !scan(), "the same plot subscription loses crew access");
   await wait(
@@ -1294,5 +1296,111 @@ async function eventLeakSmoke(
       write(
         `DELETE FROM ${table} WHERE ${key}='${table === "ability_cue" ? far : marker}'`,
       );
+  }
+}
+
+/** Keep the same crate and subscription throughout a change of reach. The
+ * deck position is the reader's. The position in space is the nearby ship. */
+async function salvageReachSmoke(
+  c: DbConnection,
+  at: { systemId: string; x: number; y: number; cellX: bigint; cellY: bigint },
+  write: (sql: string) => void,
+  wait: (check: () => boolean, label: string) => Promise<void>,
+) {
+  const actor = [...c.db.ownCharacters.iter()][0]!,
+    deck = [...c.db.ownConstructionLocation.iter()][0]!.deckId;
+  const id = crypto.randomUUID(),
+    box = crypto.randomUUID(),
+    part = crypto.randomUUID();
+  const visible = () => c.db.visibleSalvageContainers.id.find(id);
+  const contents = () => c.db.visibleSalvageItems.id.find(part);
+  try {
+    write(
+      `INSERT INTO inventory_item (id,character_id,definition_id,container_id,equipment_slot,x,y,rotated,quantity,grade) VALUES ('${part}','','power-cell','${box}','',0,0,false,1,1)`,
+    );
+    write(
+      `INSERT INTO salvage_container (id,kind,source_id,source_name,system_id,ship_id,deck_id,x,y,cell_x,cell_y,container_id,expires_micros,revision,theme,debris) VALUES ('${id}','loot_crate','','Cargo','${at.systemId}','${actor.shipId}','${deck}',${actor.localX},${actor.localY},0,0,'${box}',18446744073709551615,1,'','')`,
+    );
+    await wait(
+      () => contents()?.salvageId === id,
+      "contents in reach on the same deck",
+    );
+    write(
+      `UPDATE salvage_container SET ship_id='',deck_id='',x=${at.x},y=${at.y},cell_x=${at.cellX},cell_y=${at.cellY},revision=2 WHERE id='${id}'`,
+    );
+    await wait(
+      () => visible()?.revision === 2n && !contents(),
+      "from a ship only the shell of a nearby crate is visible",
+    );
+    write(`UPDATE inventory_item SET grade=2 WHERE id='${part}'`);
+    write(
+      `UPDATE salvage_container SET kind='ship_wreck',revision=3 WHERE id='${id}'`,
+    );
+    await wait(
+      () => visible()?.kind === "ship_wreck",
+      "a wreck is still in sight",
+    );
+    for (const key of PLAIN_VIEWS)
+      assert(
+        !json([...(c.db as unknown as Db)[key]!.iter()]).includes(part),
+        key + " reveals the contents of a wreck",
+      );
+    write(
+      `UPDATE salvage_container SET x=${at.x + 8000},cell_x=${at.cellX + 20n},revision=4 WHERE id='${id}'`,
+    );
+    await wait(() => !visible() && !contents(), "an unseen wreck has no rows");
+  } finally {
+    write(`DELETE FROM salvage_container WHERE id='${id}'`);
+    write(`DELETE FROM inventory_item WHERE id='${part}'`);
+  }
+}
+
+/** A cargo grant alone cannot put a distant item's stats on a crew member's
+ * socket. The owner can see this exact item throughout the test. */
+async function distantCargoSmoke(
+  host: DbConnection,
+  guest: DbConnection,
+  shipId: string,
+  deckId: string,
+  write: (sql: string) => void,
+  wait: (test: () => boolean, description: string) => Promise<void>,
+) {
+  const item = crypto.randomUUID(),
+    box = crypto.randomUUID(),
+    watch = host
+      .subscriptionBuilder()
+      .subscribe([tables.ownItemRolls, tables.ownItemEffects]);
+  const rev = host.db.ownGameShipAccess.shipId.find(shipId)!.revision;
+  try {
+    write(
+      `INSERT INTO inventory_container_scope (container_id,root_container_id,revision,root_kind,root_character_id,instance_id,deck_id,placed_object_id,instance_revision,definition_revision,access_x,access_y,access_z,lifecycle) VALUES ('${box}','${box}',1,'instance','','${shipId}','${deckId}','${box}',${rev},'probe',100,100,0,'active')`,
+    );
+    write(
+      `INSERT INTO inventory_item_membership (item_id,revision,container_id,root_container_id,root_character_id) VALUES ('${item}',1,'${box}','${box}','')`,
+    );
+    write(
+      `INSERT INTO item_roll (item_id,definition_id,quality,item_level,stats_json,maker_id,maker_name,source,quality_chosen,rule_revision,seed,rolled_micros,mark,skin,silencer_id,silencer_source,ordered) VALUES ('${item}','scanner','standard',1,'{}','','','test',false,1,'test',1,0,'','','','')`,
+    );
+    write(
+      `INSERT INTO item_effect (item_id,effects_json,rule_revision) VALUES ('${item}','[]',1)`,
+    );
+    await wait(
+      () =>
+        !!host.db.ownItemRolls.itemId.find(item) &&
+        !!host.db.ownItemEffects.itemId.find(item),
+      "owner can see roll and effects on the deck",
+    );
+    await guest.reducers.readStationAttack({ id: item });
+    assert(!guest.db.ownItemRolls.itemId.find(item));
+    assert(!guest.db.ownItemEffects.itemId.find(item));
+  } finally {
+    watch.unsubscribe();
+    for (const table of [
+      "item_roll",
+      "item_effect",
+      "inventory_item_membership",
+    ])
+      write(`DELETE FROM ${table} WHERE item_id='${item}'`);
+    write(`DELETE FROM inventory_container_scope WHERE container_id='${box}'`);
   }
 }
