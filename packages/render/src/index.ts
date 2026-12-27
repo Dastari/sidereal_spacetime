@@ -1873,10 +1873,13 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
-        ...ship,
-        state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
-      }));
+      // The lamps of a wreck are not only out: they went with its last blast.
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])]
+        .filter(({ wreck }) => !wreck)
+        .map((ship) => ({
+          ...ship,
+          state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
+        }));
     if (prefabBinding && vesselPresented) {
       const mine = state.practice ?? stateOf(own),
         aims =

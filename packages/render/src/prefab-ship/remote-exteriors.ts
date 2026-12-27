@@ -1216,6 +1216,7 @@ export function createRemoteShipExteriors(
             catalog: prototype.nativeAccess.catalog,
             /** A wreck or a ship without power: its lamps do not shine. */
             unlit: entry.lit === false,
+            wreck: entry.lit === false && !!entry.wounds?.shown().ended,
           };
       }
     },

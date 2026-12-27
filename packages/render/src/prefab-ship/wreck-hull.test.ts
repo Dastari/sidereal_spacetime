@@ -140,9 +140,14 @@ test("whoever comes later sees the torn hull, and a ship that is saved is whole 
   expect(twin.layerMask).not.toBe(0);
   expect(twin.sourceMesh.getTotalIndices()).not.toBe(source.getTotalIndices());
   expect(scene.meshes.filter((m) => m.name.endsWith(":bones"))).toHaveLength(1);
+  // The far version of a ship gets its paint late: the torn one then as well.
+  source.material = new PBRMaterial("late paint", scene);
+  for (let i = 0; i < 100; i++) layer.set("||x", 11500 + i);
+  const [late] = shown.getChildMeshes() as InstancedMesh[];
+  expect(late!.sourceMesh.material!.name).toBe("late paint");
   layer.set("", 12000);
   layer.set("", 12016);
   expect(shown.layerMask).not.toBe(0);
-  expect(twin.isDisposed()).toBe(true);
+  expect(late!.isDisposed()).toBe(true);
   scene.dispose();
 });

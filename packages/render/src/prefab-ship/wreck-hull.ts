@@ -9,6 +9,8 @@
  */
 import type { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { VertexBuffer as Buffers } from "@babylonjs/core/Buffers/buffer";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -24,6 +26,7 @@ import {
 import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
+import { finishRow, hasShipFinishes } from "./ship-finishes";
 import { addBar, noise, Shape, type Paint } from "./torn-metal";
 import { TORN_OUTLINE } from "./wreck-pieces";
 
@@ -194,6 +197,7 @@ export function charAt(
   );
 }
 
+const MATT = 1 - finishRow("rubber") / 16;
 interface TornMesh {
   positions: Float32Array;
   data: Map<string, { values: Float32Array; size: number }>;
@@ -205,6 +209,8 @@ export function* tornMesh(
   place: Matrix,
   tears: readonly Tear[],
   burn?: (x: number, z: number) => number,
+  /** The colours name the finish of the surface in their fourth number: nothing of a wreck is polished. */
+  finishes = false,
 ): Generator<void, TornMesh | undefined> {
   const count = from.getTotalVertices(),
     indices = from.getIndices(),
@@ -359,6 +365,7 @@ export function* tornMesh(
         (g * 0.72 + grey * 0.28) * 0.56 * (1 - black) + 0.0175 * black;
       values[at + 2] =
         (b * 0.72 + grey * 0.28) * 0.56 * (1 - black) + 0.018 * black;
+      if (finishes) values[at + 3] = MATT;
     }
   return {
     ...{ data, indices: Uint32Array.from(kept) },
@@ -581,6 +588,9 @@ export function* wreckBones(
 
 interface Kept {
   mesh?: Mesh;
+  /** What it was made of. The far version of a ship gets its shape and its paint some time after it is seen. */
+  material: Material | null;
+  corners: number;
   /** There is nothing left of it. */
   gone?: boolean;
 }
@@ -601,7 +611,7 @@ export function createWreckHull(
   ]);
   const twins = new Map<
     AbstractMesh,
-    { twin?: InstancedMesh; made: boolean; mask: number; on: boolean }
+    { twin?: InstancedMesh; kept?: Kept; mask: number; on: boolean }
   >();
   const ours = new WeakSet<AbstractMesh>();
   let work: Generator<void, void> | undefined;
@@ -638,14 +648,22 @@ export function createWreckHull(
     keys.set(mesh, key);
     return key;
   }
-  const keptOf = (mesh: InstancedMesh) =>
-    torn.get(mesh.sourceMesh)?.get(keyOf(mesh));
+  const keptOf = (mesh: InstancedMesh) => {
+    const from = mesh.sourceMesh,
+      kept = torn.get(from)?.get(keyOf(mesh));
+    return kept?.material === from.material &&
+      kept?.corners === from.getTotalVertices()
+      ? kept
+      : undefined;
+  };
   function* make(mesh: InstancedMesh): Generator<void, void> {
     const from = mesh.sourceMesh,
       key = keyOf(mesh);
     let known = torn.get(from);
     if (!known) torn.set(from, (known = new Map()));
-    if (known.has(key)) return;
+    if (keptOf(mesh)) return;
+    const { material } = from,
+      of = { material, corners: from.getTotalVertices() };
     const joint = key === "joint",
       holes = joint ? [] : tears(),
       place = mesh
@@ -657,10 +675,15 @@ export function createWreckHull(
         joint
           ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
           : (x, z) => charAt(holes, radiusM, x, z, drives),
+        material instanceof PBRMaterial && hasShipFinishes(material),
       );
     // Somebody else was quicker, or the ship is gone.
-    if (known.has(key) || from.isDisposed()) return;
-    if (!found?.indices.length) return void known.set(key, { gone: true });
+    if (keptOf(mesh) || from.isDisposed()) return;
+    const before = known.get(key)?.mesh;
+    if (!found?.indices.length) {
+      known.set(key, { ...of, gone: true });
+      return void before?.dispose(false, false);
+    }
     const made = canAppear(new Mesh(`${from.name}:torn`, scene));
     for (const [kind, { values, size }] of found.data) {
       made.setVerticesData(kind, values, false, size);
@@ -668,7 +691,7 @@ export function createWreckHull(
     }
     made.setIndices(found.indices);
     made.parent = from.parent;
-    made.material = from.material;
+    made.material = material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
     made.receiveShadows = from.receiveShadows;
@@ -676,10 +699,11 @@ export function createWreckHull(
     made.metadata = { role: "remote" };
     moldedLightRig(scene).include([made]);
     from.onDisposeObservable.addOnce(() => {
-      known.delete(key);
+      if (known.get(key)?.mesh === made) known.delete(key);
       made.dispose(false, false);
     });
-    known.set(key, { mesh: made });
+    known.set(key, { ...of, mesh: made });
+    before?.dispose(false, false);
   }
   return {
     /** Only ships that are copies of one design can be torn: not the own one, which is made of single meshes. */
@@ -703,14 +727,16 @@ export function createWreckHull(
         const kept = keptOf(mesh);
         let row = twins.get(mesh);
         if (!row) {
-          row = { made: false, mask: mesh.layerMask, on: false };
+          row = { mask: mesh.layerMask, on: false };
           twins.set(mesh, row);
           mesh.onDisposeObservable.addOnce(() => twins.delete(mesh));
           // A lamp or a pane is hidden by its dark twin in this picture, which then is what is torn.
           if (!kept) continue;
         }
-        if (kept && !row.made) {
-          row.made = true;
+        if (kept && row.kept !== kept) {
+          row.kept = kept;
+          row.twin?.dispose();
+          row.twin = undefined;
           const twin = kept.mesh?.createInstance(`${mesh.name}:torn`);
           if (twin) {
             ours.add(twin);
