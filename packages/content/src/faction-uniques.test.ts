@@ -38,7 +38,9 @@ it("names the secret faction in no item text", () => {
 
 it("shines cyan or pink on one gun, never both", () => {
   for (const [name, colours] of Object.entries(catalog.palettes)) {
-    const hues = [colours.emit, colours.emit_b, colours.glass].map((hex) => {
+    const third = "emit_c" in colours ? [colours.emit_c] : [];
+    const lights = [colours.emit, colours.emit_b, colours.glass, ...third];
+    const hues = lights.map((hex) => {
       const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
       // Pale and dark colours clash with nothing.
       return Math.max(...rgb) - Math.min(...rgb) < 0.35

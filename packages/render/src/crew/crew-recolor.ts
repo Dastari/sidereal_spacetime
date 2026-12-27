@@ -46,7 +46,7 @@ export function itemMaterialSlot(name: string): string | undefined {
 }
 
 /** Item slots that follow a character slot (crew-items-r001.json characterSlotLink). */
-export const ITEM_SLOT_LINK: Readonly<Record<string, CrewSlot>> = {
+export const ITEM_SLOT_LINK: Readonly<Record<string, CrewSlot | "emit_c">> = {
   primary: "suit_primary",
   secondary: "suit_secondary",
   accent: "accent",
@@ -54,6 +54,8 @@ export const ITEM_SLOT_LINK: Readonly<Record<string, CrewSlot>> = {
   dark: "dark",
   emit_a: "emit",
   emit_b: "emit_b",
+  // Some guns have a third light. No body has one, so only the item's own palette names it.
+  emit_c: "emit_c",
   glass: "glass",
 };
 
@@ -67,6 +69,7 @@ const ITEM_FAMILY: Readonly<Record<string, string>> = {
   grip: "rubber",
   emit_a: "emissive",
   emit_b: "emissive",
+  emit_c: "emissive",
   glass: "glass",
 };
 

@@ -26,10 +26,8 @@ export function placeItemModel(
   studyMaterials(
     [...asset.materials, ...(silencer?.materials ?? [])],
     crewItem &&
-      handheldPalette(
-        crewItem,
-        crewItem.look ? model.item?.palette : undefined,
-      ),
+      // The same colours as in the hand, not those the file was made with.
+      handheldPalette(crewItem, model.item?.palette),
     model.item?.families,
   );
   asset.addAllToScene();

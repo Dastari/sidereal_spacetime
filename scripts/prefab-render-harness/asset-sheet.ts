@@ -41,6 +41,7 @@ import {
   fleetMaterialChannel,
   fleetPieces,
 } from "../../packages/render/src/prefab-ship/fleet-components";
+import { repaintPlasmaLamp } from "../../packages/render/src/prefab-ship/gun-lamps";
 import cabinPins from "../../packages/render/src/prefab-ship/cabin-kit.json";
 
 import {
@@ -266,6 +267,8 @@ async function place(entry: Entry): Promise<TransformNode> {
       const paint = name && cabinPaint({ id: theme }, name);
       if (paint && mesh.material instanceof PBRMaterial)
         mesh.material.albedoColor.fromArray(paint);
+      if (mesh.material instanceof PBRMaterial)
+        repaintPlasmaLamp(entry.id, mesh.material, theme);
     }
   } else if (entry.from === "glb") {
     const wanted = entry.node && new RegExp(`^(?:${entry.node})(?::|$)`);

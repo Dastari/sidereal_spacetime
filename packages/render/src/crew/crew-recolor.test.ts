@@ -15,7 +15,11 @@ import {
   crewMaterialSlot,
   itemMaterialSlot,
 } from "./crew-recolor";
-import { studyMaterials, STUDY_EMISSIVE_SCALE } from "./crew-study-materials";
+import {
+  studyCrewPalette,
+  studyMaterials,
+  STUDY_EMISSIVE_SCALE,
+} from "./crew-study-materials";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import "@babylonjs/loaders/glTF";
 
@@ -35,6 +39,25 @@ describe("crew recolour", () => {
     expect(crewMaterialSlot("crew.emit_b")).toBe("emit_b");
     expect(crewMaterialSlot("crew.bogus")).toBeUndefined();
     expect(itemMaterialSlot("slot:emit_a@orion")).toBe("emit_a");
+  });
+
+  it("paints all three lights of a gun, not only the first two", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      lamps = ["emit_a", "emit_b", "emit_c"].map(
+        (slot) => new PBRMaterial(`slot:${slot}@orion`, scene),
+      );
+    const colours = { emit: "#5affed", emit_b: "#2fdcff", emit_c: "#a8e9ff" };
+    studyMaterials(
+      lamps,
+      studyCrewPalette({ skin: 0, hair: 0, eyes: 0 } as never, colours),
+    );
+    expect(
+      lamps.map((lamp) =>
+        lamp.emissiveColor.toGammaSpace().toHexString().toLowerCase(),
+      ),
+    ).toEqual(Object.values(colours));
+    engine.dispose();
   });
 
   it("hair / suit / skin recolour factor colour, keep COLOR_0 and follow family finishes", async () => {
