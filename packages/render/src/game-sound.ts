@@ -13,9 +13,9 @@ import {
 export { createMixer } from "./sound-engine";
 import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
-import {
+import type {
   createJumpDriveSound,
-  type JumpDriveSoundState,
+  JumpDriveSoundState,
 } from "./jump-drive-sound";
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
@@ -168,7 +168,24 @@ export function createSoundscape(
     }
   }
   const fieldDrive = createFieldSound(ctx, mix.scene, mix.ambience, admit);
-  const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
+  /** Few ships have one, so the sign-in page does not wait for it. */
+  let jumpDrive: ReturnType<typeof createJumpDriveSound> | undefined,
+    jumpDriveNow: JumpDriveSoundState | undefined,
+    jumpDriveAsked = false;
+  function soundJumpDrive(state: JumpDriveSoundState | undefined) {
+    jumpDriveNow = state;
+    jumpDrive?.update(state);
+    if (!state || jumpDriveAsked) return;
+    jumpDriveAsked = true;
+    import("./jump-drive-sound").then(
+      ({ createJumpDriveSound }) => {
+        if (disposed) return;
+        jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
+        jumpDrive.update(jumpDriveNow);
+      },
+      () => (jumpDriveAsked = false),
+    );
+  }
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
   const rounds = createRoundAudio(ctx, mix.contact, samples);
   const weapons = createWeaponSound(
@@ -500,7 +517,7 @@ export function createSoundscape(
       warn();
       ship.update(heard);
       fieldDrive.update(state.fieldDrive);
-      jumpDrive.update(state.jumpDrive);
+      soundJumpDrive(state.jumpDrive);
       // A crossing in progress needs its next edge even
       // when earlier rooms have exhausted the speculative allowance.
       for (const cue of state.soon ?? []) {
@@ -532,7 +549,7 @@ export function createSoundscape(
       ship.dispose();
       mix.dispose();
       fieldDrive.dispose();
-      jumpDrive.dispose();
+      jumpDrive?.dispose();
       for (const source of playing.keys()) {
         source.stop();
         source.disconnect();

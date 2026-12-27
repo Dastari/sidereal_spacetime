@@ -1,3 +1,5 @@
+import { newestPlan } from "./ships-newest";
+import { publishedDesignAboard } from "./developer-draft-vessel";
 import { patrolMinutes, STATION_JOBS } from "@sidereal/content/station-jobs";
 /** Changing the world from developer mode (#876), against the real module. */
 import { randomUUID } from "node:crypto";
@@ -1624,11 +1626,34 @@ describe("apply published developer:vessel design to a live ship", () => {
       neighbourCharBefore,
     );
 
+    // The next update of the ships leaves the published design in place, and it is named.
+    const newest = () => {
+      let row: { action: string; then?: string; target?: string } = {
+        action: "",
+      };
+      world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+        row = JSON.parse(newestPlan(ctx, admin.shipId));
+      });
+      return row;
+    };
+    const published = db().constructionInstance.id.find(admin.shipId)
+      .blueprintSha256 as string;
+    expect(newest().target).toBe(published);
+    run(admin.session, (ctx) =>
+      expect(publishedDesignAboard(ctx.db, admin.shipId)).toMatchObject({
+        revision: 1,
+      }),
+    );
+
     // 2. Undo restores exact prior blueprint & IDs
     const undoneClean = undo(appliedClean.operationId);
     expect(
       db().constructionInstance.id.find(admin.shipId).blueprintSha256,
     ).toBe(shaBefore);
+    expect(newest().target).not.toBe(published);
+    run(admin.session, (ctx) =>
+      expect(publishedDesignAboard(ctx.db, admin.shipId)).toBeUndefined(),
+    );
     expect(db().inventoryItem.id.find(preservedItemId)).toBeTruthy();
     expect(db().station.shipId.find(admin.shipId)!.id).toBe(helmIdBefore);
 

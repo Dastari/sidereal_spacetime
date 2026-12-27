@@ -3,6 +3,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { drawInterface } from "./interface-work";
+import { worldResolution } from "./world-resolution";
 
 /** The new place comes in over the old one. */
 const FADE_S = 0.25;
@@ -105,14 +106,17 @@ export function createLastPicture(
       if ((!resized && now - painted < 50) || !layer.isReady()) return true;
       const engine = scene.getEngine();
       const depth = engine.getDepthBuffer(),
-        viewport = engine.currentViewport;
+        viewport = engine.currentViewport,
+        resolution = worldResolution(engine);
       engine.setDepthBuffer(false);
+      resolution?.toScreen();
       try {
         engine.setViewport(whole);
         layer.render();
         drawInterface.get(scene)?.();
         painted = now;
       } finally {
+        resolution?.toWorld();
         if (viewport) engine.setViewport(viewport);
         engine.setDepthBuffer(depth);
       }

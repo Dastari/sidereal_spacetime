@@ -73,7 +73,7 @@ export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
   drawButton(
     ui,
     "nearby-eva-gear",
-    r.w >= 250 ? "EVA gear in reach · Open" : "EVA gear in reach",
+    r.w >= 250 ? "Space suit parts here · Open" : "Space suit here",
     r,
     open,
     { a11y: { description: "Open the storage with the missing suit parts." } },

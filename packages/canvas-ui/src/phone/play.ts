@@ -32,6 +32,8 @@ export type Play = {
   quick?: (i: number) => InventoryItem | undefined;
   /** Draws the message of the moment there. Nothing to say: false. */
   say: (area: Rect, extra?: readonly Message[]) => boolean;
+  /** Draws what the followed quest asks for next there, while there is nothing to say. */
+  goal?: (area: Rect) => void;
 };
 export const rect = (x: number, y: number, w: number, h = w): Rect => ({
   x,

@@ -18,6 +18,7 @@ import { starKind, starLook } from "@sidereal/content/stars";
 import type { StarSky } from "./stellar-parts";
 import { createStarRuntime, STAR_ENVELOPE } from "./stellar-runtime";
 import { createNativePlanetAtmosphere } from "./planet-atmosphere";
+import { createPlanetNight, towardsStar } from "./planet-night";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
 import {
@@ -33,6 +34,8 @@ import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 type Runtime = {
   root: TransformNode;
   update(projected: number, time: number, camera: Vector3): void;
+  /** Where its star is, of a planet. */
+  light?(camera: Vector3, star: Vector3 | undefined): void;
   ready(): boolean;
   lod(): number;
   error?(): string | undefined;
@@ -114,6 +117,7 @@ export function createReviewedSystemBodies(
   const selectedIds = new Set<string>();
   const scratchGlowMeshes = new Set<Mesh>();
   const tempPosition = new Vector3();
+  const starlight = new Vector3();
   const frustumPlanes: Plane[] = Array.from(
     { length: 6 },
     () => new Plane(0, 0, 1, 0),
@@ -267,9 +271,23 @@ export function createReviewedSystemBodies(
         );
         let atmosphere:
           ReturnType<typeof createNativePlanetAtmosphere> | undefined;
+        const night = createPlanetNight(
+          scene,
+          body.id,
+          planet.root,
+          descriptor.glow,
+          body.appearance,
+        );
         created = {
           root: planet.root,
           update: (projected) => planet.update(projected),
+          light(eye, star) {
+            night.update(eye, star);
+            atmosphere?.material.setVector3(
+              "lightDirection",
+              star ? night.star : (options.lightDirection ?? Vector3.Up()),
+            );
+          },
           ready: () => planet.stats().active !== undefined,
           lod: () => planet.stats().requestedLOD ?? 2,
           error: () => planet.stats().error,
@@ -277,6 +295,7 @@ export function createReviewedSystemBodies(
             for (const mesh of planet.root.getChildMeshes())
               if (mesh instanceof Mesh) glow.removeIncludedOnlyMesh(mesh);
             atmosphere?.material.dispose();
+            night.dispose();
             planet.dispose();
           },
         };
@@ -296,7 +315,10 @@ export function createReviewedSystemBodies(
         };
         planet.root.scaling.setAll(body.radius);
         await upload.wait(
-          atmosphere.material.forceCompilationAsync(atmosphere.mesh),
+          Promise.all([
+            atmosphere.material.forceCompilationAsync(atmosphere.mesh),
+            night.mesh.material!.forceCompilationAsync(night.mesh),
+          ]),
         );
         enqueueWebGPUPipelinePrewarm(scene, atmosphere.mesh, "planet-arrival");
       }
@@ -505,6 +527,11 @@ export function createReviewedSystemBodies(
               activeFrustum,
             );
           setBodyRenderEnabled(active.root, inView);
+          if (inView)
+            active.light?.(
+              camera,
+              towardsStar(body, bodies, starlight) ? starlight : undefined,
+            );
           if (inView) syncEntryGlow(entry, active);
           else entry.glowActive = false;
         } else {
