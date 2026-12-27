@@ -452,6 +452,7 @@ async function main() {
     onFloor: string | undefined;
   /** The thing the arms take up or put down, as the server would report it on the deck. */
   let startedAt: { x: number; y: number } | undefined;
+  let outsidePart = "";
   function layOnFloor(floor: RouteStep["floor"]) {
     const [kind, look = ""] = (floor?.load ?? "").split(":"),
       x = state.localX + (floor?.right ?? 0),
@@ -628,7 +629,11 @@ async function main() {
       if (step.outside || state.eva) {
         const { line, hull } = step.outside ?? {},
           eva = step.motion?.eva as VoxelCrewEva | undefined;
-        startedAt ??= { x: state.localX, y: state.localY };
+        // Each part of a take starts where the body is then.
+        const part = JSON.stringify(step.outside);
+        if (part !== outsidePart || !startedAt)
+          startedAt = { x: state.localX, y: state.localY };
+        outsidePart = part;
         const at = (to: { ahead: number; right?: number }) => ({
           x: startedAt!.x + (to.right ?? 0),
           y: startedAt!.y + to.ahead,
