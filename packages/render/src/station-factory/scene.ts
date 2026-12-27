@@ -10,6 +10,11 @@ import { machineTechnology, machineTool } from "@sidereal/content/factory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
+  lineCrateId,
+  linePartId,
+  readLinePart,
+} from "@sidereal/content/station-things";
+import {
   createLiveLines,
   type FactoryLineRow,
   type LiveLine,
@@ -320,13 +325,13 @@ export function createFactoryScene(
       [...lines].flatMap(([id, { line }]) =>
         line.layout.machines.flatMap((spot) => {
           const meshes = line.machine(spot.id);
-          return meshes ? [{ id: `${id}#${spot.id}`, meshes }] : [];
+          return meshes ? [{ id: linePartId(id, spot.id), meshes }] : [];
         }),
       ),
     /** Every large crate that is drawn now, and the nearest under the pointer (#1732). */
     stores: () =>
       [...lines].flatMap(([id, { line }]) =>
-        line.stores().map((spot) => `${id}#${spot.id}`),
+        line.stores().map((spot) => linePartId(id, spot.id)),
       ),
     pickStore(ray: Ray, maxAt: number) {
       let best: { id: string; at: number } | undefined;
@@ -334,7 +339,7 @@ export function createFactoryScene(
         const hit = line.pickStore(ray, best?.at ?? maxAt);
         if (hit)
           best = {
-            id: `${id}#${line.layout.stores[hit.index]!.id}`,
+            id: linePartId(id, line.layout.stores[hit.index]!.id),
             at: hit.at,
           };
       }
@@ -355,8 +360,8 @@ export function createFactoryScene(
           sort: hit.sort,
           id:
             hit.sort === "crate"
-              ? `${lineId}#${hit.index}:${hit.product ?? ""}`
-              : `${lineId}#${hit.index}`,
+              ? lineCrateId(lineId, hit.index, hit.product)
+              : linePartId(lineId, hit.index),
           at: hit.at,
         };
       }
@@ -368,29 +373,19 @@ export function createFactoryScene(
       id: string,
       into: Matrix,
     ): StationInspectModel | undefined {
-      const cut = id.lastIndexOf("#");
-      if (cut < 0) return undefined;
-      const lineId = id.slice(0, cut),
-        rest = id.slice(cut + 1),
-        known = lines.get(lineId);
+      const of = readLinePart(sort, id),
+        known = of && lines.get(of.line);
       if (!known) return undefined;
       if (sort === "store")
         return known.line.beltOrCrateModel(
           "store",
-          known.line.layout.stores.findIndex((spot) => spot.id === rest),
+          known.line.layout.stores.findIndex((spot) => spot.id === of.part),
           undefined,
           into,
         );
-      if (sort === "crate") {
-        const sep = rest.indexOf(":");
-        const index = Number(sep >= 0 ? rest.slice(0, sep) : rest),
-          product = sep >= 0 ? rest.slice(sep + 1) : undefined;
-        if (!Number.isInteger(index) || index < 0) return undefined;
-        return known.line.beltOrCrateModel("crate", index, product, into);
-      }
-      const index = Number(rest);
+      const index = Number(of.part);
       if (!Number.isInteger(index) || index < 0) return undefined;
-      return known.line.beltOrCrateModel("belt", index, undefined, into);
+      return known.line.beltOrCrateModel(sort, index, of.product, into);
     },
     dispose() {
       clear();
