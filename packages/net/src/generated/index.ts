@@ -584,6 +584,7 @@ import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
 import VisibleBusyScreensRow from "./visible_busy_screens_table";
+import VisibleCaptainsRow from "./visible_captains_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
@@ -2001,6 +2002,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleBusyScreensRow),
+  visibleCaptains: __table({
+    name: 'visible_captains',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleCaptainsRow),
   visibleCombatActions: __table({
     name: 'visible_combat_actions',
     indexes: [

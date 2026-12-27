@@ -487,6 +487,7 @@ export type SceneState = {
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
+  captains?: readonly import("./station-people/captains").CaptainSpot[];
   shopStock?: readonly ShopStock[];
   /** What the player bought last: whoever sold it says thanks. */
   shopPurchase?: import("./station-shops/attach").ShopPurchase;
@@ -4089,7 +4090,11 @@ async function buildWorld(
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
-        surround.complete ? "none" : insideStation ? "docked" : "all",
+        surround.complete || environment.jumpCovers
+          ? "none"
+          : insideStation
+            ? "docked"
+            : "all",
         padLiftM,
         performance.now() >= quietAt,
       )
@@ -5373,6 +5378,13 @@ async function buildWorld(
     /** Screen frames of tracked contacts, from the pose drawn this frame. */
     targetFrames(tracks: readonly SpaceTrack[]) {
       if (focusedBodyId) return;
+      // In a jump nothing of space is in the picture, so nothing gets a mark.
+      if (environment.jumpCovers)
+        return tracks.map(({ key, x }) =>
+          key || x !== undefined || !state.interior
+            ? ("gone" as const)
+            : undefined,
+        );
       const bodies = visibleBodies(performance.now());
       return projectTracks(
         tracks,
