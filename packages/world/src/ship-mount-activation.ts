@@ -2020,7 +2020,11 @@ function workingScanners(
     if (actor?.connected && isShipCrew(ctx, actor, actor.shipId))
       access = { shipId: actor.shipId, characterId: actor.id };
   }
-  if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
+  if (
+    !access ||
+    (!remote && ctx.db.evaBody.characterId.find(access.characterId))
+  )
+    return;
   const { shipId, characterId } = access;
   // Nobody to scan: the own position, which changes at every step of a flight, is not read.
   if (!longRange && visibleShipIds(ctx).length < 2) return;
@@ -2220,7 +2224,7 @@ export function syncScannerSight(
   for (const id of left) scannerSight.observerId.delete(id);
 }
 
-function targetSignature(
+export function targetSignature(
   ctx: ReadContext,
   id: string,
   station: boolean,
@@ -2307,9 +2311,10 @@ function fittedSignature(
 export function ownScannerPlot(
   ctx: ReadContext,
   scenes?: Map<string, ReturnType<typeof signalsFor>>,
+  remote?: { shipId: string; characterId: string; systemId: string },
   survey?: import("./scanner-survey").FlightSurvey,
 ) {
-  const working = workingScanners(ctx, true);
+  const working = workingScanners(ctx, true, remote);
   if (!working) return [];
   // The access check above ties the source to the occupied deck. Reading
   // exact motion or all nearby ships here would wake the view every tick.
@@ -2317,16 +2322,17 @@ export function ownScannerPlot(
     working.characterId,
   );
   if (
-    ctx.db.worldAdmission
+    !remote &&
+    (ctx.db.worldAdmission
       ? !admission ||
         admission.shipId !== working.shipId ||
         !admission.owner.isEqual(ctx.sender)
-      : !visibleShipIds(ctx).includes(working.shipId)
+      : !visibleShipIds(ctx).includes(working.shipId))
   )
     return [];
   const { scan, now, identify, characterId, rig } = working,
     { doc } = rig;
-  const at = admission ?? shipMotionOf(ctx.db, working.shipId);
+  const at = remote ?? admission ?? shipMotionOf(ctx.db, working.shipId);
   if (!at) return [];
   let scene =
     survey?.scene(working.shipId, at.systemId) ?? scenes?.get(at.systemId);
@@ -2406,7 +2412,13 @@ export function ownScannerPlot(
   for (const row of survey?.near(source, maxRangeSq) ?? ships) {
     if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
     const d2 = (row.x - source.x) ** 2 + (row.y - source.y) ** 2;
-    if (d2 <= SPACE_DISCOVERY_RADIUS_METERS ** 2 || d2 > maxRangeSq) continue;
+    if (
+      row.shipId === source.shipId ||
+      row.shipId === admission?.shipId ||
+      (!remote && d2 <= SPACE_DISCOVERY_RADIUS_METERS ** 2) ||
+      d2 > maxRangeSq
+    )
+      continue;
     if (
       !receivers.some(
         ({ arc, rangeSq, origin: [x, y] }) =>
@@ -2450,7 +2462,7 @@ export function ownScannerPlot(
   }
   // An active return has no plan, contents or stable world id. Test the shell itself,
   // not its centre as an object inside its own walls.
-  if (mark) {
+  if (!remote && mark) {
     const giants = giantsIn(ctx.db, source.systemId);
     if (!giants.some((g) => isInside(g, source)))
       for (const { row } of giants) {

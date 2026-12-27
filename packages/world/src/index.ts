@@ -1,3 +1,5 @@
+import * as remote from "./scanner-remote";
+import * as beacon from "./scanner-beacon";
 import {
   endScans,
   rememberScans,
@@ -1336,6 +1338,8 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     scannerMemory,
+    scannerShare: remote.scannerShare,
+    scannerBeacon: beacon.scannerBeacon,
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
@@ -4284,6 +4288,29 @@ export const visibleShieldImpacts = db.view(
     ...shields.visibleShieldImpacts(ctx),
     ...stationDefence.visibleStationShieldImpacts(ctx),
   ]),
+);
+export const ownRemoteScans = db.view(
+  { name: "own_remote_scans", public: true },
+  t.array(scannerPlotProjection),
+  auth.gameView((ctx) => remote.remoteReturns(ctx)),
+);
+export const ownScannerShares = db.view(
+  { name: "own_scanner_shares", public: true },
+  t.array(remote.grantProjection),
+  auth.gameView(remote.ownScannerShares),
+);
+export const setScannerShare = db.reducer(
+  { grantId: t.string(), revision: t.u64(), allow: t.bool() },
+  auth.gameAction(remote.setScannerShare),
+);
+export const deployScanner = db.reducer(
+  {
+    scannerId: t.string(),
+    cellId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(beacon.deployScanner)),
 );
 export const ownScannerHistory = db.view(
   { name: "own_scanner_history", public: true },

@@ -9,10 +9,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
-import {
-  EXPLORATION_CHUNK_M,
-  EXPLORATION_PAGE_CHUNKS,
-} from "@sidereal/sim/exploration";
+import { remoteReturns, onPage } from "./scanner-remote";
 import type world from "./index";
 import { ownScannerPlot } from "./ship-mount-activation";
 import { scannerMarks } from "./scanner-marks";
@@ -114,13 +111,17 @@ export function rememberScans(
 ) {
   if (!db.scannerMemory) return;
   const survey = flightSurvey(db);
+  const scenes = new Map<
+    string,
+    ReturnType<typeof import("./scanner-signals").signalsFor>
+  >();
   for (const { id: characterId, owner: sender } of crew) {
     const ctx = { db, sender },
       current = db.scannerMemory.characterId.find(characterId);
     const origin = spaceObserver(ctx);
     if (!origin || origin.admitted.characterId !== characterId) continue;
     const { shipId, systemId } = origin.admitted;
-    const plot = ownScannerPlot(ctx, undefined, survey)[0];
+    const plot = ownScannerPlot(ctx, undefined, undefined, survey)[0];
     const contacts: Contact[] =
       plot?.echoes.map((e) => ({ ...e, systemId, receiver: shipId })) ?? [];
     // Reuse this step's personal 400 m visibility answer. A suit has no
@@ -153,6 +154,9 @@ export function rememberScans(
           channel: "Visual",
         });
       }
+    if (db.explorationFocus.characterId.find(characterId))
+      for (const remote of remoteReturns(ctx, scenes))
+        for (const echo of remote.echoes) contacts.push({ ...echo, systemId });
     if (!contacts.length && !current) continue;
     const log = recordFixes(
       current?.log,
@@ -163,18 +167,6 @@ export function rememberScans(
     else if (current.log !== log)
       db.scannerMemory.characterId.update({ characterId, log });
   }
-}
-const PAGE = EXPLORATION_CHUNK_M * EXPLORATION_PAGE_CHUNKS;
-export function onPage(
-  focus: { pageX: number; pageY: number; systemId: string } | null | undefined,
-  point: { x: number; y: number; systemId: string },
-) {
-  return (
-    !!focus &&
-    point.systemId === focus.systemId &&
-    Math.abs(Math.floor(point.x / PAGE) - focus.pageX) <= 1 &&
-    Math.abs(Math.floor(point.y / PAGE) - focus.pageY) <= 1
-  );
 }
 export function ownScannerHistory(
   ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">,

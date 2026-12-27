@@ -3891,6 +3891,9 @@ export type OwnReadingRow = __Infer<typeof OwnReadingRow>;
 export const OwnRearmStation = __t.object("OwnRearmStation", {});
 export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 
+export const OwnRemoteScans = __t.object("OwnRemoteScans", {});
+export type OwnRemoteScans = __Infer<typeof OwnRemoteScans>;
+
 export const OwnRepairBays = __t.object("OwnRepairBays", {});
 export type OwnRepairBays = __Infer<typeof OwnRepairBays>;
 
@@ -3952,6 +3955,9 @@ export type OwnScannerHistory = __Infer<typeof OwnScannerHistory>;
 
 export const OwnScannerPlot = __t.object("OwnScannerPlot", {});
 export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
+
+export const OwnScannerShares = __t.object("OwnScannerShares", {});
+export type OwnScannerShares = __Infer<typeof OwnScannerShares>;
 
 export const OwnScene = __t.object("OwnScene", {});
 export type OwnScene = __Infer<typeof OwnScene>;
@@ -4872,6 +4878,14 @@ export const ScanPass = __t.object("ScanPass", {
 });
 export type ScanPass = __Infer<typeof ScanPass>;
 
+export const ScannerBeacon = __t.object("ScannerBeacon", {
+  characterId: __t.string(),
+  pileId: __t.string(),
+  scannerId: __t.string(),
+  cellId: __t.string(),
+});
+export type ScannerBeacon = __Infer<typeof ScannerBeacon>;
+
 export const ScannerContact = __t.object("ScannerContact", {
   shipId: __t.string(),
   sourceId: __t.string(),
@@ -4931,6 +4945,13 @@ export const ScannerSector = __t.object("ScannerSector", {
   rangeM: __t.f64(),
 });
 export type ScannerSector = __Infer<typeof ScannerSector>;
+
+export const ScannerShare = __t.object("ScannerShare", {
+  grantId: __t.string(),
+  revision: __t.u64(),
+  expiresMicros: __t.u64(),
+});
+export type ScannerShare = __Infer<typeof ScannerShare>;
 
 export const ScannerSight = __t.object("ScannerSight", {
   observerId: __t.string(),
@@ -5069,6 +5090,12 @@ export const SharedBodyMotionProjection = __t.object("SharedBodyMotionProjection
   serverTick: __t.u64(),
 });
 export type SharedBodyMotionProjection = __Infer<typeof SharedBodyMotionProjection>;
+
+export const SharedScanner = __t.object("SharedScanner", {
+  grantId: __t.string(),
+  revision: __t.u64(),
+});
+export type SharedScanner = __Infer<typeof SharedScanner>;
 
 export const SharedShipDescriptionProjection = __t.object("SharedShipDescriptionProjection", {
   shipId: __t.string(),

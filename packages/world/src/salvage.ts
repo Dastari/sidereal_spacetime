@@ -500,7 +500,7 @@ function wreckOf(ctx: Pick<Context, "db">, shipId: string) {
 }
 
 /** A pile in space with nothing in it yet. */
-function newPile(
+export function newPile(
   ctx: Context,
   of: {
     kind: "ship_wreck" | "scrap" | "ore_chunk" | "loot_crate";

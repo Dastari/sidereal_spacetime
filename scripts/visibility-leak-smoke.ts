@@ -8,6 +8,7 @@
  * interior: A's character (crew position inside), deck, instance, containers, items, fittings or
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
+import { EXPLORATION_CHUNK_M } from "@sidereal/sim/exploration";
 import { createConnectionResources } from "../packages/net/src/connection-resources";
 import { crewSight } from "../packages/net/src/crew-sight";
 import assert from "node:assert/strict";
@@ -164,6 +165,8 @@ const PRIVATE_TABLES = [
   "station_crane_orders",
   "scanner_mark_key",
   "scanner_memory",
+  "scanner_share",
+  "scanner_beacon",
   "lasting_secret",
   "area_pass_switch",
   "crew_pass_switch",
@@ -441,6 +444,12 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal(spy.db.ownScannerShares.count(), 0n);
+    assert.equal(
+      spy.db.ownRemoteScans.count(),
+      0n,
+      "no remote source without focus",
+    );
     assert(
       !spy.db.ownScannerPlot.sourceId.find(ownShip.id),
       "no other ship's plot",
@@ -1210,6 +1219,46 @@ export async function visitorRepairSmoke(
       ),
       key + " after passenger revocation",
     );
+  const motion = host.db.visibleShipMotion.shipId.find(shipId)!;
+  const focus = (active: boolean) =>
+    spy.reducers.setExplorationFocus({
+      active,
+      systemId: motion.systemId,
+      chunkX: Math.floor(motion.x / EXPLORATION_CHUNK_M),
+      chunkY: Math.floor(motion.y / EXPLORATION_CHUNK_M),
+    });
+  const remote = () => [...spy.db.ownRemoteScans.iter()];
+  await focus(true);
+  await share(true, 2n);
+  const grantId = shipId + ":" + actor.id + ":inventory.transfer";
+  await wait(
+    () => spy.db.ownShipInventoryGrants.id.find(grantId)?.revision === 3n,
+    "grant restored",
+  );
+  assert.deepEqual(remote(), []);
+  const remoteAccess = (allow: boolean) =>
+    host.reducers.setScannerShare({ grantId, revision: 3n, allow });
+  await remoteAccess(true);
+  await wait(
+    () => !!remote()[0]?.arcs.length,
+    "shared scanner on the selected map page",
+  );
+  assert(!json(remote()).includes(shipId));
+  assert.equal(spy.db.ownScannerShares.count(), 0n);
+  await focus(false);
+  await wait(() => !remote().length, "closing the map stops the remote scan");
+  await focus(true);
+  await wait(() => !!remote().length, "map reopened");
+  await remoteAccess(false);
+  await wait(() => !remote().length, "the owner stopped sharing");
+  await remoteAccess(true);
+  await wait(() => !!remote().length, "owner allows the scan again");
+  await share(false, 3n);
+  await wait(
+    () => !remote().length,
+    "revocation removes a shared scanner on the same subscription",
+  );
+  await focus(false);
 }
 
 /** Take a materialized row from in range to far away without changing

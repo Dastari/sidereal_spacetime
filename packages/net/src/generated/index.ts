@@ -104,6 +104,7 @@ import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
 import DeliverStationHaulReducer from "./deliver_station_haul_reducer";
 import DeliverStationOrderReducer from "./deliver_station_order_reducer";
+import DeployScannerReducer from "./deploy_scanner_reducer";
 import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
@@ -297,6 +298,7 @@ import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
 import SetRepairBayPaceReducer from "./set_repair_bay_pace_reducer";
 import SetRunningDarkReducer from "./set_running_dark_reducer";
+import SetScannerShareReducer from "./set_scanner_share_reducer";
 import SetScreenUseReducer from "./set_screen_use_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
@@ -501,6 +503,7 @@ import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policie
 import OwnReactionsRow from "./own_reactions_table";
 import OwnReadingRow from "./own_reading_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
+import OwnRemoteScansRow from "./own_remote_scans_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
@@ -511,6 +514,7 @@ import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerHistoryRow from "./own_scanner_history_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
+import OwnScannerSharesRow from "./own_scanner_shares_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnScreenFeedsRow from "./own_screen_feeds_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
@@ -1422,6 +1426,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRearmStationRow),
+  ownRemoteScans: __table({
+    name: 'own_remote_scans',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRemoteScansRow),
   ownRepairBays: __table({
     name: 'own_repair_bays',
     indexes: [
@@ -1492,6 +1503,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScannerPlotRow),
+  ownScannerShares: __table({
+    name: 'own_scanner_shares',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScannerSharesRow),
   ownScene: __table({
     name: 'own_scene',
     indexes: [
@@ -2567,6 +2585,7 @@ const reducersSchema = __reducers(
   __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),
   __reducerSchema("deliver_station_haul", DeliverStationHaulReducer),
   __reducerSchema("deliver_station_order", DeliverStationOrderReducer),
+  __reducerSchema("deploy_scanner", DeployScannerReducer),
   __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
@@ -2760,6 +2779,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_repair_bay", SetRepairBayReducer),
   __reducerSchema("set_repair_bay_pace", SetRepairBayPaceReducer),
   __reducerSchema("set_running_dark", SetRunningDarkReducer),
+  __reducerSchema("set_scanner_share", SetScannerShareReducer),
   __reducerSchema("set_screen_use", SetScreenUseReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),

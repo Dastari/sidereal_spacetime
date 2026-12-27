@@ -58,6 +58,10 @@ export function openExploration(
     source.onUpdate(invalidate);
     source.onDelete(invalidate);
   }
+  const remote = c.db.ownRemoteScans;
+  remote.onInsert(schedule);
+  remote.onUpdate(schedule);
+  remote.onDelete(schedule);
   discoveries.onInsert(schedule);
   discoveries.onUpdate(schedule);
   discoveries.onDelete(schedule);
@@ -79,6 +83,7 @@ export function openExploration(
     })
     .subscribe([
       tables.ownExplorationChunks,
+      tables.ownRemoteScans,
       tables.ownGiantDiscoveries,
       tables.ownScannerPlot,
     ]);
@@ -96,8 +101,25 @@ export function openExploration(
         : [];
     },
     get scanner() {
-      if (ready && !closed && sourceId) {
-        return sensorPicture(c, characterId, systemId, sourceId);
+      if (ready && !closed) {
+        const own = sensorPicture(c, characterId, systemId, sourceId ?? "");
+        const remote = [...c.db.ownRemoteScans.iter()].filter(
+          (r) => r.systemId === systemId,
+        );
+        const echoes = new Map(own.echoes.map((e) => [e.contactId, e]));
+        for (const plot of remote)
+          for (const echo of plot.echoes)
+            echoes.set(echo.contactId, { ...echo, appearedMs: 0 });
+        return {
+          ...own,
+          arcs: [
+            ...own.arcs,
+            ...remote.flatMap((p) =>
+              p.arcs.map((a) => ({ ...a, absolute: true })),
+            ),
+          ],
+          echoes: [...echoes.values()],
+        };
       }
     },
     get ready() {
@@ -132,6 +154,9 @@ export function openExploration(
         source.removeOnUpdate(invalidate);
         source.removeOnDelete(invalidate);
       }
+      remote.removeOnInsert(schedule);
+      remote.removeOnUpdate(schedule);
+      remote.removeOnDelete(schedule);
       discoveries.removeOnInsert(schedule);
       discoveries.removeOnUpdate(schedule);
       discoveries.removeOnDelete(schedule);

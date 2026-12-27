@@ -123,7 +123,12 @@ export type Navigation = {
 export type Survey = {
   giants?: readonly (Point & { id: string; seenMicros: bigint })[];
   scanner?: {
-    arcs: (Point & { arcDeg: number; boresightRad: number; rangeM: number })[];
+    arcs: (Point & {
+      absolute?: boolean;
+      arcDeg: number;
+      boresightRad: number;
+      rangeM: number;
+    })[];
     echoes: (Omit<ChartContact, "name" | "heading" | "shipId"> & {
       contactId: string;
       platform: boolean;
@@ -1010,11 +1015,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     for (const a of survey?.scanner?.arcs ?? []) {
       const radius = a.rangeM / scale;
       if (radius < 6) continue;
-      const centre = chart.project({
-        x: ship.x + Math.cos(heading) * a.x - Math.sin(heading) * a.y,
-        y: ship.y + Math.sin(heading) * a.x + Math.cos(heading) * a.y,
-      });
-      const angle = -Math.PI / 2 - heading - a.boresightRad,
+      const centre = chart.project(
+        a.absolute
+          ? a
+          : {
+              x: ship.x + Math.cos(heading) * a.x - Math.sin(heading) * a.y,
+              y: ship.y + Math.sin(heading) * a.x + Math.cos(heading) * a.y,
+            },
+      );
+      const angle = -Math.PI / 2 - (a.absolute ? 0 : heading) - a.boresightRad,
         half = (a.arcDeg * Math.PI) / 360;
       c.beginPath();
       if (a.arcDeg < 360) c.moveTo(centre.x, centre.y);
