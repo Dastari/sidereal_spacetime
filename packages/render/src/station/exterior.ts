@@ -25,6 +25,7 @@ import {
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
+import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -910,7 +911,12 @@ export function createStationExteriors(
   function leave(id: string, own: Entry, jumping: boolean) {
     if (!own.built || (jumping && own.opened.size)) return own.dispose();
     if (!jumping) {
-      if (!options.fadeInMs || !own.at || !own.root.isEnabled(false))
+      if (
+        !options.fadeInMs ||
+        appearFades(scene)?.still ||
+        !own.at ||
+        !own.root.isEnabled(false)
+      )
         return own.dispose();
       own.crew?.dispose();
       own.crew = undefined;

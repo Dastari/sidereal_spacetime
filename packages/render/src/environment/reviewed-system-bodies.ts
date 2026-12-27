@@ -440,6 +440,7 @@ export function createReviewedSystemBodies(
               if (!fades.leaving(node))
                 fades.leave(node, () => node.setEnabled(false));
               entry.active!.runtime!.shine?.(fades.share(node));
+              entry.faded = true;
             } else {
               fades?.drop(node);
               node.setEnabled(false);

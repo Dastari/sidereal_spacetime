@@ -8,6 +8,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { createAppearFades } from "../appear-fade";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
 import { createStarRuntime } from "./stellar-runtime";
 import { starLook } from "@sidereal/content/stars";
@@ -23,9 +24,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.resetAllMocks();
 });
-function fixture() {
+function fixture(fading = false) {
   const engine = new NullEngine(),
     scene = new Scene(engine),
+    fades = fading ? createAppearFades(scene) : undefined,
     root = new TransformNode("environment", scene);
   const glow = {
     addIncludedOnlyMesh: vi.fn(),
@@ -68,6 +70,7 @@ function fixture() {
   };
   return {
     scene,
+    fades,
     glow,
     manager,
     body,
@@ -122,6 +125,44 @@ it("disposes a late cancelled result without publishing it", async () => {
     await Promise.resolve();
     expect(late.dispose).toHaveBeenCalledOnce();
     expect(f.manager.stats().retainedBodies).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+it("lets a body that a larger one displaces fade at its place in the world", async () => {
+  const f = fixture(true),
+    fades = f.fades!;
+  try {
+    let now = 0;
+    const pass = (ms: number) => {
+      for (const end = now + ms; now < end;) fades.step((now += 50));
+    };
+    fades.settle();
+    pass(1100);
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
+    );
+    const three = ["a", "b", "c"].map((id, i) => f.body(id, (i + 1) * 10)),
+      node = () => f.scene.getTransformNodeByName("c")!;
+    f.update(three);
+    await Promise.resolve();
+    f.update(three);
+    // Worked out only now: it comes into view.
+    expect(fades.share(node())).toBe(0);
+    pass(4000);
+    f.update(three);
+    expect(fades.fades(node())).toBe(false);
+    const four = [...three, { ...f.body("d"), radius: 300 }];
+    f.update(four);
+    pass(250);
+    f.update(four);
+    expect(node().isEnabled(false)).toBe(true);
+    expect(fades.share(node())).toBeCloseTo(0.5);
+    pass(400);
+    f.update(four);
+    expect(f.scene.getTransformNodeByName("c")?.isEnabled(false) ?? false).toBe(
+      false,
+    );
   } finally {
     f.dispose();
   }
