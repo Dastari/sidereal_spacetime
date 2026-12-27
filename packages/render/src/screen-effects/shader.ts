@@ -132,11 +132,15 @@ void main(){
   // 2. The picture itself.
   vec3 c=at(uv);
   if(place.x+storm.z>0.0){
-    // Keep the unshifted sample as a mask. A tear cannot drag detail into a black room.
+    // Keep the unshifted picture as a mask. A tear cannot drag detail into a black room. The black slots of a vent
+    // or a dark outline are no room: as single points they would stay behind as dots, so the nearest points count too.
     float apart=tear*0.0042*moves;
+    vec2 near=pixel.xy*4.0;
+    float lit=max(luma(c),max(max(luma(at(uv+vec2(near.x,0.0))),luma(at(uv-vec2(near.x,0.0)))),
+      max(luma(at(uv+vec2(0.0,near.y))),luma(at(uv-vec2(0.0,near.y))))));
     vec3 warm=at(uv+shift+vec2(apart,0.0)),cool=at(uv+shift-vec2(apart,0.0));
     vec3 split=warm*vec3(0.93,0.54,0.12)+cool*vec3(0.07,0.46,0.88);
-    c=mix(c,split,smoothstep(0.02,0.22,tear)*smoothstep(0.0,0.025,luma(c)));
+    c=mix(c,split,smoothstep(0.02,0.22,tear)*smoothstep(0.0,0.025,lit));
   }
   if(stun>0.0){
     vec2 second=vec2(0.016+0.006*sin(t*1.1)*moves,0.005)*stun;
