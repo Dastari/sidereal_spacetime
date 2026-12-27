@@ -4,6 +4,7 @@ import type {
   PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { dice } from "./ship-impacts";
 import {
   Shape,
   type CombatBatch,
@@ -204,8 +205,62 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     hitY,
     diameter: Math.max(1, 2 * model.radiusM),
     tint: shieldTint(row.strength),
-    power: 1.15 + 0.45 * clamp(row.absorbed / 80),
+    broken: row.strength < BROKEN,
+    seed: Number(row.sequence % 9973n),
+    power:
+      1.15 +
+      0.45 * clamp(row.absorbed / 80) +
+      (row.strength < BROKEN ? 0.4 : 0),
   };
+}
+/** The field has nothing left here after this hit: it breaks. */
+const BROKEN = 0.015,
+  SHARDS = 30,
+  SHARD_S = 1.4;
+type Pulse = NonNullable<ReturnType<typeof wave>>;
+/** Pieces of a field that gave way fly off its rim, the first where it was hit. */
+function shatter(
+  { root, loop, origin, tint, width, reach, roof, seed }: Pulse,
+  seconds: number,
+  batch: CombatBatch,
+  reduced: boolean,
+) {
+  const c = Math.cos(root.rotation.y),
+    s = Math.sin(root.rotation.y),
+    { points, length } = loop,
+    middle = points.findIndex((p) => p.distance >= origin),
+    span = Math.min(0.24, (reach * 0.5) / length) * points.length,
+    size = width ** 0.6;
+  for (let i = 0; i < SHARDS; i++) {
+    const h = dice(seed + i * 13),
+      g = dice(seed * 3 + i * 7),
+      along = (i / (SHARDS - 1) - 0.5) * 2,
+      t = seconds - 0.28 * Math.abs(along) - 0.05 * h,
+      v = t / (SHARD_S * (0.45 + 0.55 * g));
+    if (t <= 0 || v >= 1) continue;
+    const at = Math.round(middle + along * span) + points.length * 2,
+      p = points[at % points.length]!,
+      // Out of the field and away from the hit, slower and slower.
+      far = reduced ? 0 : size * (2 + 7 * h) * (1 - (1 - v) ** 1.8),
+      slide = reduced ? 0 : along * size * (1 + 4 * g) * v,
+      x = p.x + p.nx * far - p.ny * slide,
+      y = p.y + p.ny * far + p.nx * slide,
+      r = size * (0.3 + 0.75 * g * g),
+      flip = 0.3 + 0.7 * Math.abs(Math.cos(t * (2 + 5 * h) + g * 6)),
+      turn = g * 6.283 + (reduced ? 0 : (h - 0.5) * 7 * t),
+      px = root.position.x + c * x - s * y,
+      pz = root.position.z - s * x - c * y,
+      left = (1 - v) ** 1.3;
+    batch.piece(
+      ...([Shape.Chip, px, roof + 0.1, pz, r, turn, tint] as const),
+      ...([0.5 * left, h, r * flip] as const),
+    );
+    // The edge that broke is the bright part of it.
+    batch.piece(
+      ...([Shape.Beam, px, roof + 0.12, pz, r * 1.15, turn, tint] as const),
+      ...([1.3 * left, 0, 0.12 * size + 0.1 * r * flip] as const),
+    );
+  }
 }
 const blank = (): RibbonPoint => ({
   x: 0,
@@ -217,7 +272,7 @@ const blank = (): RibbonPoint => ({
 });
 export function createShieldWaves() {
   const seen = new Map<string, bigint>();
-  const waves: NonNullable<ReturnType<typeof wave>>[] = [];
+  const waves: Pulse[] = [];
   let a = blank(),
     b = blank();
   return (
@@ -275,6 +330,8 @@ export function createShieldWaves() {
             tint,
             t,
           );
+      if (pulse.broken)
+        shatter(pulse, (now - pulse.start) / 1000, batch, reduced);
       const radius = reduced ? 0 : t * pulse.reach;
       const { width } = pulse;
       const fade = (1 - t * t) * pulse.power;
@@ -308,7 +365,8 @@ export function createShieldWaves() {
             b.x,
             pulse.roof,
             b.z,
-            1.85 * Math.min(2, scale),
+            (pulse.broken ? 1.6 * pulse.width + 1.5 : 1.85) *
+              Math.min(2, scale),
             tint,
             (1 - t) ** 3 * (reduced ? 0.36 : 1.7),
           );

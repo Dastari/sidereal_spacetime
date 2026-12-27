@@ -159,7 +159,7 @@ export const STRONG_FLASHES = 3;
 const STRONG_M = 2;
 
 /** The same dice on every machine. */
-const dice = (n: number) => {
+export const dice = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
