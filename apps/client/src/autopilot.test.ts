@@ -115,9 +115,20 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   );
   expect(notice("a", over, 0)?.lines).toEqual(["No power."]);
   notice("a", quiet, 0);
-  expect(notice("a", { ...over, reason: "Manual control" }, 0)).toBeUndefined();
+  expect(notice("a", { ...over, reason: "Manual control" }, 0)?.title).toBe(
+    "Autopilot off · Manual control",
+  );
+  notice("a", quiet, 0);
+  expect(notice("a", { ...over, reason: "Stopped" }, 0)?.title).toBe(
+    "Autopilot off · Stop command",
+  );
   // Nobody flies the ship: one line while it stops, and nothing more when it stands.
   const left = { ...quiet, stage: "Stopping", reason: "Nobody at the helm" };
+  const helm = createAutopilot();
+  helm.follow("a", left);
+  expect(helm.ordered).toBe(false);
+  helm.follow("a", quiet);
+  expect(helm.ordered).toBe(true);
   expect(notice("a", left, 0)?.lines).toEqual([
     "The ship comes to rest by itself.",
   ]);
