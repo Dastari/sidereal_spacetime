@@ -14,3 +14,13 @@ it("stands in the middle, and beside the list of jobs when that reaches there", 
   // A phone: no room beside it.
   expect(contextNoticeArea(390, 158, 0)).toEqual({ x: 12, w: 366 });
 });
+
+it("fits a gain or step between the selected station and the tracker", () => {
+  for (const limit of [360, 380, 430]) {
+    const area = contextNoticeArea(960, 724, 348, limit);
+    expect(area.x).toBeGreaterThanOrEqual(356);
+    expect(area.x + area.w).toBeLessThanOrEqual(716);
+  }
+  // When the list must move down, the station still stays on the left.
+  expect(contextNoticeArea(800, 564, 348).x).toBeGreaterThanOrEqual(356);
+});

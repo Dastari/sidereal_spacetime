@@ -48,7 +48,7 @@ async function main() {
   const { drawText } =
     await import("../../packages/canvas-ui/src/kit/display/text");
   const { drawStationWayNotice } =
-    await import("../../packages/canvas-ui/src/station-lift");
+    await import("../../packages/canvas-ui/src/way-notice");
   const { SceneInstrumentation } =
     await import("@babylonjs/core/Instrumentation/sceneInstrumentation");
   const { openDroneService } =

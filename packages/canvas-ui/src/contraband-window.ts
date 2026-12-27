@@ -110,7 +110,7 @@ export function createContrabandWindow(
     const line = view.notice ?? {
       text:
         view.closed ??
-        "Banned here. The Common Watch takes it away from whoever it finds with it.",
+        "The Common Watch can confiscate this at stations it patrols.",
       tone: undefined,
     };
     clampLines(ui, line.text, r.w - 4, 3, 14).lines.forEach((text, i) =>

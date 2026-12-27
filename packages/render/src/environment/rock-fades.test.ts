@@ -50,7 +50,7 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
   expect(remove).toHaveBeenCalledTimes(2);
   expect(fades.leaving(piece.node)).toBe(true);
   // It still throws its shadow, which shrinks.
-  expect([...rocks.leaving()]).toEqual([{ x: 5, y: 0, height: 0, radius: 2 }]);
+  expect([...rocks.leaving()]).toEqual([{ node: piece.node, share: 1 }]);
   expect(rocks.back("a~0.1")).toBe(piece);
   expect(fades.leaving(piece.node)).toBe(false);
 

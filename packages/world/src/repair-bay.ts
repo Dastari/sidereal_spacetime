@@ -857,7 +857,8 @@ function targets(
     const mount = input.components.find(
       (p) => p.id === r.objectId && p.componentId === r.componentId,
     );
-    if (!mount || !r.objectId.startsWith("mount:")) continue;
+    if (!mount || r.state === "detached" || !r.objectId.startsWith("mount:"))
+      continue;
     const key = "m/" + r.id + "/" + r.updatedMicros + "/" + r.revision;
     const kits = repairPatchKitsForComponent(r.hp, r.maxHp, REPAIRS.component);
     const [vx, vy, vz] = mount.position.map(metresToVoxel);
@@ -1008,6 +1009,7 @@ export function prepareRepairBays(
   transit: boolean,
   /** The parts of another ship, for drones that were sent there. */
   inputOf?: (shipId: string) => ShipSystemsInput | undefined,
+  safetyCheck = false,
 ) {
   if (!devices.some((d) => d.definition.startsWith("drone-bay."))) return;
   const rows = [...ctx.db.shipRepairBay.by_ship.filter(shipId)].map((row) => ({
@@ -1027,7 +1029,11 @@ export function prepareRepairBays(
       (pact) => pact.kind === DRONE_FOREMAN,
     )
   );
-  const dispatchTick = stepStarts(ctx.timestamp.microsSinceUnixEpoch, 500_000n);
+  // A resting ship already waited for a full scan before sleeping. Its staggered
+  // safety check can fall between scans. Check for work now instead of reporting
+  // a deferred scan as a change of power demand.
+  const dispatchTick =
+    safetyCheck || stepStarts(ctx.timestamp.microsSinceUnixEpoch, 500_000n);
   const work = () =>
     (shared ??= allTargets(ctx, shipId, input, claimed, dispatchTick, inputOf));
   for (const d of devices) {

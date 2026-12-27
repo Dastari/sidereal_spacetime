@@ -132,28 +132,53 @@ export function timeLeft(seconds: number) {
     ? `${Math.max(5, Math.ceil(seconds / 5) * 5)} s left`
     : `${Math.round(seconds / 60)} min left`;
 }
-/** For everybody aboard: where the ship flies by itself, and how long still. */
-export function autopilotLine(
-  order: ShipOrder,
-  ship: Fix,
-  /** `reachM`: only a goal so near is about this place. */
-  places: readonly (Fix & { name: string; reachM?: number })[],
-  envelope: FlightEnvelope | undefined,
-  inField: boolean,
-) {
-  if (order.stage === "Stopping") return "Stopping";
-  const distance = (at: Fix) =>
-    Math.hypot(at.x - order.goalX, at.y - order.goalY);
-  const place = places
-    .filter((at) => distance(at) <= (at.reachM ?? NEAR_PLACE_M))
-    .sort((a, b) => distance(a) - distance(b))[0];
-  if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
-    return [place?.name, order.stage].filter(Boolean).join(" · ");
-  const left =
-    envelope &&
-    timeLeft(routeSeconds(Math.max(0, distance(ship)), envelope, inField));
-  return [place?.name ?? "Waypoint", left].filter(Boolean).join(" · ");
+export interface ShipRoute {
+  /** The place by its name. */
+  readonly goal: string;
+  /** The time left, or what the ship does there. */
+  readonly left?: string;
+  /** How much of the way is done, 0 to 1. It moves together with the time left. */
+  readonly progress?: number;
 }
+/** For everybody aboard: where the ship flies by itself, and how long still. */
+export function createShipRoute() {
+  let way: { goal: string; total: number; at?: ShipRoute } | undefined;
+  return (
+    order: ShipOrder,
+    ship: Fix,
+    /** `reachM`: only a goal so near is about this place. */
+    places: readonly (Fix & { name: string; reachM?: number })[],
+    envelope: FlightEnvelope | undefined,
+    inField: boolean,
+  ): ShipRoute => {
+    if (order.stage === "Stopping") return { goal: "Stopping" };
+    const distance = (at: Fix) =>
+        Math.hypot(at.x - order.goalX, at.y - order.goalY),
+      place = places
+        .filter((at) => distance(at) <= (at.reachM ?? NEAR_PLACE_M))
+        .sort((a, b) => distance(a) - distance(b))[0]?.name;
+    if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
+      return place ? { goal: place, left: order.stage } : { goal: order.stage };
+    const key = `${order.goalX} ${order.goalY}`,
+      far = Math.max(0, distance(ship)),
+      goal = place ?? "Waypoint",
+      left =
+        (envelope && timeLeft(routeSeconds(far, envelope, inField))) ||
+        undefined;
+    if (way?.goal !== key) way = { goal: key, total: far };
+    way.total = Math.max(way.total, far);
+    // The bar steps with the words, so it costs no paint of its own.
+    if (way.at?.goal !== goal || way.at.left !== left)
+      way.at = {
+        ...{ goal, left },
+        progress: left && way.total > 0 ? 1 - far / way.total : undefined,
+      };
+    return way.at;
+  };
+}
+/** The same in one row of words. */
+export const routeLine = ({ goal, left }: ShipRoute) =>
+  [goal, left].filter(Boolean).join(" · ");
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,

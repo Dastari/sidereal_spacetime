@@ -140,12 +140,26 @@ export function advanceFloor(
 ): Advance {
   const { state } = floor;
   const beat = BELT_SPEEDS[state.speed];
+  // Most pictures are between a belt beat and the next machine second. Only
+  // the tick changes then, even on a very large floor.
+  const span = Math.min(ticks, budget);
+  if (
+    span < beat - (state.tick % beat) &&
+    span < PLANT_TICKS - (state.tick % PLANT_TICKS)
+  ) {
+    const lastChange = state.tick;
+    const steps = Math.max(0, span);
+    state.tick += steps;
+    return { ticks: steps, steps, finished: [], lastChange, idle: false };
+  }
   const sample = lcm(PLANT_TICKS, beat);
+  // A repeat needs two sample boundaries inside this advance.
+  const seek = span > sample + ((sample - (state.tick % sample)) % sample);
   // Belts that share a machine or a store take turns by the number of the beat.
   let turns = 1;
   for (
     let n = 2;
-    n <= Math.max(floor.net.sinks.length, floor.net.sources.length);
+    seek && n <= Math.max(floor.net.sinks.length, floor.net.sources.length);
     n++
   )
     turns = lcm(turns, n);
@@ -207,7 +221,7 @@ export function advanceFloor(
   let idle = false;
   let last = JSON.stringify(stockOf(floor));
   while (state.tick < end && steps < budget) {
-    if (state.tick % sample === 0) {
+    if (seek && state.tick % sample === 0) {
       const loads = state.belts.loads.map((l) => l?.id);
       const picture = signature(false) + last + loads;
       if (picture === before && rivalsAt < state.tick - sample) {
@@ -305,7 +319,7 @@ export function advanceFloor(
       };
       seen.set(key, now).set(turn, now);
     }
-    stepFloor(floor, rivals);
+    stepFloor(floor, seek ? rivals : undefined);
     steps++;
     let moved = false;
     if (state.tick % PLANT_TICKS === 0)

@@ -1,3 +1,4 @@
+import { seenAtLock } from "./port-house";
 import {
   SenderError,
   type InferSchema,
@@ -143,6 +144,7 @@ export function startWork(
         (1 - rank * rules.speedBonus),
   };
   ctx.db.lockWork.insert(action === "Bypass" ? waitFor(ctx, work, rank) : work);
+  seenAtLock(ctx, actor.id);
   bangOf(ctx, actor.id, cut ? rules.cutNoise : rules.noise * (1 - rank));
 }
 function mistake(ctx: Context, actor: Actor, lock: Lock) {

@@ -18,7 +18,11 @@
  */
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
-import { placeOnStation, wakeOnStation } from "./station-plan-host";
+import {
+  placeOnStation,
+  wakeOnStation,
+  returnToShip,
+} from "./station-plan-host";
 import { takeRally, type GearRow } from "./placed-gear";
 import { countFall, nothingIsLost } from "./drones";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
@@ -319,7 +323,22 @@ export function respawnCharacter(ctx: Context, characterId: string) {
     // A friend's beacon, when they chose one; otherwise where they always come back.
     const rally = takeRally(ctx, actor);
     rallied = !!rally && comesBackAtRally(ctx, characterId, rally);
-    if (!rallied) wakeOnStation(ctx, characterId);
+    if (!rallied) {
+      // The port's clinic is public. Prefer the visitor's own ship, only
+      // while it is still docked here and the normal return checks allow it.
+      const visit = ctx.db.stationVisit?.characterId.find(characterId),
+        berth =
+          visit && ctx.db.stationBerthClaim?.shipId.find(visit.returnShipId);
+      if (
+        !visit ||
+        berth?.stationId !== visit.stationId ||
+        berth.phase !== "docked" ||
+        ctx.db.stationPlanHost.stationId.find(visit.stationId)?.planId !==
+          "nelcynda" ||
+        !returnToShip(ctx, characterId)
+      )
+        wakeOnStation(ctx, characterId);
+    }
     let place: RespawnPlacement | undefined;
     try {
       place = rallied

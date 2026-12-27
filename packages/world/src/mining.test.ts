@@ -24,7 +24,8 @@ import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
 import { stepShipSalvageDrones } from "./ship-salvage-drone";
 import { setSecret } from "./mining-test-field";
-import { spawnMiningPiece } from "./salvage";
+import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
+import { holdRefusal, spawnMiningPiece } from "./salvage";
 
 const MULE_PIN = SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!;
 
@@ -333,8 +334,24 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         }),
       ).toThrow("Already searched");
 
-      // 3. Cargo full: with a full 1x1 crate, contact pickup leaves the piece & emits "Cargo full".
+      // No general cargo space, even when the shell rack looks empty.
+      const checkHold = () =>
+        harness.withReducerTx(alice.auth, (ctx) =>
+          holdRefusal(ctx, firstPiece, shipId),
+        );
+      expect(checkHold()).toBe("No crate on grid. Use Cargo manager.");
       addCargoCrate(harness.db, shipId, "crate-full", 1, 1);
+      harness.db.inventoryContainerSlotPolicy.insert({
+        containerId: "crate-full",
+        instanceId: shipId,
+        fixtureKind: AMMO_MAGAZINE_KIND,
+        policyJson: "{}",
+        revision: 1n,
+      });
+      expect(checkHold()).toBe("Ammo crates only. Add a cargo crate.");
+      harness.db.inventoryContainerSlotPolicy.containerId.delete("crate-full");
+
+      // 3. A full ordinary crate leaves the piece outside and explains why.
       harness.db.inventoryItem.insert({
         grade: 1,
         id: "blocker-full",
@@ -358,7 +375,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         harness.viewContext(alice.auth),
       );
       expect(noticesFull).toHaveLength(1);
-      expect(noticesFull[0]!.message).toBe("Cargo full");
+      expect(noticesFull[0]!.message).toBe("No space left. Empty a crate.");
       expect(harness.db.salvageContainer.id.find(firstPiece.id)).toBeDefined();
       // Tractor beam also refuses when hold is full.
       expect(() =>
@@ -368,7 +385,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
             salvageId: firstPiece.id,
           });
         }),
-      ).toThrow("The hold is full");
+      ).toThrow("No space left. Empty a crate.");
 
       // 4. Contact pickup (no window): clear blocker & expand hold, step -> ore enters hold, piece vanishes, notice clears.
       harness.db.inventoryItem.id.delete("blocker-full");
