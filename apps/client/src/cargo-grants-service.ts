@@ -4,6 +4,7 @@
  * grants, and revoke them, and lets recipients see which ships they may
  * currently use and until when.
  */
+import { clockText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import { createOperationId } from "./operation-id";
 
@@ -63,10 +64,7 @@ export function formatGrantCountdown(
       : mins > 0
         ? `${mins}m ${rem}s left`
         : `${sec}s left`;
-  const d = new Date(expiresAtMs);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${left} · until ${hh}:${mm}`;
+  return `${left} · until ${clockText(expiresAtMs)}`;
 }
 
 /** Read owner/recipient ship cargo grants strictly from server-filtered views. */

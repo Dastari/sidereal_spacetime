@@ -21,6 +21,7 @@ import {
   type PaletteCommand,
   type StatusItem,
   type ToolbarItem,
+  dateText,
 } from "@sidereal/canvas-ui/kit";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -584,7 +585,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       [
         p.by && `by ${p.by}`,
         Number(p.micros) &&
-          new Date(Number(p.micros) / 1000).toLocaleDateString(undefined, {
+          dateText(Number(p.micros) / 1000, {
             ...{ day: "numeric", month: "short", year: "numeric" },
           }),
         `${detail?.uses?.[p.revision] ?? 0} exist`,

@@ -1,3 +1,9 @@
+/** A date as the game writes it, "28 December": the same in every browser. */
+export const dateText = (
+  at: number,
+  parts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" },
+) => new Date(at).toLocaleDateString("en-GB", parts);
+
 /** Short age such as "4 min", for lists that repaint as time passes. */
 export function ageText(at: number, now: number) {
   const s = Math.max(0, now - at) / 1000;
@@ -5,10 +11,7 @@ export function ageText(at: number, now: number) {
   if (s < 3570) return `${Math.max(1, Math.round(s / 60))} min`;
   if (s < 86_400) return `${Math.round(s / 3600)} h`;
   if (s < 7 * 86_400) return `${Math.round(s / 86_400)} d`;
-  return new Date(at).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-  });
+  return dateText(at, { day: "numeric", month: "short" });
 }
 
 export const clockText = (at: number) => {
@@ -23,10 +26,5 @@ export function dayText(at: number, now: number) {
   const days = Math.round((dayOf(now) - dayOf(at)) / 86_400_000);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  return new Date(at).toLocaleDateString(
-    undefined,
-    days > 1 && days < 7
-      ? { weekday: "long" }
-      : { day: "numeric", month: "long" },
-  );
+  return dateText(at, days > 1 && days < 7 ? { weekday: "long" } : undefined);
 }

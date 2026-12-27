@@ -1,4 +1,5 @@
 /** What a shop's window says about its stock, from the server's rows (#998). */
+import { ago } from "@sidereal/canvas-ui/chart-memory";
 import type { ShopTrade } from "@sidereal/canvas-ui/shop-trade";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -36,13 +37,6 @@ export function inTime(ms: number): string {
     ? "now"
     : `in ${[hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ")}`;
 }
-/** "3 h ago". */
-const agoText = (ms: number) =>
-  ms < 5 * 60_000
-    ? "just now"
-    : ms < 3_600_000
-      ? `${Math.round(ms / 60_000)} min ago`
-      : `${Math.round(ms / 3_600_000)} h ago`;
 
 export interface TradeNow {
   view: ShopTrade;
@@ -117,7 +111,7 @@ export function tradeOf(
                 SHOP_TERMS,
               ),
             ) / 1_000;
-        return `${nameText(name)} paid ${each.toFixed(1)} a kg ${agoText(now - Number(seenMicros) / 1000)}.`;
+        return `${nameText(name)} paid ${each.toFixed(1)} a kg ${ago((now - Number(seenMicros) / 1000) / 1000)}.`;
       }
     },
     view: {

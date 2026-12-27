@@ -164,6 +164,45 @@ const review = {
     });
     game.showOnChart({ x: 300, y: 0, across });
   },
+  /** A page of the kit in the place of a window, such as `shops/jobs`: on a phone it
+   * has the phone's own parts, which the gallery itself never has. */
+  async kit(path: string, title = "Review") {
+    const { kitSections } = await import("../../packages/canvas-ui/src/kit"),
+      [section, id] = path.split("/"),
+      page = kitSections
+        .find((s) => s.id === section)
+        ?.pages.find((p) => p.id === id);
+    if (!page) throw new Error("No page " + path);
+    const { createWindowManager } =
+      await import("../../packages/canvas-ui/src/window-manager");
+    const draw = page.create(ui),
+      manager = createWindowManager(ui),
+      onClose = () => (service = undefined);
+    service = {
+      close: () => (onClose(), true),
+      scroll: () => false,
+      draw() {
+        const w = Math.min(1000, ui.width - 16),
+          rect = { x: (ui.width - w) / 2, y: 40, w, h: ui.height - 50 };
+        if (!manager.isOpen("page")) manager.open("page", rect);
+        manager.draw(
+          [
+            {
+              ...{ id: "page", title, rect, minimizable: false, onClose },
+              draw: ({ viewport }) =>
+                draw({
+                  ...{ area: viewport, viewport },
+                  ...{ reducedMotion: true, time: 0 },
+                }),
+            },
+          ],
+          { touch: ui.width < 540 },
+        );
+      },
+    };
+    ui.invalidate();
+    await settle(400);
+  },
   shop(id: string) {
     service = talks.shop(id, () => (service = undefined));
     ui.invalidate();

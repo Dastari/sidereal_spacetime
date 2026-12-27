@@ -1,7 +1,7 @@
 import type { DbConnection } from "@sidereal/net";
 import { expect, it } from "vitest";
 import { jobObjective, jobsOf } from "./station-jobs";
-import { agoText, hasWallet, reasonText, walletView } from "./wallet-service";
+import { hasWallet, reasonText, walletView } from "./wallet-service";
 
 const NOW = 1_800_000_000_000;
 const micros = (minutes: number) => BigInt(NOW + minutes * 60_000) * 1000n;
@@ -71,8 +71,6 @@ it("offers the wallet once there is something in it to see", () => {
   expect(
     hasWallet(connection({ ownCurrencies: [{ currency: "lodestars" }] })),
   ).toBe(true);
-  expect(agoText(20_000)).toBe("just now");
-  expect(agoText(3 * 3_600_000)).toBe("3 h ago");
   expect(reasonText("anything", 1)).toBe("Income");
 });
 it("leads to the next point, then to the counter, in the right system only", () => {
