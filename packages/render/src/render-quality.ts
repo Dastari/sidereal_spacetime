@@ -11,6 +11,8 @@
  * - renderScale: canvas resolution relative to CSS pixels (hardware scaling 1 / scale).
  *
  * - fogMotion: how fine the fog of an area moves with ships and blasts (environment/fog-flow.ts).
+ * - fogDots: at the helm and at a window things come out of the fog dot by dot (environment/area-fog.ts). The card
+ *   then also works out the fog behind hulls; off, a slice of the fog cuts a rock in two for a moment.
  *
  * URL overrides for reviews and harnesses (not saved): `ao=0|1`, `coat=0|1`, `plastic=0|1`,
  * `glow=0|1`, `renderScale=<0.5..1.5>`, `fogMotion=off|low|full`.

@@ -31,7 +31,7 @@ import { createViewAxes } from "./jump-wave-pass";
 const SLICES = 11;
 /** In a level view things come through the slices, and one that did so at once was cut in two and then clear. There
  * each dot of a slice covers what lies behind another depth, so things come out of the fog dot by dot. That takes
- * this share of the way from a slice to the next. */
+ * this share of the way from a slice to the next. The quality can leave it out (`fogDots`). */
 const DOTS = "0.60";
 /** Steeper down than this the view is one from above, where nothing comes through a slice. */
 const LEVEL = -0.78;
@@ -457,7 +457,8 @@ export function createAreaFog(
           camera,
           engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
         ),
-        { mesh, material } = ahead.y > LEVEL ? level : above;
+        { fogDots, fogSamples: slices } = qualityOf(scene),
+        { mesh, material } = fogDots && ahead.y > LEVEL ? level : above;
       mesh.setEnabled(on);
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
@@ -479,7 +480,6 @@ export function createAreaFog(
       material.setVector3("up", up);
       // Draw the tail of the far-to-near index buffer. The shader integrates the
       // same depth span and optical thickness, even with fewer samples.
-      const slices = qualityOf(scene).fogSamples;
       mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
       mesh.subMeshes[0]!.indexCount = slices * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
