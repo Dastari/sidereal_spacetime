@@ -24,8 +24,11 @@ import {
   PING_FOG_UNIFORMS,
 } from "../sensor-ping/fog";
 import { softCeiling } from "./area-sky";
+import { LIES_CELLS, LIES_STEP_M, type AreaLies } from "./area-lies";
 import { createAreaRelief, RELIEF_SIZE, RELIEF_SLOPE } from "./area-relief";
 
+/** Metres to the side after which the map of the areas goes on as it is there. */
+const LIES_EDGE = ((LIES_CELLS / 2 - 5) * LIES_STEP_M).toFixed(1);
 /** Metres over the plane of the ships: the sheet over them and the one under them. */
 const VEIL_M = 45,
   FLOOR_M = -26;
@@ -90,6 +93,8 @@ export const areaFarFragment = /* glsl */ `
 precision highp float;
 varying vec3 at;varying float veil;
 uniform sampler2D relief;
+uniform sampler2D areaLies; // how thick the fog of the areas is, by its place (area-lies.ts)
+uniform vec4 fogLies;   // where the ship is in that map, the thickest of it, turns a metre
 uniform vec3 eye;       // the camera from the ship
 uniform vec4 fogPlace;  // where the ship is in the banks, and how far they have drifted, in turns
 uniform vec4 fogShape;  // density, clear, reach, lanes
@@ -130,6 +135,10 @@ void main(){
   +.5*sin(6.2831853*vec2(dot(q,vec2(-1.15,1.30)),dot(q,vec2(1.45,.95)))+vec2(2.,4.)));
  // Large ones bend the next smaller ones, so that nothing lies in rows.
  vec4 a=fold(q+wave,vec2(.20,.10),vec2(.35,.10),vec2(.0,.0),point);
+ // The fog ends where the area ends, along its banks. Outside nothing more is read.
+ vec2 lies=clamp(at.xz,-${LIES_EDGE},${LIES_EDGE})+(a.xw-vec2(.5,.4))*vec2(260.,220.);
+ float whole=min(1.,texture2DLodEXT(areaLies,fogLies.xy+vec2(lies.x,-lies.y)*fogLies.w,0.).r/max(.004,fogLies.z));
+ if(whole<.01)discard;
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
  vec4 b=fold(q+wave+bend,vec2(-.15,.60),vec2(.80,-.30),vec2(.13,.37),point);
  bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
@@ -138,6 +147,8 @@ void main(){
  vec4 c=vec4(.5);
  if(veil>.5||gone<fogFar.y)c=fold(q+wave*.25+bend,vec2(1.35,.85),vec2(1.60,.90),vec2(.26,.74),max(point,5.*(1.-veil)));
  float here=farIn(gone,a.x*.1+b.x*.25+c.x*.65,veil)*on;
+ whole*=1.+1.8*(b.x-.5)*(1.-whole);
+ here*=smoothstep(0.,.4,whole);
  if(here<.002)discard;
  float h=.42*a.x+.30*b.x;
  vec2 slope=.50*a.yz+.42*b.yz;
@@ -169,7 +180,7 @@ void main(){
  if(ping.x>.001)light+=pingHue.rgb*ping.x*(.05+.95*billow);
  // As thick as the slices are there, and its hollows are never as thin as their lanes.
  float lane=mix(1.,.40+1.1*top,fogShape.w);
- float sigma=fogShape.x*lane*(.0035+.040*(60./(60.+fogShape.z*.25)));
+ float sigma=fogLies.z*whole*lane*(.0035+.040*(60./(60.+fogShape.z*.25)));
  float deep=mix(${FLOOR_DEEP_M.toFixed(1)},${VEIL_DEEP_M.toFixed(1)},veil)/-ray.y;
  deep*=1.+${FAR_COVER.toFixed(1)}*fogShape.x*fogShape.x*smoothstep(1.1,1.9,gone/fogFar.y+(a.x-.5)*.5);
  float alpha=(1.-exp(-sigma*deep))*fogSize.y*here;
@@ -179,6 +190,9 @@ void main(){
 
 export interface AreaFarNow {
   readonly fog: AmbienceFog;
+  readonly lies: AreaLies;
+  /** Metres after which nothing is seen from the ship: less when it is not in the fog yet. */
+  readonly reachM: number;
   readonly place: Vector4;
   readonly shape: Vector4;
   readonly size: Vector4;
@@ -236,10 +250,10 @@ export function createAreaFar(
       uniforms: [
         ...["worldViewProjection", "eye", "fogPlace", "fogShape", "fogSize"],
         ...["fogColor", "fogGlow", "fogStrike", "fogStrikeHue"],
-        ...["fogStrikeWide", "sun", "fogFar"],
+        ...["fogStrikeWide", "sun", "fogFar", "fogLies"],
         ...PING_FOG_UNIFORMS,
       ],
-      samplers: ["relief"],
+      samplers: ["relief", "areaLies"],
       needAlphaBlending: true,
     },
   );
@@ -264,11 +278,13 @@ export function createAreaFar(
     /** What the slices need to know of it. */
     update(shown: boolean, now?: AreaFarNow): Readonly<Vector4> {
       const much =
-        shown && now && relief.map ? farShare(now.eye.y, now.fog.reachM) : 0;
+        shown && now?.lies.map && relief.map
+          ? farShare(now.eye.y, now.reachM)
+          : 0;
       for (const mesh of meshes) mesh.setEnabled(much > 0);
       if (!much || !now) return far.set(0, 1, 0, 0);
       const { fog } = now;
-      far.set(much, fog.reachM, now.point, 0.6 * fromHigh(now.eye.y));
+      far.set(much, now.reachM, now.point, 0.6 * fromHigh(now.eye.y));
       if (now.sun) {
         const { x, z } = now.sun,
           l = Math.hypot(x, z);
@@ -276,6 +292,8 @@ export function createAreaFar(
       }
       sun.z = qualityOf(scene).fogDetail ? 1 : 0;
       material.setVector4("fogFar", far);
+      material.setTexture("areaLies", now.lies.map!);
+      material.setVector4("fogLies", now.lies.where);
       material.setVector3("sun", sun);
       material.setVector3("eye", now.eye);
       material.setVector4("fogPlace", now.place);
