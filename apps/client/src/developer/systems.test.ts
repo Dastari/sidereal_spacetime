@@ -264,6 +264,16 @@ it("shows an area in the world while it is changed, and a slider is one step", a
     AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
   );
 
+  // Where two areas overlap, the one with the higher rank is seen.
+  field("priority").onChange(3);
+  await b.settle();
+  const zone = () =>
+    b.room.region("home")!.zones!.find((z) => !z.root)!.priority;
+  expect(zone()).toBe(3);
+  field("priority").onChange(0);
+  await b.settle();
+  expect(zone()).toBeUndefined();
+
   expect(field("area-intensity").value).toBe(100);
   field("area-intensity").onChange(200);
   await b.settle();
