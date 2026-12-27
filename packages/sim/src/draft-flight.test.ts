@@ -59,3 +59,41 @@ it("flies a Wren on its own drives and destroys only the copy on impact", () => 
   expect(another.frame.result.stop?.metres).toBeGreaterThan(0);
   expect(another.frame.result.turn).toBeGreaterThan(0);
 });
+
+it("flies the same Wren past the ordinary reverse limit on the actual reverse nozzles", () => {
+  const model = compileDraftFlight(
+    prefabById("fed.s.wren-plan")!,
+    defaultPrefabComponentCatalog().revision,
+  );
+  const run = (boost: boolean) => {
+    const s = atDraftHelm(model, 300);
+    const input = {
+      throttle: -1,
+      turn: 0,
+      fire: false,
+      target: 0,
+      aimX: 0,
+      aimY: 0,
+      boost,
+      cruise: false,
+    };
+    expect(stepDraftFlight(model, s, input, 10)).toBeUndefined();
+    const loss = -s.frame.motion.vy;
+    if (boost) {
+      expect(s.frame.boosting).toBe(true);
+      expect(s.engine.heat).toBeGreaterThan(0);
+      expect(
+        model.actuators.some(
+          (a, i) => Math.cos(a.rotation) < -0.999 && s.frame.jets[i]! > 0,
+        ),
+      ).toBe(true);
+    }
+    expect(stepDraftFlight(model, s, input, 150)).toBeUndefined();
+    return { loss, speed: -s.frame.motion.vy };
+  };
+  const normal = run(false),
+    lit = run(true);
+  expect(normal.speed).toBeLessThanOrEqual(12.01);
+  expect(lit.speed).toBeGreaterThan(12.1);
+  expect(lit.loss).toBeGreaterThan(normal.loss * 1.3);
+});

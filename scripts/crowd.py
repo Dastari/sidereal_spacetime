@@ -1,5 +1,9 @@
 """One fresh server per runner. No target argument, reusable data or live publish."""
+import json
 import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import sys
 
 import dev
@@ -36,6 +40,7 @@ def main():
     dev.require_development()
     source = dev.ROOT / "packages/world/src/index.ts"
     original = source.read_text()
+    profile = os.environ.get("CROWD_PHASES") == "true"
     try:
         source.write_text(original + PREPARE)
         dev.run(["npm", "run", "world:build"])
@@ -46,12 +51,24 @@ def main():
     def started(pid):
         env["CROWD_SERVER_PID"] = str(pid)
 
-    with private_smoke_server(dev, host="127.0.0.1", on_started=started) as url:
+    with TemporaryDirectory() as work, private_smoke_server(dev, host="127.0.0.1", on_started=started) as url:
+        module = dev.ROOT / "packages/world/dist/bundle.js"
+        if profile:
+            from crowd_phases import instrument, report
+            output = Path(work) / "phases.js"
+            output.write_text(instrument(module.read_text()))
+            module = output
+            env["CROWD_WINDOWS"] = str(Path(work) / "windows.jsonl")
         database = "crowd-smoke"
         _publish_group_database(dev, database, url, reset=False, env=_smoke_env_for_url(dev, url),
-                                module=dev.ROOT / "packages/world/dist/bundle.js")
+                                module=module)
         dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
                 env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
+        if profile:
+            logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
+                           stdout=subprocess.PIPE, text=True)
+            windows = [json.loads(line) for line in Path(env["CROWD_WINDOWS"]).read_text().splitlines()]
+            report(logs.stdout, windows)
 
 
 if __name__ == "__main__":
