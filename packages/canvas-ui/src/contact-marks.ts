@@ -116,6 +116,24 @@ function lines(c: CanvasRenderingContext2D, kind: ContactKind) {
   } else if (kind === "cargo") line(-6, 0, 6, 0);
   c.stroke();
 }
+/** Its thin lines and its bright edge. */
+function drawing(
+  c: CanvasRenderingContext2D,
+  kind: ContactKind,
+  color: string,
+  old: boolean,
+) {
+  c.strokeStyle = rgba(color, old ? 0.55 : 0.75);
+  c.lineWidth = 1;
+  lines(c, kind);
+  outline(c, kind);
+  if (old) c.setLineDash([3, 3]);
+  else if (kind === "wreck") c.setLineDash([5, 3]);
+  c.strokeStyle = color;
+  c.lineWidth = kind === "rock" ? 1.3 : 2;
+  c.stroke();
+  c.setLineDash([]);
+}
 /** One mark round `x`, `y`. `paper` lies under it, so that lines of the map do not run through its face. `calm`:
  * it fades and does not break up into blocks. */
 export function drawContactMark(
@@ -131,10 +149,19 @@ export function drawContactMark(
   if (share <= 0) return;
   c.save();
   c.translate(x, y);
+  c.lineJoin = "round";
   if (old) c.globalAlpha *= memoryLook({ ageS: look.ageS! }).alpha;
   if (share < 1)
     if (calm) c.globalAlpha *= share;
     else {
+      // Only its face goes in blocks. Its drawing stays, faint, so that everybody can tell to the end what it is.
+      const light = c.globalAlpha;
+      outline(c, kind);
+      c.fillStyle = paper;
+      c.fill();
+      c.globalAlpha = light * 0.5 * Math.min(1, share * 5);
+      drawing(c, kind, color, old);
+      c.globalAlpha = light;
       c.beginPath();
       const row = (HALF * 2) / BLOCK;
       for (let i = 0; i < row * row; i++)
@@ -147,7 +174,6 @@ export function drawContactMark(
           );
       c.clip();
     }
-  c.lineJoin = "round";
   outline(c, kind);
   c.fillStyle = paper;
   c.fill();
@@ -156,16 +182,7 @@ export function drawContactMark(
     c.fillStyle = rgba(color, pingS ? 0.62 : kind === "wreck" ? 0.2 : 0.34);
     c.fill();
   }
-  c.strokeStyle = rgba(color, old ? 0.55 : 0.75);
-  c.lineWidth = 1;
-  lines(c, kind);
-  outline(c, kind);
-  if (old) c.setLineDash([3, 3]);
-  else if (kind === "wreck") c.setLineDash([5, 3]);
-  c.strokeStyle = color;
-  c.lineWidth = kind === "rock" ? 1.3 : 2;
-  c.stroke();
-  c.setLineDash([]);
+  drawing(c, kind, color, old);
   if (kind === "ship" && look.known && !old) {
     c.beginPath();
     for (const [u, v] of [
