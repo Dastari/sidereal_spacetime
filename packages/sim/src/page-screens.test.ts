@@ -1,8 +1,9 @@
+import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { canvasPixels, fitScreen } from "@sidereal/content/screen-fit";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { placeTheme } from "@sidereal/content/world-screens";
 import { expect, test } from "vitest";
-import { stationPageScreens } from "./page-screens";
+import { shipPageScreens, stationPageScreens } from "./page-screens";
 import { stationStructure } from "./station-structure";
 
 test("a board on a wall hangs beside the doors and never in one", () => {
@@ -103,4 +104,61 @@ test("authored glass gets one page per pane, with room and wing overrides", () =
   } as const;
   expect(placeTheme(plan, { wing: "a" })).toBe("corsair");
   expect(placeTheme(plan, { wing: "a", screenTheme: "market" })).toBe("market");
+});
+
+test("a power fixture uses the two existing panes at the height of its mounted glass", () => {
+  const places = stationPageScreens(stationStructure("keystone", 3)!);
+  const controls = places.filter((p) => p.page === "switches");
+  expect(controls.length).toBeGreaterThan(0);
+  for (const p of controls) {
+    expect(p.mount).toBe("built");
+    expect(p.at[2]).toBeCloseTo(0.939, 3);
+    expect(places.find((m) => m.id === p.id + ":map")).toMatchObject({
+      page: "map",
+      heightM: p.heightM,
+      room: p.room,
+    });
+  }
+});
+
+test("ship desk monitors carry only the owner's systems page and keep the ship look", () => {
+  const doc = SHIP_PLANS.find((p) => p.name === "Wayfarer")!;
+  const room = doc.rooms.find((r) => r.cargoGrid)!;
+  const [x, y] = room.rect;
+  const pages = shipPageScreens({
+    ...doc,
+    faction: "corsair",
+    fixtures: [
+      {
+        id: "reader",
+        design: "cabin.desk",
+        at: [x + 1, y + 1],
+        facing: "fore",
+      },
+      {
+        id: "duty",
+        design: "cabin.desk.custody",
+        at: [x + 1, y + 2],
+        facing: "starboard",
+      },
+    ],
+  });
+  expect(pages).toMatchObject([
+    {
+      id: "page:desk:reader",
+      page: "power",
+      theme: "corsair",
+      widthM: 0.36,
+      facingDeg: 0,
+      room: room.id,
+    },
+    {
+      id: "page:desk:duty",
+      page: "power",
+      theme: "corsair",
+      widthM: 0.46,
+      facingDeg: 270,
+      room: room.id,
+    },
+  ]);
 });

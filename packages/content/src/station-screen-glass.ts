@@ -83,6 +83,34 @@ export const DEVICE_GLASS = {
       turn: 0,
     },
   ],
+  "headwall.medical.2": [
+    {
+      at: [0.67, -0.047, 1.14],
+      widthM: 0.34,
+      heightM: 0.22,
+      leanDeg: 0,
+      turn: 0,
+    },
+  ],
+  "rack.news": [
+    {
+      at: [0.52, 0.012, 1.27],
+      widthM: 0.64,
+      heightM: 0.5,
+      leanDeg: (0.22 * 180) / Math.PI,
+      turn: 0,
+    },
+  ],
+  "crane.desk": [
+    { at: [0, 0.156, 1.21], widthM: 0.76, heightM: 0.34, leanDeg: 0, turn: 0 },
+  ],
+  island: [-1, 1].map((side) => ({
+    at: [side * 2.355, 0, 0.917] as const,
+    widthM: 0.84,
+    heightM: 0.29,
+    leanDeg: (Math.atan2(0.14, 0.38) * 180) / Math.PI,
+    turn: side * 90,
+  })),
   "monitor.medical": [
     {
       at: [0, 0.001, 1.379],
@@ -102,7 +130,8 @@ export const DEVICE_GLASS = {
     },
   ],
   "console.desk.2": [-0.48, 0.48].map((x) => ({
-    at: [x, -0.209, 1.11] as const,
+    // Centre on the shipped control.glb pane. The newer drawing raises it 17 cm.
+    at: [x, -0.21345, 0.9389] as const,
     widthM: 0.81,
     heightM: 0.29,
     leanDeg: (0.2 * 180) / Math.PI,

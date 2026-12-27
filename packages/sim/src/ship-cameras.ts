@@ -342,3 +342,46 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
   });
   return [...desks, ...wallScreens(doc)];
 }
+
+/** Reading desks use the owner's existing ship systems page. They have no
+ * camera slots and cannot be used to select a room or to wire a camera.
+ * Local offsets come from cabin.py and ship_furniture.py, mirrored into
+ * the ship frame just like the wall glass. */
+export function shipDeskGlasses(doc: ShipPrefabDocumentV1) {
+  const toShip = prefabToShipMetres(doc);
+  return (doc.fixtures ?? []).flatMap((f) => {
+    const custody = f.design === "cabin.desk.custody";
+    if (!custody && f.design !== "cabin.desk") return [];
+    const [w, d] = fixtureSize(f),
+      middle: [number, number] = [f.at[0] + w / 2, f.at[1] + d / 2],
+      room = roomAt(doc, middle);
+    if (!room) return [];
+    const [x, y] = toShip(middle),
+      yaw = YAW[f.facing],
+      [sin, cos] = [Math.sin(yaw), Math.cos(yaw)],
+      along = custody ? -0.42 : 0.3,
+      off = custody ? 0.574 : -0.098,
+      lean = custody ? 0.12 : 0.1;
+    return [
+      {
+        id: "page:desk:" + f.id,
+        page: "power" as const,
+        about: "",
+        mount: "built" as const,
+        deck: room.deck,
+        room: room.id,
+        at: [
+          x + cos * along + sin * off,
+          y - sin * along + cos * off,
+          custody ? 0.829 : 0.75,
+        ] as const,
+        facingDeg: ((yaw * 180) / Math.PI + (custody ? 180 : 0) + 360) % 360,
+        leanDeg: (lean * 180) / Math.PI,
+        widthM: custody ? 0.46 : 0.36,
+        heightM: custody ? 0.27 : 0.22,
+        reachM: 1.8,
+        theme: factionTheme(doc.faction) ?? doc.theme,
+      },
+    ];
+  });
+}

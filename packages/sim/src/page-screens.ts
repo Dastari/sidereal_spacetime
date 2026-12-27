@@ -28,7 +28,7 @@ import {
 import { FIXTURE_REACH_M } from "./station-armoury";
 import { POWER_CONSOLE_REACH_M } from "./station-sections";
 import { KIOSK_REACH_M } from "./station-map";
-import { shipScreens } from "./ship-cameras";
+import { shipScreens, shipDeskGlasses } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
 export { machineScreens } from "./machine-screens";
@@ -222,20 +222,24 @@ function devicePages(station: CompiledStation): PageScreenPlace[] {
             const [a, b, h] = g.at,
               [east, north] = wingToStation(wing, [a, b]);
             const counter =
-              piece === "top.monitor" || piece === "top.terminal"
+              piece === "top.monitor" ||
+              piece === "top.terminal" ||
+              piece === "island"
                 ? counters.find(
                     ({ layout }) =>
                       layout.rooms.includes(room.id) &&
-                      layout.desks.some(
-                        (d) =>
-                          d.service === "shop" &&
-                          Math.hypot(d.at[0] - a, d.at[1] - b) <= DESK_REACH_M,
-                      ),
+                      (piece === "island" ||
+                        layout.desks.some(
+                          (d) =>
+                            d.service === "shop" &&
+                            Math.hypot(d.at[0] - a, d.at[1] - b) <=
+                              DESK_REACH_M,
+                        )),
                   )
                 : undefined;
             const page = counter
               ? "shop"
-              : piece === "monitor.medical"
+              : piece === "monitor.medical" || piece === "headwall.medical.2"
                 ? "vitals"
                 : ((piece === "console.desk.2" && slot === 0) ||
                       piece === "top.tablet") &&
@@ -257,15 +261,21 @@ function devicePages(station: CompiledStation): PageScreenPlace[] {
                 (page === "vitals"
                   ? "medical"
                   : (factionTheme(counter?.shop.faction) ?? theme)),
-              reachM: counter ? DESK_REACH_M : FIXTURE_REACH_M,
+              // Public stock display only. Shop actions stay at the sales counter.
+              reachM:
+                piece === "island" && counter
+                  ? 0
+                  : counter
+                    ? DESK_REACH_M
+                    : FIXTURE_REACH_M,
             };
           },
         ),
     );
   });
 }
-/** The drone desk brings its own slanted glass. A switchboard gets the
- * same small terminal as a counter. Neither broadcasts the operator's data. */
+/** The drone desk brings its own slanted glass. A power desk has two panes,
+ * one for the switches and one for directions. Neither broadcasts the operator's data. */
 function consoles({
   plan,
   rooms,
@@ -279,36 +289,37 @@ function consoles({
     if (!drone && f.kind !== "power-console") return [];
     const wing = plan.wings.find((w) => w.id === f.wing);
     if (!wing) return [];
-    const glass = drone
-      ? glasses.find(
-          (g) =>
-            g.room === f.room &&
-            Math.hypot(g.at[0] - f.at[0], g.at[1] - f.at[1]) < 1,
-        )
-      : {
-          ...DESK,
-          at: [...f.at, (f.size?.[2] ?? 1.1) + 0.27] as const,
-          facingDeg: 180 - f.rotationDeg,
-        };
-    if (!glass) return [];
-    const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
-    return [
-      {
-        id: "console:" + f.id,
+    const panes = drone
+      ? glasses
+          .filter(
+            (g) =>
+              g.room === f.room &&
+              Math.hypot(g.at[0] - f.at[0], g.at[1] - f.at[1]) < 1,
+          )
+          .slice(0, 1)
+      : deviceGlasses(
+          "console.desk.2",
+          [...f.at, f.raisedM ?? 0],
+          f.rotationDeg,
+        );
+    return panes.map((glass, slot): PageScreenPlace => {
+      const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+      return {
+        id: "console:" + f.id + (slot ? ":map" : ""),
         room: f.room,
         deck: f.deck,
         about: "",
-        page: drone ? "drones" : "switches",
+        page: drone ? "drones" : slot ? "map" : "switches",
         theme: placeTheme(plan, rooms.get(f.room)),
-        mount: drone ? "built" : "desk",
+        mount: "built",
         reachM: drone ? FIXTURE_REACH_M : POWER_CONSOLE_REACH_M,
         at: [x, y, glass.at[2]],
         facingDeg: (glass.facingDeg - wing.angleDeg + 360) % 360,
         widthM: glass.widthM,
         heightM: glass.heightM,
         leanDeg: glass.leanDeg,
-      },
-    ];
+      };
+    });
   });
 }
 /** The same kiosk is supplied as loose furniture and as a plan fixture. */
@@ -378,8 +389,9 @@ export function stationPageScreens(station: CompiledStation) {
 
 /** The glass of the desk to starboard: the power of the ship. */
 export const isShipPageScreen = (id: string) => id.endsWith("/side");
-export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
-  shipScreens(doc).flatMap((s): PageScreenPlace[] => {
+export const shipPageScreens = (doc: ShipPrefabDocumentV1) => [
+  ...shipDeskGlasses(doc),
+  ...shipScreens(doc).flatMap((s): PageScreenPlace[] => {
     const wall = !!s.page;
     if (!wall && !isShipPageScreen(s.id)) return [];
     return [
@@ -393,4 +405,5 @@ export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
         reachM: wall ? PANEL_REACH_M : 1.8,
       },
     ];
-  });
+  }),
+];
