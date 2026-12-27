@@ -1552,6 +1552,28 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
         operationId: "cap-overflow",
       }),
     ).toThrow(/Per-ship inventory grant capacity/);
+    // Somebody whose access was taken back takes no place away.
+    setShipInventoryGrant(f.ctx, {
+      shipId: ownerShipId,
+      granteeId: "guest-3",
+      allow: false,
+      durationSeconds: 60,
+      expectedRevision: 1n,
+      operationId: "cap-back",
+    });
+    setShipInventoryGrant(f.ctx, {
+      shipId: ownerShipId,
+      granteeId: crewId,
+      allow: true,
+      durationSeconds: 60,
+      expectedRevision: 0n,
+      operationId: "cap-again",
+    });
+    expect(
+      f.db.shipInventoryGrant.rows.map((g: any) => g.granteeId).sort(),
+    ).toEqual(
+      [crewId, ...[0, 1, 2, 4, 5, 6, 7].map((i) => `guest-${i}`)].sort(),
+    );
   });
 
   it("idempotently grants compatible starter magazines once to pre-#312 starter characters without altering existing UUIDs", async () => {

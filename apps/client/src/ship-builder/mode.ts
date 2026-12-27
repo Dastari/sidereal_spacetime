@@ -16,6 +16,7 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { namedShip, shipLookOf } from "@sidereal/sim/ship-look";
@@ -130,7 +131,7 @@ export interface ShipBuilderHost {
 
 /** Prices and shelves move on; what the server says when it is paid counts. */
 const REFRESH_MS = 60_000;
-const readShips = (text: string) => JSON.parse(text) as ShipsAtCounter;
+const readShips = readServerAnswer<ShipsAtCounter>;
 const reason = (error: unknown) => {
   const text = (error instanceof Error ? error.message : String(error)).trim();
   return text ? text[0]!.toUpperCase() + text.slice(1) : "This did not work";

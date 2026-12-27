@@ -50,6 +50,7 @@
     "./developer-draft": "./src/developer-draft.ts",
     "./system-draft": "./src/system-draft.ts",
     "./people-draft": "./src/people-draft.ts",
+    "./server-answer": "./src/server-answer.ts",
     "./developer-rights": "./src/developer-rights.ts",
     "./developer-definitions": "./src/developer-definitions.ts",
     "./developer-change": "./src/developer-change.ts",
