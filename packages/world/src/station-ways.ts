@@ -195,8 +195,22 @@ type Whereabouts = Pick<StationPlace, "station" | "stationId" | "deck"> & {
 };
 /** Doors and lifts are not in it: who changes one renews the rows (`station-sight-changes.ts`), and
  * a view that asked for them would run for every door of the station. */
-const sightStamp = ({ station: { plan }, visit }: Omit<Whereabouts, "deck">) =>
-  JSON.stringify([plan.id, plan.revision, visit.linkId]);
+const sightStamp = ({
+  station: { plan },
+  visit: { linkId },
+}: Omit<Whereabouts, "deck">) => {
+  // Each view asks this twice for everybody in the room.
+  let stamps = sightStamps.get(plan);
+  if (!stamps) sightStamps.set(plan, (stamps = new Map()));
+  let stamp = stamps.get(linkId);
+  if (!stamp)
+    stamps.set(
+      linkId,
+      (stamp = JSON.stringify([plan.id, plan.revision, linkId])),
+    );
+  return stamp;
+};
+const sightStamps = new WeakMap<object, Map<string, string>>();
 /** The row of this person, when it is for this place. */
 function rememberedSight(
   ctx: WaysContext,
@@ -272,7 +286,7 @@ export function syncStationSight(
     old.seenRoomsJson !== next.seenRoomsJson
   )
     table.characterId.update(next);
-  if (!db.stationSeen || !db.crewPassSwitch?.id.find(0)) return;
+  if (!db.stationSeen) return;
   const { characterId, roomId, seenStamp, seenRoomsJson } = next;
   const sharedRoom =
     roomId &&
