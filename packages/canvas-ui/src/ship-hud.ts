@@ -20,6 +20,7 @@ import {
   type Reading,
 } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawTooltip } from "./kit/overlays/popover";
 import {
   alpha,
   drawSeparator,
@@ -1007,6 +1008,13 @@ export function drawShipActions(
     ...lampSlots(state.lamps, actions.lamps),
   ];
   drawSlots(ui, r, slots);
+  if (state.ping)
+    drawTooltip(
+      ui,
+      "ship-ping",
+      { title: "Sensor ping", text: pingReading(state.ping).note },
+      { side: "top", gap: 33 },
+    );
 }
 
 function pingSlot(
