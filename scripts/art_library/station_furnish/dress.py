@@ -234,6 +234,75 @@ def chairs(placed, facts):
                 yield f"a chair stands with its back to the desk at {x:.1f},{y:.1f}"
 
 
+# Where the open ends of a floor pipe are at turn 0.
+PIPE_ENDS = {
+    "pipe.straight": ((-0.5, 0), (0.5, 0)),
+    "pipe.valve": ((-0.5, 0), (0.5, 0)),
+    "pipe.tee": ((-0.5, 0), (0.5, 0), (0, -0.5)),
+    "pipe.turn": ((-0.5, 0), (0, -0.5)),
+    "pipe.pump": ((-1.0, 0), (1.0, 0)),
+}
+
+
+def open_pipes(room, placed, facts):
+    """A floor pipe goes somewhere: each end meets another pipe, a tank or machine, or the wall."""
+    r = ROOMS[room]
+    w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
+    ends = []
+    for i, (piece, x, y, _, turn, _) in enumerate(placed):
+        for end in PIPE_ENDS.get(piece, ()):
+            dx, dy = turned(*end, turn)
+            ends.append((i, x + dx, y + dy, dx, dy))
+    solid = [(q[0], reach_of(q, facts)) for q in placed if q[0] not in PIPE_ENDS and q[3] < 0.3 and not q[0].startswith(("rug.", "mark.", "crew.", "sit."))]
+    # Under a hopper only its chute counts.
+    solid = [((x0 + x1) / 2 - 0.5, (y0 + y1) / 2 - 0.5, (x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z) if q == "hopper.4" else (x0, y0, x1, y1, z) for q, (x0, y0, x1, y1, z) in solid]
+    for cx, cy, hw, hd, c, sn, _ in of_plan(room):  # reactors, pumps and the like
+        ex, ey = hw * abs(c) + hd * abs(sn), hw * abs(sn) + hd * abs(c)
+        solid.append((cx - ex, cy - ey, cx + ex, cy + ey, 0))
+    for i, x, y, dx, dy in ends:
+        n = max(abs(dx), abs(dy))
+        px, py = x + dx / n * 0.3, y + dy / n * 0.3
+        if px < FACE or py < FACE or px > w - FACE or py > d - FACE:
+            continue
+        if any(j != i and abs(a - x) < 0.3 and abs(b - y) < 0.3 for j, a, b, _, _ in ends):
+            continue
+        if not any(x0 < px < x1 and y0 < py < y1 for x0, y0, x1, y1, _ in solid):
+            yield f"a pipe ends in the air at {x:.1f},{y:.1f}"
+
+
+def off_rails(placed):
+    """All four feet of a portal crane stand on rails that run the way it travels."""
+    rails = [q for q in placed if q[0] == "crane.track.2"]
+    for _, x, y, _, turn, _ in (q for q in placed if q[0] == "crane.portal"):
+        for foot in ((-3.0, -1.4), (-3.0, 1.4), (0.0, -1.4), (0.0, 1.4)):
+            dx, dy = turned(*foot, turn)
+            for q in rails:
+                along, across = turned(x + dx - q[1], y + dy - q[2], -q[4])
+                if abs(along) < 1.01 and abs(across) < 0.1 and (q[4] - turn) % 180 == 90:
+                    break
+            else:
+                yield f"a crane stands off its rails at {x + dx:.1f},{y + dy:.1f}"
+
+
+def over_doors(room, placed, facts):
+    """What hangs on a wall, or lies on something, stays off the leaves and the posts of a door."""
+    r = ROOMS[room]
+    for o in PLAN["doors"]:
+        if room not in (o["a"], o["b"]) or o["kind"] in ("window", "counter"):
+            continue
+        k = 0 if o["axis"] == "x" else 1  # the way the opening runs
+        at, line = o["at"][k] - r["rect"][k], o["at"][1 - k] - r["rect"][1 - k]
+        for piece, x, y, z, turn, _ in placed:
+            (x0, y0, z0), (x1, y1, z1) = facts[piece]["bounds"]
+            if z + z1 < 0.1 or z + z0 > 2.4:
+                continue  # a carpet, or a sign over the door
+            ends = [(x + p, y + q) for p, q in (turned(a, b, turn) for a in (x0, x1) for b in (y0, y1))]
+            along, off = [e[k] - at for e in ends], [e[1 - k] - line for e in ends]
+            half = o["width"] / 2 + 0.24
+            if min(along) < half - 0.02 and max(along) > 0.02 - half and min(off) < 0.36 and max(off) > -0.36:
+                yield f"{piece} hangs over the door to {o['b'] if o['a'] == room else o['a']} at {x:.1f},{y:.1f}"
+
+
 def walk(room, boxes, uses):
     """Problems of a room for people on foot."""
     r = ROOMS[room]
@@ -423,6 +492,18 @@ def check(room, placed, facts, rows=None, check_snap=None):
             m = 0.05 if "hoist" in name else 0.9  # a hoist needs one free side, stairs and lifts all
             if cx + ex > a - m and cx - ex < e + m and cy + ey > b - m and cy - ey < f + m:
                 bad.append(f"a box stands at {name} ({cx:.1f},{cy:.1f})")
+    # The posts of a door stand 25 cm beside the opening and 38 cm out of the middle of the wall. Rooms with a
+    # mood have rough doors of their own.
+    for o in () if r.get("mood") else PLAN["doors"]:
+        if room not in (o["a"], o["b"]) or o["kind"] in ("window", "counter"):
+            continue
+        k = 0 if o["axis"] == "x" else 1  # the way the opening runs
+        at, line = o["at"][k] - r["rect"][k], o["at"][1 - k] - r["rect"][1 - k]
+        for cx, cy, hw, hd, c, s, _ in mine:
+            half = hw * abs(c) + hd * abs(s), hw * abs(s) + hd * abs(c)
+            along, off = abs((cx, cy)[k] - at) - half[k], abs((cx, cy)[1 - k] - line) - half[1 - k]
+            if along < o["width"] / 2 + 0.24 and off < 0.38:
+                bad.append(f"furniture stands in the post of the door to {o['b'] if o['a'] == room else o['a']} at {cx:.1f},{cy:.1f}")
     for b in PLAN["berths"]:
         if b.get("hangar") == room:  # 4 m of floor round the plate that a ship stands on (LANDING_PAD.hangarEdgeM)
             for cx, cy, hw, hd, c, s, _ in mine:
@@ -469,7 +550,7 @@ def check(room, placed, facts, rows=None, check_snap=None):
         check_snap = room not in LEGACY_SNAP_ROOMS
     if check_snap:
         bad += snap_faults(room, placed, facts, rows)
-    return bad + list(chairs(placed, facts)) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
+    return bad + list(chairs(placed, facts)) + list(off_rails(placed)) + ([] if r.get("mood") else list(open_pipes(room, placed, facts)) + list(over_doors(room, placed, facts))) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
 def main():

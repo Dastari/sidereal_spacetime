@@ -45,6 +45,7 @@ import { stationGlowCards } from "./glow-cards";
 import {
   STATION_LEAF_KINDS,
   stationRoomLayout,
+  stationHallFloor,
   stationRoomStyle,
   stationSeed,
   type StationRoomStyle,
@@ -179,15 +180,18 @@ function wallsOfFloor(
   return out;
 }
 
-/** The opening over the landing pad in this bay, in the floor's own metres. */
-function openingOfFloor(
+/** The landing pad of this room in the floor's own metres: the opening over it
+ * in its bay, or the place where it comes down in its hangar. */
+function padOfFloor(
   plan: CompiledStation["plan"],
   roomId: string,
   a: StationPoint,
   b: StationPoint,
   d: StationPoint,
-): Pick<StationFloorSpec, "hole"> {
-  const berth = plan.berths.find(({ room }) => room === roomId),
+): Pick<StationFloorSpec, "hole" | "landing"> {
+  const berth = plan.berths.find(
+      ({ room, hangar }) => room === roomId || hangar === roomId,
+    ),
     pad = berth?.kind === "pad" && padRect(plan, berth);
   if (!pad) return {};
   const wing = wingOf(plan, berth.wing),
@@ -198,15 +202,16 @@ function openingOfFloor(
     on = (end: StationPoint, [x, y]: StationPoint) =>
       ((x - a[0]) * (end[0] - a[0]) + (y - a[1]) * (end[1] - a[1])) /
       Math.hypot(end[0] - a[0], end[1] - a[1]),
-    [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p)));
-  return {
-    hole: [
+    [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p))),
+    rect = [
       Math.min(...us!),
       Math.min(...vs!),
       Math.max(...us!),
       Math.max(...vs!),
-    ],
-  };
+    ] as const;
+  return berth.room === roomId
+    ? { hole: rect }
+    : { landing: { rect, name: berth.id, size: berth.maxClass } };
 }
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
@@ -267,6 +272,65 @@ function flatOnWall(
     }),
   ];
 }
+
+/** Where furniture stands or hangs right before a wall, in metres along it. A
+ * pilaster is 15 cm deep and would stand in the back of a cupboard. */
+function behindFurniture(
+  { plan, furnish }: CompiledStation,
+  room: { id: string; wing: string },
+  { normal, turn }: StationSide,
+  from: StationPoint,
+  length: number,
+): [number, number][] {
+  const wing = wingOf(plan, room.wing),
+    rows = furnish?.rooms[room.id] ?? [];
+  const solid = [
+    ...(furnish?.blockers[room.id] ?? []).map(
+      ([x, y, w, d, , deg = 0]) => [x, y, w, d, deg] as const,
+    ),
+    // What hangs has no box. Its name ends in its width.
+    ...Object.values(furnish?.hung[room.id] ?? {}).flatMap((list) =>
+      list.map((i) => {
+        const [piece, x, y, , deg] = rows[i]!;
+        return [
+          x,
+          y,
+          Number(/\.(\d)$/.exec(piece)?.[1] ?? 1),
+          0.1,
+          deg,
+        ] as const;
+      }),
+    ),
+  ];
+  return solid.flatMap(([x, y, w, d, deg]): [number, number][] => {
+    const c = Math.cos((deg * Math.PI) / 180) / 2,
+      s = Math.sin((deg * Math.PI) / 180) / 2,
+      corners = [
+        [w, d],
+        [w, -d],
+        [-w, d],
+        [-w, -d],
+      ].map(([a, b]) => {
+        const [px, py] = wingToStation(wing, [
+          x + a! * c - b! * s,
+          y + a! * s + b! * c,
+        ]);
+        return [px - from[0], py - from[1]] as const;
+      }),
+      off = corners.map(([px, py]) =>
+        Math.abs(px * normal[0] + py * normal[1]),
+      ),
+      along = corners.map(
+        ([px, py]) => px * Math.cos(turn) + py * Math.sin(turn),
+      ),
+      // Standing side by side is touching, not covering.
+      a = Math.min(...along) + 0.03,
+      b = Math.max(...along) - 0.03;
+    return Math.min(...off) < PILASTER_M && b > 0 && a < length ? [[a, b]] : [];
+  });
+}
+/** So far a pilaster stands out from the middle of its wall. */
+const PILASTER_M = 0.31;
 
 type RoomParts = [
   scene: Scene,
@@ -444,8 +508,9 @@ export function* stationRoomSteps(
         pieces.floor(sink, {
           ...size,
           bay: room.kind === "bay",
+          hall: stationHallFloor(roomId, room),
           walls: wallsOfFloor(layout.sides, a, b, d),
-          ...openingOfFloor(plan, roomId, a, b, d),
+          ...padOfFloor(plan, roomId, a, b, d),
           // Many doors: people pass through here on their way.
           street:
             deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length >
@@ -667,6 +732,7 @@ export function* stationRoomSteps(
           low,
           outer: wall.kind === "hull",
           plain: flatOnWall(station, room, side, from, length),
+          behind: behindFurniture(station, room, side, from, length),
           far,
           ...look(from),
         });
