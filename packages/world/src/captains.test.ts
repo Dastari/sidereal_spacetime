@@ -232,6 +232,7 @@ function month(players: number, seed: number, days: number) {
     expect(c.credits).toBeGreaterThanOrEqual(0n);
   }
   expect(captains).toHaveLength(6);
+  if (days === 28) expect(funds.size).toBe(captains.length);
   expect(trips).toBeGreaterThan(0);
   expect(share).toBeLessThanOrEqual(1 / 3);
   // Only the traded lines have the captain reserve. Ordinary shelves also
