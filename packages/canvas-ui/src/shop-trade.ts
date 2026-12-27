@@ -120,7 +120,7 @@ export function stockNotes(
   const ship = trade.ship;
   const coming = good.coming
     ? `${number(good.coming)} on the ${ship!.name.toLowerCase()}, ${ship!.when}.`
-    : good.left === 0 && ship?.brings !== undefined
+    : good.left === 0 && !good.origin && ship?.brings !== undefined
       ? `Not on the next ${ship.name.toLowerCase()}.`
       : "";
   const change = good.usual ? good.price / good.usual : 1;

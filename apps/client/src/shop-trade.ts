@@ -6,6 +6,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_PRICES,
+  supplierOf,
 } from "@sidereal/content/shop-economy";
 import {
   type ShopOffer,
@@ -52,6 +53,7 @@ export interface TradeNow {
   news(definitionId: string): string | undefined;
   /** Units of one good on that ship. */
   coming(offer: ShopOffer): number;
+  origin(offer: ShopOffer): string | undefined;
 }
 export function tradeOf(
   { db }: DbConnection,
@@ -61,19 +63,24 @@ export function tradeOf(
 ): TradeNow {
   const offers = shopOffers(shop);
   const routes = new Set(offers.map((o) => routeOf(shop, o)));
-  const next = [...db.visibleStationDeliveries.iter()]
+  const local = (json: string) =>
+    new Map(
+      parseCargo(json)
+        .filter(([shopId]) => shopId === shop.id)
+        .map(([, definitionId, quality, count]) => [
+          wareKey({ definitionId, quality }),
+          count,
+        ]),
+    );
+  const ships = [...db.visibleStationDeliveries.iter()]
     .filter((d) => routes.has(d.route as DeliveryRoute))
-    .sort((a, b) => Number(a.arrivesMicros - b.arrivesMicros))[0];
-  const cargo = new Map(
-    next?.loaded
-      ? parseCargo(next.goods)
-          .filter(([shopId]) => shopId === shop.id)
-          .map(([, definitionId, quality, count]) => [
-            wareKey({ definitionId, quality }),
-            count,
-          ])
-      : [],
-  );
+    .sort((a, b) => Number(a.arrivesMicros - b.arrivesMicros))
+    .map((d) => ({
+      ...d,
+      cargo: local(d.goods),
+      missing: d.short && local(d.short),
+    }));
+  const next = ships[0];
   const purse = [...db.visibleStationPurse.iter()][0];
   const sections = [...new Set(offers.map((o) => o.section))].map((name) => {
     const of = offers.filter((o) => o.section === name);
@@ -128,7 +135,7 @@ export function tradeOf(
       ship: next && {
         name: DELIVERY_ROUTES[next.route as DeliveryRoute].name,
         when: inTime(Number(next.arrivesMicros) / 1000 - now),
-        brings: next.loaded ? cargo.size : undefined,
+        brings: next.loaded ? next.cargo.size : undefined,
         news:
           next.news === "lost" || next.news === "late" ? next.news : undefined,
       },
@@ -149,6 +156,23 @@ export function tradeOf(
     },
     route: next?.route as DeliveryRoute | undefined,
     stationId: next?.stationId,
-    coming: (offer) => cargo.get(wareKey(offer)) ?? 0,
+    coming: (offer) => next?.cargo.get(wareKey(offer)) ?? 0,
+    origin: (offer) => {
+      const ship = ships.find((d) => d.route === routeOf(shop, offer));
+      if (!ship?.missing) return;
+      const key = wareKey(offer);
+      const reason = ship.missing.has(key)
+        ? "store ran out"
+        : ship.news === "lost"
+          ? "last ship lost"
+          : ship.news === "late" && ship.cargo.has(key)
+            ? "ship delayed"
+            : ship.cargo.has(key)
+              ? "on the way"
+              : ship.loaded
+                ? "not in this load"
+                : "awaiting dispatch";
+      return supplierOf(offer).name + " · " + reason;
+    },
   };
 }

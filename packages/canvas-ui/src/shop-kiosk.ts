@@ -1,7 +1,7 @@
 import { drawInventoryIcon } from "./inventory";
 import { drawButton } from "./kit/display/button";
 import { controlHeight } from "./kit/display/layout";
-import { drawText, nameLines } from "./kit/display/text";
+import { drawText, nameLines, nameText } from "./kit/display/text";
 import {
   buyBlock,
   creditText,
@@ -126,7 +126,11 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
       ),
     );
     const line = view.notice ?? {
-      text: view.closed ?? (good ? good.definition.name : "Choose something"),
+      text:
+        view.closed ??
+        (good?.origin
+          ? nameText(good.origin)
+          : (good?.definition.name ?? "Choose something")),
       tone: undefined,
     };
     drawText(ui, line.text, r.x + 2, r.y + r.h - buyH - 24, {

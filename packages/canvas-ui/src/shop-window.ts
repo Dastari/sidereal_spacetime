@@ -373,6 +373,7 @@ export function createShopWindow(
           y += 24;
         };
         // What a trader decides by stands above the card: below it nobody sees it in a small window.
+        if (good.origin) line(nameText(good.origin), palette.gold);
         if (good.news) line(good.news, palette.green);
         if (good.bulk)
           line(
