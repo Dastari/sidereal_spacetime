@@ -107,7 +107,11 @@ void main(){
  float s=fogSize.x;
  // The banks lean, so that one looks into them from near. From far above that would only smear them: there all
  // slices show the banks of the place at which the line of sight meets the ships.
- vec2 lies=p.xz+p.y*vec2(.41,-.29);
+ // Along the plane they lean more, or they would stand there like columns. It is at a right angle to the lean from
+ // above: along one line the two would cancel out between the views, and a streak would run across the picture. The
+ // change lies between what a window shows and what is seen from above.
+ float level=1.-smoothstep(.5,.78,-ray.y);
+ vec2 lies=p.xz+p.y*mix(vec2(.41,-.29),vec2(.52,.74),level);
  if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farOn(ray)/fogFar.x);
  vec2 at=fogPlace.xy+lies*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
@@ -115,20 +119,27 @@ void main(){
  // Only the layers near the flight plane carry the wake. Fade before skipping
  // the deeper layers, where a dependent texture read would delay both noise reads.
  float height=abs(p.y+6.);
- if(fogFlow.w>0.&&height<56.){
+ // Seen from above it may be tall. Along the plane it is a lower layer and moves the banks less: it is one flat
+ // picture, and in full it stands before a window like a curtain or draws arches where it ends.
+ float tall=mix(42.,20.,level);
+ if(fogFlow.w>0.&&height<tall*1.33){
   vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
-  float h=height/42.;
+  float h=height/tall;
   // The clamped border of the flow texture is zero: beyond it nothing has to be read.
-  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
+  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(tall*.81,tall*1.33,height))*smoothstep(6.,34.,length(fromEye));
  }
- at-=stream.xy*s;
+ at-=stream.xy*(1.-.92*level)*s;
  // A sensor ping pushes it and lights it from inside.
  vec3 ping=pingHue.w>.5?pingFog(p.xz):vec3(0.);
  at-=ping.yz*s;
- vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
+ // Few slices stand for all of the fog. In a level view their banks are seen from the side, and sharp ones stand
+ // beside each other like the teeth of a saw. So the thicker a slice is, the coarser it reads its banks. That is in
+ // points of the picture of noise:
+ float soft=max(.001,level*thick*s*12.8);
+ vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,max(0.,log2(soft)));
  vec2 bend=(big.rg-.5)*.17;
  // From far out its small curls would be specks: they are read coarser there.
- vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,fogFar.w*3.3);
+ vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,max(fogFar.w*3.3,log2(soft*10.)));
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  // They end along the banks, not on a circle round the ship.
@@ -159,7 +170,7 @@ void main(){
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
  if(alike>0.){
-  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
+  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w,fogShape.x);
   c=mix(c,far,alike);
  }
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
@@ -224,7 +235,8 @@ void main(){
    // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
    seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
-   c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
+   // Only strong ones are white-hot: weak ones would be grey.
+   c+=(mix(fogThreads.rgb,vec3(1.),.78*smoothstep(.1,.5,fogThreads.w))*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;

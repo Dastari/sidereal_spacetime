@@ -77,9 +77,9 @@ void main(){
  vec2 at=(vUV-.5)*flowAt.z-flowAt.xy;
  float len=length(at);
  float there=(1.-smoothstep(${(REACH_M * 0.55).toFixed(1)},${REACH_M.toFixed(1)},len))*how.y;
- // Along the sheet it would be a hard line.
+ // Along the sheet it would be a hard line, and a wavy one across the lower half of a window.
  vec3 ray=normalize(vec3(at.x,${HEIGHT_M.toFixed(1)},at.y)-eye);
- there*=smoothstep(.02,.22,abs(ray.y));
+ there*=smoothstep(.40,.78,abs(ray.y));
  if(there<.004){gl_FragColor=vec4(0.);return;}
  vec2 uv=vUV;
  vec4 speed=texture2DLodEXT(flowSpeed,uv,0.);
