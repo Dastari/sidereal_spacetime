@@ -46,6 +46,7 @@ export function createSwitchSource(
         return {
           id: "off",
           title,
+          short: "Power",
           icon,
           text: s.empty?.detail ?? "Waiting for readings",
         };
@@ -87,6 +88,7 @@ export function createSwitchSource(
       return {
         id: "switchboard",
         title,
+        short: "Power",
         icon,
         headline: s.error || s.alerts[0]?.title,
         tiles: [
@@ -158,6 +160,7 @@ export function createArenaSource(
           ...common,
           id: page,
           title: "Damage board",
+          short: "Damage",
           tiles: s.scores.map((row) => ({
             id: row.id,
             label: nameText(row.name),
@@ -268,6 +271,7 @@ export function createArenaSource(
         ...common,
         id: page,
         title: "Drone console",
+        short: "Drones",
         headline:
           common.headline || `${s.standing} in the arena · Room for ${s.room}`,
         tiles: fields,
@@ -287,6 +291,48 @@ export function createArenaSource(
             run: actions.clear,
           },
           full(options),
+        ],
+      };
+    },
+  };
+}
+
+/** A bedside reader only has the vitals of the person using it. No patient
+ * identity, nearby characters or health values enter the room picture. */
+export function createVitalsSource(
+  read: () =>
+    | Pick<
+        import("../../combat-feedback").VitalsFeedback,
+        "health" | "maxHealth" | "radiationDose" | "radiationExposed"
+      >
+    | undefined,
+): ScreenSource {
+  return {
+    room: () => ({ title: "Medical", icon: "heart" }),
+    sheet() {
+      const v = read();
+      const head = { id: "vitals", title: "My vitals", icon: "heart" } as const;
+      if (!v) return { ...head, text: "Waiting for readings" };
+      return {
+        ...head,
+        figure: {
+          art: "heart",
+          label: "Health",
+          value: Math.ceil(v.health) + " / " + Math.ceil(v.maxHealth),
+          share: v.health / Math.max(1, v.maxHealth),
+        },
+        tiles: [
+          {
+            id: "dose",
+            label: "Radiation dose",
+            value: Math.floor(v.radiationDose ?? 0) + "%",
+          },
+          {
+            id: "exposed",
+            label: "Exposure",
+            value: v.radiationExposed ? "Leave now" : "Clear",
+            tone: v.radiationExposed ? "danger" : "good",
+          },
         ],
       };
     },

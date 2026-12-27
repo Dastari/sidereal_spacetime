@@ -18,7 +18,8 @@ type Room =
     ? Row
     : never;
 interface Rows {
-  ownConstructionInstances: { iter(): Iterable<Ship> };
+  /** Tests of older features have no such table. */
+  ownConstructionInstances?: { iter(): Iterable<Ship> };
   /** Tests of older features have no such table. */
   ownInteriorRooms?: { iter(): Iterable<Room> };
 }
@@ -61,7 +62,7 @@ function merge({ base, rooms, merged }: Visit): Ship {
   };
 }
 export function constructionInstances(db: Rows): Ship[] {
-  const ships = [...db.ownConstructionInstances.iter()],
+  const ships = [...(db.ownConstructionInstances?.iter() ?? [])],
     rooms = [...(db.ownInteriorRooms?.iter() ?? [])];
   let seen = visits.get(db);
   if (!rooms.length && !seen?.size) return ships;

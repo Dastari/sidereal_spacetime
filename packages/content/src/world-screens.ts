@@ -14,21 +14,30 @@ export type ScreenTheme =
 /** The look of a screen or a sign: that of its room where the room has one, that
  * of whoever runs it, or that of the station. A single device may still differ. */
 export const placeTheme = (
-  plan: { readonly screenTheme?: ScreenTheme } | undefined,
+  plan:
+    | {
+        readonly screenTheme?: ScreenTheme;
+        readonly wings?: readonly { id: string; factionId?: string }[];
+      }
+    | undefined,
   room:
     | {
         readonly screenTheme?: ScreenTheme;
         readonly factionId?: string;
+        readonly wing?: string;
         readonly district?: string;
       }
     | undefined,
 ): ScreenTheme =>
   room?.screenTheme ??
   (room?.district === "medical" ? "medical" : factionTheme(room?.factionId)) ??
+  factionTheme(plan?.wings?.find((w) => w.id === room?.wing)?.factionId) ??
   plan?.screenTheme ??
   "plain";
 export const factionTheme = (faction: string | undefined) =>
-  faction && faction in UNIQUE_FACTIONS ? (faction as ScreenTheme) : undefined;
+  faction && Object.hasOwn(UNIQUE_FACTIONS, faction)
+    ? (faction as ScreenTheme)
+    : undefined;
 
 /** The outline of the glass. A curved one bends towards who stands before it. */
 export type ScreenShape = "flat" | "rounded" | "curved";

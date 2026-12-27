@@ -25,6 +25,7 @@ import {
   type Mat4,
 } from "../prefab-ship/frames";
 import { painted, still } from "../station-shops/bake";
+import { sendThinInstances } from "../thin-instance-send";
 import { planFrame, type ShownHead } from "./ships";
 
 const JOINTS = ["roof", "side", "head", "glass"] as const;
@@ -101,8 +102,19 @@ export function createShipLampModels(
   const looks = new Map<string, Look | "coming" | "missing">();
   const drawn = new Map<
     string,
-    { mesh: Mesh; matrices: Float32Array; shown: number }
+    {
+      mesh: Mesh;
+      matrices: Float32Array;
+      shown: number;
+      count: number;
+      bind: boolean;
+    }
   >();
+  // Dynamic buffers can lose their contents with the graphics context. A new
+  // array also invalidates the copy held by sendThinInstances, even if hidden.
+  const restored = scene.getEngine().onContextRestoredObservable.add(() => {
+    for (const group of drawn.values()) group.matrices = new Float32Array(0);
+  });
   let disposed = false;
 
   function look(componentId: string, theme: ShipThemeId) {
@@ -119,6 +131,81 @@ export function createShipLampModels(
     );
   }
 
+  // A plan shares its mount positions across ships. Only cache local transforms:
+  // two ships using the same mount can turn their heads in different directions.
+  const local = new WeakMap<
+    ShownHead["place"],
+    { frame: Mat4; foot: Matrix; head: Matrix; angle: number }
+  >();
+  function localPose(place: ShownHead["place"], frame: Mat4, angle: number) {
+    let pose = local.get(place);
+    if (!pose || pose.frame !== frame) {
+      const footAngle = place.out === undefined ? 0 : place.out + Math.PI;
+      pose = {
+        frame,
+        foot: Matrix.FromArray(multiply(turned(footAngle, place.foot), frame)),
+        head: Matrix.FromArray(multiply(turned(angle, place.head), frame)),
+        angle,
+      };
+      local.set(place, pose);
+    } else if (pose.angle !== angle) {
+      Matrix.FromArrayToRef(
+        multiply(turned(angle, place.head), frame),
+        0,
+        pose.head,
+      );
+      pose.angle = angle;
+    }
+    return pose;
+  }
+
+  const result = new Matrix();
+  function add(
+    modelKey: string,
+    finish: string,
+    data: VertexData | undefined,
+    at: Matrix,
+    world: Matrix,
+  ) {
+    if (!data) return;
+    const key = `${modelKey}/${finish}`;
+    let group = drawn.get(key);
+    if (!group) {
+      const mesh = createCompactMesh(`ship-lamp:${key}`, scene, data);
+      const glass =
+        finish === "out"
+          ? "out"
+          : finish === "bright" || finish === "glowing"
+            ? "bright"
+            : undefined;
+      mesh.material = paints()[glass ?? "body"];
+      if (glass) mesh.useVertexColors = false;
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true;
+      mesh.doNotSyncBoundingInfo = true;
+      canAppear(setMeshRole(mesh, "equipment"));
+      if (finish === "glowing") onGlow?.(mesh);
+      drawn.set(
+        key,
+        (group = {
+          mesh,
+          matrices: new Float32Array(0),
+          shown: 0,
+          count: 0,
+          bind: false,
+        }),
+      );
+    }
+    const offset = group.count++ * MATRIX;
+    if (offset === group.matrices.length) {
+      const larger = new Float32Array(Math.max(4 * MATRIX, offset * 2));
+      larger.set(group.matrices);
+      group.matrices = larger;
+      group.bind = true;
+    }
+    at.multiplyToRef(world, result).copyToArray(group.matrices, offset);
+  }
+
   return {
     /** Once a frame. True when more or fewer pieces are drawn than before. */
     update(
@@ -127,81 +214,41 @@ export function createShipLampModels(
        * costs the more the emptier it is: one bright glass alone switches it on. */
       hasHalo: (id: string) => boolean = () => false,
     ): boolean {
-      const wanted = new Map<string, { data: VertexData; at: Matrix[] }>();
+      for (const group of drawn.values()) group.count = 0;
       for (const { id, ship, place, lit, angle } of lamps) {
         const theme = ship.doc.theme,
           model = look(place.componentId, theme);
         if (!model) continue;
         const world = ship.root.getWorldMatrix(),
-          frame = planFrame(ship.doc),
-          add = (joint: Joint, name: string, at: Mat4) => {
-            const data = model[joint];
-            if (!data) return;
-            const key = `${place.componentId}/${theme}/${name}`;
-            let group = wanted.get(key);
-            if (!group) wanted.set(key, (group = { data, at: [] }));
-            group.at.push(
-              Matrix.FromArray(multiply(at, frame)).multiply(world),
-            );
-          },
-          head = turned(angle, place.head);
-        if (place.out === undefined) add("roof", "roof", turned(0, place.foot));
-        else add("side", "side", turned(place.out + Math.PI, place.foot));
-        add("head", "head", head);
-        add(
-          "glass",
-          !lit
+          key = `${place.componentId}/${theme}`,
+          { foot, head } = localPose(place, planFrame(ship.doc), angle),
+          base = place.out === undefined ? "roof" : "side",
+          glass = !lit
             ? "out"
             : hasHalo(id) || shareOf(ship.root) < 1
               ? "bright"
-              : "glowing",
-          head,
-        );
+              : "glowing";
+        add(key, base, model[base], foot, world);
+        add(key, "head", model.head, head, world);
+        add(key, glass, model.glass, head, world);
       }
       let changed = false;
-      for (const [key, { data, at }] of wanted) {
-        let group = drawn.get(key);
-        if (!group) {
-          const mesh = createCompactMesh(`ship-lamp:${key}`, scene, data),
-            finish = key.slice(key.lastIndexOf("/") + 1);
-          const glass =
-            finish === "out"
-              ? "out"
-              : finish === "bright" || finish === "glowing"
-                ? "bright"
-                : undefined;
-          mesh.material = paints()[glass ?? "body"];
-          if (glass) mesh.useVertexColors = false;
-          mesh.isPickable = false;
-          mesh.alwaysSelectAsActiveMesh = true;
-          mesh.doNotSyncBoundingInfo = true;
-          canAppear(setMeshRole(mesh, "equipment"));
-          if (finish === "glowing") onGlow?.(mesh);
-          drawn.set(
-            key,
-            (group = { mesh, matrices: new Float32Array(0), shown: 0 }),
-          );
+      for (const group of drawn.values()) {
+        const { mesh, count, matrices } = group;
+        changed ||= group.shown !== count;
+        group.shown = count;
+        if (!count) {
+          if (mesh.isEnabled()) mesh.setEnabled(false);
+          continue;
         }
-        const { mesh } = group;
-        if (group.matrices.length < at.length * MATRIX) {
-          group.matrices = new Float32Array((at.length + 4) * MATRIX);
-          mesh.thinInstanceSetBuffer("matrix", group.matrices, MATRIX, false);
-        }
-        at.forEach((matrix, i) =>
-          matrix.copyToArray(group.matrices, i * MATRIX),
-        );
-        mesh.thinInstanceCount = at.length;
-        mesh.thinInstanceBufferUpdated("matrix");
-        changed ||= group.shown !== at.length;
-        group.shown = at.length;
         if (!mesh.isEnabled()) mesh.setEnabled(true);
-      }
-      for (const [key, group] of drawn)
-        if (group.shown && !wanted.has(key)) {
-          group.shown = 0;
-          group.mesh.setEnabled(false);
-          changed = true;
+        if (group.bind) {
+          mesh.thinInstanceSetBuffer("matrix", matrices, MATRIX, false);
+          group.bind = false;
         }
+        mesh.thinInstanceCount = count;
+        sendThinInstances(mesh, "matrix", matrices, MATRIX, count);
+      }
       return changed;
     },
     /** Pieces drawn now (review, tests). */
@@ -210,6 +257,7 @@ export function createShipLampModels(
     },
     dispose() {
       disposed = true;
+      scene.getEngine().onContextRestoredObservable.remove(restored);
       for (const { mesh } of drawn.values()) mesh.dispose();
       drawn.clear();
       if (finishes)
