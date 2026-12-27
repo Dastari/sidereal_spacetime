@@ -127,10 +127,26 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
   // The cut under their feet, to mend it, without what the line joins or where it runs.
   expect(lines()).toMatchObject([
     {
-      ...{ routeId: "cut-here", severed: true, waypointsJson: "[]" },
+      ...{
+        routeId: expect.stringMatching(/^cut-[a-f0-9]{32}$/),
+        severed: true,
+        waypointsJson: "[]",
+      },
       ...{ fromNodeId: "", toNodeId: "" },
     },
   ]);
+  expect(JSON.stringify(lines())).not.toContain("cut-here");
+  const mend = (routeId: string) =>
+    run(guest.auth, (ctx) =>
+      worldModule.repairShipServiceRoute(ctx, {
+        shipId,
+        routeId,
+        expectedRevision: 0n,
+        operationId: "try-cut",
+      }),
+    );
+  expect(mend("cut-here")).toBe("Service route not found");
+  expect(mend(lines()[0].routeId)).toBe("Service route revision conflict");
   expect(view("ownShipServiceGraphState")).toEqual([]);
 
   // A solve that left one part short of power: crew are told, a guest is not.
@@ -331,6 +347,8 @@ test("a guest reads of beds, set-down things and holes only in the rooms in sigh
       learnedMicros: 0n,
     }),
   );
+  expect(view("ownShipComponentDamage")).toEqual([]);
+  stand(0.75, 3.125);
   expect(view("ownShipComponentDamage")).toHaveLength(1);
   // The owner takes the leave back while there is no way home.
   run(w.operatorAuth, (ctx) => {

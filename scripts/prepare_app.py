@@ -76,7 +76,6 @@ PUBLISHED_RUNTIME = (
     "factory",
     "ship-study/wayfarer-authored-r001",
     "ship-study/wayfarer-details-r001",
-    "ship-study/wayfarer-object-lighting-r001",
     "ship-study/wayfarer-object-lighting-r002",
     "ship-study/wayfarer-dorsal-r001",
     "ship-study/template-authored-r001",
@@ -108,6 +107,7 @@ DASHBOARD_ONLY_MANIFESTS = (
 # Full native review-room folders kept on dashboard only for atlas entries
 # whose duplicate wall/floor/roof/door GLBs are omitted from the client (#759).
 DASHBOARD_ONLY_RUNTIME = (
+    "ship-study/wayfarer-object-lighting-r001",
     "construction/pressure-room-r006",
     "construction/stairs-r000-a003",
     "construction/traversal-r000-a003",
