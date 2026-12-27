@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { layoutBodies } from "./tactical-map-bodies";
+import { expect, it, vi } from "vitest";
+import { chartPortraits, layoutBodies } from "./tactical-map-bodies";
 
 const body = {
   id: "body",
@@ -53,4 +53,39 @@ it("a planet on the map has its bright side towards its star", () => {
   expect(marks.find((m) => m.id === "body")?.light).toEqual({ x: 0.6, y: 0.8 });
   expect(marks.find((m) => m.id === "star")?.light).toBeUndefined();
   expect(layoutBodies([body], (p) => p, 800, 600)[0].light).toBeUndefined();
+});
+it("paints the light on a planet once for a direction, not again for each picture of the map", () => {
+  const nothing = () => {},
+    context = new Proxy({} as Record<string, unknown>, {
+      get: (own, name) =>
+        own[name as string] ??
+        (name === "createRadialGradient"
+          ? () => ({ addColorStop: nothing })
+          : nothing),
+    }),
+    createElement = vi.fn(() => ({ getContext: () => context }));
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 512;
+    },
+  );
+  vi.stubGlobal("document", { createElement });
+  try {
+    const portrait = chartPortraits({ invalidate: nothing } as never),
+      from = (angle: number) =>
+        portrait(body.appearance, 18, 30, {
+          x: Math.cos(angle),
+          y: Math.sin(angle),
+        });
+    expect(from(1)).toBe(from(1.001));
+    expect(createElement).toHaveBeenCalledTimes(1);
+    expect(from(2)).not.toBe(from(1));
+    // Without a star it is the picture itself.
+    portrait(body.appearance, 18, 30);
+    expect(createElement).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
