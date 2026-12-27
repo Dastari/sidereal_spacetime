@@ -347,7 +347,7 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     manner: "cheerful",
     hair: ["hair.short_side", "#5A3A28"],
     clothes: MECHANIC,
-    place: stands(73, 31.6, 180, 1),
+    place: stands(72.4, 31.8, 180, 1),
   },
   {
     id: "refit-hand",
