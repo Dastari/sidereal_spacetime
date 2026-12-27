@@ -42,6 +42,9 @@ type Flight = {
   x: number;
   y: number;
   seen: number;
+  /** How much of its light is there, and when that was counted last. */
+  share: number;
+  counted: number;
   remainder: number;
   history: ({ at: number } & XY)[];
 };
@@ -119,6 +122,19 @@ function update(f: Flight, row: MissileEvent, now: number) {
   }
 }
 
+/** One that flies into sight or out of it takes this long (ms). It is only light: its strength changes, where
+ * solid things fill up in dots (`appear-fade.ts`). */
+const FADE_MS = 300;
+/** A round that left its tube less than this ago was launched in sight (ms). */
+const LAUNCHED_MS = 400;
+/** Counts how much of it is there. False when nothing is left. */
+function count(f: Flight, now: number, seen: boolean) {
+  const way = Math.min(100, Math.max(0, now - f.counted)) / FADE_MS;
+  f.counted = now;
+  f.share = Math.min(1, Math.max(0, f.share + (seen ? way : -way)));
+  return seen || f.share > 0;
+}
+
 function drawMissile(
   batch: CombatBatch,
   f: Flight,
@@ -129,7 +145,7 @@ function drawMissile(
   a: RibbonPoint,
   b: RibbonPoint,
 ) {
-  const { vx, vy, leads } = f,
+  const { vx, vy, leads, share } = f,
     salvo = f.salvo && !leads;
   const { payload } = f.row;
   const speed = Math.hypot(vx, vy);
@@ -150,7 +166,7 @@ function drawMissile(
     a.z = bz;
     a.nx = -dz * 0.15 * width;
     a.nz = dx * 0.15 * width;
-    a.energy = salvo ? 0.58 : 0.78;
+    a.energy = (salvo ? 0.58 : 0.78) * share;
     let trail = 0;
     for (let i = f.history.length - 1; i >= 0; i--) {
       const p = f.history[i],
@@ -173,6 +189,7 @@ function drawMissile(
       b.nz = ux * w;
       b.energy =
         (salvo ? 0.43 : 0.6) *
+        share *
         Math.max(0, 1 - Math.max(age, trail / 25)) ** 1.4;
       batch.ribbon(
         Shape.Wake,
@@ -197,7 +214,7 @@ function drawMissile(
       flame,
       0.26 * width,
       tip,
-      salvo ? 0.93 : 1.55,
+      (salvo ? 0.93 : 1.55) * share,
     );
   }
   batch.flash(
@@ -206,7 +223,7 @@ function drawMissile(
     bz,
     0.51 * width,
     tip,
-    reduced ? 0.5 : salvo ? 0.88 : 1.4,
+    (reduced ? 0.5 : salvo ? 0.88 : 1.4) * share,
   );
   batch.strip(
     Shape.Missile,
@@ -218,7 +235,7 @@ function drawMissile(
     body,
     0.235 * width,
     tip,
-    salvo ? 0.78 : 1.2,
+    (salvo ? 0.78 : 1.2) * share,
   );
 }
 
@@ -368,7 +385,8 @@ export function createOrdnance() {
       if (impacts.get(event.id) === event.impactMicros) continue;
       impacts.set(event.id, event.impactMicros);
       const last = tracks.get(event.id);
-      tracks.delete(event.id);
+      // One that flew to the end of its range burns out.
+      if (event.hit) tracks.delete(event.id);
       if (
         !event.hit ||
         Math.abs(wallMs - Number(event.impactMicros) / 1000) > 1200
@@ -432,6 +450,9 @@ export function createOrdnance() {
               Math.hypot(m.x - row.x, m.y - row.y) < 2,
           ),
           leads: false,
+          share:
+            wallMs - Number(row.launchedMicros) / 1000 > LAUNCHED_MS ? 0 : 1,
+          counted: now,
           phase: tracks.size * 2.4,
           history: [],
         };
@@ -439,6 +460,7 @@ export function createOrdnance() {
       }
       const { x, y } = flight;
       update(flight, row, now);
+      count(flight, now, true);
       batch.fog.trail(
         `missile:${row.id}`,
         ...([flight.x, flight.y, MISSILE_TRAIL] as const),
@@ -451,7 +473,15 @@ export function createOrdnance() {
       if (!reduced) smoke.trail(flight, x, y, now, size);
       drawMissile(batch, flight, now, frame, size, reduced, a, b);
     }
-    for (const [id, f] of tracks) if (f.seen !== now) tracks.delete(id);
+    for (const [id, f] of tracks) {
+      if (f.seen === now) continue;
+      if (!count(f, now, false)) tracks.delete(id);
+      else if (!crowded || !f.salvo || f.leads) {
+        // It stays where it was seen last: where it flies now, the player does not know.
+        sample(f, now);
+        drawMissile(batch, f, now, frame, size, reduced, a, b);
+      }
+    }
     for (let i = blasts.length - 1; i >= 0; i--)
       if (!drawImpact(batch, blasts[i], now, frame, size, reduced))
         blasts.splice(i, 1);
@@ -460,7 +490,8 @@ export function createOrdnance() {
   return Object.assign(draw, {
     position(id: string) {
       const track = tracks.get(id);
-      return track && { x: track.x, y: track.y, height: HEIGHT };
+      if (!track || track.seen !== track.counted) return;
+      return { x: track.x, y: track.y, height: HEIGHT };
     },
   });
 }

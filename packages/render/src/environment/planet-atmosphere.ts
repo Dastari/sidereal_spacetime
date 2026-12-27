@@ -128,5 +128,10 @@ export function createPlanetAtmosphere(
   material.setFloat("haze", haze);
   material.setFloat("spread", spread);
   mesh.material = material;
-  return { mesh, material };
+  return {
+    mesh,
+    material,
+    /** How much of the planet is there, 0 to 1. */
+    shine: (share: number) => material.setFloat("strength", strength * share),
+  };
 }

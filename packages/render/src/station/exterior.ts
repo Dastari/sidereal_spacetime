@@ -44,7 +44,7 @@ import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
 import { createStationRock } from "./rock-view";
 import { createStationFailingLights } from "../station-failing-lights";
-import { createFadeIn, fadeableMaterial } from "./fade";
+import { createFadeIn, createFadeOut, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
@@ -877,6 +877,8 @@ export function createStationExteriors(
     work?: ReturnType<typeof buildExterior>;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
+    /** Where it was drawn last. */
+    at?: { x: number; y: number };
     /** The shaders of its near and far version were asked for. */
     warmed?: boolean;
     materials?: StationMaterials;
@@ -897,17 +899,55 @@ export function createStationExteriors(
     openRoofs = new Map<string, ReadonlySet<string>>(),
     /** The hangar under a landing pad that a ship goes down into. */
     hangars = new Map<string, StationHangarSeen>(),
-    left: { own: Entry; at: number }[] = [];
+    left: { own: Entry; at: number }[] = [],
+    /** No longer there for the player: they go out of the picture (#1841). */
+    going = new Map<
+      string,
+      { own: Entry; fade: ReturnType<typeof createFadeOut> }
+    >();
   /** The gates at both ends of a jump have the same halves. Those left behind become those ahead: to put
    * them together again stopped the picture for most of a second (#1637). */
-  function leave(own: Entry, jumping: boolean) {
-    if (!jumping || !own.built || own.opened.size) return own.dispose();
+  function leave(id: string, own: Entry, jumping: boolean) {
+    if (!own.built || (jumping && own.opened.size)) return own.dispose();
+    if (!jumping) {
+      if (!options.fadeInMs || !own.at || !own.root.isEnabled(false))
+        return own.dispose();
+      own.crew?.dispose();
+      own.crew = undefined;
+      going.get(id)?.own.dispose();
+      const fade = createFadeOut(own.root.getChildMeshes(), options.fadeInMs);
+      return void going.set(id, { own, fade });
+    }
     own.crew?.dispose();
     own.crew = undefined;
     own.root.setEnabled(false);
     left.push({ own, at: performance.now() });
   }
+  /** True while one of them is still in the picture. */
+  function go(origin: { x: number; y: number }, hidden: boolean) {
+    for (const [id, { own, fade }] of going) {
+      const share = hidden ? 0 : fade(performance.now());
+      if (share) {
+        own.root.position.x = own.at!.x - origin.x;
+        own.root.position.z = origin.y - own.at!.y;
+        own.built!.glow.power(share);
+        continue;
+      }
+      own.dispose();
+      going.delete(id);
+      return true;
+    }
+    return !!going.size;
+  }
   function twin(id: string, key: string) {
+    const turned = going.get(id);
+    if (turned?.own.key === key) {
+      going.delete(id);
+      turned.fade.back();
+      turned.own.built!.glow.power(1);
+      entries.set(id, turned.own);
+      return turned.own;
+    }
     const i = left.findIndex(({ own }) => own.key === key);
     if (i < 0) return;
     const [{ own }] = left.splice(i, 1) as [(typeof left)[number]];
@@ -1150,10 +1190,11 @@ export function createStationExteriors(
           : Infinity;
       for (const [id, old] of entries)
         if (!kept.has(id)) {
-          leave(old, hidden);
+          leave(id, old, hidden);
           entries.delete(id);
           changed = true;
         }
+      if (go(origin, hidden)) changed = true;
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
         left.shift()!.own.dispose();
       if (travelling)
@@ -1211,6 +1252,8 @@ export function createStationExteriors(
           -(pose.y - origin.y),
         );
         root.rotation.y = pose.heading;
+        (own.at ??= { x: 0, y: 0 }).x = pose.x;
+        own.at.y = pose.y;
         const c = Math.cos(pose.heading),
           s = Math.sin(pose.heading),
           { center, radius } = built;
@@ -1356,7 +1399,9 @@ export function createStationExteriors(
       disposed = true;
       for (const old of entries.values()) old.dispose();
       for (const { own } of left) own.dispose();
+      for (const { own } of going.values()) own.dispose();
       entries.clear();
+      going.clear();
     },
   };
 }

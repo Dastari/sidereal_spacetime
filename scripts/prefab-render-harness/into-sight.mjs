@@ -106,6 +106,10 @@ try {
         const way = async (go) => {
           const shares = [], strip = [];
           go();
+          // A planet comes when it is worked out. Then the measuring begins.
+          let first = part(await s.look(0));
+          for (let i = 0; go === shown && first < 0.005 && i < 120; i++) first = part(await s.look(40));
+          shares.push(first);
           for (let i = 0; i < 30; i++) {
             shares.push(part(await s.look(40)));
             if (i % 3 === 0 && i < 18) strip.push(__shot());
