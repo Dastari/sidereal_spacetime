@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { roofHeight } from "../station-docking";
-import { stationBerthSigns } from "../station-docking/roof-codes";
+import {
+  stationBerthSigns,
+  stationRoofCodes,
+} from "../station-docking/roof-codes";
 import { roofParts } from "./roof-parts";
 import type { KitRoofTile } from "./roof-tiles";
 
@@ -33,4 +36,19 @@ it("writes the number beside each airlock of a small station only", () => {
   for (const { roofAt } of signs)
     expect(roofHeight(tumbe!, roofAt)).toBe(tumbe!.deckPitchM);
   expect(stationBerthSigns(keystone!)).toEqual([]);
+});
+
+it("keeps the code of a berth clear of a higher roof behind it", () => {
+  for (const plan of STATION_PLANS)
+    for (const { berth, text, at, width, cap } of stationRoofCodes(plan)) {
+      const roofs = [-1, 1].flatMap((u) =>
+        [-1, 1].map((v) =>
+          roofHeight(plan, [
+            at[0] + (u * width) / 2,
+            at[1] + v * (cap / 2 + 1),
+          ]),
+        ),
+      );
+      expect(new Set(roofs).size, `${plan.id} ${berth.id} ${text}`).toBe(1);
+    }
 });

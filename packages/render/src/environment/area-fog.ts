@@ -6,6 +6,7 @@ import { qualityOf } from "../quality-presets";
  *
  * It lies round the plane of the ships and thins out near the own ship; further away it also rises over
  * things, until nothing is seen of them. Banks and lanes belong to the place, not to the camera.
+ * From far above, what lies out of sight is drawn by `area-far.ts` instead.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -17,6 +18,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
+import { createAreaFar, FOG_FAR } from "./area-far";
 import {
   bindPingFog,
   PING_FOG_GLSL,
@@ -78,19 +80,36 @@ uniform vec4 fogThreads; // colour of their light, and how many
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
+${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
 ${PING_FOG_GLSL}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
+ vec3 ray=normalize(fromEye);
+ // Threads lie in one sheet below the ships and one over the horizon, and only the slice that holds the sheet
+ // draws them, or each slice would show its own. Not from the thickness: that is too large between the corners
+ // of the picture, and two slices would draw them.
+ float sheet=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
+ bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.53*part;
+ // Out of sight and seen from above, the sheets of the far fog are there instead.
+ float stays=1.,gone=0.;
+ if(fogFar.x>0.){
+  gone=farOut(ray,eye);
+  stays=1.-farOn(ray)*slicesGo(gone,p.y,1.);
+  if(stays<.004&&!threads&&fogTrailTo[0].w<.001)discard;
+ }
  // Nothing can be here, over the banks. Most of the picture ends at this line.
  float most=smoothstep(fogShape.y*.55,fogShape.z,len+fogShape.z*.21+7.);
  float high=mix(-9.,${ABOVE_M.toFixed(1)},most*most*(3.-2.*most))+15.;
  if(p.y>high||p.y<${(-BELOW_M).toFixed(1)})discard;
  // Read without a level of detail: a browser refuses the other way after a line like that.
- vec3 ray=normalize(fromEye);
  float s=fogSize.x;
- vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
+ // The banks lean, so that one looks into them from near. From far above that would only smear them: there all
+ // slices show the banks of the place at which the line of sight meets the ships.
+ vec2 lies=p.xz+p.y*vec2(.41,-.29);
+ if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farOn(ray)/fogFar.x);
+ vec2 at=fogPlace.xy+lies*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
  vec4 stream=vec4(0.);
  // Only the layers near the flight plane carry the wake. Fade before skipping
@@ -99,8 +118,8 @@ void main(){
  if(fogFlow.w>0.&&height<56.){
   vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
   float h=height/42.;
-  // The clamped border of the flow texture is zero.
-  stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
+  // The clamped border of the flow texture is zero: beyond it nothing has to be read.
+  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
  }
  at-=stream.xy*s;
  // A sensor ping pushes it and lights it from inside.
@@ -108,9 +127,12 @@ void main(){
  at-=ping.yz*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
- vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
+ // From far out its small curls would be specks: they are read coarser there.
+ vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,fogFar.w*3.3);
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
+ // They end along the banks, not on a circle round the ship.
+ if(fogFar.x>0.)stays=1.-farOn(ray)*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*.7+(small.r-.5)*.9,0.,1.));
  float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
@@ -119,21 +141,27 @@ void main(){
  float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
- float a=(1.-exp(-sigma*thick))*fogSize.y;
- if(a<.0015&&fogThreads.w<.001&&fogTrailTo[0].w<.001)discard;
+ float a=(1.-exp(-sigma*thick))*fogSize.y*stays;
+ if(a<.0015&&!threads&&fogTrailTo[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
+ // Towards the sheets of the far fog it takes their light, so that nothing shows where it ends over them.
+ float alike=fogFar.x>0.?farOn(ray)*smoothstep(.3,.8,gone/fogFar.y):0.;
  // The clouds of the sky behind are seen in the thick fog too.
- float folds=0.;
- if(away>.01){
+ float folds=.35*alike;
+ if(away>.01&&alike<.97){
   vec2 far=ray.xz/(abs(ray.y)+.42)+ray.y*vec2(.68,-.50);
   vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
   folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
+ if(alike>0.){
+  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
+  c=mix(c,far,alike);
+ }
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
@@ -141,6 +169,7 @@ void main(){
   gap/=fogStrikeWide;
   c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
+ // It also shines through the sheets that lie over it far away.
  // What a strike leaves glows on along its way, also where the fog is thin. The fog tears the line, so it is no
  // tube, and it is as wide as a slice is thick, or the slices would be seen in it.
  vec3 left=vec3(0.);
@@ -154,7 +183,7 @@ void main(){
    float gap=dot(d,d);
    glow=max(glow,mix(fogTrailFrom[i].w,fogTrailTo[i].w,on)*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft))));
   }
-  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y;
+  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(2.4-1.4*stays);
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
@@ -163,19 +192,18 @@ void main(){
  }
  if(ping.x>.001)c+=pingHue.rgb*ping.x*(.05+.95*billow+.30*small.b*cloud);
  c=ceiling(c)*a+ceiling(left);
- // White-hot threads that crawl through the banks and tear. They lie in one sheet below the ships and one
- // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
- if(fogThreads.w>.001){
-  float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
-  // Not from the thickness: that is too large between the corners of the picture, and two slices would draw them.
-  if(gap>0.&&abs(log(gap))<=.53*part){
-   vec2 q=(eye+fromEye*gap).xz;float far=length(q);
+ // White-hot threads that crawl through the banks and tear.
+ if(threads){
+   vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
    // They follow the stream: a wake bends them, a blast bows them outwards.
    vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
    if(ray.y<0.&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
    vec2 to=fogPlace.xy+(q-bent)*s;
    vec4 wide=texture2DLodEXT(areaNoise,to*1.1+fogPlace.zw,0.);
-   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,0.);
+   // From far out a thread is finer than a point of the picture: it gets smoother, wider and paler, or it would
+   // break into dots.
+   float point=fogFar.z*sheet*length(fromEye);
+   vec4 jag=texture2DLodEXT(areaNoise,to*11.-fogPlace.wz*5.,max(0.,log2(max(.001,point*s*1408.))));
    vec2 on=to*2.2+(wide.rb-.5)*.30+(jag.rg-.5)*.014+vec2(fogPlace.w,-fogPlace.z)*3.1+.43;
    float e=1./128.;
    vec2 here=texture2DLodEXT(areaNoise,on,0.).rg;
@@ -185,18 +213,18 @@ void main(){
    vec2 m=abs(here-.5)/max(vec2(.012),sqrt(east*east+south*south))*e/(2.2*s);
    vec2 beat=max(vec2(0.),.45+.55*sin(fogSize.z*vec2(.9,1.3)+wide.gr*23.+here.yx*7.));
    vec2 some=smoothstep(vec2(.46,.56),vec2(.70,.76),vec2(wide.g*.7+jag.b*.3,wide.b*.6+wide.a*.4))*beat;
-   float w=.16+far*.0022;
-   vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
+   float fine=.16+far*.0022;
+   float w=max(fine,.9*point);
+   vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m)*fine/w;
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*1.2;
    // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
    // edge, where the fog of the nearer one would begin or stop to cover it at once.
-   float share=.5+log(gap)/part;
+   float share=.5+log(sheet)/part;
    // In a narrow strip both have a part of it that makes one together: no point is left out or drawn twice.
    seen*=clamp((.53-abs(share-.5))/.06,0.,1.);
    seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
-  }
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
@@ -239,6 +267,8 @@ export interface AreaFogNow {
     readonly endLight: number;
   }[];
   readonly lights?: readonly FogLight[];
+  /** Towards the sun, along the plane of the ships. */
+  readonly sun?: { readonly x: number; readonly z: number };
   /** How it was moved, and how much of that counts, 0 to 1. */
   readonly flow?: {
     readonly body: BaseTexture;
@@ -308,7 +338,7 @@ export function createAreaFog(
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue", "fogThreads"],
         ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo"],
-        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow"],
+        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
         ...PING_FOG_UNIFORMS,
       ],
       samplers: ["areaNoise", "fogBody"],
@@ -322,6 +352,8 @@ export function createAreaFog(
   material.setTexture("fogBody", noise);
   mesh.material = material;
   mesh.setEnabled(false);
+  // Under and over the slices, which go where it has come. The stream round the ships lies over both.
+  const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER);
   const axes = createViewAxes(),
     eye = new Vector3(),
     span = new Vector4(),
@@ -346,7 +378,10 @@ export function createAreaFog(
     mesh,
     /** Where the ship is in the banks, for what drifts with them. */
     place: place as Readonly<Vector4>,
-    ready: () => material.isReady(mesh),
+    /** The sheets of the fog out of sight. */
+    far: far.meshes,
+    /** Asked in each picture until it is: every time a part is done. */
+    ready: () => far.ready() && material.isReady(mesh),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
       const { fog } = now,
@@ -354,7 +389,7 @@ export function createAreaFog(
       mesh.setEnabled(on);
       // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
       material.setTexture("fogBody", now.flow?.body ?? noise);
-      if (!on) return;
+      if (!on) return void far.update(false);
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
       const { ahead, right, up } = axes.of(
@@ -397,20 +432,13 @@ export function createAreaFog(
       material.setVector3("fogColor", color.set(...fog.color).clone());
       // Seen from above the banks lie behind everything: a third darker there than from the helm.
       const high = Math.min(1, Math.max(0, (eye.y - 10) / 50));
-      material.setVector3(
-        "fogGlow",
-        color
-          .set(...fog.glow)
-          .scaleInPlace(1 - 0.32 * high)
-          .clone(),
+      const glow = Vector3.FromArray(fog.glow).scaleInPlace(1 - 0.32 * high);
+      material.setVector3("fogGlow", glow);
+      strikeAt.set(
+        ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
+        strike?.near ? light : 0,
       );
-      material.setVector4(
-        "fogStrike",
-        strikeAt.set(
-          ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
-          strike?.near ? light : 0,
-        ),
-      );
+      material.setVector4("fogStrike", strikeAt);
       material.setFloat("fogStrikeWide", strike?.wide ?? 1);
       for (let i = 0; i < FOG_TRAILS; i++) {
         const t = now.trails?.[i];
@@ -421,9 +449,16 @@ export function createAreaFog(
       }
       material.setArray4("fogTrailFrom", trailFrom);
       material.setArray4("fogTrailTo", trailTo);
-      material.setVector3(
-        "fogStrikeHue",
-        color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
+      const strikeHue = Vector3.FromArray(strike?.hue ?? [0, 0, 0]);
+      material.setVector3("fogStrikeHue", strikeHue);
+      material.setVector4(
+        "fogFar",
+        far.update(true, {
+          ...{ fog, place, shape, size, eye, glow, strikeHue },
+          ...{ strike: strikeAt, strikeWide: strike?.wide ?? 1 },
+          point: (2 * up.length()) / scene.getEngine().getRenderHeight(),
+          sun: now.sun,
+        }) as Vector4,
       );
       material.setVector4(
         "fogThreads",
@@ -449,6 +484,7 @@ export function createAreaFog(
       }
     },
     dispose() {
+      far.dispose();
       mesh.dispose();
       material.dispose();
     },

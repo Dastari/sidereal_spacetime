@@ -51,6 +51,8 @@ export interface TargetActions {
   /** One line while a place is near and not selected. A click selects it. */
   hint?(): TargetHint | undefined;
   docking: DockingPanelActions;
+  /** Whether this player reads the whole window in flight and not only the card. */
+  whole?: { read(): boolean; save(whole: boolean): void };
 }
 export interface TargetHint {
   readonly id: string;

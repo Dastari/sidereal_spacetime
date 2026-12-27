@@ -1,6 +1,6 @@
 /**
  * The outside of a station for ships and spacewalkers: the outline of all its
- * decks with the bays open at their mouth. The same outline model ships use, so
+ * decks with the bays open at their mouth, and the rock it stands in. The same outline model ships use, so
  * contacts have one set of rules. Curtains let ships through; docking decides
  * who may use a berth.
  */
@@ -18,6 +18,7 @@ import {
 } from "./collision-outline";
 import { stationChamber, stationHatches } from "./station-airlock";
 import { berthFrame } from "./station-docking";
+import { rockOutlines } from "./station-rock";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
 import {
   stationDockDeck,
@@ -203,6 +204,13 @@ export function stationHullModel(station: CompiledStation): EvaShipModel {
       };
     }),
   );
+  hull.push(
+    ...rockOutlines(plan).map(({ id, outer }) => ({
+      id,
+      outline: { outer, holes: [] },
+      roofM: STATION_ROOF_M,
+    })),
+  );
   model = {
     entries: [],
     airlocks: [],
@@ -278,13 +286,14 @@ export function stationContactOutline(
   let outline = contacts.get(station);
   if (outline) return outline;
   const { plan } = station;
-  outline = outlineOf(
-    plan.wings.flatMap((wing) =>
+  outline = outlineOf([
+    ...plan.wings.flatMap((wing) =>
       wingOutlines(plan, wing.id)
         .flatMap(convexPieces)
         .map((part) => part.map((p): P2 => wingToStation(wing, p))),
     ),
-  );
+    ...rockOutlines(plan).map(({ outer }) => outer),
+  ]);
   if (!outline)
     throw new Error(`Station plan ${plan.id}: outline too detailed`);
   contacts.set(station, outline);

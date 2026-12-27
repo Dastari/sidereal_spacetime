@@ -25,8 +25,11 @@ vi.mock("./talk/quest-tracker", async (original) => {
   };
   return { ...log, drawQuestTracker };
 });
+/** The whole window of the target, or its card. */
+let whole = true;
 afterEach(() => {
   jobLine.at = undefined;
+  whole = true;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -73,7 +76,13 @@ function helm(
       ),
       ...change,
     },
-    game = createGameUI(canvas, undefined as never, state, actions, []);
+    { target } = actions;
+  if (target)
+    actions.target = {
+      ...target,
+      whole: { read: () => whole, save: (on) => (whole = on) },
+    };
+  const game = createGameUI(canvas, undefined as never, state, actions, []);
   const settle = () => {
     for (let i = 0; i < 3; i++) {
       f.advance(60);
@@ -294,6 +303,60 @@ it.each(phones)("keeps the thumbs clear at %i x %i", (w, h) => {
     free(which, panel);
   }
 });
+
+it.each(phones)(
+  "keeps the card of the target clear of the thumbs, with its first order and the way to all others, at %i x %i",
+  (w, h) => {
+    whole = false;
+    for (const scale of [1, 1.25, 1.5]) {
+      const game = helm(w, h, "gate", {}, true, scale),
+        more = game.hit("target-more");
+      expect(game.onThumbs(), `${scale}×`).toEqual([]);
+      // Held across or with large letters there is no room for a card: the window has both orders.
+      if (!more) {
+        expect(game.hit("object-action-fly"), `${scale}×`).toBeDefined();
+        continue;
+      }
+      for (const id of [
+        "object-action-gate-open",
+        "target-more",
+        "object-details-close",
+      ]) {
+        const { w, h } = game.hit(id)!;
+        expect(Math.min(w, h), id).toBeGreaterThanOrEqual(40);
+      }
+      game.press("target-more");
+      expect(game.hit("object-action-fly"), `${scale}×`).toBeDefined();
+      expect(game.hit("target-more")).toBeUndefined();
+      game.press("target-less");
+      expect(game.hit("target-more")).toBeDefined();
+    }
+  },
+);
+
+it.each([
+  [1280, 720],
+  [1920, 1080],
+] as const)(
+  "keeps the flight picture free at %i x %i: a card under the ship, and the list of the damage under the card",
+  (w, h) => {
+    whole = false;
+    const { objectDetails } = states.station!,
+      game = helm(w, h, { ...states.trouble!, objectDetails }, {}, false),
+      top = game.hit("object-details-close")!.y,
+      more = game.hit("target-more")!,
+      end = more.y + more.h;
+    expect(end - top).toBeLessThanOrEqual(150);
+    game.press("ship-trouble-fold");
+    const list = game.hit("ship-trouble-close")!;
+    expect(list.y).toBeGreaterThan(end);
+    expect(list.x).toBeLessThan(360);
+    // Letting go of it closes it, and brings no window in its place.
+    game.press("object-details-close");
+    expect(game.hit("target-more")).toBeUndefined();
+    expect(game.hit("object-details-surface")).toBeUndefined();
+  },
+);
 
 it("keeps the damage beside an open window, in one line until it is pressed (#1792)", () => {
   const { objectDetails } = states.station!,

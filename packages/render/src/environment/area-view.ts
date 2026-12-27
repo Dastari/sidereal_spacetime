@@ -62,6 +62,8 @@ export interface AreaFrame {
   readonly quiet: boolean;
   readonly reducedFlash: boolean;
   readonly lights?: readonly FogLight[];
+  /** Towards the sun, along the plane of the ships. */
+  readonly sun?: AreaFogNow["sun"];
   readonly rocks?: readonly FogBody[];
   readonly ships?: readonly FogBody[];
   /** How the fog answers to what moves in it, and the hulls that are drawn, the own one too. */
@@ -350,9 +352,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     warmed = true;
     enqueueWebGPUPipelinePrewarm(
       scene,
-      [sky, fog, wisps, bolt, goesFor, stream].flatMap(
-        (part) => part?.mesh ?? [],
-      ),
+      [
+        ...[sky, fog, wisps, bolt, goesFor, stream].flatMap(
+          (part) => part?.mesh ?? [],
+        ),
+        ...fog.far,
+      ],
       "scene",
     );
   }
@@ -519,7 +524,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
             : { x: 0, y: 0, z: 0, light: 0, hue, near: false };
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
-        ...{ trails, strike: shines, flow: moved },
+        ...{ trails, strike: shines, flow: moved, sun: f.sun },
       });
       if (fog && (moved || stream?.mesh.isEnabled()))
         stream?.update(moved?.share ?? 0, f.camera, flow, {

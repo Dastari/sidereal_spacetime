@@ -1,5 +1,6 @@
 /** Invented readings for reviewing the game interface without a connection.
  * Every field exists in the state the client builds; nothing here is authority. */
+import { targets } from "./targets";
 import type {
   GameUIActions,
   GameUIState,
@@ -414,6 +415,12 @@ export const states: Record<string, GameUIState> = {
     ...helm,
     objectDetails: selected("space:station:a", "Keystone", "Station"),
   },
+  ...Object.fromEntries(
+    Object.entries(targets).map(([kind, { details }]) => [
+      "target-" + kind,
+      { ...helm, objectDetails: details },
+    ]),
+  ),
   trouble: {
     ...missiles,
     shipTrouble: {
@@ -566,6 +573,7 @@ function envelope([px, py]: readonly number[]): FireOverlay {
   const main = cone(0.5, 0.52, 0.2, 2.6);
   return {
     ...main,
+    part: { name: "Engine", percent: 45, of: "raider" },
     pointer: { x: px, y: py },
     arc: 2.4,
     damage: Math.max(0.35, Math.min(1, 1.6 - main.distance / 2400)),
@@ -599,7 +607,12 @@ export function fixtureActions(
     (value?: unknown): void =>
       log(name, value);
   /** Beside a gate, a station or nothing: `?berth=assigned` or `drive`, `?near`. */
-  const target = () => read().objectDetails?.placementId;
+  const target = () => read().objectDetails?.placementId,
+    fixture = () =>
+      Object.values(targets).find(
+        ({ details }) =>
+          details.placementId === read().objectDetails?.placementId,
+      );
   const flying = {
     requestBerth: call("request-berth"),
     cancelBerth: call("cancel-berth"),
@@ -620,35 +633,47 @@ export function fixtureActions(
     pending: false,
     control: true,
   };
+  /** `docked`: in a cargo bay. */
   const berth = query.get("berth");
+  const held =
+    berth === "assigned"
+      ? {
+          ...berths,
+          phase: "assigned",
+          berthId: "P1",
+          approach: {
+            text: "Slow down",
+            distanceM: 230,
+            speedMs: 22,
+            offsetM: 4,
+          },
+        }
+      : berth === "docked"
+        ? {
+            ...berths,
+            phase: "docked",
+            berthId: "C1",
+            cargo: { aboard: 6, waiting: 0, flying: 0, stored: 2 },
+          }
+        : berth === "drive"
+          ? {
+              ...berths,
+              station: "Jump drive",
+              gate: {
+                title: "Ready",
+                tone: "ready" as const,
+                text: "Turn to the course and charge the drive.",
+                command: { id: "open" as const, text: "Charge" },
+              },
+            }
+          : undefined;
+  /** `?whole`: the whole window of a target in flight, not its card. */
+  let whole = query.has("whole");
   return {
     docking: {
       ...flying,
-      read: () =>
-        berth === "assigned"
-          ? {
-              ...berths,
-              phase: "assigned",
-              berthId: "P1",
-              approach: {
-                text: "Slow down",
-                distanceM: 230,
-                speedMs: 22,
-                offsetM: 4,
-              },
-            }
-          : berth === "drive"
-            ? {
-                ...berths,
-                station: "Jump drive",
-                gate: {
-                  title: "Ready",
-                  tone: "ready" as const,
-                  text: "Turn to the course and charge the drive.",
-                  command: { id: "open" as const, text: "Charge" },
-                },
-              }
-            : undefined,
+      // The window of a selected station has it.
+      read: () => (fixture()?.view.docking ? undefined : held),
     },
     objectDetails: {
       action: call("object-details-action"),
@@ -656,7 +681,10 @@ export function fixtureActions(
     },
     target: {
       read: () =>
-        target() === GATE
+        (held && fixture()?.view.docking
+          ? { ...fixture()!.view, docking: held }
+          : fixture()?.view) ??
+        (target() === GATE
           ? {
               id: GATE,
               chip: { text: "Ready", tone: "success" as const },
@@ -672,12 +700,13 @@ export function fixtureActions(
                 rows: [{ id: "fly", label: "Fly there", allowed: true }],
                 docking: berths,
               }
-            : undefined,
-      readings: () => [
-        { label: "To go", value: "639 m" },
-        { label: "Speed", value: "0.0 m/s" },
-        { label: "Sideways", value: "14 m" },
-      ],
+            : undefined),
+      readings: () =>
+        fixture()?.readings ?? [
+          { label: "To go", value: "639 m" },
+          { label: "Speed", value: "0.0 m/s" },
+          { label: "Sideways", value: "14 m" },
+        ],
       choose: call("target-choose"),
       select: () => true,
       contacts: () =>
@@ -695,6 +724,12 @@ export function fixtureActions(
           ? { id: GATE, text: "Select the gate to jump" }
           : undefined,
       docking: flying,
+      whole: {
+        read: () => whole,
+        save(on) {
+          whole = on;
+        },
+      },
     },
     view: call("view"),
     objectTip: () => tipOf(read()),

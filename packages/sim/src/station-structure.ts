@@ -6,6 +6,7 @@
  * coordinates when they walk through a joint.
  */
 import { workSize } from "./station-work";
+import { rockDistanceM } from "./station-rock";
 import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -1044,7 +1045,7 @@ const insideConvex = (p: StationPoint, polygon: readonly StationPoint[]) =>
 
 /** How near a ship must be to send someone over, until docking replaces it. */
 export const STATION_ENTRY_RANGE_M = 250;
-/** Metres from a world point to a placed station, 0 when over its rooms. */
+/** Metres from a world point to a placed station, 0 when over its rooms or the rock round them. */
 export function stationDistanceM(
   host: StationPlanRef & { x: number; y: number; heading: number },
   point: { x: number; y: number },
@@ -1057,6 +1058,7 @@ export function stationDistanceM(
     dy = point.y - host.y,
     at: StationPoint = [dx * c + dy * s, dy * c - dx * s];
   return Math.min(
+    rockDistanceM(station.plan, at),
     ...station.plan.wings.map((wing) => {
       const [x, y] = stationToWing(wing, at),
         [x0, y0, x1, y1] = wing.bounds;
