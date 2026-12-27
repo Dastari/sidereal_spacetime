@@ -1,3 +1,4 @@
+import { houseShot } from "./port-house";
 import {
   actorDeckIndexFromLocation,
   applyShipVoxelDamage,
@@ -431,7 +432,12 @@ function writeAction(
 }
 
 /** Stun a struck character: no aiming or firing until the stun ends; their aim drops now. */
-function stun(ctx: Context, characterId: string, stunMs: number, now: bigint) {
+export function stun(
+  ctx: Context,
+  characterId: string,
+  stunMs: number,
+  now: bigint,
+) {
   if (!(stunMs > 0) || isDead(ctx, characterId)) return;
   const shorter = 1 - figuresNow(ctx, characterId).stun / 100;
   const until = now + BigInt(Math.round(stunMs * shorter)) * 1000n;
@@ -553,6 +559,8 @@ function resolveRays(
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);
   }
+  if (!evaBody && weaponMode(definition) !== "melee")
+    houseShot(ctx, actor.id, hits);
   // The impact row reports the ray nearest the aim (the middle pellet).
   const main = hits[Math.floor((hits.length - 1) / 2)];
   return { hits, main, applied };

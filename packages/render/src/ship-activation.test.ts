@@ -79,7 +79,7 @@ function setup(
         endX: (data[base + 20] + data[base + 30]) / 2,
         endZ: (data[base + 22] + data[base + 32]) / 2,
       };
-    }).filter((r) => r.shape === shape);
+    }).filter((r) => Math.floor(r.shape) === shape);
   }
   expect(show(-1)).toBe(false);
   expect(scene.meshes).toHaveLength(0);
@@ -511,7 +511,8 @@ it.each([1, 2, 4, 7])(
     expect(strips(Shape.Flash)).toHaveLength(0);
     show(385);
     expect(strips(Shape.Shell)).toHaveLength(0);
-    expect(strips(Shape.Flash)).toHaveLength(1);
+    // However many barrels fired, it is one hit at the one place the server gave.
+    expect(strips(Shape.Fire)).toHaveLength(1);
     expect(strips(Shape.Flash)[0].z).toBeCloseTo(52);
   },
 );

@@ -6,7 +6,7 @@ import { SALVAGE, scrapByQuality } from "@sidereal/content/economy-private";
  * - Mining laser cuts deterministic veins on procedural field rocks into floating `ore_chunk` pieces.
  * - Floating pieces are collected by ship contact (flying up, no window), ship tractor beam
  *   (`collectSalvage`), salvage drone (`collectSalvageByDrone`), or personal EVA tractor beam.
- * - Full hold emits a clear throttled "Cargo full" notice (`ownShipMiningNotice`) without dropping items.
+ * - Full hold emits a clear throttled cargo notice (`ownShipMiningNotice`) without dropping items.
  * - A rock that has lost 40% of its ore, or that is cut in two, breaks into real pieces which share out
  *   the rest of its ore and can break again (`rock-pieces.ts`). A small one is cut to the end.
  * - A massive rock is carved instead (`rock-carving.ts`): the laser takes one cell after another out of a
@@ -85,9 +85,8 @@ import { itemDefinitions } from "./item-definitions";
 import {
   collectPile,
   deleteEmptySalvageContainer,
-  holdHasRoom,
+  holdRefusal,
   layScrap,
-  shipHolds,
   spawnFieldLootCrate,
   spawnMiningPiece,
 } from "./salvage";
@@ -127,7 +126,7 @@ function idleLaser(ctx: Context, shipId: string, mountId: string) {
   return mountWithoutPower(ctx, shipId, mountId, "mining laser");
 }
 
-/** Write a throttled per-ship mining status notice (e.g. "Cargo full"). */
+/** Write a throttled per-ship mining status notice (e.g. cargo). */
 export function noteShipMining(
   ctx: Context,
   shipId: string,
@@ -1015,7 +1014,7 @@ const LARGEST_SHIP_M = 1000;
 /**
  * World step for flying up to floating `ore_chunk` pieces (contact collection, no window).
  * Shares `collectPile` with tractor beams and salvage drones; writes a clear throttled
- * "Cargo full" notice when the ship's hold cannot fit the piece. Zero writes when idle.
+ * cargo notice when the ship's hold cannot fit the piece. Zero writes when idle.
  */
 export function stepMiningContactCollect(ctx: Context): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -1123,12 +1122,9 @@ export function stepMiningContactCollect(ctx: Context): number {
     }
     if (!nearest) continue;
 
-    if (!shipHolds(ctx, nearest.shipId).length) {
-      noteShipMining(ctx, nearest.shipId, "No crate on the cargo grid", now);
-      continue;
-    }
-    if (!holdHasRoom(ctx, pile, nearest.shipId)) {
-      noteShipMining(ctx, nearest.shipId, "Cargo full", now);
+    const refusal = holdRefusal(ctx, pile, nearest.shipId);
+    if (refusal) {
+      noteShipMining(ctx, nearest.shipId, refusal, now);
       continue;
     }
     const res = collectPile(
@@ -1143,14 +1139,11 @@ export function stepMiningContactCollect(ctx: Context): number {
     );
     if (res.moved > 0) {
       picked++;
-      clearShipMiningNotice(ctx, nearest.shipId);
       const emptied = deleteEmptySalvageContainer(ctx, pile.id);
-      if (!emptied && res.done) {
-        // Partially fit, rest stayed floating because hold filled up.
-        noteShipMining(ctx, nearest.shipId, "Cargo full", now);
-      }
-    } else {
-      noteShipMining(ctx, nearest.shipId, "Cargo full", now);
+      const remaining =
+        !emptied && res.done && holdRefusal(ctx, pile, nearest.shipId);
+      if (remaining) noteShipMining(ctx, nearest.shipId, remaining, now);
+      else clearShipMiningNotice(ctx, nearest.shipId);
     }
   }
   return picked;
@@ -1212,7 +1205,7 @@ export function nearbyRockShapes(ctx: ReadContext) {
   );
 }
 
-/** Owner-filtered view of the player's ship mining status notice ("Cargo full"). */
+/** Owner-filtered view of the player's ship mining status notice (cargo). */
 export function ownShipMiningNotice(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender);

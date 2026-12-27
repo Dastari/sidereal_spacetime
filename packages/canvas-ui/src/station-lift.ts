@@ -337,39 +337,3 @@ export function stationWayNotice(
       };
   }
 }
-/** Draws as many lines as the words need, and says how high it is. */
-export function drawStationWayNotice(
-  ui: CanvasUI,
-  at: Pick<Rect, "x" | "y" | "w">,
-  notice: StationWayNotice,
-) {
-  const { title, text } = stationWayNotice(notice),
-    lines = ui.wrap(text, at.w - 28, 14),
-    r = { ...at, h: 40 + 18 * lines.length };
-  const accent =
-    (notice.kind === "area" && !notice.restricted) ||
-    notice.kind === "no-power" ||
-    (notice.kind === "struck" && notice.step < 3) ||
-    (notice.kind === "watch" && notice.stage === "wary") ||
-    (notice.kind === "hazard" &&
-      (["ahead", "holds", "calm"].includes(notice.stage) ||
-        notice.startsAtMs > performance.now())) ||
-    (notice.kind === "attacker" &&
-      (!notice.armed || notice.hostileAtMs > performance.now()))
-      ? palette.gold
-      : palette.red;
-  drawPlate(ui, r, { accent, passive: true });
-  drawText(ui, title, r.x + 14, r.y + 9, {
-    size: 16,
-    color: accent,
-    width: r.w - 28,
-  });
-  lines.forEach((line, i) =>
-    drawText(ui, line.trimEnd(), r.x + 14, r.y + 31 + 18 * i, {
-      size: 14,
-      color: palette.text,
-      width: r.w - 28,
-    }),
-  );
-  return r.h;
-}
