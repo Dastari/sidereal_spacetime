@@ -1,4 +1,7 @@
 /** Broken ships and how one person alone gets them going again (#422), on the real module. */
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
+import { applyShipStrike } from "./ship-strike";
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
@@ -411,4 +414,39 @@ test("a new empty socket refuses a patch and accepts a replacement, but old dest
   );
   s.server((ctx) => repairMount(ctx, row, 1));
   expect(s.hp(id)?.hp).toBe(1);
+});
+
+test("repeated aimed fire into the hold opens the hull to space but the closed engine room keeps its air", () => {
+  const s = wren();
+  const { doc } = shipPrefabBinding(s.db as never, s.shipId)!;
+  const [ox, oy] = prefabOrigin(doc);
+  const point: [number, number] = [oy - 0.1, 6.5 - ox];
+  s.server((ctx) => {
+    for (let i = 0; i < 4; i++)
+      applyShipStrike(
+        ctx,
+        "attacker",
+        s.shipId,
+        point,
+        ARMOUR_HP.hull,
+        "kinetic",
+        "hold-shot-" + i,
+        [1, 0],
+        point,
+      );
+  });
+  const holes = [...s.db.shipVoxelDamage.by_ship.filter(s.shipId)].filter(
+    (cell) => cell.integrity === 0,
+  );
+  expect(holes).toHaveLength(4);
+  s.stepWorldTicks(20, 1_000_000n);
+  const air = (
+    worldModule.ownShipAtmosphere as unknown as (
+      ctx: object,
+    ) => { compartmentId: string; pressureKpa: number }[]
+  )(s.harness.viewContext(s.session.auth));
+  const pressure = (id: string) =>
+    air.find((r) => r.compartmentId === id)!.pressureKpa;
+  expect(pressure("hold")).toBeLessThan(60);
+  expect(pressure("engine")).toBeGreaterThan(95);
 });

@@ -155,8 +155,12 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
       .isEnabled(false),
   ).toBe(true);
   const check = vi.spyOn(formation.getChildMeshes()[0]!, "isReady");
-  for (let i = 0; i < 8; i++) {
+  // Shader work yields after 8 ms. Allow one mesh per frame on a busy
+  // worker, including the joints and access parts ahead of this batch.
+  const draws = formation.parent!.getChildMeshes().length;
+  for (let i = 0; i <= draws && !check.mock.calls.length; i++) {
     scene.onAfterRenderObservable.notifyObservers(scene);
+    await Promise.resolve();
     await Promise.resolve();
   }
   expect(check).toHaveBeenCalledWith(true);
