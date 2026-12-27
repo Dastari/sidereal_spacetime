@@ -90,6 +90,7 @@ describe("shop economy on the server", () => {
       stockMicros: now,
       restMicros: 0n,
       loot: 0,
+      gearMisses: 0,
     };
     const first = captured(base, now, 2900);
     expect(first).toMatchObject({ stock: 2, loot: 2900 });

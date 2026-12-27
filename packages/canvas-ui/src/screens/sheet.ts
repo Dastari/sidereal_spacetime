@@ -489,6 +489,22 @@ function grid(
     )
   )
     least.h = 36;
+  // A short portrait row is only useful when the label and value can
+  // actually sit side by side. Otherwise reserve both lines before paging.
+  if (
+    !pictures &&
+    least.h < TWO_LINES &&
+    tiles.some(
+      ({ label, value, art }) =>
+        value &&
+        textWidth(ui, label, LETTER) +
+          textWidth(ui, value, LETTER) +
+          30 +
+          (art ? signOf(art, TWO_LINES) + 9 : 0) >
+          w,
+    )
+  )
+    least.h = TWO_LINES;
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
     shown = Math.max(
       1,
@@ -807,7 +823,9 @@ function drawKeys(
       );
     // Between the keys of a narrow glass there is no room for the count.
     const count =
-        r.w < 300 && keys.length && !upright
+        (r.w < 300 && keys.length && !upright) ||
+        right - left <
+          step * 2 + 16 + textWidth(ui, `${at.page + 1}/${at.pages}`, LARGE)
           ? ""
           : `${at.page + 1}/${at.pages}`,
       w = count ? textWidth(ui, count, LARGE) : -8;

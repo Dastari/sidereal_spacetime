@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { stationScreens } from "../packages/content/src/station-screens";
 import { tables } from "../packages/net/src/generated";
 import { cameraEyes } from "../packages/sim/src/station-cameras";
+import { stationPageScreens } from "../packages/sim/src/page-screens";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import {
   leaveStationCleanly,
@@ -151,6 +152,30 @@ export async function screenSmoke(
     await wait(() => busy().length === 1, "the panel is still in use");
     await putAboard(operator, guard, wait, stationId, "wharf");
     await wait(() => !busy().length, "leaving frees the panel");
+    // A fitted counter glass uses the counter's reach. The bedside panel
+    // shares the same anonymous lamp, never the user's readings.
+    const places = stationPageScreens(station);
+    for (const glass of [
+      places.find((p) => p.id === "page:kiosk-1")!,
+      places.find((p) => p.page === "vitals")!,
+    ]) {
+      const screenId = glass.id;
+      await assert.rejects(outside.c.reducers.setScreenUse({ screenId }));
+      await putAboard(operator, guard, wait, stationId, glass.room);
+      const angle = (glass.facingDeg * Math.PI) / 180;
+      put(
+        guard.actor().id,
+        glass.at[0] + Math.sin(angle) * 0.9,
+        glass.at[1] + Math.cos(angle) * 0.9,
+      );
+      await guard.c.reducers.setScreenUse({ screenId });
+      await guard.c.reducers.setScreenUse({ screenId: "" });
+    }
+    await assert.rejects(
+      guard.c.reducers.setScreenUse({
+        screenId: "station:machine:missing#missing",
+      }),
+    );
     return { pictures: wall.slots.length, switched: !!wharf };
   } finally {
     for (const p of [guard, seen]) await leaveStationCleanly(operator, p, wait);

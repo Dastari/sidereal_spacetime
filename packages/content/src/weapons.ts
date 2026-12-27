@@ -9,6 +9,8 @@
  * is refused while it reloads.
  */
 import { PUBLISHED_WEAPONS } from "./published-definitions";
+import { launcher } from "./keepsake-weapons";
+export { breaching, keepsakeShot } from "./keepsake-weapons";
 import { GUN_ITEMS } from "./gun-items";
 
 export type WeaponFireMode =
@@ -186,7 +188,12 @@ const BASE_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
 export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   ...BASE_WEAPONS,
   ...Object.fromEntries(
-    GUN_ITEMS.map((g) => [g.id, { ...BASE_WEAPONS[g.rules] }]),
+    GUN_ITEMS.map((g) => [
+      g.id,
+      g.rules === "grenade"
+        ? launcher(g.id, BASE_WEAPONS.grenade)
+        : { ...BASE_WEAPONS[g.rules] },
+    ]),
   ),
   ...PUBLISHED_WEAPONS,
 };
