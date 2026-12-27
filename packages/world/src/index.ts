@@ -3698,7 +3698,7 @@ export const ownShipPowerDevices = db.view(
 export const ownShipInstruments = db.view(
   { name: "own_ship_instruments", public: true },
   t.array(shipPower.instrumentProjection),
-  auth.gameView(shipPower.ownShipInstruments),
+  auth.gameView(priced(shipPower.ownShipInstruments)),
 );
 export const ownShipSwitches = db.view(
   { name: "own_ship_switches", public: true },
