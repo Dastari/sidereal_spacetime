@@ -14,7 +14,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createShopKeepers } from "../../packages/render/src/station-shops/keeper";
-import { shopKeeperLook } from "../../packages/content/src/station-shop-keepers";
+import { npcProfile } from "../../packages/content/src/npcs";
 import type { Act } from "../../packages/render/src/station-people/mind";
 
 let clock = 1000;
@@ -75,12 +75,9 @@ async function main() {
   let dt = 16;
   engine.getDeltaTime = () => dt;
   const pump = setInterval(() => ((clock += 16), scene.render()), 5);
-  const shop = new URLSearchParams(location.search).get("shop") ?? "general",
-    { stationShop } = await import("@sidereal/content/station-shops"),
-    body = await keepers.wake(
-      shopKeeperLook(shop, stationShop(shop)!.fitout),
-      () => true,
-    );
+  const who =
+      new URLSearchParams(location.search).get("npc") ?? "keystone.general",
+    body = await keepers.wake(npcProfile(who)!.look, () => true);
   if (!body) throw Error("nobody woke up");
   body.node.parent = new TransformNode("post", scene);
   await new Promise((done) => setTimeout(done, 2500));

@@ -52,6 +52,7 @@ import type { WatchBeat } from "@sidereal/content/station-watch";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { PUMP_ID, stationPump } from "@sidereal/content/service-depots";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { STATION_OUTFITS } from "@sidereal/content/station-wardrobe";
 import type {
   DeveloperChange,
   DeveloperShops,
@@ -175,12 +176,15 @@ const words = (error: unknown) =>
     "",
   );
 const CLOTHES_LABELS: Readonly<Record<string, string>> = {
-  "wardrobe-study-clothing-civilian": "Civilian",
-  "wardrobe-study-clothing-civilian_f": "Civilian (fitted)",
-  "wardrobe-study-clothing-engineer": "Engineer",
-  "wardrobe-study-clothing-mechanic": "Mechanic",
-  "wardrobe-study-clothing-scientist": "Scientist",
-  "wardrobe-study-clothing-security": "Security",
+  "wardrobe-study-clothing-civilian": "Any visitor",
+  "wardrobe-study-clothing-civilian_f": "Any visitor, dressed up",
+  "wardrobe-study-clothing-engineer": "Any technician",
+  "wardrobe-study-clothing-mechanic": "Any dock hand",
+  "wardrobe-study-clothing-scientist": "Any medic",
+  "wardrobe-study-clothing-security": "Any guard",
+  ...Object.fromEntries(
+    Object.entries(STATION_OUTFITS).map(([id, { label }]) => [id, label]),
+  ),
 };
 const HAIR_LABELS: Readonly<Record<string, string>> = {
   "hair.crop": "Crop",
@@ -241,12 +245,7 @@ const toFigureArgs = (look: NpcLook) => {
       presets: ["crew"],
       selected: () => "crew",
       select: () => {},
-      appearance: () => ({
-        bodyType: look.bodyType,
-        skin: look.skin,
-        hair: look.hair,
-        hairStyle: look.hairStyle,
-      }),
+      appearance: () => look,
     };
   return { items, cosmetics };
 };
@@ -2151,7 +2150,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               name: who.name,
               bodyType: who.look.bodyType,
               hair: [who.look.hairStyle, who.look.hair],
-              clothes: who.look.equippedComponents.uniform ?? "",
+              clothes: who.outfit,
               manner: who.manner,
               reaction: who.reaction,
             },

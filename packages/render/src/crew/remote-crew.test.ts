@@ -214,18 +214,20 @@ describe("remote crew", () => {
       now: () => 0,
     });
     remote.sync([mate()], { x: 0, y: 0 });
-    await vi.waitFor(() => expect(remote.diagnostics()[0].loaded).toBe(true));
-    remote.frame(true);
-    const bare = remote.meshes().length;
-    expect(remote.diagnostics()[0].enabled).toBe(false);
+    // Whatever the loading takes: the frame that first draws the person already has every part.
+    let first = 0;
     await vi.waitFor(
       () => {
         remote.frame(true);
         expect(remote.diagnostics()[0].enabled).toBe(true);
+        first ||= remote.meshes().length;
       },
-      { timeout: 5000 },
+      { timeout: 5000, interval: 1 },
     );
-    expect(remote.meshes().length).toBeGreaterThan(bare);
+    await new Promise((done) => setTimeout(done, 200));
+    remote.frame(true);
+    expect(first).toBeGreaterThan(0);
+    expect(remote.meshes()).toHaveLength(first);
     remote.dispose();
   });
 

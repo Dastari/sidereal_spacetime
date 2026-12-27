@@ -24,10 +24,8 @@ import {
 } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
-import {
-  type NpcLook,
-  shopKeeperLook,
-} from "@sidereal/content/station-shop-keepers";
+import { shopNpc } from "@sidereal/content/npcs";
+import type { NpcLook } from "@sidereal/content/station-shop-keepers";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { wornModel } from "@sidereal/content/item-models";
 import { provision } from "@sidereal/content/provisions";
@@ -214,7 +212,8 @@ const LOADS_AT_ONCE = 3;
 
 export function createShopGoods(
   scene: Scene,
-  lookOf = (shop: StationShop): NpcLook => shopKeeperLook(shop.id, shop.fitout),
+  lookOf = (shop: StationShop): NpcLook =>
+    shopNpc(shop, { id: shop.planId })!.look,
 ) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;

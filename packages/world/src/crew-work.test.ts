@@ -5,6 +5,9 @@ import {
   setIntent,
   visibleCrewWork,
 } from "./index";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { saveCharacter } from "./character-place";
 import { createWorldTestContext } from "./module-test-harness";
 
 test("hands are shown at work only within reach, and walking ends it", () => {
@@ -44,4 +47,51 @@ test("hands are shown at work only within reach, and walking ends it", () => {
   expect(kinds()).toEqual(["search"]);
   go(2n, 1);
   expect(kinds()).toEqual([]);
+});
+
+test("somebody outside reaches the hull beside them, and only who sees them there sees it", () => {
+  const w = createWorldTestContext();
+  w.configureStarterPrefab();
+  const [alice, bob] = ["alice", "bob"].map((name) => {
+    const player = w.connectDevPlayer(name);
+    return { ...player, ...w.enterPlayer(player, name) };
+  });
+  const float = (dx: number) =>
+    w.harness.withReducerTx(alice.auth, (ctx) => {
+      const { shipId } = ctx.db.character.id.find(alice.characterId)!,
+        ship = ctx.db.shipWorldMotion.shipId.find(shipId)!,
+        [x, y] = shipToWorld(ship, [20 + dx, 0]),
+        { cellX, cellY } = spatialCell({ x, y });
+      ctx.db.evaBody.characterId.delete(alice.characterId);
+      ctx.db.evaBody.insert({
+        ...{ characterId: alice.characterId, owner: ctx.sender },
+        ...{ systemId: ship.systemId, x, y, vx: 0, vy: 0, heading: 0 },
+        ...{ cellX: BigInt(cellX), cellY: BigInt(cellY), phase: "free" },
+        ...{ anchorShipId: "", localX: 0, localY: 0, localHeading: 0 },
+        ...{ refShipId: "", refVx: 0, refVy: 0, forward: 0, strafe: 0 },
+        ...{ turn: 0, walking: false, exitShipId: "", visitId: "" },
+        ...{ deckId: "", returnEndsMicros: 0n, serverTick: 0n, revision: 0n },
+      });
+      // Bob is of the same crew.
+      const mate = ctx.db.character.id.find(bob.characterId)!;
+      saveCharacter(ctx, { ...mate, shipId });
+      const admitted = ctx.db.worldAdmission.characterId.find(mate.id)!;
+      ctx.db.worldAdmission.characterId.update({ ...admitted, shipId });
+      ctx.db.constructionLocation.characterId.delete(mate.id);
+    });
+  const cut = (x: number) =>
+      w.harness.withReducerTx(alice.auth, (ctx) =>
+        setCrewWork(ctx, { kind: "cut", x, y: 0, heightM: 1 }),
+      ),
+    seen = (by: typeof bob) =>
+      visibleCrewWork(w.harness.viewContext(by.auth)).map((r) => r.x);
+  float(0);
+  // Its place aboard is no longer where the hands are.
+  expect(() => cut(0)).toThrow("Invalid input");
+  cut(20.5);
+  expect(seen(alice)).toEqual([20.5]);
+  expect(seen(bob)).toEqual([20.5]);
+  float(90_000);
+  expect(seen(alice)).toEqual([20.5]);
+  expect(seen(bob)).toEqual([]);
 });

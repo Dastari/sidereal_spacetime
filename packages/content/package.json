@@ -48,6 +48,7 @@
     "./station-screens": "./src/station-screens.ts",
     "./weapon-noise": "./src/weapon-noise.ts",
     "./station-watch": "./src/station-watch.ts",
+    "./station-wardrobe": "./src/station-wardrobe.ts",
     "./stories/reactions": "./src/stories/reactions.ts",
     "./stories/dialogues": "./src/stories/dialogues.ts",
     "./stories/quests": "./src/stories/quests.ts",

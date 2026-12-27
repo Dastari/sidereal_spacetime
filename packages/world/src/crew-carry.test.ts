@@ -1,0 +1,217 @@
+import { expect, test } from "vitest";
+import { every } from "@sidereal/content/test-every";
+import {
+  liftLoad,
+  moveCargoContainer,
+  putLoadDown,
+  setCombatAim,
+  setIntent,
+} from "./index";
+import { addGridCrate } from "./grid-storage-test-fixture";
+import { emptyAction } from "./combat";
+import { saveCharacter } from "./character-place";
+import { skilledWorld } from "./skilled-world-test-support";
+
+/** The hold of this ship: metres of the plan to metres of the deck. */
+const deck = (x: number, y: number) => [6 - y, x - 18] as const;
+
+function hold() {
+  const p = skilledWorld(),
+    crate = addGridCrate(p.db, p.shipId, "crate");
+  p.stand(...deck(8.5, -2));
+  const at = () => {
+    const rows = [...p.db.shipCargoContainer.iter()];
+    expect(rows.map((r) => r.id)).toEqual([crate]);
+    return [rows[0].x, rows[0].y];
+  };
+  return {
+    ...p,
+    crate,
+    at,
+    lift: (id = crate, kind = "crate") =>
+      p.call((ctx) => liftLoad(ctx, { kind, id })),
+    put: (x: number, y: number, containerId = "") =>
+      p.call((ctx) => putLoadDown(ctx, { x, y, quarterTurns: 0, containerId })),
+    carried: () => p.db.crewCarry.characterId.find(p.me),
+  };
+}
+
+test("a small crate goes into both arms and down again where it fits, and nobody else can use it meanwhile", () => {
+  const p = hold();
+  const shown = () => p.see("ownShipCargoContainers").map((c: any) => c.id);
+  expect(shown()).toEqual(["crate"]);
+  expect(p.lift()).toBe("");
+  expect(p.carried()).toMatchObject({ arms: 2, look: "cargo-crate-small" });
+  expect(shown()).toEqual([]);
+  expect(p.lift()).toBe("Put down what you carry first");
+  expect(
+    p.call((ctx) =>
+      moveCargoContainer(ctx, {
+        ...{ containerId: "crate", x: 9, y: -3.5, quarterTurns: 0 },
+        deckId: ctx.db.shipCargoContainer.id.find("crate").deckId,
+        expectedRevision: 1n,
+        operationId: "drag",
+      }),
+    ),
+  ).toMatch(/^Somebody/);
+  expect(p.call((ctx) => setCombatAim(ctx, { active: true, angle: 0 }))).toBe(
+    "Your arms are full. Put the load down first",
+  );
+  // Out of reach: it stays in the arms.
+  expect(p.put(15, -3.5)).toMatch(/reach/);
+  expect(p.carried()).toBeTruthy();
+  expect(p.put(9.5, -3.5)).toBe("");
+  expect(p.carried()).toBeFalsy();
+  expect(p.at()).toEqual([9.5, -3.5]);
+  expect(shown()).toEqual(["crate"]);
+});
+
+test("a crate falls where its carrier is hit, stunned, runs, sits down, leaves or dies", () => {
+  const p = hold();
+  const set = (patch: object) =>
+    p.operator((ctx) =>
+      saveCharacter(ctx, { ...ctx.db.character.id.find(p.me), ...patch }),
+    );
+  let sequence = 0n;
+  const walk = (dy: number) =>
+    expect(
+      p.call((ctx) =>
+        setIntent(ctx, {
+          ...{ sequence: ++sequence, throttle: 0, turn: 0, dx: 0, dy },
+          sprint: !!dy,
+        }),
+      ),
+    ).toBe("");
+  const ways: Record<string, [() => void, (() => void)?]> = {
+    hit: [() => p.hit(5)],
+    stun: [
+      () =>
+        p.operator((ctx) => {
+          const old = ctx.db.combatAction.characterId.find(p.me);
+          if (old) ctx.db.combatAction.characterId.delete(p.me);
+          ctx.db.combatAction.insert({
+            ...(old ?? emptyAction(p.me)),
+            stunSequence: (old?.stunSequence ?? 0n) + 1n,
+          });
+        }),
+    ],
+    run: [() => walk(1), () => walk(0)],
+    leave: [() => set({ connected: false }), () => set({ connected: true })],
+    die: [() => p.hit(1_000)],
+  };
+  // A graze is no reason, and walking on is none.
+  expect(p.lift()).toBe("");
+  p.hit(1);
+  p.stand(...deck(12, -2));
+  p.seconds(0.1);
+  expect(p.carried()).toBeTruthy();
+  expect(p.at()).toEqual([7, -3.5]);
+  every(Object.entries(ways), (_, [fall, after]) => {
+    if (!p.carried()) expect(p.lift()).toBe("");
+    const from = p.db.character.id.find(p.me),
+      to = from.localY > -8 ? deck(8.5, -2) : deck(12, -2);
+    p.stand(...to);
+    p.seconds(0.1);
+    expect(p.carried()).toBeTruthy();
+    fall();
+    p.seconds(0.1);
+    after?.();
+    p.seconds(0.1);
+    expect(p.carried()).toBeFalsy();
+    expect([...p.db.crewCarryStep.iter()]).toEqual([]);
+    const [x, y] = p.at(),
+      [cx, cy] = deck(x! + 0.5, y! + 0.5);
+    expect(Math.hypot(cx - to[0], cy - to[1])).toBeLessThan(1.6);
+  });
+});
+
+test("a missile goes from the magazine to the floor, over to a friend and back, and is never lost or doubled", () => {
+  const p = hold(),
+    magazine = [...p.db.inventoryContainer.by_ship.filter(p.shipId)].find(
+      (c) => c.name === "Missile magazine LG",
+    )!.id,
+    missiles = () =>
+      [...p.db.inventoryItem.iter()].filter(
+        (i) => i.definitionId === "ship-ammo-missile-std",
+      ),
+    { length } = missiles(),
+    { id } = missiles().find((i) => i.containerId === magazine)!;
+  const where = () => {
+    expect(missiles()).toHaveLength(length);
+    return p.db.inventoryItem.id.find(id);
+  };
+  p.stand(...deck(12, -2));
+  expect(p.lift(id, "item")).toMatch(/reach/);
+  p.stand(...deck(8.5, 3.5));
+  expect(p.lift(id, "item")).toBe("");
+  expect(p.carried()).toMatchObject({ arms: 1, massKg: 12, pace: 1 });
+  const wrapper = where().containerId;
+  expect(p.carried().subjectId).toBe(wrapper);
+
+  // Whoever may not look inside knows of no load. Whoever may does not learn what it weighs.
+  const bob = p.friend("Bob", 1);
+  expect(p.seenBy(bob, "visibleCrewCarry")).toEqual([]);
+  p.operator((ctx) =>
+    ctx.db.crewCarry.insert({
+      ...ctx.db.crewCarry.characterId.find(p.me),
+      ...{ characterId: bob, subjectId: "his" },
+    }),
+  );
+  const seen = p
+    .see("visibleCrewCarry")
+    .sort((a: any, b: any) => b.massKg - a.massKg);
+  expect(seen).toMatchObject([
+    { characterId: p.me, subjectId: wrapper, massKg: 12 },
+    { characterId: bob, subjectId: "", massKg: 0, pace: 0 },
+  ]);
+  p.operator((ctx) => ctx.db.crewCarry.characterId.delete(bob));
+  expect(p.see("visibleGroundItems")).toEqual([]);
+  expect(p.put(...deck(8.5, 4.3))).toBe("");
+  expect(p.see("visibleGroundItems")).toMatchObject([{ id, reachable: true }]);
+
+  // As if the friend had laid it there: whoever lifts it has it.
+  p.operator((ctx) => {
+    const { db } = ctx,
+      binding = db.storageBinding.containerId.find(wrapper);
+    for (const [rows, key] of [
+      [db.inventoryItem.id, id],
+      [db.inventoryContainer.id, wrapper],
+    ])
+      rows.update({ ...rows.find(key), characterId: bob });
+    db.inventoryItemMembership.itemId.update({
+      ...db.inventoryItemMembership.itemId.find(id),
+      rootCharacterId: bob,
+    });
+    db.inventoryContainerScope.containerId.update({
+      ...db.inventoryContainerScope.containerId.find(wrapper),
+      rootCharacterId: bob,
+    });
+    db.storageBinding.id.delete(binding.id);
+    db.storageBinding.insert({
+      ...binding,
+      id: `${bob}:ground:${wrapper}`,
+      characterId: bob,
+    });
+  });
+  expect(p.lift(id, "item")).toBe("");
+  expect(where()).toMatchObject({ containerId: wrapper, characterId: p.me });
+
+  // Into a crate that has been moved about, and out of it.
+  const row = p.db.shipCargoContainer.id.find(p.crate);
+  p.db.shipCargoContainer.id.update({ ...row, revision: row.revision + 7n });
+  p.stand(...deck(8.5, -2));
+  expect(p.put(0, 0, p.crate)).toBe("");
+  expect(where()).toMatchObject({ containerId: p.crate, characterId: "" });
+  expect(p.lift(id, "item")).toBe("");
+  expect(p.carried()).toMatchObject({ massKg: 12 });
+  p.stand(...deck(8.5, 3.5));
+  expect(p.put(0, 0, magazine)).toBe("");
+  expect(where()).toMatchObject({ containerId: magazine, characterId: "" });
+  expect(p.carried()).toBeFalsy();
+  for (const rows of [
+    p.db.inventoryContainer.id,
+    p.db.storageBinding.containerId,
+    p.db.inventoryContainerScope.containerId,
+  ])
+    expect(rows.find(wrapper)).toBeFalsy();
+});

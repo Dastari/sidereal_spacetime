@@ -829,6 +829,8 @@ export function createStationExteriors(
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
+    /** Whether the files with what stands in and round a station are here; asks for them when not. */
+    ready?: (station: CompiledStation) => boolean;
     /** Simple stand-ins in the far version for what stands on the outside as a
      * mesh of its own: guns, pylons. All of them are one draw with it. */
     farParts?: (sink: StationSink, plan: StationPlan) => void;
@@ -942,6 +944,8 @@ export function createStationExteriors(
       entries.set(pose.id, found);
       return found;
     }
+    // The one from before stays in the picture until then.
+    if (options.ready && !options.ready(structure)) return found;
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     opensForShip(root);
@@ -1131,6 +1135,13 @@ export function createStationExteriors(
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length && opened) ask();
+      // Together with the walls, not after them.
+      if (asked && !pieces && options.ready)
+        for (const pose of stations) {
+          if (UNDRAWN_PLANS.has(pose.planId)) continue;
+          const structure = hostedStation({ ...pose, stationId: pose.id });
+          if (structure) options.ready(structure);
+        }
       const kept = new Set(stations.map(({ id }) => id));
       for (const id of arriving) if (!kept.has(id)) arriving.delete(id);
       const until =

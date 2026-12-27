@@ -15,6 +15,7 @@ import {
   type StationPost,
 } from "./station-posts";
 import { type NpcLook, postLook, shopKeeperLook } from "./station-shop-keepers";
+import { dressPeople } from "./station-wardrobe";
 import {
   FREIGHT_SHOP_ID,
   STATION_SHOPS,
@@ -81,6 +82,8 @@ export interface NpcProfile {
   reaction?: NpcReaction;
   faction?: string;
   look: NpcLook;
+  /** What they wear (`station-wardrobe.ts`). */
+  outfit: string;
   /** Behind the counter of a shop, or at a post of the station. */
   at: { planId: string; shopId?: string; postId?: string };
   /** In a shop with a room of its own, not beside a street. */
@@ -151,9 +154,13 @@ const KIOSK_JOBS: typeof JOBS = {
 
 export const npcId = (planId: string, post: string) => `${planId}.${post}`;
 
-function keeper(shop: StationShop, own?: StationKeeper): NpcProfile {
+function keeper(
+  shop: StationShop,
+  own: StationKeeper | undefined,
+  outfit: string,
+): NpcProfile {
   const id = npcId(shop.planId, shop.id),
-    plain = shopKeeperLook(shop.id, shop.fitout),
+    plain = shopKeeperLook(shop, outfit),
     look: NpcLook = {
       ...plain,
       ...(own?.bodyType ? { bodyType: own.bodyType } : {}),
@@ -161,14 +168,6 @@ function keeper(shop: StationShop, own?: StationKeeper): NpcProfile {
         ? {
             hairStyle: own.hair[0] as NpcLook["hairStyle"],
             hair: own.hair[1],
-          }
-        : {}),
-      ...(own?.clothes
-        ? {
-            equippedComponents: {
-              ...plain.equippedComponents,
-              uniform: own.clothes,
-            },
           }
         : {}),
     },
@@ -183,12 +182,13 @@ function keeper(shop: StationShop, own?: StationKeeper): NpcProfile {
     ...(own?.reaction ? { reaction: own.reaction } : {}),
     ...(shop.faction ? { faction: shop.faction } : {}),
     look,
+    outfit,
     indoors: !("fixture" in shop.place),
     at: { planId: shop.planId, shopId: shop.id },
   };
 }
 
-function poster(post: StationPost): NpcProfile {
+function poster(post: StationPost, outfit: string): NpcProfile {
   const id = npcId(post.planId, post.id);
   return {
     id,
@@ -197,28 +197,47 @@ function poster(post: StationPost): NpcProfile {
     trade: post.trade,
     manner: post.manner,
     ...(post.reaction ? { reaction: post.reaction } : {}),
-    look: postLook(post),
+    look: postLook(post, outfit),
+    outfit,
     indoors: false,
     at: { planId: post.planId, postId: post.id },
   };
 }
 
 type Profiles = ReadonlyMap<string, NpcProfile>;
-const profiles = (
+function profiles(
   shops: readonly StationShop[],
   { posts, keepers }: StationPeople,
-): Profiles =>
-  new Map(
+): Profiles {
+  const own = new Map(keepers.map((k) => [k.shopId, k])),
+    wears = dressPeople([
+      ...shops.map(({ id, planId }) => ({
+        id: npcId(planId, id),
+        planId,
+        clothes: own.get(id)?.clothes,
+        guard: false,
+      })),
+      ...posts.map(({ id, planId, clothes, trade }) => ({
+        id: npcId(planId, id),
+        planId,
+        clothes,
+        guard: trade === "watch",
+      })),
+    ]);
+  const outfit = (planId: string, id: string, clothes = "") =>
+    wears.get(npcId(planId, id)) ?? clothes;
+  return new Map(
     [
-      ...shops.map((shop) =>
-        keeper(
-          shop,
-          keepers.find(({ shopId }) => shopId === shop.id),
-        ),
+      ...shops.map((shop) => {
+        const mine = own.get(shop.id);
+        return keeper(shop, mine, outfit(shop.planId, shop.id, mine?.clothes));
+      }),
+      ...posts.map((post) =>
+        poster(post, outfit(post.planId, post.id, post.clothes)),
       ),
-      ...posts.map(poster),
     ].map((npc) => [npc.id, npc]),
   );
+}
 /** Everybody as they ship with the game. */
 const PROFILES = profiles(STATION_SHOPS, {
   posts: STATION_POSTS,
