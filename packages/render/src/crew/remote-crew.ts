@@ -17,6 +17,7 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
+import { hullHold, type HullPoint, type SpaceHold } from "../eva/eva-hands";
 import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -81,7 +82,7 @@ export interface RemoteCrewState {
   heldItem: string | null;
   secondaryHandOccupied?: boolean;
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
-  eva?: VoxelCrewEva & { localHeading: number };
+  eva?: VoxelCrewEva & { localHeading: number; hull?: HullPoint };
 }
 
 /** The body on its way over an obstacle instead of where the walk has it. */
@@ -198,6 +199,8 @@ export function createRemoteCrew(
     onEffectMesh?: (mesh: Mesh) => void;
     /** A load in the arms of somebody has come into the scene. */
     onLoad?: (meshes: AbstractMesh[]) => void;
+    /** The safety line of somebody outside. */
+    line?: (id: string) => SpaceHold | undefined;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
   } = {},
@@ -233,6 +236,7 @@ export function createRemoteCrew(
   let visible = true;
   let reducedMotion = false;
   let lastFrameAt: number | undefined;
+  const outside = options.line;
   const onEffectMesh = options.onEffectMesh;
   const changed = () => {
     if (!disposed) options.onMeshesChanged?.();
@@ -773,6 +777,9 @@ export function createRemoteCrew(
           seated: state.seated && !seat?.use,
           use: seat?.use,
           work: shownWork(work, d.z, shipRoot),
+          hold:
+            state.eva &&
+            (outside?.(entry.state.id) ?? hullHold(state.eva, shipRoot)),
           load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
@@ -823,6 +830,9 @@ export function createRemoteCrew(
           : [],
       );
     },
+    /** Where the line runs through its hands. */
+    lineGrip: (id: string, out: Vector3) =>
+      entries.get(id)?.crew?.lineGrip(out) ?? 0,
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
       if (!entry?.state.eva || entry.leaving) return false;

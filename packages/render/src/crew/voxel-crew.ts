@@ -35,6 +35,7 @@ import { createCrewFlinch } from "./crew-flinch";
 import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
+import { createSpaceHands } from "../eva/eva-hands";
 import { createCrewLoad } from "./crew-load";
 import { createCrewWork } from "./crew-work";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
@@ -74,6 +75,7 @@ import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import { createStudyBaseCoverage } from "./voxel-crew-regions";
 import {
   atWork,
+  holdsOn,
   inUse,
   isStudyStride,
   selectVoxelCrewLayers,
@@ -404,6 +406,9 @@ export async function createVoxelCrewVisual(
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
   const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
   const working = options.mannequin ? undefined : createCrewWork(root, joints);
+  const spaceHands = options.mannequin
+    ? undefined
+    : createSpaceHands(root, joints);
   const loaded = options.mannequin
     ? undefined
     : createCrewLoad(scene, root, joints, options.onLoad);
@@ -866,9 +871,21 @@ export async function createVoxelCrewVisual(
             ? "L"
             : undefined,
         !!m.reducedMotion,
+        !!m.eva,
       );
       leadHand("R", () => working.guide("R"));
       leadHand("L", () => working.guide("L"));
+    }
+    const hold = work || oneShot ? undefined : holdsOn(m);
+    if (spaceHands && (hold || spaceHands.busy)) {
+      spaceHands.step(
+        frameS,
+        hold,
+        m.secondaryHandOccupied ? "R" : poseClass(m) ? "L" : undefined,
+        !!m.reducedMotion,
+      );
+      leadHand("R", () => spaceHands.guide("R"));
+      leadHand("L", () => spaceHands.guide("L"));
     }
     if (jobGuide)
       for (const side of ["R", "L"] as const)
@@ -1300,7 +1317,7 @@ export async function createVoxelCrewVisual(
     if (
       !motion.moving &&
       !motion.seated &&
-      (loaded?.bends || working?.kneels(atWork(motion)))
+      (loaded?.bends || (!motion.eva && working?.kneels(atWork(motion))))
     )
       motion = { ...motion, crouching: true };
     else if (motion.load?.arms === 2)
@@ -1610,6 +1627,8 @@ export async function createVoxelCrewVisual(
       gripGuide = guide;
     },
     /** Hands at some work of their own, also of a body that sits. */
+    /** Where the safety line runs through its gloves, and how firmly: 0 to 1. */
+    lineGrip: (out: Vector3) => spaceHands?.grip(out) ?? 0,
     setJobGuide(guide: typeof jobGuide) {
       jobGuide = guide;
     },

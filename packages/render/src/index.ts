@@ -186,6 +186,7 @@ import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
+import { hullHold, type HullPoint } from "./eva/eva-hands";
 import {
   createEvaBodyPresentation,
   evaHipLiftCorrection,
@@ -748,6 +749,8 @@ export interface AreaMoment {
   readonly y: number;
 }
 export type EvaSceneState = VoxelCrewEva & {
+  /** The nearest point of a hull that hands reach while it floats still beside it. */
+  hull?: HullPoint;
   /** Own-ship-local heading (ship convention: counter-clockwise, forward = (−sin h, cos h)). */
   localHeading: number;
   /** Presentation height above the ship datum (m): floating just above the deck plane (same plane). */
@@ -2353,6 +2356,7 @@ async function buildWorld(
       onMeshes: (meshes) => meshes.forEach((m) => includeLocalGlowMesh(m)),
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
+      line: (id) => evaTethers.line(id),
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -3373,6 +3377,12 @@ async function buildWorld(
         seated: !!state.seated && !seatUse,
         use: seatUse,
         work: shownWork(state.work, walkingElevation, shipRoot),
+        hold:
+          eva &&
+          ((state.selfCharacterId
+            ? evaTethers.line(state.selfCharacterId)
+            : undefined) ??
+            hullHold(eva, shipRoot)),
         load: state.load,
         sprinting,
         dead: state.dead ?? false,
@@ -4452,10 +4462,17 @@ async function buildWorld(
     state.bayAudio?.(ship, held);
     return open;
   }
-  const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
-    id === state.selfCharacterId
-      ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
-      : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
+  const evaTethers = createEvaTethers(
+    scene,
+    shipRoot,
+    (id, out) =>
+      id === state.selfCharacterId
+        ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
+        : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
+    (id, out) =>
+      (id === state.selfCharacterId ? crew?.lineGrip(out) : undefined) ??
+      evaCrew?.lineGrip(id, out) ??
+      0,
   );
   const pileAt = new Vector3(),
     toShipRoot = new Matrix();

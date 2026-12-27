@@ -172,13 +172,15 @@ export function startHandRepair(
   };
   takeKits(ctx, work, true);
   ctx.db.handRepair.insert(work);
-  beginCrewWork(
-    ctx,
-    actor,
-    "mend",
-    target.nearest([stand.x, stand.y]),
-    WORK_HEIGHT_M,
-  );
+  // Its place is one of that ship: on another one than the own the hands have nowhere to go.
+  if (shipId === actor.shipId)
+    beginCrewWork(
+      ctx,
+      actor,
+      "mend",
+      target.nearest([stand.x, stand.y]),
+      WORK_HEIGHT_M,
+    );
 }
 
 /** Cannibalise (#1465): the health of one part goes into another of the same kind on the own ship.

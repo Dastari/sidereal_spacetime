@@ -19,6 +19,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { characterEffects } from "@sidereal/sim/progression";
 import {
   EVA,
+  hullEdgeDistance,
   pointVelocity,
   shipToWorld,
   prefabEvaModel,
@@ -937,6 +938,59 @@ export function evaStatusLabel(
   return `${mode} · ${speed.toFixed(1)} m/s`;
 }
 
+/** How far from the middle of a body its hands reach a hull, metres. */
+const HULL_REACH_M = EVA.bodyRadiusM + 0.38;
+/**
+ * The nearest point of the hull beside a body that floats still, in the frame of the loaded ship:
+ * its hands hold on there. Nothing while the jets push or the hull is out of reach.
+ */
+export function hullBeside(
+  body: Pick<
+    EvaBodyRow,
+    | "phase"
+    | "x"
+    | "y"
+    | "anchorShipId"
+    | "localX"
+    | "localY"
+    | "forward"
+    | "strafe"
+    | "turn"
+  >,
+  ship: ShipPose & { id: string },
+  /** The hull of a ship in sight, and where that is. */
+  hullOf: (
+    shipId: string,
+  ) =>
+    | { hull: Pick<EvaShipModel, "hull">; pose?: ShipPose | null }
+    | null
+    | undefined,
+): { x: number; y: number } | undefined {
+  const { anchorShipId } = body;
+  if (
+    body.phase === "free" ||
+    !anchorShipId ||
+    Math.max(
+      Math.abs(body.forward),
+      Math.abs(body.strafe),
+      Math.abs(body.turn),
+    ) > 0.05
+  )
+    return undefined;
+  const own = anchorShipId === ship.id,
+    of = hullOf(anchorShipId);
+  if (!of || (!own && !of.pose)) return undefined;
+  const edge = hullEdgeDistance(
+    of.hull,
+    own ? [body.localX, body.localY] : worldToShip(of.pose!, [body.x, body.y]),
+  );
+  if (!edge || edge.distance > HULL_REACH_M) return undefined;
+  const [x, y] = own
+    ? edge.point
+    : worldToShip(ship, shipToWorld(of.pose!, [...edge.point]));
+  return { x, y };
+}
+
 /** Other EVA bodies as own-ship-local remote crew states (the renderer draws them like crewmates). */
 export function evaBodiesForScene(
   rows: Iterable<VisibleEvaRow>,
@@ -946,6 +1000,7 @@ export function evaBodiesForScene(
     appearanceJson: string,
     equipmentJson: string,
   ) => { crewAppearance: CrewAppearance; heldItem: string | null },
+  hullOf?: Parameters<typeof hullBeside>[2],
 ) {
   if (!ship) return [];
   const out = [];
@@ -975,7 +1030,10 @@ export function evaBodiesForScene(
         : undefined,
       appearance: crewAppearance,
       heldItem,
-      eva: scene,
+      eva: {
+        ...scene,
+        hull: hullOf && !row.dead ? hullBeside(row, ship, hullOf) : undefined,
+      },
     });
   }
   return out;

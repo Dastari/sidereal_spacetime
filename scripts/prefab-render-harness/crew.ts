@@ -76,6 +76,12 @@ type RouteStep = {
   load?: string;
   /** The same thing on the floor, metres from the body as it looks along +y, in half metres. */
   floor?: { load: string; ahead?: number; right?: number };
+  /** Outside, with what `motion.eva` says: its safety line to a place, or a hull beside it, both in
+   * metres from where the body starts as it looks along +y. */
+  outside?: {
+    line?: { ahead: number; right?: number; mode?: string };
+    hull?: { ahead: number; right?: number };
+  };
 };
 declare global {
   interface Window {
@@ -437,6 +443,7 @@ async function main() {
     lifted: string | undefined,
     onFloor: string | undefined;
   /** The thing the arms take up or put down, as the server would report it on the deck. */
+  let startedAt: { x: number; y: number } | undefined;
   function layOnFloor(floor: RouteStep["floor"]) {
     const [kind, look = ""] = (floor?.load ?? "").split(":"),
       x = state.localX + (floor?.right ?? 0),
@@ -609,6 +616,38 @@ async function main() {
       if (floorKey !== onFloor) {
         onFloor = floorKey;
         layOnFloor(step.floor);
+      }
+      if (step.outside || state.eva) {
+        const { line, hull } = step.outside ?? {},
+          eva = step.motion?.eva as VoxelCrewEva | undefined;
+        startedAt ??= { x: state.localX, y: state.localY };
+        const at = (to: { ahead: number; right?: number }) => ({
+          x: startedAt!.x + (to.right ?? 0),
+          y: startedAt!.y + to.ahead,
+        });
+        const anchor = line && at(line);
+        Object.assign(state, {
+          selfCharacterId: "review",
+          eva: step.outside &&
+            eva && {
+              ...{ ...eva, localHeading: 0, elevation: 0.35 },
+              hull: hull && at(hull),
+            },
+          evaTethers: anchor
+            ? [
+                {
+                  sourceCharacterId: "review",
+                  targetKind: "ship_anchor",
+                  targetId: construction.layout.id,
+                  mode: line.mode ?? "slack",
+                  maxLengthM: 14,
+                  anchor: { localX: anchor.x, localY: anchor.y },
+                },
+              ]
+            : [],
+        });
+        if (!step.outside) startedAt = undefined;
+        world.update({ ...state });
       }
       if (step.medkit !== using) {
         using = step.medkit;

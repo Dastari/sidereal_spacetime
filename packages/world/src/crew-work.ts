@@ -13,6 +13,10 @@ import {
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { seesOutside } from "./eva";
+import { spaceObserver } from "./shared-world-views";
+import { shipMotionOf } from "./ship-motion";
+import { worldToShip } from "@sidereal/sim/eva";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -33,6 +37,18 @@ const REACH_M = 3.5,
 /** Two starts closer together than this are one. */
 const AGAIN_MICROS = 150_000n;
 
+/** Where the body is, in the frame of its own ship: the places of its work are in that, outside too. */
+function placeOf(
+  ctx: Context,
+  actor: { id: string; shipId: string; localX: number; localY: number },
+) {
+  const body = ctx.db.evaBody.characterId.find(actor.id);
+  if (!body) return [actor.localX, actor.localY] as const;
+  const ship = shipMotionOf(ctx.db, actor.shipId);
+  if (!ship || ship.systemId !== body.systemId) return undefined;
+  return worldToShip(ship, [body.x, body.y]);
+}
+
 export function setCrewWork(
   ctx: Context,
   args: { kind: string; x: number; y: number; heightM: number },
@@ -40,9 +56,10 @@ export function setCrewWork(
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Enter the lab first");
   if (!args.kind) return endCrewWork(ctx, actor.id);
+  const at = CREW_WORK_KINDS.has(args.kind) && placeOf(ctx, actor);
   if (
-    !CREW_WORK_KINDS.has(args.kind) ||
-    !(Math.hypot(args.x - actor.localX, args.y - actor.localY) <= REACH_M) ||
+    !at ||
+    !(Math.hypot(args.x - at[0], args.y - at[1]) <= REACH_M) ||
     !(args.heightM >= 0 && args.heightM <= HIGHEST_M)
   )
     throw new SenderError("Invalid input");
@@ -98,10 +115,18 @@ export function visibleCrewWork(ctx: ReadContext) {
   );
   const own = at.get(actor.id),
     rows = own ? [own] : [];
-  if (at.size > rows.length)
+  if (own) at.delete(actor.id);
+  if (at.size)
     for (const { body } of visibleBodiesToDraw(ctx)?.bodies ?? []) {
-      const row = body.id !== actor.id && at.get(body.id);
-      if (row) rows.push(row);
+      const row = at.get(body.id);
+      if (row && at.delete(body.id)) rows.push(row);
     }
+  // Who is left may be at work outside, and is seen there or not.
+  let origin: ReturnType<typeof spaceObserver>;
+  for (const row of at.values()) {
+    const body = ctx.db.evaBody.characterId.find(row.characterId);
+    if (body && (origin ??= spaceObserver(ctx)) && seesOutside(origin, body))
+      rows.push(row);
+  }
   return rows.map(({ shipId: _, ...row }) => row);
 }
