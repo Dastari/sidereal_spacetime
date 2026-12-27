@@ -407,6 +407,7 @@ export function buildDronesForShip(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   docked: boolean,
+  allowHandWork = false,
 ): {
   source: "station" | "bay";
   tier: BuildDroneTier;
@@ -418,7 +419,7 @@ export function buildDronesForShip(
 } {
   const bay = shipBayDrones(ctx, shipId);
   if (!docked) {
-    if (bay.problem && isOwnStation(ctx.db, shipId)) {
+    if (allowHandWork && bay.problem && isOwnStation(ctx.db, shipId)) {
       // A zero drone count records manual work. Use the rate of one basic worker.
       return {
         source: "station",
@@ -1546,7 +1547,7 @@ export function startShipBuildQueue(
     droneCount = resolved.count;
     droneFleet = resolved.fleet;
   } else {
-    const bay = buildDronesForShip(ctx, shipId, false);
+    const bay = buildDronesForShip(ctx, shipId, false, home);
     if (bay.problem) fail(bay.problem);
     droneTier = bay.tier;
     droneLevel = bay.itemLevel;

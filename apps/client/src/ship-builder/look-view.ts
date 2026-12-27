@@ -100,9 +100,11 @@ export function lookView(
     emblems: offeredEmblems(EMBLEM_IDS, first.emblem),
     emblem: look.emblem,
     setEmblem: (emblem) => change({ emblem }),
-    note: design.profile.unbuilt
-      ? "Only the look: it changes nothing about how the ship flies. A new hull is painted anyway, so this costs nothing extra."
-      : `Only the look: it changes nothing about how the ship flies. New colours take ${paint} kg of hull paint, new lettering ${LETTERING_PAINT} kg.`,
+    note: ship.station
+      ? `Study patterns at a research desk. A new finish takes ${paint} kg of hull paint and new lettering takes ${LETTERING_PAINT} kg.`
+      : design.profile.unbuilt
+        ? "Only the look: it changes nothing about how the ship flies. A new hull is painted anyway, so this costs nothing extra."
+        : `Only the look: it changes nothing about how the ship flies. New colours take ${paint} kg of hull paint, new lettering ${LETTERING_PAINT} kg.`,
     disabled: locked,
   };
 }

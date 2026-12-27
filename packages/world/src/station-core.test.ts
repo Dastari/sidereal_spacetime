@@ -2,10 +2,10 @@ import { shipLookOf } from "@sidereal/sim/ship-look";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { tryStepOut } from "./eva";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
-import { requestShipDock } from "./index";
+import { requestShipDock, placeStationCore } from "./index";
 import { saveCharacter } from "./character-place";
 import { shipInBerth, shipsAtCounter, designAfter } from "./ship-build";
-import { startShipBuildQueue, availableMaterials } from "./ship-build-queue";
+
 import { shipOrder } from "@sidereal/sim/ship-order";
 import { buildOrderMaterials } from "@sidereal/sim/ship-build-queue";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
@@ -13,9 +13,15 @@ import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { expect, it } from "vitest";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
-import { placeStationCore } from "./index";
+
 import { ownStationOffers } from "./own-station-trade";
-import { gridRoomFor, putGoods, wakeShipBuildQueue } from "./ship-build-queue";
+import {
+  startShipBuildQueue,
+  availableMaterials,
+  gridRoomFor,
+  putGoods,
+  wakeShipBuildQueue,
+} from "./ship-build-queue";
 import { gridStorageOf } from "./grid-storage";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { shipPrefabBinding } from "./ship-logic";
@@ -196,6 +202,28 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     look: { ...look, theme: "federation" },
   });
   expect(start).toThrow(/research desk/);
+  w.operator((ctx) => {
+    const blueprintId = "station-pattern-federation";
+    ctx.db.characterBlueprint.insert({
+      id: characterId + "|" + blueprintId,
+      characterId,
+      blueprintId,
+      learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
+    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops, new Set());
+  });
+  start();
+  for (let i = 0; queue() && i < 3; i++) {
+    expect(queue()?.status, queue()?.statusReason).toBe("active");
+    w.advanceMicros(1000000000n);
+    w.operator((ctx) =>
+      wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(home)!,
+      }),
+    );
+  }
+  expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
   const room = shipPrefabBinding(db, home)!.doc.rooms.find(
     (r) => r.stamp === "room.corridor.2x2",
   )!;

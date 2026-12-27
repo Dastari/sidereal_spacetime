@@ -1302,7 +1302,7 @@ export function shipsAtCounter(
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
-      const drones = buildDronesForShip(ctx, shipId, !home),
+      const drones = buildDronesForShip(ctx, shipId, !home, home),
         crates = cratesAboard(db, shipId),
         lines = linesAboard(db, shipId);
       return {

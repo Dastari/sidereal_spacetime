@@ -472,10 +472,15 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           }
         : {}),
       piece: locked() ? undefined : piece(),
-      numbers: numberGroups(before, statsOf(design), {
-        before: shieldBefore,
-        now: plannedShield(design.ship, design.catalog.revision),
-      }),
+      numbers: numberGroups(
+        before,
+        statsOf(design),
+        {
+          before: shieldBefore,
+          now: plannedShield(design.ship, design.catalog.revision),
+        },
+        design.ship.station,
+      ),
       problems: problems(),
       notice: darkMachine() ?? host.notice?.(),
       checklist: host.checklist?.(),
