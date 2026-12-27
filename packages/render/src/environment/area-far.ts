@@ -1,0 +1,233 @@
+/**
+ * Thick fog from far above, beyond what the ship can see. The slices of `area-fog.ts` stand across the view, and
+ * a long way to the side each of them shows its banks beside those of the next: from far above that is a smear,
+ * and the banks repeat in rows. Out there nothing is seen in the fog any more, only its upper side, and that is
+ * drawn here: a sheet over everything that flies and one under it, lit from the side of the sun.
+ *
+ * The sheets come in first and only then the slices go, so the fog is never thinner on the way. They need far
+ * fewer reads than the slices they replace. At the helm and beside the deck there are only the slices.
+ */
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { AmbienceFog } from "@sidereal/content/ambience";
+import { setMeshRole } from "../mesh-roles";
+import { qualityOf } from "../quality-presets";
+import { softCeiling } from "./area-sky";
+import { createAreaRelief, RELIEF_SIZE, RELIEF_SLOPE } from "./area-relief";
+
+/** Metres over the plane of the ships: the sheet over them and the one under them. */
+const VEIL_M = 24,
+  FLOOR_M = -26;
+/** Metres of fog that each of them stands for: what the slices have over and under it. */
+const VEIL_DEEP_M = 36,
+  FLOOR_DEEP_M = 100;
+
+/** How far the sheets have come in at a place, and the slices have gone. Both read the same line of sight, where
+ * it meets the plane of the ships. `fogFar`: 1 from above, reach, metres of a point at 1 m. */
+export const FOG_FAR = /* glsl */ `
+uniform vec4 fogFar;
+float farOut(vec3 ray,vec3 eye){
+ float down=max(.05,-ray.y);
+ return length(eye.xz+ray.xz*(max(0.,eye.y)/down));
+}
+float farOn(vec3 ray){return fogFar.x*smoothstep(.30,.50,-ray.y);}
+float farIn(float gone,float torn){return smoothstep(.95,1.18,gone/fogFar.y+(torn-.5)*.2);}
+// What lies under the lower sheet is not needed as soon as that is whole.
+float slicesGo(float gone,float y){return smoothstep(1.28,mix(1.40,1.75,smoothstep(-40.,-12.,y)),gone/fogFar.y);}
+`;
+const vertexSource = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+uniform vec3 eye;
+varying vec3 at;varying float veil;
+void main(){
+ veil=position.y;
+ float h=mix(${FLOOR_M.toFixed(1)},${VEIL_M.toFixed(1)},veil);
+ at=vec3(eye.x,h,eye.z)+vec3(position.x,0.,position.z)*max(0.,eye.y-h)*3.4;
+ gl_Position=worldViewProjection*vec4(at,1.);
+}`;
+export const areaFarFragment = /* glsl */ `
+precision highp float;
+varying vec3 at;varying float veil;
+uniform sampler2D relief;
+uniform vec3 eye;       // the camera from the ship
+uniform vec4 fogPlace;  // where the ship is in the banks, and how far they have drifted, in turns
+uniform vec4 fogShape;  // density, clear, reach, lanes
+uniform vec4 fogSize;   // turns a metre, share that is seen, seconds, light on all of it
+uniform vec3 fogColor;
+uniform vec3 fogGlow;
+uniform vec4 fogStrike; // place from the ship, how bright
+uniform vec3 fogStrikeHue;
+uniform float fogStrikeWide;
+uniform vec3 sun;       // towards it along the plane, and 1 when the smallest folds are drawn
+${FOG_FAR}
+${softCeiling(0.42, 1.4)}
+// One size of the banks. Every number of a turn is a whole share of 20, where the place starts again.
+vec4 fold(vec2 q,vec2 turn,vec2 go,vec2 off,float point){
+ vec2 uv=vec2(turn.x*q.x-turn.y*q.y,turn.y*q.x+turn.x*q.y)+fogPlace.zw*go+off;
+ float size=length(turn);
+ vec4 t=texture2DLodEXT(relief,uv,max(0.,log2(point*size)));
+ vec2 g=(t.gb-.5)*${(2 * RELIEF_SLOPE).toFixed(1)};
+ // The slope as it lies in space.
+ return vec4(t.r,vec2(g.x*turn.x+g.y*turn.y,g.y*turn.x-g.x*turn.y)/size,t.a);
+}
+void main(){
+ vec3 fromEye=at-eye;
+ float len=length(fromEye);
+ vec3 ray=fromEye/len;
+ float on=farOn(ray);
+ float gone=farOut(ray,eye);
+ if(on<.002||gone<.85*fogFar.y)discard;
+ float s=fogSize.x;
+ // The lower sheet lies elsewhere in the banks, or it would be a shadow of the upper one.
+ vec2 q=fogPlace.xy+at.xz*s+(1.-veil)*vec2(.23,.41);
+ float point=len*fogFar.z*s*${RELIEF_SIZE.toFixed(1)};
+ // Large ones bend the next smaller ones, so that nothing lies in rows.
+ vec4 a=fold(q,vec2(.15,.15),vec2(.35,.10),vec2(.0,.0),point);
+ vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
+ vec4 b=fold(q+bend,vec2(-.35,.50),vec2(.80,-.30),vec2(.13,.37),point);
+ float here=farIn(gone,a.x*.4+b.x*.6)*on;
+ if(here<.002)discard;
+ float h=.42*a.x+.30*b.x;
+ vec2 slope=.50*a.yz+.42*b.yz;
+ float wisp=b.w;
+ if(veil>.5){
+  bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
+  vec4 c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),point);
+  h+=.18*c.x;slope+=.28*c.yz;wisp*=.35+.65*c.w;
+  if(sun.z>.5){
+   vec4 d=fold(q+bend+(c.xw-vec2(.5,.4))*vec2(.045,.03),vec2(2.70,-3.35),vec2(3.,-1.),vec2(.39,.11),point);
+   h+=.10*d.x;slope+=.10*d.yz;
+  }else h+=.05;
+ }else{h+=.14;wisp*=.5;}
+ h=.5+(h-.5)*1.6;
+ float side=-dot(slope,sun.xy)*.34;
+ float lit=.5+.5*side/sqrt(1.+side*side);
+ float top=smoothstep(.05,.95,h);
+ wisp*=smoothstep(.3,.7,h);
+ vec3 c=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
+ // Lower down less light arrives.
+ c*=mix(.72,1.,veil);
+ float billow=.05+.9*top*lit+.5*wisp;
+ c+=fogStrikeHue*fogSize.w*.09*billow;
+ if(fogStrike.w>.001){
+  vec3 d=at-fogStrike.xyz;float gap=dot(d,d)/fogStrikeWide;
+  c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
+ }
+ // As thick as the slices are there, and its hollows are never as thin as their lanes.
+ float lane=mix(1.,.40+1.1*top,fogShape.w);
+ float sigma=fogShape.x*lane*(.0035+.040*(60./(60.+fogShape.z*.25)));
+ float deep=mix(${FLOOR_DEEP_M.toFixed(1)},${VEIL_DEEP_M.toFixed(1)},veil)/-ray.y;
+ float alpha=(1.-exp(-sigma*deep))*fogSize.y*here;
+ float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+ gl_FragColor=vec4(ceiling(c)*alpha+grain/255.*alpha,alpha);
+}`;
+
+export interface AreaFarNow {
+  readonly fog: AmbienceFog;
+  readonly place: Vector4;
+  readonly shape: Vector4;
+  readonly size: Vector4;
+  readonly eye: Vector3;
+  /** Metres of a point of the picture that is 1 m away. */
+  readonly point: number;
+  readonly glow: Vector3;
+  readonly strike: Vector4;
+  readonly strikeHue: Vector3;
+  readonly strikeWide: number;
+  /** Towards the sun, along the plane. */
+  readonly sun?: { readonly x: number; readonly z: number };
+}
+/** 0 beside the deck and at the helm, 1 from where the edge of the sight can be in the picture. */
+export const farShare = (eyeY: number) =>
+  Math.min(1, Math.max(0, (eyeY - 60) / 60));
+
+export function createAreaFar(
+  scene: Scene,
+  parent: TransformNode,
+  noise: BaseTexture,
+  order: number,
+) {
+  const mesh = setMeshRole(new Mesh("area-far", scene), "environment"),
+    positions: number[] = [];
+  // The lower sheet first.
+  for (const y of [0, 1])
+    positions.push(-1, y, -1, 1, y, -1, 1, y, 1, -1, y, 1);
+  mesh.setVerticesData("position", positions);
+  mesh.setIndices([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  mesh.parent = parent;
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.alphaIndex = order;
+  const material = new ShaderMaterial(
+    "area-far",
+    scene,
+    { vertexSource, fragmentSource: areaFarFragment },
+    {
+      attributes: ["position"],
+      uniforms: [
+        ...["worldViewProjection", "eye", "fogPlace", "fogShape", "fogSize"],
+        ...["fogColor", "fogGlow", "fogStrike", "fogStrikeHue"],
+        ...["fogStrikeWide", "sun", "fogFar"],
+      ],
+      samplers: ["relief"],
+      needAlphaBlending: true,
+    },
+  );
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+  material.disableDepthWrite = true;
+  material.backFaceCulling = false;
+  material.setTexture("relief", noise);
+  mesh.material = material;
+  mesh.setEnabled(false);
+  const relief = createAreaRelief(scene),
+    far = new Vector4(),
+    color = new Vector3(),
+    sun = new Vector3(0.62, 0.78, 1);
+  return {
+    mesh,
+    /** Also paints the next part of its picture. */
+    ready() {
+      if (!relief.ready()) return false;
+      material.setTexture("relief", relief.map!);
+      return material.isReady(mesh);
+    },
+    /** What the slices need to know of it. */
+    update(shown: boolean, now?: AreaFarNow): Readonly<Vector4> {
+      const share = shown && now && relief.map ? farShare(now.eye.y) : 0;
+      mesh.setEnabled(share > 0);
+      if (!share || !now) return far.set(0, 1, 0, 0);
+      const { fog } = now;
+      far.set(share, fog.reachM, now.point, 0);
+      if (now.sun) {
+        const { x, z } = now.sun,
+          l = Math.hypot(x, z);
+        if (l > 0.01) ((sun.x = x / l), (sun.y = z / l));
+      }
+      sun.z = qualityOf(scene).fogDetail ? 1 : 0;
+      material.setVector4("fogFar", far);
+      material.setVector3("sun", sun);
+      material.setVector3("eye", now.eye);
+      material.setVector4("fogPlace", now.place);
+      material.setVector4("fogShape", now.shape);
+      material.setVector4("fogSize", now.size);
+      material.setVector3("fogColor", color.set(...fog.color));
+      material.setVector3("fogGlow", now.glow);
+      material.setVector4("fogStrike", now.strike);
+      material.setVector3("fogStrikeHue", now.strikeHue);
+      material.setFloat("fogStrikeWide", now.strikeWide);
+      return far;
+    },
+    dispose() {
+      mesh.dispose();
+      material.dispose();
+      relief.dispose();
+    },
+  };
+}

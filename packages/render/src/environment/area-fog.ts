@@ -6,6 +6,7 @@ import { qualityOf } from "../quality-presets";
  *
  * It lies round the plane of the ships and thins out near the own ship; further away it also rises over
  * things, until nothing is seen of them. Banks and lanes belong to the place, not to the camera.
+ * From far above, what lies out of sight is drawn by `area-far.ts` instead.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -17,6 +18,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
+import { createAreaFar, FOG_FAR } from "./area-far";
 import { softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
@@ -71,16 +73,27 @@ uniform vec4 fogThreads; // colour of their light, and how many
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
+${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
 void main(){
  vec3 p=eye+fromEye;
  float len=length(p.xz);
+ vec3 ray=normalize(fromEye);
+ // Threads lie in one sheet below the ships and one over the horizon, and only the slice that holds the sheet
+ // draws them, or each slice would show its own.
+ float sheet=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
+ bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.5*thick/length(fromEye);
+ // Out of sight and seen from above, the sheets of the far fog are there instead.
+ float stays=1.;
+ if(fogFar.x>0.){
+  stays=1.-farOn(ray)*slicesGo(farOut(ray,eye),p.y);
+  if(stays<.004&&!threads&&fogTrailTo[0].w<.001)discard;
+ }
  // Nothing can be here, over the banks. Most of the picture ends at this line.
  float most=smoothstep(fogShape.y*.55,fogShape.z,len+fogShape.z*.21+7.);
  float high=mix(-9.,${ABOVE_M.toFixed(1)},most*most*(3.-2.*most))+15.;
  if(p.y>high||p.y<${(-BELOW_M).toFixed(1)})discard;
  // Read without a level of detail: a browser refuses the other way after a line like that.
- vec3 ray=normalize(fromEye);
  float s=fogSize.x;
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
@@ -107,9 +120,9 @@ void main(){
  // Far away it ends softly, or the edge of each slice would be a line at the horizon.
  float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
- float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
+ float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)))*stays;
  float a=(1.-exp(-sigma*thick))*fogSize.y;
- if(a<.0015&&fogThreads.w<.001&&fogTrailTo[0].w<.001)discard;
+ if(a<.0015&&!threads&&fogTrailTo[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
@@ -143,7 +156,7 @@ void main(){
    float gap=dot(d,d);
    glow=max(glow,mix(fogTrailFrom[i].w,fogTrailTo[i].w,on)*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft))));
   }
-  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y;
+  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(.4+.6*stays);
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
@@ -151,12 +164,9 @@ void main(){
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
  c=ceiling(c)*a+ceiling(left);
- // White-hot threads that crawl through the banks and tear. They lie in one sheet below the ships and one
- // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
- if(fogThreads.w>.001){
-  float gap=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
-  if(gap>0.&&abs(log(gap))<=.5*thick/length(fromEye)){
-   vec2 q=(eye+fromEye*gap).xz;float far=length(q);
+ // White-hot threads that crawl through the banks and tear.
+ if(threads){
+   vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
    // They follow the stream: a wake bends them, a blast bows them outwards.
    vec2 inIt=(q+fogFlow.xy)/fogFlow.z;vec2 bent=vec2(0.);
    if(ray.y<0.&&fogFlow.w>0.&&max(abs(inIt.x),abs(inIt.y))<.5)bent=texture2DLodEXT(fogBody,inIt+.5,0.).xy*fogFlow.w;
@@ -175,9 +185,8 @@ void main(){
    float w=.16+far*.0022;
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
-   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far))*(.4+.6*stays);
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
-  }
  }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
@@ -220,6 +229,8 @@ export interface AreaFogNow {
     readonly endLight: number;
   }[];
   readonly lights?: readonly FogLight[];
+  /** Towards the sun, along the plane of the ships. */
+  readonly sun?: { readonly x: number; readonly z: number };
   /** How it was moved, and how much of that counts, 0 to 1. */
   readonly flow?: {
     readonly body: BaseTexture;
@@ -289,7 +300,7 @@ export function createAreaFog(
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue", "fogThreads"],
         ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo"],
-        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow"],
+        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
       ],
       samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
@@ -302,6 +313,8 @@ export function createAreaFog(
   material.setTexture("fogBody", noise);
   mesh.material = material;
   mesh.setEnabled(false);
+  // Under the slices, which go where it has come.
+  const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER - 0.1);
   const axes = createViewAxes(),
     eye = new Vector3(),
     span = new Vector4(),
@@ -325,7 +338,10 @@ export function createAreaFog(
     mesh,
     /** Where the ship is in the banks, for what drifts with them. */
     place: place as Readonly<Vector4>,
-    ready: () => material.isReady(mesh),
+    /** The sheets of the fog out of sight. */
+    far: far.mesh,
+    /** Asked in each picture until it is: every time a part is done. */
+    ready: () => far.ready() && material.isReady(mesh),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
       const { fog } = now,
@@ -333,7 +349,7 @@ export function createAreaFog(
       mesh.setEnabled(on);
       // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
       material.setTexture("fogBody", now.flow?.body ?? noise);
-      if (!on) return;
+      if (!on) return void far.update(false);
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
       const { ahead, right, up } = axes.of(
@@ -376,20 +392,13 @@ export function createAreaFog(
       material.setVector3("fogColor", color.set(...fog.color).clone());
       // Seen from above the banks lie behind everything: a third darker there than from the helm.
       const high = Math.min(1, Math.max(0, (eye.y - 10) / 50));
-      material.setVector3(
-        "fogGlow",
-        color
-          .set(...fog.glow)
-          .scaleInPlace(1 - 0.32 * high)
-          .clone(),
+      const glow = Vector3.FromArray(fog.glow).scaleInPlace(1 - 0.32 * high);
+      material.setVector3("fogGlow", glow);
+      strikeAt.set(
+        ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
+        strike?.near ? light : 0,
       );
-      material.setVector4(
-        "fogStrike",
-        strikeAt.set(
-          ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
-          strike?.near ? light : 0,
-        ),
-      );
+      material.setVector4("fogStrike", strikeAt);
       material.setFloat("fogStrikeWide", strike?.wide ?? 1);
       for (let i = 0; i < FOG_TRAILS; i++) {
         const t = now.trails?.[i];
@@ -400,9 +409,16 @@ export function createAreaFog(
       }
       material.setArray4("fogTrailFrom", trailFrom);
       material.setArray4("fogTrailTo", trailTo);
-      material.setVector3(
-        "fogStrikeHue",
-        color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
+      const strikeHue = Vector3.FromArray(strike?.hue ?? [0, 0, 0]);
+      material.setVector3("fogStrikeHue", strikeHue);
+      material.setVector4(
+        "fogFar",
+        far.update(true, {
+          ...{ fog, place, shape, size, eye, glow, strikeHue },
+          ...{ strike: strikeAt, strikeWide: strike?.wide ?? 1 },
+          point: (2 * up.length()) / scene.getEngine().getRenderHeight(),
+          sun: now.sun,
+        }) as Vector4,
       );
       material.setVector4(
         "fogThreads",
@@ -425,6 +441,7 @@ export function createAreaFog(
       }
     },
     dispose() {
+      far.dispose();
       mesh.dispose();
       material.dispose();
     },

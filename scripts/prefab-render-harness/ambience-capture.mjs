@@ -1,7 +1,7 @@
 /**
  * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
- * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes] }]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes], "slices": true for the fog without its far sheets }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -64,6 +64,7 @@ try {
       after = 0,
       measure = 0,
       hide = [],
+      slices = false,
       ...set
     } = shot;
     const facts = await run(`(async()=>{
@@ -77,7 +78,12 @@ try {
       await frames(3);
       for (const m of __scene.meshes) {
         m.__mask ??= m.layerMask;
-        m.layerMask = ${JSON.stringify(hide)}.includes(m.name) ? 0 : m.__mask;
+        m.layerMask = ${JSON.stringify(slices ? [...hide, "area-far"] : hide)}.includes(m.name) ? 0 : m.__mask;
+        if (m.name !== "area-fog") continue;
+        // The slices alone, as before there were sheets.
+        m.material.__set ??= m.material.setVector4.bind(m.material);
+        m.material.setVector4 = (name, v) =>
+          m.material.__set(name, ${slices} && name === "fogFar" ? v.scale(0) : v);
       }
       // Time of the page itself in a picture, and from one picture to the next (here without a graphics card).
       let own = 0, begun = 0, all = performance.now();
