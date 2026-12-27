@@ -13,7 +13,7 @@ import {
   componentOf,
   type PowerDevice,
 } from "@sidereal/sim/ship-power";
-import type { PropulsionSample } from "./ship-instruments";
+import { stepWork } from "./ship-instruments";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
@@ -84,7 +84,8 @@ export function applyPropulsionLoad(
       PrefabShipSystemsCompile["input"]["catalog"]["components"][number]
     >;
     deferFuelSave?: boolean;
-    instrumentLoads?: PropulsionSample;
+    /** Add up what each unit does, for the instruments. */
+    measured?: boolean;
   },
 ) {
   const { impulses, reverse } = delivered(
@@ -110,6 +111,11 @@ export function applyPropulsionLoad(
       ? preRead.occupantId
       : db.station?.shipId.find(shipId)?.occupantId;
   const { jetUse } = effectsOf(db, occupantId);
+  let work: ReturnType<typeof stepWork> | null = null;
+  const workNow = () =>
+    preRead?.measured
+      ? (work = work === null ? stepWork(shipId, tick) : work)
+      : undefined;
   let changed = false;
   for (const d of devices) {
     const part = defs.get(componentOf(d.definition))!;
@@ -164,13 +170,15 @@ export function applyPropulsionLoad(
       lit,
       boosted === undefined ? 0 : ordinary,
     );
-    if (preRead?.instrumentLoads && load.energy > 0) {
-      const device = installedByMount.get(d.id);
-      if (device)
-        preRead.instrumentLoads.drives.set(device.id, {
-          load: load.energy,
-          burning: lit,
-        });
+    if (load.energy > 0) {
+      const device = installedByMount.get(d.id),
+        drives = device && workNow()?.drives;
+      if (drives) {
+        const done = drives.get(device.id) ?? { load: 0, lit: 0 };
+        if (lit) done.lit++;
+        else done.load += Math.min(1, load.energy);
+        drives.set(device.id, done);
+      }
     }
     d.demandW =
       Math.min(d.idleW, d.demandW) +
@@ -206,11 +214,8 @@ export function applyPropulsionLoad(
         tank.remainingL -= draw;
         // Measure the same draw we actually delivered, after the tank limit.
         // Net tank change also includes sales, hand transfers and refilling.
-        const sample = preRead?.instrumentLoads;
-        if (sample) {
-          const outlets = (sample.outlets ??= new Map());
-          outlets.set(tank.id, Math.round((draw * 1000) / POWER_STEP_SECONDS));
-        }
+        const outlets = workNow()?.outlets;
+        outlets?.set(tank.id, (outlets.get(tank.id) ?? 0) + draw * 1000);
         changed = true;
       }
       used -= draw;

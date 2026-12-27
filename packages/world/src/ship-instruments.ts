@@ -15,9 +15,41 @@ export type Samples = {
 };
 export interface PropulsionSample {
   flying?: boolean;
-  drives: Map<string, { load: number; burning: boolean }>;
-  /** Installed tank id to delivered fuel on this power step. */
-  outlets?: Map<string, number>;
+}
+/** What the engines and tank pumps of a ship have done since its last reading, by
+ * installed part. Thrusters fire in short bursts, so one step in twenty says little. */
+interface Work {
+  tick: bigint;
+  /** Load summed over the steps without afterburner, and the steps with it. */
+  drives: Map<string, { load: number; lit: number }>;
+  /** Millilitres sent to the engines. */
+  outlets: Map<string, number>;
+}
+/** Kept in memory like the thrust between two steps (`ship-running.ts`): a table
+ * would write at every step. After a restart a reading covers the steps since. */
+const WORK = new Map<string, Work>();
+const MAX_WORK = 1024,
+  STEPS = 20;
+/** Where the work of this step is added. Nothing for a step that was counted already. */
+export function stepWork(shipId: string, tick: bigint) {
+  const old = WORK.get(shipId);
+  if (old && tick <= old.tick && old.tick - tick < BigInt(STEPS))
+    return undefined;
+  if (old && tick - old.tick <= BigInt(2 * STEPS) && tick > old.tick) {
+    old.tick = tick;
+    return old;
+  }
+  if (WORK.size >= MAX_WORK) WORK.clear();
+  const work: Work = { tick, drives: new Map(), outlets: new Map() };
+  WORK.set(shipId, work);
+  return work;
+}
+function takeWork(shipId: string, tick: bigint) {
+  const work = WORK.get(shipId);
+  WORK.delete(shipId);
+  return work && work.tick <= tick && tick - work.tick <= BigInt(2 * STEPS)
+    ? work
+    : undefined;
 }
 
 export function readSamples(db: Reader, shipId: string) {
@@ -36,6 +68,7 @@ export function sampleInstruments(
   const previous = db.shipInstruments.shipId.find(shipId)?.samplesJson;
   const before = previous ? (JSON.parse(previous) as Samples) : undefined;
   const now = Number(tick / 20n);
+  const work = takeWork(shipId, tick);
   const air =
     !loads && !before?.air?.flying && now < (before?.air?.coolAt ?? Infinity)
       ? before?.air
@@ -45,6 +78,7 @@ export function sampleInstruments(
   if (
     air === before?.air &&
     !loads &&
+    !work &&
     before &&
     !Object.keys(before.heat).length &&
     Object.values(before.tanks).every(
@@ -58,22 +92,18 @@ export function sampleInstruments(
     tanks: Samples["tanks"] = {};
   const ids = new Set([
     ...Object.keys(before?.heat ?? {}),
-    ...(loads?.drives.keys() ?? []),
+    ...(work?.drives.keys() ?? []),
   ]);
   for (const id of ids) {
-    const sample = loads?.drives.get(id);
-    const next = driveHeat(
-      before?.heat[id] ?? 0,
-      sample?.load ?? 0,
-      !!sample?.burning,
-    );
+    const { load = 0, lit = 0 } = work?.drives.get(id) ?? {};
+    const next = driveHeat(before?.heat[id] ?? 0, load, lit);
     if (next) heat[id] = next;
   }
   for (const tank of tanksOf(db, shipId).sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   )) {
     const sample = tankSample(tank.remainingL, before?.tanks[tank.id]?.ml);
-    const outletMlS = loads?.outlets?.get(tank.id);
+    const outletMlS = Math.round(work?.outlets.get(tank.id) ?? 0);
     tanks[tank.id] = outletMlS ? { ...sample, outletMlS } : sample;
   }
   saveShipInstruments(

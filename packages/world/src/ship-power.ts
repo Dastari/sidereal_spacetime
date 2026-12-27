@@ -1034,7 +1034,6 @@ export function stepShipPower(
     );
     const instrumentLoads: PropulsionSample | undefined = instruments
       ? {
-          drives: new Map(),
           flying:
             !!actor?.connected &&
             actor.shipId === shipId &&
@@ -1059,7 +1058,7 @@ export function stepShipPower(
         motion,
         componentById: meta.componentById,
         deferFuelSave: true,
-        instrumentLoads,
+        measured: !!ctx.db.shipInstruments,
       },
     );
     const disrupted = hasDisruption
