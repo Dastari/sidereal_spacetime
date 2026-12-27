@@ -96,6 +96,8 @@ export function backTrade(ui: CanvasUI) {
   ui.invalidate();
   return true;
 }
+/** How long the end of a trade stays on the screen. */
+const TOLD = 8000;
 /** Somebody asks, or it is over: a card under the readings. The game goes on
  * behind it, so nobody can take a player's screen by asking. */
 export function tradeCard(
@@ -106,6 +108,17 @@ export function tradeCard(
   leave: () => void,
   clock: (until: bigint) => number,
 ) {
+  if (t.message) {
+    // It has been said long enough: the card goes by itself.
+    const told = local(ui, "trade-told", () => ({ id: "", until: 0 })),
+      now = performance.now();
+    if (told.id !== t.id) Object.assign(told, { id: t.id, until: now + TOLD });
+    else if (now >= told.until && !pending) {
+      told.until = now + TOLD;
+      leave();
+    }
+    ui.wake(Math.max(50, told.until - now));
+  }
   const space = room(ui);
   const upright = space.h > space.w;
   const w = Math.min(space.w, 380),
