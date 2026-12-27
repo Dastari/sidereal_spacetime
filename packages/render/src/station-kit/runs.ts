@@ -184,6 +184,8 @@ export function floorTiles(
   from = 0,
   /** Cells of a works floor that get tread plates. */
   tread?: (x: number, y: number) => boolean,
+  /** Cells of the heavy plates that machines stand on. */
+  field?: (x: number, y: number) => boolean,
 ): KitTile[] {
   const random = kitRandom(seed),
     out: KitTile[] = [],
@@ -207,6 +209,13 @@ export function floorTiles(
         for (let x = 0; x + n <= w; x++)
           if (open(x, y, n) && tread(x, y) && tread(x + n - 1, y + n - 1))
             lay(`floor.works.${n}`, x, y, n);
+  // Fields end at channels on all sides, so each fills from its own corner.
+  if (field)
+    for (const n of sizes)
+      for (let y = 0; y + n <= d; y++)
+        for (let x = 0; x + n <= w; x++)
+          if (field(x, y) && open(x, y, n) && field(x + n - 1, y + n - 1))
+            lay(`floor.hangar.${n}`, x, y, n);
   for (const n of sizes)
     for (let y = from % n; y + n <= d; y += n)
       for (let x = from % n; x + n <= w; x += n)
@@ -346,6 +355,88 @@ export function floorBorder(
     parts,
     taken: (x, y) => used.has(y * w + x),
     tread: treads.size ? (x, y) => treads.has(y * w + x) : undefined,
+  };
+}
+
+/** Halls from this size on get channels, and fields between them, in metres. */
+const HALL = { least: 18, aisle: 5, field: 22 },
+  /** A long passage gets one channel along its middle. */
+  PASSAGE = { least: 6, most: 12, long: 24 };
+/**
+ * How the floor of a large works hall is divided: an aisle of light plates along
+ * the walls, then a channel of gratings and lit glass for cables and pipes, and
+ * inside it heavy dark plates that machines stand on. Long halls get channels
+ * across as well. All of it is flush, so anything may stand on it.
+ */
+export function hallFloor(
+  w: number,
+  d: number,
+): {
+  channels: { x: number; y: number; length: number; turn: 0 | 1 }[];
+  channel: (x: number, y: number) => boolean;
+  field: (x: number, y: number) => boolean;
+} | null {
+  const narrow = Math.min(w, d);
+  if (narrow < HALL.least) {
+    if (
+      narrow < PASSAGE.least ||
+      narrow > PASSAGE.most ||
+      Math.max(w, d) < PASSAGE.long
+    )
+      return null;
+    // Two metres of tread lie before the doors at both ends.
+    const [along, middle] = [w > d, Math.floor(narrow / 2)],
+      [from, to] = [2, Math.max(w, d) - 2];
+    return {
+      channels: [
+        along
+          ? { x: from, y: middle, length: to - from, turn: 0 }
+          : { x: middle + 1, y: from, length: to - from, turn: 1 },
+      ],
+      channel: (x, y) =>
+        (along ? y : x) === middle &&
+        (along ? x : y) >= from &&
+        (along ? x : y) < to,
+      field: () => false,
+    };
+  }
+  const aisle = Math.min(HALL.aisle, Math.floor(Math.min(w, d) / 4)),
+    // First metre of each channel that lies across the long axis of a side.
+    cuts = (long: number) => {
+      const inner = long - 2 * aisle - 1,
+        n = Math.max(1, Math.round(inner / HALL.field));
+      return Array.from({ length: n + 1 }, (_, i) =>
+        Math.round(aisle + (i * inner) / n),
+      );
+    },
+    [xs, ys] = [cuts(w), cuts(d)],
+    [x0, x1] = [xs[0]!, xs.at(-1)! + 1];
+  return {
+    channels: [
+      ...ys.map((y) => ({ x: x0, y, length: x1 - x0, turn: 0 as const })),
+      // Between the others, so that no two cross.
+      ...xs.flatMap((x) =>
+        ys.slice(1).map((y, i) => ({
+          x: x + 1,
+          y: ys[i]! + 1,
+          length: y - ys[i]! - 1,
+          turn: 1 as const,
+        })),
+      ),
+    ],
+    channel: (x, y) =>
+      x >= x0 &&
+      x < x1 &&
+      y >= ys[0]! &&
+      y <= ys.at(-1)! &&
+      (xs.includes(x) || ys.includes(y)),
+    field: (x, y) =>
+      x > x0 &&
+      x < x1 - 1 &&
+      y > ys[0]! &&
+      y < ys.at(-1)! &&
+      !xs.includes(x) &&
+      !ys.includes(y),
   };
 }
 

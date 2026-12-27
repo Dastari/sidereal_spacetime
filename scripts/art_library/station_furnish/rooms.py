@@ -92,18 +92,20 @@ class Room:
         return self.put(piece, BACK + depth / 2, y, 90, paint)
 
     def wall(self, side, start, pieces, paint=None, gap=0.05):
-        """Pieces side by side along a wall, from `start` (x or y, room metres). A number leaves that much free."""
+        """Pieces side by side along a wall, from `start` (x or y, room metres). A number leaves that much free;
+        (piece, paint) has a paint of its own."""
         out, t = [], start
         for p in pieces:
             if isinstance(p, (int, float)):
                 t += p
                 continue
+            p, own = p if isinstance(p, tuple) else (p, paint)
             w, d = SIZE[p]
             t += w / 2
             if side in "ns":
-                out.append(self.put(p, t, self.d - BACK - d / 2 if side == "n" else BACK + d / 2, 0 if side == "n" else 180, paint))
+                out.append(self.put(p, t, self.d - BACK - d / 2 if side == "n" else BACK + d / 2, 0 if side == "n" else 180, own))
             else:
-                out.append(self.put(p, self.w - BACK - d / 2 if side == "e" else BACK + d / 2, t, 270 if side == "e" else 90, paint))
+                out.append(self.put(p, self.w - BACK - d / 2 if side == "e" else BACK + d / 2, t, 270 if side == "e" else 90, own))
             t += w / 2 + gap
         return out
 
@@ -798,27 +800,28 @@ def hotel():
 def silos():
     """Raw stock silos beside the refinery."""
     r = Room("silos", window=(22, 22, 40, 40))
-    for x in (3, 7.4, 11.8):
-        r.put("tank.4", x, 37)
-    for y in (32.4, 28.0, 23.6):
-        r.put("tank.4", 2.6, y, 90)
+    # The paint of a tank says what is in it: water blue, fuel red, acid amber, gases white.
+    for x, paint in ((3, "cargo:amber"), (7.4, "cargo:amber"), (11.8, "cargo:white")):
+        r.put("tank.4", x, 37, 0, paint)
+    for y, paint in ((32.4, "cargo:amber"), (28.0, "cargo:white"), (23.6, "cargo:white")):
+        r.put("tank.4", 2.6, y, 90, paint)
     for x in (6.0, 8.4, 10.8, 13.2):
-        r.put("tank.2", x, 1.6, 180)
-    r.put("hopper.4", 9.0, 26.0)
-    r.put("hopper.4", 9.0, 18.0)
+        r.put("tank.2", x, 1.6, 180, "cargo:blue")
+    r.put("hopper.4", 9.0, 26.0, 0, "cargo:amber")
+    r.put("hopper.4", 9.0, 18.0, 0, "cargo:dark")
     for i in range(7):
         r.put("pipe.straight", 9.0, 9.5 + i, 90, "cargo:amber")
     r.put("pipe.pump", 9.0, 8.0, 90, "cargo:amber")
     r.wall("w", 3.0, ["cabinet.power"] * 3 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
     r.wall("s", 26.0, ["crate.stack.a", "crate.stack.b", 1.0, "crate.stack.a"])
-    for x, y in ((25, 37), (29.6, 37), (34.2, 37)):
-        r.put("tank.4", x, y)
-    for x, y in ((38.2, 32.6), (38.2, 29.8), (38.2, 35.4)):
-        r.put("tank.2", x, y, 270)
+    for x, paint in ((25, "cargo:blue"), (29.6, "cargo:blue"), (34.2, "cargo:red")):
+        r.put("tank.4", x, 37, 0, paint)
+    for y in (32.6, 29.8, 35.4):
+        r.put("tank.2", 38.2, y, 270, "cargo:red")
     r.put("gantry.stair", 24.2, 33.6)
     for x in (28.2, 32.2):
         r.put("gantry.4", x, 33.6)
-    r.put("hopper.4", 25.6, 28.4)
+    r.put("hopper.4", 25.6, 28.4, 0, "cargo:amber")
     y = 31.2
     for i, k in enumerate(("straight", "straight", "valve", "straight", "tee", "straight", "straight")):
         r.put("pipe." + k, 28.5 + i, y, 0, "cargo:amber")
