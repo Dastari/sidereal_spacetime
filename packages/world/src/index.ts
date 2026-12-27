@@ -52,7 +52,7 @@ import {
 import { stepGiants } from "./giant-contents";
 import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
 import * as captainTables from "./captain-tables";
-import {visibleCaptains as visitingCaptains} from "./captain-places";
+import { visibleCaptains as visitingCaptains } from "./captain-places";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -709,7 +709,7 @@ import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepLockMaintenance } from "./station-lock-maintenance";
 import { stepStationEconomy } from "./station-economy";
-import {stepCaptains} from "./captains";
+import { stepCaptains } from "./captains";
 import {
   stepDeliveryShips,
   visibleDeliveryShips as visibleDeliveryShipRows,
@@ -2780,7 +2780,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
-    stepCaptains(ctx,previous?.last);
+    stepCaptains(ctx, previous?.last);
     stepLockMaintenance(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
     stationHauls.stepStationHauls(ctx, previous?.last);
@@ -6454,7 +6454,9 @@ export const ownReactions = db.view(
 );
 // Talks with the people of a station (#879).
 export const visibleCaptains = db.view(
- {name:"visible_captains",public:true}, t.array(captainTables.visibleCaptain),auth.gameView(visitingCaptains)
+  { name: "visible_captains", public: true },
+  t.array(captainTables.visibleCaptain),
+  auth.gameView(visitingCaptains),
 );
 export const ownDialogue = db.view(
   { name: "own_dialogue", public: true },

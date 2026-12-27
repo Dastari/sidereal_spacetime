@@ -963,7 +963,7 @@ export function openStationShopService(
         name: CHIT_FACTIONS[shop!.faction].name,
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
       },
-      jobs: jobsOf(connection, shopId, (host.now ?? Date.now)()),
+      jobs: row ? jobsOf(connection, shopId, (host.now ?? Date.now)()) : [],
       ...(bulkOffers(shop!).length && {
         orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
       }),
@@ -1011,7 +1011,7 @@ export function openStationShopService(
             ];
           }),
       ],
-      trade: trade.view,
+      trade: row ? trade.view : undefined,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
             ownShips: [...(db.ownYardOffers?.iter() ?? [])]

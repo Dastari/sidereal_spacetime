@@ -10,7 +10,11 @@ import {
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { bulkWorth } from "@sidereal/sim/station-shops";
-import {FUEL_DELIVERY, fuelPrice, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import {
+  FUEL_DELIVERY,
+  fuelPrice,
+  SHIP_FUEL_ID,
+} from "@sidereal/content/ship-fuel";
 import { LACK_SHARE, STATION_TRADE } from "@sidereal/content/station-trade";
 import {
   askMany,
@@ -35,8 +39,11 @@ function month(players: number, seed: number, days: number) {
     trips = 0,
     minPurse = Infinity,
     minStock = Infinity,
-    stockSum = 0, samples=0, priceSum=0, priceSamples=0,
-    minReserve=Infinity,
+    stockSum = 0,
+    samples = 0,
+    priceSum = 0,
+    priceSamples = 0,
+    minReserve = Infinity,
     highest = 0,
     share = 0;
   const table = (key: string) => {
@@ -129,12 +136,16 @@ function month(players: number, seed: number, days: number) {
           ordinary.reduce((sum, s) => sum + s.quantity / s.offer.full, 0) /
           ordinary.length;
         minStock = Math.min(minStock, filled);
-        stockSum+=filled;
+        stockSum += filled;
         samples++;
-        for (const { offer, quantity } of ordinary){
-          const price=askTimes(quantity / offer.full, offer.swing, SHOP_TERMS);
-          highest = Math.max(highest,price);
-          priceSum+=price;
+        for (const { offer, quantity } of ordinary) {
+          const price = askTimes(
+            quantity / offer.full,
+            offer.swing,
+            SHOP_TERMS,
+          );
+          highest = Math.max(highest, price);
+          priceSum += price;
           priceSamples++;
         }
       }
@@ -176,13 +187,14 @@ function month(players: number, seed: number, days: number) {
           s.offer.quality === quality,
       )!;
       const before = left - change;
-      if(buy)minReserve=Math.min(minReserve,left/shelf.offer.full);
+      if (buy) minReserve = Math.min(minReserve, left / shelf.offer.full);
       const k = [event.stationId, event.createdMicros / DAY, id].join("/");
       const total = (ledger.get(k) ?? 0) + Math.abs(change);
       ledger.set(k, total);
       if (id === SHIP_FUEL_ID) {
-        const daily = FUEL_DELIVERY.litres*24/DELIVERY_ROUTES.supply.everyHours;
-        share=Math.max(share,total/daily);
+        const daily =
+          (FUEL_DELIVERY.litres * 24) / DELIVERY_ROUTES.supply.everyHours;
+        share = Math.max(share, total / daily);
         paid -= BigInt(fuelPrice(-change));
         continue;
       }
@@ -226,7 +238,7 @@ function month(players: number, seed: number, days: number) {
   // experience raids, use by residents and store purchases without a reserve.
   expect(minReserve).toBeGreaterThanOrEqual(LACK_SHARE);
   expect(minStock).toBeGreaterThan(0);
-  expect(stockSum/samples).toBeGreaterThan(0.35);
+  expect(stockSum / samples).toBeGreaterThan(0.35);
   expect(minStock).toBeLessThan(Infinity);
   expect(minPurse).toBeGreaterThan(0);
   expect(highest).toBeLessThanOrEqual(1.5);
@@ -237,7 +249,10 @@ function month(players: number, seed: number, days: number) {
     trips,
     losses,
     share,
-    minStock, minReserve, stock:stockSum/samples, price:priceSum/priceSamples,
+    minStock,
+    minReserve,
+    stock: stockSum / samples,
+    price: priceSum / priceSamples,
     minPurse,
     highest,
     rows: writes / days,

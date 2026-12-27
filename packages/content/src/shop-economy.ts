@@ -391,7 +391,7 @@ export const CAPTAIN_RULES = tunedRow(
     small: ["Replacement hold", "kg", 1, 150],
     litres: ["Gate trip burn", "L", 1, 2000],
     journey: ["Crossing", "min", 3, 180],
-    visit: ["Time ashore", "min", 2, 1440],
+    visit: ["Time ashore", "min", 6, 1440],
     rest: ["After losing a ship", "days", 1, 28],
     guard: ["Personal escort fee", "cr", 1, 1000],
     awake: ["Maximum awake freighters for new captains", "ships", 1, 5],

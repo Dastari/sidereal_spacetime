@@ -463,6 +463,7 @@ export type BusyGlass = __Infer<typeof BusyGlass>;
 export const CaptainMemory = __t.object("CaptainMemory", {
   id: __t.string(),
   event: __t.string(),
+  volunteer: __t.bool(),
 });
 export type CaptainMemory = __Infer<typeof CaptainMemory>;
 

@@ -1,3 +1,4 @@
+import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   CAPTAIN_RULES as rules,
@@ -15,6 +16,7 @@ import {
   STATION_TRADE,
 } from "@sidereal/content/station-trade";
 import {
+  deliveryAmount,
   askMany,
   mostBought,
   mostTaken,
@@ -36,7 +38,11 @@ export type Temper = "careful" | "greedy" | "brave";
 /** Both ends share the smaller of scheduled daily supply and demand. For
  * manufactured exports with no supply target use demand and protect reserves. */
 export function allowance(from: string, to: string, item: string) {
-  const supply = STATION_TRADE[from]?.has[item] ?? Infinity;
+  const cargo = STATION_TRADE[from]?.has[item] ?? METAL_A_DAY[item];
+  const supply =
+    cargo === undefined
+      ? Infinity
+      : (deliveryAmount(item, cargo) * 24) / DELIVERY_ROUTES.metal.everyHours;
   return Math.floor(Math.min(supply, lackAt(to, item)?.usesADay ?? 0) / 3);
 }
 export function bid(port: Market, item: string, quantity: number) {
@@ -63,7 +69,9 @@ export function bestLoad(
   const fuel = from.stock.find((s) => s.offer.definitionId === SHIP_FUEL_ID);
   const litres = Math.ceil(rules.litres * FUEL_RULES.use);
   const fuelLimit = Math.floor(
-    (FUEL_DELIVERY.litres * 24) / DELIVERY_ROUTES.supply.everyHours / 3,
+    (deliveryAmount(SHIP_FUEL_ID, FUEL_DELIVERY.litres) * 24) /
+      DELIVERY_ROUTES.supply.everyHours /
+      3,
   );
   if (
     !fuel ||

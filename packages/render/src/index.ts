@@ -486,7 +486,7 @@ export type SceneState = {
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
-  captains?:readonly import("./station-people/captains").CaptainSpot[];
+  captains?: readonly import("./station-people/captains").CaptainSpot[];
   shopStock?: readonly ShopStock[];
   /** What the player bought last: whoever sold it says thanks. */
   shopPurchase?: import("./station-shops/attach").ShopPurchase;

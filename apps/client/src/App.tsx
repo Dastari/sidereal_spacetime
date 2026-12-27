@@ -4464,7 +4464,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
-          captains:[...c.db.visibleCaptains.iter()],
+          captains: [...c.db.visibleCaptains.iter()],
           spot,
           sitting: sits,
           people: [...c.db.currentInteriorCrew.iter()].filter(
@@ -7837,7 +7837,8 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
-      captains: c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
+      captains:
+        c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
       shopStock: c && stationVisit ? shopStock(c) : undefined,
       shopPurchase: shopPurchase.current,
       rackSlots:

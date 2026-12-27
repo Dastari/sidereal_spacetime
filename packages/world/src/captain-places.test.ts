@@ -4,6 +4,9 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { placeOnStation, returnToShip } from "./station-plan-host";
 import { shipMotionOf } from "./ship-motion";
+import { competingSale } from "./captain-memory";
+import { stationPlaceOf } from "./station-visit";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { stepCaptains } from "./captains";
 import { visibleCaptains } from "./captain-places";
 import { startTalk, chooseDialogue, ownDialogue } from "./rules/dialogues";
@@ -62,6 +65,29 @@ test("a visit shows only the room, a captain can tell their history without nami
   say(1);
   expect([...w.harness.db.captainMemory.iter()]).toMatchObject([
     { volunteer: true },
+  ]);
+  // While the captain is incoming, only the keeper of the actual
+  // counter can report having seen this player sell a competing load.
+  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+    const row = ctx.db.merchantCaptain.id.find(npcId)!;
+    ctx.db.merchantCaptain.id.update({ ...row, stage: "flight", quantity: 1 });
+  });
+  expect(run(visibleCaptains)).toEqual([]);
+  const sold = () =>
+    run((ctx) =>
+      competingSale(ctx, "tumbe", "outpost-trader", "glass", characterId),
+    );
+  sold();
+  expect([...w.harness.db.captainMemory.iter()]).toMatchObject([{ event: "" }]);
+  run((ctx) => {
+    const at = stationPlaceOf(ctx, characterId)!;
+    const keeper = npcPlaces(at.station).get("tumbe.outpost-trader")!;
+    const [x, y] = keeper.desks[0]!;
+    placeOnStation(ctx, characterId, "tumbe", { deck: keeper.deck, x, y });
+  });
+  sold();
+  expect([...w.harness.db.captainMemory.iter()]).toMatchObject([
+    { event: "rival", volunteer: true },
   ]);
   expect(run((ctx) => returnToShip(ctx, characterId))).toBe(true);
   expect(run(visibleCaptains)).toEqual([]);
