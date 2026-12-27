@@ -2869,6 +2869,7 @@ export default function App({
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
       ? stationSpot.current && stationHere
         ? stationObjectDetails(selectedObject, {
+            captains: [...c.db.visibleCaptains.iter()],
             spot: { ...stationSpot.current, station: stationHere },
             drones: c.db.visibleDrones.iter(),
             people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
@@ -4456,6 +4457,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          captains:[...c.db.visibleCaptains.iter()],
           spot,
           sitting: sits,
           people: [...c.db.currentInteriorCrew.iter()].filter(
@@ -7828,6 +7830,7 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      captains: c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
       shopStock: c && stationVisit ? shopStock(c) : undefined,
       shopPurchase: shopPurchase.current,
       rackSlots:
