@@ -146,6 +146,8 @@ import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
+import * as crewWorkRules from "./crew-work";
+import { crewWork } from "./crew-work-tables";
 import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
 import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
@@ -1527,6 +1529,7 @@ const db = schema(
     characterPastPay,
     progressReceipt,
     crewStance,
+    crewWork,
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
@@ -2143,6 +2146,7 @@ export const setIntent = db.reducer(
     // Heartbeats, turns and releases then neither lose nor invent walking time.
     const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
+    if (args.dx || args.dy) crewWorkRules.endCrewWork(ctx, actor.id);
     const seat = ctx.db.station.shipId.find(actor.shipId);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
@@ -2263,6 +2267,16 @@ export const visibleCrewStance = db.view(
   { name: "visible_crew_stance", public: true },
   t.array(crewStanceRules.crewStanceProjection),
   auth.gameView(crewStanceRules.visibleCrewStance),
+);
+/** What the hands of the own body are at, for whoever sees it. An empty kind ends it. */
+export const setCrewWork = db.reducer(
+  { kind: t.string(), x: t.f64(), y: t.f64(), heightM: t.f64() },
+  auth.gameAction(alive(crewWorkRules.setCrewWork)),
+);
+export const visibleCrewWork = db.view(
+  { name: "visible_crew_work", public: true },
+  t.array(crewWorkRules.crewWorkProjection),
+  auth.gameView(crewWorkRules.visibleCrewWork),
 );
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);

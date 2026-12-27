@@ -205,6 +205,7 @@ const TAKE_S = 0.55;
 export function createHands(
   root: TransformNode,
   grips: Readonly<Record<Side, TransformNode>>,
+  takeS = TAKE_S,
 ) {
   const one = Vector3.One(),
     axes = [new Vector3(), new Vector3(), new Vector3()] as const,
@@ -248,7 +249,7 @@ export function createHands(
           Vector3.LerpToRef(hand.at, wanted, k, hand.at);
           Quaternion.SlerpToRef(hand.turn, turn, k, hand.turn);
         }
-        hand.part = between(hand.part + ((to ? 1 : -1) * dt) / TAKE_S, 0, 1);
+        hand.part = between(hand.part + ((to ? 1 : -1) * dt) / takeS, 0, 1);
       }
     },
     /** For the body's own hand solver, after its clips. */

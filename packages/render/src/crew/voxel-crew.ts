@@ -34,6 +34,7 @@ import {
 import { createCrewFlinch } from "./crew-flinch";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
+import { createCrewWork } from "./crew-work";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
@@ -70,6 +71,7 @@ import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import { createStudyBaseCoverage } from "./voxel-crew-regions";
 import {
+  atWork,
   inUse,
   isStudyStride,
   selectVoxelCrewLayers,
@@ -394,6 +396,14 @@ export async function createVoxelCrewVisual(
         )
       : undefined;
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
+  const working = options.mannequin ? undefined : createCrewWork(root, joints);
+  /** A hand at the own helmet: standing, walking or floating, but not with a gun up. */
+  const selfWork = (m: VoxelCrewMotion) => {
+    if (!m.combat && !m.dead && !m.downed && !m.vault && !oneShot)
+      return working?.own();
+    working?.forgetVisor();
+    return undefined;
+  };
   const slingArms = !options.mannequin
     ? createSlingArms(joints, container.skeletons[0])
     : undefined;
@@ -634,15 +644,15 @@ export async function createVoxelCrewVisual(
       heldMotion?.restore();
       slingArms?.restore();
       flinch?.restore();
+      const spine = joints.get("spine");
+      if (spine && seatSpineOriginal)
+        spine.rotationQuaternion = seatSpineOriginal;
+      seatSpineOriginal = undefined;
       hairMotion?.restore();
       gaze?.restore();
       flightNeck?.restore();
       followThrough?.restore();
       stride?.restore();
-      const spine = joints.get("spine");
-      if (spine && seatSpineOriginal)
-        spine.rotationQuaternion = seatSpineOriginal;
-      seatSpineOriginal = undefined;
     },
   );
   const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
@@ -702,7 +712,7 @@ export async function createVoxelCrewVisual(
         nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
-        point: m.lookPoint,
+        point: atWork(m)?.at ?? m.lookPoint,
         level:
           !!m.vault || (onDeck && (!!m.combat || (!oneShot && !m.crouching))),
         aiming: !!m.combat,
@@ -789,6 +799,16 @@ export async function createVoxelCrewVisual(
         );
       } else footPlanting.reset();
     }
+    const work = atWork(m) ?? selfWork(m);
+    if (working?.lean && !seatSpineOriginal) {
+      const spine = joints.get("spine");
+      if (spine) {
+        seatSpineOriginal =
+          spine.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spine.rotation);
+        leanSeatSpine(visual, spine, -working.lean);
+      }
+    }
     flinch?.step(frameS, !!(m.reducedMotion || m.dead || m.downed));
     slingArms?.update(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
@@ -809,6 +829,24 @@ export async function createVoxelCrewVisual(
       const busy = !!poseClass(m);
       leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
       leadHand("L", () => using.guide("L", busy) ?? onLap("L"));
+    }
+    if (working && (work || working.busy)) {
+      const holds = !!poseClass(m),
+        tool = work && /^(mend|pick|cut)$/.test(work.kind);
+      working.step(
+        frameS,
+        m.secondaryHandOccupied && !tool ? undefined : work,
+        tool
+          ? m.secondaryHandOccupied
+            ? "R"
+            : undefined
+          : holds
+            ? "L"
+            : undefined,
+        !!m.reducedMotion,
+      );
+      leadHand("R", () => working.guide("R"));
+      leadHand("L", () => working.guide("L"));
     }
     if (jobGuide)
       for (const side of ["R", "L"] as const)
@@ -1227,6 +1265,8 @@ export async function createVoxelCrewVisual(
         crouching: !quick,
       };
     }
+    if (!motion.moving && !motion.seated && working?.kneels(atWork(motion)))
+      motion = { ...motion, crouching: true };
     lastInput = input;
     lastMotion = motion;
     const fallback = resolveCrewAppearance(appearance).weapon;
@@ -1797,6 +1837,10 @@ export async function createVoxelCrewVisual(
     flinch(way: Vector3, strength?: number) {
       if (disposed || operatorPose || !root.isEnabled()) return;
       flinch?.hit(way, strength);
+    },
+    /** The visor of the helmet starts to move: a hand goes with it. */
+    reachVisor(open: boolean) {
+      if (!lastMotion.reducedMotion) working?.toVisor(open);
     },
     /** Break an action off. The body goes back to what it was doing. */
     stop(action: VoxelCrewAction) {

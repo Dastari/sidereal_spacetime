@@ -345,6 +345,7 @@ import {
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
+import { createCrewWork, lockWorkOf, worksOf } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2553,6 +2554,31 @@ export default function App({
     [c, factoryHere],
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
+  const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  const [handsBusy] = useState(() =>
+    createCrewWork((work) => {
+      // Nobody waits for it and nothing depends on it: it is for the eyes of others.
+      connection.current?.reducers
+        .setCrewWork(work ?? { kind: "", x: 0, y: 0, heightM: 0 })
+        .catch(() => undefined);
+    }),
+  );
+  const begun = works.get(actor?.id ?? "");
+  const ownWork =
+    handsBusy.read(
+      c && ready && actor?.connected && deckHere
+        ? { x: actor.localX, y: actor.localY }
+        : undefined,
+      !!servicePanel || !!gui.current?.blocked(),
+      lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
+    ) ?? (begun?.kind === "mend" ? begun : undefined);
+  // A window closes without a word from the server.
+  const lastingWork = !!ownWork && ownWork.kind !== "touch";
+  useEffect(() => {
+    if (!lastingWork) return;
+    const timer = setInterval(() => refresh((v) => v + 1), 400);
+    return () => clearInterval(timer);
+  }, [lastingWork]);
   const crouched =
     crouchWish ?? stances.get(actor?.id ?? "")?.crouched ?? false;
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
@@ -5737,6 +5763,10 @@ export default function App({
       gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
+    handsBusy.command(command, tip.object.box, {
+      x: live.current.actor.localX,
+      y: live.current.actor.localY,
+    });
     // A window opens or the player goes elsewhere: the thing is done with. A target in space
     // stays until it is let go or gone.
     if (
@@ -8091,6 +8121,7 @@ export default function App({
       sprinting: actor?.sprinting ?? false,
       crouched,
       vault: stances.get(actor?.id ?? "")?.vault,
+      work: ownWork,
       dead: ownVitals?.state === "dead",
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
@@ -8128,6 +8159,7 @@ export default function App({
               return {
                 ...mate,
                 ...stances.get(mate.id),
+                work: works.get(mate.id),
                 kneeling: kneeling.has(mate.id),
                 stationId: shipId,
                 seatFacing: seat?.facing,
@@ -8157,6 +8189,7 @@ export default function App({
               return {
                 ...crewWithMedkit(mate, medkitUsers),
                 ...stances.get(mate.id),
+                work: works.get(mate.id),
                 kneeling: kneeling.has(mate.id),
                 seatFacing: mateSeat?.facing,
                 seatContact: mateSeat,

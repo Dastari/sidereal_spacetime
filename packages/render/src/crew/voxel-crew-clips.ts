@@ -7,6 +7,7 @@ import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import type { VoxelCrewUse } from "./crew-use";
 import type { VoxelCrewVault } from "./crew-vault";
+import type { VoxelCrewWork } from "./crew-work";
 
 /** Presentation state for the voxel crew. Every field is optional except the legacy basics. */
 export type VoxelCrewMotion = {
@@ -53,6 +54,8 @@ export type VoxelCrewMotion = {
   ground?: (x: number, z: number) => number;
   /** A counter, wall terminal or seat it is using. It ends by itself on walking, aiming or crouching. */
   use?: VoxelCrewUse;
+  /** What its hands are busy with where it stands or kneels. Weapons and wounds come first. */
+  work?: VoxelCrewWork;
   /** Going over an obstacle. The owner moves the body's place along the way. */
   vault?: VoxelCrewVault;
   /** Outside a ship (EVA): jetpack flight or maglocked on a hull (wiki `Systems/EVA`). */
@@ -74,6 +77,21 @@ export function inUse(m: VoxelCrewMotion): VoxelCrewUse | undefined {
     m.eva
     ? undefined
     : m.use;
+}
+
+/** What the hands are busy with, unless something else has the body. */
+export function atWork(m: VoxelCrewMotion): VoxelCrewWork | undefined {
+  return m.vault ||
+    m.combat ||
+    m.carrying ||
+    m.climbing ||
+    m.hovering ||
+    m.downed ||
+    m.dead ||
+    m.eva ||
+    (m.moving && m.work?.kind !== "touch")
+    ? undefined
+    : m.work;
 }
 
 export interface VoxelCrewEva {

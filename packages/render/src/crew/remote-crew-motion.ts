@@ -30,6 +30,8 @@ export interface RemoteCrewPoseInput {
   aimAngle: number;
   /** Facing while seated (renderer yaw, like the local character's seatFacing). */
   seatFacing: number;
+  /** Turns to this while it stands (renderer yaw). */
+  facing?: number;
 }
 
 export interface RemoteCrewDisplayed {
@@ -127,6 +129,7 @@ export function createRemoteCrewMotion(delayMs = REMOTE_CREW_DELAY_MS) {
       else if (pose.dead) wanted = yaw;
       else if (pose.aimActive) wanted = -pose.aimAngle;
       else if (moving) wanted = -Math.atan2(vx, vy);
+      else if (pose.facing !== undefined) wanted = pose.facing;
       if (wanted === undefined) wanted = 0;
       const dt = passed / 1000;
       if (yaw === undefined || pose.seated || pose.aimActive) yaw = wanted;
