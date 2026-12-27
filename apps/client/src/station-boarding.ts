@@ -15,7 +15,7 @@ import { activeCharacter } from "./character-roster";
 import { hangarWayUp } from "./station-docking";
 
 /** From here on a ship that is not there yet is loaded for somebody ashore (m). */
-const NEAR_HATCH_M = 40;
+const NEAR_HATCH_M = 70;
 
 export interface Boarding {
   /** Changes when `ahead` has to be given to the scene again. */
@@ -183,7 +183,8 @@ export const asPrepared = <T extends ShipInside>(
         furnishingRevision: prepared.furnishingRevision,
       }
     : inside;
-/** `left`: the ship the player was aboard last. The server shows its inside to those aboard only. */
+/** `left`: the ship the player was aboard last. Of their own ship at the berth the server tells the
+ * inside, of the ship of somebody else only to those aboard. */
 export function boardingAhead(
   db: DbConnection["db"],
   left?: ShipInside,
@@ -213,13 +214,23 @@ export function boardingAhead(
   const [x, y] = point;
   if (!visit)
     return { ...files, ...stationAhead(host, station, claim.berthId, point) };
-  if (left?.instanceId !== shipId) return { key: "files", ...files };
+  const ship =
+    insideOf(db, shipId) ??
+    seen.get(shipId) ??
+    (left?.instanceId === shipId ? left : undefined);
+  if (!ship) return { key: "files", ...files };
   const begin = Math.hypot(actor.localX - x, actor.localY - y) < NEAR_HATCH_M;
   return {
-    key: JSON.stringify([shipId, String(left.furnishingRevision), begin]),
+    key: JSON.stringify([
+      shipId,
+      String(ship.furnishingRevision),
+      // A refit at the yard while they are ashore.
+      ship.documentJson.length,
+      begin,
+    ]),
     ...files,
     ahead: {
-      input: { construction: left, authoredFlightEffects: true },
+      input: { construction: ship, authoredFlightEffects: true },
       begin,
     },
   };
