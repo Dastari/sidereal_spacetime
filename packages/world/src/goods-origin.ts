@@ -55,6 +55,15 @@ export function takeLot(
   }
   return taken;
 }
+/** The origins of so many units that all come from one place. */
+export const originsOf = (
+  id: string,
+  quantity: number,
+  source?: string,
+): Origins => ({
+  crafted: source === CRAFTED_ITEM_SOURCE ? { [id]: quantity } : {},
+  shop: source === SHOP_ITEM_SOURCE ? { [id]: quantity } : {},
+});
 /** So many units of one product, one lot for each origin. */
 export function lotsOf(
   id: string,
@@ -68,4 +77,19 @@ export function lotsOf(
     { source: SHOP_ITEM_SOURCE, quantity: bought },
     { quantity: quantity - made - bought },
   ].filter((lot) => lot.quantity > 0);
+}
+/** The same for a whole list. What is below zero, goods to take away, stands in the first bill. */
+export function billsOf(
+  goods: Readonly<Bill>,
+  origins: Readonly<Origins>,
+): { source?: string; goods: Bill }[] {
+  const bills = new Map<string | undefined, Bill>([[undefined, {}]]);
+  for (const [id, n] of Object.entries(goods))
+    for (const { source, quantity } of n > 0
+      ? lotsOf(id, n, origins)
+      : [{ source: undefined, quantity: n }]) {
+      const bill = bills.get(source) ?? {};
+      bills.set(source, addBill(bill, { [id]: quantity }));
+    }
+  return [...bills].map(([source, goods]) => ({ source, goods }));
 }

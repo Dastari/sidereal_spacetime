@@ -72,6 +72,7 @@ import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { deliver } from "./station-shops";
+import { billsOf, takeLot } from "./goods-origin";
 import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
 
@@ -247,6 +248,7 @@ export function buildFactoryLine(
         restMicros: 0n,
         turns: [],
         coolTurns: [],
+        originsJson: "",
       });
     }
     const line = db.factoryLine.id.find(lineId)!;
@@ -261,7 +263,7 @@ export function buildFactoryLine(
       });
       if (!settled) fail("This line cannot go on");
     }
-    const { goods, crafted } = relayLine(ctx, line, layout);
+    const { goods, origins } = relayLine(ctx, line, layout);
     const stores = [...db.factoryStore.by_line.filter(lineId)];
     for (const { storeId, containerId } of stores) {
       if (removed.includes(storeId)) {
@@ -319,17 +321,22 @@ export function buildFactoryLine(
           ? "Take the finished part out of the machine first"
           : "Stop its order and let the machine run empty first",
       );
-    const change = addBills([
-      ...returns,
-      ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
-    ]);
+    const price = addBills(added.map(({ kind }) => BUILD_PRICES[kind]));
+    const change = addBills([...returns, minus(price)]);
+    // New pieces are paid out of what comes back, the work of the player last.
+    const left = addBills(returns);
+    for (const [id, n] of Object.entries(price))
+      takeLot(left, origins, { [id]: Math.min(n, left[id] ?? 0) });
     // The pack first, then the crates in this room, both ways.
-    const sourceOf = (id: string) =>
-      crafted.has(id) ? CRAFTED_ITEM_SOURCE : undefined;
     const due = payFromCrates(ctx, a, room, deckId, change);
     const taken = packTakes(ctx, a, due);
     const rest = addBills([due, minus(taken)]);
-    const homeless = storeInCrates(ctx, a, room, deckId, rest, sourceOf);
+    const packed = takeLot(
+      left,
+      origins,
+      Object.fromEntries(Object.entries(taken).filter(([, n]) => n > 0)),
+    );
+    const homeless = storeInCrates(ctx, a, room, deckId, rest, origins);
     if (Object.keys(homeless).length)
       fail(
         `Your pack has no room for ${goodsText(a, homeless)}` +
@@ -340,7 +347,8 @@ export function buildFactoryLine(
               ? ". Leave one crate here until last, and they go into it"
               : ". Make room in it first"),
       );
-    changePack(ctx, a, taken, "factory-building", sourceOf);
+    for (const { source, goods } of billsOf(taken, packed))
+      changePack(ctx, a, goods, "factory-building", source);
     if (
       !layout.pieces.length &&
       !layout.machines.length &&
