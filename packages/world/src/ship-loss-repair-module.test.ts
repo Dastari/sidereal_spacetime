@@ -294,3 +294,63 @@ test("who wakes up in a ship without air lives there until a tow moors it at a s
   });
   expect(suits()).toBe(0);
 });
+
+test.each(["public", "off"])(
+  "a rescue rechecks the port after the wait (%s)",
+  (stage) => {
+    const s = wren();
+    s.server((ctx) => {
+      ctx.db.characterBackground.insert({
+        characterId: s.characterId,
+        pirateStart: true,
+        watchCleared: false,
+        lastPort: "",
+        story: "raider",
+        faction: "riftjack",
+        operationId: "rescue-test",
+        perk: "",
+        offer: "",
+      });
+      for (const [id, x, revision] of [
+        ["nelcynda", 7000, 1],
+        ["keystone", 2000, KEYSTONE_PLAN.revision],
+      ]) {
+        ctx.db.stationPlanHost.insert({
+          stationId: id,
+          planId: id,
+          planRevision: revision,
+          factionId: "",
+          updatedMicros: 0n,
+          name: id,
+          systemId: HOME_SYSTEM,
+          x,
+          y: 3000,
+          heading: 0,
+          stage: "public",
+          revision: 1n,
+        });
+      }
+    });
+    s.destroy(s.parts("reactor."));
+    s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never));
+    s.server((ctx) => {
+      const host = ctx.db.stationPlanHost.stationId.find("nelcynda");
+      ctx.db.stationPlanHost.stationId.update({ ...host, stage });
+      const row = ctx.db.shipTow.shipId.find(s.shipId);
+      ctx.db.shipTow.shipId.update({
+        ...row,
+        endsMicros: row.endsMicros - TOW_MICROS,
+      });
+    });
+    s.stepWorldTicks(2);
+    const stationId = stage === "off" ? "keystone" : "nelcynda";
+    expect(s.db.stationBerthClaim.shipId.find(s.shipId)).toMatchObject({
+      stationId,
+      phase: "docked",
+    });
+    expect(
+      s.db.characterBackground.characterId.find(s.characterId),
+    ).toMatchObject({ lastPort: stationId, watchCleared: stage === "off" });
+    expect(s.db.character.id.find(s.characterId)?.shipId).toBe(s.shipId);
+  },
+);

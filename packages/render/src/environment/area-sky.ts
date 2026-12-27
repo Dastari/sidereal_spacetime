@@ -113,6 +113,7 @@ void main(){
 export interface AreaSkyNow {
   /** Seconds. */
   readonly age: number;
+  readonly still?: boolean;
   /** The ship in the system, metres. */
   readonly x: number;
   readonly y: number;
@@ -156,9 +157,9 @@ const NONE = new Vector4();
 export function bindAreaSky(
   m: ShaderMaterial,
   noise: BaseTexture,
-  { age, x, y, bolt, flashes = 0, look }: AreaSkyNow,
+  { age, x, y, bolt, flashes = 0, look, still }: AreaSkyNow,
 ) {
-  m.setFloat("skyMotion", qualityOf(m.getScene()).sky ? 1 : 0);
+  m.setFloat("skyMotion", !still && qualityOf(m.getScene()).sky ? 1 : 0);
   m.setVector3("skyLow", Vector3.FromArray(look.low));
   m.setVector3("skyBody", Vector3.FromArray(look.body));
   m.setVector3("skyCrest", Vector3.FromArray(look.crest));
@@ -212,15 +213,25 @@ export function createAreaSky(
   bindAreaSky(material, noise, { ...{ age: 0, x: 0, y: 0 }, look });
   material.setVector3("areaBoltHue", Vector3.Zero());
   material.setFloat("share", 0);
+  let current: AreaSkyNow | undefined;
+  let weight = 0;
   return {
+    /** A lens sees exactly the same mix and clock as the sky sphere. */
+    bindLens(lens: ShaderMaterial) {
+      lens.setFloat("areaShare", weight);
+      if (current) bindAreaSky(lens, noise, current);
+      else lens.setTexture("areaNoise", noise);
+    },
     mesh,
     ready: () => material.isReady(mesh),
     /** `share` 0 to 1. */
     update(share: number, camera: Vector3, now: AreaSkyNow) {
+      current = share > 0.001 ? now : undefined;
+      weight = current ? Math.min(1, share) : 0;
       mesh.setEnabled(share > 0.001);
       if (share <= 0.001) return;
       mesh.position.copyFrom(camera);
-      material.setFloat("share", Math.min(1, share));
+      material.setFloat("share", weight);
       bindAreaSky(material, noise, now);
     },
     dispose() {

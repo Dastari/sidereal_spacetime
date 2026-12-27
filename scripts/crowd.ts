@@ -2,14 +2,15 @@
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { availableParallelism, cpus } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { gameViewKeys } from "../packages/net/src/game-subscriptions";
 import { bindSharedWorld } from "../packages/net/src/bind-shared-world";
 import { createConnectionResources } from "../packages/net/src/connection-resources";
-import { byteCounters } from "./capacity-metrics";
+import { byteCounters, distribution } from "./capacity-metrics";
+import { movementGaps, serverProcess } from "./crowd-motion";
 import { meteredWebSocket } from "./capacity-transport";
 import {
   metricsEndpoint,
@@ -186,6 +187,11 @@ async function metrics() {
     rows[action as keyof typeof rows] += Number(count);
   return {
     ...parseServerMetrics(raw, views),
+    ...serverProcess(
+      readFileSync(`/proc/${process.env.CROWD_SERVER_PID}/stat`, "utf8"),
+      readFileSync(`/proc/${process.env.CROWD_SERVER_PID}/status`, "utf8"),
+      Number(process.env.CROWD_CLOCK_HZ),
+    ),
     at: performance.now(),
     views,
     rows,
@@ -236,6 +242,8 @@ async function run(players: Player[], waiting = 0) {
     before = await metrics(),
     bytes = probe.bytes.incomingPayloadBytes;
   let done = false;
+  const motion = movementGaps(),
+    responseMs: number[] = [];
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
@@ -243,22 +251,33 @@ async function run(players: Player[], waiting = 0) {
     let sent = 0,
       accepted = false,
       moved = false;
+    const sample = motion.player();
     const seen = () => {
       if (done) return;
       moved = true;
       if (!accepted) return;
-      worst = Math.max(worst, performance.now() - sent);
+      const delay = performance.now() - sent;
+      responseMs.push(delay);
+      worst = Math.max(worst, delay);
       replies++;
       sent = 0;
       accepted = false;
     };
-    if (pilot)
-      c.db.visibleShipMotion.onUpdate((_ctx, a, b) => {
-        if (b.shipId === ship && (a.x !== b.x || a.y !== b.y)) seen();
+    if (pilot) {
+      c.db.visibleShipMotion.onDelete((_ctx, row) => {
+        if (!done && row.shipId === ship) motion.lost++;
       });
-    else
+      c.db.visibleShipMotion.onUpdate((_ctx, a, b) => {
+        if (done || b.shipId !== ship || (a.x === b.x && a.y === b.y)) return;
+        sample.flight(performance.now(), a, b);
+        seen();
+      });
+    } else
       c.db.ownCharacters.onUpdate((_ctx, a, b) => {
-        if (a.localY !== b.localY) seen();
+        if (!done && a.localY !== b.localY) {
+          sample.walk(performance.now());
+          seen();
+        }
       });
     await sleep(i % 100);
     let sign = 1;
@@ -321,6 +340,8 @@ async function run(players: Player[], waiting = 0) {
     .filter((v) => v.runs)
     .sort((a, b) => b.ms - a.ms);
   const perStep = {
+    serverCpuMs: (after.cpuMs - before.cpuMs) / step.count,
+
     stepReducerMs:
       delta("reducer_wasm_time_usec:step_world") / 1000 / step.count,
     inputReducerMs:
@@ -346,6 +367,8 @@ async function run(players: Player[], waiting = 0) {
     n,
     shared,
     seconds,
+    serverRssMiB: after.rssMiB,
+    activeQueries: after.gauges.spacetime_active_queries ?? null,
     hz: step.count / seconds,
     pause: pause || peak,
     stepMs: step.mean * 1000,
@@ -353,7 +376,9 @@ async function run(players: Player[], waiting = 0) {
       step.p95Bucket.upper === null ? null : step.p95Bucket.upper * 1000,
     viewMsPerStep: views.reduce((s, v) => s + v.ms, 0) / step.count,
     bytesPerSecond: rx / seconds,
+    inputP95Ms: distribution(responseMs).p95,
     worst: replies ? worst : null,
+    ...motion.summary(),
     oldestPending,
     active,
     walkersMoved: movement.slice(0, walkers).filter(Boolean).length,
@@ -384,13 +409,13 @@ async function run(players: Player[], waiting = 0) {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
-    "Timed over one minute. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
+    "Timed over one minute. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +
       "\n" +
       cpu +
-      ". Per completed step. Reducer time is module execution. Input totals include every command in the interval. Serialization and row counts cover the whole server. Times may overlap and exclude network transit.\n\n" +
+      ". Per completed step. CPU sums user and system time on all server threads, excluding clients. RSS is server memory at cutoff. Reducer time is module execution. Input totals include every command in the interval. Serialization and row counts cover the whole server. Times may overlap and exclude network transit.\n\n" +
       table(Object.keys(perStep)) +
       table(Object.keys(perStep).map(() => "---")) +
       table(Object.values(perStep)) +

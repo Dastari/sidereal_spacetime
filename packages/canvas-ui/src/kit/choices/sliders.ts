@@ -171,7 +171,7 @@ export function sliderHeight(ui: CanvasUI, p: SliderProps) {
   return (
     (p.bare ? 0 : 20) +
     (p.bubble ? 20 : 0) +
-    targetHeight(ui, 26) +
+    (ui.phone ? 48 : targetHeight(ui, 26)) +
     (p.marks?.some((m) => m.label) ? 15 : p.marks ? 3 : 0) +
     (p.disabled && p.reason ? 17 : 0)
   );
@@ -199,7 +199,7 @@ export function drawSlider(ui: CanvasUI, id: string, r: Rect, p: SliderProps) {
     y += 20;
   }
   if (p.bubble) y += 20;
-  const area = { x: r.x, y, w: r.w, h: targetHeight(ui, 26) };
+  const area = { x: r.x, y, w: r.w, h: ui.phone ? 48 : targetHeight(ui, 26) };
   const x0 = area.x + 8,
     span = Math.max(1, area.w - 16),
     middle = area.y + area.h / 2;

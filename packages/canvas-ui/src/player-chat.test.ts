@@ -80,6 +80,10 @@ it("keeps the composer and Send above a phone keyboard through rotation", () => 
   f.ui.draw = () => chat.draw(f.ui.height);
   f.paint();
   f.click("open-chat");
+  f.click("chat-channels");
+  for (const channel of ["all", "say", "radio", "ship", "whisper", "system"])
+    expect(f.find("chat-tabs-" + channel).rect.h).toBeGreaterThanOrEqual(48);
+  f.click("chat-tabs-ship");
   for (const [w, h, offsetTop, height] of [
     [390, 844, 0, 480],
     [844, 390, 50, 170],

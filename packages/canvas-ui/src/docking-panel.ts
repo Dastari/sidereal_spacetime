@@ -73,6 +73,7 @@ export interface DockingPanelState {
   };
   pending: boolean;
   error?: string;
+  watchCheck?: boolean;
 }
 export interface DockingPanelActions {
   /** An empty ID means any berth. */
@@ -188,6 +189,7 @@ export function dockingRevision(
       [s.gate.title, s.gate.text, s.gate.command?.id, s.gate.guns].join(),
     s.pending,
     s.error,
+    s.watchCheck,
   ].join("|");
 }
 
@@ -700,6 +702,8 @@ function note(s: DockingPanelState, ranOut: string) {
       : "Docking control flies. Any flight key takes over.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
+  if (s.watchCheck)
+    return "First visit from a pirate port. Stop and request a free Watch check, or turn back.";
   if (s.tooFar) return "Fly closer to request docking.";
   if (ranOut && s.free.length)
     return `${ranOut} is no longer kept for you. Ask again.`;

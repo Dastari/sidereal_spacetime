@@ -107,3 +107,53 @@ it("reviews server terms, takes storage drops without moving items and accepts o
     expect.objectContaining({ action: "accept", revision: 8n }),
   );
 });
+
+import * as phone from "./phone";
+it("keeps a touch offer exact through rotation and returns to review before accepting", () => {
+  const f = kitFixture(390, 844);
+  f.ui.phone = phone;
+  const side = { name: "Player", credits: 0n, accepted: false, items: [] };
+  const trade: PlayerTrade = {
+    id: "test",
+    revision: 3n,
+    expires: 0n,
+    unlock: 0n,
+    message: "",
+    change: "",
+    incoming: false,
+    mine: side,
+    theirs: side,
+    balance: 9007199254740993n,
+  };
+  const bag: InventoryState = {
+    items: [],
+    containers: [],
+    revision: "1",
+    hotbar: [],
+    carriedMassKg: 0,
+    carryLimitKg: 10,
+  };
+  const send = vi.fn(),
+    view = createPlayerTrade(f.ui, send);
+  f.ui.draw = () => view.draw(trade, bag, false, "");
+  f.paint();
+  f.click("trade-credits");
+  f.click("trade-all");
+  Object.assign(f.ui.canvas, { clientWidth: 844, clientHeight: 390 });
+  vi.stubGlobal("visualViewport", { offsetTop: 42, height: 165 });
+  f.paint();
+  const field = f.find("trade-amount").rect;
+  expect(field.y + field.h).toBeLessThanOrEqual(207);
+  expect(send).not.toHaveBeenCalled();
+  vi.stubGlobal("visualViewport", undefined);
+  f.paint();
+  f.click("trade-confirm");
+  expect(send).toHaveBeenCalledWith({
+    id: "test",
+    revision: 3n,
+    action: "credits",
+    itemId: "",
+    amount: trade.balance,
+  });
+  expect(f.has("trade-credits")).toBe(true);
+});

@@ -503,4 +503,5 @@ const TUMBE: readonly Omit<VisitorRound, "planId">[] = [
 export const VISITOR_ROUNDS: readonly VisitorRound[] = [
   ...KEYSTONE.map((round) => ({ planId: "keystone", ...round })),
   ...TUMBE.map((round) => ({ planId: "tumbe", ...round })),
+  ...TUMBE.map((round) => ({ planId: "nelcynda", ...round })),
 ];

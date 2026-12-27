@@ -406,8 +406,9 @@ export function transaction(
   apply: (
     a: NonNullable<ReturnType<typeof access>> & { causationId?: string },
   ) => void,
+  // Developer delivery supplies the authorised recipient's inventory. The reducer sender stays the editor.
+  a = access(ctx, ctx.timestamp.microsSinceUnixEpoch),
 ) {
-  const a = access(ctx, ctx.timestamp.microsSinceUnixEpoch);
   if (!a?.pockets) fail("Character inventory unavailable");
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(args.operationId))
     fail("Invalid inventory operation ID");

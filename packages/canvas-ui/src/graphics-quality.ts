@@ -265,10 +265,15 @@ export function drawQuality(
     aa?.set(SMOOTHING[p]);
     ui.invalidate();
   };
+  const phone = ui.phone,
+    gap = phone ? 8 : 6,
+    buttonH = phone ? 48 : 44,
+    pitch = phone ? 76 : 65,
+    font = phone ? 14 : 13;
   let y = r.y;
   const line = (message: string, color = palette.muted) => {
-    for (const s of ui.wrap(message, r.w, 13, "body")) {
-      ui.text(s, r.x, y, 13, color, r.w, false, "body");
+    for (const s of ui.wrap(message, r.w, font, "body")) {
+      ui.text(s, r.x, y, font, color, r.w, false, "body");
       y += 18;
     }
   };
@@ -287,15 +292,15 @@ export function drawQuality(
   );
   y += 6;
   const cols = r.w < 392 ? 2 : 4,
-    w = (r.w + 6) / cols - 6;
+    w = (r.w + gap) / cols - gap;
   PRESETS.forEach((p, i) => {
-    const x = r.x + (i % cols) * (w + 6),
-      top = y + Math.floor(i / cols) * 65;
+    const x = r.x + (i % cols) * (w + gap),
+      top = y + Math.floor(i / cols) * pitch;
     drawButton(
       ui,
       "graphics-preset-" + p,
       p.toUpperCase(),
-      { x, y: top, w, h: 44 },
+      { x, y: top, w, h: buttonH },
       () => apply(p),
       {
         selected: preset === p,
@@ -308,36 +313,36 @@ export function drawQuality(
       ui.text(
         "Recommended",
         x + (w - textWidth(ui, "Recommended", 12)) / 2,
-        top + 46,
+        top + buttonH + 2,
         12,
         palette.gold,
         w,
         true,
       );
   });
-  y += 65 * (4 / cols);
+  y += pitch * (4 / cols);
   const side = r.w >= 420;
   drawButton(
     ui,
     "graphics-find",
     queued ? "Test queued" : "Find the best settings",
-    { x: r.x, y, w: side ? r.w - 182 : r.w, h: 44 },
+    { x: r.x, y, w: side ? r.w - 176 - gap : r.w, h: buttonH },
     () => {
       controls.find();
       ui.invalidate();
     },
     { disabled: queued, fontSize: 15 },
   );
-  if (!side) y += 49;
+  if (!side) y += buttonH + (phone ? 8 : 5);
   drawButton(
     ui,
     "graphics-restore",
     "Restore " + preset.toUpperCase(),
-    { x: side ? r.x + r.w - 176 : r.x, y, w: side ? 176 : r.w, h: 44 },
+    { x: side ? r.x + r.w - 176 : r.x, y, w: side ? 176 : r.w, h: buttonH },
     () => apply(preset),
     { disabled: !custom, icon: "rotate-ccw", fontSize: 14 },
   );
-  y += 52;
+  y += buttonH + 8;
   if (custom) line("Custom · Based on " + preset.toUpperCase(), palette.gold);
   line(
     "The 10-second test runs at character selection. Your choices stay saved.",
@@ -345,7 +350,11 @@ export function drawQuality(
   if (pending) line("Some changes apply after the next load.", palette.gold);
   for (const [group, rows] of groups) {
     y += 14;
-    y += drawSectionHeading(ui, { ...r, y, h: 18 }, group) + 6;
+    if (phone) {
+      const expanded = phone.qualitySection(ui, group, { ...r, y, h: 48 });
+      y += 48;
+      if (!expanded) continue;
+    } else y += drawSectionHeading(ui, { ...r, y, h: 18 }, group) + 6;
     for (const [key, label, cost, note] of rows) {
       const local = key === "local-lights";
       const current = local ? lights : value[key],
@@ -377,7 +386,7 @@ export function drawQuality(
           reset: current !== normal ? () => select(normal) : undefined,
           controlWidth: values.length <= 3 ? 174 : 218,
           control: (box) =>
-            drawSegmented(ui, id, box, {
+            (ui.phone?.graphicChoices ?? drawSegmented)(ui, id, box, {
               label,
               options,
               value: String(current),
