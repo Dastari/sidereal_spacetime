@@ -101,6 +101,7 @@ export function createPlayerTrade(
     });
   }
   function leave(t: PlayerTrade) {
+    if (ui.phone?.backTrade(ui)) return;
     if (editor) {
       editor = undefined;
       ui.invalidate();
@@ -443,6 +444,17 @@ export function createPlayerTrade(
         editor = undefined;
         manager = createWindowManager(ui);
       }
+      if (ui.phone)
+        return ui.phone.tradePage(
+          ui,
+          t,
+          bag,
+          pending,
+          error,
+          send,
+          () => leave(t),
+          clock,
+        );
       const w = Math.min(t.message ? 580 : small ? 450 : 796, ui.width - 20),
         h = Math.min(small ? 280 : 438, ui.height - 32);
       const rect = { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h };

@@ -61,7 +61,7 @@ export function createChatLog(ui: CanvasUI, id: string) {
         render(item, row, state) {
           const x = row.x + 10,
             w = row.w - 20;
-          ui.text(item.label, x, row.y + 4, 13, item.color, w);
+          ui.text(item.label, x, row.y + 4, ui.phone ? 14 : 13, item.color, w);
           drawLines(
             ui,
             lines(ui, item.text, w),

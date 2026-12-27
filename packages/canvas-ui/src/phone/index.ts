@@ -24,3 +24,4 @@ export {
   loadingPage,
   rosterPage,
 } from "./entry";
+export { chatPage, tradePage, backTrade } from "./exchange";

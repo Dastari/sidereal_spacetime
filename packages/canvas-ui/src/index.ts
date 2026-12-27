@@ -884,7 +884,7 @@ export function createGameUI(
     !currentActions.scene?.() &&
     !state.objectMenuAt;
   const viewportChanged = () => {
-    if (chat?.open()) ui.invalidate();
+    if (chat?.open() || (ui.phone && state.trade)) ui.invalidate();
   };
   globalThis.visualViewport?.addEventListener("resize", viewportChanged);
   globalThis.visualViewport?.addEventListener("scroll", viewportChanged);
