@@ -4470,10 +4470,7 @@ export function createGameUI(
       // No room over the thumbs: a phone has its own place for it.
       (!thumbs || chatY >= 220 || chat?.open())
     ) {
-      chat?.draw(
-        Math.max(180, chatY),
-        besideWindow,
-      );
+      chat?.draw(Math.max(180, chatY), besideWindow);
     }
     if (
       ui.keyboard &&
