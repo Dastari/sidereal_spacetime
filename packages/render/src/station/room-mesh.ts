@@ -217,6 +217,41 @@ function padOfFloor(
 }
 
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
+/** The largest rectangle of a passage between two wings that lies along its walls. The first and the
+ * third side of the passage are its mouths. */
+export function plankedPart(floor: readonly StationPoint[]): {
+  at: StationPoint;
+  turn: number;
+  w: number;
+  d: number;
+} {
+  const [p0, p1, p2, p3] = floor as [
+      StationPoint,
+      StationPoint,
+      StationPoint,
+      StationPoint,
+    ],
+    along: StationPoint = [
+      p3[0] - p0[0] + p2[0] - p1[0],
+      p3[1] - p0[1] + p2[1] - p1[1],
+    ],
+    long = Math.hypot(...along),
+    [vx, vy] = [along[0] / long, along[1] / long],
+    // To the right of the way: from the first wall to the second.
+    [ux, uy] = [vy, -vx],
+    x = (p: StationPoint) => p[0] * ux + p[1] * uy,
+    y = (p: StationPoint) => p[0] * vx + p[1] * vy,
+    x0 = Math.max(x(p0), x(p3)),
+    y0 = Math.max(y(p0), y(p1)),
+    w = Math.min(x(p1), x(p2)) - x0,
+    d = Math.min(y(p2), y(p3)) - y0;
+  return {
+    at: [x0 * ux + y0 * vx, x0 * uy + y0 * vy],
+    turn: Math.atan2(uy, ux),
+    ...{ w, d },
+  };
+}
+
 /** The side of a room that a piece on one of its walls hangs on. */
 export function stationSideOfWall(
   sides: readonly StationSide[],
@@ -491,7 +526,18 @@ export function* stationRoomSteps(
         b = floor[1]!,
         d = floor[floor.length - 1]!;
       if (floor.length !== 4 || roomId.startsWith("joint:")) {
-        base.plate("metal", floor, 0, worn ? 0.24 : 0.7);
+        if (!worn || floor.length !== 4) {
+          base.plate("metal", floor, 0, 0.7);
+          continue;
+        }
+        // Whole plates between its two walls, and what is under them where the wings meet at an angle.
+        base.plate("metal", floor, -0.012, 0.16);
+        const { at, turn, w, d: deep } = plankedPart(floor);
+        pieces.worn!.floor(base.at(at[0], at[1], 0, turn), {
+          ...{ w, d: deep, far },
+          grate: room.mood!.floor === "grate",
+          seed: look(a).seed,
+        });
         continue;
       }
       const sink = base.at(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0])),

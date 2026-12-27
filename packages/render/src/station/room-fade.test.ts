@@ -1,4 +1,6 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import {
@@ -78,4 +80,23 @@ it("leaves the wall to a room that shows alone", () => {
   // North is -z. The south wall has nothing behind it.
   expect(minimumWorld.z).toBeCloseTo(-54, 1);
   expect(maximumWorld.z).toBeGreaterThan(-46 + STATION_WALL_HALF_M);
+});
+
+it("darkens no room of the player that lies behind the one that goes", () => {
+  // The gallery lies south of the ring.
+  const [x, , z] = [134, 0, -54];
+  const covers = (alpha: number) => {
+    scene.activeCamera?.dispose();
+    scene.activeCamera = new ArcRotateCamera(
+      ...(["camera", alpha, 0.95, 33] as const),
+      ...([new Vector3(x, 0, z), scene] as const),
+    );
+    scene.activeCamera.getViewMatrix(true);
+    fade.update(new Set(["ring", "v-atrium"]), "ring", Infinity);
+    fade.update(new Set(["ring", "v-atrium", "view"]), "ring", 0.1);
+    return scene.meshes.find((m) => m.isEnabled())!.material!.name;
+  };
+  // From the south the camera looks at the ring through the gallery, from the north past the ring.
+  expect(covers(Math.PI / 2)).toBe("station-room-fade-before");
+  expect(covers(-Math.PI / 2)).toBe("station-room-fade");
 });

@@ -352,8 +352,7 @@ export interface StationPlan {
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;
-  /** Small parts on every plate of the roofs, and berth numbers beside the
-   * airlocks: for a small station, which is seen from near. */
+  /** Small parts on every plate of the roofs: for a small station, which is seen from near. */
   detailedOutside?: boolean;
   /** Nobody maintains it unless it breaks: about this often the light of the whole station sags for
    * some seconds and comes back room by room; see `@sidereal/sim/station-failing-power`. */

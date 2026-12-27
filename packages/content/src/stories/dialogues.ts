@@ -769,6 +769,18 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     alarm: "Behind the bar, {player}. Not at the bar. Behind it.",
     goods: false,
   }),
+  "port-heavy-row": keeper({
+    name: "The heavy at the cabins on Nelcynda",
+    people: ["nelcynda.heavy-row"],
+    hello:
+      "Walk softly, {player}. Somebody is asleep back there, and they threw a boot at the last one.",
+    again: "Softly, I said.",
+    work: "I watch the doors. Mostly I watch the floor. The floor is less trouble.",
+    tip: "Pay for the bed before you lie down. Who pays after has to look for their boots first.",
+    alarm:
+      "Into a cabin, {player}, and shut the door. I will knock when it is over.",
+    goods: false,
+  }),
   "port-bar": keeper({
     name: "The bar on Nelcynda",
     people: ["nelcynda.bar-hand"],

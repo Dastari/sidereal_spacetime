@@ -22,7 +22,11 @@
       "manner": "grumpy",
       "hair": ["hair.bun", "#743A2A"],
       "clothes": "wardrobe-study-clothing-engineer",
-      "place": { "deck": 2, "at": [54.32, 6.01], "faceDeg": 12 }
+      "place": {
+        "deck": 2,
+        "at": [54.32, 6.01],
+        "faceDeg": 12
+      }
     },
     {
       "id": "loader",
@@ -157,6 +161,62 @@
       "place": {
         "seat": "bunks/den.seat.can-1/1"
       }
+    },
+    {
+      "id": "punter-1",
+      "trade": "visitor",
+      "role": "Punter",
+      "bodyType": "male",
+      "manner": "cheerful",
+      "hair": ["hair.crop", "#8A8D93"],
+      "clothes": "wardrobe-study-clothing-mechanic",
+      "place": {
+        "deck": 2,
+        "at": [11.5, 14.1],
+        "faceDeg": -70
+      },
+      "mate": "punter-2"
+    },
+    {
+      "id": "punter-2",
+      "trade": "visitor",
+      "role": "Punter",
+      "bodyType": "female",
+      "manner": "dry",
+      "hair": ["hair.short_side", "#743A2A"],
+      "clothes": "wardrobe-study-clothing-civilian_f",
+      "place": {
+        "deck": 2,
+        "at": [12.35, 13.45],
+        "faceDeg": -28
+      },
+      "mate": "punter-1"
+    },
+    {
+      "id": "sleeper-row",
+      "trade": "visitor",
+      "role": "Lodger",
+      "bodyType": "male",
+      "manner": "bored",
+      "hair": ["hair.tousled", "#1F1B1E"],
+      "clothes": "wardrobe-study-clothing-civilian",
+      "place": {
+        "seat": "bunks/den.mattress-1/1"
+      },
+      "asleep": true
+    },
+    {
+      "id": "heavy-row",
+      "trade": "watch",
+      "role": "House heavy",
+      "bodyType": "male",
+      "manner": "bored",
+      "hair": ["hair.short_side", "#5A3A28"],
+      "clothes": "wardrobe-study-clothing-engineer",
+      "place": {
+        "seat": "bunks/den.seat.can-2/1"
+      },
+      "reaction": "wary"
     }
   ],
   "rounds": [
