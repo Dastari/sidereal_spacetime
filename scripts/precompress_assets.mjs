@@ -9,8 +9,8 @@
  * The second one is the last step of the client build: it removes the plain
  * files again where the `.br` file is enough, two thirds of a release (#1425).
  *
- * Encoded bytes are cached by content hash under node_modules/.cache so a
- * rebuild only pays for files whose bytes changed. A sidecar is skipped when
+ * Encoded bytes are cached by content hash, quality and mode under
+ * node_modules/.cache. A sidecar is skipped when
  * compression would not save at least 5% or the file is under 1 KiB.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -47,17 +47,12 @@ async function* walk(folder) {
   }
 }
 
-async function encode(bytes, extension) {
-  // The largest meshes favour a faster brotli level; everything else gets the best ratio.
-  const quality = bytes.length > 8 * 1024 * 1024 ? 9 : 11;
+async function encode(bytes, quality, mode) {
   return brotli(bytes, {
     params: {
       [constants.BROTLI_PARAM_QUALITY]: quality,
       [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
-      [constants.BROTLI_PARAM_MODE]:
-        extension === ".glb" || extension === ".wasm" || extension === ".snp"
-          ? constants.BROTLI_MODE_GENERIC
-          : constants.BROTLI_MODE_TEXT,
+      [constants.BROTLI_PARAM_MODE]: mode,
     },
   });
 }
@@ -74,7 +69,14 @@ async function publish(cached, output) {
 }
 
 async function cachedEncoding(cache, key, bytes, extension) {
-  const cached = join(resolve(cache), key) + ".br";
+  // A valid decode cannot distinguish old settings. The source hash already
+  // covers the size hint, but identical bytes can be served in different modes.
+  const quality = bytes.length > 8 * 1024 * 1024 ? 9 : 11;
+  const mode =
+    extension === ".glb" || extension === ".wasm" || extension === ".snp"
+      ? constants.BROTLI_MODE_GENERIC
+      : constants.BROTLI_MODE_TEXT;
+  const cached = join(resolve(cache), `${key}.q${quality}.m${mode}.br`);
   let work = inFlight.get(cached);
   if (!work) {
     work = (async () => {
@@ -94,7 +96,7 @@ async function cachedEncoding(cache, key, bytes, extension) {
         } catch {
           // Made again below.
         }
-      output = await encode(bytes, extension);
+      output = await encode(bytes, quality, mode);
       await publish(cached, output);
       return output;
     })();
