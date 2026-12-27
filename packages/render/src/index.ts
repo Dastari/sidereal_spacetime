@@ -1897,10 +1897,13 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
-        ...ship,
-        state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
-      }));
+      // The lamps of a wreck are not only out: they went with its last blast.
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])]
+        .filter(({ wreck }) => !wreck)
+        .map((ship) => ({
+          ...ship,
+          state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
+        }));
     if (prefabBinding && vesselPresented) {
       const mine = state.practice ?? stateOf(own),
         aims =
@@ -1919,13 +1922,15 @@ async function buildWorld(
           ) ?? spotAim;
         if (spotAim !== undefined) world?.aimSpot?.(spotAim);
       }
-      ships.push({
-        ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
-        state:
-          prefabView?.machinery?.state === "off"
-            ? NO_SHIP_LAMPS
-            : mine && { ...mine, heading: spotAim ?? mine.heading },
-      });
+      const harm = sharedShips?.wounds?.().get(own);
+      if (!harm || !readShipWounds(harm).ended)
+        ships.push({
+          ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
+          state:
+            prefabView?.machinery?.state === "off"
+              ? NO_SHIP_LAMPS
+              : mine && { ...mine, heading: spotAim ?? mine.heading },
+        });
     }
     const shown = lampSources.step(ships, dt);
     state.lampAudio?.(shownLamps(shown), dt);

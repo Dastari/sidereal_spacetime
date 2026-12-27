@@ -35,57 +35,31 @@ import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 import { workOn } from "../frame-share";
 import { buildWhenQuiet } from "../shader-keeping";
+import {
+  addBar,
+  noise,
+  Shape,
+  SOOT,
+  CLEAR,
+  BLACK,
+  EMBER,
+  HOT,
+  STEEL,
+  STEEL_LIT,
+  FRAME,
+  type BarOf,
+  type Paint,
+} from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
+import { wreckFloor } from "./wreck-floor";
+import { createWreckHull, tearsOf, wreckBones, type Tear } from "./wreck-hull";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
 /** Small pieces that come off a part when it breaks. */
 const FLYING = 7,
   FLIGHT_MS = 2600;
-
-/** The same noise on every machine. */
-const noise = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-
-type Paint = readonly [number, number, number, number];
-const SOOT: Paint = [0.012, 0.01, 0.012, 0.78],
-  CLEAR: Paint = [0.012, 0.01, 0.012, 0],
-  BLACK: Paint = [0.004, 0.004, 0.007, 1],
-  EMBER: Paint = [1.5, 0.3, 0.03, 1],
-  HOT: Paint = [2.4, 0.95, 0.2, 1],
-  STEEL: Paint = [0.075, 0.075, 0.085, 1],
-  STEEL_LIT: Paint = [0.34, 0.33, 0.35, 1],
-  FRAME: Paint = [0.13, 0.13, 0.15, 1];
-
-class Shape {
-  positions: number[] = [];
-  colors: number[] = [];
-  indices: number[] = [];
-  point(x: number, y: number, z: number, c: Paint) {
-    this.positions.push(x, y, z);
-    this.colors.push(...c);
-    return this.positions.length / 3 - 1;
-  }
-  tri(a: number, b: number, c: number) {
-    this.indices.push(a, b, c);
-  }
-  mesh(name: string, scene: Scene, material: StandardMaterial) {
-    const data = new VertexData();
-    data.positions = this.positions;
-    data.indices = this.indices;
-    data.colors = this.colors;
-    const mesh = canAppear(new Mesh(name, scene));
-    data.applyToMesh(mesh);
-    mesh.hasVertexAlpha = material.metadata?.blended === true;
-    mesh.material = material;
-    mesh.isVisible = false;
-    mesh.isPickable = false;
-    return mesh;
-  }
-}
 
 /** Lies in the x-y plane and looks along +z, out of the hull. */
 function holeShape() {
@@ -181,51 +155,7 @@ function holeShape() {
 /** What is left of a part that is gone: its burnt base and the broken posts of its frame, in one metre. */
 function frameShape(shape: number) {
   const s = new Shape(),
-    light = new Vector3(0.35, 0.85, 0.4).normalize();
-  /** A bar from a to b; its far end is torn and may still glow. */
-  const bar = (
-    a: Vector3,
-    b: Vector3,
-    wide: number,
-    deep: number,
-    shade: number,
-    hot = false,
-  ) => {
-    const along = b.subtract(a).normalize(),
-      side = Vector3.Cross(
-        along,
-        Math.abs(along.y) > 0.9 ? Vector3.Right() : Vector3.Up(),
-      ).normalize(),
-      up = Vector3.Cross(side, along).normalize();
-    const corner = (end: Vector3, i: number, torn: number) =>
-      end
-        .add(side.scale(i === 0 || i === 3 ? -wide : wide))
-        .add(up.scale(i < 2 ? -deep : deep))
-        .add(along.scale(torn));
-    const low = [0, 1, 2, 3].map((i) => corner(a, i, 0)),
-      high = [0, 1, 2, 3].map((i) =>
-        corner(b, i, hot ? 0.09 * (noise(i + b.x * 17) - 0.5) : 0),
-      );
-    const quad = (p: Vector3[], glow: boolean) => {
-      const n = Vector3.Cross(
-          p[1]!.subtract(p[0]!),
-          p[2]!.subtract(p[0]!),
-        ).normalize(),
-        k = shade * (0.3 + 0.7 * Math.abs(Vector3.Dot(n, light))),
-        c: Paint = [k, k, k * 1.08, 1],
-        [i, j, l, m] = p.map((v, at) =>
-          s.point(v.x, v.y, v.z, glow && at === 2 ? EMBER : c),
-        );
-      s.tri(i!, j!, l!);
-      s.tri(i!, l!, m!);
-    };
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      quad([low[i]!, low[j]!, high[j]!, high[i]!], hot && i === 1);
-    }
-    quad(high, hot);
-    quad(low, false);
-  };
+    bar = (...of: BarOf) => addBar(s, ...of);
   const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
   // The base plate, and a smaller broken one on it.
   bar(v(-0.5, 0.06, 0), v(0.5, 0.06, 0), 0.5, 0.06, 0.13);
@@ -373,6 +303,20 @@ interface Sources {
   stump: Mesh;
   frames: Mesh[];
   slab: Mesh;
+  metal: StandardMaterial;
+}
+/** What the holes of a wreck lay open, and its deck, by design. */
+interface WreckParts {
+  bones?: Mesh;
+  floor?: { soot: Mesh; metal: Mesh; sparks: P2[] };
+}
+const wreckParts = new WeakMap<Scene, WeakMap<object, WreckParts>>();
+function wreckPartsOf(scene: Scene, doc: object) {
+  const all = wreckParts.get(scene) ?? new WeakMap<object, WreckParts>();
+  wreckParts.set(scene, all);
+  const found = all.get(doc) ?? {};
+  all.set(doc, found);
+  return found;
 }
 const shared = new WeakMap<Scene, Sources>();
 function sourcesOf(scene: Scene): Sources {
@@ -399,6 +343,7 @@ function sourcesOf(scene: Scene): Sources {
       frameShape(shape).mesh("ship-frame-" + shape, scene, metal),
     ),
     slab: slabShape().mesh("ship-slab", scene, paint("ship-slab", false)),
+    metal,
   };
   shared.set(scene, found);
   return found;
@@ -429,6 +374,8 @@ const partKind = (component = ""): PartKind =>
       : /shield|laser/.test(component)
         ? "shield"
         : "other";
+/** Time for a wreck in one picture when its last blast is over, or was never seen. */
+const QUIET_SHARE_MS = 4;
 /** Holes this near to each other are one for the air. */
 const ONE_LEAK_M = 1.6;
 interface Torn {
@@ -538,15 +485,157 @@ export function createShipWoundLayer(
   }
   const burntPlaces = () => allOver(11, 200),
     lastBlasts = () => allOver(7, 0);
-  const wreck = (now: number) =>
-    fx.scars(burntPlaces(), hull.radiusM, now, node);
+  const soot = {},
+    wreck = (now: number) => fx.scars(burntPlaces(), hull.radiusM, now, soot);
   let torn: readonly Torn[] | undefined;
   const tornPlaces = () => (torn ??= findTorn());
+  /** What stands on the hull, as seen from above. */
+  const fittings = () =>
+    prefabShipObjects(doc, catalog)
+      .filter(({ attach }) => attach === "top" || attach === "face")
+      .map((o) => {
+        const [a, , c] = planRectToShip(doc, [
+          ...([o.min[0], o.min[1], o.max[0], o.max[1]] as const),
+        ]) as [P2, P2, P2, P2];
+        return {
+          gun: partKind(o.componentId ?? "") === "gun",
+          moves: /sensor|dish|radar|cannon|gun|defense|turret/.test(
+            o.componentId ?? "",
+          ),
+          x: (a[0] + c[0]) / 2,
+          y: (a[1] + c[1]) / 2,
+          wide: Math.abs(a[0] - c[0]) / 2,
+          long: Math.abs(a[1] - c[1]) / 2,
+        };
+      })
+      // The hull holds round its outer doors: they are the way into the wreck, and would hang in the air.
+      .concat(
+        hull.entries.map(({ hatch: [x, y] }) => ({
+          ...{ gun: true, moves: true, x, y, wide: 0.9, long: 0.9 },
+        })),
+      );
+  let holes: readonly Tear[] | undefined;
+  const tears = () => {
+    if (holes) return holes;
+    const moving = fittings().filter(({ moves }) => moves);
+    return (holes = tearsOf(
+      hull,
+      tornPlaces(),
+      (x, y, reach) =>
+        !moving.some(
+          (p) =>
+            Math.abs(p.x - x) < p.wide + reach &&
+            Math.abs(p.y - y) < p.long + reach,
+        ),
+    ));
+  };
+  /** The hull of a wreck, and what it lays open. */
+  const wreckHull = createWreckHull(root, node, tears, hull);
+  let bones: InstancedMesh | undefined,
+    boneWork: Iterator<void> | undefined,
+    breaksAt = 0,
+    /** Broken in the picture as well: nothing whole is shown of it any more. */
+    broken = false;
+  const metalPaint = () =>
+    hullPaint(doc).map((hex): Paint => {
+      const part = (k: number) => (((hex >> k) & 255) / 255) ** 2.2 * 0.6;
+      return [part(16), part(8), part(0), 1];
+    });
+  function* layBones(): Generator<void, void> {
+    const known = wreckPartsOf(scene, doc);
+    if (!known.bones || known.bones.isDisposed()) {
+      const shape = yield* wreckBones(hull, tears(), metalPaint());
+      known.bones = shape.mesh(
+        ...(["ship-bones", scene, sourcesOf(scene).metal] as const),
+      );
+      yield;
+    }
+    bones = instance(known.bones, `${node.name}:bones`);
+    bones.setEnabled(false);
+  }
+  /** What lies on the deck of a wreck. */
+  let litter: InstancedMesh[] | undefined;
+  function* layLitter(now: number): Generator<void, void> {
+    const known = wreckPartsOf(scene, doc);
+    if (!known.floor || known.floor.metal.isDisposed()) {
+      const { soot, metal, sparks } = yield* wreckFloor(
+          ...([doc, catalog, tears(), metalPaint()] as const),
+        ),
+        { hole, metal: steel } = sourcesOf(scene);
+      known.floor = {
+        soot: soot.mesh(
+          ...([
+            "ship-floor-soot",
+            scene,
+            hole.material as StandardMaterial,
+          ] as const),
+        ),
+        metal: metal.mesh(...(["ship-floor-metal", scene, steel] as const)),
+        sparks,
+      };
+      yield;
+    }
+    const { soot, metal, sparks } = known.floor;
+    litter = [soot, metal].map((source) =>
+      instance(source, `${node.name}:litter`),
+    );
+    for (const at of sparks) fx.sparks(spotAt(at, 0.25), 0.8, now, litter[1]!);
+  }
+  function wholeAgain() {
+    wreckHull.hide();
+    bones?.dispose();
+    for (const mesh of litter ?? []) {
+      fx.end(mesh);
+      mesh.dispose();
+    }
+    bones = boneWork = litter = undefined;
+    broken = false;
+  }
+  /** Tears the hull while the last blasts go, and shows it from the moment that the core went. */
+  function breakUp(now: number) {
+    if (!wounds.ended) return wholeAgain();
+    if (view === "deck") {
+      if (litter) return;
+      boneWork ??= layLitter(now);
+      workOn(scene, boneWork);
+      changed = true;
+      return;
+    }
+    if (!wreckHull.can()) return;
+    // Whoever comes later never sees it whole or half way: parts show as soon as they are torn.
+    const quiet = now > breaksAt + 4000,
+      share = quiet ? QUIET_SHARE_MS : undefined;
+    if (!bones) {
+      boneWork ??= layBones();
+      if (workOn(scene, boneWork, share)) {
+        // Kept when it failed, so that nothing tries again in every picture.
+        if (!bones) return;
+        boneWork = undefined;
+      }
+    }
+    const work = bones && wreckHull.work();
+    if (work) workOn(scene, work, share);
+    if (!broken) {
+      if (!quiet && (now < breaksAt || !bones || wreckHull.work())) return;
+      broken = true;
+      gaps = [];
+      plan(new Set(), now);
+      fx.end(soot);
+      changed = true;
+    }
+    if (bones && !bones.isEnabled(false)) {
+      bones.setEnabled(true);
+      changed = true;
+    }
+    wreckHull.show();
+  }
   /** All that takes long and does not wait for the first hit. */
   const ahead = (function* (): Generator<void, void> {
     prefabShipObjects(doc, catalog);
     yield;
     tornPlaces();
+    yield;
+    tears();
     yield;
     burntPlaces();
     yield;
@@ -559,20 +648,7 @@ export function createShipWoundLayer(
     const R = hull.radiusM,
       count = R < 9 ? 4 : R < 20 ? 6 : 9,
       full = Math.min(4.1, Math.max(1.05, R * 0.19)),
-      parts = prefabShipObjects(doc, catalog)
-        .filter(({ attach }) => attach === "top" || attach === "face")
-        .map((o) => {
-          const [a, , c] = planRectToShip(doc, [
-            ...([o.min[0], o.min[1], o.max[0], o.max[1]] as const),
-          ]) as [P2, P2, P2, P2];
-          return {
-            gun: partKind(o.componentId ?? "") === "gun",
-            x: (a[0] + c[0]) / 2,
-            y: (a[1] + c[1]) / 2,
-            wide: Math.abs(a[0] - c[0]) / 2,
-            long: Math.abs(a[1] - c[1]) / 2,
-          };
-        }),
+      parts = fittings(),
       torn: Torn[] = [];
     for (let i = 0; i < 300 && torn.length < count; i++) {
       // First where the armour is plain. A large ship is full of fittings: then only its guns stay clear.
@@ -612,6 +688,7 @@ export function createShipWoundLayer(
       R = hull.radiusM;
     fx.shipLost(root, spots, R, struck, now, node);
     wreck(core + 200);
+    breaksAt = core;
     gaps = [];
     tornPlaces().forEach((torn, i) => {
       const { at, half, angle } = torn,
@@ -640,6 +717,7 @@ export function createShipWoundLayer(
         i < 2 ? now + 620 + 700 * i : core + 60 * (i - 2),
         ...([0.5 + 0.22 * half[0]] as const),
         () => {
+          if (bones?.isEnabled(false)) return;
           gaps = [...gaps, torn];
           plan(new Set(), now);
         },
@@ -918,6 +996,8 @@ export function createShipWoundLayer(
   const show = () => node.setEnabled(enabled);
   const clear = () => {
     fx.end(node);
+    fx.end(soot);
+    wholeAgain();
     for (const mesh of placed.values()) {
       fx.end(mesh);
       mesh.dispose();
@@ -994,6 +1074,7 @@ export function createShipWoundLayer(
           // Saved after all.
           else if (ended && !wounds.ended) {
             fx.end(node);
+            fx.end(soot);
             pieces.clear();
           }
         } else if (view === "flight" && wounds.ended) wreck(now);
@@ -1007,6 +1088,7 @@ export function createShipWoundLayer(
       }
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
+      if (enabled) breakUp(now);
       const result = changed;
       changed = false;
       return result;

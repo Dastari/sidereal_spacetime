@@ -149,7 +149,8 @@ export function createRemoteDarkness(scene: Scene) {
           let cover = covers.get(of.material);
           if (!cover)
             covers.set(of.material, (cover = darkCover(of) ?? "none"));
-          if (cover === "none") continue;
+          if (cover === "none" || (cover === "engines" && !of.metadata?.unlit))
+            continue;
           const twin = source(of, cover, theme, black).createInstance(
             `${mesh.name}:dark`,
           );

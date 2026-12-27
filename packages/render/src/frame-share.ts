@@ -8,11 +8,11 @@ const spent = new WeakMap<Scene, { frame: number; ms: number }>();
  * step. Goes on until it is done or this picture has given its share. True when it is done. It only makes
  * something look better: when it fails the game goes on without.
  */
-export function workOn(scene: Scene, work: Iterator<void>) {
+export function workOn(scene: Scene, work: Iterator<void>, shareMs = SHARE_MS) {
   const frame = scene.getFrameId();
   let used = spent.get(scene);
   if (used?.frame !== frame) spent.set(scene, (used = { frame, ms: 0 }));
-  while (used.ms < SHARE_MS) {
+  while (used.ms < shareMs) {
     const begun = performance.now();
     let done: boolean | undefined = true;
     try {

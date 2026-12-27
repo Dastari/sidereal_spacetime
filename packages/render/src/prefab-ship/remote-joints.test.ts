@@ -112,6 +112,17 @@ it("shares the moving silhouette, keeps accepted bearings per contact and never 
       ).toBeCloseTo(1);
     ship.prepareFull(100);
     expect(barrel.isVisible).toBe(true);
+    // A wreck: its scanner stands still, also when the same ship beside it goes on.
+    const turned = (dead: boolean) => {
+      const before = scanner.rotationQuaternion!.y;
+      peer.updateMotion(0.3, 120, "full");
+      ship.updateMotion(0.3, 100, "full", dead);
+      return scanner.rotationQuaternion!.y !== before;
+    };
+    let picture = 3;
+    vi.spyOn(scene, "getFrameId").mockImplementation(() => picture++);
+    expect(turned(true)).toBe(false);
+    expect(turned(false)).toBe(true);
     ship.releaseFull();
     peer.releaseFull();
     expect(a.getChildMeshes()).toHaveLength(0);
