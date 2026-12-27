@@ -4678,7 +4678,15 @@ export default function App({
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??
         consoles.find((item) => item.id === id);
-      if (seated && evaShipPose)
+      // In a fight nothing may stand in front of the target.
+      if (
+        seated &&
+        evaShipPose &&
+        !enemyNear(c.db, {
+          ...evaShipPose,
+          systemId: sharedAdmission?.systemId ?? "",
+        })
+      )
         near = [
           ...near,
           ...shipSalvageTips({
