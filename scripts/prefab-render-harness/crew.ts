@@ -639,7 +639,7 @@ async function main() {
     },
     expression: (id) => crew()?.face.setExpression(id),
     play: (action) => crew()?.play(action),
-    struck(fromDeg, item = "carbine") {
+    struck(fromDeg, item = "compact-carbine") {
       const side = (fromDeg * Math.PI) / 180,
         x = state.localX,
         y = state.localY;
