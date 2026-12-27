@@ -10,12 +10,16 @@ const sourceAssets: Plugin = {
   name: "source-assets",
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
-      const name =
-        /^\/assets\/((?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*)(?:\?|$)/i.exec(
+      const [, from, name] =
+        /^\/(assets|map-snapshots)\/((?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*)(?:\?|$)/i.exec(
           request.url ?? "",
-        )?.[1];
+        ) ?? [];
       if (!name) return next();
-      readFile(path("../../assets/runtime/" + name)).then(
+      const folder =
+        from === "assets"
+          ? "../../assets/runtime/"
+          : "../../assets/reviewed-celestials/map-snapshots/";
+      readFile(path(folder + name)).then(
         (data) =>
           response.setHeader("Content-Type", assetContentType(name)).end(data),
         () => next(),
