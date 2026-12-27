@@ -70,10 +70,10 @@ test("a page that nobody can read has no canvas: the loading screen would wait f
     // Behind the camera, too far away, and switched off.
     list = [
       screen("near"),
-      screen("behind", { at: [0, 40, 1] }),
+      screen("behind", { at: [0, -40, 1] }),
       screen("back", { facingDeg: 0 }),
       screen("edge", { facingDeg: 90 }),
-      screen("far", { at: [0, -900, 1] }),
+      screen("far", { at: [0, 900, 1] }),
       screen("off", { shows: { kind: "off" } }),
     ];
   frame(list);
