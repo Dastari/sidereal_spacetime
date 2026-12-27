@@ -773,6 +773,8 @@ export type StationPieceSet = typeof plain & {
       length: number;
       low: boolean;
       rock: boolean;
+      /** Where the plan stands its ribs, metres from the start; without it they are spaced evenly. */
+      ribs?: readonly number[];
       seed: number;
       far?: boolean;
     }>;

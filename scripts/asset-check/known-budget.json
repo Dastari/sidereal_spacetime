@@ -717,5 +717,14 @@
   },
   "wayfarer-access:personnel.reverse.frame": {
     "triangles": 5662
+  },
+  "den.rack.7": {
+    "triangles": 4519
+  },
+  "den.cell.3": {
+    "triangles": 2996
+  },
+  "den.tank.4": {
+    "triangles": 2346
   }
 }
