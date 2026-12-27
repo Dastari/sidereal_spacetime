@@ -48,6 +48,8 @@ const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "ship-systems": "gauge",
   "inventory-operations": "backpack",
   cargo: "crate",
+  quests: "task-list",
+  wallet: "wallet",
   "component-control": "gear",
   "build-line": "split",
   atmosphere: "life-support",

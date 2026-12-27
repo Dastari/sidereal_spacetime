@@ -230,7 +230,7 @@ export function openShipSystemsService(
     }
     const power = grid
       ? (grid.brownout
-          ? "Brownout"
+          ? "Too little power"
           : grid.corePowered
             ? "Core on"
             : "Core off") +

@@ -351,17 +351,24 @@ export function createQuestLog(
     }
     mark({ x: r.x + 12, y: r.y + 18, w: 26, h: 26 });
     const side = follow ? (ui.phone ? 56 : 40) : 0;
-    drawText(ui, name, r.x + 50, r.y + 11, {
+    const width = r.w - 58 - side,
+      whole = textWidth(ui, line, 14) <= width,
+      lines = whole
+        ? [line]
+        : clampLines(ui, line, width, 2, 13, "label").lines;
+    drawText(ui, name, r.x + 50, r.y + (whole ? 11 : 6), {
       name: true,
       size: 17,
-      width: r.w - 58 - side,
+      width,
       least: 14,
     });
-    drawText(ui, line, r.x + 50, r.y + 35, {
-      size: 14,
-      color,
-      width: r.w - 58 - side,
-    });
+    lines.forEach((one, i) =>
+      drawText(ui, one, r.x + 50, r.y + (whole ? 35 : 26 + i * 16), {
+        size: whole ? 14 : 13,
+        color,
+        width,
+      }),
+    );
     ui.hits.push({
       id,
       label: `${nameText(name)}. ${line}`,

@@ -120,7 +120,7 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
     },
     {
       label: "Coolant",
-      value: `${b.coolantSupplyLps.toFixed(1)} of ${b.coolantDemandLps.toFixed(1)} L/s`,
+      value: `${b.coolantSupplyLps.toFixed(1)} L/s, needs ${b.coolantDemandLps.toFixed(1)}`,
     },
     {
       label: "Fuel",

@@ -114,7 +114,7 @@ export const EDITOR_TABS = [
   ["face", "Face"],
   ["hair", "Hair"],
   ["outfit", "Outfit"],
-  ["colors", "Colors"],
+  ["colors", "Colours"],
 ] as const;
 const TAB_ICONS: Record<EditorTab, KitIcon> = {
   body: "user",
@@ -527,15 +527,15 @@ export function createEntryEditor(
           choices("faceVariant", "Face shape", CHARACTER_FACE_VARIANTS);
           choices("faceAge", "Age", CHARACTER_FACE_AGES);
         } else if (tab === "face") {
-          swatches("eyes", "Eye color", EYE_COLORS, settings.custom);
+          swatches("eyes", "Eye colour", EYE_COLORS, settings.custom);
           choices("expression", "Expression", CHARACTER_EXPRESSIONS);
           choices("facialHair", "Facial hair", CHARACTER_FACIAL_HAIR);
           choices("faceDetail", "Detail", CHARACTER_FACE_DETAILS);
         } else if (tab === "hair") {
-          swatches("hair", "Hair color", HAIR_COLORS, settings.custom);
+          swatches("hair", "Hair colour", HAIR_COLORS, settings.custom);
           choices("hairStyle", "Style", CHARACTER_HAIR_STYLES, 120);
         } else if (tab === "outfit") {
-          heading("Clothing colors");
+          heading("Clothing colours");
           const columns = width >= 300 ? 2 : 1;
           const w = (width - (columns - 1) * gap) / columns;
           const h = ui.phone ? 48 : compact ? 46 : 52;
@@ -557,7 +557,7 @@ export function createEntryEditor(
             };
             cell(
               "editor-outfit-" + scheme.id,
-              "Clothing colors: " + scheme.name,
+              "Clothing colours: " + scheme.name,
               box,
               () =>
                 change({

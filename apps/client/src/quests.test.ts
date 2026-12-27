@@ -406,7 +406,7 @@ it("points from every place to where the followed quest goes on", () => {
   expect(questLead({ target: ore, stations, fields, ship }).space).toEqual({
     x: 110,
     y: 0,
-    lines: ["Near"],
+    lines: ["NEAR"],
   });
   // To a station that is not in this system: through its only gate. From the deck of another: to the
   // own ship.
@@ -417,7 +417,7 @@ it("points from every place to where the followed quest goes on", () => {
   expect(
     questLead({ target: beyond, stations, systemId, gates }).space,
   ).toEqual({
-    ...{ x: 7, y: 8, lines: ["Wild Gate"] },
+    ...{ x: 7, y: 8, lines: ["WILD GATE"] },
   });
   expect(
     questLead({

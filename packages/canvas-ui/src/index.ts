@@ -2404,7 +2404,7 @@ export function createGameUI(
                   : num(state.thrust / 1000) + " kN",
             },
             {
-              label: "World position",
+              label: "Position",
               value:
                 state.x === undefined || state.y === undefined
                   ? undefined

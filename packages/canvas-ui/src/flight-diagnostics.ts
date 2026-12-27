@@ -167,7 +167,7 @@ export function createFlightDiagnostics(ui: CanvasUI) {
       : !grid.online
         ? "Offline"
         : grid.brownout
-          ? "Brownout"
+          ? "Too little power"
           : "Online";
     const performance: Instrument = {
       id: "performance",

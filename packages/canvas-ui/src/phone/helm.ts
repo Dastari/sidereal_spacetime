@@ -180,7 +180,7 @@ export function helm(p: Play) {
   const status = ship.incomingMissiles
     ? "Incoming ×" + ship.incomingMissiles
     : ship.grid?.brownout
-      ? "Brownout"
+      ? "Too little power"
       : (s.autopilot ?? bank?.active.blocked);
   warnings(
     ui,

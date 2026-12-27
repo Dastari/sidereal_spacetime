@@ -267,7 +267,7 @@ export function createShipSystemsWindow(
           { tone: "danger", title: state.error },
         ) + 10;
     // The budget is what the ship was built for; a brownout is happening now.
-    const brownout = state.power?.startsWith("Brownout");
+    const brownout = state.power?.startsWith("Too little power");
     if (brownout)
       y +=
         drawCallout(
@@ -277,7 +277,7 @@ export function createShipSystemsWindow(
           {
             tone: "danger",
             icon: "bolt",
-            title: "Brownout",
+            title: "Too little power",
             detail:
               "Equipment asks for more power than the ship generates. Switch something off, or start another reactor.",
           },

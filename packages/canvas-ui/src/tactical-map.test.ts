@@ -291,7 +291,7 @@ it("sets waypoints from the menu of a place, a contact, an echo or the station",
   expect(show()).not.toContain("EM · ~4.5 km");
   click("chart-fit");
   show();
-  expect(words).toContain("Cers");
+  expect(words).toContain("CERS");
 });
 it("offers the autopilot and clears the waypoint from the panel of the way", () => {
   const waypoint = vi.fn(),

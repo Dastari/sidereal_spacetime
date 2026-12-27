@@ -61,7 +61,7 @@ it("shows money, war and the changes in plain words", () => {
     chits: [{ faction: "federation", balance: 20, earned: 40, atWar: true }],
     lodestars: undefined,
     changes: [
-      { id: "new", delta: -45, text: "Payment", when: "1 min ago" },
+      { id: "new", delta: -45, text: "Payment", when: "just now" },
       { id: "old", delta: 600, text: "Patrol flown", when: "5 min ago" },
     ],
   });

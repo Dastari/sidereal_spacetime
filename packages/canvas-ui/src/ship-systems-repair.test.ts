@@ -137,7 +137,7 @@ test("Ship systems Hull tab shows severed conduit cost, refusal, and splice acti
   const state: ShipSystemsState = {
     ready: true,
     name: "Wren",
-    status: "Brownout",
+    status: "Too little power",
     error: "",
     pending: "",
     budget: [],
