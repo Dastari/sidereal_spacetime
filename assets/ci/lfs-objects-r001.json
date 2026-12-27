@@ -38361,6 +38361,82 @@
           "bytes": 323172
         }
       ]
+    },
+    {
+      "path": "assets/ci/keepsake-icons-r001-lfs.tar.xz",
+      "status": "Inventory pictures of the keepsakes, drawn from the current models",
+      "sha256": "54b6fd9ade4e78c189f3d9dd54d244a921691c89b162ec872e67f07c837e8c35",
+      "bytes": 500308,
+      "objects": [
+        {
+          "sha256": "b988ecf7142933d8f2f233b22b4b05e0e6804a1c5d21f7ad8607fd9119934880",
+          "bytes": 34064
+        },
+        {
+          "sha256": "9d5cf14b6cdd0f032e046149588f94e050c8d2b5af9f1b8f6381824937fd7d48",
+          "bytes": 27688
+        },
+        {
+          "sha256": "35c5df7154a978452dfeeb706f41fc7641bac979c65b82c60f532d404fcf3922",
+          "bytes": 27383
+        },
+        {
+          "sha256": "27f61f19a23564c5a3030ae2b7ece3b85458f519cd065dca924009483f997b39",
+          "bytes": 30124
+        },
+        {
+          "sha256": "1d17b8ac60b1e4a1e15d2add39a720caf420b171af26e8c874d4b358d971a044",
+          "bytes": 7602
+        },
+        {
+          "sha256": "5bfe1af748aaaca40062f8e3c568debc478bb82c965e507b67fa3ca1c1105723",
+          "bytes": 29553
+        },
+        {
+          "sha256": "3ad8dc7fb0eac954e5c74ad2b9f543436406f59e0ada3940c6223d8bce4a7ded",
+          "bytes": 28037
+        },
+        {
+          "sha256": "3ad7ca31c810d1ec46f1c16192764853f8dd1e4552c5f2b7907ac79558840fb9",
+          "bytes": 17058
+        },
+        {
+          "sha256": "0d4fa3c751674f0ac763bc3ad690cb43a201cb0772cfbcea85268d3fd9155e43",
+          "bytes": 33105
+        },
+        {
+          "sha256": "bc5772f131eb2b69d567d316e66ddf8cc7eb3ae1840688c55e6bcaec965971d9",
+          "bytes": 27838
+        },
+        {
+          "sha256": "c195d7d328f048c4602b73bfb4077a0c627b63ffb99db96ad57822bdf95d21b1",
+          "bytes": 34429
+        },
+        {
+          "sha256": "84ac48ac31dc2ca9639e3aaf28573c7956c0f510e35a76cac5f95e33d3b80ae3",
+          "bytes": 30387
+        },
+        {
+          "sha256": "a0b4feee53aa6eafdb1e2f2eb936836e9e164999516e2046154f9ed160ed8ab9",
+          "bytes": 27893
+        },
+        {
+          "sha256": "642c791d25b805612a58f1a20655eff3245c8d4ab2a22a38660a8918572568de",
+          "bytes": 40776
+        },
+        {
+          "sha256": "0c60f6a51257d1ab0ddc85aa8deecdb307ec35e748ec089f3b842b19d4b9d6fd",
+          "bytes": 27509
+        },
+        {
+          "sha256": "d8e059fdc88b091028ed2947b08bb22456b43bbae623a2d07f858907b644e148",
+          "bytes": 35499
+        },
+        {
+          "sha256": "7a73b8526f8a033f5162f62af55fc1646a01b145865c3259d0343e86d79e9c61",
+          "bytes": 41718
+        }
+      ]
     }
   ]
 }
