@@ -437,6 +437,8 @@ def lobby():
     for x, y in ((12.6, 1.9), (58.6, 2.9)):
         r.put("mat.spar.3", x, y)
         r.put("bag.punch", x + 2.3, y - 0.3)
+    # Whoever waits by the kiosk sits and looks on.
+    r.wall("s", 62.6, ["bench.2"])
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
     r.green(9.3, 1.1, "plant.sword")
