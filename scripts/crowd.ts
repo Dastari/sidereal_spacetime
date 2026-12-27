@@ -395,10 +395,17 @@ async function run(players: Player[], waiting = 0) {
       JSON.stringify({
         start: Math.round((performance.timeOrigin + before.at) * 1000),
         end: Math.round((performance.timeOrigin + after.at) * 1000),
-        n, scene, waiting, pilots: n - walkers, steps: step.count,
-        inputs: histogramDeltas(before, after)["spacetime_reducer_plus_query_duration_sec:set_intent"]?.count,
+        n,
+        scene,
+        waiting,
+        pilots: n - walkers,
+        steps: step.count,
+        inputs: histogramDeltas(before, after)[
+          "spacetime_reducer_plus_query_duration_sec:set_intent"
+        ]?.count,
         views: views.reduce((sum, v) => sum + v.runs, 0),
-        inputMs: perStep.inputReducerMs, viewMs: result.viewMsPerStep,
+        inputMs: perStep.inputReducerMs,
+        viewMs: result.viewMsPerStep,
       }) + "\n",
     );
   }
