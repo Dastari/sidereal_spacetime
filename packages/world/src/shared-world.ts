@@ -64,7 +64,9 @@ export interface SharedWorldDatabase {
   /** Not there in the databases of older tests. */
   systemMapDefinition?: { id: { find(id: string): unknown } };
   stationPlanHost?: { by_system: { filter(id: string): Iterable<Station> } };
-  stationBerthState?: {key:{find(key:string): {closed:boolean}|null|undefined}};
+  stationBerthState?: {
+    key: { find(key: string): { closed: boolean } | null | undefined };
+  };
   stationTester?: { owner: { find(owner: Identity): unknown } };
   stationFound?: { key: { find(key: string): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
@@ -388,7 +390,9 @@ export function freeBerth(
           owner,
         ),
     ),
-    near = known.find(({ planId }) => planId === "keystone") ?? known.find(s=>s.planId!=="nelcynda");
+    near =
+      known.find(({ planId }) => planId === "keystone") ??
+      known.find((s) => s.planId !== "nelcynda");
   const free = (berth: { x: number; y: number }) =>
     obstacles.every(
       (o) => Math.hypot(berth.x - o.x, berth.y - o.y) > own + o.radius + 4,
@@ -396,16 +400,22 @@ export function freeBerth(
     stations.every(
       (host) => distanceToStation(db, host, berth) > own + STATION_CLEAR_M,
     );
-  if(starterPort==="nelcynda"){
-    const host=known.find(s=>s.stationId===starterPort && s.planId===starterPort);
-    if(!host) return;
+  if (starterPort === "nelcynda") {
+    const host = known.find(
+      (s) => s.stationId === starterPort && s.planId === starterPort,
+    );
+    if (!host) return;
     // Alternate the two marked axes before trying another place on one.
-    const lanes=["P1","P2"].filter(id=>!db.stationBerthState?.key.find(host.stationId+"/"+id)?.closed)
-      .map(id=>berthRoute(NELCYNDA_PLAN,id)!.inbound);
-    for(let s=0;s<=STATION_CLEAR_M;s+=50)
-      for(const lane of lanes) {
-        const [x,y]=stationToWorld(host,pointAlong(lane,s).at);
-        if(free({x,y})) return {x,y};
+    const lanes = ["P1", "P2"]
+      .filter(
+        (id) =>
+          !db.stationBerthState?.key.find(host.stationId + "/" + id)?.closed,
+      )
+      .map((id) => berthRoute(NELCYNDA_PLAN, id)!.inbound);
+    for (let s = 0; s <= STATION_CLEAR_M; s += 50)
+      for (const lane of lanes) {
+        const [x, y] = stationToWorld(host, pointAlong(lane, s).at);
+        if (free({ x, y })) return { x, y };
       }
     return;
   }

@@ -87,7 +87,14 @@ export function createCrewCharacter(
     expectedRevision: 0n,
     operationId: args.operationId,
   });
-  if (choice) startBackground(ctx, characterId, args.operationId, choice,starterPort==="nelcynda");
+  if (choice)
+    startBackground(
+      ctx,
+      characterId,
+      args.operationId,
+      choice,
+      starterPort === "nelcynda",
+    );
   ctx.db.characterCreationReceipt.insert({
     characterId,
     operationId: args.operationId,

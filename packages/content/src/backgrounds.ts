@@ -93,7 +93,7 @@ export const firstPerk = (id: string) => TALENTS.find((t) => t.id === id)!;
 export type Biography = { story: string; faction: string };
 export type BackgroundChoice = Biography & { perk: string; offer: string };
 export type StarterOffer = {
- pirateOffer?:string;
+  pirateOffer?: string;
   place: string;
   starterShip: string;
   offer: string;

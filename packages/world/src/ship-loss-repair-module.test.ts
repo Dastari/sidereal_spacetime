@@ -17,6 +17,8 @@ import { isShipLost } from "./ship-lost";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { stepRescueSuits } from "./rescue-suit";
 import { shipMotionOf } from "./ship-motion";
+import {saveFuel,tanksOf} from "./ship-running";
+import {markShipFlightDirty} from "./construction-flight-dirty";
 import { TOW_MICROS } from "./ship-tow";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
 
@@ -295,9 +297,9 @@ test("who wakes up in a ship without air lives there until a tow moors it at a s
   expect(suits()).toBe(0);
 });
 
-test.each(["public", "off"])(
-  "a rescue rechecks the port after the wait (%s)",
-  (stage) => {
+test.each([["public","empty"],["public","wreck"],["off","reactor"]])(
+  "a rescue rechecks the port after the wait (%s, %s)",
+  (stage,cause) => {
     const s = wren();
     s.server((ctx) => {
       ctx.db.characterBackground.insert({
@@ -331,7 +333,16 @@ test.each(["public", "off"])(
         });
       }
     });
-    s.destroy(s.parts("reactor."));
+    if(cause==="empty"){
+      s.server(ctx=>{
+        saveFuel(ctx.db,s.shipId,tanksOf(ctx.db,s.shipId).map(t=>({...t,remainingL:0})));
+        markShipFlightDirty(ctx,s.shipId);
+      });
+      s.stepWorldTicks(5);
+    } else {
+      s.destroy(s.parts("reactor."));
+      if(cause==="wreck")s.server(ctx=>void damageCharacter(ctx,s.characterId,1e6));
+    }
     s.act((ctx) => worldModule.callShipTow(ctx, { call: true } as never));
     s.server((ctx) => {
       const host = ctx.db.stationPlanHost.stationId.find("nelcynda");

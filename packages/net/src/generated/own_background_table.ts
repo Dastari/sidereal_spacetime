@@ -22,4 +22,6 @@ export default __t.row({
   prices: __t.array(__t.f64()),
   watchCheck: __t.bool().name("watch_check"),
   returnPort: __t.string().name("return_port"),
+  returnStationId: __t.string().name("return_station_id"),
+  pirateOffer: __t.string().name("pirate_offer"),
 });

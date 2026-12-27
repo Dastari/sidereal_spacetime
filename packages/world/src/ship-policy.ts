@@ -182,12 +182,15 @@ export function createShiplessCharacter(
 export function onboardNewCharacter(
   ctx: Context,
   name: string,
-  options: { allowAdditional?: boolean; starterPort?: "keystone" | "nelcynda" } = {},
+  options: {
+    allowAdditional?: boolean;
+    starterPort?: "keystone" | "nelcynda";
+  } = {},
 ) {
   const prefabId = starterPrefabId(ctx);
   const spawner = prefabId ? prefabShipSpawner(prefabId) : undefined;
   const characterId = createShiplessCharacter(ctx, name, options);
-  beginFirstQuests(ctx, characterId, options.starterPort==="nelcynda");
+  beginFirstQuests(ctx, characterId, options.starterPort === "nelcynda");
   if (!spawner) return characterId; // No (or unregistered) starter: wait for a ship.
   const actor = ctx.db.character.id.find(characterId)!;
   boardPrefabShip(

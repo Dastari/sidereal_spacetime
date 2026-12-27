@@ -719,14 +719,15 @@ export function dockingPanel(
   const status = traffic(db, host.stationId, shipId);
   const flies = fliesIn(db, shipId),
     offersKey = `${host.stationId}@${shipId}`;
+  const background = db.ownBackground?.iter().next().value;
   const base = {
     stationId: host.stationId,
-    station: host.name,
+    station: background?.returnStationId===host.stationId ? host.name+" · Home" : host.name,
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
     watchCheck:
       plan.id === "keystone" &&
-      db.ownBackground?.iter().next().value?.watchCheck,
+      background?.watchCheck,
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
     berthId: claim?.berthId ?? "",
