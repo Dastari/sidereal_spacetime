@@ -123,11 +123,12 @@ export const SURFACE_FEEL: Readonly<Record<HitMaterial, SurfaceFeel>> = {
   },
   body: {
     sound: "body",
-    flash: 0.65,
-    sparks: 0.3,
+    flash: 0.85,
+    sparks: 0.5,
     glance: 0.1,
-    chips: { share: 0, add: 0, color: "#000000" },
-    dust: { share: 1.3, add: 1, color: "#6b6670", lifeS: 0.45 },
+    // Scraps of the suit, never blood.
+    chips: { share: 0.5, add: 1, color: "#a9aec2" },
+    dust: { share: 1.6, add: 1, color: "#a7a2b2", lifeS: 0.6 },
     mark: "none",
     markScale: 0,
   },

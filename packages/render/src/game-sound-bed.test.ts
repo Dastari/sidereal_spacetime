@@ -419,3 +419,14 @@ it("gives each line of a conversation its part, counts only the last click, and 
   beds.dispose();
   vi.unstubAllGlobals();
 });
+
+it("releases the combat layer as soon as the opponent is gone", async () => {
+  const { beds, advance, first } = setup();
+  beds.update({ scene: "helm" });
+  await advance();
+  beds.combat();
+  await advance();
+  beds.combat(false);
+  expect(first.setState).toHaveBeenCalledWith("calm");
+  beds.dispose();
+});

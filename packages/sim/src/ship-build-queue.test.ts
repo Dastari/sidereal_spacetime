@@ -388,3 +388,35 @@ describe("ship build queue timing and rules (#986)", () => {
     expect(kg).toBeGreaterThanOrEqual(catalog.get("radiator.lg")!.massKg);
   });
 });
+
+it("an empty turret socket reserves a complete replacement even without a spare in stock", () => {
+  const gun = WREN_PLAN.mounts.find(
+    (m) => m.attach === "top" && m.component.startsWith("autocannon."),
+  )!;
+  const { steps, required } = repairQueueSteps(
+    WREN_PLAN,
+    {
+      voxels: [],
+      components: [
+        {
+          id: "shot-off",
+          objectId: "mount:" + gun.id,
+          componentId: gun.component,
+          hp: 0,
+          maxHp: 100,
+          state: "detached",
+        },
+      ],
+    },
+    catalog,
+    BUILD_DRONE_SPECS.station,
+    4,
+    { availableOf: () => 0 },
+  );
+  expect(required).toEqual({ ["part." + gun.component]: 1 });
+  expect(steps[0]?.repair).toMatchObject({
+    kind: "component",
+    replacement: true,
+  });
+  expect(steps[0]?.label).toMatch(/^Replace /);
+});

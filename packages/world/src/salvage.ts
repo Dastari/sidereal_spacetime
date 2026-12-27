@@ -24,6 +24,7 @@ import { factionGear } from "./faction-gear";
 import { questDeed } from "./rules/quests";
 import { activeCharacterFor } from "./active-character";
 import {
+  HOLD_REFUSAL,
   SALVAGE_LIMITS,
   isSalvageReachable,
   parseLootTableJson,
@@ -42,6 +43,7 @@ import {
   writeDebris,
   type Debris,
 } from "@sidereal/content/salvage-debris";
+import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
@@ -1072,6 +1074,7 @@ interface Stowing {
   ownerId: string;
   carried: boolean;
 }
+const OVERWEIGHT = "Target container mass limit exceeded";
 type Room =
   | { refusal: string; placement?: never }
   | { refusal?: never; placement: { x: number; y: number; rotated: boolean } };
@@ -1091,7 +1094,7 @@ function roomFor(
   const destItems = itemsInContainer(ctx, dest.id);
   const destMassBefore = containerMassKg(ctx, defs, dest.id);
   if (destMassBefore + itemMassKg > dest.maxMassKg + 1e-8)
-    return { refusal: "Target container mass limit exceeded" };
+    return { refusal: OVERWEIGHT };
 
   if (carried) {
     const carriedBefore = carriedMassKg(ctx, defs, ownerId);
@@ -1255,8 +1258,6 @@ export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
       : [],
   );
 }
-/** Why a ship without holds takes nothing aboard. */
-export const NO_HOLD = "This ship has no crate on its cargo grid";
 
 /** What tells two stacks of the same goods apart: the revisions they are pinned to, a roll or a
  * mark of its own. Goods like that keep their own cell. */
@@ -1379,18 +1380,31 @@ function fillStacks(
   return rest;
 }
 
-/** Something in the pile would fit into the hold of this ship. */
-export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {
+/** Accept even a partial stack. An ammunition rack can still take rounds from a wreck. */
+export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
   const holds = shipHolds(ctx, shipId);
-  return itemsInContainer(ctx, pile.containerId).some(
-    (item) =>
-      !item.characterId &&
-      holds.some(
-        (dest) =>
-          !!roomFor(ctx, item, { dest, ownerId: "", carried: false })
-            .placement || openStacks(ctx, item, dest).length > 0,
-      ),
+  if (!holds.length) return HOLD_REFUSAL.missing;
+  const magazines = new Set(
+    holds.filter(
+      ({ id }) =>
+        ctx.db.inventoryContainerSlotPolicy?.containerId.find(id)
+          ?.fixtureKind === AMMO_MAGAZINE_KIND,
+    ),
   );
+  if (pile.kind === "ore_chunk" && magazines.size === holds.length)
+    return HOLD_REFUSAL.ammo;
+  let heavy = false;
+  for (const item of itemsInContainer(ctx, pile.containerId)) {
+    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    for (const dest of holds) {
+      if (pile.kind === "ore_chunk" && magazines.has(dest)) continue;
+      const room = roomFor(ctx, item, { dest, ownerId: "", carried: false });
+      if (room.placement || openStacks(ctx, item, dest).length) return;
+      if (room.refusal === OVERWEIGHT && !magazines.has(dest)) heavy = true;
+    }
+  }
+  if (magazines.size === holds.length) return HOLD_REFUSAL.ammo;
+  return heavy ? HOLD_REFUSAL.weight : HOLD_REFUSAL.space;
 }
 
 /** A job counts what comes out of wrecks. Ore cut from a rock floats in the same kind of pile. */

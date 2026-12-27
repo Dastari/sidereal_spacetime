@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import {
-  autopilotLine,
   createAutopilot,
   createAutopilotNotice,
+  createShipRoute,
   flightInput,
+  routeLine,
 } from "./autopilot";
 
 const order = {
@@ -81,29 +82,34 @@ it("says for a while in the flight panel why it gave up, and nothing when the pi
   expect(helm.gaveUp).toBeUndefined();
 });
 it("tells everybody aboard where the ship flies, hits on the way and why it ended", () => {
-  const line = (ship: { x: number; y: number }) =>
-    autopilotLine(
-      order,
-      ship,
-      [{ name: "Dock", x: 300, y: 20_000 }],
-      {
-        ...{ forward: 7, reverse: 5, left: 1, right: 1 },
-        ...{ angularPositive: 1, angularNegative: 1 },
-      },
-      false,
-    );
+  const routeOf = createShipRoute(),
+    route = (ship: { x: number; y: number }) =>
+      routeOf(
+        order,
+        ship,
+        [{ name: "Dock", x: 300, y: 20_000 }],
+        {
+          ...{ forward: 7, reverse: 5, left: 1, right: 1 },
+          ...{ angularPositive: 1, angularNegative: 1 },
+        },
+        false,
+      ),
+    line = (ship: { x: number; y: number }) => routeLine(route(ship));
   expect(line({ x: 0, y: 0 })).toBe("Dock · 25 s left");
   expect(line({ x: 0, y: 19_990 })).toBe("Dock · 5 s left");
+  // The bar moves only together with the words.
+  expect(route({ x: 0, y: 19_990 }).progress).toBeCloseTo(0.9995);
+  expect(route({ x: 0, y: 19_991 })).toBe(route({ x: 0, y: 19_990 }));
   // The last point of a patrol, once it counts, is not the station.
   expect(
-    autopilotLine(
+    createShipRoute()(
       order,
       { x: 0, y: 0 },
       [{ name: "Dock", x: 1490, y: 20_000 }],
       undefined,
       false,
     ),
-  ).toBe("Waypoint");
+  ).toEqual({ goal: "Waypoint", left: undefined, progress: undefined });
   const notice = createAutopilotNotice(),
     quiet = { ...order, struckUntilMicros: 0n },
     over = { ...quiet, active: false, reason: "No power" };

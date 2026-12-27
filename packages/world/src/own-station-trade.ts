@@ -1,3 +1,4 @@
+import { fitFirstCrate } from "./first-cargo";
 import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
 /** Deploy one freight core. A yard can take an existing station back for scrap. */
 import {
@@ -17,7 +18,6 @@ import {
   HULL_NAME,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { firstCrate } from "@sidereal/sim/first-crate";
 import {
   roundStationPlace,
   stationPlaceProblem,
@@ -60,7 +60,6 @@ import { keepFromShip, publishExterior } from "./ship-build";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
-import { issueCargoCrate } from "./ship-stores-fit";
 import { keepFreight } from "./station-freight";
 import { moveStock, shopPurse, stockedShelves } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -338,7 +337,7 @@ export function installAnchoredStation(
     ...{ soldBy: "", createdMicros: now },
   });
   issueMissingStorage(ctx, shipId, true);
-  if (firstCrate(design)) issueCargoCrate(ctx, shipId);
+  fitFirstCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
 
   return shipId;

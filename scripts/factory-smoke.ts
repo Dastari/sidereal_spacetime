@@ -51,11 +51,23 @@ async function moveItem(
     db.ownReachableCargoItems.id.find(id)!.revision;
   const from = (db.ownInventoryItems.id.find(itemId) ??
     db.ownReachableCargoItems.id.find(itemId))!.containerId;
+  // A drop onto a matching stack may succeed with part of the source still
+  // in the pack. This check moves whole stacks, so aim at empty cells.
+  const occupied = [
+    ...db.ownInventoryItems.iter(),
+    ...db.ownReachableCargoItems.iter(),
+  ];
   let refusal: unknown;
   for (const box of to)
     for (let y = 0; y < box.height; y++)
       for (let x = 0; x < box.width; x++)
         try {
+          if (
+            occupied.some(
+              (i) => i.containerId === box.id && i.x === x && i.y === y,
+            )
+          )
+            continue;
           return await reducers.transferScopedCargoItem({
             operationId: crypto.randomUUID(),
             itemId,
@@ -76,7 +88,9 @@ async function moveItem(
   assert.fail(`not moved: ${String(refusal)}`);
 }
 const carriedGrids = ({ db }: Connection) =>
-  [...db.ownInventoryContainers.iter()].filter(({ kind }) => kind === "grid");
+  [...db.ownInventoryContainers.iter()].filter(
+    ({ kind, carried }) => carried && kind === "grid",
+  );
 
 /** The player builds with what that line makes (#699): a crate, then a smelter in
  * the other cargo wing. It works by hand, and goes away again for its full price. */
@@ -131,8 +145,11 @@ async function buildSmoke(
     .onApplied(() => (ready = true))
     .subscribe([tables.ownBuildingMetal]);
   await wait(() => ready, "metal in the crates");
-  const [seen] = [...db.ownBuildingMetal.iter()];
-  assert(JSON.parse(seen!.goodsJson)["iron-ingot"] >= 24);
+  // The ore crate also appears here. Subscription order is unspecified.
+  const seen = [...db.ownBuildingMetal.iter()].find(
+    (c) => c.containerId === madeBy + "/goods",
+  );
+  assert(seen && JSON.parse(seen.goodsJson)["iron-ingot"] >= 24);
 
   const take = async (store: string, id: string, atLeast: number) => {
     const crateId = `${madeBy}/${store}`;
@@ -141,9 +158,9 @@ async function buildSmoke(
     put(origin[0] + x, origin[1] + y);
     while (carried(id) < atLeast) {
       const find = () =>
-        [...db.ownReachableCargoItems.iter()].find(
-          (i) => i.containerId === crateId && i.definitionId === id,
-        );
+        [...db.ownReachableCargoItems.iter()]
+          .filter((i) => i.containerId === crateId && i.definitionId === id)
+          .sort((a, b) => b.quantity - a.quantity)[0];
       await wait(() => !!find(), `${id} in reach`);
       const before = carried(id);
       await moveItem(p.c, find()!.id, carriedGrids(p.c));

@@ -17,7 +17,13 @@ import type { PropulsionSample } from "./ship-instruments";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
-import { SIDE, saveFuel, tanksOf, type Tank } from "./ship-running";
+import {
+  REVERSE_BURN,
+  SIDE,
+  saveFuel,
+  tanksOf,
+  type Tank,
+} from "./ship-running";
 import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -39,10 +45,15 @@ function delivered(
   lateralRcsMultiplier = 1,
 ) {
   const impulses = new Map<string, number>();
-  if (!lastSolve) return impulses;
+  const reverse = new Map<string, number>();
+  if (!lastSolve) return { impulses, reverse };
   const sample = lastBurn(db, shipId, lastSolve);
-  if (!sample) return impulses;
+  if (!sample) return { impulses, reverse };
   for (const [key, impulse] of sample.burns) {
+    if (key.endsWith(REVERSE_BURN)) {
+      reverse.set(key.slice(0, -REVERSE_BURN.length), impulse);
+      continue;
+    }
     // Convert the side nozzle to equivalent axial impulse before summing
     // cluster load. A half-throttle side burn must not saturate the meter.
     const side = key.endsWith(SIDE),
@@ -52,7 +63,7 @@ function delivered(
       (impulses.get(id) ?? 0) + impulse / (side ? lateralRcsMultiplier : 1),
     );
   }
-  return impulses;
+  return { impulses, reverse };
 }
 
 export function applyPropulsionLoad(
@@ -76,7 +87,7 @@ export function applyPropulsionLoad(
     instrumentLoads?: PropulsionSample;
   },
 ) {
-  const impulses = delivered(
+  const { impulses, reverse } = delivered(
     db,
     shipId,
     lastSolve,
@@ -139,17 +150,26 @@ export function applyPropulsionLoad(
     }
     const drive = part.propulsion;
     if (!drive || drive.thrustKn <= 0) continue;
+    const rated = drive.thrustKn * 1000 * POWER_STEP_SECONDS;
+    const ordinary = (impulses.get(d.id) ?? 0) / rated;
+    const lit =
+      mode === "burn" &&
+      d.alive &&
+      !isolated.has(d.id) &&
+      (reverse.size ? reverse.has(d.id) : !d.definition.startsWith("rcs"));
+    const boosted = reverse.get(d.id);
     const load = overdriveLoad(
-      (impulses.get(d.id) ?? 0) / (drive.thrustKn * 1000 * POWER_STEP_SECONDS),
+      boosted === undefined ? ordinary : boosted / rated,
       mode,
-      d.alive && !isolated.has(d.id) && !d.definition.startsWith("rcs"),
+      lit,
+      boosted === undefined ? 0 : ordinary,
     );
     if (preRead?.instrumentLoads && load.energy > 0) {
       const device = installedByMount.get(d.id);
       if (device)
         preRead.instrumentLoads.drives.set(device.id, {
           load: load.energy,
-          burning: mode === "burn" && load.energy > 1,
+          burning: lit,
         });
     }
     d.demandW =
@@ -229,8 +249,8 @@ export function tankWorks(db: Db, tank: Tank) {
   const device = db.shipPowerDevice.id.find(tank.id);
   return (
     !device ||
-    db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)
-      ?.state !== "destroyed"
+    db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)?.hp !==
+      0
   );
 }
 
