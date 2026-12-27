@@ -1,7 +1,7 @@
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -157,6 +157,7 @@ it.each([
           {
             colour: new Color3(1, 0.5, 0),
             jets: [-1, 1].map((x) => ({
+              id: `mount-engine${x}`,
               radius: 0.5,
               nozzleX: x,
               nozzleY: -9,
@@ -290,6 +291,103 @@ it.each([
     }
   },
 );
+
+it("takes a lost engine and its light off the small shapes of one ship until it is mended", async () => {
+  const jobs: { data: any; onmessage?: (event: { data: unknown }) => void }[] =
+    [];
+  vi.stubGlobal(
+    "Worker",
+    class {
+      data: unknown;
+      terminate() {}
+      postMessage(data: unknown) {
+        this.data = data;
+        jobs.push(this);
+      }
+    },
+  );
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("bank", scene),
+      box = (name: string, z: number) => {
+        const mesh = CreateBox(name, { size: 4 }, scene);
+        mesh.position.z = z;
+        mesh.material = new PBRMaterial(name, scene);
+        return mesh;
+      },
+      parts = Array.from({ length: 8 }, (_, i) => ({ mesh: box("hull", i) })),
+      motor = parts[7]!.mesh,
+      indices = motor.getIndices()!,
+      proxy = box("proxy", 0);
+    motor.position.z = 12;
+    motor.setIndices(Array.from({ length: 6000 }, (_, j) => indices[j % 36]!));
+    new ShipSkin(motor.material as PBRMaterial);
+    motor.setVerticesData("shipSkin", new Float32Array(48), false, 2);
+    motor.metadata = {
+      authoredStudy: {
+        placementRanges: [
+          { object: "hull:0", indexStart: 0, indexCount: 0 },
+          { object: "propulsion:main", indexStart: 0, indexCount: 6000 },
+        ],
+      },
+    };
+    const jet = { radius: 0.5, nozzleX: 0, nozzleY: -14, height: 1 },
+      bank = formationBank(
+        root,
+        () => parts,
+        (mesh) => ({ mesh }),
+        (group, parent) => {
+          for (const p of group)
+            p.mesh.createInstance("instance").parent = parent;
+        },
+        proxy,
+        {
+          colour: new Color3(1, 0.5, 0),
+          jets: [{ ...jet, id: "mount-main", exhaustX: 0, exhaustY: -1 }],
+        },
+      ),
+      answer = async () => {
+        await Promise.resolve();
+        const job = jobs.at(-1)!;
+        job.onmessage!({ data: bakeHull(job.data) });
+      },
+      coarse = new TransformNode("coarse", scene),
+      ship = new TransformNode("ship", scene),
+      whole = CreateBox("whole", {}, scene);
+    whole.parent = coarse;
+    const a = bank.instance(ship, "a", coarse),
+      /** How far aft the ship reaches that is drawn at this size. */
+      aft = (level: "proxy" | "hidden") => {
+        a.updateMotion(1, 40, level);
+        const shown = coarse.getChildMeshes().filter((m) => m.isEnabled());
+        expect(shown).toHaveLength(1);
+        const source = (shown[0] as InstancedMesh).sourceMesh ?? shown[0];
+        return source === whole
+          ? "whole"
+          : source.getBoundingInfo().boundingBox.maximum.z;
+      };
+    bank.prepareProxy();
+    await answer();
+    expect(aft("proxy")).toBeGreaterThan(13.9);
+    a.lostMounts(["main"]);
+    // The whole one is seen until the other is there.
+    expect(aft("proxy")).toBeGreaterThan(13.9);
+    expect(jobs).toHaveLength(1);
+    await answer();
+    expect(jobs).toHaveLength(2);
+    expect(aft("proxy")).toBeLessThan(8.3);
+    expect(aft("hidden")).toBeLessThan(8.3);
+    const meshes = scene.meshes.length;
+    a.lostMounts([]);
+    expect(aft("hidden")).toBe("whole");
+    expect(aft("proxy")).toBeGreaterThan(13.9);
+    expect(scene.meshes.length).toBeLessThan(meshes);
+  } finally {
+    engine.dispose();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("keeps a hull in the picture while the one without a lost part is made", () => {
   const engine = new NullEngine();
