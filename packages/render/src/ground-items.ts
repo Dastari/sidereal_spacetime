@@ -225,8 +225,13 @@ export function createGroundItems(
         entry.y = y;
         entry.z = z;
         entry.root.position.set(x, y, z);
-        if (entry.fresh && stamp > 1 && d && isBulky(d))
-          entry.lands = handover.arrive(load(row, entry.root));
+        if (entry.fresh && stamp > 1 && d && isBulky(d)) {
+          const owned = entry;
+          entry.lands = handover.arrive(
+            load(row, entry.root),
+            () => !!owned.asset,
+          );
+        }
         entry.fresh = false;
       }
       if (entry.lands && !entry.lands()) entry.lands = undefined;

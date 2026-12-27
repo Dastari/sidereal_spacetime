@@ -18,6 +18,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { afterEach, expect, it, vi } from "vitest";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
+import { loadHandover } from "./load-handover";
 import { createConstructionLighting } from "./construction-instance";
 
 const bytes = (url: string) =>
@@ -175,6 +176,25 @@ it("updates thin-instance bounds in place, handles removals and stale revisions,
   expect(fetchFile).toHaveBeenCalledTimes(2);
   cargo.update([moved], "upper", true);
   expect(first.isDisposed()).toBe(true);
+});
+
+it("has the model of a crate that comes out of somebody's arms before the arms let go of it", async () => {
+  const { cargo, meshes, fetchFile, scene } = fixture();
+  cargo.update([], "main", true);
+  const arms = loadHandover(scene).bear(
+    "crate",
+    row.sizeClass,
+    () => new Vector3(2, 3, -2),
+  );
+  cargo.update([row], "main", true);
+  expect(arms.target).toBeDefined();
+  expect(fetchFile).toHaveBeenCalled();
+  expect(arms.ready!()).toBe(false);
+  await vi.waitFor(() => expect(arms.ready!()).toBe(true));
+  expect(meshes().some((m) => m.isEnabled())).toBe(false);
+  arms.release();
+  cargo.update([row], "main", true);
+  expect(meshes().some((m) => m.isEnabled())).toBe(true);
 });
 
 it("maps the lower-left prefab cell to ship-local X and -Z around the hull origin", async () => {

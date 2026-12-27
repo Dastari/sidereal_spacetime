@@ -34,8 +34,10 @@ it("draws a load once: on the deck until the arms have it, and in the arms until
   expect(stays()).toBe(false);
 
   const bearer = handover.bear("crate", crate.look, () => body),
-    lands = handover.arrive({ ...crate, at })!;
+    lands = handover.arrive({ ...crate, at }, () => false)!;
   expect(bearer.target).toBe(at);
+  // The arms ask whether the deck can draw it before they let go.
+  expect(bearer.ready!()).toBe(false);
   expect(lands()).toBe(true);
   bearer.release();
   expect(lands()).toBe(false);
