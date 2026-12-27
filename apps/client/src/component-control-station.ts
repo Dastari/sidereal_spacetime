@@ -24,10 +24,13 @@ import {
 import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
 import {
   hostedStation,
+  stationDeckId,
+  readStationDeckId,
   stationFixtureGapM,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import { createShipLines, productionEntries } from "./component-control-aboard";
 import { empty, type ControlReadings } from "./component-control-ship";
 
 export interface StationSpot {
@@ -116,6 +119,7 @@ export function stationControl(
   db: DbConnection["db"],
   spot: StationSpot | undefined,
   nowMs: number,
+  factory = createShipLines(),
 ): ControlReadings & { revision?: bigint } {
   const row = [...db.ownStationPower.iter()][0],
     host =
@@ -311,7 +315,23 @@ export function stationControl(
         refusal: atConsole ? undefined : "Go to a power console",
       };
     }),
-    entries,
+    entries: sortControl([
+      ...entries,
+      ...productionEntries(
+        factory(
+          [...db.visibleFactoryLines.iter()].filter(
+            (l) => l.instanceId === row.stationId,
+          ),
+          nowMs,
+        ),
+        {
+          deckId: spot && stationDeckId(row.stationId, spot.deck),
+          x: spot?.x ?? 0,
+          y: spot?.y ?? 0,
+        },
+        (id) => String(readStationDeckId(id)?.deck),
+      ),
+    ]),
     decks,
     runs,
   };

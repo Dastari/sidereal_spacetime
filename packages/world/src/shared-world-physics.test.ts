@@ -1201,6 +1201,40 @@ describe("cruise continuity and engine overdrive", () => {
     }
   });
 
+  it("burns only the powered retros under reverse input, including redline wear", () => {
+    const run = (requested: boolean, availability = 1, vy = 30) => {
+      const f = flying({ vy }),
+        b = burner({ requested, heat: 1 });
+      f.db.input.characterId.update({
+        ...f.db.input.characterId.find("actor1"),
+        throttle: -1,
+      });
+      const redline = vi.fn(() => true);
+      const base = labDefinition();
+      const actuators = base.actuators.map((a) =>
+        a.id.includes("retro") ? { ...a, availability } : a,
+      );
+      const ship = f.tick({
+        afterburner: { ...b.hooks, redline },
+        definitionForShip: () => ({
+          ...base,
+          actuators,
+          envelope: deriveEnvelope(actuators, base.mass),
+        }),
+      });
+      return { loss: vy - ship.vy, mode: b.row.mode, redline };
+    };
+    const lit = run(true);
+    expect(lit.loss / run(false).loss).toBeCloseTo(1.8, 2);
+    expect(lit.redline).toHaveBeenCalledWith(
+      expect.anything(),
+      new Set(["drives-retro--1", "drives-retro-1"]),
+    );
+    expect(run(true, 0.5).loss).toBeCloseTo(lit.loss / 2, 3);
+    expect(run(true, 0)).toMatchObject({ mode: "", loss: 0 });
+    expect(run(true, 1, 90).mode).toBe("brake");
+  });
+
   it("goes out on overheat and on brownout without relighting itself", () => {
     const f = flying(),
       hot = burner({ heat: 0.9999 });

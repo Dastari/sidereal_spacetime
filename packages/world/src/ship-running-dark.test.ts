@@ -3,6 +3,8 @@ import { RUNNING_DARK } from "@sidereal/sim/running-dark";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { newSystemMap } from "@sidereal/content/system-map";
+import { newMapZone } from "@sidereal/content/zones";
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
@@ -14,9 +16,12 @@ import {
   FED_WREN_PIN,
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
+import { spawnMiningPiece } from "./salvage";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { endEmergencyPower } from "./ship-power";
+import { publishZones } from "./zones";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
 
 /** The module remembers compiled ships by id, across test worlds. */
@@ -286,6 +291,11 @@ test("a full store, the burner, a jump, a dock, an empty helm or a lost connecti
   // The step has removed the link to a ship that is not there.
   dock();
   expect(t.dark(true)).toMatch(/Undock/);
+  expect(
+    t.call(t.session.auth, (ctx) =>
+      worldModule.sensorPing(ctx, { shipId: t.S }),
+    ),
+  ).toMatch(/Undock/);
   t.operator((ctx) => ctx.db.shipDockingLink.id.delete("dark-link"));
 
   fresh();
@@ -355,3 +365,149 @@ test("a stranger finds a dark ship later, and learns neither whose it is nor its
   expect(t.dark(false)).toBe("");
   expect(see("visibleShipsRunningDark", other)).toEqual([]);
 }, 240_000);
+
+test("a pulse costs one charge, ends darkness and gives only brief, anonymous fixes", () => {
+  const t = world(FED_WREN_PIN);
+  const { db, S, see, session, other } = t;
+  const ping = (auth = session.auth) =>
+    t.call(auth, (ctx) => worldModule.sensorPing(ctx, { shipId: S }));
+  const events = (who: TestSession) => see("visibleSensorPings", who);
+  const charge = () =>
+    db.shipCharge.shipId
+      .find(S)
+      .energyJ.reduce((a: number, b: number) => a + b, 0);
+  const contacts = (who: TestSession) =>
+    see("ownScannerPlot", who)[0]?.echoes ?? [];
+  const hit = () =>
+    contacts(session).find((r: { channel: string }) => r.channel === "Pulse");
+  expect(ping(other.auth)).toMatch(/pilot/i);
+  expect(see("ownSensorPing", other)).toEqual([]);
+  expect(see("ownSensorPing", session)).toMatchObject([
+    { shipId: S, reason: "" },
+  ]);
+  expect(t.dark(true)).toBe("");
+  t.fly(2, 0);
+  const energy = charge();
+  expect(ping()).toBe("");
+  expect(t.row()).toMatchObject({ dark: false, ended: "ping" });
+  expect(energy - charge()).toBeCloseTo(50000, 2);
+  expect(ping()).toMatch(/recharging/i);
+  expect(energy - charge()).toBeCloseTo(50000, 2);
+  expect(t.dark(true)).toMatch(/emitting/i);
+  expect(events(session)).toMatchObject([
+    { shipId: S, rangeM: 3000, x: 5000, y: 6200 },
+  ]);
+  expect(events(other)).toEqual([]);
+  expect(hit()).toBeUndefined();
+  t.fly(21, 0);
+  expect(hit()).toMatchObject({
+    x: 5000,
+    y: 5000,
+    faction: "Unknown",
+    pingedUntilMs: expect.any(Number),
+  });
+  expect(JSON.stringify(hit())).not.toContain(t.stranger.shipId);
+  t.put(t.stranger.shipId, 5000, 6100);
+  t.fly(2, 0);
+  expect(events(other)).toHaveLength(1);
+  t.put(t.stranger.shipId, 5000, 10500);
+  t.fly(2, 0);
+  expect(events(other)).toEqual([]);
+  expect(contacts(other)).toContainEqual(
+    expect.objectContaining({ channel: "EM", x: 5000, y: 6200 }),
+  );
+  expect(hit()).toMatchObject({ x: 5000, y: 5000 });
+  t.seconds(5);
+  expect(events(session)).toEqual([]);
+  expect(hit()).toBeUndefined();
+  expect(contacts(other)).toEqual([]);
+  expect(db.shipSensorReturns.count()).toBe(0n);
+  expect(db.shipSensorWindow.count()).toBe(0n);
+  t.seconds(6);
+  expect(db.shipSensorPing.count()).toBe(0n);
+  t.operator((ctx) => endEmergencyPower(ctx, S));
+  expect(ping()).toMatch(/charge/i);
+  expect(db.shipSensorPing.count()).toBe(0n);
+}, 120000);
+
+test("disruption blocks a pulse and a dark ship beyond its reduced range leaves no pulse return", () => {
+  const t = world(FED_WREN_PIN);
+  const { db, S, session, me, stranger } = t;
+  const send = () =>
+    t.call(session.auth, (ctx) => worldModule.sensorPing(ctx, { shipId: S }));
+  const { doc } = shipPrefabBinding(db, S)!;
+  const mountId = doc.mounts.find((m: { component: string }) =>
+    m.component.startsWith("sensor-"),
+  )!.id;
+  const key = S + "|" + mountId;
+  t.operator((ctx) =>
+    ctx.db.shipDisruption.insert({
+      key,
+      shipId: S,
+      mountId,
+      untilMicros: ctx.timestamp.microsSinceUnixEpoch + 10000000n,
+    }),
+  );
+  expect(send()).toMatch(/scanner/i);
+  expect(db.shipSensorPing.count()).toBe(0n);
+  t.operator((ctx) => {
+    const systemId = ctx.db.worldAdmission.characterId.find(
+      me.characterId,
+    ).systemId;
+    ctx.db.shipDisruption.key.delete(key);
+    const fog = {
+      ...newMapZone("ping-fog", 5000, 6200),
+      width: 500,
+      length: 500,
+      ambience: { rules: { sensorShare: 0.5 } },
+    };
+    publishZones(ctx, { ...newSystemMap(systemId), zones: [fog] }, 2n);
+    ctx.db.shipRunningDark.insert({
+      shipId: stranger.shipId,
+      characterId: stranger.characterId,
+      dark: true,
+      sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      heat: 0,
+      skill: 0,
+      ended: "",
+    });
+    ctx.db.fieldAsteroid.insert({
+      id: "ping-rock",
+      fieldId: "test-field",
+      systemId,
+      x: 5756,
+      y: 6200,
+      radius: 10,
+      height: 0,
+      seed: 42,
+      cellX: 14n,
+      cellY: 15n,
+      resourcesJson: "[]",
+    });
+    expect(
+      spawnMiningPiece(ctx, {
+        systemId,
+        x: 4222,
+        y: 6200,
+        rockId: "ping-rock",
+        materialId: "iron-ore",
+        materialName: "Iron",
+        theme: "",
+        units: 1,
+        ttlMicros: 60000000n,
+      }),
+    ).toBeDefined();
+  });
+  expect(send()).toBe("");
+  expect(db.shipSensorPing.shipId.find(S).rangeM).toBe(1500);
+  t.fly(26, 0);
+  const echoes = t.see("ownScannerPlot", session)[0].echoes;
+  expect(echoes).toContainEqual(
+    expect.objectContaining({ channel: "Rock", x: 5800, y: 6200 }),
+  );
+  expect(echoes).toContainEqual(
+    expect.objectContaining({ channel: "Cargo", x: 4200, y: 6200 }),
+  );
+  expect(JSON.stringify(echoes)).not.toMatch(/iron-ore|ping-rock|Pulse/);
+  expect(t.see("visibleSalvageItems", session)).toEqual([]);
+}, 120000);
