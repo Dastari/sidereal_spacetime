@@ -4,6 +4,7 @@
  * old ones, and lets the server say what would go wrong before it happens. The prices of the shops keep
  * moving with their shelves on top of that.
  */
+import { balanceColumns, balanceLines, balanceSections } from "./economy-balance";
 import { settingHelp } from "./setting-help";
 import {
   createDeveloperDefinitions,
@@ -78,6 +79,7 @@ const REFRESH_MS = 10_000;
 const TABS = {
   shelves: "Shops",
   settings: "Settings",
+  balance: "Balance",
   sums: "Pay and fees",
   all: "Prices",
   changed: "Changed",
@@ -257,6 +259,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     asking = false,
     timer: ReturnType<typeof setInterval> | undefined;
   let section = "Common";
+  let balanceSection="Income";
   const lines = new Map<string, readonly DefinitionLine[]>();
   // Index metadata once per catalogue. A visit to Common builds only the displayed rows.
   const grouped = new Map<string, string[]>();
@@ -371,6 +374,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       (planId) => answer?.stations.find((s) => s.planId === planId) ?? [],
     );
   const columns = (): DefinitionColumn[] =>
+    tab === "balance" ? balanceColumns :
     tab === "settings"
       ? [
           { id: "price", title: "Value", ...NUMBER, width: 112 },
@@ -411,9 +415,16 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     };
   };
   const linesOf = (of: Tab, which = section): readonly DefinitionLine[] => {
-    const key = of === "settings" ? "settings:" + which : of;
+    const key = of === "settings" ? "settings:" + which : of==="balance"?"balance:"+balanceSection:of;
     const known = lines.get(key);
     if (known || !answer) return known ?? [];
+    if (of==="balance"){
+      const all=lines.get("balance")??balanceLines(answer,edits.length?draft:undefined);
+      lines.set("balance",all);
+      const made=all.filter(row=>row.values.section===balanceSection);
+      lines.set(key,made);
+      return made;
+    }
     const { factors } = answer;
     const subset =
       of === "settings" && which !== "*"
@@ -897,7 +908,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           tab,
           title: "Economy",
           icon: "credits",
-          things:
+          things: tab==="balance" ? "estimates" :
             tab === "settings"
               ? section === "Common"
                 ? "all settings"
@@ -909,6 +920,13 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           tab = id as Tab;
           ui.invalidate();
         },
+        ...(tab==="balance" && answer && {
+          sections:{
+            value:balanceSection,
+            items:balanceSections.map(id=>({id,label:id})),
+            change:(id:string)=>{balanceSection=id;choose(undefined)},
+          },
+        }),
         ...(tab === "settings" &&
           answer && {
             sections: {
@@ -941,13 +959,16 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
               }),
             },
           }),
-        detail:
+        detail: tab==="balance" ? "Hours played · estimates" :
           tab === "settings"
             ? `${section} · ${shown.length}`
             : `${shown.length} goods`,
         ...{ columns: columns(), lines: shown },
         selected: scope && "good" in scope ? scope.good : undefined,
-        select: (id) => choose(id === undefined ? undefined : { good: id }),
+        select: (id) => {
+          const key=tab==="balance"?shown.find(row=>row.id===id)?.values.setting:id;
+          choose(typeof key==="string" ? {good:key}:undefined);
+        },
         ...(!answer && {
           status: trouble
             ? {
@@ -958,7 +979,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
               }
             : { kind: "loading" as const, label: "Asking for the shelves" },
         }),
-        ...(answer && {
+        ...(answer && tab!=="balance" && {
           add: {
             label: "Change a group",
             run: () =>
