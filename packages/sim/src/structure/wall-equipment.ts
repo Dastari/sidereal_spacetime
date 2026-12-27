@@ -59,6 +59,13 @@ function bay(
  * switches, or the red fire extinguisher. It stands out by less than a texel. */
 export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
   if (kind === "mirror" || kind === "hooks") return niche(pen, [a, b], z, kind);
+  if (
+    kind === "medicine" ||
+    kind === "tools" ||
+    kind === "arms" ||
+    kind === "straps"
+  )
+    return trade(pen, [a, b], z, kind);
   if (kind === "shelf" || kind === "poster" || kind === "monitors")
     return dressing(pen, [a, b], z, kind);
   const {
@@ -514,30 +521,300 @@ function niche(pen: Pen, along: Range, z: Range, kind: "mirror" | "hooks") {
   }
   face("dark", [u0, u1], [v0, v1], [1, 1.05], { skip: "<|", shade: 1.6 });
   face("metal", [u0 + 0.6, u1 - 0.6], [v1 - 2.2, v1 - 1.2], [1.05, 1.9]);
-  // A suit with its helmet over it, an air bottle, a suit ...
-  for (let x = u0 + 1.4, k = 0; x + 5.4 <= u1; k++) {
+  // A suit with its helmet over it, an air bottle, a suit ... in the middle of the plate.
+  const parts: number[] = [];
+  let used = 0;
+  for (let k = 0; used + (k % 2 ? 2.4 : 5.2) <= u1 - u0 - 0.8; k++) {
+    parts.push(used);
+    used += k % 2 ? 3.6 : 6.4;
+  }
+  const spare = u1 - u0 - (used - 1.2);
+  for (const [k, at] of parts.entries()) {
+    const x = u0 + spare / 2 + at;
     if (k % 2) {
       face("accent", [x, x + 2.4], [v0 + 0.6, v0 + 9], [1.05, 2.8], {
         soft: [0.6, 0.6],
       });
       face("metal", [x + 0.7, x + 1.7], [v0 + 9, v0 + 10.4], [1.4, 2.2]);
-      x += 3.6;
       continue;
     }
-    face("trim", [x, x + 5.2], [v0 + 0.6, v1 - 6], [1.05, 2.7], {
-      soft: [0.6, 0.7],
+    // Legs, body with a chest unit, two sleeves, and the helmet with its lit visor.
+    for (const u of [x + 1.1, x + 2.8])
+      face("primary", [u, u + 1.3], [v0 + 0.4, v0 + 2.2], [1.05, 2.4], {
+        shade: 0.75,
+      });
+    face("primary", [x + 0.9, x + 4.3], [v0 + 2, v1 - 6], [1.05, 2.6], {
+      soft: [0.5, 0.6],
+      shade: 0.85,
     });
-    face("secondary", [x + 1.2, x + 4], [v0 + 3.4, v0 + 5.6], [2.7, 2.8], {
-      skip: "<|",
+    for (const u of [x - 0.1, x + 4.2])
+      face("primary", [u, u + 1.1], [v0 + 3, v1 - 6.4], [1.05, 2.3], {
+        soft: [0.3, 0.4],
+        shade: 0.7,
+      });
+    face("accent", [x + 1.5, x + 3.7], [v0 + 4.2, v0 + 6.4], [2.6, 3], {
+      soft: [0.2, 0.2],
     });
-    face("primary", [x + 0.8, x + 4.4], [v1 - 5.8, v1 - 2.4], [1.05, 2.8], {
+    face("metal", [x + 1.2, x + 4], [v1 - 6.2, v1 - 5.6], [1.05, 2.7]);
+    face("primary", [x + 0.6, x + 4.6], [v1 - 5.6, v1 - 1.6], [1.05, 2.9], {
       soft: [0.7, 0.8],
+      shade: 1.1,
     });
-    face("emit_b", [x + 1.4, x + 3.8], [v1 - 4.8, v1 - 3.4], [2.8, 2.85], {
+    face("emit_b", [x + 1.2, x + 4], [v1 - 4.8, v1 - 2.8], [2.9, 2.95], {
       skip: "<|",
-      shade: 0.6,
+      shade: 0.8,
     });
-    x += 6.4;
+  }
+}
+/** What tells at the first look what is done in a room, also from the far side of the ship. */
+function trade(
+  pen: Pen,
+  along: Range,
+  z: Range,
+  kind: "medicine" | "tools" | "arms" | "straps",
+) {
+  const {
+      u: [u0, u1],
+      v: [v0, v1],
+    } = bay(
+      pen,
+      along,
+      z,
+      { medicine: 44, tools: 48, arms: 40, straps: 40 }[kind],
+      "metal",
+    ),
+    wide = u1 - u0,
+    shape = (
+      slot: StructureSlot,
+      points: readonly Pt2[],
+      depth: Range,
+      look: Look = {},
+    ) =>
+      pen.prism("wall.equipment", "paint", slot, "across", points, depth, {
+        skip: "<",
+        soft: [0.25, 0.3],
+        ...look,
+      }),
+    box = (
+      slot: StructureSlot,
+      u: Range,
+      v: Range,
+      depth: Range,
+      look: Look = {},
+    ) => shape(slot, octagon(u, v, 0), depth, look),
+    round = (x: number, y: number, r: number) =>
+      octagon([x - r, x + r], [y - r, y + r], r * 0.586),
+    flat = { skip: "<|", soft: [0, 0] as [number, number] },
+    lamp = (slot: "emit_a" | "emit_b", watts: number) => {
+      pen.box(
+        "wall.lamp",
+        "light",
+        slot,
+        "across",
+        [u0 + 1, u1 - 1],
+        [1.2, 2],
+        [v1 - 1.3, v1 - 0.3],
+        { skip: "<" },
+      );
+      pen.lamp((u0 + u1) / 2, 5, v1 - 2, watts, slot);
+    },
+    back = (shade: number) =>
+      box("dark", [u0, u1], [v0, v1], [1, 1.05], { ...flat, shade });
+  if (kind === "medicine") {
+    back(1.5);
+    // A lit cross on dark glass. On a narrow plate it hangs alone.
+    const s = Math.min(wide, v1 - v0 - 1.8, 13),
+      m = wide > 24 ? u0 + 0.6 + s / 2 : (u0 + u1) / 2,
+      c = v0 + (v1 - v0 - 1.8) / 2,
+      r = s / 2;
+    shape("primary", octagon([m - r, m + r], [c - r, c + r], 1.2), [1.05, 2]);
+    shape(
+      "dark",
+      octagon([m - r + 1, m + r - 1], [c - r + 1, c + r - 1], 0.8),
+      [2, 2.05],
+      { ...flat, shade: 1.3 },
+    );
+    const [arm, half] = [r * 0.66, r * 0.23];
+    // Three pieces that meet, so that nothing lies in one plane.
+    for (const [u, v] of [
+      [half, arm],
+      [arm, half],
+    ] as const)
+      box("emit_a", [m - u, m + u], [c - v, c + v], [2.05, u > v ? 2.5 : 2.6], {
+        shade: 1.2,
+        soft: [0, 0],
+      });
+    lamp("emit_a", 5);
+    if (wide <= 24) return;
+    const from = m + r + 1.4,
+      middle = v0 + (v1 - v0) * 0.46;
+    for (const up of [v0, middle])
+      box("metal", [from, u1], [up, up + 0.8], [1, 4]);
+    // Bottles with a label, and boxes with a stripe.
+    for (const [row, foot] of [v0 + 0.8, middle + 0.8].entries())
+      for (let x = from + 0.8, k = 0; x + 3.4 < u1; k++) {
+        if ((k + row) % 3 === 2) {
+          box("primary", [x, x + 3.6], [foot, foot + 3], [1.1, 3.5]);
+          box("accent", [x, x + 3.6], [foot + 1, foot + 1.9], [3.5, 3.55], {
+            ...flat,
+          });
+          x += 4.4;
+          continue;
+        }
+        const h = 3 + ((k * 2 + row) % 3) * 0.7,
+          glass = (["emit_a", "accent", "secondary"] as const)[(k + row) % 3]!;
+        box(glass, [x, x + 2], [foot, foot + h], [1.4, 3.3], { shade: 0.7 });
+        box("primary", [x, x + 2], [foot + 0.8, foot + 2], [3.3, 3.36], flat);
+        box("trim", [x + 0.5, x + 1.5], [foot + h, foot + h + 0.9], [1.9, 2.9]);
+        x += 2.9;
+      }
+    return;
+  }
+  if (kind === "straps") {
+    back(1.7);
+    box("metal", [u0 + 0.5, u1 - 0.5], [v1 - 3.4, v1 - 2.4], [1.05, 2.4]);
+    lamp("emit_b", 3);
+    // Coils of webbing, each with its buckle.
+    const n = Math.max(1, Math.floor((wide - 1) / 7.4)),
+      step = wide / n;
+    for (let k = 0; k < n; k++) {
+      const m = u0 + step * (k + 0.5),
+        r = Math.min(3, step / 2 - 0.3),
+        c = v1 - 4.4 - r,
+        slot = k % 2 ? "primary" : "accent";
+      shape(slot, round(m, c, r), [1.05, 2.2], { soft: [0.4, 0.4] });
+      shape("dark", round(m, c, r * 0.5), [2.2, 2.25], { ...flat, shade: 1.6 });
+      box(slot, [m - 0.8, m + 0.8], [v0 + 1.6, c - r + 0.6], [1.05, 1.9]);
+      box("metal", [m - 1.2, m + 1.2], [v0 + 0.6, v0 + 2.2], [1.05, 2.5]);
+      box("metal", [m - 0.4, m + 0.4], [c, v1 - 2.6], [2.2, 2.7]);
+    }
+    return;
+  }
+  if (kind === "arms") {
+    back(1.4);
+    lamp("emit_b", 4);
+    // Three lit rounds on dark glass. Real weapons are only where one can take them.
+    const high = v1 - v0 - 1.8,
+      n = wide > 24 ? 5 : 3,
+      step = Math.min(4.2, (wide - 1.6) / n),
+      m = (u0 + u1) / 2,
+      r = Math.min(wide / 2, (step * n) / 2 + 1);
+    shape("primary", octagon([m - r, m + r], [v0, v0 + high], 1.2), [1.05, 2]);
+    shape(
+      "dark",
+      octagon([m - r + 0.9, m + r - 0.9], [v0 + 0.9, v0 + high - 0.9], 0.8),
+      [2, 2.05],
+      { ...flat, shade: 1.3 },
+    );
+    for (let k = 0; k < n; k++) {
+      const x = m + step * (k - (n - 1) / 2),
+        w = step * 0.32,
+        at = (share: number) => v0 + 1.6 + (high - 3.2) * share;
+      // Rim, case and tip, with a gap between them.
+      box("emit_b", [x - w, x + w], [at(0), at(0.1)], [2.05, 2.5]);
+      box("emit_b", [x - w, x + w], [at(0.17), at(0.6)], [2.05, 2.6]);
+      shape(
+        "accent",
+        [
+          [x - w, at(0.66)],
+          [x + w, at(0.66)],
+          [x + w, at(0.78)],
+          [x + w * 0.35, at(1)],
+          [x - w * 0.35, at(1)],
+          [x - w, at(0.78)],
+        ],
+        [2.05, 2.6],
+        { shade: 1.4 },
+      );
+    }
+    return;
+  }
+  // Tools on a board, each over its own place.
+  back(1.4);
+  lamp("emit_b", 5);
+  const low = v0 + 1,
+    high = v1 - 2.4,
+    tools: { w: number; draw: (x: number) => void }[] = [
+      {
+        w: 4.4,
+        draw: (x) => {
+          // An open spanner.
+          box(
+            "metal",
+            [x + 1.5, x + 2.9],
+            [low + 0.6, high - 2.4],
+            [1.05, 2.2],
+          );
+          shape("metal", round(x + 2.2, low + 1.5, 1.5), [1.05, 2.3]);
+          shape("dark", round(x + 2.2, low + 1.5, 0.7), [2.3, 2.35], flat);
+          box("metal", [x + 0.6, x + 3.8], [high - 3, high - 1.7], [1.05, 2.4]);
+          for (const u of [x + 0.6, x + 2.7])
+            box("metal", [u, u + 1.1], [high - 1.7, high], [1.05, 2.4]);
+        },
+      },
+      {
+        w: 5,
+        draw: (x) => {
+          // A hammer.
+          box("accent", [x + 1.7, x + 3.3], [low, low + 5.4], [1.05, 2.4]);
+          box("metal", [x + 2.1, x + 2.9], [low + 5.4, high - 2], [1.05, 2.1]);
+          box("metal", [x + 0.2, x + 4.8], [high - 3.2, high], [1.05, 3], {
+            shade: 1.4,
+          });
+        },
+      },
+      {
+        w: 5,
+        draw: (x) => {
+          // Three drivers.
+          for (const [k, slot] of (
+            ["accent", "emit_b", "primary"] as const
+          ).entries()) {
+            const u = x + 0.4 + k * 1.6;
+            box(slot, [u, u + 1.1], [high - 3.6, high - 0.4], [1.05, 2.3], {
+              ...(slot === "emit_b" && { shade: 0.6 }),
+            });
+            box(
+              "metal",
+              [u + 0.35, u + 0.75],
+              [low + 1 + k * 0.9, high - 3.6],
+              [1.3, 1.8],
+            );
+          }
+        },
+      },
+      {
+        w: 9.6,
+        draw: (x) => {
+          // A saw.
+          const c = (low + high) / 2;
+          shape(
+            "metal",
+            [
+              [x + 3, c - 1.8],
+              [x + 9, c - 0.2],
+              [x + 9, c + 1.4],
+              [x + 3, c + 1.9],
+            ],
+            [1.05, 1.6],
+          );
+          box("accent", [x + 0.6, x + 3.2], [c - 2.4, c + 2.4], [1.05, 2.4]);
+          box("dark", [x + 1.4, x + 2.4], [c - 1.1, c + 1.1], [2.4, 2.45], {
+            ...flat,
+            shade: 1.6,
+          });
+        },
+      },
+    ];
+  for (let x = u0 + 0.2, k = 0, missed = 0; missed < tools.length; k++) {
+    const tool = tools[k % tools.length]!;
+    if (x + tool.w > u1) {
+      missed++;
+      continue;
+    }
+    missed = 0;
+    tool.draw(x);
+    x += tool.w + 0.2;
   }
 }
 /** A dark field with louvres, or with ducts, in a frame that stands out. */
@@ -561,25 +838,49 @@ const DRESSED: Record<string, readonly WallKind[]> = {
     lounge: ["shelf", "poster", "shelf", "clock", "poster", "screen"],
     galley: ["shelf", "clock", "shelf", "poster", "red"],
     quarters: ["shelf", "poster", "clock", "shelf"],
-    medbay: ["monitors", "shelf", "screen"],
+    medbay: ["medicine", "monitors", "shelf", "screen"],
     hydro: ["gauge", "shelf", "switches"],
     corridor: ["poster", "red", "screen", "switches", "shelf"],
-    airlock: ["red", "switches", "screen"],
+    airlock: ["hooks", "red", "switches", "screen"],
+    cell: ["screen", "red"],
+    armory: ["arms", "red", "arms", "screen"],
     washroom: ["mirror", "poster", "shelf"],
     suits: ["hooks", "gauge", "hooks", "red"],
   },
-  WORKS: readonly WallKind[] = ["gauge", "red", "switches", "shelf"];
+  WORKS: readonly WallKind[] = ["gauge", "red", "switches", "shelf"],
+  /** What says at the first look what a room is for. It takes the free plate that the
+   * camera sees best, and there also a narrow one beside a door. */
+  TRADE: Record<string, WallKind> = {
+    medbay: "medicine",
+    workshop: "tools",
+    armory: "arms",
+    cargo: "straps",
+    airlock: "hooks",
+    suits: "hooks",
+  };
+/** From this width on a plate can wear something, texels: a narrow thing, or any. */
+export const NARROW_PLATE = 9;
+const WIDE_PLATE = 16;
 /** What hangs on the plates of a room: never the same twice in a row, and nothing
  * behind something high that stands against the wall. Every third one stays plain. */
 export function wallEquipment(
   plates: readonly WallPlate[],
-  { rooms, stands = [], doors }: StructureInput,
+  { rooms, stands = [], buttons = [], doors }: StructureInput,
 ) {
   const out = new Map<string, WallKind>();
-  rooms.forEach(({ id, use = "", works }, nth) => {
-    const hidden = ({ at: [x, y] }: WallPlate) =>
+  rooms.forEach(({ id, use = "", works, rect }, nth) => {
+    const hidden = ({ at: [x, y], w }: WallPlate) =>
+        buttons.some(
+          ({ room, at }) =>
+            room === id && Math.hypot(at[0] - x, at[1] - y) < w / 32 + 0.15,
+        ) ||
         stands.some(
           ([x0, y0, x1, y1]) =>
+            // What stands on the other side of the wall hides nothing here.
+            (x0 + x1) / 2 > rect[0] &&
+            (x0 + x1) / 2 < rect[2] &&
+            (y0 + y1) / 2 > rect[1] &&
+            (y0 + y1) / 2 < rect[3] &&
             Math.hypot(
               Math.max(x0 - x, 0, x - x1),
               Math.max(y0 - y, 0, y - y1),
@@ -592,7 +893,8 @@ export function wallEquipment(
             Math.hypot(x - (a[0] + b[0]) / 2, y - (a[1] + b[1]) / 2),
           ),
         ),
-      own = plates.filter(({ room }) => room === id),
+      all = plates.filter(({ room }) => room === id),
+      own = all.filter(({ w }) => w >= WIDE_PLATE),
       // The camera sees the walls that look at it; those are dressed first.
       rank = (p: WallPlate) =>
         (hidden(p) ? 4 : 0) +
@@ -613,6 +915,15 @@ export function wallEquipment(
       .forEach(({ key }, k) =>
         out.set(key, kinds[(first + k) % kinds.length]!),
       );
+    const trade = TRADE[use];
+    if (!trade) return;
+    const [best, second] = all
+      .filter((p) => p.away && !hidden(p))
+      .sort((p, q) => q.w - p.w || (p.key < q.key ? -1 : 1));
+    if (best) out.set(best.key, trade);
+    // Two narrow ones on both sides of a door: something else hangs on the other.
+    if (second && best && second.w < WIDE_PLATE && best.w < WIDE_PLATE)
+      out.set(second.key, trade);
   });
   return out;
 }
