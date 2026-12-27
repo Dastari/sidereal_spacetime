@@ -151,6 +151,12 @@ const DUCK = {
     elbows: -0.55,
   },
 };
+/** Aiming on the spot, one foot stands ahead of the other, apart, and the knees give a little. */
+const GUARD = {
+  R: { side: 0.03, ahead: -0.13 },
+  L: { side: -0.03, ahead: 0.15 },
+  sink: 0.03,
+};
 /** Closer to the deck than this counts as touching it. */
 const TOUCH = 0.005;
 
@@ -367,6 +373,8 @@ export function createCrewStride(
     ducking = new Spring(),
     /** How far the hips of a ducking body are behind its feet. */
     seated = new Spring(),
+    /** How far the knees of an aiming body give. */
+    guard = new Spring(),
     shift = new Spring(),
     facing = new Spring();
   const travelled = Vector3.Zero(),
@@ -1296,6 +1304,22 @@ export function createCrewStride(
         q1.multiplyToRef(f.foot.rotationQuaternion!, f.rotation);
         f.rotation.multiplyToRef(f.toe.rotationQuaternion!, f.toeRotation);
       }
+
+      // -------------------------------------------------- a firm stand to shoot from
+      const guarded = input.aiming && input.stance === "stand" && !uneven;
+      guard.to(guarded ? 1 : 0, 0.09, dt);
+      if (guard.x > 1e-4) {
+        pelvisAt.y -= GUARD.sink * guard.x;
+        turn(pelvisAt, rootInv, pelvis.position);
+      }
+      if (guarded && !moving)
+        for (const f of feet) {
+          const { side, ahead } = GUARD[f.side];
+          v3.copyFromFloats(side, 0, -ahead);
+          Vector3.TransformNormalToRef(v3, rigToDeck, v4);
+          f.asideX = v4.x;
+          f.asideZ = v4.z;
+        }
 
       // -------------------------------------------------- standing steps
       if (!moving) {

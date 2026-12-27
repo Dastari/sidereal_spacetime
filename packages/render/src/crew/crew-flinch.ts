@@ -93,6 +93,12 @@ export function createCrewFlinch(
       const side = Math.abs(dx) > 0.35 ? Math.sign(dx) : twist.x > 0 ? -1 : 1;
       twist.push(side * strength * TWIST);
     },
+    /** The push of its own gun: straight back, more with the shoulder the stock lies on. */
+    kick(strength: number) {
+      if (!(strength > 0)) return;
+      z.push(strength);
+      twist.push(strength * TWIST);
+    },
     /** Which way the body goes down after a blow just now: on its back, on its face, or as it likes. */
     get falls(): "back" | "front" | undefined {
       if (!last || last.ago > 1 || Math.abs(last.z) < 0.5) return undefined;
