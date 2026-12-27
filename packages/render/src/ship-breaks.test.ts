@@ -1,0 +1,88 @@
+import { expect, it } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { createShipWoundLayer } from "./prefab-ship/ship-wounds";
+import { Shape, type CombatBatch } from "./ship-activation-batch";
+import { shipFx } from "./ship-breaks";
+
+const doc = prefabById("fed.s.wren")!,
+  catalog = prefabComponentCatalogFor("ship-components-v1@4");
+
+function stage() {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    hull = MeshBuilder.CreateBox("hull", { size: 7, height: 5 }, scene);
+  hull.parent = root;
+  const layer = createShipWoundLayer(scene, root, doc, catalog, {
+      exteriorOnly: true,
+    }),
+    fx = shipFx(scene);
+  let drawn: Shape[] = [];
+  const batch = {
+    strip: (s: Shape) => void drawn.push(s),
+    piece: (s: Shape) => void drawn.push(s),
+    flash: () => void drawn.push(Shape.Flash),
+  } as unknown as CombatBatch;
+  /** How many of each shape stand in the picture at this moment. */
+  const look = (now: number) => {
+    drawn = [];
+    fx.draw(batch, { x: 0, y: 0 }, now, 1, 1, false);
+    return (shape: Shape) => drawn.filter((s) => s === shape).length;
+  };
+  return { scene, root, layer, fx, look };
+}
+
+it("opens the hull when the shot is there, and a repair ends the fire", () => {
+  const { scene, root, layer, fx, look } = stage();
+  fx.fighting = true;
+  layer.set("", 0);
+  // The row is there at once, the shell in half a second.
+  fx.landing.set(root, 500);
+  for (const t of [10, 20, 480]) layer.set("55,31|turret", t);
+  expect(look(490)(Shape.Gas)).toBe(0);
+  for (const t of [510, 520]) layer.set("55,31|turret", t);
+  const then = look(1500);
+  expect(then(Shape.Gas)).toBeGreaterThan(0);
+  expect(then(Shape.Billow)).toBeGreaterThan(0);
+  // The turret is mended, the hole is not.
+  layer.set("55,31|", 1600);
+  layer.set("55,31|", 1610);
+  const after = look(6000);
+  expect(after(Shape.Billow)).toBe(0);
+  scene.dispose();
+});
+
+it("does not blow up what was already broken when it came into view", () => {
+  const { scene, layer, fx, look } = stage();
+  layer.set("55,31|turret|x", 0);
+  layer.set("55,31|turret|x", 10);
+  const seen = look(1000);
+  expect(seen(Shape.Gas) + seen(Shape.Fire) + seen(Shape.Billow)).toBe(0);
+  // It still sparks now and then, and stops with the ship.
+  expect(fx.busy).toBe(true);
+  layer.dispose();
+  expect(fx.busy).toBe(false);
+  scene.dispose();
+});
+
+it("takes a lost ship apart in a row of blasts and lets the wreck burn out", () => {
+  const { scene, layer, fx, look } = stage();
+  layer.set("", 0);
+  layer.set("55,31||x", 10);
+  layer.set("55,31||x", 20);
+  let most = 0;
+  for (let t = 30; t < 4000; t += 50)
+    most = Math.max(most, look(t)(Shape.Fire));
+  expect(most).toBeGreaterThan(8);
+  // Told again with one hole more: it does not end twice.
+  layer.set("55,31 -56,-1||x", 4100);
+  look(120_000);
+  layer.set("55,31 -56,-1||x", 120_100);
+  expect(look(121_000)(Shape.Fire)).toBe(0);
+  expect(fx.busy).toBe(false);
+  scene.dispose();
+});

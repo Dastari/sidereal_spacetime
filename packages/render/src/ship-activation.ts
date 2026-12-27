@@ -11,12 +11,8 @@ import {
   type ShieldImpactEvent,
   type StationField,
 } from "./ship-shield-wave";
-import {
-  createShipImpacts,
-  SIZE_GAIN,
-  type ImpactKind,
-  type ShipImpacts,
-} from "./ship-impacts";
+import { shipFx } from "./ship-breaks";
+import { SIZE_GAIN, type ImpactKind, type ShipImpacts } from "./ship-impacts";
 import type { StruckQuery } from "./struck-surface";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
@@ -781,7 +777,9 @@ export function createMountEffects(scene: Scene) {
     ShipPrefabDocumentV1,
     ReturnType<typeof mountOrigins>
   >();
-  const hits = createShipImpacts();
+  const fx = shipFx(scene),
+    hits = fx.impacts;
+  fx.fighting = true;
   /** The frame that a shield counts its places in. */
   let fieldOf: (id: string) => ReturnType<typeof resolveField> = () =>
     undefined;
@@ -1011,7 +1009,18 @@ export function createMountEffects(scene: Scene) {
           s * origin.x +
           c * origin.z -
           Math.cos(yaw + heading) * range;
-        if (b.hit) b.shield = shieldAt(b);
+        if (b.hit) {
+          b.shield = shieldAt(b);
+          // Holes show when the shot is there, not when it is fired.
+          const root =
+            !b.shield &&
+            frame.struck?.(b.endX - frame.x, b.endZ + frame.y)?.root;
+          if (root)
+            fx.landing.set(
+              root,
+              Math.max(fx.landing.get(root) ?? 0, b.start + b.travel),
+            );
+        }
         pool.push(b);
       }
       initialized = true;
@@ -1141,7 +1150,7 @@ export function createMountEffects(scene: Scene) {
       const missiles = frame.missiles ?? empty,
         impacts = frame.ordnanceImpacts ?? empty,
         fields = frame.shieldImpacts ?? empty;
-      if (missiles.length || impacts.length || fields.length)
+      if (missiles.length || impacts.length || fields.length || fx.busy)
         batch ??= createCombatBatch(scene);
       if (batch) {
         ordnance(
@@ -1168,7 +1177,7 @@ export function createMountEffects(scene: Scene) {
         );
         // Aboard, the outside of the own ship is not in the picture.
         if (!frame.cabin)
-          hits.draw(
+          fx.draw(
             ...([batch, frame, now, pass.scale] as const),
             ...([frame.pieces ?? 1, reduced] as const),
           );
