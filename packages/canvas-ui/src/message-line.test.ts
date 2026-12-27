@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { gameMessages } from "./game-messages";
 import { createMessageMemory, type Message } from "./message-line";
 
 const say = (id: string, more: Partial<Message> = {}): Message => ({
@@ -75,4 +76,32 @@ it("answers a press at once, whatever else it says", () => {
       100,
     ).line?.id,
   ).toBe(refused.id);
+});
+
+it("a running skill and a place nearby speak in the line too, and stay sent away", () => {
+  const said = createMessageMemory(),
+    line = (skill: string | undefined, t: number, near = false) =>
+      said.read(
+        gameMessages({
+          skill,
+          near: near
+            ? { id: "gate", name: "Bise", text: "Near", lasting: true }
+            : undefined,
+          select: () => {},
+        }),
+        t,
+      );
+  expect(line("At 130%: Reactor 63%", 0, true).line?.text).toBe(
+    "At 130%: Reactor 63%",
+  );
+  const { id } = line("At 130%: Reactor 62%", 1000).line!;
+  said.dismiss(id);
+  const now = line("At 130%: Reactor 9%", 2000, true);
+  expect(now.signs.map((m) => m.text)).toEqual(["At 130%: Reactor 9%"]);
+  expect(now.line).toMatchObject({
+    title: "BISE",
+    action: { label: "Select" },
+  });
+  // Nothing else is chosen: it stays until the place is chosen or left behind.
+  expect(line(undefined, 60_000, true).line?.title).toBe("BISE");
 });
