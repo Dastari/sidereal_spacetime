@@ -85,13 +85,17 @@ void main(){
  // Each octave repeats after a whole turn, even as two area looks blend.
  vec2 threads=q*15.+(mid.rg-.5)*.62+place.zw*4.;
  vec2 puffs=q*7.+(mid.gr-.5)*.24+(big.rg-.5)*.20+place.wz*2.;
+ // At the default scale a 0.5-0.75 m cell spans up to two texels at 15x before
+ // the bend. Filter the folds before shading the narrow rim, or the sheet
+ // magnifies single bright cells into steps. Puffs turn about half as fast.
  vec4 fine;
- if(smoke<=.001)fine=texture2DLodEXT(areaNoise,threads,0.);
- else if(smoke>=.999)fine=texture2DLodEXT(areaNoise,puffs,0.);
- else fine=mix(texture2DLodEXT(areaNoise,threads,0.),texture2DLodEXT(areaNoise,puffs,0.),smoke);
+ if(smoke<=.001)fine=texture2DLodEXT(areaNoise,threads,2.);
+ else if(smoke>=.999)fine=texture2DLodEXT(areaNoise,puffs,1.);
+ else fine=mix(texture2DLodEXT(areaNoise,threads,2.),texture2DLodEXT(areaNoise,puffs,1.),smoke);
  float cloud=big.r*.42+mid.g*.36+fine.g*.22;
  float lane=smoothstep(.36,.68,cloud);
- float thread=smoothstep(.45,.95,1.-abs(fine.r*2.-1.))*.6+fine.b*.4;
+ // Widen the crest but keep its integral over the red channel near .18.
+ float thread=smoothstep(.22,1.,1.-abs(fine.r*2.-1.))*.46+fine.b*.4;
  float hole=clamp(-body.z,0.,1.);
  float heap=smoothstep(0.,1.1,body.z);
  float stir=clamp(body.w,0.,1.);
