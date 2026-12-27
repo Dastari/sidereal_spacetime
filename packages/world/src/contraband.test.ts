@@ -355,12 +355,23 @@ describe("the open port", () => {
     houseShot(f.ctx, "me", hit);
     step();
     expect(stun).not.toHaveBeenCalled();
-    eyes.mockReturnValue([
-      { id: "post:heavy", kind: "guard", x: trader.x, y: trader.y, yaw: 0 },
-    ]);
-    step();
-    step();
-    expect(stun).toHaveBeenCalledTimes(1);
+    eyes.mockRestore();
+    const guards = witness
+      .eyesOn(f.ctx, STATION, port, trader.deck, [], witness.nowMs(f.ctx))
+      .filter(({ kind }) => kind === "guard");
+    expect(guards).toHaveLength(2);
+    // Step into each posted guard's view. The second guard can see us too,
+    // but a single witnessed shot only triggers one stun.
+    for (const guard of guards) {
+      f.stand([
+        trader.deck,
+        guard.x + Math.sin(guard.yaw),
+        guard.y + Math.cos(guard.yaw),
+      ]);
+      expect(witness.witnesses(f.ctx, "me", false)).toContainEqual(guard);
+      step();
+      expect(stun).toHaveBeenCalledTimes(1);
+    }
     expect(barred(f.ctx.db, "me", STATION)).toBe(true);
   });
   it("keeps a witnessed lock dispute personal and bars only a witnessed shooter until departure", () => {
