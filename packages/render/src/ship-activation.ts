@@ -557,15 +557,17 @@ function drawBurst(
         colour,
         energy * (rail ? 2.4 : heavy ? 2.05 : 1.5),
       );
-      // Its light on the hull it stands on.
-      batch.piece(
-        Shape.Wash,
-        mx - frame.x,
-        barrel.y + 0.2,
-        mz + frame.y,
-        ...([rail ? 9 : heavy ? 7.5 : 3.2, 0, colour] as const),
-        ...([energy * (rail || heavy ? 0.6 : 0.4), 0] as const),
-      );
+      // Its light on the hull it stands on: one for the whole shot, and faint for quick guns,
+      // or three of them flicker a pale bow to white.
+      if (k === 0)
+        batch.piece(
+          Shape.Wash,
+          mx - frame.x,
+          barrel.y + 0.2,
+          mz + frame.y,
+          ...([rail ? 9 : heavy ? 7.5 : 3.2, 0, colour] as const),
+          ...([energy * (rail || heavy ? 0.35 : 0.12), 0] as const),
+        );
       if (heavy || rail)
         batch.strip(
           Shape.Trail,
