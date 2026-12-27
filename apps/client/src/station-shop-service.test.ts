@@ -672,12 +672,32 @@ it("shows test credits only when the server offers them, and no goods once out o
   });
 });
 it("an old counter cannot display another station's visitors and route jobs", () => {
-  const {connection}=world("orion-quartermaster");
+  const { connection } = world("orion-quartermaster");
   expect(windows.read().jobs.length).toBeGreaterThan(0);
   Object.assign(connection.db, {
-    visibleStationShops:rows([{stationId:"s2",planId:"tumbe",shopId:"outpost-trader",open:true}]),
-    visibleStationDeliveries:rows([{stationId:"s2",route:"supply",captainNews:"At the berth",lastRaid:BigInt(NOW-1000)*1000n,previousRaid:0n,arrivesMicros:BigInt(NOW+600000)*1000n,loaded:true,goods:"[]"}]),
-    visibleStationPurse:rows([{stationId:"s2",credits:3000n,sinceMicros:BigInt(NOW)*1000n}]),
+    visibleStationShops: rows([
+      {
+        stationId: "s2",
+        planId: "tumbe",
+        shopId: "outpost-trader",
+        open: true,
+      },
+    ]),
+    visibleStationDeliveries: rows([
+      {
+        stationId: "s2",
+        route: "supply",
+        captainNews: "At the berth",
+        lastRaid: BigInt(NOW - 1000) * 1000n,
+        previousRaid: 0n,
+        arrivesMicros: BigInt(NOW + 600000) * 1000n,
+        loaded: true,
+        goods: "[]",
+      },
+    ]),
+    visibleStationPurse: rows([
+      { stationId: "s2", credits: 3000n, sinceMicros: BigInt(NOW) * 1000n },
+    ]),
   });
   expect(windows.read().trade).toBeUndefined();
   expect(windows.read().jobs).toEqual([]);
@@ -906,6 +926,7 @@ it("counts Chits at a quartermaster and hands on its job", async () => {
   });
   windows.actions.jobs.claim("patrol-federation");
   await settled();
+  expect(windows.read().notice.text).toMatch(/thank you for the patrol/i);
   windows.actions.jobs.drop("patrol-federation");
   await settled();
   expect(w.claimStationJob).toHaveBeenCalledTimes(1);
@@ -914,6 +935,14 @@ it("counts Chits at a quartermaster and hands on its job", async () => {
   world("weapons");
   expect(windows.read()).toMatchObject({ currency: "credits", balance: 900 });
   expect(windows.read().faction).toBeUndefined();
+});
+it("names the escort on acceptance, payment and cancellation", async () => {
+  world("orion-quartermaster");
+  for (const action of ["take", "claim", "drop"]) {
+    windows.actions.jobs[action]("escort-orion-quartermaster-supply");
+    await settled();
+    expect(windows.read().notice.text).toMatch(/escort/i);
+  }
 });
 it("closes the quartermaster to an enemy of the faction, and no other shop", () => {
   const ownFactions = [{ id: "federation", hostile: true }];

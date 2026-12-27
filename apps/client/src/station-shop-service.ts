@@ -47,7 +47,11 @@ import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { LEVELS, SKILL_RANKS, SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
+import {
+  jobWages,
+  stationJob,
+  STATION_JOBS,
+} from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
@@ -1259,22 +1263,33 @@ export function openStationShopService(
     },
     jobs: {
       take: (jobId: string) =>
-        void order("Patrol taken. The marker shows the first point.", () =>
-          connection.reducers.takeStationJob({
-            jobId,
-            operationId: createOperationId(),
-          }),
+        void order(
+          stationJob(jobId)?.kind === "escort"
+            ? "Escort taken. Meet the ship at the marker."
+            : "Patrol taken. The marker shows the first point.",
+          () =>
+            connection.reducers.takeStationJob({
+              jobId,
+              operationId: createOperationId(),
+            }),
         ),
       claim: (jobId: string) =>
-        void order("Paid. Thank you for the patrol.", () =>
-          connection.reducers.claimStationJob({
-            jobId,
-            operationId: createOperationId(),
-          }),
+        void order(
+          stationJob(jobId)?.kind === "escort"
+            ? "Paid. Thank you for the escort."
+            : "Paid. Thank you for the patrol.",
+          () =>
+            connection.reducers.claimStationJob({
+              jobId,
+              operationId: createOperationId(),
+            }),
         ),
       drop: (jobId: string) =>
-        void order("Patrol given up", () =>
-          connection.reducers.dropStationJob({ jobId }),
+        void order(
+          stationJob(jobId)?.kind === "escort"
+            ? "Escort given up"
+            : "Patrol given up",
+          () => connection.reducers.dropStationJob({ jobId }),
         ),
     },
     ...(shopId === SHIP_BUILD_SHOP_ID
