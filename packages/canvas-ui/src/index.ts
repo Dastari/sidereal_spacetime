@@ -1117,7 +1117,7 @@ export function createGameUI(
     if (
       (code === "Enter" || code === "NumpadEnter") &&
       canChat() &&
-      !windowOpen()
+      !blocksChat()
     ) {
       chat!.start();
       return true;
@@ -1412,13 +1412,12 @@ export function createGameUI(
     }
     return false;
   };
-  /** A window, a menu or a talk has the controller and the thumbs. */
-  const windowOpen = () =>
+  // Inventory shares the screen with chat. Its focused fields still own Enter through ui.blocked().
+  const blocksChat = () =>
     !!chat?.open() ||
     !!state.trade ||
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
-    !!inventory?.isOpen() ||
     // With a mouse the list is beside the flight; with a controller it has the buttons.
     (comms.isOpen() && ui.inputModality === "gamepad") ||
     flightInfo.open ||
@@ -1428,6 +1427,7 @@ export function createGameUI(
     tactical.open ||
     menu ||
     ui.blocked();
+  const windowOpen = () => !!inventory?.isOpen() || blocksChat();
   controls.situation = () =>
     state.eva ? "eva" : state.seated ? "helm" : "foot";
   controls.toInterface = ({ id }) => {
@@ -4298,8 +4298,13 @@ export function createGameUI(
         w - 48,
       );
     touch.draw();
-    if (canChat() && !menu && !inventory?.isOpen() && !comms.isOpen()) {
-      chat?.draw(Math.max(180, Math.min(h - 16, (hudReadings?.y ?? h) - 10)));
+    const besideWindow =
+      !!inventory?.isOpen() || comms.isOpen() || !!objectDetails?.isOpen();
+    if (canChat() && !menu && (!besideWindow || chat?.open())) {
+      chat?.draw(
+        Math.max(180, Math.min(h - 16, (hudReadings?.y ?? h) - 10)),
+        besideWindow,
+      );
     }
     if (
       ui.keyboard &&
