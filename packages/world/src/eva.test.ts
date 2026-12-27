@@ -649,29 +649,82 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     expect(device("lock")).toBe("depressurising");
   });
 
-  it("waits for a late disconnected doorway body in a large aboard crowd", () => {
+  it("sees somebody in the door in a large crowd, and lets nobody who left the game hold it (#2489)", () => {
     for (let n = 0; n < 300; n++)
       addCharacter("crowd-" + n, third, "wren", [0, 0]);
     addCharacter("late", third, "wren", innerDoor.center);
-    const late = ctx.db.character.id.find("late");
-    ctx.db.character.id.update({ ...late, connected: false });
     suitUp("cap");
-    suitUp("late");
     place("cap", panel("btn-lock-in").front);
     press("btn-lock-in");
-    for (let n = 0; n < 80; n++) {
-      now += 50_000n;
-      stepShipLogic(ctx);
-    }
+    const steps = (count: number) => {
+      for (let n = 0; n < count; n++) {
+        now += 50_000n;
+        stepShipLogic(ctx);
+      }
+    };
+    steps(80);
     expect(doorOpen("door-inner")).toBe(true);
     expect(doorOpen("door-outer")).toBe(false);
-    place("late", [0, 0]);
-    for (let n = 0; n < 70; n++) {
+    const late = ctx.db.character.id.find("late");
+    ctx.db.character.id.update({ ...late, connected: false });
+    steps(6);
+    expect(doorOpen("door-inner")).toBe(false);
+    // They stand on the deck beside it and never in the lock, which has no air now.
+    const { localX, localY } = ctx.db.character.id.find("late"),
+      out = Math.hypot(
+        localX - innerDoor.center[0],
+        localY - innerDoor.center[1],
+      );
+    expect(out).toBeGreaterThan(0.9);
+    expect(out).toBeLessThan(1.9);
+    expect(
+      binding().logic!.chambers.some((c) => inChamber(c, [localX, localY])),
+    ).toBe(false);
+    steps(64);
+    expect(doorOpen("door-outer")).toBe(true);
+  });
+
+  it("lets nobody who left the game while floating in the outer door hold it (#2489)", () => {
+    addCharacter("mate", other, "wren", [0, 0]);
+    suitUp("mate");
+    suitUp("cap");
+    place("cap", panel("btn-lock-in").front);
+    press("btn-lock-in");
+    ticks(80);
+    expect(doorOpen("door-outer")).toBe(true);
+    const door = binding().logic!.doors.find((d) => d.exterior)!,
+      motion = ctx.db.shipWorldMotion.shipId.find("wren");
+    ctx.db.constructionLocation.characterId.delete("mate");
+    ctx.db.evaBody.insert({
+      ...{ characterId: "mate", owner: other, systemId: "sol" },
+      ...{ cellX: 0n, cellY: 0n, phase: "local", anchorShipId: "wren" },
+      ...{ x: motion.x, y: motion.y, vx: 0, vy: 0, heading: 0 },
+      ...{ localX: door.center[0], localY: door.center[1], localHeading: 0 },
+      ...{ refShipId: "wren", refVx: 0, refVy: 0, revision: 1n },
+    });
+    place("cap", panel("btn-lock-in").front);
+    press("btn-lock-in");
+    for (let n = 0; n < 10; n++) {
       now += 50_000n;
       stepShipLogic(ctx);
     }
-    expect(doorOpen("door-inner")).toBe(false);
     expect(doorOpen("door-outer")).toBe(true);
+    ctx.db.character.id.update({
+      ...ctx.db.character.id.find("mate"),
+      connected: false,
+    });
+    for (let n = 0; n < 10; n++) {
+      now += 50_000n;
+      stepShipLogic(ctx);
+    }
+    expect(doorOpen("door-outer")).toBe(false);
+    const body = ctx.db.evaBody.characterId.find("mate");
+    expect(
+      evaBodyBlocked(binding().eva, [body.localX, body.localY], new Set()),
+    ).toBe(false);
+    expect(Math.hypot(body.x - motion.x, body.y - motion.y)).toBeGreaterThan(
+      0.9,
+    );
   });
 
   it("checks a late local-EVA obstruction beyond 512 bodies and clears it normally", () => {
