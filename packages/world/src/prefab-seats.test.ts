@@ -197,6 +197,16 @@ test("a pack and a belt stay on in bed, and can be put on there", () => {
     expect(f.db.couchSeat.rows).toHaveLength(1);
   }
 });
+test("a seat out of reach is refused in words, not as a fault of the server", () => {
+  const f = fixture();
+  f.db.character.rows[0].localX += 40;
+  expect(() => f.transact()).toThrow(
+    expect.objectContaining({
+      name: "SenderError",
+      message: "Move closer to the object",
+    }),
+  );
+});
 test("who asks to stand always gets up, whatever became of the bed", () => {
   for (const spoil of [
     (f: ReturnType<typeof fixture>) => {
