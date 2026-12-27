@@ -1176,10 +1176,10 @@ it("runs one capped blast recovery, keeps the switch independent and clears it o
 });
 
 it("holds the r014 one-shots and restores the earlier hull hit", () => {
-  const { sound, starts } = graph();
+  const { sound, voices } = graph();
   for (const cue of all) if (soundscapeSounds.has(cue)) sound.play(cue);
   expect(
-    starts.map((n) => (n.buffer as unknown as { url: string })?.url),
+    voices().map((n) => (n.buffer as unknown as { url: string })?.url),
   ).toEqual([shipUrl("hull-hit")]);
   sound.dispose();
 });
