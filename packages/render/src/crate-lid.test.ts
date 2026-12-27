@@ -1,5 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Quaternion, Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
@@ -7,8 +9,10 @@ import { expect, it } from "vitest";
 import { openCrate, Solid, type CrateWay } from "./crate-lid";
 import { wayInto } from "./crew/crew-stow";
 import { hideRanges, wholeIndices } from "./hidden-ranges";
-import { swinging } from "./open-crate";
+import { leafSlides, swinging } from "./open-crate";
 
+/** From the middle of a crate to the body. */
+const STANDS = 1.36;
 /** As the models are built: feet, a solid block, a frame on top and a panel in front. */
 function closed(w: number, h: number, d: number) {
   const crate = new Solid(),
@@ -68,7 +72,7 @@ it.each([
       const path = wayInto(
           opening,
           load,
-          new Vector3(3, 1, 3.2),
+          new Vector3(3, 1, 2 + STANDS),
           Quaternion.Identity(),
         ),
         box = ({ at, turn, scale }: typeof path.inside) => {
@@ -98,7 +102,11 @@ it.each([
       // Before that it is quite outside.
       if (way === "lid")
         expect(over("y")[0]).toBeGreaterThan(open.hollow.max[1]);
-      else expect(over("z")[0]).toBeGreaterThan(d / 2);
+      else {
+        // Nothing of it is in the chest, and it goes in over the floor.
+        expect(over("z")[1]).toBeLessThan(STANDS - 0.2);
+        expect(path.held!.at.y).toBeGreaterThanOrEqual(path.inside.at.y);
+      }
     }
   },
 );
@@ -139,5 +147,43 @@ it("two who leave things out of one batch give back only their own", () => {
   expect([...wholeIndices(mesh)!]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   hideRanges(mesh, wreck, []);
   expect([...mesh.getIndices()!]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  engine.dispose();
+});
+
+it("the leaves of a front slide aside, and swing where something stands in their way", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const camera = new FreeCamera("eye", new Vector3(6, 6, 6), scene);
+  camera.setTarget(Vector3.Zero());
+  const wall = CreateBox("wall", { width: 0.2, height: 4, depth: 4 }, scene);
+  wall.position.set(0.7, 1, 0);
+  scene.render();
+  const slides = (side: number) =>
+    leafSlides(
+      scene,
+      Matrix.Identity(),
+      [side * 0.4, 0, 0.5] as const,
+      side,
+      0.5,
+    );
+  expect(slides(1)).toBe(0);
+  expect(slides(-1)).toBe(-0.5);
+
+  const leaf = { rotation: new Vector3(), position: new Vector3(-0.4, 0, 0.5) },
+    free = { mesh: leaf, axis: "y" as const, opens: -1.9, slides: -0.5 };
+  const { opening, step } = swinging(
+    () => Matrix.Identity(),
+    { way: "front", hollow: { min: [0, 0, 0], max: [1, 1, 1] } },
+    [free],
+  );
+  opening.hold();
+  for (let i = 0; i < 30; i++) step(0.02);
+  expect(leaf.position.x).toBeCloseTo(-0.9);
+  expect(leaf.position.z).toBeGreaterThan(0.55);
+  opening.release();
+  for (let i = 0; i < 30; i++) step(0.02);
+  expect(leaf.position.asArray()).toEqual([-0.4, 0, 0.5]);
+  expect(leaf.rotation.y).toBe(0);
   engine.dispose();
 });

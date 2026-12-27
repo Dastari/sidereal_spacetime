@@ -14,6 +14,8 @@ export interface LoadPose {
 export interface WayIn {
   over: LoadPose;
   inside: LoadPose;
+  /** Through an open front: it is held so far over its place until it is in. */
+  held?: LoadPose;
   /** Height of the edge or of the floor that it goes over, in render space. */
   edgeY: number;
 }
@@ -25,6 +27,10 @@ const TURNS = [false, true].flatMap((stands) =>
 );
 /** Over the edge, or before the front, before it goes in, metres. */
 const CLEAR_M = 0.07;
+/** Through a front it goes in this much over the floor, and the arms need not go down before that. */
+const HELD_M = 0.3,
+  /** From the middle of the body to what it holds. */
+  CHEST_M = 0.24;
 /** So far behind the front it comes to rest. */
 const BEHIND_M = 0.12;
 /** Off the crate when nothing of it opens: a shelf, a magazine. */
@@ -99,9 +105,16 @@ export function wayInto(
           min[1] + sy / 2,
           Math.max(min[2] + sz / 2, max[2] - BEHIND_M - sz / 2),
         ),
+    up = lid
+      ? 0
+      : Math.min(HELD_M, Math.max(0, max[1] - 0.02 - inside.y - sy / 2)),
     over = lid
       ? new Vector3(inside.x, max[1] + CLEAR_M + sy / 2, inside.z)
-      : new Vector3(inside.x, inside.y + 0.02, max[2] + CLEAR_M + sz / 2);
+      : new Vector3(
+          inside.x,
+          inside.y + up,
+          Math.min(max[2] + CLEAR_M, from.z - CHEST_M - sz) + sz / 2,
+        );
   const pose = (at: Vector3): LoadPose => {
     const m = Matrix.Compose(Vector3.One(), turn, at).multiply(frame);
     return {
@@ -113,6 +126,7 @@ export function wayInto(
   return {
     over: pose(over),
     inside: pose(inside),
+    held: lid ? undefined : pose(inside.add(new Vector3(0, up, 0))),
     edgeY: Vector3.TransformCoordinates(
       new Vector3(0, lid ? max[1] : min[1], 0),
       frame,

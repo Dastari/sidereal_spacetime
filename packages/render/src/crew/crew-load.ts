@@ -88,6 +88,20 @@ const DOWN_S = 0.24,
  * way back, once the lid is up. */
 const STOW = { over: [0.14, 0.6], down: [0.66, 1.16], off: 1.2 } as const,
   FETCH = { up: [0.34, 0.86], back: [0.86, 1.28], shut: 0.98 } as const;
+/** The same through an open front: in, and only then down to its floor. */
+const SHELVE = { down: [0.66, 1.5], off: 1.54 } as const,
+  UNSHELVE = { up: [0.4, 1.2], back: [1.2, 1.62], shut: 1.36 } as const,
+  /** The part of the way that is through the front. */
+  IN = 0.62;
+/** One goes down only while it is behind the front, seconds. */
+const INSIDE = { stow: 1, fetch: 0.74 } as const;
+/** The way from before the storage to its place there. */
+const passing = ({ over, inside, held }: WayIn, k: number, to: LoadPose) =>
+  !held
+    ? blendPose(over, inside, smooth(k), to)
+    : k < IN
+      ? blendPose(over, held, smooth(k / IN), to)
+      : blendPose(held, inside, smooth((k - IN) / (1 - IN)), to);
 /** So far the lid must be open before anything goes through. */
 const CLEAR_OF_LID = 0.8;
 /** A lid that was opened for a load which never came shuts again after this, seconds. */
@@ -96,8 +110,9 @@ const IN_VAIN_S = 1.8;
 const LEFT_M = 0.35;
 /** An edge below this over the floor is reached from one knee, metres. */
 const KNEEL_M = 0.62;
-const part = (t: number, [from, to]: readonly [number, number]) =>
-  smooth((t - from) / (to - from));
+const along = (t: number, [from, to]: readonly [number, number]) =>
+    Math.min(1, Math.max(0, (t - from) / (to - from))),
+  part = (t: number, over: readonly [number, number]) => smooth(along(t, over));
 /** Somebody comes into sight who has carried it for a while. */
 const OLD_M = 3;
 const smooth = (n: number) => {
@@ -353,7 +368,10 @@ export function createCrewLoad(
             place(
               s * (half + 0.035),
               low ? Math.min(h * 0.6, 0.3) : h * 0.42,
-              Math.max(-0.05, deep - 0.16),
+              // Into a front it is pushed by its near end.
+              c.way?.held && c.phase !== "hold"
+                ? deep - 0.03
+                : Math.max(-0.05, deep - 0.16),
             ),
             inverse,
           ),
@@ -438,7 +456,9 @@ export function createCrewLoad(
   }
   /** One step on the way in or out. True when it is over. */
   function through(c: Carried, dt: number) {
-    const { over, inside } = c.way!,
+    const { over, held } = c.way!,
+      { down, off } = held ? SHELVE : STOW,
+      { up, back, shut } = held ? UNSHELVE : FETCH,
       opening = c.opened?.opening,
       left = leftFrom(c.stood!),
       clear = !opening || opening.part() > CLEAR_OF_LID;
@@ -446,46 +466,48 @@ export function createCrewLoad(
     if (left) c.t += dt * 2;
     let of: LoadPose;
     if (c.phase === "stow") {
-      if (!clear && c.t <= STOW.down[0] + dt) c.t = Math.min(c.t, STOW.down[0]);
+      if (!clear && c.t <= down[0] + dt) c.t = Math.min(c.t, down[0]);
       of =
-        c.t < STOW.down[0]
+        c.t < down[0]
           ? blendPose(fromHands(), over, part(c.t, STOW.over), between)
-          : blendPose(over, inside, part(c.t, STOW.down), between);
-      if (c.t >= STOW.off) {
+          : passing(c.way!, along(c.t, down), between);
+      if (c.t >= off) {
         c.opened?.release();
         // It lies in there until the lid is over it.
-        if (!opening || opening.part() < 0.02 || c.t > STOW.off + 1)
-          return true;
+        if (!opening || opening.part() < 0.02 || c.t > off + 1) return true;
       }
     } else {
-      if (!clear && c.t <= FETCH.up[0] + dt) c.t = Math.min(c.t, FETCH.up[0]);
+      if (!clear && c.t <= up[0] + dt) c.t = Math.min(c.t, up[0]);
       of =
-        c.t < FETCH.up[1]
-          ? blendPose(inside, over, part(c.t, FETCH.up), between)
-          : blendPose(over, fromHands(), part(c.t, FETCH.back), between);
-      if (c.t > FETCH.shut) c.opened?.release();
-      if (c.t >= FETCH.back[1]) {
+        c.t < up[1]
+          ? passing(c.way!, 1 - along(c.t, up), between)
+          : blendPose(over, fromHands(), part(c.t, back), between);
+      if (c.t > shut) c.opened?.release();
+      if (c.t >= back[1]) {
         c.phase = "hold";
         c.way = c.stood = c.opened = undefined;
       }
     }
     // Back to the middle of its underside, in the frame of the body.
-    const down = Vector3.Down().scale((c.model!.size[2] / 2) * of.scale);
-    down.rotateByQuaternionToRef(of.turn, down);
-    Matrix.ComposeToRef(one, of.turn, of.at.add(down), local);
+    const foot = Vector3.Down().scale((c.model!.size[2] / 2) * of.scale);
+    foot.rotateByQuaternionToRef(of.turn, foot);
+    Matrix.ComposeToRef(one, of.turn, of.at.add(foot), local);
     toBody(local.clone(), at, turn);
     return false;
   }
   const leaning = (c: Carried) => {
-    const busy =
-      c.phase === "stow"
-        ? c.t > STOW.over[0] && c.t < STOW.off
-        : c.phase === "fetch" && c.t < FETCH.back[0];
+    const shelf = !!c.way?.held,
+      busy =
+        c.phase === "stow"
+          ? c.t > (shelf ? SHELVE.down[0] - 0.1 : STOW.over[0]) &&
+            c.t < (shelf ? SHELVE : STOW).off
+          : c.phase === "fetch" &&
+            c.t < (shelf ? UNSHELVE.up[1] - 0.12 : FETCH.back[0]);
     if (!busy || !c.way || leftFrom(c.stood!)) return 0;
     const { x, z } = c.way.inside.at,
       p = root.getAbsolutePosition();
     return Math.min(
-      0.42,
+      shelf ? 0.62 : 0.42,
       Math.max(0.12, (Math.hypot(x - p.x, z - p.z) - 0.3) * 0.8),
     );
   };
@@ -502,8 +524,9 @@ export function createCrewLoad(
         return (
           c.way.edgeY - root.getAbsolutePosition().y < KNEEL_M &&
           (c.phase === "stow"
-            ? c.t > STOW.over[0] && c.t < STOW.off
-            : c.t < FETCH.back[0])
+            ? c.t > (c.way.held ? INSIDE.stow : STOW.over[0]) &&
+              c.t < (c.way.held ? SHELVE : STOW).off
+            : c.t < (c.way.held ? INSIDE.fetch : FETCH.back[0]))
         );
       if (!c?.from || c.falls) return false;
       const low = c.from.m[13]! - root.getAbsolutePosition().y < 0.4;
@@ -644,7 +667,7 @@ export function createCrewLoad(
             clear(c);
             return hands.step(dt, {}, undefined);
           }
-          lets = c.phase === "stow" && c.t >= STOW.off;
+          lets = c.phase === "stow" && c.t >= (c.way?.held ? SHELVE : STOW).off;
           if (!lets && !(c.stood && leftFrom(c.stood)))
             lead = gripsOn(
               c,

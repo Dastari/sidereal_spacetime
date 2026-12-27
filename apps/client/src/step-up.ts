@@ -1,14 +1,18 @@
 import type { TipBox, TipCommand } from "./object-tip";
 
-/** Doors that swing out need room before them, and hands go over the edge of a low crate. Metres from
+/** Doors need room before them, and hands go over the edge of a low crate. What the
+ * arms hold must not be in it before. Metres from
  * the outside of the thing to the middle of the body. */
-const DOORS = { near: 0.74, far: 0.9 },
-  LID = { near: 0.4, far: 0.62 },
+const DOORS = { near: 0.86, far: 0.98 },
+  LID = { near: 0.56, far: 0.64 },
   /** Higher than this it has doors. */
   LID_MOST_M = 1.2;
 /** Not worth a step, and too far for one. */
 const LEAST_M = 0.07,
   MOST_M = 0.9;
+/** One stands before the middle of something this narrow, give or take, metres. */
+const WIDE_M = 1.5,
+  ASIDE_M = 0.08;
 /** The commands of a walk go out this often. */
 const BEAT_S = 0.05;
 /** An easy step, as a part of the walking pace. */
@@ -30,11 +34,21 @@ export function wayToStand(
   const x = body.x - Math.min(x1, Math.max(x0, body.x)),
     y = body.y - Math.min(y1, Math.max(y0, body.y)),
     away = Math.hypot(x, y),
-    { near, far } = z1 - z0 > LID_MOST_M ? DOORS : LID,
+    doors = z1 - z0 > LID_MOST_M,
+    { near, far } = doors ? DOORS : LID,
     by = Math.min(far, Math.max(near, away)) - away;
-  return away < 0.05 || Math.abs(by) < LEAST_M || Math.abs(by) > MOST_M
-    ? undefined
-    : { dx: (x / away) * by, dy: (y / away) * by };
+  if (away < 0.05) return undefined;
+  const step = { dx: (x / away) * by, dy: (y / away) * by };
+  // Between the two leaves, and not beside them.
+  const aside = (at: number, a: number, b: number) =>
+    doors && b - a < WIDE_M
+      ? Math.min((a + b) / 2 + ASIDE_M, Math.max((a + b) / 2 - ASIDE_M, at)) -
+        at
+      : 0;
+  if (Math.abs(y) >= Math.abs(x)) step.dx = aside(body.x, x0, x1);
+  else step.dy = aside(body.y, y0, y1);
+  const size = Math.hypot(step.dx, step.dy);
+  return size < LEAST_M || size > MOST_M ? undefined : step;
 }
 
 /** One step by itself before a crate or a locker is opened. Any key of the player ends it, and the

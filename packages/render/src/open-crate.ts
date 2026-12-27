@@ -13,6 +13,9 @@ import { pointsOf } from "./compact-geometry";
 import { litLike } from "./lit-like";
 import { setMeshRole } from "./mesh-roles";
 import type { Opening } from "./openings";
+import { createBlockedTest } from "./combat-pick";
+import { opensForPlayer } from "./see-player";
+import type { Scene } from "@babylonjs/core/scene";
 import { nearPartOf } from "./screen-detail";
 
 /** Seconds for the way up and down. */
@@ -82,18 +85,60 @@ const sideOf = (from: Vector3, w: number, d: number) => {
 const outward = (q: number) =>
   new Vector3([0, -1, 0, 1][q]!, 0, [1, 0, -1, 0][q]!);
 
+/** A leaf comes out of the front so far before it slides: past handles and frames beside it. */
+const OUT_M = 0.075,
+  /** This much of its height is looked at. */
+  AT_HEIGHT_M = 0.8;
+const blocked = createBlockedTest();
+/** How far a leaf slides aside along the front. So it sweeps through nothing that is held before it,
+ * and never stands between the eye and the hands. 0 if something is in its way there: then it swings.
+ * `side`: 1 is towards +x of the frame, -1 the other way. */
+export function leafSlides(
+  scene: Scene,
+  frame: Matrix,
+  /** Its outer edge on the front. */
+  [x, y, z]: readonly [x: number, y: number, z: number],
+  side: number,
+  width: number,
+) {
+  const from = Vector3.TransformCoordinates(
+      new Vector3(x + side * 0.02, y + AT_HEIGHT_M, z + OUT_M / 2),
+      frame,
+    ),
+    beside = Vector3.TransformNormal(new Vector3(side, 0, 0), frame);
+  beside.normalize();
+  const drawn = scene.getActiveMeshes();
+  for (let i = 0; i < drawn.length; i++) {
+    const mesh = drawn.data[i]!;
+    if (
+      opensForPlayer(mesh) &&
+      mesh.visibility > 0.5 &&
+      blocked(mesh, from, beside, width, { copies: true })
+    )
+      return 0;
+  }
+  return side * width;
+}
+
+const smooth = (n: number) => {
+  const c = Math.min(1, Math.max(0, n));
+  return c * c * (3 - 2 * c);
+};
 /** Up while somebody holds it, and shut again after that. */
 export function swinging(
   frame: () => Matrix,
   { way, hollow }: Pick<Opening, "way" | "hollow">,
   leaves: readonly {
-    mesh: { rotation: Vector3 };
+    mesh: { rotation: Vector3; position: Vector3 };
     axis: "x" | "y";
     opens: number;
+    /** Metres aside along the front, instead of a turn. */
+    slides?: number;
   }[],
 ) {
   let holders = 0,
     part = 0;
+  const shut = leaves.map(({ mesh }) => mesh.position?.clone());
   const opening: Opening = {
     frame,
     way,
@@ -111,9 +156,13 @@ export function swinging(
         Math.max(0, part + (holders > 0 ? dt / OPENS_S : -dt / SHUTS_S)),
       );
       // Quick off the latch, soft at the end; it drops shut.
-      const k = part * part * (3 - 2 * part);
-      for (const { mesh, axis, opens } of leaves)
-        mesh.rotation[axis] = opens * k;
+      const k = smooth(part);
+      leaves.forEach(({ mesh, axis, opens, slides }, n) => {
+        if (!slides) return void (mesh.rotation[axis] = opens * k);
+        mesh.position.copyFrom(shut[n]!);
+        mesh.position.z += OUT_M * smooth(part / 0.4);
+        mesh.position.x += slides * smooth((part - 0.25) / 0.75);
+      });
       return holders > 0 || part > 0;
     },
   };
@@ -190,6 +239,16 @@ export function openedCrate(
   };
   const leaves = made.leaves.map((leaf) => ({
       ...leaf,
+      slides:
+        way === "front"
+          ? leafSlides(
+              parent.getScene(),
+              node.computeWorldMatrix(true),
+              leaf.hinge,
+              Math.sign(leaf.opens),
+              (made.hollow.max[0] - made.hollow.min[0]) / 2 + 0.09,
+            )
+          : 0,
       mesh: draw("open-crate-leaf", leaf.data, leaf.hinge),
     })),
     meshes = [draw("open-crate", made.rest), ...leaves.map((l) => l.mesh)];

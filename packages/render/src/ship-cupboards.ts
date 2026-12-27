@@ -19,7 +19,7 @@ import { DARK, partsOf, RIB, Solid, type Box } from "./crate-lid";
 import { hideRanges, wholeIndices, type IndexRange } from "./hidden-ranges";
 import { litLike } from "./lit-like";
 import { setMeshRole } from "./mesh-roles";
-import { swinging } from "./open-crate";
+import { leafSlides, swinging } from "./open-crate";
 import { openings } from "./openings";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
 import { storagesOf } from "./ship-racks";
@@ -433,7 +433,18 @@ export function createShipCupboards(
         DARK,
       );
       built(door, node);
-      return { mesh: node, axis: "y" as const, opens: s * OPENS };
+      return {
+        mesh: node,
+        axis: "y" as const,
+        opens: s * OPENS,
+        slides: leafSlides(
+          scene,
+          root.computeWorldMatrix(true),
+          [hinge, 0, it.front],
+          Math.sign(hinge),
+          it.w / it.hinges.length,
+        ),
+      };
     });
     for (const { mesh, ranges } of sources) hideRanges(mesh, root, ranges);
     const swing = swinging(
