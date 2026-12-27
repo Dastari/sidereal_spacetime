@@ -627,8 +627,9 @@ def vault():
     r.on(run[2], "top.1", "top.trays")
     r.wall("e", 5.0, ["cage.2", "cage.2", "cage.2", 0.4, "locker.row.2", "locker.row.2"])
     r.wall("w", 0.8, ["cage.2", "cage.2", 0.3])
-    r.put("lifter", 14.6, 7.2, 200)
-    r.put("crate.l", 11.0, 7.0, 0, "cargo:dark")
+    r.put("lifter", 11.0, 10.4, 180)
+    r.put("crate.l", 11.0, 12.6, 0, "cargo:dark")
+    # Nothing loose at 6 to 8 m: the security drone flies its round there.
     r.person("crew.b", 7.7, 10.0, 270)
     return r
 
