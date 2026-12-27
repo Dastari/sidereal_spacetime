@@ -320,6 +320,7 @@ import {
   loadPrefabShipPresentation,
   type PrefabShipViewHandle,
 } from "./prefab-ship-presentation";
+import { restOutlines } from "./object-outline";
 import {
   createImpactFlash,
   createPrefabBeamClip,
@@ -3615,6 +3616,7 @@ async function buildWorld(
     const clearM = freePose
       ? 0
       : (pageScreens()?.aim(camera, dt, state.reducedMotion) ?? 0);
+    restOutlines(scene, clearM > 0);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
