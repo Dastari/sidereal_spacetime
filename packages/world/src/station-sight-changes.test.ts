@@ -375,6 +375,7 @@ const views = [
   "visibleCombatActions",
   "visibleActiveEffects",
   "visibleCrewStance",
+  "visibleCrewWork",
 ];
 test("a view reads no row of a door, lift, hatch or berth that its reader cannot see", () => {
   const { alice, sight, steps, stand, bob, harness } = pair();

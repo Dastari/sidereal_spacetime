@@ -471,6 +471,34 @@ describe("station berths", () => {
     f = fixture();
   });
 
+  it("docks a ship however many are parked at the station", () => {
+    const [first, second] = shipBerths(plan).filter((b) => b.kind === "pad"),
+      resting = dock(f, 1, first.id);
+    f.run(20);
+    const parked = { ...f.claim(resting) };
+    expect(parked).toMatchObject({ collarOut: true, doorOpened: true });
+    const { shipWorldMotion, constructionInstance, constructionFlightBinding } =
+      f.db;
+    for (let i = 0; i < 130; i++) {
+      const shipId = `parked-${i}`;
+      for (const [table, key] of [
+        [shipWorldMotion, "shipId"],
+        [constructionInstance, "id"],
+        [constructionFlightBinding, "shipId"],
+      ] as const)
+        table.insert({ ...table[key].find(resting.shipId), [key]: shipId });
+      f.db.stationBerthClaim.insert({
+        ...parked,
+        ...{ shipId, berthKey: parked.berthKey.replace("ship-1", shipId) },
+      });
+    }
+    const next = f.install(2, poseAt(second.id, 5));
+    f.ask(next, second.id);
+    f.run(3);
+    expect(f.db.stationBerthClaim.shipId.find("parked-129")).toBeTruthy();
+    expect(f.claim(next).phase).toBe("sinking");
+  });
+
   it("reserves, takes over gently, holds, and opens both doors", () => {
     const start = poseAt("N2", 6),
       rest = poseAt("N2", 0),

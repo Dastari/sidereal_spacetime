@@ -688,3 +688,57 @@ test("liquid oxygen fills the suit somebody wears, and only when there is room",
   expect(() => f.use("air")).toThrow("full");
   expect(items.id.find("air").quantity).toBe(1);
 });
+
+test("a carried kit services one filter and distilled water tops up the recycler only aboard", () => {
+  const f = fixture(),
+    { db } = f,
+    items = db.inventoryItem;
+  db.shipInstruments = table("shipId");
+  db.shipPowerDevice = table("id", { by_ship: "shipId" });
+  db.shipPowerState = table("shipId");
+  db.shipPowerDevice.insert({
+    id: "unit",
+    shipId: "ship",
+    mountId: "mount:life",
+    definition: "ship-components-v1@4/life-support.sm@1",
+  });
+  db.shipInstruments.insert({
+    shipId: "ship",
+    samplesJson: JSON.stringify({
+      tanks: {},
+      heat: {},
+      air: {
+        at: 100,
+        holes: 0,
+        flying: false,
+        shore: false,
+        recovery: 0.7,
+        stores: { unit: { water: 3, wear: 0.8, rise: 0, oxygen: 25 } },
+      },
+    }),
+  });
+  const store = () =>
+    JSON.parse(db.shipInstruments.shipId.find("ship").samplesJson).air.stores
+      .unit;
+  for (const [id, x] of [
+    ["patch-kit", 3],
+    ["distilled-water", 5],
+  ] as const)
+    items.insert({
+      ...items.id.find("mag"),
+      id,
+      definitionId: id,
+      x,
+      quantity: 2,
+    });
+  db.evaBody.insert({ characterId: "me" });
+  expect(() => f.use("patch-kit")).toThrow(/Board/);
+  db.evaBody.characterId.delete("me");
+  f.use("patch-kit");
+  expect(store()).toMatchObject({ water: 3, wear: 0, oxygen: 25 });
+  expect(() => f.use("patch-kit")).toThrow(/No worn/);
+  expect(items.id.find("patch-kit").quantity).toBe(1);
+  f.use("distilled-water");
+  expect(store()).toMatchObject({ water: 4, wear: 0, oxygen: 25 });
+  expect(items.id.find("distilled-water").quantity).toBe(1);
+});

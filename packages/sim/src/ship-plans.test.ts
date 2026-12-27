@@ -83,34 +83,17 @@ describe("every ship plan", () => {
       },
     ));
 
-  it("shuts its lock while somebody stands at the button inside", () =>
-    every(
-      PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) => {
-        const { doors, panels } = shipLogicModel(ship, catalog)!;
-        const inner = doors.filter((d) => !d.exterior);
-        for (const { deviceId, front } of panels)
-          if (/-inside$/.test(deviceId))
-            expect(inner.some((d) => inDoorway(d, front))).toBe(false);
-      },
-    ));
-
   it("passes the ship rules and survives storage", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
         expect(validateShipPrefab(ship, catalog)).toEqual([]);
         expect(parseShipPrefabJson(JSON.stringify(ship))).toEqual(ship);
-      },
-    ));
-
-  it("is only there to look at, until it is in the game", () =>
-    every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) => {
         expect(prefabById(ship.id)).toBe(ship);
-        expect(PREFAB_SHIPS).not.toContain(ship);
-        expect(STARTER_CANDIDATES).not.toContain(ship.id);
+        if (ship !== WREN_PLAN) {
+          expect(PREFAB_SHIPS).not.toContain(ship);
+          expect(STARTER_CANDIDATES).not.toContain(ship.id);
+        }
       },
     ));
 
@@ -211,21 +194,23 @@ it("nobody who presses a lock button stands in a door", () => {
   // These locks have no other free wall. There one steps clear, or sits down.
   const left = [SHUTTLE_PLAN, JACKAL_PLAN, ...SNUB_FIGHTERS];
   every(
-    PLANS.filter((ship) => !left.includes(ship)).map(
-      (ship) => [ship.id, ship] as const,
-    ),
+    PLANS.map((ship) => [ship.id, ship] as const),
     (_, ship) => {
       const { doors, panels } = shipLogicModel(ship, catalog)!;
-      const blocked = panels.filter(
-        ({ side, front }) =>
-          side === "interior" && doors.some((door) => inDoorway(door, front)),
+      const blocked = panels.filter(({ deviceId, side, front }) =>
+        doors.some(
+          (door) =>
+            ((!door.exterior && /-inside$/.test(deviceId)) ||
+              (!left.includes(ship) && side === "interior")) &&
+            inDoorway(door, front),
+        ),
       );
       expect(blocked.map(({ deviceId }) => deviceId)).toEqual([]);
     },
   );
 });
 
-it("one can walk to the pilot's chair, and to every console, machine, locker and kitchen", () =>
+it("one can reach each usable seat, bed, console, machine, locker and kitchen", () =>
   every(
     PLANS.map((ship) => [ship.id, ship] as const),
     (_, ship) => expect(piecesOutOfReach(ship)).toEqual([]),

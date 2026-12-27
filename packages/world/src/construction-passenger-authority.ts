@@ -8,6 +8,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { makeRoomForReceipt } from "./receipt-limits";
 import type { constructionPassengerVisit } from "./construction-passenger-tables";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
@@ -59,12 +60,17 @@ function receipt(
   resultId: string,
   revision: bigint,
 ) {
-  ctx.db.constructionPassengerReceipt.insert({
+  const receipts = ctx.db.constructionPassengerReceipt;
+  makeRoomForReceipt(receipts.by_owner.filter(ctx.sender), (r) =>
+    receipts.id.delete(r.id),
+  );
+  receipts.insert({
     id: op.id,
     owner: ctx.sender,
     requestJson: op.requestJson,
     resultId,
     revision,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
 function actor(ctx: Context) {

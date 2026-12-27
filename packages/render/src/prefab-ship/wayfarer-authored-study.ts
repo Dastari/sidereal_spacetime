@@ -877,6 +877,8 @@ export async function loadAuthoredStudy(
               piece.id,
             ) &&
             (airColumn ||
+              (piece.id.startsWith("module.oxygen-tank.") &&
+                original.name === "scr_blue@mid") ||
               /^(trace\.|emit_[ag])/.test(original.name) ||
               // The original fuel tank has a single sight glass instead of bars.
               (piece.id.startsWith("module.fuel-tank.") &&

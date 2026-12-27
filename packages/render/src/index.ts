@@ -232,6 +232,7 @@ import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
+import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
   createVoxelHeldItem,
@@ -639,6 +640,8 @@ export type SceneState = {
   kneeling?: boolean;
   /** The latest vault of the own body (`visible_crew_stance`). */
   vault?: AcceptedVault;
+  /** What the own hands are busy with, from the moment of the click. */
+  work?: CrewWorkState;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
   vistaId?: string;
@@ -2379,6 +2382,14 @@ async function buildWorld(
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
   const fieldJolt = createFieldJolt();
+  // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
+  const struckBody = (x: number, y: number, shooterId: string) => {
+    const near = (c: { localX: number; localY: number }) =>
+      Math.hypot(c.localX - x, c.localY - y) < 0.55;
+    return shooterId !== state.selfCharacterId && near(state)
+      ? { id: state.selfCharacterId, appearance: state.crewAppearance }
+      : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+  };
   const combatFx = fxPlayer
     ? createCombatFx(
         scene,
@@ -2390,8 +2401,14 @@ async function buildWorld(
               root: avatar,
               held: heldItem,
               joints: "joints" in crew ? crew.joints : undefined,
+              // A seated body keeps its seat: a clip would stand it up.
               play: (clip, lastsS) =>
-                crew && "play" in crew && crew.play(clip as never, lastsS),
+                crew &&
+                "play" in crew &&
+                !(state.seated && clip === "stagger") &&
+                crew.play(clip as never, lastsS),
+              flinch: (way, strength) =>
+                crew && "flinch" in crew && crew.flinch(way, strength),
             };
           const body = remoteCrew?.body(id);
           return body
@@ -2399,19 +2416,26 @@ async function buildWorld(
                 root: body.crew.root,
                 held: body.held,
                 joints: body.crew.joints,
-                play: (clip, lastsS) => body.crew.play(clip as never, lastsS),
+                play: (clip, lastsS) =>
+                  !(
+                    clip === "stagger" &&
+                    state.crewmates?.find((mate) => mate.id === id)?.seated
+                  ) && body.crew.play(clip as never, lastsS),
+                flinch: (way, strength) => body.crew.flinch(way, strength),
               }
             : arenaDrones.body(id);
         },
         {
-          // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
+          bodyAt: (x, y, shooterId) => struckBody(x, y, shooterId)?.id,
+          bodiesNear: (x, y, withinM) =>
+            [
+              { ...state, id: state.selfCharacterId },
+              ...(state.crewmates ?? []),
+            ]
+              .filter((c) => Math.hypot(c.localX - x, c.localY - y) < withinM)
+              .flatMap((c) => c.id ?? []),
           onBody: (x, y, shooterId) => {
-            const near = (c: { localX: number; localY: number }) =>
-              Math.hypot(c.localX - x, c.localY - y) < 0.55;
-            const hit =
-              shooterId !== state.selfCharacterId && near(state)
-                ? { appearance: state.crewAppearance }
-                : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+            const hit = struckBody(x, y, shooterId);
             if (!hit) return arenaDrones.material(x, y);
             return isPlateArmor(hit.appearance?.equippedComponents?.chest)
               ? "armor"
@@ -3248,8 +3272,15 @@ async function buildWorld(
       avatar.rotation.y +=
         angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
     } else {
+      const facing =
+        walking || state.reducedMotion
+          ? undefined
+          : workFacing(state.work, {
+              x: displayed.localX,
+              y: displayed.localY,
+            });
       avatar.rotation.y +=
-        angleDelta(avatar.rotation.y, desiredYaw) *
+        angleDelta(avatar.rotation.y, facing ?? desiredYaw) *
         (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
     }
     let cabinVisible = cabinIsVisible(cameraInterior, blend, !!focusedBodyId);
@@ -3343,6 +3374,7 @@ async function buildWorld(
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
+        work: shownWork(state.work, walkingElevation, shipRoot),
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,

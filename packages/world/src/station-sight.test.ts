@@ -331,6 +331,7 @@ const crewViews = [
   "visibleCombatActions",
   "visibleActiveEffects",
   "visibleCrewStance",
+  "visibleCrewWork",
 ];
 
 test("looks, actions and effects of people on a station are the same as from their exact places, without reading them (#1858)", () => {
@@ -375,6 +376,10 @@ test("looks, actions and effects of people on a station are the same as from the
         highFarM: 0,
         quick: false,
       });
+      ctx.db.crewWork.insert({
+        ...{ characterId: id, shipId: stationId, kind: "type" },
+        ...{ x: 1, y: 2, heightM: 1, startedMicros: 1n },
+      });
     }
   });
   const check = () => {
@@ -401,6 +406,8 @@ test("looks, actions and effects of people on a station are the same as from the
   expect(check()).toContain(bob);
   expect(check()).not.toContain(cat);
   expect(show("visibleActiveEffects", view())).toContain(bob);
+  expect(show("visibleCrewWork", view())).toContain(bob);
+  expect(show("visibleCrewWork", view())).not.toContain(cat);
 
   // Bob walks through the door to the atrium, first shut and then open, and is seen or not.
   const seen: boolean[] = [];

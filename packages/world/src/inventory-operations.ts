@@ -1,5 +1,6 @@
 import { gradedMaterial } from "@sidereal/content/material-stock";
-import { isTestCopy, keepTestMark, refuseMixedStacks } from "./armoury";
+import { isTestCopy, refuseMixedStacks } from "./armoury";
+import { keepStackMarks, restrictedSource, stackMark } from "./stack-marks";
 import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
@@ -29,11 +30,7 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
-import {
-  CRAFTED_ITEM_SOURCE,
-  isLent,
-  QUEST_ITEM_SOURCE,
-} from "@sidereal/sim/station-shops";
+import { CRAFTED_ITEM_SOURCE, isLent } from "@sidereal/sim/station-shops";
 import { missingItemLevel, rollOf } from "./item-gear";
 import {
   bindPickedUp,
@@ -945,16 +942,12 @@ export function splitStack(
         ctx,
         a.defs,
         childId,
-        sourceOrigin === CRAFTED_ITEM_SOURCE ||
-          sourceOrigin === QUEST_ITEM_SOURCE ||
-          isLent(sourceOrigin)
+        sourceOrigin === CRAFTED_ITEM_SOURCE
           ? sourceOrigin
-          : undefined,
+          : restrictedSource(ctx, source.id),
       );
       // Splitting a stack must not create a transferable copy of restricted goods.
-      const binding = ctx.db.itemBinding?.itemId.find(source.id);
-      if (binding) ctx.db.itemBinding.insert({ ...binding, itemId: childId });
-      keepTestMark(ctx, source.id, childId);
+      keepStackMarks(ctx, source.id, childId);
       const cause = {
         causationId: a.causationId ?? `split:${a.actor.id}`,
         actorId: a.actor.id,
@@ -1023,18 +1016,8 @@ export function mergeStacks(
       if ((source.grade ?? 1) !== (target.grade ?? 1))
         throw new SenderError("Material grades differ");
       refuseMixedStacks(ctx, source.id, target.id);
-      const restriction = (id: string) => {
-        const source = ctx.db.inventoryItemPin?.itemId.find(id)?.source;
-        return source === QUEST_ITEM_SOURCE || isLent(source)
-          ? source
-          : undefined;
-      };
       const binding = ctx.db.itemBinding?.itemId.find(source.id);
-      if (
-        restriction(source.id) !== restriction(target.id) ||
-        binding?.characterId !==
-          ctx.db.itemBinding?.itemId.find(target.id)?.characterId
-      )
+      if (stackMark(ctx, source.id) !== stackMark(ctx, target.id))
         throw new SenderError(
           "Stacks with different trade restrictions cannot merge",
         );

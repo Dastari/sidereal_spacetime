@@ -4,11 +4,24 @@ import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
 import { shopLayout } from "../packages/content/src/station-shop-layout";
 import { STATION_SHOPS } from "../packages/content/src/station-shops";
 import {
+  STATION_BODY_RADIUS_M,
+  stationDeckId,
   stationStructure,
   wingToStation,
 } from "../packages/sim/src/station-structure";
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
-import { roundFurniture } from "./station-smoke-route";
+import { STARTER_CATALOG, STARTER_PREFAB } from "./native-starter-smoke";
+import { walkDeckCircle } from "../packages/sim/src/construction-collision";
+import { prefabEvaModel } from "../packages/sim/src/eva";
+import {
+  berthBoarding,
+  berthPassages,
+  shipToStation,
+} from "../packages/sim/src/station-berth-floor";
+import { fitBerth, shipDockProfile } from "../packages/sim/src/station-docking";
+import { padStairs, padStand } from "../packages/sim/src/station-pad";
+import { stationDeckFrame } from "../packages/sim/src/station-walk";
+import { boardingStep, roundFurniture } from "./station-smoke-route";
 
 const station = stationStructure("keystone", 3)!;
 it("walks round the seats of the Arrivals hall and straight where nothing stands", () => {
@@ -87,4 +100,50 @@ it("leaves both aisles between the reactor platforms open to the switchboards", 
     expect(end[0]).toBeCloseTo(board, 0);
     expect(end[1]).toBeCloseTo(126, 0);
   }
+});
+
+it("backs out of the hull and rail corner and boards through the open hatch after a missed turn", () => {
+  const model = prefabEvaModel(STARTER_PREFAB, STARTER_CATALOG),
+    result = fitBerth(
+      plan,
+      "P1",
+      shipDockProfile(model, STARTER_PREFAB.sizeClass),
+    );
+  if (!result.ok) throw Error(result.code);
+  const { fit } = result,
+    door = model.entries.find((d) => d.id === fit.entryId)!,
+    { foot } = padStairs(fit.pose, door, padStand(model)),
+    home = shipToStation(fit.pose, door.inside),
+    ships = [
+      {
+        ...fit,
+        shipId: "wren",
+        model,
+        openEntries: new Set([fit.entryId]),
+        open: true,
+      },
+    ],
+    { extra } = berthPassages(plan, ships),
+    frame = stationDeckFrame(station, plan.id, -1, {
+      doors: new Set(),
+      extra,
+    })!;
+  let position: [number, number] = [29.69999997720926, -7.3000001];
+  const walk = (delta: [number, number]) =>
+    walkDeckCircle(
+      frame,
+      { shipId: plan.id, deckId: stationDeckId(plan.id, -1), position },
+      delta,
+      STATION_BODY_RADIUS_M,
+    );
+  expect(walk([0.1, 0.1]).contacts).toHaveLength(2);
+  for (let sample = 0; sample < 40; sample++) {
+    const step = boardingStep(position, home, foot);
+    // Hold the same direction for several simulation ticks between snapshots.
+    for (let tick = 0; tick < 5; tick++) {
+      position = walk([step[0] * 0.15, step[1] * 0.15]).position;
+      if (berthBoarding(ships, position, step)) return;
+    }
+  }
+  throw Error("never boarded from " + position.join());
 });
