@@ -8,6 +8,7 @@
  * the CHAR-BODY r001 socket contract (socket.hand.R: origin = grip centre, +X along the barrel,
  * +Z up) and can also drive the existing r003 equipment pose controller via toEquipmentPoseItem.
  */
+import { LOCK_ITEMS } from "./lock-items";
 import { GUN_ITEMS, gunItem } from "./gun-items";
 import { splitLook } from "./gun-looks";
 import { MEDKIT_KINDS } from "./medkits";
@@ -391,6 +392,28 @@ export const CREW_ITEMS: readonly CrewItemDefinition[] = [
   ...R001_ITEMS,
   ...OWN_GUNS,
   ...MEDKIT_ITEMS,
+  ...LOCK_ITEMS.map(([id, name]): CrewItemDefinition => {
+    // The flat reader and card ride on the edge of the palm. The other tools have central grips.
+    const held = R001_ITEMS.find(
+      (i) =>
+        i.id ===
+        (id === "key-card" || id === "card-copier" ? "data-pad" : "scanner"),
+    )!;
+    return {
+      ...held,
+      id,
+      name,
+      label: name.toUpperCase(),
+      subLabel: "ACCESS",
+      category: "utility",
+      references: [],
+      fx: {},
+      sockets: { grip: held.sockets.grip },
+      parts: [],
+      itemAnimations: [],
+      grid: { width: 1, height: 1, view: "side" },
+    };
+  }),
   QUANTUM_CANISTER,
 ];
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =

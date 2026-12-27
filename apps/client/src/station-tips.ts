@@ -4,6 +4,9 @@
  * what everybody there can see. Distances are measured as the server measures
  * them, and it checks every request again.
  */
+import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
+import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
+import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
   SCREEN_REACH_M,
   canChoose,
@@ -154,6 +157,7 @@ interface Thing {
   screen?: StationScreen;
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
+  lock?: { id: string; x: number; y: number; reachM: number };
 }
 const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
 const seatThingId = (seat: StationSeat) =>
@@ -276,6 +280,18 @@ function thingsOf(station: CompiledStation) {
         )
           byId.set(stationThingId("piece", id), made);
       }
+  }
+  for (const room of station.rooms.values()) {
+    if (room.secret) continue;
+    for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+      const locker = room.lockers?.[id];
+      if (!locker && !/^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]))
+        continue;
+      const made = thing("piece", id, room.id);
+      if (!made) continue;
+      const [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]);
+      made.lock = { id, x, y, reachM: locker ? FIXTURE_REACH_M : READ_REACH_M };
+    }
   }
   for (const page of readablePlaces(station).values()) {
     const { piece, name } = page.readable,
@@ -709,6 +725,18 @@ export function stationTips(
           },
         ]
       : [];
+  const useLock = (
+    id: string,
+    distanceM: number,
+    reachM: number,
+  ): TipOffer => ({
+    id: "use-lock",
+    verb: "button",
+    label: "Use lock",
+    distanceM,
+    reachM,
+    run: { kind: "lock", id },
+  });
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
@@ -761,6 +789,12 @@ export function stationTips(
       ...screenOffers(thing),
       ...pageOffers(thing),
     );
+    if (
+      thing.lock &&
+      room === thing.room &&
+      away(thing.lock) <= thing.lock.reachM
+    )
+      offers.push(useLock(thing.lock.id, away(thing.lock), thing.lock.reachM));
     return {
       id,
       name,
@@ -792,6 +826,33 @@ export function stationTips(
         2.2,
       ],
       offers: TipOffer[] = door ? [door] : [];
+    const way = stationWaysOf(station).doorways.get(id);
+    const area = way && station.rooms.get(way.inner)?.area;
+    if (
+      way &&
+      !way.pad &&
+      !way.pair &&
+      area &&
+      area !== "public" &&
+      room &&
+      rooms.includes(room) &&
+      !rooms.some((r) => station.rooms.get(r)?.secret)
+    ) {
+      const gap = Math.hypot(
+        Math.max(
+          Math.min(a[0], b[0]) - spot.x,
+          0,
+          spot.x - Math.max(a[0], b[0]),
+        ),
+        Math.max(
+          Math.min(a[1], b[1]) - spot.y,
+          0,
+          spot.y - Math.max(a[1], b[1]),
+        ),
+      );
+      if (gap <= DOOR_BUTTON_REACH_M)
+        offers.push(useLock(id, gap, DOOR_BUTTON_REACH_M));
+    }
     if (hatch || input.hatchFree?.(id))
       offers.push({
         id: "airlock",

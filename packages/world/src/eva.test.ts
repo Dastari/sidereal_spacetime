@@ -503,6 +503,7 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     press("btn-lock-in", other);
     ticks(65);
     expect(doorOpen("door-outer")).toBe(true);
+    expect(() => press("btn-lock-in", other)).toThrow("Invitation only");
     place("guest", plusN(lock.hatch, lock.normal, -0.3));
     expect(
       tryStepOut(as(other), ctx.db.character.id.find("guest"), {

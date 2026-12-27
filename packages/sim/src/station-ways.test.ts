@@ -16,6 +16,28 @@ const { ways } = world();
 const door = (id: string) => KEYSTONE_PLAN.doors.find((d) => d.id === id)!;
 
 describe("doors", () => {
+  it("the works, goods lifts and service desks are on public routes", () => {
+    for (const id of [
+      "recycle",
+      "ware",
+      "silos",
+      "hopper",
+      "cargolift",
+      "wlock",
+      "life",
+      "dcontrol",
+      "fcontrol",
+    ]) {
+      const room = ways.rooms.get(id)!;
+      expect(room.access, id).toBe("public");
+      expect(room.area ?? "public", id).toBe("public");
+      const publicWay = [...ways.doorways.values()].some(
+        ({ door, staffOnly }) => !staffOnly && [door.a, door.b].includes(id),
+      );
+      expect(publicWay, id).toBe(true);
+    }
+    expect(ways.doorways.get("dcontrol--hq")?.staffOnly).toBe(true);
+  });
   it("let a running person through without a stop and shut behind them", () => {
     const w = world();
     // From the Atrium through the 12 m sliding door into the lobby.

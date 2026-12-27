@@ -133,10 +133,8 @@ export function nearbyLock(
   if (!at) return;
   const ways = stationWaysOf(station),
     room = place.room;
-  let best: Lock | undefined,
-    distance = DOOR_BUTTON_REACH_M;
-  const candidate = ways.doorways.get(id);
-  for (const way of candidate ? [candidate] : []) {
+  const way = ways.doorways.get(id);
+  if (way) {
     const { door, inner, axis, a, b } = way;
     if (
       way.pad ||
@@ -147,21 +145,20 @@ export function nearbyLock(
       ways.rooms.get(door.a)?.secret ||
       ways.rooms.get(door.b)?.secret
     )
-      continue;
+      return;
     const along = axis === 0 ? at.x : at.y,
       across = axis === 0 ? at.y : at.x;
     const d = Math.hypot(
       Math.max(a[axis] - along, 0, along - b[axis]),
       across - a[1 - axis],
     );
-    if (d > distance) continue;
+    if (d > DOOR_BUTTON_REACH_M) return;
     const zone = ways.rooms.get(inner)!;
-    if (!zone.area || zone.area === "public") continue;
+    if (!zone.area || zone.area === "public") return;
     const shut =
       way.staffOnly || stationLive(ctx, stationId).door(way.id)?.locked;
 
-    distance = d;
-    best = {
+    return {
       target: lockKey(stationId, "door", way.id),
       localId: way.id,
       kind: "door",
@@ -177,7 +174,7 @@ export function nearbyLock(
       mode: shut ? "Locked" : "Private · Open",
     };
   }
-  return best ?? lockerAt(ctx, place, id) ?? computerAt(ctx, place, id);
+  return lockerAt(ctx, place, id) ?? computerAt(ctx, place, id);
 }
 
 const modes = ["Open", "Guests", "Crew", "Owner"];

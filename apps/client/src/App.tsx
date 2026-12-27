@@ -4535,6 +4535,7 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
+        owner: ownsCurrentShip,
         foreign:
           !!prefabShip &&
           !ownsCurrentShip &&
@@ -5853,6 +5854,15 @@ export default function App({
         );
       case "fixture":
         return openFixture(command.action);
+      case "lock":
+        return void perform(() =>
+          current.reducers.operateLock({
+            action: "Inspect",
+            target: command.id,
+            expectedRevision: 0n,
+            operationId: createOperationId(),
+          }),
+        );
       case "door":
         return void perform(() =>
           current.reducers.pressStationDoor({ doorId: command.id }),

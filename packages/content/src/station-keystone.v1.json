@@ -2156,7 +2156,7 @@
       "axis": "y",
       "at": [84, 82],
       "width": 2,
-      "kind": "staff"
+      "kind": "sliding"
     },
     {
       "id": "eastgal--library",
@@ -2367,7 +2367,7 @@
       "axis": "x",
       "at": [134, 102],
       "width": 2,
-      "kind": "staff"
+      "kind": "sliding"
     },
     {
       "id": "plant--belts",

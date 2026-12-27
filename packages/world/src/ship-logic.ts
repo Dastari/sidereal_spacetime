@@ -11,7 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
-import { propertyAllows } from "./station-lock-rights";
+import { propertyAllows, lockKey } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -466,7 +466,14 @@ export function pressShipButton(
         ctx.timestamp.microsSinceUnixEpoch,
       )
     )
-      throw new SenderError("The door is locked");
+      throw new SenderError(
+        door.innerRoom &&
+          ctx.db.propertyLock.id.find(
+            lockKey(args.shipId, "private", door.innerRoom),
+          )
+          ? "Private room · Invitation only"
+          : "The door is locked",
+      );
   }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
 }

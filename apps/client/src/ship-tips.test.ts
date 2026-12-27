@@ -29,6 +29,7 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   };
   const [x, y] = prefabToShipMetres(WREN_PLAN)([6, -1.5]);
   const tips = shipTips({
+    owner: true,
     at: { x, y: y - 2 },
     ship: {
       doc: WREN_PLAN,
@@ -42,6 +43,10 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
     machines: [],
     details: () => undefined,
   });
+  expect(tips.near[0].offers.map((o) => o.id)).toEqual([
+    "open-storage",
+    "manage-lock",
+  ]);
   const [minX, minY, , maxX, maxY] = tips.near[0]!.box;
   expect((minX + maxX) / 2).toBeCloseTo(x);
   expect((minY + maxY) / 2).toBeCloseTo(y);

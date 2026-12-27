@@ -42,6 +42,7 @@ export type TipCommand =
       shortcut: Pick<StorageShortcut, "id" | "slotId">;
     }
   | { kind: "fixture"; action: FixtureAction }
+  | { kind: "lock"; id: string }
   | { kind: "door"; id: string }
   | { kind: "lift"; id: string; deck: number }
   | { kind: "airlock"; stationId: string }
