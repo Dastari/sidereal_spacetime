@@ -62,7 +62,7 @@ export const shipServiceGraphState = table(
     shipId: t.string().primaryKey(),
     revision: t.u64(),
     updatedMicros: t.u64(),
-    /** Material the owner paid for lines beyond the standard ones, and which of it was crafted. */
+    /** Material the owner paid for lines beyond the standard ones, and its `Origins` (#2287). */
     paidJson: t.string().default("{}"),
     craftedJson: t.string().default("[]"),
   },

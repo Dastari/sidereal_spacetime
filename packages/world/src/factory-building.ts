@@ -496,7 +496,7 @@ function sendToFreight(
         "common",
         n,
         undefined,
-        CRAFTED_ITEM_SOURCE,
+        n,
         stockGrade(good),
       );
       handTake(now, machineId, "out", { [id]: n });
@@ -588,7 +588,7 @@ export function unloadFactoryMachine(
             "common",
             n!,
             undefined,
-            CRAFTED_ITEM_SOURCE,
+            n!,
           );
           handTake(now, machineId, slot, { [id]: n! });
         }
