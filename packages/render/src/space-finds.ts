@@ -8,6 +8,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { answersPing } from "./sensor-ping/answers";
 import { appearFades, canAppear } from "./appear-fade";
 import { buildWhenQuiet } from "./shader-keeping";
 import { setMeshRole } from "./mesh-roles";
@@ -154,7 +155,10 @@ export function createSpaceFinds(
     return [first];
   });
   function tank(x: number, y: number): Tank {
-    const root = canAppear(new TransformNode("air-cache", scene));
+    const root = answersPing(
+      canAppear(new TransformNode("air-cache", scene)),
+      "goods",
+    );
     const glow = paint(AIR, 1),
       ball = (name: string, diameter: number, y: number, z: number) => {
         const mesh = effect(

@@ -1,3 +1,4 @@
+import { answersPing } from "../sensor-ping/answers";
 import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
@@ -752,6 +753,7 @@ export function createSpaceEnvironment(
     for (const mesh of node.getChildMeshes())
       setMeshRole(mesh, node.metadata.role);
     if (node instanceof Mesh) setMeshRole(node, node.metadata.role);
+    if (body.kind === "asteroid") answersPing(node, "rock");
     const visualRevision = createBodyVisualRevision();
     const entry = {
       visualRevision,

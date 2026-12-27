@@ -24,6 +24,7 @@ import {
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
+import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
@@ -855,6 +856,7 @@ export function createStationExteriors(
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     opensForShip(root);
+    answersPing(root, "station");
     const materials = createStationMaterials(
       scene,
       structure.plan,

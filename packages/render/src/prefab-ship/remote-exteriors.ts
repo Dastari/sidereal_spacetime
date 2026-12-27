@@ -1,3 +1,4 @@
+import { answersPing } from "../sensor-ping/answers";
 import { qualityOf } from "../quality-presets";
 import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
@@ -1069,7 +1070,11 @@ export function createRemoteShipExteriors(
         : undefined;
       let entry = entries.get(id);
       if (!entry) {
-        const root = new TransformNode(`remote-ship-${id}`, scene);
+        const root = answersPing(
+          new TransformNode(`remote-ship-${id}`, scene),
+          "ship",
+          { shipId: id },
+        );
         root.parent = group;
         // Never flash a newly perceived ship at the camera origin before its first sample.
         root.setEnabled(false);
