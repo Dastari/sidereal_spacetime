@@ -838,12 +838,25 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const scene = sceneWithCamera(),
       failed = harness.failures.length,
       stages = harness.glslStages.count,
-      sky = { bind() {}, cube: () => undefined };
+      noise = createAreaNoise(scene),
+      area = createAreaSky(scene, new TransformNode("sky-root", scene), noise),
+      sky = { bind: area.bindLens, cube: () => undefined };
+    area.update(0.5, Vector3.Zero(), {
+      age: 3,
+      x: 0,
+      y: 0,
+      look: spaceVista("green-storm").moving!,
+    });
     for (const { id } of STAR_KINDS)
       await createStarRuntime(scene, {
         ...{ bodyId: id, appearance: id, radius: 9, seed: 1, sky },
         signal: new AbortController().signal,
       });
+    const lens = scene.materials.find((m) =>
+      m.name.endsWith(":lens-material"),
+    ) as ShaderMaterial;
+    expect(lens.options.samplers).toContain("areaNoise");
+    expect(lens.options.uniforms).toContain("areaShare");
     const ring = createRadiationRing(scene).mesh;
     await ring.material!.forceCompilationAsync(ring);
     expectClean(harness.failures.slice(failed), "stars");
