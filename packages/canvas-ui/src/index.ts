@@ -2996,37 +2996,28 @@ export function createGameUI(
       underChip = 0;
     if (way && stationNotice && !(state.stationLift && state.connected)) {
       const row = menuButton.y + (menuButton.h - 34) / 2,
-        // The suit has the free part of the row first.
-        gap = warning ? 0 : zoneSpace;
-      if (way.form === "line") {
-        const need = wayLineWidth(ui, way);
-        if (gap >= need)
-          wayRect = drawWayLine(
-            ui,
-            {
-              x: Math.max(
-                zoneLeft,
-                Math.min((w - need) / 2, zoneLeft + gap - need),
-              ),
-              ...{ y: row, w: need },
-            },
-            way,
-          );
-        else {
-          wayRect = drawWayLine(
-            ui,
-            {
-              ...contextNoticeArea(
-                w,
-                questsShown ? questX : w,
-                berth ? 306 : 0,
-              ),
-              y: messageTop,
-            },
-            way,
-          );
-          messageTop = wayRect.y + wayRect.h + 8;
-        }
+        // The suit has the middle of the row first.
+        gap =
+          warning && zoneSpace >= 252
+            ? (zoneSpace - Math.min(330, zoneSpace)) / 2 - 8
+            : zoneSpace,
+        need = wayLineWidth(ui, way);
+      // One row, else the words under the title. What fits in neither way is the chip from the start.
+      if (way.form === "line" && gap >= Math.min(need, 240)) {
+        const width = Math.min(gap, need);
+        wayRect = drawWayLine(
+          ui,
+          {
+            x: Math.max(
+              zoneLeft,
+              Math.min((w - width) / 2, zoneLeft + gap - width),
+            ),
+            ...{ y: row, w: width },
+          },
+          way,
+          stationNotice,
+        );
+        messageTop = Math.max(messageTop, wayRect.y + wayRect.h + 8);
       } else {
         const need = wayChipWidth(ui, way),
           h = ui.pointerType === "touch" ? 44 : 34,

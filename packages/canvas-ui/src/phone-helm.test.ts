@@ -342,7 +342,7 @@ it.each([
     expect(overlaps(line, jobLine.at!)).toBe(false);
     expect(
       game.ui.hits.filter((q) => overlaps(q.rect, line)).map((q) => q.id),
-    ).toEqual([]);
+    ).toEqual(["way-line"]);
     // Then it is a chip, and says no more.
     for (let i = 0; i < 30; i++) game.settle();
     text.mockClear();
@@ -355,6 +355,43 @@ it.each([
         (q) => q.id !== "way-notice" && overlaps(q.rect, chip),
       ),
     ).toEqual([]);
+  },
+);
+
+it.each([
+  [1280, 720, "station", "way-line"],
+  [1024, 700, "station", "way-line"],
+  [900, 700, "station", "way-line"],
+  // No room for words: only its sign.
+  [760, 700, "helm", "way-notice"],
+] as const)(
+  "keeps a danger in the top row beside docks and jobs at %i x %i (%s)",
+  (w, h, name, id) => {
+    const storm = {
+        ...({ kind: "hazard", stage: "parts" } as const),
+        ...{ title: "Plasma storm", startsAtMs: 0 },
+      },
+      game = helm(
+        w,
+        h,
+        { ...states[name]!, stationNotice: storm },
+        { quests: () => [quest] },
+        false,
+      ),
+      at = game.hit(id)!;
+    expect(at.y).toBeLessThan(30);
+    expect(
+      game.ui.hits.filter((q) => q.id !== id && overlaps(q.rect, at)),
+    ).toEqual([]);
+    game.press(id);
+    if (id === "way-line") {
+      // Folded, and a second press sends it away.
+      expect(game.hit("way-line")).toBeUndefined();
+      expect(game.hit("way-notice")!.y).toBeLessThan(30);
+      game.press("way-notice");
+    }
+    expect(game.hit("way-notice")).toBeUndefined();
+    expect(game.hit("way-line")).toBeUndefined();
   },
 );
 
