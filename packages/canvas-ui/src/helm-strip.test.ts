@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
-import { helmLine, helmModes, helmPages } from "./helm-strip";
+import { helmLine, helmModes, helmPages, shipSpeed } from "./helm-strip";
 import type { ShipHudState } from "./ship-hud";
 import type { ShipTroubleState } from "./ship-trouble";
 
@@ -95,4 +95,11 @@ it("says one thing in the line: danger, then the flight, then what can wait", ()
   expect(
     line({ afterburner: { active: false, locked: true, heat: 0.93 } }),
   ).toMatchObject({ text: "Engines hot", value: "93%", tone: "danger" });
+});
+it("a ship in transit reads in kilometres", () => {
+  expect(shipSpeed(142.6, 1)).toBe("142.6 m/s");
+  expect(shipSpeed(999.4)).toBe("999 m/s");
+  expect(shipSpeed(999.96, 1)).toBe("1.0 km/s");
+  expect(shipSpeed(48_000, 1)).toBe("48.0 km/s");
+  expect(shipSpeed(200_000)).toBe("200 km/s");
 });

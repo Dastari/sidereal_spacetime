@@ -43,10 +43,11 @@ const share = (part: number, whole: number) =>
     ? Math.max(0, Math.min(1, part / whole))
     : undefined;
 const percent = (v: number) => Math.round(v * 100) + "%";
-const transitText = (speed: number) =>
-  speed < 1000
-    ? Math.round(speed) + " m/s"
-    : Math.round(speed / 1000) + " km/s";
+/** Kilometres from a thousand metres on: a ship in transit does two hundred of them a second. */
+export const shipSpeed = (speed: number, digits = 0) =>
+  speed < 999.5
+    ? speed.toFixed(digits) + " m/s"
+    : (speed / 1000).toFixed(speed < 99_950 ? 1 : 0) + " km/s";
 /** The speed of the field is the square of how far it has run up. */
 const runUp = (speed: number) => Math.sqrt(share(speed, TRANSIT_SPEED) ?? 0);
 
@@ -198,7 +199,7 @@ export function helmLine(
     const full = transitSpeed >= TRANSIT_SPEED && !state.transitEnding;
     return {
       text: state.transitEnding ? "Slowing" : full ? "Transit" : "Charging",
-      value: transitText(transitSpeed),
+      value: shipSpeed(transitSpeed),
       progress: full ? undefined : runUp(transitSpeed),
     };
   }
@@ -224,7 +225,7 @@ export function helmLine(
       text: "Cruise",
       value:
         state.cruiseSpeed !== undefined && Number.isFinite(state.cruiseSpeed)
-          ? Math.round(state.cruiseSpeed) + " m/s"
+          ? shipSpeed(state.cruiseSpeed)
           : undefined,
     };
   return undefined;

@@ -211,7 +211,7 @@ test("eight flight actions and eight weapons controls fit their respective panel
         ...(width < 420 ? [] : "XQPMNYF".split("")),
         ...(width < 420 ? [] : "123456TG".split("")),
         "Cruise",
-        "1301 m/s",
+        "1.3 km/s",
       ]),
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
@@ -497,7 +497,7 @@ test("helm has a separate transit toggle and shows server field velocity", () =>
     { supercruise },
   );
   expect(slowing.text.mock.calls.map(([v]) => v)).toEqual(
-    expect.arrayContaining(["Slowing", "60 km/s"]),
+    expect.arrayContaining(["Slowing", "60.0 km/s"]),
   );
   expect(slowing.hit("supercruise").disabled).toBe(true);
 });

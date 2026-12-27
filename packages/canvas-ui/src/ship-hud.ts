@@ -11,7 +11,12 @@ import {
 import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
 import { helmBarRect } from "./action-bar";
-import { helmAction, helmStripRect, type HelmActions } from "./helm-strip";
+import {
+  helmAction,
+  helmStripRect,
+  shipSpeed,
+  type HelmActions,
+} from "./helm-strip";
 import {
   drawStripCells,
   drawStripRule,
@@ -124,12 +129,6 @@ type HudStatus = {
 
 /** `summary` is the short value; the exact one shows under the pointer. */
 type StatusMeter = Reading & { readonly summary?: string };
-
-function transitReading(speed: number) {
-  return speed < 1000
-    ? Math.round(speed) + " m/s"
-    : (speed / 1000).toFixed(1) + " km/s";
-}
 
 function ratio(value?: number, maximum?: number) {
   if (
@@ -300,9 +299,7 @@ const facing = (heading?: number) =>
     ? (Math.round(compassDegrees(heading)) % 360) + "°"
     : "—";
 const velocity = (speed?: number) =>
-  speed !== undefined && Number.isFinite(speed)
-    ? speed.toFixed(1) + " m/s"
-    : "—";
+  speed !== undefined && Number.isFinite(speed) ? shipSpeed(speed, 1) : "—";
 
 /** Vessel movement in one line: caption and value at either end. */
 function drawMotion(
@@ -364,7 +361,7 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   if (state.ship || state.eva) {
     const speed =
       state.ship?.transitSpeed !== undefined
-        ? transitReading(state.ship.transitSpeed)
+        ? shipSpeed(state.ship.transitSpeed)
         : velocity(state.speed);
     const course = `${speed}  ${facing(state.heading)}`;
     if (stacked)
@@ -470,7 +467,7 @@ function drawHelmStatus(
     [
       "",
       ship.transitSpeed !== undefined
-        ? transitReading(ship.transitSpeed)
+        ? shipSpeed(ship.transitSpeed)
         : velocity(state.speed),
     ],
     facing(state.heading),

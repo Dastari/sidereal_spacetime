@@ -1,4 +1,5 @@
 import { warnings } from "./access";
+import { shipSpeed } from "../helm-strip";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
 import { drawText, nameText } from "../kit/display/text";
@@ -126,8 +127,7 @@ export function helm(p: Play) {
     drawText(
       ui,
       (s.heading === undefined ? "" : Math.round(s.heading) + "°    ") +
-        Math.round(s.speed ?? 0) +
-        " m/s",
+        shipSpeed(s.speed ?? 0),
       speed.x + speed.w / 2,
       speed.y + 12,
       {
