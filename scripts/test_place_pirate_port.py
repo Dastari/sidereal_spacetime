@@ -1,3 +1,4 @@
+import io
 import json
 import math
 import re
@@ -33,6 +34,11 @@ class PlacePort(unittest.TestCase):
         planned = (HOME[0] + tool.FROM_KEYSTONE[0], HOME[1] + tool.FROM_KEYSTONE[1])
         self.assertEqual(self.place(), planned)
         self.assertGreater(math.dist(self.place(rock=(*planned, 500)), planned), 900)
+
+    def test_says_what_is_in_the_way(self):
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()) as said:
+            self.place("--at", "0", "0", rock=(0, 900, 500))
+        self.assertIn("In the way: rock", said.getvalue())
 
     def test_without_keystone_the_place_must_be_said(self):
         with self.assertRaises(SystemExit):

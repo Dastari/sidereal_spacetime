@@ -65,8 +65,14 @@ def main(argv=None):
             if not args.at and not home:
                 parser.error('Keystone is not placed: say where with --at')
             at = args.at or find(home['x'] + FROM_KEYSTONE[0], home['y'] + FROM_KEYSTONE[1], keep, CLEARANCE)
-        if not at or not all(map(math.isfinite, at)) or in_the_way(*at, keep, CLEARANCE):
-            parser.error('No clear approach here. Check nearby obstacles.')
+        if not at or not all(map(math.isfinite, at)):
+            parser.error('No clear approach here')
+        near = in_the_way(*at, keep, CLEARANCE)
+        if near:
+            problem = 'In the way: ' + ', '.join(f'{name} ({metres:.0f} m too near)' for name, metres in near)
+            if args.action != 'show':
+                parser.error(problem)
+            print(problem)
     print('Nelcynda revision', REVISION, 'at', at, 'stage', stage)
     if args.action == 'show':
         return
