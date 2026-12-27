@@ -1,3 +1,6 @@
+import { ownBackground, chooseBackground } from "./character-background";
+import { ownFactions } from "./faction-relations";
+import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
@@ -25,6 +28,11 @@ type Row = Record<string, any>;
 let fixtureSequence = 0;
 
 const PRIMARY: Record<string, string> = {
+  characterBackground: "characterId",
+  characterProgress: "characterId",
+  characterTalent: "key",
+  factionStance: "key",
+  stationPlanHost: "stationId",
   activeCharacterSession: "owner",
   characterSelectionReceipt: "key",
   characterAppearance: "characterId",
@@ -566,4 +574,139 @@ describe("createCrewCharacter authority (#217)", () => {
     });
     expect([...f.db.character.by_owner.filter(f.raw.sender)]).toHaveLength(1);
   });
+});
+
+test.each([
+  { stage: "public", policy: true, place: "keystone" },
+  { stage: "testers", policy: true, place: "space" },
+  { stage: "testers", policy: false, place: "later" },
+  { stage: "", policy: true, place: "space" },
+])(
+  "a $place start (station $stage, policy $policy) commits the kit, point, goodwill and configured ship once",
+  ({ stage, policy, place }) => {
+    const f = fixture(),
+      { db, ctx } = f;
+    if (policy)
+      db.shipPolicy.insert({
+        id: "global",
+        starterPrefabId: "fed.s.wren-plan",
+        revision: 1n,
+      });
+    const absent = ownBackground(ctx);
+    const port = {
+      stationId: "keystone",
+      planId: "keystone",
+      planRevision: 3,
+      revision: 837261n,
+      stage,
+      systemId: SHARED_SYSTEM_SEED.systemId,
+      x: 5000,
+      y: 5000,
+      heading: 0,
+    };
+    if (stage) db.stationPlanHost.insert(port);
+    const args = {
+      name: "Test character",
+      appearanceJson: "{}",
+      operationId: "create-test",
+    };
+    const [preview] = ownBackground(ctx);
+    expect(preview).toMatchObject({ place, starterShip: policy ? "Teal" : "" });
+    expect(preview.prices.reduce((a, b) => a + b, 0)).toBe(1901);
+    if (stage === "testers") {
+      expect([preview]).toEqual(absent);
+      expect(JSON.stringify(preview)).not.toMatch(/keystone|837261|testers/i);
+    }
+    const choice = {
+      story: "raider",
+      faction: "riftjack",
+      perk: "strong-back",
+      offer: preview.offer,
+    };
+    if (stage && policy) {
+      db.stationPlanHost.stationId.update({
+        ...port,
+        stage: stage === "public" ? "testers" : "public",
+      });
+      const changed = f.snapshot();
+      expect(() => createCrewCharacter(ctx, args, choice)).toThrow(/Review/);
+      expect(f.snapshot()).toBe(changed);
+      db.stationPlanHost.stationId.update(port);
+    }
+    const before = f.snapshot();
+    for (const patch of [
+      { offer: "old" },
+      { story: "unknown" },
+      { faction: "unknown" },
+      { perk: "last-stand" },
+    ]) {
+      expect(() =>
+        createCrewCharacter(ctx, args, { ...choice, ...patch }),
+      ).toThrow();
+      expect(f.snapshot()).toBe(before);
+    }
+    createCrewCharacter(ctx, args, choice);
+    const saved = f.snapshot();
+    createCrewCharacter(ctx, args, choice);
+    expect(() =>
+      createCrewCharacter(ctx, args, { ...choice, story: "medic" }),
+    ).toThrow(/reused/);
+    expect(f.snapshot()).toBe(saved);
+    expect(db.ship.rows).toHaveLength(policy ? 1 : 0);
+    expect(db.character.rows).toHaveLength(1);
+    expect(Boolean(db.character.rows[0].shipId)).toBe(policy);
+    expect(db.inventoryState.rows).toMatchObject([{ kitGranted: true }]);
+    expect(db.characterWallet.rows).toMatchObject([{ credits: 500n }]);
+    expect(db.characterTalent.rows).toMatchObject([{ node: "strong-back" }]);
+    expect(db.characterProgress.rows).toMatchObject([
+      { treeRevision: 1n, experience: 0n },
+    ]);
+    const relations = ownFactions(ctx);
+    expect(relations).toHaveLength(6);
+    for (const row of relations)
+      expect(row).toMatchObject({
+        theirs: row.id === "riftjack" ? 10 : 0,
+        yours: 0,
+        hostile: false,
+      });
+    expect(ownBackground(ctx)[0]).toMatchObject({
+      story: "raider",
+      faction: "riftjack",
+    });
+    f.as(OWNER_B);
+    expect(ownBackground(ctx)[0]).toMatchObject({
+      story: "",
+      faction: "",
+      characterId: "",
+    });
+  },
+);
+
+test("existing character can add biography once without changing any other row", () => {
+  const f = fixture(),
+    { db, ctx } = f;
+  createCrewCharacter(ctx, {
+    name: "Test character",
+    operationId: "legacy-create",
+    appearanceJson: JSON.stringify(VALID_LOOK),
+  });
+  const args = {
+    characterId: db.character.rows[0].id,
+    story: "raider",
+    faction: "security",
+    operationId: "legacy-story",
+  };
+  f.as(OWNER_B);
+  expect(() => chooseBackground(ctx, args)).toThrow();
+  f.as(OWNER_A);
+  const before = f.snapshot();
+  chooseBackground(ctx, args);
+  chooseBackground(ctx, args);
+  expect(() => chooseBackground(ctx, { ...args, story: "miner" })).toThrow();
+  expect(db.characterBackground.rows).toMatchObject([args]);
+  expect(
+    JSON.parse(f.snapshot()).filter(
+      ([key]: [string]) => key !== "characterBackground",
+    ),
+  ).toEqual(JSON.parse(before));
 });

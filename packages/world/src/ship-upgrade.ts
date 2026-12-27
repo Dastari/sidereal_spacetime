@@ -284,6 +284,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "pirateShip",
   "freighter",
   "shipScreen",
+  "shipWitness",
   "shipJumpDrive",
   "shipIssue",
   "shipRockAhead",

@@ -44,6 +44,42 @@ export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
       ],
     },
     {
+      id: "vault",
+      wing: "main",
+      deck: 2,
+      rooms: ["vault"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [65, 62],
+        [81, 64],
+      ],
+    },
+    {
+      id: "office",
+      wing: "main",
+      deck: 3,
+      rooms: ["office"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [85, 108],
+        [121, 110],
+      ],
+    },
+    {
+      id: "quarters",
+      wing: "main",
+      deck: 3,
+      rooms: ["quarters"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [85, 100],
+        [84, 103],
+      ],
+    },
+    {
       id: "traffic",
       wing: "main",
       deck: 3,

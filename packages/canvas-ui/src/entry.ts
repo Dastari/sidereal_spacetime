@@ -1,3 +1,7 @@
+import type {
+  BackgroundChoice,
+  StarterOffer,
+} from "@sidereal/content/backgrounds";
 import { drawWaitingLine, type WaitingLine } from "./waiting-line";
 import { nameText } from "./kit/display/text";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
@@ -107,6 +111,7 @@ export type EntryState =
     }
   | {
       kind: "character";
+      starter?: StarterOffer;
       characters: readonly CharacterEntry[];
       /** The server's active character, if any. */
       activeId?: string;
@@ -141,7 +146,11 @@ export type EntryActions = {
   progress?: () => EntryProgress;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
-  create: (name: string, look: CrewAppearance) => Promise<boolean>;
+  create: (
+    name: string,
+    look: CrewAppearance,
+    choice: BackgroundChoice,
+  ) => Promise<boolean>;
   customize: (look: CrewAppearance) => Promise<boolean>;
   retry: () => void;
   retryPreview: () => void;
@@ -221,6 +230,11 @@ export function createCanvasEntryUI(
       zoom = madeEditor?.closeUp ? 1 : 0;
     }));
 
+  let draft:
+    | ReturnType<typeof import("./entry-background").createBackgroundDraft>
+    | undefined;
+  let choosing = false;
+  const previewLook = () => (choosing && draft ? draft.look(look) : look);
   let mode: "select" | "create" | "customize" = "select";
   let roster: readonly CharacterEntry[] = [];
   /** The player's latest choice, until the server confirms or refuses it. */
@@ -284,6 +298,8 @@ export function createCanvasEntryUI(
   };
   const show = (next: typeof mode) => {
     mode = next;
+    choosing = false;
+    draft = undefined;
     zoom = 0;
     editor()?.reset();
     details.scrollTo({ y: 0 });
@@ -319,7 +335,15 @@ export function createCanvasEntryUI(
     nameTouched = true;
     ui.invalidate();
     if (characterNameProblem(name, names())) return;
-    void actions.create(name.trim(), look).then((accepted) => {
+    draft ??= characterParts?.createBackgroundDraft(ui, castChanged);
+    if (!draft) return;
+    choosing = true;
+    zoom = 0;
+    ui.focus = "";
+    castChanged();
+  };
+  const submit = (choice: BackgroundChoice) => {
+    void actions.create(name.trim(), previewLook(), choice).then((accepted) => {
       if (accepted && mode === "create") show("select");
     });
   };
@@ -340,8 +364,14 @@ export function createCanvasEntryUI(
       mode !== "select" &&
       state.busy !== "create" &&
       state.busy !== "save"
-    )
-      show("select");
+    ) {
+      if (choosing) {
+        if (!draft?.back()) {
+          choosing = false;
+          castChanged();
+        }
+      } else show("select");
+    }
   };
   const editing = () =>
     mode === "customize"
@@ -827,6 +857,7 @@ export function createCanvasEntryUI(
     ui.drag("entry-preview", "Rotate character", stageArea, (dx) =>
       spin(dx * 0.012),
     );
+    if (choosing) return;
     const plate = layout.plateRect(centre);
     const size = ui.phone ? 48 : l.shape === "wide" ? 42 : 44;
     const y =
@@ -1558,7 +1589,8 @@ export function createCanvasEntryUI(
           : character.look,
       character,
     }));
-    if (mode === "create") list.push({ id: NEW_CHARACTER, look });
+    if (mode === "create")
+      list.push({ id: NEW_CHARACTER, look: previewLook() });
     return list;
   }
 
@@ -1668,6 +1700,8 @@ export function createCanvasEntryUI(
     if (state.kind !== "character" || mode === "select")
       ui.phone?.entrySpace(ui, l, state);
     else ui.phone?.editorSpace(ui, l);
+    if (state.kind === "character" && mode === "create" && choosing)
+      draft?.arrange(l);
     const id = centreId(state);
     aim(l, state, id);
     drawBackdrop(l, state);
@@ -1712,6 +1746,23 @@ export function createCanvasEntryUI(
       return;
     }
     const character = roster.find((c) => c.id === id);
+    if (mode === "create" && choosing && draft) {
+      if (draft.showStage()) drawStage(l, state, id);
+      draft.draw(
+        l,
+        name.trim(),
+        state.starter,
+        !!state.busy,
+        state.error,
+        back,
+        submit,
+      );
+      canvas.setAttribute(
+        "aria-description",
+        state.error || "Choose and review your background.",
+      );
+      return;
+    }
     const canTransfer = !!actions.account && !roster.length;
     const error = state.error;
     drawBrand(
@@ -1719,7 +1770,7 @@ export function createCanvasEntryUI(
       mode === "select"
         ? "Character select"
         : mode === "create"
-          ? "Create character"
+          ? "01   Name & look"
           : "Customize character",
     );
     drawStage(l, state, id);
@@ -1803,8 +1854,8 @@ export function createCanvasEntryUI(
         creating
           ? {
               id: "create-character",
-              label: pending ? "Creating" : "Create character",
-              icon: "check",
+              label: "Background",
+              icon: "chevron-right",
               run: create,
               primary: true,
               pending,

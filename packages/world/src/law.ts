@@ -27,7 +27,7 @@ import {
 } from "./contraband-places";
 import { forgetReach, lookForContacts } from "./contraband";
 import { nothingIsLost } from "./drones";
-import { carriedContraband, caseAt, loadOf } from "./law-case";
+import { carriedContraband, caseGoods, loadOf } from "./law-case";
 import { placeInStationRoom } from "./station-plan-host";
 import { leaveStationSeat } from "./station-seats";
 import {
@@ -35,7 +35,13 @@ import {
   stationPlaceOf,
   stationStructureOf,
 } from "./station-visit";
-import { securitySees, watchFloors } from "./station-watch";
+import {
+  report,
+  reportOf,
+  scanWitnesses,
+  type Report,
+} from "./station-witness";
+import { watchFloors } from "./station-watch";
 import { cutBoost } from "./substances";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -78,6 +84,14 @@ export function scan(
     nothingIsLost(ctx, person.id)
   )
     return;
+  const place = stationPlaceOf(ctx, person.id);
+  if (
+    place?.stationId !== stationId ||
+    reportOf(ctx, stationId, person.id, "scan")
+  )
+    return;
+  const eyes = scanWitnesses(ctx, place, person.id, kind);
+  if (!eyes.length) return;
   const goods = carriedContraband(ctx.db, person.id);
   if (!goods.length) return;
   const now = nowMs(ctx),
@@ -92,7 +106,7 @@ export function scan(
     return;
   if (privateShare(ctx, id) < SCAN_FINDS[kind]) {
     if (pass) ctx.db.scanPass.id.delete(id);
-    openCase(ctx, person, stationId, goods);
+    report(ctx, place, person.id, "scan", eyes, itemsOf(goods));
     return;
   }
   const row = {
@@ -102,6 +116,22 @@ export function scan(
   };
   if (pass) ctx.db.scanPass.id.update(row);
   else ctx.db.scanPass.insert(row);
+}
+const itemsOf = (goods: ReturnType<typeof carriedContraband>) =>
+  JSON.stringify(goods.map((g) => [g.id, g.quantity ?? 1]));
+export function finishScan(ctx: Context, r: Report) {
+  const person = ctx.db.character.id.find(r.characterId);
+  if (
+    !person ||
+    ctx.db.lawCase.characterId.find(person.id) ||
+    nothingIsLost(ctx, person.id)
+  )
+    return;
+  const goods = caseGoods(ctx.db, person.id, {
+    itemsJson: r.detail,
+    goodsJson: "",
+  });
+  if (goods.length) openCase(ctx, person, r.stationId, goods);
 }
 function openCase(
   ctx: Context,
@@ -142,6 +172,7 @@ function openCase(
     factionId: LAW.factionId,
     stage: "open",
     goodsJson: JSON.stringify([...counts]),
+    itemsJson: itemsOf(goods),
     value,
     finds,
     fine,
@@ -227,10 +258,7 @@ function patrolScans(
     if (!near.length || !carriedContraband(ctx.db, p.body.id).length) continue;
     // Only by a drone that sees them: not from behind, not through a wall. A
     // camera sees them too, but has no scanner.
-    if (
-      securitySees(ctx, p.body.id).some((w) => near.some((d) => d.id === w.id))
-    )
-      scan(ctx, p.body, stationId, "patrol");
+    scan(ctx, p.body, stationId, "patrol");
   }
 }
 
@@ -269,8 +297,8 @@ function stepCases(ctx: Context, stationId: string, station: CompiledStation) {
     if (row.stage === "open") continue;
     const inside = roomOf(ctx, row.characterId, stationId) === rooms.wait;
     if (row.stage === "served") {
-      if (!inside || letOut(ctx, row.characterId, stationId, rooms))
-        ctx.db.lawCase.characterId.delete(row.characterId);
+      // The wait ends here. The door releases from inside, even for a visitor.
+      ctx.db.lawCase.characterId.delete(row.characterId);
       continue;
     }
     // They walked out, left the station or died: the case is open again, and
@@ -298,17 +326,7 @@ function stepCases(ctx: Context, stationId: string, station: CompiledStation) {
       stage: waitLeftMs ? "waiting" : "served",
     });
   }
-  // Nobody is ever stuck in there: a visitor cannot open the door from inside.
-  for (const { body } of stationPeople(ctx, stationId))
-    if (
-      body.connected &&
-      !ctx.db.stationTester?.owner.find(body.owner) &&
-      roomOf(ctx, body.id, stationId) === rooms.wait &&
-      !["waiting", "served"].includes(
-        caseAt(ctx.db, body.id, stationId)?.stage ?? "",
-      )
-    )
-      letOut(ctx, body.id, stationId, rooms);
+  // Staff doors release from inside. Unrelated visitors leave on foot.
 }
 /** They leave the station: a wait stops, and the case stays. */
 export function leaveLaw(ctx: Context, characterId: string) {
@@ -327,6 +345,12 @@ export function ownLawCase(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     row = actor && ctx.db.lawCase.characterId.find(actor.id);
   if (!row) return [];
-  const { owner: _, countedMicros: _c, openedMicros: _o, ...own } = row;
+  const {
+    owner: _,
+    countedMicros: _c,
+    openedMicros: _o,
+    itemsJson: _i,
+    ...own
+  } = row;
   return [own];
 }

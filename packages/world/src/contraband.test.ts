@@ -102,6 +102,10 @@ function fixture() {
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
+    witnessReport: table("id", {
+      by_station: "stationId",
+      by_character: "characterId",
+    }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
@@ -501,13 +505,15 @@ describe("scans", () => {
     expect(f.db.itemRollChain.id.find(1)).toBeNull();
   });
   it("find about as often as they should", () => {
+    f.stand(BEFORE);
     f.carry(1);
     let found = 0;
     for (let i = 0; i < 400; i++) {
       f.db.scanPass.rows.clear();
       f.db.lawCase.rows.clear();
       scan(f.ctx, f.me(), STATION, "arch");
-      found += f.db.lawCase.rows.size;
+      found += f.db.witnessReport.rows.size;
+      f.db.witnessReport.rows.clear();
     }
     expect(found / 400).toBeGreaterThan(0.84);
     expect(found / 400).toBeLessThan(0.96);
@@ -565,6 +571,8 @@ describe("scans", () => {
     expect(f.case()).toBeUndefined();
     f.stand([2, 145, line!.y - 1]);
     f.run(100);
+    expect(f.case()).toBeUndefined();
+    f.run(3200);
     expect(f.case()).toMatchObject({ stage: "open", value: 40 });
   });
 });
@@ -581,7 +589,10 @@ describe("arrest", () => {
         lastFindMicros: f.ctx.timestamp.microsSinceUnixEpoch,
       });
     f.carry(goods);
+    f.stand(BEFORE);
     scan(f.ctx, f.me(), STATION, "arch");
+    f.skip(3000);
+    f.run(250);
   }
   it("takes only the goods the first time, and warns", () => {
     const gear = f.gear();
@@ -593,6 +604,13 @@ describe("arrest", () => {
     expect(f.gear()).toBe(gear);
     expect(f.case()).toBeUndefined();
     expect(f.credits()).toBe(960);
+  });
+  it("leaves goods acquired after the scan alone", () => {
+    caught();
+    const extra = { ...f.goods()[0], id: "unscanned-item" };
+    f.db.inventoryItem.insert(extra);
+    f.answer("hand-over");
+    expect(f.goods()).toEqual([extra]);
   });
   it("fines a share the second time, once, with a receipt", () => {
     caught(2, 3);
@@ -645,7 +663,7 @@ describe("arrest", () => {
     expect(f.goods()).toHaveLength(0);
     expect(f.room()).toBe("interview");
   });
-  it("lets a person out by itself when the wait is over", () => {
+  it("settles the case without moving the player when the wait ends", () => {
     const gear = f.gear();
     caught(2);
     f.answer("wait");
@@ -655,10 +673,10 @@ describe("arrest", () => {
     expect(f.case().waitLeftMs).toBeLessThan(62_000);
     f.run(63_000);
     expect(f.case()).toBeUndefined();
-    expect(f.room()).toBe("security");
+    expect(f.room()).toBe("interview");
     expect(f.gear()).toBe(gear);
   });
-  it("gets a person up from a chair first, at the end and when they stop", () => {
+  it("only gets someone up when they ask to leave", () => {
     const sit = () => {
       const room = stationPlaceOf(f.ctx, "me")!,
         steps = [-2, -1, 0, 1, 2],
@@ -687,8 +705,8 @@ describe("arrest", () => {
     sit();
     f.run(125_000);
     expect(f.case()).toBeUndefined();
-    expect(f.db.couchSeat.count()).toBe(0n);
-    expect(f.room()).toBe("security");
+    expect(f.db.couchSeat.count()).toBe(1n);
+    expect(f.room()).toBe("interview");
   });
   it("counts no time logged out or while the server is down", () => {
     caught(2);
@@ -704,7 +722,7 @@ describe("arrest", () => {
     expect(f.case().waitLeftMs).toBeGreaterThan(left - 3_000);
     // And then it goes on to its end: nobody is stuck.
     f.run(left + 2_000);
-    expect(f.room()).toBe("security");
+    expect(f.room()).toBe("interview");
     expect(f.case()).toBeUndefined();
   });
   it("can be broken off, keeps the case, and takes up where it stopped", () => {
@@ -729,10 +747,10 @@ describe("arrest", () => {
     onStationLeave(f.ctx, "me", STATION);
     expect(f.case()).toMatchObject({ stage: "open" });
   });
-  it("frees a visitor who is in the room for no reason, and leaves staff alone", () => {
+  it("leaves visitors and staff free to walk out of the room", () => {
     f.stand([2, 119, 103]);
     f.run(400);
-    expect(f.room()).toBe("security");
+    expect(f.room()).toBe("interview");
     f.db.stationTester.rows.set(owner.toHexString(), { owner });
     f.stand([2, 119, 103]);
     f.run(400);
@@ -776,6 +794,10 @@ it("closes the shops to who has not answered yet", () => {
       });
   f.stand([layout.deck, ...layout.desks[0]!.at]);
   buy();
+  f.stand(BEFORE);
   scan(f.ctx, f.me(), STATION, "arch");
+  f.skip(3000);
+  f.run(250);
+  f.stand([layout.deck, ...layout.desks[0]!.at]);
   expect(buy).toThrow("Answer the Common Watch first");
 });

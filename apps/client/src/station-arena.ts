@@ -150,7 +150,10 @@ export function droneName(
 
 type WatchRows = Pick<
   DbConnection["db"],
-  "ownStationNotices" | "visibleBrokenCameras" | "visibleWatchingCameras"
+  | "ownStationNotices"
+  | "ownLockPanel"
+  | "visibleBrokenCameras"
+  | "visibleWatchingCameras"
 >;
 /** Who has noticed this character, the cameras that do not work and
  * those that look after somebody. How the
@@ -160,6 +163,9 @@ export const stationWatchView = (
   body: { sprinting: boolean; armed: boolean; crouched?: boolean },
 ): StationWatchState => ({
   notices: [...db.ownStationNotices.iter()],
+  cutCameras: [...db.ownLockPanel.iter()].some(
+    (p) => p.status === "Cameras off",
+  ),
   broken: [...db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId),
   watching: [...db.visibleWatchingCameras.iter()],
   conduct: {

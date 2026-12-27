@@ -15,7 +15,7 @@ import { activeCharacterFor } from "./active-character";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { transaction } from "./inventory";
 import { lawRoomsOf, letOut, roomOf } from "./law";
-import { carriedContraband, caseAt } from "./law-case";
+import { caseGoods, caseAt } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { placeInStationRoom, requireFree } from "./station-plan-host";
@@ -64,14 +64,19 @@ export function answerLaw(
       requireFree(ctx, a.actor);
     }
 
-    const goods = carriedContraband(ctx.db, a.actor.id),
+    const goods = caseGoods(ctx.db, a.actor.id, row),
       cause = {
         causationId: a.causationId ?? receipt.id,
         actorId: a.actor.id,
       };
     for (const g of goods)
-      for (let n = g.quantity ?? 1; n > 0; n--)
-        spendItemUnit(ctx, { ...g, quantity: n }, cause, "confiscated");
+      for (let n = g.quantity; n > 0; n--)
+        spendItemUnit(
+          ctx,
+          ctx.db.inventoryItem.id.find(g.id)!,
+          cause,
+          "confiscated",
+        );
     if (goods.length) markShipFlightDirty(ctx, a.actor.shipId);
 
     const fine = args.choice === "pay" ? BigInt(row.fine) : 0n;

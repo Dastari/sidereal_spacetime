@@ -11,7 +11,8 @@ import type { CompiledStation } from "./station-structure";
 
 export const BEAT_LIMITS = {
   /** Patrols of a station, and their drones together. */
-  beats: 8,
+  // Leave three custom rounds beside Keystone's eight, with the same drone cap.
+  beats: 11,
   together: 16,
   drones: [1, 6],
   level: [1, MAX_DRONE_LEVEL],

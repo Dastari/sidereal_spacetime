@@ -241,6 +241,8 @@ export interface DroneState {
   random: number;
 }
 export interface DroneTarget {
+  /** On a patrol each member needs its own sight of a target. */
+  witnesses?: ReadonlySet<string>;
   id: string;
   x: number;
   y: number;
@@ -491,6 +493,10 @@ export function stepDrones(
   const shots: DroneShot[] = [];
   const drones = before.map((d) => ({ ...d }));
   const alive = drones.filter((d) => d.intent !== "dead");
+  const permitted = (d: DroneState, t: DroneTarget) =>
+    !t.witnesses || t.witnesses.has(d.id);
+  const current = (d: DroneState) =>
+    targets.find((t) => t.id === d.targetId && permitted(d, t));
   const dt = dtMs / 1000;
   /** Undefined once the step's sight lines are used up: decide next time. */
   const sees = (
@@ -524,7 +530,7 @@ export function stepDrones(
   }
   for (const d of alive) {
     const def = DRONES[d.type],
-      target = targets.find((t) => t.id === d.targetId);
+      target = current(d);
     if (d.intent === "wake") {
       if (now >= d.intentUntil) d.intent = "calm";
       continue;
@@ -556,11 +562,12 @@ export function stepDrones(
 
   function think(d: DroneState) {
     const def = DRONES[d.type];
-    const known = targets.find((t) => t.id === d.targetId);
+    const known = current(d);
     // Nearest player, with a little loyalty so it does not flip between two.
     let target: DroneTarget | undefined,
       best = Infinity;
     for (const t of targets) {
+      if (!permitted(d, t)) continue;
       const score =
         Math.hypot(t.x - d.x, t.y - d.y) - (t.id === d.targetId ? 4 : 0);
       if (score < best) {
@@ -825,7 +832,7 @@ export function stepDrones(
     const from: [number, number] = [d.x, d.y];
     work.rays++;
     // Down at somebody crouched, as far as the cover before them lets it.
-    const target = targets.find((t) => t.id === d.targetId),
+    const target = current(d),
       rise = target?.crouched
         ? (aimAt(target) - MUZZLE_HEIGHT_M) /
           Math.max(1, Math.hypot(target.x - d.x, target.y - d.y))

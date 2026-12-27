@@ -213,7 +213,9 @@ export function createStudyBaseCoverage(meshes: readonly AbstractMesh[]) {
     },
     dispose() {
       for (const { mesh, source } of layers) {
-        resetSubset(mesh, source);
+        // Leaving a station room may already have disposed the whole actor tree.
+        if (mesh.isDisposed()) continue;
+        if (source.geometry) resetSubset(mesh, source);
         mesh.dispose(false, false);
       }
     },

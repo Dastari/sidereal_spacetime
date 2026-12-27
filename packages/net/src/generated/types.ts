@@ -502,6 +502,29 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterBackground = __t.object("CharacterBackground", {
+  characterId: __t.string(),
+  story: __t.string(),
+  faction: __t.string(),
+  operationId: __t.string(),
+  perk: __t.string(),
+  offer: __t.string(),
+});
+export type CharacterBackground = __Infer<typeof CharacterBackground>;
+
+export const CharacterBackgroundStatus = __t.object("CharacterBackgroundStatus", {
+  characterId: __t.string(),
+  story: __t.string(),
+  faction: __t.string(),
+  offer: __t.string(),
+  place: __t.string(),
+  starterShip: __t.string(),
+  standing: __t.u32(),
+  credits: __t.f64(),
+  prices: __t.array(__t.f64()),
+});
+export type CharacterBackgroundStatus = __Infer<typeof CharacterBackgroundStatus>;
+
 export const CharacterBlueprint = __t.object("CharacterBlueprint", {
   id: __t.string(),
   characterId: __t.string(),
@@ -2856,6 +2879,7 @@ export const LawCase = __t.object("LawCase", {
   waitLeftMs: __t.u32(),
   countedMicros: __t.u64(),
   openedMicros: __t.u64(),
+  itemsJson: __t.string(),
 });
 export type LawCase = __Infer<typeof LawCase>;
 
@@ -3276,6 +3300,9 @@ export type OwnAuthoredFlightPowerFittings = __Infer<typeof OwnAuthoredFlightPow
 
 export const OwnAuthoredFlights = __t.object("OwnAuthoredFlights", {});
 export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
+
+export const OwnBackground = __t.object("OwnBackground", {});
+export type OwnBackground = __Infer<typeof OwnBackground>;
 
 export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
 export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
@@ -6632,6 +6659,16 @@ export const ShipWipeArchive = __t.object("ShipWipeArchive", {
 });
 export type ShipWipeArchive = __Infer<typeof ShipWipeArchive>;
 
+export const ShipWitness = __t.object("ShipWitness", {
+  id: __t.string(),
+  stationId: __t.string(),
+  shipId: __t.string(),
+  witnessId: __t.string(),
+  due: __t.u64(),
+  struck: __t.string(),
+});
+export type ShipWitness = __Infer<typeof ShipWitness>;
+
 export const ShipWorldMotion = __t.object("ShipWorldMotion", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -9019,6 +9056,23 @@ export const WeaponEnergy = __t.object("WeaponEnergy", {
   kept: __t.f64(),
 });
 export type WeaponEnergy = __Infer<typeof WeaponEnergy>;
+
+export const WitnessReport = __t.object("WitnessReport", {
+  id: __t.string(),
+  stationId: __t.string(),
+  characterId: __t.string(),
+  kind: __t.string(),
+  room: __t.string(),
+  deck: __t.i32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  eyes: __t.string(),
+  detail: __t.string(),
+  due: __t.f64(),
+  until: __t.f64(),
+  sent: __t.bool(),
+});
+export type WitnessReport = __Infer<typeof WitnessReport>;
 
 export const WorldAdmission = __t.object("WorldAdmission", {
   characterId: __t.string(),

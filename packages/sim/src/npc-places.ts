@@ -41,6 +41,7 @@ export function npcPlaces(
           place =
             post &&
             post.trade !== "visitor" &&
+            !post.cameraDesk &&
             !post.round &&
             stationPostPlace(station, post);
         if (!place) continue;

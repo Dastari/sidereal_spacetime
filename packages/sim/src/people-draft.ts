@@ -301,6 +301,9 @@ export function readPost(v: unknown, planId?: string): StationPost {
     ...(mate ? { mate } : {}),
     ...(round ? { round } : {}),
     ...(watches ? { watches } : {}),
+    ...(r.cameraDesk === true && "seat" in place && !round
+      ? { cameraDesk: true }
+      : {}),
   };
 }
 
@@ -619,6 +622,10 @@ export function peopleDifference(
           : old.round
             ? "has another round"
             : `goes round ${post.round.stops.length} stops`,
+      );
+    if (old.cameraDesk !== post.cameraDesk)
+      parts.push(
+        post.cameraDesk ? "Watches the cameras" : "Leaves the camera desk",
       );
     if (!same(old.watches, post.watches))
       parts.push(

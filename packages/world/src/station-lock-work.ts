@@ -9,6 +9,7 @@ import { SKILL_RANKS, EXPERIENCE } from "@sidereal/content/progression";
 import { skillProgress } from "@sidereal/sim/progression";
 import { lockRules as rules } from "@sidereal/content/station-panels";
 import { payExperience } from "./progression";
+import { investigate } from "./station-witness";
 import { bangOf } from "./station-hearing";
 import { raiseAlarm } from "./station-alarm";
 import { stationPlace } from "./station-visit";
@@ -145,9 +146,15 @@ export function startWork(
   bangOf(ctx, actor.id, cut ? rules.cutNoise : rules.noise * (1 - rank));
 }
 function mistake(ctx: Context, actor: Actor, lock: Lock) {
-  bangOf(ctx, actor.id, rules.mistakeNoise * (1 - training(ctx, actor.id)));
+  const metres = rules.mistakeNoise * (1 - training(ctx, actor.id));
+  bangOf(ctx, actor.id, metres);
   const place = stationPlace(ctx, actor);
-  if (lock.grade >= 3 && place) raiseAlarm(ctx, place.stationId, place);
+  if (
+    lock.grade >= 3 &&
+    place &&
+    investigate(ctx, place.stationId, place.station, place, "lock", metres)
+  )
+    raiseAlarm(ctx, place.stationId, place);
   ctx.db.lockWork.characterId.delete(actor.id);
 }
 function done(ctx: Context, actor: Actor, work: Work) {
@@ -158,6 +165,8 @@ function done(ctx: Context, actor: Actor, work: Work) {
         sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
       });
     bangOf(ctx, actor.id, rules.cutNoise);
+    const place = stationPlace(ctx, actor);
+    if (place) investigate(ctx, place.stationId, place.station, place, "trace");
   } else {
     const lock = nearbyLock(ctx, actor);
     if (

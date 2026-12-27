@@ -163,7 +163,7 @@ export function stepPatrol(
     /** Noticed, and nothing is held against them. */
     noticed?: readonly DroneTarget[];
     /** Where somebody wanted was last seen. */
-    seek?: { x: number; y: number };
+    seek?: { x: number; y: number; reach?: number };
     /** Where a shot was heard in its rooms. */
     heard?: { x: number; y: number };
   },
@@ -237,7 +237,8 @@ export function stepPatrol(
     }
     const there = seek ?? (d.id === goes ? heard : undefined);
     if (there) {
-      const near = Math.hypot(there.x - d.x, there.y - d.y) < 2.5;
+      const near =
+        Math.hypot(there.x - d.x, there.y - d.y) < (seek?.reach ?? 2.5);
       d.goalX = near ? d.x : there.x;
       d.goalY = near ? d.y : there.y;
       // There, it looks round on the spot.
