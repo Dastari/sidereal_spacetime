@@ -63,6 +63,8 @@ type Act = { t: number } & (
       count?: number;
     }
   | { kind: "wounds"; ship: string; text: string }
+  /** A machine of the own ship, seen from inside; `hp` 0 is broken, 100 whole. */
+  | { kind: "damage"; mount: string; hp: number }
   | { kind: "shield"; ship: string; at: XY; strength: number; absorbed: number }
 );
 interface Shot {
@@ -75,6 +77,8 @@ interface Shot {
   beta?: number;
   alpha?: number;
   reduced?: boolean;
+  /** The player stands here in the own ship (`?own=`), and `at` is a place in that ship. */
+  inside?: XY;
   /** Milliseconds between two pictures that are not kept. */
   step?: number;
   /** Anything else for the state of the scene. */
@@ -90,7 +94,7 @@ const micros = (ms: number) => BigInt(Math.round((WALL + ms) * 1000));
 
 async function main() {
   const catalog = defaultPrefabComponentCatalog(),
-    own = prefabById("fed.s.wren-plan")!,
+    own = prefabById(q.get("own") ?? "fed.s.wren-plan")!,
     construction = prefabConstructionDocument(own, catalog);
   let scene: Scene,
     shot: Shot = {},
@@ -129,6 +133,7 @@ async function main() {
       string,
       NonNullable<SceneState["shieldImpacts"]>[number]
     >();
+  const damage = new Map<string, { hp: number; revision: bigint }>();
   const flights: {
     id: string;
     act: Extract<Act, { kind: "missile" }>;
@@ -149,6 +154,10 @@ async function main() {
     return to;
   }
   function start(act: Act) {
+    if (act.kind === "damage")
+      return void damage.set(act.mount, {
+        ...{ hp: act.hp, revision: sequence++ },
+      });
     if (act.kind === "wounds") return void wounds.set(act.ship, act.text);
     if (act.kind === "shield") {
       const key = `${act.ship}:shield`;
@@ -241,6 +250,17 @@ async function main() {
       shieldImpacts: [...shields.values()],
       missiles,
       ordnanceImpacts: impacts,
+      interior: !!shot.inside,
+      seated: !shot.inside,
+      localX: shot.inside?.[0] ?? 0,
+      localY: shot.inside?.[1] ?? 0,
+      shipSystems: {
+        ...{ shipId: "own", revision: sequence },
+        damage: [...damage].map(([mount, row]) => ({
+          ...{ id: `own|${mount}`, objectId: `mount:${mount}`, maxHp: 100 },
+          ...row,
+        })),
+      },
       ...shot.state,
     });
     world.update({ ...state });
@@ -264,6 +284,7 @@ async function main() {
       shields.clear();
       flights.length = 0;
       wounds.clear();
+      damage.clear();
       const ships = shot.ships ?? [];
       for (const s of ships) if (s.wounds) wounds.set(s.id, s.wounds);
       snapshot = {
@@ -356,7 +377,8 @@ async function main() {
     blocksCameraInput: () => true,
     onFrameCamera: (camera) => {
       const [x, y] = shot.at ?? [0, 0];
-      camera.target.set(x - FAR.x, 0, FAR.y - y);
+      if (shot.inside) camera.target.set(x, 0, -y);
+      else camera.target.set(x - FAR.x, 0, FAR.y - y);
       camera.radius = (shot.half ?? 45) / Math.tan(camera.fov / 2);
       camera.beta = shot.beta ?? 0.015;
       camera.alpha = shot.alpha ?? Math.PI / 2;
