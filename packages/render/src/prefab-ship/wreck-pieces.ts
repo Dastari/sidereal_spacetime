@@ -4,12 +4,12 @@
  * slowly, burn for a while and go out of view in dots.
  */
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
-import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { appearFades } from "../appear-fade";
 import type { MeshRole } from "../mesh-roles";
 import type { shipFx } from "../ship-breaks";
+import { workOn } from "../frame-share";
 import { cutting, prismCut, type Cut } from "./cut-piece";
 
 /** A piece of hull seen from above: no two sides alike, one metre from the middle at the most. */
@@ -41,23 +41,6 @@ interface Flying extends Drift {
 }
 /** Not more at a time on one ship. */
 const MOST = 30;
-
-/** Milliseconds of cutting in one picture, for all ships together. */
-const CUTTING_MS = 1.2;
-const spent = new WeakMap<Scene, { frame: number; ms: number }>();
-/** Goes on with the work until it is done or this picture has had its share. True when it is done. */
-function cutOn(scene: Scene, work: Iterator<void>) {
-  const frame = scene.getFrameId();
-  let used = spent.get(scene);
-  if (used?.frame !== frame) spent.set(scene, (used = { frame, ms: 0 }));
-  while (used.ms < CUTTING_MS) {
-    const begun = performance.now(),
-      { done } = work.next();
-    used.ms += performance.now() - begun;
-    if (done) return true;
-  }
-  return false;
-}
 
 export function createWreckPieces(
   root: TransformNode,
@@ -163,7 +146,7 @@ export function createWreckPieces(
       const busy = flying.length + cuts.length > 0,
         scene = root.getScene();
       time = now;
-      while (cuts.length && cutOn(scene, cuts[0]!)) cuts.shift();
+      while (cuts.length && workOn(scene, cuts[0]!)) cuts.shift();
       for (let i = ready.length - 1; i >= 0; i--)
         if (now >= ready[i]!.when) ready.splice(i, 1)[0]!.free(now);
       const fades = appearFades(scene);

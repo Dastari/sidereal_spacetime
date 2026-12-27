@@ -13,8 +13,16 @@ import { createShipWoundLayer, hullOutward } from "./ship-wounds";
 const doc = prefabById("fed.s.wren")!,
   catalog = prefabComponentCatalogFor("ship-components-v1@4");
 
-test("the wounds of all ships are instances of the same meshes and follow the row", () => {
+/** Each look is a picture of its own: surfaces are found and pieces cut a little in each. */
+function testScene() {
   const scene = new Scene(new NullEngine());
+  let picture = 0;
+  scene.getFrameId = () => picture++;
+  return scene;
+}
+
+test("the wounds of all ships are instances of the same meshes and follow the row", () => {
+  const scene = testScene();
   const ships = [0, 40].map((x) => {
     const root = new TransformNode("ship", scene);
     root.position.x = x;
@@ -64,7 +72,7 @@ test("a hole looks out of the hull, also where two outlines touch", () => {
 });
 
 test("a hole made in the simple hull of a far ship lies on the full hull when the ship is near", () => {
-  const scene = new Scene(new NullEngine()),
+  const scene = testScene(),
     root = new TransformNode("ship", scene);
   const [far, near] = [9, 7].map((size) => {
     const hull = MeshBuilder.CreateBox("hull", { size, height: 8 }, scene);
@@ -91,7 +99,7 @@ test("a hole made in the simple hull of a far ship lies on the full hull when th
 });
 
 test("a lost ship throws pieces of its hull, and whoever comes later sees only where they were", () => {
-  const scene = new Scene(new NullEngine()),
+  const scene = testScene(),
     ship = () => {
       const root = new TransformNode("ship", scene),
         hull = MeshBuilder.CreateBox("hull", { size: 30, height: 5 }, scene);
@@ -103,9 +111,6 @@ test("a lost ship throws pieces of its hull, and whoever comes later sees only w
     },
     count = (part: string) =>
       scene.getNodes().filter(({ name }) => name.includes(part)).length;
-  // Each look is a picture of its own: the pieces are cut a little in each.
-  let picture = 0;
-  scene.getFrameId = () => picture++;
   const seen = ship();
   seen.set("", 0);
   seen.set("||x", 100);
@@ -128,7 +133,7 @@ test("a lost ship throws pieces of its hull, and whoever comes later sees only w
 });
 
 test("empty sockets vary by mount and keep their shape and turn across views", () => {
-  const scene = new Scene(new NullEngine());
+  const scene = testScene();
   const arrangement = (lost: string[]) => {
     const root = new TransformNode("ship", scene);
     const layer = createShipWoundLayer(

@@ -3,12 +3,17 @@
  * what flies off is what was there. The ship itself is not changed.
  *
  * A large hull has a hundred thousand triangles. All of them at once held up the picture for 4 to 40 ms in
- * the moment of a hit, so a cut is work in small steps (`cutting`), done a little in each picture.
+ * the moment of a hit, so a cut is work in small steps (`cutting`), done a little in each picture. The search
+ * for the surface under a hole (`surfaceNear`) goes the same way: seven rays through all of the hull took more.
  */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import {
+  EnumerateFloatValues,
+  GetFloatData,
+} from "@babylonjs/core/Buffers/bufferUtils";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -196,6 +201,166 @@ const drawn = (mesh: AbstractMesh, skip: TransformNode) => {
   );
 };
 
+/** Reads single corners. The buffers of a hull are packed, and to unpack all of one takes longer than a cut. */
+function reader(buffer: VertexBuffer) {
+  const data = buffer.getData(),
+    { type, byteOffset, byteStride, normalized } = buffer,
+    size = buffer.getSize();
+  if (!data) return;
+  if (data instanceof Float32Array && type === VertexBuffer.FLOAT)
+    return (corner: number, k: number) =>
+      data[(byteOffset + corner * byteStride) / 4 + k]!;
+  let last = -1;
+  const values = new Float32Array(size);
+  return (corner: number, k: number) => {
+    if (corner !== last)
+      EnumerateFloatValues(
+        ...([data, byteOffset + corner * byteStride, byteStride] as const),
+        ...([size, type, size, normalized] as const),
+        (found) => values.set(found),
+      );
+    last = corner;
+    return values[k]!;
+  };
+}
+
+/** The meshes of a ship round a place on it, with all that a cut reads: a mesh may be gone before the end. */
+function* meshesNear(
+  root: TransformNode,
+  accept: (mesh: AbstractMesh) => boolean,
+  at: Vector3,
+) {
+  const toShip = root.computeWorldMatrix(true).clone().invert(),
+    middle = Vector3.TransformCoordinates(at, root.getWorldMatrix());
+  const near = root.getChildMeshes().flatMap((mesh) => {
+    if (!accept(mesh)) return [];
+    mesh.computeWorldMatrix(true);
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    // The heights of a ship are small beside its length; this only leaves out what is far off.
+    if (
+      Math.hypot(centerWorld.x - middle.x, centerWorld.z - middle.z) >
+      radiusWorld + 6
+    )
+      return [];
+    const from = ((mesh as InstancedMesh).sourceMesh ?? mesh) as Mesh,
+      indices = from.getIndices(),
+      buffer = from.getVertexBuffer(VertexBuffer.PositionKind),
+      raw = buffer?.getData();
+    if (!indices || !buffer || !raw) return [];
+    return {
+      ...{ from, material: from.material, indices, buffer, raw },
+      count: from.getTotalVertices(),
+      place: mesh.getWorldMatrix().multiply(toShip),
+      positions:
+        raw instanceof Float32Array &&
+        buffer.type === VertexBuffer.FLOAT &&
+        buffer.byteStride === 12 &&
+        !buffer.byteOffset
+          ? raw
+          : undefined,
+      data: from.getVerticesDataKinds().flatMap((kind) => {
+        const one = from.getVertexBuffer(kind),
+          read = one && reader(one);
+        return read ? { kind, read, size: one.getSize() } : [];
+      }),
+    };
+  });
+  for (const { buffer, raw, count, positions, ...mesh } of near) {
+    yield;
+    const { type, byteOffset, byteStride, normalized } = buffer;
+    yield {
+      ...mesh,
+      positions:
+        positions ??
+        GetFloatData(
+          ...([raw, 3, type, byteOffset, byteStride] as const),
+          ...([normalized, count] as const),
+        ),
+    };
+  }
+}
+type NearMesh = Exclude<
+  ReturnType<typeof meshesNear> extends Generator<infer T> ? T : never,
+  void
+>;
+
+/** Planes of the ship in the frame of one of its meshes. */
+const inMesh = (planes: Cut["planes"], m: ArrayLike<number>) =>
+  planes.map(([x, y, z, d]) => [
+    x * m[0]! + y * m[1]! + z * m[2]!,
+    x * m[4]! + y * m[5]! + z * m[6]!,
+    x * m[8]! + y * m[9]! + z * m[10]!,
+    d - (x * m[12]! + y * m[13]! + z * m[14]!),
+  ]);
+
+/** The surface of a ship inside of a cut, in the frame of the ship, to be looked at along lines. */
+export function* surfaceNear(
+  root: TransformNode,
+  skip: TransformNode,
+  cut: Cut,
+): Generator<
+  void,
+  (from: Vector3, along: Vector3) => SurfacePoint | undefined
+> {
+  const triangles: Vector3[] = [];
+  for (const mesh of meshesNear(
+    root,
+    (mesh) =>
+      mesh.isVisible &&
+      mesh.isEnabled() &&
+      mesh.getTotalVertices() > 0 &&
+      !mesh.isDescendantOf(skip),
+    cut.middle,
+  )) {
+    yield;
+    if (!mesh) continue;
+    const { positions: p, place } = mesh;
+    for (const [corner] of yield* clip(
+      ...([p, mesh.indices, inMesh(cut.planes, place.m)] as const),
+    ))
+      for (let k = 0; k < 3; k++) {
+        const i = corner![k]! * 3;
+        triangles.push(
+          Vector3.TransformCoordinatesFromFloatsToRef(
+            ...([p[i]!, p[i + 1]!, p[i + 2]!, place] as const),
+            new Vector3(),
+          ),
+        );
+      }
+  }
+  return (from, along) => {
+    let best = Infinity,
+      normal: Vector3 | undefined;
+    for (let i = 0; i < triangles.length; i += 3) {
+      const a = triangles[i]!,
+        ab = triangles[i + 1]!.subtract(a),
+        ac = triangles[i + 2]!.subtract(a),
+        h = Vector3.Cross(along, ac),
+        det = Vector3.Dot(ab, h);
+      if (Math.abs(det) < 1e-9) continue;
+      const s = from.subtract(a),
+        u = Vector3.Dot(s, h) / det,
+        q = Vector3.Cross(s, ab),
+        v = Vector3.Dot(along, q) / det,
+        far = Vector3.Dot(ac, q) / det;
+      if (u < 0 || v < 0 || u + v > 1 || far < 0 || far >= best) continue;
+      best = far;
+      normal = Vector3.Cross(ab, ac);
+    }
+    if (!normal) return;
+    normal.normalize();
+    return {
+      at: from.add(along.scale(best)),
+      normal: Vector3.Dot(normal, along) > 0 ? normal.negate() : normal,
+    };
+  };
+}
+export interface SurfacePoint {
+  at: Vector3;
+  /** Against the line it was found along. */
+  normal: Vector3;
+}
+
 /** All of a cut at once: only where no picture waits for it. */
 export function cutPiece(...of: Parameters<typeof cutting>) {
   const work = cutting(...of);
@@ -216,53 +381,19 @@ export function* cutting(
   cut: Cut,
   role: MeshRole,
 ): Generator<void, TransformNode | undefined> {
-  const scene = root.getScene(),
-    toShip = root.computeWorldMatrix(true).clone().invert(),
-    middle = Vector3.TransformCoordinates(cut.middle, root.getWorldMatrix());
-  /** The numbers of the mesh are held here: it may be gone before they are read. */
-  const near = root.getChildMeshes().flatMap((mesh) => {
-    if (!drawn(mesh, skip)) return [];
-    mesh.computeWorldMatrix(true);
-    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-    // The heights of a ship are small beside its length; this only leaves out what is far off.
-    if (
-      Math.hypot(centerWorld.x - middle.x, centerWorld.z - middle.z) >
-      radiusWorld + 6
-    )
-      return [];
-    const from = ((mesh as InstancedMesh).sourceMesh ?? mesh) as Mesh,
-      { material } = from,
-      positions = mesh.getVerticesData(VertexBuffer.PositionKind),
-      indices = mesh.getIndices();
-    if (!positions || !indices) return [];
-    return {
-      ...{ from, material, positions, indices },
-      place: mesh.getWorldMatrix().multiply(toShip),
-      data: from.getVerticesDataKinds().flatMap((kind) => {
-        const values = mesh.getVerticesData(kind),
-          size = from.getVertexBuffer(kind)?.getSize();
-        return values && size ? { kind, values, size } : [];
-      }),
-    };
-  });
+  const scene = root.getScene();
   const found: {
-    mesh: (typeof near)[number];
+    mesh: NearMesh;
     corners: Corner[];
     triangles: number[];
   }[] = [];
   let shade = 0;
-  for (const mesh of near) {
+  for (const mesh of meshesNear(root, (one) => drawn(one, skip), cut.middle)) {
     yield;
+    if (!mesh) continue;
     const { m } = mesh.place,
       shapes = yield* clip(
-        mesh.positions,
-        mesh.indices,
-        cut.planes.map(([x, y, z, d]) => [
-          x * m[0]! + y * m[1]! + z * m[2]!,
-          x * m[4]! + y * m[5]! + z * m[6]!,
-          x * m[8]! + y * m[9]! + z * m[10]!,
-          d - (x * m[12]! + y * m[13]! + z * m[14]!),
-        ]),
+        ...([mesh.positions, mesh.indices, inMesh(cut.planes, m)] as const),
       );
     if (!shapes.length) continue;
     const corners: Corner[] = [],
@@ -304,16 +435,25 @@ export function* cutting(
   }: (typeof found)[number]): Generator<void, Mesh> {
     const at = new Vector3(),
       parts: { kind: string; values: Float32Array; size: number }[] = [];
-    for (const { kind, values: old, size } of data) {
+    for (const { kind, read, size } of data) {
       yield;
       const values = new Float32Array(corners.length * size);
+      const step = Math.ceil(A_STEP / size);
       for (const [i, [a, b, c, u, v, w]] of corners.entries()) {
-        if (i && i % A_STEP === 0) yield;
-        for (let k = 0; k < size; k++)
-          values[i * size + k] =
-            old[a * size + k]! * u +
-            old[b * size + k]! * v +
-            old[c * size + k]! * w;
+        if (i && i % step === 0) yield;
+        // Most corners are whole ones of the ship.
+        const one = u === 1 ? a : v === 1 ? b : w === 1 ? c : undefined;
+        if (one !== undefined)
+          for (let k = 0; k < size; k++) values[i * size + k] = read(one, k);
+        else
+          for (const [corner, share] of [
+            [a, u],
+            [b, v],
+            [c, w],
+          ] as const)
+            for (let k = 0; k < size; k++)
+              values[i * size + k] =
+                values[i * size + k]! + read(corner, k) * share;
       }
       if (kind === VertexBuffer.PositionKind)
         for (let i = 0; i < values.length; i += 3) {
