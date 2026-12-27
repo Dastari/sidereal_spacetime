@@ -1220,7 +1220,7 @@ def refinery():
     r.wall("s", 2.0, ["crate.stack.a", "crate.stack.b", 0.6, "barrel.4", 0.4, "locker.row.2"])
     r.put("hopper.4", 43.6, 34.0, 0, "cargo:amber")
     r.put("cart.tool", 40.4, 35.6, 250, "cargo:red")
-    r.put("drum.cable", 10.0, 6.0, 30, "cargo:amber")
+    r.put("drum.cable", 20.6, 8.6, 30, "cargo:amber")
     # What the lines made waits here for the warehouse.
     for x in (28.0, 32.0, 36.0):
         r.put("pallet", x, 34.0)
