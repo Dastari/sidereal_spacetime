@@ -137,7 +137,11 @@ def interview():
 def secoff():
     r = Room("secoff")
     r.put("rug.3", 4.0, 2.6)
-    r.desk(3.8, 3.4, 0)
+    desk = r.desk(3.8, 3.4, 0)
+    # Clear the locker doors. Carry the things on the desk with it.
+    for item in r.rows:
+        if item is desk or item.get("on") is desk:
+            item["draw_offset"] = (-0.28, 0)
     r.put("chair.cafe", 3.6, 2.2, 180)
     r.wall("e", 0.7, ["rack.gun", "locker.row.2"])
     r.wall("n", 0.4, ["shelf.office", 0.2, "board.case.2"])
@@ -711,7 +715,7 @@ def quarters():
     """Where the crew of the station sleeps: pods, a washroom behind low screens, a kitchen and a corner to sit."""
     r = Room("quarters")
     r.wall("n", 0.8, ["bunk.pod.2"] * 8 + [0.3, "laundry.2", "laundry.2", "shelf.linen.2"])
-    r.put("cart.linen", 20.4, 15.9, 90)
+    r.put("cart.linen", 20.4, 15.9, 90)["draw_offset"] = (0, -0.3)
     # Washroom.
     r.wall("w", 1.0, ["shower.1", "shower.1", "shower.1", 0.2, "wash.2", "wash.2", 0.2, "toilet.stall.1", "toilet.stall.1"])
     for y in (1.3, 3.3, 8.7, 10.7):
@@ -1041,6 +1045,7 @@ def refinery():
     """Tanks and pipes around the working floor. Its machines and belts are real production lines (keystone-sheets, -press,
     -glass and -crystals in factory-line-designs.ts) and stand in x 25-46, y 4-30 and x 4-17, y 6-27."""
     r = Room("refinery", window=(4, 20, 34, 46))
+    r.pipe_returns = True
     # The paint of a tank says what is in it: water blue, fuel red, acid amber, gases white.
     for y, paint in ((6.0, "red"), (10.6, "red"), (26.0, "amber"), (30.6, "amber"), (35.2, "white"), (39.8, "white")):
         r.put("tank.4", 2.6, y, 90, "cargo:" + paint)
@@ -1056,7 +1061,7 @@ def refinery():
     r.put("pipe.pump", 22.5, 40.6, 0, "cargo:amber")
     for i in range(5):
         r.put("pipe.straight", 14.5, 39.6 - i, 90, "cargo:amber")
-    r.put("pipe.riser", 14.5, 34.4, 90, "cargo:amber")
+    r.put("pipe.riser", 14.5, 34.4, 90, "cargo:amber")["draw_offset"] = (0, 0.2, 180)
     for i in (0, 1, 3, 4, 5):
         r.put("rail.guard.2", 10.0 + 2 * i, 38.0)
     r.wall("e", 4.0, ["cabinet.power"] * 6 + [0.5, "bench.work.3", 0.4, "bench.work.3", 0.5, "locker.row.2", "locker.row.2"])
@@ -1119,7 +1124,7 @@ def lifth():
     r = Room("lifth")
     r.wall("n", 0.8, ["locker.row.2", "locker.row.2", "locker.row.2"])
     r.wall("n", 13.0, ["cabinet.power", "cabinet.power", 0.3, "bench.2", 0.2, "bin.sort"])
-    r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4", 0.4, "crate.stack.a"])
+    r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4", 0.4, "crate.stack.a"])[-1]["draw_offset"] = (0, -0.34)
     r.person("crew.b", 9.0, 12.4, 40)
     return r
 
@@ -1215,6 +1220,7 @@ def wlobby():
 def life():
     """Air and water: tanks, pipes, green racks of plants."""
     r = Room("life")
+    r.pipe_returns = True
     for x, paint in ((3.2, "blue"), (7.8, "blue"), (12.4, "white"), (17.0, "white")):
         r.put("tank.4", x, 23.2, 0, "cargo:" + paint)
     for i in range(14):
@@ -1239,14 +1245,21 @@ def plant():
     machines themselves (reactors, fuel, pumps, batteries, computers, console) come from the services list. The lines
     end at the pumps, tanks and batteries of that list: move them together."""
     r = Room("plant", window=(0, 18, 24, 40))
+    r.pipe_returns = True
     cx, cy, rack = 22.0, 28.0, 35.9
     for x, size, cool, power, fuel, back in ((-12, "xl", (-0.7, 2.0), (-2.0,), -2.7, 3.35), (0, "xxl", (-3.4, -1.7, 1.7, 3.4), (-0.5, 0.4), -4.1, 4.65), (12, "xl", (-0.7, 2.0), (-2.0,), -2.7, 3.35)):
         r.put(f"plinth.{size}", cx + x, cy)
         for dx in cool:
-            r.put(f"riser.cool.{size}", cx + x + dx, cy + back - 0.55)
+            line = r.put(f"riser.cool.{size}", cx + x + dx, cy + back - 0.55)
+            if x == 12 and dx == 2:
+                # Keep the foot centred on the exchanger. Join the straight before the bend.
+                line["draw_offset"] = (0, 0, 9)
         for dx in power:
             r.put(f"riser.power.{size}", cx + x + dx, cy + back - 0.5)
-        r.put(f"riser.fuel.{size}", cx + x + fuel, cy + back - 0.3)
+        inlet = r.put(f"riser.fuel.{size}", cx + x + fuel, cy + back - 0.3)
+        if x == -12:
+            # The first amber line has already turned toward the wall here.
+            inlet["draw_offset"] = (0, 0.25)
     r.put("hoist.9", cx, cy, z=0.8)
     for s in (-1, 1):
         r.put("walkway.5", cx + s * 6.725, cy)
@@ -1261,9 +1274,12 @@ def plant():
     for i in range(4):
         r.put("rack.pipe.6", cx - 9 + 6 * i, rack)
     for x in (-12.2, -10.3, -2.1, -0.2, 1.7, 11.8, 13.7):  # the pumps
-        r.put("riser.pump", cx + x - 0.35, cy + 5.9)
+        # Under the two fuel tanks, join the nearer blue header.
+        riser = r.put("riser.pump", cx + x - 0.35, cy + 5.9)
+        if x in (-12.2, 11.8):
+            riser["draw_offset"] = (0, -0.42)
         for y in (4.7,) if abs(x) < 5 else (3.7, 4.7):
-            r.put("pipe.straight", cx + x + 0.35, cy + y, 90, "cargo:blue")
+            r.put("pipe.straight", cx + x + 0.35, cy + y, 90, "cargo:blue")["draw_offset"] = (0, 0.12)
     r.wall("n", 13.0, [("tank.2", "cargo:amber"), 0.2, ("tank.2", "cargo:amber"), 0.2, ("tank.2", "cargo:white"), 0.6] + ["cabinet.power"] * 6)
     r.wall("e", 11.0, ["bench.work.3", 0.4, "locker.row.2"])
     r.wall("e", 24.6, [("tank.4", "cargo:blue"), 0.4, ("tank.4", "cargo:blue")])
@@ -1308,6 +1324,7 @@ def shops():
 
 def shield():
     r = Room("shield")
+    r.pipe_returns = True
     for x, paint in ((4.0, "blue"), (8.6, "blue"), (31.0, "amber"), (35.6, "white"), (40.2, "white")):
         r.put("tank.4", x, 3.0, 180, "cargo:" + paint)
     r.wall("n", 1.0, ["cabinet.power"] * 9)

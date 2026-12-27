@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import { answersPing } from "../sensor-ping/answers";
 import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -417,7 +418,11 @@ export function createJumpGates(
     seconds: number,
   ): Entry {
     const { solids, wild } = shapeOf(state, look, pieces, seconds),
-      root = new TransformNode(`jump-gate:${state.id}`, scene),
+      root = answersPing(
+        new TransformNode(`jump-gate:${state.id}`, scene),
+        "station",
+        { clearOnly: true },
+      ),
       materials = createStationMaterials(
         scene,
         look.plan,

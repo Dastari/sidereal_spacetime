@@ -2,6 +2,35 @@
   "schema": "sidereal.station-furnish/1",
   "plan": "keystone",
   "revision": 3,
+  "drawOffsets": {
+    "silos": [[49, "pipe.riser", 0, 0, 180]],
+    "secoff": [
+      [1, "desk.office", -0.28, 0],
+      [2, "top.monitor", -0.28, 0],
+      [3, "top.trays", -0.28, 0]
+    ],
+    "quarters": [[11, "cart.linen", 0, -0.3]],
+    "refinery": [[36, "pipe.riser", 0, 0.2, 180]],
+    "lifth": [[9, "crate.stack.a", 0, -0.34]],
+    "plant": [
+      [4, "riser.fuel.xl", 0, 0.25],
+      [15, "riser.cool.xl", 0, 0, 9],
+      [55, "riser.pump", 0, -0.42],
+      [56, "pipe.straight", 0, 0.12],
+      [57, "pipe.straight", 0, 0.12],
+      [59, "pipe.straight", 0, 0.12],
+      [60, "pipe.straight", 0, 0.12],
+      [62, "pipe.straight", 0, 0.12],
+      [64, "pipe.straight", 0, 0.12],
+      [66, "pipe.straight", 0, 0.12],
+      [67, "riser.pump", 0, -0.42],
+      [68, "pipe.straight", 0, 0.12],
+      [69, "pipe.straight", 0, 0.12],
+      [71, "pipe.straight", 0, 0.12],
+      [72, "pipe.straight", 0, 0.12]
+    ]
+  },
+  "pipeReturns": ["life", "plant", "refinery", "shield", "silos"],
   "rooms": {
     "guns": [
       ["case.wall", 85.1, 103.53, 0.0, 0.0],
