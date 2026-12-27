@@ -46,6 +46,7 @@ import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { VOXEL_CREW_ANKLE_HEIGHT_M } from "@sidereal/content/crew-voxel-bundle";
+import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -601,6 +602,7 @@ async function main() {
           load: kind && {
             ...{ kind, look, arms: arms ? 1 : 2, pace: 1 },
             key: `review-${++lifts}`,
+            paint: freightPaintKey(doc.theme),
           },
         });
         world.update({ ...state });

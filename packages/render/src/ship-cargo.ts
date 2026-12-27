@@ -386,7 +386,11 @@ export function createShipCargo(
         !landing.has(e.row.id),
     );
     const visual = preview?.entry.kind === kind ? preview.visual : undefined;
-    if (!selected.length && !visual) {
+    // One that comes down out of somebody's arms is drawn in a moment.
+    const comes = [...landing.keys()].some(
+      (id) => entries.get(id)?.kind === kind,
+    );
+    if (!selected.length && !visual && !comes) {
       batches.delete(kind);
       batch?.abort.abort();
       batch?.asset?.dispose();
@@ -570,7 +574,10 @@ export function createShipCargo(
           }
           entries.set(row.id, next);
           mark(next.kind);
-          const lands = known && !old && handover.arrive(load(next));
+          const lands =
+            known &&
+            !old &&
+            handover.arrive(load(next), () => !!batches.get(next.kind)?.meshes);
           if (lands) landing.set(row.id, lands);
         }
       for (const id of remaining) {
