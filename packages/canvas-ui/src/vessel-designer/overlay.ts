@@ -65,6 +65,11 @@ export interface DesignerWorldProps {
   readonly project: PlanProjection;
   /** The ground the hull plan gives, and the ship that stands on it. */
   readonly plan?: DesignerPlan;
+  /** The line between the two sides, while both are built at once. */
+  readonly middle?: readonly [
+    readonly [number, number],
+    readonly [number, number],
+  ];
   /** Squares of the floor, shown while a piece is placed. */
   readonly floors?: readonly DesignerBox["rect"][];
   readonly hovered?: DesignerBox;
@@ -265,6 +270,16 @@ export function drawDesignerWorld(
   c.rect(area.x, area.y, area.w, area.h);
   c.clip();
   if (p.plan) ground(p.plan);
+  if (p.middle) {
+    const ends = p.middle.map(([x, y]) => p.project(x, y, 0.03));
+    if (path(ends, false)) {
+      c.setLineDash([10, 7]);
+      c.lineWidth = 2;
+      c.strokeStyle = alpha(palette.gold, 0.8);
+      c.stroke();
+      c.setLineDash([]);
+    }
+  }
   c.lineWidth = 1;
   c.strokeStyle = alpha(palette.blue, 0.28);
   for (const square of p.floors ?? []) if (path(ring(square, 0.02))) c.stroke();

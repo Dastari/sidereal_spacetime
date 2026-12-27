@@ -8,10 +8,12 @@
 import type { MountSizeId } from "./construction-grammar";
 import type { ScuFootprintMask } from "./scu-footprints";
 import {
+  pumpsHeat,
   componentCatalogFrom,
   type PrefabComponentCatalog,
   type PrefabComponentSpec,
 } from "./ship-prefab";
+import { SHIP_THERMAL_MODEL } from "./ship-components";
 
 type Vec3 = readonly [number, number, number];
 
@@ -34,6 +36,7 @@ export interface ShipComponentLike {
   crew: { station: string | null; berths: number };
   power: { idleKw?: number; activeKw: number; generationKw: number };
   heat: { idleKw?: number; activeKw: number; rejectionKw: number };
+  fluids?: { coolantSupplyLps: number };
   propulsion: {
     role: string;
     thrustKn: number;
@@ -146,6 +149,13 @@ export function prefabCatalogFromShipComponents(
     .filter(
       (c) => !openRoof(c) && (options.includeFuture || c.status !== "future"),
     )
-    .map((c) => prefabSpecFromComponent(c, options.visual));
+    .map((c) =>
+      pumpsHeat(
+        prefabSpecFromComponent(c, options.visual),
+        (c.fluids?.coolantSupplyLps ?? 0) *
+          SHIP_THERMAL_MODEL.coolantKwPerLps *
+          1000,
+      ),
+    );
   return componentCatalogFrom(`${catalog.id}@${catalog.revision}`, specs);
 }

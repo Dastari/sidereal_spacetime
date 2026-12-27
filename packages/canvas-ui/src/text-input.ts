@@ -719,7 +719,8 @@ export class TextInput {
     if (placeholder)
       ui.text(
         placeholder,
-        view.x,
+        // The caret stands before it, not in its first letter.
+        view.x + (active ? 5 : 0),
         view.y + drop,
         size,
         uiTheme.colors.textMuted,

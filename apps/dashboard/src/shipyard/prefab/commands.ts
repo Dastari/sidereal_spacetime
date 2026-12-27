@@ -60,7 +60,7 @@ import {
   sameMount,
   sameRect,
   sameTile,
-} from "./symmetry";
+} from "@sidereal/content/prefab-symmetry";
 
 type Doc = ShipPrefabDocumentV1;
 

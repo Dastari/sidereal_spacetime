@@ -268,7 +268,9 @@ export function shipInBerth(
       ).length
     ) {
       if (table === "constructionPassengerVisit" && isOwnStation(db, shipId))
-        fail("Wait for guests to leave the station before building");
+        fail(
+          "A guest is aboard. Wait until they leave, or take their pass back",
+        );
       fail("This ship cannot be changed here");
     }
   const design = namedShip(readShipPrefab(document.prefab.document), ship.name);

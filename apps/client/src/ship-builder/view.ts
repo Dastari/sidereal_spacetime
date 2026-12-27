@@ -19,6 +19,7 @@ import {
 } from "@sidereal/content/cabin-furniture";
 import { cabinIcon, shipPartIcon } from "@sidereal/content/item-models";
 import {
+  prefabBounds,
   prefabStats,
   volumeGeometry,
   type PrefabComponentSpec,
@@ -622,7 +623,15 @@ export function numberGroups(
       title: "How it runs",
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
-        level("heat", "Heat", now.heatGenerationW, now.heatDissipationW),
+        level("heat", "Heat", now.heatGenerationW, now.heatUsableW),
+        ...(now.heatUsableW < now.heatDissipationW
+          ? [
+              {
+                ...plain("pump", "Cooling", "Add a coolant pump"),
+                tone: "warning" as const,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -1113,6 +1122,7 @@ export function worldView(
           },
         }
       : {}),
+    ...(design.middle === undefined ? {} : { middle: middleOf(design) }),
     modelled: holdingRoom || holdingWall ? false : modelled,
     ...(fitting
       ? { places: fitting.places.map(box) }
@@ -1179,6 +1189,10 @@ export function worldView(
                   ? {}
                   : { front: frontOf(p) }),
               })),
+              ...(preview.twins ?? []).map(({ piece, polygon }) => ({
+                ...box(piece),
+                ...(polygon ? { polygon } : {}),
+              })),
               ...(doorBox ? [doorBox] : []),
             ],
             label:
@@ -1214,6 +1228,14 @@ export function worldView(
   };
 }
 
+/** The line between the two sides, a little longer than the ship. */
+function middleOf({ ship, middle }: ShipDesign) {
+  const [x0, , x1] = prefabBounds(ship.volumes.map(volumeGeometry));
+  return [
+    [x0 - 2, middle!],
+    [x1 + 2, middle!],
+  ] as const;
+}
 const LOOKS = {
   fore: "ahead",
   aft: "back",

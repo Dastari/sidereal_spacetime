@@ -264,3 +264,19 @@ test.each([
     expect(labels).toEqual(expect.arrayContaining(names));
   },
 );
+
+test("the bar never hides the room while a machine is chosen on a laptop screen", () => {
+  // Three kinds and four sizes over ten machines.
+  const { wide, panel, bar } = buildLineLayout(
+    { x: 0, y: 0, w: 1280, h: 720 },
+    10,
+    true,
+    true,
+    true,
+  );
+  expect(wide).toBe(true);
+  expect(bar.h).toBeLessThan(120);
+  expect(bar.x + bar.w).toBeLessThanOrEqual(panel!.x);
+  expect(bar.y).toBeGreaterThan(560);
+  expect(panel!.y + panel!.h).toBeLessThanOrEqual(720);
+});

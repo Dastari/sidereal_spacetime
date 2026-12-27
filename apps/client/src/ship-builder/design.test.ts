@@ -734,3 +734,95 @@ test("pipes and cables are one more step of the design, unless some were laid at
   expect(kept.linesLock).toBe(why);
   expect(kept.setLines(laid.document)[0]?.text).toBe(why);
 });
+
+test("both sides at once: tiles, lamps, machines and what is taken out", () => {
+  const design = open(),
+    ids = () => design.pieces.map(({ id }) => id),
+    place = (what: string, at: [number, number], turns = 0) => {
+      design.pick(what);
+      if (turns) design.turnHeld(turns);
+      design.point(at);
+      const seen = design.preview()!;
+      expect(seen.why).toBeUndefined();
+      expect(design.place()).toEqual([]);
+      return seen;
+    };
+  design.bothSides(true);
+  expect(design.middle).toBe(0);
+  // The two boosters go out together, and one undo brings both back.
+  expect(design.takeOut("main-s")).toEqual([]);
+  expect(ids()).not.toContain("main-p");
+  design.undo();
+  expect(ids()).toEqual(expect.arrayContaining(["main-s", "main-p"]));
+  // One in the middle has no twin.
+  expect(design.takeOut("boost")).toEqual([]);
+  expect(ids()).toContain("main-p");
+  design.undo();
+
+  const before = design.ship.volumes[0]!.tiles.length;
+  design.pick(HULL_ADD_TOOL);
+  const [cell] = design.hullCells.filter(([, y]) => y > 0);
+  const tile = place(HULL_ADD_TOOL, [cell![0] + 0.5, cell![1] + 0.5]);
+  expect(tile.twins).toHaveLength(1);
+  const cells = design.ship.volumes.flatMap(({ tiles }) =>
+    tiles.map(({ x, y }) => `${x},${y}`),
+  );
+  expect(cells).toContain(`${cell![0]},${cell![1]}`);
+  expect(cells).toContain(`${cell![0]},${-cell![1] - 1}`);
+  design.pick(HULL_REMOVE_TOOL);
+  design.point([cell![0] + 0.5, cell![1] + 0.5]);
+  expect(design.place()).toEqual([]);
+  expect(design.ship.volumes[0]!.tiles).toHaveLength(before);
+
+  // Lamps on the two sides are moved together, one of them by hand.
+  const lamps = design.pieces.filter((p) => p.id.startsWith("front-light"));
+  expect(lamps).toHaveLength(2);
+  design.select(lamps[0]!.id);
+  expect(design.nudge(1, 0)[0]?.text).toBe(
+    "On the other side: Front light SM blocks the airlock button",
+  );
+  expect(design.nudge(-1, 0)).toEqual([]);
+  for (const { id, at } of lamps)
+    expect(design.pieces.find((p) => p.id === id)!.at).toEqual([
+      at[0] - 1,
+      at[1],
+    ]);
+  design.undo();
+  expect(design.pieces.find((p) => p.id === lamps[1]!.id)!.at).toEqual(
+    lamps[1]!.at,
+  );
+});
+
+test("several presses of an arrow key are one step to undo", () => {
+  const design = open(),
+    at = () => design.pieces.find(({ id }) => id === "table")!.at,
+    from = at();
+  design.select("table");
+  for (const _ of [1, 2]) expect(design.nudge(0, -1)).toEqual([]);
+  expect(at()[1]).toBeCloseTo(from[1] - 0.5);
+  design.undo();
+  expect(at()).toEqual(from);
+  expect(design.undoLabel).toBeUndefined();
+  design.redo();
+  expect(at()[1]).toBeCloseTo(from[1] - 0.5);
+});
+
+test("the other side says when it has no place, and nothing is built", () => {
+  const design = open();
+  design.bothSides(true);
+  design.pick("battery.sm");
+  const free = [];
+  for (let x = 0; x < 12; x += 1)
+    for (let y = -5; y < 6; y += 1) {
+      design.point([x + 0.5, y + 0.5]);
+      const { why } = design.preview() ?? {};
+      if (why?.startsWith("On the other side: ")) free.push([x, y]);
+    }
+  expect(free.length).toBeGreaterThan(0);
+  design.point([free[0]![0]! + 0.5, free[0]![1]! + 0.5]);
+  expect(design.place()[0]?.text).toMatch(/^On the other side: /);
+  expect(design.ship).toEqual(WREN_PLAN);
+  design.bothSides(false);
+  expect(design.preview()?.why).toBeUndefined();
+  expect(design.place()).toEqual([]);
+});

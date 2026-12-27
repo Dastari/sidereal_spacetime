@@ -81,6 +81,8 @@ export interface SystemHandle extends Place {
   readonly chosen?: boolean;
   /** Drawn a little below its place, which has a name on it. */
   readonly low?: boolean;
+  /** It pulls at this place: a round grip on a line to it. */
+  readonly from?: Place;
 }
 export interface DeveloperSystemProps {
   /** The world is seen in place of the map. */
@@ -457,8 +459,29 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
             c.fillStyle = lit ? palette.text : palette.gold;
             c.strokeStyle = "#04101e";
             c.lineWidth = 2;
-            c.fillRect(at.x - 5, at.y - 5, 10, 10);
-            c.strokeRect(at.x - 5, at.y - 5, 10, 10);
+            if (h.from) {
+              const end = project(h.from),
+                far = Math.hypot(end.x - at.x, end.y - at.y) || 1;
+              c.save();
+              c.strokeStyle = palette.gold;
+              c.lineWidth = 1.5;
+              c.beginPath();
+              c.moveTo(at.x, at.y);
+              // Up to the edge of the point, which was drawn before.
+              c.lineTo(
+                end.x + ((at.x - end.x) / far) * Math.min(7, far),
+                end.y + ((at.y - end.y) / far) * Math.min(7, far),
+              );
+              c.stroke();
+              c.restore();
+              c.beginPath();
+              c.arc(at.x, at.y, 5.5, 0, Math.PI * 2);
+              c.fill();
+              c.stroke();
+            } else {
+              c.fillRect(at.x - 5, at.y - 5, 10, 10);
+              c.strokeRect(at.x - 5, at.y - 5, 10, 10);
+            }
             pushControl(ui, {
               id: key,
               label: h.label,

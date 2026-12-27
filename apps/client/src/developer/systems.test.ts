@@ -295,6 +295,51 @@ it("shows an area in the world while it is changed, and a slider is one step", a
   expect(fog()).toEqual({ look: "dark-field", sky: "green-storm" });
   expect(b.room.region("elsewhere")).toBeUndefined();
 });
+it("bends the line on both sides of a round point by hand", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  await b.press("draft");
+  let view = await b.press("new-zones");
+  view.placing!.put({ x: 0, y: 5e6 });
+  view = await b.settle();
+  const zone = () => [...b.drafts.values()][0]!.document.zones![0]!,
+    set = (id: string, to: unknown) => {
+      const field = b.ui.view
+        .form!.groups.flatMap((g) => g.fields)
+        .find((f) => f.id === id);
+      (field as { onChange: (v: unknown) => void }).onChange(to);
+      return b.settle();
+    },
+    bends = () =>
+      b.ui.view.handles!.filter((h) => h.id.startsWith("bend")).length;
+  await set("shape", "polygon");
+  b.ui.view.pickHandle!("point-0");
+  view = await b.settle();
+  expect(bends()).toBe(0);
+  view = await set("round", true);
+  expect(bends()).toBe(2);
+  const at = zone().vertices[0]!,
+    pull = (x: number, y: number) => {
+      const { x: zx, y: zy } = zone();
+      const to = { x: zx + at.x + x, y: zy + at.y + y };
+      b.ui.view.pickHandle!("bend-out");
+      b.ui.view.reshape!("bend-out", to, true);
+      return b.settle();
+    };
+  await pull(3000, 0);
+  let bent = zone().vertices[0]!;
+  expect(bent.out).toEqual({ x: 3000, y: 0 });
+  // The other side keeps in line with it.
+  expect(bent.in!.x).toBeLessThan(0);
+  expect(bent.in!.y).toBeCloseTo(0);
+  await set("even", false);
+  const before = zone().vertices[0]!.in;
+  await pull(0, 4000);
+  bent = zone().vertices[0]!;
+  expect(bent.out).toEqual({ x: 0, y: 4000 });
+  expect(bent.in).toEqual(before);
+});
 it("keeps the number of asteroids when a legacy field is stretched", async () => {
   const b = bench();
   b.room.open();
