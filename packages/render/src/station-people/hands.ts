@@ -20,7 +20,17 @@ export type Job =
   | "chin"
   | "stretch"
   /** Turned to a shelf, reading it. */
-  | "shelf";
+  | "shelf"
+  /** Talking with the hands. */
+  | "explain"
+  /** One hand at the radio by the ear, listening and answering. */
+  | "radio"
+  /** A look at the watch. */
+  | "wrist"
+  /** Hand over the eyes, looking far. */
+  | "peer"
+  /** Counts things with a finger, the other hand keeps the tally. */
+  | "count";
 type Point = readonly [x: number, y: number, z: number];
 interface Hand {
   at: Point;
@@ -176,6 +186,68 @@ function standingHands(job: Job, t: number, counter?: Counter): Hands {
           palm: [0, 0.5, 0.8],
         },
       };
+    case "explain": {
+      // Both hands open, then one after the other makes its point; never twice the same way.
+      const beat = (side: 1 | -1): Hand => {
+        const turn = t * 2.7 + (side > 0 ? 0 : 2.1),
+          up = Math.sin(turn) * Math.sin(t * 0.9 + side),
+          wide = 0.5 + 0.5 * Math.sin(t * 1.15 + side * 0.6);
+        return {
+          at: [
+            side * (0.15 + wide * 0.09),
+            0.83 + up * 0.075 + wide * 0.02,
+            -0.25 - Math.cos(turn) * 0.025,
+          ],
+          fingers: [side * (wide * 0.5 - 0.35), 0.28 + up * 0.3, -1],
+          palm: [-side * (1.1 - wide * 0.8), 0.25 + wide * 0.7, 0],
+        };
+      };
+      return { R: beat(1), L: beat(-1) };
+    }
+    case "radio": {
+      const press = smooth(Math.sin(t * 0.9) * 3) * 0.01;
+      return {
+        L: {
+          at: [-0.225 + press, 1.16, -0.075],
+          fingers: [0.15, 0.95, 0.15],
+          palm: [1, -0.1, 0.1],
+        },
+      };
+    }
+    case "wrist":
+      return {
+        L: {
+          at: [0.05, 0.9 + Math.sin(t * 1.7) * 0.004, -0.27],
+          fingers: [1, 0.12, -0.15],
+          palm: [0, -1, 0.35],
+        },
+      };
+    case "peer":
+      return {
+        R: {
+          at: [0.15, 1.33, -0.27],
+          fingers: [-1, 0.12, 0.05],
+          palm: [0, -0.95, 0.25],
+        },
+      };
+    case "count": {
+      // From one thing to the next, a small nod of the finger at each.
+      const n = t * 1.35,
+        step = Math.floor(n) + smooth((n % 1) * 2.2),
+        tap = Math.max(0, Math.sin((n % 1) * Math.PI * 2 - Math.PI)) * 0.03;
+      return {
+        R: {
+          at: [0.24 - ((step % 5) / 5) * 0.2, 0.97 - tap, -0.36],
+          fingers: [0.35 - ((step % 5) / 5) * 0.6, 0.02 - tap * 3, -1],
+          palm: [-0.35, -1, 0],
+        },
+        L: {
+          at: [-0.1, 0.8, -0.22],
+          fingers: [0.55, 0.25, -0.8],
+          palm: [0.3, 0.9, 0.2],
+        },
+      };
+    }
     case "stretch": {
       const up = smooth(t / 1.1) * (1 - smooth((t - 2.3) / 1));
       if (up <= 0) return {};
