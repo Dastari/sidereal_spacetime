@@ -195,7 +195,7 @@ def workshop():
     hang(r, "e", (("den.tube.amber", 5.0), ("den.net.2", 12.6), ("den.cagelamp.cold", 9.0)))
     r.put("den.lamp.cold", 3.2, 8.2, 100)
     r.put("den.lamp.amber", 14.4, 5.2, 210)
-    r.put("den.hose.floor.3", 7.6, 10.2, 30)
+    r.put("den.hose.floor.3", 9.0, 3.2, 0)
     junk(r, ("junk.scrap.l", 7.6, 1.2, 180), ("junk.panels", 11.0, 0.6, 180), ("junk.scrap.s", 4.6, 1.2, 40), ("junk.tyres", 1.2, 3.5, 90), ("junk.oil", 11.0, 4.6, 0), ("junk.oil", 4.0, 9.0, 60),
          ("scatter.a", 5.0, 4.0, 0), ("junk.machine", 13.0, 0.85, 180), ("heap.corner", 16.0, 13.9, 0), ("junk.cables", 14.8, 8.6, 0), ("junk.leak", 8.0, 12.4, 0))
     r.person("crew.b", 14.0, 12.4, 0)
