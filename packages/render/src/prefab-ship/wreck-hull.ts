@@ -323,6 +323,14 @@ export function* tornMesh(
     data.set(kind, { values: all, size });
     yield;
   }
+  // A part of one colour has it in its material, and burns as well.
+  if (burn && !data.has(Buffers.ColorKind)) {
+    data.set(Buffers.ColorKind, {
+      values: new Float32Array(total * 4).fill(1),
+      size: 4,
+    });
+    yield;
+  }
   const paint = burn && data.get(Buffers.ColorKind);
   if (paint)
     for (let i = 0; i < total; i++) {
@@ -651,7 +659,6 @@ export function createWreckHull(
     made.material = from.material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
-    made.useVertexColors = from.useVertexColors;
     made.receiveShadows = from.receiveShadows;
     made.isVisible = made.isPickable = false;
     made.metadata = { role: "remote" };
