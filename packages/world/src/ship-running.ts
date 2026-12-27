@@ -593,10 +593,11 @@ export function saveBurns(
   burnTick: bigint,
   burns: ReadonlyMap<string, number>,
 ) {
-  // Keep the places while the same nozzles exist, also those that rest now.
+  // A resting nozzle keeps its place. A reverse pilot flame is different:
+  // even zero impulse means it is lit, so drop its key when the burn ends.
   const old = orderOf(db, shipId)?.burns ?? [],
     keys =
-      old.length === burns.size &&
+      old.every((key) => !key.endsWith(REVERSE_BURN) || burns.has(key)) &&
       [...burns.keys()].every((key) => old.includes(key))
         ? old
         : [...burns.keys()].sort();
