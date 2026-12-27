@@ -16,6 +16,7 @@ import type {
 } from "@sidereal/scripting/rules";
 
 import { keepsakeTalks } from "./keepsakes";
+import { GUN_JOBS } from "./keepsake-guns";
 import { SUIT_JOBS } from "./keepsake-suits";
 
 type Choice = DialogueNode["choices"][number];
@@ -355,7 +356,7 @@ function keeper(p: {
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
-    odd = keepsakeTalks(SUIT_JOBS, p.people[0]!).map((q) => ({
+    odd = keepsakeTalks([...SUIT_JOBS, ...GUN_JOBS], p.people[0]!).map((q) => ({
       ...q,
       retry: true,
     })),
