@@ -26,6 +26,7 @@ import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
 import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
+import { darkCover } from "./remote-dark";
 import { noise } from "./torn-metal";
 import { inTear, tearsNear, type Tear } from "./wreck-tears";
 
@@ -323,7 +324,8 @@ export function createWreckHull(
     mesh instanceof Mesh &&
     mesh.isVisible &&
     mesh.isEnabled() &&
-    !mesh.hasThinInstances &&
+    // Fans that are drawn together are blown out; what else is drawn so is inside.
+    (!mesh.hasThinInstances || !!mesh.metadata?.instancedJoints) &&
     !mesh.name.startsWith("prefab-doors:") &&
     mesh.metadata?.role !== "remote";
   const jointOf = (mesh: AbstractMesh): boolean =>
@@ -390,6 +392,8 @@ export function createWreckHull(
         ...{ material, corners: from.getTotalVertices() },
         triangles: from.getTotalIndices(),
       };
+    if (from.hasThinInstances)
+      return void known.set(key, { ...of, gone: true });
     const joint = key === "joint",
       stand = joint && standOf(mesh),
       holes = joint ? [] : tears(),
@@ -426,7 +430,11 @@ export function createWreckHull(
     }
     made.setIndices(found.indices);
     made.parent = from.parent;
-    made.material = material instanceof PBRMaterial ? matt(material) : material;
+    // A lamp keeps its own, which goes dark with the ship.
+    made.material =
+      material instanceof PBRMaterial && darkCover(from) !== "lamp"
+        ? matt(material)
+        : material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
     made.receiveShadows = from.receiveShadows;
