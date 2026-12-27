@@ -947,7 +947,14 @@ function lay(
       // Both halves of a ship are the same, seen from its deck.
       v: Range = y + d / 2 < middle ? [low, low + 7] : [far - 7, far],
       u: Range = [(x + w) * 16 - 19, (x + w) * 16 - 5];
-    if (far - low > 20 && Math.max(...shapes[0]!.map((p) => p[0])) > u[1] + 3) {
+    if (
+      far - low > 20 &&
+      // Beside a slanting bow a plate is narrower at one end: no part of the locker
+      // hangs over its edge.
+      [u[0] - 1, u[1] + 3].every((x) =>
+        [v[0] - 1, v[1] + 1].every((y) => holds(shapes[0]!, x, y)),
+      )
+    ) {
       locker = true;
       pen.box(
         "roof.bar",

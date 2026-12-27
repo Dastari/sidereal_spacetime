@@ -100,6 +100,25 @@ describe("ship structure layers", () => {
       for (const cut of [CUT, undefined])
         expect(layerErrors(ship(id, cut).built.layers), id).toEqual([]);
   });
+  it("stands every tool locker of a roof on its plate", () => {
+    let stand = 0;
+    for (const id of new Set([...ALL, ...SHIP_PLANS.map((plan) => plan.id)])) {
+      const { layers } = ship(id).built,
+        plates = layers.filter(({ part }) => part === "roof.plate");
+      for (const locker of layers.filter(({ part }) => part === "roof.bar")) {
+        const { low, high } = layerBounds(locker);
+        if (high[0]! - low[0]! !== 14 || high[1]! - low[1]! !== 7) continue;
+        stand++;
+        for (const x of [low[0]! + 0.1, high[0]! - 0.1])
+          for (const y of [low[1]! + 0.1, high[1]! - 0.1])
+            expect(
+              plates.some((plate) => layerHolds(plate, x, y, low[2]! - 0.5)),
+              `${id} at ${x / 16}, ${y / 16}`,
+            ).toBe(true);
+      }
+    }
+    expect(stand).toBeGreaterThan(20);
+  });
   it("is the same ship every time", () => {
     expect(ship("fed.s.wren", CUT).built.layers).toEqual(
       ship("fed.s.wren", CUT).built.layers,
@@ -812,7 +831,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "0d792a2dc9765f01",
     "fed.m.crest": "667b0a90ee1b024b",
-    "fed.l.bastion": "c9b0dbd44081a2bb",
+    "fed.l.bastion": "ee5e8d0045e9b1f0",
     "rj.s.jackal": "3c3b943148c0aff5",
     "rj.m.marauder": "b71a7675c453efd1",
     "rj.l.maw": "e166a641b8e25eae",
@@ -820,7 +839,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "au.m.crescent": "a67416430c505341",
     "au.l.cathedral": "ca5635e026bc7d7e",
     "ind.m.mule": "18f6a29102856b40",
-    "cry.m.shard": "e34c585ab53ab239",
+    "cry.m.shard": "778168e0e3f163cc",
     "fed.m.wayfarer": "1d645f95fb1a3958",
     "fed.s.petrel-fleet": "2b985544505cce8a",
     "fed.m.heron-fleet": "d8c2294de9479772",
@@ -835,7 +854,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "au.m.crescent-plan": "6cdd73f128f50016",
     "au.l.cathedral-plan": "f028628eb6ef1e71",
     "ind.m.mule-plan": "bb5383d441efa5f1",
-    "cry.m.shard-plan": "25f35fa5430e5d20",
+    "cry.m.shard-plan": "514df4c195227fbc",
     "rj.m.marauder-plan": "622bf14654b6b122",
     "fed.m.heron-plan": "555d0d0a5892b06b",
     "fed.l.albatross-plan": "7542b76b0f28d889",
