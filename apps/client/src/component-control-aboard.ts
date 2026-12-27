@@ -183,8 +183,11 @@ export function productionEntries(
               ? [
                   {
                     label: "Order",
+                    // An implicit continuous order has no saved batch counter.
                     value: order.endless
-                      ? `${order.done} batches, without end`
+                      ? order.done
+                        ? `${order.done} batches, without end`
+                        : "Until stopped"
                       : `${order.done} of ${order.batches} batches`,
                   },
                 ]

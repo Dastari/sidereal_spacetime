@@ -79,6 +79,14 @@ it("names the cause of a stop once, and not at every machine that waits", () => 
   expect(told[0]!.missing[0]).toMatch(/no iron ore · G1$/i);
 });
 
+it("does not report zero completed batches when a continuous line has no counter", () => {
+  const { near } = read(() => {});
+  expect(near[0]!.figures).toContainEqual({
+    label: "Order",
+    value: "Until stopped",
+  });
+});
+
 it("pauses the order of a machine only for who stands at it", () => {
   const { far, near } = read((f) => {
     f.state.orders = { ...f.state.orders, [first]: { batches: 900, done: 0 } };
