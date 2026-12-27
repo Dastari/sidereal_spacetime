@@ -16,6 +16,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { makeRoomForReceipt } from "./receipt-limits";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { requireAlive } from "./combat-damage";
 import { consumePatchKits } from "./patch-kits";
@@ -56,7 +57,6 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 const OP_ID_RE = /^[a-zA-Z0-9:_./-]{1,80}$/;
-const MAX_REPAIR_RECEIPTS_PER_PRINCIPAL = 4096;
 const DECK_PITCH_M = G.deck.pitchTexels / VOXEL_LATTICE_PER_METRE;
 const ACTOR_TORSO_Z_M = 0.9;
 
@@ -399,13 +399,6 @@ export function repairShipVoxel(
       throw new SenderError("Operation ID reused with different request");
     return;
   }
-  if (
-    [...ctx.db.shipVoxelRepairReceipt.by_principal.filter(ctx.sender)].length >=
-    MAX_REPAIR_RECEIPTS_PER_PRINCIPAL
-  )
-    throw new SenderError(
-      "Voxel repair operation ledger full; operator archival required",
-    );
 
   const damageId = shipVoxelDamageId(args.shipId, coord);
   const row = ctx.db.shipVoxelDamage.id.find(damageId);
@@ -454,7 +447,11 @@ export function repairShipVoxel(
     touchShipAtmosphere(ctx, row.shipId);
     noteShipWounds(ctx, row.shipId);
   }
-  ctx.db.shipVoxelRepairReceipt.insert({
+  const receipts = ctx.db.shipVoxelRepairReceipt;
+  makeRoomForReceipt(receipts.by_principal.filter(ctx.sender), (r) =>
+    receipts.operationId.delete(r.operationId),
+  );
+  receipts.insert({
     operationId: receiptKey,
     principal: ctx.sender,
     request: canonicalRequest,

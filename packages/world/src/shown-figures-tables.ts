@@ -105,7 +105,7 @@ export const scannerSight = table(
   { observerId: t.string().primaryKey(), sightJson: t.string() },
 );
 
-/** Private one-second samples by installed UUID. Never an input to flight, fuel or power. */
+/** Private samples by installed UUID. Includes the last air checkpoint for pressure recovery. */
 export const shipInstruments = table(
   { name: "ship_instruments" },
   { shipId: t.string().primaryKey(), samplesJson: t.string() },

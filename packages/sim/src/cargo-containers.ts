@@ -170,6 +170,8 @@ export interface CargoTransferItemState {
   readonly unitMassKg: number;
   readonly nestedMassKg?: number;
   readonly maxStack?: number;
+  /** Marks that ordinary goods do not have. Stacks with different marks lie apart. */
+  readonly mark?: string;
 }
 
 export interface CargoTransferContainerState {
@@ -731,7 +733,8 @@ export function validateCargoTransfer(
     if (
       !target ||
       target.definitionId !== item.definitionId ||
-      (target.grade ?? 1) !== (item.grade ?? 1)
+      (target.grade ?? 1) !== (item.grade ?? 1) ||
+      (target.mark ?? "") !== (item.mark ?? "")
     )
       return fail(
         "invalid_merge_target",
@@ -794,6 +797,7 @@ export function validateCargoTransfer(
         (other) =>
           other.definitionId === item.definitionId &&
           (other.grade ?? 1) === (item.grade ?? 1) &&
+          (other.mark ?? "") === (item.mark ?? "") &&
           (other.nestedMassKg ?? 0) === 0 &&
           other.x === input.targetX &&
           other.y === input.targetY,
@@ -838,6 +842,7 @@ export function validateCargoTransfer(
       (other) =>
         other.definitionId === item.definitionId &&
         (other.grade ?? 1) === (item.grade ?? 1) &&
+        (other.mark ?? "") === (item.mark ?? "") &&
         (other.nestedMassKg ?? 0) === 0 &&
         other.quantity + input.quantity <= maxStack,
     );
