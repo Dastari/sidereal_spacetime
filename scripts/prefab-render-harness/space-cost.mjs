@@ -1,0 +1,98 @@
+/**
+ * What does a thing in space cost a picture: draws, materials and corners of triangles (#766)?
+ *   node scripts/prefab-render-harness/space-cost.mjs OUT.json "gate@200,800,2000;planet:ice-r026@25,100px" [--port 5495]
+ * The picture with it less the picture without it, seen from the helm. A distance in metres, or with `px` the
+ * points from the middle of a planet to its edge.
+ */
+import { writeFileSync } from "node:fs";
+import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
+
+const [out, wanted, ...rest] = process.argv.slice(2),
+  port = Number(rest[rest.indexOf("--port") + 1] || 5495),
+  [width, height] = [960, 540];
+process.env.NO_HMR = "1";
+const vite = await startHarness(port),
+  { chrome, endpoint } = await launchChrome(width, height),
+  rows = [];
+try {
+  const client = await cdp(endpoint),
+    { targetId } = await client.send("Target.createTarget", {
+      url: "about:blank",
+    }),
+    { sessionId } = await client.send("Target.attachToTarget", {
+      ...{ targetId, flatten: true },
+    }),
+    send = (method, params) => client.send(method, params, sessionId),
+    run = async (expression) => {
+      const r = await send("Runtime.evaluate", {
+        ...{ expression, returnByValue: true, awaitPromise: true },
+      });
+      if (r.exceptionDetails)
+        throw Error(r.exceptionDetails.exception?.description);
+      return r.result.value;
+    };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", {
+    ...{ width, height, deviceScaleFactor: 1, mobile: false },
+  });
+  await send("Page.navigate", {
+    url: `http://127.0.0.1:${port}/into-sight.html?w=${width}&h=${height}${process.env.SIGHT_QUERY ?? ""}`,
+  });
+  for (let i = 0; !(await run("!!window.__ready").catch(() => 0)); i++) {
+    const error = await run("window.__error");
+    if (error) throw Error(error);
+    if (i > 900) throw Error("Never ready");
+    await sleep(200);
+  }
+  for (const group of wanted.split(";")) {
+    const [kind, list] = group.split("@"),
+      px = list.endsWith("px");
+    for (const far of list.replace("px", "").split(",").map(Number)) {
+      const row = await run(`(async () => {
+        const s = __sight, scene = __scene, engine = scene.getEngine();
+        s.view = "helm";
+        const camera = scene.activeCamera, scale = engine.getRenderHeight() / 2 / Math.tan(camera.fov / 2),
+          // The camera stands behind the ship; a planet lies below the plane.
+          away = ${px} ? Math.sqrt(Math.max(1, (30 * scale / ${far}) ** 2 - 90 ** 2)) - 30 : ${far};
+        const count = async () => {
+          await s.frame(40);
+          const meshes = scene.getActiveMeshes(), names = {};
+          let indices = 0;
+          const materials = new Set();
+          for (let i = 0; i < meshes.length; i++) {
+            const m = meshes.data[i], n = m.getTotalIndices() * Math.max(1, m.instances?.length ? 1 : m.thinInstanceCount || 1);
+            indices += n;
+            materials.add(m.material);
+            const name = m.name.replace(/[0-9a-f-]{30,}|:.*$/g, "");
+            (names[name] ??= [0, 0])[0]++;
+            names[name][1] += n;
+          }
+          return { draws: engine._drawCalls.lastSecAverage && engine._drawCalls.current, meshes: meshes.length, indices, materials, names };
+        };
+        s.show();
+        await s.rest(2, 300);
+        const without = await count();
+        s.show(${JSON.stringify(kind)}, 0, away);
+        await s.rest(4, 9000);
+        const now = await count(), only = {};
+        for (const [name, [n, i]] of Object.entries(now.names)) {
+          const [n0, i0] = without.names[name] ?? [0, 0];
+          if (n !== n0 || i !== i0) only[name] = [n - n0, i - i0];
+        }
+        return { away: Math.round(away), draws: now.draws - without.draws, meshes: now.meshes - without.meshes,
+          indices: now.indices - without.indices, materials: [...now.materials].filter((m) => !without.materials.has(m)).length, only,
+          around: { draws: without.draws, meshes: without.meshes, indices: without.indices } };
+      })()`);
+      rows.push({ kind, far, px, ...row });
+      const { away, draws, meshes, materials, indices } = row;
+      console.log(
+        `${kind} ${far}${px ? " px" : " m"} (${away} m): ${draws} draws, ${meshes} meshes, ${materials} materials, ${Math.round(indices / 1000)}k indices`,
+      );
+    }
+  }
+} finally {
+  writeFileSync(out, JSON.stringify(rows, null, 1));
+  chrome.kill();
+  vite?.kill();
+}
