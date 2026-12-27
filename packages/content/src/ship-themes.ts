@@ -213,8 +213,8 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       dark: [0.01, 0.004, 0.02],
       emitA: [0.85, 0.15, 1.0],
       emitAStrength: 9,
-      // Gold, not cyan: cyan never stands beside magenta (Art Bible, Ships).
-      emitB: [1.0, 0.5, 0.1],
+      // Warm cream, not cyan: cyan never stands beside magenta (Art Bible, Ships).
+      emitB: [1.0, 0.64, 0.24],
       emitBStrength: 7,
       glass: [0.6, 0.35, 1.0],
     },
@@ -266,7 +266,8 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       dark: [0.004, 0.012, 0.018],
       emitA: [0.1, 1.0, 0.85],
       emitAStrength: 9,
-      emitB: [0.6, 0.3, 1.0],
+      // Ice, a paler tone of its first light: violet beside turquoise reads as magenta.
+      emitB: [0.5, 0.93, 1.0],
       emitBStrength: 7,
       glass: [0.4, 1.0, 0.95],
     },

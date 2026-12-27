@@ -16,7 +16,8 @@ function hue([r, g, b]: readonly number[]) {
 
 it("never lights a ship in cyan and magenta together", () => {
   const cyan = (h: number) => h > 160 && h < 205,
-    magenta = (h: number) => h > 275 && h < 335;
+    // From violet on: a lamp glows pinker than its paint.
+    magenta = (h: number) => h > 255 && h < 335;
   for (const { id, slots } of Object.values(SHIP_THEMES)) {
     const lights = [slots.emit_a, slots.emit_b].map(({ colour }) =>
       hue(colour),
