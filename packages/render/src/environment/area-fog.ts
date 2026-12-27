@@ -118,10 +118,12 @@ void main(){
  // the deeper layers, where a dependent texture read would delay both noise reads.
  float height=abs(p.y+6.);
  if(fogFlow.w>0.&&height<56.){
-  vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
+  // It is one flat picture: without the lean what it moves would stand upright like a curtain, seen from a window,
+  // and close to the eye it would be one all the same.
+  vec2 uv=(p.xz+(p.y+6.)*vec2(.34,-.24)+fogFlow.xy)/fogFlow.z;
   float h=height/42.;
   // The clamped border of the flow texture is zero: beyond it nothing has to be read.
-  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
+  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height))*smoothstep(6.,34.,length(fromEye));
  }
  at-=stream.xy*s;
  // A sensor ping pushes it and lights it from inside.
