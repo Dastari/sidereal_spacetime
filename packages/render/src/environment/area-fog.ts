@@ -242,22 +242,20 @@ void main(){
      vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),lod).rg-.5-here,south=texture2DLodEXT(areaNoise,on+vec2(0.,e),lod).rg-.5-here;
      vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
      // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
-     // banks squeeze a thread. From the slope of the clouds, east and south, a metre each: reading the neighbours
-     // in full costs far more.
+     // banks squeeze a thread. The four points beside it are read where the slope of the wide clouds puts them, and
+     // not worked out in full. Half of what it changes both ways together: at a sharp rim that is the same for the
+     // point in the middle of it and for the two beside it, so that they are equally bright.
      vec2 dx=vec2(2.2,0.)+(texture2DLodEXT(areaNoise,wideAt+vec2(1./128.,0.),0.).rb-wide.rb)*42.24;
      vec2 dy=vec2(0.,2.2)+(texture2DLodEXT(areaNoise,wideAt+vec2(0.,1./128.),0.).rb-wide.rb)*42.24;
-     vec2 nx=(east*dx.x+south*dx.y)*s/e,ny=(east*dy.x+south*dy.y)*s/e;
      vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
-     vec2 aside=abs(nx*beside.x+ny*beside.y),ahead=abs(nx*onward.x+ny*onward.y);
-     if(stirred){
-      // Half of what the stream changes both ways together. At a sharp rim that is the same for the point in the
-      // middle of it and for the two beside it, so that they are equally bright.
-      vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
-      vec2 d=u+bent-threadBent(q+u),f=u-bent+threadBent(q-u);
-      aside=(abs(nx*d.x+ny*d.y)+abs(nx*f.x+ny*f.y))*.5/reach.x;
-      d=v+bent-threadBent(q+v);f=v-bent+threadBent(q-v);
-      ahead=(abs(nx*d.x+ny*d.y)+abs(nx*f.x+ny*f.y))*.5/reach.y;
-     }
+     vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
+     vec2 one=u,two=-u,front=v,back=-v;
+     if(stirred){one+=bent-threadBent(q+u);two+=bent-threadBent(q-u);front+=bent-threadBent(q+v);back+=bent-threadBent(q-v);}
+     one*=s;two*=s;front*=s;back*=s;
+     vec2 aside=(abs(texture2DLodEXT(areaNoise,on+dx*one.x+dy*one.y,lod).rg-.5-here)
+      +abs(texture2DLodEXT(areaNoise,on+dx*two.x+dy*two.y,lod).rg-.5-here))*.5/reach.x;
+     vec2 ahead=(abs(texture2DLodEXT(areaNoise,on+dx*front.x+dy*front.y,lod).rg-.5-here)
+      +abs(texture2DLodEXT(areaNoise,on+dx*back.x+dy*back.y,lod).rg-.5-here))*.5/reach.y;
      vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
      // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
      // nothing it goes out.
