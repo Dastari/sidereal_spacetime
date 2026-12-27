@@ -425,7 +425,8 @@ def _(p):
                 p.face("trim" if i == 1 else "metal", face, shade=0.55)
                 p.face("primary" if i != 1 else "trim", face[::-1], shade=0.8)
             with p.at(turn=(0, pi / 2, pi, -pi / 2)[i]):
-                p.box("accent" if i != 2 else "secondary", (out - 0.15, out + 0.25), (-out - 0.25, out + 0.25), (8.7, 9.2), 0.03, shade=0.8)
+                end = out + 0.25 if i % 2 else out - 0.15  # two of the bars stand between the other two
+                p.box("accent" if i != 2 else "secondary", (out - 0.15, out + 0.25), (-end, end), (8.7, 9.2), 0.03, shade=0.8)
                 for k in range(4):
                     p.prism("dark", [(out + 0.26, -3.6 + k * 2.2), (out + 0.26, -2.9 + k * 2.2), (out - 0.16, -2.3 + k * 2.2), (out - 0.16, -3.0 + k * 2.2)], 9.2, 9.215, "z", 0, 1, 2.0)
         # Two drums with teeth in the throat.

@@ -10580,8 +10580,8 @@
       "pinned": ["den:amber", "den:iron", "den:rock"],
       "collision": [[-6.0, -5.5, 6.0, 5.5, 12]],
       "paint": "den:iron",
-      "lod0": { "triangles": 2548, "vertices": 3868, "draws": 1 },
-      "lod1": { "triangles": 2012, "vertices": 3592, "draws": 1 }
+      "lod0": { "triangles": 2548, "vertices": 3736, "draws": 1 },
+      "lod1": { "triangles": 2012, "vertices": 3584, "draws": 1 }
     },
     {
       "id": "outpost.truss.28",
