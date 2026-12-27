@@ -61,6 +61,9 @@ it("each themed weapon changes a reachable shot, reload or fuse", () => {
       keepsakeShot(id, base, previous, base.shotCost, 1, false),
       keepsakeShot(id, base, previous, 0, undefined, true),
     ];
-    expect(changes.some((v) => v !== base), id).toBe(true);
+    expect(
+      changes.some((v) => v !== base),
+      id,
+    ).toBe(true);
   }
 });

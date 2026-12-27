@@ -245,7 +245,8 @@ const HEAVY_KG = 8;
 function weaponTags(d: Tagged): readonly string[] {
   const mode = LAB_WEAPONS[d.id]?.mode;
   if (mode === "melee") return ["weapon", "weapon.blade"];
-  if (mode === "thrown") return ["weapon", "weapon.thrown"];
+  if (mode === "thrown" && !LAB_WEAPONS[d.id]?.reloadMs)
+    return ["weapon", "weapon.thrown"];
   if (d.massKg >= HEAVY_KG) return ["weapon", "weapon.heavy"];
   return d.twoHanded || d.pose === "rifle"
     ? ["weapon", "weapon.long-gun"]
