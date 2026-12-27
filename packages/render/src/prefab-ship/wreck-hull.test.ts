@@ -172,3 +172,57 @@ test("whoever comes later sees the torn hull, and a ship that is saved is whole 
   expect(late!.isDisposed()).toBe(true);
   scene.dispose();
 });
+
+test("the own ship, made of single meshes, is torn too, without its lost gun, and is whole again", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    hull = MeshBuilder.CreateGround(
+      "own hull",
+      { width: 14, height: 22, subdivisions: 8 },
+      scene,
+    ),
+    rooms = MeshBuilder.CreateGround("own rooms", { width: 5 }, scene);
+  for (const mesh of [hull, rooms]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial(mesh.name, scene);
+    mesh.metadata = { role: "hull", authoredStudy: { placementRanges: [] } };
+  }
+  // Seen from outside its rooms are switched off.
+  rooms.setEnabled(false);
+  let picture = 0;
+  scene.getFrameId = () => picture++;
+  const layer = createShipWoundLayer(
+    scene,
+    root,
+    prefabById("fed.s.wren-plan")!,
+    catalog,
+  );
+  let news = 0;
+  const run = (text: string, from: number) => {
+    for (let i = 0; i < 300; i++) news += +layer.set(text, from + i * 16);
+  };
+  run("||x", 5000);
+  const torn = hull.getChildMeshes()[0]!;
+  expect(torn.isEnabled() && torn.isVisible && torn.layerMask).toBeTruthy();
+  expect(hull.layerMask).toBe(0);
+  // One mesh is not a copy: that would need a shader of its own.
+  expect(torn.getClassName()).toBe("Mesh");
+  // The list of parts goes with the triangles of the whole mesh.
+  expect(torn.metadata.authoredStudy).toBeUndefined();
+  expect(rooms.getChildMeshes()).toHaveLength(0);
+  // It rests: nothing is said to have changed when nothing has.
+  news = 0;
+  run("||x", 20_000);
+  expect(news).toBe(0);
+  // A gun that is left out of the hull now is left out of the torn one as well.
+  const before = torn.getTotalIndices();
+  hull.setIndices(hull.getIndices()!.slice(0, 300));
+  run("|turret|x", 40_000);
+  const next = hull.getChildMeshes().find((m) => m.isEnabled())!;
+  expect(next.getTotalIndices()).toBeLessThan(before);
+  layer.set("", 60_000);
+  layer.set("", 60_016);
+  expect(hull.layerMask).not.toBe(0);
+  expect(hull.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(0);
+  scene.dispose();
+});

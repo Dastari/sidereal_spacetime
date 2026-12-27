@@ -98,7 +98,7 @@ test("a hole made in the simple hull of a far ship lies on the full hull when th
   scene.dispose();
 });
 
-test("a lost ship throws pieces of its hull, and whoever comes later sees only where they were", () => {
+test("a lost ship throws pieces of its hull, and whoever comes later sees it torn as well", () => {
   const scene = testScene(),
     ship = () => {
       const root = new TransformNode("ship", scene),
@@ -122,13 +122,16 @@ test("a lost ship throws pieces of its hull, and whoever comes later sees only w
   expect(most).toBeGreaterThan(3);
   for (let now = 6000; now < 24_000; now += 100) seen.set("||x", now);
   expect(count(":piece")).toBe(0);
-  const gaps = count(":gap:");
-  expect(gaps).toBe(most);
+  // The hull itself is torn there: no covers over the places any more.
+  const torn = () =>
+    scene.meshes.filter((m) => m.name.endsWith(":torn") && m.isEnabled());
+  expect(count(":gap:")).toBe(0);
+  expect(torn()).toHaveLength(1);
   // The same ship for somebody who was not there.
   const late = ship();
   for (let now = 24_000; now < 26_000; now += 16) late.set("||x", now);
   expect(count(":piece")).toBe(0);
-  expect(count(":gap:")).toBe(2 * gaps);
+  expect(torn()).toHaveLength(2);
   scene.dispose();
 });
 
