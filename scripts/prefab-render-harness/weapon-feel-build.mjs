@@ -16,7 +16,13 @@ await build({
   bundle: true,
   format: "esm",
   logLevel: "error",
-  define: { "import.meta.env.DEV": "false", "import.meta.env": "{}" },
+  define: {
+    "import.meta.env.DEV": "false",
+    "import.meta.env": "{}",
+    "import.meta.glob": "noFiles",
+  },
+  // A list of files that only Vite makes: these pages do without them.
+  banner: { js: "globalThis.noFiles = () => ({});" },
   loader: { ".glsl": "text" },
   entryPoints: pages
     .map((page) => join(src, `scripts/prefab-render-harness/${page}.ts`))

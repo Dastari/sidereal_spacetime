@@ -30,7 +30,7 @@ export const FEEL_CAPS = {
   core: 320,
   /** Smoke, motes, shimmer. These give way first. */
   ambient: 256,
-  solids: 72,
+  solids: 128,
   rounds: 64,
   /** Pieces of swing trails in one frame. */
   ribbon: 192,
@@ -871,7 +871,7 @@ export function createFeelPlayer(
       z = at.z + n.z * 0.03;
     const burst = { x, y, z, bright: true, fade: Fade.Burst };
     // Low light on the deck would be cut by it in a straight line, so it is smaller and stands higher.
-    const halo = size * (look === "ballistic" ? 1.35 : 2) * (flat ? 0.6 : 1);
+    const halo = size * (look === "ballistic" ? 1.7 : 2.2) * (flat ? 0.6 : 1);
     add(Shape.Glow, color, {
       ...burst,
       y: flat ? y + halo * 0.5 : y,
@@ -943,14 +943,22 @@ export function createFeelPlayer(
         gravity: 12,
         drag: 1.8,
         floor: deck + 0.02,
-        streak: drop ? 0.034 : 0.024,
-        size: drop ? 0.016 : 0.009,
-        life: (drop ? 0.24 : 0.12) + random() * 0.24,
+        streak: drop ? 0.04 : 0.03,
+        size: drop ? 0.023 : 0.014,
+        life: (drop ? 0.28 : 0.15) + random() * 0.28,
         fade: Fade.Linear,
       });
     }
     const knocked = f.chips * on.chips.share + (f.chips ? on.chips.add : 0);
-    pieces(some(knocked * share), x, y, z, n, tone.chips, deck);
+    // Mostly splinters and a few plates, large enough to be seen from above.
+    for (const [part, pace, big] of [
+      [1, 1.1, 1.7],
+      [0.45, 0.8, 3.7],
+    ] as const)
+      pieces(
+        some(knocked * share * part),
+        ...([x, y, z, n, tone.chips, deck, pace, big] as const),
+      );
     const dusty = look === "ballistic";
     // Energy burns: its own colour runs through what comes off.
     const haze = dusty ? tone.dust : Color3.Lerp(tone.dust, color, 0.35);
@@ -1002,7 +1010,7 @@ export function createFeelPlayer(
         roll: mark === Shape.Splash && !flat ? spread(0.2) : random() * 6.28,
         size:
           f.markM *
-          (mark === Shape.Crack ? 3.2 : 1) *
+          (mark === Shape.Crack ? 4.2 : 1.35) *
           on.markScale *
           (0.85 + random() * 0.35) *
           (0.6 + 0.4 * share),
@@ -1777,6 +1785,8 @@ export function createFeelPlayer(
       void (gone() || effects.blast(shooterId, at, deck, radiusM)),
     /** Parts come off an arena drone, as `createDroneHits` tells it. */
     droneLoss: (event: DroneBreak) => void (gone() || droneLoses(event)),
+    /** For effects that belong to no weapon: they share the pools and the caps. */
+    kit,
     /**
      * A gun handled without firing: an empty trigger, drawn, or put away. `pose` is where it is.
      */

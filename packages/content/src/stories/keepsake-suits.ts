@@ -56,7 +56,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
         "food-bean-stew",
       ),
       n.talk("freight", "Ask the workshop for a pot big enough"),
-      n.visit("hall", "Try the sunny seat in the common room", 30),
+      n.visit("hall", "Try the sunny seat in the crusher hall", 30),
     ],
     report: "The seat has grown a back.",
     thanks: "Keep the cuttings. They’ll follow you anyway.",
@@ -74,7 +74,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
     gives: [one("cargo-box")],
     steps: [
       n.visit("hangar-lobby", "Light the wick by the P1 lift", 10),
-      n.visit("pier", "Shield the wick across the east pier", 10),
+      n.visit("walk", "Shield the wick across the pit bridge", 10),
       n.visit("hangar-lobby-east", "Light the lamp by the P2 lift", 10),
       n.visit("quay", "Return the lamp box to the quay", 5, "cargo-box"),
     ],
@@ -180,7 +180,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
       n.visit("hangar-lobby-east", "Count the chimes at P2", 22),
       n.visit("hangar-lobby", "Compare the chimes at P1", 22),
       n.talk("fuel-hand", "Ask who got out on the quay"),
-      n.visit("pier", "Trace the spare cable on the pier", 25),
+      n.visit("walk", "Trace the spare cable along the pit bridge", 25),
     ],
     report: "The spare stop is a doorbell.",
     thanks: "So that’s who’s been ringing. Take the old door with you.",
@@ -217,8 +217,8 @@ export const SUIT_JOBS: readonly Keepsake[] = [
     summary:
       "Something with wings is afraid of its own shadow. Follow the dust with your weapon down. Give it a quiet place to land.",
     steps: [
-      n.visit("pier", "Look for dust on the pier", 18),
-      n.visit("hall", "Follow the dust to the common room", 25),
+      n.visit("walk", "Look for dust on the pit bridge", 18),
+      n.visit("hall", "Follow the dust to the crusher hall", 25),
       n.visit("bunks", "Wait in the bunk room for the wings to fold", 40),
     ].map((s) => ({ ...s, when: { not: { is: "weapon-raised" as const } } })),
     report: "It landed on my shoulder.",
@@ -236,7 +236,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
     steps: [
       t.fly("nelcynda", "Land at Nelcynda and leave your ship"),
       n.talk("fuel-hand", "Show the chart to the fuel hand"),
-      n.visit("pier", "Check the stars from the pier", 20),
+      n.visit("lookout", "Check the stars from the lookout", 20),
       n.fly("tumbe", "Fly back and step onto Tumbe"),
     ],
     report: "We were looking at the reflection.",

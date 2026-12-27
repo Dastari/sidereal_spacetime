@@ -194,7 +194,7 @@ export interface ShopThing {
   refusal?: string;
 }
 export interface ShopThings {
-  counter(shop: StationShop): ShopThing;
+  counter(shop: StationShop): ShopThing & { trade?: string };
   /** One item on show: the plainest quality of it that is not sold out. */
   ware(shop: StationShop, definitionId: string): ShopThing | undefined;
 }
@@ -233,6 +233,10 @@ export function shopThings(
       panel: shopPanel(shop.id),
       label: actionText("Shop at", shop.name),
       refusal: read(shop).shut,
+      trade:
+        shop.planId === "nelcynda"
+          ? [...connection.db.ownContrabandOffers.iter()][0]?.place
+          : undefined,
     }),
     ware(shop, definitionId) {
       const { shut, offers, left, earned } = read(shop),

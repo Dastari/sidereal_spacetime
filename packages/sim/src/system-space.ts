@@ -66,6 +66,8 @@ export interface SystemSpaceStep {
   completedSubsteps: number;
 }
 export interface SystemActuatorConsumption {
+  /** Available fittings selected for reverse burn, before grouping by drive. */
+  reverseBurn?: ReadonlySet<string>;
   bodyId: string;
   actuators: { id: string; newtonSeconds: number }[];
 }

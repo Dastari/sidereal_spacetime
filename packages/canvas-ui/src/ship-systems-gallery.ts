@@ -10,6 +10,7 @@ import {
   type ComponentDirectory,
   type ShipSystemsState,
 } from "./ship-systems";
+import { helmPage } from "./helm-gallery";
 import { troublePage } from "./ship-trouble-gallery";
 
 function makeSampleState(
@@ -425,6 +426,7 @@ const skills: KitPage = {
 
 export const pages: readonly KitPage[] = [
   skills,
+  helmPage,
   troublePage,
   page("fuel", "Ship refuelling", undefined),
   page("hull", "Repair by hand", "Hull"),

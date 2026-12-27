@@ -178,6 +178,7 @@ export function createMining(
         },
       );
     },
+    shadows: finds.shadows,
     /** For the ships of this picture, which turn their lasers to them. */
     tools: tools as readonly AimedTool[],
     /** Last in a picture. `plain` is the version for little power and for reduced motion. */
