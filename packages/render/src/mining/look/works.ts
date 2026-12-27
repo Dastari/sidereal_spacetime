@@ -376,6 +376,8 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
     // The camera looks down at 35 degrees at the least: what faces the depth more than that is never seen.
     // Higher up such a face may be one side of a fold, and without it there would be a hole.
     kept: number[] = [];
+  // While all faces still look the same way.
+  unfold(net);
   const at = (i: number, o: number) => net.positions[3 * i + o]!;
   for (let i = 0; i < net.indices.length; i += 3) {
     const [a, b, c] = [
@@ -385,26 +387,12 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
       ],
       [ux, uy, uz] = [0, 1, 2].map((o) => at(b, o) - at(a, o)) as Vec,
       [vx, vy, vz] = [0, 1, 2].map((o) => at(c, o) - at(a, o)) as Vec,
-      [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
-      outward =
-        nx * net.normals[3 * a]! +
-          ny * net.normals[3 * a + 1]! +
-          nz * net.normals[3 * a + 2]! <
-        0
-          ? -1
-          : 1;
-    if (
-      at(a, 1) < SHIP_LOW_M - 2 &&
-      (outward * ny) / (Math.hypot(nx, ny, nz) || 1) <= -0.85
-    )
-      continue;
-    // Where sharp edges fold the net a face can lie the wrong way round, and would show as a black slit.
-    if (outward > 0) kept.push(a, c, b);
-    else kept.push(a, b, c);
+      [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    // The front of a face is on the other side in this order.
+    if (at(a, 1) > SHIP_LOW_M - 2 || ny / (Math.hypot(nx, ny, nz) || 1) < 0.85)
+      kept.push(a, b, c);
   }
-  const whole = { ...net, indices: Uint32Array.from(kept) };
-  unfold(whole);
-  return paint(whole, rock, skin, bench);
+  return paint({ ...net, indices: Uint32Array.from(kept) }, rock, skin, bench);
 }
 
 /** Where the skin folded over itself, or runs out into a splinter, its corners go to the middle of their
@@ -485,19 +473,23 @@ function unfold({
       }
     for (const v of bad) moved.add(v);
   }
-  if (!moved.size) return;
   for (let t = 0; t < n; t++) measure(t);
-  const soft = new Map<number, Vec>([...moved].map((v) => [v, [0, 0, 0]]));
+  const soft = new Map<number, Vec>();
+  for (const v of one) soft.set(v, [0, 0, 0]);
   for (let t = 0; t < n; t++)
     for (let k = 0; k < 3; k++) {
-      const sum = soft.get(one[indices[3 * t + k]!]!);
-      if (sum)
-        for (let o = 0; o < 3; o++) sum[o]! += face[3 * t + o]! * size[t]!;
+      const sum = soft.get(one[indices[3 * t + k]!]!)!;
+      for (let o = 0; o < 3; o++) sum[o]! += face[3 * t + o]! * size[t]!;
     }
   for (let i = 0; i < one.length; i++) {
     const v = one[i]!,
-      sum = soft.get(v);
-    if (!sum) continue;
+      sum = soft.get(v)!;
+    // A fold also left some that look into the stone, and those would be black.
+    if (
+      !moved.has(v) &&
+      sum[0] * q[3 * i]! + sum[1] * q[3 * i + 1]! + sum[2] * q[3 * i + 2]! >= 0
+    )
+      continue;
     const l = Math.hypot(...sum) || 1;
     for (let o = 0; o < 3; o++) {
       p[3 * i + o] = p[3 * v + o]!;

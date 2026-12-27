@@ -193,7 +193,7 @@ def rows(plan):
     on("pad", "paint.ours", 7.2, 20.0, 90, z=plate("pad") + 0.08)
     on("pad", "patch.c", 45.5, 21.0, 0, z=plate("pad"))
     on("east-pad", "paint.pay", 7.6, 20.0, 270, z=plate("east-pad") + 0.08)
-    on("east-pad", "patch.a", 20.0, 5.8, 0, z=plate("east-pad"))
+    on("east-pad", "patch.a", 28.6, 5.8, 0, z=plate("east-pad"))
     on("east-pad", "patch.b", 45.6, 10.5, 0, z=plate("east-pad"))
     on("east-pad", "patch.a", 43.6, 35.1, 180, z=plate("east-pad"))
     on("east-pad", "patch.c", 46.5, 22.0, 90, z=plate("east-pad"))

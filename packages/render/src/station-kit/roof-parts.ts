@@ -148,6 +148,7 @@ export function roofParts(
           if (plain.some((zone) => overlaps(zone, rect))) continue;
           module(x, y, BAY_M, cw, cd);
         }
+        next = kept + 1;
       }
     return { parts, stripes };
   }

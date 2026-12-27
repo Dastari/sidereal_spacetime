@@ -27,9 +27,9 @@ export function createStationRock(
   const material = rockMaterial(scene),
     builder = createRockBuilder();
   fadeableMaterial(material);
-  // Where a sharp edge folds the skin over one would look through it into the dark.
+  // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
+  // where the open side is, so both sides of a face have the same light.
   material.backFaceCulling = false;
-  material.twoSidedLighting = true;
   let near: Mesh | undefined,
     far: Mesh | undefined,
     away = false,
