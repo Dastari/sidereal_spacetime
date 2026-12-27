@@ -1,6 +1,6 @@
 """The other dressed rooms of Keystone, deck by deck. Same rules as rooms.py."""
 
-from rooms import MEALS, LONG, SIZE, SMALL, Room, pipe_loop
+from rooms import BACK, MEALS, LONG, SIZE, SMALL, Room, pipe_loop
 
 BOX = "boxes", "boxes", "boxes"
 STACK = "crate.stack.a", "crate.stack.b"
@@ -150,16 +150,16 @@ def eva():
 
 
 def interview():
+    """Where one is asked: a table under a lamp, and the wall with the marks for height that the camera looks at."""
     r = Room("interview")
-    r.put("rug.3", 2.5, 1.7)
-    t = r.put("table.cafe", 2.5, 1.7)
-    r.on(t, "top.1", "top.tablet")
-    for a, x, y in ((90, 1.65, 1.7), (270, 3.35, 1.7)):
+    r.put("rug.3", 2.1, 2.6)
+    t = r.put("table.cafe", 2.1, 2.6)
+    r.on(t, "top.1", "top.lamp")
+    for a, x, y in ((90, 1.25, 2.6), (270, 2.95, 2.6)):
         r.put("chair.cafe", x, y, a)
-    r.put("camera.stand", 3.7, 0.6, 145)
-    r.wall("n", 0.6, ["board.case.2", "shelf.office"])
-    r.wall("w", 3.0, ["bench.2"])
-    r.put("cooler.1", 0.6, 5.4, 90)
+    r.wall("n", 0.5, ["mug.wall.1", 0.1, "board.case.2"])
+    r.put("camera.stand", 1.0, 4.3, 180)
+    r.put("cooler.1", 5.4, 5.4, 0)
     r.green(5.2, 0.9, "plant.sword")
     return r
 
@@ -417,15 +417,26 @@ def refit():
 
 
 # ---- deck 2: Proving ----------------------------------------------------------------------------------
+def duel(r, x, span=3.6):
+    """The two lit fighters on the north wall, aiming at each other over what stands below."""
+    for side, at in (("l", x - span / 2), ("r", x + span / 2)):
+        r.put(f"sign.fighter.{side}", at, r.d - BACK - 0.12, 0, None, 2.2)
+
+
 def lobby():
+    """The way to the fights: the two lit fighters over the cups say so from the Atrium's door, and one trains here."""
     r = Room("lobby", window=(8, 0, 36, 8))
-    r.wall("n", 8.0, ["bench.2", "bench.2", 0.3, "vend.drink", "vend.snack", 0.3, "bench.2", "bench.2", 0.3, "bin.sort"])
-    r.wall("n", 41.4, ["locker.row.2"] * 4 + [0.4, "bench.2", "bench.2", 0.4, "vend.drink"])
-    r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
+    r.wall("n", 11.6, ["case.cups.2", "case.cups.2"])
+    duel(r, 13.65, 6.2)
+    r.wall("n", 18.6, ["vend.drink", "vend.snack", 0.3, "bin.sort"])
+    r.wall("n", 41.4, ["bench.2", 0.4, "case.cups.2", 0.4, "bench.2", 0.4, "vend.drink"])
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.wall("n", 55.9, ["cooler.1"])
-    r.wall("s", 59.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
+    # Who waits for a fight trains: a mat with a bag beside it.
+    for x, y in ((12.6, 1.9), (58.6, 2.9)):
+        r.put("mat.spar.3", x, y)
+        r.put("bag.punch", x + 2.3, y - 0.3)
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
     r.green(9.3, 1.1, "plant.sword")
@@ -436,22 +447,22 @@ def lobby():
 
 
 def ready():
+    """Before the fight: the red corner to the left of the door and the blue one to the right, each with its lockers,
+    its bench and its lit fighter; a mat and a bag to warm up."""
     r = Room("ready")
-    r.wall("n", 0.9, ["rack.duty.2"])
-    r.wall("n", 8.9, ["rack.duty.2"])
-    r.wall("s", 0.9, ["locker.row.2"])
+    for x, paint in ((0.9, "cargo:red"), (8.9, "cargo:blue")):
+        r.wall("n", x, ["locker.row.2"], paint)
+        r.put("mat.corner.2", x + 0.9, 6.2, 0, paint)
+        r.put("bench.2", x + 0.9, 6.3, 0, paint)
+    duel(r, 6.0, 9.7)
     r.put("console.drone", 10.5, 1.25, 180)
-    r.put("bench.2", 2.0, 6.2)
-    r.put("bench.2", 9.8, 6.4)
     r.wall("w", 0.9, ["screen.wall.1"])
     r.wall("w", 5.4, ["hooks.2"])
     r.wall("e", 7.3, ["cooler.1"])
     # Who comes back hurt sits here first.
     r.put("crate.medical", 9.0, 0.7, 180)
-    for x in (2.2, 9.6):
-        r.put("rug.3", x, 6.2, 0, "cargo:red")
-    r.put("rug.3", 2.2, 1.7, 0, "cargo:red")
-    r.put("bench.2", 2.0, 1.9, 180)
+    r.put("mat.spar.3", 1.6, 1.75)
+    r.put("bag.punch", 3.5, 1.0)
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
@@ -590,13 +601,13 @@ def exchange():
 
 
 def fcheck():
-    """Small checkpoint between freight and market."""
+    """Small checkpoint between freight and market: a guard in the booth, one lane through the gate, bags on the belt."""
     r = Room("fcheck")
     r.put("gate.scan.wide", 4.0, 6.0, 90)
     b = r.put("scan.bag", 4.4, 2.6)
     r.on(b, "goods.1", "tray.bag")
-    r.wall("s", 1.0, ["locker.row.2", 0.3, "locker.row.2", "bin.sort"])
-    r.wall("n", 4.6, ["bench.2"])
+    r.put("booth.guard", 5.9, 10.6)
+    r.wall("s", 1.0, ["bin.sort"])
     r.person("crew.b", 6.0, 8.6, 250)
     return r
 
@@ -967,28 +978,40 @@ def _nook(r, x, y, paint="fit:warm"):
 
 
 def guild():
+    """The seat of the guild: banners of the station's faction on both sides of the door, the quartermaster's counter
+    under them, the board with the jobs, a long table for the council, and sofas for those who wait."""
     r = Room("guild", "fit:dark")
-    for x, y in ((12.0, 5.0), (15.6, 5.0), (12.0, 10.6), (15.6, 10.6)):
-        r.put("rug.3", x, y, 90)
-    run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.end.r"], 7.2, 5.4, 180, "fit:warm")
-    r.on(run[1], "top.1", "bar.taps", 180)
-    for s in r.wall("s", 1.2, ["shelf", "shelf", "shelf"], "fit:warm"):
-        r.fill(s, "bottles", "bottles", "bottles")
-    for i in range(6):
-        r.put("stool.bar", 1.8 + i * 0.95, 6.5, 180)
-    for x, y in ((12.0, 5.0), (15.6, 5.0), (12.0, 10.6), (15.6, 10.6)):
+    # To the right of the door: who hands out the goods, with the racks at the back.
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.1", "hero.end.r"], 12.2, 18.4, 0, "faction")
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[2], "top.1", "top.trays", 180)
+    for c in r.wall("n", 12.5, ["rack.gun", "rack.gun"]):
+        r.goods(c, [LONG[(len(r.rows) + j) % 11] for j in range(6)])
+    # To the left: the jobs on wood, and books.
+    r.wall("n", 2.65, ["shelf.office", "slats.2"])
+    for x in (0.8, 2.0, 11.95, 17.2):
+        r.put("banner.hang.1", x, r.d - BACK - 0.11)
+    # The council's table.
+    r.put("rug.6", 4.4, 5.2, 0, "cargo:red")
+    r.put("table.council", 4.4, 5.2, 0, "fit:warm")
+    for i in range(4):
+        r.put("chair.desk", 2.3 + i * 1.4, 6.85, 0)
+        r.put("chair.desk", 2.3 + i * 1.4, 3.55, 180)
+    for x, y in ((13.8, 4.4), (13.8, 10.2)):
+        r.put("rug.4", x, y, 90, "cargo:red")
         _nook(r, x, y)
-    for i, s in enumerate(r.wall("e", 14.0, ["stand.armour"] * 4, gap=0.3)):
+    for i, s in enumerate(r.wall("e", 11.2, ["stand.armour"] * 4, gap=0.3)):
         r.goods(s, [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
     for x in (2.4, 4.4):
-        r.goods(r.put("stand.plinth", x, 12.8), [LONG[int(x)]])
-    r.wall("w", 13.8, ["chart.orbit"])
-    r.wall("n", 0.6, ["slats.2", "shelf.office", "slats.2"])
-    r.wall("n", 11.4, ["slats.2", "shelf.office", "slats.2"])
-    r.tree(4.0, 17.2)
-    r.person("crew.b", 4.2, 4.2, 180)
-    r.person("crew.a", 4.0, 7.4, 180)
-    r.person("sit.c", 11.5, 6.4, 0)
+        r.goods(r.put("stand.plinth", x, 14.4), [LONG[int(x)]])
+    r.wall("w", 11.4, ["chart.orbit"])
+    r.green(16.9, 1.1)
+    r.green(1.1, 1.1, "plant.sword")
+    r.green(17.0, 7.3, "plant.fern")
+    r.tree(3.4, 9.2)
+    r.person("crew.b", 14.6, 19.6, 0)
+    r.person("crew.a", 14.0, 17.2, 180)
+    r.person("sit.c", 13.8, 5.9, 0)
     return r
 
 
@@ -1103,7 +1126,8 @@ def canteen():
 
 
 def zenith():
-    """The bar with the view: long bar, booths along the glass, trees."""
+    """The bar with the view: a wall of bottles beside the door says what it is, then the long bar under the glass, booths
+    and trees."""
     r = Room("zenith", "fit:warm", window=(0, 18, 16, 42))
     run = r.along(["bar.end.l"] + ["bar.mid.2"] * 5 + ["bar.end.r"], 12.6, 32.0, 270)
     r.on(run[1], "top.1", "bar.taps", 180)
@@ -1116,6 +1140,14 @@ def zenith():
     for i in range(6):
         b = r.put("bar.back.2", 15.35, 21.0 + i * 2.0, 270)
         r.on(b, "top.1", "fill.bottles")
+    # Beside the door, with its front to everybody who comes in from the south and to the camera.
+    r.wall("n", 11.7, ["bar.wall.3"], gap=0)
+    top = r.along(["bar.end.l", "bar.mid.2", "bar.mid.1", "bar.end.r"], 10.7, 43.7)
+    r.on(top[1], "top.1", "bar.taps", 180)
+    r.on(top[2], "top.1", "bar.case.1")
+    for i in range(5):
+        r.put("stool.bar", 11.2 + i * 1.0, 42.65)
+    r.put("rug.6", 12.6, 42.3, 0, "cargo:red")
     for y in (8.0, 14.0, 20.0, 26.0, 32.0, 38.0):
         r.put("rug.4", 2.6, y, 90, "cargo:red")
         _nook(r, 2.6, y)
@@ -1132,7 +1164,7 @@ def zenith():
         r.cafe(x, y, 45 * (i % 2), 4)
     r.tree(8.0, 8.0 - 4.4)
     r.tree(7.0, 17.0)
-    r.tree(12.6, 38.4)
+    r.tree(12.6, 36.0)
     r.wall("e", 2.0, ["slats.2", "slats.2", "slats.2", "slats.2"])
     r.wall("s", 1.0, ["bench.2"])
     r.person("crew.b", 13.8, 26.0, 90 + 180)
