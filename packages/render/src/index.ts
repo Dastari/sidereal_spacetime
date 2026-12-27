@@ -4024,6 +4024,9 @@ async function buildWorld(
           (vesselPresented || !options.station),
         environment.jumpCovers,
         performance.now() >= quietAt,
+        environment.jumpCovers ||
+          !!jumpNow() ||
+          state.transitSpeed !== undefined,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -4170,6 +4173,9 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
+        !!docksNow &&
+          !insideStation &&
+          stationExteriors.assembling(docksNow.stationId),
       )
     ) {
       fastSnapshot?.invalidate();
