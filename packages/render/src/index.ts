@@ -273,10 +273,7 @@ import {
 } from "./ship-skill-fx";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
-export {
-  restoreFloatingOriginOverrides,
-  withSceneCoordinateContext,
-} from "./scene-coordinate-context";
+export { withSceneCoordinateContext } from "./scene-coordinate-context";
 export type { CombatActionState } from "./combat-fx";
 import {
   moldedLightRig,
