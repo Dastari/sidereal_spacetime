@@ -58,6 +58,12 @@ import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  forgetStackMarks,
+  keepStackMarks,
+  restrictedSource,
+  stackMark,
+} from "./stack-marks";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
 import { isGuestShip, isSuitLocker, OWNER_ONLY } from "./owners-storage";
 import {
@@ -1096,6 +1102,7 @@ export function buildContainerState(
       unitMassKg: def.massKg,
       nestedMassKg: nestedMassOfItem(ctx, defs, item.id),
       maxStack: def.maxStack ?? 1,
+      mark: stackMark(ctx, item.id),
     };
   });
   return {
@@ -1452,10 +1459,13 @@ export function transferBetweenContainers(
         itemRevision: sourcePin.itemRevision,
         weaponRevision: sourcePin.weaponRevision,
         source:
-          sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : "split",
+          sourceOrigin === CRAFTED_ITEM_SOURCE
+            ? sourceOrigin
+            : (restrictedSource(ctx, sourceItem.id) ?? "split"),
         pinnedMicros: now,
       });
     }
+    keepStackMarks(ctx, sourceItem.id, newItemId);
     ctx.db.inventoryItem.insert({
       id: newItemId,
       characterId: destOwnerId,
@@ -1500,6 +1510,7 @@ export function transferBetweenContainers(
       ctx.db.inventoryItemMembership.itemId.delete(sourceItem.id);
     if (ctx.db.inventoryItemPin?.itemId.find(sourceItem.id))
       ctx.db.inventoryItemPin.itemId.delete(sourceItem.id);
+    forgetStackMarks(ctx, sourceItem.id);
     const targetMem = ctx.db.inventoryItemMembership?.itemId.find(target.id);
     if (targetMem)
       ctx.db.inventoryItemMembership.itemId.update({
