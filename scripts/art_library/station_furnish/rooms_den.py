@@ -250,16 +250,16 @@ def clinic():
     r.put("den.mattress", 1.0, 1.7, 0)
     # What the medic sells goes over the old check-in desk.
     r.along(["till.end.l", "till.mid.1", "till.end.r"], 5.5, 2.0, 0, WHITE)
-    r.wall("n", 0.5, ["shelf"], WHITE)
+    r.wall("n", 1.5, ["shelf"], WHITE)
     r.fill([q for q in r.rows if q["piece"] == "shelf"][0], "food", "boxes", "mixed")
     r.wall("n", 6.0, ["shelf"], WHITE)
     r.fill([q for q in r.rows if q["piece"] == "shelf"][1], "boxes", "tubes", "boxes")
-    hang(r, "n", (("den.tube.cold", 2.0), ("den.old.decon", 3.9)))
+    hang(r, "n", (("den.tube.cold", 2.9), ("den.old.decon", 3.9)))
     # The nozzles of the lock still stand along the wall.
     r.put("den.shower.2", 0.5, 4.5, 90)
     hang(r, "w", (("den.tube.dead", 2.2), ("den.string.2", 5.2)))
     hang(r, "e", (("den.tube.cold", 5.4), ("den.cagelamp.red", 1.4)))
-    r.put("den.lamp.cold", 3.0, 6.3, 40)
+    r.put("den.lamp.cold", 4.0, 6.9, 10)
     junk(r, ("junk.leak", 1.6, 5.2, 0), ("junk.trays", 6.6, 6.4, 0), ("junk.bags", 8.2, 5.5, 270), ("junk.cans", 2.6, 4.4, 0), ("scatter.b", 3.6, 2.6, 0), ("junk.lamps", 1.6, 4.0, 10))
     return r
 
