@@ -31,6 +31,9 @@ interface Bundle {
   plan: AntialiasingPlan;
   /** The last pass scales the world to the screen. */
   scales?: boolean;
+  /** Smooths and scales in one pass, while there is no other effect between the two. */
+  direct?: PostProcess;
+  directOnly?: PostProcess[];
   bypassed?: boolean;
   taa?: TAARenderingPipeline;
   dispose(): void;
@@ -65,6 +68,7 @@ function samePlan(
 }
 function isOwnedPass(pass: PostProcess, bundle: Bundle | undefined): boolean {
   if (!bundle) return false;
+  if (bundle.direct === pass) return true;
   for (let i = 0; i < bundle.first.length; i++) {
     if (bundle.first[i] === pass) return true;
   }
@@ -74,6 +78,7 @@ function isOwnedPass(pass: PostProcess, bundle: Bundle | undefined): boolean {
   return false;
 }
 function isBundleReady(bundle: Bundle): boolean {
+  if (bundle.direct && !bundle.direct.isReady()) return false;
   for (let i = 0; i < bundle.first.length; i++) {
     if (!bundle.first[i]!.isReady()) return false;
   }
@@ -165,6 +170,7 @@ function disposeTemporal(pipeline: TAARenderingPipeline) {
   wrapper.dispose();
 }
 const whole = new Viewport(0, 0, 1, 1);
+const nothing: PostProcess[] = [];
 export function createAntialiasing(
   scene: Scene,
   camera: Camera,
@@ -237,6 +243,7 @@ export function createAntialiasing(
     if (resolution) resolution.live = !!active?.scales;
   }
   function detach(bundle: Bundle) {
+    if (bundle.direct) camera.detachPostProcess(bundle.direct);
     for (let i = 0; i < bundle.first.length; i++)
       camera.detachPostProcess(bundle.first[i]!);
     for (let i = 0; i < bundle.last.length; i++)
@@ -337,12 +344,19 @@ export function createAntialiasing(
       last.push(
         toScreen(scales ? "sidereal-aa-scale" : "sidereal-aa-downsample"),
       );
+    const direct =
+      scales && last.length === 1 && plan.renderScale === 1
+        ? toScreen("sidereal-aa-scene-scale")
+        : undefined;
+    if (direct) direct.samples = plan.samples;
     return {
       first: [capture],
       last,
       plan,
       scales,
+      ...(direct ? { direct, directOnly: [direct] } : {}),
       dispose() {
+        direct?.dispose(camera);
         capture.dispose(camera);
         for (let i = 0; i < last.length; i++) last[i]!.dispose(camera);
       },
@@ -505,14 +519,32 @@ export function createAntialiasing(
   }
   function order() {
     if (!active) return;
-    const passes = camera._postProcesses;
-    if (isOrderSatisfied(passes, active.first, active.last)) return;
+    const passes = camera._postProcesses,
+      bundle = active;
+    let { first, last } = bundle;
+    if (
+      bundle.direct &&
+      !passes.some((pass) => pass && !isOwnedPass(pass, bundle))
+    ) {
+      first = nothing;
+      last = bundle.directOnly!;
+    }
+    if (isOrderSatisfied(passes, first, last)) return;
     const current: PostProcess[] = [];
     for (let i = 0; i < passes.length; i++) {
       const pass = passes[i];
       if (pass !== null) current.push(pass);
     }
-    const desired = antialiasingPassOrder(current, active.first, active.last);
+    const desired = antialiasingPassOrder(
+      current.filter(
+        (pass) =>
+          first.includes(pass) ||
+          last.includes(pass) ||
+          !isOwnedPass(pass, bundle),
+      ),
+      first,
+      last,
+    );
     for (let i = 0; i < current.length; i++)
       camera.detachPostProcess(current[i]!);
     for (let i = 0; i < desired.length; i++)

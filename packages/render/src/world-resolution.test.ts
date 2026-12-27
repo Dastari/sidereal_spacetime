@@ -1,6 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PassPostProcess } from "@babylonjs/core/PostProcesses/passPostProcess";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAntialiasing } from "./antialiasing-pipeline";
@@ -94,7 +95,7 @@ it("scales in one last pass, after every other effect, and only where the sizes 
   const frame = (scales: boolean) =>
     vi.waitFor(() => {
       scene.onBeforeRenderObservable.notifyObservers(scene);
-      expect(passes().at(-1) === "sidereal-aa-scale").toBe(scales);
+      expect(!!passes().at(-1)?.endsWith("-scale")).toBe(scales);
       expect(own.live).toBe(scales);
     });
   vi.spyOn(engine, "getCaps").mockReturnValue({
@@ -104,7 +105,14 @@ it("scales in one last pass, after every other effect, and only where the sizes 
   await frame(false);
   own.set(0.67, 1);
   await frame(true);
-  expect(passes()).toHaveLength(2);
+  expect(passes()).toEqual(["sidereal-aa-scene-scale"]);
+  // Another effect needs a smoothed picture before it, and the scaling after it.
+  const other = new PassPostProcess("other", 1, camera);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(passes()).toEqual(["sidereal-aa-scene", "other", "sidereal-aa-scale"]);
+  camera.detachPostProcess(other);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(passes()).toEqual(["sidereal-aa-scene-scale"]);
   smoothing.set({ mode: "off" });
   await vi.waitFor(() => {
     scene.onBeforeRenderObservable.notifyObservers(scene);
