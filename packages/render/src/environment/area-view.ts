@@ -550,7 +550,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
         ...{ trails, strike: shines, flow: moved, sun: f.sun },
-        far: farFog && { lies: fogMap, fog: farFog, shown: farIn },
+        far: farFog && {
+          ...{ lies: fogMap, fog: farFog, shown: farIn },
+          slope: far ? fogMap.slope(f.x, f.y, densityAt) : [0, 0],
+        },
       });
       if (fog && (moved || stream?.mesh.isEnabled()))
         stream?.update(moved?.share ?? 0, f.camera, flow, {

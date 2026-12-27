@@ -54,6 +54,21 @@ export function createAreaLies(scene: Scene) {
       thickest = undefined;
       where.z = 0;
     },
+    /** How much thicker the fog gets with each metre to the east and to the north, as a share of what is here. */
+    slope(
+      x: number,
+      y: number,
+      at: ReturnType<typeof prepareFogDensity>,
+    ): [number, number] {
+      const off = LIES_STEP_M / 2,
+        here = (dx: number, dy: number) =>
+          at({ x: x + dx, y: y + dy, height: 0 }),
+        share = 1 / (2 * off * Math.max(0.02, here(0, 0)));
+      return [
+        (here(off, 0) - here(-off, 0)) * share,
+        (here(0, off) - here(0, -off)) * share,
+      ];
+    },
     update(x: number, y: number, at: ReturnType<typeof prepareFogDensity>) {
       const midX = Math.round(x / LIES_STEP_M),
         midY = Math.round(y / LIES_STEP_M),

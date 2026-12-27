@@ -25,7 +25,7 @@ it("stands from far above in place of the slices, and never at the helm or besid
       camera.getViewMatrix(true);
       fog.update(1, camera, {
         ...{ fog: look, x: 0, y: 0, age: 0 },
-        far: { lies, fog: look, shown: 1 },
+        far: { lies, fog: look, shown: 1, slope: [0, 0] },
       });
       return fog.far.every((sheet) => sheet.isEnabled());
     };

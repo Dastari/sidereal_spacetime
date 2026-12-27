@@ -12,7 +12,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
-import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -78,6 +78,7 @@ uniform float fogStrikeWide; // how large its glow is, 1 for a strike beside the
 uniform vec4 fogTrailFrom[${FOG_TRAILS}]; // place from the ship, how bright
 uniform vec4 fogTrailTo[${FOG_TRAILS}]; // and how bright there
 uniform vec4 fogThreads; // colour of their light, and how many
+uniform vec2 fogEdge; // how fast it gets thicker with each metre to the side, seen from above
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
@@ -142,6 +143,8 @@ void main(){
  float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
+ // Towards the edge of the area it gets thinner: from above one sees over that edge.
+ sigma*=clamp(1.+dot(fogEdge,p.xz+(big.rg-.5)*140.),0.,1.6);
  float a=(1.-exp(-sigma*thick))*fogSize.y*stays;
  if(a<.0015&&!threads&&fogTrailTo[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
@@ -274,6 +277,8 @@ export interface AreaFogNow {
     readonly lies: AreaLies;
     readonly fog: AmbienceFog;
     readonly shown: number;
+    /** How much thicker it is a metre further east and north, as a share of what the ship is in. */
+    readonly slope: readonly [number, number];
   };
   /** Towards the sun, along the plane of the ships. */
   readonly sun?: { readonly x: number; readonly z: number };
@@ -345,7 +350,7 @@ export function createAreaFog(
         ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue", "fogThreads"],
-        ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo"],
+        ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo", "fogEdge"],
         ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow", "fogFar"],
         ...PING_FOG_UNIFORMS,
       ],
@@ -369,6 +374,7 @@ export function createAreaFog(
     place = new Vector4(0.37, 0.61, 0, 0),
     shape = new Vector4(),
     size = new Vector4(),
+    edge = new Vector2(),
     farShape = new Vector4(),
     farSize = new Vector4(),
     strikeAt = new Vector4(),
@@ -439,6 +445,10 @@ export function createAreaFog(
       if (flow) flowAt.copyFrom(flow.place);
       flowAt.w = flow?.share ?? 0;
       material.setVector4("fogFlow", flowAt);
+      const over =
+          Math.min(1, Math.max(0, (eye.y - 60) / 60)) * (out?.shown ?? 0),
+        [east, north] = out?.slope ?? [0, 0];
+      material.setVector2("fogEdge", edge.set(east * over, -north * over));
       material.setVector4("fogSize", size.set(turns, shown, now.age, light));
       material.setVector3("fogColor", color.set(...fog.color).clone());
       // Seen from above the banks lie behind everything: a third darker there than from the helm.

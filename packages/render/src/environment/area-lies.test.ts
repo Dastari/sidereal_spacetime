@@ -34,6 +34,11 @@ it("knows from outside where a bank lies, keeps it there while the ship flies an
   expect(lies.thickest!.density).toBeGreaterThan(0.9);
   // Close to the ship, not at the far end of the bank.
   expect(lies.thickest!.x).toBeGreaterThan(0);
+  // Outside to the east of it: it gets thicker to the west.
+  const [east, north] = lies.slope(700, 0, at);
+  expect(east).toBeLessThan(-0.002);
+  expect(north).toBeCloseTo(0);
+  expect(lies.slope(0, 0, at)[0]).toBeCloseTo(0);
   const { x } = lies.where;
   at.mockClear();
   fly(1500 + LIES_STEP_M);
