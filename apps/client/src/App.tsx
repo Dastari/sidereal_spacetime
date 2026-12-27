@@ -345,6 +345,14 @@ import {
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
+import {
+  carriedTip,
+  carryCommand,
+  createCarry,
+  liftCrateOffers,
+  loadsOf,
+  ownLoad,
+} from "./crew-carry";
 import { createCrewWork, lockWorkOf, worksOf } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
@@ -2555,6 +2563,30 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  const loads = loadsOf(c?.db.visibleCrewCarry.iter() ?? []),
+    ownArms = c && ready ? ownLoad(c.db, actor?.id) : undefined;
+  const [carry] = useState(createCarry);
+  /** The own body, and where its crate would stand now. */
+  const carryNow = () => {
+    const body = {
+      x: actor?.localX ?? 0,
+      y: actor?.localY ?? 0,
+      facing: view.current?.playerFacing() ?? 0,
+    };
+    return {
+      body,
+      landing: c
+        ? carry.landing(
+            c.db,
+            ownArms,
+            constructionVisit && actor
+              ? { shipId: actor.shipId, deckId: constructionVisit.deckId }
+              : undefined,
+            body,
+          )
+        : undefined,
+    };
+  };
   const [handsBusy] = useState(() =>
     createCrewWork((work) => {
       // Nobody waits for it and nothing depends on it: it is for the eyes of others.
@@ -4617,13 +4649,20 @@ export default function App({
         cargo: [...c.db.ownShipCargoContainers.iter()],
         carried: carriedCrate(c.db),
         shortcuts: (id) => shortcutsOf({ ...inventory, shipFuel }, id),
-        tractorOffers: (crateId, distanceM) =>
-          crateTractorOffers({
+        tractorOffers: (crateId, distanceM) => [
+          ...(ownArms
+            ? []
+            : liftCrateOffers(
+                c.db.ownShipCargoContainers.id.find(crateId),
+                distanceM,
+              )),
+          ...crateTractorOffers({
             db: c.db,
             crateId,
             shipId: actor.shipId,
             distanceM,
           }),
+        ],
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
@@ -4689,6 +4728,8 @@ export default function App({
     // The seat itself may be out of sight or from an older ship.
     if (sits && !near.some(({ own }) => own))
       near = [...near, ownSeatObject("seated", at)];
+    if (ownArms && !sits && !seated && !evaBody)
+      near = [...near, carriedTip({ load: ownArms, ...carryNow(), near })];
     return {
       near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
       object: (id) => traders.find((t) => t.id === id) ?? object(id),
@@ -4729,6 +4770,7 @@ export default function App({
   const contactKeyNow = useRef<string | undefined>(undefined);
   contactKeyNow.current = contactKey;
   const live = useRef({
+    carryNow,
     observer,
     areas: activeSpaceRegion?.zones,
     systemPlaces,
@@ -4773,6 +4815,7 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    carryNow,
     observer,
     areas: activeSpaceRegion?.zones,
     systemPlaces,
@@ -5842,6 +5885,13 @@ export default function App({
             salvageId: command.pile,
           }),
         );
+      case "carry": {
+        if (command.action === "turn") carry.turn();
+        const { body, landing } = live.current.carryNow();
+        return void perform(() =>
+          carryCommand(current, command, body, landing),
+        );
+      }
       case "tractor":
         gameAudio.prepare("tractor-start", "tractor-stop", "tractor-catch");
         return void perform(async () => {
@@ -7420,6 +7470,13 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    liftItem: (itemId) =>
+                      void perform(() =>
+                        connection.current!.reducers.liftLoad({
+                          kind: "item",
+                          id: itemId,
+                        }),
+                      ),
                     fitSilencer: (gunId, silencerId = "") =>
                       void perform(() =>
                         connection.current!.reducers.fitGunSilencer({
@@ -8134,6 +8191,7 @@ export default function App({
       crouched,
       vault: stances.get(actor?.id ?? "")?.vault,
       work: ownWork,
+      load: loads.get(actor?.id ?? ""),
       dead: ownVitals?.state === "dead",
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
@@ -8172,6 +8230,7 @@ export default function App({
                 ...mate,
                 ...stances.get(mate.id),
                 work: works.get(mate.id),
+                load: loads.get(mate.id),
                 kneeling: kneeling.has(mate.id),
                 stationId: shipId,
                 seatFacing: seat?.facing,
@@ -8202,6 +8261,7 @@ export default function App({
                 ...crewWithMedkit(mate, medkitUsers),
                 ...stances.get(mate.id),
                 work: works.get(mate.id),
+                load: loads.get(mate.id),
                 kneeling: kneeling.has(mate.id),
                 seatFacing: mateSeat?.facing,
                 seatContact: mateSeat,
@@ -9587,6 +9647,25 @@ export default function App({
     else if (landingShown.current) view.current?.clearCargoPreview();
     landingShown.current = !!landing;
   });
+  // A crate in the own arms shows it all the time, also while one only looks round.
+  const crateInArms =
+    ownArms?.kind === "crate" && servicePanel !== "cargo"
+      ? ownArms.startedMicros
+      : undefined;
+  useEffect(() => {
+    if (crateInArms === undefined) return;
+    const show = () => {
+      const { landing } = live.current.carryNow();
+      if (landing) view.current?.previewCargo(landing.row, !landing.refusal);
+      else view.current?.clearCargoPreview();
+    };
+    show();
+    const timer = setInterval(show, 90);
+    return () => {
+      clearInterval(timer);
+      view.current?.clearCargoPreview();
+    };
+  }, [crateInArms]);
   // No React/DOM player interface: this child owns pointer/SDK lifecycles only.
   // One gesture serves both furnishing crates (owner only) and placed coloured
   // cargo containers, whose move access the server decides on submit.

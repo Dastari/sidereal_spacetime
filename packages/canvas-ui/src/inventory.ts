@@ -158,6 +158,7 @@ import {
   ITEM_CATEGORIES,
   type ItemCategory,
 } from "./item-details";
+import { isBulky } from "@sidereal/sim/carry-load";
 import { actionBarRect, drawActionBar } from "./action-bar";
 import type { AbilityState } from "./skills-window";
 import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
@@ -247,6 +248,8 @@ export interface InventoryActions {
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
+  /** Out of a storage or off the floor into both arms: goods too large for a bag. */
+  liftItem?(itemId: string): void;
   /** Put a silencer on a gun. Without one: take the one it has off. */
   fitSilencer?(gunId: string, silencerId?: string): void;
   /** For an item that is bound to the player, which cannot be dropped. */
@@ -3444,6 +3447,20 @@ export function createInventoryUI(
           },
         });
       }
+    if (
+      actions.liftItem &&
+      isBulky(d) &&
+      (source?.scopedCargo || source?.placementId?.startsWith("ground:"))
+    )
+      entries.push({
+        id: "lift-item",
+        icon: "arrow-up",
+        label: "Lift out and carry",
+        action: () => {
+          actions.liftItem!(item.id);
+          cancelHeld();
+        },
+      });
     if (itemHoldOf(item) === "bound") {
       if (actions.destroyItem && !item.equipmentSlot && !source?.scopedCargo)
         entries.push({

@@ -275,14 +275,9 @@ function workHands(
   }
 }
 
-export function createCrewWork(
-  root: TransformNode,
-  joints: ReadonlyMap<string, TransformNode>,
-) {
+/** Brings a grip within the length of the arm. `inverse`: from the world into the frame of `at`. */
+export function createReach(joints: ReadonlyMap<string, TransformNode>) {
   const node = (name: string) => joints.get(name);
-  const grips = { R: node("prop.R"), L: node("prop.L") };
-  if (!grips.R || !grips.L) return;
-  const hands = createHands(root, { R: grips.R, L: grips.L }, TAKE_S);
   const from = (a?: TransformNode, b?: TransformNode) =>
     a && b
       ? Vector3.Distance(a.getAbsolutePosition(), b.getAbsolutePosition())
@@ -291,8 +286,32 @@ export function createCrewWork(
     0.95 *
     (from(node("upper_arm." + side), node("forearm." + side)) +
       from(node("forearm." + side), node("hand." + side)) +
-      from(node("hand." + side), grips[side]));
+      from(node("hand." + side), node("prop." + side)));
   const arm = { R: length("R"), L: length("L") };
+  return (side: Side, at: Vector3, inverse: Matrix): Point => {
+    const shoulder = node("upper_arm." + side);
+    if (!shoulder) return [at.x, at.y, at.z];
+    const s = Vector3.TransformCoordinates(
+      shoulder.computeWorldMatrix(true).getTranslation(),
+      inverse,
+    );
+    const away = at.subtract(s),
+      far = away.length();
+    if (far > arm[side]) away.scaleInPlace(arm[side] / far);
+    away.addInPlace(s);
+    return [away.x, away.y, away.z];
+  };
+}
+
+export function createCrewWork(
+  root: TransformNode,
+  joints: ReadonlyMap<string, TransformNode>,
+) {
+  const node = (name: string) => joints.get(name);
+  const grips = { R: node("prop.R"), L: node("prop.L") };
+  if (!grips.R || !grips.L) return;
+  const hands = createHands(root, { R: grips.R, L: grips.L }, TAKE_S);
+  const reach = createReach(joints);
   const inverse = new Matrix(),
     to = new Vector3();
   let key: string | undefined,
@@ -371,23 +390,8 @@ export function createCrewWork(
       if (work && !over(work)) {
         place(work);
         if (to.z < BEHIND) {
-          goal = workHands(
-            work.kind,
-            still ? 0 : clock,
-            to,
-            one,
-            (side, at) => {
-              const shoulder = node("upper_arm." + side);
-              if (!shoulder) return at.asArray() as unknown as Point;
-              const s = Vector3.TransformCoordinates(
-                shoulder.computeWorldMatrix(true).getTranslation(),
-                inverse,
-              );
-              const away = at.subtract(s),
-                far = away.length();
-              if (far > arm[side]) away.scaleInPlace(arm[side] / far);
-              return away.addInPlace(s).asArray() as unknown as Point;
-            },
+          goal = workHands(work.kind, still ? 0 : clock, to, one, (side, at) =>
+            reach(side, at, inverse),
           );
           leans = Math.min(
             LEAN_MOST,

@@ -32,6 +32,7 @@ export const GAME_VIEW_KEYS = [
   "visibleCrewPresentation",
   "visibleCrewStance",
   "visibleCrewWork",
+  "visibleCrewCarry",
   "visibleBusyScreens",
   "ownEvaBody",
   "ownEvaAirlockCycle",

@@ -16,6 +16,7 @@ import {
 } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import type { TractorTargetKind } from "@sidereal/sim/tractor-beam";
+import type { CarryAction } from "./crew-carry";
 import type { FixtureAction } from "./station-arena";
 
 /** What the client sends or opens for a row. */
@@ -58,6 +59,8 @@ export type TipCommand =
   | { kind: "repair-machine"; lineId: string; machineId: string }
   /** The projector of the flown ship brings it into the hold. */
   | { kind: "collect"; pile: string }
+  /** A load in the own arms. */
+  | ({ kind: "carry" } & CarryAction)
   /** Personal tractor beam actions (no window: tooltip actions and refusal lines only). */
   | {
       kind: "tractor";
@@ -103,6 +106,8 @@ export interface TipObject {
   own?: boolean;
   /** The own beam holds it. */
   held?: boolean;
+  /** It is in the arms: its first action stays there beside whatever else is meant. */
+  carried?: boolean;
   /** Its refusal is news to somebody who walks up to it: a door that stays shut,
    * a lift without power. A chair that is taken shows that by itself. */
   speaks?: boolean;
@@ -212,7 +217,10 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
   if (!choice || !object) return undefined;
   const actions = lists.get(object.id)!,
     rows = actions.map(rowOf),
-    seat = object.own ? undefined : near.find(({ own }) => own),
+    seat =
+      object.own || object.carried
+        ? undefined
+        : (near.find(({ own }) => own) ?? near.find(({ carried }) => carried)),
     [way] = seat ? objectActions(seat.offers, actor) : [],
     taken = way && rows.some(({ key }) => key === way.key),
     leave = way && rowOf(taken ? { ...way, key: undefined } : way);

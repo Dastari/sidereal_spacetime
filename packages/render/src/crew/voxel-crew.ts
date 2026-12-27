@@ -35,6 +35,7 @@ import { createCrewFlinch } from "./crew-flinch";
 import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
+import { createCrewLoad } from "./crew-load";
 import { createCrewWork } from "./crew-work";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -187,6 +188,10 @@ export async function createVoxelCrewVisual(
     studyAnimation?: ArrayBufferView;
     /** In-memory gait set; `false` keeps the first library's strides. */
     gaitAnimation?: Uint8Array | false;
+    /** A load in its arms has come into the scene; it hangs beside the body, not on it. */
+    onLoad?: (
+      meshes: import("@babylonjs/core/Meshes/abstractMesh").AbstractMesh[],
+    ) => void;
   } = {},
 ) {
   // The game's bodies: everything they need comes at once instead of one after the other.
@@ -399,6 +404,10 @@ export async function createVoxelCrewVisual(
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
   const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
   const working = options.mannequin ? undefined : createCrewWork(root, joints);
+  const loaded = options.mannequin
+    ? undefined
+    : createCrewLoad(scene, root, joints, options.onLoad);
+  let struckAt = -Infinity;
   /** A hand at the own helmet: standing, walking or floating, but not with a gun up. */
   const selfWork = (m: VoxelCrewMotion) => {
     if (!m.combat && !m.dead && !m.downed && !m.vault && !oneShot)
@@ -510,7 +519,8 @@ export async function createVoxelCrewVisual(
     input.speed =
       (m.sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) *
       (Number.isFinite(m.speed) ? m.speed! : 1) *
-      (stance === "crouch" || stance === "carry" ? 0.6 : 1);
+      // What slows down a loaded body is in its speed already.
+      (stance === "crouch" || (stance === "carry" && !m.load) ? 0.6 : 1);
     input.travelYaw = m.travelYaw ?? 0;
     input.carried = !!m.vault && !m.vault.over.quick;
     input.ground = m.ground;
@@ -630,6 +640,7 @@ export async function createVoxelCrewVisual(
   };
   const enabledObserver = animationScene
     ? root.onEnabledStateChangedObservable.add((enabled) => {
+        if (!disposed) loaded?.show(enabled && root.isEnabled());
         if (disposed || operatorPose?.frozen) return;
         if (!enabled) sleepTracks();
         else if (root.isEnabled()) wakeTracks();
@@ -862,6 +873,16 @@ export async function createVoxelCrewVisual(
     if (jobGuide)
       for (const side of ["R", "L"] as const)
         leadHand(side, () => jobGuide!(side));
+    loaded?.step(frameS, m.load, {
+      falls:
+        !!(m.dead || m.downed || m.sprinting) ||
+        performance.now() - struckAt < 500,
+      still: !!m.reducedMotion,
+    });
+    if (loaded?.busy) {
+      leadHand("R", () => loaded.guide("R"));
+      leadHand("L", () => loaded.guide("L"));
+    }
     heldMotion?.finish(frameS);
   });
   /**
@@ -1276,8 +1297,15 @@ export async function createVoxelCrewVisual(
         crouching: !quick,
       };
     }
-    if (!motion.moving && !motion.seated && working?.kneels(atWork(motion)))
+    if (
+      !motion.moving &&
+      !motion.seated &&
+      (loaded?.bends || working?.kneels(atWork(motion)))
+    )
       motion = { ...motion, crouching: true };
+    else if (motion.load?.arms === 2)
+      motion = { ...motion, carrying: true, crouching: false, combat: false };
+    else if (motion.load) motion = { ...motion, secondaryHandOccupied: true };
     lastInput = input;
     lastMotion = motion;
     const fallback = resolveCrewAppearance(appearance).weapon;
@@ -1847,6 +1875,7 @@ export async function createVoxelCrewVisual(
     /** Struck by something that goes this way in the world. 1 is a shot of a rifle. */
     flinch(way: Vector3, strength?: number) {
       if (disposed || operatorPose || !root.isEnabled()) return;
+      struckAt = performance.now();
       flinch?.hit(way, strength);
     },
     /** The visor starts to move, or something was put on: the hands go to it. */
@@ -1867,6 +1896,7 @@ export async function createVoxelCrewVisual(
     dispose() {
       if (disposed) return;
       disposed = true;
+      loaded?.dispose();
       operatorPose = undefined;
       enabledObserver?.remove();
       blendObserver?.remove();

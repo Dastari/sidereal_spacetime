@@ -5,6 +5,7 @@ import {
 } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import type { CrewLoadState } from "./crew-load";
 import type { VoxelCrewUse } from "./crew-use";
 import type { VoxelCrewVault } from "./crew-vault";
 import type { VoxelCrewWork } from "./crew-work";
@@ -39,6 +40,8 @@ export type VoxelCrewMotion = {
   weaponPose?: "none" | "one-handed" | "rifle";
   crouching?: boolean;
   carrying?: boolean;
+  /** A crate or a part in the arms. */
+  load?: CrewLoadState;
   climbing?: boolean;
   hovering?: boolean;
   downed?: boolean;
