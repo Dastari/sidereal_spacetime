@@ -5,13 +5,8 @@ import {
   drawStationStaffButton,
   stationStaffLabel,
 } from "../station-lift";
-import {
-  dismissWay,
-  drawWayChip,
-  WAY_LINE,
-  wayChipWidth,
-  wayShown,
-} from "../way-notice";
+import type { Message } from "../message-line";
+import type { Play } from "./play";
 import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
@@ -174,72 +169,35 @@ export function accessPrompt(
     ui,
     "phone-access",
     choice[1],
-    { x: a.x + a.w - width, y: a.y + (tall ? 94 : 58), w: width, h: 48 },
+    { x: a.x + a.w - width, y: a.y + (tall ? 136 : 58), w: width, h: 48 },
     () => open(ui, choice[0]),
     { fontSize: 16 },
   );
 }
+/** Once is enough: whoever plays upright knows it then. */
+const SIDEWAYS: Message = {
+  ...{ id: "sideways", icon: "rotate-cw", rank: 0 },
+  ...{ text: "Turn sideways for more room", seconds: 6, knownS: Infinity },
+};
+/** What the game has to say, and while it is silent the state of the ship or the name of the place. */
 export function warnings(
   ui: CanvasUI,
   s: GameUIState,
-  m: GameUIActions,
+  say: Play["say"],
   area: Rect,
-  fallback?: string,
+  status?: string,
 ) {
-  const shout = m.warning?.();
-  const notice = s.stationNotice,
-    way = wayShown(ui, notice),
-    station = way?.form === "line" ? way : undefined;
-  if (way?.form === "chip" && notice) {
-    // Folded: a sign at the end of the row, and a tap sends it away.
-    const w = Math.min(area.w / 2, wayChipWidth(ui, way));
-    drawWayChip(
-      ui,
-      { x: area.x + area.w - w, y: area.y - 4, w, h: 48 },
-      way,
-      notice,
-    );
-    area = { ...area, w: area.w - w - 8 };
-  }
-  const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined;
-  const title = shout
-    ? nameText(shout.who) +
-      (shout.leftMs === undefined
-        ? ""
-        : " · " + Math.ceil(shout.leftMs / 1000) + " s")
-    : (security?.label ??
-      station?.title ??
-      fallback ??
-      s.contextNotice?.title ??
-      s.zones?.join(" / "));
-  if (!title) return;
-  // Before the texts, which are only pictures. A tap sends it away.
-  if (notice && station && !shout && !security)
-    ui.hits.push({
-      id: WAY_LINE,
-      rect: { ...area, h: 44 },
-      label: `${station.title}. ${station.advice}. Press to hide`,
-      action: () => dismissWay(ui, notice),
+  const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined,
+    said = say(area, [
+      ...(security ? [security] : []).map(({ label, status }): Message => ({
+        ...{ id: "lock:" + label, icon: "lock", tone: "warning" },
+        ...{ title: label, text: status },
+      })),
+      ...(ui.height > ui.width ? [SIDEWAYS] : []),
+    ]),
+    quiet = status ?? s.zones?.join(" / ");
+  if (!said && quiet)
+    drawText(ui, quiet, area.x, area.y, {
+      ...{ size: 16, width: area.w, color: palette.gold },
     });
-  const detail =
-    shout?.text ??
-    security?.status ??
-    station?.text ??
-    s.contextNotice?.lines.join(" ") ??
-    s.zones?.join(" / ");
-  drawText(ui, title, area.x, area.y, {
-    size: 16,
-    width: area.w,
-    color:
-      shout?.tone === "danger" || (!shout && !security && station?.danger)
-        ? palette.red
-        : palette.gold,
-  });
-  if (detail && detail !== title)
-    ui.paragraph(
-      detail,
-      { ...area, y: area.y + 20, h: area.h - 20 },
-      14,
-      palette.text,
-    );
 }

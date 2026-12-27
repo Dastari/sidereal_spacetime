@@ -1,4 +1,5 @@
 import type { GameUIState, GameUIActions, ObjectTipState } from "../index";
+import type { Message } from "../message-line";
 import type { InventoryItem } from "../inventory";
 import type { PlayerControls } from "../input/controls";
 import type { ActionId } from "../input/actions";
@@ -29,6 +30,8 @@ export type Play = {
   map: () => void;
   tip?: ObjectTipState;
   quick?: (i: number) => InventoryItem | undefined;
+  /** Draws the message of the moment there. Nothing to say: false. */
+  say: (area: Rect, extra?: readonly Message[]) => boolean;
 };
 export const rect = (x: number, y: number, w: number, h = w): Rect => ({
   x,
@@ -138,12 +141,6 @@ export function instruments(p: Play, readings: Reading[]) {
       p.map,
     );
   drawIconButton(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
-  if (a.h > a.w && !(state.seated && stripOnTop(ui, a)))
-    drawText(ui, "Turn sideways for more room", a.x + a.w / 2, a.y + 65, {
-      size: 16,
-      align: "center",
-      color: palette.muted,
-    });
   return a;
 }
 export function press(controls: PlayerControls, id: ActionId) {
@@ -166,7 +163,7 @@ export function speedRect(a: Rect, onTop = false) {
   const tall = a.h > a.w;
   return rect(
     a.x + (tall ? 102 : 262),
-    a.y + (onTop ? 129 : tall ? 96 : 3),
+    a.y + (onTop ? 129 : tall ? 63 : 3),
     Math.min(206, tall ? a.w - 186 : a.w - 460),
     42,
   );
@@ -177,7 +174,7 @@ export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
   const { leftHanded, touchSize } = controls.bindings.settings;
   const speed = speedRect(a, stripOnTop(ui, a));
   return [
-    ...(seated ? [ownPlace(ui)] : []),
+    ownPlace(ui),
     ...(seated && speed.w >= 118 ? [speed] : []),
     rect(a.x, a.y, Math.min(252, a.w - 116), 50),
     pads(a, leftHanded, touchSize).stickZone,

@@ -56,6 +56,7 @@ it("keeps leaving distinct from staying and withdraws the choice when seat acces
     actions: { objectAction: action } as unknown as Play["actions"],
     menu: vi.fn(),
     map: vi.fn(),
+    say: () => false,
     tip: { name: "Pilot chair", brief: true, rows: [row] },
   };
   f.ui.draw = () => helm(p);
@@ -97,6 +98,7 @@ it.each([
     ),
     menu: vi.fn(),
     map: vi.fn(),
+    say: () => false,
   };
   f.ui.draw = () => helm(p);
   const clear = () => {

@@ -20,10 +20,7 @@ export function playing(s: GameUIState) {
     !s.objectMenuAt &&
     !s.objectDetails?.placement &&
     !s.airlock &&
-    !s.suitWarning &&
     !s.offer &&
-    !s.rescue &&
-    !s.error &&
     s.vitals?.state !== "downed"
   );
 }
@@ -154,10 +151,10 @@ export function foot(p: Play) {
   warnings(
     ui,
     s,
-    actions,
+    p.say,
     tall
-      ? rect(a.x, a.y + 150, a.w, 112)
-      : rect(a.x + 102, a.y + 58, a.w - (prompt ? 274 : 112), 90),
+      ? rect(a.x, a.y + 58, a.w, 112)
+      : rect(a.x + 146, a.y + 58, a.w - (prompt ? 318 : 156), 90),
   );
   if (armed) {
     trigger(p, fire);

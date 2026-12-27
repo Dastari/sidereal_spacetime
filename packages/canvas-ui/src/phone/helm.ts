@@ -162,7 +162,7 @@ export function helm(p: Play) {
       "seat",
       rect(
         right - (tall ? 72 : 186),
-        a.y + (onTop ? 124 : tall ? 88 : 0),
+        a.y + (onTop ? 124 : tall ? 58 : 0),
         72,
         52,
       ),
@@ -184,11 +184,11 @@ export function helm(p: Play) {
   warnings(
     ui,
     s,
-    m,
+    p.say,
     tall
       ? onTop
         ? rect(a.x, a.y + 124, a.w - 80, own.y - a.y - 124)
-        : rect(a.x, a.y + 154, a.w, Math.min(112, own.y - a.y - 154))
+        : rect(a.x, a.y + 118, a.w, Math.min(112, own.y - a.y - 118))
       : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58),
     status,
   );
@@ -245,13 +245,12 @@ export function helm(p: Play) {
     (berth && dockingWords(berth)) ||
     selected?.error ||
     selected?.note ||
-    tip?.note ||
-    s.contextNotice?.lines[0];
+    tip?.note;
   const subject =
     berth?.station ??
     (selected ? s.objectDetails?.name : undefined) ??
     (mine.length ? tip?.name : undefined) ??
-    hint?.text ??
+    (hint && `${hint.name} · ${hint.text}`) ??
     "Targets";
   const chip = berth ? dockingChip(berth)?.text : selected?.chip?.text;
   // Re-read the offered action every frame. A second, distinct tap confirms
