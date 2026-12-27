@@ -200,9 +200,18 @@ test("a missile goes from the magazine to the floor, over to a friend and back, 
   const row = p.db.shipCargoContainer.id.find(p.crate);
   p.db.shipCargoContainer.id.update({ ...row, revision: row.revision + 7n });
   p.stand(...deck(8.5, -2));
+  // Everybody who sees the body sees at which crate, on its near side.
+  const hands = () => p.db.crewWork.characterId.find(p.me),
+    [x0, y1] = deck(row.x, row.y);
   expect(p.put(0, 0, p.crate)).toBe("");
   expect(where()).toMatchObject({ containerId: p.crate, characterId: "" });
+  expect(hands()).toMatchObject({ kind: "stow", heightM: 0.5 });
+  expect(hands().x).toBeLessThan(x0);
+  expect(hands().x).toBeGreaterThan(x0 - 1);
+  expect(hands().y).toBeGreaterThan(y1);
+  expect(hands().y).toBeLessThan(y1 + 1);
   expect(p.lift(id, "item")).toBe("");
+  expect(hands()).toMatchObject({ kind: "fetch" });
   expect(p.carried()).toMatchObject({ massKg: 12 });
   p.stand(...deck(8.5, 3.5));
   expect(p.put(0, 0, magazine)).toBe("");

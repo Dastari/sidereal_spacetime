@@ -365,7 +365,7 @@ import {
   loadsOf,
   ownLoad,
 } from "./crew-carry";
-import { createCrewWork, lockWorkOf, worksOf } from "./crew-work";
+import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2651,21 +2651,20 @@ export default function App({
         .catch(() => undefined);
     }),
   );
-  const begun = works.get(actor?.id ?? "");
-  const ownWork =
-    handsBusy.read(
-      c && ready && actor?.connected
-        ? evaView
-          ? { x: evaView.localX, y: evaView.localY }
-          : deckHere
-            ? { x: actor.localX, y: actor.localY }
-            : undefined
-        : undefined,
-      !!servicePanel || !!gui.current?.blocked(),
-      lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
-    ) ?? (begun?.kind === "mend" ? begun : undefined);
+  const ownWork = handsBusy.read(
+    c && ready && actor?.connected
+      ? evaView
+        ? { x: evaView.localX, y: evaView.localY }
+        : deckHere
+          ? { x: actor.localX, y: actor.localY }
+          : undefined
+      : undefined,
+    !!servicePanel || !!gui.current?.blocked(),
+    lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
+    works.get(actor?.id ?? ""),
+  );
   // A window closes without a word from the server.
-  const lastingWork = !!ownWork && ownWork.kind !== "touch";
+  const lastingWork = !!ownWork && !isShortWork(ownWork.kind);
   useEffect(() => {
     if (!lastingWork) return;
     const timer = setInterval(() => refresh((v) => v + 1), 400);

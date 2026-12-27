@@ -112,6 +112,7 @@ import {
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
 import { createCabinLife } from "./cabin-life";
+import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -2920,29 +2921,37 @@ async function buildWorld(
         )
       : undefined;
   let shipCargo = mountCargo();
-  const mountRacks = () =>
-    options.construction && prefabBinding
-      ? createShipRacks(
-          scene,
-          vesselRoot,
-          {
-            shipId: options.construction.instanceId,
-            deckId: options.construction.deckId,
-            floor: walkingElevation,
-            doc: prefabBinding.doc,
-            catalog: prefabBinding.catalog,
-          },
-          {
-            loaded: lighting.addActor,
-            changed() {
-              invalidateStaticMaterials(scene);
-              fastSnapshot?.invalidate();
-              flightActiveSet.invalidate();
-              antialiasing.resetHistory();
-            },
-          },
-        )
-      : undefined;
+  const mountRacks = () => {
+    if (!options.construction || !prefabBinding) return undefined;
+    const deck = {
+        shipId: options.construction.instanceId,
+        deckId: options.construction.deckId,
+        floor: walkingElevation,
+        doc: prefabBinding.doc,
+        catalog: prefabBinding.catalog,
+      },
+      hooks = {
+        loaded: lighting.addActor,
+        changed() {
+          invalidateStaticMaterials(scene);
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+      },
+      racks = createShipRacks(scene, vesselRoot, deck, hooks),
+      cupboards = createShipCupboards(scene, vesselRoot, deck, hooks);
+    return {
+      update(...now: Parameters<typeof racks.update>) {
+        racks.update(...now);
+        cupboards.update(now[2] && now[1] === deck.deckId);
+      },
+      dispose() {
+        racks.dispose();
+        cupboards.dispose();
+      },
+    };
+  };
   let shipRacks = mountRacks();
   const magazineStock = createMagazineStock();
   const mountCabinLife = () =>

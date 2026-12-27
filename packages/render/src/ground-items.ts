@@ -131,7 +131,7 @@ export function createGroundItems(
         entry.root.dispose();
       };
       const d = lifted && entry.enabled && itemDefinitionOf(entry.row);
-      if (d && isBulky(d))
+      if (d)
         leaving.push({
           stays: handover.leave(load(entry.row, entry.root)),
           gone,
@@ -225,11 +225,12 @@ export function createGroundItems(
         entry.y = y;
         entry.z = z;
         entry.root.position.set(x, y, z);
-        if (entry.fresh && stamp > 1 && d && isBulky(d)) {
+        if (entry.fresh && stamp > 1 && d) {
           const owned = entry;
           entry.lands = handover.arrive(
             load(row, entry.root),
             () => !!owned.asset,
+            !isBulky(d),
           );
         }
         entry.fresh = false;

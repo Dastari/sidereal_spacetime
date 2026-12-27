@@ -55,6 +55,7 @@ import {
   constructionCollision,
   constructionProtectedOpenings,
 } from "./construction-doors";
+import { placeAtStorage, showPassing } from "./crew-work";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
@@ -1360,6 +1361,24 @@ export function transferBetweenContainers(
     destAccess.container.id,
   );
   const destRootId = destScope?.rootContainerId ?? destAccess.container.id;
+  if (!sourceAccess.carried || !destAccess.carried) {
+    const into = !destAccess.carried;
+    showPassing(
+      ctx,
+      actor,
+      into ? "give" : "take",
+      sourceItem.definitionId,
+      placeAtStorage(
+        ctx,
+        actor,
+        into
+          ? destRootId
+          : (ctx.db.inventoryContainerScope?.containerId.find(
+              sourceAccess.container.id,
+            )?.rootContainerId ?? sourceAccess.container.id),
+      ),
+    );
+  }
 
   const clearPersonalReferences = (removedIds: readonly string[]) => {
     if (sourceAccess.kind !== "personal" || destAccess.kind === "personal")

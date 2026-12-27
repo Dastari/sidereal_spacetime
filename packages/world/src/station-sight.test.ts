@@ -384,6 +384,7 @@ test("looks, actions and effects of people on a station are the same as from the
       ctx.db.crewWork.insert({
         ...{ characterId: id, shipId: stationId, kind: "type" },
         ...{ x: 1, y: 2, heightM: 1, startedMicros: 1n },
+        ...{ thing: "", passedMicros: 0n },
       });
       ctx.db.crewCarry.insert({
         ...{ characterId: id, shipId: stationId, kind: "item" },
