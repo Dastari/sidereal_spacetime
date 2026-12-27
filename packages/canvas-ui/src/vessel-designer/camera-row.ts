@@ -13,6 +13,8 @@ export interface DesignerCameraProps {
   readonly roof?: { readonly on: boolean; readonly toggle: () => void };
   /** The pipes and cables under the floor. */
   readonly floor?: () => void;
+  /** What is built on one side is built on the other side too. */
+  readonly sides?: { readonly on: boolean; readonly toggle: () => void };
 }
 export const cameraRowHeight = (ui: CanvasUI) =>
   (ui.pointerType === "touch" ? 44 : 36) + 12;
@@ -42,6 +44,18 @@ export function drawDesignerCamera(
       ...(p.floor
         ? ([["floor", "route", "Under the floor", "U", p.floor]] as const)
         : []),
+      ...(p.sides
+        ? ([
+            [
+              ...["sides", "arrow-left-right"],
+              ...[
+                p.sides.on ? "Build on one side" : "Build on both sides",
+                "B",
+              ],
+              p.sides.toggle,
+            ],
+          ] as const)
+        : []),
     ] as const,
     w = row.length * (size + 4) + 8,
     r = { x: area.x + area.w - w, y: area.y, w, h: size + 12 };
@@ -54,6 +68,7 @@ export function drawDesignerCamera(
       `${label} (${key})`,
       { x: r.x + 6 + i * (size + 4), y: r.y + 6, w: size, h: size },
       run,
+      id === "sides" && p.sides?.on ? { variant: "primary" } : undefined,
     ),
   );
   return r;

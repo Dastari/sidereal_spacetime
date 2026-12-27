@@ -81,7 +81,7 @@ import {
   mirrorSkylight,
   mirrorTile,
   snapHalf,
-} from "./symmetry";
+} from "@sidereal/content/prefab-symmetry";
 
 type Doc = ShipPrefabDocumentV1;
 

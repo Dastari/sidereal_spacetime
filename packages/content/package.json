@@ -193,6 +193,7 @@
     "./scu-footprints": "./src/scu-footprints.ts",
     "./ship-pictures": "./src/ship-pictures.ts",
     "./ship-prefab": "./src/ship-prefab.ts",
+    "./prefab-symmetry": "./src/prefab-symmetry.ts",
     "./ship-logic": "./src/ship-logic.ts",
     "./ship-mount-tiles": "./src/ship-mount-tiles.ts",
     "./ship-materials": "./src/ship-materials.ts",
