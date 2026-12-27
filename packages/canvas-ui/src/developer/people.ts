@@ -14,7 +14,13 @@ import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
 import { drawIcon } from "../kit/display/icon";
 import { drawPlate } from "../kit/display/hud";
-import { alpha, clampLines, drawText, textWidth } from "../kit/display/text";
+import {
+  alpha,
+  clampLines,
+  drawText,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
 import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -324,7 +330,7 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
             .sort((a, b) => +lit(b) - +lit(a))
             .flatMap((person) => {
               const at = project(person),
-                label = person.name.toUpperCase(),
+                label = nameText(person.name),
                 w = textWidth(ui, label, 12) + 4,
                 places = [
                   { x: at.x - w / 2, y: at.y + 13 },
@@ -342,13 +348,14 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
             const spots = room.outline.map(project),
               x = Math.min(...spots.map((q) => q.x)) + 7,
               y = Math.min(...spots.map((q) => q.y)) + 5,
-              w = textWidth(ui, room.name, 13);
+              name = nameText(room.name),
+              w = textWidth(ui, name, 13);
             if (
               x + w + 4 < Math.max(...spots.map((q) => q.x)) &&
               y + 18 < Math.max(...spots.map((q) => q.y)) &&
               free({ x, y, w, h: 16 })
             )
-              drawText(ui, room.name, x, y, { size: 13, color: palette.muted });
+              drawText(ui, name, x, y, { size: 13, color: palette.muted });
           }
           for (const person of floor.people) {
             const at = project(person),
