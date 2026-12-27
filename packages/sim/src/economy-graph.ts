@@ -74,6 +74,7 @@ const USED: Readonly<Record<string, string>> = {
   "repair-drone": "Builds and mends in a drone bay",
   "quantum-canister": "Fuels a jump drive",
   "liquid-oxygen": "Fills the oxygen of a suit",
+  "station-core": "Placed in space to start a station of one's own",
   // Nobody can wear one yet.
   "shield-pack": "Bought and sold by shops",
 };

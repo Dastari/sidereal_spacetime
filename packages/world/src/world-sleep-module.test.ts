@@ -405,8 +405,8 @@ function stationStory(awake: boolean) {
   expect(db.stationDoorState.id.find(SLIDING)).toBeFalsy();
   expect(db.stationDoorState.id.find(blastId)).toBeFalsy();
   expect(db.stationRoomFight.count()).toBe(0n);
-  // Three of the arena, and the two that the Watch keeps in Arrivals.
-  expect(db.stationDrone.count()).toBe(3n + 2n);
+  // Three of the arena, the two that the Watch keeps in Arrivals, and one in each restricted room.
+  expect(db.stationDrone.count()).toBe(3n + 2n + 4n);
   w.logout();
   w.alone(61_200, awake);
   w.connect();

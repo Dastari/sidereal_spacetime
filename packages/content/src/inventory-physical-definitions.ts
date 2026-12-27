@@ -19,6 +19,12 @@ const ORDINARY_INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition
       "ship-ammo-rail-slug": 6,
       "ship-ammo-missile-std": 12,
       "ship-ammo-torpedo-hvy": 600,
+      "station-core": 3600,
+      "bypass-tool": 0.2,
+      "precision-bypass": 0.2,
+      "card-copier": 0.2,
+      "key-card": 0.2,
+      "lock-module": 0.2,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

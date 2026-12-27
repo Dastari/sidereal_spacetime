@@ -107,6 +107,7 @@ const PRIVATE_TABLES = [
   "construction_location",
   "game_ship_access",
   "player_trade",
+  "trade_decline",
   "trade_notice",
   "trade_record",
   "inventory_item",

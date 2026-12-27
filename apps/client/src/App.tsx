@@ -2853,8 +2853,12 @@ export default function App({
     inspectedScreen &&
     actor &&
     pageScreenDetails(inspectedScreen, { x: actor.localX, y: actor.localY });
+  const trade =
+    ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined;
   const traders =
-    c && actor && ready && !seated ? tradeTargets(c, actor, deckHere) : [];
+    c && actor && ready && !seated && !trade
+      ? tradeTargets(c, actor, deckHere)
+      : [];
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
       ? stationSpot.current && stationHere
@@ -4245,8 +4249,7 @@ export default function App({
             home: ship,
           })
         : undefined,
-    trade:
-      ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined,
+    trade,
     inventory: {
       ...inventory,
       medkit,
