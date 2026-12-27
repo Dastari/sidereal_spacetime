@@ -469,10 +469,12 @@ export function createShopGoods(
       setWallLow(normal: readonly [number, number], low: boolean) {
         let toggled = false;
         for (const { piece, node } of groups.values()) {
-          // Furniture of the plan stays when its wall is cut; so do its goods.
+          // Furniture of the plan stays when its wall is cut, and so do its
+          // goods, unless it hangs on that wall.
           if (
-            piece.placed ||
-            (piece.kind !== "wall-case" && piece.kind !== "shelf")
+            piece.placed
+              ? !piece.hung
+              : piece.kind !== "wall-case" && piece.kind !== "shelf"
           )
             continue;
           const turn = (piece.rotationDeg * Math.PI) / 180;

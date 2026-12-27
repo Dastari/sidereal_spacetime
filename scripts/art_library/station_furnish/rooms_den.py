@@ -256,7 +256,7 @@ def clinic():
     r.fill([q for q in r.rows if q["piece"] == "shelf"][1], "boxes", "tubes", "boxes")
     hang(r, "n", (("den.tube.cold", 2.0), ("den.old.decon", 3.9)))
     # The nozzles of the lock still stand along the wall.
-    r.put("den.shower.2", 0.5, 5.0, 90)
+    r.put("den.shower.2", 0.5, 4.5, 90)
     hang(r, "w", (("den.tube.dead", 2.2), ("den.string.2", 5.2)))
     hang(r, "e", (("den.tube.cold", 5.4), ("den.cagelamp.red", 1.4)))
     r.put("den.lamp.cold", 3.0, 6.3, 40)
