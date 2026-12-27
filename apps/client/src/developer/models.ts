@@ -16,6 +16,7 @@ import {
   type StatusItem,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
+import type { Finish } from "@sidereal/render/atlas-paint";
 import type { AtlasPiece } from "@sidereal/render/atlas-pieces";
 
 type Ui = Parameters<typeof createDeveloperModels>[0];
@@ -89,7 +90,19 @@ const readFile = async (path: string) => {
     : r;
   return new Uint8Array(await body.arrayBuffer());
 };
-const COLOURS = { id: "", name: "", dye: {}, note: "" };
+/** As the model was made: nothing is dyed. */
+const OWN_COLOURS: Finish = {
+  original: true,
+  mapping: {},
+  dye: {
+    primary: "",
+    secondary: "",
+    accent: "",
+    trim: "",
+    metal: "",
+    dark: "",
+  },
+};
 
 export function createModelsRoom(ui: Ui, host: ModelsHost) {
   const view = createDeveloperModels(ui, "developer-models"),
@@ -177,7 +190,7 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
       on.showFloor(floor);
       const said = await on.load(
         data,
-        COLOURS as never,
+        OWN_COLOURS,
         ...([undefined, false, undefined, undefined, false] as const),
         undefined,
         model.piece,
@@ -186,7 +199,8 @@ export function createModelsRoom(ui: Ui, host: ModelsHost) {
       materials = [...new Set(said ?? [])];
       bytes = data.length;
       state = "ready";
-    } catch {
+    } catch (error) {
+      console.warn("Model " + model.path, error);
       if (mine === asked) state = "error";
     }
     ui.invalidate();

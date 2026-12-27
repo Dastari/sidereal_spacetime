@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import type { DeveloperModelsProps } from "@sidereal/canvas-ui/developer";
 import list from "@sidereal/content/game-models.json";
+import { finishColour, type Finish } from "@sidereal/render/atlas-paint";
 import { createModelsRoom, metres, readModels, type ModelList } from "./models";
 
 vi.mock("@sidereal/canvas-ui/developer", async (actual) => ({
@@ -65,6 +66,9 @@ it("shows the model that was asked for last, plays it, and gives its memory back
   answers.get("a.glb")!(new Uint8Array(1));
   await settle();
   expect(stage.load).toHaveBeenCalledTimes(1);
+  // The real stage asks for a dye on every material; the room shows models as they were made.
+  const [, finish] = stage.load.mock.calls[0] as unknown as [unknown, Finish];
+  expect(finishColour(finish, "steel")).toBeUndefined();
   const { model } = look(),
     fields = Object.fromEntries(
       model!.groups.flatMap((g) => g.fields.map((f) => [f.id, f])),
