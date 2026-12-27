@@ -96,6 +96,20 @@ function setup(own: PageScreen, scaling: number) {
 
 test.each([
   ["on a wall", {}],
+  [
+    "flat on a table",
+    {
+      leanDeg: 90,
+      facingDeg: 191,
+      widthM: 0.17,
+      heightM: 0.124,
+      mount: "built",
+    },
+  ],
+  [
+    "small till",
+    { leanDeg: 32.275, widthM: 0.19, heightM: 0.17, mount: "built" },
+  ],
   ["leaning on a desk", { leanDeg: 18, facingDeg: 205, mount: "desk" }],
   ["bent", { shape: "curved", facingDeg: 160, leanDeg: 6 }],
 ] as [string, Partial<PageScreen>][])(
