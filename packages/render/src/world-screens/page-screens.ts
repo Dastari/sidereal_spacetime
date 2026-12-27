@@ -67,6 +67,8 @@ const LEAST_PX = 12;
 /** A device with a housing of its own stands there long after its page is too small
  * to read: in a small window that is the usual view of a till. */
 const HOUSING_PX = 3;
+/** From here on its glass has light, so that it does not look switched off. */
+const LIT_PX = 6;
 const hasHousing = ({ mount }: PageScreen) =>
   mount === "desk" || mount === "wall";
 /** Seconds of the way to a screen and back. */
@@ -545,14 +547,15 @@ export function attachPageScreens(
           offset,
         );
         const facing = Vector3.Dot(front.normalize(), offset.normalize());
-        const high = heightPx(own, camera);
+        const high = heightPx(own, camera),
+          least = hasHousing(screen) ? LIT_PX : LEAST_PX;
         if (
           facing <= 0 ||
-          (high * facing * screen.widthM) / screen.heightM < LEAST_PX
+          (high * facing * screen.widthM) / screen.heightM < least
         )
           continue;
         if (screen.viewer !== "own") screen.highPx = high * facing;
-        if (mode === "on" && high >= LEAST_PX && camera.isInFrustum(page.mesh))
+        if (mode === "on" && high >= least && camera.isInFrustum(page.mesh))
           // What the player uses, or can use from here, answers in the same frame.
           if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
           else readable.push(own);

@@ -122,8 +122,8 @@ test("a distant page owns no scene resources and wakes on return", () => {
 test("a till too small to read keeps its housing, and a glass of a wall panel goes", () => {
   const painted: string[] = [],
     { scene, frame } = setup((id) => painted.push(id)),
-    // About six pixels high.
-    small = { widthM: 0.12, heightM: 0.12 },
+    // About four pixels high.
+    small = { widthM: 0.08, heightM: 0.08 },
     names = () => scene.meshes.map(({ name }) => name);
   frame([screen("till", { ...small, mount: "desk" })]);
   expect(names()).toContain("page-screen housing");
@@ -131,4 +131,11 @@ test("a till too small to read keeps its housing, and a glass of a wall panel go
   expect(canvases(scene)).toHaveLength(0);
   frame([screen("panel", { ...small, mount: "panel" })]);
   expect(names()).toEqual([]);
+  // About eight: still not to be read, but it has light.
+  const lit = { widthM: 0.16, heightM: 0.16 };
+  frame([
+    screen("till", { ...lit, mount: "desk" }),
+    screen("panel", { ...lit, mount: "panel" }),
+  ]);
+  expect(painted).toEqual(["till"]);
 });
