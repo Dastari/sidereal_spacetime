@@ -84,6 +84,8 @@ export function writeNames(
   ui: CanvasUI,
   names: readonly ChartName[],
   keep: readonly Rect[],
+  /** Where names may stand. Left out: the screen, clear of the tools above and below. */
+  within: Rect = { x: 5, y: 56, w: ui.width - 10, h: ui.height - 112 },
 ) {
   const taken = [...keep],
     written = new Map<string, Rect>();
@@ -94,11 +96,10 @@ export function writeNames(
       w = Math.min(name.width, Math.max(...lines.map(wide))),
       h = lines.reduce((sum, line) => sum + line.size + 4, 0),
       onScreen = places(name, w, h).filter(
-        (b) => b.x >= 5 && b.x + w <= ui.width - 5,
+        (b) => b.x >= within.x && b.x + w <= within.x + within.w,
       ),
-      // Clear of the tools above and below.
       free = onScreen.find(
-        (b) => b.y > 56 && b.y + h < ui.height - 56 && !hidden(b),
+        (b) => b.y > within.y && b.y + h < within.y + within.h && !hidden(b),
       );
     return { onScreen, free, lines };
   };

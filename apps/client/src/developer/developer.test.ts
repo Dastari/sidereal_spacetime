@@ -3,6 +3,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { SceneState } from "@sidereal/render";
 import type { InspectAnswer, LookAnswer, LookPerson } from "./answers";
 import { createDeveloperFeed } from "./feed";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { distance, readNodeId, worldNodes } from "./list";
 import { EVERYTHING, inspectorPages, rowName } from "./pages";
 import { pickPressed, pickSeen } from "./pick";
@@ -144,6 +145,20 @@ test("the list sorts names as people do and loads people when asked", () => {
     id: "p|1",
   });
   expect(ships[1].hasChildren).toBe(true);
+});
+test("the two solid halves of a jump gate say that they are one gate", () => {
+  const planId = GATE_LOOKS.halves!.plan.id,
+    half = (n: number) => ({ ...station, id: "gate-one-" + n, planId }),
+    { nodes } = worldNodes(
+      look({ ships: [], stations: [half(2), station, half(1)] }),
+      [],
+      new Map(),
+    );
+  const words = nodes[0]!.children!.map((n) => n.detail);
+  expect(words.filter(Boolean)).toEqual([
+    "Jump gate, part 1 of 2",
+    "Jump gate, part 2 of 2",
+  ]);
 });
 test("distances read at every size", () => {
   expect([12, 2_400, 412_300, 2.5e9].map(distance)).toEqual([
