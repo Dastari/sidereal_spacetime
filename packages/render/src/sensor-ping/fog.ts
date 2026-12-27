@@ -9,7 +9,7 @@ import { AFTERGLOW_S, MOST_PINGS } from "./wave";
 export const PING_FOG_UNIFORMS = ["pingWave", "pingFade", "pingHue"] as const;
 /** `at`: metres from the ship in the plane, x to the right and z to the south. */
 export const PING_FOG_GLSL = /* glsl */ `
-uniform vec4 pingWave[${MOST_PINGS}]; // where it was sent, from the ship; its front; metres that glow behind it
+uniform vec4 pingWave[${MOST_PINGS}]; // where it was sent, from the ship, its front, metres that glow behind it
 uniform vec4 pingFade[${MOST_PINGS}]; // light of the front, light behind it, metres it pushes, how wide it is
 uniform vec4 pingHue; // its colour, and how many there are
 /** x: light. yz: how far the smoke is pushed away, metres. */

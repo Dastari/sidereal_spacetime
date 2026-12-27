@@ -92,8 +92,7 @@ try {
       const data = await run(`(async () => {
         __ping.pingS = ${t};
         ${film ? "" : "for (let i = 0; i < 2; i++) await __ping.frame(1);"}
-        await __ping.frame(${film ? 1000 / film : 1});
-        return document.querySelector("canvas").toDataURL("image/${film ? "jpeg" : "png"}", 0.93).split(",")[1];
+        return (await __ping.frame(${film ? 1000 / film : 1}, "image/${film ? "jpeg" : "png"}")).split(",")[1];
       })()`);
       writeFileSync(
         film

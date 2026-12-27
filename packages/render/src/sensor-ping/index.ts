@@ -34,6 +34,7 @@ import {
   pingAt,
   pingEndsS,
   pingTint,
+  pingWay,
   type SensorPing,
 } from "./wave";
 
@@ -200,7 +201,7 @@ export function createSensorPings(scene: Scene) {
             attributes: ["position"],
             uniforms: [
               ...["eye", "ahead", "right", "up", "pixel", "depthOf"],
-              ...["pings", "holds", "count", "hue", "fogAt", "marks"],
+              ...["pings", "when", "holds", "count", "hue", "fogAt", "marks"],
             ],
             samplers: ["answers"],
             needAlphaBlending: true,
@@ -305,6 +306,7 @@ export function createSensorPings(scene: Scene) {
     look = new Vector4(),
     hue = new Vector3(),
     at = new Array<number>(MOST_PINGS * 4).fill(0),
+    when = new Array<number>(MOST_PINGS * 4).fill(0),
     holds = new Array<number>(MOST_PINGS * 4).fill(0),
     hull = new Array<number>(MOST_PINGS * 4).fill(0);
   function rest() {
@@ -377,8 +379,10 @@ export function createSensorPings(scene: Scene) {
       hull.fill(0);
       fog.fade.fill(0);
       let reach = 0;
-      now.forEach(({ ping, light, front: runs }, i) => {
-        const own = ping.shipId === f.own.shipId,
+      now.forEach(({ ping, light, front: runs, runsMs, ageS }, i) => {
+        const { wholeS, gains } = pingWay(ping),
+          glow = glowM(runsMs),
+          own = ping.shipId === f.own.shipId,
           size = own
             ? { ...f.own, heading: f.heading }
             : f.hullOf?.(ping.shipId),
@@ -386,8 +390,9 @@ export function createSensorPings(scene: Scene) {
           z = f.y - ping.y;
         reach = Math.max(reach, Math.hypot(x, z) + ping.rangeM);
         at.splice(i * 4, 4, x, z, runs, ping.rangeM);
+        when.splice(i * 4, 4, ageS, wholeS, 1 / gains, 0);
         holds.splice(
-          ...([i * 4, 4, ping.speedMs, ping.holdSeconds] as const),
+          ...([i * 4, 4, 0, ping.holdSeconds] as const),
           // The ping of somebody else is a wave that passes; what it finds is told to them.
           own ? 1 : 0.6,
           own ? 1 : 0,
@@ -400,12 +405,10 @@ export function createSensorPings(scene: Scene) {
         // The light behind it stays a while after the front has gone out.
         const over = Math.max(
             0,
-            1 - Math.max(0, runs - ping.rangeM) / (3.4 * glowM(ping.speedMs)),
+            1 - Math.max(0, runs - ping.rangeM) / (3.4 * glow),
           ),
           strong = (own ? 1 : 0.75) * (calm ? 0.55 : 1);
-        fog.wave.splice(
-          ...([i * 4, 4, x, z, runs, glowM(ping.speedMs)] as const),
-        );
+        fog.wave.splice(...([i * 4, 4, x, z, runs, glow] as const));
         fog.fade.splice(
           ...([i * 4, 4, light * strong, 0.34 * over * strong] as const),
           (plain ? 0 : 5) * light,
@@ -467,6 +470,7 @@ export function createSensorPings(scene: Scene) {
           ),
         );
         hologram.setArray4("pings", at);
+        hologram.setArray4("when", when);
         hologram.setArray4("holds", holds);
         hologram.setFloat("count", now.length);
         hologram.setVector3("hue", hue);

@@ -78,8 +78,9 @@ uniform vec3 right;
 uniform vec3 up;
 uniform vec4 pixel;   // size of a pixel of the answers, and of the picture at one metre
 uniform vec4 depthOf; // from metres to depth
-uniform vec4 pings[${MOST_PINGS}]; // where it was sent, from the ship; its front; how far it goes
-uniform vec4 holds[${MOST_PINGS}]; // metres a second, seconds that things hold it, light, 1 if it sees through fog
+uniform vec4 pings[${MOST_PINGS}]; // where it was sent, from the ship, its front, how far it goes
+uniform vec4 when[${MOST_PINGS}]; // seconds since it was sent, of its whole way, how the front gains speed
+uniform vec4 holds[${MOST_PINGS}]; // nothing, seconds that things hold it, light, 1 if it sees through fog
 uniform float count;
 uniform vec3 hue;
 uniform vec4 fogAt;   // where fog begins and ends to hide, how much of it, calm
@@ -110,7 +111,7 @@ void main(){
   if(float(i)>=count)break;
   float way=length(p.xz-pings[i].xy);
   if(way>pings[i].w)continue;
-  float since=(pings[i].z-way)/holds[i].x;
+  float since=when[i].x-when[i].y*pow(max(way,.01)/pings[i].w,when[i].z);
   if(since<=0.)continue;
   float t=since/holds[i].y;
   // It comes in blocks, and goes in blocks.

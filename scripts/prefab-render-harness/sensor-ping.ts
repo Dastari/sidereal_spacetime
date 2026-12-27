@@ -30,8 +30,8 @@ canvas.style.height = `${canvas.height}px`;
 const START = 1_800_000_000_000,
   X = 599_880 + DARK_FIELD.x + 1500,
   Y = 554_185 + DARK_FIELD.y - 200,
-  RANGE = 900,
-  SPEED = 400;
+  RANGE = Number(q.get("range")) || 4500,
+  SPEED = RANGE / 2.25;
 const map = home as unknown as SystemMapDocument;
 type Body = NonNullable<SceneState["bodies"]>[number];
 
@@ -79,7 +79,7 @@ async function main() {
       ]),
     ),
     others = [
-      { id: "trader", prefab: "fed.s.wren", x: 70, y: 62, heading: 2.4 },
+      { id: "trader", prefab: "fed.s.wren-plan", x: 70, y: 62, heading: 2.4 },
       { id: "raider", prefab: "ind.m.mule-plan", x: -128, y: 96, heading: -2 },
       { id: "far", prefab: "ind.m.mule-plan", x: 210, y: -120, heading: 1 },
     ],
@@ -133,7 +133,7 @@ async function main() {
       );
     },
     /** One picture, `stepMs` after the one before. */
-    async frame(stepMs: number) {
+    async frame(stepMs: number, type?: string) {
       ms += stepMs;
       state.reducedFlash = review.calm;
       state.interior = review.view === "inside";
@@ -153,7 +153,10 @@ async function main() {
       const run = waiting;
       waiting = [];
       for (const each of run) each(ms);
+      // Later the canvas may be empty again.
+      const picture = type && canvas.toDataURL(type, 0.93);
       await new Promise((r) => setTimeout(r, 0));
+      return picture;
     },
     facts() {
       const engine = scene.getEngine();

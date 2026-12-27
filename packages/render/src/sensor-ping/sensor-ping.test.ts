@@ -15,9 +15,15 @@ const ping: SensorPing = {
   ...{ rangeM: 900, speedMs: 400, holdSeconds: 3.75 },
 };
 
-it("a ping runs out at its speed, goes dark at its range and is over when things let go of its light", () => {
+it("a ping is seen to leave the ship, goes dark at its range on time and is over when things let go of its light", () => {
   expect(pingAt(ping, 9_999)).toBeUndefined();
-  expect(pingAt(ping, 11_000)).toMatchObject({ front: 400 });
+  // A strong scanner leaves as slowly as a weak one, and is at its edge as early.
+  for (const rangeM of [900, 4500, 10_000]) {
+    const sent = { ...ping, rangeM, speedMs: rangeM / 2.25 };
+    expect(pingAt(sent, 10_550)!.front).toBeCloseTo(150);
+    expect(pingAt(sent, 12_249)!.front / rangeM).toBeCloseTo(1, 2);
+    expect(pingAt(sent, 11_000)!.evenM).toBeCloseTo(rangeM / 2.25);
+  }
   expect(pingAt(ping, 11_000)!.light).toBeGreaterThan(0.6);
   expect(pingAt(ping, 12_250)!.light).toBe(0);
   expect(pingEndsS(ping)).toBeCloseTo(6);
@@ -77,7 +83,9 @@ it("only what is in the scene and tagged answers, and without a ping nothing is 
   expect(target!.renderList!.map((m) => m.name)).toEqual(["ship-hull"]);
 
   expect(frame(15_900)).toBe(true);
-  expect(frame(16_100)).toBe(false);
+  // One more picture takes it away, then all is still.
+  expect(frame(16_100)).toBe(true);
+  expect(frame(16_200)).toBe(false);
   expect(scene.customRenderTargets).toHaveLength(0);
   expect(pings.state).toMatchObject({ drawing: false, answers: 0 });
   engine.dispose();

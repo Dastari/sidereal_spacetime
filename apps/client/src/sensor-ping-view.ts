@@ -55,7 +55,7 @@ export function createSensorPingView() {
       [...running.values()].flatMap((ping) => {
         const now = ping.systemId === systemId && pingAt(ping, nowMs);
         return now && now.light > 0
-          ? [{ x: ping.x, y: ping.y, front: now.front, light: now.light }]
+          ? [{ x: ping.x, y: ping.y, front: now.evenM, light: now.light }]
           : [];
       }),
   };
