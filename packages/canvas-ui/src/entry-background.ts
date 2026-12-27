@@ -164,7 +164,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     const heading = review
       ? "Review character"
       : page === "stories" && small
-        ? "Choose a background"
+        ? "Choose your story"
         : story.name;
     const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
     header.h = ui.phone ? 48 : Math.min(64, header.h);
@@ -185,7 +185,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         { align: "right", size: 16, color: palette.blue },
       );
     else
-      ["01   NAME & LOOK", "02   BACKGROUND", "03   REVIEW"].forEach(
+      ["01   NAME & LOOK", "02   YOUR STORY", "03   REVIEW"].forEach(
         (label, i) =>
           drawText(
             ui,

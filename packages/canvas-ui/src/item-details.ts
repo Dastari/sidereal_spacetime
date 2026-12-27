@@ -112,7 +112,7 @@ const descriptions: Record<string, string> = {
   "wardrobe-basic-deck-boots":
     "Plain soft-soled boots for walking the deck, in your own colours. No armour and no magnetic grip.",
   "resource-canister":
-    "Fuel for the engines of a ship, in a sealed canister. Pour it into the tank from the cargo hold or the pump of the ship.",
+    "Fuel for the engines of a ship, in a sealed canister. Aboard, the Ship systems window fills the tank from it.",
 };
 /** Filter tab of a handheld family (definition data, never an id list). */
 const HANDHELD_TABS: Record<
