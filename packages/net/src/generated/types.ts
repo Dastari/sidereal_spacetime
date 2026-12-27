@@ -7947,6 +7947,12 @@ export const TractorBeamReceipt = __t.object("TractorBeamReceipt", {
 });
 export type TractorBeamReceipt = __Infer<typeof TractorBeamReceipt>;
 
+export const TradeDecline = __t.object("TradeDecline", {
+  pair: __t.string(),
+  expires: __t.u64(),
+});
+export type TradeDecline = __Infer<typeof TradeDecline>;
+
 export const TradeNotice = __t.object("TradeNotice", {
   characterId: __t.string(),
   id: __t.string(),

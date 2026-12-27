@@ -504,6 +504,7 @@ import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
 import {
   playerTrade,
+  tradeDecline,
   tradeNotice,
   tradeRecord,
   tradeStatus,
@@ -1360,6 +1361,7 @@ const db = schema(
     contentDefinitionUsage,
     inventoryItemPin,
     playerTrade,
+    tradeDecline,
     tradeNotice,
     tradeRecord,
     ...itemRollTables,

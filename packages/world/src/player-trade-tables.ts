@@ -43,6 +43,16 @@ export const playerTrade = table(
     stamps: t.array(t.string()),
   },
 );
+// A decline blocks only the same ordered pair, even after dismissing the notice.
+export const tradeDecline = table(
+  {
+    name: "trade_decline",
+    indexes: [
+      { accessor: "by_expiry", algorithm: "btree", columns: ["expires"] },
+    ],
+  },
+  { pair: t.string().primaryKey(), expires: t.u64() },
+);
 export const tradeNotice = table(
   { name: "trade_notice" },
   { characterId: t.string().primaryKey(), id: t.string(), message: t.string() },

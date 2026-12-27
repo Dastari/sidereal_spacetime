@@ -14,6 +14,12 @@ it("keeps quoted names and exact replies and generates help from the commands", 
     target: "Smoke Beta",
     replyTo: "",
   });
+  expect(parseChat('/trade "Smoke Beta"', "say")).toEqual({
+    channel: "trade",
+    target: "Smoke Beta",
+    body: "",
+    replyTo: "",
+  });
   expect(parseChat("/r ready", "say")).toMatch(/No whisper/);
   expect(parseChat("/constructor", "say")).toMatch(/Unknown/);
   const help = parseChat("/help", "say");
