@@ -179,13 +179,19 @@ export function charAt(
   radiusM: number,
   x: number,
   z: number,
+  engines: readonly P2[] = [],
 ) {
   let gap = Infinity;
   for (const { at, reach } of tears)
     gap = Math.min(gap, Math.hypot(x - at[0], z - at[1]) - reach * 0.7);
   const near = Math.max(0, 1 - gap / (0.08 * radiusM + 0.9)),
     patches = cloud(x / 2.6, z / 2.6) * 0.65 + cloud(x / 0.9, z / 0.9) * 0.35;
-  return Math.min(1, Math.max(0, near * 0.95 + (patches - 0.42) * 1.7));
+  // What was in the engines burnt out through them.
+  const drive = engines.some(([ex, ey]) => Math.hypot(x - ex, z + ey) < 2.4);
+  return Math.min(
+    1,
+    Math.max(0, near * 0.95 + (patches - (drive ? 0.12 : 0.36)) * 1.7),
+  );
 }
 
 interface TornMesh {
@@ -587,11 +593,15 @@ export function createWreckHull(
   root: TransformNode,
   skip: TransformNode,
   tears: () => readonly Tear[],
-  radiusM: number,
+  { radiusM, engines = [] }: Pick<EvaShipModel, "radiusM" | "engines">,
 ) {
+  const drives = engines.map(({ at: [x, y], lengthM }): P2 => [
+    x,
+    y - lengthM / 2,
+  ]);
   const twins = new Map<
     AbstractMesh,
-    { twin?: InstancedMesh; mask: number; on: boolean }
+    { twin?: InstancedMesh; made: boolean; mask: number; on: boolean }
   >();
   const ours = new WeakSet<AbstractMesh>();
   let work: Generator<void, void> | undefined;
@@ -612,6 +622,8 @@ export function createWreckHull(
     !!mesh.metadata?.orbitalJoint ||
     (mesh.parent !== root &&
       !!(mesh.parent as AbstractMesh | null)?.metadata?.orbitalJoint);
+  const sizeOf = (mesh: InstancedMesh) =>
+    mesh.getBoundingInfo().boundingSphere.radiusWorld;
   const keys = new WeakMap<AbstractMesh, string>();
   function keyOf(mesh: InstancedMesh) {
     let key = keys.get(mesh);
@@ -644,7 +656,7 @@ export function createWreckHull(
         // A part that moves is burnt all over, whichever way it looks.
         joint
           ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
-          : (x, z) => charAt(holes, radiusM, x, z),
+          : (x, z) => charAt(holes, radiusM, x, z, drives),
       );
     // Somebody else was quicker, or the ship is gone.
     if (known.has(key) || from.isDisposed()) return;
@@ -675,20 +687,30 @@ export function createWreckHull(
     /** The next steps of tearing it. Undefined when all that is drawn now is there. */
     work() {
       if (work) return work;
-      const next = wanted().find((mesh) => !keptOf(mesh));
+      // The largest first: the hull before its lamps.
+      const [next] = wanted()
+        .filter((mesh) => !keptOf(mesh))
+        .sort((a, b) => sizeOf(b) - sizeOf(a));
       if (!next) return;
       return (work = (function* () {
         yield* make(next);
         work = undefined;
       })());
     },
-    /** Call in each picture, when `work` has nothing left. */
+    /** Call in each picture from the moment it breaks. What is not torn yet is not shown. */
     show() {
       for (const mesh of wanted()) {
         const kept = keptOf(mesh);
-        if (!kept) continue;
         let row = twins.get(mesh);
         if (!row) {
+          row = { made: false, mask: mesh.layerMask, on: false };
+          twins.set(mesh, row);
+          mesh.onDisposeObservable.addOnce(() => twins.delete(mesh));
+          // A lamp or a pane is hidden by its dark twin in this picture, which then is what is torn.
+          if (!kept) continue;
+        }
+        if (kept && !row.made) {
+          row.made = true;
           const twin = kept.mesh?.createInstance(`${mesh.name}:torn`);
           if (twin) {
             ours.add(twin);
@@ -704,16 +726,15 @@ export function createWreckHull(
                 (h - 0.5) * 0.7,
               );
             }
+            twin.layerMask = row.mask;
+            row.twin = twin;
           }
-          twins.set(mesh, (row = { twin, mask: mesh.layerMask, on: false }));
-          mesh.onDisposeObservable.addOnce(() => twins.delete(mesh));
         }
         if (!row.on) {
           row.on = true;
           row.mask = mesh.layerMask;
           mesh.layerMask = 0;
           if (row.twin) row.twin.layerMask = row.mask;
-          row.twin?.setEnabled(true);
         }
         if (row.twin && row.twin.isVisible !== mesh.isVisible)
           row.twin.isVisible = mesh.isVisible;

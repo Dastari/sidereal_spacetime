@@ -374,6 +374,8 @@ const partKind = (component = ""): PartKind =>
       : /shield|laser/.test(component)
         ? "shield"
         : "other";
+/** Time for a wreck in one picture when its last blast is over, or was never seen. */
+const QUIET_SHARE_MS = 4;
 /** Holes this near to each other are one for the air. */
 const ONE_LEAK_M = 1.6;
 interface Torn {
@@ -522,10 +524,12 @@ export function createShipWoundLayer(
     ));
   };
   /** The hull of a wreck, and what it lays open. */
-  const wreckHull = createWreckHull(root, node, tears, hull.radiusM);
+  const wreckHull = createWreckHull(root, node, tears, hull);
   let bones: InstancedMesh | undefined,
     boneWork: Iterator<void> | undefined,
-    breaksAt = 0;
+    breaksAt = 0,
+    /** Broken in the picture as well: nothing whole is shown of it any more. */
+    broken = false;
   function* layBones(): Generator<void, void> {
     const known = wreckPartsOf(scene, doc);
     if (!known.bones || known.bones.isDisposed()) {
@@ -576,6 +580,7 @@ export function createShipWoundLayer(
       mesh.dispose();
     }
     bones = boneWork = litter = undefined;
+    broken = false;
   }
   /** Tears the hull while the last blasts go, and shows it from the moment that the core went. */
   function breakUp(now: number) {
@@ -588,22 +593,29 @@ export function createShipWoundLayer(
       return;
     }
     if (!wreckHull.can()) return;
+    // Whoever comes later never sees it whole or half way: parts show as soon as they are torn.
+    const quiet = now > breaksAt + 4000,
+      share = quiet ? QUIET_SHARE_MS : undefined;
     if (!bones) {
       boneWork ??= layBones();
-      if (!workOn(scene, boneWork)) return;
-      // Kept when it failed, so that nothing tries again in every picture.
-      if (!bones) return;
-      boneWork = undefined;
+      if (workOn(scene, boneWork, share)) {
+        // Kept when it failed, so that nothing tries again in every picture.
+        if (!bones) return;
+        boneWork = undefined;
+      }
     }
-    const open = bones.isEnabled(false),
-      work = wreckHull.work();
-    if (work && !workOn(scene, work) && !open) return;
-    if (!open) {
-      if (now < breaksAt || wreckHull.work()) return;
-      bones.setEnabled(true);
+    const work = bones && wreckHull.work();
+    if (work) workOn(scene, work, share);
+    if (!broken) {
+      if (!quiet && (now < breaksAt || !bones || wreckHull.work())) return;
+      broken = true;
       gaps = [];
       plan(new Set(), now);
       fx.end(soot);
+      changed = true;
+    }
+    if (bones && !bones.isEnabled(false)) {
+      bones.setEnabled(true);
       changed = true;
     }
     wreckHull.show();

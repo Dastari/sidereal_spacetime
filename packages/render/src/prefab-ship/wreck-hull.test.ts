@@ -131,14 +131,17 @@ test("whoever comes later sees the torn hull, and a ship that is saved is whole 
     catalog,
     { exteriorOnly: true },
   );
-  for (let i = 0; i < 400; i++) layer.set("||x", i * 16);
+  // Never whole, also not while it is still being torn.
+  for (let i = 0; i < 3; i++) layer.set("||x", 5000 + i * 16);
+  expect(shown.layerMask).toBe(0);
+  for (let i = 0; i < 400; i++) layer.set("||x", 5100 + i * 16);
   const twin = shown.getChildMeshes()[0] as InstancedMesh;
   expect(shown.layerMask).toBe(0);
   expect(twin.layerMask).not.toBe(0);
   expect(twin.sourceMesh.getTotalIndices()).not.toBe(source.getTotalIndices());
   expect(scene.meshes.filter((m) => m.name.endsWith(":bones"))).toHaveLength(1);
-  layer.set("", 9000);
-  layer.set("", 9016);
+  layer.set("", 12000);
+  layer.set("", 12016);
   expect(shown.layerMask).not.toBe(0);
   expect(twin.isDisposed()).toBe(true);
   scene.dispose();
