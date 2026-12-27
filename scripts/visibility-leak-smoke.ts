@@ -1007,10 +1007,10 @@ export async function stationStateLeakSmoke(
     clear(stranger),
     "no station equipment or activity on a stranger's ship",
   );
-  assert(
-    visitor.db.visibleStationSections.count() > 0n,
-    "power sections are known aboard",
-  );
+  // The panel exercise has just restored mains. Healthy sections have no
+  // exception rows, but these two reports must survive until departure.
+  assert(visitor.db.visibleStationMachines.count() > 0n);
+  assert(visitor.db.visibleStationBatteries.count() > 0n);
   await shut(false);
   for (const c of [staff, visitor])
     await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
