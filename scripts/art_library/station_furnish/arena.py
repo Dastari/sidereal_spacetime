@@ -1,6 +1,6 @@
 """What says at the first look: here one trains and fights, here one drinks, here a guild has its seat.
 
-The two lit fighters, the bag and the mat of the Proving Ground, its cups, the bottle wall of a bar, and the long
+The two lit fighters, the dummy and the mat of the Proving Ground, its cups, the bottle wall of a bar, and the long
 banner with the mark of the station's faction (the same planet as on its ships and signs)."""
 
 from math import cos, pi, radians, sin
@@ -51,38 +51,34 @@ fighter("l", "signal", "emit_b", RED)
 fighter("r", "screen", "emit_a", BLUE)
 
 
-@fitting("bag.punch", (1.1, 1.3, 2.3), "Heavy bag on a stand: weights on the foot, a padded post, gloves on a hook", "combat")
+@fitting("dummy.spar", (1.1, 1.1, 1.95), "Training dummy: a padded body with head and shoulders on a round foot, with rings to aim at", "combat")
 def _(p):
-    # The foot, open to the front, with a weight on each leg.
-    for s in (-1, 1):
-        p.box("metal", (s * 0.42 - 0.05, s * 0.42 + 0.05), (-0.45, 0.60), (0, 0.10), 0.015, shade=GRAPHITE * 1.8, skip="d")
-        with p.at(s * 0.42, 0.30, 0.10):
-            p.lathe("dark", [(0.15, 0), (0.15, 0.09), (0.05, 0.09)], (0, 0), 12, shade=1.8)
-            p.lathe("accent", [(0.05, 0.08), (0.05, 0.12), (0, 0.12)], (0, 0), 8)
-    p.box("metal", (-0.47, 0.47), (0.44, 0.60), (0.02, 0.13), 0.015, shade=GRAPHITE * 1.8, skip="d")
-    p.box("primary", (-0.08, 0.08), (0.44, 0.60), (0.10, 2.26), 0.02, 2)
+    # A heavy round foot and a sprung neck, so that it comes back up.
+    p.lathe("metal", [(0.46, 0), (0.46, 0.09), (0.40, 0.14), (0.16, 0.17), (0, 0.17)], (0, 0), 20, shade=GRAPHITE * 1.8)
+    p.lathe("accent", [(0.4615, 0.03), (0.466, 0.035), (0.466, 0.075), (0.4615, 0.08)], (0, 0), 20)
+    for i in range(4):
+        z = 0.17 + i * 0.075
+        p.lathe("metal", [(0.08, z), (0.115, z + 0.02), (0.115, z + 0.045), (0.08, z + 0.065)], (0, 0), 10, shade=STEEL)
+    p.lathe("dark", [(0.08, 0.16), (0.08, 0.50)], (0, 0), 8, shade=1.6)
+    with p.pin(GOLD):
+        # Hips, chest and shoulders in one padded piece, two stumps of arms, the head.
+        def body(z, w, d, c):
+            return (z, cut_rect((-w, w), (-d, d), c))
+        p.loft("primary", [body(0.46, 0.17, 0.13, 0.06), body(0.62, 0.22, 0.16, 0.07), body(0.84, 0.21, 0.15, 0.07),
+                           body(1.22, 0.33, 0.19, 0.08), body(1.38, 0.31, 0.17, 0.08), body(1.45, 0.14, 0.11, 0.05)], 0.02, 1)
+        for s in (-1, 1):
+            p.cbox("primary", (s * 0.41 - 0.095, s * 0.41 + 0.095), (-0.11, 0.11), (1.00, 1.36), 0.05, 0.03)
+            p.box("dark", (s * 0.41 - 0.10, s * 0.41 + 0.10), (-0.115, 0.115), (0.965, 1.015), 0.015, shade=1.8)
+        p.cbox("primary", (-0.155, 0.155), (-0.15, 0.16), (1.53, 1.90), 0.07, 0.035, 2)
+    p.lathe("dark", [(0.085, 1.42), (0.085, 1.55)], (0, 0), 10, shade=1.8)
+    # The belt, the band around the head, the rings on the chest.
+    p.cbox("dark", (-0.225, 0.225), (-0.165, 0.165), (0.70, 0.78), 0.07, 0.01, shade=1.8)
     with p.pin(RED):
-        p.cbox("primary", (-0.12, 0.12), (0.40, 0.63), (0.45, 1.55), 0.05, 0.02)
-    p.box("primary", (-0.07, 0.07), (-0.10, 0.50), (2.14, 2.28), 0.02, 2)
-    p.prism("metal", [(0.44, 1.72), (0.44, 1.84), (0.08, 2.15), (0.0, 2.15)], -0.03, 0.03, "x", 0, 1, STEEL)
-    # The bag hangs on three chains.
-    top = 1.86
-    p.lathe("metal", [(0.05, 2.06), (0.05, 2.15)], (0, 0), 8, shade=STEEL)
-    for a in (0.5, 2.6, 4.7):
-        p.tube("metal", [(0, 0, 2.08), (0.15 * cos(a), 0.15 * sin(a), top)], 0.012, 5)
-    with p.pin(RED):
-        p.lathe("primary", [(0, 0.60), (0.17, 0.60), (0.215, 0.66), (0.215, top - 0.05), (0.18, top), (0, top)], (0, 0), 16)
-    for z in (0.74, 1.66):
-        p.lathe("dark", [(0.2155, z), (0.223, z + 0.01), (0.223, z + 0.07), (0.2155, z + 0.08)], (0, 0), 16, shade=1.8)
-    with p.pin("paper"):
-        p.lathe("primary", [(0.2155, 1.14), (0.222, 1.15), (0.222, 1.30), (0.2155, 1.31)], (0, 0), 16)
-    # A pair of gloves on its hook.
-    p.box("metal", (0.08, 0.30), (0.50, 0.53), (1.60, 1.63), 0, shade=STEEL)
-    with p.pin(BLUE):
-        for x, z in ((0.20, 1.44), (0.31, 1.40)):
-            p.cbox("primary", (x - 0.055, x + 0.055), (0.44, 0.58), (z - 0.10, z + 0.09), 0.03, 0.02)
-            p.box("dark", (x - 0.045, x + 0.045), (0.46, 0.56), (z + 0.08, z + 0.16), 0.01, shade=1.8)
-    p.solid((-0.47, -0.45, 0.47, 0.62, 2.28))
+        p.cbox("primary", (-0.162, 0.162), (-0.157, 0.167), (1.72, 1.80), 0.072, 0.008)
+    for r, y, pin in ((0.165, -0.205, "paper"), (0.115, -0.212, RED), (0.055, -0.219, "paper")):
+        with p.pin(pin):
+            p.prism("primary", [(x, 1.13 + z) for x, z in ring(r, 16)], y, -0.13, "y", 0.006, 1)
+    p.solid((-0.46, -0.46, 0.46, 0.46, 1.95))
 
 
 @fitting("mat.spar.3", (2.8, 2.8, 0.05), "Mat for training: one half red, one half blue, a ring in the middle and a mark for each of the two", "combat")

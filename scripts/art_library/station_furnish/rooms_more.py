@@ -433,10 +433,10 @@ def lobby():
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.wall("n", 55.9, ["cooler.1"])
-    # Who waits for a fight trains: a mat with a bag beside it.
+    # Who waits for a fight trains: a mat with a dummy beside it.
     for x, y in ((12.6, 1.9), (58.6, 2.9)):
         r.put("mat.spar.3", x, y)
-        r.put("bag.punch", x + 2.3, y - 0.3)
+        r.put("dummy.spar", x + 2.3, y - 0.3)
     # Whoever waits by the kiosk sits and looks on.
     r.wall("s", 62.6, ["bench.2"])
     r.green(1.1, 7.0)
@@ -450,7 +450,7 @@ def lobby():
 
 def ready():
     """Before the fight: the red corner to the left of the door and the blue one to the right, each with its lockers,
-    its bench and its lit fighter; a mat and a bag to warm up."""
+    its bench and its lit fighter; a mat and a dummy to warm up."""
     r = Room("ready")
     for x, paint in ((0.9, "cargo:red"), (8.9, "cargo:blue")):
         r.wall("n", x, ["locker.row.2"], paint)
@@ -464,7 +464,7 @@ def ready():
     # Who comes back hurt sits here first.
     r.put("crate.medical", 9.0, 0.7, 180)
     r.put("mat.spar.3", 1.6, 1.75)
-    r.put("bag.punch", 3.5, 1.0)
+    r.put("dummy.spar", 3.5, 1.0)
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
