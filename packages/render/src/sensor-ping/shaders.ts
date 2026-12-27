@@ -156,7 +156,9 @@ void main(){
  if(kind>.5&&kind<4.5)gone=min(gone,abs(four.xz-four.yw)*1.5);
  vec2 mine=step(max(one.xz,one.yw)-own,gone*.5);
  // One step between two calm sides is an edge. Many in a row are small things, and they would only be noise.
- vec2 busy=abs((two.xz-one.xz)-(one.yw-two.yw))/max(gone,vec2(1.e-7));
+ vec2 busy=abs((two.xz-one.xz)-(one.yw-two.yw));
+ if(kind>.5&&kind<4.5)busy=max(busy,abs((four.xz-two.xz)-(two.yw-four.yw)));
+ busy/=max(gone,vec2(1.e-7));
  mine*=1.-smoothstep(vec2(.25),vec2(.6),busy);
  float big=max(gone.x*mine.x,gone.y*mine.y)*here.z*here.z;
  float dent=smoothstep(1.,2.,big/max(.4,4.*pixel.w*here.z));
@@ -172,7 +174,8 @@ void main(){
  else{
   turns=min(turns,vec2(turn(a4,b4,facing(a4.xy),facing(b4.xy)),turn(c4,d4,facing(c4.xy),facing(d4.xy))));
   turns*=smoothstep(vec2(.75),vec2(.95),vec2(min(dot(na,na2),dot(nb,nb2)),min(dot(nc,nc2),dot(nd,nd2))));
-  corner=smoothstep(.12,.45,max(turns.x,turns.y));
+  // A ship from outside is full of small slanted faces, in its open cockpit most of all: its steps and its outline do.
+  corner=kind<1.5?0.:smoothstep(.12,.45,max(turns.x,turns.y));
  }
  n=normalize(n*.5+na*is1.x+nb*is1.y+nc*is1.z+nd*is1.w+na2*is2.x+nb2*is2.y+nc2*is2.z+nd2*is2.w+vec3(0.,.001,0.));
  float fine=(mod(code,16.)+mod(floor(a.w+.5),16.)*is1.x+mod(floor(b.w+.5),16.)*is1.y+mod(floor(c.w+.5),16.)*is1.z+mod(floor(d.w+.5),16.)*is1.w)
