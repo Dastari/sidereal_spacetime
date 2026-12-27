@@ -6,6 +6,7 @@
  * A definition is `kind:id`; each publish freezes an immutable `kind:id@revision`. Runtime code
  * still reads the TypeScript catalogues until X-2 switches items and weapons to pinned revisions.
  */
+import { LOCK_ITEMS } from "@sidereal/content/lock-items";
 import { QUANTUM_CANISTER_DEFINITION } from "@sidereal/content/quantum-canister";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -202,6 +203,7 @@ const CREW_ITEM_IDS = [
       ...MEDKIT_DEFINITIONS,
       QUANTUM_CANISTER_DEFINITION,
     ].flatMap((d) => (d.crewItemId ? [d.crewItemId] : [])),
+    ...LOCK_ITEMS.map(([id]) => id),
     ...Object.values(LEGACY_HANDHELD_ART),
   ]),
 ].sort();
