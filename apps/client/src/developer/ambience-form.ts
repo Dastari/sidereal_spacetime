@@ -258,6 +258,34 @@ export function ambienceGroups(
       id: "ambience",
       title: whole ? "What space is like" : "What space is like in it",
       fields: [
+        ...(whole
+          ? []
+          : [
+              {
+                ...{
+                  id: "area-intensity",
+                  label: "Intensity",
+                  kind: "number" as const,
+                  disabled,
+                },
+                ...{
+                  min: 0,
+                  max: 300,
+                  step: 5,
+                  unit: "%",
+                  value: own.intensityPct ?? 100,
+                },
+                description:
+                  "Scales damage, lightning, fog, light and sound. 100% keeps the original values.",
+                onChange: (n: number) =>
+                  edit?.now((area) =>
+                    put(area, (a) => {
+                      if (n === 100) delete a.intensityPct;
+                      else a.intensityPct = n;
+                    }),
+                  ),
+              },
+            ]),
         {
           ...{ id: "ambience-look", label: "Ready look", disabled },
           ...{ kind: "choice", value: own.look ?? "" },
@@ -272,11 +300,12 @@ export function ambienceGroups(
           // A new look comes as it is, with its sky. Rules for ships stay.
           onChange: (id: string) =>
             edit?.now((a) => {
-              const { rules, hazards } = a.ambience ?? {},
+              const { rules, hazards, intensityPct } = a.ambience ?? {},
                 sky = ambienceLook(id)?.backgroundId;
-              if (id || rules || hazards)
+              if (id || rules || hazards || intensityPct !== undefined)
                 a.ambience = {
                   ...(id ? { look: id } : {}),
+                  ...(intensityPct !== undefined ? { intensityPct } : {}),
                   ...(rules ? { rules } : {}),
                   ...(hazards ? { hazards } : {}),
                 };

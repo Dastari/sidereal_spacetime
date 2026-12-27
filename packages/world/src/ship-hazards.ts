@@ -220,7 +220,7 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
       ...starHazards(db, systemId),
       ...areaHazardsOf(db, systemId),
     ];
-    if (!hazards.length) continue;
+    if (!hazards.length && !db.shipRadiation.count()) continue;
     for (const ship of shipMotionsIn<ShipMotionRow>(db, systemId)) {
       const { shipId } = ship,
         news = hazards.map((h) => ({ h, is: hazardNews(ship, h) })),

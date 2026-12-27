@@ -398,7 +398,7 @@ function starFields(
         b.star = star;
       }),
     { temperatureK, ageGyr, radiationM, radiationPerS } = STAR_LIMITS,
-    harm = starRadiation(body.appearance, body.star),
+    harm = starRadiation(body.appearance, { ...body.star, intensityPct: 100 }),
     colour = body.star?.colour ?? "";
   return [
     {
@@ -432,7 +432,24 @@ function starFields(
       onChange: (n: number) => set({ radiationM: Math.round(n * 1000) }),
     },
     {
-      ...{ id: "radiation-strength", label: "Wears shields", kind: "number" },
+      ...{
+        id: "radiation-intensity",
+        label: "Radiation intensity",
+        kind: "number",
+        disabled,
+      },
+      ...{ value: body.star?.intensityPct ?? 100, unit: "%", step: 5 },
+      ...STAR_LIMITS.intensityPct,
+      onChange: (n: number) => set({ intensityPct: n }),
+    },
+    {
+      ...{ id: "radiation-rim", label: "Soft edge", kind: "number", disabled },
+      ...{ value: body.star?.rimPct ?? 5, unit: "% of reach", step: 1 },
+      ...STAR_LIMITS.rimPct,
+      onChange: (n: number) => set({ rimPct: n }),
+    },
+    {
+      ...{ id: "radiation-strength", label: "Wear at 100%", kind: "number" },
       ...{ value: harm?.perS ?? 0, unit: "HP a second", step: 5, disabled },
       ...radiationPerS,
       onChange: (n: number) => set({ radiationPerS: n }),
@@ -1534,21 +1551,21 @@ export function areaGroups(
                   ]
                 : [size("width", "Width"), size("length", "Length")]),
               size("depth", "Depth"),
-              {
-                ...{
-                  id: "feather",
-                  label: "Soft edge",
-                  kind: "number" as const,
-                  disabled,
-                },
-                ...{ value: km(area.feather ?? 0), min: 0, unit: "km" },
-                onChange: (n: number) =>
-                  change((a) => {
-                    if (n) a.feather = n * 1000;
-                    else delete a.feather;
-                  }),
-              },
             ]),
+        {
+          ...{
+            id: "feather",
+            label: "Soft edge",
+            kind: "number" as const,
+            disabled,
+          },
+          ...{ value: km(area.feather ?? 0), min: 0, unit: "km" },
+          onChange: (n: number) =>
+            change((a) => {
+              if (n) a.feather = n * 1000;
+              else delete a.feather;
+            }),
+        },
       ],
     },
     {
