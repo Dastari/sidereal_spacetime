@@ -17,6 +17,9 @@ import {
   type TowFacts,
 } from "@sidereal/sim/ship-tow";
 import type world from "./index";
+import { rememberArrival, returnPort, safeArrival } from "./port-recovery";
+import { stationIdentifies } from "./space-witness";
+import { stepStationPower } from "./station-power";
 import { activeCharacterFor } from "./active-character";
 import { hullLostItsAir } from "./compartment-pressure";
 import { shipPrefabBinding } from "./ship-logic";
@@ -131,21 +134,46 @@ function heldBack(
 
 /** Where a tow would leave the ship now: the nearest station of its system with a free berth, then one
  * at home, then a free place in space at home. A ship that no gate leads out of goes home at once. */
-function towedTo(ctx: Context, shipId: string, from: string, gate: boolean) {
+function towedTo(
+  ctx: Context,
+  shipId: string,
+  from: string,
+  gate: boolean,
+  characterId: string,
+) {
   const { db } = ctx,
     { owner } = db.ship.id.find(shipId)!,
     motion = shipMotionOf(db, shipId)!,
     may = (systemId: string) => !heldBack(ctx, shipId, systemId);
+  // Do not turn a rescue into freight service. Crates, including ones off
+  // the grid, keep the ordinary nearest-berth rule.
+  const preferred =
+    characterId &&
+    ![...db.shipCargoContainer.by_ship.filter(shipId)].some((crate) =>
+      [...db.inventoryItem.by_container.filter(crate.id)].some(
+        (i) => i.quantity > 0,
+      ),
+    )
+      ? returnPort(ctx, characterId)?.stationId
+      : undefined;
   for (const systemId of new Set([...(gate ? [from] : []), HOME_SYSTEM])) {
     if (!may(systemId)) continue;
     const hosts = [...(db.stationPlanHost?.by_system.filter(systemId) ?? [])]
-      .filter((host) => stationKnownTo(db, host, owner))
+      .filter(
+        (host) =>
+          stationKnownTo(db, host, owner) &&
+          (!characterId || safeArrival(ctx, characterId, host)),
+      )
       .map((host) => ({
         host,
         // Another system has its own zero: there it is only the order of the stations.
         far: distanceToStation(db, host, systemId === from ? motion : zero),
       }))
-      .sort((a, b) => a.far - b.far);
+      .sort(
+        (a, b) =>
+          Number(b.host.stationId === preferred) -
+            Number(a.host.stationId === preferred) || a.far - b.far,
+      );
     for (const { host } of hosts)
       if (berthReadyFor(ctx, host, shipId, ""))
         return { systemId, x: host.x, y: host.y, host };
@@ -168,7 +196,7 @@ const zero = { x: 0, y: 0 };
 export function callShipTow(ctx: Context, { call }: { call: boolean }) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     ship = actor && ctx.db.ship.id.find(actor.shipId);
-  if (!ship?.owner.isEqual(ctx.sender))
+  if (!actor || !ship?.owner.isEqual(ctx.sender))
     throw new SenderError("Only the owner aboard can call a tow");
   if (!call) {
     ctx.db.shipTow.shipId.delete(ship.id);
@@ -182,6 +210,10 @@ export function callShipTow(ctx: Context, { call }: { call: boolean }) {
   if (wrong) throw new SenderError(wrong);
   ctx.db.shipTow.insert({
     shipId: ship.id,
+    requestedBy: ctx.db.characterBackground?.characterId.find(actor.id)
+      ?.pirateStart
+      ? actor.id
+      : "",
     endsMicros: ctx.timestamp.microsSinceUnixEpoch + TOW_MICROS,
   });
 }
@@ -203,7 +235,19 @@ export function stepShipTows(ctx: Context) {
       ctx.db.shipTow.shipId.delete(shipId);
       continue;
     }
-    const to = undecided ? undefined : towedTo(ctx, shipId, from, facts.gate);
+    const actor = row.requestedBy && ctx.db.character.id.find(row.requestedBy);
+    if (
+      row.requestedBy &&
+      (!actor ||
+        actor.shipId !== shipId ||
+        !actor.owner.isEqual(ctx.db.ship.id.find(shipId)!.owner))
+    ) {
+      ctx.db.shipTow.shipId.delete(shipId);
+      continue;
+    }
+    const to = undecided
+      ? undefined
+      : towedTo(ctx, shipId, from, facts.gate, row.requestedBy);
     if (!to) {
       ctx.db.shipTow.shipId.update({ ...row, endsMicros: now + AGAIN_MICROS });
       continue;
@@ -211,7 +255,24 @@ export function stepShipTows(ctx: Context) {
     ctx.db.shipTow.shipId.delete(shipId);
     zeroShipPilotInputs(ctx, shipId, "Towed");
     relocateShip(ctx, shipId, to.systemId, { x: to.x, y: to.y, heading: 0 }, 0);
-    if (to.host) moorShip(ctx, to.host, shipId, "");
+    if (
+      to.host &&
+      moorShip(ctx, to.host, shipId, row.requestedBy || "") &&
+      actor
+    ) {
+      // The pilot requested a tow and is now stopped at the receiving
+      // station. Only a positive contact completes the free check.
+      const saved = ctx.db.characterBackground.characterId.find(actor.id);
+      if (to.host.planId === "keystone" && saved && !saved.watchCleared) {
+        stepStationPower(ctx, to.host.stationId);
+        if (stationIdentifies(ctx, to.host.stationId, shipId))
+          ctx.db.characterBackground.characterId.update({
+            ...saved,
+            watchCleared: true,
+          });
+      }
+      rememberArrival(ctx, actor.id, to.host.stationId);
+    }
     recordLifecycleEvent(
       ctx,
       {
@@ -230,7 +291,8 @@ export function stepShipTows(ctx: Context) {
 /** For everybody who sees the ship, and for its own crew. */
 export function visibleShipTows(ctx: ReadContext) {
   if (!ctx.db.shipTow.count()) return [];
-  return visibleShipIds(ctx).flatMap(
-    (shipId) => ctx.db.shipTow.shipId.find(shipId) ?? [],
-  );
+  return visibleShipIds(ctx).flatMap((shipId) => {
+    const tow = ctx.db.shipTow.shipId.find(shipId);
+    return tow ? [{ shipId, endsMicros: tow.endsMicros }] : [];
+  });
 }

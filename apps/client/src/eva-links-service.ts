@@ -810,11 +810,24 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
     ship = ships.get(actor.shipId);
   if (body || !ship || !owned.has(actor.shipId)) return [];
   const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
+  const home = c.db.ownBackground?.iter().next().value;
   if (!tow)
     return [
       heading("Tow", "home"),
+      ...(home?.returnPort
+        ? [
+            note(
+              "Return via " +
+                home.returnPort +
+                " · follow the pad lights. A tow prefers this port if safe and in reach. Freight goes to the nearest berth." +
+                (home.watchCheck
+                  ? " Calling accepts a free Watch check at a guarded port."
+                  : ""),
+            ),
+          ]
+        : []),
       note(
-        "For a ship that cannot fly any more or has lost its air. A tow brings it to a free berth of the nearest station with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
+        "For a ship that cannot fly any more or has lost its air. A tow brings everybody aboard to a free berth. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",

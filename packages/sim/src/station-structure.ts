@@ -14,6 +14,7 @@ import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
   TUMBE_PLAN,
+  NELCYNDA_PLAN,
   berthOpensToSpace,
   recordStationBaseRevision,
   stationDoorGlazed,
@@ -33,6 +34,7 @@ import {
 import {
   KEYSTONE_FURNISH,
   TUMBE_FURNISH,
+  NELCYNDA_FURNISH,
   type StationFurnish,
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
@@ -810,6 +812,7 @@ export interface StationPlanDocument {
 /** Plans that ship with the game. */
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: NELCYNDA_PLAN, furnish: NELCYNDA_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];

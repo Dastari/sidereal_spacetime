@@ -14,12 +14,20 @@ const catalog = defaultPrefabComponentCatalog(),
   shipOf = (id: string) => ({ doc: prefabById(id)!, catalog }),
   WREN = shipOf("fed.s.wren-plan");
 const poor: Means = {
+  stations: [{ planId: "keystone" }],
   credits: 500,
   chits: { balance: 20, earned: 20 },
   betterGun: false,
   ship: WREN,
 };
 const armed = { ...poor, betterGun: true };
+
+it("never advertises a counter without its station in the player's view", () => {
+  for (const stations of [[], [{ planId: "tumbe" }]]) {
+    expect(nextGoal({ ...poor, stations })).toBeUndefined();
+    expect(nextGoal({ ...armed, stations, credits: 9000 })).toBeUndefined();
+  }
+});
 
 it("names one goal at a time, says when it can be paid, and drops what the player has", () => {
   expect(nextGoal(poor)).toMatch(/^Next goal: a better gun, 20 of \d+ Chits/);
@@ -37,7 +45,7 @@ it("names one goal at a time, says when it can be paid, and drops what the playe
   // A counter that does not serve them is no goal.
   expect(nextGoal({ ...poor, chits: undefined })).toMatch(laser);
   expect(nextGoal({ ...armed, credits: 9_000 })).toMatch(
-    /^You can pay for a mining laser and its radiator\. The Ship Hall/,
+    /^You can pay for a mining laser and its radiator\. The SHIP HALL/,
   );
   expect(nextGoal({ ...armed, ship: undefined })).toBeUndefined();
   const miner = { ...armed, ship: shipOf("cry.m.shard-plan") };

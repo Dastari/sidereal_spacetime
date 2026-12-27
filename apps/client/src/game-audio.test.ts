@@ -191,11 +191,11 @@ it("gives each gun with its own model the sound of its look, timed to its own re
     "legend-hr12-bailiff": ".cylinder",
     "legend-sx5-stillwater": ".quiet",
   };
-  // Faction Uniques follow the gun they are made from; the covert set is silenced, its machine gun not yet.
+  // Faction Uniques follow the gun they are made from; the covert set is silenced.
   for (const g of FACTION_UNIQUES)
     if (g.fxProfile!.startsWith("ballistic"))
       extra[g.id] =
-        (g.faction === "covert" && g.hold !== "heavy-gun" ? ".quiet" : "") +
+        (g.faction === "covert" ? ".quiet" : "") +
         (extra[`${g.chassis}-ballistic`] ?? "");
   for (const g of GUN_ITEMS)
     expect(weaponProfileOf(g.id)).toBe(

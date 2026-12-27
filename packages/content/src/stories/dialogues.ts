@@ -620,6 +620,59 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Ships come, ships go, and everybody forgets something. I sell the something.",
     tip: "Start at {place:keystone.atrium}. Every way crosses there. And take the lift up to {place:keystone.view} when somebody fights in the arena. It costs nothing to watch.",
   }),
+  "port-crew": keeper({
+    name: "Hands on Nelcynda",
+    people: ["nelcynda.fuel-hand"],
+    hello:
+      "Keep clear of the lift until it stops. See those dents in the doors?",
+    again: "Back in one piece, then.",
+    work: "Ask at the fuel counter, across the hall.",
+    tip: "The workshop leads to P1. Take the east pier for P2.",
+    goods: false,
+  }),
+  "port-plant": keeper({
+    name: "The plant hand on Nelcynda",
+    people: ["nelcynda.plant-hand"],
+    hello: "Feel that through your boots? Pumps are running again.",
+    again: "Mind the hot pipe.",
+    work: "Keeping the lights on, mostly.",
+    tip: "Follow the amber stripe back to the quay.",
+    goods: false,
+  }),
+  "port-trader": keeper({
+    name: "Fuel and stores on Nelcynda",
+    people: ["nelcynda.outpost-trader"],
+    hello:
+      "Welcome aboard, {player}. Fuel at the counter. Anything heavy goes to the workshop.",
+    again: "How is the ship running?",
+    work: "We trade in fuel, spares and news. The last one is free.",
+    tip: "Stay between the lights on your way in and out. Fire a gun and anyone who sees it can fire back.",
+    news: [
+      during(
+        "port-message",
+        "Two green lights on the pump. Tell {person:nelcynda.freight} in the workshop and bring me their answer. They know why it matters.",
+      ),
+      {
+        key: "pipe",
+        when: state("port-message", "done"),
+        text: "The spare pipe holds? Then we can fill the next ship. Good work, {player}.",
+      },
+    ],
+  }),
+  "port-workshop": keeper({
+    name: "Workshop on Nelcynda",
+    people: ["nelcynda.freight"],
+    hello: "Cargo to the left. Leave the passage to the hangars clear.",
+    again: "Here for a load, {player}?",
+    work: "Half these plates used to be somebody’s ship. We keep the good bits.",
+    tip: "Take the lift beside your pad to get back to your ship.",
+    news: [
+      during(
+        "port-message",
+        "Both green? Good. Tell {person:nelcynda.outpost-trader} the spare pipe is holding. We can leave the floor down this time.",
+      ),
+    ],
+  }),
   "fuel-tumbe": keeper({
     name: "The fuel hand on Tumbe",
     people: ["tumbe.fuel-hand"],

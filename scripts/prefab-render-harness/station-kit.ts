@@ -32,8 +32,13 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
 import {
+  KEYSTONE_PLAN,
+  NELCYNDA_PLAN,
+  TUMBE_PLAN,
+} from "@sidereal/content/station-plan";
+import {
+  NELCYNDA_FURNISH,
   TUMBE_FURNISH,
   type StationFurnish,
 } from "@sidereal/content/station-furnish";
@@ -78,6 +83,7 @@ const params = new URLSearchParams(location.search);
 const plan =
   {
     outpost: () => TUMBE_PLAN,
+    nelcynda: () => NELCYNDA_PLAN,
     small: smallPlan,
     fan: fanPlan,
     // A gantry and a crane in the hold of a large ship.
@@ -91,15 +97,17 @@ const plan =
     }),
   }[params.get("plan") ?? ""]?.() ?? KEYSTONE_PLAN;
 const furnish =
-  plan === TUMBE_PLAN
-    ? TUMBE_FURNISH
-    : plan.id === FREIGHTER_FURNISH.plan
-      ? FREIGHTER_FURNISH
-      : params.get("plan") === "before"
-        ? ((await (
-            await fetch("tmp-before-furnish.json")
-          ).json()) as StationFurnish)
-        : undefined;
+  plan === NELCYNDA_PLAN
+    ? NELCYNDA_FURNISH
+    : plan === TUMBE_PLAN
+      ? TUMBE_FURNISH
+      : plan.id === FREIGHTER_FURNISH.plan
+        ? FREIGHTER_FURNISH
+        : params.get("plan") === "before"
+          ? ((await (
+              await fetch("tmp-before-furnish.json")
+            ).json()) as StationFurnish)
+          : undefined;
 if (plan !== KEYSTONE_PLAN)
   hostedStation(
     { stationId: "keystone", planId: plan.id, planRevision: plan.revision },

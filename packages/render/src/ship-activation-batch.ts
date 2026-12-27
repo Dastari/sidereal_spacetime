@@ -131,16 +131,20 @@ void main(){
       float fold=0.72+0.5*step(0.12*(seed-0.4),coord.x*0.6+(t-0.5));
       gl_FragColor=vec4(tint.rgb*fold*solid*tint.a,solid*tint.a);
     } else if(shape<13.5) {
-      // A burnt place: char, with an edge that cools from white to dull red.
+      // A burnt place: ragged char. The heat goes out of the middle first and
+      // stays longest in the cracks.
       float age=tint.a;
-      float d=r+0.46*(noise(p*2.9+seed*53.0)-0.5);
-      float heat=pow(max(0.0,1.0-age*1.15),1.7);
-      float rim=exp(-30.0*(d-0.42)*(d-0.42));
-      float gone=1.0-smoothstep(0.72,1.0,age);
-      float cover=(1.0-smoothstep(0.38,0.86,d))*0.86*gone;
-      vec3 glow=mix(vec3(0.75,0.1,0.02),mix(tint.rgb,vec3(1.0),heat*0.55),smoothstep(0.05,0.6,heat));
-      vec3 light=glow*(rim+(1.0-smoothstep(0.14,0.46,d))*heat*1.5)*smoothstep(0.0,0.12,heat)*1.5;
-      gl_FragColor=vec4(vec3(0.014,0.011,0.015)*cover+light,cover);
+      float n=noise(p*2.9+seed*53.0);
+      float d=r+0.5*(n-0.5)+0.12*(noise(p*9.0-seed*31.0)-0.5);
+      float heat=exp(-7.0*age);
+      float gone=1.0-smoothstep(0.7,1.0,age);
+      float cover=(1.0-smoothstep(0.5,0.74,d))*0.93*gone;
+      float crack=1.0-smoothstep(0.02,0.1,abs(noise(p*4.4+seed*17.0)-0.5));
+      float hot=crack*(1.0-smoothstep(0.3,0.62,d))+0.55*exp(-60.0*(d-0.55)*(d-0.55))*heat;
+      hot+=(1.0-smoothstep(0.0,0.5,d))*exp(-34.0*age)*1.4;
+      vec3 glow=mix(vec3(0.85,0.13,0.02),mix(tint.rgb,vec3(1.0),0.45*heat),smoothstep(0.1,0.75,heat));
+      vec3 soot=vec3(0.03,0.026,0.031)*(0.55+0.9*n);
+      gl_FragColor=vec4(soot*cover+glow*hot*heat*1.9*cover,cover);
     } else if(shape<14.5) {
       // Gas that shoots out of a hole and thins: torn threads that run along
       // it. Here the number is the time, and comes round without a jump.

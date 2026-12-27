@@ -159,7 +159,8 @@ export function guestSight(ctx: ReadContext, shipId: string) {
   return {
     deck,
     /** `mountId` as in the lines and the power of the ship: with `mount:` before it. */
-    mount: (mountId: string) => planned.has(mountId) && seesMount(mountId),
+    mount: (mountId: string) =>
+      !!deck && planned.has(mountId) && seesMount(mountId),
     /** A place on `deck`. */
     point: (x: number, y: number) => !!seen?.isPointVisible(x, y),
     /** Is this place in a room they see? Undefined for a place in no room, as the outer side of the

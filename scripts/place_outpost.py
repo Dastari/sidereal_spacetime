@@ -54,17 +54,17 @@ def find(x, y, keep, ring, step=50, most=1500):
     return None
 
 
-def surroundings(read):
+def surroundings(read, system=SYSTEM, station=STATION):
     """Everything of the system that the station has to keep away from, and the gate."""
-    here = lambda rows: [r for r in rows if r['system_id'] == SYSTEM]
+    here = lambda rows: [r for r in rows if r['system_id'] == system]
     gates = read('SELECT gate_id, system_id, x, y, destination_system_id, destination_x, destination_y FROM transit_gate_structure')
     keep = [(f"gate {g['gate_id']}", g['x'], g['y'], GATE_M) for g in here(gates)]
     keep += [(f"arrival from {g['gate_id']}", g['destination_x'], g['destination_y'], GATE_M)
-             for g in gates if g['destination_system_id'] == SYSTEM]
+             for g in gates if g['destination_system_id'] == system]
     keep += [('rock', r['x'], r['y'], r['radius'] + ROCK_M) for r in here(read('SELECT system_id, x, y, radius FROM field_asteroid'))]
     keep += [('ship ' + s['ship_id'][:8], s['x'], s['y'], SHIP_M) for s in here(read('SELECT ship_id, system_id, x, y FROM ship_world_motion'))]
     keep += [('station ' + h['station_id'], h['x'], h['y'], STATION_M)
-             for h in here(read('SELECT station_id, system_id, x, y FROM station_plan_host')) if h['station_id'] != STATION]
+             for h in here(read('SELECT station_id, system_id, x, y FROM station_plan_host')) if h['station_id'] != station]
     return keep, here(gates)
 
 

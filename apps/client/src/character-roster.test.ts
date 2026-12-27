@@ -71,7 +71,7 @@ describe("the active character", () => {
 });
 
 describe("the roster", () => {
-  it("adds equipment, vitals and suit only to the active connected character", () => {
+  it("adds equipment and vitals only to the active connected character", () => {
     const [a, b] = createRosterReader().read(database(), {
       location: "On board",
     });
@@ -81,11 +81,7 @@ describe("the roster", () => {
       look: { hair: "#aaaaaa" },
       health: { value: 80, max: 100 },
       carried: { massKg: 12, limitKg: 60 },
-      suit: {
-        oxygen: { value: 50, max: 100 },
-        power: { value: 90, max: 180 },
-        propellant: { value: 5, max: 10 },
-      },
+      suit: undefined,
     });
     expect(a.equipment?.map((e) => e.slot)).toEqual(["chest"]);
     expect(a.quickSlots?.map((e) => [e.index, e.id])).toEqual([
@@ -95,6 +91,28 @@ describe("the roster", () => {
     expect(b.look).toEqual({ hair: "#bbbbbb" });
     for (const key of ["health", "suit", "carried", "equipment", "location"])
       expect(b).not.toHaveProperty(key);
+  });
+  it("only shows suit reserves while the active character wears the full kit", () => {
+    const reader = createRosterReader();
+    const kit = [
+      { id: "1", definitionId: "wardrobe-suit-body", equipmentSlot: "uniform" },
+      {
+        id: "2",
+        definitionId: "wardrobe-suit-helmet",
+        equipmentSlot: "helmet",
+      },
+      { id: "3", definitionId: "wardrobe-suit-pack", equipmentSlot: "back" },
+      { id: "4", definitionId: "wardrobe-suit-boots", equipmentSlot: "boots" },
+    ];
+    const reserves = () =>
+      reader.read(database({ ownInventoryItems: rows(...kit) }))[0]?.suit;
+    expect(reserves()).toEqual({
+      oxygen: { value: 50, max: 100 },
+      power: { value: 90, max: 180 },
+      propellant: { value: 5, max: 10 },
+    });
+    kit[1]!.equipmentSlot = "";
+    expect(reserves()).toBeUndefined();
   });
   it("names the station for a character who is aboard one", () => {
     const [, b] = createRosterReader().read(
