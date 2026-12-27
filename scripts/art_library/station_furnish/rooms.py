@@ -30,6 +30,9 @@ SIZE = {p["id"]: p["size"][:2] for p in FACTS}
 BACK = 0.17  # face of the wall to the wall line
 
 
+MEALS = "meal.stew", "place.set", "meal.plate", "meal.eaten", "meal.stew"
+
+
 def pipe_loop(r, x, y, paint, side=1, long=5):
     """A pipe on the floor from the machine at x to the one at x + long, with a pump and a valve between them. It
     ends to the north of y (side 1) or to the south of it (side -1), 0.5 m from the line."""
@@ -151,15 +154,27 @@ class Room:
         self.put("chair.desk", x - 0.25 * cos(a) - 0.95 * sin(a), y - 0.25 * sin(a) + 0.95 * cos(a), turn)
         return d
 
-    def cafe(self, x, y, turn=0, chairs=4, dish=True):
-        """A small table with chairs around it."""
+    def lay(self, table, seats, middle=()):
+        """What people eat at a table: (piece, dx, dy, turn) for each seat, and (piece, dx, dy) for the middle."""
+        top = next(q["at"][2] for f in FACTS if f["id"] == table["piece"] for q in f["sockets"] if q["name"].startswith("top."))
+        a = radians(table["turn"])
+        for piece, dx, dy, *turn in (*seats, *middle):
+            self.put(piece, table["x"] + dx * cos(a) - dy * sin(a), table["y"] + dx * sin(a) + dy * cos(a), table["turn"] + (turn[0] if turn else 0), None, top)
+
+    def cafe(self, x, y, turn=0, chairs=4, dish=None):
+        """A small table with chairs around it, laid for two."""
         t = self.put("table.cafe", x, y, turn)
-        if dish:
-            self.on(t, "top.1", "good.bowl")
-            self.on(t, "top.2", "good.cup")
+        self.supper(t, dish)
         for i in range(chairs):
             a = radians(turn + (i * 360 / chairs))
             self.put("chair.cafe", x - 0.78 * sin(a), y + 0.78 * cos(a), turn + i * 360 / chairs)
+
+    def supper(self, table, dish=None):
+        """A small table for two: one meal on each side, and something between them. No two alike next to each other."""
+        n = self.laid = getattr(self, "laid", len(self.id)) + 1
+        near, far = dish or (MEALS[n % 5], MEALS[(3 * n + 1) % 5])
+        side = 1 if n % 2 else -1
+        self.lay(table, [(near, 0, -0.265, 0), (far, 0, 0.265, 180)], [(("top.caddy", "top.plant", "top.carafe")[n % 3], 0.29 * side, 0)])
 
     def tree(self, x, y, kind="tree.small"):
         p = self.put("planter.round", x, y)
@@ -419,9 +434,7 @@ def noodles():
         y = 12.0 - i * 3.4
         r.put("booth.seat", 2.4, y + 1.2, 0)
         r.put("booth.seat", 2.4, y - 1.2, 180)
-        t = r.put("table.cafe", 2.0, y, 0)
-        r.on(t, "top.1", "good.bowl")
-        r.on(t, "top.2", "good.cup")
+        r.supper(r.put("table.cafe", 2.0, y, 0))
     r.green(5.0, 4.4, "plant.big")
     r.green(1.0, 14.9, "plant.fern")
     r.person("crew.b", 9.4, 11.0, 270)
@@ -763,8 +776,7 @@ def hotel():
         r.hedge(x + 2.4, 7.9)
     for x in (29.5, 32.55, 38.5):
         t = r.put("table.long", x, 2.55)
-        r.on(t, "top.1", "good.cup")
-        r.on(t, "top.2", "good.bowl")
+        r.lay(t, [("meal.stew", -0.5, -0.24, 0), (("meal.eaten", "meal.plate")[x < 30], 0.5, 0.24, 180)], [("top.plant", 0, 0), ("top.caddy", 1.0, 0)])
         for s in (-1, 1):
             r.put("bench.2", x, 2.55 + s * 0.85, 0 if s > 0 else 180)
     # Tea corner: it stands with its back to the washroom.

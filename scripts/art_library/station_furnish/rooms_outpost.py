@@ -88,17 +88,12 @@ def hall():
     for y in (2.5, 6.0):
         r.put("booth.seat", 13.5, y + 1.25, 0)
         r.put("booth.seat", 13.5, y - 1.25, 180)
-        t = r.put("table.cafe", 13.5, y)
-        r.on(t, "top.1", "good.bowl")
-        r.on(t, "top.2", "good.cup")
+        r.supper(r.put("table.cafe", 13.5, y))
     t = r.put("table.long", 8.0, 4.5, 0)
-    r.on(t, "top.1", "good.bottle")
-    r.on(t, "top.2", "good.bowl")
-    r.on(t, "top.3", "good.cup")
+    r.lay(t, [("meal.stew", -1.0, -0.24, 0), ("meal.eaten", 1.0, -0.24, 0), ("meal.plate", 0, 0.24, 180), ("meal.stew", 1.0, 0.24, 180)], [("top.caddy", -0.5, 0.05), ("top.carafe", 0.45, 0)])
     for s in (-1, 1):
         for x in (-1.0, 0.0, 1.0):
             r.put("chair.cafe", 8.0 + x, 4.5 + s * 0.85, 0 if s > 0 else 180)
-    r.put("rug.6", 8.0, 4.5, 0, "fit:warm")
     r.wall("n", 0.5, ["rack.news"])
     r.green(4.5, 1.0, "plant.sword")
     r.hedge(6.5, 1.0, 180)
@@ -170,8 +165,8 @@ def bunks():
     t = r.put("table.low", 5.0, 2.5)
     r.on(t, "top.1", "good.cup")
     # What people leave behind while they sleep.
-    r.put("rack.shoes.2", 3.5, 0.5, 180)
-    r.put("bag.case", 6.8, 1.0, 20, BLUE)
+    r.put("rack.shoes.2", 7.0, 0.5, 180)
+    r.put("bag.case", 3.4, 0.9, 20, BLUE)
     r.put("bag.case", 3.4, 5.4, 70, RED)
     r.green(6.5, 7.0, "plant.sword")
     r.person("crew.c", 5.6, 4.8, 180)
