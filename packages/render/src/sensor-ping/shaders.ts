@@ -171,6 +171,7 @@ export const frontShader = {
 precision highp float;
 attribute vec3 position; // on the ring: where, how high. On the sheet: a corner
 attribute vec2 uv;       // which ping, 1 for the curtain
+uniform mat4 world; // of a mesh that stands at 0, the camera is the middle of all that is drawn
 uniform mat4 viewProjection;
 uniform vec4 pings[${MOST_PINGS}];
 uniform vec4 holds[${MOST_PINGS}];
@@ -190,7 +191,7 @@ void main(){
  vAt=on;
  vRing=vec3(uv.x,uv.y,position.y);
  vPlace=vec3(ping.x+on.x,uv.y>.5?(position.y-.35)*high:0.,ping.y+on.y);
- gl_Position=holds[i].z>.001?viewProjection*vec4(vPlace,1.):vec4(2.,2.,2.,1.);
+ gl_Position=holds[i].z>.001?viewProjection*world*vec4(vPlace,1.):vec4(2.,2.,2.,1.);
 }`,
   fragmentSource: /* glsl */ `
 precision highp float;

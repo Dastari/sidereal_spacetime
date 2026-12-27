@@ -189,7 +189,7 @@ export function createSensorPings(scene: Scene) {
       material("sensor-ping-front", frontShader, {
         attributes: ["position", "uv"],
         uniforms: [
-          ...["viewProjection", "pings", "holds", "hull"],
+          ...["world", "viewProjection", "pings", "holds", "hull"],
           ...["hue", "how", "eye"],
         ],
         needAlphaBlending: true,

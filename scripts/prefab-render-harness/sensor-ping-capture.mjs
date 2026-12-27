@@ -2,7 +2,7 @@
  * Pictures of a sensor ping (sensor-ping.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/sensor-ping-capture.mjs OUT_DIR shots.json [--port 5475] [--size 960x540] [--query "&graphics=low"]
  * shots.json: [{ "name", "place": "clear"|"grey-fog"|"plasma-storm", "view", "half", "at": [seconds after the ping, ...],
- *   "film": pictures a second (then "at" is from and to), "calm", "by" }]
+ *   "film": pictures a second (then "at" is from and to), "calm", "by", "run": JavaScript }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -63,7 +63,7 @@ try {
   console.log("ready", since());
   let place;
   for (const shot of JSON.parse(readFileSync(list, "utf8"))) {
-    const { name, at, film, place: to = "clear", ...set } = shot,
+    const { name, at, film, place: to = "clear", run: also, ...set } = shot,
       times = film
         ? Array.from(
             { length: Math.round((at[1] - at[0]) * film) },
@@ -77,9 +77,9 @@ try {
         // The place glides in over seconds of the game, and its things load: small pictures until then.
         __ping.place(${JSON.stringify(to)});
         engine.setHardwareScalingLevel(8);
-        for (let i = 0; i < 90; i++) {
+        for (let i = 0; i < 180; i++) {
           await __ping.frame(90);
-          if (i % 6 === 5) await new Promise((r) => setTimeout(r, 60));
+          if (i % 6 === 5) await new Promise((r) => setTimeout(r, 400));
         }
         engine.setHardwareScalingLevel(1);
       }
@@ -87,6 +87,12 @@ try {
     })()`);
     place = to;
     if (film) mkdirSync(`${out}/${name}`, { recursive: true });
+    // Something to try out or to ask, with the scene of the page.
+    if (also)
+      console.log(
+        name,
+        await run(`(async () => JSON.stringify(await ${also}))()`),
+      );
     let last;
     for (const [i, t] of times.entries()) {
       const data = await run(`(async () => {
