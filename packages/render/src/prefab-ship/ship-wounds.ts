@@ -1101,7 +1101,7 @@ export function createShipWoundLayer(
       }
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
-      else if (enabled && view === "flight" && !broken) readyShaders(now);
+      else if (enabled && view === "flight" && !wounds.ended) readyShaders(now);
       if (enabled) breakUp(now);
       const result = changed;
       changed = false;

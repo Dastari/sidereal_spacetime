@@ -10,6 +10,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { canAppear } from "../appear-fade";
+import { moldedLightRig } from "../molded-plastic";
 
 /** What decides which shader a mesh gets, besides its paint and its corners. */
 export interface Wears {
@@ -94,9 +95,11 @@ export function paintAhead(scene: Scene) {
     if (!now) return;
     const { stand, from, copied } = now;
     if (from.isDisposed()) return end();
-    // The rig of lights counts each mesh that it lights. This one only has to look like one of them.
-    for (const light of from.lightSources)
-      if (!stand.lightSources.includes(light)) stand.lightSources.push(light);
+    // What is torn and what flies off stands in the light of the rig. The rig counts each mesh that it
+    // lights, and this one only has to look like one of them.
+    for (const light of moldedLightRig(scene).globalLights)
+      if (light.isEnabled() && !stand.lightSources.includes(light))
+        stand.lightSources.push(light);
     if (stand.isReady(true, copied) || ++pictures > MOST_PICTURES) end();
   }
 }
