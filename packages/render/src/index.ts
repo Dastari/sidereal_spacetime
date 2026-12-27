@@ -32,6 +32,7 @@ import {
   type Sphere,
 } from "./space-projection";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
+import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
@@ -1744,6 +1745,17 @@ async function buildWorld(
         )
       : undefined;
   const mountEffects = createMountEffects(scene);
+  const struck = createStruckQuery({
+    hulls: () => remoteShips?.hulls(true) ?? [],
+    own: () =>
+      prefabBinding && !state.interior
+        ? { root: shipRoot, ...prefabBinding }
+        : undefined,
+    rocks: () => visibleBodies(performance.now()),
+    at: () => displayed,
+    station: (x, y) =>
+      !!options.sharedWorld?.placeAt?.(x, y, 2)?.includes("station"),
+  });
   const helmAim = createHelmAim();
   const trackHelm = (dt: number) =>
     helmAim.track(
@@ -4142,6 +4154,8 @@ async function buildWorld(
           stationMounts: docks.mounts,
           tools: mining.tools,
           pixelsPerM: pixelsPerM(),
+          struck,
+          pieces: renderQuality.particles ? 1 : 0.4,
         },
       ) ||
       servicing ||

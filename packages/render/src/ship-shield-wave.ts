@@ -229,6 +229,8 @@ export function createShieldWaves() {
     scale: number,
     reduced: boolean,
     cabinShip?: string,
+    /** Milliseconds until the shot is there: no field lights up before it is hit. */
+    delay: (row: ShieldImpactEvent) => number = () => 0,
   ) => {
     for (const row of rows) {
       if (row.absorbed <= 0 || (seen.get(row.key) ?? -1n) >= row.sequence)
@@ -238,9 +240,9 @@ export function createShieldWaves() {
       const target = resolve(row.shipId);
       if (!target) continue;
       seen.set(row.key, row.sequence);
-      const pulse = wave(target, row, now);
+      const pulse = wave(target, row, now + delay(row));
       if (pulse) {
-        if (waves.length >= 10) waves.shift();
+        if (waves.length >= 16) waves.shift();
         waves.push(pulse);
       }
     }
@@ -255,6 +257,7 @@ export function createShieldWaves() {
         waves.splice(k, 1);
         continue;
       }
+      if (t < 0) continue;
       const c = Math.cos(root.rotation.y),
         s = Math.sin(root.rotation.y);
       if (!reduced && pulse.ship !== cabinShip)
