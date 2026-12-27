@@ -14,8 +14,17 @@ export function createCruiseControl() {
       relation = undefined;
       throttle = 0;
     },
-    sync(currentRelation: string | undefined) {
-      if (relation !== currentRelation) this.cancel();
+    /** A missing socket cannot tell us the pilot has lost the helm. A fresh
+     * snapshot can, even while we are still waiting for the input lease. */
+    revalidate(
+      online: boolean,
+      currentRelation: string | undefined,
+      ordered: boolean,
+    ) {
+      if (!online || !this.active || (!ordered && relation === currentRelation))
+        return false;
+      this.cancel();
+      return true;
     },
     toggle(
       currentRelation: string | undefined,
@@ -43,8 +52,8 @@ export function createCruiseControl() {
       currentRelation: string | undefined,
       blocked: boolean,
     ) {
-      this.sync(blocked ? undefined : currentRelation);
-      if (manualThrottle < 0) this.cancel();
+      if (blocked || relation !== currentRelation || manualThrottle < 0)
+        this.cancel();
       return blocked ? 0 : this.active ? throttle : manualThrottle;
     },
   };
@@ -52,21 +61,42 @@ export function createCruiseControl() {
 
 /** Longest gap in power or flight readings that keeps an engaged flight. */
 export const HELM_GRACE_MS = 750;
-/** A damage or refit solve can remove one reading for a moment. Ride through it
- * for the same pilot and seat. Losing the seat, ship or connection ends at once.
- * This is convenience only. The server checks every command itself. */
+/** Measure a missing reading from the first observation of the gap. A sleeping
+ * page has no evidence that the drive was unavailable while it was asleep. */
 export function createHelmContinuity(now = () => performance.now()) {
   let held: string | undefined;
-  let readyAt = 0;
+  let missingSince: number | undefined;
   return (identity: string | undefined, ready: boolean) => {
     if (identity && ready) {
       held = identity;
-      readyAt = now();
+      missingSince = undefined;
       return identity;
     }
-    if (identity && identity === held && now() - readyAt < HELM_GRACE_MS)
-      return identity;
+    if (identity && identity === held) {
+      const at = now();
+      missingSince ??= at;
+      if (at - missingSince < HELM_GRACE_MS) return identity;
+    }
     held = undefined;
+  };
+}
+
+/** Browsers can deliver the activating press just before or just after window
+ * focus. Only the first press of that gesture belongs to the window manager. */
+export function createFlightFocus() {
+  let through = -Infinity;
+  return {
+    blur() {
+      through = Infinity;
+    },
+    focus(at: number) {
+      if (through === Infinity) through = at + 150;
+    },
+    consume(at: number) {
+      const returning = at <= through;
+      through = -Infinity;
+      return returning;
+    },
   };
 }
 

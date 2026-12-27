@@ -1,4 +1,5 @@
 /** A changed hull may have less room. Move complete, identified roots, including nested containers. */
+import { mostCrates } from "./player-shares";
 import {
   SenderError,
   type InferSchema,
@@ -7,10 +8,7 @@ import {
 import { freeFloorSpot, STATION_CARGO } from "@sidereal/sim/station-cargo";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
-import {
-  MAX_CONTAINERS_PER_SHIP,
-  MAX_TOTAL_CONTAINERS,
-} from "./cargo-containers";
+import { MAX_CONTAINERS_PER_SHIP } from "./cargo-containers";
 import { crateSealed } from "./cargo-in-beam";
 import type world from "./index";
 import { archiveRow } from "./ship-operator";
@@ -145,7 +143,7 @@ export function planReplacementStorage(
         moves.filter((m) => m.socket).length +
           taken.filter((c) => c.id.startsWith("new-")).length,
       ) >
-    BigInt(MAX_TOTAL_CONTAINERS)
+    mostCrates()
   )
     throw new SenderError("Too many crates");
   return moves;

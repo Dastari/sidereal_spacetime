@@ -1,0 +1,621 @@
+{
+  "schema": "sidereal.station-services.v1",
+  "planId": "nelcynda",
+  "planRevision": 2,
+  "revision": 1,
+  "catalog": "ship-components-v1@5",
+  "sections": [
+    {
+      "id": "plant",
+      "name": "Plant",
+      "wing": "east",
+      "rooms": ["plant", "bunks", "cabin-2", "cabin-5", "tags"],
+      "board": "board-plant",
+      "breakerKw": 150
+    },
+    {
+      "id": "fuel",
+      "name": "Ore dock",
+      "wing": "core",
+      "rooms": ["quay", "tanks", "store", "lookout", "walk"],
+      "board": "board-fuel",
+      "breakerKw": 250
+    },
+    {
+      "id": "living",
+      "name": "Crusher hall",
+      "wing": "core",
+      "rooms": ["hall", "pit", "wash", "clinic", "assay"],
+      "board": "board-living",
+      "breakerKw": 150
+    },
+    {
+      "id": "yard",
+      "name": "Breaker yard",
+      "wing": "core",
+      "rooms": [
+        "workshop",
+        "hangar-lobby",
+        "hangar-way",
+        "hangar-lobby-east",
+        "hangar-way-east",
+        "pad-bay-P1",
+        "own-hangar-P1",
+        "pad-bay-P2",
+        "own-hangar-P2"
+      ],
+      "board": "board-yard",
+      "breakerKw": 250
+    }
+  ],
+  "nodes": [
+    {
+      "id": "main",
+      "kind": "main-board",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "at": [12, -12]
+    },
+    {
+      "id": "board-plant",
+      "kind": "section-board",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "at": [23, -2]
+    },
+    {
+      "id": "board-fuel",
+      "kind": "section-board",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "at": [27.5, 31]
+    },
+    {
+      "id": "board-living",
+      "kind": "section-board",
+      "wing": "core",
+      "deck": 2,
+      "room": "hall",
+      "at": [13, 9]
+    },
+    {
+      "id": "board-yard",
+      "kind": "section-board",
+      "wing": "core",
+      "deck": 2,
+      "room": "workshop",
+      "at": [28.5, -5]
+    }
+  ],
+  "equipment": [
+    {
+      "id": "reactor-1",
+      "component": "reactor.lg",
+      "name": "Reactor",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [16, -7],
+      "quarterTurns": 0,
+      "size": [3.8, 3.8, 3.2],
+      "board": "main"
+    },
+    {
+      "id": "battery-1",
+      "component": "battery.lg",
+      "name": "Battery bank",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [22, -12],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 1.8],
+      "board": "main"
+    },
+    {
+      "id": "fuel-1",
+      "component": "fuel-tank.lg",
+      "name": "Reactor fuel",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [21.45, -7],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "main"
+    },
+    {
+      "id": "pump-1",
+      "component": "coolant-pump.lg",
+      "name": "Cooling pump 1",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [15, -11.5],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 1.4],
+      "board": "main"
+    },
+    {
+      "id": "pump-2",
+      "component": "coolant-pump.lg",
+      "name": "Cooling pump 2",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [17.2, -11.5],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 1.4],
+      "board": "main"
+    },
+    {
+      "id": "air-1",
+      "component": "life-support.lg",
+      "name": "Air plant",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [9.2, -7.5],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main"
+    },
+    {
+      "id": "core-1",
+      "component": "computer-core.lg",
+      "name": "Station computer",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "floor",
+      "at": [9, -12.5],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 2.1],
+      "board": "main"
+    },
+    {
+      "id": "radiator-1",
+      "component": "radiator.lg",
+      "name": "Radiator 1",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "roof",
+      "at": [13, -11.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main"
+    },
+    {
+      "id": "radiator-2",
+      "component": "radiator.lg",
+      "name": "Radiator 2",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "roof",
+      "at": [17, -11.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main"
+    },
+    {
+      "id": "radiator-3",
+      "component": "radiator.lg",
+      "name": "Radiator 3",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "mount": "roof",
+      "at": [21, -11.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main"
+    },
+    {
+      "id": "fuel-2",
+      "component": "fuel-tank.lg",
+      "name": "Ship fuel 1",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "mount": "roof",
+      "at": [24, 29],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "board-fuel"
+    },
+    {
+      "id": "fuel-3",
+      "component": "fuel-tank.lg",
+      "name": "Ship fuel 2",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "mount": "roof",
+      "at": [27.4, 29],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "board-fuel"
+    },
+    {
+      "id": "fuel-4",
+      "component": "fuel-tank.lg",
+      "name": "Ship fuel 3",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "mount": "roof",
+      "at": [30.8, 29],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "board-fuel"
+    },
+    {
+      "id": "radar-1",
+      "component": "radar-array.lg",
+      "name": "Radar",
+      "wing": "core",
+      "deck": 2,
+      "room": "workshop",
+      "mount": "roof",
+      "at": [15.5, -4.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 2.7],
+      "board": "board-yard"
+    },
+    {
+      "id": "beacon-1",
+      "component": "relay-beacon.md",
+      "name": "Relay beacon",
+      "wing": "core",
+      "deck": 2,
+      "room": "workshop",
+      "mount": "roof",
+      "at": [27.5, -4.5],
+      "quarterTurns": 0,
+      "size": [2, 2, 3.38],
+      "board": "board-yard"
+    }
+  ],
+  "routes": [
+    {
+      "id": "power:main:board-plant",
+      "channel": "power",
+      "from": "main",
+      "to": "board-plant",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:main:board-fuel",
+      "channel": "power",
+      "from": "main",
+      "to": "board-fuel",
+      "trunk": "LG",
+      "joint": "core-east"
+    },
+    {
+      "id": "power:board-fuel:board-living",
+      "channel": "power",
+      "from": "board-fuel",
+      "to": "board-living",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-living:board-yard",
+      "channel": "power",
+      "from": "board-living",
+      "to": "board-yard",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main:board-plant",
+      "channel": "data",
+      "from": "main",
+      "to": "board-plant",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main:board-fuel",
+      "channel": "data",
+      "from": "main",
+      "to": "board-fuel",
+      "trunk": "MD",
+      "joint": "core-east"
+    },
+    {
+      "id": "data:board-fuel:board-living",
+      "channel": "data",
+      "from": "board-fuel",
+      "to": "board-living",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-living:board-yard",
+      "channel": "data",
+      "from": "board-living",
+      "to": "board-yard",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main:board-plant",
+      "channel": "ventilation",
+      "from": "main",
+      "to": "board-plant",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:main:board-fuel",
+      "channel": "ventilation",
+      "from": "main",
+      "to": "board-fuel",
+      "trunk": "LG",
+      "joint": "core-east"
+    },
+    {
+      "id": "ventilation:board-fuel:board-living",
+      "channel": "ventilation",
+      "from": "board-fuel",
+      "to": "board-living",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-living:board-yard",
+      "channel": "ventilation",
+      "from": "board-living",
+      "to": "board-yard",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:main:reactor-1",
+      "channel": "power",
+      "from": "main",
+      "to": "reactor-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main:reactor-1",
+      "channel": "data",
+      "from": "main",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:reactor-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main:reactor-1",
+      "channel": "fuel",
+      "from": "main",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main:battery-1",
+      "channel": "power",
+      "from": "main",
+      "to": "battery-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main:battery-1",
+      "channel": "data",
+      "from": "main",
+      "to": "battery-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:battery-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "battery-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main:fuel-1",
+      "channel": "fuel",
+      "from": "main",
+      "to": "fuel-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main:pump-1",
+      "channel": "power",
+      "from": "main",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main:pump-1",
+      "channel": "data",
+      "from": "main",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:pump-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main:pump-2",
+      "channel": "power",
+      "from": "main",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main:pump-2",
+      "channel": "data",
+      "from": "main",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:pump-2",
+      "channel": "coolant",
+      "from": "main",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main:air-1",
+      "channel": "power",
+      "from": "main",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main:air-1",
+      "channel": "data",
+      "from": "main",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:air-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main:air-1",
+      "channel": "ventilation",
+      "from": "main",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main:core-1",
+      "channel": "power",
+      "from": "main",
+      "to": "core-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:main:core-1",
+      "channel": "data",
+      "from": "main",
+      "to": "core-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main:radiator-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "radiator-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "coolant:main:radiator-2",
+      "channel": "coolant",
+      "from": "main",
+      "to": "radiator-2",
+      "trunk": "LG"
+    },
+    {
+      "id": "coolant:main:radiator-3",
+      "channel": "coolant",
+      "from": "main",
+      "to": "radiator-3",
+      "trunk": "LG"
+    },
+    {
+      "id": "fuel:main:fuel-2",
+      "channel": "fuel",
+      "from": "main",
+      "to": "fuel-2",
+      "trunk": "MD",
+      "joint": "core-east"
+    },
+    {
+      "id": "fuel:main:fuel-3",
+      "channel": "fuel",
+      "from": "main",
+      "to": "fuel-3",
+      "trunk": "MD",
+      "joint": "core-east"
+    },
+    {
+      "id": "fuel:main:fuel-4",
+      "channel": "fuel",
+      "from": "main",
+      "to": "fuel-4",
+      "trunk": "MD",
+      "joint": "core-east"
+    },
+    {
+      "id": "power:board-yard:radar-1",
+      "channel": "power",
+      "from": "board-yard",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-yard:radar-1",
+      "channel": "data",
+      "from": "board-yard",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main:radar-1",
+      "channel": "coolant",
+      "from": "main",
+      "to": "radar-1",
+      "trunk": "SM",
+      "joint": "core-east"
+    },
+    {
+      "id": "power:board-yard:beacon-1",
+      "channel": "power",
+      "from": "board-yard",
+      "to": "beacon-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-yard:beacon-1",
+      "channel": "data",
+      "from": "board-yard",
+      "to": "beacon-1",
+      "trunk": "SM"
+    }
+  ],
+  "roomLoadKw": {
+    "tanks": 40,
+    "workshop": 40,
+    "hall": 15,
+    "pad-bay-P1": 30,
+    "own-hangar-P1": 30,
+    "pad-bay-P2": 30,
+    "own-hangar-P2": 30
+  },
+  "consoles": [
+    {
+      "id": "power-console-plant",
+      "wing": "east",
+      "deck": 2,
+      "room": "plant",
+      "kind": "power-console",
+      "at": [11.5, -4.5],
+      "rotationDeg": 0,
+      "size": [2, 1.2, 1.1]
+    }
+  ]
+}

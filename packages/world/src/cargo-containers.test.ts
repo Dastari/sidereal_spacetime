@@ -11,6 +11,8 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { cratesInWorld, cratesOfOne } from "@sidereal/content/economy-private";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import * as power from "./ship-power";
 import { planToShipMetres } from "@sidereal/sim/prefab-deck-objects";
@@ -351,6 +353,35 @@ describe("multi-size ship cargo containers (#186)", () => {
         (c: any) => f.db.inventoryContainer.id.find(c.id).name,
       ),
     ).toEqual(names);
+  });
+
+  it("stops a player at their share of the crates, and everybody at the most of the world", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    const place = (n: number) =>
+        placeCargoContainer(f.ctx, {
+          shipId: f.shipId,
+          deckId: f.deckId,
+          sizeClass: "cargo-crate-small",
+          x: n,
+          y: 0,
+          quarterTurns: 0,
+          label: "Parts",
+          expectedRevision: f.db.ship.id.find(f.shipId).revision,
+          operationId: `share-${n}`,
+        }),
+      only = (setting: typeof cratesOfOne, n: number, act: () => void) =>
+        withEconomyFactors({ [setting.id]: { price: setting.factor(n) } }, act);
+    place(0);
+    place(1);
+    // Those above a smaller share stay.
+    only(cratesOfOne, 1, () =>
+      expect(() => place(2)).toThrow("for one player: 1"),
+    );
+    expect(f.db.shipCargoContainer.rows).toHaveLength(2);
+    only(cratesInWorld, 2, () => expect(() => place(2)).toThrow("no room"));
+    only(cratesOfOne, 3, () => place(2));
+    expect(f.db.shipCargoContainer.rows).toHaveLength(3);
   });
 
   it("places containers with bounds/overlap/CAS/idempotency checks and scopes ownShipCargoContainers by ACL", () => {
@@ -1241,6 +1272,46 @@ it("a stack keeps its marks in a crate, and joins only stacks with the same mark
   put(cells, 2);
   expect(db.inventoryItem.id.find("plain").quantity).toBe(4);
   expect(db.inventoryItem.id.find(part.id).quantity).toBe(5);
+
+  // A purchase cannot inherit sale XP or trial eligibility from its neighbours.
+  const metal = "iron-ingot";
+  for (const [x, source] of ["shop", "crafted", "created"].entries()) {
+    const id = "metal-" + source;
+    db.inventoryItem.insert({
+      ...part,
+      id,
+      definitionId: metal,
+      x,
+      y: 2,
+      containerId: "pockets-owner",
+      characterId: "char-owner",
+      quantity: 4,
+    });
+    db.inventoryItemPin.insert({
+      ...pin,
+      itemId: id,
+      definitionId: metal,
+      itemRevision: 1n,
+      source,
+    });
+    put(id, 2);
+  }
+  const metals = () =>
+    db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId === crate && i.definitionId === metal,
+    );
+  expect(metals()).toHaveLength(3);
+  put("metal-shop", 2);
+  expect(
+    metals().map((i: Row) => [
+      db.inventoryItemPin.itemId.find(i.id).source,
+      i.quantity,
+    ]),
+  ).toEqual([
+    ["shop", 4],
+    ["crafted", 2],
+    ["split", 2],
+  ]);
 
   // The rest of the marked stack joins, and leaves nothing behind.
   put(cells, 5);

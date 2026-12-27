@@ -1158,11 +1158,9 @@ export function visibleShipDockingLinks(ctx: ReadContext) {
   if (!origin) return [];
   const { admitted } = origin;
   const out = [];
-  let examined = 0;
   for (const row of ctx.db.shipDockingLink.by_system.filter(
     admitted.systemId,
   )) {
-    if (++examined > 128) break;
     if (row.state !== "docked") continue;
     const center = origin.point;
     const motionA = shipMotionOf(ctx.db, row.shipAId);

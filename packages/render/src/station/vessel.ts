@@ -60,6 +60,7 @@ import {
   attachStationMachines,
   stationPiecesWithoutMachineParts,
 } from "../station-machines";
+import { createStationFailingLights } from "../station-failing-lights";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -226,8 +227,13 @@ export function createStationVessel(
   };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
+  const failing = createStationFailingLights(view.station.plan, view.materials);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
+  let gestures: { id: string; x: number; y: number }[] | undefined;
+  const gesture = (id: string, x: number, y: number) => {
+    (gestures ??= []).push({ id, x, y });
+  };
   const cameras = attachStationCameras(
     scene,
     parent,
@@ -330,7 +336,8 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
-      state.stationAudio?.({ ...ways.moment(at), faults });
+      state.stationAudio?.({ ...ways.moment(at), faults, gestures });
+      gestures = undefined;
       faults = [];
     },
     /** What the prediction must not mistake for a relocation: the deck changes
@@ -488,6 +495,10 @@ export function createStationVessel(
       );
       if (lit) view.setDark((dark = lights.dark()));
       const sharedMs = live ? ways.nowMs() : Date.now();
+      const sagged = failing?.update(
+        sharedMs,
+        state.reducedMotion || state.reducedFlash,
+      );
       const charged = batteries?.update(state.stationWays?.batteries, {
         dt,
         nowMs: sharedMs,
@@ -523,13 +534,21 @@ export function createStationVessel(
         state.reducedMotion,
       );
       changed =
-        cooled || lit || charged || moved || carried || warned || changed;
+        cooled ||
+        lit ||
+        sagged ||
+        charged ||
+        moved ||
+        carried ||
+        warned ||
+        changed;
       shops.captains(
         state.captains?.filter((r) => r.stationId === input.id) ?? [],
       );
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
+          gesture: live && state.stationAudio ? gesture : undefined,
           deck: frame.deck,
           people: [
             { id: "self", at: [at.x, at.y] },
@@ -637,7 +656,10 @@ export function createStationVessel(
         list:
           deck === undefined
             ? []
-            : stationPageScreens(view.station)
+            : [
+                ...stationPageScreens(view.station),
+                ...(state.pageScreens?.machines ?? []),
+              ]
                 .filter(
                   (place) =>
                     place.deck === deck && view.rooms.visible.has(place.room),
