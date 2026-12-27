@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { roofHeight } from "../station-docking";
-import {
-  stationBerthSigns,
-  stationRoofCodes,
-} from "../station-docking/roof-codes";
+import { stationRoofCodes } from "../station-docking/roof-codes";
+import { stationPrintsBesideCodes } from "../station/roof-fields";
 import { roofParts } from "./roof-parts";
 import type { KitRoofTile } from "./roof-tiles";
 
@@ -26,16 +24,23 @@ it("puts parts and painted edges on the plates of a roof, and none on its letter
     expect(x >= 10 && x < 18 && y >= 2 && y < 6).toBe(false);
 });
 
-it("writes the number beside each airlock of a small station only", () => {
-  const [tumbe, keystone] = ["tumbe", "keystone"].map((id) =>
-      STATION_PLANS.find((plan) => plan.id === id)!,
-    ),
-    signs = stationBerthSigns(tumbe!);
-  expect(signs.map(({ text }) => text)).toEqual(["T1", "T2"]);
-  // At the height of the roof, in a turned wing too: lower the cornice covers them.
-  for (const { roofAt } of signs)
-    expect(roofHeight(tumbe!, roofAt)).toBe(tumbe!.deckPitchM);
-  expect(stationBerthSigns(keystone!)).toEqual([]);
+it("carries the number of every berth once, on a roof, large enough for the helm", () => {
+  for (const plan of STATION_PLANS) {
+    const codes = stationRoofCodes(plan),
+      prints = stationPrintsBesideCodes(plan);
+    for (const { id, kind } of plan.berths) {
+      if (kind === "eva") continue;
+      const caps = [
+        ...codes.filter(({ berth }) => berth.id === id),
+        ...prints.filter(
+          (print) => print.kind === "berth" && print.text === id,
+        ),
+      ].map(({ cap }) => cap);
+      expect(caps, `${plan.id} ${id}`).toHaveLength(1);
+      // At the middle zoom of the helm that is some ten pixels on a small screen.
+      expect(caps[0], `${plan.id} ${id}`).toBeGreaterThan(2.4);
+    }
+  }
 });
 
 it("keeps the code of a berth clear of a higher roof behind it", () => {
