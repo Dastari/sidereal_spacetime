@@ -28,6 +28,7 @@ import {
   stationFurnishFixtures,
   stationFurnishRow,
 } from "./furnish";
+import { stationWornPieces, WORN_GROUP } from "./worn";
 import pieceFiles from "./piece-files.json";
 
 /** Which file a piece is in. A test compares the list with the files. */
@@ -77,6 +78,7 @@ export function stationFurnishFiles(
     for (const piece of piecesOfFixture({ id, kind, size, group, material }))
       used.add(piece);
   }
+  if (station.rooms.get(roomId)?.mood) used.add(pieceFiles[WORN_GROUP][0]!);
   files = [...new Set([...used].flatMap((piece) => FILE_OF.get(piece) ?? []))];
   rooms.set(roomId, files);
   return files;
@@ -165,10 +167,18 @@ export const stationPlantAssets = { kit: loader.kit, ready: loader.ready };
 /** Furniture is left out, and a fixture plain, when its file could not be had. */
 export function stationFurnishPiecesOf(
   kit: StationKit,
-): Pick<StationPieceSet, "dress" | "fixture"> {
+): Pick<StationPieceSet, "dress" | "fixture" | "worn" | "scenery"> {
   const plain = createStationPieces();
   return {
     dress: stationFurnishDress(kit, { pages: true }),
+    worn: stationWornPieces(kit),
+    scenery(sink, [piece, x, y, z, turnDeg, scale], far) {
+      if (kit.has(piece))
+        kit.stamp(sink, piece, x, y, z, (turnDeg * Math.PI) / 180, {
+          lod: far ? 1 : 0,
+          stretch: [scale, scale, scale],
+        });
+    },
     fixture: Object.fromEntries(
       Object.entries(stationFurnishFixtures(kit)).map(([kind, draw]) => [
         kind,

@@ -172,6 +172,7 @@ export function setPirateBase(
         : { stock: ships + PIRATES.spare, stockMicros: now }),
       restMicros: old?.restMicros ?? 0n,
       loot: old?.loot ?? 0,
+      gearMisses: old?.gearMisses ?? 0,
     };
   if (old) db.pirateBase.id.update(row);
   else db.pirateBase.insert(row);

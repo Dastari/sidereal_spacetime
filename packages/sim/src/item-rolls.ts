@@ -5,6 +5,7 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { KEEPSAKE_EFFECTS } from "@sidereal/content/item-effects";
 import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   ITEM_LEVELS,
@@ -90,6 +91,8 @@ export function uniqueItem(
   source: RollSource,
 ): ItemRoll | undefined {
   const m = uniqueModel(definitionId);
+  // Spend one secondary line on the power before distributing the remainder.
+  // Existing grants keep their stored rolls.
   return (
     m &&
     drawItem(
@@ -98,6 +101,8 @@ export function uniqueItem(
       level,
       source,
       uniqueQuality(definitionId)!,
+      undefined,
+      Object.hasOwn(KEEPSAKE_EFFECTS, definitionId) ? 1 : 0,
     )
   );
 }
@@ -110,6 +115,7 @@ export function drawItem(
   source: RollSource,
   quality: ItemQuality | QualityWeights,
   ordered?: readonly ItemStat[],
+  spentLines = 0,
 ): ItemRoll {
   const next = createSeededPrng(seed),
     // Always consume the draw, including when the quality is pinned for replay.
@@ -117,17 +123,18 @@ export function drawItem(
   const q = typeof quality === "string" ? quality : rollQuality(unit, quality),
     itemLevel = settledItemLevel(m, level, source),
     budget = QUALITY_BUDGET[q],
+    lines = budget.lines - spentLines,
     base = basePoints(m, itemLevel);
   const pool = [...m.pool],
     picked: ItemStat[] = [];
-  while (picked.length < budget.lines && pool.length)
+  while (picked.length < lines && pool.length)
     picked.push(...pool.splice(Math.floor(next() * pool.length), 1));
   const wanted = ordered?.filter((s) => m.pool.includes(s)) ?? [];
   if (wanted.length >= picked.length)
     picked.splice(0, picked.length, ...wanted.slice(0, picked.length));
   const weights = picked.map(() => 1 + (next() * 2 - 1) * LINE_SPREAD),
     whole = weights.reduce((a, b) => a + b, 0),
-    share = base * budget.line * budget.lines;
+    share = base * budget.line * lines;
   const points: StatPoints = { [m.main]: mainPoints(m, itemLevel, q) };
   picked.forEach((stat, i) => {
     points[stat] = cents((share * weights[i]) / whole);
