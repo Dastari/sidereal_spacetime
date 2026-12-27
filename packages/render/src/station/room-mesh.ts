@@ -593,6 +593,9 @@ export function* stationRoomSteps(
               // A hundred stands in one room: the simple one does.
               far:
                 far || (roomId === ARMOURY_ROOM && row[0] === "stand.armour"),
+              underGuide:
+                plan.id === "keystone" &&
+                (roomId === "lounge" || roomId === "promw"),
               free: free.has(`${row[1]},${row[2]}`),
             }),
         },
