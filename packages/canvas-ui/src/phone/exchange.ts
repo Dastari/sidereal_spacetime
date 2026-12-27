@@ -39,7 +39,8 @@ export function chatPage(
         ? undefined
         : {
             id: "chat-channels",
-            label: current.label + " ▾",
+            label: current.label,
+            trailingIcon: "chevron-down",
             onActivate: toggle,
           },
     },

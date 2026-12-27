@@ -208,7 +208,8 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
         bounds: floor.bounds,
         areas: floor.rooms.map((rm) => ({
           id: `room:${rm.id}`,
-          name: rm.name,
+          // The name stands in the corner below: people stand in the middle.
+          label: rm.name,
           color: rm.color,
           press: false,
           loops: [rm.outline.map(({ x, y }) => [x, y] as const)],
@@ -302,11 +303,58 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
                 action: () => floor.round!.choose!(i),
               });
           }
+          /** Every name and body on the floor: no word stands on another. */
+          const taken: Rect[] = floor.people.map((person) => {
+            const at = project(person);
+            return { x: at.x - 12, y: at.y - 12, w: 24, h: 24 };
+          });
+          const free = (q: Rect) =>
+            taken.every(
+              (t) =>
+                q.x >= t.x + t.w ||
+                t.x >= q.x + q.w ||
+                q.y >= t.y + t.h ||
+                t.y >= q.y + q.h,
+            );
+          const lit = (person: { id: string }) =>
+            person.id === p.selected ||
+            ui.hover === `${id}-person-${person.id}`;
+          // The chosen one first: its name always finds a place.
+          const names = [...floor.people]
+            .sort((a, b) => +lit(b) - +lit(a))
+            .flatMap((person) => {
+              const at = project(person),
+                label = person.name.toUpperCase(),
+                w = textWidth(ui, label, 12) + 4,
+                places = [
+                  { x: at.x - w / 2, y: at.y + 13 },
+                  { x: at.x - w / 2, y: at.y - 27 },
+                  { x: at.x + 15, y: at.y - 7 },
+                  { x: at.x - 15 - w, y: at.y - 7 },
+                ].map((q) => ({ ...q, w, h: 14 })),
+                box =
+                  places.find(free) ?? (lit(person) ? places[0] : undefined);
+              if (!box) return [];
+              taken.push(box);
+              return [{ label, box, lit: lit(person) }];
+            });
+          for (const room of floor.rooms) {
+            const spots = room.outline.map(project),
+              x = Math.min(...spots.map((q) => q.x)) + 7,
+              y = Math.min(...spots.map((q) => q.y)) + 5,
+              w = textWidth(ui, room.name, 13);
+            if (
+              x + w + 4 < Math.max(...spots.map((q) => q.x)) &&
+              y + 18 < Math.max(...spots.map((q) => q.y)) &&
+              free({ x, y, w, h: 16 })
+            )
+              drawText(ui, room.name, x, y, { size: 13, color: palette.muted });
+          }
           for (const person of floor.people) {
             const at = project(person),
               key = `${id}-person-${person.id}`,
               on = person.id === p.selected,
-              lit = on || ui.hover === key;
+              bright = lit(person);
             // Facing indicator (0 = +Y, counter-clockwise => screen (-sin, -cos))
             const dx = -Math.sin(person.facing),
               dy = -Math.cos(person.facing);
@@ -322,7 +370,7 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
             c.arc(at.x, at.y, 11, 0, Math.PI * 2);
             c.fillStyle = "#061527";
             c.fill();
-            c.strokeStyle = lit ? palette.gold : person.color;
+            c.strokeStyle = bright ? palette.gold : person.color;
             c.lineWidth = on ? 2.2 : 1.5;
             c.stroke();
             c.restore();
@@ -331,14 +379,8 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
               ui,
               { x: at.x - 7, y: at.y - 7, w: 14, h: 14 },
               person.icon,
-              { color: lit ? palette.gold : person.color },
+              { color: bright ? palette.gold : person.color },
             );
-            const label = person.name.toUpperCase(),
-              tw = textWidth(ui, label, 10);
-            drawText(ui, label, at.x - tw / 2, at.y + 13, {
-              size: 10,
-              color: lit ? palette.text : alpha(palette.text, 0.85),
-            });
             if (p.placing) continue;
             pushControl(ui, {
               id: key,
@@ -359,6 +401,11 @@ export function createDeveloperPeople(ui: CanvasUI, id: string) {
                 : {}),
             });
           }
+          for (const { label, box, lit } of names)
+            drawText(ui, label, box.x + 2, box.y, {
+              size: 12,
+              color: lit ? palette.text : alpha(palette.text, 0.85),
+            });
           if (p.placing) {
             const { x, y } = ui.pointerPosition();
             if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) {
