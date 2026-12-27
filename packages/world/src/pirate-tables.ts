@@ -41,6 +41,7 @@ export const pirateShip = table(
     stuckMicros: t.u64(),
     /** Since when no player has been near; 0: somebody is. */
     aloneMicros: t.u64(),
+    laneShooters: t.array(t.string()).default([]),
   },
 );
 /** For everybody aboard the ship it watches, warns or fights. Stage `hunting`: it shoots at a supply ship, and
