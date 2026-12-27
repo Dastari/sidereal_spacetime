@@ -201,13 +201,22 @@ export const trialPlaces = defineSetting({
   min: 1,
   max: 16,
 });
+export const radioRange = defineSetting({
+  id: "chat:radio",
+  group: "Chat",
+  name: "Radio range",
+  unit: "m",
+  base: 5000,
+  min: 1,
+  max: 100000,
+});
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
   .filter(
     ({ id, visible }) =>
       !visible &&
-      /^setting:(trial|entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+      /^setting:(chat|trial|entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
         id,
       ),
   )
