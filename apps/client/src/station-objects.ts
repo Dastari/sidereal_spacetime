@@ -15,7 +15,12 @@ import {
 } from "@sidereal/content/faction-emblems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { NPC_MANNER_TEXT, npcId, npcIn } from "@sidereal/content/npcs";
+import {
+  NPC_MANNER_TEXT,
+  npcId,
+  npcIn,
+  npcProfile,
+} from "@sidereal/content/npcs";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -66,6 +71,7 @@ import { storeName } from "./station-factory";
 export { STATION_THING_PREFIX };
 
 export interface StationObjectsInput {
+  captains?: readonly { npcId: string; room: string; x: number; y: number }[];
   spot: StationSpot & {
     station: { name: string; factionId: string; stationId: string };
   };
@@ -570,8 +576,11 @@ export function stationObjectDetails(
       const shop = STATION_SHOPS.find(
           (s) => s.id === id && s.planId === plan.id,
         ),
-        npc = npcIn(plan, npcId(plan.id, id)),
-        place = npc && npcPlaces(station).get(npc.id);
+        captain = input.captains?.find((c) => c.npcId === id),
+        npc = captain ? npcProfile(id) : npcIn(plan, npcId(plan.id, id)),
+        place = captain
+          ? { ...captain, rooms: [captain.room] }
+          : npc && npcPlaces(station).get(npc.id);
       if (!npc || !place) return undefined;
       const text = stationThingText("person", "staff");
       return details(

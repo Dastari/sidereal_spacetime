@@ -1,3 +1,5 @@
+import { MASTERS } from "./captains";
+export { MASTERS };
 /**
  * The people of the stations (#877): who somebody is, for everything that shows
  * them or talks with them. Public facts only. Everybody comes from their id, so
@@ -249,7 +251,9 @@ export const hearPeople = (plan: PeoplePlan) =>
     ? heard.set(plan.id, profilesOf(plan))
     : heard.delete(plan.id));
 export const npcProfile = (id: string) =>
-  heard.get(id.slice(0, id.indexOf(".")))?.get(id) ?? PROFILES.get(id);
+  heard.get(id.slice(0, id.indexOf(".")))?.get(id) ??
+  PROFILES.get(id) ??
+  MASTERS.find((m) => m.id === id)?.profile;
 /** Those who ship with the game: what a story may name. */
 export const npcsOf = (planId: string) =>
   [...PROFILES.values()].filter((npc) => npc.at.planId === planId);
