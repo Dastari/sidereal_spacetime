@@ -53,6 +53,7 @@ import {
   BUILD_PRICES,
   buildRooms,
   cargoBoxes,
+  ONLY_OWNER_DISMANTLES,
   createBuildSite,
   inBox,
   isMachineKind,
@@ -478,6 +479,8 @@ export function openBuildLineService(
     site: BuildSite;
     seenJson: string;
     paid: Record<string, Bill>;
+    /** The machines that only the owner of the ship may take away. */
+    kept: string[];
     /** All that stands in the room, without the people in it. */
     standing: string;
   };
@@ -585,6 +588,10 @@ export function openBuildLineService(
       site,
       seenJson: mine?.row.layoutJson ?? "",
       paid: JSON.parse(mine?.row.paidJson ?? "{}"),
+      kept:
+        mine && !mine.row.mayOrder
+          ? mine.layout.machines.map(({ id }) => id)
+          : [],
       standing: JSON.stringify([
         room.id,
         read.document?.length,
@@ -700,6 +707,8 @@ export function openBuildLineService(
     }
     const hover = hovered(now, draft.layout);
     const next = hover && site.draft([...edits, hover]);
+    if (next?.back.some((id) => now.kept.includes(id)))
+      next.problem ??= ONLY_OWNER_DISMANTLES;
     const good = next && !next.problem && !lock ? next : draft;
     const gone = only(site.layout, new Set(good.removed));
     const wrong = hover && (lock || next?.problem) ? alone(hover) : {};

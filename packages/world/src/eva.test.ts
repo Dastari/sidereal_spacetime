@@ -296,7 +296,7 @@ function fixture() {
     constructionDeck: table("id"),
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionPilotSeat: table("characterId"),
-    constructionPassengerVisit: table("characterId"),
+    constructionPassengerVisit: table("characterId", { by_ship: "shipId" }),
     constructionPassengerGrant: table("id", {
       by_ship: "shipId",
       by_owner: "owner",
