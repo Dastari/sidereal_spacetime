@@ -14,7 +14,8 @@ import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { createShipWoundLayer } from "./ship-wounds";
 import { createRemoteDarkness } from "./remote-dark";
 import { wreckFloor } from "./wreck-floor";
-import { tearsOf, tornMesh } from "./wreck-hull";
+import { tornMesh } from "./wreck-hull";
+import { inTear, tear, tearsOf } from "./wreck-tears";
 
 const catalog = prefabComponentCatalogFor("ship-components-v1@4");
 function finish<T>(work: Generator<void, T>) {
@@ -35,12 +36,17 @@ test("a mesh loses exactly what lies in the hole, and its paint is burnt", () =>
     "color",
     new Float32Array(plate.getTotalVertices() * 4).fill(0.8),
   );
-  const [hole] = tearsOf(
-      { hull: [], radiusM: 5 } as never,
-      [{ at: [1, -1], half: [2, 1.5], angle: 0.3 }],
-      () => true,
+  const hole = tear(
+      [1, 1],
+      [
+        [-1, 0.2],
+        [2.6, -0.4],
+        [3, 1.7],
+        [0.4, 2.4],
+      ],
+      1,
     ),
-    { value } = finish(tornMesh(plate, Matrix.Identity(), [hole!], () => 1)),
+    { value } = finish(tornMesh(plate, Matrix.Identity(), [hole], () => 1)),
     { positions: p, indices, data } = value!;
   const area = (at: (i: number) => readonly number[], n: number) => {
     let sum = 0;
@@ -53,7 +59,7 @@ test("a mesh loses exactly what lies in the hole, and its paint is burnt", () =>
     }
     return sum;
   };
-  const { outline } = hole!,
+  const { outline } = hole,
     gone = area(
       (i) => (i % 3 ? outline[((i / 3) | 0) + (i % 3)]! : outline[0]!),
       (outline.length - 2) * 3,
@@ -84,11 +90,8 @@ test("every ship breaks at its edge, so that its outline tells it from far away"
     expect(beyond.length, id).toBeGreaterThan(2);
     // An outer door keeps its wall.
     for (const { hatch } of hull.entries)
-      for (const { at, reach } of tears)
-        expect(
-          Math.hypot(at[0] - hatch[0], at[1] + hatch[1]),
-          id,
-        ).toBeGreaterThan(reach);
+      for (const one of tears)
+        expect(inTear(one, hatch[0], -hatch[1], 0.6), id).toBe(false);
   }
 });
 
