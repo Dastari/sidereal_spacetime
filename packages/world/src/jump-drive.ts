@@ -1,3 +1,4 @@
+import {arrivalDuration} from "./arrival-ready";
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
@@ -1031,7 +1032,7 @@ export function stepShipJumpDrives(
       {
         phase: row.phase,
         phaseStartedAtMicros: row.phaseStartedAtMicros,
-        phaseDurationMicros: row.phaseDurationMicros,
+        phaseDurationMicros: row.phase==="transit"?arrivalDuration(ctx,row.shipId,row.phaseStartedAtMicros,row.phaseDurationMicros,()=>convoyOf(row.shipId)):row.phaseDurationMicros,
         lastSteppedMicros: row.lastSteppedMicros,
         cooldownUntilMicros: row.cooldownUntilMicros,
         energyChargedMJ: row.energyChargedMJ,
@@ -1240,6 +1241,7 @@ export function stepShipJumpDrives(
 
     if (
       phaseChanged ||
+      next.phaseDurationMicros!==row.phaseDurationMicros||
       chargedChanged ||
       fuelChanged ||
       arrivalChanged ||

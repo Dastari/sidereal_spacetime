@@ -30,6 +30,12 @@ export function aboardArrival({ db, sender }: ReadContext) {
     !db.worldSystem.id.find(row.systemId)
   )
     return;
+  if(row.mode==="cruise"){
+    const cruise=db.shipTransit.shipId.find(row.shipId);
+    if(!cruise||cruise.reason||cruise.systemId!==admission.systemId||row.systemId!==cruise.systemId)return;
+    if(!cruise.ending&&(cruise.goalX!==row.x||cruise.goalY!==row.y))return;
+    return row;
+  }
   const flight =
     row.mode === "drive"
       ? db.shipJumpDrive.shipId.find(row.shipId)

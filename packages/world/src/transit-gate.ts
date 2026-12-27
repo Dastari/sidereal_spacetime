@@ -22,6 +22,7 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
+import {arrivalDuration} from "./arrival-ready";
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { wildArrival } from "./jump-arrival";
 import { dropJets } from "./shown-figures";
@@ -2179,7 +2180,9 @@ export function stepTransitGatesTick(ctx: Context): number {
           }
         : stateRow,
     );
-    const step = stepTransitGate(simState, env, now);
+    const clock=simState.phase==="transit"&&simState.activeShipId?
+      arrivalDuration(ctx,simState.activeShipId,simState.phaseStartedAtMicros,simState.phaseDurationMicros):simState.phaseDurationMicros;
+    const step = stepTransitGate(clock===simState.phaseDurationMicros?simState:{...simState,phaseDurationMicros:clock}, env, now);
     if (step.state.phase === "transit" && step.state.activeShipId) {
       const target = wayOutOf(ctx, structure);
       // An unpredictable exit does not grant a look at the other gate's neighbourhood.

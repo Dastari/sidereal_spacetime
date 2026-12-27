@@ -4,6 +4,8 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import {advanceArrival,endArrival} from "./arrival-flight";
+import {cruiseArrival} from "./arrival-cruise";
+import {arrivalDuration,arrivalReady} from "./arrival-ready";
 import {ownArrivalScenery} from "./arrival-scenery";
 
 function flight(index = 0) {
@@ -53,11 +55,12 @@ function flight(index = 0) {
     evaBody:{characterId:{find:():unknown=>undefined}},
     shipArrivalRocks:{shipId:{find:()=>sample,delete:()=>{sample=undefined;}},insert:(row:unknown)=>{sample=row;}},
     activeCharacterSession: { owner: { find: () => ({ characterId: id }) } },
-    character: { id: { find: () => actor } },
+    character: { id: { find: () => actor },by_ship:{filter:()=>[actor]} },
     worldAdmission: { characterId: { find: () => admission } },
     worldSystem: { id: { find: () => ({}) } },
     shipWorldMotion: { shipId: { find: () => ({ systemId: "start" }) } },
     shipJumpDrive: { shipId: { find: () => drive } },
+    shipTransit:{shipId:{find:()=>({systemId:"start",goalX:1000,goalY:0,reason:"",ending:""})}},
     stationVisit: { characterId: { find: () => undefined } },
     stationPlanHost: { by_system: { filter: () => stations } },
     stationTester: { owner: { find: (): unknown => undefined } },
@@ -105,7 +108,7 @@ function flight(index = 0) {
     return ownArrivalScenery(ctx);
   };
   return {
-    tick,
+    tick,ctx,timestamp,
     actor,
     admission,
     db,
@@ -170,4 +173,52 @@ test("sixty simultaneous crossings stay bounded by one row per ship per stage", 
   expect(
     trips.every((t) => t.db.shipArrival.shipId.update.mock.calls.length === 5),
   ).toBe(true);
+});
+
+test("a slow crew can extend only the final approach, never past the server maximum",()=>{
+ const {tick,drive,ctx,timestamp,db,actor}=flight();
+ drive.phaseDurationMicros=10_000_000n;
+ tick(0);
+ arrivalReady(ctx,100n);
+ expect(db.shipArrival.shipId.update).not.toHaveBeenCalled();
+ tick(6_000_000);
+ const approach=(duration=drive.phaseDurationMicros,left=1_450_000n)=>{
+  timestamp.microsSinceUnixEpoch=100n+duration-left;
+  return arrivalDuration(ctx,actor.shipId,100n,duration);
+ };
+ const normal=drive.phaseDurationMicros;
+ expect(approach(normal,1_000_000n)).toBe(normal);
+ expect(approach(normal,2_000_000n)).toBe(normal);
+ expect(approach()).toBe(normal+500_000n);
+ let length=normal;
+ for(let i=0;i<20;i++)length=approach(length);
+ expect(length-normal).toBe(2_000_000n);
+ arrivalReady(ctx,99n);
+ expect(approach()).toBeGreaterThan(normal);
+ actor.connected=false;
+ arrivalReady(ctx,100n);
+ expect(approach()).toBe(normal);
+ actor.connected=true;
+ expect(approach()).toBeGreaterThan(normal);
+ arrivalReady(ctx,100n);
+ arrivalReady(ctx,100n);
+ expect(approach()).toBe(normal);
+ expect(db.shipArrival.shipId.update.mock.calls).toHaveLength(2);
+});
+
+test("a guided run pages only the final approach and drops the preview immediately on exit",()=>{
+ const {ctx,timestamp,read,actor}=flight();
+ const row={shipId:actor.shipId,systemId:"start",goalX:1000,goalY:0,reason:"",ending:"",speed:200000};
+ const ship={systemId:"start",x:-4_000_000,y:0,heading:0};
+ const run={row,ship,ceiling:200} as Parameters<typeof cruiseArrival>[1];
+ cruiseArrival(ctx,run);
+ expect(read()).toEqual([]);
+ ship.x+=1000;
+ cruiseArrival(ctx,run);
+ expect(read()).toHaveLength(1);
+ timestamp.microsSinceUnixEpoch+=10_000_000n;
+ cruiseArrival(ctx,run);
+ expect(read()).toHaveLength(6);
+ cruiseArrival(ctx,run,{...run.row,reason:"Arrived"});
+ expect(read()).toEqual([]);
 });

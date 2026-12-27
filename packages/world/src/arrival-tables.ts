@@ -6,6 +6,8 @@ export const shipArrival = table(
   {
     shipId: t.string().primaryKey(),
     startMicros: t.u64(),
+    plannedMicros:t.u64(),
+    ready:t.array(t.string()),
     systemId: t.string(),
     x: t.f64(),
     y: t.f64(),
