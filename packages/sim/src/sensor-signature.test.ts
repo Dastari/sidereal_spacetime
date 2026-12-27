@@ -7,6 +7,7 @@ import {
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
 import {
   addComponentSignature,
+  powerSignature,
   hullSignature,
   resolveSignal,
   gravityRangeM,
@@ -45,4 +46,67 @@ test("passive returns scale with mass without giving small rocks stellar visibil
     12e6,
   );
   expect(gravityRangeM({ ...planet, kind: "asteroid" }, 6000)).toBe(0);
+});
+
+test("each consumer emits once by delivered watts, even without an authored heat rating", () => {
+  const parts = new Map(
+    shipComponentCatalogFor(
+      defaultPrefabComponentCatalog().revision,
+    ).components.map((p) => [p.id, p]),
+  );
+  const samples = [
+    "autocannon.sm",
+    "ion-drive.sm",
+    "sensor-dish.sm",
+    "shield-generator.md",
+    "front-light.sm",
+    "spot-light.sm",
+    "hydroponics.sm",
+    "life-support.sm",
+    "console.navigation.sm",
+    "crew-bunk.sm",
+    "cargo-door.4m",
+    "airlock.exterior.md",
+    "coolant-pump.md",
+    "reactor.md",
+    "factory-lines",
+    "jump-drive",
+    "battery.sm",
+    "capacitor.lg",
+  ];
+  for (const id of samples) {
+    const charging = id === "battery.sm" || id === "capacitor.lg";
+    const reactor = id === "reactor.md";
+    if (id !== "factory-lines" && id !== "jump-drive")
+      expect(parts.has(id), id).toBe(true);
+    const d = {
+      id,
+      definition: id + "@1",
+      alive: true,
+      demandW: charging ? 0 : 1000,
+      idleW: 1000,
+      generationW: reactor ? 700000 : 0,
+      capacityJ: 0,
+      chargeW: 0,
+      dischargeW: 0,
+      priority: 0,
+    };
+    const read = (supply: number, demandW = d.demandW) =>
+      powerSignature(
+        [{ ...d, demandW }],
+        { [id]: supply },
+        parts,
+        charging ? 1000 * supply : 0,
+        new Set(),
+        1,
+      );
+    const on = read(1);
+    expect(on.thermal, id).toBeGreaterThan(0);
+    expect(on.em, id).toBeGreaterThan(0);
+    expect(read(0), id).toEqual({ thermal: 0, em: 0 });
+    expect(read(0.5), id).toEqual({ thermal: on.thermal / 2, em: on.em / 2 });
+    if (!charging && !reactor) expect(read(1, 0), id).toEqual(read(0));
+    if (charging || id === "factory-lines" || id === "front-light.sm")
+      expect(on.em, id).toBeCloseTo(1 / 375, 8);
+  }
 });

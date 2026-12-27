@@ -1021,6 +1021,8 @@ let handmade: ReadonlySet<string> | undefined;
  * also the shapes no shop sells new. Not what is won or given, what a faction hands out, a shape of
  * the armour its quartermaster keeps back, and the first models, which newer ones replaced. */
 export function isHandmade(definitionId: string) {
+  // Made at a heavy fabricator and collected as freight, with no shop category.
+  if (definitionId === "station-core") return true;
   if (!handmade) {
     const ordinary = STATION_SHOPS.filter((shop) => !shop.faction),
       issued = new Set(

@@ -6,6 +6,7 @@ import {
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { vaultSeconds } from "@sidereal/sim/vault";
 import {
   loadAllStudyAnimations,
   loadFirstStudyAnimations,
@@ -31,7 +32,7 @@ import {
   medkitClipSeconds,
 } from "./crew-medkit-clips";
 import { createCrewUse } from "./crew-use";
-import { createCrewVault } from "./crew-vault";
+import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
@@ -455,6 +456,15 @@ export async function createVoxelCrewVisual(
     }
     return total > 0 ? blendedHips : undefined;
   };
+  /**
+   * Where the legs' own program shows through a vault: all of a leap, and a climb's first and last
+   * moments. In between the clip is steadier to climb with than a body that breathes and sways.
+   */
+  const underVault = (v: VoxelCrewVault | undefined) =>
+    !!v &&
+    (v.over.quick ||
+      v.seconds < 0.1 ||
+      v.seconds > vaultSeconds(v.over) - 0.25);
   const readStride = (m: VoxelCrewMotion, dt: number, onDeck: boolean) => {
     const base = layers && ("full" in layers ? layers.full : layers.lower);
     const stance: GaitStance | undefined =
@@ -486,6 +496,7 @@ export async function createVoxelCrewVisual(
       (Number.isFinite(m.speed) ? m.speed! : 1) *
       (stance === "crouch" || stance === "carry" ? 0.6 : 1);
     input.travelYaw = m.travelYaw ?? 0;
+    input.carried = !!m.vault && !m.vault.over.quick;
     input.ground = m.ground;
     input.ducked = stance === "crouch" && !m.combat;
     return input;
@@ -656,10 +667,9 @@ export async function createVoxelCrewVisual(
       !m.vault &&
       !(sitsDown || (using?.sitting && !m.moving));
     if (stride) {
-      if (m.vault && !m.vault.over.quick) stride.reset();
       // A seat turns the body its own way: the legs must not remember how it stood before.
       if (m.reducedMotion || using?.settled) stride.reset();
-      stride.pose(readStride(m, frameS, onDeck || !!m.vault?.over.quick));
+      stride.pose(readStride(m, frameS, onDeck || underVault(m.vault)));
       strideInput.onDeck &&= onDeck;
     }
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);

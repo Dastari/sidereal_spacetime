@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { STATION_PLANS } from "@sidereal/content/prefabs";
+import { STATION_CORE_PLAN, STATION_PLANS } from "@sidereal/content/prefabs";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import { validateShipPrefab } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -15,7 +15,7 @@ const catalog = defaultPrefabComponentCatalog();
 
 it("a station that one can own is whole, every door and thing can be reached, and nothing pushes it", () => {
   expect(STATION_PLANS.map(({ id }) => id)).toContain(OWN_STATION.prefabId);
-  for (const plan of STATION_PLANS) {
+  for (const plan of [STATION_CORE_PLAN, ...STATION_PLANS]) {
     expect(plan.station).toBe(true);
     expect(validateShipPrefab(plan, catalog)).toEqual([]);
     expect(shipBuildProblems(plan, catalog)).toEqual([]);
@@ -31,7 +31,9 @@ it("a station that one can own is whole, every door and thing can be reached, an
     const locks = plan.mounts.filter(({ component }) =>
       /^(airlock\.exterior|cargo-door)/.test(component),
     );
-    expect(locks.length).toBeGreaterThanOrEqual(3);
+    expect(locks.length).toBeGreaterThanOrEqual(
+      plan === STATION_CORE_PLAN ? 1 : 3,
+    );
   }
   const [plan] = STATION_PLANS;
   const engine = { ...plan!.mounts[0]!, id: "x", component: "ion-drive.md" };
@@ -43,7 +45,7 @@ it("a station that one can own is whole, every door and thing can be reached, an
   ).toBe(true);
 });
 
-it("stands only in free space that the tugs reach", () => {
+it("stands only in free space within range of the pilot", () => {
   const yard = { x: 5_000, y: 5_000 },
     blocks = [
       { name: "Keystone", ...yard, radiusM: 1_300 },
@@ -51,7 +53,7 @@ it("stands only in free space that the tugs reach", () => {
     ],
     why = (x: number, y: number) => stationPlaceProblem({ x, y }, yard, blocks);
   expect(why(6_000, 5_000)).toBe("Too close to Keystone");
-  expect(why(8_000, 5_500)).toBe("Too close to a jump gate");
+  expect(why(7_900, 5_500)).toBe("Too close to a jump gate");
   expect(why(5_000, 5_000 + OWN_STATION.farM + 1)).toMatch(/Too far/);
   expect(why(Number.NaN, 0)).toBeTruthy();
   expect(why(5_000, 8_000)).toBeUndefined();

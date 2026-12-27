@@ -83,6 +83,9 @@ export const shipPowerMeter = table(
     totalJ: t.f64().default(-1),
     generationW: t.f64().default(-1),
     demandW: t.f64().default(-1),
+    /** Electrical signal before weapon heat and running dark. -1 until the first solve. */
+    thermal: t.f64().default(-1),
+    em: t.f64().default(-1),
   },
 );
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).

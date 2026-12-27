@@ -11,6 +11,11 @@ const seen = vi.hoisted(() => ({
   rocks: [] as any[],
   roll: 0,
 }));
+vi.mock("./crew-radiation", () => ({
+  radiationStep: () => ({ outside: vi.fn(), aboard: vi.fn(), finish: vi.fn() }),
+}));
+vi.mock("./eva-docking", () => ({ shipsDockedTo: () => false }));
+vi.mock("./own-station", () => ({ isOwnStation: () => false }));
 vi.mock("./pilot-intent-guard", () => ({ pilotHoldsHelm: () => seen.pilot }));
 vi.mock("./ship-motion", () => ({ shipMotionsIn: () => [seen.ship] }));
 vi.mock("./combat-damage", () => ({

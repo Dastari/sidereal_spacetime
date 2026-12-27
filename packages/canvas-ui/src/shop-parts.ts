@@ -198,7 +198,7 @@ export interface ShopView extends ShopFront {
   readonly yard?: readonly YardShipView[];
   /** The player's own ships at this station, which the yard may buy. */
   readonly ownShips?: readonly YardOwnShip[];
-  /** A station of one's own, where the yard has tugs to bring one. */
+  /** The yard takes an existing station back for scrap. */
   readonly ownStation?: OwnStationView;
   /** Ways to earn the price of a ship here, one sentence each. */
   readonly earn?: readonly string[];

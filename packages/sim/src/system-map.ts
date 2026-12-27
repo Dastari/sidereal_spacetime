@@ -247,6 +247,8 @@ export function validateSystemMap(doc: SystemMapDocument) {
       if (b.kind !== "star") throw Error(`${b.name} is not a star`);
       const { temperatureK, ageGyr, colour } = b.star;
       for (const [key, what] of [
+        ["intensityPct", "Radiation intensity"],
+        ["rimPct", "Soft radiation edge"],
         ["radiationM", "Reach of the radiation"],
         ["radiationPerS", "Strength of the radiation"],
       ] as const) {

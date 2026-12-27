@@ -23,7 +23,7 @@ export const roundStationPlace = ({ x, y }: StationPlace): StationPlace => {
   return { x: round(x), y: round(y) };
 };
 
-/** Why a station cannot stand there. Undefined: it can. `yard`: the station that sells it. */
+/** Why a station cannot stand there. Undefined: it can. `yard`: the deploying ship. */
 export function stationPlaceProblem(
   at: StationPlace,
   yard: StationPlace,
@@ -32,19 +32,19 @@ export function stationPlaceProblem(
   if (!Number.isFinite(at.x) || !Number.isFinite(at.y))
     return "Choose a place on the map";
   if (Math.hypot(at.x - yard.x, at.y - yard.y) > OWN_STATION.farM)
-    return `Too far: the tugs bring it up to ${OWN_STATION.farM / 1000} km from here`;
+    return `Too far: place the core within ${OWN_STATION.farM / 1000} km from here`;
   const block = blocks.find(
     ({ x, y, radiusM }) => Math.hypot(at.x - x, at.y - y) < radiusM,
   );
   return block && `Too close to ${block.name}`;
 }
 
-/** A free place near the yard, for whoever does not care where. */
+/** A free place near the ship, for whoever does not care where. */
 export function freeStationPlace(
   yard: StationPlace,
   blocks: readonly StationBlock[],
 ): StationPlace | undefined {
-  for (let away = 1500; away <= OWN_STATION.farM; away += 500)
+  for (let away = 200; away <= OWN_STATION.farM; away += 100)
     for (let i = 0; i < 16; i++) {
       const turn = (i * Math.PI) / 8,
         at = roundStationPlace({

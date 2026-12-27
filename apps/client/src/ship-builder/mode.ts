@@ -141,6 +141,8 @@ const designOf = (ship: BuilderShip) => {
     prefab: { catalog: string; document: ShipPrefabDocumentV1 };
   };
   const document = readShipPrefab(prefab.document);
+  if (ship.stationPlan && document.id === "ind.s.station-core")
+    document.sizeClass = ship.stationPlan;
   return createShipDesign(
     // As the server reads it: with the name that its owner gave the ship.
     ship.startId ? document : namedShip(document, ship.name),
@@ -387,12 +389,20 @@ export function openShipBuilder(
       take(ship);
       bench.toasts.push({
         tone: "success",
-        title: waits
-          ? "The drones wait for material"
-          : `Drones started building ${nameText(ship.name)}`,
-        detail: waits
-          ? "They start by themselves when it is in station storage or in a crate on the ship's cargo grid."
-          : `Pieces appear as they finish. ${REFIT_REFUND}`,
+        title: design.ship.station
+          ? waits
+            ? "Waiting for materials"
+            : "Station build started"
+          : waits
+            ? "The drones wait for material"
+            : `Drones started building ${nameText(ship.name)}`,
+        detail: design.ship.station
+          ? ship.droneCount === 0
+            ? "Stay aboard to build by hand. Supply your cargo grid."
+            : REFIT_REFUND
+          : waits
+            ? "They start by themselves when it is in station storage or in a crate on the ship's cargo grid."
+            : `Pieces appear as they finish. ${REFIT_REFUND}`,
       });
       answeredAt = -Infinity;
       await readAgain();
@@ -653,11 +663,16 @@ export function openShipBuilder(
       builtChanged: () => host.changed("scene"),
       flight: () => trial,
       tryDraft: () =>
-        activeQueue() || ship.building ? undefined : () => void tryDraft(),
+        design.ship.station || activeQueue() || ship.building
+          ? undefined
+          : () => void tryDraft(),
       onDesignChange: syncPreviewHull,
       builtDocument: () => previewDoc,
-      ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
+      title: design.ship.station ? "Station builder" : "Ship builder",
+      place: () =>
+        design.ship.station ? "AT THE BUILD CONSOLE" : "AT THE SHIP HALL",
       look: true,
+      stationThemes: () => ship.stationThemes,
       shop: () => prices,
       queueShelf: () =>
         isQueueMode()
@@ -696,7 +711,7 @@ export function openShipBuilder(
         return designNotice();
       },
       checklist: () =>
-        activeQueue() || ship.building
+        design.ship.station || activeQueue() || ship.building
           ? undefined
           : flightChecklist(
               design.ship,

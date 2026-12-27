@@ -1,3 +1,10 @@
+import {
+  atStationBuilder,
+  requireStationExit,
+  stationThemesFor,
+} from "./station-builder";
+import { isOwnStation } from "./own-station";
+import { followRevision } from "./ship-upgrade-contents";
 /**
  * A player changes the inside of their own ship at the counter of the Ship Hall (#985).
  *
@@ -262,11 +269,14 @@ export function shipInBerth(
       ).length
     )
       fail("This ship cannot be changed here");
+  const design = namedShip(readShipPrefab(document.prefab.document), ship.name);
+  if (design.id === "ind.s.station-core" && isOwnStation(db, shipId))
+    design.sizeClass = hullPlanStatusFor(ctx, actor.id).highestPlan;
   return {
     ship,
     instance,
     deck: decks[0]!,
-    design: namedShip(readShipPrefab(document.prefab.document), ship.name),
+    design,
     catalogPin: document.prefab.catalog,
     /** With the parts that only the ship builder knows: `rebuild` decides whether the ship needs it. */
     catalog: shipBuildCatalogFor(document.prefab.catalog),
@@ -419,6 +429,7 @@ export function matchStorage(
   after: ShipPrefabDocumentV1,
 ) {
   const { db } = ctx;
+  requireStationExit(db, ship.id, design, after, catalog);
   const pieces = (doc: ShipPrefabDocumentV1) => socketsOf(doc, catalog);
   const now = pieces(after),
     prefix = `${ship.id}:${deck.id}:`,
@@ -677,8 +688,12 @@ export function rebuild(
   forgetMoments(ctx, S);
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES,
-    ["constructionPassengerGrant", "shipId"],
-    ["shipInventoryGrant", "shipId"],
+    ...(isOwnStation(db, S)
+      ? []
+      : ([
+          ["constructionPassengerGrant", "shipId"],
+          ["shipInventoryGrant", "shipId"],
+        ] as const)),
   ] as const)
     for (const row of rowsOf(db, table, column, S))
       (db[table] as unknown as { delete(row: Row): boolean }).delete(row);
@@ -718,6 +733,7 @@ export function rebuild(
     db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
   )
     throw Error("The changed ship is not the same ship");
+  if (isOwnStation(db, S)) followRevision(ctx, next);
   settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
@@ -838,6 +854,16 @@ export function checkedRefitDesign(
 ) {
   const { design, catalog, ship } = berthed;
   const commands = readOrder(commandsJson, revision);
+  if (design.station && isOwnStation(ctx.db, ship.id)) {
+    const known = stationThemesFor(ctx.db, actor.id);
+    for (const command of commands)
+      if (
+        command.do === "look" &&
+        command.look.theme !== design.theme &&
+        !known.includes(command.look.theme)
+      )
+        fail("Learn this station pattern at a research desk first");
+  }
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   assertTechnologyAllowed(ctx, actor.id, design, after);
@@ -1238,10 +1264,13 @@ export function shipsAtCounter(
   requireGame(ctx);
   const { db } = ctx,
     actor = connectedActor(ctx),
-    { place } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
-    { stationId } = place;
-  requireShelves(ctx, place);
-  const own = stationShips(ctx, actor, stationId);
+    home = atStationBuilder(db, actor.id, actor.shipId),
+    place = home ? undefined : servedAt(ctx, actor, SHIP_BUILD_SHOP_ID).place,
+    stationId = place?.stationId ?? "";
+  if (place) requireShelves(ctx, place);
+  const own = home
+    ? { ships: [{ id: actor.shipId }], selectedShipId: actor.shipId }
+    : stationShips(ctx, actor, stationId);
   const ships = own.ships
     .map(({ id }) => id)
     .map((shipId) => {
@@ -1251,24 +1280,29 @@ export function shipsAtCounter(
       let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined,
         locks: ShipLock[] = [];
       try {
-        const berthed = shipInBerth(ctx, actor, stationId, shipId);
+        const berthed = shipInBerth(ctx, actor, stationId, shipId, {
+          requireStation: !home,
+          allowDamage: !!home,
+        });
         locks = [
           ...locksOfLines(db, shipId, berthed.design, berthed.catalog),
           ...locksOfPipes(db, shipId, berthed.design),
         ];
-        const plan = designUpgradeFor(
-          db,
-          shipId,
-          berthed.design,
-          berthed.catalog,
-          latestOverride,
-        );
+        const plan = home
+          ? undefined
+          : designUpgradeFor(
+              db,
+              shipId,
+              berthed.design,
+              berthed.catalog,
+              latestOverride,
+            );
         if (plan) designUpdate = summarizeDesignUpdate(plan);
       } catch (error) {
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
-      const drones = buildDronesForShip(ctx, shipId, true),
+      const drones = buildDronesForShip(ctx, shipId, !home, home),
         crates = cratesAboard(db, shipId),
         lines = linesAboard(db, shipId);
       return {
@@ -1276,6 +1310,12 @@ export function shipsAtCounter(
         name: db.ship.id.find(shipId)!.name,
         revision: instance.revision.toString(),
         documentJson: instance.documentJson,
+        ...(home
+          ? {
+              stationPlan: hullPlanStatusFor(ctx, actor.id).highestPlan,
+              stationThemes: stationThemesFor(ctx.db, actor.id),
+            }
+          : {}),
         deckId: instance.spawnDeckId,
         floorM:
           (db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0) +
@@ -1300,44 +1340,49 @@ export function shipsAtCounter(
         problem,
       };
     });
-  const planId = place.plan.id;
+  const planId = place?.plan.id ?? "";
   /** Not only the shelves of this counter: metal is sold elsewhere on the station. */
-  const shelves = planShelves(planId).flatMap(({ shop, offer }) => {
-    if (offer.quality !== COMMON || shop.faction || !forShips(offer)) return [];
-    const row = shelfRow(ctx, stationId, shop.id, offer);
-    return row
-      ? [
-          {
-            shopId: shop.id,
-            definitionId: offer.definitionId,
-            quantity: row.quantity,
-            sinceMicros: row.sinceMicros.toString(),
-          },
-        ]
-      : [];
-  });
-  const coming = deliveriesOf(ctx, stationId).flatMap((d) =>
-    d.loaded
-      ? parseCargo(d.goods).flatMap(([, definitionId, quality]) =>
-          quality === COMMON && forShips({ definitionId })
-            ? [{ definitionId, arrivesMicros: d.arrivesMicros.toString() }]
-            : [],
-        )
-      : [],
-  );
-  const buildMode = shipBuildMode(db);
+  const shelves = home
+    ? []
+    : planShelves(planId).flatMap(({ shop, offer }) => {
+        if (offer.quality !== COMMON || shop.faction || !forShips(offer))
+          return [];
+        const row = shelfRow(ctx, stationId, shop.id, offer);
+        return row
+          ? [
+              {
+                shopId: shop.id,
+                definitionId: offer.definitionId,
+                quantity: row.quantity,
+                sinceMicros: row.sinceMicros.toString(),
+              },
+            ]
+          : [];
+      });
+  const coming = home
+    ? []
+    : deliveriesOf(ctx, stationId).flatMap((d) =>
+        d.loaded
+          ? parseCargo(d.goods).flatMap(([, definitionId, quality]) =>
+              quality === COMMON && forShips({ definitionId })
+                ? [{ definitionId, arrivesMicros: d.arrivesMicros.toString() }]
+                : [],
+            )
+          : [],
+      );
+  const buildMode = home ? "queue" : shipBuildMode(db);
   const answer: ShipsAtCounter = {
     selectedShipId: own.selectedShipId,
     stationId,
     planId,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),
     buildMode,
-    canInstantBuild: canInstantShipBuild(ctx),
+    canInstantBuild: !home && canInstantShipBuild(ctx),
     hullPlans: hullPlanStatusFor(ctx, actor.id),
     ships,
     shelves,
     coming,
-    newShip: newShipAtCounter(ctx, actor, place),
+    newShip: place ? newShipAtCounter(ctx, actor, place) : undefined,
   };
   return JSON.stringify(answer);
 }

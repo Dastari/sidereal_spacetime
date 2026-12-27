@@ -34,6 +34,7 @@ import { MAW_PLAN } from "./maw-plan";
 import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
 import { SHUTTLE_PLAN } from "./shuttle-plan";
+import { STATION_CORE_PLAN } from "./station-core";
 import { OWN_STATION_PLAN } from "./own-station-plan";
 import { FACTION_SHUTTLES } from "./faction-shuttles";
 import { SNUB_FIGHTERS } from "./snub-fighters";
@@ -60,6 +61,7 @@ export {
   FACTION_SHUTTLES,
   SNUB_FIGHTERS,
   OWN_STATION_PLAN,
+  STATION_CORE_PLAN,
 };
 export {
   CW_CUTTER,
@@ -173,6 +175,7 @@ export function prefabById(
     return BASTION_REPAIR_FIT;
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
+  if (id === STATION_CORE_PLAN.id) return STATION_CORE_PLAN;
   const named = (p: ShipPrefabDocumentV1) => p.id === id;
   return (
     PREFAB_SHIPS.find(named) ??
