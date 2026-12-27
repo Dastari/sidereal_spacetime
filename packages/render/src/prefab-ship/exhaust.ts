@@ -80,6 +80,8 @@ export interface ExhaustJet {
   exhaustY: number;
   /** Achieved command 0..1. */
   throttle: number;
+  /** Longer than an engine of this size, for a flame of the overdrive. */
+  stretch?: number;
 }
 /** Below this achieved throttle nothing is drawn. */
 export const EXHAUST_VISIBLE_THROTTLE = 0.01;
@@ -382,6 +384,37 @@ export function exhaustLength(kind: ExhaustKind, t: number) {
   if (kind === "rcs") return 6 + 17 * t;
   if (kind === "reverser") return 1.5 + 4 * t;
   return 2 + 8 * t + 9 * t * t;
+}
+
+/** Half of a flame stands out of the small nozzles in the bow when they are overdriven. */
+const BOOST = { radius: 1.25, stretch: 1.45 },
+  BOOSTED = "boost:";
+/**
+ * The small jets in the bow that brake a ship and push it backwards are cold gas. While the overdrive
+ * drives them, a flame of the engines stands in each one that pushes, as hard as it pushes. `heat` is how
+ * far the overdrive has come up, 0 to 1. With the main engines lit the ship goes ahead, and no flame.
+ */
+export function boostedBow(
+  jets: readonly ExhaustJet[],
+  heat: number,
+  on: boolean,
+): readonly ExhaustJet[] {
+  if (heat <= 0 || jets.some((j) => j.kind === "main" && j.throttle > 0.1))
+    return jets;
+  const bow = jets.filter((j) => j.kind === "rcs" && j.exhaustY > 0.75);
+  return bow.length
+    ? [
+        ...jets,
+        ...bow.map((j) => ({
+          ...j,
+          id: BOOSTED + j.id,
+          kind: "main" as const,
+          radius: j.radius * BOOST.radius,
+          stretch: BOOST.stretch,
+          throttle: on ? j.throttle * heat : 0,
+        })),
+      ]
+    : jets;
 }
 
 /** Own ship: `own_authored_flight_actuators` rows (placedObjectId `<shipId>:<sourceId>`). */
@@ -978,6 +1011,7 @@ export function createShipExhaust(
       }
       gas.travel = flow.travel = (nowMs * 0.000332) % 1;
       gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
+      if (!dark) jets = boostedBow(jets, heat, redline);
       const stamp = ++updateStamp;
       const previousSize = entries.size;
       let matchedExisting = 0;
@@ -1049,6 +1083,8 @@ export function createShipExhaust(
         }
         e.throttle = Math.max(0, Math.min(1, j.throttle));
         const t = burn(e, dt);
+        // It grows with the overdrive and never jumps.
+        if (j.stretch) e.kick = 0;
         const on = t > EXHAUST_VISIBLE_THROTTLE;
         if (e.lit !== on) {
           e.lit = on;
@@ -1073,6 +1109,7 @@ export function createShipExhaust(
           );
         // It swells out of the nozzle and shrinks back into it.
         const out = Math.min(1, t / 0.14);
+        if (j.stretch) shapeLength *= j.stretch;
         const w = j.radius * shapeWidth * (0.5 + 0.5 * out + 0.22 * e.kick);
         const baseLen = j.radius * shapeLength * out * (1 + 0.32 * e.kick);
         // Its light lies on the stern and on whatever is near.
