@@ -5902,6 +5902,9 @@ export const ShipMissileFlight = __t.object("ShipMissileFlight", {
   radiusM: __t.f64(),
   travelM: __t.f64(),
   rangeM: __t.f64(),
+  aimM: __t.f64(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
 });
 export type ShipMissileFlight = __Infer<typeof ShipMissileFlight>;
 

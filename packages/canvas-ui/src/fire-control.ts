@@ -1,3 +1,4 @@
+import { drawMeterBar } from "./kit/charts/meters";
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import { drawButton } from "./kit/display/button";
 import { drawPlate, drawValueTag } from "./kit/display/hud";
@@ -25,6 +26,7 @@ export type FireCone = {
   inner: (P | undefined)[];
 };
 export type FireOverlay = {
+  part?: { name: string; percent: number };
   origin: P;
   pointer?: P;
   arc: number;
@@ -210,6 +212,8 @@ export function overlayRevision(
     p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
   return [
     f.distance > 1 ? key(f.pointer) : "-",
+    f.part?.name,
+    f.part?.percent,
     coneTone(f),
     ...f.contacts.map(
       (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
@@ -323,6 +327,33 @@ export function drawEnvelope(
   }
   if (f.pointer && f.distance > 1) {
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
+    if (f.part) {
+      const label = nameText(f.part.name) + " · " + f.part.percent + "%",
+        width = textWidth(ui, label, 14) + 12,
+        place = placeReadout(
+          { x: x(f.pointer), y: y(f.pointer) },
+          { w: width, h: 26 },
+          small,
+          w,
+          h,
+        ),
+        cx = place
+          ? place.x + width / 2
+          : Math.max(width / 2, Math.min(w - width / 2, x(f.pointer))),
+        top = place
+          ? place.y + 2
+          : y(f.pointer) > 66
+            ? y(f.pointer) - 54
+            : y(f.pointer) + 23,
+        color = f.part.percent < 35 ? palette.gold : palette.text;
+      drawValueTag(ui, label, cx, top, color);
+      drawMeterBar(
+        ui,
+        { x: cx - width / 2, y: top + 18, w: width, h: 4 },
+        f.part.percent / 100,
+        color,
+      );
+    }
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
@@ -477,7 +508,7 @@ export function drawPayload(
     w,
     h,
   });
-  const micro = w < 65,
+  const micro = w < 72,
     fontSize = 14;
   warheads.forEach(([id, label, description], i) =>
     drawButton(

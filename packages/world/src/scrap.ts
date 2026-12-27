@@ -344,3 +344,36 @@ export function dropScrap(ctx: Context) {
     else ctx.db.scrapPending.shipId.delete(row.shipId);
   }
 }
+
+/** Only on the transition from working to broken, for a public station. */
+export function shedStationGun(
+  ctx: Context,
+  host: {
+    stationId: string;
+    systemId: string;
+    x: number;
+    y: number;
+    heading: number;
+  },
+  part: { id: string; massKg: number },
+  at: readonly [number, number],
+) {
+  const bill = share(materialsOf(part));
+  if (!Object.keys(bill).length) return;
+  const [x, y] = shipToWorld({ ...host, vx: 0, vy: 0, omega: 0 }, at);
+  const kg = Object.values(bill).reduce((a, b) => a + b, 0);
+  layScrap(
+    ctx,
+    {
+      sourceId: "station:" + host.stationId,
+      sourceName: "Gun scrap",
+      systemId: host.systemId,
+      x,
+      y,
+      theme: "",
+      debris: writeDebris({ [debrisKindOf(part.id)]: kg }),
+    },
+    bill,
+    ROWS_PER_STEP,
+  );
+}
