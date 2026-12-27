@@ -835,6 +835,7 @@ import {
 import {
   ownShipRadiationProjection,
   shipRadiation,
+  characterRadiation,
 } from "./star-radiation-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
@@ -1216,6 +1217,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    characterRadiation,
     shipLightning,
     shieldImpact,
     shipDisruption,
@@ -6919,17 +6921,16 @@ export const deliverStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationOrders.deliverStationOrder)),
 );
-/** Additive: a station of one's own, bought at the yard, and whom its owner lets in. */
-export const buyOwnStation = db.reducer(
+export const placeStationCore = db.reducer(
   {
+    shipId: t.string(),
+    systemId: t.string(),
     x: t.f64(),
     y: t.f64(),
     name: t.string(),
-    theme: t.string(),
-    expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(ownStationTrade.buyOwnStation)),
+  auth.gameAction(alive(ownStationTrade.placeStationCore)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },

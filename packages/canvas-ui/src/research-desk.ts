@@ -65,6 +65,7 @@ export interface ResearchView extends Omit<ShopFront, "balance"> {
   readonly plans?: readonly ResearchPlan[];
 }
 export interface ResearchPlan {
+  readonly stationPattern?: boolean;
   readonly id: string;
   /** "Fusion reactor, technology 2" */
   readonly name: string;
@@ -294,10 +295,14 @@ export function createResearchDesk(
         pending: view.pending,
         disabled: !!block,
         reason: block,
-        description: `Learn to make ${plan.name}`,
+        description: plan.stationPattern
+          ? `Learn the ${plan.name}`
+          : `Learn to make ${plan.name}`,
         confirmation: spare && {
           title: `Take ${spare.text} apart?`,
-          message: `It is gone for good. In ${workTime(takesMs)} your machines can make ${plan.name} in every size.`,
+          message: plan.stationPattern
+            ? `This uses up the sample. Collect the pattern in ${workTime(takesMs)} to use it in the station builder.`
+            : `It is gone for good. In ${workTime(takesMs)} your machines can make ${plan.name} in every size.`,
           accept: "Take it apart",
         },
       },
@@ -380,7 +385,7 @@ export function createResearchDesk(
           label: "What to study",
           options: [
             { value: "sets", label: "Armour" },
-            { value: "parts", label: "Ship parts" },
+            { value: "parts", label: "Parts and patterns" },
           ],
           value: page,
           change: (value) => {
@@ -408,7 +413,7 @@ export function createResearchDesk(
         line(
           ui,
           { x: r.x + 2, y: y + 6, w: r.w - 4, h: 0 },
-          "Take a spare part apart here, and your machines can make better ones of its kind in every size.",
+          "Study a spare part to learn a station pattern or a plan for better ship parts.",
         ) + GAP;
       for (const plan of plans) paintPlan(ui, view, plan, row);
       return y - r.y;

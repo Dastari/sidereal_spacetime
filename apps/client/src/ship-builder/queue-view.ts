@@ -110,6 +110,7 @@ export function droneSummary(
   fromStation: boolean,
   droneLevel = 1,
 ): string {
+  if (droneCount === 0) return "By hand · stay aboard";
   const quality: DroneQuality = isDroneQuality(droneTier)
     ? droneTier
     : droneTier === "medium"
@@ -227,7 +228,7 @@ export function queueConfirmView(
     commands,
     design.catalog,
     buildDroneSpecFor(droneTier, droneLevel),
-    droneCount,
+    Math.max(1, droneCount),
     required,
   ] as const;
   const steps = fresh
@@ -330,18 +331,30 @@ export function queueConfirmView(
         ? "Queue build and wait for material?"
         : fresh
           ? "Build this new ship?"
-          : "Start building your ship?",
-      subtitle: bring
-        ? `Bring ${bring.description} to station freight to use here, then check the order again.`
-        : missing.length
-          ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
-          : fresh
-            ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
-            : "Nothing has changed yet. All material is set aside when the drones start.",
+          : design.ship.station
+            ? "Extend this station?"
+            : "Start building your ship?",
+      subtitle: design.ship.station
+        ? [
+            missingReason,
+            "Use your station or docked ship cargo grid.",
+            droneCount === 0
+              ? "Stay aboard to work by hand."
+              : "Your bay drones can work while you are away.",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : bring
+          ? `Bring ${bring.description} to station freight to use here, then check the order again.`
+          : missing.length
+            ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
+            : fresh
+              ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
+              : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",
       total: totalTimeText,
-      balanceLabel: "Drones",
+      balanceLabel: droneCount === 0 ? "Work" : "Drones",
       purse: dronesText,
       acceptLabel: missing.length ? "Queue and wait" : "Start building",
       note: {
@@ -350,7 +363,9 @@ export function queueConfirmView(
           : "Cancelling returns unused material",
         detail: fresh
           ? "Material on hand is set aside now. Cancel anytime before the ship is done and all of it comes back, also what is built already."
-          : "Finished work stays on the ship. Removed parts wait at the Freight exchange.",
+          : design.ship.station
+            ? "Finished work stays. Removed parts go back to your cargo grid."
+            : "Finished work stays on the ship. Removed parts wait at the Freight exchange.",
       },
     },
   };
@@ -401,7 +416,7 @@ export function queuePanelView(
     { label: "Now", price: queue.currentLabel || "Working" },
     { label: "Next", price: queue.nextLabel || "Last piece" },
     { label: "Pieces", price: stepText },
-    { label: "Drones", price: dronesText },
+    { label: queue.droneCount === 0 ? "Work" : "Drones", price: dronesText },
   ];
 
   return {
@@ -422,7 +437,7 @@ export function queuePanelView(
         }
       : {
           tone: "primary",
-          title: "Drones at work",
+          title: queue.droneCount === 0 ? "Building by hand" : "Drones at work",
           detail: fresh
             ? "The ship stands at a free berth when they are done. Cancel anytime before and you get everything back."
             : `Pieces appear as they finish. ${REFIT_REFUND}`,

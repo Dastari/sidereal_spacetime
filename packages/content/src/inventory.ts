@@ -452,6 +452,17 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   ]);
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
+    {
+      id: "station-core",
+      name: "Station core",
+      width: 16,
+      height: 12,
+      massKg: 3600,
+      assetId: "cargo-box",
+      iconUrl: handheldGridIconUrl("cargo-box"),
+      role: "Load on a cargo grid, then place from the helm",
+      maxStack: 1,
+    },
     ...LAB_DEFINITIONS,
     ...[...SHIP_AMMO_DEFINITIONS, ...SHIP_PART_DEFINITIONS].map((d) => ({
       ...d,
