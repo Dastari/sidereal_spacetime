@@ -136,6 +136,7 @@ export interface StationDockingState {
   /** False when the viewer knows that no gun of the station can shoot. */
   gunsPowered?: boolean;
   brokenEquipment?: readonly string[];
+  detachedGuns?: readonly string[];
   /** Is the floor of this room drawn now? The pad of a bay shows only then. */
   floorSeen?: (room: string) => boolean;
   pads?: readonly PadNow[];
@@ -835,6 +836,7 @@ function createStation(
           state.gunsPowered,
           gunsSeen,
           state.brokenEquipment,
+          state.detachedGuns,
         )
       )
         changed = true;

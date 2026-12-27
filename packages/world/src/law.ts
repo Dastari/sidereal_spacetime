@@ -199,7 +199,8 @@ export function stepStationLaw(ctx: Context, stationId: string) {
   const station = stationStructureOf(ctx, stationId);
   // Older test databases have no such table.
   if (!station || !ctx.db.lawCase) return;
-  watchLines(ctx, stationId, station);
+  const house = station.plan.id === "nelcynda";
+  if (!house) watchLines(ctx, stationId, station);
   const now = nowMs(ctx),
     last = looked.get(stationId) ?? 0;
   if (now < last + LOOK_MS && now >= last) return;
@@ -207,6 +208,7 @@ export function stepStationLaw(ctx: Context, stationId: string) {
   lookForContacts(ctx, stationId, station);
   for (const { body } of stationPeople(ctx, stationId))
     if (nothingIsLost(ctx, body.id)) cutBoost(ctx, body.id);
+  if (house) return;
   patrolScans(ctx, stationId, station);
   stepCases(ctx, stationId, station);
 }

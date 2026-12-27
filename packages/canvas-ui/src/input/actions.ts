@@ -271,6 +271,13 @@ export const PLAYER_ACTIONS = {
     pad: "Pad1",
     hint: "T",
   },
+  "sensor-ping": {
+    group: "Helm",
+    when: helm,
+    label: "Sensor ping",
+    keys: ["Digit9"],
+    hint: "9",
+  },
   dark: {
     group: "Helm",
     when: helm,

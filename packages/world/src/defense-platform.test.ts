@@ -5,7 +5,7 @@ vi.mock("spacetimedb/server", async () =>
 vi.mock("./prefab-ship-authority", () => ({ installPrefabShip: vi.fn() }));
 const stepPlatformDefense = vi.hoisted(() => vi.fn());
 vi.mock("./ship-mount-activation", () => ({
-  readShipArmament: () => ({}),
+  readShipArmament: () => ({ arcs: [] }),
   stepPlatformDefense,
 }));
 vi.mock("./faction-relations", () => ({
@@ -155,4 +155,28 @@ test("restore refuses an occupied berth or a docked ship before repairing", () =
     restoreSentinel(linked.ctx, { operationId: "restore-0004" }),
   ).toThrow("Undock");
   expect(restoreHull).not.toHaveBeenCalled();
+});
+
+test("a scratch waits for quiet after the latest hull hit and a clear berth", () => {
+  const { ctx } = rig();
+  restoreHull.mockClear();
+  const db = ctx.db;
+  db.shipComponentDamage = {
+    by_ship: { filter: () => [{ hp: 30, updatedMicros: 1n }] },
+  };
+  db.shipVoxelDamage = {
+    by_ship: { filter: () => [{ updatedMicros: 100_000_000n }] },
+  };
+  db.character = table("id", []);
+  db.evaBody = table("id", []);
+  ctx.timestamp.microsSinceUnixEpoch = 1_850_000_000n;
+  stepDefensePlatforms(ctx);
+  expect(restoreHull).not.toHaveBeenCalled();
+  ctx.timestamp.microsSinceUnixEpoch = 1_901_000_000n;
+  db.evaBody.insert({ id: "suit", systemId: "space", x: 850, y: 0 });
+  stepDefensePlatforms(ctx);
+  expect(restoreHull).not.toHaveBeenCalled();
+  db.evaBody.map.clear();
+  stepDefensePlatforms(ctx);
+  expect(restoreHull).toHaveBeenCalledTimes(1);
 });
