@@ -295,7 +295,7 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
-import { frameWork } from "./interface-work";
+import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
@@ -3076,7 +3076,8 @@ async function buildWorld(
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
-    const meter = frameWork.get(scene);
+    const meter = frameWork.get(scene),
+      mark = meter && jumpWork.get(scene);
     const motionStart = meter ? performance.now() : 0;
     // All ship, actor and camera transforms share this render-only time line.
     if (
@@ -3788,6 +3789,7 @@ async function buildWorld(
         dt,
         plainMining,
       );
+    mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -3844,6 +3846,7 @@ async function buildWorld(
         fields: ambienceLooksIn(area.ambience.backdrop),
         ...{ x: displayed.x, y: displayed.y },
       });
+    mark?.("other");
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -3955,6 +3958,7 @@ async function buildWorld(
       dt,
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
+    mark?.("stations");
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -3980,6 +3984,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
       jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
@@ -3991,6 +3996,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
+    mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     // Body effects, hazards and darkness remain at every quality.
@@ -4027,6 +4033,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    mark?.("ships");
     remoteShips?.update(
       {
         x: displayed.x,
@@ -4045,6 +4052,7 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    mark?.("other");
     // Their own ship stands in the hangar with whoever walks there.
     const standing = docksNow?.landed ?? [];
     remoteShips?.group.setEnabled(
