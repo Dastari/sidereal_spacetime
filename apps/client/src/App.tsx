@@ -50,6 +50,7 @@ import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound, playTargetChange } from "./game-audio-events";
+import { createSensorPingView, hostileContacts } from "./sensor-ping-view";
 import {
   controls,
   assignment as assignedGroup,
@@ -706,6 +707,7 @@ export default function App({
   const [autopilotNotice] = useState(createAutopilotNotice);
   const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
+  const [pingView] = useState(createSensorPingView);
   useEffect(
     () => () => {
       gameAudio.setQuestMusic(undefined);
@@ -6834,6 +6836,8 @@ export default function App({
                       ];
                     });
                   },
+                  chartPings: () =>
+                    pingView.fronts(live.current.uiState.tactical?.systemId),
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
                   chartView,
                   chart: (characterId, systemId, invalidate) => {
@@ -8017,6 +8021,12 @@ export default function App({
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
       shipLightning:
         ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
+      sensorPings: pingView.read(
+        ready && c ? c.db.visibleSensorPings.iter() : [],
+        sharedAdmission?.systemId,
+      ),
+      hostileShips:
+        ready && c ? hostileContacts(c.db.ownScannerContacts) : undefined,
       repairBays:
         ready && c
           ? [
