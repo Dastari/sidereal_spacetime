@@ -41,6 +41,8 @@ export const NEW_SHIP_LAMPS: ShipLampState = {
   spot: false,
   heading: 0,
 };
+/** A wreck, or a ship without power. */
+export const NO_SHIP_LAMPS: ShipLampState = { ...NEW_SHIP_LAMPS, front: false };
 export interface LampShip {
   readonly id: string;
   readonly doc: ShipPrefabDocumentV1;

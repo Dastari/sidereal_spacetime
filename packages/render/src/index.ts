@@ -415,6 +415,7 @@ import {
   createShipLampSources,
   type LampShip,
   type ShipLampState,
+  NO_SHIP_LAMPS,
   spotLightAt,
   shownLamps,
   withoutRoofLamps,
@@ -1840,7 +1841,7 @@ async function buildWorld(
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
       ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
         ...ship,
-        state: stateOf(ship.id),
+        state: ship.unlit ? NO_SHIP_LAMPS : stateOf(ship.id),
       }));
     if (prefabBinding && vesselPresented) {
       const mine = state.practice ?? stateOf(own),
@@ -1862,7 +1863,10 @@ async function buildWorld(
       }
       ships.push({
         ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
-        state: mine && { ...mine, heading: spotAim ?? mine.heading },
+        state:
+          prefabView?.machinery?.state === "off"
+            ? NO_SHIP_LAMPS
+            : mine && { ...mine, heading: spotAim ?? mine.heading },
       });
     }
     const shown = lampSources.step(ships, dt);

@@ -34,10 +34,12 @@ import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
+import { boxCut } from "./cut-piece";
+import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
-/** Pieces that come off a part when it breaks. */
+/** Small pieces that come off a part when it breaks. */
 const FLYING = 7,
   FLIGHT_MS = 2600;
 
@@ -293,10 +295,74 @@ function stumpShape() {
   return s;
 }
 
+/** What is under the armour of a piece of hull that broke off: black decking between bent ribs, with metal
+ * that still glows along the tear. Its armour is cut from the ship and lies on it. */
+function slabShape() {
+  const s = new Shape(),
+    n = TORN_OUTLINE.length,
+    at = (i: number, far: number, y: number, c: Paint) => {
+      const [x, z] = TORN_OUTLINE[((i % n) + n) % n]!;
+      return s.point(x * far, y, z * far, c);
+    },
+    quad = (a: number, b: number, c: number, d: number) => {
+      s.tri(a, b, c);
+      s.tri(a, c, d);
+    };
+  for (let i = 0; i < n; i++) {
+    const hot = noise(i + 7) > 0.45,
+      deep = (k: number) => -0.62 - 0.3 * noise((k % n) + 60);
+    // The torn edge, and the decking under it.
+    quad(
+      ...([at(i, 1, 0, STEEL_LIT), at(i + 1, 1, 0, FRAME)] as const),
+      ...([
+        at(i + 1, 0.96, deep(i + 1), hot ? EMBER : FRAME),
+        at(i, 0.97, deep(i), hot ? HOT : STEEL),
+      ] as const),
+    );
+    s.tri(
+      ...([s.point(0, -0.4, 0, BLACK), at(i, 0.97, deep(i), STEEL)] as const),
+      at(i + 1, 0.96, deep(i + 1), BLACK),
+    );
+    // On top, where the armour is not all there.
+    s.tri(
+      ...([s.point(0, -0.02, 0, STEEL), at(i, 1, 0, FRAME)] as const),
+      at(i + 1, 1, 0, STEEL),
+    );
+    // Bent ends of the frames that stick out.
+    if (noise(i + 21) < 0.35) continue;
+    const [x, z] = TORN_OUTLINE[i]!,
+      l = Math.hypot(x, z),
+      out = 1.12 + 0.2 * noise(i + 33),
+      [ox, oz] = [(-z / l) * 0.07, (x / l) * 0.07],
+      y = -0.3 - 0.4 * noise(i + 44);
+    quad(
+      s.point(x * 0.9 - ox, -0.3, z * 0.9 - oz, STEEL_LIT),
+      s.point(x * 0.9 + ox, -0.3, z * 0.9 + oz, FRAME),
+      s.point(x * out + ox * 0.5, y, z * out + oz * 0.5, EMBER),
+      s.point(x * out - ox * 0.7, y, z * out - oz * 0.7, FRAME),
+    );
+  }
+  // Ribs across the underside.
+  for (const x of [-0.55, -0.05, 0.48])
+    for (const [ax, bx, y, c] of [
+      [x - 0.06, x + 0.06, -1, STEEL_LIT],
+      [x - 0.06, x - 0.06, -0.5, STEEL],
+      [x + 0.06, x + 0.06, -0.5, FRAME],
+    ] as const)
+      quad(
+        s.point(ax, -1, -0.68, c),
+        s.point(bx, y, -0.68, c),
+        s.point(bx, y, 0.72, c),
+        s.point(ax, -1, 0.72, c),
+      );
+  return s;
+}
+
 interface Sources {
   hole: Mesh;
   stump: Mesh;
   frame: Mesh;
+  slab: Mesh;
 }
 const shared = new WeakMap<Scene, Sources>();
 function sourcesOf(scene: Scene): Sources {
@@ -319,6 +385,7 @@ function sourcesOf(scene: Scene): Sources {
     hole: holeShape().mesh("ship-hole", scene, paint("ship-hole", true)),
     stump: stumpShape().mesh("ship-stump", scene, paint("ship-stump", false)),
     frame: frameShape().mesh("ship-frame", scene, paint("ship-frame", false)),
+    slab: slabShape().mesh("ship-slab", scene, paint("ship-slab", false)),
   };
   shared.set(scene, found);
   return found;
@@ -334,6 +401,12 @@ const partKind = (component = ""): PartKind =>
         : "other";
 /** Holes this near to each other are one for the air. */
 const ONE_LEAK_M = 1.6;
+interface Torn {
+  readonly at: P2;
+  /** Half its length and half its width, metres. */
+  readonly half: P2;
+  readonly angle: number;
+}
 const inShip = ([x, y]: readonly number[], h: number) =>
   new Vector3(x!, h, -y!);
 
@@ -368,6 +441,8 @@ export function hullOutward(
 }
 
 export interface ShipWoundLayer {
+  /** What shows now. A row waits here until the shot that did it has landed. */
+  shown(): Wounds;
   /** The row of the ship. Says if the picture changed since the last call; call it every frame. */
   set(wounds: string, now?: number): boolean;
   /** Which hull is shown now. The simple one of a far ship lies elsewhere than the full one (#1458). */
@@ -429,19 +504,92 @@ export function createShipWoundLayer(
   }
   const wreck = (now: number) =>
     fx.scars(allOver(11, 200), hull.radiusM, now, node);
+  /** Places where large pieces of the hull break off when it is lost: always the same ones, clear of all
+   * that stands on the hull and apart from each other. */
+  function tornPlaces() {
+    const R = hull.radiusM,
+      count = R < 9 ? 4 : R < 20 ? 6 : 9,
+      standing = prefabShipObjects(doc, catalog)
+        .filter(({ attach }) => attach === "top" || attach === "face")
+        .map((o) =>
+          planRectToShip(doc, [o.min[0], o.min[1], o.max[0], o.max[1]]),
+        ),
+      torn: Torn[] = [];
+    for (let i = 0; i < 260 && torn.length < count; i++) {
+      // Between many guns there is only room for smaller ones.
+      const size =
+          Math.min(3.1, Math.max(0.95, R * 0.17)) * (i < 130 ? 1 : 0.65),
+        half: P2 = [
+          size * (0.75 + 0.5 * noise(i + 301)),
+          size * (0.5 + 0.35 * noise(i + 317)),
+        ],
+        far = R * (0.12 + 0.8 * noise(i + 331)),
+        angle = noise(i + 347) * Math.PI * 2,
+        at: P2 = [Math.sin(angle) * far * 0.7, Math.cos(angle) * far],
+        clear = half[0] + 0.3;
+      if (
+        hullSurfaceAt(hull, at) === undefined ||
+        torn.some(
+          (o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < clear * 2.1,
+        ) ||
+        standing.some((corners) => {
+          const [xs, ys] = [0, 1].map((k) => corners.map((c) => c[k]!));
+          return (
+            at[0] > Math.min(...xs!) - clear &&
+            at[0] < Math.max(...xs!) + clear &&
+            at[1] > Math.min(...ys!) - clear &&
+            at[1] < Math.max(...ys!) + clear
+          );
+        })
+      )
+        continue;
+      torn.push({ at, half, angle: noise(i + 359) * Math.PI });
+    }
+    return torn;
+  }
+  /** The places that are open already. */
+  let gaps: Torn[] = [];
   function lostShip(now: number) {
-    const spots = allOver(7, 0);
-    fx.shipLost(root, spots, hull.radiusM, struck, now, node);
-    wreck(now + 260 * spots.length + 700);
+    const spots = allOver(7, 0),
+      core = now + 260 * spots.length + 500,
+      R = hull.radiusM;
+    fx.shipLost(root, spots, R, struck, now, node);
+    wreck(core + 200);
+    gaps = [];
+    tornPlaces().forEach((torn, i) => {
+      const { at, half, angle } = torn,
+        away = inShip(at, 0).normalize();
+      pieces.hull(
+        inShip(at, (hullSurfaceAt(hull, at) ?? 2.4) + 0.12),
+        ...([half[0], half[1], angle] as const),
+        {
+          speed: away
+            .scale(1.3 + 2.1 * noise(i + 401))
+            .add(
+              new Vector3(
+                1.4 * (noise(i + 409) - 0.5),
+                0.12 + 0.3 * noise(i + 419),
+                1.4 * (noise(i + 421) - 0.5),
+              ),
+            ),
+          spin: new Vector3(
+            noise(i + 431) - 0.5,
+            noise(i + 433) - 0.5,
+            noise(i + 439) - 0.5,
+          ).scale(2.6 / half[0] ** 0.5),
+          lastsMs: 9000 + 5000 * noise(i + 443),
+        },
+        // Two go with the first blasts, the rest with the core.
+        i < 2 ? now + 620 + 700 * i : core + 60 * (i - 2),
+        ...([0.5 + 0.22 * half[0]] as const),
+        () => {
+          gaps = [...gaps, torn];
+          plan(new Set(), now);
+        },
+      );
+    });
   }
   const placed = new Map<string, InstancedMesh>();
-  const flying: {
-    mesh: InstancedMesh;
-    from: Vector3;
-    speed: Vector3;
-    spin: Vector3;
-    since: number;
-  }[] = [];
   const instance = (source: Mesh, name: string) => {
     const mesh = source.createInstance(name);
     mesh.parent = node;
@@ -450,6 +598,11 @@ export function createShipWoundLayer(
     setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
     return mesh;
   };
+  const pieces = createWreckPieces(
+    ...([root, node, fx] as const),
+    options.exteriorOnly ? "remote" : "equipment",
+    () => instance(sourcesOf(scene).slab, `${node.name}:piece`),
+  );
   /** The first surface of the ship along a line in its own frame. */
   function surface(from: Vector3, along: Vector3, reach: number) {
     root.computeWorldMatrix(true);
@@ -487,7 +640,7 @@ export function createShipWoundLayer(
     return mesh;
   }
   /** Looks at the surface in the middle and around it, one look at each call; true when it is there. */
-  function placeHole(id: string, x: number, y: number) {
+  function placeHole(id: string, x: number, y: number, torn?: Torn) {
     const n = hullOutward(hull, [x, y]),
       out = inShip(n, 0),
       roof = hullSurfaceAt(hull, [x, y]) ?? 2.4,
@@ -496,10 +649,12 @@ export function createShipWoundLayer(
       // Down on the shoulder of the hull from outside, so that it shows from above and from the side;
       // aboard on the inner face of the wall.
       along = flight
-        ? out
-            .scale(-1)
-            .add(new Vector3(0, -0.8, 0))
-            .normalize()
+        ? torn
+          ? Vector3.Down()
+          : out
+              .scale(-1)
+              .add(new Vector3(0, -0.8, 0))
+              .normalize()
         : out,
       from = flight
         ? inShip([x, y], roof - 0.25).subtract(along.scale(4))
@@ -511,7 +666,7 @@ export function createShipWoundLayer(
       look = 0;
     return () => {
       const a = (look / 6) * Math.PI * 2,
-        far = look ? HOLE_RADIUS_M * 0.6 : 0,
+        far = look ? (torn ? torn.half[1] * 0.7 : HOLE_RADIUS_M * 0.6) : 0,
         found = surface(
           from
             .add(side.scale(Math.cos(a) * far))
@@ -532,7 +687,8 @@ export function createShipWoundLayer(
       } else if (spot && found) {
         // It lies on the highest bump under it, or that would stand in the hole.
         const up = Vector3.Dot(found.at.subtract(spot.at), spot.normal);
-        if (up > 0 && up < 0.35) spot.at.addInPlace(spot.normal.scale(up));
+        if (up > 0 && up < (torn ? 0.8 : 0.35))
+          spot.at.addInPlace(spot.normal.scale(up));
       }
       if (++look < 7) return false;
       const turn = new Quaternion();
@@ -542,7 +698,9 @@ export function createShipWoundLayer(
       );
       const lies = { at: spot!.at.add(spot!.normal.scale(0.02)), turn };
       spots.set(`${shown}|${id}`, lies);
-      putHole(id, lies).scaling.setAll(0.85 + 0.45 * seed);
+      const mesh = putHole(id, lies);
+      if (torn) mesh.scaling.setAll(torn.half[1] / HOLE_RADIUS_M);
+      else mesh.scaling.setAll(0.85 + 0.45 * seed);
       return true;
     };
   }
@@ -583,30 +741,60 @@ export function createShipWoundLayer(
       ...([struck, now, mesh] as const),
     );
     const away = inShip(hullOutward(hull, middle), 0);
+    // The part itself, as it stood there, before the ship leaves it out.
+    if (options.hide) {
+      const wide = Math.abs(c[0] - a[0]) / 2,
+        long = Math.abs(c[1] - a[1]) / 2;
+      pieces.part(
+        boxCut(
+          inShip(middle, low + height * 0.5),
+          // Barrels stand out over the place that the part takes up.
+          ...([wide + 0.5, long + 0.5, low + 0.1, low + height * 2.2] as const),
+        ),
+        {
+          speed: away
+            .scale(2.2 + 1.4 * noise(middle[1] + 3))
+            .add(new Vector3(0, 0.35, 0)),
+          spin: new Vector3(
+            1.5 * (noise(middle[0] + 5) - 0.5),
+            2.4 * (noise(middle[0] + 9) - 0.5),
+            1.5 * (noise(middle[1] + 13) - 0.5),
+          ),
+          lastsMs: 7000 + 3000 * noise(middle[0] + 17),
+        },
+        ...([now, 0.35 + size * 0.14] as const),
+      );
+    }
     for (let i = 0; i < FLYING; i++) {
       const piece = instance(sourcesOf(scene).stump, `${node.name}:piece`),
         size = 0.18 + 0.4 * noise(i + middle[0]);
       piece.scaling.set(size, size * 0.35, size * (0.6 + noise(i + 5)));
-      flying.push({
-        mesh: piece,
-        from: inShip(middle, low + height / 2),
-        speed: away
-          .scale(2 + 4 * noise(i + 11))
-          .add(
-            new Vector3(
-              3 * (noise(i + 23) - 0.5),
-              1 + 2.4 * noise(i + 31),
-              3 * (noise(i + 37) - 0.5),
+      piece.position = inShip(middle, low + height / 2);
+      pieces.add(
+        piece,
+        {
+          lastsMs: FLIGHT_MS * (0.7 + 0.6 * noise(i + 53)),
+          speed: away
+            .scale(2 + 4 * noise(i + 11))
+            .add(
+              new Vector3(
+                3 * (noise(i + 23) - 0.5),
+                1 + 2.4 * noise(i + 31),
+                3 * (noise(i + 37) - 0.5),
+              ),
             ),
+          spin: new Vector3(noise(i + 41), noise(i + 43), noise(i + 47)).scale(
+            9,
           ),
-        spin: new Vector3(noise(i + 41), noise(i + 43), noise(i + 47)).scale(9),
-        since: now,
-      });
+        },
+        now,
+      );
     }
   }
   const idOf = {
     hole: (h: P2) => `hole:${h[0]},${h[1]}`,
     lost: (id: string) => `lost:${id}`,
+    gap: ({ at }: Torn) => `gap:${at[0]},${at[1]}`,
   };
   /** One look for a surface in each frame, so that a salvo never holds up the picture. */
   let queue: (() => boolean)[] = [];
@@ -614,6 +802,7 @@ export function createShipWoundLayer(
     const keep = new Set([
       ...wounds.holes.map(idOf.hole),
       ...wounds.lost.map(idOf.lost),
+      ...gaps.map(idOf.gap),
     ]);
     for (const [id, mesh] of placed)
       if (!keep.has(id)) {
@@ -627,12 +816,13 @@ export function createShipWoundLayer(
       const id = idOf.lost(lost);
       if (!placed.has(id)) placeStump(id, lost, news.has(id), now);
     }
-    for (const hole of wounds.holes) {
-      const id = idOf.hole(hole),
-        known = moved && placed.has(id) && spots.get(`${shown}|${id}`);
+    for (const [id, [x, y], torn] of [
+      ...wounds.holes.map((at) => [idOf.hole([...at]), at] as const),
+      ...gaps.map((gap) => [idOf.gap(gap), gap.at, gap] as const),
+    ]) {
+      const known = moved && placed.has(id) && spots.get(`${shown}|${id}`);
       if (known) putHole(id, known);
-      else if (moved || !placed.has(id))
-        queue.push(placeHole(id, hole[0], hole[1]));
+      else if (moved || !placed.has(id)) queue.push(placeHole(id, x, y, torn));
     }
   }
   const show = () => node.setEnabled(enabled);
@@ -643,11 +833,11 @@ export function createShipWoundLayer(
       mesh.dispose();
     }
     placed.clear();
-    for (const { mesh } of flying) mesh.dispose();
-    flying.length = 0;
+    pieces.clear();
   };
 
   return {
+    shown: () => wounds,
     set(text, now = performance.now()) {
       // The shot that did it is told of in the same moment and may still be on its way.
       if (text !== heard) {
@@ -669,6 +859,11 @@ export function createShipWoundLayer(
         wounds = options.outside
           ? { ...next, lost: options.outside(next.lost) }
           : next;
+        gaps = !wounds.ended
+          ? []
+          : view === "flight" && !ended && first
+            ? tornPlaces()
+            : gaps;
         // What was broken before the ship came into view does not break again.
         plan(
           new Set(
@@ -688,11 +883,29 @@ export function createShipWoundLayer(
               )
             )
               leaks.push([...hole]);
-          for (const leak of leaks.slice(0, 4))
-            fx.breach(spotAt(leak), struck, now, node);
+          for (const [i, leak] of leaks.slice(0, 4).entries()) {
+            const spot = spotAt(leak);
+            fx.breach(spot, struck, now, node);
+            if (i > 1) continue;
+            // The plate that was there.
+            const salt = noise(leak[0] * 7 + leak[1]);
+            pieces.hull(
+              inShip(leak, spot.y - HULL_SKIN_M + 0.12),
+              ...([0.62 + 0.3 * salt, 0.45, salt * 3] as const),
+              {
+                speed: new Vector3(spot.outX, 0.1, spot.outZ).scale(3 + salt),
+                spin: new Vector3(1.6 - salt, 2 * salt, 2.2 * salt - 1),
+                lastsMs: 5000,
+              },
+              ...([now, 0] as const),
+            );
+          }
           if (wounds.ended && !ended) lostShip(now);
           // Saved after all.
-          else if (ended && !wounds.ended) fx.end(node);
+          else if (ended && !wounds.ended) {
+            fx.end(node);
+            pieces.clear();
+          }
         } else if (view === "flight" && wounds.ended) wreck(now);
         if (options.hide?.(wounds.lost)) changed = true;
         changed = true;
@@ -701,23 +914,7 @@ export function createShipWoundLayer(
         if (queue[0]!()) queue.shift();
         changed = true;
       }
-      for (let i = flying.length - 1; i >= 0; i--) {
-        const { mesh, from, speed, spin, since } = flying[i]!,
-          t = (now - since) / 1000;
-        if (now - since > FLIGHT_MS) {
-          mesh.dispose();
-          flying.splice(i, 1);
-        } else {
-          mesh.position = from.add(speed.scale(t));
-          Quaternion.RotationYawPitchRollToRef(
-            spin.x * t,
-            spin.y * t,
-            spin.z * t,
-            mesh.rotationQuaternion!,
-          );
-        }
-        changed = true;
-      }
+      if (pieces.step(now)) changed = true;
       const result = changed;
       changed = false;
       return result;
@@ -735,6 +932,7 @@ export function createShipWoundLayer(
       view = next;
       spots.clear();
       clear();
+      gaps = view === "flight" && wounds.ended ? tornPlaces() : [];
       plan(new Set(), 0);
       if (view === "flight" && wounds.ended) wreck(0);
       changed = true;

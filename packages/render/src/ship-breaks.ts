@@ -203,6 +203,26 @@ function create() {
           );
       trouble("fire", spot, size, now + 80, FIRE_MS, of);
     },
+    /** What broke off burns on while it drifts, and its smoke stays behind. */
+    smoulder(
+      ...[piece, size, now, lasts, speed]: [
+        piece: TransformNode,
+        size: number,
+        now: number,
+        lasts: number,
+        speed: { x: number; z: number },
+      ]
+    ) {
+      const l = Math.hypot(speed.x, speed.z) || 1;
+      trouble(
+        "fire",
+        {
+          ...{ root: piece, x: 0, y: 0, z: 0 },
+          ...{ outX: -speed.x / l, outZ: -speed.z / l },
+        },
+        ...([size, now, lasts, piece] as const),
+      );
+    },
     /** A broken part throws sparks until somebody mends it. */
     sparks(spot: Spot, sizeM: number, now: number, of: object) {
       trouble("sparks", spot, Math.min(2, sizeM / 2), now, Infinity, of);

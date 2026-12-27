@@ -680,7 +680,9 @@ export async function loadPrefabShipPresentation(
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
         }
-        return wounds.set(text);
+        const changed = wounds.set(text);
+        controls.wreck = wounds.shown().ended;
+        return changed;
       },
       setName(name) {
         if (name === painted) return false;
@@ -844,6 +846,8 @@ export async function loadPrefabShipPresentation(
       },
       updateExhaust(actuators, nowMs, redline = false) {
         controls.redline = redline || controls.state === "overload";
+        // An engine without power, or in a wreck, has no flame, whatever the last row says.
+        if (controls.state === "off") actuators = [];
         const jets = exhaustBuffer
           ? exhaustBuffer.update(actuators, view.mapExhaust)
           : (() => {
