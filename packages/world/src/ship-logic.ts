@@ -11,6 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
+import { questDeed } from "./rules/quests";
 import { propertyAllows, lockKey } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
@@ -476,6 +477,7 @@ export function pressShipButton(
       );
   }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
+  questDeed(ctx, actor.id, body ? "press-outside" : "press-inside");
 }
 
 /** Fire due timers (bounded); drop timers of retired revisions or missing ships. */
