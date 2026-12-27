@@ -52,6 +52,7 @@ import {
   gateAdvice,
   gateWait,
   gateFare,
+  gateSizeAdvice,
   gateLaneOf,
   gateThrow,
   gateToWorld,
@@ -777,6 +778,9 @@ export function gateState(db: Db, gateId?: string): GateState | undefined {
     { fare, short } = sizeClass
       ? gateFare(look.fares, sizeClass, gate.systemId, money ?? Infinity)
       : { fare: 0, short: 0 };
+  const tooLarge =
+    sizeClass && gateSizeAdvice(look, sizeClass, gateLook(out?.look));
+  if (tooLarge) return state("", "stop", tooLarge + ".");
   if (short)
     return state(
       "",
