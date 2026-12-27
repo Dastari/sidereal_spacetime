@@ -49,11 +49,13 @@ const WALL_M = 0.75,
   SHIP_LOW_M = -7.5,
   /** Under this nobody looks. */
   BOTTOM_M = -27,
-  /** The field tells metres only roughly where walls are steep: so much more is looked at. */
-  SLACK_M = 10,
+  /** The field tells metres only roughly where walls are steep, and jumps beside roofs: so much more is
+   * looked at, or the skin has holes there. */
+  SLACK_M = 20,
   STEP_UP_M = 4.4,
   /** Width of a flat face where stone broke. */
   CHIP_M = 6.4;
+type Vec = [number, number, number];
 const LIGHT: Record<StationRockLamp[3], RGB> = {
   red: [1, 0.09, 0.05],
   green: [0.32, 1, 0.3],
@@ -358,15 +360,29 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
       ],
       step,
     ),
-    // Nobody ever sees it from below.
+    // The camera looks down at 35 degrees at the least: what faces the depth more than that is never seen.
     kept: number[] = [];
+  const at = (i: number, o: number) => net.positions[3 * i + o]!;
   for (let i = 0; i < net.indices.length; i += 3) {
-    const up = [0, 1, 2].reduce(
-      (sum, k) => sum + net.normals[3 * net.indices[i + k]! + 1]!,
-      0,
-    );
-    if (up > -1.2)
-      kept.push(net.indices[i]!, net.indices[i + 1]!, net.indices[i + 2]!);
+    const [a, b, c] = [
+        net.indices[i]!,
+        net.indices[i + 1]!,
+        net.indices[i + 2]!,
+      ],
+      [ux, uy, uz] = [0, 1, 2].map((o) => at(b, o) - at(a, o)) as Vec,
+      [vx, vy, vz] = [0, 1, 2].map((o) => at(c, o) - at(a, o)) as Vec,
+      [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+      outward =
+        nx * net.normals[3 * a]! +
+          ny * net.normals[3 * a + 1]! +
+          nz * net.normals[3 * a + 2]! <
+        0
+          ? -1
+          : 1;
+    if ((outward * ny) / (Math.hypot(nx, ny, nz) || 1) <= -0.85) continue;
+    // Where sharp edges fold the net a face can lie the wrong way round, and would show as a black slit.
+    if (outward > 0) kept.push(a, c, b);
+    else kept.push(a, b, c);
   }
   return paint({ ...net, indices: Uint32Array.from(kept) }, rock, skin, bench);
 }
