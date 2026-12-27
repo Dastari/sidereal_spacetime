@@ -183,6 +183,8 @@ interface Look {
   stock?: { shopId: string; definitionId: string; left: number }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
+  /** Straight from above, as from the helm of a ship; `zoom` is then the helm's own. */
+  helm?: boolean;
   /** Where the ship is, for the rooms that are looked into through the glass. */
   viewer?: [number, number];
   /** Ships made fast at a berth: prefab and berth. */
@@ -406,6 +408,7 @@ void (async () => {
     crew = [],
     people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
+    helm = false,
     all = false,
     viewer: [vx, vy] = [1e4, 1e4],
     ships = [],
@@ -424,7 +427,7 @@ void (async () => {
     root.setEnabled(!outside);
     shownDeck = deck;
     camera.alpha = Math.PI / 2 - a;
-    camera.beta = RPG_BETA;
+    camera.beta = helm ? 0.015 : RPG_BETA;
     camera.radius = zoom / Math.tan(camera.fov / 2);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = 3000;
@@ -498,6 +501,11 @@ void (async () => {
         camera,
         engine.getRenderHeight(),
         { x: vx, y: vy },
+        true,
+        false,
+        true,
+        clock,
+        clock === undefined,
       );
     hull();
     // The pieces of the outside come later; ask until it stands.
@@ -507,6 +515,16 @@ void (async () => {
     }
     // Its far version is measured in small steps.
     while (outside && !scene.getMeshByName("station-exterior:far")) hull();
+    // The rock is made by a worker of its own.
+    while (
+      outside &&
+      plan.rock &&
+      !(
+        scene.getMeshByName("station-exterior:rock") &&
+        scene.getMeshByName("station-exterior:rock:far")
+      )
+    )
+      await new Promise((done) => setTimeout(done, 100));
     hull();
     await moor(ships, outside);
     // The roof of its hangar opens for it.

@@ -262,7 +262,8 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
         room: `house-${i + 1}`,
         at: [8.5, y] as StationPoint,
         size: [16, 16] as StationPoint,
-        turns: i % 2,
+        // Keep the long cooling fins parallel to the side of the ring.
+        turns: 0,
       })),
       ...[45, 95, 145].map((y, i) => ({
         piece: BEACON,

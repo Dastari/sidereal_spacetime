@@ -47,6 +47,9 @@ const ONLY_FROM_SHOPS: Readonly<Record<string, string>> = {};
 
 let known: ReturnType<typeof manufacturingCatalog> | undefined;
 const catalog = () => (known ??= manufacturingCatalog());
+/** Belts carry exact product IDs. Reuse the catalogue without exposing its mutable entries. */
+export const productName = (id: string) => catalog().get(id)?.name;
+
 /** An item, a ship part under its own id or as a crate, or a material. */
 const productOf = ({ id }: Thing) =>
   catalog().get("component:" + (shipPart(id)?.id ?? id)) ??
@@ -203,10 +206,7 @@ function plainName(id: string): string {
   try {
     return inventoryDefinition(id).name;
   } catch {
-    return (
-      catalog().get(id)?.name ??
-      id.replace(/^part\./, "").replace(/[-_.]+/g, " ")
-    );
+    return productName(id) ?? id.replace(/^part\./, "").replace(/[-_.]+/g, " ");
   }
 }
 
