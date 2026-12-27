@@ -142,7 +142,9 @@ function makeFixture() {
       by_instance: "instanceId",
     }),
     constructionPassengerGrant: mockTable("id", { by_ship: "shipId" }),
-    constructionPassengerVisit: mockTable("characterId"),
+    constructionPassengerVisit: mockTable("characterId", {
+      by_ship: "shipId",
+    }),
     constructionPassengerReceipt: mockTable("id", { by_owner: "owner" }),
     gameShipAccess: mockTable("shipId", { by_ship: "shipId" }),
     worldAdmission: mockTable("characterId", { by_owner: "owner" }),
