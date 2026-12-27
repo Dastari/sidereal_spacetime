@@ -210,6 +210,8 @@ export function* tornMesh(
   burn?: (x: number, z: number) => number,
   /** The colours name the finish of the surface in their fourth number: nothing of a wreck is polished. */
   finishes = false,
+  /** How bright its paint still is. */
+  tone = 1,
 ): Generator<void, TornMesh | undefined> {
   const count = from.getTotalVertices(),
     indices = from.getIndices(),
@@ -359,11 +361,12 @@ export function* tornMesh(
         [r, g, b] = [values[at]!, values[at + 1]!, values[at + 2]!],
         grey = (r + g + b) / 3;
       // The rest of the paint is dull, but tells whose ship it was.
-      values[at] = (r * 0.72 + grey * 0.28) * 0.58 * (1 - black) + 0.02 * black;
+      values[at] =
+        (r * 0.72 + grey * 0.28) * 0.58 * tone * (1 - black) + 0.02 * black;
       values[at + 1] =
-        (g * 0.72 + grey * 0.28) * 0.56 * (1 - black) + 0.0175 * black;
+        (g * 0.72 + grey * 0.28) * 0.56 * tone * (1 - black) + 0.0175 * black;
       values[at + 2] =
-        (b * 0.72 + grey * 0.28) * 0.56 * (1 - black) + 0.018 * black;
+        (b * 0.72 + grey * 0.28) * 0.56 * tone * (1 - black) + 0.018 * black;
       if (finishes) values[at + 3] = MATT;
     }
   return {
@@ -690,13 +693,17 @@ export function createWreckHull(
       place = mesh
         .getWorldMatrix()
         .multiply(root.getWorldMatrix().clone().invert());
+    // The simple version has few corners: soot at one of them darkens a whole side, and from far away the
+    // ship would be lost in the dark.
+    const far = /relief|^proxy/.test(material?.name ?? "");
     let found = yield* tornMesh(
       ...([from, place, holes] as const),
       // A part that moves is burnt all over, whichever way it looks.
       joint
         ? (x, z) => 0.3 + 0.5 * cloud(x * 1.7, z * 1.7)
-        : (x, z) => charAt(holes, radiusM, x, z, drives),
+        : (x, z) => charAt(holes, radiusM, x, z, drives) * (far ? 0.3 : 1),
       material instanceof PBRMaterial && hasShipFinishes(material),
+      far ? 1.25 : 1,
     );
     // What carried it is torn away: it does not hang there on its own.
     if (stand && tears().some((one) => inTear(one, stand.x, stand.z)))
