@@ -1,6 +1,6 @@
 /** Name, number and emblem of a ship on structure built from layers (issue #509). */
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
-import { TEXELS } from "@sidereal/sim/structure/layers";
+import { layerHolds, TEXELS } from "@sidereal/sim/structure/layers";
 import type { BuiltStructure } from "@sidereal/sim/structure/build";
 
 /** The name of a ship stands on the boards made for it, its number and its emblem on
@@ -46,6 +46,27 @@ export function structureDecals({
       })
     )
       continue;
+    // A solar wing or landing pylon can stand in front of an intact board.
+    // Probe the centre and sides of each line 10 cm out from the paint.
+    // Use the same last-layer-wins rule as the structure sampler.
+    if (what === "slogan") {
+      let covered = false;
+      scan: for (const u of [-w / 3, 0, w / 3]) {
+        const px = (x + c * u + s * 0.1) * TEXELS,
+          py = (y + s * u - c * 0.1) * TEXELS;
+        for (const v of [-h / 4, 0, h / 4]) {
+          const pz = (z + v) * TEXELS;
+          for (let i = layers.length - 1; i >= 0; i--) {
+            const l = layers[i];
+            if (l.role === "paint" || !layerHolds(l, px, py, pz)) continue;
+            if (l.role === "void") break;
+            covered = true;
+            break scan;
+          }
+        }
+      }
+      if (covered) continue;
+    }
     out.push({
       kind: what,
       view: flat && !always ? "flight" : "both",

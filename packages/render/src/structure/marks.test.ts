@@ -10,7 +10,7 @@ import { buildStructure } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { structureDecals } from "./marks";
 
-it("a gun hoist displaces the words on the old wall, keeping the buttress names and free slogans", () => {
+it("hoists, wings and landing gear leave no broken slogans on ship and station sides", () => {
   const catalog = defaultPrefabComponentCatalog();
   const fort = buildStructure(structureOfShip(FED_SENTINEL, catalog));
   const marks = structureDecals(fort);
@@ -21,6 +21,13 @@ it("a gun hoist displaces the words on the old wall, keeping the buttress names 
     const built = buildStructure(structureOfShip(d, catalog));
     const words = built.names.filter((n) => n.what === "slogan");
     if (!words.length) continue;
+    if (d.id === "fed.l.own-station" || d.id === "fed.m.crest-plan") {
+      expect(
+        structureDecals(built).some((n) => n.kind === "slogan"),
+        d.id,
+      ).toBe(false);
+      continue;
+    }
     free += words.length;
     expect(
       structureDecals(built).filter((n) => n.kind === "slogan"),
