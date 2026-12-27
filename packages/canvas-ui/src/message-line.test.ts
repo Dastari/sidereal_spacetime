@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { gameMessages } from "./game-messages";
-import { createMessageMemory, type Message } from "./message-line";
+import { createMessageMemory, saidOf, type Message } from "./message-line";
 
 const say = (id: string, more: Partial<Message> = {}): Message => ({
   ...{ id, icon: "info", title: id },
@@ -104,4 +104,15 @@ it("a running skill and a place nearby speak in the line too, and stay sent away
   });
   // Nothing else is chosen: it stays until the place is chosen or left behind.
   expect(line(undefined, 60_000, true).line?.title).toBe("BISE");
+});
+
+it("is spoken in whole sentences, also without a title", () => {
+  const skill = { ...say("skill"), title: undefined, text: "Guns are locked" };
+  expect(saidOf(skill, "open")).toBe("Guns are locked. Press to open");
+  expect(
+    saidOf(
+      { ...say("pirate"), title: "Pirate", advice: "Fly away. It waits." },
+      "fold",
+    ),
+  ).toBe("Pirate. Fly away. It waits. Press to fold");
 });

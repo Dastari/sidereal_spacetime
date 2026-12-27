@@ -200,6 +200,13 @@ export const messageWidth = (ui: CanvasUI, m: Message) =>
       actionWidth(ui, m),
   );
 
+/** All of it in words, for who does not see the plate. */
+export const saidOf = (m: Message, press: string) =>
+  [m.title, m.advice ?? m.text, `Press to ${press}`]
+    .filter(Boolean)
+    .map((part) => part!.replace(/\.$/, ""))
+    .join(". ");
+
 export interface LineOptions {
   /** Without it the line is only a picture. */
   readonly hide?: () => void;
@@ -284,7 +291,7 @@ export function drawMessageLine(
           : palette.muted,
     });
     const box = touch && r.h < 44 ? { ...r, y: r.y - 5, h: r.h + 10 } : r,
-      label = `${[m.title, m.advice ?? m.text].filter(Boolean).join(". ")}. Press to ${press}`;
+      label = saidOf(m, press);
     ui.hits.push({
       ...{ id, label, action: hide },
       rect: cell ? { ...box, w: w - act - CLOSE } : box,
@@ -348,7 +355,7 @@ export function drawMessageSign(ui: CanvasUI, at: Rect, m: Message): Rect {
   ui.hits.push({
     id,
     rect: at,
-    label: `${m.title}. ${m.advice ?? m.text ?? ""}. Press to open`,
+    label: saidOf(m, "open"),
     action: () => {
       memory(ui).unfold(m.id);
       ui.invalidate();
