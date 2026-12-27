@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./autopilot": "./src/autopilot.ts",
+    "./carry-load": "./src/carry-load.ts",
     "./collar-dock": "./src/collar-dock.ts",
     "./own-station": "./src/own-station.ts",
     "./dock-pilot": "./src/dock-pilot.ts",
@@ -17,6 +18,8 @@
     "./structure/layers": "./src/structure/layers.ts",
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",
+    "./structure/button": "./src/structure/button.ts",
+    "./structure/skin": "./src/structure/skin.ts",
     "./structure/landing": "./src/structure/landing.ts",
     "./structure/hood": "./src/structure/hood.ts",
     "./vessel-edit": "./src/vessel-edit.ts",

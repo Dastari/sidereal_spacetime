@@ -152,6 +152,8 @@ import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
 import { crewWork } from "./crew-work-tables";
+import * as crewCarryRules from "./crew-carry";
+import { crewCarry, crewCarryStep } from "./crew-carry-tables";
 import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
 import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
@@ -1551,6 +1553,8 @@ const db = schema(
     progressReceipt,
     crewStance,
     crewWork,
+    crewCarry,
+    crewCarryStep,
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
@@ -2351,6 +2355,26 @@ export const visibleCrewWork = db.view(
   { name: "visible_crew_work", public: true },
   t.array(crewWorkRules.crewWorkProjection),
   auth.gameView(crewWorkRules.visibleCrewWork),
+);
+/** Into the arms: a crate, or goods too large for the bag. */
+export const liftLoad = db.reducer(
+  { kind: t.string(), id: t.string() },
+  auth.gameAction(alive(crewCarryRules.liftLoad)),
+);
+/** Down again: on a floor, on a cargo grid or into a storage. */
+export const putLoadDown = db.reducer(
+  {
+    x: t.f64(),
+    y: t.f64(),
+    quarterTurns: t.u8(),
+    containerId: t.string(),
+  },
+  auth.gameAction(alive(crewCarryRules.putLoadDown)),
+);
+export const visibleCrewCarry = db.view(
+  { name: "visible_crew_carry", public: true },
+  t.array(crewCarryRules.crewCarryProjection),
+  auth.gameView(crewCarryRules.visibleCrewCarry),
 );
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);
@@ -3414,6 +3438,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationWork.stepStationWork(ctx);
     }
     tractorBeam.stepTractorBeams(ctx);
+    crewCarryRules.stepCarried(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
     stepShipSalvageDrones(ctx);
