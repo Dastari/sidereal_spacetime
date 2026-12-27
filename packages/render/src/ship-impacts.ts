@@ -216,10 +216,16 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     const { look, struck, gain } = hit;
     if (!look.burn || hit.shield !== undefined || !struck) return;
     const size = look.burn * gain,
-      // On the hull, not half beside it.
-      lx = hit.lx + in2(hit, 0) * size * 0.55,
-      lz = hit.lz + in2(hit, 1) * size * 0.55,
+      ax = hit.lx + in2(hit, 0) * size * 0.55,
+      az = hit.lz + in2(hit, 1) * size * 0.55,
       root = struck.root,
+      // On the hull, not half beside it.
+      on =
+        root && struck.onto
+          ? struck.onto(ax, az, size * 0.6)
+          : { x: ax, z: az, top: struck.top };
+    if (!on) return;
+    const { x: lx, z: lz } = on,
       near = marks.find(
         (m) =>
           m.root === root &&
@@ -241,7 +247,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         start: now,
         colour: hit.kind === "laser" ? GOLD : look.colour,
       },
-      ...{ y: Math.max(struck.top + 0.06, hit.y - 0.3), seed: hit.seed },
+      ...{ y: Math.max(on.top + 0.06, hit.y - 0.3), seed: hit.seed },
       ...{ lastsMs: look.burnS * CHAR_MS, angle: hit.seed * 6.283 },
     });
   }
