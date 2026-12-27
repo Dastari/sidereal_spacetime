@@ -32,6 +32,7 @@ import {
   medkitClipSeconds,
 } from "./crew-medkit-clips";
 import { createCrewFlinch } from "./crew-flinch";
+import { createLimpArms } from "./crew-limp-arms";
 import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
@@ -106,7 +107,19 @@ const fallenBy = (way: "back" | "front" | undefined) =>
   (way ? `death_${way}` : "death") as VoxelCrewAction;
 /** Clips of the study that the first library did not have. */
 const SIT_DOWN = "sit_down" as VoxelCrewAction,
-  STAND_UP = "stand_up" as VoxelCrewAction;
+  STAND_UP = "stand_up" as VoxelCrewAction,
+  GET_UP = "get_up" as VoxelCrewAction;
+/** How hard a shot pushes the body that fires it, beside a blow of strength 1. */
+const KICK: Record<string, number> = {
+  pistol: 0.2,
+  pistol1h: 0.25,
+  smg: 0.13,
+  carbine: 0.21,
+  rifle: 0.22,
+  shotgun: 0.6,
+  rail: 0.7,
+  heavy: 0.3,
+};
 /** Where a hand should be in the world, and how firmly it is taken there. */
 export type HandGuide = () => { goal: Matrix; weight: number } | undefined;
 
@@ -404,6 +417,9 @@ export async function createVoxelCrewVisual(
         )
       : undefined;
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
+  const limpArms = options.mannequin
+    ? undefined
+    : createLimpArms(joints, root, rigRoot);
   const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
   const working = options.mannequin ? undefined : createCrewWork(root, joints);
   const spaceHands = options.mannequin
@@ -837,7 +853,7 @@ export async function createVoxelCrewVisual(
         : undefined,
       !poseClass(m) && !m.combat,
     );
-    flinch?.step(frameS, !!(m.reducedMotion || m.dead || m.downed));
+    flinch?.step(frameS, !!m.reducedMotion, !!(m.dead || m.downed));
     slingArms?.update(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
       frameS,
@@ -901,6 +917,11 @@ export async function createVoxelCrewVisual(
       leadHand("R", () => loaded.guide("R"));
       leadHand("L", () => loaded.guide("L"));
     }
+    limpArms?.step(
+      frameS,
+      !!(m.dead || m.downed) && !m.eva && !m.seated,
+      !!m.reducedMotion,
+    );
     heldMotion?.finish(frameS);
   });
   /**
@@ -1324,6 +1345,7 @@ export async function createVoxelCrewVisual(
     else if (motion.load?.arms === 2)
       motion = { ...motion, carrying: true, crouching: false, combat: false };
     else if (motion.load) motion = { ...motion, secondaryHandOccupied: true };
+    const wasDown = lastMotion.dead || lastMotion.downed;
     lastInput = input;
     lastMotion = motion;
     const fallback = resolveCrewAppearance(appearance).weapon;
@@ -1427,7 +1449,8 @@ export async function createVoxelCrewVisual(
       locked
         ? oneShot?.clip !== SIT_DOWN || !sits
         : oneShot?.clip === SIT_DOWN ||
-          (oneShot?.clip === STAND_UP && motion.moving)
+          ((oneShot?.clip === STAND_UP || oneShot?.clip === GET_UP) &&
+            motion.moving)
     )
       oneShot = undefined;
     if (sits !== sitsDown) {
@@ -1440,6 +1463,16 @@ export async function createVoxelCrewVisual(
       )
         startOneShot(clip, motion);
     }
+    // Whoever comes to again gets up from the floor.
+    if (
+      wasDown &&
+      !locked &&
+      !motion.moving &&
+      !motion.eva &&
+      !motion.reducedMotion &&
+      hasClip(GET_UP)
+    )
+      startOneShot(GET_UP, motion);
     // Starting to walk mid-gesture hands the legs back to locomotion. Keep
     // the sampled action frame so the arms never replay the opening pose.
     if (
@@ -1459,7 +1492,8 @@ export async function createVoxelCrewVisual(
       motion.shotSequence !== lastShot &&
       (weapon !== "none" || !!armedClass) &&
       !locked
-    )
+    ) {
+      flinch?.kick(KICK[activeClass ?? ""] ?? 0);
       startOneShot(
         activeClass && hasClip(`${activeClass}.shoot`)
           ? (`${activeClass}.shoot` as VoxelCrewAction)
@@ -1470,6 +1504,7 @@ export async function createVoxelCrewVisual(
         // The clip's blow lands after half a second, long after the hit it shows.
         activeClass === "melee" ? MELEE_CLIP_S / BATON.swingS : 1,
       );
+    }
     lastShot = motion.shotSequence;
     if (
       !locked &&
@@ -1647,6 +1682,11 @@ export async function createVoxelCrewVisual(
     /** How far it is down behind cover, 0 to 1. */
     get ducked() {
       return stride?.ducked ?? 0;
+    },
+    /** Lies on the floor of a deck, or is on the way down to it. */
+    get down() {
+      const m = lastMotion;
+      return !!(m.dead || m.downed) && !m.eva && !m.seated;
     },
     /** On its feet, with both arms free to put something away. */
     get upright() {

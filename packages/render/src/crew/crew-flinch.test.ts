@@ -104,6 +104,21 @@ it("gives way to a blow, keeps its feet and comes back", async () => {
   crew.dispose();
 });
 
+it("does not jump upright when it dies in the middle of a blow", async () => {
+  const { crew, step, at, world } = await standing();
+  crew.flinch(world(0, 1), 1.9);
+  step({}, 7);
+  let from = at("head"),
+    jump = 0;
+  for (let i = 0; i < 6; i++) {
+    step({ dead: true });
+    jump = Math.max(jump, Vector3.Distance(at("head"), from));
+    from = at("head");
+  }
+  expect(jump).toBeLessThan(0.07);
+  crew.dispose();
+});
+
 it("falls the way the last blow went", async () => {
   for (const z of [1, -1]) {
     const { crew, step, at, world } = await standing();
