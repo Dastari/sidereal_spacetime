@@ -7,8 +7,16 @@ import { drawMeter } from "./kit/charts/meters";
 import { drawFactList, type Fact } from "./kit/data/facts";
 import { drawButton, type KitButtonOptions } from "./kit/display/button";
 import { drawCallout, drawSurface } from "./kit/display/card";
+import type { KitIcon } from "./kit/display/icon";
 import { drawImage } from "./kit/display/media";
 import { createDockingPanel } from "./docking-panel";
+import {
+  cardActions,
+  drawTargetCard,
+  fitTargetCard,
+  targetCard,
+  type AimedTargetPart,
+} from "./target-card";
 import {
   drawTargetKind,
   drawTargetNote,
@@ -133,6 +141,8 @@ export interface ObjectDetailsState {
   /** Measured bounds (metres) drawn as a schematic when there is no rendered image. */
   schematic?: { widthM: number; depthM: number; heightM: number };
   category: string;
+  /** Its sign, and its class and side in a few words, for the card in flight. */
+  brief?: { readonly icon: KitIcon; readonly line: string };
   /** A sentence or two about it, under what it is. */
   about?: string;
   stats: readonly {
@@ -279,6 +289,10 @@ export function createObjectDetailsUI(
     /** Of the buttons, where they stand beside the facts. */
     side: ScrollState = scrollState(),
     sideX = Infinity;
+  /** Where the card of a target stands while the window is folded. */
+  let card: Rect | undefined;
+  /** Folds the window back into the card, where there may be one. */
+  let fold: (() => void) | undefined;
   const docking = createDockingPanel();
   /** The berths were listed in the last picture. */
   let listed = false;
@@ -295,6 +309,7 @@ export function createObjectDetailsUI(
     if (current?.placement?.pending) return;
     dismissedId = selectedId;
     stack.close("object-details");
+    card = undefined;
     actions.close();
     invalidate();
   }
@@ -684,8 +699,23 @@ export function createObjectDetailsUI(
         invalidate();
       },
       close,
-      { touch: ui.pointerType === "touch" },
+      {
+        touch: ui.pointerType === "touch",
+        headerReserve: fold ? 38 : 0,
+      },
     );
+    if (fold) {
+      const touch = ui.pointerType === "touch",
+        at = touch
+          ? { x: r.x + r.w - 88, y: r.y, w: 42, h: 44 }
+          : { x: r.x + r.w - 80, y: r.y + 6, w: 34, h: 32 };
+      drawButton(ui, "target-less", "", at, fold, {
+        variant: "ghost",
+        icon: "chevron-up",
+        a11y: { label: "Less" },
+        description: "Only what one needs in flight",
+      });
+    }
     return r;
   }
   /** A phone held across: the facts on the left, the buttons on the right. */
@@ -733,18 +763,25 @@ export function createObjectDetailsUI(
     );
   }
   return {
-    isOpen: () => stack.windows.length > 0,
+    isOpen: () => !!card || stack.windows.length > 0,
+    /** It is the small card in flight, which leaves the rest of the game as it is. */
+    folded: () => !!card,
     /** Where it is, while it is open. */
-    bounds: () => stack.windows[0]?.rect,
+    bounds: () => card ?? stack.windows[0]?.rect,
     close,
     /** Every frame: paints the numbers of a target again when they changed, five times a
      * second at most, and nothing else of the window. */
     refreshNumbers() {
       const now = performance.now();
-      if (!numbers || !stack.windows.length || now - numbers.read < 200) return;
+      if (
+        !numbers ||
+        !(card || stack.windows.length) ||
+        now - numbers.read < 200
+      )
+        return;
       numbers.read = now;
       // It came near enough to be drawn, or it left.
-      if (actions.sees && actions.sees(selectedId) !== inSight)
+      if (!card && actions.sees && actions.sees(selectedId) !== inSight)
         return invalidate();
       const next = readingsRevision(target()?.readings() ?? []);
       if (next === numbers.shown) return;
@@ -762,6 +799,51 @@ export function createObjectDetailsUI(
       invalidate();
       return true;
     },
+    /** Another window stands at its place now. */
+    hideCard() {
+      card = undefined;
+    },
+    /** In flight: a card at `y` under the strip of the ship. Returns where it stands, or nothing
+     * when there is no room above `floor`: then the window has to do. */
+    drawCard(
+      state: ObjectDetailsState,
+      y: number,
+      floor: number,
+      unfold: () => void,
+      aim?: { readonly part?: AimedTargetPart },
+    ): Rect | undefined {
+      card = undefined;
+      const orders = target();
+      if (disposed || !orders) return;
+      if (state.placementId !== selectedId) {
+        selectedId = state.placementId;
+        dismissedId = "";
+        scroll = scrollState();
+        side = scrollState();
+      }
+      stack.close("object-details");
+      if (dismissedId === selectedId) return;
+      const live = orders.read();
+      view = live?.id === state.placementId ? live : undefined;
+      current = state;
+      const model = targetCard(
+          state,
+          view,
+          cardActions(view, (id) => target()?.choose(id), orders.docking),
+          aim,
+        ),
+        fit = fitTargetCard(ui, model, y, floor);
+      if (!fit) return;
+      const { r } = fit;
+      const readings = orders.readings();
+      card = r;
+      numbers = {
+        at: drawTargetCard(ui, r, fit.model, readings, { more: unfold, close }),
+        shown: readingsRevision(readings),
+        read: performance.now(),
+      };
+      return r;
+    },
     /** `offers`: what the tooltip of this object says now. `floor`: the top of the panel
      * under the window of a target, which it leaves free. `room`: where it may stand while
      * thumbs steer. */
@@ -771,8 +853,12 @@ export function createObjectDetailsUI(
       offers: readonly ActionTipRow[] = [],
       floor = ui.height - 125,
       room?: Rect,
+      /** Back to the card of the flight. */
+      less?: () => void,
     ) {
       if (disposed) return;
+      fold = less;
+      card = undefined;
       const live = state?.target ? target()?.read() : undefined;
       view = live?.id === state?.placementId ? live : undefined;
       rows = view?.rows ?? offers;
@@ -785,7 +871,11 @@ export function createObjectDetailsUI(
         dismissedId = "";
         return;
       }
-      if (state.placementId !== selectedId) {
+      if (
+        state.placementId !== selectedId ||
+        // The card has just been opened.
+        (state.target && !stack.windows.length && dismissedId !== selectedId)
+      ) {
         selectedId = state.placementId;
         dismissedId = "";
         scroll = scrollState();

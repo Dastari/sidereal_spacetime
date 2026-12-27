@@ -10,6 +10,7 @@ import {
   type HullSurface,
   type PaintBatch,
 } from "./distant-hull";
+import type { Solid } from "./far-shape";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PATTERN_ATTRIBUTE, PatternPaint, patternOn } from "../surface-pattern";
 import {
@@ -433,18 +434,39 @@ export function reliefMesh(
   return mesh;
 }
 
-/** The crudest version of a ship wears the same paint, finish and engine lights. */
+/** What stands on the hull but is no part of its merged paint: guns, dishes, hoods and glass. */
+const alsoThere = (meshes: readonly Mesh[]): Solid[] =>
+  meshes.flatMap((mesh) => {
+    const positions = mesh.getVerticesData("position"),
+      indices = mesh.getIndices();
+    return positions && indices
+      ? [
+          {
+            positions,
+            indices,
+            at: Float32Array.from(mesh.computeWorldMatrix(true).m),
+          },
+        ]
+      : [];
+  });
+
+/** The crudest version of a ship wears the same paint, finish and engine lights, and has its shape: until the
+ * ship is worked out it is a plan of plain blocks. */
 function paintProxy(
   mesh: Mesh,
   { material, metadata }: Mesh,
   data: BakedHull,
   engines?: EnginePoints,
 ) {
-  const p = mesh.getVerticesData("position"),
-    n = mesh.getVerticesData("normal"),
-    indices = mesh.getIndices();
-  if (!p || !n || !indices || mesh.isDisposed()) return false;
-  const world = mesh.computeWorldMatrix(true),
+  const blocks = {
+    p: mesh.getVerticesData("position"),
+    n: mesh.getVerticesData("normal"),
+    indices: mesh.getIndices(),
+  };
+  if (!blocks.p || !blocks.n || !blocks.indices || mesh.isDisposed())
+    return false;
+  const { far } = data,
+    world = mesh.computeWorldMatrix(true),
     back = Matrix.Invert(world),
     at = Vector3.Zero();
   /** To the frame of the ship and back. */
@@ -460,10 +482,11 @@ function paintProxy(
     }
     return to;
   };
-  const positions = moved(p, world, true),
-    normals = moved(n, world, false),
-    uvs = new Float32Array((2 * p.length) / 3);
-  for (let i = 0; i < p.length; i += 3)
+  const positions = far?.positions ?? moved(blocks.p, world, true),
+    normals = far?.normals ?? moved(blocks.n, world, false),
+    indices = far?.indices ?? blocks.indices,
+    uvs = new Float32Array((2 * positions.length) / 3);
+  for (let i = 0; i < positions.length; i += 3)
     projectedPaint(
       data,
       [...positions.subarray(i, i + 3)],
@@ -474,8 +497,8 @@ function paintProxy(
   const hull = { positions, normals, uvs, indices },
     made = engines?.jets.length ? withPoints(hull, engines.jets) : undefined,
     vd = new VertexData();
-  vd.positions = made ? moved(made.positions, back, true) : p;
-  vd.normals = made ? moved(made.normals, back, false) : n;
+  vd.positions = moved(made?.positions ?? positions, back, true);
+  vd.normals = moved(made?.normals ?? normals, back, false);
   vd.uvs = made?.uvs ?? uvs;
   if (made) vd.uvs2 = made.lit;
   vd.indices = made?.indices ?? indices;
@@ -590,7 +613,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       return joint;
     }));
   };
-  const compactParts = (parts: T[]) => {
+  const compactParts = (parts: T[], all: readonly T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
@@ -600,7 +623,16 @@ export function formationBank<T extends { mesh: Mesh }>(
     const layered = !!skinOn(result.mesh);
     if (layered) simple = [96, 112];
     cancel = scheduleBake(
-      { ...result.surface, always: layered },
+      {
+        ...result.surface,
+        always: layered,
+        far: proxy && {
+          also: alsoThere(
+            all.map((p) => p.mesh).filter((m) => !result.replaced.has(m)),
+          ),
+          budget: proxy.getTotalIndices() / 3,
+        },
+      },
       (data) => {
         if (!data || root.isDisposed() || scene.isDisposed) return;
         const mesh = reliefMesh(
@@ -636,7 +668,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       if (!proxy || typeof Worker === "undefined") return false;
       const parts = read();
       if (!parts) return false;
-      compactParts(partition(parts).stationary);
+      compactParts(partition(parts).stationary, parts);
       // A scheduled bake is not an available replacement. Keep the loaded
       // formation geometry until both the relief and proxy paint exist.
       return painted;
@@ -750,7 +782,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (next && !distant) {
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
-            const merged = compactParts(parts);
+            const merged = compactParts(parts, all);
             if (cancel) {
               // Keep transparent surfaces, lamps and effects identical at both sizes.
               place(merged.slice(1), distant);

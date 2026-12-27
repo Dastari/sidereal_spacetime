@@ -1,5 +1,6 @@
 /** What each room draws, worked out from the compiled plan. No GPU here. */
 import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationToWing } from "@sidereal/sim/station-structure";
 import type {
   CompiledStation,
   CompiledStationRoom,
@@ -50,6 +51,17 @@ export const stationRoomStyle = ({
   district,
 }: Pick<CompiledStationRoom, "kind" | "district">): StationRoomStyle =>
   kind === "bay" ? "bay" : (DISTRICT_STYLE[district] ?? "public");
+/** People sit in these freight rooms, and nobody rolls a machine through them. */
+const SAT_IN = new Set(["mess", "fcontrol", "exchange"]),
+  /** Large rooms outside the works that are used like a hall. */
+  LIKE_A_HALL = new Set(["arena", "refit"]);
+/** Has this room the floor of a hall, with channels for cables and heavy plates? */
+export const stationHallFloor = (
+  id: string,
+  room: Pick<CompiledStationRoom, "kind" | "district">,
+) =>
+  LIKE_A_HALL.has(id) ||
+  (stationRoomStyle(room) === "works" && !SAT_IN.has(id));
 export const stationIsWorks = (district: string | undefined) =>
   district !== undefined && DISTRICT_STYLE[district] === "works";
 /** The same number for the same words, so a room always looks the same. */
@@ -126,8 +138,23 @@ export function stationRoomLayout(
       opening,
     });
   }
+  // Where a room reaches over a void its corner has no floor and no wall: a post would stand on the stairs.
+  const overVoid = (corner: StationPoint) =>
+    [...station.rooms.values()].some((other) => {
+      if (
+        other.kind !== "void" ||
+        other.deck !== room.deck ||
+        other.wing !== room.wing
+      )
+        return false;
+      const wing = station.plan.wings.find(({ id }) => id === room.wing)!,
+        [x, y] = stationToWing(wing, corner),
+        [x0, y0, x1, y1] = other.rect;
+      return x > x0 + 0.01 && x < x1 - 0.01 && y > y0 + 0.01 && y < y1 - 0.01;
+    });
   if (room.kind !== "void")
     room.polygon.forEach((corner, i) => {
+      if (overVoid(corner)) return;
       const next = room.polygon[(i + 1) % room.polygon.length]!,
         before = sides.length,
         side = sideOf(corner, next);

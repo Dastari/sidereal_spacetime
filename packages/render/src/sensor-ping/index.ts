@@ -8,13 +8,14 @@
  * it has the real shape of every model, needs no copy of one, and all that stands in front covers it. Without a ping
  * neither of the two is drawn and nothing is asked.
  */
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -48,6 +49,8 @@ export type { SensorPing } from "./wave";
 
 /** Things that came into view after the front had passed answer too: looked for so often (ms). */
 const LOOK_AGAIN_MS = 200;
+/** How many things a quiet picture prepares. */
+const WARM_AT_ONCE = 16;
 /** The usual mark of something worth a look, as light. That of an enemy is in the shader. */
 const WORTH = [1, 0.72, 0.24] as const;
 /** By the number that the picture of answers carries. */
@@ -155,6 +158,7 @@ export function createSensorPings(scene: Scene) {
     axes = createViewAxes(),
     fog = pingFogOf(scene);
   let made: ReturnType<typeof make> | undefined,
+    steps: Iterator<void> | undefined,
     warmed = false,
     lookAt = -Infinity,
     drawing = false,
@@ -357,33 +361,106 @@ export function createSensorPings(scene: Scene) {
     !!made &&
     made.frontLook.isReady(made.front) &&
     (!made.hologram || made.hologram.isReady(made.sheet));
-  return {
-    /** In a quiet moment, a part at a time: the first ping stops no picture. True when all is there. */
-    prepare(): boolean {
-      if (warmed) return true;
-      if (!made) {
-        made = make();
-        return false;
-      }
-      if (!ready()) return false;
-      const { front, sheet, target, hologram } = made;
-      if (target && !drawing) {
-        // Once with all that is there, in a picture of a few points: nobody sees it.
+  /** A thing of each sort that Babylon has a shader of its own for: alone, a copy, and many in one. */
+  function samples(look: ShaderMaterial) {
+    const [alone, model, many] = ["alone", "model", "many"].map((name) => {
+      const mesh = setMeshRole(
+        new Mesh(`ping-sample-${name}`, scene),
+        "effect",
+      );
+      mesh.setVerticesData("position", new Array(9).fill(0));
+      mesh.setVerticesData("normal", new Array(9).fill(0));
+      mesh.setIndices([0, 1, 2]);
+      mesh.material = look;
+      return mesh;
+    }) as [Mesh, Mesh, Mesh];
+    model.isVisible = false;
+    many.thinInstanceAdd(Matrix.Identity());
+    const shown = [alone, model.createInstance("ping-sample-copy"), many];
+    for (const mesh of shown) {
+      mesh.alwaysSelectAsActiveMesh = true;
+      mesh.setEnabled(false);
+    }
+    return {
+      ready: () =>
+        look.isReady(alone, false) &&
+        look.isReady(model, true) &&
+        look.isReady(many, true),
+      show: () => {
+        for (const mesh of shown) mesh.setEnabled(true);
+        return shown;
+      },
+      dispose: () => [alone, model, many].forEach((mesh) => mesh.dispose()),
+    };
+  }
+  /** Each step is one picture. Nothing of it is seen. */
+  function* warmUp(): Generator<void, void> {
+    made ??= make();
+    yield;
+    while (!ready()) yield;
+    const { front, sheet, target, hologram, looks } = made;
+    if (target) {
+      for (const material of looks) material.setVector4("look", look);
+      if (scene.activeCamera) target.activeCamera = scene.activeCamera;
+      const each = samples(looks[0]!);
+      while (!each.ready()) yield;
+      target.renderList = each.show();
+      target.render();
+      each.dispose();
+      target.renderList = [];
+      yield;
+      // Then once with all that is there, some at a time, in a picture of a few points.
+      for (let from = 0; ; from += WARM_AT_ONCE) {
         gather(Infinity);
-        if (scene.activeCamera) target.activeCamera = scene.activeCamera;
-        for (const material of made.looks) material.setVector4("look", look);
-        const waits = [...dressed].some(([mesh, m]) => !m.isReady(mesh));
-        if (!waits) target.render();
+        const some = target.renderList!.slice(from, from + WARM_AT_ONCE);
+        target.renderList = some;
+        if (some.length && scene.activeCamera) {
+          target.activeCamera = scene.activeCamera;
+          target.render();
+        }
         undress();
         target.renderList = [];
-        if (waits) return false;
+        if (!some.length) break;
+        yield;
       }
-      enqueueWebGPUPipelinePrewarm(
-        scene,
-        hologram ? [front, sheet] : [front],
-        "scene",
-      );
-      return (warmed = true);
+    }
+    // The ring without light and the sheet over an empty picture draw nothing, but the graphics card builds
+    // what it needs for them with the first use.
+    for (const name of ["pings", "holds", "hull"])
+      made.frontLook.setArray4(name, new Array(MOST_PINGS * 4).fill(0));
+    hologram?.setFloat("count", 0);
+    front.setEnabled(true);
+    yield;
+    front.setEnabled(false);
+    if (hologram) {
+      sheet.setEnabled(true);
+      yield;
+      sheet.setEnabled(false);
+    }
+    enqueueWebGPUPipelinePrewarm(
+      scene,
+      hologram ? [front, sheet] : [front],
+      "scene",
+    );
+  }
+  return {
+    /** In a quiet moment, one small step a picture: the first ping then has nothing new to build. At the helm the
+     * picture of numbers gets its full size too, as long as nobody pings it takes only memory. True when all is there. */
+    prepare(atHelm = false): boolean {
+      if (drawing) return false;
+      if (!warmed) {
+        steps ??= warmUp();
+        warmed = !!steps.next().done;
+      } else if (atHelm && made?.target && scene.activeCamera) {
+        const before = lastSize;
+        size(scene.activeCamera);
+        // Its first use clears all of it, which would else be a part of the first ping.
+        if (before !== lastSize) {
+          made.target.renderList = [];
+          made.target.render();
+        }
+      }
+      return warmed;
     },
     /** Every picture. True while something of a ping is drawn. */
     update(f: SensorPingFrame): boolean {

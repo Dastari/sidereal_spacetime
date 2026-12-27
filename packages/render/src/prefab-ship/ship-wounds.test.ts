@@ -88,3 +88,40 @@ test("a hole made in the simple hull of a far ship lies on the full hull when th
   expect(show("proxy")).toBeCloseTo(away);
   scene.dispose();
 });
+
+test("empty sockets vary by mount and keep their shape and turn across views", () => {
+  const scene = new Scene(new NullEngine());
+  const arrangement = (lost: string[]) => {
+    const root = new TransformNode("ship", scene);
+    const layer = createShipWoundLayer(
+      scene,
+      root,
+      prefabById("fed.s.sentinel")!,
+      catalog,
+      { exteriorOnly: true, hide: () => true },
+    );
+    layer.set("|" + lost.join(","));
+    return root
+      .getChildMeshes()
+      .filter((m) => m.name.includes(":lost:"))
+      .map((m) => {
+        const frame = (m as InstancedMesh).sourceMesh;
+        // No torn rail sticks out beyond the edges of the base plate.
+        const { minimum, maximum } = frame.getBoundingInfo().boundingBox;
+        expect([minimum.x, minimum.z, maximum.x, maximum.z]).toEqual([
+          -0.5, -0.5, 0.5, 0.5,
+        ]);
+        return [m.name, frame.name, m.rotationQuaternion!.asArray()];
+      })
+      .sort();
+  };
+  const lost = ["turret-e", "turret-s", "turret-w", "turret-n", "sensor"];
+  const first = arrangement(lost);
+  expect(first).toHaveLength(5);
+  expect(new Set(first.map(([, mesh]) => mesh)).size).toBe(3);
+  expect(
+    new Set(first.map(([, , turn]) => JSON.stringify(turn))).size,
+  ).toBeGreaterThan(1);
+  expect(arrangement(lost.reverse())).toEqual(first);
+  scene.dispose();
+});

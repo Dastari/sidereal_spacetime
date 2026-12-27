@@ -38339,30 +38339,6 @@
       ]
     },
     {
-      "path": "assets/ci/station-furnish-port-r001-lfs.tar.xz",
-      "status": "Rough furniture, worn walls and rock outside for the pirate port, for owner review",
-      "sha256": "7160d1dd9c5948532708ca3827bc4d3200e8971335ed4b9d7272b82a00225ed8",
-      "bytes": 621472,
-      "objects": [
-        {
-          "sha256": "ada2a51a76df190d400cb05e4fe79c3f6a113003bb5ddd03516a3ab440b166e8",
-          "bytes": 676768
-        },
-        {
-          "sha256": "de8a12a921b1658223e1187b27a7203152c97cfa9387abbc735a182801fdb152",
-          "bytes": 863256
-        },
-        {
-          "sha256": "6de024b0dd6d6a85a01c64b17f475dc21302b75930ff6917bc29dbd902080ba3",
-          "bytes": 2848076
-        },
-        {
-          "sha256": "bf051ca38e99982210491b18b0138f5b3a4f3349bda4b65327a5bffac62a3d75",
-          "bytes": 323172
-        }
-      ]
-    },
-    {
       "path": "assets/ci/keepsake-icons-r001-lfs.tar.xz",
       "status": "Inventory pictures of the keepsakes, drawn from the current models",
       "sha256": "54b6fd9ade4e78c189f3d9dd54d244a921691c89b162ec872e67f07c837e8c35",
@@ -38435,6 +38411,30 @@
         {
           "sha256": "7a73b8526f8a033f5162f62af55fc1646a01b145865c3259d0343e86d79e9c61",
           "bytes": 41718
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-furnish-port-r001-lfs.tar.xz",
+      "status": "Rough furniture, worn walls and rock outside for the pirate port, for owner review",
+      "sha256": "04979760c92569610d76943e3500a0cd8bc139476fa50dfda279025d2c3a996d",
+      "bytes": 764848,
+      "objects": [
+        {
+          "sha256": "1ef4640444043fbc96356761505b2cef705e6c1c2fb0f0ed23af9111cfee6187",
+          "bytes": 699888
+        },
+        {
+          "sha256": "17a0f8a16c84014fd8cbc80ffb1a0c3fc40e06ff8a0b5cc7f795319f82ed2fe9",
+          "bytes": 977624
+        },
+        {
+          "sha256": "5a1ad85c47d6d0793a46861495983843e8ee3136b0a1c64ac11eae878a7860bf",
+          "bytes": 3255300
+        },
+        {
+          "sha256": "364fbcf0b9feee8aa285aad619d41e1c11a5aa063c41d44473f0c1bb7756810c",
+          "bytes": 1474592
         }
       ]
     }
