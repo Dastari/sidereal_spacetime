@@ -21,7 +21,7 @@ import {
   prefabComponentDefinition,
 } from "./prefab-deck-objects";
 import { prefabCabinSeats } from "./cabin-seats";
-import { prefabToShipMetres } from "./prefab-construction";
+import { prefabToShipMetres, prefabWalkFrame } from "./prefab-construction";
 import {
   canOccupyDeck,
   sweepDeckCircle,
@@ -226,6 +226,7 @@ const EDGE_PLACES = [
  * the id it had, for lying. */
 export function prefabBedEdgeSeats(
   beds: readonly PrefabSeatDefinition[],
+  frame?: DeckCollisionFrame,
 ): PrefabSeatDefinition[] {
   return beds.flatMap((bed) => {
     const { lie } = bed;
@@ -238,31 +239,56 @@ export function prefabBedEdgeSeats(
         0
           ? -1
           : 1,
-      out = lie.edge - EDGE_FRONT;
-    return EDGE_PLACES.map(([place, by]) => {
-      const x = bed.x + left[0] * side * out + along[0] * by,
-        y = bed.y + left[1] * side * out + along[1] * by;
-      return {
-        ...bed,
-        placementId: `${bed.placementId}:${place}`,
-        x,
-        y,
-        seatX: x,
-        seatY: y,
-        // Side by side, so that both can get up, and near the middle, away from what
-        // stands at either end.
-        approachX: bed.approachX + along[0] * Math.sign(by) * STAND_APART,
-        approachY: bed.approachY + along[1] * Math.sign(by) * STAND_APART,
-        facing: facingOf(left[0] * side, left[1] * side),
-        lie: undefined,
-        sofa: {
-          front: EDGE_FRONT,
-          back: 1,
-          under: !/medical|single/i.test(bed.name + bed.placementId),
-        },
-        shares: [bed.placementId],
-      };
-    });
+      pair = (stand = 0, sit = 0, inset = 0, closer = 0) =>
+        EDGE_PLACES.map(([place, offset]) => {
+          const by = offset + sit,
+            out = lie.edge - EDGE_FRONT - inset,
+            step = Math.sign(offset) * STAND_APART + stand;
+          const x = bed.x + left[0] * side * out + along[0] * by,
+            y = bed.y + left[1] * side * out + along[1] * by;
+          return {
+            ...bed,
+            placementId: `${bed.placementId}:${place}`,
+            x,
+            y,
+            seatX: x,
+            seatY: y,
+            // Side by side, so that both can get up, and near the middle, away from what
+            // stands at either end.
+            approachX:
+              bed.approachX + along[0] * step - left[0] * side * closer,
+            approachY:
+              bed.approachY + along[1] * step - left[1] * side * closer,
+            facing: facingOf(left[0] * side, left[1] * side),
+            lie: undefined,
+            sofa: {
+              front: EDGE_FRONT,
+              back: 1,
+              under: !/medical|single/i.test(bed.name + bed.placementId),
+            },
+            shares: [bed.placementId],
+          };
+        });
+    const standard = pair();
+    if (!frame || !bed.placementId.startsWith("prefab:mount:")) return standard;
+    const blocked = standard.findIndex(
+      (seat) => !qualifyPrefabBed(frame, seat),
+    );
+    if (blocked < 0) return standard;
+    // Keep two distinct ways out. Where a locker takes one end of the aisle,
+    // move both standing places towards the clear end. Only in a tight corner
+    // do the sitters also have to slide along the mattress or sit further back.
+    const away = blocked === 0 ? 1 : -1;
+    for (const [stand, sit, inset, closer] of [
+      [STAND_APART, 0, 0, 0],
+      [0.45, 0.25, 0, 0.1],
+      [0.35, 0.28, 0.1, 0.14],
+    ] as const) {
+      const shifted = pair(stand * away, sit * away, inset, closer);
+      if (shifted.every((seat) => qualifyPrefabBed(frame, seat)))
+        return shifted;
+    }
+    return standard;
   });
 }
 const SOFA = "shipyard.equipment.lounge-sofa";
@@ -398,7 +424,12 @@ export function prefabSeats(
       ...bed,
       shares: EDGE_PLACES.map(([place]) => `${bed.placementId}:${place}`),
     })),
-    ...prefabBedEdgeSeats(beds),
+    ...prefabBedEdgeSeats(
+      beds,
+      beds.some((b) => b.placementId.startsWith("prefab:mount:"))
+        ? prefabWalkFrame(doc, catalog, furnishings)
+        : undefined,
+    ),
     ...prefabSofaSeats(doc, catalog, furnishings),
     ...prefabCabinSeats(doc, catalog, prefabBedEdgeSeats),
   ];

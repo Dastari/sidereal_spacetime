@@ -1,3 +1,4 @@
+import { captainNews } from "./captains";
 import { stationStaff } from "./station-staff";
 import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
 /**
@@ -149,7 +150,7 @@ export function servedAt(
 }
 /** Why a shop serves nobody now. Shops are the first to go without when a
  * section of the station has too little power. */
-function shutReason(
+export function shutReason(
   ctx: ReadContext,
   place: ShopPlace,
   shop: StationShop,
@@ -897,6 +898,7 @@ export function visibleStationDeliveries(ctx: ReadContext) {
   const here = new Set(seen.shops.map((s) => s.id));
   const localLines = (json: string) =>
     JSON.stringify(parseCargo(json).filter(([shopId]) => here.has(shopId)));
+  const bulletin = captainNews(ctx, seen.place.stationId);
   return deliveriesOf(ctx, seen.place.stationId).map(
     ({
       id,
@@ -914,6 +916,7 @@ export function visibleStationDeliveries(ctx: ReadContext) {
       lastRaid,
       previousRaid,
       funded,
+      captainNews: bulletin,
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,

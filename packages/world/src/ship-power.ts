@@ -17,11 +17,12 @@ import {
   tickShipShields,
 } from "./ship-shields";
 import {
-  circulation,
   readSamples,
   sampleInstruments,
   type PropulsionSample,
 } from "./ship-instruments";
+import { AIR } from "@sidereal/sim/ship-air";
+import { airReadings } from "./ship-air";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
 import { powerSignature } from "@sidereal/sim/sensor-signature";
@@ -1030,7 +1031,15 @@ export function stepShipPower(
       { hasRunningDark, hasDeviceSwitch, guns: jumpsShooting },
     );
     const instrumentLoads: PropulsionSample | undefined = instruments
-      ? { drives: new Map() }
+      ? {
+          drives: new Map(),
+          flying:
+            !!actor?.connected &&
+            actor.shipId === shipId &&
+            !captained &&
+            !autopilot &&
+            (fieldActive || Math.hypot(motion.vx, motion.vy) > 0),
+        }
       : undefined;
     if (instrumentLoads) instruments!.set(shipId, instrumentLoads);
     const driveSupply = applyPropulsionLoad(
@@ -1791,6 +1800,17 @@ export const instrumentProjection = t.row("ShipInstrumentStatus", {
   airLps: t.option(t.f64()),
   airOverCapacity: t.bool(),
   outletMlS: t.option(t.u32()),
+  oxygenHours: t.option(t.f64()),
+  oxygenMax: t.option(t.f64()),
+  oxygenDraw: t.option(t.f64()),
+  oxygenMade: t.option(t.f64()),
+  filterWear: t.option(t.f64()),
+  waterL: t.option(t.f64()),
+  waterMaxL: t.option(t.f64()),
+  motorC: t.option(t.f64()),
+  motorLimitC: t.option(t.f64()),
+  airLow: t.bool(),
+  airFlying: t.bool(),
 });
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
@@ -1891,7 +1911,13 @@ export function ownShipInstruments(ctx: ReadContext) {
       return [];
     const all = [...fittedDevices(ctx.db, shipId)];
     const samples = readSamples(ctx.db, shipId);
-    const air = circulation(ctx.db, shipId, all, currentShipPower(ctx, shipId));
+    const air = airReadings(
+      ctx.db,
+      shipId,
+      all,
+      samples?.air,
+      currentShipPower(ctx, shipId),
+    );
     return all.flatMap(({ id, mountId, definition }) => {
       const plant = air?.get(id);
       const tank = samples?.tanks[id];
@@ -1909,9 +1935,24 @@ export function ownShipInstruments(ctx: ReadContext) {
             : undefined,
           fuelMlS: tank?.flow,
           fuelL: tank && Math.floor(tank.ml / 1000),
-          airLps: plant && Math.round(plant.airLps * 10) / 10,
+          airLps:
+            plant?.airLps === undefined
+              ? undefined
+              : Math.round(plant.airLps * 10) / 10,
           airOverCapacity: plant?.overCapacity ?? false,
           outletMlS: tank ? (tank.outletMlS ?? 0) : undefined,
+          oxygenHours: plant?.oxygen,
+          oxygenMax: plant?.capacity,
+          oxygenDraw: plant?.draw,
+          oxygenMade: plant?.made,
+          filterWear: plant?.wear,
+          waterL: plant?.water,
+          waterMaxL: plant?.waterMax,
+          motorC: plant?.rise === undefined ? undefined : AIR.room + plant.rise,
+          motorLimitC:
+            plant?.rise === undefined ? undefined : AIR.room + AIR.limit,
+          airLow: plant?.low ?? false,
+          airFlying: !!plant && !!samples?.air?.flying,
         },
       ];
     });

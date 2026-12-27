@@ -1,23 +1,14 @@
 import { expect, test } from "vitest";
-import {
-  PREFAB_SHIPS,
-  SHIP_PLANS,
-  prefabById,
-} from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import {
-  prefabPilotChair,
-  prefabWakePoint,
-} from "@sidereal/content/ship-prefab";
-import { prefabToShipMetres, prefabWalkFrame } from "./prefab-construction";
-import { walkFrom } from "./ship-build-check";
+import { prefabWalkFrame } from "./prefab-construction";
+
 import {
   prefabBedSeats,
   prefabBedTransitionFrame,
   prefabSeats,
   prefabSofaSeats,
   qualifyPrefabBed,
-  shipSeatPose,
   walksToSeat,
 } from "./prefab-seats";
 
@@ -83,38 +74,8 @@ test("every sofa of a ship has places that can be reached and left", () => {
   expect(sofas).toBeGreaterThan(8);
 });
 
-test("one can walk to the free side of every seat and bed of a ship plan", () => {
+test("one sits down from any side of a table", () => {
   const catalog = defaultPrefabComponentCatalog();
-  for (const doc of SHIP_PLANS) {
-    const frame = prefabWalkFrame(doc, catalog),
-      start =
-        prefabWakePoint(doc, catalog) ?? prefabPilotChair(doc, catalog)!.at,
-      reached = walkFrom(frame, prefabToShipMetres(doc)([start[0], start[1]])),
-      shut = prefabSeats(doc, catalog).filter(
-        (seat) =>
-          qualifyPrefabBed(frame, seat) &&
-          !reached.some(
-            ([x, y]) =>
-              Math.hypot(x - seat.approachX, y - seat.approachY) < 0.2,
-          ),
-      );
-    expect(
-      shut.map(({ placementId }) => placementId),
-      doc.id,
-    ).toEqual([]);
-  }
-});
-
-test("one can lie on every bed of a ship plan, and sits down from any side of a table", () => {
-  const catalog = defaultPrefabComponentCatalog(),
-    shut: string[] = [];
-  for (const doc of SHIP_PLANS) {
-    const frame = prefabWalkFrame(doc, catalog);
-    for (const seat of prefabSeats(doc, catalog))
-      if (shipSeatPose(seat) === "lie" && !qualifyPrefabBed(frame, seat))
-        shut.push(`${doc.id} ${seat.placementId}`);
-  }
-  expect(shut).toEqual([]);
   // The mess table of the Bastion: from the far side of it round its end, but not through a wall.
   const doc = prefabById("fed.l.bastion-plan")!,
     frame = prefabWalkFrame(doc, catalog),

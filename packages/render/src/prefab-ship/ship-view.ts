@@ -2090,8 +2090,8 @@ async function createPrefabShipViewImpl(
         glbTriangles += count;
       }
       if (b.authored) {
-        const bank = b.authored.banks.find((bank) => bank.tag === view);
-        if (bank) {
+        for (const bank of b.authored.banks) {
+          if (bank.tag !== view) continue;
           instances += bank.loaded.report.instances;
           const nativeTriangles = bank.loaded.report.placedTriangles;
           triangles += nativeTriangles;
@@ -2106,7 +2106,7 @@ async function createPrefabShipViewImpl(
             triangles += count;
             generatedTriangles += count;
           }
-          if (view === "deck" && b.authored.cargoFloor) {
+          if (!bank.room && view === "deck" && b.authored.cargoFloor) {
             meshes++;
             const count = b.authored.cargoFloor.getTotalIndices() / 3;
             triangles += count;

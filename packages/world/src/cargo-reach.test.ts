@@ -1,4 +1,5 @@
 import { saveCharacter } from "./character-place";
+import { SenderError } from "spacetimedb/server";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import {
@@ -61,7 +62,8 @@ const put = (world: WorldTestContext, player: Player, x: number, y: number) =>
 
 describe("storage within reach on a ship with many crates", () => {
   const everywhere: ({ x: number; y: number } & ReturnType<typeof look>)[] = [],
-    past: ReturnType<typeof look>[] = [];
+    past: ReturnType<typeof look>[] = [],
+    fromElsewhere: unknown[] = [];
   let crates: string[] = [],
     crate = "";
   beforeAll(() => {
@@ -91,6 +93,21 @@ describe("storage within reach on a ship with many crates", () => {
         put(world, owner, x, y);
         everywhere.push({ x, y, ...look(world, owner) });
       }
+    const away = world.connectDevPlayer("reach-away");
+    world.enterPlayer(away, "Reach away");
+    for (const id of crates)
+      try {
+        world.harness.withReducerTx(away.auth, (ctx) =>
+          worldModule.exchangeSuitLocker(ctx, {
+            operationId: `away-${id}`,
+            expectedCharacterRevision: 1n,
+            sourceContainerId: id,
+            expectedSourceRevision: 1n,
+          }),
+        );
+      } catch (error) {
+        fromElsewhere.push(error);
+      }
     // Past one crate in walking steps of 20 cm.
     const beside = everywhere.find((s) => s.ids.length)!;
     crate = beside.ids[0]!;
@@ -106,6 +123,11 @@ describe("storage within reach on a ship with many crates", () => {
     // The spots really meet the crates, and most of the deck is out of reach.
     expect(new Set(everywhere.flatMap((s) => s.ids)).size).toBeGreaterThan(5);
     expect(everywhere.filter((s) => !s.ids.length).length).toBeGreaterThan(50);
+  });
+  test("a crate of another ship is refused in plain words", () => {
+    expect(fromElsewhere).toHaveLength(15);
+    for (const error of fromElsewhere)
+      expect(error).toBeInstanceOf(SenderError);
   });
   test("a crate comes and goes as the player walks past it", () => {
     expect(past.every((s) => s.same)).toBe(true);

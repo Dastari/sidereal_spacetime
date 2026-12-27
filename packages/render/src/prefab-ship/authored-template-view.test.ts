@@ -570,3 +570,44 @@ it("a ship with a pilot chair has one chair and a desk, another ship the chair o
     "mount:helm": "module.console.navigation.sm",
   });
 });
+
+it("adding a visitor room keeps the other deck meshes alive, including across a cancelled load", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipStructure(scene, new URLSearchParams({ shipStructure: "new" }));
+  const doc = prefabById("fed.s.wren-plan")!,
+    catalog = defaultPrefabComponentCatalog();
+  const { splitVisitorDocument, mergeVisitorDocument } =
+    await import("@sidereal/sim/visitor-document");
+  const { prefabConstructionDocument } =
+    await import("@sidereal/sim/prefab-construction");
+  const { shellJson, rooms } = splitVisitorDocument(
+    JSON.stringify(prefabConstructionDocument(doc, catalog)),
+  )!;
+  const first = JSON.parse(mergeVisitorDocument(shellJson, [rooms[0]!.pieces]))
+    .prefab.document;
+  const view = await createPrefabShipView(scene, first, {
+    catalog,
+    view: "deck",
+    parent: new TransformNode("ship", scene),
+  });
+  const room = first.rooms[0].id;
+  const kept = view.root
+    .getDescendants()
+    .find((n) => n.name.endsWith(":deck:" + room))!;
+  expect(kept).toBeDefined();
+  const reveal = () =>
+    view.prepareRooms!(doc, { deckIndex: 0 }, {}, async () => {});
+  try {
+    (await reveal()).drop();
+    expect(kept.isDisposed()).toBe(false);
+    const batch = await reveal();
+    expect(batch.meshes.length).toBeGreaterThan(0);
+    batch.show();
+    expect(kept.isDisposed()).toBe(false);
+    expect(kept.isEnabled()).toBe(true);
+  } finally {
+    view.dispose();
+  }
+  expect(kept.isDisposed()).toBe(true);
+}, 60000);
