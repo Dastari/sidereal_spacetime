@@ -90,10 +90,24 @@ test("a visible caller gets one real patch kit at close range, pays once, rememb
   expect(calls()[0]?.kind).toBe("cover");
   v.operator((ctx) => {
     const motion = shipMotionOf<ShipMotionRow>(ctx.db, hull)!;
-    engine = fightingParts(ctx, motion).find((p) => p.kind === "main")!.id;
-    damageComponent(ctx, hull, engine, 100_000, false, {
-      causationId: "broken",
+    const mains = fightingParts(ctx, motion).filter((p) => p.kind === "main");
+    engine = mains[1]!.id;
+    damageComponent(ctx, hull, mains[0]!.id, 100_000, false, {
+      causationId: "detached",
     });
+    expect(
+      ctx.db.shipComponentDamage.id.find(hull + "|" + mains[0]!.id)?.state,
+    ).toBe("detached");
+  });
+  v.stepWorldTicks(6);
+  expect(calls()[0]?.kind).toBe("cover");
+  v.operator((ctx) => {
+    damageComponent(ctx, hull, engine, 500, false, {
+      causationId: "damaged",
+    });
+    expect(ctx.db.shipComponentDamage.id.find(hull + "|" + engine)?.state).toBe(
+      "damaged",
+    );
   });
   v.stepWorldTicks(6);
   const call = calls()[0]!;

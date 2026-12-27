@@ -1,6 +1,7 @@
 import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { lostCaptain, type Captain } from "./captains";
+import { repairableMain } from "./flight-help";
 import { cover, masterOf } from "./captain-memory";
 /**
  * Supply ships that can be attacked (#1441, wiki `Design/Features/Proposed/Shop Stock and Deliveries`).
@@ -462,12 +463,13 @@ function think(
     return lost(ctx, row, ship);
 
   const master = captainOf(db, row.deliveryId);
-  // A disabled engine is a repairable loss while another main still
-  // runs. Destruction or loss of all thrust above still settles the wreck.
+  // The captain can shut down to patch a damaged main. Losing the last
+  // main still settles the wreck, and detached engines need replacement.
   if (master?.stage === "flight" && row.stage !== "leaving") {
+    const problem = repairableMain(ctx, ship);
     if (row.stage === "adrift") {
       if (
-        mains < 1 &&
+        problem &&
         now - row.stageMicros < micros(ENCOUNTERS.grace) &&
         players(ship.systemId).all.some(
           (p) => apart(ship, p) < FREIGHTER.aloneM,
@@ -478,7 +480,7 @@ function think(
     }
     if (
       !master.called &&
-      mains < 1 &&
+      problem &&
       master.credits >= master.fee + BigInt(ENCOUNTERS.repair)
     ) {
       const next = delayed(
