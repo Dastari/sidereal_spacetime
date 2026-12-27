@@ -13,7 +13,7 @@ import type {
 import type { PropertyGroup } from "@sidereal/canvas-ui/kit";
 import {
   hasDockingControl,
-  type StationAccess,
+  type StationRoom,
   type StationDoorKind,
   type StationPlan,
 } from "@sidereal/content/station-plan";
@@ -170,22 +170,49 @@ export function stationPropertyGroups(
                 id: "room-access",
                 label: "Access",
                 kind: "choice",
-                value: room.access,
+                value: room.area ?? room.access,
                 disabled,
                 options: [
                   { value: "public", label: "Public" },
-                  { value: "staff", label: "Staff" },
+                  { value: "private", label: "Private" },
+                  { value: "restricted", label: "Restricted" },
+                  { value: "staff", label: "Staff lock" },
                 ],
                 onChange: (value) => {
-                  if (value !== room.access)
+                  if (value !== (room.area ?? room.access))
                     commit([
                       {
                         do: "set-room",
                         id: room.id,
-                        patch: { access: value as StationAccess },
+                        patch: {
+                          access: value === "public" ? "public" : "staff",
+                          area:
+                            value === "staff"
+                              ? null
+                              : (value as StationRoom["area"]),
+                        },
                       },
                     ]);
                 },
+              },
+              {
+                id: "room-line",
+                label: "Line inside",
+                kind: "choice",
+                value: String(room.lineM ?? 2),
+                options: [1, 2, 3, 4].map((m) => ({
+                  value: String(m),
+                  label: m + " m",
+                })),
+                disabled: disabled || !room.area || room.area === "public",
+                onChange: (value) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { lineM: Number(value) },
+                    },
+                  ]),
               },
               {
                 id: "room-glass",
@@ -253,7 +280,7 @@ export function stationPropertyGroups(
                 id: "room-access",
                 label: "Access",
                 kind: "fact",
-                value: room.access === "public" ? "Public" : "Staff",
+                value: room.area ?? room.access,
               },
               {
                 id: "room-size",

@@ -183,13 +183,14 @@ export type StationRoomPatch = Partial<
     | "code"
     | "district"
     | "access"
+    | "lineM"
     | "factionId"
     | "glassMode"
     | "outer"
     | "roof"
     | "rect"
   >
->;
+> & { area?: StationRoom["area"] | null };
 export type StationDoorPatch = Partial<
   Pick<StationDoor, "kind" | "width" | "glazed" | "at" | "axis">
 >;
@@ -596,6 +597,26 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             throw new Error("Invalid district");
           patch.district = p.district.trim();
         }
+        if ("area" in p && p.area === null) patch.area = null;
+        else if ("area" in p && p.area !== undefined) {
+          if (
+            p.area !== "public" &&
+            p.area !== "private" &&
+            p.area !== "restricted"
+          )
+            throw new Error("Invalid room area");
+          patch.area = p.area;
+        }
+        if ("lineM" in p && p.lineM !== undefined) {
+          if (
+            typeof p.lineM !== "number" ||
+            !Number.isFinite(p.lineM) ||
+            p.lineM < 1 ||
+            p.lineM > 4
+          )
+            throw new Error("The line must be 1 to 4 metres inside");
+          patch.lineM = p.lineM;
+        }
         if ("access" in p) {
           if (!ACCESS_VALUES.includes(p.access as StationAccess))
             throw new Error("Room access must be public or staff");
@@ -890,6 +911,14 @@ function applyRoomPatch(
   if ("code" in patch && patch.code !== undefined) next.code = patch.code;
   if ("district" in patch && patch.district !== undefined)
     next.district = patch.district;
+  if ("area" in patch) {
+    if (patch.area) next.area = patch.area;
+    else delete next.area;
+  }
+  if ("lineM" in patch) {
+    if (patch.lineM) next.lineM = patch.lineM;
+    else delete next.lineM;
+  }
   if ("access" in patch && patch.access !== undefined)
     next.access = patch.access;
   if ("rect" in patch && patch.rect !== undefined) next.rect = [...patch.rect];
@@ -1541,6 +1570,8 @@ export function stationComparison(
       const details: string[] = [];
       if (prev.name !== r.name) details.push(`name ${prev.name} → ${r.name}`);
       if (prev.code !== r.code) details.push(`code ${prev.code} → ${r.code}`);
+      if (prev.area !== r.area || prev.lineM !== r.lineM)
+        details.push(`area ${r.area ?? r.access}, line at ${r.lineM ?? 2} m`);
       if (prev.access !== r.access)
         details.push(`access ${prev.access} → ${r.access}`);
       if (prev.roof !== r.roof)

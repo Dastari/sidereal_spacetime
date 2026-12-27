@@ -29,6 +29,28 @@ const here: WayPlace = {
 };
 const ways = stationWays(plan);
 
+it("marks restricted rooms only after they are seen and never marks secret rooms", () => {
+  const seen = new Set(["council"]);
+  const marked = () =>
+    deckScene(plan, "main", 3, { seen }).lines.some((l) =>
+      l.id.startsWith("stripe-traffic-"),
+    );
+  expect(marked()).toBe(false);
+  seen.add("traffic");
+  expect(marked()).toBe(true);
+  const hidden = {
+    ...plan,
+    rooms: plan.rooms.map((r) =>
+      r.id === "traffic" ? { ...r, secret: true } : r,
+    ),
+  };
+  expect(
+    deckScene(hidden, "main", 3, { seen }).lines.some((l) =>
+      l.id.startsWith("stripe-traffic-"),
+    ),
+  ).toBe(false);
+});
+
 describe("finding a place", () => {
   const places = mapPlaces(ways, here);
   it("lists every public room with a true walking distance", () => {
