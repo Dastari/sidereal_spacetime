@@ -24,7 +24,7 @@ import {
   acquireNativePilot,
   nextSequence,
 } from "./native-starter-smoke";
-import { placeKeystone, putAboard } from "./station-smoke";
+import { placeKeystone } from "./station-smoke";
 import { operatorCall } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -36,7 +36,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![40, 50, 100, 200].includes(n) ||
+  ![40, 50, 60, 100, 200].includes(n) ||
   !["atrium", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -154,10 +154,11 @@ async function setup() {
       operator,
       { x: 50000, y: 50000 },
       system,
-      ids.slice(0, walkers),
+      [],
     );
-    for (const p of players.slice(0, walkers))
-      await putAboard(operator, p, wait, "keystone-test", "atrium");
+    for (let i = 0; i < walkers; i += 10)
+      operator("crowd_station", JSON.stringify(ids.slice(i, Math.min(i + 10, walkers))));
+    await wait(() => players.slice(0, walkers).every(p => p.actor().shipId === "keystone-test"), "station arrival");
   }
   if (walkers < n)
     operator(
@@ -245,20 +246,28 @@ async function run(players: Player[], waiting = 0) {
   let done = false;
   const motion = movementGaps(),
     responseMs: number[] = [];
+  const study=()=>({responses:[] as number[], waits:[] as number[], total:0, staleRepeat:0, staleInitial:0, late:0, other:0, updates:0, first:[] as number[]});
+  const fly=study(),walk=study();
+  const report=(r:ReturnType<typeof study>)=>({
+    p95:distribution(r.responses).p95,max:Math.max(...r.responses),pending:Math.max(...r.waits),
+    pendingOver2s:r.waits.filter(d=>d>2000).length,updates:r.updates,completed:r.responses.length,
+    calls:r.total,first:Math.max(...r.first),staleRepeat:r.staleRepeat,staleInitial:r.staleInitial,late:r.late,other:r.other
+  });
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
       mid = actor().localY;
+    const role=pilot?fly:walk;let got=false;
     let sent = 0,
       accepted = false,
       moved = false;
     const sample = motion.player();
     const seen = () => {
       if (done) return;
-      moved = true;
+      role.updates++;moved = true;
       if (!accepted) return;
       const delay = performance.now() - sent;
-      responseMs.push(delay);
+      responseMs.push(delay);role.responses.push(delay);
       worst = Math.max(worst, delay);
       replies++;
       sent = 0;
@@ -287,7 +296,7 @@ async function run(players: Player[], waiting = 0) {
         sign = actor().localY > mid ? -1 : 1;
       const now = performance.now();
       if (!sent) sent = now;
-      inputs++;
+      inputs++;role.total++;
       try {
         await c.reducers.setIntent({
           sequence: nextSequence(c),
@@ -299,8 +308,11 @@ async function run(players: Player[], waiting = 0) {
         });
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
-        if (sent) accepted = true;
+        if(!got)role.first.push(performance.now()-before.at);got=true; if (sent) accepted = true;
       } catch (error) {
+        if(String(error).includes("power state is stale")){if(got)role.staleRepeat++;else role.staleInitial++;}
+        else if(String(error).includes("arrived too late"))role.late++;
+        else role.other++;
         if (!accepted) sent = 0;
         if (String(error).includes("power state is stale")) stalePower++;
         refused++;
@@ -308,7 +320,7 @@ async function run(players: Player[], waiting = 0) {
       await sleep(Math.max(0, 100 - (performance.now() - now)));
     }
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
-    return moved;
+    if (sent)role.waits.push(end-sent);return moved;
   });
   await sleep(60000);
   const end = performance.now();
@@ -362,6 +374,7 @@ async function run(players: Player[], waiting = 0) {
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
   console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
+    fly:report(fly),walk:report(walk),steps:step.count,
     scene,
     waiting,
     lineCalls: delta("view_calls:own_player_place"),
@@ -390,23 +403,15 @@ async function run(players: Player[], waiting = 0) {
     refused,
   };
   if (windows) {
-    const inputKey = "spacetime_reducer_plus_query_duration_sec:set_intent";
     appendFileSync(
       windows,
       JSON.stringify({
         start: Math.round((performance.timeOrigin + before.at) * 1000),
         end: Math.round((performance.timeOrigin + after.at) * 1000),
-        n,
-        scene,
-        waiting,
-        pilots: n - walkers,
-        steps: step.count,
-        inputs:
-          (after.histograms[inputKey]?.count ?? 0) -
-          (before.histograms[inputKey]?.count ?? 0),
+        n, scene, waiting, pilots: n - walkers, steps: step.count,
+        inputs: histogramDeltas(before, after)["spacetime_reducer_plus_query_duration_sec:set_intent"]?.count,
         views: views.reduce((sum, v) => sum + v.runs, 0),
-        inputMs: perStep.inputReducerMs,
-        viewMs: result.viewMsPerStep,
+        inputMs: perStep.inputReducerMs, viewMs: result.viewMsPerStep,
       }) + "\n",
     );
   }
