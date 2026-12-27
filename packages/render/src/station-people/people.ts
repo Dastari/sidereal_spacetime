@@ -43,6 +43,9 @@ const INTERRUPT_M = 2.6,
   BREATH_S = 0.35;
 /** So long a thank-you or a goodbye waits for its turn, seconds. */
 const WISH_S = 2;
+/** So many say something when the light goes down, and so long they wait for their turn. */
+const DIP_VOICES = 2,
+  DIP_WORD_S = 5;
 /** After an alarm they look where it came from, and one after another says a word. */
 const LOOK_S = 9,
   /** The announcement comes first. */
@@ -89,6 +92,7 @@ export interface PersonSpot {
   };
 }
 export interface PeopleFrame {
+  gesture?: (id: string, x: number, y: number) => void;
   deck: number;
   /** The player first. */
   people: readonly { id: string; at: StationPoint }[];
@@ -103,6 +107,8 @@ export interface PeopleFrame {
   sold: ReadonlySet<string>;
   /** Something happened here a moment ago: they look there and stop chatting (#879). */
   alarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** The light has just gone down: its number, so that everybody says one thing about it. */
+  dip?: number;
   /** Everybody has to leave: the ways out. */
   escape?: StationRoutes;
   /** No words at all: a setting. */
@@ -137,6 +143,7 @@ export function createStationPeople(
   interface One {
     spot: PersonSpot;
     mind: Mind;
+    gesture?: number;
     body?: LivingBody;
     waking: boolean;
     unseen: number;
@@ -173,6 +180,7 @@ export function createStationPeople(
   let hush = 0,
     told: { id: string; text: string } | undefined,
     alarmed: number | undefined,
+    dipped: number | undefined,
     alarmS = 0,
     /** What was called out in this alarm: nobody says the same after another. */
     called: string[] = [];
@@ -451,6 +459,8 @@ export function createStationPeople(
       }
       alarmS = starts ? 0 : alarmS + frame.dt;
       alarmed = alarm?.sinceMs;
+      const dips = frame.dip !== undefined && frame.dip !== dipped && !alarm;
+      dipped = frame.dip;
       for (const one of all.values())
         // Their room was released, and they with it.
         if (
@@ -576,6 +586,18 @@ export function createStationPeople(
           bought: frame.sold.has(spot.npc.id) ? player.id : undefined,
           chat: chatOf(one),
         });
+        const gesture = mind.act.gesture;
+        if (
+          seen &&
+          !frame.onlyCamera &&
+          !walks &&
+          one.body &&
+          m < 6 &&
+          gesture?.hands &&
+          gesture.count !== one.gesture
+        )
+          frame.gesture?.(spot.npc.id, spot.at[0], spot.at[1]);
+        one.gesture = gesture?.count;
         const wished = walks ? undefined : mind.wish();
         if (starts && noise) {
           // Nobody ends a greeting first, or the job in hand.
@@ -586,6 +608,11 @@ export function createStationPeople(
         else if (wished && !noise) one.wish = { on: wished, left: WISH_S };
         else if (one.wish && (one.wish.left -= frame.dt) <= 0)
           one.wish = undefined;
+        // One or two of those who stand near have a word for it.
+        if (dips && i < DIP_VOICES && !one.speech) {
+          one.silent = 0;
+          one.wish = { on: "dip", left: DIP_WORD_S };
+        }
         // It is over, for instance while the page lay in the background.
         if (!alarm && one.wish?.on === "alarm") one.wish = undefined;
         const wish = one.wish?.on;

@@ -23,9 +23,15 @@ const unit = (v: Point3): Point3 => {
   return [v[0] / n, v[1] / n, v[2] / n];
 };
 
+/** Letters and pictures: a soft edge would only blur them. */
+const READ = new Set(["den:board", "den:screen"]);
+
 export function stationKitGlows(parts: readonly GlowPart[]): StationKitGlow[] {
   return parts
-    .filter(({ slot }) => slot === "emit_a" || slot === "emit_b")
+    .filter(
+      ({ slot, paint }) =>
+        (slot === "emit_a" || slot === "emit_b") && !READ.has(paint ?? ""),
+    )
     .flatMap((part) =>
       surfaces(part).flatMap((triangles) => {
         const glow = cardOf(triangles);

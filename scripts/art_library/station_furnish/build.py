@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, plant_hall, seating, security, works, showroom, gantry, crane  # noqa: E402,E401,F401
+import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, plant_hall, seating, security, works, showroom, gantry, crane, worn, junk, den, outpost  # noqa: E402,E401,F401
 import pack  # noqa: E402
 from forms import FITTINGS  # noqa: E402
 from mathutils.geometry import tessellate_polygon  # noqa: E402
@@ -32,6 +32,7 @@ DECLARED = HERE / "pieces.json"
 OPEN = 0.004  # share of a view in which the inside of a face may show
 # The game bakes a lamp in a colour of the room or in fixed amber: white and blue light takes the room's light line.
 LAMP = {"emit_a": "emit_a", "emit_b": "emit_b", "warm": "amber"}
+lamp = lambda name: name if name in PINNED else LAMP.get(name, "emit_a")  # a paint: the light of that paint's lamps
 tess = lambda loops: [tuple(t) for t in tessellate_polygon(loops)]
 
 
@@ -94,7 +95,7 @@ def main():
             meshes.add(preview(p, f"{name}.lod{lod}"))
             facts = {k: v for k, v in p.report().items() if k in ("size", "cells", "collision", "sockets", "use")}
             if p.lights:
-                facts["lamps"] = [[*(round(v, 3) for v in l["at"]), l["watts"], LAMP.get(l["colour"], "emit_a") if isinstance(l["colour"], str) else "emit_a"] for l in p.lights]
+                facts["lamps"] = [[*(round(v, 3) for v in l["at"]), l["watts"], lamp(l["colour"]) if isinstance(l["colour"], str) else "emit_a"] for l in p.lights]
             groups.setdefault(make.group, []).append((name, lod, p, facts))
             if lod == 0:
                 rows.append(dict(p.report(), paint=make.paint))

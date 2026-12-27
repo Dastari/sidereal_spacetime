@@ -102,3 +102,19 @@ test("many pages that change at once are painted over some frames, the one in us
     ["own", "e", "a"],
   ]);
 });
+
+test("a distant page owns no scene resources and wakes on return", () => {
+  const painted: string[] = [];
+  const { scene, frame } = setup((id) => painted.push(id));
+  const near = screen("reader"),
+    far = screen("reader", { at: [0, 900, 1] });
+  frame([far]);
+  expect(scene.meshes).toHaveLength(0);
+  frame([near]);
+  expect(canvases(scene)).toHaveLength(1);
+  frame([far]);
+  expect(scene.meshes).toHaveLength(0);
+  expect(canvases(scene)).toHaveLength(0);
+  frame([near]);
+  expect(painted).toEqual(["reader", "reader"]);
+});
