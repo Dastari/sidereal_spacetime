@@ -526,6 +526,7 @@ export function numberGroups(
   before: PrefabStats,
   now: PrefabStats,
   shield: { before: PlannedShield; now: PlannedShield },
+  station = false,
 ): PropertyGroup[] {
   const protects = (
     id: string,
@@ -586,16 +587,20 @@ export function numberGroups(
   return [
     {
       id: "fly",
-      title: "How it flies",
+      title: station ? "Anchored station" : "How it flies",
       fields: [
         fact("mass", "Weight", (s) => s.massKg, tonnes),
-        fact(
-          "acceleration",
-          "Acceleration",
-          (s) => s.accelerationMs2,
-          (n) => `${n.toFixed(2)} m/s²`,
-          "better",
-        ),
+        ...(station
+          ? []
+          : [
+              fact(
+                "acceleration",
+                "Acceleration",
+                (s) => s.accelerationMs2,
+                (n) => `${n.toFixed(2)} m/s²`,
+                "better",
+              ),
+            ]),
       ],
     },
     {

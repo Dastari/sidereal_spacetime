@@ -672,6 +672,7 @@ export function openShipBuilder(
       place: () =>
         design.ship.station ? "AT THE BUILD CONSOLE" : "AT THE SHIP HALL",
       look: true,
+      stationThemes: () => ship.stationThemes,
       shop: () => prices,
       queueShelf: () =>
         isQueueMode()

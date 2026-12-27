@@ -37,7 +37,7 @@ export function openOwnStationService(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
-  build?: () => void,
+  build?: () => Promise<void>,
 ) {
   const { db } = connection;
   const ready = [...db.ownStationOffers.iter()].find((row) => !row.ownId);
@@ -140,6 +140,21 @@ export function openOwnStationService(
       if (!disposed) invalidate();
     }
   }
+  async function openStationBuilder() {
+    if (!build || pending || disposed) return;
+    pending = true;
+    error = "";
+    invalidate();
+    try {
+      // The builder closes the service only once the server has accepted the request.
+      await build();
+    } catch (e) {
+      error = reason(e);
+    } finally {
+      pending = false;
+      if (!disposed) invalidate();
+    }
+  }
   function rows(): ServiceRow[] {
     const own = ownStationHere(db);
     if (!own)
@@ -167,15 +182,12 @@ export function openOwnStationService(
         disabled:
           !build ||
           ![...db.ownCharacters.iter()].some((c) => c.shipId === own.shipId),
-        run: () => {
-          close();
-          build?.();
-        },
+        run: () => void openStationBuilder(),
       },
       {
         kind: "text",
         tone: "normal",
-        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay.",
+        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay. Learn new finishes at a research desk under Parts and patterns.",
       },
       {
         kind: "text",

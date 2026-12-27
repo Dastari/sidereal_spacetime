@@ -1,4 +1,8 @@
-import { atStationBuilder, requireStationExit } from "./station-builder";
+import {
+  atStationBuilder,
+  requireStationExit,
+  stationThemesFor,
+} from "./station-builder";
 import { isOwnStation } from "./own-station";
 import { followRevision } from "./ship-upgrade-contents";
 /**
@@ -850,6 +854,16 @@ export function checkedRefitDesign(
 ) {
   const { design, catalog, ship } = berthed;
   const commands = readOrder(commandsJson, revision);
+  if (design.station && isOwnStation(ctx.db, ship.id)) {
+    const known = stationThemesFor(ctx.db, actor.id);
+    for (const command of commands)
+      if (
+        command.do === "look" &&
+        command.look.theme !== design.theme &&
+        !known.includes(command.look.theme)
+      )
+        fail("Learn this station pattern at a research desk first");
+  }
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   assertTechnologyAllowed(ctx, actor.id, design, after);
@@ -1288,7 +1302,7 @@ export function shipsAtCounter(
         if (!(error instanceof SenderError)) throw error;
         problem = error.message;
       }
-      const drones = buildDronesForShip(ctx, shipId, !home),
+      const drones = buildDronesForShip(ctx, shipId, !home, home),
         crates = cratesAboard(db, shipId),
         lines = linesAboard(db, shipId);
       return {
@@ -1297,7 +1311,10 @@ export function shipsAtCounter(
         revision: instance.revision.toString(),
         documentJson: instance.documentJson,
         ...(home
-          ? { stationPlan: hullPlanStatusFor(ctx, actor.id).highestPlan }
+          ? {
+              stationPlan: hullPlanStatusFor(ctx, actor.id).highestPlan,
+              stationThemes: stationThemesFor(ctx.db, actor.id),
+            }
           : {}),
         deckId: instance.spawnDeckId,
         floorM:

@@ -1,3 +1,4 @@
+import { stationThemes } from "@sidereal/content/station-patterns";
 import {
   SenderError,
   type InferSchema,
@@ -68,4 +69,14 @@ export function requireStationExit(
         "Keep a clear path from everyone aboard to the docking lock",
       );
   }
+}
+
+export function stationThemesFor(db: Db, characterId: string) {
+  return stationThemes(
+    new Set(
+      [...db.characterBlueprint.by_character.filter(characterId)].map(
+        (row) => row.blueprintId,
+      ),
+    ),
+  );
 }
