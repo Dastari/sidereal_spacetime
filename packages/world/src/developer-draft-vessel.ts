@@ -26,6 +26,10 @@ import {
   readAboutCommand,
   vesselStepWords,
 } from "@sidereal/sim/vessel-draft";
+import {
+  editFittings,
+  readFittingCommand,
+} from "@sidereal/sim/vessel-fittings";
 import { editDesignLines, readLineCommand } from "@sidereal/sim/vessel-lines";
 import {
   DEVELOPER_PROFILE,
@@ -149,6 +153,12 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
       const step = editDesignLines(before, line, catalog);
       if ("refusal" in step) return fail(step.refusal);
       return { ...step, commands: [line] };
+    }
+    const fitting = readFittingCommand(given);
+    if (fitting) {
+      const step = editFittings(before, fitting, catalog);
+      if ("refusal" in step) return fail(step.refusal);
+      return { ...step, commands: [fitting] };
     }
     const about = readAboutCommand(given);
     if (about) return { ...describeVessel(before, about), commands: [about] };
