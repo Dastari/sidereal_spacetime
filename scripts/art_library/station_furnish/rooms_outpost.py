@@ -137,7 +137,7 @@ def workshop():
     r.on(run[1], "top.1", "top.terminal")
     r.on(run[2], "top.1", "top.trays")
     # West of the shelves the wall is free for the name of the room.
-    spares = r.wall("n", 5.0, ["shelf", "shelf"], gap=0)
+    spares = r.wall("n", 6.0, ["shelf", "shelf"], gap=0)
     r.fill(spares[0], "coils", "pumps", "boxes")
     r.fill(spares[1], "boxes", "tubes", None)
     r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
