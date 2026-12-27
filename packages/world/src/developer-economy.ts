@@ -1,3 +1,4 @@
+import { frameOption } from "./crew-frames";
 import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * The factors of the economy on the server (#876). Every reducer, and every view that says a price,
@@ -308,7 +309,7 @@ export function developerEconomy(ctx: Context): string {
     },
   );
   return JSON.stringify({
-    privateSettings,
+    privateSettings: [...privateSettings, frameOption],
     quests: questTerms(readableQuests(ctx)),
     hauls: [...db.stationHaul.by_state.filter("open")].map(
       ({ definitionId, quantity, credits, deposit }) => ({

@@ -4,6 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
+import { forgetFrame } from "./crew-frames";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -239,6 +240,7 @@ export function syncStationSight(
   if (!place) {
     if (old) {
       table.characterId.delete(actor.id);
+      forgetFrame(db, actor.id);
       db.stationSeen?.characterId.delete(actor.id);
     }
     return;
@@ -297,8 +299,10 @@ export function syncStationSight(
     prev.seenStamp !== seenStamp ||
     prev.seenRoomsJson !== seenRoomsJson ||
     prev.sharedRoom !== sharedRoom
-  )
+  ) {
+    forgetFrame(db, characterId);
     db.stationSeen.characterId.update(row);
+  }
 }
 
 /** Same plan, deck and link guard as rememberedSight. */
@@ -350,6 +354,7 @@ export function checkStationSights(db: Context["db"]) {
       !db.character.id.find(characterId)
     ) {
       db.stationSight.characterId.delete(characterId);
+      forgetFrame(db, characterId);
       db.stationSeen?.characterId.delete(characterId);
     }
 }
