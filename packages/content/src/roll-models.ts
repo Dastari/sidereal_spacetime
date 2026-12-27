@@ -43,7 +43,7 @@ export function rollModelOf(
   if (!d || !slot || (d.maxStack ?? 1) > 1 || !Object.hasOwn(SLOT_SHARE, slot))
     return;
   if (slot === "hand") {
-    if (!w || weaponMode(w) === "thrown") return;
+    if (!w || (weaponMode(w) === "thrown" && !w.reloadMs)) return;
     const pool: ItemStat[] = ["health", "recovery", "medicine", "stun"];
     if (w.reloadMs) {
       pool.push("reload");

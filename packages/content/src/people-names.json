@@ -60,7 +60,14 @@
     "nelcynda.outpost-trader": "Sumayya Gruber",
     "nelcynda.plant-hand": "Yasmine Petrosyan",
     "nelcynda.visitor-hall": "Fahd Larsen",
-    "nelcynda.visitor-quay": "Aino Halili"
+    "nelcynda.visitor-quay": "Aino Halili",
+    "nelcynda.heavy-1": "Enzo Giovanni",
+    "nelcynda.heavy-2": "Bintou Lal",
+    "nelcynda.bar-hand": "Styrmir Rusu",
+    "nelcynda.port-clinic": "Gabriel Olsen",
+    "nelcynda.board-hand": "Facundo Salazar",
+    "nelcynda.stall-hand": "Hanna Robinson",
+    "nelcynda.visitor-row": "Zoe Sanz"
   },
   "male": {
     "Ahmed": "Kuwait",
@@ -89,7 +96,10 @@
     "Sanjay": "India",
     "Theodore": "England",
     "Tomass": "Latvia",
-    "Umar": "Nigeria"
+    "Umar": "Nigeria",
+    "Enzo": "Mexico",
+    "Styrmir": "Iceland",
+    "Facundo": "Colombia"
   },
   "female": {
     "Aino": "Finland",
@@ -120,7 +130,11 @@
     "Sumayya": "Uzbekistan",
     "Victoria": "Córdoba",
     "Yasmine": "Tunisia",
-    "Zainab": "Sierra Leone"
+    "Zainab": "Sierra Leone",
+    "Bintou": "Mali",
+    "Emilia": "Uruguay",
+    "Hanna": "Hungary",
+    "Zoe": "Peru"
   },
   "last": {
     "Ademi": "North Macedonia",
@@ -174,6 +188,13 @@
     "Gruber": "Austria",
     "Petrosyan": "Armenia",
     "Larsen": "Denmark",
-    "Halili": "Albania"
+    "Halili": "Albania",
+    "Giovanni": "Switzerland",
+    "Lal": "India",
+    "Rusu": "Romania",
+    "Olsen": "Iceland",
+    "Salazar": "Peru",
+    "Robinson": "United Kingdom",
+    "Sanz": "Spain"
   }
 }

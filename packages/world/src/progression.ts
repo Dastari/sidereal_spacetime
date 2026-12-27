@@ -460,7 +460,10 @@ export function payShipDestroyed(
   if (crew[0]?.id !== attacker.id) return;
   for (const member of crew.slice(0, EXPERIENCE.crewLimit)) {
     if (sentinel) questDeed(ctx, member.id, "gun-platform");
-    if (pirate) questDeed(ctx, member.id, "pirate");
+    if (pirate) {
+      questDeed(ctx, member.id, "pirate");
+      questDeed(ctx, member.id, "gunnery");
+    }
     payExperience(
       ctx,
       member.id,

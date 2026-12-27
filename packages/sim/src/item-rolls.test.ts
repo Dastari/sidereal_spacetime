@@ -173,3 +173,11 @@ test("every Unique gun and piece has fixed stats of its own quality", () => {
   }
   expect(uniqueItem("carbine", 30, "found")).toBeUndefined();
 });
+
+test("a keepsake pays for its power with a secondary line", () => {
+  const gun = uniqueItem("legend-house-edge", 30, "found")!;
+  expect(Object.keys(gun.points)).toHaveLength(
+    QUALITY_BUDGET[gun.quality].lines,
+  );
+  expect(gun.points.damage).toBeGreaterThan(0);
+});
