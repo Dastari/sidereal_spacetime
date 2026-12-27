@@ -83,7 +83,7 @@ export function createShipLamps(scene: Scene) {
         buffer.updateUniformArray("lampsSpan", shadows.scale, MOST_LAMPS);
         buffer.updateUniformArray(
           "lampsDepth",
-          shadows.depth,
+          shadows.packed,
           count[1] * count[0]!,
         );
       }

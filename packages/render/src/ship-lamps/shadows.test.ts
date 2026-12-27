@@ -3,7 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { rockRim, rockShadow, setRockRim } from "./shadow-outlines";
-import { createBeamShadows, shadowRays } from "./shadows";
+import { createBeamShadows, DEPTH_STEPS, shadowRays } from "./shadows";
 import type { Lamp, LampBlocker } from "./types";
 
 const beam: Lamp = {
@@ -48,6 +48,27 @@ it("keeps the nearest silhouette per lamp even on Low, without losing a grazing 
     shadows.update(lamps, 0, n, []);
     expect(shadows.depth[(n * 3) / 4]).toBeGreaterThan(beam.reach);
   }
+});
+
+it("lights across the first body only, even when the rear edge is projected first", () => {
+  const shadows = createBeamShadows(),
+    count = shadowRays(8),
+    rock = stone(0, 0, 7),
+    behind = stone(25, 0, 5),
+    unit = (beam.reach + 1) / (DEPTH_STEPS - 1);
+  for (const field of [
+    [behind, rock],
+    [rock, behind],
+  ]) {
+    shadows.update([beam], 0, count, field);
+    const pair = shadows.packed[count / 2]!,
+      entry = Math.floor(pair),
+      exit = (pair - entry) * DEPTH_STEPS;
+    expect(entry * unit).toBeCloseTo(13, 1);
+    expect(exit * unit).toBeCloseTo(27, 1);
+  }
+  shadows.update([beam], 0, count, []);
+  expect(shadows.packed[count / 2]).toBe(DEPTH_STEPS - 1);
 });
 
 it("casts only from surviving columns after a cut, including inside a passage and on a turned fragment", () => {
