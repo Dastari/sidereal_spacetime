@@ -4,6 +4,7 @@
  * own step. Its drones are `station_drone` rows on a floor of their own; shots
  * at them and what players see of them go through drones.ts.
  */
+import { stationStaff } from "./station-staff";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -445,7 +446,7 @@ function securityLooks(
           ? ""
           : !room?.area &&
               room?.access === "staff" &&
-              !ctx.db.stationTester?.owner.find(body.owner)
+              !stationStaff(ctx.db, body.owner)
             ? "staff"
             : conduct.armed || conduct.fired
               ? "armed"

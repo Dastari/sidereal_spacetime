@@ -54,6 +54,7 @@ export function drawShopJobs(
     readonly actions: ShopJobActions;
   },
 ) {
+  if (ui.phone) return ui.phone.jobCards(ui, r, jobs, p);
   const h = controlHeight(ui, "lg");
   jobs.forEach((job, i) => {
     const card = { x: r.x, y: r.y + i * (CARD + 10), w: r.w, h: CARD };

@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -91,7 +92,7 @@ export function openLocker(ctx: Context, actor: Actor, target: string) {
   const { stationId, station } = place;
   const permission = validPass(ctx, actor.id, target);
   const staff =
-    ctx.db.stationTester.owner.find(actor.owner) ||
+    stationStaff(ctx.db, actor.owner) ||
     areaRight(ctx, stationId, station.rooms.get(lock.room)!, actor.id);
   if (lock.grade === 5 ? permission !== "paired" : !staff && !permission)
     throw new SenderError("Unlock it first");
@@ -253,7 +254,7 @@ export function rememberTaking(
   investigate(ctx, place.stationId, place.station, place, "trace");
   const room = place.room && place.station.rooms.get(place.room);
   if (
-    ctx.db.stationTester?.owner.find(actor!.owner) ||
+    stationStaff(ctx.db, actor!.owner) ||
     (room && areaRight(ctx, place.stationId, room, characterId)) ||
     ["card", "code"].includes(validPass(ctx, characterId, containerId) ?? "")
   )

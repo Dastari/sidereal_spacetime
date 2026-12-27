@@ -149,9 +149,9 @@ export function trigger(p: Play, r: Rect) {
 export function speedRect(a: Rect) {
   const tall = a.h > a.w;
   return rect(
-    a.x + (tall ? 0 : 262),
+    a.x + (tall ? 102 : 262),
     a.y + (tall ? 96 : 3),
-    Math.min(206, tall ? a.w - 86 : a.w - 460),
+    Math.min(206, tall ? a.w - 186 : a.w - 460),
     42,
   );
 }

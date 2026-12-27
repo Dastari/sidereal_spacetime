@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { lockRules as rules } from "@sidereal/content/station-panels";
@@ -109,7 +110,7 @@ export function checkAreas(ctx: Ctx, stationId: string) {
       !body.connected ||
       evacuation ||
       isDead(ctx, characterId) ||
-      ctx.db.stationTester.owner.find(body.owner) ||
+      stationStaff(ctx.db, body.owner) ||
       areaRight(ctx, stationId, room, characterId)
     ) {
       if (old && old.stage !== "placed") rows.characterId.delete(characterId);
