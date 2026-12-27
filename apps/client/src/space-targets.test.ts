@@ -363,7 +363,15 @@ it("explains a lost gate race without exposing the internal gate name or phase",
       offers: [],
       request: { pending: false, error },
     })?.error;
-  expect(message('gate_busy: Gate g cannot accept request while in phase "alignment"')).toBe("Gate in use. Try again when it is ready.");
-  expect(message('gate_cooling_down: Gate g cannot accept request while in phase "cooldown"')).toBe("The gate is cooling down. Try again shortly.");
+  expect(
+    message(
+      'gate_busy: Gate g cannot accept request while in phase "alignment"',
+    ),
+  ).toBe("Gate in use. Try again when it is ready.");
+  expect(
+    message(
+      'gate_cooling_down: Gate g cannot accept request while in phase "cooldown"',
+    ),
+  ).toBe("The gate is cooling down. Try again shortly.");
   expect(message("Undock first")).toBe("Undock first");
 });
