@@ -12,6 +12,8 @@ SYSTEM = 'ad7bf00a-caa0-50ee-b307-332afaac71a1'
 PORT = 'nelcynda'
 # The plan that ships now. A port with the one before gets it at the same place, as soon as nobody is in the way.
 REVISION = 2
+# Metres from the middle of Keystone: past the gate and out of every rock field, two minutes of flight.
+FROM_KEYSTONE = (6800, 4200)
 # Both pad axes, hold points, starter berths and the flight paths between them.
 CLEARANCE = (0, 0, 450)
 
@@ -51,14 +53,26 @@ def main(argv=None):
     elif stage == 'off':
         print('Already absent')
         return
-    if stage != 'off' and (not old or old['stage'] == 'off' or args.action == 'show'):
+    # Where it stands already, ships come and go: nothing to check any more.
+    if stage != 'off' and (not old or old['stage'] == 'off'):
         if not any(s['id'] == SYSTEM for s in read('SELECT id FROM world_system')):
             parser.error('Open the home system first')
         keep, _ = surroundings(read, SYSTEM, PORT)
+        keep += [('rock', r['x'], r['y'], r['radius'] + CLEARANCE[2])
+                 for r in read('SELECT system_id, x, y, radius FROM giant_asteroid') if r['system_id'] == SYSTEM]
         if not old:
-            at = args.at or find(6800, 4200, keep, CLEARANCE)
-        if not at or not all(map(math.isfinite, at)) or in_the_way(*at, keep, CLEARANCE):
-            parser.error('No clear approach here. Check nearby obstacles.')
+            home = next((h for h in read("SELECT * FROM station_plan_host WHERE station_id = 'keystone'") if h['system_id'] == SYSTEM), None)
+            if not args.at and not home:
+                parser.error('Keystone is not placed: say where with --at')
+            at = args.at or find(home['x'] + FROM_KEYSTONE[0], home['y'] + FROM_KEYSTONE[1], keep, CLEARANCE)
+        if not at or not all(map(math.isfinite, at)):
+            parser.error('No clear approach here')
+        near = in_the_way(*at, keep, CLEARANCE)
+        if near:
+            problem = 'In the way: ' + ', '.join(f'{name} ({metres:.0f} m too near)' for name, metres in near)
+            if args.action != 'show':
+                parser.error(problem)
+            print(problem)
     print('Nelcynda revision', REVISION, 'at', at, 'stage', stage)
     if args.action == 'show':
         return
