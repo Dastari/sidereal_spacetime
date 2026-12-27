@@ -444,3 +444,10 @@ it("opens chat beside the backpack without taking Enter from a focused field", (
   expect(hit("chat-message")).toBeUndefined();
   expect(hit(search.id)).toBeDefined();
 });
+
+it("leaves the warheads of a tablet free of the way out of the seat", () => {
+  const game = helm(1024, 768, "missiles"),
+    exit = game.ui.hits.find((q) => q.id.startsWith("object-tip"))!.rect;
+  for (const id of ["he", "emp", "cluster"])
+    expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
+});

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import {
   emptyLayout,
@@ -244,4 +244,21 @@ test("a floor too large for one go stops at the budget and can go on", () => {
 test("time is counted in whole ticks and never backwards", () => {
   expect(ticksBetween(1_000_000n, 1_149_999n)).toBe(2);
   expect(ticksBetween(5n, 1n)).toBe(0);
+});
+
+test("between beats a short advance respects its budget without reading the stores", () => {
+  const floor = line(400);
+  const stock = vi.fn(() => ({ "iron-ore": 400 }));
+  Object.defineProperty(floor.state.bins.in, "stock", { get: stock });
+  expect(advanceFloor(floor, 6, { budget: 4 })).toEqual({
+    ticks: 4,
+    steps: 4,
+    lastChange: 0,
+    finished: [],
+    idle: false,
+  });
+  expect(stock).not.toHaveBeenCalled();
+  advanceFloor(floor, 4);
+  expect(stock).toHaveBeenCalled();
+  expect(floor.state.belts.loads.some(Boolean)).toBe(true);
 });

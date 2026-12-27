@@ -508,7 +508,7 @@ export function drawPayload(
     w,
     h,
   });
-  const micro = w < 65,
+  const micro = w < 72,
     fontSize = 14;
   warheads.forEach(([id, label, description], i) =>
     drawButton(

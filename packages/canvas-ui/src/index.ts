@@ -251,7 +251,6 @@ import {
   drawQuestNotice,
   drawQuestTracker,
   lessonKeys,
-  QUEST_NOTICE_H,
   drawWarning,
   drawWorkMark,
   questRevision,
@@ -284,6 +283,8 @@ import {
 import {
   drawWayChip,
   drawWayLine,
+  WAY_CHIP,
+  WAY_LINE,
   wayChipWidth,
   wayLineWidth,
   wayRevision,
@@ -2580,11 +2581,15 @@ export function createGameUI(
       questsShown =
         quests.some((q) => q.tracked || (questTracker && !q.failed)) &&
         (!navVisible || w >= 900);
-    const noticeArea = contextNoticeArea(
-        w,
-        questsShown ? questX : w,
-        berth ? 306 : 0,
-      ),
+    const targetPanel = state.objectDetails && objectDetails?.bounds(),
+      panelEnd =
+        targetPanel && targetPanel.x + targetPanel.w <= w / 2
+          ? targetPanel.x + targetPanel.w
+          : berth && w >= 700
+            ? 306
+            : 0,
+      listX = questsShown ? questX : w,
+      noticeArea = contextNoticeArea(w, listX, panelEnd),
       strip = helmStripRect(w, touching());
     const contextPlate = contextNotice.draw(notice, {
       ...noticeArea,
@@ -2957,7 +2962,18 @@ export function createGameUI(
             x: low.x + ((low.w - w) / 2) * (1 + trouble),
             ...{ y: status.y - 5 - h, w, h },
           }
-        : { ...weapon, y, h };
+        : // Clear of the way out, which its frame makes a little higher.
+          {
+            ...weapon,
+            h,
+            y:
+              y < interaction.y
+                ? Math.max(
+                    topHud.bottom + 6,
+                    Math.min(y, interaction.y - h - 18),
+                  )
+                : y,
+          };
       // On a small phone damage has all of the room.
       if (trouble && (low ? low.w < w + 258 : rims[0]!.y - y - h < 150))
         payload = undefined;
@@ -3057,22 +3073,26 @@ export function createGameUI(
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
     let gainRect: Rect | undefined;
     if (gain && showStatus) {
-      gainRect = drawGainMessage(ui, messageTop, gain, gainLeft);
+      gainRect = drawGainMessage(
+        ui,
+        messageTop,
+        gain,
+        Math.max(panelEnd, gainLeft),
+        listX,
+      );
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
     let stepRect: Rect | undefined;
     if (stepDone) {
-      // Clear of the panel of the docks, which stands on the left.
-      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
-        width = Math.min(360, w - left - 24);
-      stepRect = {
-        x: Math.max(left + 12, (w - width) / 2),
-        y: messageTop,
-        w: width,
-        h: QUEST_NOTICE_H,
-      };
-      drawQuestNotice(ui, stepRect, stepDone);
+      stepRect = drawQuestNotice(
+        ui,
+        {
+          ...contextNoticeArea(w, listX, Math.max(gainLeft, panelEnd), 360),
+          y: messageTop,
+        },
+        stepDone,
+      );
     } else if (showStatus && state.stationAttackReport) {
       const { id, name, startedMs, place } = state.stationAttackReport;
       const dismiss = () => currentActions.readStationAttack?.(id);
@@ -3229,7 +3249,8 @@ export function createGameUI(
           stationPanel.x + stationPanel.w + 8 > questX &&
           stationPanel.y < questTop + 100
         ) &&
-        !(stepRect && stepRect.x + stepRect.w + 8 > questX)
+        !(stepRect && stepRect.x + stepRect.w + 8 > questX) &&
+        !(gainRect && gainRect.x + gainRect.w + 8 > questX)
       ) {
         const berthing = quests.some((q) => q.lesson && q.tracked)
             ? currentActions.berth?.()
@@ -4411,10 +4432,14 @@ export function createGameUI(
       ui.keyboard &&
       !chat?.open() &&
       !inventory?.isOpen() &&
-      !ui.gridHint()
+      !ui.gridHint() &&
+      // The notice of a place has this row while it is a line.
+      !ui.hits.some((q) => q.id === WAY_LINE)
     ) {
       // Leave the bottom instruments and action shortcuts unobstructed.
-      const left = topHud.vessel.x + topHud.vessel.w + 12;
+      const chip = ui.hits.find((q) => q.id === WAY_CHIP)?.rect,
+        end = chip && chip.y < 30 ? chip : topHud.vessel;
+      const left = end.x + end.w + 12;
       const space = topHud.buttons[0].x - left - 12;
       const compact = space < 250;
       ui.text(
