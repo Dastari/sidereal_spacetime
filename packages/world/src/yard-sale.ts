@@ -20,6 +20,7 @@ import {
 } from "@sidereal/sim/station-shops";
 import { usedShip, yardIntake } from "@sidereal/sim/station-yard";
 import { activeCharacterFor } from "./active-character";
+import { readOrigins } from "./goods-origin";
 import { connectedActor } from "./cargo-containers";
 import { forgetMoments, shipRows, takeRows } from "./developer-rows";
 import { shipsDockedTo } from "./eva-docking";
@@ -229,7 +230,7 @@ export function sellShipToYard(
   if (credits < 1n) fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
   const { goods, crafted } = ownGoodsOn(ctx, shipId, binding);
-  keepFromShip(ctx, actor, stationId, goods, [...crafted]);
+  keepFromShip(ctx, actor, stationId, goods, crafted);
 
   leaveFor(
     ctx,
@@ -306,17 +307,18 @@ export function ownGoodsOn(
       catalog,
       contentsOf(ctx, shipId),
     ),
-    crafted = new Set(madeAboard(goods)),
+    crafted = madeAboard(goods),
     add = (id: string, source?: string) => {
       addBill(goods, { [id]: 1 });
-      if (source === CRAFTED_ITEM_SOURCE) crafted.add(id);
+      if (source === CRAFTED_ITEM_SOURCE) addBill(crafted, { [id]: 1 });
     };
   for (const { kind, source } of db.shipCover.by_ship.filter(shipId))
     add(shipCover(kind)!.id, source);
   const lines = db.shipServiceGraphState.shipId.find(shipId);
   if (lines) {
-    addBill(goods, JSON.parse(lines.paidJson));
-    for (const id of JSON.parse(lines.craftedJson)) crafted.add(id);
+    const paid = JSON.parse(lines.paidJson);
+    addBill(goods, paid);
+    addBill(crafted, readOrigins(lines.craftedJson, paid).crafted);
   }
   for (const { socketedItemId: id } of db.shipMountSlot.by_ship.filter(
     shipId,

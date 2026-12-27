@@ -519,6 +519,13 @@ export interface PrefabServiceLine {
 }
 
 // ---------------------------------------------------------------- component catalog adapter
+/** Heat in watts that a coolant pump brings to the radiators. It stands beside the catalogue and not
+ * in it: the entries of the catalogue are the key of what ships look like from afar. */
+const coolantHeat = new WeakMap<PrefabComponentSpec, number>();
+export const pumpsHeat = (spec: PrefabComponentSpec, watts: number) => {
+  if (watts) coolantHeat.set(spec, watts);
+  return spec;
+};
 /**
  * The subset of the ship component catalog that prefab grammar needs. The catalog itself
  * (ids, stats, art) is owned by SHIPS-COMPONENTS (`ship-components.v1`); adapters map it here.
@@ -552,8 +559,6 @@ export interface PrefabComponentSpec {
   powerDrawW?: number;
   heatW?: number;
   heatRejectionW?: number;
-  /** Heat that its pump brings to the radiators. */
-  coolantHeatW?: number;
   /** Crew station this component provides (pilot seats grant flight control). */
   station?: string | null;
   berths?: number;
@@ -4538,7 +4543,7 @@ export function prefabStats(
     pd += spec.powerDrawW ?? 0;
     hg += spec.heatW ?? 0;
     hd += spec.heatRejectionW ?? 0;
-    pumped += spec.coolantHeatW ?? 0;
+    pumped += coolantHeat.get(spec) ?? 0;
     berths += spec.berths ?? 0;
   }
   // Roof mount tiles: plinth/ring mass; turret traverse drives draw power and make heat.

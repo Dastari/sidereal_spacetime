@@ -440,7 +440,7 @@ export function sellOwnStation(
   if (credits < 1n) fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
   const { goods, crafted } = ownGoodsOn(ctx, shipId, binding);
-  keepFromShip(ctx, actor, stationId, goods, [...crafted]);
+  keepFromShip(ctx, actor, stationId, goods, crafted);
   keepContents(ctx, actor, stationId, shipId);
   const { rows } = shipRows(ctx, shipId);
   forgetMoments(ctx, shipId);
@@ -489,18 +489,19 @@ function keepContents(
   shipId: string,
 ) {
   const { db } = ctx,
-    waiting = new Map<string, { id: string; crafted: boolean; n: number }>();
+    waiting = new Map<string, { id: string; crafted: number; n: number }>();
   for (const box of storagesOn(ctx, shipId))
     for (const item of [...db.inventoryItem.by_container.filter(box.id)]) {
-      const crafted =
+      const units = item.quantity ?? 1,
+        made =
           db.inventoryItemPin.itemId.find(item.id)?.source ===
           CRAFTED_ITEM_SOURCE,
         kind = waiting.get(itemKey(item)) ?? {
-          ...{ id: itemKey(item), crafted: false, n: 0 },
+          ...{ id: itemKey(item), crafted: 0, n: 0 },
         };
       waiting.set(itemKey(item), {
-        ...{ id: kind.id, crafted: kind.crafted || crafted },
-        n: kind.n + (item.quantity ?? 1),
+        ...{ id: kind.id, crafted: kind.crafted + (made ? units : 0) },
+        n: kind.n + units,
       });
       for (const bag of [
         ...db.inventoryContainer.by_parent_item.filter(item.id),
@@ -511,7 +512,7 @@ function keepContents(
   for (const { id, crafted, n } of waiting.values())
     keepFreight(
       ...([ctx, actor, stationId, stockId(id), "common", n, Infinity] as const),
-      crafted ? CRAFTED_ITEM_SOURCE : undefined,
+      crafted,
       stockGrade(id),
     );
 }
