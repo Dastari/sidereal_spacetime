@@ -59,6 +59,7 @@ const GOODS = new Map<string, { key: string; picture?: string }>([
   ["repair-drone", { key: "item.builder_drone" }],
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
+  ["ammo-grenade-charge", { key: "item.grenade" }],
   ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
   ["ammo-mag-carbine", { key: "item.mag_carbine" }],
   ["ammo-mag-heavy-slug", { key: "item.mag_heavy_slug" }],

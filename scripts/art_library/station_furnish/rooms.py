@@ -1072,6 +1072,12 @@ def hung(scene):
 
 
 def _more():
+    if STATION == "nelcynda":  # nobody hangs a clean screen on these walls
+        import rooms_den
+
+        SCENES.clear()
+        SCENES.update({name: stocked(scene) for name, scene in rooms_den.SCENES.items()})
+        return
     if STATION != "keystone":
         import rooms_outpost
 
