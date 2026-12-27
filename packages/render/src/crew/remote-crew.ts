@@ -31,6 +31,12 @@ import {
   CREW_LOD,
   type CrewLodTier,
 } from "../presentation-lod";
+import {
+  createWorkSight,
+  shownWork,
+  workFacing,
+  type CrewWorkState,
+} from "./crew-work";
 import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
 import {
@@ -54,6 +60,8 @@ export interface RemoteCrewState {
   /** On one knee after a hit that almost killed (Last Stand). */
   kneeling?: boolean;
   vault?: AcceptedVault;
+  /** What its hands are busy with, and where that is. */
+  work?: CrewWorkState;
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
   seatFacing?: number;
@@ -107,6 +115,7 @@ interface Entry {
   motion: ReturnType<typeof createRemoteCrewMotion>;
   gait: ReturnType<typeof createCrewLocomotion>;
   vault: VaultRun;
+  work: ReturnType<typeof createWorkSight>;
   /** Presentation tier (presentation-lod.ts); a marker body is still a drawn, perceived body. */
   tier: CrewLodTier;
   /** Marker tier: one instance of the shared low-poly body. */
@@ -436,6 +445,7 @@ export function createRemoteCrew(
       motion: createRemoteCrewMotion(),
       gait: createCrewLocomotion(),
       vault: createVaultRun(),
+      work: createWorkSight(),
       tier,
       generation: 0,
       appearanceKey: "",
@@ -655,6 +665,7 @@ export function createRemoteCrew(
         const over =
           state.seated || state.dead ? undefined : entry.vault.frame(dt);
         const aimActive = state.aimActive && !over;
+        const work = entry.work(state.work);
         const pose = {
           seated: state.seated,
           dead: state.dead,
@@ -663,6 +674,8 @@ export function createRemoteCrew(
           // Same seat facing rule as the local character (seats face the aisle).
           seatFacing:
             state.seatFacing ?? (Math.sign(state.localX) * Math.PI) / 2,
+          facing:
+            work && workFacing(work, { x: state.localX, y: state.localY }),
         };
         const marker = entry.marker;
         const d =
@@ -753,6 +766,7 @@ export function createRemoteCrew(
           vault: over?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,
+          work: shownWork(work, d.z, shipRoot),
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
           secondaryHandOccupied: state.secondaryHandOccupied,

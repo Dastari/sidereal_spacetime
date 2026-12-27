@@ -52,3 +52,33 @@ it("meets players as friendly, wary or silent, whatever the manner", () => {
   expect(wary.looked).toBeGreaterThan(plain.looked);
   expect(silent.said).toEqual([]);
 });
+
+it("talks with the hands, and guards look round before they tell the others", () => {
+  const nobody = { people: [], busy: false };
+  const talker = (manner: "cheerful" | "bored") => {
+    let hands = 0;
+    for (let i = 0; i < 40; i++) {
+      const mind = createMind({
+        ...{ id: "talker-" + i, manner, trade: "goods" as const },
+      });
+      mind.step(0.1, nobody);
+      mind.speak(3);
+      if (mind.step(0.1, nobody).job === "explain") hands++;
+    }
+    return hands;
+  };
+  expect(talker("cheerful")).toBeGreaterThan(talker("bored"));
+  expect(talker("bored")).toBeGreaterThan(0);
+
+  const guard = createMind({ id: "guard", manner: "brisk", trade: "watch" });
+  const jobs: string[] = [];
+  for (let t = 0; t < 20; t += 0.1) {
+    const { job } = guard.step(0.1, {
+      ...nobody,
+      alarm: { ahead: 4, right: 1, fresh: t < 1 },
+    });
+    if (job !== jobs.at(-1)) jobs.push(job);
+  }
+  expect(jobs.indexOf("peer")).toBeGreaterThanOrEqual(0);
+  expect(jobs[jobs.indexOf("peer") + 1]).toBe("radio");
+});

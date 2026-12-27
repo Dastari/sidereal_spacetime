@@ -37,6 +37,7 @@ import {
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { gameShipAccess } from "@sidereal/sim/game-ship-access";
 import { clearAim } from "./combat";
+import { endCrewWork } from "./crew-work";
 import { leaveCouch } from "./interactions";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
 import { constructionCollision } from "./construction-doors";
@@ -99,6 +100,7 @@ export function releaseForDeath(
   clearAim(ctx, characterId);
   if (ctx.db.crewStance?.characterId.find(characterId))
     ctx.db.crewStance.characterId.delete(characterId);
+  endCrewWork(ctx, characterId);
   releaseTractorBeamForCharacter(ctx, characterId);
   leaveTalk(ctx, characterId);
   leaveReactions(ctx, characterId);

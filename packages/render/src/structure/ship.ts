@@ -282,6 +282,9 @@ export function createShipStructure(
     holes?: readonly StructureHole[];
     /** `planShipStructure`, when it was built before. */
     built?: ReturnType<typeof buildStructure>;
+    planned?: ReturnType<typeof planShipStructure>;
+    /** Room batches share the floor shade of the deck shell. */
+    roomOnly?: boolean;
     /** Its layers, when they were drawn before (`drawAhead`). */
     drawn?: DrawnLayers;
   },
@@ -291,7 +294,9 @@ export function createShipStructure(
     inside = view === "deck",
     { controls, deck = 0, holes } = options;
   let theme = options.theme ?? doc.theme;
-  const plan = planShipStructure(scene, doc, catalog, view, { theme, deck }),
+  const plan =
+      options.planned ??
+      planShipStructure(scene, doc, catalog, view, { theme, deck }),
     built = options.built ?? plan.build(),
     parts = new Map<string, Part>();
   let current: StructureLayer | undefined;
@@ -582,7 +587,7 @@ export function createShipStructure(
         channel: slot,
         power: 1,
       })),
-    ...(inside && { shade: plan.shade() }),
+    ...(inside && !options.roomOnly && { shade: plan.shade() }),
     setTheme,
     dispose() {
       for (const { mesh } of made) mesh.dispose();

@@ -560,6 +560,8 @@ export type GameUIState = {
   shipName: string;
   /** Aboard a station, whose name `shipName` holds then. */
   stationAboard?: boolean;
+  /** New character waiting for a ship assignment. */
+  awaitingShip?: boolean;
   seated: boolean;
   resting?: boolean;
   interior: boolean;
@@ -1459,6 +1461,7 @@ export function createGameUI(
   const touchNow = (): TouchSituation | undefined => {
     const { touchButtons } = controls.bindings.settings;
     if (
+      (ui.phone && ui.phone.waitingForShip(state)) ||
       touchButtons === "off" ||
       (touchButtons === "auto" && controls.device !== "touch" && !ui.phone) ||
       !state.hasActor ||
@@ -2491,6 +2494,20 @@ export function createGameUI(
     ) {
       ui.modal = true;
       return ui.phone.accessPage(ui, state, currentActions, tipNow());
+    }
+    if (
+      ui.phone &&
+      ui.phone.waitingForShip(state) &&
+      !windowOpen() &&
+      !talking() &&
+      !currentActions.scene?.()
+    ) {
+      return ui.phone.assignmentPage(
+        ui,
+        state,
+        setMenu,
+        canChat() ? chat?.start : undefined,
+      );
     }
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;

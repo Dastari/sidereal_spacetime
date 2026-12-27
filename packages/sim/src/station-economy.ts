@@ -475,7 +475,7 @@ export interface DeliveryLine {
 /** How much more or less of it comes, and is used, than the game was written with. */
 const comes = (id: string) => factorOf(id, "comes");
 /** So many of a good, by that. A little of it stays at least one. */
-const load = (id: string, units: number) =>
+export const deliveryAmount = (id: string, units: number) =>
   units > 0 && comes(id) > 0 ? Math.max(1, Math.round(units * comes(id))) : 0;
 const goes = ({ offer }: Shelf) => factorOf(offer.definitionId, "goes");
 /** What a room of the station works into one of these goods. */
@@ -574,7 +574,10 @@ export function workshopRound(
           parts = Object.entries(bill),
           change = Math.floor(
             Math.min(
-              load(shelf.offer.definitionId, Math.ceil(full * WORKSHOP.batch)),
+              deliveryAmount(
+                shelf.offer.definitionId,
+                Math.ceil(full * WORKSHOP.batch),
+              ),
               Math.ceil(full * WORKSHOP.fill) - shelf.quantity,
               time.get(room)! / seconds,
               ...parts.map(([id, units]) => {
@@ -690,11 +693,11 @@ export function loadDelivery(
         kinds.includes(kind) && quantity < Math.max(1, offer.full * share),
     );
   if (route === "parts") {
-    const one = ({ offer }: Shelf) => load(offer.definitionId, 1);
+    const one = ({ offer }: Shelf) => deliveryAmount(offer.definitionId, 1);
     const isFuel = ({ kind, offer }: Shelf) =>
       kind === "scarce" && offer.goods === "ship-fuel";
     take(shelves.filter(isFuel), Infinity, 0, ({ offer }) =>
-      load(offer.definitionId, SUPPLY.quantum),
+      deliveryAmount(offer.definitionId, SUPPLY.quantum),
     );
     take(
       below(0.5, "scarce").filter((shelf) => !isFuel(shelf)),
@@ -719,7 +722,7 @@ export function loadDelivery(
       (shelf) => {
         const { definitionId } = shelf.offer;
         return Math.min(
-          load(
+          deliveryAmount(
             definitionId,
             STATION_TRADE[shelf.shop.planId]?.has[definitionId] ??
               METAL_A_DAY[definitionId] ??
@@ -734,7 +737,10 @@ export function loadDelivery(
   // In tanks, not in the hold, and always the same: much may be sold after the ship was loaded.
   for (const shelf of shelves)
     if (shelf.kind === "fuel")
-      lines.push({ shelf, count: load(SHIP_FUEL_ID, FUEL_DELIVERY.litres) });
+      lines.push({
+        shelf,
+        count: deliveryAmount(SHIP_FUEL_ID, FUEL_DELIVERY.litres),
+      });
   // For the rooms where the station makes its own goods.
   take(shelves.filter(isMaterial), Infinity, 0, (shelf) => {
     const {
@@ -743,7 +749,7 @@ export function loadDelivery(
       offer: { definitionId, full },
     } = shelf;
     return Math.min(
-      load(definitionId, WORKSHOP_MATERIAL[definitionId] ?? 0),
+      deliveryAmount(definitionId, WORKSHOP_MATERIAL[definitionId] ?? 0),
       ownRoom(shelf),
       kind === "works" && !METAL_A_DAY[definitionId]
         ? Math.ceil(full * WORKSHOP.keepRock) - quantity
@@ -770,7 +776,8 @@ export function loadDelivery(
       SUPPLY_LINES.least + (SUPPLY_LINES.most - SUPPLY_LINES.least) * short,
     ),
     4,
-    ({ offer }) => load(offer.definitionId, Math.ceil(offer.full / 4)),
+    ({ offer }) =>
+      deliveryAmount(offer.definitionId, Math.ceil(offer.full / 4)),
   );
   return lines;
 }

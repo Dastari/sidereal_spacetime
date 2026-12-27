@@ -1,4 +1,5 @@
 import { barred } from "./port-house";
+import { captainNews } from "./captains";
 import { stationStaff } from "./station-staff";
 import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
 /**
@@ -900,6 +901,7 @@ export function visibleStationDeliveries(ctx: ReadContext) {
   const here = new Set(seen.shops.map((s) => s.id));
   const localLines = (json: string) =>
     JSON.stringify(parseCargo(json).filter(([shopId]) => here.has(shopId)));
+  const bulletin = captainNews(ctx, seen.place.stationId);
   return deliveriesOf(ctx, seen.place.stationId).map(
     ({
       id,
@@ -917,6 +919,7 @@ export function visibleStationDeliveries(ctx: ReadContext) {
       lastRaid,
       previousRaid,
       funded,
+      captainNews: bulletin,
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,
