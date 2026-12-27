@@ -17,7 +17,7 @@ import {
   tornPlate,
   type Paint,
 } from "./torn-metal";
-import { cellOf, type OpenRooms } from "./open-rooms";
+import { cellOf, type OpenRooms } from "./design-rooms";
 import { inTear, tearsNear, wholeHoles, type Tear } from "./wreck-tears";
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);

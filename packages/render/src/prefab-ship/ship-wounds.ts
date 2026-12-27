@@ -35,6 +35,7 @@ import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 import { workOn } from "../frame-share";
 import { buildWhenQuiet } from "../shader-keeping";
+import { openRooms, type OpenRooms } from "./design-rooms";
 import {
   addBar,
   noise,
@@ -52,7 +53,6 @@ import {
 } from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
-import { openRooms, type OpenRooms } from "./open-rooms";
 import { wreckFloor } from "./wreck-floor";
 import { wreckBones } from "./wreck-bones";
 import { createWreckHull } from "./wreck-hull";
