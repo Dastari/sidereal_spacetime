@@ -439,8 +439,9 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
     });
     sink.box("accent", [-w / 2, -d / 2 - 0.02, 0.8], [w / 2, -d / 2, 0.95]);
     for (const x of [-w / 2, w / 2 - 0.12])
-      sink.box("metal", [x, d / 2 - 0.12, 1], [x + 0.12, d / 2, h], {
-        skip: "d",
+      // Up to the roof, not through it: faces in one plane flicker.
+      sink.box("metal", [x, d / 2 - 0.12, 1], [x + 0.12, d / 2, h - 0.2], {
+        skip: "du",
       });
     sink.box(
       "primary",
