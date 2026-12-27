@@ -18,6 +18,7 @@
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",
     "./structure/button": "./src/structure/button.ts",
+    "./structure/skin": "./src/structure/skin.ts",
     "./structure/landing": "./src/structure/landing.ts",
     "./structure/hood": "./src/structure/hood.ts",
     "./vessel-edit": "./src/vessel-edit.ts",

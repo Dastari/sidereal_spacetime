@@ -61,6 +61,7 @@ import {
   type EvaShipModel,
   type ShipPose,
 } from "@sidereal/sim/eva";
+import { evaBodyModel } from "@sidereal/sim/structure/skin";
 import { onPlane } from "@sidereal/sim/rock-bands";
 import {
   neighboringSpatialCells,
@@ -157,12 +158,13 @@ const BOARD_SPACING_M = 0.6;
 
 // ------------------------------------------------------------------ geometry
 
-/** EVA geometry of a prefab ship instance (cached per instance revision), or null. */
+/** The ship for a body outside, with its armour as it is drawn, or null. */
 export function evaModelFor(
   db: Pick<Db, "constructionInstance">,
   shipId: string,
 ): EvaShipModel | null {
-  return shipPrefabBinding(db, shipId)?.eva ?? null;
+  const ship = shipPrefabBinding(db, shipId);
+  return ship && evaBodyModel(ship.doc, ship.catalog);
 }
 
 const poseOf = (m: MotionRow): ShipPose => ({

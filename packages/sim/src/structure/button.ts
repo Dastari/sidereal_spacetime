@@ -37,7 +37,10 @@ const HEIGHTS = [0, 1, -1, 2, -2, 3, -3, 4, 5].map(
 );
 
 const outsides = new WeakMap<ShipPrefabDocumentV1, StructureLayer[]>();
-function outsideOf(doc: ShipPrefabDocumentV1, catalog: PrefabComponentCatalog) {
+export function outsideLayers(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
   let layers = outsides.get(doc);
   if (!layers) {
     layers = buildHullSides(
@@ -71,7 +74,7 @@ export function hullButton(
     ],
     ends = [at(-HALF_WIDE, 0), at(HALF_WIDE, FURTHEST)],
     // The last layer wins.
-    near = outsideOf(doc, catalog).filter((layer) => {
+    near = outsideLayers(doc, catalog).filter((layer) => {
       const { low, high } = layerBounds(layer);
       return [0, 1].every(
         (k) =>
