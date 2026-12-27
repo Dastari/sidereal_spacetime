@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/station-plan";
 import { stationScreens } from "@sidereal/content/station-screens";
 import { createWorld, type SceneState } from "@sidereal/render";
+import type { StationDockingState } from "@sidereal/render/station-docking";
 import { LINE_DESIGNS, lineRoom } from "@sidereal/sim/factory-line-designs";
 import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationSections } from "@sidereal/sim/station-sections";
@@ -165,11 +166,19 @@ async function main() {
       own: panels,
       reducedMotion: () => false,
     });
+  // No ship is here: the pads are up and shut, the collars are in.
+  const docks: StationDockingState = {
+    ...{ revision: "review", stationId: here.stationId, plan, ships: [] },
+    ...{ pose: { x: 0, y: 0, heading: 0 }, inside: true },
+    factionId: params.get("faction") ?? plan.factionId,
+    traffic: { taken: new Set(), closed: new Set() },
+  };
   world = await createWorld(canvas, () => {}, {
     station: {
       ...{ id: here.stationId, planId: plan.id, planRevision: plan.revision },
       factionId: params.get("faction") ?? plan.factionId ?? "federation",
     },
+    sharedWorld: { bodies: () => undefined, docks: () => docks },
     pageDrawing: pages.drawing,
     signKit: stationSignKit,
     onLoadError: (message) => (failed = message),
@@ -187,21 +196,24 @@ async function main() {
     },
   });
   if (failed) throw Error(failed);
-  const lines = params.has("lines")
-      ? LINE_DESIGNS.flatMap((design) => {
-          const room = plan.rooms.find(({ id }) => id === lineRoom(design.id)),
-            wing = plan.wings.find(({ id }) => id === room?.wing);
-          if (!room || !wing) return [];
-          const [x, y] = wingToStation(wing, design.origin),
-            deckId = stationDeckId(here.stationId, room.deck);
-          return lineRow(
-            design,
-            { instanceId: here.stationId, deckId, x, y },
-            BigInt(wall) * 1000n,
-            params,
-          );
-        })
-      : [],
+  const lines =
+      params.get("lines") !== "0"
+        ? LINE_DESIGNS.flatMap((design) => {
+            const room = plan.rooms.find(
+                ({ id }) => id === lineRoom(design.id),
+              ),
+              wing = plan.wings.find(({ id }) => id === room?.wing);
+            if (!room || !wing) return [];
+            const [x, y] = wingToStation(wing, design.origin),
+              deckId = stationDeckId(here.stationId, room.deck);
+            return lineRow(
+              design,
+              { instanceId: here.stationId, deckId, x, y },
+              BigInt(wall) * 1000n,
+              params,
+            );
+          })
+        : [],
     clothes = ["chest", "legs", "boots", "gloves", "belt"].map((part) => {
       const definitionId = `crew-marine-${part}`;
       return {
