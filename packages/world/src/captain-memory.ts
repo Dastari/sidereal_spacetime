@@ -14,8 +14,11 @@ import { npcPlaces } from "@sidereal/sim/npc-places";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const key = (npc: string, who: string) => JSON.stringify([npc, who]);
-export const memory = (ctx: Pick<ViewCtx<InferSchema<typeof world>>,"db">, npc: string, who: string) =>
-  ctx.db.captainMemory.id.find(key(npc, who));
+export const memory = (
+  ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db">,
+  npc: string,
+  who: string,
+) => ctx.db.captainMemory.id.find(key(npc, who));
 export function remember(
   ctx: Context,
   npc: string,

@@ -22,7 +22,7 @@ import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { recordInput } from "./input-control";
 import { changeMoney } from "./wallet";
 import { captured } from "./pirate-loot";
-import { memory,remember } from "./captain-memory";
+import { memory, remember } from "./captain-memory";
 import { lendParts } from "./flight-help";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -85,7 +85,7 @@ function signal({ db }: Read, actor: Actor, shipId: string) {
   if (attacked) return call("raid", since);
   const captain = db.merchantCaptain.id.find(deliveryId);
   if (captain?.stage === "flight") {
-    const old = memory({db},captain.id,actor.id);
+    const old = memory({ db }, captain.id, actor.id);
     if (
       stage === "adrift" &&
       old?.event !== "attacker" &&
