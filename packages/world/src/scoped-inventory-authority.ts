@@ -24,6 +24,7 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
+import { makeRoomForReceipt } from "./receipt-limits";
 import {
   planLegacyInventoryMetadata,
   type LegacyInventorySnapshot,
@@ -299,13 +300,19 @@ export function readCargoBase(
     return {
       instanceRevision: instance.revision,
       frame,
-      supportHeightAt: (x: number, y: number) =>
-        standingSupport({
-          actor: { ...a, localX: x, localY: y },
-          location: visit,
-          instance,
-          deck,
-        }),
+      // Only where the character stands. Elsewhere the floor of the deck counts.
+      supportHeightAt:
+        a.shipId === instanceId &&
+        visit.instanceId === instanceId &&
+        visit.deckId === deckId
+          ? (x: number, y: number) =>
+              standingSupport({
+                actor: { ...a, localX: x, localY: y },
+                location: visit,
+                instance,
+                deck,
+              })
+          : undefined,
     };
   };
   let guest: boolean | undefined;
@@ -444,7 +451,7 @@ export function readCargoBase(
         },
         get supportedHeightM() {
           const g = visit && geometry(visit.instanceId, visit.deckId);
-          return g?.supportHeightAt(a.localX, a.localY) ?? NaN;
+          return g?.supportHeightAt?.(a.localX, a.localY) ?? NaN;
         },
         supportedStanding:
           (!ctx.db.couchSeat.characterId.find(a.id) || !!beside()) &&
@@ -924,11 +931,27 @@ function buildCargoRepo(
     },
     clearAim: (actorId) => clearAim(ctx, actorId),
     insertReceipt: (r) =>
-      ctx.db.scopedInventoryReceipt.insert({
+      writeScopedReceipt(ctx, {
         ...r,
         id: JSON.stringify([r.actorId, r.operationId]),
       }),
   };
+}
+export function writeScopedReceipt(
+  ctx: Context,
+  row: Omit<
+    Parameters<Context["db"]["scopedInventoryReceipt"]["insert"]>[0],
+    "createdMicros"
+  >,
+) {
+  const table = ctx.db.scopedInventoryReceipt;
+  makeRoomForReceipt(table.by_actor.filter(row.actorId), (r) =>
+    table.id.delete(r.id),
+  );
+  table.insert({
+    ...row,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
@@ -1774,7 +1797,7 @@ export function setShipInventoryGrant(
       revision: nextRevision,
     });
   }
-  ctx.db.scopedInventoryReceipt.insert({
+  writeScopedReceipt(ctx, {
     id: receiptId,
     actorId: actorKey,
     operationId: args.operationId,

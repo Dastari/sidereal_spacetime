@@ -284,6 +284,7 @@ import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionDoorReducer from "./set_construction_door_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
+import SetCrewWorkReducer from "./set_crew_work_reducer";
 import SetCrouchReducer from "./set_crouch_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
@@ -583,9 +584,11 @@ import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
 import VisibleBusyScreensRow from "./visible_busy_screens_table";
+import VisibleCaptainsRow from "./visible_captains_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
+import VisibleCrewWorkRow from "./visible_crew_work_table";
 import VisibleDeliveryShipsRow from "./visible_delivery_ships_table";
 import VisibleDronesRow from "./visible_drones_table";
 import VisibleEconomyRow from "./visible_economy_table";
@@ -1999,6 +2002,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleBusyScreensRow),
+  visibleCaptains: __table({
+    name: 'visible_captains',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleCaptainsRow),
   visibleCombatActions: __table({
     name: 'visible_combat_actions',
     indexes: [
@@ -2020,6 +2030,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleCrewStanceRow),
+  visibleCrewWork: __table({
+    name: 'visible_crew_work',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleCrewWorkRow),
   visibleDeliveryShips: __table({
     name: 'visible_delivery_ships',
     indexes: [
@@ -2722,6 +2739,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_door", SetConstructionDoorReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
+  __reducerSchema("set_crew_work", SetCrewWorkReducer),
   __reducerSchema("set_crouch", SetCrouchReducer),
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),

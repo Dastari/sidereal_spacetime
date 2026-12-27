@@ -280,6 +280,7 @@ export function machineryMotion(
         glass:
           mesh.metadata?.instrumentLamp &&
           (m.name === "emit_b" ||
+            m.name === "scr_blue@mid" ||
             m.name === "leaf_light" ||
             m.name === "emit_g@mid")
             ? new InstrumentGlass(m, mesh)
@@ -518,13 +519,15 @@ export function machineryMotion(
         const powered = machine.phase !== "off" && machine.phase !== "broken";
         // Dark glass keeps an unlit segment distinct even under bright deck lights.
         m.albedoColor.set(0.009, 0.021, 0.044);
-        if (m.name === "emit_b") {
+        if (m.name === "emit_b" || m.name === "scr_blue@mid") {
           const tank = machine.charge;
           const level = powered && tank ? fraction(tank.level) : 0;
           if (glass) glass.cutoff = level;
           if (machine.damage || level <= EMPTY_CHARGE)
             m.emissiveColor.set(1, 0.06, 0.012);
           else if (level <= LOW_CHARGE) m.emissiveColor.set(1, 0.32, 0.02);
+          else if (m.name === "scr_blue@mid")
+            m.emissiveColor.set(0.06, 0.35, 1);
           else m.emissiveColor.set(0.12, 1, 0.38);
           const filling = tank?.charging ? 0.15 * (1 + Math.sin(clock * 4)) : 0;
           setGlowStrength(m, level ? (1.15 + filling) * machine.speed : 0);

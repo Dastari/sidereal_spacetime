@@ -6,6 +6,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { clean as plainText } from "./plain-text";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import {
   playerAppearanceJson,
@@ -33,7 +34,7 @@ export function createCrewCharacter(
 ) {
   if (!OPERATION_ID_RE.test(args.operationId))
     throw new SenderError("Invalid appearance operation ID");
-  const clean = args.name.trim();
+  const clean = plainText(args.name);
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
   const appearanceJson = playerAppearanceJson(args.appearanceJson);

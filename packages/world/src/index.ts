@@ -51,6 +51,8 @@ import {
 } from "./giant-discovery";
 import { stepGiants } from "./giant-contents";
 import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
+import * as captainTables from "./captain-tables";
+import { visibleCaptains as visitingCaptains } from "./captain-places";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -80,6 +82,7 @@ import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
+import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -146,6 +149,8 @@ import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
+import * as crewWorkRules from "./crew-work";
+import { crewWork } from "./crew-work-tables";
 import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
 import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
@@ -707,6 +712,7 @@ import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepLockMaintenance } from "./station-lock-maintenance";
 import { stepStationEconomy } from "./station-economy";
+import { stepCaptains } from "./captains";
 import {
   stepDeliveryShips,
   visibleDeliveryShips as visibleDeliveryShipRows,
@@ -878,7 +884,9 @@ import {
   shipJumpDriveReceipt,
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
+import { admitCall, shortRefusal } from "./call-guard";
 import * as jumpDrive from "./jump-drive";
+import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -1154,6 +1162,9 @@ const db = schema(
     giantDiscovery,
     pirateBase,
     pirateShip,
+    merchantCaptain: captainTables.merchantCaptain,
+    captainMemory: captainTables.captainMemory,
+    factionPurse: captainTables.factionPurse,
     freighterSwitch,
     freighter,
     freighterTrip,
@@ -1527,6 +1538,7 @@ const db = schema(
     characterPastPay,
     progressReceipt,
     crewStance,
+    crewWork,
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
@@ -1559,10 +1571,16 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
+          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent))
+            return;
           const watched = watchedContext(ctx);
-          if (kind !== "init" && run !== walkCommand)
-            settleWalk(watched as WorldContext);
-          return run(watched, sent);
+          try {
+            if (kind !== "init" && run !== walkCommand)
+              settleWalk(watched as WorldContext);
+            return run(watched, sent);
+          } catch (error) {
+            throw shortRefusal(error);
+          }
         },
       );
     },
@@ -1777,7 +1795,7 @@ export const init = db.init((ctx) => {
 });
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
-  const clean = name.trim();
+  const clean = plainText(name);
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
   const owned = [...ctx.db.character.by_owner.filter(ctx.sender)];
@@ -2143,6 +2161,7 @@ export const setIntent = db.reducer(
     // Heartbeats, turns and releases then neither lose nor invent walking time.
     const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
+    if (args.dx || args.dy) crewWorkRules.endCrewWork(ctx, actor.id);
     const seat = ctx.db.station.shipId.find(actor.shipId);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
@@ -2264,6 +2283,16 @@ export const visibleCrewStance = db.view(
   t.array(crewStanceRules.crewStanceProjection),
   auth.gameView(crewStanceRules.visibleCrewStance),
 );
+/** What the hands of the own body are at, for whoever sees it. An empty kind ends it. */
+export const setCrewWork = db.reducer(
+  { kind: t.string(), x: t.f64(), y: t.f64(), heightM: t.f64() },
+  auth.gameAction(alive(crewWorkRules.setCrewWork)),
+);
+export const visibleCrewWork = db.view(
+  { name: "visible_crew_work", public: true },
+  t.array(crewWorkRules.crewWorkProjection),
+  auth.gameView(crewWorkRules.visibleCrewWork),
+);
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -2324,7 +2353,7 @@ export const renameShip = db.reducer(
     const target = ctx.db.ship.id.find(args.shipId);
     if (!target || !target.owner.isEqual(ctx.sender))
       throw new SenderError("Ship edit denied");
-    const name = args.name.trim();
+    const name = plainText(args.name);
     if (
       name.length < 2 ||
       name.length > 48 ||
@@ -2348,7 +2377,16 @@ export const renameShip = db.reducer(
     }
     const revision = target.revision + 1n;
     ctx.db.ship.id.update({ ...target, name, revision });
-    ctx.db.editReceipt.insert({
+    const edits = ctx.db.editReceipt;
+    // The newest ones of this ship: they also say that its owner gave the name.
+    makeRoomForReceipt(
+      [...edits.by_owner.filter(ctx.sender)].filter(
+        (r) => r.shipId === target.id,
+      ),
+      (r) => edits.id.delete(r.id),
+      16,
+    );
+    edits.insert({
       id: receiptId,
       owner: ctx.sender,
       shipId: target.id,
@@ -2774,6 +2812,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     });
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
+    stepCaptains(ctx, previous?.last);
     stepLockMaintenance(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
     stationHauls.stepStationHauls(ctx, previous?.last);
@@ -3698,7 +3737,7 @@ export const ownShipPowerDevices = db.view(
 export const ownShipInstruments = db.view(
   { name: "own_ship_instruments", public: true },
   t.array(shipPower.instrumentProjection),
-  auth.gameView(shipPower.ownShipInstruments),
+  auth.gameView(priced(shipPower.ownShipInstruments)),
 );
 export const ownShipSwitches = db.view(
   { name: "own_ship_switches", public: true },
@@ -6446,6 +6485,11 @@ export const ownReactions = db.view(
   auth.gameView(reactions.ownReactions),
 );
 // Talks with the people of a station (#879).
+export const visibleCaptains = db.view(
+  { name: "visible_captains", public: true },
+  t.array(captainTables.visibleCaptain),
+  auth.gameView(visitingCaptains),
+);
 export const ownDialogue = db.view(
   { name: "own_dialogue", public: true },
   t.array(ruleTables.ownDialogueProjection),

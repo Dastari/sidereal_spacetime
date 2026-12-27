@@ -770,6 +770,20 @@ export const linkAtLock = (
 /** So near, a station of a player takes a ship to its lock (the server has the same number). */
 const LOCK_CALL_M = 3_000;
 
+// A second pilot can ask before the busy state has reached their screen.
+function gateError(error: string) {
+  if (error.startsWith("gate_busy:"))
+    return "Gate in use. Try again when it is ready.";
+  if (
+    error.startsWith("gate_cooling_down:") ||
+    error.startsWith("gate_recovering:")
+  )
+    return "The gate is cooling down. Try again shortly.";
+  if (error.startsWith("gate_faulted:") || error.startsWith("power_offline:"))
+    return "The gate is out of order.";
+  return error;
+}
+
 function gateRows(gate: GateState): ActionTipRow[] {
   const { command, text } = gate;
   if (command?.id === "stop")
@@ -902,7 +916,9 @@ export function targetView(
     id: key,
     chip,
     note,
-    error: request.error || undefined,
+    error:
+      (target.kind === "gate" ? gateError(request.error) : request.error) ||
+      undefined,
     docking,
     rows: rows.map((row, i) => ({
       ...row,

@@ -67,5 +67,7 @@ export const constructionPassengerReceipt = table(
     requestJson: t.string(),
     resultId: t.string(),
     revision: t.u64(),
+    /** 0 for a row from before this column. */
+    createdMicros: t.u64().default(0n),
   },
 );

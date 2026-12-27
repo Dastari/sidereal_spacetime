@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { drawActionTip } from "./action-tip";
 import type { CanvasUI } from "../../toolkit";
 import { kitFixture } from "../test-fixture";
 import {
@@ -612,4 +613,43 @@ test("a finger scrolls a list from the gaps between its rows too", () => {
   f.pointer("pointerdown", 100, 10, { pointerType: "touch" });
   f.pointer("pointerup", 100, 10, { pointerType: "touch" });
   expect(pressed).toHaveBeenCalledOnce();
+});
+
+test("the count opens the other actions without triggering the first one", () => {
+  const choose = vi.fn();
+  let allowed = true,
+    id = "one";
+  const f = page((ui) =>
+    drawActionTip(ui, "tip", {
+      id,
+      name: "Locker",
+      anchor: box,
+      brief: true,
+      choose,
+      rows: [
+        { id: "open", label: "Open locker", key: "E", allowed: true },
+        {
+          id: "equip",
+          label: "Equip",
+          allowed,
+          why: allowed ? undefined : "Too far away",
+        },
+        { id: "inspect", label: "Inspect", allowed: true },
+      ],
+    }),
+  );
+  f.click("tip-more-one");
+  expect(choose).not.toHaveBeenCalled();
+  allowed = false;
+  f.paint();
+  f.click("Equip");
+  expect(choose).not.toHaveBeenCalled();
+  f.click("Inspect");
+  expect(choose).toHaveBeenCalledWith("inspect");
+  f.click("tip-more-one");
+  id = "two";
+  f.paint();
+  expect(f.ui.hasOverlay()).toBe(false);
+  f.click("Open locker");
+  expect(choose).toHaveBeenLastCalledWith("open");
 });

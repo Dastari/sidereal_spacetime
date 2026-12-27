@@ -682,13 +682,18 @@ export function setStationBerthClosed(
 /** After the physics step: move, hold and release ships, then serve the queues. */
 export function stepStationBerths(ctx: Context) {
   if (!ctx.db.stationBerthClaim) return;
-  const claims: BerthClaim[] = [];
-  for (const claim of ctx.db.stationBerthClaim.iter()) {
-    if (claims.length >= CLAIMS_PER_STEP) break;
-    claims.push(claim);
-  }
+  // Ships that lie at rest come last: however many are parked, the others keep moving.
+  const atRest = (c: BerthClaim) =>
+      Number(
+        c.phase === "docked" &&
+          c.collarOut &&
+          (c.kind === "cargo" || c.doorOpened) &&
+          !(c.kind === "pad" && keepsPad(c)),
+      ),
+    claims = [...ctx.db.stationBerthClaim.iter()]
+      .sort((a, b) => atRest(a) - atRest(b) || (a.shipId < b.shipId ? -1 : 1))
+      .slice(0, CLAIMS_PER_STEP);
   if (!claims.length) return;
-  claims.sort((a, b) => (a.shipId < b.shipId ? -1 : 1));
   const waiting: BerthClaim[] = [];
   for (const claim of claims) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);

@@ -37,6 +37,7 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { CANNIBALISE, hasTalent } from "./ability-state";
 import { STRIPPED, damageComponent, isDead } from "./combat-damage";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
+import { beginCrewWork, endCrewWork } from "./crew-work";
 import { recordLifecycleEvent } from "./lifecycle";
 import { consumePatchKits } from "./patch-kits";
 import { noteMountRepair } from "./scrap";
@@ -53,6 +54,8 @@ type Work = NonNullable<
   ReturnType<Context["db"]["handRepair"]["characterId"]["find"]>
 >;
 type Point = readonly [number, number];
+/** Where the hands of a mender are shown, over the floor. */
+const WORK_HEIGHT_M = 0.8;
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -86,6 +89,10 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
     return {
       row,
       distanceM: (from: Point) => boxDistanceM(from, min, max),
+      nearest: ([x, y]: Point): Point => [
+        Math.max(min[0], Math.min(max[0], x)),
+        Math.max(min[1], Math.min(max[1], y)),
+      ],
       plan: (withKits: boolean) =>
         partRepairPlan(row.hp, row.maxHp, withKits, REPAIRS),
       finish(kits: number) {
@@ -101,6 +108,7 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
   return {
     row,
     distanceM: (from: Point) => Math.hypot(x - from[0], y - from[1]),
+    nearest: (): Point => [x, y],
     plan: (withKits: boolean): HandRepairPlan | string =>
       withKits ? "Use patch kits on the hull directly" : holePatchPlan(REPAIRS),
     finish() {
@@ -162,6 +170,13 @@ export function startHandRepair(
   };
   takeKits(ctx, work, true);
   ctx.db.handRepair.insert(work);
+  beginCrewWork(
+    ctx,
+    actor,
+    "mend",
+    target.nearest([stand.x, stand.y]),
+    WORK_HEIGHT_M,
+  );
 }
 
 /** Cannibalise (#1465): the health of one part goes into another of the same kind on the own ship.
@@ -231,6 +246,7 @@ function end(ctx: Context, work: Work, outcome: HandRepairOutcome) {
   const { characterId, targetId, kits } = work,
     old = ctx.db.handRepairEnd.characterId.find(characterId);
   ctx.db.handRepair.characterId.delete(characterId);
+  endCrewWork(ctx, characterId);
   const row = {
     characterId,
     sequence: (old?.sequence ?? 0n) + 1n,

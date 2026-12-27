@@ -1,3 +1,4 @@
+import { MASTERS } from "./captains";
 /**
  * Every proper name players read, for the name check (#899): ships, factions, stations, star and
  * planets, skies, guns and sets of clothing. Rules and the way to draw a new name: wiki `Design/Names`.
@@ -35,6 +36,10 @@ export function namesInGame(): GameName[] {
     .filter(([id]) => id !== "covert")
     .map(([, { name }]) => name);
   return [
+    ...of(
+      "ship",
+      MASTERS.map((m) => m.ship),
+    ),
     ...of("ship", [...PREFAB_SHIPS, ...SHIP_PLANS, FED_SENTINEL].map(shipName)),
     ...of("faction", factions),
     ...of(

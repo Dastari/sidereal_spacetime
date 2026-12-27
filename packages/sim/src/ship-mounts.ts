@@ -19,7 +19,6 @@ import {
 
 export const SHIP_MOUNT_LIMITS = Object.freeze({
   maxSlotsPerShip: 128,
-  maxReceiptsPerActor: 4096,
   maxIdLength: 80,
   reachM: 4.0,
 });
