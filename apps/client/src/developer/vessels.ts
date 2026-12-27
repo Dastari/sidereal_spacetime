@@ -187,6 +187,11 @@ const fmtKN = (n: number) => `${Math.round(n / 1000)} kN`;
 const fmtPos = (at: readonly [number, number]) =>
   `(${at[0].toFixed(1)}, ${at[1].toFixed(1)})`;
 
+/** How many changes a draft holds, without those taken back. */
+const stepCount = (steps: readonly { readonly undone?: boolean }[]) => {
+  const count = steps.filter((s) => !s.undone).length;
+  return `${count} ${count === 1 ? "step" : "steps"}`;
+};
 const fmtSigned = (delta: number, unit: string, digits = 1) => {
   if (Math.abs(delta) < Math.pow(10, -(digits + 1))) return undefined;
   const sign = delta > 0 ? "+" : "";
@@ -569,20 +574,22 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     title: string,
     error?: unknown,
     tone: "warning" | "success" = "warning",
-    next?: { detail: string; label: string; run: () => void },
+    next?: { detail: string; label?: string; run?: () => void },
   ) => {
     toasts.push({
       tone,
       title,
       detail: error ? errMessage(error) : next?.detail,
       duration: next ? 12000 : 5000,
-      ...(next ? { action: { label: next.label, run: next.run } } : {}),
+      ...(next?.label && next.run
+        ? { action: { label: next.label, run: next.run } }
+        : {}),
     });
     bench?.toasts.push({
       tone,
       title,
-      detail: error ? errMessage(error) : undefined,
-      duration: 5000,
+      detail: error ? errMessage(error) : next?.detail,
+      duration: next ? 12000 : 5000,
     });
     ui.invalidate();
     bench?.ui.invalidate();
@@ -1431,9 +1438,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       benchReview?.close();
       await refresh(`draft:${current.id}`);
       say(
-        `Saved ${formatStationRevision(nextRev)} of ${nameText(current.document.name)}`,
+        `Published rev ${nextRev} of ${nameText(current.document.name)}`,
         undefined,
         "success",
+        {
+          detail:
+            "No ship has changed yet. Choose a ship under World to give it this design",
+        },
       );
     } catch (error) {
       say("Publish failed", error);
@@ -2139,7 +2150,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               isStationDraft ? stationDraftDetail!.name : plan.name,
             ).toUpperCase(),
             detail: isStationDraft
-              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stationDraftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stepCount(stationDraftDetail!.steps)}`
               : selectedStationDesign?.detail ||
                 `Station plan · rev ${plan.revision}`,
             badge: isStationDraft
@@ -2421,7 +2432,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             : "VESSELS",
           detail: activeDetail
             ? isDraft
-              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${draftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${stepCount(draftDetail!.steps)}`
               : selectedDesign?.detail || "Published ship design"
             : "Open any published ship design as a draft",
           badge: activeDetail
