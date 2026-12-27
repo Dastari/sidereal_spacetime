@@ -10,7 +10,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 
 /** The same refusals on a pilot's offers, at contact and when a collector starts. */
 export const HOLD_REFUSAL = {
-  missing: "No crate on grid. Place one in Cargo manager.",
+  missing: "No crate on grid. Use Cargo manager.",
   ammo: "Ammo crates only. Add a cargo crate.",
   weight: "Too heavy. Unload a crate.",
   space: "No space left. Empty a crate.",

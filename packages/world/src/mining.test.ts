@@ -339,7 +339,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         harness.withReducerTx(alice.auth, (ctx) =>
           holdRefusal(ctx, firstPiece, shipId),
         );
-      expect(checkHold()).toBe("No crate on grid. Place one in Cargo manager.");
+      expect(checkHold()).toBe("No crate on grid. Use Cargo manager.");
       addCargoCrate(harness.db, shipId, "crate-full", 1, 1);
       harness.db.inventoryContainerSlotPolicy.insert({
         containerId: "crate-full",
