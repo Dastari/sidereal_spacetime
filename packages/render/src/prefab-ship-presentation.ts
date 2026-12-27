@@ -670,7 +670,8 @@ export async function loadPrefabShipPresentation(
       setWounds(text) {
         const whole = woundText === "";
         woundText = text;
-        if (!wounds && !text) return false;
+        // From outside all that a hit needs is made ready while the ship is whole.
+        if (!wounds && !text && (interior || text === undefined)) return false;
         if (!wounds) {
           wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
             view: interior ? "deck" : "flight",
