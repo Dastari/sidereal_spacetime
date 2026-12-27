@@ -9,6 +9,7 @@ import { plainPartId } from "@sidereal/content/technology";
 import { expect, it, vi } from "vitest";
 import {
   PLASMA_LAMP,
+  PLASMA_WARM,
   gunKitPiece,
   gunMuzzles,
   turretFor,
@@ -135,6 +136,15 @@ it("warms only the plasma foot and windows, keeping chamber colours and playback
           expect(lamp.emissiveColor.asArray()).toEqual(PLASMA_LAMP);
           expect(lamp.emissiveIntensity).toBe(0.4);
         }
+        // Magenta does not shine beside the cyan light of a crystal ship.
+        const chamber = name.startsWith("emit_c@gun");
+        expect(repaintPlasmaLamp(pin.id, lamp, "federation")).toBe(
+          warm.includes(name),
+        );
+        expect(repaintPlasmaLamp(pin.id, lamp, "crystalline")).toBe(
+          warm.includes(name) || chamber,
+        );
+        if (chamber) expect(lamp.emissiveColor.asArray()).toEqual(PLASMA_WARM);
         lamp.dispose();
       }
       expect(warm.sort(), pin.id).toEqual(["emit_a@gun", "emit_w@gun~yaw"]);

@@ -406,8 +406,9 @@ it("says at a shelf what only the counter does, before the press (#1241)", () =>
       },
       { deck: room.deck, x, y },
     );
-    const { goods, resale } = windows.read();
+    const { goods, resale, trade } = windows.read();
     return {
+      trade,
       sale: resale[0].refusal,
       counterOnly: (id: string) =>
         goods.find((g: any) => g.definition.id === id).counterOnly,
@@ -415,6 +416,7 @@ it("says at a shelf what only the counter does, before the press (#1241)", () =>
   };
   const desk = desks.find((d) => d.service === "shop")!;
   const counter = stand(desk.at);
+  expect(counter.trade).toBeDefined();
   expect(counter.sale).toBeUndefined();
   expect(counter.counterOnly("wrench")).toBe(false);
   // The shelf that is farthest from the counter.
@@ -422,6 +424,7 @@ it("says at a shelf what only the counter does, before the press (#1241)", () =>
     Math.hypot(d.at[0] - desk.at[0], d.at[1] - desk.at[1]);
   const display = [...displays].sort((a, b) => far(b) - far(a))[0]!;
   const shelf = stand(display.at);
+  expect(shelf.trade).toBeUndefined();
   expect(shelf.sale).toBe("Only at the counter");
   expect(shelf.counterOnly(display.definitionId)).toBe(false);
   expect(shelf.counterOnly("wrench")).toBe(true);
@@ -701,6 +704,27 @@ it("an old counter cannot display another station's visitors and route jobs", ()
   });
   expect(windows.read().trade).toBeUndefined();
   expect(windows.read().jobs).toEqual([]);
+});
+it("restores jobs and news only at the original, open counter", () => {
+  const shopId = "orion-quartermaster";
+  const { connection } = world(shopId);
+  const visit = (stationId: string, open: boolean) => {
+    Object.assign(connection.db, {
+      visibleStationShops: rows([
+        { stationId, shopId, planId: "keystone", open },
+      ]),
+    });
+    return windows.read();
+  };
+  expect(visit("s1", false)).toMatchObject({ jobs: [], trade: undefined });
+  expect(visit("s2", true)).toMatchObject({
+    closed: "Too far from the counter",
+    jobs: [],
+    trade: undefined,
+  });
+  const back = visit("s1", true);
+  expect(back.jobs.length).toBeGreaterThan(0);
+  expect(back.trade).toBeDefined();
 });
 it("does not touch the screen after it closed", async () => {
   const w = world("weapons");

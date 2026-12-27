@@ -23,7 +23,7 @@ import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
-import type { StationKit } from "../station-kit/kit-file";
+import type { StampOptions, StationKit } from "../station-kit/kit-file";
 import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
@@ -92,13 +92,14 @@ function withoutTop(
   };
 }
 
-type Put = (
+export type Put = (
   id: string,
   x: number,
   y: number,
   z?: number,
   stretch?: readonly [number, number, number],
   turn?: number,
+  slot?: StampOptions["slot"],
 ) => void;
 /** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
 type Draw = (put: Put, sink?: StationSink) => void;
@@ -238,7 +239,7 @@ export function createBerthKit(
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
       draw(
-        (id, x, y, z = 0, stretch, turn = 0) => {
+        (id, x, y, z = 0, stretch, turn = 0, slot) => {
           const piece = kit.piece(id);
           for (const layer of clear
             ? (["clear"] as const)
@@ -253,7 +254,7 @@ export function createBerthKit(
                 y,
                 z,
                 turn,
-                { lod, layer, stretch },
+                { lod, layer, stretch, slot },
               );
         },
         clear ? undefined : geometry,

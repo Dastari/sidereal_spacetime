@@ -683,7 +683,7 @@ function cargoNote({ aboard, waiting, flying, stored, wait }: Cargo) {
     ? `${crates(aboard)} aboard, ${stored} at the station.`
     : "No crates aboard or at the station.";
 }
-function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
+export function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
   if (waiting || flying) return [{ id: "dock-stop", text: "Cargo queue" }];
   return [
     ...(aboard
@@ -716,6 +716,14 @@ function note(s: DockingPanelState, ranOut: string) {
     ? "1 free berth fits your ship."
     : `${count} free berths fit your ship.`;
 }
+/** What to do next in one sentence, with the berth it is about. */
+export const dockingWords = (s: DockingPanelState) => {
+  const text = (s.flies ? undefined : s.approach?.text) || note(s, "");
+  if (s.phase !== "assigned" || !s.berthId)
+    return text || (s.cargo ? cargoNote(s.cargo) : "");
+  const name = berthName({ id: s.berthId, kind: s.kind });
+  return text ? `${name}: ${text}` : name;
+};
 export function primary(
   s: DockingPanelState,
 ): { id: string; text: string; gate?: GateCommand } | undefined {
