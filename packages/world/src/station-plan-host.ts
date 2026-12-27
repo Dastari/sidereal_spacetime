@@ -440,24 +440,25 @@ export function requireFree(ctx: Context, actor: Actor) {
     fail("Stand up first");
   if (db.evaBody.characterId.find(id)) fail("Come back inside first");
 }
-const taken =
-  (
-    ctx: Context,
-    stationId: string,
-    deck: number,
-    self: string,
-    hangarId: string,
-  ) =>
-  (x: number, y: number) => {
-    for (const other of stationPeople(ctx, stationId, hangarId))
-      if (
-        other.body.id !== self &&
-        other.deck === deck &&
-        Math.hypot(other.x - x, other.y - y) < BODY_SPACING_M
-      )
-        return true;
-    return false;
-  };
+/** freeStationSpot tests up to 49 points without writing a row. Read
+ * neighbours once for this search. A later arrival, even in this same
+ * reducer, sees the newly occupied spot. */
+function taken(
+  ctx: Context,
+  stationId: string,
+  deck: number,
+  self: string,
+  hangarId: string,
+) {
+  const nearby: { x: number; y: number }[] = [];
+  for (const other of stationPeople(ctx, stationId, hangarId))
+    if (other.body.id !== self && other.deck === deck)
+      nearby.push({ x: other.x, y: other.y });
+  return (x: number, y: number) =>
+    nearby.some(
+      (other) => Math.hypot(other.x - x, other.y - y) < BODY_SPACING_M,
+    );
+}
 /**
  * Put a character at (or as near as there is room to) a place on a station: for
  * arrivals, stairs, lifts and respawns. False when there is no room there.
