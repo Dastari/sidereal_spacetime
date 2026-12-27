@@ -1,8 +1,10 @@
 import {
   componentGrade,
   SIGNATURE_GRADES,
+  POWER_SIGNAL,
   type ComponentGrade,
 } from "@sidereal/content/component-grades";
+import { componentOf, type PowerDevice } from "./ship-power";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 
 // Relative signal strengths at a unit distance. Only the dominant channel
@@ -36,6 +38,39 @@ export function addComponentSignature(
     (g.em *
       (draw(part.power) + part.power.generationKw * active * supply * 0.1)) /
     EM_KW;
+}
+/** Only the electrical part. The power solver has already applied the switches, damage,
+ * drive and weapon loads, service routes and shortages. Heat and radio follow delivered
+ * watts, including mount drives. A running reactor draws its own idle watts, even on
+ * startup. Preserve the reactor's rated emission without counting grid output as load. */
+export function powerSignature(
+  devices: readonly PowerDevice[],
+  supply: Readonly<Record<string, number>>,
+  parts: ReadonlyMap<string, ShipComponentDefinition>,
+  chargingW: number,
+  pushed: ReadonlySet<string>,
+  pushSignal: number,
+) {
+  // Battery and capacitor charging is a separate transfer, outside device demand.
+  const floor = POWER_SIGNAL.heatFloor;
+  let thermal = chargingW * floor,
+    em = chargingW;
+  for (const d of devices) {
+    if (!d.alive) continue;
+    const online = supply[d.id] ?? 0;
+    const watts = (d.generationW > 0 ? d.idleW : d.demandW) * online;
+    if (!(watts > 0)) continue;
+    const part = parts.get(componentOf(d.definition));
+    const grade = SIGNATURE_GRADES[part ? componentGrade(part) : "civilian"];
+    const factor = pushed.has(d.id) ? pushSignal : 1;
+    const heat =
+      part && part.power.activeKw > 0
+        ? part.heat.activeKw / part.power.activeKw
+        : 0;
+    thermal += watts * Math.max(floor, heat) * grade.thermal * factor;
+    em += (watts + d.generationW * online * 0.1) * grade.em * factor;
+  }
+  return { thermal: thermal / (1000 * THERMAL_KW), em: em / (1000 * EM_KW) };
 }
 // Inverse-square attenuation. A large return can fill the rated sector,
 // never exceed its instrument limit, even during a weapon discharge.

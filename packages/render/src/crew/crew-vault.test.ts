@@ -203,6 +203,69 @@ describe("a body going over an obstacle", () => {
         crew.dispose();
       },
     ));
+  it("goes into a climb and out of it without a jerk", () =>
+    every(
+      [
+        ["standing before cover", vaultOf(false, 0.45, 1, COVER_HEIGHT_M), 0],
+        ["walking up to cover", vaultOf(false, 0.45, 1, COVER_HEIGHT_M), 1.7],
+        ["a low wall", vaultOf(false, 0.4, 0.2, COVER_HEIGHT_M), 1.7],
+        ["a pair of couches", vaultOf(false, 0.4, 1.98, 0.82), 1.7],
+      ] as [string, Vault, number][],
+      async (_name, over, mps) => {
+        const crew = await createVoxelCrewVisual(
+          scene,
+          new TransformNode("deck", scene),
+          bytes(crewStudyUrl(CREW_STUDY.body.file)),
+          {
+            faceAtlas: false,
+            studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
+            gaitAnimation: bytes(crewGaitUrl(CREW_GAITS.file)),
+          },
+        );
+        const whole = vaultSeconds(over),
+          parts = ["pelvis", "chest", "head", "foot.L", "foot.R"];
+        let y = 0,
+          last: Vector3[] | undefined;
+        /** How far a joint goes in one frame, seen from the body's own place. */
+        const step = (when: string, motion: object, most = 0.08) => {
+          crew.root.position.z = -y;
+          crew.update({ reducedMotion: false, ...motion } as never);
+          scene.render();
+          const now = parts.map((name) =>
+            crew.joints
+              .get(name)!
+              .computeWorldMatrix(true)
+              .getTranslation()
+              .add(new Vector3(0, 0, y)),
+          );
+          if (last)
+            now.forEach((p, i) =>
+              expect(
+                Vector3.Distance(p, last![i]!),
+                `${parts[i]} ${when}`,
+              ).toBeLessThan(most),
+            );
+          last = now;
+        };
+        for (let i = 0; i < 60; i++) {
+          y += mps * DT;
+          step("before", mps ? { moving: true, speed: 1, mps } : {}, 9);
+        }
+        const start = y;
+        for (let t = 0; t < whole; t += DT) {
+          y = start + vaultPlace(over, t).y;
+          const edge = t < 0.12 || t > whole - 0.07;
+          step(
+            `at ${t.toFixed(2)} s`,
+            { vault: { over, seconds: t } },
+            edge ? 0.08 : 9,
+          );
+        }
+        y = start + over.toY;
+        for (let i = 0; i < 40; i++) step(`${i} frames after`, {});
+        crew.dispose();
+      },
+    ));
 });
 
 describe("a vault from the key press to the landing", () => {

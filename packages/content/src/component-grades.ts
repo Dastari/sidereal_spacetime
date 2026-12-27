@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 import type { ShipComponentDefinition } from "./ship-components";
 
 // Sensor balance is separate from immutable prefab/catalog hashes. An exact
@@ -14,3 +15,11 @@ export function componentGrade(part: ShipComponentDefinition): ComponentGrade {
     return "military";
   return "civilian";
 }
+
+/** Even equipment without a heat rating loses some power as heat. */
+export const POWER_SIGNAL = tunedRow(
+  "power-signal",
+  "Ship signature",
+  { heatFloor: 0.1 },
+  { heatFloor: ["Minimum heat per kW drawn", "kW", 0.01, 1, 3] },
+);

@@ -1,3 +1,7 @@
+import {
+  STATION_PATTERNS,
+  stationPattern,
+} from "@sidereal/content/station-patterns";
 import { LEVELS } from "@sidereal/content/progression";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { nameText } from "@sidereal/canvas-ui/kit";
@@ -60,9 +64,10 @@ export function openResearchService(
   const mine = () => [...db.ownResearch.iter()][0];
   const jobName = (kind: string, targetId: string) =>
     kind === "study"
-      ? partPlan(targetId)
-        ? planName(partPlan(targetId)!)
-        : `the ${blueprint(targetId)?.name ?? ""} set`
+      ? (stationPattern(targetId)?.name ??
+        (partPlan(targetId)
+          ? planName(partPlan(targetId)!)
+          : `the ${blueprint(targetId)?.name ?? ""} set`))
       : nameText(inventoryDefinition(targetId).name);
 
   function read(): ResearchView {
@@ -97,7 +102,8 @@ export function openResearchService(
             text: `${row.kind === "study" ? "Studying" : "Making"} ${jobName(row.kind, row.targetId)}`,
             definition: inventoryDefinition(
               row.kind === "study"
-                ? (partPlan(row.targetId)?.picture ??
+                ? (stationPattern(row.targetId)?.sample ??
+                    partPlan(row.targetId)?.picture ??
                     blueprint(row.targetId)!.pieces[1]!.definitionId)
                 : row.targetId,
             ),
@@ -154,43 +160,66 @@ export function openResearchService(
     level: number,
     needs: (bill: Bill) => ResearchView["study"]["needs"],
   ): NonNullable<ResearchView["plans"]> {
-    if (!FAMILIES.length) return [];
     const row = mine(),
       known = new Set(row?.blueprints),
       spares = [...db.ownSpareShipParts.iter()],
       most = technologyAtLevel(level);
-    return FAMILIES.map((family) => {
-      const next = nextPlan(
-          family,
-          known,
-          most,
-          spares.map((s) => s.definitionId),
-        ),
-        plan = next ?? family.at(-1)!,
-        { bill, micros } = PLAN_STUDY[plan.technology],
-        needsLevel = TECHNOLOGY_LEVEL[plan.technology],
-        // The plainest and smallest goes first.
-        [spare] = spares
-          .filter((s) => teachesPlan(plan, s.definitionId))
-          .map((s) => ({ ...s, d: inventoryDefinition(s.definitionId) }))
-          .sort(
-            (a, b) => a.d.massKg - b.d.massKg || (a.d.id < b.d.id ? -1 : 1),
-          );
+    const patterns = STATION_PATTERNS.map(({ id, name, sample }) => {
+      const picture = inventoryDefinition(sample),
+        spare = spares.find((p) => p.definitionId === sample);
       return {
-        ...{ id: plan.id, name: planName(plan), known: !next },
-        picture: inventoryDefinition(plan.picture),
-        studying: row?.kind === "study" && row.targetId === plan.id,
-        ...(level < needsLevel && { barred: `Needs level ${needsLevel}` }),
-        ...{ needs: needs(bill), takesMs: Number(micros / 1000n) },
+        id,
+        name,
+        picture,
+        stationPattern: true,
+        known: known.has(id),
+        studying: row?.kind === "study" && row.targetId === id,
+        needs: needs(STUDY_BILL),
+        takesMs: Number(studyMicros()) / 1000,
+        bring: "Bring " + nameText(picture.name),
         ...(spare && {
           spare: {
             partId: spare.id,
-            text: `${nameText(spare.d.name)} in ${nameText(spare.place)}`,
+            text: nameText(picture.name) + " in " + nameText(spare.place),
           },
         }),
-        bring: `Bring one of technology ${plan.technology - 1}`,
       };
-    }).sort((a, b) => Number(!a.spare) - Number(!b.spare));
+    });
+    return [
+      ...patterns,
+      ...FAMILIES.map((family) => {
+        const next = nextPlan(
+            family,
+            known,
+            most,
+            spares.map((s) => s.definitionId),
+          ),
+          plan = next ?? family.at(-1)!,
+          { bill, micros } = PLAN_STUDY[plan.technology],
+          needsLevel = TECHNOLOGY_LEVEL[plan.technology],
+          // The plainest and smallest goes first.
+          [spare] = spares
+            .filter((s) => teachesPlan(plan, s.definitionId))
+            .map((s) => ({ ...s, d: inventoryDefinition(s.definitionId) }))
+            .sort(
+              (a, b) => a.d.massKg - b.d.massKg || (a.d.id < b.d.id ? -1 : 1),
+            );
+        return {
+          ...{ id: plan.id, name: planName(plan), known: !next },
+          picture: inventoryDefinition(plan.picture),
+          studying: row?.kind === "study" && row.targetId === plan.id,
+          ...(level < needsLevel && { barred: `Needs level ${needsLevel}` }),
+          ...{ needs: needs(bill), takesMs: Number(micros / 1000n) },
+          ...(spare && {
+            spare: {
+              partId: spare.id,
+              text: `${nameText(spare.d.name)} in ${nameText(spare.place)}`,
+            },
+          }),
+          bring: `Bring one of technology ${plan.technology - 1}`,
+        };
+      }),
+    ].sort((a, b) => Number(!a.spare) - Number(!b.spare));
   }
   const rollLevel = (itemId: string) =>
     [...db.ownItemRolls.iter()].find((r) => r.itemId === itemId)?.itemLevel ??

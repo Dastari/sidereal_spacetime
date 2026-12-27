@@ -115,7 +115,10 @@ export function createFieldSounds(
         const bed = FIELD_BEDS[look];
         // It fades to nothing at the edge itself.
         if (bed && weight > 0.02)
-          levels[bed[0]] = between(bed[1], weight) * Math.min(1, weight * 5);
+          levels[bed[0]] =
+            between(bed[1], weight) *
+            Math.min(1, weight * 5) *
+            Math.max(1, weight);
         const single = NOW_AND_THEN[look];
         if (!single) continue;
         const [cue, least, most, gain] = single,
@@ -124,7 +127,11 @@ export function createFieldSounds(
         else if (!next.has(cue)) next.set(cue, wait());
         else if (now >= next.get(cue)!) {
           next.set(cue, wait());
-          play(cue, between(gain, weight), random() * 1.6 - 0.8);
+          play(
+            cue,
+            between(gain, weight) * Math.max(1, weight),
+            random() * 1.6 - 0.8,
+          );
         }
       }
       if (

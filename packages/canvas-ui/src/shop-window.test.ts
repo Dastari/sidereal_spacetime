@@ -1,3 +1,4 @@
+import { createOwnStationPage } from "./shop-own-station";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type InventoryDefinition,
@@ -313,54 +314,31 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   expect(sellShip).toHaveBeenCalledWith("x", 12_630);
 });
 
-it("sells a station only at a free place, with a name, on the second press", () => {
-  const buy = vi.fn(),
-    sell = vi.fn();
-  for (const size of [
-    [1280, 800],
-    [390, 780],
-  ] as [number, number][]) {
-    buy.mockClear();
-    const f = open("ship-hall", size, {
-      ...{ yard: [], balance: 200_000, ownStation: SAMPLE_OWN_STATION },
+it("blocks the centre of an exclusion and a nameless core, and only offers scrap at the yard", () => {
+  const sell = vi.fn(),
+    f = open("ship-hall", [1280, 800], {
+      yard: [],
+      ownStation: { name: "Home", pays: 68000 },
     });
-    Object.assign(f.actions, { ownStation: { buy, sell } });
-    f.click("shop-mode-ships");
-    f.paint();
-    f.click("own-station-place");
-    f.paint();
-    // A free place is chosen already.
-    f.click("own-station-buy");
-    expect(buy).not.toHaveBeenCalled();
-    f.paint();
-    f.click("own-station-buy");
-    const [order, price] = buy.mock.calls[0]!;
-    expect(price).toBe(SAMPLE_OWN_STATION.price);
-    expect(order).toMatchObject({ name: "Shamiani", theme: "federation" });
-    expect(Math.hypot(order.x, order.y)).toBeGreaterThan(1_150);
-  }
-  // The middle of the map is the yard itself.
-  const f = open("ship-hall", [1280, 800], {
-    ...{ yard: [], balance: 200_000, ownStation: SAMPLE_OWN_STATION },
-  });
-  Object.assign(f.actions, { ownStation: { buy, sell } });
+  Object.assign(f.actions, { ownStation: { sell } });
   f.click("shop-mode-ships");
-  f.click("own-station-place");
-  f.paint();
-  const { rect, action } = f.find("own-station-map-plot");
-  action?.({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } as never);
-  f.paint();
-  expect(f.find("own-station-buy").disabled).toBe(true);
-  // Who has one sees that one, and sells it with a second button.
-  f.state.ownStation = {
-    ...SAMPLE_OWN_STATION,
-    own: { name: "Home", pays: 68_000 },
-  };
   f.paint();
   f.click("own-station-ask");
   f.paint();
   f.click("own-station-sell");
   expect(sell).toHaveBeenCalledWith(68_000);
+  expect(f.has("own-station-place")).toBe(false);
+  const page = createOwnStationPage(f.ui);
+  f.ui.draw = () =>
+    page.drawPlace({ x: 0, y: 0, w: 940, h: 560 }, SAMPLE_OWN_STATION, {
+      pending: false,
+    });
+  f.paint();
+  expect(f.find("own-station-deploy").disabled).toBe(true);
+  const { rect, action } = f.find("own-station-map-plot");
+  action?.({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } as never);
+  f.paint();
+  expect(f.find("own-station-deploy").disabled).toBe(true);
 });
 
 it("holds the ships of the yard against one's own, and says what is missing", () => {

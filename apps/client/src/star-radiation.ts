@@ -29,6 +29,7 @@ export interface KnownHazard extends Hazard {
   readonly title: string;
   /** Of a star: how far its radiation reaches. */
   readonly starReachM?: number;
+  readonly intensity?: number;
 }
 /** Everything in a system that harms ships and that everybody may know: it is on the map. */
 export function knownHazards(
@@ -39,25 +40,39 @@ export function knownHazards(
     y: number;
     radiationM?: number;
     radiationPerS?: number;
+    intensity?: number;
+    rim?: number;
   }[],
   zones: readonly (BackgroundField & { name: string; root?: boolean })[] = [],
 ): KnownHazard[] {
   return [
-    ...bodies.flatMap(({ id, name, x, y, radiationM, radiationPerS = 60 }) =>
-      radiationM
-        ? [
-            {
-              ...starHazard({
-                ...{ id, x, y, reachM: radiationM, perS: radiationPerS },
-              }),
-              ...{ title: `Radiation of ${name}`, starReachM: radiationM },
-            },
-          ]
-        : [],
+    ...bodies.flatMap(
+      ({ id, name, x, y, radiationM, radiationPerS = 60, intensity, rim }) =>
+        radiationM
+          ? [
+              {
+                ...starHazard({
+                  intensity,
+                  rim,
+                  ...{ id, x, y, reachM: radiationM, perS: radiationPerS },
+                }),
+                intensity,
+                ...{ title: `Radiation of ${name}`, starReachM: radiationM },
+              },
+            ]
+          : [],
     ),
     ...zones.flatMap((z) => {
       const own = z.root ? undefined : areaHazards(z.ambience);
-      return own ? [{ ...areaHazard(z, own), title: z.name }] : [];
+      return own
+        ? [
+            {
+              ...areaHazard(z, own),
+              intensity: (z.ambience?.intensityPct ?? 100) / 100,
+              title: z.name,
+            },
+          ]
+        : [];
     }),
   ];
 }
@@ -222,9 +237,13 @@ export function hazardWarning(
     ...{ shipId: row.shipId, starId: h.id, harmMicros: row.harmMicros },
     ...{ inside, star: !!h.starReachM, harm: !!h.harm },
     strain: takes ? takes / (charged ? charged.rechargePerM2S : 0) : 0,
-    dose: h.starReachM
-      ? radiationShare(h.starReachM - depth, h.starReachM)
-      : h.share(depth),
+    dose: Math.min(
+      1,
+      (h.intensity ?? 1) *
+        (h.starReachM
+          ? radiationShare(h.starReachM - depth, h.starReachM)
+          : h.share(depth)),
+    ),
     notice: {
       ...{ kind: "hazard", title: h.title, startsAtMs },
       lightning: !!h.strikes,

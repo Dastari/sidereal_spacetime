@@ -29,6 +29,8 @@ type Physics = {
   status: string;
 };
 type Grid = {
+  signalEm?: number;
+  signalThermal?: number;
   generationW: number;
   demandW: number;
   energyJ: number;
@@ -148,6 +150,15 @@ export function flightReading(
     if (mount) drives.set(mount, Math.max(drives.get(mount) ?? 0, a.throttle));
   }
   const signal = hullSignature();
+  const measured =
+    grid?.signalThermal !== undefined &&
+    grid.signalThermal >= 0 &&
+    grid.signalEm !== undefined &&
+    grid.signalEm >= 0;
+  if (measured) {
+    signal.thermal = grid.signalThermal!;
+    signal.em = grid.signalEm!;
+  }
   const load =
     grid && grid.demandW > 0 ? Math.min(1, grid.generationW / grid.demandW) : 0;
   let heat = 0,
@@ -172,7 +183,13 @@ export function flightReading(
           : load;
     const draw = (rate: { idleKw: number; activeKw: number }) =>
       online ? rate.idleKw + (rate.activeKw - rate.idleKw) * activity : 0;
-    addComponentSignature(signal, part, +online, activity, gun?.heatJ ?? 0);
+    addComponentSignature(
+      signal,
+      part,
+      measured ? 0 : +online,
+      activity,
+      gun?.heatJ ?? 0,
+    );
     const thermal = draw(part.heat);
     heat += thermal;
     if (!broken) {

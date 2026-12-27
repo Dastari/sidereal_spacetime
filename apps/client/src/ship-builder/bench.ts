@@ -106,6 +106,7 @@ export interface ShipBenchHost {
   readonly ships?: () => (() => void) | undefined;
   /** With the page for colours, cockpit and lettering (#1493). */
   readonly look?: true;
+  readonly stationThemes?: () => readonly string[] | undefined;
   /** Asked before leaving; undefined when nothing would be lost. */
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
@@ -460,6 +461,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       ...(host.look
         ? {
             look: lookView(design, {
+              themes: host.stationThemes?.(),
               locked: locked(),
               change: (look) => lookChanged(look, false),
               typed: (look) => lookChanged(look, true),
@@ -470,10 +472,15 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           }
         : {}),
       piece: locked() ? undefined : piece(),
-      numbers: numberGroups(before, statsOf(design), {
-        before: shieldBefore,
-        now: plannedShield(design.ship, design.catalog.revision),
-      }),
+      numbers: numberGroups(
+        before,
+        statsOf(design),
+        {
+          before: shieldBefore,
+          now: plannedShield(design.ship, design.catalog.revision),
+        },
+        design.ship.station,
+      ),
       problems: problems(),
       notice: darkMachine() ?? host.notice?.(),
       checklist: host.checklist?.(),

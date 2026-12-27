@@ -57,7 +57,6 @@ import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyBulkDeliveryReducer from "./buy_bulk_delivery_reducer";
 import BuyBulkGoodsReducer from "./buy_bulk_goods_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
-import BuyOwnStationReducer from "./buy_own_station_reducer";
 import BuySecondHandReducer from "./buy_second_hand_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShipRepairReducer from "./buy_ship_repair_reducer";
@@ -225,6 +224,7 @@ import OrderDockCraneReducer from "./order_dock_crane_reducer";
 import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
+import PlaceStationCoreReducer from "./place_station_core_reducer";
 import PressShipButtonReducer from "./press_ship_button_reducer";
 import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
@@ -2484,7 +2484,6 @@ const reducersSchema = __reducers(
   __reducerSchema("buy_bulk_delivery", BuyBulkDeliveryReducer),
   __reducerSchema("buy_bulk_goods", BuyBulkGoodsReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
-  __reducerSchema("buy_own_station", BuyOwnStationReducer),
   __reducerSchema("buy_second_hand", BuySecondHandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
@@ -2652,6 +2651,7 @@ const reducersSchema = __reducers(
   __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),
+  __reducerSchema("place_station_core", PlaceStationCoreReducer),
   __reducerSchema("press_ship_button", PressShipButtonReducer),
   __reducerSchema("press_station_door", PressStationDoorReducer),
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),

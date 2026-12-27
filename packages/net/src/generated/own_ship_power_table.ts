@@ -21,4 +21,6 @@ export default __t.row({
   corePowered: __t.bool().name("core_powered"),
   networksJson: __t.string().name("networks_json"),
   shortJson: __t.string().name("short_json"),
+  signalThermal: __t.f64().name("signal_thermal"),
+  signalEm: __t.f64().name("signal_em"),
 });

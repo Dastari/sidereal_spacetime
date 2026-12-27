@@ -99,3 +99,17 @@ test("a hazard that is set to nothing is none", () => {
   ).toBeUndefined();
   expect(ambienceLook("dark-field")!.ambience.hazards?.harm).toBeUndefined();
 });
+
+test("star intensity includes the recharge floor and scales wear, with an independent soft rim", () => {
+  const base = { id: "s", x: 1000, y: 0, reachM: 6000, perS: 60 };
+  const high = starHazard({ ...base, intensity: 3 });
+  for (const x of [1000, 2400, 6950]) {
+    expect(hazardLoad(ship(x), high, 20)!.perM2S).toBeCloseTo(
+      3 * hazardLoad(ship(x), star, 20)!.perM2S,
+    );
+  }
+  expect(high.wear(6000)).toBeCloseTo(3 * star.wear(6000));
+  expect(starHazard({ ...base, rim: 0.3 }).share(300)).toBeLessThan(
+    star.share(300),
+  );
+});

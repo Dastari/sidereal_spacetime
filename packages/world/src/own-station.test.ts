@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
-import { CREDITS } from "@sidereal/content/currencies";
+import { OWN_STATION_PLAN } from "@sidereal/content/prefabs";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -21,7 +21,11 @@ import {
   visibleOwnStations,
 } from "./own-station";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
-import { ownStationOffers, storagesOn } from "./own-station-trade";
+import {
+  installAnchoredStation,
+  ownStationOffers,
+  storagesOn,
+} from "./own-station-trade";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { reachableCargoContainers } from "./scoped-inventory-authority";
@@ -35,7 +39,6 @@ import { markStationAttack, noteStationHit } from "./station-defence";
 import { setUpShelves } from "./station-economy";
 import { placeOnStation } from "./station-plan-host";
 import { requirePlaceForShip } from "./station-yard";
-import { changeMoney } from "./wallet";
 
 const YARD_STATION = "yard-keystone",
   AT = { x: 5_000, y: 9_000 };
@@ -48,16 +51,6 @@ const run = <T>(f: (ctx: any) => T, as = owner) =>
   world.harness.withReducerTx(as.auth, f);
 const operator = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(world.operatorAuth, f);
-const price = BigInt(OWN_STATION.credits);
-const buy = (operationId: string, more: object = {}, as = owner) =>
-  run(
-    (ctx) =>
-      worldModule.buyOwnStation(ctx, {
-        ...{ ...AT, name: "Quiet Place", theme: "industrial", operationId },
-        ...{ expectedCredits: price, ...more },
-      }),
-    as,
-  );
 const credits = () => db().characterWallet.characterId.find(me)?.credits ?? 0n;
 const own = () => db().ownStation.characterId.find(me)?.shipId as string;
 /** Set once it is bought: nobody may read the database from outside in the middle of a transaction. */
@@ -127,52 +120,20 @@ beforeAll(() => {
   toCounter(me);
 }, 120_000);
 
-it("is bought once for money and with the plan for its size, on a place that is free", () => {
-  const [offer] = run(ownStationOffers);
-  expect(offer).toMatchObject({ ownId: "", x: 5_000 });
-  expect(offer!.refusal).toMatch(/hull plan L/);
-  expect(JSON.parse(offer!.blocksJson)[0].name).toBe("Keystone");
-  expect(() => buy("no-plan")).toThrow(/hull plan/);
-  operator((ctx) => {
-    const now = ctx.timestamp.microsSinceUnixEpoch;
-    for (const characterId of [me, them]) {
-      const old = ctx.db.characterHullPlan.characterId.find(characterId);
-      if (old) ctx.db.characterHullPlan.characterId.delete(characterId);
-      ctx.db.characterHullPlan.insert({
-        ...{ characterId, highestPlan: "L", planXpSinceUnlock: 0n },
-        ...{ trialDeliveredKg: 0n, researchDelivered: 0n, revision: 1n },
-        ...{ updatedMicros: now, waysJson: "{}", madeKg: 0n, ...(old ?? {}) },
-        highestPlan: "L",
-      });
-    }
-  });
-  expect(() => buy("poor")).toThrow(/credits/);
-  expect(own()).toBeUndefined();
-  operator((ctx) =>
-    changeMoney(ctx, ctx.db.character.id.find(me), {
-      ...{ currency: CREDITS, delta: price * 2n, reason: "test" },
-      operationId: "pay",
-    } as never),
+it("keeps the previous yard design usable in older worlds, without offering it for purchase", () => {
+  expect(run(ownStationOffers)).toEqual([]);
+  home = operator((ctx) =>
+    installAnchoredStation(
+      ctx,
+      ctx.db.character.id.find(me),
+      OWN_STATION_PLAN,
+      "Quiet Place",
+      (shipMotionOf(ctx.db, wren) as any).systemId,
+      AT,
+      "legacy-station",
+    ),
   );
-  expect(() => buy("near", { x: 5_600, y: 5_000 })).toThrow(
-    /Too close to Keys/,
-  );
-  expect(() => buy("far", { x: 90_000 })).toThrow(/Too far/);
-  expect(() => buy("name", { name: "?" })).toThrow(/name/);
-  expect(() => buy("paint", { theme: "aurelian" })).toThrow(/colours/);
-  expect(() => buy("cheap", { expectedCredits: 1n })).toThrow(/price/);
-  const before = credits();
-  buy("one");
-  buy("one");
-  home = own();
-  expect(before - credits()).toBe(price);
-  expect(() => buy("two", { x: 0, y: 9_000 })).toThrow(/already/);
-
   expect(shipMotionOf(db(), mine())).toMatchObject({ ...AT, vx: 0, vy: 0 });
-  expect(shipPrefabBinding(db(), mine())!.doc).toMatchObject({
-    ...{ theme: "industrial", station: true },
-    markings: { name: "QUIET PLACE" },
-  });
   // Its owner has it on the map from anywhere, nobody else has.
   expect(run(visibleOwnStations)).toMatchObject([{ mine: true, ...AT }]);
   expect(run(visibleOwnStations, guest)).toEqual([]);
@@ -562,7 +523,7 @@ it("is sold with nobody in it, and what lay in it waits at the Freight exchange"
   expect(offer).toMatchObject({ ownId: id, saleRefusal: "" });
   // Less than it cost, so that nobody earns by it.
   expect(offer!.pays).toBeGreaterThan(20_000n);
-  expect(offer!.pays).toBeLessThan(price);
+  expect(offer!.pays).toBeLessThan(150_000n);
   expect(() => sell("dear", offer!.pays + 1_000_000n)).toThrow(/price/);
   sell("sold", offer!.pays);
   sell("sold", offer!.pays);
