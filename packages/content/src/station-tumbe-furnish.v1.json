@@ -2,6 +2,8 @@
   "schema": "sidereal.station-furnish/1",
   "plan": "tumbe",
   "revision": 3,
+  "drawOffsets": { "workshop": [[15, "locker.row.2", -0.2, 0]] },
+  "pipeReturns": ["own-hangar-P1", "plant", "quay", "tanks"],
   "rooms": {
     "quay": [
       ["seat.row.3", 2.5, 21.0, 0.0, 0.0],

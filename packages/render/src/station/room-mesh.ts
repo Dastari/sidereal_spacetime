@@ -3,6 +3,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import {
+  stationDrawRows,
   stationFurnishWalls,
   type StationFurnishWall,
 } from "@sidereal/content/station-furnish";
@@ -28,6 +29,7 @@ import {
   type StationFurniture,
   type StationFurnitureItem,
 } from "./furniture";
+import { drawPipeEnd, pipeEnds } from "../station-furnish/pipe-ends";
 import { overheadRows } from "../gantry-rows";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
@@ -264,7 +266,7 @@ function flatOnWall(
     ...wallPrintsOf(plan, furnish)
       .filter((print) => print.room === room.id)
       .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
-    ...(furnish?.rooms[room.id] ?? []).flatMap(([piece, x, y]) => {
+    ...stationDrawRows(furnish, room.id).flatMap(([piece, x, y]) => {
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
       return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
     }),
@@ -632,8 +634,18 @@ export function* stationRoomSteps(
           : [],
       ),
       wallOf = stationFurnishWalls(station.furnish, roomId);
+    const rows = stationDrawRows(station.furnish, roomId);
+    for (const end of station.furnish?.pipeReturns?.includes(roomId)
+      ? pipeEnds(rows, roomId, plan.id)
+      : []) {
+      items.push({
+        at: wingToStation(wing, [end.at[0], end.at[1]]),
+        turn,
+        draw: (solid) => drawPipeEnd(solid.at(x, y, 0, turn), end),
+      });
+    }
     for (const [index, row] of [
-      ...(station.furnish?.rooms[roomId] ?? []),
+      ...rows,
       ...overheadRows(plan, roomId),
     ].entries()) {
       const item: StationFurnitureItem = {
@@ -646,6 +658,9 @@ export function* stationRoomSteps(
               // A hundred stands in one room: the simple one does.
               far:
                 far || (roomId === ARMOURY_ROOM && row[0] === "stand.armour"),
+              underGuide:
+                plan.id === "keystone" &&
+                (roomId === "lounge" || roomId === "promw"),
               free: free.has(`${row[1]},${row[2]}`),
             }),
         },

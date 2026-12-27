@@ -33,6 +33,7 @@ BACK = 0.17  # face of the wall to the wall line
 def pipe_loop(r, x, y, paint, side=1, long=5):
     """A pipe on the floor from the machine at x to the one at x + long, with a pump and a valve between them. It
     ends to the north of y (side 1) or to the south of it (side -1), 0.5 m from the line."""
+    r.pipe_returns = True  # the game closes the gap to the machine with a sleeve
     r.put("pipe.turn", x, y, 180 if side > 0 else 90, paint)
     r.put("pipe.valve", x + 1, y, 0, paint)
     r.put("pipe.pump", x + 2.5, y, 0, paint)
@@ -819,6 +820,7 @@ def hotel():
 def silos():
     """Raw stock silos beside the refinery."""
     r = Room("silos", window=(22, 22, 40, 40))
+    r.pipe_returns = True
     # The paint of a tank says what is in it: water blue, fuel red, acid amber, gases white.
     for x, paint in ((3, "cargo:amber"), (7.4, "cargo:amber"), (11.8, "cargo:white")):
         r.put("tank.4", x, 37, 0, paint)
