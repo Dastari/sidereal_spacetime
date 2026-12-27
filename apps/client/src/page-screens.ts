@@ -128,6 +128,7 @@ export function readScreenPanel(panel: string) {
 }
 
 const NAMES: Readonly<Record<PageKind, string>> = {
+  vitals: "Bedside monitor",
   shop: "Shop terminal",
   jobs: "Job board",
   power: "Power console",
@@ -157,11 +158,16 @@ export function pageScreenTip(
   const [x, y, z] = place.at,
     turn = (place.facingDeg * Math.PI) / 180,
     wide = place.widthM / 2,
-    hx = Math.abs(Math.cos(turn)) * wide + 0.08,
-    hy = Math.abs(Math.sin(turn)) * wide + 0.08,
+    lean = (place.leanDeg * Math.PI) / 180,
+    deep = (Math.sin(lean) * place.heightM) / 2,
+    high = Math.max(0.025, (Math.cos(lean) * place.heightM) / 2),
+    hx =
+      Math.abs(Math.cos(turn)) * wide + Math.abs(Math.sin(turn)) * deep + 0.08,
+    hy =
+      Math.abs(Math.sin(turn)) * wide + Math.abs(Math.cos(turn)) * deep + 0.08,
     box: TipBox = [
-      ...([x - hx, y - hy, z - place.heightM / 2] as const),
-      ...([x + hx, y + hy, z + place.heightM / 2] as const),
+      ...([x - hx, y - hy, z - high] as const),
+      ...([x + hx, y + hy, z + high] as const),
     ];
   return {
     ...{ id: pageScreenThing(place.id), name: NAMES[place.page], box },
@@ -523,6 +529,7 @@ export function createPageScreens(options: PageScreenOptions) {
     /** Read by the renderer in every frame. */
     state: {
       busy: new Set<string>(),
+      machines: [] as readonly PageScreenPlace[],
       get used() {
         return stand === "used" ? now?.id : undefined;
       },

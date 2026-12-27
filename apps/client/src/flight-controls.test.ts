@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import {
   createAfterburnerControl,
   createCruiseControl,
+  createFlightFocus,
   createHelmContinuity,
   createKeyHandover,
   retainsHeldInput,
@@ -11,26 +12,38 @@ import { createFlightTicker } from "./flight-ticker";
 
 test("cruise captures forward speed, goes on with forward thrust and ends by braking", () => {
   const c = createCruiseControl();
-  c.toggle("ship:seat:lease", 15, 30);
-  expect(c.demand(0, "ship:seat:lease", false)).toBe(0.5);
-  expect(c.demand(1, "ship:seat:lease", false)).toBe(0.5);
-  expect(c.demand(-1, "ship:seat:lease", false)).toBe(-1);
+  c.toggle("ship:seat:admission", 15, 30);
+  expect(c.demand(0, "ship:seat:admission", false)).toBe(0.5);
+  expect(c.demand(1, "ship:seat:admission", false)).toBe(0.5);
+  expect(c.demand(-1, "ship:seat:admission", false)).toBe(-1);
   expect(c.active).toBe(false);
-  expect(c.demand(0, "ship:seat:lease", false)).toBe(0);
+  expect(c.demand(0, "ship:seat:admission", false)).toBe(0);
 });
 test.each([
   undefined,
   "other-ship:seat",
   "ship:other-seat",
-  "ship:seat:new-lease",
+  "ship:seat:new-admission",
 ])("cruise cannot survive control relationship loss: %s", (next) => {
   const c = createCruiseControl();
-  c.toggle("ship:seat:lease", 0, 30);
+  c.toggle("ship:seat:admission", 0, 30);
   expect(c.demand(0, next, false)).toBe(0);
   expect(c.active).toBe(false);
-  expect(c.demand(0, "ship:seat:lease", false)).toBe(0);
+  expect(c.demand(0, "ship:seat:admission", false)).toBe(0);
 });
-test("blocked controls cancel cruise without resuming it on focus return", () => {
+test("a socket can go away and renew its lease for the same admission", () => {
+  const c = createCruiseControl();
+  c.toggle("helm", 15, 30);
+  expect(c.revalidate(false, undefined, false)).toBe(false);
+  expect(c.revalidate(true, "helm", false)).toBe(false);
+  expect(c.demand(0, "helm", false)).toBe(0.5);
+  expect(c.revalidate(true, "helm", true)).toBe(true);
+  expect(c.active).toBe(false);
+  c.toggle("helm", 15, 30);
+  expect(c.revalidate(true, undefined, false)).toBe(true);
+  expect(c.active).toBe(false);
+});
+test("leaving the helm for a couch cancels cruise", () => {
   const c = createCruiseControl();
   c.toggle("helm", 0, 30);
   expect(c.demand(0, "helm", true)).toBe(0);
@@ -55,11 +68,39 @@ test.each([Infinity, NaN])(
   },
 );
 
+test("only a click that restores focus is consumed, in either event order", () => {
+  const gate = createFlightFocus();
+  expect(gate.consume(0)).toBe(false);
+  gate.blur();
+  gate.focus(500);
+  expect(gate.consume(502)).toBe(true);
+  expect(gate.consume(550)).toBe(false);
+  gate.blur();
+  expect(gate.consume(800)).toBe(true);
+  gate.focus(801);
+  expect(gate.consume(802)).toBe(false);
+  gate.blur();
+  gate.focus(1000);
+  expect(gate.consume(1500)).toBe(false);
+});
+
+test("time asleep is not evidence of missing flight readings", () => {
+  let now = 0;
+  const read = createHelmContinuity(() => now);
+  expect(read("seat", true)).toBe("seat");
+  now = 360_000;
+  expect(read("seat", false)).toBe("seat");
+  now += 100;
+  expect(read("seat", true)).toBe("seat");
+  expect(read(undefined, false)).toBeUndefined();
+});
+
 test("helm continuity rides a short reading gap for the same seat only", () => {
   let now = 0;
   const read = createHelmContinuity(() => now);
   expect(read("seat", false)).toBeUndefined();
   expect(read("seat", true)).toBe("seat");
+  expect(read("seat", false)).toBe("seat");
   now = HELM_GRACE_MS - 1;
   expect(read("seat", false)).toBe("seat");
   now = HELM_GRACE_MS;

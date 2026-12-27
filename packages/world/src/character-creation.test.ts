@@ -762,7 +762,7 @@ test("only an authorised, open port offers a new pilot a marked lane", () => {
   createCrewCharacter(ctx, args, choice);
   createCrewCharacter(ctx, args, choice);
   expect(db.ship.rows).toHaveLength(1);
-  expect(db.shipWorldMotion.rows).toMatchObject([{ x: 6979, y: 4447.82 }]);
+  expect(db.shipWorldMotion.rows).toMatchObject([{ x: 7095.56, y: 4123.43 }]);
   expect(ownBackground(ctx)[0]).toMatchObject({
     watchCheck: true,
     story: "medic",

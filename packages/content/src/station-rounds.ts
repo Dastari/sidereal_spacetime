@@ -6,6 +6,7 @@
  * The ways were searched once on the plan, around walls and furniture, and are kept as corners. A test
  * walks all of them again: whoever moves a table learns here which way to search again.
  */
+import nelcynda from "./station-nelcynda-people.v1.json";
 import type { StationPoint } from "./station-plan";
 
 export type VisitorStop = {
@@ -503,5 +504,7 @@ const TUMBE: readonly Omit<VisitorRound, "planId">[] = [
 export const VISITOR_ROUNDS: readonly VisitorRound[] = [
   ...KEYSTONE.map((round) => ({ planId: "keystone", ...round })),
   ...TUMBE.map((round) => ({ planId: "tumbe", ...round })),
-  ...TUMBE.map((round) => ({ planId: "nelcynda", ...round })),
+  ...(nelcynda.rounds as unknown as Omit<VisitorRound, "planId">[]).map(
+    (round) => ({ planId: "nelcynda", ...round }),
+  ),
 ];
