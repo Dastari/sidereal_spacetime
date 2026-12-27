@@ -70,7 +70,10 @@ export function holdOf([w, d, h]: LoadSize, arms: 1 | 2): Hold {
 const DOWN_S = 0.24,
   UP_S = 0.42,
   PUT_S = 0.44,
-  FALL_S = 0.26;
+  FALL_S = 0.26,
+  /** Into a storage: so long, and so far ahead of the chest, metres. */
+  STOW_S = 0.5,
+  STOW_M = 0.55;
 /** Somebody comes into sight who has carried it for a while. */
 const OLD_M = 3;
 const smooth = (n: number) => {
@@ -136,7 +139,7 @@ async function loadModel(
   };
 }
 
-type Phase = "wait" | "take" | "hold" | "put";
+type Phase = "wait" | "take" | "hold" | "put" | "stow";
 interface Carried {
   load: CrewLoadState;
   abort: AbortController;
@@ -371,9 +374,20 @@ export function createCrewLoad(
           c.from = c.bearer.target.clone();
           c.falls = state.falls;
         } else if (!c.model || (c.gone += dt) > 0.1) {
-          // Nothing of it was drawn yet, or it is in a storage and nowhere on the deck.
-          clear(c);
-          return hands.step(dt, {}, undefined);
+          // Goods that are nowhere on the deck went into the storage before the body.
+          if (
+            c.model &&
+            c.phase === "hold" &&
+            c.load.kind === "item" &&
+            !state.falls &&
+            !state.still
+          )
+            [c.phase, c.t] = ["stow", 0];
+          else if (c.phase !== "stow") {
+            // Nothing of it was drawn yet.
+            clear(c);
+            return hands.step(dt, {}, undefined);
+          }
         }
       }
       c.t += dt;
@@ -428,6 +442,14 @@ export function createCrewLoad(
       } else {
         at.copyFrom(holdAt);
         turn.copyFrom(holdTurn);
+        if (c.phase === "stow") {
+          const k = c.t / STOW_S;
+          if (k >= 1 || state.still) {
+            clear(c);
+            return hands.step(dt, {}, undefined);
+          }
+          at.z -= STOW_M * smooth(k);
+        }
       }
       if (!c.falls) lead = gripsOn(c);
       Matrix.ComposeToRef(one, turn, at, local);
