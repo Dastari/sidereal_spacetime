@@ -724,6 +724,9 @@ export function dockingPanel(
     station: host.name,
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
+    watchCheck:
+      plan.id === "keystone" &&
+      db.ownBackground?.iter().next().value?.watchCheck,
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
     berthId: claim?.berthId ?? "",

@@ -3,6 +3,7 @@
  * Walking uses the ship's collision, speeds and step payments. Each
  * sweep covers at most 50 ms, even when saving several at once.
  */
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -325,6 +326,7 @@ export function setStationTester(
   if (args.allowed && !old)
     db.stationTester.insert({
       owner: actor.owner,
+      visitor: false,
       addedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   if (!args.allowed && old) db.stationTester.owner.delete(actor.owner);
@@ -938,7 +940,7 @@ export function ownStationVisit(ctx: ReadContext) {
 /** Tells staff that they are staff; the reducers check it again. */
 export function ownStationRole(ctx: ReadContext) {
   return ownStationVisit(ctx)
-    .filter(() => ctx.db.stationTester.owner.find(ctx.sender))
+    .filter(() => stationStaff(ctx.db, ctx.sender))
     .map(({ characterId, stationId }) => ({
       characterId,
       stationId,
