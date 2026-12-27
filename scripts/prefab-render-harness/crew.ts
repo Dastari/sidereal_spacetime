@@ -39,6 +39,7 @@ import {
   createEvaBodyPresentation,
   type EvaCrewHandle,
 } from "../../packages/render/src/eva/eva-body";
+import type { CrewWorkKind } from "@sidereal/render/crew/crew-work";
 import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -67,6 +68,8 @@ type RouteStep = {
   hand?: string;
   /** The medkit in use during this step only, as the server reports it to the game. */
   medkit?: string;
+  /** What the hands are busy with, metres from the body as it looks along +y. */
+  work?: { kind: string; ahead?: number; right?: number; height?: number };
 };
 declare global {
   interface Window {
@@ -215,6 +218,10 @@ function stage(scene: Scene, parent: TransformNode | null, base: Vector3) {
   } else if (kind === "terminal") {
     box([-0.4, 0.4, 0, 1.5, 0.45, 0.8], 0.4);
     box([-0.3, 0.3, 0.8, 1.35, 0.42, 0.46], 0.35, new Color3(0.2, 0.7, 1.2));
+  } else if (kind === "crate") {
+    box([-0.4, 0.4, 0, 0.42, 0.3, 0.9], 0.3, new Color3(1, 0.75, 0.3));
+  } else if (kind === "locker") {
+    box([-0.4, 0.4, 0, 1.9, 0.4, 0.9], 0.3, new Color3(0.4, 0.8, 1));
   } else if (kind === "bench") {
     box([-1, 1, 0, 0.29, -0.95, -0.4], 0.4);
     box([-1, 1, 0.29, 0.42, -1.04, -0.3], 0.12);
@@ -418,6 +425,8 @@ async function main() {
   // Harness walk: the target position runs ahead along +Y (ship fore) at `speed` m/s between
   // y = -range and +range, then snaps back; the game derives walking from displayed movement.
   let blows = 1n;
+  let works = 0,
+    working: string | undefined;
   let walkSpeed = 0;
   const walkStart = state.localY;
   scene!.onBeforeRenderObservable.add(() => {
@@ -524,6 +533,21 @@ async function main() {
       if (hand !== inHand) {
         inHand = hand;
         Object.assign(state, appearanceFor(equip, hand));
+        world.update({ ...state });
+      }
+      // Hands at work, given from the body: metres ahead, to its right, and over the floor.
+      if (step.work?.kind !== working) {
+        working = step.work?.kind;
+        const { kind, ahead = 0.4, right = 0, height = 0.9 } = step.work ?? {};
+        Object.assign(state, {
+          work: kind && {
+            kind: kind as CrewWorkKind,
+            key: `review-${kind}-${++works}`,
+            x: state.localX + right,
+            y: state.localY + ahead,
+            heightM: height,
+          },
+        });
         world.update({ ...state });
       }
       if (step.medkit !== using) {

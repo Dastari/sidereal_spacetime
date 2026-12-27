@@ -631,7 +631,10 @@ export function createStudyCrewOutfit(
       // A helmet on its way out does not move for the one that replaces it.
       const seconds = visor.set(open, !visorMoves || helmet.id !== visored);
       changed();
-      if (seconds) options.onVisor?.({ open, seconds });
+      if (seconds) {
+        crew.reachVisor(open);
+        options.onVisor?.({ open, seconds });
+      }
     } else if (recolor) options.onChange?.();
     visorOpen = open;
     if (options.face !== false) {

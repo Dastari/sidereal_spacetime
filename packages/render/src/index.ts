@@ -231,6 +231,7 @@ import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
+import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
   createVoxelHeldItem,
@@ -636,6 +637,8 @@ export type SceneState = {
   kneeling?: boolean;
   /** The latest vault of the own body (`visible_crew_stance`). */
   vault?: AcceptedVault;
+  /** What the own hands are busy with, from the moment of the click. */
+  work?: CrewWorkState;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
   dead?: boolean;
   vistaId?: string;
@@ -3251,8 +3254,15 @@ async function buildWorld(
       avatar.rotation.y +=
         angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
     } else {
+      const facing =
+        walking || state.reducedMotion
+          ? undefined
+          : workFacing(state.work, {
+              x: displayed.localX,
+              y: displayed.localY,
+            });
       avatar.rotation.y +=
-        angleDelta(avatar.rotation.y, desiredYaw) *
+        angleDelta(avatar.rotation.y, facing ?? desiredYaw) *
         (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
     }
     let cabinVisible = cabinIsVisible(cameraInterior, blend, !!focusedBodyId);
@@ -3346,6 +3356,7 @@ async function buildWorld(
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
+        work: shownWork(state.work, walkingElevation, shipRoot),
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,

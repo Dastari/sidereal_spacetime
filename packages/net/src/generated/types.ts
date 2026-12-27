@@ -1816,6 +1816,27 @@ export const CrewStanceReading = __t.object("CrewStanceReading", {
 });
 export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
 
+export const CrewWork = __t.object("CrewWork", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWork = __Infer<typeof CrewWork>;
+
+export const CrewWorkReading = __t.object("CrewWorkReading", {
+  characterId: __t.string(),
+  kind: __t.string(),
+  x: __t.f32(),
+  y: __t.f32(),
+  heightM: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewWorkReading = __Infer<typeof CrewWorkReading>;
+
 export const CurrencyChange = __t.object("CurrencyChange", {
   id: __t.string(),
   characterId: __t.string(),
@@ -8314,6 +8335,9 @@ export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
 
 export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
 export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
+
+export const VisibleCrewWork = __t.object("VisibleCrewWork", {});
+export type VisibleCrewWork = __Infer<typeof VisibleCrewWork>;
 
 export const VisibleDeliveryShips = __t.object("VisibleDeliveryShips", {});
 export type VisibleDeliveryShips = __Infer<typeof VisibleDeliveryShips>;
