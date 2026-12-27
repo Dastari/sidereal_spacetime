@@ -80,7 +80,11 @@ import { dyingLight } from "./dying-light";
 import { createRemoteDarkness } from "./remote-dark";
 import { createShipCovers, type ShipCovers } from "./ship-covers";
 import type { ShipWounds } from "@sidereal/sim/ship-wounds";
-import { createShipWoundLayer, type ShipWoundLayer } from "./ship-wounds";
+import {
+  createShipWoundLayer,
+  prepareShipWounds,
+  type ShipWoundLayer,
+} from "./ship-wounds";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
 import { engineLight, usesShipStructure } from "../structure/switch";
@@ -743,6 +747,7 @@ export function createRemoteShipExteriors(
   const markerSource = canAppear(createMarkerSource(scene));
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
+  prepareShipWounds(scene);
   /** Designs whose far version was asked for, and when the next may be. */
   const shellAsked = new WeakSet<RemoteExteriorPrototype>();
   let nextShell = 0;

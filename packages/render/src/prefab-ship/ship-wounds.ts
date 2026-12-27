@@ -6,7 +6,6 @@
  * Each wound looks once for the surface it lies on. No hull has to be built again.
  */
 import type { Scene } from "@babylonjs/core/scene";
-import { Ray } from "@babylonjs/core/Culling/ray";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -34,7 +33,9 @@ import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
-import { boxCut, cutPiece } from "./cut-piece";
+import { workOn } from "../frame-share";
+import { buildWhenQuiet } from "../shader-keeping";
+import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
@@ -403,6 +404,23 @@ function sourcesOf(scene: Scene): Sources {
   return found;
 }
 
+const prepared = new WeakSet<Scene>();
+/** The first hole of a game shows in the middle of a fight: its shaders are built before, in a quiet moment. */
+export function prepareShipWounds(scene: Scene) {
+  if (prepared.has(scene)) return;
+  prepared.add(scene);
+  let first: Mesh[] | undefined;
+  buildWhenQuiet(scene, () => {
+    if (!first) {
+      const { hole, stump, frames, slab } = sourcesOf(scene);
+      // All that is shown of them is copies, which have a shader of their own.
+      first = [hole, stump, frames[0]!, slab];
+      for (const mesh of first) mesh.createInstance("first").setEnabled(false);
+    }
+    return first;
+  });
+}
+
 const partKind = (component = ""): PartKind =>
   /cannon|gun|defense|turret|missile|torpedo|magazine/.test(component)
     ? "gun"
@@ -504,8 +522,12 @@ export function createShipWoundLayer(
     };
   };
   /** Places all over the hull, each in turn on the other side; the first is its middle. */
+  const over = new Map<number, Spot[]>();
   function allOver(count: number, salt: number) {
+    const known = over.get(salt);
+    if (known) return known;
     const spots = [spotAt([0, 0])];
+    over.set(salt, spots);
     for (let i = salt; i < salt + 90 && spots.length < count; i++) {
       const far = hull.radiusM * (0.2 + 0.75 * noise(i + 3)),
         angle = (spots.length % 2 ? 0 : Math.PI) + (noise(i + 61) - 0.5) * 2.4,
@@ -514,11 +536,26 @@ export function createShipWoundLayer(
     }
     return spots;
   }
+  const burntPlaces = () => allOver(11, 200),
+    lastBlasts = () => allOver(7, 0);
   const wreck = (now: number) =>
-    fx.scars(allOver(11, 200), hull.radiusM, now, node);
+    fx.scars(burntPlaces(), hull.radiusM, now, node);
+  let torn: readonly Torn[] | undefined;
+  const tornPlaces = () => (torn ??= findTorn());
+  /** All that takes long and does not wait for the first hit. */
+  const ahead = (function* (): Generator<void, void> {
+    prefabShipObjects(doc, catalog);
+    yield;
+    tornPlaces();
+    yield;
+    burntPlaces();
+    yield;
+    lastBlasts();
+  })();
+  let ready = false;
   /** Places where large pieces of the hull break off when it is lost: always the same ones, clear of all
    * that stands on the hull and apart from each other. */
-  function tornPlaces() {
+  function findTorn() {
     const R = hull.radiusM,
       count = R < 9 ? 4 : R < 20 ? 6 : 9,
       full = Math.min(4.1, Math.max(1.05, R * 0.19)),
@@ -568,9 +605,9 @@ export function createShipWoundLayer(
     return torn;
   }
   /** The places that are open already. */
-  let gaps: Torn[] = [];
+  let gaps: readonly Torn[] = [];
   function lostShip(now: number) {
-    const spots = allOver(7, 0),
+    const spots = lastBlasts(),
       core = now + 260 * spots.length + 500,
       R = hull.radiusM;
     fx.shipLost(root, spots, R, struck, now, node);
@@ -642,32 +679,6 @@ export function createShipWoundLayer(
       () => !sample.isDisposed(),
     ).then(() => sample.dispose());
   }
-  /** The first surface of the ship along a line in its own frame. */
-  function surface(from: Vector3, along: Vector3, reach: number) {
-    root.computeWorldMatrix(true);
-    const world = root.getWorldMatrix(),
-      ray = new Ray(
-        Vector3.TransformCoordinates(from, world),
-        Vector3.TransformNormal(along, world).normalize(),
-        reach,
-      );
-    const hit = scene.pickWithRay(
-      ray,
-      (mesh) =>
-        mesh.isEnabled() &&
-        mesh.getTotalVertices() > 0 &&
-        mesh.isDescendantOf(root) &&
-        !mesh.isDescendantOf(node),
-    );
-    const normal = hit?.hit && hit.getNormal(true, false);
-    if (!hit?.pickedPoint || !normal) return;
-    const back = world.clone().invert();
-    const n = Vector3.TransformNormal(normal, back).normalize();
-    return {
-      at: Vector3.TransformCoordinates(hit.pickedPoint, back),
-      normal: Vector3.Dot(n, along) > 0 ? n.negate() : n,
-    };
-  }
   function putHole(id: string, spot: { at: Vector3; turn: Quaternion }) {
     let mesh = placed.get(id);
     if (!mesh) {
@@ -678,8 +689,13 @@ export function createShipWoundLayer(
     mesh.rotationQuaternion!.copyFrom(spot.turn);
     return mesh;
   }
-  /** Looks at the surface in the middle and around it, one look at each call; true when it is there. */
-  function placeHole(id: string, x: number, y: number, torn?: Torn) {
+  /** Looks at the surface in the middle and around it, in small steps. */
+  function* placeHole(
+    id: string,
+    x: number,
+    y: number,
+    torn?: Torn,
+  ): Generator<void, void> {
     const n = hullOutward(hull, [x, y]),
       out = inShip(n, 0),
       roof = hullSurfaceAt(hull, [x, y]) ?? 2.4,
@@ -701,47 +717,51 @@ export function createShipWoundLayer(
       reach = flight ? 7 : 2.6,
       side = inShip([-n[1], n[0]], 0),
       rise = Vector3.Cross(along, side).normalize();
-    let spot: ReturnType<typeof surface>,
-      look = 0;
-    return () => {
+    const radius = torn ? torn.half[1] * 0.7 : HOLE_RADIUS_M * 0.6,
+      end = from.add(along.scale(reach)),
+      middle = Vector3.Center(from, end),
+      half = (axis: "x" | "y" | "z") =>
+        Math.abs(end[axis] - from[axis]) / 2 + radius + 0.05,
+      surface = yield* surfaceNear(
+        ...([root, node] as const),
+        boxCut(
+          ...([middle, half("x"), half("z")] as const),
+          ...([middle.y - half("y"), middle.y + half("y")] as const),
+        ),
+      ),
+      spot =
+        surface(from, along) ??
+        (flight
+          ? { at: inShip([x, y], roof), normal: along.negate() }
+          : undefined);
+    if (!spot) return;
+    // Somewhere between the surface it lies on and the way it looks best.
+    if (flight)
+      spot.normal = spot.normal.scale(0.45).add(along.scale(-0.55)).normalize();
+    // It lies on the highest bump under it, or that would stand in the hole.
+    for (let look = 1; look < 7; look++) {
       const a = (look / 6) * Math.PI * 2,
-        far = look ? (torn ? torn.half[1] * 0.7 : HOLE_RADIUS_M * 0.6) : 0,
         found = surface(
           from
-            .add(side.scale(Math.cos(a) * far))
-            .add(rise.scale(Math.sin(a) * far)),
+            .add(side.scale(Math.cos(a) * radius))
+            .add(rise.scale(Math.sin(a) * radius)),
           along,
-          reach,
         );
-      if (!look) {
-        spot = found;
-        if (!spot && !flight) return true;
-        spot ??= { at: inShip([x, y], roof), normal: along.negate() };
-        // Somewhere between the surface it lies on and the way it looks best.
-        if (flight)
-          spot.normal = spot.normal
-            .scale(0.45)
-            .add(along.scale(-0.55))
-            .normalize();
-      } else if (spot && found) {
-        // It lies on the highest bump under it, or that would stand in the hole.
-        const up = Vector3.Dot(found.at.subtract(spot.at), spot.normal);
-        if (up > 0 && up < (torn ? 0.8 : 0.35))
-          spot.at.addInPlace(spot.normal.scale(up));
-      }
-      if (++look < 7) return false;
-      const turn = new Quaternion();
-      Quaternion.FromUnitVectorsToRef(Vector3.Forward(), spot!.normal, turn);
-      turn.multiplyInPlace(
-        Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
-      );
-      const lies = { at: spot!.at.add(spot!.normal.scale(0.02)), turn };
-      spots.set(`${shown}|${id}`, lies);
-      const mesh = putHole(id, lies);
-      if (torn) mesh.scaling.setAll(torn.half[1] / HOLE_RADIUS_M);
-      else mesh.scaling.setAll(0.85 + 0.45 * seed);
-      return true;
-    };
+      if (!found) continue;
+      const up = Vector3.Dot(found.at.subtract(spot.at), spot.normal);
+      if (up > 0 && up < (torn ? 0.8 : 0.35))
+        spot.at.addInPlace(spot.normal.scale(up));
+    }
+    const turn = new Quaternion();
+    Quaternion.FromUnitVectorsToRef(Vector3.Forward(), spot.normal, turn);
+    turn.multiplyInPlace(
+      Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
+    );
+    const lies = { at: spot.at.add(spot.normal.scale(0.02)), turn };
+    spots.set(`${shown}|${id}`, lies);
+    const mesh = putHole(id, lies);
+    if (torn) mesh.scaling.setAll(torn.half[1] / HOLE_RADIUS_M);
+    else mesh.scaling.setAll(0.85 + 0.45 * seed);
   }
   function placeStump(id: string, mountId: string, news: boolean, now: number) {
     const part = prefabShipObjects(doc, catalog).find(
@@ -832,7 +852,7 @@ export function createShipWoundLayer(
           ),
           lastsMs: 7000 + 3000 * noise(middle[0] + 17),
         },
-        ...([now, 0.35 + size * 0.14] as const),
+        0.35 + size * 0.14,
       );
     }
     for (let i = 0; i < FLYING; i++) {
@@ -866,8 +886,8 @@ export function createShipWoundLayer(
     lost: (id: string) => `lost:${id}`,
     gap: ({ at }: Torn) => `gap:${at[0]},${at[1]}`,
   };
-  /** One look for a surface in each frame, so that a salvo never holds up the picture. */
-  let queue: (() => boolean)[] = [];
+  /** A few steps in each picture, so that a salvo never holds it up. */
+  let queue: Iterator<void>[] = [];
   function plan(news: ReadonlySet<string>, now: number, moved = false) {
     const keep = new Set([
       ...wounds.holes.map(idOf.hole),
@@ -982,10 +1002,11 @@ export function createShipWoundLayer(
         changed = true;
       }
       if (enabled && queue.length) {
-        if (queue[0]!()) queue.shift();
+        while (queue.length && workOn(scene, queue[0]!)) queue.shift();
         changed = true;
       }
       if (pieces.step(now)) changed = true;
+      if (enabled && !ready) ready = workOn(scene, ahead);
       const result = changed;
       changed = false;
       return result;
