@@ -66,7 +66,9 @@ const EQUIPMENT: Record<StationRoomStyle, string[]> = {
 };
 
 /** People read or use these: not behind a cupboard. */
-const FOR_HANDS = /^bay\.(fire|power|screen|battery)/;
+const FOR_HANDS = /^bay\.(fire|power|screen|battery)/,
+  /** Nor is an air grille. It looks like the door of a store. */
+  BREATHES = /^bay\.vent/;
 
 /**
  * A wall of calm wide plates with service plates, pilasters and equipment
@@ -108,11 +110,9 @@ export function wallRun(
           (id) =>
             !ids.slice(-3).some(([old]) => old === id) &&
             (open || !FOR_HANDS.test(id)),
-        );
-      add(
-        kinds[Math.floor(random() * kinds.length)] ?? "face.wall.service.2",
-        2,
-      );
+        ),
+        id = kinds[Math.floor(random() * kinds.length)];
+      add(id && (open || !BREATHES.test(id)) ? id : "face.wall.service.2", 2);
     } else if (calm && left >= 4 && random() < 0.4 && free(2))
       add("face.wall.service.2", 2);
     else if (
