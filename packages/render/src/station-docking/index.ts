@@ -969,8 +969,11 @@ export function createStationDockingView(
       liftM = 0,
       /** There is time to prepare the docks of a station that is still far away. */
       quiet = false,
+      /** Prepare the fittings behind the incomplete exterior without drawing them. */
+      assembling = false,
     ): boolean {
       const near =
+        !assembling &&
         state &&
         Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
           VISIBLE_M;

@@ -751,7 +751,12 @@ export type StationPieceSet = typeof plain & {
     solid: StationSink,
     clear: StationSink,
     /** `free`: nothing stands on it yet, so its lamps are out. */
-    spec: { row: StationFurnishRow; far?: boolean; free?: boolean },
+    spec: {
+      row: StationFurnishRow;
+      far?: boolean;
+      free?: boolean;
+      underGuide?: boolean;
+    },
   ) => void;
   /** What stands round a station outside, in the frame of the station. */
   scenery?: (sink: StationSink, row: StationOutsideRow, far?: boolean) => void;

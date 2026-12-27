@@ -170,6 +170,24 @@ it("polls an empty chart without repainting and shows the first new contact", ()
   expect(chart.revision()).not.toBe(seen);
 });
 
+it("moves with every picture only while a sensor ping runs over it", () => {
+  let now = 1000;
+  const chartPings = vi.fn<NonNullable<GameUIActions["chartPings"]>>(() => []);
+  const { chart } = open({ chartPings }, {});
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const still = chart.revision();
+  now += 16;
+  expect(chart.revision()).toBe(still);
+  chartPings.mockReturnValue([{ x: 0, y: 0, front: 900, light: 0.8 }]);
+  const runs = chart.revision();
+  now += 16;
+  expect(chart.revision()).not.toBe(runs);
+  chartPings.mockReturnValue([]);
+  const over = chart.revision();
+  now += 16;
+  expect(chart.revision()).toBe(over);
+});
+
 it("tracks the broadcast station and the saved bilateral verdict through Show all, war and withdrawal", () => {
   const sentinel = { factionId: "fed", distanceM: 6000, x: 6000, y: 0 };
   const { show, click, circles } = open({}, {

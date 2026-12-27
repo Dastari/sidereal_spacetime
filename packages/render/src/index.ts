@@ -209,6 +209,7 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+export type { SensorPing } from "./sensor-ping";
 import { createMining, type MiningSceneState } from "./mining";
 export type { MiningBeamSceneState, MiningSceneState } from "./mining";
 export type { SalvageDroneSceneState } from "./salvage-drones";
@@ -297,7 +298,7 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
-import { frameWork } from "./interface-work";
+import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
@@ -444,6 +445,7 @@ import {
 import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createSensorPings, type SensorPing } from "./sensor-ping";
 import { stormInterference } from "./screen-effects/interference";
 import { createScreenEffects } from "./screen-effects/pass";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
@@ -577,6 +579,9 @@ export type SceneState = {
   shieldImpacts?: readonly ShieldImpactEvent[];
   /** Lightning that goes for ships in view (`visible_ship_lightning`). */
   shipLightning?: readonly ShipStrike[];
+  /** Sensor pings that run now (`visible_sensor_pings`), and the ships that are marked as enemies. */
+  sensorPings?: readonly SensorPing[];
+  hostileShips?: ReadonlySet<string>;
   repairBays?: readonly {
     shipId: string;
     deviceId: string;
@@ -1139,6 +1144,7 @@ async function buildWorld(
   >;
   let inTheLight: ReadonlySet<string> = new Set();
   const jumpWaves = createJumpWaves(scene);
+  const sensorPings = createSensorPings(scene);
   const jumpStretches = createJumpStretches();
   const screenEffects = createScreenEffects(scene);
   /** What the player's body and tools ask for, and what the ambient area they are in does (#1711). */
@@ -1194,6 +1200,37 @@ async function buildWorld(
     }
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
+  };
+  let pingPrepared = false;
+  /** True while one is drawn. */
+  const showSensorPings = () => {
+    if (!pingPrepared && performance.now() >= quietAt)
+      pingPrepared = sensorPings.prepare();
+    const hulls = () => fogHulls(displayed),
+      own = state.sensorPings?.length
+        ? hulls().find(({ id }) => id === "own")
+        : undefined;
+    return sensorPings.update({
+      ...{ pings: state.sensorPings ?? [], nowMs: Date.now() },
+      ...{ x: displayed.x, y: displayed.y, heading: displayed.heading },
+      own: {
+        shipId: state.mountShipId,
+        ...{ length: (own?.lengthM ?? 12) / 2, width: (own?.widthM ?? 8) / 2 },
+      },
+      hullOf(id) {
+        const hull = hulls().find((h) => h.id === id);
+        return (
+          hull && {
+            ...{ length: hull.lengthM / 2, width: hull.widthM / 2 },
+            heading: hull.heading,
+          }
+        );
+      },
+      hostile: (id) => !!state.hostileShips?.has(id),
+      fog: environment.area?.ambience.fog,
+      calm: state.reducedFlash ?? state.reducedMotion,
+      hidden: environment.jumpCovers || surround.complete,
+    });
   };
   /** Every hull that is drawn now, for the fog it moves. */
   const fogHulls = (at: { x: number; y: number }): FogHull[] => [
@@ -3078,7 +3115,8 @@ async function buildWorld(
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
-    const meter = frameWork.get(scene);
+    const meter = frameWork.get(scene),
+      mark = meter && jumpWork.get(scene);
     const motionStart = meter ? performance.now() : 0;
     // All ship, actor and camera transforms share this render-only time line.
     if (
@@ -3800,6 +3838,7 @@ async function buildWorld(
         dt,
         plainMining,
       );
+    mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -3856,6 +3895,7 @@ async function buildWorld(
         fields: ambienceLooksIn(area.ambience.backdrop),
         ...{ x: displayed.x, y: displayed.y },
       });
+    mark?.("other");
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -3967,6 +4007,7 @@ async function buildWorld(
       dt,
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
+    mark?.("stations");
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -3985,6 +4026,9 @@ async function buildWorld(
         performance.now() >= quietAt,
         Date.now(),
         state.reducedMotion || state.reducedFlash,
+        environment.jumpCovers ||
+          !!jumpNow() ||
+          state.transitSpeed !== undefined,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -3994,6 +4038,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
       jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
@@ -4005,6 +4050,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
+    mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     // Body effects, hazards and darkness remain at every quality.
@@ -4041,6 +4087,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    mark?.("ships");
     remoteShips?.update(
       {
         x: displayed.x,
@@ -4059,6 +4106,7 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    mark?.("other");
     // Their own ship stands in the hangar with whoever walks there.
     const standing = docksNow?.landed ?? [];
     remoteShips?.group.setEnabled(
@@ -4127,6 +4175,9 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
+        !!docksNow &&
+          !insideStation &&
+          stationExteriors.assembling(docksNow.stationId),
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4175,6 +4226,10 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    if (showSensorPings()) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     // From outside in a suit the own ship is drawn as any other ship.
     const ownHull =
       prefabBinding && vesselPresented ? state.mountShipId : undefined;
@@ -6156,6 +6211,7 @@ async function buildWorld(
       buoys.dispose();
       jumpGates.dispose();
       jumpWaves.dispose();
+      sensorPings.dispose();
       screenEffects.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
