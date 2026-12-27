@@ -8,8 +8,10 @@ import {
   STATION_PLANS,
   STATION_CORE_PLAN,
   RETIRED_SHIPS,
+  BASTION_REPAIR_FIT,
   FED_SENTINEL,
 } from "@sidereal/content/prefabs";
+import { WAYFARER_ACCESS_SOURCE } from "@sidereal/content/wayfarer-access-profile";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createPrefabShipView } from "../packages/render/src/prefab-ship/ship-view";
 import { fleetAsset } from "../packages/render/src/prefab-ship/fleet-test-assets";
@@ -99,9 +101,15 @@ for (const doc of [
   STATION_CORE_PLAN,
   ...RETIRED_SHIPS,
   FED_SENTINEL,
+  BASTION_REPAIR_FIT,
+  WAYFARER_ACCESS_SOURCE,
 ]) {
-  if (process.argv.length > 2 && !process.argv.slice(2).includes(doc.id))
-    continue;
+  // These two published variants share ids with the current stock designs.
+  const id =
+    doc === BASTION_REPAIR_FIT || doc === WAYFARER_ACCESS_SOURCE
+      ? doc.id + "@" + doc.revision
+      : doc.id;
+  if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   const start = performance.now();
   const engine = new NullEngine(),
     scene = new Scene(engine);
@@ -114,7 +122,7 @@ for (const doc of [
     });
     for (const mode of ["deck", "flight"] as const) {
       view.setView(mode);
-      const place = doc.id + "/" + mode;
+      const place = id + "/" + mode;
       const objects = new Map<string, Placement>();
       for (const mesh of view.root.getChildMeshes()) {
         if (
@@ -236,7 +244,7 @@ for (const doc of [
       );
     }
     view.dispose();
-    console.error(doc.id, Math.round(performance.now() - start), "ms");
+    console.error(id, Math.round(performance.now() - start), "ms");
   } finally {
     engine.dispose();
   }
