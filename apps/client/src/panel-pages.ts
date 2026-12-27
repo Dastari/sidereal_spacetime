@@ -6,6 +6,7 @@ import {
   createBerthsSource,
   createCamerasSource,
   createMapSource,
+  createVitalsSource,
   type ScreenSource,
   type WirableCamera,
 } from "@sidereal/canvas-ui/screens";
@@ -22,6 +23,7 @@ export function createPanelPages(host: {
   /** Where the player is: on this station, or in a ship with this plan. */
   here(): object | undefined;
   places(): readonly PageScreenPlace[];
+  vitals?: Parameters<typeof createVitalsSource>[0];
   berths(): readonly BerthNow[] | undefined;
   /** What a camera panel offers. Undefined: the server tells this player nothing. */
   cameras(screenId: string): CamerasNow | undefined;
@@ -50,6 +52,8 @@ export function createPanelPages(host: {
     const station = host.station();
     if (!station) return undefined;
     const { plan } = station;
+    if (page === "vitals")
+      return createVitalsSource(host.vitals ?? (() => undefined));
     if (page === "berths") {
       const berths = plan.berths.filter(({ kind }) => kind !== "eva");
       return createBerthsSource(() => {
