@@ -7,7 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { machineTechnology, machineTool } from "@sidereal/content/factory";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   lineCrateId,
@@ -30,6 +30,8 @@ import { drawOverhead } from "./overhead";
 import { createLinePlan, type LinePlan } from "./plan";
 
 const theme = "federation";
+/** So much of a frame may go into the catalogue. The models of a line take longer to come. */
+const CATALOG_MS = 3;
 const assetUrl = (path: string) => "/assets/factory/" + path;
 
 type Models = {
@@ -210,21 +212,21 @@ export function createFactoryScene(
   onMesh: (mesh: AbstractMesh, casts: boolean) => void = () => {},
   url = assetUrl,
 ) {
-  const catalog = manufacturingCatalog();
   type Line = ReturnType<typeof createLine>;
   /** `before`: how it looked before somebody built, until the new one is here. */
   const lines = new Map<
     string,
     { layoutJson: string; line: Line; before?: Line }
   >();
-  const live = createLiveLines(catalog);
+  /** Most ships and many places have no line at all: made for the first one. */
+  let live: ReturnType<typeof createLiveLines> | undefined;
   let models: Promise<Models> | undefined;
   const load = () =>
     (models ??= Promise.all([
       loadPieceShapes(scene, url, theme),
       loadStock(scene, url),
     ]).then(([shapes, stock]) => ({ shapes, stock })));
-  let running: ReturnType<typeof live.update> = new Map();
+  let running: ReadonlyMap<string, LiveLine> = new Map();
   let seconds = 0;
   let drawn = "";
   const group = new TransformNode("factory lines", scene);
@@ -268,6 +270,11 @@ export function createFactoryScene(
           ),
       );
       if (!here.length && !lines.size) return was !== plans;
+      if (!live) {
+        const catalog = sharedCatalog(CATALOG_MS);
+        if (!catalog) return was !== plans;
+        live = createLiveLines(catalog);
+      }
       seconds += dt;
       const now = (running = live.update(here, localMs, dt));
       for (const [id, known] of lines)
