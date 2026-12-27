@@ -9,8 +9,9 @@
  * The second one is the last step of the client build: it removes the plain
  * files again where the `.br` file is enough, two thirds of a release (#1425).
  *
- * Encoded bytes are cached by content hash under node_modules/.cache so a
- * rebuild only pays for files whose bytes changed. A sidecar is skipped when
+ * Encoded bytes are cached by content hash and Brotli settings under
+ * node_modules/.cache, so a rebuild only pays for files whose bytes changed and
+ * an old cache never hands out files made with other settings (#2158). A sidecar is skipped when
  * compression would not save at least 5% or the file is under 1 KiB.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -47,17 +48,30 @@ async function* walk(folder) {
   }
 }
 
+function settingsFor(size, extension) {
+  return {
+    // The largest meshes favour a faster brotli level; everything else gets the best ratio.
+    quality: size > 8 * 1024 * 1024 ? 9 : 11,
+    mode:
+      extension === ".glb" || extension === ".wasm" || extension === ".snp"
+        ? constants.BROTLI_MODE_GENERIC
+        : constants.BROTLI_MODE_TEXT,
+  };
+}
+
+/** The name of a cache entry: the bytes and the settings they are packed with. */
+export function cacheName(hash, size, extension) {
+  const { quality, mode } = settingsFor(size, extension);
+  return `${hash}-q${quality}m${mode}.br`;
+}
+
 async function encode(bytes, extension) {
-  // The largest meshes favour a faster brotli level; everything else gets the best ratio.
-  const quality = bytes.length > 8 * 1024 * 1024 ? 9 : 11;
+  const { quality, mode } = settingsFor(bytes.length, extension);
   return brotli(bytes, {
     params: {
       [constants.BROTLI_PARAM_QUALITY]: quality,
       [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
-      [constants.BROTLI_PARAM_MODE]:
-        extension === ".glb" || extension === ".wasm" || extension === ".snp"
-          ? constants.BROTLI_MODE_GENERIC
-          : constants.BROTLI_MODE_TEXT,
+      [constants.BROTLI_PARAM_MODE]: mode,
     },
   });
 }
@@ -74,7 +88,7 @@ async function publish(cached, output) {
 }
 
 async function cachedEncoding(cache, key, bytes, extension) {
-  const cached = join(resolve(cache), key) + ".br";
+  const cached = join(resolve(cache), cacheName(key, bytes.length, extension));
   let work = inFlight.get(cached);
   if (!work) {
     work = (async () => {

@@ -14,10 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
-import { precompress } from "./precompress_assets.mjs";
+import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+import { cacheName, precompress } from "./precompress_assets.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const entry = (bytes) => cacheName(sha(bytes), bytes.length, ".glb");
 const deferred = () => {
   let resolve;
   const promise = new Promise((r) => (resolve = r));
@@ -40,7 +41,7 @@ async function fixture(t, duplicates = 12) {
 async function verify(f, summary) {
   assert.equal(summary.files, f.files.length);
   assert.equal(summary.sidecars, f.files.length);
-  const cached = await readFile(join(f.cache, sha(f.bytes) + ".br"));
+  const cached = await readFile(join(f.cache, entry(f.bytes)));
   assert.equal(sha(brotliDecompressSync(cached)), sha(f.bytes));
   for (const file of f.files)
     assert.deepEqual(await readFile(file + ".br"), cached);
@@ -55,7 +56,7 @@ test("duplicate producers never expose partial cache entries and share one in-pr
   const originalWrite = fs.promises.writeFile;
   let writes = 0,
     peer;
-  const cachedBr = join(f.cache, sha(f.bytes) + ".br");
+  const cachedBr = join(f.cache, entry(f.bytes));
   // Hold the actual writer after opening/truncating its destination. Workers may continue
   // reading the same key. The old direct publication exposes an empty final entry here.
   fs.promises.writeFile = async (path, data, options) => {
@@ -165,7 +166,7 @@ test(
     });
     try {
       assert.equal(await paused, "paused");
-      await assert.rejects(readFile(join(f.cache, sha(f.bytes) + ".br")), {
+      await assert.rejects(readFile(join(f.cache, entry(f.bytes))), {
         code: "ENOENT",
       });
       const peer = await fixture(t, 4);
@@ -192,7 +193,7 @@ for (const damage of ["empty", "truncated", "wrong content"])
         : damage === "truncated"
           ? brotliCompressSync(f.bytes).subarray(0, 3)
           : brotliCompressSync(Buffer.alloc(f.bytes.length, 66));
-    await writeFile(join(f.cache, sha(f.bytes) + ".br"), corrupt);
+    await writeFile(join(f.cache, entry(f.bytes)), corrupt);
     await verify(f, await precompress(f.folder, { cache: f.cache }));
     assert.ok((await readdir(f.cache)).every((name) => !name.endsWith(".tmp")));
   });
@@ -200,7 +201,23 @@ for (const damage of ["empty", "truncated", "wrong content"])
 test("warm valid cache preserves exact encoded bytes without republishing", async (t) => {
   const f = await fixture(t, 4);
   const br = brotliCompressSync(f.bytes);
-  await writeFile(join(f.cache, sha(f.bytes) + ".br"), br);
+  await writeFile(join(f.cache, entry(f.bytes)), br);
   await verify(f, await precompress(f.folder, { cache: f.cache }));
   assert.deepEqual(await readFile(f.files[0] + ".br"), br);
+});
+
+test("an entry packed with other settings is not used", async (t) => {
+  const f = await fixture(t, 1);
+  const old = brotliCompressSync(f.bytes, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 0 },
+  });
+  const current = entry(f.bytes);
+  for (const name of [`${sha(f.bytes)}.br`, current.replace("-q11", "-q9")])
+    await writeFile(join(f.cache, name), old);
+  await verify(f, await precompress(f.folder, { cache: f.cache }));
+  const seeded = await readFile(f.files[0] + ".br");
+  assert.notDeepEqual(seeded, old);
+  const empty = await fixture(t, 1);
+  await precompress(empty.folder, { cache: empty.cache });
+  assert.deepEqual(seeded, await readFile(empty.files[0] + ".br"));
 });
