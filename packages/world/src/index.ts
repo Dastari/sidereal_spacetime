@@ -1,3 +1,4 @@
+import {rememberScans,scannerMemory,rememberedEcho,ownScannerHistory as scanHistory} from "./scanner-memory";
 import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
@@ -1317,6 +1318,7 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    scannerMemory,
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
@@ -3340,6 +3342,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
+      rememberScans(ctx,connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
@@ -4220,10 +4223,15 @@ export const visibleShieldImpacts = db.view(
     ...stationDefence.visibleStationShieldImpacts(ctx),
   ]),
 );
+export const ownScannerHistory=db.view(
+  {name:"own_scanner_history",public:true},
+  t.array(rememberedEcho),
+  auth.gameView(scanHistory),
+);
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
   t.array(scannerPlotProjection),
-  auth.gameView(shipMountActivations.ownScannerPlot),
+  auth.gameView(ctx=>shipMountActivations.ownScannerPlot(ctx)),
 );
 export const ownTargetIntel = db.view(
   { name: "own_target_intel", public: true },

@@ -1,3 +1,4 @@
+import {echoClip,ageOf,type EchoAge} from "./sensor-echoes";
 import { routeDanger } from "@sidereal/sim/route-danger";
 import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
 import { fixedPicture } from "./ink";
@@ -47,7 +48,7 @@ import {
 } from "@sidereal/sim/exploration";
 
 type Point = { x: number; y: number };
-export type ChartContact = Point & {
+export type ChartContact = Point & EchoAge & {
   shipId: string;
   name: string;
   faction: string;
@@ -850,6 +851,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         distant: true,
         heading: 0,
         name:
+          (echo.seenMs ? ageOf(echo.seenMs)+" · " : "") +
           (echo.station ? "Station · " : "") +
           echo.channel +
           " · ~" +
@@ -1067,12 +1069,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.translate(at.x, at.y);
     if (q.distant) {
+      echoClip(c,q);
       c.rotate(Math.PI / 4);
       c.fillStyle = MAP_PAPER;
       c.fillRect(-8, -8, 16, 16);
       c.strokeRect(-8, -8, 16, 16);
       c.fillStyle = tone;
-      c.fillRect(-3, -3, 6, 6);
+      if(!q.seenMs)c.fillRect(-3, -3, 6, 6);
     } else {
       c.rotate(-q.heading);
       c.fillStyle = MAP_PAPER;

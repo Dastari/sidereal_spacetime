@@ -1,3 +1,4 @@
+import {flightEchoes} from "./sensor-contacts";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -6674,6 +6675,11 @@ export default function App({
                     takeInHand();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
+                  },
+                  sensorContacts:()=>{
+                    const conn=connection.current,{ship,uiState}=live.current,nav=uiState.tactical;
+                    if(!conn?.isActive||!ship||!nav||uiState.x===undefined||uiState.y===undefined)return [];
+                    return flightEchoes(conn,nav.characterId,nav.systemId,ship.id,{x:uiState.x,y:uiState.y});
                   },
                   chartContacts: () => {
                     const conn = connection.current;

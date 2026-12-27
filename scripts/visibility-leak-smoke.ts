@@ -153,6 +153,7 @@ const PRIVATE_TABLES = [
   "factory_crane",
   "station_crane_orders",
   "scanner_mark_key",
+  "scanner_memory",
   "lasting_secret",
   "area_pass_switch",
   "crew_pass_switch",

@@ -1,0 +1,44 @@
+import {test,expect} from "vitest";
+import * as world from "./index";
+import {FED_WREN_PLAN_PIN} from "./prefab-ship-pins";
+import {pilotedShip} from "./pilot-test-support";
+import {recordFixes} from "./scanner-memory";
+import {shipMotionOf} from "./ship-motion";
+import {saveShipMotion} from "./ship-place";
+import {spatialCell} from "@sidereal/sim/spatial-cells";
+
+test("an unchanged plot does not write again, a loss freezes once and the log stays small",()=>{
+ const hits=Array.from({length:50},(_,i)=>({contactId:"fix"+i,x:100*i,y:500,channel:"EM",station:false,systemId:"home"}));
+ const scan=recordFixes(undefined,hits,1);
+ expect(JSON.parse(scan)).toHaveLength(32);
+ expect(recordFixes(scan,hits,2500)).toBe(scan);
+ const faded=recordFixes(scan,[],3000);
+ expect(JSON.parse(faded)[0].seenMs).toBe(3000);
+ expect(recordFixes(faded,[],5000)).toBe(faded);
+ expect(recordFixes(faded,hits,6000)).toBe(scan);
+});
+test("standing up keeps the powered plot and a lost contact stays frozen for only its reader",()=>{
+ const w=pilotedShip("scan-history",FED_WREN_PLAN_PIN),other=w.connectDevPlayer("scan-other"),second=w.enterPlayer(other,"Other");
+ const place=(distance:number)=>{
+   w.operator(ctx=>{
+   const at={...shipMotionOf(ctx.db,second.shipId)!,x:w.motion().x,y:w.motion().y+distance};
+   const cell=spatialCell(at);
+   saveShipMotion(ctx.db,{...at,cellX:BigInt(cell.cellX),cellY:BigInt(cell.cellY)});
+   });
+   w.stepWorldTicks(24);
+ };
+ w.move({heading:0,omega:0});
+ const read=(auth=w.pilot.auth)=>w.harness.withReducerTx(auth,ctx=>({plot:world.ownScannerPlot(ctx)[0],history:world.ownScannerHistory(ctx)}));
+ place(550);
+ const live=read().plot!.echoes[0]!;
+ expect(live).toBeDefined();
+ expect(live.contactId).not.toContain(second.shipId);
+ w.helm(false);
+ expect(read().plot!.echoes).toContainEqual(live);
+ place(25000);
+ const known=read().history.find((e)=>e.contactId===live.contactId);
+ expect(known).toMatchObject({x:live.x,y:live.y,seenMs:expect.any(Number)});
+ expect(read(other.auth).history).not.toContainEqual(known);
+ place(35000);
+ expect(read().history).toContainEqual(known);
+});

@@ -1,3 +1,4 @@
+import {sensorPicture} from "./sensor-contacts";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
   decodeExplorationChunk,
@@ -71,7 +72,7 @@ export function openExploration(
     })
     .subscribe([
       tables.ownExplorationChunks,
-      tables.ownScannerPlot,
+
       tables.ownGiantDiscoveries,
     ]);
   return {
@@ -89,8 +90,7 @@ export function openExploration(
     },
     get scanner() {
       if (ready && !closed && sourceId) {
-        const row = c.db.ownScannerPlot.sourceId.find(sourceId);
-        if (row?.systemId === systemId) return row;
+        return sensorPicture(c,characterId,systemId,sourceId);
       }
     },
     get ready() {

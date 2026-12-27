@@ -1,5 +1,6 @@
 import { powerSignal } from "./shown-figures";
-import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
+import { giantKnownTo } from "./giant-discovery";
+import { isShipCrew } from "./ship-crew-access";
 import { shipPart } from "./ship-parts-kept";
 import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
@@ -2005,8 +2006,12 @@ export function setShipFireMode(
 
 // Start with the admitted observer's own pose. A map pan, an EVA body or
 // an unoccupied alternate ship can never move the sensor origin.
-function workingScanners(ctx: ReadContext, longRange: boolean) {
-  const [access] = ownGameShipAccess(ctx);
+function workingScanners(ctx: ReadContext, longRange: boolean, remote?:{shipId:string;characterId:string}) {
+  let access: {shipId:string;characterId:string}|undefined = remote ?? ownGameShipAccess(ctx)[0];
+  if(!access && ctx.db.constructionPassengerVisit) {
+    const actor = activeCharacterFor(ctx.db,ctx.sender);
+    if(actor?.connected && isShipCrew(ctx,actor,actor.shipId)) access={shipId:actor.shipId,characterId:actor.id};
+  }
   if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
   const { shipId, characterId } = access;
   // Nobody to scan: the own position, which changes at every step of a flight, is not read.
@@ -2291,7 +2296,7 @@ function fittedSignature(
 
 // Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
 // reading target fittings. Round only the final display coordinates.
-export function ownScannerPlot(ctx: ReadContext) {
+export function ownScannerPlot(ctx: ReadContext, scenes?: Map<string,ReturnType<typeof signalsFor>>) {
   const working = workingScanners(ctx, true);
   // The own ship is always among the ships somebody admitted may see.
   if (!working || !visibleShipIds(ctx).includes(working.shipId)) return [];
@@ -2299,20 +2304,27 @@ export function ownScannerPlot(ctx: ReadContext) {
     { doc } = rig;
   const at = shipMotionOf(ctx.db, working.shipId);
   if (!at) return [];
-  const { ships, bodies, signatureOf } = signalsFor(ctx, at.systemId);
+  let scene=scenes?.get(at.systemId);
+  if(!scene){
+    scene=signalsFor(ctx,at.systemId);
+    scenes?.set(at.systemId,scene);
+  }
+  const { ships,bodies,signatureOf }=scene;
   const own = ships.find((ship) => ship.shipId === working.shipId);
   if (!own) return [];
   const source: ShipMotionRow = own;
   const past = sightPastGiants(ctx.db, source.systemId, () => source, true);
+  const share = areaRulesReader(ctx.db)(source).sensorShare;
   const arcs = scan.map((arc) => {
     const [x, y] = mountOrigin(doc, arc);
     const { boresightRad, arcDeg, rangeM } = arc;
-    return { x, y, boresightRad, arcDeg, rangeM };
+    return { x, y, boresightRad, arcDeg, rangeM:rangeM*share };
   });
   // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
   // the position of `at` changes at every step, and the plot would run again with it.
-  const share = areaRulesReader(ctx.db)(source).sensorShare;
   const receivers = scan.map((arc) => ({
+    origin:shipToWorld(source,mountOrigin(doc,arc)),
+    rangeSq:(arc.rangeM*share)**2,
     arc,
     sensitivity:
       SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
@@ -2325,20 +2337,12 @@ export function ownScannerPlot(ctx: ReadContext) {
   ) {
     if (!mark) return;
     let signal;
-    for (const { arc, sensitivity } of receivers) {
-      if (scanBearing(source, doc, arc, point) === undefined) continue;
-      signal ??= signatureOf(id, station, () =>
-        targetSignature(ctx, id, station, now()),
-      );
-      const { channel, fraction } = resolveSignal(signal, sensitivity);
-      if (
-        scanBearing(
-          source,
-          doc,
-          { ...arc, rangeM: arc.rangeM * fraction * share },
-          point,
-        ) !== undefined
-      )
+    for (const { arc, sensitivity,origin:[mx,my],rangeSq } of receivers) {
+      const dx=mx-point.x,dy=point.y-my,d2=dx*dx+dy*dy;
+      if (d2 > rangeSq || (arc.arcDeg<360 && !arcAllows(arc,Math.atan2(dx,dy)-source.heading))) continue;
+      signal ??= signatureOf(id, station, () => targetSignature(ctx, id, station, now()));
+      const {channel,fraction}=resolveSignal(signal,sensitivity);
+      if(d2<=rangeSq*fraction*fraction)
         return {
           channel,
           station,
@@ -2353,16 +2357,13 @@ export function ownScannerPlot(ctx: ReadContext) {
     }
   }
   const echoes = [];
+  const maxRangeSq=Math.max(...receivers.map(({origin:[x,y],arc})=>(Math.hypot(x-source.x,y-source.y)+arc.rangeM*share)**2));
   let count = 0;
   for (const row of ships) {
     if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
-    if (
-      Math.hypot(row.x - source.x, row.y - source.y) <=
-        SPACE_DISCOVERY_RADIUS_METERS ||
-      !scan.some((s) => scanBearing(source, doc, s, row) !== undefined) ||
-      (past && !past(row))
-    )
-      continue;
+    const d2=(row.x-source.x)**2+(row.y-source.y)**2;
+    if(d2<=SPACE_DISCOVERY_RADIUS_METERS**2||d2>maxRangeSq) continue;
+    if(!receivers.some(({arc,rangeSq,origin:[x,y]})=> (x-row.x)**2+(y-row.y)**2<=rangeSq && (arc.arcDeg>=360||arcAllows(arc,Math.atan2(x-row.x,row.y-y)-source.heading))) || (past && !past(row))) continue;
     const hit = identify(row.shipId);
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
@@ -2403,6 +2404,7 @@ export function ownScannerPlot(ctx: ReadContext) {
         if (
           Math.hypot(row.x - source.x, row.y - source.y) <=
             row.radius + SPACE_DISCOVERY_RADIUS_METERS ||
+          !giantKnownTo(ctx.db,source,characterId,row) ||
           !scan.some(
             (arc) =>
               scanBearing(
@@ -2430,17 +2432,6 @@ export function ownScannerPlot(ctx: ReadContext) {
       ({ arc, sensitivity }) => arc.rangeM * Math.sqrt(sensitivity),
     ),
   );
-  // Something there gives off far more power than anything on the chart. Only about where it is.
-  for (const place of hiddenFrom(ctx.db, source.systemId, ctx.sender))
-    if (
-      mark &&
-      Math.hypot(place.x - source.x, place.y - source.y) <
-        HIDDEN_SIGNAL * passive
-    )
-      echoes.push({
-        ...{ ...UNKNOWN, channel: "EM", station: false },
-        ...{ contactId: mark(place.id), ...roughly(place, source) },
-      });
   for (const { body, motion } of bodies) {
     if (
       Math.hypot(motion.x - source.x, motion.y - source.y) >
