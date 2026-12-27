@@ -601,6 +601,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       fog: fullAreaAmbience({ look: "plasma-storm" }).fog as never,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
+    for (const mesh of fog.meshes) mesh.setEnabled(true);
     wisps.mesh.setEnabled(true);
     stream.mesh.setEnabled(true);
     // The flow steps and interpolation draw into pictures of their own.
