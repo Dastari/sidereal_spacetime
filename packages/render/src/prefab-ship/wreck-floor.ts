@@ -23,7 +23,7 @@ import {
   tornPlate,
   type Paint,
 } from "./torn-metal";
-import type { Tear } from "./wreck-hull";
+import { wholeHoles, type Tear } from "./wreck-tears";
 
 const CABLES: readonly Paint[] = [
   [0.85, 0.36, 0.03, 1],
@@ -109,9 +109,11 @@ export function* wreckFloor(
       soot.tri(dark[i]!, end[j]!, dark[j]!);
     }
   }
-  for (const [n, { at, reach, outline }] of tears.entries()) {
+  for (const [n, { at, reach, outline, crack }] of wholeHoles(
+    tears,
+  ).entries()) {
     // The crack goes through the deck as well.
-    if (outline.length === 4) {
+    if (crack) {
       const [a, b, c, d] = outline as [P2, P2, P2, P2],
         points: Vector3[] = [];
       for (let i = 0; i <= 6; i++) {

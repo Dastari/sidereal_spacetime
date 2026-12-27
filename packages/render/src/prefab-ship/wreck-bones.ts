@@ -1,0 +1,429 @@
+/**
+ * What the holes in a lost ship lay open: the rooms under its roof with their broken walls and burnt machines,
+ * the torn edge of the armour, frames broken off along it, and plates that still hang by one side. Built once for
+ * a design, from its published plan: nothing in it tells what this one ship carried.
+ */
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import {
+  hullEdgeDistance,
+  hullSurfaceAt,
+  type EvaShipModel,
+} from "@sidereal/sim/eva";
+import {
+  addBar,
+  LIGHT,
+  noise,
+  Shape,
+  tornPlate,
+  type Paint,
+} from "./torn-metal";
+import { cellOf, type OpenRooms } from "./open-rooms";
+import { inTear, tearsNear, wholeHoles, type Tear } from "./wreck-tears";
+
+const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const STEEL: Paint = [0.2, 0.198, 0.21, 1],
+  DARK: Paint = [0.04, 0.04, 0.048, 1],
+  WALL: Paint = [0.21, 0.205, 0.205, 1],
+  FLOOR: Paint = [0.085, 0.085, 0.095, 1],
+  MACHINE: Paint = [0.14, 0.138, 0.145, 1],
+  CABLES: readonly Paint[] = [
+    [0.36, 0.15, 0.02, 1],
+    [0.03, 0.09, 0.3, 1],
+    [0.3, 0.03, 0.025, 1],
+  ];
+const times = ([r, g, b]: Paint, k: number): Paint => [r * k, g * k, b * k, 1];
+/** How far the walls of the dark stand back under the roof, so that its torn edge juts out over the room. */
+const UNDER_M = 0.4,
+  /** The armour lies on the roof of the rooms. */
+  ARMOUR_M = 0.36,
+  CELL = 0.5;
+
+export function* wreckBones(
+  hull: EvaShipModel,
+  tears: readonly Tear[],
+  paint: readonly Paint[],
+  { floors, walls, things }: OpenRooms,
+): Generator<void, Shape> {
+  const s = new Shape(),
+    near = tearsNear(tears, UNDER_M + 0.4),
+    roofAt = (x: number, z: number) => hullSurfaceAt(hull, [x, -z]),
+    open = (x: number, z: number, more: number, but?: Tear) =>
+      near(x, z).some(
+        (one) =>
+          one !== but &&
+          Math.abs(x - one.at[0]) < one.reach + more &&
+          Math.abs(z - one.at[1]) < one.reach + more &&
+          inTear(one, x, z, more),
+      );
+  const quad = (p: readonly Vector3[], c: readonly Paint[]) => {
+    const [a, b, d, e] = p.map(({ x, y, z }, i) => s.point(x, y, z, c[i]!));
+    s.tri(a!, b!, d!);
+    s.tri(a!, d!, e!);
+  };
+  /** One side of a thing, in the light that falls on it. `low` for its first two corners. */
+  const face = (p: readonly Vector3[], c: Paint, low = 1) => {
+    const n = Vector3.Cross(
+        p[1]!.subtract(p[0]!),
+        p[2]!.subtract(p[0]!),
+      ).normalize(),
+      k = 0.32 + 0.68 * Math.abs(Vector3.Dot(n, LIGHT)),
+      [dim, lit] = [times(c, k * low), times(c, k)];
+    quad(p, [dim, dim, lit, lit]);
+  };
+
+  // The deck of the rooms: whole for the most part, gone in some places, where its beams are left.
+  const seen = new Set<string>(),
+    inFloor = (x: number, z: number) => floors.has(cellOf(x, -z));
+  for (const { at, reach } of tears) {
+    const cells = Math.ceil((reach + UNDER_M) / CELL) + 1;
+    for (let i = -cells; i <= cells; i++) {
+      yield;
+      for (let j = -cells; j <= cells; j++) {
+        // One lattice for the whole ship, so that the decks of two holes meet.
+        const x = (Math.round(at[0] / CELL) + i + 0.5) * CELL,
+          z = (Math.round(at[1] / CELL) + j + 0.5) * CELL,
+          key = x + "," + z;
+        if (seen.has(key) || !open(x, z, UNDER_M + 0.3)) continue;
+        seen.add(key);
+        if (roofAt(x, z) === undefined) continue;
+        const tile = noise(Math.floor(x) * 3.7 + Math.floor(z) * 11.3),
+          bit = noise(x * 5.1 - z * 2.9),
+          edge = hullEdgeDistance(hull, [x, -z])?.distance ?? 9,
+          room = inFloor(x, z);
+        // At the edge of the ship the deck went too, and only its beams are left.
+        if (edge > 0.8 ? tile * 0.8 + bit * 0.2 > 0.12 : bit > 0.6) {
+          const c = times(room ? FLOOR : DARK, 0.65 + 0.5 * tile + 0.2 * bit),
+            y = room ? 0.1 : 0.06;
+          quad(
+            [
+              v(x - 0.25, y, z - 0.25),
+              v(x + 0.25, y, z - 0.25),
+              v(x + 0.25, y, z + 0.25),
+              v(x - 0.25, y, z + 0.25),
+            ],
+            [c, times(c, 0.9), c, times(c, 1.12)],
+          );
+        } else if (bit > 0.25)
+          addBar(
+            ...([s, v(x, 0, z - 0.25), v(x, 0, z + 0.25)] as const),
+            ...([0.05, 0.08, 0.13] as const),
+          );
+      }
+    }
+  }
+
+  // Walls between the rooms, broken off at different heights.
+  for (const { a, b } of walls) {
+    yield;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      count = Math.max(1, Math.round(l / CELL));
+    if (l < 0.05) continue;
+    const [dx, dz] = [(b[0] - a[0]) / l, (a[1] - b[1]) / l],
+      height = (i: number) => {
+        const x = a[0] + (dx * l * i) / count,
+          z = -a[1] + (dz * l * i) / count,
+          roof = Math.min(2.6, (roofAt(x, z) ?? 2.2) - 0.1),
+          h = noise(x * 7.7 + z * 3.3);
+        // Under the roof that is left it stands as it was.
+        return open(x, z, -0.1) ? roof * (0.22 + 0.72 * h * h) : roof;
+      };
+    for (let i = 0; i < count; i++) {
+      const at = (k: number, side: number, y: number) =>
+          v(
+            a[0] + (dx * l * k) / count - dz * side,
+            y,
+            -a[1] + (dz * l * k) / count + dx * side,
+          ),
+        m = at(i + 0.5, 0, 0);
+      if (!open(m.x, m.z, UNDER_M)) continue;
+      const [h, g] = [height(i), height(i + 1)],
+        c = times(WALL, 0.75 + 0.35 * noise(i * 3.1 + a[0] + a[1] * 5));
+      for (const side of [-0.07, 0.07])
+        face(
+          [
+            at(i, side, 0.1),
+            at(i + 1, side, 0.1),
+            at(i + 1, side, g),
+            at(i, side, h),
+          ],
+          c,
+          0.45,
+        );
+      face(
+        [
+          at(i, -0.07, h),
+          at(i + 1, -0.07, g),
+          at(i + 1, 0.07, g),
+          at(i, 0.07, h),
+        ],
+        STEEL,
+      );
+    }
+  }
+
+  // What stood in them, burnt out.
+  for (const [n, { corners, topM }] of things.entries()) {
+    yield;
+    const mx = corners.reduce((t, p) => t + p[0], 0) / corners.length,
+      mz = -corners.reduce((t, p) => t + p[1], 0) / corners.length;
+    if (
+      corners.length < 3 ||
+      topM < 0.2 ||
+      !(open(mx, mz, 0.2) || corners.some((p) => open(p[0], -p[1], 0.1)))
+    )
+      continue;
+    const h = Math.min(topM, (roofAt(mx, mz) ?? 2.4) - 0.2) * 0.96,
+      c = times(MACHINE, 0.75 + 0.6 * noise(n * 7.1 + topM)),
+      band = paint[n % paint.length]!,
+      ring = (shrink: number, y: number) =>
+        corners.map((p) =>
+          v(mx + (p[0] - mx) * shrink, y, mz + (-p[1] - mz) * shrink),
+        ),
+      sides = (low: Vector3[], high: Vector3[], c: Paint, k = 1) =>
+        low.forEach((p, i) => {
+          const j = (i + 1) % low.length;
+          face([p, low[j]!, high[j]!, high[i]!], c, k);
+        }),
+      lid = (p: Vector3[], c: Paint) => {
+        for (let i = 2; i < p.length; i++)
+          face([p[0]!, p[i - 1]!, p[i]!, p[i]!], c);
+      };
+    sides(ring(0.97, 0.1), ring(0.97, h * 0.62), c, 0.45);
+    sides(ring(0.99, h * 0.62), ring(0.99, h * 0.74), times(band, 0.55));
+    sides(ring(0.95, h * 0.74), ring(0.86, h), c);
+    lid(ring(0.86, h), times(c, 1.15));
+    // Its cover is gone, and there is nothing in it any more.
+    lid(ring(0.5, h + 0.012), DARK);
+  }
+
+  const roofFrames = new Set<string>();
+  for (const [n, one] of tears.entries())
+    for (const [i, [ax, az]] of one.outline.entries()) {
+      yield;
+      const [bx, bz] = one.outline[(i + 1) % one.outline.length]!,
+        l = Math.hypot(bx - ax, bz - az),
+        parts = Math.max(1, Math.round(l / 0.42)),
+        [nx, nz] = one.sides[i]!,
+        [tx, tz] = [(bx - ax) / l, (bz - az) / l];
+      if (l < 0.06) continue;
+      const point = (k: number, out: number, y: number) =>
+        v(
+          ax + tx * ((l * k) / parts) + nx * out,
+          y,
+          az + tz * ((l * k) / parts) + nz * out,
+        );
+      /** Until here a plate hangs already. */
+      let taken = -1;
+      for (let k = 0; k < parts; k++) {
+        const m = point(k + 0.5, 0, 0),
+          roof = roofAt(m.x, m.z);
+        // Another strip of this hole goes on there.
+        if (roof === undefined || open(m.x, m.z, -0.03, one)) continue;
+        const h = noise(n * 31 + i * 7 + k),
+          g = noise(n * 17 + i * 5 + k * 3),
+          seed = (at: number) => noise(n * 41 + i * 13 + at),
+          c = paint[Math.floor(g * 53) % paint.length]!,
+          top = roof + ARMOUR_M;
+        // The dark under the roof, up to where the light still comes.
+        const stretch = (at: number, way: number) => {
+          const p = point(at, UNDER_M, 0);
+          return open(p.x, p.z, 0.02) ? 0 : way;
+        };
+        const [from, to] = [
+          k - (stretch(k, 0.9) || 0),
+          k + 1 + (stretch(k + 1, 0.9) || 0),
+        ];
+        const wall = [point(from, UNDER_M, 0), point(to, UNDER_M, 0)];
+        quad(
+          [
+            v(wall[0]!.x, 0.05, wall[0]!.z),
+            v(wall[1]!.x, 0.05, wall[1]!.z),
+            v(wall[1]!.x, roof + 0.05, wall[1]!.z),
+            v(wall[0]!.x, roof + 0.05, wall[0]!.z),
+          ],
+          [
+            ...[times(DARK, 1.1 + 0.5 * h), times(DARK, 1.1 + 0.5 * h)],
+            ...[times(DARK, 0.4), times(DARK, 0.4)],
+          ],
+        );
+        // The torn edge of the roof: armour, what is under it, and splinters that point into the hole.
+        const [p, q] = [k, k + 1],
+          deep = (at: number) => roof - 0.02 - 0.26 * seed(at),
+          rise = (at: number) => top + 0.07 * (seed(at + 5) - 0.6);
+        face(
+          [
+            point(p, -0.01, deep(p)),
+            point(q, -0.01, deep(q)),
+            point(q, 0.01, roof + 0.2),
+            point(p, 0.01, roof + 0.2),
+          ],
+          times(STEEL, 0.55),
+        );
+        face(
+          [
+            point(p, 0, roof + 0.2),
+            point(q, 0, roof + 0.2),
+            point(q, 0, rise(q)),
+            point(p, 0, rise(p)),
+          ],
+          times(STEEL, 1.5),
+        );
+        for (const [u, w] of [
+          [p, p + 0.55],
+          [p + 0.5, q],
+        ] as const) {
+          const d = seed(u * 2 + 9);
+          if (d < 0.35) continue;
+          const a = point(u, 0.02, top - 0.05),
+            b = point(w, 0.02, top - 0.05),
+            tip = point(
+              u + (w - u) * (0.2 + 0.6 * seed(u + 3)),
+              -0.08 - 0.3 * d,
+              top - 0.12 + 0.22 * (d - 0.5),
+            );
+          face([a, b, tip, tip], times(d > 0.7 ? c : STEEL, 0.75));
+        }
+        // A plate that still hangs by this side: bent up by what burst out, or down into the room.
+        if (k > taken && h > 0.7 && l > 0.5) {
+          const wide = Math.min(parts - k, 1 + Math.floor(g * 3)),
+            up = seed(k + 31) > 0.4;
+          taken = k + wide - 1;
+          hanging(
+            point(k + 0.05, 0.03, top),
+            point(k + wide - 0.05, 0.03, top),
+            v(-nx, 0, -nz),
+            ...([up, 0.45 + 0.75 * seed(k + 37), seed(k + 43)] as const),
+            c,
+          );
+        }
+        // Frames of the roof, one at each second rib, broken off sooner or later and bent down.
+        const alongX = Math.abs(nx) > Math.abs(nz),
+          rib = Math.round(alongX ? m.z : m.x),
+          off = (alongX ? m.z : m.x) - rib,
+          name = [Math.round(m.x * 2), Math.round(m.z * 2), alongX].join();
+        if (Math.abs(off) < 0.22 && g > 0.3 && !roofFrames.has(name)) {
+          roofFrames.add(name);
+          const long = 0.25 + 1.25 * h * h + (g > 0.85 ? 0.5 : 0),
+            down = (0.15 + 0.9 * seed(k + 53)) * long,
+            aside = (seed(k + 59) - 0.5) * 0.5 * long,
+            y = roof - 0.12,
+            start = v(m.x + nx * 0.3, y, m.z + nz * 0.3),
+            knee = v(
+              m.x - nx * long * 0.45,
+              y - down * 0.12,
+              m.z - nz * long * 0.45,
+            ),
+            end = v(
+              m.x - nx * long - nz * aside,
+              y - down,
+              m.z - nz * long + nx * aside,
+            );
+          addBar(s, start, knee, 0.07, 0.11, 0.3);
+          addBar(s, knee, end, 0.06, 0.1, 0.34);
+        }
+        // A cable that hangs down from the edge.
+        if (g > 0.9) {
+          const colour = CABLES[(n + i + k) % CABLES.length]!,
+            long = 0.6 + 1.1 * h;
+          let last = point(k + 0.5, -0.02, roof - 0.05);
+          for (let j = 1; j < 5; j++) {
+            const to = point(
+                k + 0.5 + (seed(j + 61) - 0.5) * 0.5,
+                -0.05 - 0.09 * j * h,
+                roof - 0.05 - (long * j) / 4,
+              ),
+              side = v(tx, 0, tz).scale(0.03);
+            quad(
+              [
+                last.subtract(side),
+                last.add(side),
+                to.add(side),
+                to.subtract(side),
+              ],
+              [colour, colour, colour, colour],
+            );
+            last = to;
+          }
+        }
+      }
+    }
+
+  /** Bent three times on the way to its torn end, painted on one side and bare on the other. */
+  function hanging(
+    a: Vector3,
+    b: Vector3,
+    into: Vector3,
+    up: boolean,
+    long: number,
+    seed: number,
+    c: Paint,
+  ) {
+    const along = b.subtract(a),
+      steps = 3;
+    let angle = up ? 0.7 + 0.9 * seed : -0.35 - 0.5 * seed,
+      [p, q] = [a, b];
+    for (let i = 0; i < steps; i++) {
+      const way = into
+          .scale(Math.cos(angle))
+          .add(v(0, Math.sin(angle), 0))
+          .scale(long / steps),
+        // Narrower, and torn off slantwise at the end.
+        last = i === steps - 1,
+        [x, y] = last ? [0.35 * seed, 0.45 * (1 - seed)] : [0.05, 0.06],
+        r = p.add(way.scale(last ? 0.6 + 0.8 * seed : 1)).add(along.scale(x)),
+        t = q
+          .add(way.scale(last ? 1.3 - 0.8 * seed : 1))
+          .subtract(along.scale(y)),
+        out = Vector3.Cross(along, way).normalize().scale(0.05);
+      if (out.y < 0) out.scaleInPlace(-1);
+      // Bent over backwards its painted side looks down.
+      const flip = angle > Math.PI / 2,
+        [paintSide, bare] = [times(c, 0.85), times(STEEL, 0.8)];
+      const [pp, qq, rr, tt] = [p, q, r, t].map((k) => k.add(out));
+      face([pp!, qq!, tt!, rr!], flip ? bare : paintSide);
+      face([p, q, t, r], flip ? paintSide : bare);
+      face([p, r, rr!, pp!], times(STEEL, 1.3));
+      face([q, t, tt!, qq!], times(STEEL, 1.3));
+      if (last) face([r, t, tt!, rr!], times(STEEL, 1.6));
+      [p, q] = [r, t];
+      angle += up ? 0.35 + 0.5 * seed : -0.25 - 0.4 * seed;
+    }
+  }
+
+  // Plates that came off and never got far.
+  for (const [n, { at, reach, crack }] of wholeHoles(tears).entries()) {
+    yield;
+    if (crack) continue;
+    const [ox, oz] = [at[0] / hull.radiusM, at[1] / hull.radiusM],
+      away = Math.hypot(ox, oz) || 1,
+      loose =
+        roofAt(...at) === undefined ||
+        (hullEdgeDistance(hull, [at[0], -at[1]])?.distance ?? 9) < 0.9
+          ? 5
+          : 2;
+    for (let i = 0; i < loose; i++) {
+      const h = noise(n * 13 + i + 71),
+        g = noise(n * 5 + i * 3 + 83),
+        size = Math.min(0.9, reach * 0.4) * (0.35 + 0.65 * h),
+        far = reach * (0.35 + 0.8 * g) + (loose > 2 ? 0.4 + i * 0.5 : 0),
+        a = Math.atan2(ox / away, oz / away) + (h - 0.5) * 1.8,
+        middle = v(
+          at[0] + Math.sin(a) * far,
+          (hull.hull[0]?.roofM ?? 2.4) * (0.4 + 0.9 * g) +
+            (loose > 2 ? 0 : 1.2),
+          at[1] + Math.cos(a) * far,
+        ),
+        turn = Quaternion.RotationYawPitchRoll(
+          h * 6.3,
+          (g - 0.5) * 1.6,
+          (h - 0.5) * 1.6,
+        );
+      tornPlate(middle, turn, size, n * 7 + i).add(
+        s,
+        paint[(n + i) % paint.length]!,
+        0.8,
+      );
+    }
+  }
+  return s;
+}

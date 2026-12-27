@@ -52,8 +52,11 @@ import {
 } from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
+import { openRooms, type OpenRooms } from "./open-rooms";
 import { wreckFloor } from "./wreck-floor";
-import { createWreckHull, tearsOf, wreckBones, type Tear } from "./wreck-hull";
+import { wreckBones } from "./wreck-bones";
+import { createWreckHull } from "./wreck-hull";
+import { tearsOf, type Tear } from "./wreck-tears";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
 const HOLE_RADIUS_M = 0.4;
@@ -531,6 +534,7 @@ export function createShipWoundLayer(
   };
   /** The hull of a wreck, and what it lays open. */
   const wreckHull = createWreckHull(root, node, tears, hull);
+  let rooms: OpenRooms | undefined;
   let bones: InstancedMesh | undefined,
     boneWork: Iterator<void> | undefined,
     breaksAt = 0,
@@ -544,7 +548,10 @@ export function createShipWoundLayer(
   function* layBones(): Generator<void, void> {
     const known = wreckPartsOf(scene, doc);
     if (!known.bones || known.bones.isDisposed()) {
-      const shape = yield* wreckBones(hull, tears(), metalPaint());
+      const shape = yield* wreckBones(
+        ...([hull, tears(), metalPaint()] as const),
+        (rooms ??= yield* openRooms(doc, catalog)),
+      );
       known.bones = shape.mesh(
         ...(["ship-bones", scene, sourcesOf(scene).metal] as const),
       );
@@ -640,6 +647,8 @@ export function createShipWoundLayer(
     burntPlaces();
     yield;
     lastBlasts();
+    yield;
+    rooms = yield* openRooms(doc, catalog);
   })();
   let ready = false;
   /** Places where large pieces of the hull break off when it is lost: always the same ones, clear of all
@@ -676,7 +685,13 @@ export function createShipWoundLayer(
         )
       )
         continue;
-      torn.push({ at, half, angle: noise(i + 359) * Math.PI });
+      // It breaks along its seams, which run along and across the ship.
+      torn.push({
+        ...{ at, half },
+        angle:
+          (noise(i + 359) > 0.5 ? Math.PI / 2 : 0) +
+          (noise(i + 367) - 0.5) * 0.25,
+      });
     }
     return torn;
   }
