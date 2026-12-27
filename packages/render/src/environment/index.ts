@@ -242,6 +242,7 @@ export function createSpaceEnvironment(
       material.setTexture("nebula", nebula).setTexture("nebula2", violet);
       material.setVector3("tint", tints.tint).setVector3("tint2", tints.tint2);
       material.setFloat("gasStrength", tints.gas);
+      area.bindLens(material);
     },
   };
   const reviewedSystem = createReviewedSystemBodies(

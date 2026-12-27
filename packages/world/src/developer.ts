@@ -66,6 +66,24 @@ export function requireDeveloper(ctx: Context, needed: DeveloperCapability) {
     throw new SenderError("Developer access required");
 }
 
+/** An account preference, never a grant. Leaving the tool keeps it for play. */
+export function developerVisitor(
+  ctx: Context,
+  { visitor }: { visitor: boolean },
+) {
+  requireDeveloper(ctx, "developer.inspect");
+  const testers = ctx.db.stationTester;
+  const tester = testers.owner.find(ctx.sender);
+  if (!tester) throw new SenderError("Station tester access required");
+  if (tester.visitor === visitor) return;
+  testers.owner.update({ ...tester, visitor });
+  // A locker or computer opened on staff authority must ask again.
+  if (visitor)
+    for (const { id } of ctx.db.character.by_owner.filter(ctx.sender))
+      if (ctx.db.lockSession.characterId.find(id))
+        ctx.db.lockSession.characterId.delete(id);
+}
+
 export function enterDeveloper(ctx: Context) {
   requireDeveloper(ctx, "developer.inspect");
   endDeveloper(ctx, ctx.sender);

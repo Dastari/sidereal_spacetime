@@ -1702,6 +1702,18 @@ export function createCanvasEntryUI(
     else ui.phone?.editorSpace(ui, l);
     if (state.kind === "character" && mode === "create" && choosing)
       draft?.arrange(l);
+    if (
+      state.kind === "character" &&
+      mode === "create" &&
+      !choosing &&
+      ui.phone
+    ) {
+      const field = ui.phone.typingName(ui);
+      if (field) {
+        drawName(field, state, true);
+        return;
+      }
+    }
     const id = centreId(state);
     aim(l, state, id);
     drawBackdrop(l, state);

@@ -1,3 +1,4 @@
+import { accessPrompt, warnings } from "./access";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -18,9 +19,6 @@ export function playing(s: GameUIState) {
     !s.resting &&
     !s.objectMenuAt &&
     !s.objectDetails?.placement &&
-    !s.stationLift &&
-    !s.stationHangar &&
-    !s.stationStaff &&
     !s.airlock &&
     !s.suitWarning &&
     !s.offer &&
@@ -146,6 +144,21 @@ export function foot(p: Play) {
     );
     return;
   }
+  accessPrompt(ui, s, tip);
+  const prompt = !!(
+    s.stationLift ||
+    s.stationHangar ||
+    s.stationStaff ||
+    (tip && tip.rows.length > 1)
+  );
+  warnings(
+    ui,
+    s,
+    actions,
+    tall
+      ? rect(a.x, a.y + 150, a.w, 112)
+      : rect(a.x + 102, a.y + 58, a.w - (prompt ? 274 : 112), 90),
+  );
   if (armed) {
     trigger(p, fire);
     thumbButton(

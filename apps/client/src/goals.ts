@@ -3,6 +3,8 @@
  * used with what they have now, and is gone once they have it: a better gun, a mining laser with the
  * cooling it needs, the plan for medium ships. Only words: prices and rules stay where they are.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { npcId, npcProfile } from "@sidereal/content/npcs";
 import { chitsOf, CREDITS, moneyText } from "@sidereal/content/currencies";
 import type {
   PrefabComponentCatalog,
@@ -27,6 +29,7 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { atWarWith, purse } from "./wallet-service";
 
 export interface Means {
+  readonly stations: readonly { planId: string }[];
   readonly credits: number;
   /** Of the faction whose counter sells guns; without it that counter does not serve them. */
   readonly chits?: { readonly balance: number; readonly earned: number };
@@ -88,35 +91,36 @@ export function nextGoal(at: Means): string | undefined {
   if (
     gun &&
     quartermaster &&
+    at.stations.some((s) => s.planId === quartermaster.planId) &&
     at.chits &&
     !at.betterGun &&
     // Whoever paid that much here has bought something, wherever it lies now.
     at.chits.earned - at.chits.balance < gun.price
-  )
-    return at.chits.balance < gun.price
-      ? `Next goal: a better gun, ${of(at.chits.balance, gun.price, chitsOf(quartermaster.faction!))} at the ${quartermaster.name}.`
-      : `You can pay for a better gun. Go to the ${quartermaster.name}.`;
-  // Before the ship is known there is no telling what it lacks.
-  if (!at.ship) return undefined;
-  if (
-    hall &&
-    !at.ship.doc.authoredGameplay &&
-    !miningLasers(at.ship.doc).length
   ) {
+    const keeper = npcProfile(npcId(quartermaster.planId, quartermaster.id));
+    const who = nameText(keeper?.name ?? quartermaster.name);
+    return at.chits.balance < gun.price
+      ? `Next goal: a better gun, ${of(at.chits.balance, gun.price, chitsOf(quartermaster.faction!))} · Ask ${who}.`
+      : `You can pay for a better gun. Ask ${who}.`;
+  }
+  // Before the ship is known there is no telling what it lacks.
+  if (!at.ship || !hall || !at.stations.some((s) => s.planId === hall.planId))
+    return undefined;
+  if (!at.ship.doc.authoredGameplay && !miningLasers(at.ship.doc).length) {
     const parts = miningParts(at.ship),
       price = parts.reduce((sum, part) => sum + priceOf(part), 0),
       name = `a mining laser${parts.length > 1 ? " and its radiator" : ""}`;
     return at.credits < price
       ? `Next goal: ${name} for your ship, ${of(at.credits, price, CREDITS)}.`
-      : `You can pay for ${name}. The ${hall.name} fits them to your ship.`;
+      : `You can pay for ${name}. The ${nameText(hall.name)} fits them to your ship.`;
   }
   const next = at.plans?.highestPlan === "S" ? at.plans.next : undefined;
-  if (!hall || !next) return undefined;
+  if (!next) return undefined;
   if (next.canClaim)
-    return `The plan for medium ships is ready for you at the ${hall.name}.`;
+    return `The plan for medium ships is ready for you at the ${nameText(hall.name)}.`;
   return next.xpHave < next.xpNeed
     ? `Next goal: the plan for medium ships, ${count(next.xpHave)} of ${count(next.xpNeed)} experience.`
-    : `Next goal: the plan for medium ships. The ${hall.name} says what is missing.`;
+    : `Next goal: the plan for medium ships. The ${nameText(hall.name)} says what is missing.`;
 }
 
 /** What the player has, from the rows that the server shows them. */
@@ -124,10 +128,12 @@ export function readMeans(
   c: Pick<DbConnection, "db">,
   items: readonly { readonly id: string; readonly definitionId: string }[],
   ship: Means["ship"],
+  stations: Means["stations"],
 ): Means {
   const faction = quartermaster?.faction,
     [plans] = c.db.ownHullPlans.iter();
   return {
+    stations,
     credits: purse(c, CREDITS)?.balance ?? 0,
     chits:
       faction && !atWarWith(c, faction)

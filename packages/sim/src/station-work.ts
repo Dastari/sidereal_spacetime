@@ -6,6 +6,9 @@ import type {
   StationRoom,
   StationPoint,
 } from "@sidereal/content/station-plan";
+import { DRILL_PANEL } from "@sidereal/content/station-panels";
+import { DELIVERY_ROUTES } from "@sidereal/content/shop-economy";
+import { supplyBoardSize } from "@sidereal/content/station-supply-board";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { STATION_SHOPS, shopOffers } from "@sidereal/content/station-shops";
 import { shopNpc } from "@sidereal/content/npcs";
@@ -20,7 +23,13 @@ import {
 } from "./hand-machines";
 
 type WorkKind =
-  "work-counter" | "work-shelf" | "work-machine" | "work-lift" | "map-kiosk";
+  | "work-counter"
+  | "work-shelf"
+  | "work-machine"
+  | "work-lift"
+  | "map-kiosk"
+  | "drill-panel"
+  | "supply-board";
 export interface WorkChoice {
   kind: WorkKind;
   target: string;
@@ -42,6 +51,18 @@ export function workChoices(
       target: "map",
       label: "Map terminal",
       detail: "Station map and directions",
+    },
+    {
+      kind: "drill-panel",
+      target: "drill",
+      label: "Evacuation drill panel",
+      detail: "Staff start or end a practice evacuation",
+    },
+    {
+      kind: "supply-board",
+      target: "deliveries",
+      label: "Supply board",
+      detail: "Next supply ships, cargo and delays",
     },
   ];
   for (const shop of STATION_SHOPS) {
@@ -94,6 +115,10 @@ export function workSize(
   f: StationFixture,
 ): [number, number, number] | undefined {
   switch (f.kind) {
+    case "drill-panel":
+      return [DRILL_PANEL.width, 0.3, DRILL_PANEL.foot + DRILL_PANEL.height];
+    case "supply-board":
+      return supplyBoardSize(Object.keys(DELIVERY_ROUTES).length);
     case "work-counter":
       return [2, 0.8, 0.9];
     case "work-shelf":
@@ -132,7 +157,13 @@ export function workFault(plan: StationPlan, f: StationFixture) {
     return "Choose a room on this deck";
   if (!sectionOf(plan, f.room))
     return "No power reaches this room. Choose a room on a switchboard";
-  if (f.size) return "A working fixture keeps its own size";
+  if (f.kind === "drill-panel" || f.kind === "supply-board") {
+    const size = workSize(f)!;
+    if (!f.size || size.some((v, i) => v !== f.size![i]))
+      return "Keep the panel at its built size";
+    if (size[2] > plan.deckPitchM * room.storeys)
+      return "The ceiling is too low for this panel";
+  } else if (f.size) return "A working fixture keeps its own size";
   if (!Number.isInteger(f.rotationDeg / 90))
     return "Turn this in quarter turns";
   if (

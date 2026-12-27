@@ -5,6 +5,7 @@
  * step. Everything else asks `stationPower`. Tables may be missing in the small
  * databases of older tests: then everything has power.
  */
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -683,7 +684,7 @@ export function setStationSwitch(
   if (!switchInReach(ctx, actor.id, place, targetId))
     fail("Go to the machine or to a power console first");
   // Testers count as staff until stations have staff.
-  if (!ctx.db.stationTester.owner.find(actor.owner)) fail("Staff only");
+  if (!stationStaff(ctx.db, actor.owner)) fail("Staff only");
   const current = stepStationPower(ctx, place.stationId);
   if (current && current.row.revision !== expectedRevision)
     fail("Somebody else switched something. Look again");
@@ -834,7 +835,7 @@ export function ownStationPower(ctx: ViewContext) {
   const { db } = ctx,
     visit = visitOf(ctx),
     row = visit && db.stationPower.stationId.find(visit.stationId);
-  if (!row || !db.stationTester.owner.find(ctx.sender)) return [];
+  if (!row || !stationStaff(db, ctx.sender)) return [];
   const { services: _, dueMicros: __, cooled: ___, ...totals } = row,
     { stationId } = row;
   return [

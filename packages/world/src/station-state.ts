@@ -5,6 +5,7 @@
  * An evacuation harms nobody and locks nobody in: doors on the way out stand open, shops stop
  * trading, and that is all.
  */
+import { stationStaff } from "./station-staff";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import {
@@ -260,8 +261,7 @@ export function setStationDrill(ctx: Context, { on }: { on: boolean }) {
   });
   if (!panel) throw new SenderError("Go to the drill panel first");
   // Testers count as staff until stations have staff.
-  if (!ctx.db.stationTester.owner.find(actor.owner))
-    throw new SenderError("Staff only");
+  if (!stationStaff(ctx.db, actor.owner)) throw new SenderError("Staff only");
   const row = rowOf(ctx, place.stationId);
   if (row && !row.drill && ["alert", "evacuation"].includes(row.level))
     throw new SenderError("This is not a drill");

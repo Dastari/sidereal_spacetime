@@ -217,6 +217,12 @@
       "seed": "names-1:Bastion"
     },
     {
+      "name": "Nelcynda",
+      "meaning": "Ancient port in Kerala, India",
+      "source": "https://en.wikipedia.org/wiki/Nelcynda",
+      "seed": "names-5:Station"
+    },
+    {
       "name": "Nore",
       "meaning": "Sandbank at the mouth of the Thames Estuary; had a lightship",
       "source": "https://en.wikipedia.org/wiki/Nore",
@@ -414,12 +420,6 @@
     ],
     "Common Watch ship": [],
     "Station": [
-      {
-        "name": "Nelcynda",
-        "meaning": "Ancient port in Kerala, India",
-        "source": "https://en.wikipedia.org/wiki/Nelcynda",
-        "seed": "names-5:Station"
-      },
       {
         "name": "Chwaka",
         "meaning": "Old trading town on Pemba, Tanzania",
