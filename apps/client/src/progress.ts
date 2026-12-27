@@ -214,6 +214,7 @@ export function skillNote(
         return `Your hose waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
       case "air-hose":
         return "Your suits share their air and power. Stay close";
+      case "bring-aboard":
       case "scoop":
         return `Waiting for ${names(personOf, "them")} to say yes`;
       case "scoop-ready":
@@ -296,6 +297,7 @@ export function beaconToComeBack(
  * life first. */
 const OFFERS = [
   ["throw-line", "Take the line of"],
+  ["bring-aboard", "Come aboard with"],
   ["scoop", "Come aboard with"],
   ["shared-air", "Join suits with"],
   ["umbrella", "Take the cover of"],

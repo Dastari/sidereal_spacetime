@@ -43,6 +43,9 @@ import { FED_WREN_PIN } from "./prefab-ship-pins";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { shipPrefabBinding } from "./ship-logic";
 import { tryStepOut } from "./eva";
+import { acceptSkillOffer } from "./abilities";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { rescueAnswerSeconds } from "@sidereal/content/economy-private";
 import {
   attachEvaTether,
   boardTetheredRescue,
@@ -144,6 +147,7 @@ function makeFixture() {
       by_cell: ["systemId", "cellX", "cellY"],
     }),
     evaSuit: mockTable("characterId"),
+    abilityCue: mockTable("key", { by_target: "target" }),
     evaAirlockCycle: mockTable("characterId"),
     evaTetherLink: mockTable("id", {
       by_owner: "sourceOwner",
@@ -495,6 +499,74 @@ describe("eva-tether authority & incapacitated crew rescue", () => {
       "ship-b",
     );
     expect(f.db.evaBody.characterId.find("char-b")?.exitShipId).toBe("ship-b");
+  });
+
+  it("asks somebody who can look after themselves and brings them aboard with their yes", () => {
+    const f = makeFixture(),
+      ctxA = f.makeCtx(f.alice),
+      bob = f.db.evaBody.characterId.find("char-b"),
+      answer = { characterId: "char-a", ability: "bring-aboard" };
+    f.db.evaBody.characterId.update({ ...bob, x: f.doorWorld.x + 3 });
+    f.db.evaSuit.characterId.update({
+      ...f.db.evaSuit.characterId.find("char-b"),
+      propellantKg: 2,
+    });
+    f.db.constructionPassengerGrant.insert({
+      id: "grant-a-bob",
+      shipId: "ship-a",
+      owner: f.alice,
+      granteeId: "char-b",
+      granteeOwner: f.bob,
+      deckId: "ship-a:deck-0",
+      instanceRevision: 1n,
+      expiresMicros: 90_000_000n,
+      revision: 1n,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "eva_body",
+      targetId: "char-b",
+      maxLengthM: 15,
+      mode: "tow",
+      operationId: "line",
+    });
+    const ask = (operationId: string, now = 1_000_000n) =>
+      boardTetheredRescue(f.makeCtx(f.alice, now), {
+        targetCharacterId: "char-b",
+        shipId: "ship-a",
+        operationId,
+      });
+    const outside = () => !!f.db.evaBody.characterId.find("char-b");
+    ask("ask-1");
+    expect(outside()).toBe(true);
+    expect(() => ask("ask-2")).toThrow("You asked them already");
+    // Nobody else can answer, and a question that ran out is over.
+    const late =
+      1_000_000n +
+      BigInt(rescueAnswerSeconds.read(economyFactors())) * 1_000_000n;
+    expect(() => acceptSkillOffer(ctxA, answer)).toThrow();
+    expect(() => acceptSkillOffer(f.makeCtx(f.bob, late + 1n), answer)).toThrow(
+      "This offer is over",
+    );
+    expect(outside()).toBe(true);
+    ask("ask-3", late + 1n);
+    // The way must still be free at the yes.
+    const door = f.db.shipLogicState.rows.find(
+        (r: any) => r.shipId === "ship-a",
+      ),
+      open = door.stateJson;
+    const yes = () => acceptSkillOffer(f.makeCtx(f.bob, late + 2n), answer);
+    const cue = f.db.abilityCue.rows[0];
+    f.db.shipLogicState.key.update({
+      ...door,
+      stateJson: open.replace('"open":true', '"open":false'),
+    });
+    expect(yes).toThrow(/open/i);
+    expect(outside()).toBe(true);
+    f.db.shipLogicState.key.update({ ...door, stateJson: open });
+    f.db.abilityCue.insert(cue);
+    yes();
+    expect(outside()).toBe(false);
+    expect(f.db.character.id.find("char-b").shipId).toBe("ship-a");
   });
 
   it("denies cross-ship rescue when safe home return or passenger visit cap is unavailable (#268)", () => {

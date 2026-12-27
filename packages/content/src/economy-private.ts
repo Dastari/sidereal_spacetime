@@ -249,6 +249,15 @@ export const privateSettings: readonly SettingDefinition[] = [
     max,
     decimals,
   }));
+export const rescueAnswerSeconds = defineSetting({
+  id: "rescue:answer",
+  group: "Safety lines",
+  name: "Time to agree to being pulled aboard",
+  unit: "seconds",
+  base: 20,
+  min: 3,
+  max: 120,
+});
 const requests = "Requests from one player";
 export const requestsPerSecond = defineSetting({
   id: "requests:rate",

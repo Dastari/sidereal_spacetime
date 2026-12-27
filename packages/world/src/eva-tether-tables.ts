@@ -37,6 +37,8 @@ export const evaTetherLink = table(
     updatedMicros: t.u64(),
     /** Throw a Line (#471): who threw it from the airlock. It ends by itself at the door. */
     thrownBy: t.string().default(""),
+    /** The ship that the person on this line was asked to come aboard; empty while nobody asked. */
+    askedShipId: t.string().default(""),
   },
 );
 
