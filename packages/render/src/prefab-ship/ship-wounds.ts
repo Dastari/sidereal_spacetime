@@ -52,6 +52,7 @@ import {
 } from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
+import { wreckFloor } from "./wreck-floor";
 import { createWreckHull, tearsOf, wreckBones, type Tear } from "./wreck-hull";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
@@ -304,8 +305,19 @@ interface Sources {
   slab: Mesh;
   metal: StandardMaterial;
 }
-/** What the holes of a wreck lay open, by design. */
-const bonesOf = new WeakMap<Scene, WeakMap<object, Mesh>>();
+/** What the holes of a wreck lay open, and its deck, by design. */
+interface WreckParts {
+  bones?: Mesh;
+  floor?: { soot: Mesh; metal: Mesh; sparks: P2[] };
+}
+const wreckParts = new WeakMap<Scene, WeakMap<object, WreckParts>>();
+function wreckPartsOf(scene: Scene, doc: object) {
+  const all = wreckParts.get(scene) ?? new WeakMap<object, WreckParts>();
+  wreckParts.set(scene, all);
+  const found = all.get(doc) ?? {};
+  all.set(doc, found);
+  return found;
+}
 const shared = new WeakMap<Scene, Sources>();
 function sourcesOf(scene: Scene): Sources {
   let found = shared.get(scene);
@@ -515,35 +527,64 @@ export function createShipWoundLayer(
     boneWork: Iterator<void> | undefined,
     breaksAt = 0;
   function* layBones(): Generator<void, void> {
-    const all = bonesOf.get(scene) ?? new WeakMap<object, Mesh>();
-    bonesOf.set(scene, all);
-    let source = all.get(doc);
-    if (!source || source.isDisposed()) {
-      const metal = hullPaint(doc).map((hex): Paint => [
-        ...([16, 8, 0].map((k) => (((hex >> k) & 255) / 255) ** 2.2 * 0.6) as [
-          number,
-          number,
-          number,
-        ]),
-        1,
-      ]);
+    const known = wreckPartsOf(scene, doc);
+    if (!known.bones || known.bones.isDisposed()) {
+      const metal = hullPaint(doc).map((hex): Paint => {
+        const part = (k: number) => (((hex >> k) & 255) / 255) ** 2.2 * 0.6;
+        return [part(16), part(8), part(0), 1];
+      });
       const shape = yield* wreckBones(hull, tears(), metal);
-      source = shape.mesh(
+      known.bones = shape.mesh(
         ...(["ship-bones", scene, sourcesOf(scene).metal] as const),
       );
-      all.set(doc, source);
       yield;
     }
-    bones = instance(source, `${node.name}:bones`);
+    bones = instance(known.bones, `${node.name}:bones`);
     bones.setEnabled(false);
+  }
+  /** What lies on the deck of a wreck. */
+  let litter: InstancedMesh[] | undefined;
+  function* layLitter(now: number): Generator<void, void> {
+    const known = wreckPartsOf(scene, doc);
+    if (!known.floor || known.floor.metal.isDisposed()) {
+      const { soot, metal, sparks } = yield* wreckFloor(doc, catalog, tears()),
+        { hole, metal: steel } = sourcesOf(scene);
+      known.floor = {
+        soot: soot.mesh(
+          ...([
+            "ship-floor-soot",
+            scene,
+            hole.material as StandardMaterial,
+          ] as const),
+        ),
+        metal: metal.mesh(...(["ship-floor-metal", scene, steel] as const)),
+        sparks,
+      };
+      yield;
+    }
+    const { soot, metal, sparks } = known.floor;
+    litter = [soot, metal].map((source) =>
+      instance(source, `${node.name}:litter`),
+    );
+    for (const at of sparks) fx.sparks(spotAt(at, 0.25), 0.8, now, litter[1]!);
+  }
+  function wholeAgain() {
+    wreckHull.hide();
+    bones?.dispose();
+    for (const mesh of litter ?? []) {
+      fx.end(mesh);
+      mesh.dispose();
+    }
+    bones = boneWork = litter = undefined;
   }
   /** Tears the hull while the last blasts go, and shows it from the moment that the core went. */
   function breakUp(now: number) {
-    if (!wounds.ended || view !== "flight") {
-      if (!bones && !boneWork) return;
-      wreckHull.hide();
-      bones?.dispose();
-      bones = boneWork = undefined;
+    if (!wounds.ended) return wholeAgain();
+    if (view === "deck") {
+      if (litter) return;
+      boneWork ??= layLitter(now);
+      if (workOn(scene, boneWork)) boneWork = undefined;
+      changed = true;
       return;
     }
     if (!wreckHull.can()) return;
@@ -933,9 +974,7 @@ export function createShipWoundLayer(
   const clear = () => {
     fx.end(node);
     fx.end(soot);
-    wreckHull.hide();
-    bones?.dispose();
-    bones = boneWork = undefined;
+    wholeAgain();
     for (const mesh of placed.values()) {
       fx.end(mesh);
       mesh.dispose();
