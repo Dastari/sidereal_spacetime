@@ -76,6 +76,9 @@ export interface Goods {
 }
 /** What the server counts wherever it happens. */
 export const QUEST_DEEDS = [
+  { id: "gunnery", label: "Clears a scored drone wave or beats a pirate ship" },
+  { id: "press-inside", label: "Presses a panel aboard ship" },
+  { id: "press-outside", label: "Presses an exterior panel in EVA" },
   { id: "arena-drone", label: "Shoots down a drone in the arena" },
   { id: "salvage", label: "Takes a thing out of a wreck" },
   { id: "mine", label: "Cuts ore out of a rock" },

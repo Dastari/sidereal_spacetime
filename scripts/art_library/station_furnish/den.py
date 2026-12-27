@@ -1,0 +1,1233 @@
+"""Rooms of an ore works that others moved into: doors, cages, lamps, boards, stalls and what they made them of.
+
+Lamps carry their own colour (den:red, den:teal ...), so one room holds pools of different light."""
+
+from math import cos, pi, sin
+from random import Random
+
+from forms import cut_rect, fillet, fitting, octagon, ring
+from junk import CLOTH, IRON, JUNK, bag, blob, can, wire
+
+ROCK, BOARD = "den:rock", "den:board"
+RED, TEAL, GREEN, COLD, AMBER, VIOLET = "den:red", "den:teal", "den:green", "den:cold", "den:amber", "den:violet"
+
+
+
+# A strong red or violet lamp bleaches what it stands beside; these stay deep.
+PART = {RED: 0.5, VIOLET: 0.7, GREEN: 0.75, TEAL: 0.8}
+
+
+def shine(p, x, y, z, paint, watts):
+    """A lamp that lights the room around it."""
+    p.light(x, y, z, paint, watts * PART.get(paint, 1))
+
+
+def glow(p, paint, x, y, z, bevel=0, slot="emit_a", shade=1.0, skip=""):
+    with p.pin(paint):
+        p.box(slot, x, y, z, bevel, shade=shade, skip=skip)
+
+
+def bulkhead(p, paint, x, z, y, r=0.11, watts=0):
+    """A round lamp in a cage on a face that looks to -Y."""
+    with p.pin(IRON):
+        p.prism("secondary", ring(r * 1.35, 10, 0, (x, z)), y - 0.05, y, "y", 0.01, 1, 1.6)
+    with p.pin(paint):
+        p.prism("emit_a", ring(r, 10, 0, (x, z)), y - 0.10, y - 0.05, "y", 0.02)
+    with p.fine(), p.pin(IRON):
+        for a in (-0.6, 0.0, 0.6):
+            p.tube("metal", [(x + a * r, y - 0.05, z - r * 1.2), (x + a * r, y - 0.13, z - r * 0.5), (x + a * r, y - 0.13, z + r * 0.5), (x + a * r, y - 0.05, z + r * 1.2)], 0.010, 4)
+    if watts:
+        shine(p, x, y - 0.35, z, paint, watts)
+
+
+def tube_lamp(p, paint, a, b, y, z, watts=0, tilt=0.0, dead=False):
+    """A tube in its tray, seldom straight."""
+    c, h = (a + b) / 2, (b - a) / 2
+    with p.at(c, y, z, 0, 0, tilt):
+        with p.pin(IRON):
+            p.box("secondary", (-h - 0.05, h + 0.05), (0, 0.06), (-0.075, 0.075), 0.012, shade=1.5)
+        if dead:
+            with p.pin(IRON):
+                p.box("dark", (-h, h), (-0.03, 0), (-0.035, 0.035), 0, shade=5)
+        else:
+            glow(p, paint, (-h, h), (-0.03, 0.0), (-0.035, 0.035), 0.01)
+    if watts:
+        shine(p, c, y - 0.35, z, paint, watts)
+
+
+def mesh_wall(p, x0, x1, z0, z1, y=0.0, step=0.16, slot="metal", shade=0.9):
+    """Welded mesh: upright bars, and a few across."""
+    with p.pin(IRON):
+        s = step * (2 if p.lod else 1)
+        n = max(2, round((x1 - x0) / s))
+        for i in range(1, n):
+            x = x0 + (x1 - x0) * i / n
+            p.box(slot, (x - 0.011, x + 0.011), (y - 0.011, y + 0.011), (z0, z1), 0, shade=shade, skip="ud")
+        n = max(2, round((z1 - z0) / (s * 2)))
+        for i in range(1, n):
+            z = z0 + (z1 - z0) * i / n
+            p.box(slot, (x0, x1), (y - 0.02, y + 0.005), (z - 0.011, z + 0.011), 0, shade=shade * 0.85, skip="lr")
+
+
+def post(p, x, y, h, w=0.05, slot="primary", shade=0.9):
+    with p.pin(IRON):
+        p.box(slot, (x - w, x + w), (y - w, y + w), (0, h), 0.012, skip="d", shade=shade)
+        p.box("metal", (x - w * 2, x + w * 2), (y - w * 2, y + w * 2), (0, 0.03), 0, skip="d", shade=0.6)
+
+
+# ---- red doors -------------------------------------------------------------------------------------------
+def red_frame(p, half, high, number, y=0.0, deep=0.24):
+    """Two posts and a head of red painted steel, a lamp and a number on it. The room is at -Y."""
+    with p.pin(RED):
+        for s in (-1, 1):
+            a, b = sorted((s * half, s * (half + 0.2)))
+            p.box("primary", (a, b), (y - deep, y), (0, high + 0.2), 0.03, 2, skip="d")
+            p.box("secondary", (a + 0.05, b - 0.05), (y - deep - 0.012, y - deep + 0.01), (0.35, high - 0.35), 0, shade=1.2)
+        p.box("primary", (-half - 0.2, half + 0.2), (y - deep - 0.02, y), (high, high + 0.36), 0.03, 2)
+        p.prism("secondary", octagon(-0.34, high + 0.05, 0.34, high + 0.31, 0.05), y - deep - 0.04, y - deep, "y", 0.01, 1, 1.0)
+        for s in (-1, 1):
+            p.box("emit_a", (min(s * (half - 0.02), s * half), max(s * (half - 0.02), s * half)), (y - deep + 0.03, y - deep + 0.08), (0.25, high - 0.12), 0)
+        p.text("emit_b", str(number), 0, y - deep - 0.043, high + 0.085, 0.19, "center")
+    with p.fine(), p.pin(IRON):
+        for s in (-1, 1):
+            p.flat("primary", [(s * half + s * 0.02, 0), (s * half + s * 0.18, 0), (s * half + s * 0.15, 0.3), (s * half + s * 0.06, 0.42)][:: s], 0, y - deep - 0.003, 0, shade=0.6)
+    shine(p, 0, y - deep - 0.45, high + 0.1, RED, 14)
+
+
+def number_door(n):
+    @fitting(f"den.door.{n}", (1.7, 0.4, 2.75), f"Cabin door {n}: a red frame, shut", "den", RED)
+    def _(p):
+        r = Random(n)
+        red_frame(p, 0.62, 2.35, n, 0.19)
+        with p.pin(IRON):
+            p.box("secondary", (-0.62, 0.62), (0.02, 0.19), (0, 2.35), 0, skip="dlrb", shade=1.0)
+            for z0, z1 in ((0.06, 1.12), (1.16, 2.28)):
+                p.prism("primary" if n % 2 else "trim", octagon(-0.57, z0, 0.57, z1, 0.09), -0.02, 0.04, "y", 0.014, 1, r.uniform(0.6, 0.85), "1")
+        if n == 3:  # welded shut
+            with p.pin(IRON):
+                for z, a in ((0.8, 0.2), (1.6, -0.16)):
+                    with p.at(0, -0.045, z, 0, 0, a):
+                        p.box("metal", (-0.72, 0.72), (-0.02, 0.02), (-0.08, 0.08), 0.01, shade=0.8)
+        elif n == 6:  # forced once: bent, and shut with a chain
+            with p.pin(IRON):
+                p.tube("metal", fillet([(-0.6, -0.05, 1.3), (-0.2, -0.09, 1.15), (0.25, -0.09, 1.2), (0.6, -0.05, 1.05)], 0.1), 0.025, 6)
+                p.box("accent", (-0.02, 0.12), (-0.13, -0.05), (1.06, 1.24), 0.015)
+        else:
+            with p.pin(IRON):
+                p.box("metal", (0.36, 0.48), (-0.06, -0.02), (0.98, 1.2), 0.01, shade=0.8)
+            glow(p, AMBER, (0.38, 0.46), (-0.066, -0.055), (1.22, 1.25))
+        p.solid((-0.82, -0.05, 0.82, 0.2, 2.75))
+
+
+for n in (1, 3, 4, 6):
+    number_door(n)
+
+
+def number_frame(n):
+    @fitting(f"den.frame.{n}", (2.6, 0.4, 2.75), f"The red frame of cabin {n}, round a door of the plan", "den", RED)
+    def _(p):
+        red_frame(p, 1.04, 2.42, n, 0.19, 0.16)
+        p.solid((-1.24, 0.0, -1.04, 0.2, 2.75), (1.04, 0.0, 1.24, 0.2, 2.75))
+
+
+for n in (2, 5):
+    number_frame(n)
+
+
+@fitting("den.hexframe.2", (3.0, 0.4, 3.1), "Six-sided steel frame of the old lock, lit all round", "den", COLD)
+def _(p):
+    out = [(-1.05, 0), (-1.45, 1.35), (-1.0, 2.9), (1.0, 2.9), (1.45, 1.35), (1.05, 0)]
+    inn = [(-1.0, 0), (-1.12, 1.35), (-0.86, 2.55), (0.86, 2.55), (1.12, 1.35), (1.0, 0)]
+    for i in range(5):
+        a, b, c, d = out[i], out[i + 1], inn[i + 1], inn[i]
+        with p.pin(COLD):
+            p.prism("primary", [a, b, c, d], -0.02, 0.19, "y", 0.02, 1, 0.8 if i % 2 else 0.95)
+            q = lambda u, v, t: (u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t)
+            p.prism("emit_a", [q(a, d, 0.62), q(b, c, 0.62), q(b, c, 0.78), q(a, d, 0.78)], -0.035, -0.02, "y", 0)
+    shine(p, 0, -0.5, 2.3, COLD, 16)
+    p.solid((-1.45, -0.02, -1.0, 0.2, 3), (1.0, -0.02, 1.45, 0.2, 3))
+
+
+@fitting("den.welded.2", (2.4, 0.3, 2.8), "A door of the old company, welded shut and painted over", "den")
+def _(p):
+    r = Random("welded")
+    with p.pin(IRON):
+        p.box("secondary", (-1.15, 1.15), (0.0, 0.14), (0, 2.7), 0.02, skip="db", shade=1.6)
+        for s in (-1, 1):
+            a, b = sorted((s * 0.03, s * 0.98))
+            p.prism("trim", octagon(a, 0.08, b, 2.5, 0.1), -0.05, 0.02, "y", 0.014, 1, 0.7, "1")
+        for z, a in ((0.7, 0.1), (1.35, -0.14), (2.0, 0.07)):
+            with p.at(0, -0.075, z, 0, 0, a):
+                p.box("metal", (-1.1, 1.1), (-0.025, 0.025), (-0.09, 0.09), 0.01, shade=0.75)
+                for x in (-1.0, -0.4, 0.35, 0.95):
+                    p.plate("dark", x - 0.07, -0.13, x + 0.07, 0.13, -0.0265, 0.03, shade=2)
+        p.flat("accent", [(-0.7, 1.55), (0.6, 1.62), (0.75, 1.9), (-0.55, 1.82)], 0, -0.054, 0, shade=0.55)
+    p.solid((-1.15, -0.05, 1.15, 0.15, 2.7))
+
+
+# ---- the cage of the shop ----------------------------------------------------------------------------------
+@fitting("den.cage.2", (2, 0.16, 3.4), "Cage of welded mesh, floor to ceiling; runs along X", "den")
+def _(p):
+    for x in (-1, 1):
+        post(p, x * 0.95, 0, 3.35)
+    with p.pin(IRON):
+        for z in (0.06, 1.1, 2.3, 3.3):
+            p.box("primary", (-0.95, 0.95), (-0.035, 0.035), (z - 0.035, z + 0.035), 0, shade=0.8, skip="lr")
+    mesh_wall(p, -0.95, 0.95, 0.09, 1.07, slot="metal", shade=0.8)
+    mesh_wall(p, -0.95, 0.95, 1.13, 3.27)
+    p.solid((-1, -0.08, 1, 0.08, 3.4))
+
+
+@fitting("den.cage.gate.1", (1.2, 1.1, 3.4), "The gate of the cage, left open", "den")
+def _(p):
+    post(p, -0.55, 0.45, 3.35)
+    with p.at(-0.5, 0.45, 0, -1.2):
+        with p.pin(IRON):
+            for x in (0.03, 0.97):
+                p.box("primary", (x - 0.03, x + 0.03), (-0.03, 0.03), (0.08, 2.3), 0, shade=1.0)
+            for z in (0.1, 1.1, 2.28):
+                p.box("primary", (0.03, 0.97), (-0.03, 0.03), (z - 0.03, z + 0.03), 0, shade=0.9, skip="lr")
+            p.box("accent", (0.86, 1.0), (-0.07, 0.05), (1.0, 1.26), 0.01)
+        mesh_wall(p, 0.06, 0.94, 0.12, 2.25)
+    p.solid((-0.62, -0.5, -0.1, 0.52, 2.3))
+
+
+@fitting("den.glass.2", (2, 0.8, 3.4), "Counter of thick lit glass under the mesh: hands and goods fit through, no more", "den", TEAL)
+def _(p):
+    r = Random("glass")
+    with p.pin(IRON):
+        p.box("secondary", (-1, 1), (-0.36, 0.36), (0, 0.16), 0, skip="d", shade=1.4)
+        p.box("primary", (-1, 1), (-0.38, 0.38), (0.80, 0.90), 0.02, shade=0.9)
+        p.box("secondary", (-1, 1), (0.05, 0.36), (0.16, 0.80), 0, skip="du", shade=1.2)
+        for x in (-0.98, 0, 0.98):
+            p.box("primary", (x - 0.03, x + 0.03), (-0.38, -0.32), (0.16, 0.80), 0, shade=0.8, skip="ud")
+    glow(p, TEAL, (-0.95, 0.95), (0.02, 0.05), (0.2, 0.76), 0, "emit_a", 0.55, "b")
+    glow(p, TEAL, (-0.96, 0.96), (-0.395, -0.38), (0.835, 0.865), 0, "emit_a", 1.0, "b")
+    # What lies in it.
+    for i in range(6):
+        x = -0.8 + i * 0.32
+        with p.pin((JUNK, IRON, "pack:a", IRON, "pack:b", JUNK)[i]):
+            p.box(("accent", "metal", "primary", "accent", "accent", "trim")[i], (x - 0.09, x + 0.09), (-0.22, -0.08), (0.16, 0.16 + r.uniform(0.12, 0.4)), 0.015)
+    p.box("glass", (-0.95, 0.95), (-0.37, -0.355), (0.17, 0.79), 0, skip="lrudb")
+    # The mesh above leaves a slot.
+    for x in (-0.95, 0.95):
+        with p.pin(IRON):
+            p.box("primary", (x - 0.045, x + 0.045), (-0.04, 0.05), (0.9, 3.35), 0.01, skip="d", shade=0.9)
+    with p.pin(IRON):
+        for z in (1.24, 2.3, 3.3):
+            p.box("primary", (-0.95, 0.95), (-0.035, 0.035), (z - 0.035, z + 0.035), 0, shade=0.85, skip="lr")
+    mesh_wall(p, -0.95, 0.95, 1.27, 3.27)
+    shine(p, 0, -0.75, 0.75, TEAL, 15)
+    shine(p, 0, 0.7, 1.4, TEAL, 6)
+    p.goods((-0.5, -0.12, 0.90, (0.7, 0.28, 0.36)), (0.5, -0.12, 0.90, (0.7, 0.28, 0.36)))
+    p.use(0, -0.95, 0, "customer")
+    p.solid((-1, -0.38, 1, 0.38, 3.4))
+
+
+@fitting("den.net.2", (2, 0.5, 2.6), "Cargo net on the wall, heavy with things", "den", CLOTH)
+def _(p):
+    r = Random("net")
+    with p.pin(JUNK):
+        for x, z, a in ((-0.55, 0.9, 0.24), (0.1, 0.8, 0.28), (0.6, 1.0, 0.22), (-0.2, 1.35, 0.2), (0.42, 1.5, 0.17)):
+            p.loft(r.choice(("primary", "accent", "trim")), [(z - a, cut_rect((x - a * 0.9, x + a * 0.9), (-0.02, 0.22), 0.06)), (z + a, cut_rect((x - a * 0.7, x + a * 0.7), (0.04, 0.22), 0.05))], 0.03, 1, 0.8)
+    with p.pin(CLOTH):
+        n = 5 if p.lod else 9
+        deep = lambda t: -0.17 * sin(pi * min(1, max(0, t)) ** 1.4) - 0.03
+        for i in range(n + 1):
+            for s in (-1, 1):
+                pts = []
+                for k in range(7):
+                    t = k / 6
+                    x = -1 + 2 * i / n + s * (t - 0.5) * 0.9
+                    if -1 <= x <= 1:
+                        pts.append((x, 0.2 + deep(1 - t) * (1 - abs(x) ** 3), 0.45 + 2.0 * t))
+                if len(pts) > 1:
+                    p.tube("trim", pts, 0.016 if not p.lod else 0.026, 4, shade=1.1)
+        p.tube("primary", [(-1, 0.18, 2.48), (1, 0.18, 2.48)], 0.03, 6)
+        p.tube("primary", fillet([(-1, 0.18, 0.45), (0, -0.02, 0.40), (1, 0.18, 0.45)], 0.3), 0.03, 6)
+    p.solid()
+
+
+@fitting("den.pledge.3", (3, 1.6, 2.4), "A locked cage with somebody's ship parts, held as a pledge", "den")
+def _(p):
+    with p.pin(IRON):
+        for x in (-1.45, 1.45):
+            for y in (-0.72, 0.72):
+                p.box("accent", (x - 0.05, x + 0.05), (y - 0.05, y + 0.05), (0, 2.35), 0.01, skip="d", shade=0.7)
+        for z in (0.05, 2.32):
+            for y in (-0.72, 0.72):
+                p.box("accent", (-1.45, 1.45), (y - 0.035, y + 0.035), (z - 0.035, z + 0.035), 0, shade=0.7)
+            for x in (-1.45, 1.45):
+                p.box("accent", (x - 0.035, x + 0.035), (-0.72, 0.72), (z - 0.035, z + 0.035), 0, shade=0.7)
+        # A thruster bell, a wing plate and a crate of pipes.
+        with p.at(-0.7, 0.05, 0.1):
+            p.lathe("metal", [(0.52, 0), (0.44, 0.35), (0.26, 0.62), (0.22, 0.75), (0.34, 0.85), (0.34, 1.25), (0.2, 1.35), (0, 1.35)], (0, 0), 14, shade=0.7)
+            p.lathe("primary", [(0.36, 0.95), (0.36, 1.08)], (0, 0), 14)
+        with p.at(0.55, 0.45, 0.02, 0.05, -0.22):
+            p.prism("trim", [(-0.75, 0), (0.75, 0), (0.75, 1.0), (0.35, 1.9), (-0.55, 1.9)], -0.05, 0.05, "y", 0.02, 1, 0.9)
+        p.box("secondary", (0.2, 1.2), (-0.5, 0.05), (0, 0.45), 0.02, skip="d", shade=2)
+        for i in range(5):
+            p.prism("metal", ring(0.07, 8, 0, (-0.4 + i * 0.1, 0.5 + 0.06 * (i % 2))), 0.1, 1.25, "x", 0, shade=0.7)
+        p.box("accent", (-0.11, 0.11), (-0.83, -0.74), (1.0, 1.26), 0.02)
+        p.tube("metal", fillet([(-0.3, -0.76, 1.25), (0, -0.80, 1.1), (0.3, -0.76, 1.25)], 0.1), 0.03, 6)
+    with p.at(0, -0.74, 0):
+        mesh_wall(p, -1.4, 1.4, 0.09, 2.28, 0, 0.2)
+    with p.at(0, 0, 0, pi / 2):
+        for s in (-1, 1):
+            mesh_wall(p, -0.68, 0.68, 0.09, 2.28, s * 1.45, 0.2)
+    with p.pin(BOARD), p.at(0.75, -0.80, 1.55, 0, 0, 0.08):
+        p.prism("accent", octagon(-0.42, -0.2, 0.42, 0.2, 0.02), -0.012, 0.012, "y", 0)
+        p.text("primary", "PAY FIRST", 0, -0.014, -0.06, 0.13, "center")
+    p.solid()
+
+
+# ---- lamps -------------------------------------------------------------------------------------------------
+def stand_lamp(name, paint, watts, note, wide=False):
+    @fitting(name, (0.7, 0.7, 1.5), note, "den", paint)
+    def _(p):
+        with p.pin(IRON):
+            for k in range(3):
+                a = pi / 2 + 2 * pi * k / 3
+                p.tube("secondary", [(0, 0, 0.75), (0.32 * cos(a), 0.32 * sin(a), 0.02)], 0.025, 5, shade=1.8)
+            p.tube("metal", [(0, 0, 0.7), (0, 0, 1.15)], 0.03, 6, shade=0.8)
+            with p.at(0, 0, 1.28, 0, 0.35):
+                p.box("secondary", (-0.24, 0.24), (-0.05, 0.12), (-0.17, 0.17), 0.03, 2, shade=1.8)
+                p.box("accent", (-0.27, 0.27), (-0.08, -0.03), (-0.20, 0.20), 0.02, shade=0.7)
+        with p.at(0, 0, 1.28, 0, 0.35):
+            glow(p, paint, (-0.21, 0.21), (-0.1, -0.07), (-0.14, 0.14), 0.01)
+        wire(p, [(0, 0.05), (0.15, 0.3), (0.05, 0.45), (0.3, 0.6)][:3])
+        shine(p, 0, -0.6, 1.2, paint, watts)
+        p.solid((-0.2, -0.2, 0.2, 0.2, 1.5))
+
+
+stand_lamp("den.lamp.red", RED, 34, "Red work lamp on three legs")
+stand_lamp("den.lamp.cold", COLD, 40, "Cold floodlight on three legs")
+stand_lamp("den.lamp.amber", AMBER, 30, "Old amber work lamp on three legs")
+
+
+@fitting("den.lamp.floor", (0.3, 0.3, 0.55), "Small red lamp that marks an edge", "den", RED)
+def _(p):
+    with p.pin(IRON):
+        p.lathe("secondary", [(0.12, 0), (0.12, 0.05), (0.05, 0.08), (0.05, 0.28)], (0, 0), 8, shade=1.6)
+    with p.pin(RED):
+        p.lathe("emit_a", [(0.05, 0.28), (0.055, 0.30), (0.055, 0.46), (0.03, 0.50), (0, 0.50)], (0, 0), 8)
+    shine(p, 0, 0, 0.55, RED, 5)
+    p.solid()
+
+
+for name, paint in (("red", RED), ("cold", COLD), ("green", GREEN), ("amber", AMBER), ("violet", VIOLET), ("teal", TEAL)):
+
+    @fitting(f"den.tube.{name}", (1.4, 0.2, 3.1), "Wall tube, hung by whoever had a drill", "den", paint)
+    def _(p, paint=paint, name=name):
+        tube_lamp(p, paint, -0.6, 0.6, 0.0, 2.72, 30, {"red": 0.0, "cold": 0.07, "green": -0.05, "amber": 0.03, "violet": 0.0, "teal": -0.08}[name])
+        wire_ = fillet([(0.62, 0.05, 2.7), (0.74, 0.06, 2.55), (0.66, 0.07, 2.2), (0.69, 0.07, 1.9)], 0.08)
+        with p.pin(IRON):
+            p.tube("secondary", wire_, 0.014, 5, shade=1.5)
+        p.solid()
+
+    @fitting(f"den.cagelamp.{name}", (0.4, 0.3, 2.6), "Round lamp in a cage", "den", paint)
+    def _(p, paint=paint):
+        bulkhead(p, paint, 0, 2.35, 0.1, 0.13, 22)
+        with p.pin(IRON):
+            p.box("secondary", (-0.02, 0.02), (0.06, 0.1), (2.5, 2.6), 0, shade=1.5)
+        p.solid()
+
+
+@fitting("den.tube.dead", (1.4, 0.2, 3.1), "A dead tube that hangs by one end", "den")
+def _(p):
+    with p.at(-0.3, 0, 2.6, 0, 0, 0.5):
+        tube_lamp(p, COLD, -0.6, 0.6, 0.0, 0.0, 0, 0, True)
+    with p.pin(IRON):
+        p.tube("secondary", fillet([(-0.5, 0.06, 2.95), (-0.45, 0.04, 3.05), (-0.2, 0.05, 2.75)], 0.05), 0.014, 5, shade=1.5)
+    p.solid()
+
+
+@fitting("den.string.4", (4, 0.3, 3.4), "A string of small lamps between two hooks, over a bundle of cable", "den", AMBER)
+def _(p):
+    sag = lambda x, d, z: z - d * (1 - (x / 2) ** 2)
+    with p.pin(IRON):
+        for d, z, y, rad, slot in ((0.5, 3.25, 0.03, 0.035, "secondary"), (0.62, 3.2, 0.0, 0.03, "primary"), (0.38, 3.3, 0.05, 0.045, "dark")):
+            p.tube(slot, [(x, y, sag(x, d, z)) for x in (-2, -1.4, -0.7, 0, 0.7, 1.4, 2)], rad, 5, shade=1.6, caps=False)
+        p.tube("dark", [(x, -0.06, sag(x, 0.85, 3.2)) for x in (-2, -1.4, -0.7, 0, 0.7, 1.4, 2)], 0.012, 4, shade=2)
+    for i in range(9):
+        x = -1.8 + i * 0.45
+        z = sag(x, 0.85, 3.2) - 0.03
+        if i == 5:
+            continue  # one is always out
+        glow(p, AMBER, (x - 0.035, x + 0.035), (-0.095, -0.025), (z - 0.1, z), 0.012)
+    shine(p, -1, -0.4, 2.3, AMBER, 7)
+    shine(p, 1, -0.4, 2.3, AMBER, 7)
+    p.solid()
+
+
+# ---- cables -------------------------------------------------------------------------------------------------
+@fitting("den.cables.3", (3, 0.35, 3.8), "Cables of twenty years on one wall, taped where they were cut", "den")
+def _(p):
+    r = Random("cables3")
+    with p.pin(IRON):
+        for i in range(7):
+            z, y, rad = 3.6 - i * 0.12, 0.08 - (i % 3) * 0.05, r.uniform(0.022, 0.045)
+            pts = [(x, y, z - r.uniform(0.0, 0.32) * (1 - (x / 1.5) ** 2)) for x in (-1.5, -0.75, 0, 0.75, 1.5)]
+            p.tube(("secondary", "dark", "primary", "secondary", "accent", "dark", "trim")[i], fillet(pts, 0.3), rad, 5, shade=1.5, caps=False)
+        for x in (-0.95, 0.9):
+            p.box("metal", (x - 0.03, x + 0.03), (-0.09, 0.15), (2.75, 3.72), 0.008, shade=0.7)
+        for i, x in enumerate((-0.3, 0.05, 0.42)):  # and some go down
+            low = (0.1, 0.9, 0.35)[i]
+            p.tube(("secondary", "accent", "dark")[i], fillet([(x, 0.0, 3.0), (x + 0.05, 0.06, 2.2), (x - 0.1, 0.1, 1.4), (x + 0.04, 0.1, low)], 0.3), 0.024, 5, shade=1.5)
+        p.box("metal", (0.2, 0.62), (0.0, 0.15), (0.95, 1.5), 0.02, shade=0.7)
+        p.box("accent", (0.26, 0.56), (-0.012, 0.0), (1.32, 1.42), 0, skip="b", shade=0.7)
+    p.solid()
+
+
+@fitting("den.hose.floor.3", (3, 0.8, 0.12), "Hoses and cables over the floor, taped down", "den")
+def _(p):
+    with p.pin(IRON):
+        for i, (d, rad, slot) in enumerate(((-0.1, 0.05, "secondary"), (0.05, 0.035, "accent"), (0.16, 0.028, "dark"))):
+            pts = [(-1.5, d, rad), (-0.7, d + 0.12 * (i - 1), rad), (0.1, d - 0.13, rad), (0.8, d + 0.1, rad), (1.5, d, rad)]
+            p.tube(slot, fillet(pts, 0.4), rad, 6, shade=1.5, caps=False)
+        for x in (-0.9, 0.35):
+            with p.at(x, 0.0, 0, 0.1):
+                p.prism("accent", [(-0.06, 0.0), (0.06, 0.0), (0.05, 0.11), (-0.05, 0.11)], -0.26, 0.26, "y", 0, shade=0.55)
+    p.solid()
+
+
+@fitting("den.drop.1", (0.8, 0.8, 3.6), "Cable ends that hang from the ceiling", "den")
+def _(p):
+    r = Random("drop")
+    with p.pin(IRON):
+        for i in range(5):
+            x, y = r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25)
+            p.tube(("secondary", "dark", "accent", "secondary", "primary")[i], fillet([(x * 0.5, y * 0.5, 3.6), (x, y, 3.2), (x * 1.3, y * 1.2, 2.7 - 0.1 * i), (x * 1.6, y, 2.45 + 0.09 * i)], 0.2), 0.022, 5, shade=1.5)
+    p.solid()
+
+
+# ---- boards ---------------------------------------------------------------------------------------------------
+PAGES = {
+    # Head, lines (big first), foot. Our own words.
+    "race": ("NEXT RACE", ["NO RACE", "TODAY"], "THE PILOT IS ASLEEP"),
+    "drone": ("DRONE FIGHT", ["OFF"], "ONE DRONE LEFT"),
+    "rules": ("HOUSE RULES", ["PAY FIRST", "SHOOT", "OUTSIDE"], "NO THIRD RULE"),
+    "wait": ("THE LANE", ["CLOSED", "ROCKS"], "AGAIN"),
+    "odds": ("ODDS", None, "ALL BETS ARE LOST"),
+    "luck": ("ADVICE", ["BET LESS", "RUN FAST"], "THE HOUSE"),
+    "last": ("LAST RACE", ["NOBODY", "WON"], "NOBODY PAID"),
+}
+
+
+def board(p, w, h, page, r, tilt=0.0):
+    """One betting board, its face to -Y and its middle at the origin."""
+    head, lines, foot = PAGES[page]
+    with p.at(roll=tilt), p.pin(BOARD):
+        p.prism("secondary", octagon(-w / 2, -h / 2, w / 2, h / 2, min(w, h) * 0.05), -0.03, 0.05, "y", 0.012, 1, 0.8)
+        p.plate("primary", -w / 2 + 0.03, -h / 2 + 0.03, w / 2 - 0.03, h / 2 - 0.03, -0.032, 0)
+        cap = min(h * 0.10, w * 0.13)
+        p.plate("emit_a", -w / 2 + 0.04, h / 2 - cap * 1.9, w / 2 - 0.04, h / 2 - 0.04, -0.034, 0, shade=0.55)
+        p.text("dark", head, 0, -0.036, h / 2 - cap * 1.45, min(cap, (w - 0.2) / (len(head) * 0.62)), "center")
+        if h > 0.6:
+            p.plate("trim", -w / 2 + 0.04, -h / 2 + 0.05, w / 2 - 0.04, -h / 2 + 0.05 + cap * 0.9, -0.034, 0, shade=0.9)
+            p.text("dark", foot, 0, -0.036, -h / 2 + 0.05 + cap * 0.2, min(cap * 0.5, (w - 0.2) / (len(foot) * 0.6)), "center")
+        if lines:
+            room = h - cap * 3.4
+            size = min(room / len(lines) * 0.62, (w - 0.16) / (max(map(len, lines)) * 0.74))
+            for i, line in enumerate(lines):
+                z = h / 2 - cap * 1.9 - room * (i + 0.5) / len(lines) - size / 2
+                p.text("emit_b", line, 0, -0.036, z, size, "center")
+        else:
+            n = max(4, int(h / 0.14))
+            for i in range(n):
+                z = h / 2 - cap * 2.4 - (h - cap * 3.6) * i / n
+                p.plate("emit_b", -w / 2 + 0.1, z - 0.02, -w / 2 + 0.1 + (w - 0.45) * r.uniform(0.3, 0.75), z + 0.012, -0.034, 0, shade=0.35)
+                p.plate("emit_a", w / 2 - 0.25, z - 0.025, w / 2 - 0.1, z + 0.02, -0.034, 0, shade=0.9 if i % 3 else 0.2)
+
+
+def torn(p, w, h, r, tilt=0.0, slot="primary"):
+    """What is left of a board: its lower half is gone, its head is dark, a strip of it hangs."""
+    with p.at(roll=tilt), p.pin(BOARD):
+        a, b = -h * r.uniform(0.02, 0.12), -h * r.uniform(0.2, 0.3)
+        edge = [(-w / 2, a), (-w * 0.28, a - h * 0.09), (-w * 0.12, a + h * 0.03), (w * 0.1, b + h * 0.02), (w * 0.24, b + h * 0.1), (w / 2, b)]
+        for (x0, z0), (x1, z1) in zip(edge, edge[1:]):
+            p.prism("secondary", [(x0, z0), (x1, z1), (x1, h / 2), (x0, h / 2)], -0.02, 0.04, "y", 0, 1, 0.8)
+            p.flat(slot, [(x0 + 0.004, z0 + 0.02), (x1 - 0.004, z1 + 0.02), (x1 - 0.004, h / 2 - 0.04), (x0 + 0.004, h / 2 - 0.04)], 0, -0.023, 0, shade=0.8)
+        p.plate("emit_a", -w / 2 + 0.04, h / 2 - 0.2, w / 2 - 0.04, h / 2 - 0.05, -0.027, 0, shade=0.12)
+        with p.at(w * 0.3, -0.01, b - 0.02, 0, 0.2, 0.3):
+            p.box("secondary", (-0.05, 0.06), (-0.01, 0.01), (-0.42, 0.1), 0, shade=1.0)
+
+
+SIZE = {"s": (0.62, 0.5), "m": (0.85, 1.25), "l": (1.25, 1.9), "xl": (1.7, 2.5)}
+for size, page, tilt in (("s", "wait", 0.13), ("s", "drone", -0.1), ("m", "rules", 0.05), ("m", "luck", -0.09), ("l", "race", 0.07), ("l", "odds", -0.05), ("xl", "odds", 0.09), ("xl", "race", -0.03), ("l", "last", 0.08)):
+
+    @fitting(f"den.board.{size}.{page}", (SIZE[size][0] + 0.3, 0.3, 3.7), "Betting board on the wall, hung by eye", "den", BOARD)
+    def _(p, size=size, page=page, tilt=tilt):
+        w, h = SIZE[size]
+        r = Random(size + page)
+        z = 3.55 - h / 2 - 0.12
+        with p.at(0, 0, z, 0, -0.12):
+            board(p, w, h, page, r, tilt)
+        with p.pin(IRON):
+            for s in (-0.35, 0.35):
+                p.tube("metal", [(s * w, 0.04, z + h / 2 - 0.1), (s * w * 0.9, 0.1, 3.68)], 0.014, 5)
+        shine(p, 0, -0.6, z, "den:board", 3 + 3 * w)
+        p.solid()
+
+
+def board_tree(name, rows, note, foot=0.24):
+    """A post with boards. One of them can be read, the rest hangs clear of it, leans at the foot or is torn."""
+    @fitting(name, (2.8, 0.9, 3.7), note, "den", BOARD)
+    def _(p):
+        r = Random(name)
+        with p.pin(IRON):
+            p.box("secondary", (-foot, foot), (-foot, foot), (0, 0.42), 0.03, shade=1.7, skip="d")
+            p.tube("primary", [(0, 0.05, 0.4), (0.03, 0.07, 3.6)], 0.06, 8, shade=0.9)
+            p.tube("accent", fillet([(0.1, 0.08, 3.4), (0.12, 0.01, 2.4), (0.09, 0.13, 1.4), (0.16, 0.1, 0.5)], 0.2), 0.02, 5)
+        for size, page, x, y, z, turn, tilt, lean in rows:
+            with p.at(x, y, z, turn, lean):
+                if page:
+                    board(p, *SIZE[size], page, r, tilt)
+                else:
+                    torn(p, *SIZE[size], r, tilt)
+            if abs(x) > 0.3 and z > 1:
+                with p.pin(IRON):
+                    p.tube("metal", [(0, 0.05, z + 0.1), (x * 0.85, y + 0.05, z + 0.1)], 0.02, 5)
+        shine(p, 0, -0.8, 2.2, "den:board", 14)
+        p.solid((-foot, -foot, foot, foot, 3.5))
+
+
+board_tree("den.boards.a", (("l", "luck", 0.0, -0.06, 2.35, 0.06, 0.04, -0.1), ("s", "wait", 1.05, 0.0, 2.9, 0.2, 0.14, -0.1), ("m", None, -1.05, 0.0, 2.6, -0.2, -0.16, -0.1), ("s", None, -0.62, -0.16, 0.48, 0.3, 0.2, 0.5)), "A post with one board that can still be read, and what is left of the others")
+board_tree("den.boards.b", (("m", "rules", 0.0, -0.06, 2.7, -0.1, -0.05, -0.1), ("m", None, 0.85, -0.02, 2.3, 0.25, 0.22, -0.1), ("s", None, -0.85, -0.04, 2.2, -0.2, 0.12, -0.1), ("m", None, 0.5, -0.2, 0.56, 0.2, 1.35, 0.4)), "A post with the house rules on it, and two boards that somebody took it out on")
+
+
+@fitting("den.noise.4", (4, 0.3, 2.8), "Large wall screen: it has lost its picture, and keeps some of a race", "den", COLD)
+def _(p):
+    r = Random("noise")
+    with p.at(0, 0.02, 1.95, 0, -0.08, 0.035):
+        with p.pin(IRON):
+            p.prism("secondary", octagon(-1.9, -0.95, 1.9, 0.95, 0.08), -0.05, 0.1, "y", 0.02, 1, 1.3)
+        with p.pin("den:screen"):
+            p.plate("emit_a", -1.8, -0.85, 1.8, 0.85, -0.052, 0, shade=0.13)
+            for i in range(26):
+                z = r.uniform(-0.82, 0.8)
+                a, w = r.uniform(-1.78, 1.2), r.uniform(0.2, 1.3)
+                p.plate("emit_a", a, z, min(1.78, a + w), z + r.uniform(0.012, 0.05), -0.054, 0, shade=r.uniform(0.05, 0.3))
+        with p.pin("den:screen"):
+            for i in range(13):
+                x, z, s = r.uniform(-1.2, 1.5), r.uniform(-0.6, 0.55), r.uniform(0.1, 0.32)
+                p.flat("emit_b", [(x, z), (x + 0.04, z), (x + 0.04 - s * 0.4, z + s), (x - s * 0.4, z + s)], 0, -0.056, 0, shade=r.uniform(0.4, 0.9))
+        with p.pin(IRON):  # a corner of the glass is gone
+            p.flat("dark", [(1.8, -0.85), (1.8, -0.2), (1.45, -0.42), (1.3, -0.7), (1.05, -0.85)], 0, -0.057, 0, shade=1.5)
+    shine(p, -0.8, -0.8, 1.9, COLD, 12)
+    shine(p, 0.8, -0.8, 1.9, RED, 9)
+    p.solid()
+
+
+# ---- the hall ----------------------------------------------------------------------------------------------------
+@fitting("den.bar.2", (2, 0.9, 0.95), "The bar: a stretch of ore conveyor with planks on it", "den", RED)
+def _(p):
+    with p.pin(IRON):
+        for x in (-0.85, 0.85):
+            p.box("primary", (x - 0.06, x + 0.06), (-0.34, 0.34), (0, 0.72), 0.015, skip="d", shade=0.8)
+        for y in (-0.36, 0.36):
+            p.box("accent", (-1, 1), (y - 0.035, y + 0.035), (0.6, 0.82), 0.01, skip="lr", shade=0.65)
+        for i in range(8):
+            p.prism("metal", ring(0.055, 8, 0, (-0.875 + i * 0.25, 0.70)), -0.33, 0.33, "y", 0, shade=0.6)
+        p.box("dark", (-1, 1), (-0.3, 0.3), (0.22, 0.24), 0, shade=2)
+    with p.pin("wood"):
+        for i in range(3):
+            p.box("primary", (-1, 1), (-0.42 + i * 0.29, -0.15 + i * 0.29), (0.82, 0.87), 0.01, skip="lr", shade=0.55 + 0.1 * (i % 2))
+    glow(p, RED, (-0.95, 0.95), (-0.375, -0.355), (0.52, 0.56), 0)
+    shine(p, 0, -0.8, 0.5, RED, 12)
+    p.socket("top.1", -0.5, 0, 0.87, [0.4, 0.4])
+    p.socket("top.2", 0.5, 0, 0.87, [0.4, 0.4])
+    p.use(0, -0.95, 0, "customer")
+    p.solid((-1, -0.42, 1, 0.42, 0.88))
+
+
+@fitting("den.backbar.3", (3, 0.6, 2.4), "Bottles on the teeth of an old crusher drum", "den", RED)
+def _(p):
+    r = Random("backbar")
+    with p.pin(IRON):
+        for x in (-1.42, 1.42):
+            p.box("primary", (x - 0.07, x + 0.07), (-0.2, 0.28), (0, 2.35), 0.02, skip="d", shade=0.8)
+        for z in (0.5, 1.15, 1.8):
+            p.box("metal", (-1.4, 1.4), (-0.16, 0.26), (z - 0.04, z), 0, shade=0.6)
+            for i in range(9):
+                p.prism("metal", [(-1.3 + i * 0.325 - 0.07, z - 0.04), (-1.3 + i * 0.325 + 0.07, z - 0.04), (-1.3 + i * 0.325, z - 0.17)][::-1], -0.18, 0.1, "y", 0, shade=0.8)
+    glow(p, RED, (-1.3, 1.3), (0.26, 0.28), (0.6, 2.2), 0, "emit_a", 0.28, "b")
+    for z in (0.5, 1.15, 1.8):
+        for i in range(11):
+            if r.random() < 0.25:
+                continue
+            x, h, w = -1.25 + i * 0.25, r.uniform(0.2, 0.36), r.uniform(0.045, 0.07)
+            with p.pin(("pack:a", "pack:b", JUNK)[i % 3]):
+                p.lathe(("accent", "primary", "secondary", "trim")[r.randrange(4)], [(w, z), (w, z + h * 0.62), (w * 0.4, z + h * 0.8), (w * 0.4, z + h), (0, z + h)], (x, 0.02), 7)
+    shine(p, 0, -0.5, 1.5, RED, 16)
+    p.solid()
+
+
+@fitting("den.crusher", (4.6, 3, 3.6), "The ore crusher, dead: its jaw is a stage for bottles now", "den")
+def _(p):
+    r = Random("crusher")
+    with p.pin(IRON):
+        for y in (-1.3, 1.3):
+            s = 1 if y > 0 else -1
+            p.prism("primary", [(-2.1, 0), (2.1, 0), (2.25, 1.6), (1.6, 3.3), (-1.6, 3.3), (-2.25, 1.6)], y - 0.14, y + 0.14, "y", 0.03, 1, 0.8)
+            for x in (-1.05, 1.05):
+                p.prism("metal", ring(0.42, 12, 0, (x, 1.75)), y - 0.26, y + 0.26, "y", 0.03, 1, 0.55)
+                p.prism("secondary", ring(0.16, 8, 0, (x, 1.75)), y - 0.36, y + 0.36, "y", 0.02, 1, 1.6)
+        for x, turn in ((-1.05, 0.0), (1.05, 0.2)):
+            p.prism("metal", ring(0.72, 14, turn, (x, 1.75)), -1.16, 1.16, "y", 0.02, 1, 0.6)
+            for k in range(8):
+                a = turn + pi * k / 4
+                for j in range(3):
+                    y = -0.8 + j * 0.8 + (0.35 if k % 2 else 0)
+                    if y > 1.1 or r.random() < 0.15:
+                        continue
+                    with p.at(x + 0.72 * cos(a), y, 1.75 + 0.72 * sin(a), 0, 0, -a + pi / 2):
+                        p.loft("trim", [(-0.03, cut_rect((-0.13, 0.13), (-0.13, 0.13), 0.03)), (0.2, cut_rect((-0.05, 0.05), (-0.05, 0.05), 0.01))], 0, 1, 0.8, (), "d")
+        p.prism("accent", [(-1.9, 2.9), (1.9, 2.9), (2.2, 3.6), (-2.2, 3.6)], -1.45, -1.2, "y", 0.03, 1, 0.55)
+        p.prism("accent", [(-1.9, 2.9), (1.9, 2.9), (2.2, 3.6), (-2.2, 3.6)], 1.2, 1.45, "y", 0.03, 1, 0.55)
+        for i in range(8):
+            a = -1.85 + i * 0.5
+            p.flat("dark", [(a, 3.0), (a + 0.2, 3.0), (a + 0.4, 3.5), (a + 0.2, 3.5)], 0, -1.453, 0, shade=1.2)
+        p.box("secondary", (-1.9, 1.9), (-1.1, 1.1), (0, 0.5), 0.03, skip="d", shade=1.5)
+    glow(p, RED, (-1.5, 1.5), (-1.16, -1.12), (0.52, 0.58))
+    shine(p, 0, -1.9, 1.3, RED, 26)
+    shine(p, 0, 0, 3.2, RED, 10)
+    p.solid((-2.2, -1.45, 2.2, 1.45, 3.4))
+
+
+@fitting("den.conveyor.6", (6.4, 1.6, 3.8), "The slanted conveyor tube, with nothing left to carry", "den")
+def _(p):
+    a, b = (-3.0, 0.75), (2.9, 3.05)
+    from math import atan2, hypot
+
+    t, n = atan2(b[1] - a[1], b[0] - a[0]), hypot(b[0] - a[0], b[1] - a[1])
+    with p.pin(IRON):
+        with p.at(a[0], 0, a[1], 0, 0, -t):
+            p.prism("metal", ring(0.62, 14), 0, n, "x", 0.02, 1, 0.5)
+            for i in range(5):
+                x = 0.12 + i * (n - 0.35) / 4
+                p.prism("primary", ring(0.70, 14), x, x + 0.16, "x", 0.015, 1, 0.9)
+            p.prism("dark", ring(0.5, 12), -0.02, 0.05, "x", 0, 1, 0.5)
+            p.box("trim", (0.3, n - 0.3), (-0.12, 0.12), (0.6, 0.72), 0.01, shade=0.7)
+            for i in range(7):
+                p.box("accent", (0.6 + i * 0.75, 0.9 + i * 0.75), (-0.645, -0.6), (-0.1, 0.02), 0, shade=0.6)
+        for x, h in ((-1.9, 1.0), (0.4, 1.9), (2.4, 2.65)):
+            for y in (-0.55, 0.55):
+                p.box("primary", (x - 0.08, x + 0.08), (y - 0.08, y + 0.08), (0, h), 0.015, skip="d", shade=0.75)
+            p.box("primary", (x - 0.06, x + 0.06), (-0.55, 0.55), (h * 0.5, h * 0.5 + 0.12), 0, shade=0.7)
+    p.solid((-3.2, -0.7, -0.6, 0.7, 1.3), (0.25, -0.65, 0.55, 0.65, 2), (2.25, -0.65, 2.55, 0.65, 2.6))
+
+
+@fitting("den.column", (1.1, 1.1, 4), "Two fat pipes that hold the roof", "den")
+def _(p):
+    with p.pin(IRON):
+        for x, y, r, slot in ((-0.24, 0.06, 0.26, "metal"), (0.27, -0.05, 0.2, "primary")):
+            p.lathe(slot, [(r * 1.35, 0), (r * 1.35, 0.14), (r, 0.2), (r, 1.7), (r * 1.25, 1.74), (r * 1.25, 1.95), (r, 2.0), (r, 3.98), (0, 3.98)], (x, y), 12, shade=0.7)
+        for k in range(4):
+            p.box("accent", (-0.44 + k * 0.1, -0.38 + k * 0.1), (-0.21, -0.2), (1.02, 1.3), 0, shade=0.6)
+    p.solid((-0.55, -0.35, 0.5, 0.4, 4))
+
+
+@fitting("den.bench.red", (2, 0.9, 0.85), "Bench out of a ship, red, its seat torn and taped", "den", RED)
+def _(p):
+    with p.pin(IRON):
+        for x in (-0.8, 0.8):
+            p.box("secondary", (x - 0.05, x + 0.05), (-0.34, 0.34), (0, 0.2), 0, skip="d", shade=1.6)
+    with p.pin(RED):
+        for i in range(2):
+            a = -0.98 + i * 0.99
+            p.box("primary", (a, a + 0.97), (-0.42, 0.22), (0.18, 0.31), 0.04, 2)
+            with p.at(0, 0.3, 0.3, 0, -0.18):
+                p.box("primary", (a, a + 0.97), (-0.07, 0.07), (0, 0.5), 0.04, 2, 0.9)
+    with p.pin(IRON):
+        p.plate("metal", 0.3, -0.25, 0.55, -0.12, 0.3125, 0, "top", 0.9)
+        p.plate("metal", 0.38, -0.36, 0.48, 0.0, 0.314, 0, "top", 0.8)
+    p.use(-0.5, -0.1, 180, "sit")
+    p.use(0.5, -0.1, 180, "sit")
+    p.solid((-1, -0.42, 1, 0.2, 0.31), (-1, 0.2, 1, 0.45, 0.8))
+
+
+def seat_(p, x, y, turn, paint="accent"):
+    with p.at(x, y, 0, turn), p.pin(IRON):
+        p.cylinder(paint, (0, 0), 0.19, (0, 0.30), 10, 0.02, 0.7)
+        p.lathe("metal", [(0.195, 0.08), (0.2, 0.11), (0.195, 0.14)], (0, 0), 10, shade=0.7)
+
+
+@fitting("den.table.guns", (1.4, 1.2, 0.95), "Table from a cable drum: a pistol, cards and cups", "den")
+def _(p):
+    with p.pin("wood"):
+        p.cylinder("primary", (0, 0), 0.52, (0.5, 0.58), 14, 0.015, 0.55)
+        p.cylinder("primary", (0, 0), 0.4, (0, 0.06), 12, 0.01, 0.45)
+        p.cylinder("secondary", (0, 0), 0.2, (0.06, 0.5), 10, 0, 0.9)
+    with p.pin(IRON), p.at(-0.12, -0.16, 0.6, 0.5):
+        p.box("dark", (-0.17, 0.12), (-0.02, 0.02), (-0.005, 0.045), 0.005, shade=3)
+        p.box("metal", (0.02, 0.1), (-0.02, 0.02), (-0.018, -0.005), 0)
+        p.box("dark", (0.04, 0.11), (-0.12, -0.02), (-0.005, 0.03), 0.004, shade=2)
+    with p.pin("paper"):
+        for i, (x, y, a) in enumerate(((0.2, 0.1, 0.3), (0.26, 0.06, 0.7), (0.1, 0.25, -0.5), (-0.25, 0.2, 1.1))):
+            with p.at(x, y, 0, a):
+                p.plate("primary", -0.035, -0.05, 0.035, 0.05, 0.583 + i * 0.002, 0, "top", 0.8)
+    with p.pin(JUNK):
+        for x, y in ((0.3, -0.18), (-0.34, 0.02), (-0.02, 0.36)):
+            p.cylinder("accent", (x, y), 0.04, (0.58, 0.68), 8, 0)
+    for s in (0.06,):
+        shine(p, 0, 0, 1.5, AMBER, 5)
+    p.solid((-0.45, -0.45, 0.45, 0.45, 0.62))
+
+
+@fitting("den.seat.can", (0.45, 0.45, 0.32), "Seat made of an oil can", "den")
+def _(p):
+    seat_(p, 0, 0, 0)
+    p.use(0, 0, 0, "sit")
+    p.solid((-0.19, -0.19, 0.19, 0.19, 0.3))
+
+
+@fitting("den.tarp.2", (2.2, 0.7, 1.2), "A tarpaulin over the rail", "den", CLOTH)
+def _(p):
+    r = Random("tarp")
+    n = 6 if p.lod else 10
+    rows = [(-0.28, 0.25), (-0.16, 0.8), (-0.06, 1.14), (0.06, 1.14), (0.16, 0.7), (0.24, 0.42)]
+    pts = [[(-1.05 + 2.1 * i / n, y * r.uniform(0.75, 1.25), z + r.uniform(-0.05, 0.05) * (1 if 0 < k < 3 or k > 3 else 2.4)) for i in range(n + 1)] for k, (y, z) in enumerate(rows)]
+    with p.pin(CLOTH):
+        for k in range(len(rows) - 1):
+            for i in range(n):
+                a, b, c, d = pts[k][i], pts[k][i + 1], pts[k + 1][i + 1], pts[k + 1][i]
+                s = 0.8 + 0.35 * ((i + k) % 2) + r.uniform(-0.1, 0.1)
+                p.face("primary", [a, b, c], shade=s)
+                p.face("primary", [a, c, d], shade=s * 0.92)
+    p.solid()
+
+
+# ---- black market -----------------------------------------------------------------------------------------------
+def loot(p, r, x0, x1, y0, y1, z, n):
+    for i in range(n):
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        with p.at(x, y, z, r.uniform(0, 6)):
+            k = i % 4
+            with p.pin((JUNK, "pack:a", IRON, "pack:b")[k]):
+                if k == 0:
+                    p.box("accent", (-0.09, 0.09), (-0.06, 0.06), (0, 0.1), 0.01)
+                elif k == 1:
+                    p.cylinder("primary", (0, 0), 0.05, (0, 0.16), 8, 0.01)
+                elif k == 2:
+                    p.box("metal", (-0.14, 0.14), (-0.035, 0.035), (0, 0.05), 0.01, shade=0.8)
+                else:
+                    p.box("trim", (-0.07, 0.07), (-0.07, 0.07), (0, 0.07), 0.01)
+
+
+@fitting("den.stall.tarp.2", (2.2, 1.8, 2.3), "Goods on a tarp under a second tarp, and a lamp nobody looks at", "den", AMBER)
+def _(p):
+    r = Random("stall")
+    with p.pin(IRON):
+        for x in (-1.0, 1.0):
+            for y, h in ((-0.75, 2.0), (0.8, 2.25)):
+                p.tube("metal", [(x, y, 0), (x, y, h)], 0.028, 6, shade=0.7)
+    with p.pin(CLOTH):
+        n = 6
+        for i in range(n):
+            for k in range(3):
+                def q(a, b):
+                    sag = 0.12 * sin(pi * a / n) + 0.1 * sin(pi * b / 3)
+                    return (-1.05 + 2.1 * a / n, -0.82 + 1.66 * b / 3, 2.0 + 0.25 * b / 3 - sag)
+                s = 0.85 + 0.25 * ((i + k) % 2)
+                p.face("primary" if i != 4 else "trim", [q(i, k), q(i + 1, k), q(i + 1, k + 1), q(i, k + 1)], shade=s)
+        p.plate("secondary", -0.95, -0.55, 0.95, 0.35, 0.012, 0, "top", 0.9)
+    with p.pin(JUNK):
+        p.box("primary", (-0.95, -0.2), (0.0, 0.42), (0.012, 0.34), 0.015, skip="d")
+        p.box("primary", (0.1, 0.8), (0.05, 0.42), (0.012, 0.26), 0.015, skip="d", shade=0.8)
+    loot(p, r, -0.8, 0.8, -0.45, -0.1, 0.014, 9)
+    loot(p, r, -0.8, -0.3, 0.1, 0.3, 0.34, 4)
+    loot(p, r, 0.2, 0.7, 0.12, 0.32, 0.26, 3)
+    with p.pin(IRON):
+        p.tube("secondary", [(0.2, 0.0, 2.05), (0.2, 0.0, 1.6)], 0.012, 4)
+    glow(p, AMBER, (0.13, 0.27), (-0.07, 0.07), (1.46, 1.6), 0.03)
+    shine(p, 0.2, -0.2, 1.3, AMBER, 20)
+    p.solid((-1.0, -0.55, 1.0, 0.45, 0.4))
+
+
+@fitting("den.suitcase", (1.0, 0.8, 0.7), "An open case on a crate, ready to be shut", "den")
+def _(p):
+    r = Random("suitcase")
+    with p.pin(JUNK):
+        p.box("primary", (-0.45, 0.45), (-0.3, 0.3), (0, 0.42), 0.015, skip="d", shade=0.8)
+    with p.pin(IRON):
+        p.box("dark", (-0.32, 0.32), (-0.24, 0.16), (0.42, 0.52), 0.015, shade=3)
+        with p.at(0, 0.17, 0.52, 0, -0.35):
+            p.box("dark", (-0.32, 0.32), (-0.02, 0.06), (0, 0.36), 0.015, shade=3)
+    with p.pin(CLOTH):
+        p.plate("accent", -0.28, -0.2, 0.28, 0.12, 0.5215, 0, "top", 0.8)
+    loot(p, r, -0.22, 0.22, -0.14, 0.06, 0.522, 5)
+    p.solid((-0.45, -0.3, 0.45, 0.3, 0.5))
+
+
+@fitting("den.tank.stall", (3.2, 2.4, 3.0), "An ore washer cut open with a torch: a shop with a curtain", "den", GREEN)
+def _(p):
+    n, R = 18, 1.15
+    with p.pin(IRON):
+        for z in (0.0, 0.9, 2.55):
+            p.lathe("metal", [(R + 0.06, z), (R + 0.06, z + 0.12)], (0, 0.05), n, shade=0.6)
+        # The front is cut out; the edge of the cut is bare metal.
+        a0, a1 = -pi / 2 + 0.72, 1.5 * pi - 0.72
+        p.lathe("primary", [(R, 0), (R, 2.75)], (0, 0.05), n, a0, a1 - a0, 0.8)
+        p.lathe("dark", [(R - 0.03, 2.75), (R - 0.03, 0)], (0, 0.05), n, a0, a1 - a0, 2.0)
+        p.lathe("primary", [(R, 2.75), (0.6, 2.95), (0.35, 3.0)], (0, 0.05), n, shade=0.7)
+        for a in (a0, a1):
+            x, y = R * cos(a), 0.05 + R * sin(a)
+            p.box("metal", (x - 0.04, x + 0.04), (y - 0.04, y + 0.04), (0, 2.75), 0, skip="d", shade=1.4)
+        p.box("metal", (-0.8, 0.8), (-0.95, -0.55), (0.72, 0.78), 0.01, shade=0.7)
+        for x in (-0.7, 0.7):
+            p.box("secondary", (x - 0.04, x + 0.04), (-0.9, -0.6), (0, 0.72), 0, skip="d", shade=1.6)
+        p.tube("trim", fillet([(1.1, 0.6, 2.2), (1.45, 0.75, 2.2), (1.45, 0.75, 0.0)], 0.2), 0.09, 8, shade=0.8)
+        p.text("accent", "WASH 2", 0.0, -1.17, 2.25, 0.2, "center", shade=0.6)
+    loot(p, Random("tank"), -0.65, 0.65, -0.88, -0.62, 0.78, 7)
+    with p.pin(CLOTH):
+        for i in range(4):
+            x = 0.32 + i * 0.13
+            p.box("accent", (x, x + 0.13), (-0.42 - 0.04 * (i % 2), -0.37 - 0.04 * (i % 2)), (0.25, 2.3), 0, shade=0.7 + 0.2 * (i % 2))
+    glow(p, GREEN, (-0.5, 0.5), (0.95, 1.0), (1.9, 1.98))
+    shine(p, 0, -0.2, 1.9, GREEN, 26)
+    shine(p, 0, -1.6, 1.4, GREEN, 12)
+    p.solid((-1.1, -0.95, 1.1, 1.15, 2.7))
+
+
+@fitting("den.locker.stall", (1.2, 0.6, 2.0), "A miner's locker that opens for the right knock", "den", AMBER)
+def _(p):
+    r = Random("locker")
+    with p.pin(IRON):
+        p.box("trim", (-0.55, 0.03), (-0.2, 0.28), (0, 1.95), 0.015, skip="d", shade=0.8)
+        for x0, x1, y0, y1 in ((0.05, 0.09, -0.2, 0.28), (0.51, 0.55, -0.2, 0.28), (0.09, 0.51, 0.24, 0.28)):
+            p.box("trim", (x0, x1), (y0, y1), (0, 1.95), 0, skip="d", shade=0.7)
+        p.box("trim", (0.05, 0.55), (-0.2, 0.28), (1.91, 1.95), 0, shade=0.8)
+        for z in (0.08, 0.6, 1.1, 1.55):
+            p.box("metal", (0.09, 0.51), (-0.16, 0.24), (z - 0.02, z), 0, shade=0.6)
+        with p.at(0.55, -0.2, 0, -1.1):
+            p.box("trim", (0, 0.46), (-0.02, 0.02), (0.03, 1.92), 0.008, shade=0.9)
+        for i in range(4):
+            p.plate("dark", -0.42, 1.6 + i * 0.05, -0.1, 1.62 + i * 0.05, -0.202, 0, shade=2)
+    for z in (0.08, 0.6, 1.1):
+        loot(p, r, 0.18, 0.42, -0.08, 0.12, z, 4)
+    glow(p, AMBER, (0.12, 0.48), (-0.12, -0.08), (1.86, 1.9))
+    shine(p, 0.3, -0.5, 1.4, AMBER, 12)
+    p.solid((-0.55, -0.2, 0.55, 0.28, 1.95))
+
+
+@fitting("den.curtain.2", (2, 0.24, 2.4), "A torn curtain on a cable, half drawn", "den", CLOTH)
+def _(p):
+    r = Random("curtain")
+    with p.pin(IRON):
+        for x in (-0.97, 0.97):
+            p.box("metal", (x - 0.03, x + 0.03), (-0.03, 0.03), (0, 2.38), 0, skip="d", shade=0.7)
+            p.box("metal", (x - 0.1, x + 0.1), (-0.1, 0.1), (0, 0.03), 0, skip="d", shade=0.6)
+        p.tube("metal", [(-0.97, 0, 2.33), (0.97, 0, 2.33)], 0.015, 5)
+    with p.pin(CLOTH):
+        x = -0.93
+        for i in range(10):
+            w, s = 0.125, 1 if i % 2 else -1
+            low = 0.18 + (0.55 if i in (6, 7) else 0) + r.uniform(0, 0.14)
+            for back in (0, 1):
+                q = [(x, 0.05 * s, low), (x + w, -0.05 * s, low + r.uniform(-0.05, 0.1) * (1 - back)), (x + w, -0.05 * s, 2.3), (x, 0.05 * s, 2.3)]
+                p.face("trim" if i != 3 else "accent", q if not back else [(a, b + 0.006, c) for a, b, c in q][::-1], shade=1.0 + 0.2 * s)
+            x += w
+    p.solid((-1, -0.08, 1, 0.08, 1.0))
+
+
+# ---- clinic ------------------------------------------------------------------------------------------------------
+@fitting("den.surgery", (1.6, 1.6, 2.6), "The one good lamp of the port, over the one good table", "den", COLD)
+def _(p):
+    with p.pin(IRON):
+        p.box("secondary", (0.5, 0.78), (0.45, 0.75), (0, 0.1), 0.02, skip="d", shade=1.6)
+        p.tube("metal", fillet([(0.64, 0.6, 0.1), (0.64, 0.6, 2.35), (0.1, 0.1, 2.42), (0, 0, 2.2)], 0.2), 0.035, 7, shade=0.9)
+        p.tube("accent", fillet([(0.68, 0.56, 0.3), (0.7, 0.55, 1.6), (0.66, 0.6, 2.2)], 0.1), 0.016, 5)
+    with p.pin(COLD):
+        p.lathe("primary", [(0.3, 2.06), (0.44, 2.08), (0.46, 2.14), (0.2, 2.24), (0, 2.24)], (0, 0), 14)
+        for k in range(5):
+            a = 2 * pi * k / 5
+            p.lathe("emit_a", [(0, 2.045), (0.1, 2.045), (0.1, 2.07)], (0.24 * cos(a), 0.24 * sin(a)), 8, shade=1.0 if k != 3 else 0.12)
+        p.lathe("emit_a", [(0.462, 2.09), (0.462, 2.13)], (0, 0), 14)
+    shine(p, 0, -0.2, 1.7, COLD, 60)
+    shine(p, 0, 0.2, 1.5, COLD, 25)
+    p.solid((0.45, 0.4, 0.8, 0.8, 1.2))
+
+
+@fitting("den.medcart", (1.0, 0.6, 1.1), "Instruments on a tool cart, bandages in an ammunition box", "den")
+def _(p):
+    r = Random("medcart")
+    with p.pin(IRON):
+        for x in (-0.42, 0.42):
+            for y in (-0.2, 0.2):
+                p.box("metal", (x - 0.02, x + 0.02), (y - 0.02, y + 0.02), (0.0, 0.86), 0, shade=0.8, skip="ud")
+        for z in (0.25, 0.82):
+            p.box("primary", (-0.46, 0.46), (-0.24, 0.24), (z, z + 0.04), 0.01, shade=0.9)
+        for i in range(6):
+            p.box("metal", (-0.38 + i * 0.07, -0.36 + i * 0.07), (-0.16, 0.0 + 0.03 * (i % 2)), (0.86, 0.875), 0, shade=1.3)
+    with p.pin("paper"):
+        for i in range(3):
+            p.cylinder("primary", (0.12 + i * 0.12, 0.05), 0.05, (0.86, 0.96), 9, 0)
+        p.box("primary", (-0.3, 0.1), (-0.14, 0.14), (0.29, 0.42), 0.02)
+    with p.pin(JUNK):
+        p.box("trim", (0.14, 0.4), (-0.16, 0.16), (0.29, 0.52), 0.02)
+        p.flat("accent", blob(r, 0.09), -0.1, 0.1, 0.863, "top")
+    p.solid((-0.46, -0.24, 0.46, 0.24, 0.9))
+
+
+# ---- assay room: goods lose their marks --------------------------------------------------------------------------
+@fitting("den.press.2", (2, 1.1, 2.2), "The assay press: it takes numbers off things now", "den", VIOLET)
+def _(p):
+    r = Random("press")
+    with p.pin(IRON):
+        p.box("secondary", (-0.95, 0.95), (-0.45, 0.45), (0, 0.7), 0.03, skip="d", shade=1.6)
+        for x in (-0.62, 0.62):
+            p.box("primary", (x - 0.1, x + 0.1), (0.05, 0.35), (0.7, 2.0), 0.02, shade=0.8)
+        p.box("primary", (-0.75, 0.75), (-0.05, 0.42), (1.75, 2.15), 0.03, shade=0.9)
+        p.cylinder("metal", (0, 0.12), 0.16, (1.2, 1.76), 12, 0.02, 0.8)
+        p.box("metal", (-0.26, 0.26), (-0.1, 0.34), (1.1, 1.22), 0.02, shade=0.9)
+        p.box("metal", (-0.5, 0.5), (-0.3, 0.4), (0.7, 0.76), 0.01, shade=0.7)
+        for i in range(5):
+            p.plate("accent", -0.85 + i * 0.36, 0.52, -0.67 + i * 0.36, 0.62, -0.453, 0, shade=0.6)
+    with p.pin(JUNK):
+        p.box("primary", (-0.2, 0.2), (-0.1, 0.25), (0.76, 1.0), 0.02)
+    glow(p, VIOLET, (-0.45, 0.45), (-0.07, -0.05), (1.8, 1.86))
+    glow(p, VIOLET, (-0.2, 0.2), (0.3, 0.36), (1.02, 1.06))
+    shine(p, 0, -0.6, 1.5, VIOLET, 30)
+    p.solid((-0.95, -0.45, 0.95, 0.45, 2.1))
+
+
+@fitting("den.labels.2", (2, 0.6, 1.6), "Bench with peeled labels, new labels and a bin of old plates", "den")
+def _(p):
+    r = Random("labels")
+    with p.pin(IRON):
+        p.box("primary", (-0.98, 0.98), (-0.26, 0.28), (0.56, 0.62), 0.01, shade=0.7)
+        for x in (-0.9, 0.9):
+            p.box("secondary", (x - 0.05, x + 0.05), (-0.22, 0.24), (0, 0.56), 0, skip="d", shade=1.6)
+        p.box("metal", (-0.95, 0.95), (0.24, 0.28), (0.62, 1.5), 0, shade=0.45)
+    with p.pin("paper"):
+        for i in range(12):
+            with p.at(r.uniform(-0.8, 0.8), r.uniform(-0.15, 0.1), 0, r.uniform(0, 6)):
+                p.plate(("primary", "accent", "trim")[i % 3], -0.07, -0.045, 0.07, 0.045, 0.623 + i * 0.0012, 0, "top", 0.9)
+        for i in range(10):
+            p.plate(("primary", "trim", "accent")[i % 3], -0.85 + (i % 5) * 0.36, 0.78 + (i // 5) * 0.34, -0.62 + (i % 5) * 0.36, 0.96 + (i // 5) * 0.34, 0.238, 0, shade=0.8)
+    bag(p, 0.45, 0.0, 0.2)
+    p.use(0, -0.7, 0, "staff")
+    p.solid((-0.98, -0.26, 0.98, 0.28, 0.7))
+
+
+# ---- lamp room: the board of lost ships -------------------------------------------------------------------------
+@fitting("den.tags.4", (4, 0.3, 2.8), "The miners' tag board. A tag hangs for every ship that did not come back", "den", AMBER)
+def _(p):
+    r = Random("tags")
+    with p.pin("wood"):
+        p.prism("secondary", octagon(-1.95, 0.5, 1.95, 2.6, 0.05), 0.02, 0.13, "y", 0.012, 1, 0.9)
+    with p.pin(IRON):
+        p.box("primary", (-1.98, 1.98), (-0.02, 0.13), (2.58, 2.72), 0.012, shade=0.9)
+        p.text("accent", "SHIFT", -1.85, 0.018, 2.3, 0.15, shade=0.4)
+        for i in range(15):
+            for k in range(5):
+                if r.random() < 0.22:
+                    continue
+                x, z = -1.76 + i * 0.25, 2.1 - k * 0.34
+                p.box("metal", (x - 0.008, x + 0.008), (-0.01, 0.02), (z, z + 0.016), 0)
+                with p.at(x, -0.004, z, 0, 0, r.uniform(-0.25, 0.25)):
+                    p.prism(r.choice(("metal", "metal", "accent", "trim", "primary")), octagon(-0.075, -0.2, 0.075, 0.02, 0.025), -0.01, 0.008, "y", 0, 1, r.uniform(0.6, 1.1))
+    for i, x in enumerate((-1.3, -0.4, 0.7, 1.5)):
+        with p.pin(JUNK):
+            p.cylinder("metal", (x, -0.06), 0.045, (0.0, 0.08 + 0.03 * (i % 2)), 8, 0)
+        glow(p, AMBER, (x - 0.014, x + 0.014), (-0.074, -0.046), (0.12, 0.17), 0)
+    shine(p, 0, -0.6, 1.6, AMBER, 18)
+    p.solid()
+
+
+# ---- cabins -------------------------------------------------------------------------------------------------------
+@fitting("den.mattress", (1.0, 2.0, 0.3), "A mattress on two pallets, a blanket and a bag", "den", CLOTH)
+def _(p):
+    with p.pin(JUNK):
+        for y in (-0.8, -0.25, 0.3, 0.85):
+            p.box("primary", (-0.46, 0.46), (y - 0.1, y + 0.1), (0, 0.1), 0, skip="d", shade=0.7)
+    with p.pin(CLOTH):
+        p.box("primary", (-0.45, 0.45), (-0.95, 0.95), (0.1, 0.25), 0.05, 2, 1.0)
+        p.flat("secondary", blob(Random("m"), 0.24, 9, 0.4), 0.1, -0.4, 0.2525, "top", 0.9)
+        with p.at(0, -0.3, 0.25, 0.06):
+            p.box("trim", (-0.47, 0.47), (-0.6, 0.35), (-0.03, 0.05), 0.03, 2)
+        with p.at(0, 0.72, 0.25, -0.1):
+            p.box("secondary", (-0.3, 0.3), (-0.16, 0.16), (0, 0.1), 0.04, 2, 1.3)
+    p.use(0.75, 0, 90, "sleep")
+    p.solid((-0.45, -0.95, 0.45, 0.95, 0.28))
+
+
+@fitting("den.laundry.3", (3, 0.4, 2.9), "Washing on a cable", "den", CLOTH)
+def _(p):
+    with p.pin(IRON):
+        p.tube("secondary", [(-1.5, 0, 2.85), (-0.7, 0, 2.7), (0.1, 0, 2.66), (0.8, 0, 2.7), (1.5, 0, 2.85)], 0.012, 4, shade=1.6)
+    for x, w, h, slot, pin in ((-1.05, 0.34, 0.62, "primary", CLOTH), (-0.5, 0.42, 0.75, "trim", CLOTH), (0.02, 0.22, 0.5, "accent", CLOTH), (0.45, 0.4, 0.6, "secondary", CLOTH), (0.98, 0.3, 0.8, "primary", "paper")):
+        z = 2.69 + 0.1 * (x / 1.5) ** 2
+        with p.pin(pin):
+            p.loft(slot, [(z - h, cut_rect((x - w / 2 - 0.02, x + w / 2 + 0.02), (-0.045, 0.045), 0.02)), (z + 0.02, cut_rect((x - w / 2, x + w / 2), (-0.018, 0.018), 0.008))], 0, 1, 0.8)
+            if w > 0.3:  # sleeves
+                for s in (-1, 1):
+                    p.box(slot, (x + s * w * 0.62 - 0.05, x + s * w * 0.62 + 0.05), (-0.02, 0.02), (z - h * 0.55, z - 0.02), 0, shade=0.7)
+    p.solid()
+
+
+# ---- the workshop -------------------------------------------------------------------------------------------------
+@fitting("den.wreck", (6.4, 4.2, 3.8), "The nose of a taken ship on blocks, half its skin off", "den")
+def _(p):
+    r = Random("wreck")
+    sec = lambda s, up: [(-1.75 * s, up + 0.5 * s), (-1.35 * s, up), (1.35 * s, up), (1.75 * s, up + 0.5 * s), (1.6 * s, up + 1.7 * s), (0.9 * s, up + 2.3 * s), (-0.9 * s, up + 2.3 * s), (-1.6 * s, up + 1.7 * s)]
+    st = [(-2.9, 1.0, 0.75), (-1.2, 1.0, 0.75), (0.6, 0.97, 0.78), (2.0, 0.78, 0.92), (2.95, 0.45, 1.2)]
+    rings_ = [[(x, a, b) for a, b in sec(s, up)] for x, s, up in st]
+    for k in range(4):
+        A, B = rings_[k], rings_[k + 1]
+        for i in range(8):
+            j = (i + 1) % 8
+            q = [A[i], A[j], B[j], B[i]]
+            gone = (k, i) in {(0, 2), (0, 5), (1, 6), (1, 2), (0, 6), (2, 4), (0, 3)}
+            if gone:
+                continue
+            c = [sum(v[t] for v in q) / 4 for t in range(3)]
+            q2 = [tuple(v[t] + (c[t] - v[t]) * 0.035 for t in range(3)) for v in q]
+            pin, slot, shade = (("cargo:white", "primary", 0.75), ("cargo:blue", "primary", 0.8), (IRON, "primary", 0.8), (IRON, "metal", 0.6))[0 if r.random() < 0.55 else r.randrange(4)]
+            with p.pin(pin):
+                p.face(slot, q2[::-1], shade=shade)
+            with p.pin(IRON):
+                p.face("dark", [tuple(v[t] + (0 if t == 0 else (c[t] * 0 + (0 if t == 1 else 1.9) - v[t]) * 0.02) for t in range(3)) for v in q2], shade=2)
+    with p.pin(IRON):  # frames, where the skin is gone
+        for x, s, up in ((-2.9, 1.0, 0.75), (-2.05, 0.985, 0.76), (-1.2, 0.985, 0.76), (-0.3, 0.97, 0.77), (0.6, 0.955, 0.79)):
+            pts = [(x, a, b) for a, b in sec(s * 0.975, up + 0.03)]
+            p.tube("accent", pts, 0.06, 5, closed=True, shade=0.7)
+        for a, b in (sec(0.96, 0.8)[i] for i in (0, 3, 5, 6)):
+            p.tube("metal", [(-2.9, a, b), (0.6, a, b)], 0.04, 5, shade=0.7)
+        p.box("secondary", (-2.8, 0.4), (-1.2, 1.2), (0.86, 0.95), 0, shade=1.6)
+        for x in (-2.3, 0.3):  # blocks
+            for y in (-1.1, 1.1):
+                p.box("trim", (x - 0.25, x + 0.25), (y - 0.3, y + 0.3), (0, 0.4), 0.02, skip="d", shade=0.7)
+                p.box("metal", (x - 0.2, x + 0.2), (y - 0.25, y + 0.25), (0.4, 0.78), 0.02, shade=0.6)
+        for i in range(4):
+            p.tube(("accent", "secondary", "primary", "dark")[i], fillet([(-2.6 + i * 0.4, -0.9, 1.0), (-2.5 + i * 0.4, -1.5, 0.9), (-2.3 + i * 0.3, -1.75, 0.4), (-2.5 + i * 0.35, -1.9, 0.04)], 0.2), 0.03, 5, shade=1.4)
+    with p.pin(IRON):
+        p.face("dark", [(2.2, 0.75, 2.45), (2.2, -0.75, 2.45), (2.85, -0.35, 2.1), (2.85, 0.35, 2.1)][::-1], shade=1.6)
+    glow(p, AMBER, (-1.6, -1.5), (-0.4, 0.4), (2.6, 2.66))
+    shine(p, -1.4, -1.2, 1.7, AMBER, 26)
+    shine(p, -1.4, 0.4, 2.2, AMBER, 14)
+    p.solid((-3.0, -1.7, 3.0, 1.7, 3.0))
+
+
+@fitting("den.engine", (2, 1.2, 1.9), "A ship's engine on a stand, being asked where it came from", "den")
+def _(p):
+    with p.pin(IRON):
+        for x in (-0.6, 0.6):
+            for s in (-1, 1):
+                p.tube("accent", [(x, s * 0.5, 0.03), (x, 0, 0.85)], 0.045, 6, shade=0.7)
+            p.tube("accent", [(x, -0.5, 0.05), (x, 0.5, 0.05)], 0.04, 6, shade=0.7)
+        p.box("accent", (-0.7, 0.7), (-0.05, 0.05), (0.8, 0.9), 0, shade=0.7)
+        with p.at(-0.85, 0, 1.3, 0, 0, pi / 2):
+            p.lathe("metal", [(0.36, 0), (0.4, 0.12), (0.4, 0.7), (0.3, 0.85), (0.22, 1.05), (0.34, 1.35), (0.46, 1.75), (0.42, 1.75), (0.2, 1.1)], (0, 0), 14, shade=0.75)
+            for z in (0.2, 0.45):
+                p.lathe("primary", [(0.42, z), (0.42, z + 0.1)], (0, 0), 14)
+        p.tube("accent", fillet([(-0.6, -0.35, 1.45), (-0.5, -0.55, 1.2), (-0.1, -0.5, 1.1), (0.0, -0.3, 1.25)], 0.1), 0.03, 6)
+    p.solid((-0.95, -0.5, 0.95, 0.5, 1.7))
+
+
+@fitting("den.generator", (2.2, 1.2, 1.7), "Generator from three others, taped, with its cover off", "den", AMBER)
+def _(p):
+    r = Random("generator")
+    with p.pin(IRON):
+        p.box("secondary", (-1.05, 1.05), (-0.5, 0.5), (0, 0.16), 0.02, skip="d", shade=1.6)
+        p.box("trim", (-1.0, -0.15), (-0.42, 0.42), (0.16, 1.3), 0.03, shade=0.8)
+        for i in range(5):
+            p.box("dark", (-0.9, -0.25), (-0.435, -0.40), (0.5 + i * 0.14, 0.56 + i * 0.14), 0, shade=2)
+        p.prism("metal", ring(0.42, 14, 0, (0, 0.72)), -0.12, 0.72, "x", 0.02, 1, 0.6)
+        for i in range(4):
+            p.prism("primary", ring(0.45, 14, 0, (0, 0.72)), 0.02 + i * 0.17, 0.08 + i * 0.17, "x", 0, 1, 0.9)
+        p.prism("accent", ring(0.3, 10, 0, (0, 0.72)), 0.72, 0.98, "x", 0.02, 1, 0.7)
+        p.tube("metal", fillet([(-0.75, 0.2, 1.3), (-0.75, 0.2, 1.62), (-0.3, 0.3, 1.66)], 0.1), 0.08, 8, shade=0.6)
+        for i in range(5):
+            p.tube(("accent", "secondary", "dark", "primary", "accent")[i], fillet([(-0.2, -0.3 + i * 0.05, 1.2), (0.1 + i * 0.1, -0.6, 1.0 - i * 0.08), (0.4 + i * 0.1, -0.56, 0.4), (0.2 + i * 0.14, -0.58, 0.02)], 0.15), 0.024, 5, shade=1.5)
+        for x, z in ((0.3, 1.14), (0.5, 1.1)):  # tape
+            p.box("accent", (x - 0.05, x + 0.05), (-0.32, 0.32), (z - 0.02, z + 0.02), 0, shade=1.1)
+    glow(p, RED, (-0.4, -0.3), (-0.45, -0.42), (1.14, 1.2))
+    glow(p, AMBER, (-0.62, -0.5), (-0.45, -0.42), (1.14, 1.2))
+    shine(p, -0.4, -0.8, 1.1, AMBER, 10)
+    p.solid((-1.05, -0.5, 1.05, 0.5, 1.3))
+
+
+# ---- nobody is in charge ---------------------------------------------------------------------------------------------
+@fitting("den.bracket", (0.6, 0.5, 3.2), "Where a camera hung", "den")
+def _(p):
+    with p.pin(IRON):
+        p.box("metal", (-0.12, 0.12), (0.18, 0.23), (2.75, 3.05), 0.01, shade=0.7)
+        p.tube("metal", fillet([(0, 0.18, 2.95), (0, -0.05, 2.95), (0.05, -0.12, 2.72)], 0.05), 0.022, 6, shade=0.8)
+        for i in range(3):
+            p.tube(("accent", "primary", "secondary")[i], [(0.05, -0.12, 2.72), (0.02 + i * 0.05, -0.16, 2.55 - i * 0.05)], 0.009, 4)
+    p.solid()
+
+
+@fitting("den.notice.2", (2.2, 0.1, 2.5), "The old company's rules, painted over by hand", "den", CLOTH)
+def _(p):
+    r = Random("notice")
+    with p.pin("paper"):
+        p.prism("primary", octagon(-0.95, 1.2, 0.95, 2.4, 0.04), -0.01, 0.045, "y", 0.008, 1, 0.45)
+        p.text("secondary", "ALL HANDS", -0.82, -0.012, 2.14, 0.15, shade=0.9)
+        for i in range(4):
+            p.plate("secondary", -0.82, 1.92 - i * 0.14, -0.82 + r.uniform(0.9, 1.55), 1.955 - i * 0.14, -0.012, 0, shade=1.3)
+    with p.pin(RED):
+        p.flat("primary", [(-0.98, 1.42), (-0.2, 1.35), (0.98, 1.5), (0.96, 1.86), (0.1, 1.78), (-0.95, 1.9)], 0, -0.015, 0, shade=0.8)
+        for x in (-0.7, -0.1, 0.5):
+            p.plate("primary", x, r.uniform(0.95, 1.2), x + 0.03, 1.45, -0.015, 0, shade=0.8)
+    with p.pin("paper"):
+        p.text("primary", "NO ONE HOME", 0, -0.018, 1.55, 0.18, "center", shade=0.9)
+    p.solid()
+
+
+@fitting("den.dart.1", (1.0, 0.1, 2.4), "A wanted poster of some station watch. It is the dart board", "den")
+def _(p):
+    r = Random("dart")
+    with p.pin("wood"):
+        p.prism("primary", ring(0.46, 14, 0, (0, 1.72)), 0.0, 0.05, "y", 0.01, 1, 0.5)
+    with p.pin("paper"), p.at(0, 0, 0, 0, 0, 0.0):
+        with p.at(0.02, 0, 1.72, 0, 0, 0.09):
+            p.plate("primary", -0.26, -0.36, 0.26, 0.36, -0.003, 0, shade=0.7)
+            p.text("accent", "WANTED", 0, -0.006, 0.22, 0.095, "center")
+            p.flat("secondary", ring(0.11, 10, 0, (0, 0.02)), 0, -0.006, 0)
+            p.flat("secondary", [(-0.17, -0.26), (0.17, -0.26), (0.13, -0.1), (-0.13, -0.1)], 0, -0.006, 0)
+    with p.pin(RED):
+        for q in (0.3, 0.16):
+            a, b = ring(q, 16, 0, (0.0, 1.72)), ring(q + 0.018, 16, 0, (0.0, 1.72))
+            for i in range(16):
+                p.flat("primary", [a[i], a[(i + 1) % 16], b[(i + 1) % 16], b[i]], 0, -0.009, 0)
+    with p.pin(IRON):
+        for _ in range(5):
+            x, z = r.uniform(-0.17, 0.17), 1.72 + r.uniform(-0.17, 0.17)
+            p.tube("metal", [(x, 0, z), (x + 0.01, -0.12, z + 0.03)], 0.007, 4)
+            p.box("accent", (x - 0.02, x + 0.04), (-0.16, -0.11), (z + 0.02, z + 0.05), 0)
+    p.solid()
+
+
+@fitting("den.bullets.2", (2, 0.06, 2.2), "Bullet marks, and a plate over the worst", "den")
+def _(p):
+    r = Random("bullets")
+    with p.pin(IRON):
+        for i in range(16):
+            x, z = r.uniform(-0.9, 0.9), 1.3 + 0.45 * r.uniform(-1, 1) + x * 0.12 if i else 1.3
+            q = r.uniform(0.022, 0.04)
+            p.flat("metal", blob(r, q * 2, 7, 0.4), x, 0.006, z, shade=1.1)
+            p.flat("dark", ring(q, 7), x, 0.003, z, shade=0.4)
+        with p.at(0.35, 0, 1.55, 0, 0, -0.15):
+            p.prism("trim", octagon(-0.24, -0.2, 0.24, 0.2, 0.03), -0.02, 0.002, "y", 0, 1, 0.8)
+    p.solid()
+
+
+# What the old company called the place. Somebody rolled paint over it, not very well.
+OLD = {"crusher": "CRUSHER HALL", "wash": "ORE WASH", "decon": "DECONTAMINATION", "assay": "ASSAY", "tools": "TOOL STORE", "cabins": "SHIFT CABINS", "control": "CONTROL", "dock": "ORE DOCK", "cells": "SAMPLE CELLS"}
+for key, word in OLD.items():
+
+    @fitting(f"den.old.{key}", (2.8, 0.1, 3.7), f"Old sign of the works, painted over: {word}", "den", CLOTH)
+    def _(p, key=key, word=word):
+        r = Random("old" + key)
+        cap = min(0.34, 2.45 / (len(word) * 0.8))
+        with p.at(0, 0, 3.3, 0, 0, r.uniform(-0.015, 0.015)):
+            with p.pin(IRON):
+                p.prism("secondary", octagon(-1.35, -0.27, 1.35, 0.27, 0.05), -0.02, 0.045, "y", 0.008, 1, 1.1)
+                p.plate("accent", -1.3, -0.24, 1.3, -0.19, -0.0215, 0, shade=0.5)
+            with p.pin("paper"):
+                p.text("primary", word, 0, -0.024, -cap / 2 + 0.02, cap, "center", shade=0.62)
+            # Two strokes of a wide roller, and what ran down from them.
+            with p.pin(RED if key in ("crusher", "cabins", "dock") else CLOTH):
+                x = r.uniform(-1.1, -0.5)
+                for k in range(2):
+                    z, w = 0.1 - 0.2 * k, r.uniform(1.0, 1.6)
+                    p.flat("primary", [(x, z - 0.05), (x + w, z - 0.07 + r.uniform(-0.03, 0.03)), (x + w + 0.08, z + 0.07), (x + 0.04, z + 0.09)], 0, -0.027 - 0.002 * k, 0, shade=0.55 + 0.1 * k)
+                    x += r.uniform(-0.1, 0.35)
+                for _ in range(4):
+                    d = x + r.uniform(0.0, 1.0)
+                    p.plate("primary", d, r.uniform(-0.42, -0.3), d + 0.025, -0.08, -0.031, 0, shade=0.55)
+        p.solid()
+
+
+HANDS = {"bar": ("BAR", RED), "beds": ("BEDS", RED), "doctor": ("DOCTOR?", GREEN), "shop": ("WE BUY", AMBER), "pit": ("PIT", VIOLET)}
+for key, (word, paint) in HANDS.items():
+
+    @fitting(f"den.sign.{key}", (2.0, 0.2, 3.5), f"Sign bent from old tubes: {word}; not every letter works", "den", paint)
+    def _(p, word=word, paint=paint):
+        cap = min(0.42, 1.55 / (len(word) * 0.62))
+        with p.pin(IRON), p.at(0, 0, 3.0, 0, 0, 0.03):
+            p.prism("secondary", octagon(-0.95, -0.36, 0.95, 0.36, 0.05), -0.0, 0.08, "y", 0.012, 1, 0.9)
+        dead = len(word) - 2
+        with p.pin(paint), p.at(0, 0, 3.0, 0, 0, 0.03):
+            for i, c in enumerate(word):
+                if c != " ":
+                    p.text("emit_a", c, (i - (len(word) - 1) / 2) * (1.75 / max(4, len(word))), -0.012, -cap / 2, cap, "center", shade=0.1 if i == dead else 1.0)
+        shine(p, 0, -0.5, 2.7, paint, 16)
+        p.solid()
+
+
+# ---- what other rooms were for ------------------------------------------------------------------------------
+@fitting("den.cell.3", (3.2, 2.2, 2.6), "Cells for ore samples: people sleep in them now, two high, and lock them from inside", "den", CLOTH)
+def _(p):
+    r = Random("cells")
+    for x in (-1.5, 0, 1.5):
+        for y in (-1.0, 1.0):
+            post(p, x, y, 2.5, 0.05)
+    with p.pin(IRON):
+        for z in (0.12, 1.26, 2.46):
+            p.box("primary", (-1.55, 1.55), (-1.05, 1.05), (z - 0.05, z + 0.02), 0, shade=0.7)
+        for x, n in ((-0.75, "11"), (0.75, "12")):
+            for z, k in ((0.98, 0), (2.18, 2)):
+                p.box("accent", (x - 0.2, x + 0.2), (-1.09, -1.05), (z - 0.1, z + 0.1), 0, shade=0.7)
+                p.text("dark", str(int(n) + k), x, -1.093, z - 0.06, 0.13, "center")
+    for x0 in (-1.45, 0.05):
+        for z0, z1 in ((0.16, 1.18), (1.3, 2.4)):
+            shut = r.random() < 0.7
+            with p.fine():
+                mesh_wall(p, x0 + 0.04, x0 + (1.36 if shut else 0.6), z0, z1, -1.0)
+            with p.pin(CLOTH):
+                p.slab("primary" if shut else "secondary", (x0 + 0.08, x0 + 1.32), (-0.85, 0.9), (z0, z0 + 0.14), 0.05, 0.02, 1, 0.9)
+                p.slab("trim", (x0 + 0.1, x0 + 1.0), (-0.6, 0.5), (z0 + 0.13, z0 + 0.24), 0.06, 0.03, 1, 0.9)
+                p.slab("accent", (x0 + 0.35, x0 + 1.05), (0.5, 0.86), (z0 + 0.13, z0 + 0.27), 0.05, 0.03, 1, 0.8)
+    with p.pin(CLOTH):  # a blanket for a door
+        p.prism("accent", [(-1.42, 1.3), (-0.75, 1.34), (-0.8, 2.36), (-1.42, 2.4)], -1.07, -1.03, "y", 0, 1, 0.75)
+    glow(p, AMBER, (0.6, 0.72), (-0.9, -0.78), (2.24, 2.36))
+    shine(p, 0.66, -1.2, 2.2, AMBER, 8)
+    p.solid()
+
+
+@fitting("den.lock.stall.3", (3.2, 1.3, 3.2), "An old airlock whose inner door jammed half open. Somebody put shelves in it", "den", AMBER)
+def _(p):
+    r = Random("lock")
+    shape = lambda k: octagon(-1.5 * k, 1.5 - 1.5 * k, 1.5 * k, 1.5 + 1.5 * k, 0.6 * k)
+    with p.pin(IRON):
+        # A thick frame of eight sides, with the yellow teeth of a warning still on it.
+        outer, inner = shape(1.0), shape(0.8)
+        for i in range(8):
+            j = (i + 1) % 8
+            quad = [outer[i], outer[j], inner[j], inner[i]]
+            p.prism("trim" if i % 2 else "secondary", quad, -0.55, 0.5, "y", 0.02, 1, 0.9 if i % 2 else 1.5)
+            for t in (0.2, 0.55):
+                q = lambda u, v, f: (u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f)
+                p.flat("accent", [q(outer[i], outer[j], t), q(outer[i], outer[j], t + 0.18), q(inner[i], inner[j], t + 0.28), q(inner[i], inner[j], t + 0.1)], 0, -0.555, 0, shade=0.7)
+        p.box("dark", (-1.2, 1.2), (0.42, 0.5), (0.4, 2.7), 0, shade=1.4)
+        # The leaf that stayed where it was, and the pry bar in it.
+        p.prism("primary", [(0.55, 0.42), (1.18, 0.62), (1.18, 2.48), (0.55, 2.68)], -0.2, -0.06, "y", 0.02, 1, 0.75)
+        p.tube("metal", [(0.4, -0.3, 0.5), (0.62, -0.18, 1.5)], 0.03, 5)
+        for z in (0.95, 1.6, 2.2):
+            p.box("trim", (-1.15, 0.55), (0.0, 0.42), (z - 0.04, z), 0, shade=1.0)
+        p.box("secondary", (-1.2, 0.5), (-0.5, -0.1), (0.35, 0.98), 0.03, shade=1.8)
+    for z in (0.95, 1.6):
+        loot(p, r, -1.05, 0.4, 0.06, 0.36, z, 6)
+    loot(p, r, -1.05, 0.35, -0.42, -0.18, 0.98, 5)
+    glow(p, AMBER, (-0.7, 0.2), (0.1, 0.18), (2.52, 2.6))
+    shine(p, -0.3, -0.5, 2.2, AMBER, 30)
+    p.solid((-1.5, -0.55, 1.5, 0.5, 3.1))
+
+
+@fitting("den.shower.2", (2.0, 0.8, 3.0), "Nozzles that once washed dust off miners. One still drips", "den", COLD)
+def _(p):
+    with p.pin(IRON):
+        for x in (-0.95, 0.95):
+            p.tube("trim", [(x, 0.0, 0), (x, 0.0, 2.7), (x * 0.9, -0.12, 2.85)], 0.06, 7, shade=0.9)
+        p.tube("trim", [(-0.86, -0.14, 2.86), (0.86, -0.14, 2.86)], 0.06, 7, shade=0.9)
+        for x in (-0.6, 0, 0.6):
+            p.cylinder("metal", (x, -0.16), 0.11, (2.66, 2.78), 8, 0, 0.9)
+        p.tube("metal", [(0.95, -0.06, 1.1), (0.95, -0.2, 1.1)], 0.09, 8, shade=1.0)
+        for i in range(5):
+            p.plate("accent", -0.9 + i * 0.38, -0.36, -0.72 + i * 0.38, -0.26, 0.005, 0, "top", 0.6)
+        p.box("metal", (-0.5, 0.5), (-0.2, 0.2), (0.0, 0.02), 0, shade=0.5, skip="d")
+    p.solid((-1.0, -0.06, -0.88, 0.06, 2.7), (0.88, -0.06, 1.0, 0.06, 2.7))
