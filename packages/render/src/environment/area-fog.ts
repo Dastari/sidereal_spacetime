@@ -132,10 +132,14 @@ void main(){
  // A sensor ping pushes it and lights it from inside.
  vec3 ping=pingHue.w>.5?pingFog(p.xz):vec3(0.);
  at-=ping.yz*s;
- vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
+ // Few slices stand for all of the fog. In a level view their banks are seen from the side, and sharp ones stand
+ // beside each other like the teeth of a saw. So the thicker a slice is, the coarser it reads its banks. That is in
+ // points of the picture of noise:
+ float soft=max(.001,level*thick*s*12.8);
+ vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,max(0.,log2(soft)));
  vec2 bend=(big.rg-.5)*.17;
  // From far out its small curls would be specks: they are read coarser there.
- vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,fogFar.w*3.3);
+ vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,max(fogFar.w*3.3,log2(soft*10.)));
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  // They end along the banks, not on a circle round the ship.
