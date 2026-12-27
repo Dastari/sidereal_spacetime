@@ -716,6 +716,7 @@ import {
 } from "./station-delivery-ship-tables";
 import {
   stationDelivery,
+  supplyStock,
   stationTradeNews,
   stationEconomy,
   stationStockChange,
@@ -1482,6 +1483,7 @@ const db = schema(
     stationShopState,
     stationEconomy,
     stationDelivery,
+    supplyStock,
     stationTradeNews,
     stationDeliveryShip,
     stationYard,

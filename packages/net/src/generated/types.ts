@@ -7148,6 +7148,7 @@ export const StationDelivery = __t.object("StationDelivery", {
   arrivesMicros: __t.i64(),
   loaded: __t.bool(),
   goods: __t.string(),
+  short: __t.string(),
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 
@@ -7848,6 +7849,12 @@ export const SupercruiseReading = __t.object("SupercruiseReading", {
   ending: __t.string(),
 });
 export type SupercruiseReading = __Infer<typeof SupercruiseReading>;
+
+export const SupplyStock = __t.object("SupplyStock", {
+  id: __t.string(),
+  stockJson: __t.string(),
+});
+export type SupplyStock = __Infer<typeof SupplyStock>;
 
 export const SystemBody = __t.object("SystemBody", {
   id: __t.string(),
@@ -8780,6 +8787,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   goods: __t.string(),
   news: __t.string(),
   brings: __t.string(),
+  short: __t.string(),
 });
 export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
 

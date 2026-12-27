@@ -19,4 +19,5 @@ export default __t.row({
   goods: __t.string(),
   news: __t.string(),
   brings: __t.string(),
+  short: __t.string(),
 });

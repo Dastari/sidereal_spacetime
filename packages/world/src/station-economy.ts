@@ -17,6 +17,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_STOCK,
+  SUPPLY_ORIGINS,
 } from "@sidereal/content/shop-economy";
 import { DEPOT_IDS, DEPOT_PLAN } from "@sidereal/content/service-depots";
 import {
@@ -32,6 +33,7 @@ import {
   type Cargo,
   goodsKey,
   loadDelivery,
+  drawSupply,
   loadedAt,
   nextVisit,
   openingAmount,
@@ -293,19 +295,33 @@ export const stockedShelves = (
     ).quantity,
   }));
 function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
-  const lines = loadDelivery(
+  let lines = loadDelivery(
     delivery.route as DeliveryRoute,
     stockedShelves(ctx, delivery.stationId, planId),
     visitOf(delivery),
     goodsMassKg,
   );
+  let short = "";
+  if (SUPPLY_ORIGINS.enabled) {
+    const table = ctx.db.supplyStock;
+    const id = "suppliers";
+    const old = table.id.find(id);
+    const shipment = drawSupply(lines, old?.stockJson ?? "{}", micros(ctx));
+    lines = shipment.loaded;
+    short = JSON.stringify(shipment.short);
+    if (lines.length) {
+      const row = { id, stockJson: shipment.stockJson };
+      if (old) table.id.update(row);
+      else table.insert(row);
+    }
+  }
   const goods: Cargo = lines.map(({ shelf: { shop, offer }, count }) => [
     shop.id,
     offer.definitionId,
     offer.quality,
     count,
   ]);
-  return { ...delivery, loaded: true, goods: JSON.stringify(goods) };
+  return { ...delivery, loaded: true, short, goods: JSON.stringify(goods) };
 }
 /** Its ship is lost with everything aboard (#1441): nothing comes before the next visit. Returns what it
  * carried, once. */
@@ -324,6 +340,7 @@ export function loseDelivery(ctx: Context, id: string): Cargo {
     arrivesMicros: nextVisit(row.route as DeliveryRoute, row.arrivesMicros),
     loaded: false,
     goods: "[]",
+    short: "",
   });
   // Without its row nobody sees it fly in, and its berth is free.
   ctx.db.stationDeliveryShip.id.delete(id);
@@ -481,6 +498,7 @@ function visit(
     arrivesMicros: nextVisit(route, now),
     loaded: false,
     goods: "[]",
+    short: "",
   });
   let row = old ?? next();
   if (row.arrivesMicros <= now) {

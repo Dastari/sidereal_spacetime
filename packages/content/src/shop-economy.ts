@@ -266,3 +266,50 @@ export const SUPPLY = tunedRow(
     quantum: ["Quantum fuel per visit", "cans", 0, 500],
   },
 );
+
+/** Public suppliers only. Each has a separate bin for each good and grade, shared
+ * across every destination. Rates and storage are in that good's sale units. */
+export const SUPPLY_ORIGINS = tunedRow(
+  "origins",
+  "Supply origins",
+  { enabled: 1 },
+  { enabled: ["Supply origins (0 off, 1 on)", "switch", 0, 1] },
+);
+function source(id: string, name: string, hourly: number, capacity: number) {
+  return tunedRow(
+    "origin-" + id,
+    "Supply origins",
+    { name, hourly, capacity },
+    {
+      hourly: [name + " · Made per hour", "per good", 0, 100000, 2],
+      capacity: [name + " · Storage", "per good", 0, 1000000],
+    },
+  );
+}
+const suppliers = {
+  ice: source("ice", "Gregale ice rocks", 120, 1200),
+  fuel: source("fuel", "Tumbe refinery", 12000, 72000),
+  ore: source("ore", "Keystone asteroid field", 200, 4000),
+  kitchen: source("kitchen", "Tumbe kitchen", 10, 60),
+  medical: source("medical", "Keystone medical lab", 5, 30),
+  rounds: source("rounds", "Keystone ammunition press", 500, 3000),
+  workshop: source("workshop", "Keystone workshop", 10, 60),
+};
+export function supplierOf({
+  definitionId,
+  goods,
+}: Pick<ShopOffer, "definitionId" | "goods">) {
+  if (definitionId === SHIP_FUEL_ID) return suppliers.fuel;
+  if (definitionId === "water-ice" || definitionId === "liquid-hydrogen")
+    return suppliers.ice;
+  if (
+    goods === "metal" ||
+    WORKS_SHELF[definitionId] ||
+    METAL_A_DAY[definitionId]
+  )
+    return suppliers.ore;
+  if (goods === "food" || goods === "drink") return suppliers.kitchen;
+  if (goods === "medical") return suppliers.medical;
+  if (goods === "ammo" || goods === "ship-ammo") return suppliers.rounds;
+  return suppliers.workshop;
+}
