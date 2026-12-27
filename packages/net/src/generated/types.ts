@@ -1457,6 +1457,7 @@ export const ConstructionPassengerReceipt = __t.object("ConstructionPassengerRec
   requestJson: __t.string(),
   resultId: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ConstructionPassengerReceipt = __Infer<typeof ConstructionPassengerReceipt>;
 
@@ -4935,6 +4936,7 @@ export const ScopedInventoryReceipt = __t.object("ScopedInventoryReceipt", {
   sourceContainerId: __t.string(),
   destinationContainerId: __t.string(),
   resultingItemRevision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ScopedInventoryReceipt = __Infer<typeof ScopedInventoryReceipt>;
 
@@ -5888,6 +5890,7 @@ export const ShipMountReceipt = __t.object("ShipMountReceipt", {
   actorId: __t.string(),
   requestJson: __t.string(),
   revision: __t.u64(),
+  createdMicros: __t.u64(),
 });
 export type ShipMountReceipt = __Infer<typeof ShipMountReceipt>;
 
