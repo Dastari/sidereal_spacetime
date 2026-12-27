@@ -1,4 +1,9 @@
-import { updatePart } from "./ship-parts-kept";
+import {
+  flightFittings,
+  shipPart,
+  shipPlan,
+  updatePart,
+} from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { fleetSolve, prefabPowerReady, prefabPowerStatus } from "./ship-power";
@@ -25,7 +30,10 @@ import { clearAim } from "./combat";
 import { isHelmBroken } from "./helm-damage";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
-import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import {
+  keptFlightDefinition,
+  resolveShipFlightDefinition,
+} from "./construction-flight-resolver";
 import {
   enterConstructionPilot,
   constructionPilotCanControl,
@@ -151,13 +159,27 @@ export function constructionPilotRepository(
       precomputed.shipId === shipId
     )
       return precomputed.flight;
-    return resolveShipFlightDefinition(
+    // Read-only control checks can reuse the same immutable ship parts as physics.
+    // A dirty or unmarked ship still reads its current rows from the transaction.
+    const resolve = readOnly
+      ? keptFlightDefinition
+      : resolveShipFlightDefinition;
+    return resolve(
       {
-        binding: (id) => ctx.db.constructionFlightBinding.shipId.find(id),
+        binding: (id) =>
+          precomputed?.shipId === id && precomputed.binding !== undefined
+            ? precomputed.binding
+            : ctx.db.constructionFlightBinding.shipId.find(id),
         constructionInstanceExists: (id) => !!instanceOf(id),
         currentInstanceRevision: (id) => instanceOf(id)?.revision,
-        fittings: (id) => ctx.db.constructionFlightFitting.by_ship.filter(id),
-        compiled: (id) => ctx.db.constructionFlightCompiled.shipId.find(id),
+        fittings: (id) =>
+          readOnly
+            ? flightFittings(ctx.db, id)
+            : ctx.db.constructionFlightFitting.by_ship.filter(id),
+        compiled: (id) =>
+          readOnly
+            ? shipPart(ctx.db, "constructionFlightCompiled", id)
+            : ctx.db.constructionFlightCompiled.shipId.find(id),
         dirty: (id) => !!ctx.db.constructionFlightDirty.shipId.find(id),
       },
       shipId,
@@ -492,8 +514,8 @@ export function canRecordConstructionPilot(
   if (shipId && !ctx.db.constructionFlightDirty.shipId.find(shipId))
     return canConsumeConstructionPilot(ctx, characterId, {
       shipId,
-      instance: ctx.db.constructionInstance.id.find(shipId),
-      binding: ctx.db.constructionFlightBinding.shipId.find(shipId),
+      instance: shipPlan(ctx.db, shipId),
+      binding: shipPart(ctx.db, "constructionFlightBinding", shipId),
     });
   return constructionPilotCanControl(
     constructionPilotRepository(ctx, characterId, true),

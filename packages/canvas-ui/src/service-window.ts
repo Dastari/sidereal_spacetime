@@ -241,7 +241,7 @@ function rowHeight(
   controlHeight: number,
   first: boolean,
 ) {
-  if (row.kind === "slots") return slotPlanHeight(width, row);
+  if (row.kind === "slots") return slotPlanHeight(width, row, !!ui.phone);
   if (isStateRow(row)) return stateRowHeight(ui, row, width, first);
   if (row.kind === "choice") return 72;
   if (row.kind === "button") return controlHeight + 10;

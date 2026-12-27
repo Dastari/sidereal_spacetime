@@ -32,6 +32,10 @@ import { learnTalent } from "./progression";
 import { prefabShipSpawner } from "./ship-assign";
 import { SHIP_POLICY_ID } from "./ship-policy";
 import { returnPort } from "./port-recovery";
+import { FIRST_SHIP } from "@sidereal/content/ship-starts";
+import { stationStructureFor } from "./station-plans";
+import { stationEvacuated } from "./station-state";
+import { stationComputerOnline } from "./station-power";
 import { stationKnownTo } from "./station-near";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -64,6 +68,8 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   prices: t.array(t.f64()),
   watchCheck: t.bool(),
   returnPort: t.string(),
+  returnStationId: t.string(),
+  pirateOffer: t.string(),
 });
 
 // The version covers the exact terms displayed in Review. No hidden location,
@@ -103,7 +109,31 @@ function starterOffer({ db, sender }: Reader) {
     credits,
     prices,
   ]);
-  return { offer, starterShip, place, standing, credits, prices };
+  const home =
+    spawner?.prefabId === FIRST_SHIP &&
+    db.stationPlanHost.stationId.find("nelcynda");
+  let pirateOffer = "";
+  if (
+    home &&
+    home.planId === "nelcynda" &&
+    home.planRevision === 1 &&
+    home.factionId === "riftjack" &&
+    home.systemId === SHARED_SYSTEM_SEED.systemId &&
+    stationKnownTo(db, home, sender) &&
+    !stationEvacuated({ db }, home.stationId) &&
+    ["P1", "P2"].some(
+      (id) => !db.stationBerthState.key.find(home.stationId + "/" + id)?.closed,
+    )
+  ) {
+    const station = stationStructureFor(db, home);
+    if (
+      station &&
+      (!db.stationPower.stationId.find(home.stationId) ||
+        stationComputerOnline({ db }, station, home.stationId))
+    )
+      pirateOffer = JSON.stringify(["port", String(home.revision), offer]);
+  }
+  return { offer, pirateOffer, starterShip, place, standing, credits, prices };
 }
 export function ownBackground(ctx: Reader) {
   readEconomy(ctx.db);
@@ -111,12 +141,12 @@ export function ownBackground(ctx: Reader) {
   const saved = characterId
     ? ctx.db.characterBackground.characterId.find(characterId)
     : undefined;
+  const home = saved?.pirateStart ? returnPort(ctx, characterId) : undefined;
   return [
     {
       characterId,
-      returnPort: saved?.pirateStart
-        ? (returnPort(ctx, characterId)?.name ?? "")
-        : "",
+      returnPort: home?.name ?? "",
+      returnStationId: home?.stationId ?? "",
       watchCheck: !!saved?.pirateStart && !saved.watchCleared,
       story: saved?.story ?? "",
       faction: saved?.faction ?? "",
@@ -135,12 +165,13 @@ export function checkStart(ctx: Context, choice: BackgroundChoice) {
     talentRefusal(choice.perk, new Set(), 1)
   )
     throw new SenderError("Choose a first perk");
-  const { offer, place } = starterOffer(ctx);
+  const { offer, place, pirateOffer } = starterOffer(ctx);
+  if (pirateOffer && choice.offer === pirateOffer) return "nelcynda" as const;
   if (choice.offer !== offer)
     throw new SenderError(
       "Starting conditions changed. Review your choices again.",
     );
-  return place === "keystone";
+  return place === "keystone" ? ("keystone" as const) : undefined;
 }
 
 export function startBackground(
@@ -148,6 +179,7 @@ export function startBackground(
   characterId: string,
   operationId: string,
   choice: BackgroundChoice,
+  pirateStart = false,
 ) {
   const { story, faction, perk, offer } = choice;
   learnTalent(ctx, {
@@ -158,7 +190,7 @@ export function startBackground(
   introduceCharacter(ctx, characterId, faction, FIRST_CONTACT.standing);
   ctx.db.characterBackground.insert({
     characterId,
-    pirateStart: false,
+    pirateStart,
     watchCleared: false,
     lastPort: "",
     operationId,
