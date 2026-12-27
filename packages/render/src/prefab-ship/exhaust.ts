@@ -387,7 +387,7 @@ export function exhaustLength(kind: ExhaustKind, t: number) {
 }
 
 /** Half of a flame stands out of the small nozzles in the bow when they are overdriven. */
-const BOOST = { radius: 1.25, stretch: 1.45 },
+const BOOST = { radius: 1.6, stretch: 1.9 },
   BOOSTED = "boost:";
 /**
  * The small jets in the bow that brake a ship and push it backwards are cold gas. While the overdrive

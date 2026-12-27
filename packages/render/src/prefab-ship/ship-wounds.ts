@@ -31,10 +31,11 @@ import {
   type ShipWounds as Wounds,
 } from "@sidereal/sim/ship-wounds";
 import { canAppear } from "../appear-fade";
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
-import { boxCut } from "./cut-piece";
+import { boxCut, cutPiece } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
@@ -611,6 +612,25 @@ export function createShipWoundLayer(
     options.exteriorOnly ? "remote" : "equipment",
     () => instance(sourcesOf(scene).slab, `${node.name}:piece`),
   );
+  /** The own ship is drawn as single meshes, so a piece of it needs a shader of its own. It is built with the
+   * first damage, before a part is lost. Ships near by have theirs. */
+  let warmed = !!options.exteriorOnly;
+  function warm() {
+    if (warmed || view !== "flight" || !options.hide) return;
+    warmed = true;
+    const sample = cutPiece(
+      ...([root, node] as const),
+      boxCut(inShip([0, 0], 2), 1.5, 1.5, 0, struck.top + 1),
+      "equipment",
+    );
+    if (!sample) return;
+    sample.setEnabled(false);
+    void buildShadersAhead(
+      sample.getChildMeshes(),
+      () => framePassed(scene),
+      () => !sample.isDisposed(),
+    ).then(() => sample.dispose());
+  }
   /** The first surface of the ship along a line in its own frame. */
   function surface(from: Vector3, along: Vector3, reach: number) {
     root.computeWorldMatrix(true);
@@ -916,6 +936,7 @@ export function createShipWoundLayer(
           }
         } else if (view === "flight" && wounds.ended) wreck(now);
         if (options.hide?.(wounds.lost)) changed = true;
+        warm();
         changed = true;
       }
       if (enabled && queue.length) {
