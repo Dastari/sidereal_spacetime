@@ -7260,6 +7260,10 @@ export default function App({
                         at.deck !== stationSpot.current?.deck)
                     )
                       return;
+                    const distance =
+                      at.distance ?? Math.hypot(at.x - localX, at.y - localY);
+                    // Here its own prompt says what to do, and the mark would stand on the person.
+                    if (distance < 1.5) return;
                     const point = shownFrom(
                       (x, y) => view.current?.projectDeckPoint(x, y, at.deck),
                       { x: localX, y: localY },
@@ -7269,9 +7273,7 @@ export default function App({
                       point && {
                         ...point,
                         label: at.label,
-                        distance:
-                          at.distance ??
-                          Math.hypot(at.x - localX, at.y - localY),
+                        distance,
                       }
                     );
                   },

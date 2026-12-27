@@ -2745,6 +2745,7 @@ export function createGameUI(
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;
       touch.draw();
+      let said: readonly Rect[] = [];
       (state.seated ? ui.phone.helm : ui.phone.foot)({
         ui,
         state,
@@ -2755,15 +2756,17 @@ export function createGameUI(
           if (!currentActions.stationMap?.toggle()) tactical.show(state);
         },
         tip: tipNow(),
-        say: ({ x, y, w, h }, extra) =>
-          drawMessages(
+        say: ({ x, y, w, h }, extra) => {
+          said = drawMessages(
             { x, y, w, h: ui.pointerType === "touch" ? 44 : 34 },
             y + 50,
             gain,
             state.stationNotice,
             warned(),
             { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
-          ).rects.length > 0,
+          ).rects;
+          return said.length > 0;
+        },
         quick: (i) =>
           state.inventory && inventory?.quickItem(i, state.inventory),
       });
@@ -2780,7 +2783,10 @@ export function createGameUI(
           });
           if (box) avoid.push(box);
         }
-        chat?.draw(ui.height);
+        const at = ui.phone.chatRect(ui, state.seated);
+        // On the smallest phones a message stands in its place for its few seconds.
+        if (chat?.open() || !said.some((r) => overlaps(r, at)))
+          chat?.draw(ui.height, false, at);
       }
       return;
     }

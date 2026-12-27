@@ -118,11 +118,20 @@ export function instruments(p: Play, readings: Reading[]) {
     right = a.x + a.w;
   const width = Math.min(252, a.w - 116),
     step = (width - 14) / readings.length;
+  // All in one size, the largest in which each of them fits.
+  let size = 16;
+  while (
+    size > 12 &&
+    readings.some(([, label]) => textWidth(ui, label, size) > step - 22)
+  )
+    size--;
   drawPlate(ui, rect(a.x, a.y, width, 50), { opacity: 0.9, passive: true });
   readings.forEach(([symbol, label, value, color], i) => {
     const x = a.x + 8 + i * step;
     drawIcon(ui, rect(x, a.y + 8, 19), symbol, { color });
-    drawText(ui, label, x + 21, a.y + 9, { size: 16, width: step - 20 });
+    drawText(ui, label, x + 21, a.y + 9 + (16 - size) / 2, {
+      ...{ size, width: step - 20 },
+    });
     drawMeterBar(
       ui,
       rect(x, a.y + 35, step - 6, 5),
@@ -169,6 +178,15 @@ export function speedRect(a: Rect, onTop = false) {
   );
 }
 
+/** The way to the chat stands under the readings: on foot by itself, at the helm in the row of the speed. */
+export function chatRect(ui: CanvasUI, seated: boolean): Rect {
+  const a = room(ui);
+  // Sideways the thumbs begin close under it.
+  if (a.w > a.h) return rect(a.x, a.y + 54, 94, 44);
+  const down = !seated ? 58 : stripOnTop(ui, a) ? 126 : 60;
+  return rect(a.x, a.y + down, 94, 48);
+}
+
 export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
   const a = room(ui);
   const { leftHanded, touchSize } = controls.bindings.settings;
@@ -177,6 +195,7 @@ export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
     ownPlace(ui),
     ...(seated && speed.w >= 118 ? [speed] : []),
     rect(a.x, a.y, Math.min(252, a.w - 116), 50),
+    chatRect(ui, seated),
     pads(a, leftHanded, touchSize).stickZone,
   ];
 }

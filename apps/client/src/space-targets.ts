@@ -39,7 +39,7 @@ import {
   stationOutlineDistance,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { gateNear, gateState, type GateState } from "./jump-gate";
+import { gateNear, gateState, inHyperspace, type GateState } from "./jump-gate";
 import { isCarvedRock, rockContents } from "./mining";
 import { courseTo, middleOf } from "./places";
 import { pilesInSpace } from "./salvage";
@@ -718,6 +718,7 @@ export function targetReadings(
   /** The station that one is inside of: nothing is far away there. */
   inside?: string,
 ): TargetReading[] {
+  if (inHyperspace(c.db, from.shipId)) return [];
   if (approach) return approachReadings(approach);
   if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);

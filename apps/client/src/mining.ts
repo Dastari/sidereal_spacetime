@@ -50,10 +50,8 @@ export interface MiningBeamRow {
 }
 
 function materialLabel(id: string): string {
-  return id
-    .split("-")
-    .map((part) => (part ? part[0]!.toUpperCase() + part.slice(1) : ""))
-    .join(" ");
+  const text = id.replaceAll("-", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** A rock that is carved, not broken: a massive one, or a large part of one. */
@@ -86,7 +84,9 @@ export function rockContents(
       `${ores.map((id) => materialLabel(id) + (vein.known === false ? "" : gradeMark(id, vein.selectedUnits === vein.remainingUnits && vein.selectedUnits && id === vein.primaryMaterialId ? 2 : 1))).join(", ")} (${
         vein.known === false
           ? "amount not scanned"
-          : `${vein.remainingUnits}/${vein.totalUnits}`
+          : vein.remainingUnits === vein.totalUnits
+            ? `${vein.totalUnits.toLocaleString("en-US")} kg`
+            : `${vein.remainingUnits.toLocaleString("en-US")} of ${vein.totalUnits.toLocaleString("en-US")} kg`
       })`,
     );
     if (vein.known && vein.selectedUnits)

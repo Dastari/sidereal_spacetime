@@ -7,7 +7,15 @@ import { thumbButton } from "../kit/phone/thumb";
 import { drawButton } from "../kit/display/button";
 import { actionText, nameText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
-import { instruments, pads, press, rect, trigger, type Play } from "./play";
+import {
+  instruments,
+  ownPlace,
+  pads,
+  press,
+  rect,
+  trigger,
+  type Play,
+} from "./play";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
 const pickers = new WeakMap<CanvasUI, string>();
@@ -153,7 +161,8 @@ export function foot(p: Play) {
     s,
     p.say,
     tall
-      ? rect(a.x, a.y + 58, a.w, 112)
+      ? // Under the row of the chat and the lift.
+        rect(a.x, a.y + 114, a.w, Math.min(112, ownPlace(ui).y - a.y - 114))
       : rect(a.x + 146, a.y + 58, a.w - (prompt ? 318 : 156), 90),
   );
   if (armed) {

@@ -169,7 +169,7 @@ export function accessPrompt(
     ui,
     "phone-access",
     choice[1],
-    { x: a.x + a.w - width, y: a.y + (tall ? 136 : 58), w: width, h: 48 },
+    { x: a.x + a.w - width, y: a.y + 58, w: width, h: 48 },
     () => open(ui, choice[0]),
     { fontSize: 16 },
   );
@@ -185,7 +185,10 @@ export function warnings(
   s: GameUIState,
   say: Play["say"],
   area: Rect,
-  status?: string,
+  /** What stands there while there is nothing to say, and where, if not in the same place. */
+  quiet: { readonly text?: string; readonly at?: Rect } = {
+    text: s.zones?.join(" / "),
+  },
 ) {
   const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined,
     said = say(area, [
@@ -195,9 +198,9 @@ export function warnings(
       })),
       ...(ui.height > ui.width ? [SIDEWAYS] : []),
     ]),
-    quiet = status ?? s.zones?.join(" / ");
-  if (!said && quiet)
-    drawText(ui, quiet, area.x, area.y, {
-      ...{ size: 16, width: area.w, color: palette.gold },
+    at = quiet.at ?? area;
+  if (!said && quiet.text)
+    drawText(ui, quiet.text, at.x, at.y, {
+      ...{ size: 16, width: at.w, color: palette.gold },
     });
 }

@@ -9,7 +9,7 @@ import {
   fixtureActions,
   states,
 } from "../../../../scripts/game-ui-review/fixtures";
-import { ownPlace, type Play } from "./play";
+import { chatRect, ownPlace, type Play } from "./play";
 
 it("requests only an offered berth and keeps undocking explicit", () => {
   const requestBerth = vi.fn(),
@@ -75,7 +75,7 @@ it("keeps leaving distinct from staying and withdraws the choice when seat acces
   expect(action).toHaveBeenCalledExactlyOnceWith("leave-helm");
 });
 
-it.each([
+const PHONES = [
   [320, 568],
   [360, 640],
   [375, 667],
@@ -84,37 +84,72 @@ it.each([
   [568, 320],
   [667, 375],
   [844, 390],
-])("never covers the own ship on a phone of %i x %i", (w, h) => {
-  const f = kitFixture(w, h),
-    state = states["target-station"]!;
-  const p: Play = {
+] as const;
+it.each(PHONES)(
+  "covers neither the own ship nor the chat on a phone of %i x %i",
+  (w, h) => {
+    const f = kitFixture(w, h),
+      state = states["target-station"]!;
+    const p: Play = {
+      ui: f.ui,
+      controls: createPlayerControls(),
+      state,
+      actions: fixtureActions(
+        () => state,
+        () => {},
+        () => {},
+      ),
+      menu: vi.fn(),
+      map: vi.fn(),
+      say: () => false,
+    };
+    f.ui.draw = () => helm(p);
+    const clear = () => {
+      f.paint();
+      for (const free of [ownPlace(f.ui), chatRect(f.ui, true)]) {
+        for (const { id, rect } of f.ui.hits)
+          expect(overlaps(rect, free), id).toBe(false);
+        for (const rect of f.ui.panels)
+          expect(overlaps(rect, free)).toBe(false);
+      }
+    };
+    clear();
+    // The orders of the target, and whatever else opens a list.
+    for (const id of ["phone-strip", "phone-more", "phone-group"]) {
+      f.click(id);
+      clear();
+      expect(f.ui.hits.some((hit) => hit.id.startsWith("order-"))).toBe(true);
+      f.click("phone-strip");
+      clear();
+    }
+  },
+);
+
+it("takes the station right here with one press", () => {
+  const f = kitFixture(390, 844),
+    select = vi.fn();
+  const p = {
     ui: f.ui,
     controls: createPlayerControls(),
-    state,
-    actions: fixtureActions(
-      () => state,
-      () => {},
-      () => {},
-    ),
+    state: { seated: true, shipHud: {} } as GameUIState,
+    actions: {
+      target: {
+        read: () => undefined,
+        readings: () => [],
+        hint: () => ({
+          id: "space:station:k",
+          name: "KEYSTONE",
+          text: "Close enough to dock",
+        }),
+        select,
+      },
+    } as unknown as Play["actions"],
     menu: vi.fn(),
     map: vi.fn(),
     say: () => false,
-  };
+  } as Play;
   f.ui.draw = () => helm(p);
-  const clear = () => {
-    f.paint();
-    const own = ownPlace(f.ui);
-    for (const { id, rect } of f.ui.hits)
-      expect(overlaps(rect, own), id).toBe(false);
-    for (const rect of f.ui.panels) expect(overlaps(rect, own)).toBe(false);
-  };
-  clear();
-  // The orders of the target, and whatever else opens a list.
-  for (const id of ["phone-strip", "phone-more", "phone-group"]) {
-    f.click(id);
-    clear();
-    expect(f.ui.hits.some((hit) => hit.id.startsWith("order-"))).toBe(true);
-    f.click("phone-strip");
-    clear();
-  }
+  f.paint();
+  f.click("phone-strip");
+  expect(select).toHaveBeenCalledExactlyOnceWith("space:station:k");
 });
