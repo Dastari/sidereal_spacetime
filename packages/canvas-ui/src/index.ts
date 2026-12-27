@@ -130,6 +130,7 @@ import {
 import {
   createTacticalMap,
   type ChartContact,
+  type ChartPing,
   type ChartView,
   type Navigation,
   type Survey,
@@ -661,6 +662,8 @@ export type GameUIActions = FireActions &
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
     chartContacts?(): ChartContact[];
+    /** Sensor pings on their way now: metres they have gone, and their light, 1 to 0. */
+    chartPings?(): readonly ChartPing[];
     chartHull?(kind: "ship" | "sentinel"): HTMLCanvasElement | undefined;
     chart?(
       characterId: string,

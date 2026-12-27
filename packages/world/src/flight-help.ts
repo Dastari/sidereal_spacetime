@@ -15,7 +15,22 @@ import { apart, fightingParts } from "./pirate-ships";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Actor = { id: string; shipId: string };
 
-/** Use one real kit on one failed engine. The pilot needs both the helm
+/** A kit restores an installed engine that has actually lost thrust.
+ * An empty socket requires a new engine, even when the hull is intact. */
+export function repairableMain(ctx: Context, ship: ShipMotionRow) {
+  const { db } = ctx;
+  for (const damage of db.shipComponentDamage.by_ship.filter(ship.shipId)) {
+    if (damage.state === "detached" || damage.performance >= 1) continue;
+    if (
+      fightingParts(ctx, ship).some(
+        (p) => p.kind === "main" && p.id === damage.objectId,
+      )
+    )
+      return damage;
+  }
+}
+
+/** Use one real kit on one damaged engine. The pilot needs both the helm
  * and cargo rights. Sealed freight and crates on a crane stay untouched. */
 export function lendParts(ctx: Context, actor: Actor, targetId: string) {
   const { db } = ctx,
@@ -32,12 +47,8 @@ export function lendParts(ctx: Context, actor: Actor, targetId: string) {
     )
   )
     throw new SenderError("You need access to the cargo grid");
-  const part = fightingParts(ctx, ship).find(
-    (p) => p.kind === "main" && !p.works,
-  );
-  const damage =
-    part && db.shipComponentDamage.id.find(targetId + "|" + part.id);
-  if (!damage) throw new SenderError("The engine is running again");
+  const damage = repairableMain(ctx, ship);
+  if (!damage) throw new SenderError("No engine can take a patch kit now");
   const kit = "patch-kit";
   const crate = gridStorageOf(db, actor.shipId).find(({ container }) =>
     itemsIn(ctx, container.id).some(

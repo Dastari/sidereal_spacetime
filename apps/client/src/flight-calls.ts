@@ -13,7 +13,7 @@ const labels: Record<string, string> = {
   toll: "Pirate demand",
   pirate: "Pirate",
   patrol: "Patrol responding",
-  repair: "Engine out",
+  repair: "Engine trouble",
   freight: "In transit",
   escort: "Escort wanted",
   cover: "Flying cover",
@@ -74,7 +74,7 @@ export function radioAction(row: Call, rows: ActionTipRow[], distance: number) {
     case "repair":
       add(actionText("Send 1", "patch kit") + " · earn " + credits + " cr");
       return (
-        "One engine is down. Send a kit from your cargo grid within " +
+        "An engine needs repair. Send a kit from your cargo grid within " +
         reachM +
         " m."
       );
