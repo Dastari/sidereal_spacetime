@@ -1,0 +1,89 @@
+/**
+ * Shaders that a ship needs when it breaks. The torn hull has colours in its corners, and a piece that flies
+ * off is a mesh of its own: both need another shader than the whole ship. Here a triangle with the same paint
+ * stands in for each of them while the ship is still whole, one in a picture.
+ */
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Scene } from "@babylonjs/core/scene";
+import { canAppear } from "../appear-fade";
+
+/** What decides which shader a mesh gets, besides its paint and its corners. */
+export interface Wears {
+  mesh: AbstractMesh;
+  role?: string;
+  /** It has colours in its corners, whether the whole one has them or not. */
+  coloured: boolean;
+}
+/** So many pictures at most for one of them. */
+const MOST_PICTURES = 300;
+const done = new WeakMap<Material, Set<string>>();
+
+export function paintAhead(scene: Scene) {
+  const waiting: Wears[] = [];
+  let now: { stand: Mesh; from: Mesh; copied: boolean } | undefined,
+    pictures = 0;
+  const end = () => {
+    now?.stand.dispose(false, false);
+    now = undefined;
+  };
+  function standIn({ mesh, role, coloured }: Wears) {
+    const from = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
+      material = from.material;
+    if (!(from instanceof Mesh) || !material || from.isDisposed()) return;
+    const copied = mesh !== from,
+      sizes = new Map<string, number>();
+    for (const kind of from.getVerticesDataKinds()) {
+      const buffer = from.getVertexBuffer(kind) as VertexBuffer | null;
+      if (buffer && !buffer.getIsInstanced()) sizes.set(kind, buffer.getSize());
+    }
+    if (coloured && !sizes.has(VertexBuffer.ColorKind))
+      sizes.set(VertexBuffer.ColorKind, 4);
+    const key = JSON.stringify([
+      ...[copied, from.receiveShadows, from.hasVertexAlpha, role],
+      [...sizes].sort(),
+    ]);
+    let known = done.get(material);
+    if (!known) done.set(material, (known = new Set()));
+    if (known.has(key)) return;
+    known.add(key);
+    const stand = canAppear(new Mesh("ship-shader", scene));
+    for (const [kind, size] of sizes)
+      stand.setVerticesData(kind, new Float32Array(3 * size), false, size);
+    stand.setIndices([0, 1, 2]);
+    stand.metadata = { ...stand.metadata, role };
+    stand.material = material;
+    stand.sideOrientation = from.sideOrientation;
+    stand.hasVertexAlpha = from.hasVertexAlpha;
+    stand.useVertexColors = coloured || from.useVertexColors;
+    stand.receiveShadows = from.receiveShadows;
+    stand.isVisible = stand.isPickable = false;
+    return { stand, from, copied };
+  }
+  return {
+    ask(wears: readonly Wears[]) {
+      waiting.push(...wears);
+    },
+    /** Call in each picture. */
+    step() {
+      while (!now && waiting.length) {
+        now = standIn(waiting.shift()!);
+        pictures = 0;
+      }
+      if (!now) return;
+      const { stand, from, copied } = now;
+      if (from.isDisposed()) return end();
+      // The rig of lights counts each mesh that it lights. This one only has to look like one of them.
+      for (const light of from.lightSources)
+        if (!stand.lightSources.includes(light)) stand.lightSources.push(light);
+      if (stand.isReady(true, copied) || ++pictures > MOST_PICTURES) end();
+    },
+    dispose() {
+      waiting.length = 0;
+      end();
+    },
+  };
+}

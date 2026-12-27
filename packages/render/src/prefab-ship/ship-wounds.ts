@@ -29,7 +29,6 @@ import {
   type ShipWounds as Wounds,
 } from "@sidereal/sim/ship-wounds";
 import { canAppear } from "../appear-fade";
-import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
@@ -50,8 +49,9 @@ import {
   type BarOf,
   type Paint,
 } from "./torn-metal";
-import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
+import { boxCut, surfaceNear } from "./cut-piece";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
+import { paintAhead } from "./paint-ahead";
 import { openRooms, type OpenRooms } from "./open-rooms";
 import { wreckFloor } from "./wreck-floor";
 import { wreckBones } from "./wreck-bones";
@@ -379,6 +379,8 @@ const partKind = (component = ""): PartKind =>
         : "other";
 /** Time for a wreck in one picture when its last blast is over, or was never seen. */
 const QUIET_SHARE_MS = 4;
+/** Milliseconds from one look for paint without a shader to the next. */
+const LOOK_MS = 1500;
 /** Holes this near to each other are one for the air. */
 const ONE_LEAK_M = 1.6;
 interface Torn {
@@ -623,7 +625,11 @@ export function createShipWoundLayer(
     const work = bones && wreckHull.work();
     if (work) workOn(scene, work, share);
     if (!broken) {
-      if (!quiet && (now < breaksAt || !bones || wreckHull.work())) return;
+      if (
+        !quiet &&
+        (now < breaksAt || !bones || wreckHull.work() || !wreckHull.built())
+      )
+        return;
       broken = true;
       gaps = [];
       plan(new Set(), now);
@@ -748,29 +754,19 @@ export function createShipWoundLayer(
     setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
     return mesh;
   };
-  const pieces = createWreckPieces(
-    ...([root, node, fx] as const),
-    options.exteriorOnly ? "remote" : "equipment",
-    () => instance(sourcesOf(scene).slab, `${node.name}:piece`),
+  const role = options.exteriorOnly ? "remote" : "equipment";
+  const pieces = createWreckPieces(...([root, node, fx, role] as const), () =>
+    instance(sourcesOf(scene).slab, `${node.name}:piece`),
   );
-  /** The own ship is drawn as single meshes, so a piece of it needs a shader of its own. It is built with the
-   * first damage, before a part is lost. Ships near by have theirs. */
-  let warmed = !!options.exteriorOnly;
-  function warm() {
-    if (warmed || view !== "flight" || !options.hide) return;
-    warmed = true;
-    const sample = cutPiece(
-      ...([root, node] as const),
-      boxCut(inShip([0, 0], 2), 1.5, 1.5, 0, struck.top + 1),
-      "equipment",
-    );
-    if (!sample) return;
-    sample.setEnabled(false);
-    void buildShadersAhead(
-      sample.getChildMeshes(),
-      () => framePassed(scene),
-      () => !sample.isDisposed(),
-    ).then(() => sample.dispose());
+  /** The shaders of a ship that breaks are built while it is whole. Its detail levels come and go. */
+  const shaders = paintAhead(scene);
+  let looked = -Infinity;
+  function readyShaders(now: number) {
+    if (now - looked > LOOK_MS) {
+      looked = now;
+      shaders.ask(wreckHull.wears(role));
+    }
+    shaders.step();
   }
   function putHole(id: string, spot: { at: Vector3; turn: Quaternion }) {
     let mesh = placed.get(id);
@@ -1094,7 +1090,6 @@ export function createShipWoundLayer(
           }
         } else if (view === "flight" && wounds.ended) wreck(now);
         if (options.hide?.(wounds.lost)) changed = true;
-        warm();
         changed = true;
       }
       if (enabled && queue.length) {
@@ -1103,6 +1098,7 @@ export function createShipWoundLayer(
       }
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
+      else if (enabled && view === "flight" && !broken) readyShaders(now);
       if (enabled) breakUp(now);
       const result = changed;
       changed = false;
@@ -1133,6 +1129,7 @@ export function createShipWoundLayer(
     },
     dispose() {
       clear();
+      shaders.dispose();
       node.dispose();
     },
   };
