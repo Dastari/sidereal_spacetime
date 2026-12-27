@@ -3947,6 +3947,9 @@ export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 export const OwnScannerContacts = __t.object("OwnScannerContacts", {});
 export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
 
+export const OwnScannerHistory = __t.object("OwnScannerHistory", {});
+export type OwnScannerHistory = __Infer<typeof OwnScannerHistory>;
+
 export const OwnScannerPlot = __t.object("OwnScannerPlot", {});
 export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
 
@@ -4685,6 +4688,17 @@ export const QuestStepRow = __t.object("QuestStepRow", {
 });
 export type QuestStepRow = __Infer<typeof QuestStepRow>;
 
+export const RememberedEcho = __t.object("RememberedEcho", {
+  contactId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  channel: __t.string(),
+  station: __t.bool(),
+  seenMs: __t.f64(),
+});
+export type RememberedEcho = __Infer<typeof RememberedEcho>;
+
 export const RepairBayStatus = __t.object("RepairBayStatus", {
   deviceId: __t.string(),
   shipId: __t.string(),
@@ -4887,6 +4901,12 @@ export const ScannerMarkKey = __t.object("ScannerMarkKey", {
   sinceMicros: __t.u64(),
 });
 export type ScannerMarkKey = __Infer<typeof ScannerMarkKey>;
+
+export const ScannerMemory = __t.object("ScannerMemory", {
+  characterId: __t.string(),
+  log: __t.string(),
+});
+export type ScannerMemory = __Infer<typeof ScannerMemory>;
 
 export const ScannerPlot = __t.object("ScannerPlot", {
   sourceId: __t.string(),

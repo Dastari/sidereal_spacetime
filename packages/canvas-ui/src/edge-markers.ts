@@ -1,11 +1,13 @@
+import { echoClip, type EchoAge } from "./sensor-echoes";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
 import { nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 
-export type BearingMarker = {
+export type BearingMarker = EchoAge & {
   kind:
+    | "sensor"
     | "waypoint"
     | "target"
     | "threat"
@@ -29,6 +31,7 @@ const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
 /** What the player has selected, in the world and on the map. */
 export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
+  sensor: uiTheme.colors.signalGreen,
   waypoint: "#ffc654",
   target: "#ff6779",
   threat: "#ff6779",
@@ -212,7 +215,13 @@ export function drawMarker(
   c.translate(x, y - 7);
   c.lineJoin = "round";
   c.beginPath();
-  if (p.kind === "target") {
+  if (p.kind === "sensor") {
+    echoClip(c, p);
+    c.beginPath();
+    c.rotate(Math.PI / 4);
+    c.rect(-7, -7, 14, 14);
+    if (!p.seenMs) c.rect(-2, -2, 4, 4);
+  } else if (p.kind === "target") {
     c.arc(0, 0, 7, 0, 2 * Math.PI);
     for (let i = 0; i < 4; i++) {
       c.moveTo(4, 0);

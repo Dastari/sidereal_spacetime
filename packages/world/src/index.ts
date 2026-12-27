@@ -1,4 +1,11 @@
 import {
+  endScans,
+  rememberScans,
+  scannerMemory,
+  rememberedEcho,
+  ownScannerHistory as scanHistory,
+} from "./scanner-memory";
+import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
   LET_GO,
@@ -1328,6 +1335,7 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    scannerMemory,
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
@@ -1851,8 +1859,10 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   componentCatalog.syncComponentSnapshots(ctx.db);
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
-  if (lastDisconnected(ctx, logout)) {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const last = lastDisconnected(ctx, logout);
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor) endScans(ctx, actor.id, last);
+  if (last) {
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
@@ -3394,6 +3404,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
+      rememberScans(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
@@ -4274,10 +4285,15 @@ export const visibleShieldImpacts = db.view(
     ...stationDefence.visibleStationShieldImpacts(ctx),
   ]),
 );
+export const ownScannerHistory = db.view(
+  { name: "own_scanner_history", public: true },
+  t.array(rememberedEcho),
+  auth.gameView(scanHistory),
+);
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
   t.array(scannerPlotProjection),
-  auth.gameView(shipMountActivations.ownScannerPlot),
+  auth.gameView((ctx) => shipMountActivations.ownScannerPlot(ctx)),
 );
 export const ownTargetIntel = db.view(
   { name: "own_target_intel", public: true },

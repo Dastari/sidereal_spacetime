@@ -1,3 +1,4 @@
+import { echoClip, ageOf, type EchoAge } from "./sensor-echoes";
 import { routeDanger } from "@sidereal/sim/route-danger";
 import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
 import { fixedPicture } from "./ink";
@@ -47,16 +48,17 @@ import {
 } from "@sidereal/sim/exploration";
 
 type Point = { x: number; y: number };
-export type ChartContact = Point & {
-  shipId: string;
-  name: string;
-  faction: string;
-  hostile: boolean;
-  atWar: boolean;
-  heading: number;
-  distant?: boolean;
-  hull?: HTMLCanvasElement;
-};
+export type ChartContact = Point &
+  EchoAge & {
+    shipId: string;
+    name: string;
+    faction: string;
+    hostile: boolean;
+    atWar: boolean;
+    heading: number;
+    distant?: boolean;
+    hull?: HTMLCanvasElement;
+  };
 
 export type ChartStation = {
   routes?: readonly { route: string; lastRaid: bigint; previousRaid: bigint }[];
@@ -600,9 +602,11 @@ export function drawLeadAreas(
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
 const standing = (q: ChartContact) =>
-  q.faction +
-  "  ·  " +
-  (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
+  q.seenMs
+    ? "Last known position"
+    : q.faction +
+      "  ·  " +
+      (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
 const contactTone = (q: ChartContact) =>
   q.hostile || q.atWar ? palette.red : palette.muted;
 
@@ -657,11 +661,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     hadContacts = false;
   function revision() {
     if (view.moving) return String(performance.now());
-    if (!actions.chartContacts) return "map";
+    if (!actions.chartContacts && !survey) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
       lastScan = tick;
-      if (!hadContacts) hadContacts = actions.chartContacts().length > 0;
+      if (!hadContacts)
+        hadContacts =
+          !!actions.chartContacts?.().length ||
+          !!survey?.scanner?.echoes.length;
     }
     return hadContacts ? "scan" + tick : "map";
   }
@@ -830,7 +837,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
     const scanned = [...(actions.chartContacts?.() ?? [])];
-    hadContacts = scanned.length > 0;
+    hadContacts = scanned.length > 0 || !!scanner?.echoes.length;
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
       if (
@@ -850,6 +857,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         distant: true,
         heading: 0,
         name:
+          (echo.seenMs ? ageOf(echo.seenMs) + " · " : "") +
           (echo.station ? "Station · " : "") +
           echo.channel +
           " · ~" +
@@ -1067,12 +1075,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.translate(at.x, at.y);
     if (q.distant) {
+      echoClip(c, q);
       c.rotate(Math.PI / 4);
       c.fillStyle = MAP_PAPER;
       c.fillRect(-8, -8, 16, 16);
       c.strokeRect(-8, -8, 16, 16);
       c.fillStyle = tone;
-      c.fillRect(-3, -3, 6, 6);
+      if (!q.seenMs) c.fillRect(-3, -3, 6, 6);
     } else {
       c.rotate(-q.heading);
       c.fillStyle = MAP_PAPER;

@@ -509,6 +509,7 @@ import OwnResearchRow from "./own_research_table";
 import OwnRockAheadRow from "./own_rock_ahead_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
+import OwnScannerHistoryRow from "./own_scanner_history_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnScreenFeedsRow from "./own_screen_feeds_table";
@@ -1477,6 +1478,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScannerContactsRow),
+  ownScannerHistory: __table({
+    name: 'own_scanner_history',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScannerHistoryRow),
   ownScannerPlot: __table({
     name: 'own_scanner_plot',
     indexes: [
