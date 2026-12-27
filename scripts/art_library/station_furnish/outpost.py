@@ -304,11 +304,12 @@ def _(p):
     shine(p, -2.0, -7.0, 2.4, AMBER, 60)
 
 
-@fitting("outpost.shaft.fallen", (16, 16, 13), "Shaft that fell in: the frame over it leans, its wheel still hangs, and somebody put props under the edge", NAME, IRON)
+@fitting("outpost.shaft.fallen", (21, 21, 13), "Shaft that fell in: the frame over it leans, its wheel still hangs, and somebody put props under the edge", NAME, IRON)
 def _(p):
-    """The origin is the middle of the hole, at the height of the ground round it."""
+    """The origin is the middle of the hole, at the height of the ground round it. The hole is up to 8 m wide each way
+    (`rock.holes` in the plan): all that stands, stands outside of that."""
     q = Random("shaft")
-    r = 7.0
+    r = 9.9
     with p.pin(IRON):
         # Props round the edge, each on its own plate; some gave way.
         for i in range(12):
@@ -323,14 +324,14 @@ def _(p):
                 p.tube("accent" if i % 2 else "primary", [(x * 0.95, y * 0.95, 1.6), (r * cos(b) * 0.95, r * sin(b) * 0.95, 1.6)], 0.1, 4, shade=0.8)
         # Two beams over the hole, planks between them, and a gap in the middle of the planks.
         for y in (-1.5, 1.5):
-            p.box("secondary", (-8.4, 8.4), (y - 0.3, y + 0.3), (0.15, 0.75), 0.04, shade=1.3)
+            p.box("secondary", (-9.1, 9.1), (y - 0.3, y + 0.3), (-0.1, 0.75), 0.04, shade=1.3)
         for k in range(13):
             if k not in (5, 6, 7, 10):
-                x = -7.6 + k * 1.25
+                x = -8.4 + k * 1.4
                 with p.at(x, 0, 0.75, q.uniform(-0.12, 0.12)):
                     p.box("trim", (-0.5, 0.5), (-2.1, 2.1), (0, 0.14), 0, shade=q.uniform(0.6, 1.0))
         # The frame: four legs that lean over to one side, their feet still where they were.
-        feet = [(-4.6, -3.4), (4.6, -3.4), (4.6, 3.4), (-4.6, 3.4)]
+        feet = [(-7.4, -5.2), (7.4, -5.2), (7.4, 5.2), (-7.4, 5.2)]
         head = [(1.6, -1.2, 10.4), (4.2, -1.0, 9.4), (4.2, 1.4, 9.4), (1.6, 1.2, 10.4)]
         for (x, y), h in zip(feet, head):
             p.box("secondary", (x - 0.7, x + 0.7), (y - 0.7, y + 0.7), (-0.3, 0.9), 0.05, shade=1.2)

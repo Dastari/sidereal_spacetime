@@ -44,6 +44,8 @@ export type WorksDrift = readonly (readonly [
 
 /** How far walls and their edges stand out of a room, and how far stone keeps from a roof beside it. */
 const WALL_M = 0.75,
+  /** So far a seam reaches into both rooms. */
+  SEAM_M = 3,
   /** The height up to which stone keeps to the outline, over and under the plane of the ships. */
   SHIP_TOP_M = 7,
   SHIP_LOW_M = -7.5,
@@ -71,19 +73,38 @@ const LIGHT: Record<StationRockLamp[3], RGB> = {
 export function worksPlan(plan: StationPlan): WorksPlan | undefined {
   if (!plan.rock) return;
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
+  const rooms = plan.rooms.filter(({ kind }) => kind !== "void");
+  // Stone keeps from the edge of a roof, but where two roofs meet is no edge: a third lies over the seam.
+  const seams = rooms.flatMap((a, i) =>
+    rooms.slice(i + 1).flatMap((b) => {
+      const level = (room: typeof a) => room.deck + (room.storeys ?? 1);
+      if (a.wing !== b.wing || level(a) !== level(b)) return [];
+      const [x0, y0, x1, y1] = [
+          Math.max(a.rect[0], b.rect[0]),
+          Math.max(a.rect[1], b.rect[1]),
+          Math.min(a.rect[2], b.rect[2]),
+          Math.min(a.rect[3], b.rect[3]),
+        ],
+        rect =
+          x0 === x1 && y1 - y0 > 1
+            ? ([x0 - SEAM_M, y0, x1 + SEAM_M, y1] as const)
+            : y0 === y1 && x1 - x0 > 1
+              ? ([x0, y0 - SEAM_M, x1, y1 + SEAM_M] as const)
+              : undefined;
+      return rect ? [{ ...a, rect, deck: level(a) - 1, storeys: 1 }] : [];
+    }),
+  );
   return {
     rock: plan.rock,
-    boxes: plan.rooms
-      .filter(({ kind }) => kind !== "void")
-      .map(({ wing, rect, deck, storeys = 1 }) => {
-        const { origin, angleDeg } = wings.get(wing)!;
-        return {
-          ...{ x: origin[0], y: origin[1], rect },
-          turn: (angleDeg * Math.PI) / 180,
-          low: (deck - 2) * plan.deckPitchM - 0.8,
-          top: (deck - 2 + storeys) * plan.deckPitchM - 0.2,
-        };
-      }),
+    boxes: [...rooms, ...seams].map(({ wing, rect, deck, storeys = 1 }) => {
+      const { origin, angleDeg } = wings.get(wing)!;
+      return {
+        ...{ x: origin[0], y: origin[1], rect },
+        turn: (angleDeg * Math.PI) / 180,
+        low: (deck - 2) * plan.deckPitchM - 0.8,
+        top: (deck - 2 + storeys) * plan.deckPitchM - 0.2,
+      };
+    }),
   };
 }
 

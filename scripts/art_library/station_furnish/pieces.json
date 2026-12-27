@@ -10517,11 +10517,11 @@
       "id": "outpost.shaft.fallen",
       "group": "outpost",
       "note": "Shaft that fell in: the frame over it leans, its wheel still hangs, and somebody put props under the edge",
-      "size": [16, 16, 13],
-      "cells": [16, 16],
+      "size": [21, 21, 13],
+      "cells": [21, 21],
       "bounds": [
-        [-8.4, -6.981, -9.001],
-        [8.4, 6.981, 12.667]
+        [-10.451, -9.625, -9.001],
+        [10.451, 9.625, 12.667]
       ],
       "lamps": 1,
       "slots": [
@@ -10534,10 +10534,10 @@
         "emit_a"
       ],
       "pinned": ["den:green", "den:iron"],
-      "collision": [[-8.0, -8.0, 8.0, 8.0, 13]],
+      "collision": [[-10.5, -10.5, 10.5, 10.5, 13]],
       "paint": "den:iron",
       "lod0": { "triangles": 1728, "vertices": 1784, "draws": 1 },
-      "lod1": { "triangles": 966, "vertices": 1360, "draws": 1 }
+      "lod1": { "triangles": 976, "vertices": 1380, "draws": 1 }
     },
     {
       "id": "outpost.conveyor.30",

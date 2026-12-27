@@ -153,8 +153,8 @@ def rows(plan):
         """The turn that makes the front (-Y) of a piece at `a` look to `b`."""
         return degrees(atan2(b[1] - a[1], b[0] - a[0])) + 90
 
-    # The mast is what one looks for from far away: it stands in the rock beside the hall.
-    ground("tower", 41, 21.5, 0, flats[41, 21.5])
+    # The mast is what one looks for from far away: it stands in the rock beside the pump room.
+    ground("tower", 48.4, 25.8, 0, flats[48.4, 25.8])
     # The pit: a belt climbs out of it to the crusher, a tunnel opens on a bench.
     foot, mouth = (24.2, -43.0), (22.0, -12.9)
     ground("conveyor.30", *foot, degrees(atan2(mouth[1] - foot[1], mouth[0] - foot[0])), -12.7)
@@ -162,29 +162,30 @@ def rows(plan):
     for cut in plan["rock"]["cuts"]:
         if "end" not in cut:
             ground("portal", *cut["a"], towards(cut["a"], cut["b"]), cut["z"])
-    ground("rubble", 27, -53, 20, -13.2)
-    ground("rubble", 32.5, -44, 200, -13.2, 0.8)
-    ground("flood.warm", 33.5, -50.5, 50, -13.1)
+    floor = flats[31, -52]
+    ground("rubble", 29.6, -53.4, 20, floor)
+    ground("rubble", 35.6, -49.6, 200, floor, 0.8)
+    ground("flood.warm", 31.0, -47.4, 50, floor)
     ground("rig", 47, -70, 170, flats[47, -68], 0.95)
     ground("flood.dead", 50.6, -65.6, 100, flats[47, -68])
     # The old shaft fell in, and people still go down there.
     ground("shaft.fallen", -20, -46, 25, flats[-20, -46])
-    ground("cabins", -34.0, -52.0, 120, flats[-34, -52], 0.8)
-    ground("flood.green", -10.8, -41.2, 210, flats[-20, -46])
+    ground("cabins", -36.6, -53.6, 120, flats[-36.6, -53.6], 0.8)
+    ground("flood.green", -9.7, -40.6, 210, flats[-20, -46])
     ground("silo", -46.6, -47.4, 0, flats[-45, -46] - 1.5)
     ground("silo", -42.2, -45.0, 60, flats[-45, -46] - 2.4)
     ground("dome", 56, 24, 10, flats[56, 24], 1.05)
     ground("flood", 60.4, 20.8, 60, flats[56, 24])
     # Works on the roofs: tanks over the pumps, cabins over the cabins.
-    on("core", "tank", 39.0, 26.0)
-    on("core", "tank", 39.0, 29.9, 180)
+    on("core", "tank", 39.1, 26.6, k=0.8)
+    on("core", "tank", 39.1, 29.4, 180, k=0.8)
     on("core", "aerials", 14.0, 13.6)
     stairs(site, on)
     on("core", "tarp", 26.15, 2.0, 4)
     on("core", "patch.c", 19.6, -1.5, 90)
     on("west", "cabins", 11.2, 9.8, 0)
     on("west", "pipe.8", 9.4, 1.4, 0)
-    on("west", "aerials", 4.0, 13.0, 30)
+    on("west", "aerials", 4.7, 10.6, 30)
     on("west", "patch.c", 4.2, 5.2, 0)
     on("east", "tank", 19.4, -2.9)
     on("east", "pipe.8", 6.0, 2.0, 0)
@@ -226,8 +227,8 @@ def rows(plan):
     on("east-pad", "wreck", 24.0, side[1] + 11.0, 8, z=LOW - 2.6, k=1.0)
     for x in (20.4, 27.2):
         on("east-pad", "boom", x, side[1], 180, z=LOW - 1.2)
-    # Half a freighter lies where it struck, on a bench of the pit.
-    ground("wreck", 11, -62.5, 200, -9.6, 0.95)
+    # Half a freighter lies where it struck, on the floor of the pit.
+    ground("wreck", 23, -61, 200, flats[23, -61] - 0.6, 0.95)
 
     refuse(site, plan, solid)
     # No fan of the roof itself looks out of the stone that lies there.

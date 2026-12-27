@@ -81,3 +81,58 @@ it("nothing that was bolted on stands in the way of a ship", () => {
     if (fromRooms(x, y) > 2.5 && rockDistanceM(plan, [x, y]) > 0)
       expect(z, `${piece} at ${x},${y}`).toBeLessThan(-8);
 });
+
+/** Where pieces touch what they stand on, metres from their middle: the feet, or the edge of the floor. */
+const ring = (r: number, n = 8) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / n;
+      return [r * Math.cos(a), r * Math.sin(a)] as const;
+    }),
+  square = (x: number, y: number) =>
+    [
+      [-x, -y],
+      [x, -y],
+      [x, y],
+      [-x, y],
+    ] as const,
+  FEET: Record<string, readonly (readonly [number, number])[]> = {
+    tower: square(2, 2),
+    "shaft.fallen": [...square(7.4, 5.2), ...ring(9.9, 12)],
+    "crusher.house": [...square(3.6, 3), [6.8, 0]],
+    cabins: square(4, 2),
+    dome: ring(3.2),
+    silo: ring(1.8),
+    rubble: square(2, 2),
+    wreck: square(3, 1.5),
+    flood: [[0, 0]],
+    tank: square(4, 1.4),
+    "pipe.8": square(3.8, 0.5),
+    aerials: square(1, 1),
+    tarp: square(3, 2),
+  },
+  /** These are let into the ground on purpose. */
+  SUNK: Record<string, number> = { silo: 2.6, wreck: 1.4 };
+
+it("what stands on the stone has it under its feet, and nothing on a roof stands in it", () => {
+  const faults: string[] = [],
+    onRock: string[] = [];
+  for (const [id, x, y, z, turn, k] of NELCYNDA_FURNISH.outside ?? []) {
+    const name = id.replace(/^outpost\./, "").replace(/^flood.*/, "flood"),
+      feet = FEET[name],
+      isRoof = fromRooms(x, y) === 0,
+      a = (turn * Math.PI) / 180;
+    // The ship beside the second pad hangs on booms.
+    if (!feet || (!isRoof && rockDistanceM(plan, [x, y]) > 0)) continue;
+    if (!isRoof) onRock.push(name);
+    for (const [u, v] of feet) {
+      const px = x + (u * Math.cos(a) - v * Math.sin(a)) * k,
+        py = y + (u * Math.sin(a) + v * Math.cos(a)) * k,
+        isStone = (h: number) => field(px, z + h, -py) > 0;
+      if (!isRoof && !isStone(-0.6)) faults.push(`${id} ${u},${v} hangs`);
+      if (isStone(isRoof ? 0.5 : (SUNK[name] ?? 1)))
+        faults.push(`${id} at ${x},${y}: ${u},${v} is in the stone`);
+    }
+  }
+  expect(faults).toEqual([]);
+  expect(onRock.length).toBeGreaterThan(12);
+});
