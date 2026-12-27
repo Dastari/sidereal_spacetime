@@ -151,6 +151,11 @@ export function freeWall(
     if (near > -0.5 && near < Math.max(1.5, reach))
       cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
   };
+  // A walkway, its handrail and the wall brackets below it hide the
+  // lettering even though the floor under the walkway is clear.
+  for (const gantry of plan.gantries ?? [])
+    if (gantry.room === room.id)
+      for (const rect of gantry.floors) block(rect, gantry.heightM + 1);
   for (const l of plan.links)
     if (
       l.wing === room.wing &&

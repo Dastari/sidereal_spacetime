@@ -131,6 +131,7 @@ import {
 import {
   createTacticalMap,
   type ChartContact,
+  type ChartPing,
   type ChartView,
   type Navigation,
   type Survey,
@@ -663,6 +664,8 @@ export type GameUIActions = FireActions &
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
     chartContacts?(): ChartContact[];
+    /** Sensor pings on their way now: metres they have gone, and their light, 1 to 0. */
+    chartPings?(): readonly ChartPing[];
     chartHull?(kind: "ship" | "sentinel"): HTMLCanvasElement | undefined;
     chart?(
       characterId: string,
@@ -802,7 +805,11 @@ export type GameUIActions = FireActions &
       allowed: boolean,
     ) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
-    frameReport?: { label(): string; start(): boolean };
+    frameReport?: {
+      label(): string;
+      jumpLabel?(): string;
+      start(travel?: boolean): boolean;
+    };
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
     diagnosticsReset?: () => void;
