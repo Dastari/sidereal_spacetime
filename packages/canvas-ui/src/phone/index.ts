@@ -16,6 +16,7 @@ export {
   chartHeader,
   placeStrip,
 } from "./chart";
+export {roomsAt, roomChoices, decks} from "./places";
 export { conversation, pageLinks, overview, character } from "./services";
 export {
   entrySpace,

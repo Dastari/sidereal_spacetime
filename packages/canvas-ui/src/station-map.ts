@@ -457,6 +457,7 @@ export function createStationMap(
     placesKey = "";
   let guide: StationGuide | undefined,
     guideKey = "";
+  let nearby:readonly MapArea[]=[];
   let opened = false,
     count: { have: number; all: number } | undefined,
     /** The map is turned a quarter, because the station is so much larger that way. */
@@ -498,6 +499,7 @@ export function createStationMap(
     if (!moved && plan === state.plan && key === knownKey) return;
     const before = moved ? saved.get(id)?.shown : known?.seen;
     plan = state.plan;
+    nearby=[];
     knownKey = key;
     known = state.known && {
       seen: state.known.seen,
@@ -578,6 +580,7 @@ export function createStationMap(
     if (!target) guide = undefined;
   }
   const select = (room: string | undefined) => {
+    nearby=[];
     if (owner?.phone) owner.phone.closePlaces(owner);
     chosen = room;
     guideKey = "";
@@ -662,7 +665,7 @@ export function createStationMap(
       c = ui.ctx,
       within = { x: r.x + 4, y: r.y + 4, w: r.w - 8, h: r.h - 8 },
       size = 16,
-      h = 28;
+      h = ui.phone?48:28;
     for (const post of posts) {
       if (post.deck !== shown || post.wing !== wing) continue;
       const rooms = post.rooms.map((id) => roomOf(id)!),
@@ -708,7 +711,7 @@ export function createStationMap(
         return { box, hides: taken.some((t) => overlap(box, t) > 40) };
       };
       // Where the name would lie on something else, its arrow alone; the list has the name.
-      const named = beside(textWidth(ui, text, size) + 38),
+      const named = beside(Math.min(within.w,textWidth(ui, text, size) + 38)),
         short = named.hides && !on,
         { box } = short ? beside(h) : named,
         { w } = box;
@@ -743,12 +746,12 @@ export function createStationMap(
                 : "arrow-down";
       drawIcon(
         ui,
-        { x: box.x + (short ? 5 : 7), y: box.y + 5, w: 18, h: 18 },
+        { x: box.x + (short ? (h-18)/2 : 7), y: box.y + (h-18)/2, w: 18, h: 18 },
         arrow,
         { color: palette.gold },
       );
       if (!short)
-        drawText(ui, text, box.x + 29, box.y + 5, { size, color: ink });
+        drawText(ui, text, box.x + 29, box.y + (h-18)/2, { size, color: ink,width:box.w-34 });
       pushControl(ui, {
         id,
         label: `${here.name}, this way`,
@@ -840,7 +843,7 @@ export function createStationMap(
       r,
       {
         ...scene!,
-        areas,
+        areas: owner?.phone ? areas.map(area=>({...area,press:false})) : areas,
         lines: [...scene!.lines.filter(there), ...way],
         // Stairs and lifts shrink with the deck, and on a very small one they are left out: they never hide
         // the rooms.
@@ -852,6 +855,12 @@ export function createStationMap(
       {
         selected: chosen,
         onSelect: select,
+        onPlace: owner?.phone ? (at)=>{
+         if(!owner?.phone)return;
+         const choices=owner.phone.roomsAt(areas,at,view!.camera.scale);
+         if(choices.length===1)select(choices[0]!.id);
+         else if(choices.length){nearby=choices;owner.invalidate()}
+        }:undefined,
         follow: here?.at,
         turned,
         north: true,
@@ -1207,6 +1216,12 @@ export function createStationMap(
       h: r.h,
     };
     const room = bar.w / Math.max(1, decks.length);
+    const changeDeck=(value:number)=>{deck=value;
+        // Somebody who looks at another deck is no longer followed on this one.
+        if (view!.tracking) view!.focus([view!.camera.x, view!.camera.y]);
+        ui.invalidate();
+};
+    if(ui.phone)return ui.phone.decks(ui,bar,decks,shown,changeDeck);
     drawSegmented(ui, "station-map-deck", bar, {
       label: "Deck",
       value: String(shown),
@@ -1219,12 +1234,8 @@ export function createStationMap(
               ? `Deck ${d}`
               : String(d),
       })),
-      change: (value) => {
-        deck = Number(value);
-        // Somebody who looks at another deck is no longer followed on this one.
-        if (view!.tracking) view!.focus([view!.camera.x, view!.camera.y]);
-        ui.invalidate();
-      },
+      change: (value)=>changeDeck(Number(value)),
+
     });
   }
 
@@ -1350,6 +1361,11 @@ export function createStationMap(
     const layout = stationMapLayout(r, stationSize(state), !!roomOf(chosen)),
       { map, list: column, detail } = layout;
     turned = layout.turned;
+    if(ui.phone && nearby.length)return ui.phone.roomChoices(ui,r,nearby,(id)=>{
+       nearby=[];
+       if(id)select(id);
+       else ui.invalidate();
+    });
     if (ui.phone)
       return ui.phone.stationPage(ui, r, !!roomOf(chosen), {
         bar: (bar, map) => drawBar(ui, bar, map, state, shown),
