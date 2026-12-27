@@ -49,7 +49,7 @@ import type {
 /** Clear width of a hatch: a collar, liner gate or suit lock. */
 export const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
-export const STATION_WALL_HALF_M = 0.125;
+export { STATION_WALL_HALF_M } from "./station-rails";
 export const STATION_BODY_RADIUS_M = 0.3;
 /** Half the width of the foot of an overhead sign's post. */
 export const SIGN_POST_HALF_M = 0.16;
