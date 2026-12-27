@@ -164,12 +164,15 @@ export function accessPrompt(
   if (!choice) return;
   const a = room(ui),
     tall = a.h > a.w;
-  const width = Math.min(164, a.w - 102);
+  // Sideways it stands in the row of the readings, so a message has the whole width under it.
+  const width = Math.min(164, a.w - (tall ? 102 : 386));
   drawButton(
     ui,
     "phone-access",
     choice[1],
-    { x: a.x + a.w - width, y: a.y + 58, w: width, h: 48 },
+    tall
+      ? { x: a.x + a.w - width, y: a.y + 58, w: width, h: 48 }
+      : { x: a.x + 262, y: a.y, w: width, h: 48 },
     () => open(ui, choice[0]),
     { fontSize: 16 },
   );

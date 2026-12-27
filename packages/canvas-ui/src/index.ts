@@ -4458,9 +4458,20 @@ export function createGameUI(
       !!inventory?.isOpen() ||
       comms.isOpen() ||
       (!!objectDetails?.isOpen() && !cardAt);
-    if (canChat() && !menu && (!besideWindow || chat?.open())) {
+    const chatY = Math.min(
+      h - 16,
+      (hudReadings?.y ?? h) - 10,
+      (thumbs?.crown ?? h) - 8,
+    );
+    if (
+      canChat() &&
+      !menu &&
+      (!besideWindow || chat?.open()) &&
+      // No room over the thumbs: a phone has its own place for it.
+      (!thumbs || chatY >= 220 || chat?.open())
+    ) {
       chat?.draw(
-        Math.max(180, Math.min(h - 16, (hudReadings?.y ?? h) - 10)),
+        Math.max(180, chatY),
         besideWindow,
       );
     }

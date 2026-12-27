@@ -684,6 +684,14 @@ export function fixtureActions(
   /** `?whole`: the whole window of a target in flight, not its card. */
   let whole = query.has("whole");
   return {
+    // Only its button: the talk itself is another picture.
+    chat: {
+      read: () => [],
+      actor: () => "me",
+      head: () => undefined,
+      release() {},
+      send: async () => {},
+    },
     ...said,
     docking: {
       ...flying,

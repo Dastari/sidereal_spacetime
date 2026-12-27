@@ -150,12 +150,6 @@ export function foot(p: Play) {
     return;
   }
   accessPrompt(ui, s, tip);
-  const prompt = !!(
-    s.stationLift ||
-    s.stationHangar ||
-    s.stationStaff ||
-    (tip && tip.rows.length > 1)
-  );
   warnings(
     ui,
     s,
@@ -163,7 +157,7 @@ export function foot(p: Play) {
     tall
       ? // Under the row of the chat and the lift.
         rect(a.x, a.y + 114, a.w, Math.min(112, ownPlace(ui).y - a.y - 114))
-      : rect(a.x + 146, a.y + 58, a.w - (prompt ? 318 : 156), 90),
+      : rect(a.x + 146, a.y + 58, a.w - 156, 90),
   );
   if (armed) {
     trigger(p, fire);
@@ -249,7 +243,14 @@ export function foot(p: Play) {
       label,
       reflect(box),
       () => actions.objectAction?.(row.id),
-      { fontSize: 16, variant: "primary" },
+      {
+        // Whole, and rather a little smaller on a narrow phone.
+        fontSize: Math.max(
+          12,
+          Math.min(16, Math.floor((16 * (width - 30)) / (desired - 30))),
+        ),
+        variant: "primary",
+      },
     );
   }
 }
