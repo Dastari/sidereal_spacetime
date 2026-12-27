@@ -1003,11 +1003,17 @@ export function createStationDockingView(
     made: NonNullable<typeof station>,
     state: StationDockingState,
     seconds: number,
+    assembling: boolean,
   ) {
     const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
     if (!current()) return;
-    while (!shown && kit && !made.assemble(kit, performance.now() + 2)) {
+    while (
+      assembling &&
+      !shown &&
+      kit &&
+      !made.assemble(kit, performance.now() + 2)
+    ) {
       await framePassed(scene);
       if (!current()) return;
     }
@@ -1078,7 +1084,7 @@ export function createStationDockingView(
       }
       if (quiet && state && station && prepared !== station) {
         prepared = station;
-        void prepare(station, state, seconds);
+        void prepare(station, state, seconds, assembling);
       }
       if (!near) return changed;
       stationId = state.stationId;
