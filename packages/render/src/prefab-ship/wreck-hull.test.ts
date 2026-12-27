@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -187,6 +188,15 @@ test("the own ship, made of single meshes, is torn too, without its lost gun, an
     mesh.material = new PBRMaterial(mesh.name, scene);
     mesh.metadata = { role: "hull", authoredStudy: { placementRanges: [] } };
   }
+  const lamp = MeshBuilder.CreateBox("own lamp", { size: 1 }, scene),
+    fans = MeshBuilder.CreateBox("own fans", { size: 1 }, scene);
+  lamp.position.set(-6, 0, 9);
+  for (const mesh of [lamp, fans]) mesh.parent = root;
+  lamp.material = new PBRMaterial("emit_a", scene);
+  fans.material = hull.material;
+  scene.getEngine().getCaps().instancedArrays = true;
+  fans.thinInstanceAdd(Matrix.Translation(-6, 0, 8));
+  fans.metadata = { instancedJoints: [{}] };
   // Seen from outside its rooms are switched off.
   rooms.setEnabled(false);
   let picture = 0;
@@ -210,6 +220,10 @@ test("the own ship, made of single meshes, is torn too, without its lost gun, an
   // The list of parts goes with the triangles of the whole mesh.
   expect(torn.metadata.authoredStudy).toBeUndefined();
   expect(rooms.getChildMeshes()).toHaveLength(0);
+  // A lamp still goes dark with the ship, and the fans are blown out of their rings.
+  expect(lamp.getChildMeshes()[0]!.material).toBe(lamp.material);
+  expect(fans.layerMask).toBe(0);
+  expect(fans.getChildMeshes().map((m) => m.name)).toEqual([]);
   // It rests: nothing is said to have changed when nothing has.
   news = 0;
   run("||x", 20_000);
@@ -222,7 +236,7 @@ test("the own ship, made of single meshes, is torn too, without its lost gun, an
   expect(next.getTotalIndices()).toBeLessThan(before);
   layer.set("", 60_000);
   layer.set("", 60_016);
-  expect(hull.layerMask).not.toBe(0);
+  expect(hull.layerMask && fans.layerMask).not.toBe(0);
   expect(hull.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(0);
   scene.dispose();
 });
