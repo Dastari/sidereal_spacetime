@@ -110,6 +110,10 @@ it("brings the hands to the thing, kneels to what is low, and lets go to walk", 
   expect(away("R", face())).toBeLessThan(0.33);
   step({}, 100);
   expect(away("R", face())).toBeGreaterThan(0.5);
+  // Whoever walks off leaves it at that.
+  crew.reachOwn("helmet");
+  step({ moving: true }, 45);
+  expect(away("R", face())).toBeGreaterThan(0.4);
   scene.dispose();
   engine.dispose();
 });

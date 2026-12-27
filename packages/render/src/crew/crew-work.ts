@@ -317,8 +317,9 @@ export function createCrewWork(
       if (kind === "suit" && mine[0]?.key !== key) mine.unshift(work);
       else mine.push(work);
     },
-    /** What the hands do by themselves now. */
-    own(): VoxelCrewWork | undefined {
+    /** What the hands do by themselves now. Clothes are closed on the spot, a visor also on the way. */
+    own(moving: boolean): VoxelCrewWork | undefined {
+      if (moving) mine = mine.filter((work) => work.kind.startsWith("visor"));
       if (mine[0] && over(mine[0])) mine.shift();
       const work = mine[0],
         place = work && ownOf(work),

@@ -402,7 +402,7 @@ export async function createVoxelCrewVisual(
   /** A hand at the own helmet: standing, walking or floating, but not with a gun up. */
   const selfWork = (m: VoxelCrewMotion) => {
     if (!m.combat && !m.dead && !m.downed && !m.vault && !oneShot)
-      return working?.own();
+      return working?.own(m.moving);
     working?.forgetOwn();
     return undefined;
   };

@@ -132,7 +132,8 @@ export function createCrewFloat(
         const { joint } = limb;
         limb.own = joint.rotationQuaternion;
         if (!joint.parent || !limb.own) continue;
-        const much = loose * (limb.arm ? armsLoose : 1),
+        // A body that holds something out is tense down to its feet.
+        const much = loose * (limb.arm ? armsLoose : 0.2 + 0.8 * armsLoose),
           t = ((time + limb.starts) * 2 * Math.PI) / limb.every;
         // Two waves that never meet again, so that nothing repeats.
         const wave = (Math.sin(t) + 0.6 * Math.sin(t * 0.618 + 1.3)) / 1.6,
