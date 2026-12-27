@@ -42,7 +42,7 @@ try {
   for (let i = 0; !(await run("!!window.__ready").catch(() => 0)); i++) {
     const error = await run("window.__error");
     if (error) throw Error(error);
-    if (i > 900) throw Error("Never ready");
+    if (i > 3000) throw Error("Never ready");
     await sleep(200);
   }
   for (const group of wanted.split(";")) {
@@ -56,8 +56,15 @@ try {
           // The camera stands behind the ship; a planet lies below the plane.
           away = ${px} ? Math.sqrt(Math.max(1, (30 * scale / ${far}) ** 2 - 90 ** 2)) - 30 : ${far};
         const count = async () => {
+          const calls = WebGL2RenderingContext.prototype;
+          if (!window.__draws)
+            for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) {
+              const own = calls[name];
+              calls[name] = function (...a) { (window.__draws ??= { n: 0 }).n++; return own.apply(this, a); };
+            }
+          window.__draws = { n: 0 };
           await s.frame(40);
-          const meshes = scene.getActiveMeshes(), names = {};
+          const drawn = window.__draws.n, meshes = scene.getActiveMeshes(), names = {};
           let indices = 0;
           const materials = new Set();
           for (let i = 0; i < meshes.length; i++) {
@@ -68,7 +75,7 @@ try {
             (names[name] ??= [0, 0])[0]++;
             names[name][1] += n;
           }
-          return { draws: engine._drawCalls.lastSecAverage && engine._drawCalls.current, meshes: meshes.length, indices, materials, names };
+          return { draws: drawn, meshes: meshes.length, indices, materials, names };
         };
         s.show();
         await s.rest(2, 300);
