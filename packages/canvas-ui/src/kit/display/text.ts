@@ -84,6 +84,8 @@ export function fitText(
   face: CanvasTypeface = "label",
   spacing = 0,
 ) {
+  // A wrapped line keeps the space after its last word, which nobody sees.
+  text = text.trimEnd();
   if (textWidth(ui, text, size, face, spacing) <= width) return text;
   ui.screen?.cut?.(text);
   if (textWidth(ui, "…", size, face) > width) return "";

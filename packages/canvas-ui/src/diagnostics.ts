@@ -293,7 +293,7 @@ export function createDiagnosticsUI(
   ) => {
     const row = { label, on, disabled: !change, change: change ?? (() => {}) };
     drawSwitch(ui, id, { x: at.x - 8, y: at.y, w: at.w + 16, h: 0 }, row);
-    at.y += choiceRowHeight(ui, row) + 2;
+    at.y += choiceRowHeight(ui, row, at.w + 16) + 2;
   };
 
   function report(at: Column, capture: CaptureControls) {

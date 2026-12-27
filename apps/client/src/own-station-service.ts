@@ -232,11 +232,21 @@ export function openOwnStationService(
       ...(list.length
         ? []
         : [{ kind: "text" as const, text: "You have let nobody in yet." }]),
+      ...(list.length
+        ? [
+            {
+              kind: "text" as const,
+              text: "Switched on, a guest also takes and stores goods, loads and collects at small machines, and installs new ones. Only you give machines their orders.",
+            },
+          ]
+        : []),
       ...list.flatMap((guest): ServiceRow[] => [
         {
           ...{ kind: "switch", id: `station-uses-${guest.characterId}` },
           label: guest.name,
-          description: "May use the storages and machines",
+          description: guest.uses
+            ? "Uses your storages and machines"
+            : "Walks in and out, nothing more",
           on: guest.uses,
           disabled: pending,
           change: (uses: boolean) =>

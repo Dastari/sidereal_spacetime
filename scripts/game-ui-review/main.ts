@@ -208,7 +208,13 @@ const review = {
     ui.invalidate();
   },
   settle,
-  ready: () => !!ui && document.fonts.status === "loaded",
+  ready: () =>
+    !!ui &&
+    document.fonts.status === "loaded" &&
+    // The layout of a phone comes a moment after the first paint.
+    (!!ui.phone ||
+      Math.min(innerWidth, innerHeight) >= 500 ||
+      !matchMedia("(pointer: coarse)").matches),
   hits: () => ui.hits.map((h) => ({ id: h.id, ...h.rect, off: !!h.disabled })),
   /** Wait for a control, such as one of a service that loads on demand. */
   async until(name: string) {

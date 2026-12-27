@@ -339,7 +339,10 @@ export function createDockingPanel() {
           label: "Keep the guns fed",
           description: "No shields. Takes 50% longer",
         },
-        gunsH = guns === undefined ? 0 : choiceRowHeight(ui, gunsRow) + 8;
+        gunsH =
+          guns === undefined
+            ? 0
+            : choiceRowHeight(ui, gunsRow, area.w - 24) + 8;
       const command = primary(state),
         out = state.phase === "docked",
         self =

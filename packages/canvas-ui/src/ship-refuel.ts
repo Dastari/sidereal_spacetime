@@ -148,7 +148,7 @@ export function drawShipFuel(
   const size = width < 185 ? 12 : width < 230 ? 13 : 15;
 
   const tankText = !s.hasTank
-    ? "No fuel tank"
+    ? "No fuel tank aboard"
     : `${formatFuelLitres(s.remainingL)} / ${formatFuelLitres(s.capacityL)}`;
   const carrySuffix =
     s.canisterCount > 0
@@ -169,7 +169,10 @@ export function drawShipFuel(
         : palette.text;
 
   const subline = refusal
-    ? refusal
+    ? // The line above says it already.
+      s.hasTank
+      ? refusal
+      : "Fit one before you refuel"
     : width < 220
       ? `Pour ${formatFuelLitres(pourL)} from canister`
       : `Pour ${formatFuelLitres(pourL)} from fuel canister`;

@@ -283,9 +283,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
       );
     else
       rows.push(
-        note(
-          "A request shares your character name and ID with the ship owner for up to 5 min.",
-        ),
+        note("The owner of the ship sees your name and has 5 min to answer."),
         {
           kind: "action",
           id: `board:${linkId}:${link.revision}:${partner}:${location.visitId}`,

@@ -343,7 +343,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
+      y += choiceRowHeight(ui, row, r.w + 16) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -368,7 +368,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
+      y += choiceRowHeight(ui, row, r.w + 16) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -772,7 +772,7 @@ export function createShipSystemsWindow(
             drawButton(
               ui,
               `mount-socket-${fit.mountId}-${part.itemId}`,
-              part.compatible ? "Fit part" : "Refused",
+              part.compatible ? "Fit part" : "Does not fit",
               { x: r.x + r.w - btnW, y, w: btnW, h: 32 },
               () => actions.socketPart!(fit.mountId, part.itemId),
               {
@@ -789,9 +789,9 @@ export function createShipSystemsWindow(
     }
     if (entry.group !== "Cargo" && entry.group !== "Hull") {
       y += heading(ui, { ...r, y }, "Connections", String(entry.links.length));
-      y += lines(y, entry.links, "No explicit links reported");
+      y += lines(y, entry.links, "Connected to nothing");
       if (entry.ports.length) {
-        y += heading(ui, { ...r, y }, "Declared ports");
+        y += heading(ui, { ...r, y }, "Ports");
         y += lines(y, entry.ports, "");
       }
     }

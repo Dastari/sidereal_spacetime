@@ -97,7 +97,7 @@ export function drawButton(
   action: () => void,
   options: KitButtonOptions = {},
 ) {
-  const size = options.fontSize ?? labelSize(r.h);
+  let size = options.fontSize ?? labelSize(r.h);
   const mark = Math.min(size + 2, r.h - 6);
   const text = options.uppercase ? label.toUpperCase() : label;
   const spacing = options.uppercase ? 1 : 0;
@@ -190,6 +190,9 @@ export function drawButton(
       }
       const reserve = lead ? mark + 8 : 0;
       const room = Math.max(0, right - left - reserve);
+      // Rather a little smaller than cut.
+      while (size > 13 && textWidth(ui, text, size, "label", spacing) > room)
+        size--;
       const width = Math.min(room, textWidth(ui, text, size, "label", spacing));
       let x =
         align === "start" ? left : left + (right - left - reserve - width) / 2;

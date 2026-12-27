@@ -90,7 +90,8 @@ export interface SystemMenuProps {
     readonly setVista: (id: string) => void;
     readonly scale: number;
     readonly setScale: (scale: number) => void;
-    readonly openKit: () => void;
+    /** Every component of the interface, for developers. */
+    readonly openKit?: () => void;
   };
   readonly graphics: Parameters<typeof drawGraphicsMenu> extends [
     unknown,
@@ -338,7 +339,8 @@ export function createSystemMenu(ui: CanvasUI) {
           }),
       },
     );
-    if (!ui.phone)
+    const { openKit } = d;
+    if (openKit && !ui.phone)
       y += drawSettingRow(
         ui,
         "kit",
@@ -348,7 +350,7 @@ export function createSystemMenu(ui: CanvasUI) {
           description: "Every component, with example data.",
           controlWidth: 140,
           control: (box) =>
-            drawButton(ui, "interface-kit", "Open", box, d.openKit),
+            drawButton(ui, "interface-kit", "Open", box, openKit),
         },
       );
     return y - r.y;

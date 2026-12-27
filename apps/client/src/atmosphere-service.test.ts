@@ -128,7 +128,7 @@ it("shows live pressure, valve, power and server exposure independently", () => 
     breathable: false,
     exposureSeverity: "hypoxia",
   });
-  expect(paint().messages).toContain("Hypoxia");
+  expect(paint().messages).toContain("Too little oxygen");
   expect(paint().buttons.get("room-crest:bridge")?.label).toContain("59.9 kPa");
 });
 

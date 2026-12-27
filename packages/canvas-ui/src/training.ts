@@ -134,7 +134,7 @@ export function createTrainingSettings(ui: CanvasUI, choose: Choose) {
         change: () => choose(action),
       };
       drawSwitch(ui, id, { x: r.x - 8, y, w: r.w + 16, h: 0 }, p);
-      y += choiceRowHeight(ui, p) + 2;
+      y += choiceRowHeight(ui, p, r.w + 16) + 2;
     };
     const pair = (buttons: readonly [TrainingAction, string, string][]) => {
       const w = (r.w - 8 * (buttons.length - 1)) / buttons.length;
@@ -328,13 +328,16 @@ export function createTrainingHud(
     ]);
   }
   function drawTargets(state: TrainingState, x: number, y: number) {
-    const each = 62,
+    const each = 96,
       w = 20 + state.targets.length * each - 8;
     const left = x - w / 2;
     drawPlate(ui, { x: left, y, w, h: 48 }, { passive: true });
     state.targets.forEach((hp, i) => {
       const at = left + 10 + i * each;
-      drawText(ui, `T${i + 1}`, at, y + 9, { size: 13, color: palette.muted });
+      drawText(ui, `Target ${i + 1}`, at, y + 9, {
+        size: 13,
+        color: palette.muted,
+      });
       drawText(ui, String(hp), at + each - 8, y + 9, {
         size: 14,
         align: "right",

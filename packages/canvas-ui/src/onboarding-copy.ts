@@ -4,7 +4,7 @@ export function onboardingCopy(accountKind?: "oidc" | "development") {
     description:
       accountKind === "development"
         ? "Create a persistent development character in the shared system."
-        : "Create your persistent character in the shared system.",
+        : "Name your character. You play it in the same system as everybody else.",
     action: "Enter universe",
     identity:
       accountKind === "oidc"

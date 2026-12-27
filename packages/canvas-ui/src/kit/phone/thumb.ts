@@ -46,6 +46,7 @@ export function thumbButton(
           });
         drawText(ui, label, x, y + d + 1, {
           size: 15,
+          least: 11,
           width: r.w - 4,
           align: "center",
           color: palette.text,

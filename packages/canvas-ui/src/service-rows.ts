@@ -70,7 +70,7 @@ export function stateRowHeight(
     case "facts":
       return factListHeight(ui, width, row.facts) + 14;
     case "switch":
-      return choiceRowHeight(ui, row) + 8;
+      return choiceRowHeight(ui, row, width + 16) + 8;
     case "entry":
       return ENTRY + 6;
     case "empty":

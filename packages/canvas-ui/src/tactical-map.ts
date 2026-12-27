@@ -2030,7 +2030,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ...{ id: "body:" + id, rank: NAME_RANK.body, first: "under" },
                 ...{ at: pixel, gap: radius + 10, width: 110 },
                 lines: [
-                  { words: name + (nearby ? "  +" + nearby : ""), size: 13 },
+                  {
+                    words: nameText(name) + (nearby ? "  +" + nearby : ""),
+                    size: 13,
+                  },
                 ],
               });
             if (goal) {
