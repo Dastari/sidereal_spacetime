@@ -349,9 +349,14 @@ function takeOver(ctx: Context, actor: Actor, item: Item, wrapperId: string) {
   }
 }
 
-const revisionOf = (ctx: Context, containerId: string) =>
-  ctx.db.inventoryContainerScope.containerId.find(containerId)?.revision ??
-  fail("Container unavailable");
+/** As a move reads it: a crate that was dragged or carried counts its own moves too. */
+function revisionOf(ctx: Context, containerId: string) {
+  const reader = readCargo(ctx),
+    root = reader.rootForContainer(containerId);
+  for (const c of root ? reader.containersForRoot(root) : [])
+    if (c.id === containerId) return c.revision;
+  return fail("Container unavailable");
+}
 /** The small storage of goods on a floor counts as the carrier's own only while goods are moved. */
 function ownScope(ctx: Context, wrapperId: string, own: boolean) {
   for (const row of [
