@@ -262,13 +262,12 @@ function create() {
       for (let i = 0; i < lit; i++) {
         const { root, x, y, z, size, colour, power } = lamps[i]!;
         if (root.isDisposed() || !root.isEnabled()) continue;
-        const c = Math.cos(root.rotation.y),
-          q = Math.sin(root.rotation.y);
+        const at = shipFrame(root);
         batch.piece(
           Shape.Wash,
-          root.position.x + c * x + q * z,
-          root.position.y + y + size * 0.3,
-          root.position.z - q * x + c * z,
+          at.x + at.cos * x + at.sin * z,
+          at.y + y + size * 0.3,
+          at.z - at.sin * x + at.cos * z,
           ...([size, 0, colour, power, 0] as const),
         );
       }
