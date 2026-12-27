@@ -1006,7 +1006,7 @@ export function resolve(
       offsetM = result.offsetM;
       if (!offsetM && aim && "aimed" in result && result.aimed)
         trace!.distanceM = distance;
-    } else if (target || result !== "Disabled contact") return result;
+    } else return result;
     if (typeof result !== "string" && !("wreck" in result))
       noteStationHit(ctx, hit.shipId, shipId);
   } else if (trace?.blockedBy) {
@@ -1553,7 +1553,7 @@ export function stepPlatformDefense(
         "",
         missed ? undefined : target.shipId,
       );
-      if (error !== "Blocked" && error !== "Disabled contact") break;
+      if (error !== "Blocked") break;
     }
   }
 }
