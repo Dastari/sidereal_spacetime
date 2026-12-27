@@ -27,9 +27,9 @@ const STEEL: Paint = [0.2, 0.198, 0.21, 1],
   FLOOR: Paint = [0.16, 0.16, 0.175, 1],
   MACHINE: Paint = [0.25, 0.245, 0.255, 1],
   CABLES: readonly Paint[] = [
-    [0.36, 0.15, 0.02, 1],
-    [0.03, 0.09, 0.3, 1],
-    [0.3, 0.03, 0.025, 1],
+    [0.55, 0.22, 0.02, 1],
+    [0.04, 0.14, 0.5, 1],
+    [0.45, 0.04, 0.03, 1],
   ];
 const blend = (a: Paint, b: Paint, k: number): Paint => [
   a[0] + (b[0] - a[0]) * k,
@@ -79,7 +79,16 @@ export function* wreckBones(
 
   // The deck of the rooms: whole for the most part, gone in some places, where its beams are left.
   const seen = new Set<string>(),
-    inFloor = (x: number, z: number) => floors.has(cellOf(x, -z));
+    inFloor = (x: number, z: number) => floors.has(cellOf(x, -z)),
+    tileOf = (x: number, z: number) =>
+      noise(Math.floor(x) * 3.7 + Math.floor(z) * 11.3),
+    bitOf = (x: number, z: number) => noise(x * 5.1 - z * 2.9),
+    /** At the edge of the ship the deck went too, and only its beams are left. */
+    laid = (x: number, z: number) =>
+      roofAt(x, z) !== undefined &&
+      ((hullEdgeDistance(hull, [x, -z])?.distance ?? 9) > 0.8
+        ? tileOf(x, z) * 0.8 + bitOf(x, z) * 0.2 > 0.12
+        : bitOf(x, z) > 0.6);
   for (const { at, reach } of tears) {
     const cells = Math.ceil((reach + UNDER_M) / CELL) + 1;
     for (let i = -cells; i <= cells; i++) {
@@ -92,23 +101,50 @@ export function* wreckBones(
         if (seen.has(key) || !open(x, z, UNDER_M + 0.3)) continue;
         seen.add(key);
         if (roofAt(x, z) === undefined) continue;
-        const tile = noise(Math.floor(x) * 3.7 + Math.floor(z) * 11.3),
-          bit = noise(x * 5.1 - z * 2.9),
-          edge = hullEdgeDistance(hull, [x, -z])?.distance ?? 9,
+        const tile = tileOf(x, z),
+          bit = bitOf(x, z),
           room = inFloor(x, z);
-        // At the edge of the ship the deck went too, and only its beams are left.
-        if (edge > 0.8 ? tile * 0.8 + bit * 0.2 > 0.12 : bit > 0.6) {
-          const c = times(room ? FLOOR : DARK, 0.65 + 0.5 * tile + 0.2 * bit),
-            y = room ? 0.1 : 0.06;
-          quad(
-            [
-              v(x - 0.25, y, z - 0.25),
-              v(x + 0.25, y, z - 0.25),
-              v(x + 0.25, y, z + 0.25),
-              v(x - 0.25, y, z + 0.25),
-            ],
-            [c, times(c, 0.9), c, times(c, 1.12)],
-          );
+        if (laid(x, z)) {
+          const c = blend(
+              times(room ? FLOOR : DARK, 0.65 + 0.5 * tile + 0.2 * bit),
+              // Some rooms had a floor in the colour of the ship.
+              times(paint[Math.floor(tile * 37) % paint.length]!, 0.4),
+              room && tile > 0.8 ? 0.6 : 0,
+            ),
+            y = room ? 0.1 : 0.06,
+            sides = [
+              [-1, 0],
+              [0, -1],
+              [1, 0],
+              [0, 1],
+            ].map(([u, w]) => laid(x + u! * CELL, z + w! * CELL)),
+            corners: Vector3[] = [];
+          // It is torn off slantwise, not in steps: no corner where two of its neighbours are gone.
+          for (const [k, [u, w]] of [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ].entries()) {
+            const [p, q] = [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ][k]!;
+            if (sides[p!] || sides[q!])
+              corners.push(v(x + u! * 0.25, y, z + w! * 0.25));
+          }
+          if (corners.length > 2)
+            quad(
+              [
+                corners[0]!,
+                corners[1]!,
+                corners[2]!,
+                corners.at(3) ?? corners[2]!,
+              ],
+              [c, times(c, 0.9), c, times(c, 1.12)],
+            );
         } else if (bit > 0.25)
           addBar(
             ...([s, v(x, 0, z - 0.25), v(x, 0, z + 0.25)] as const),
@@ -122,7 +158,8 @@ export function* wreckBones(
   for (const { a, b } of walls) {
     yield;
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
-      count = Math.max(1, Math.round(l / CELL));
+      count = Math.max(1, Math.round(l / CELL)),
+      stretch = 1.5 + 2.6 * noise(a[0] * 3.3 + b[1] * 5.9 + 7);
     if (l < 0.05) continue;
     const [dx, dz] = [(b[0] - a[0]) / l, (a[1] - b[1]) / l],
       height = (i: number) => {
@@ -130,12 +167,13 @@ export function* wreckBones(
           z = -a[1] + (dz * l * i) / count,
           roof = Math.min(2.6, (roofAt(x, z) ?? 2.2) - 0.1),
           far = (l * i) / count,
-          // Whole for a stretch, then down in one slanting tear.
+          // Whole for a stretch, then down in one slanting tear. No two walls alike.
+          part = far / stretch,
           rough = (k: number) => noise(Math.floor(k) * 3.7 + a[0] * 7.7 + a[1]),
-          [low, high] = [rough(far / 1.7), rough(far / 1.7 + 1)],
+          [low, high] = [rough(part), rough(part + 1)],
           h =
             low +
-            (high - low) * Math.min(1, ((far / 1.7) % 1) * 2.2) +
+            (high - low) * Math.min(1, (part % 1) * 2.2) +
             (noise(x * 7.7 + z * 3.3) - 0.5) * 0.22;
         // Under the roof that is left it stands as it was.
         return open(x, z, -0.1)
@@ -194,8 +232,13 @@ export function* wreckBones(
     )
       continue;
     const h = Math.min(topM, (roofAt(mx, mz) ?? 2.4) - 0.2) * 0.96,
-      c = times(MACHINE, 0.75 + 0.6 * noise(n * 7.1 + topM)),
       band = paint[n % paint.length]!,
+      // Each third one was in the colour of the ship all over.
+      c = blend(
+        times(MACHINE, 0.75 + 0.6 * noise(n * 7.1 + topM)),
+        band,
+        noise(n * 2.3 + topM) > 0.66 ? 0.55 : 0.12,
+      ),
       ring = (shrink: number, y: number) =>
         corners.map((p) =>
           v(mx + (p[0] - mx) * shrink, y, mz + (-p[1] - mz) * shrink),
@@ -360,7 +403,7 @@ export function* wreckBones(
           addBar(s, knee, end, 0.06, 0.1, 0.34);
         }
         // A cable that hangs down from the edge.
-        if (g > 0.9) {
+        if (g > 0.84) {
           const colour = CABLES[(n + i + k) % CABLES.length]!,
             long = 0.6 + 1.1 * h;
           let last = point(k + 0.5, -0.02, roof - 0.05);
@@ -370,7 +413,7 @@ export function* wreckBones(
                 -0.05 - 0.09 * j * h,
                 roof - 0.05 - (long * j) / 4,
               ),
-              side = v(tx, 0, tz).scale(0.03);
+              side = v(tx, 0, tz).scale(0.045);
             quad(
               [
                 last.subtract(side),
