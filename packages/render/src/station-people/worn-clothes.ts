@@ -38,8 +38,11 @@ const PATCH_M = [0.034, 0.085] as const,
   OFF_M = 0.006,
   /** A triangle further than this from a place does not reach over it. */
   REACH_M = 0.3,
-  /** Longest side of a piece of cloth with one stain. */
-  PANEL_M = 0.12;
+  /** Cloth with a longer side is cut where a stain ends on it, if the stain is this strong. */
+  PANEL_M = 0.12,
+  /** Edges and strips narrower than this stay whole: nobody sees a stain on them. */
+  STRIP_M = 0.03,
+  STAIN = 0.3;
 
 function dice(text: string) {
   let n = 0x811c9dc5;
@@ -80,6 +83,10 @@ function cloud(x: number, y: number, z: number) {
   }
   return sum;
 }
+/** How soiled the cloth is here, 0 to 1.35. */
+const stains = (x: number, y: number, z: number) =>
+  ramp(0.48, 0.66, cloud(x * 9 + 40, y * 9, z * 9)) +
+  ramp(0.55, 0.7, cloud(x * 23, y * 23 + 9, z * 23)) * 0.35;
 const ramp = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -139,8 +146,11 @@ function read(mesh: Mesh): Sheet | undefined {
   };
 }
 
-/** Large panels are cut up, so that a stain has somewhere to end. Points are only added. */
-function cutUp({ data, slot, bone }: Sheet) {
+/**
+ * Large panels are cut where a stain ends on them. Points are only added, and only where one sees it:
+ * a person keeps close to the triangles it had.
+ */
+function cutUp({ data, slot, bone }: Sheet, dirt: number) {
   const kinds = [
       [data.positions as number[], 3],
       [data.normals as number[], 3],
@@ -150,7 +160,10 @@ function cutUp({ data, slot, bone }: Sheet) {
     ] as const,
     p = data.positions as number[],
     done: number[] = [],
-    todo = data.indices as number[];
+    todo = data.indices as number[],
+    soiled = slot.map((_, i) =>
+      stains(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!),
+    );
   const length = (a: number, b: number) =>
     Math.hypot(
       p[a * 3]! - p[b * 3]!,
@@ -166,6 +179,7 @@ function cutUp({ data, slot, bone }: Sheet) {
     // Only between points on one bone: a bend keeps its shape.
     if (
       long < PANEL_M ||
+      Math.min(ab, bc, ca) < STRIP_M ||
       BARE.has(slot[a]!) ||
       bone[a] !== bone[b] ||
       bone[b] !== bone[c]
@@ -176,7 +190,15 @@ function cutUp({ data, slot, bone }: Sheet) {
     // Turned until the longest side is the first.
     if (long === bc) [a, b, c] = [b, c, a];
     else if (long === ca) [a, b, c] = [c, a, b];
+    const half = (k: number) => (p[a * 3 + k]! + p[b * 3 + k]!) / 2,
+      here = stains(half(0), half(1), half(2)),
+      flat = (soiled[a]! + soiled[b]!) / 2;
+    if (Math.abs(here - flat) * dirt < STAIN) {
+      done.push(a, b, c);
+      continue;
+    }
     const middle = p.length / 3;
+    soiled.push(here);
     for (const [values, size] of kinds)
       for (let k = 0; k < size; k++) {
         const from = values[a * size + k]!;
@@ -211,10 +233,10 @@ function dirty({ data, slot, bone }: Sheet, dirt: number) {
       fade = 1 + (side - 0.6) * 0.5 * dirt,
       low = ramp(0.5, 0.04, y),
       cuff = /^(forearm|hand)\./.test(bone[i]!) ? 0.15 : 0,
-      spots =
-        ramp(0.48, 0.66, cloud(x * 9 + 40, y * 9, z * 9)) * 1 +
-        ramp(0.55, 0.7, cloud(x * 23, y * 23 + 9, z * 23)) * 0.35,
-      much = Math.min(0.88, dirt * (0.08 + low * 0.22 + cuff + spots)),
+      much = Math.min(
+        0.88,
+        dirt * (0.08 + low * 0.22 + cuff + stains(x, y, z)),
+      ),
       light = 0.3 * c![i * 4]! + 0.6 * c![i * 4 + 1]! + 0.1 * c![i * 4 + 2]!,
       soil = light < 0.045 ? DUST : OIL;
     for (let k = 0; k < 3; k++)
@@ -458,7 +480,7 @@ export function wearClothes(
   const clothes = sheets.filter(({ mesh }) => !isBody(mesh));
   const all = patches || holes ? clothes.flatMap(spotsOf) : [];
   for (const sheet of clothes) {
-    cutUp(sheet);
+    cutUp(sheet, dirt);
     dirty(sheet, dirt);
   }
 

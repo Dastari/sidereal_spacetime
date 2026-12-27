@@ -24,6 +24,9 @@ const ABOVE_M = 0.6;
 const OFF_PLANE_M = 0.007;
 /** The outer face of a wall, with its trim, stands this far outside the room. */
 const OUTSIDE_M = 0.2 + OFF_PLANE_M;
+/** So far lamps and frames of an outer door stand off the wall. They go with the room too, but the
+ * near side of a box that covers all that lies past it would take in more than the room. */
+const LAMPS_M = 0.8;
 
 export function createRoomFade(
   scene: Scene,
@@ -130,6 +133,7 @@ export function createRoomFade(
             OFF_PLANE_M,
           [c, s] = [Math.cos(angle), Math.sin(angle)],
           deck = station.rooms.get(id)!.deck,
+          hides = hidesPlayer(place, home),
           at = (u: number, v: number) =>
             [center[0] + c * u - s * v, center[1] + s * u + c * v] as const,
           /** The outside of a wall, unless a room that shows has its other face. */
@@ -143,7 +147,7 @@ export function createRoomFade(
               );
               if (beyond && next.has(beyond.id)) return OFF_PLANE_M;
             }
-            return OUTSIDE_M;
+            return hides ? LAMPS_M : OUTSIDE_M;
           },
           [u0, u1, v0, v1] = [
             -half[0] - outside(0, -1),
@@ -156,7 +160,7 @@ export function createRoomFade(
         mesh.position.set(x, (bottom + top) / 2, -y);
         mesh.scaling.set(u1 - u0, top - bottom, v1 - v0);
         mesh.rotation.y = angle;
-        mesh.material = hidesPlayer(place, home) ? before : past;
+        mesh.material = hides ? before : past;
         mesh.visibility = 1 - share;
         mesh.setEnabled(true);
       }
