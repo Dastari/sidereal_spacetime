@@ -113,7 +113,6 @@ type DriveRow = Infer<typeof shipJumpDrive.rowType>;
 const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
 const MAX_RECEIPTS_PER_ACTOR = 256;
 const MAX_DRIVES_PER_TICK = 64;
-const UNKNOWN_PLACE = "something without a name";
 const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
 
 const CREW_RADIUS_M = 0.3;
@@ -271,20 +270,16 @@ export function isShipInAnyGate(
   return false;
 }
 
-function pilotStillAtHelm(
-  ctx: Context,
-  pilotCharacterId: string,
-  shipId: string,
-): boolean {
-  if (!pilotCharacterId) return false;
+function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
+  if (!pilotCharacterId) return;
   const actor = ctx.db.character.id.find(pilotCharacterId);
-  if (!actor?.connected || actor.shipId !== shipId) return false;
-  if (isDead(ctx, pilotCharacterId)) return false;
-  if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return false;
-  if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId))
-    return false;
+  if (!actor?.connected || actor.shipId !== shipId) return;
+  if (isDead(ctx, pilotCharacterId)) return;
+  if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return;
+  if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId)) return;
   const seat = ctx.db.station.shipId.find(shipId);
-  return !!seat?.operational && seat.occupantId === pilotCharacterId;
+  if (seat?.operational && seat.occupantId === pilotCharacterId)
+    return actor.owner;
 }
 
 function clearPilotAndShipInputs(
@@ -362,13 +357,14 @@ function lockShipVelocityDuringTransit(
 
 /**
  * Returns the name of any station, jump gate, or planet/star/moon within 20 km
- * of `pos` in `systemId`, or `undefined` when clear. A place that this player
- * may not know keeps its name to itself.
+ * that the pilot can know about. A refusal must not reveal a private site.
  */
 export function nearJumpExclusion(
   db: Pick<
     Context["db"],
     | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
     | "transitGateStructure"
     | "systemBody"
     | "bodyWorldMotion"
@@ -376,17 +372,16 @@ export function nearJumpExclusion(
     | "stationFound"
   >,
   systemId: string,
+  pilot: Context["sender"],
   pos: { readonly x: number; readonly y: number },
-  owner: Context["sender"],
 ): string | undefined {
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     if (host.stage === "off") continue;
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return stationKnownTo(db, host, owner)
-        ? host.name || "a station"
-        : UNKNOWN_PLACE;
+      if (!stationKnownTo(db, host, pilot)) continue;
+      return host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
@@ -394,9 +389,8 @@ export function nearJumpExclusion(
     if (
       Math.hypot(gate.x - pos.x, gate.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return gateKnownTo(db, gate, lookOf(gate), owner)
-        ? gate.name || "a jump gate"
-        : UNKNOWN_PLACE;
+      if (!gateKnownTo(db, gate, lookOf(gate), pilot)) continue;
+      return gate.name || "a jump gate";
     }
   }
   for (const body of db.systemBody.by_system.filter(systemId)) {
@@ -768,8 +762,8 @@ export function startShipJump(
   const exclusionName = nearJumpExclusion(
     ctx.db,
     motion.systemId,
-    motion,
     actor.owner,
+    motion,
   );
 
   const decision = evaluateJumpDriveStart({
@@ -1026,6 +1020,10 @@ export function stepShipJumpDrives(
       }
     }
 
+    // The scheduled tick has its own identity. Use the current pilot for sight.
+    const pilot = preCommit
+      ? pilotAtHelm(ctx, row.activePilotCharacterId, row.shipId)
+      : undefined;
     const stepResult = stepJumpDriveSequence(
       {
         phase: row.phase,
@@ -1044,11 +1042,7 @@ export function stepShipJumpDrives(
       preCommit
         ? {
             nowMicros: now,
-            pilotAtHelm: pilotStillAtHelm(
-              ctx,
-              row.activePilotCharacterId,
-              row.shipId,
-            ),
+            pilotAtHelm: !!pilot,
             docked: isShipActivelyDocked(ctx.db, row.shipId),
             inGate: isShipInAnyGate(ctx.db, row.shipId),
             heldBackReason:
@@ -1059,12 +1053,9 @@ export function stepShipJumpDrives(
                     systemId: motion!.systemId,
                     destinationSystemId: row.targetSystemId,
                   })),
-            exclusionName: nearJumpExclusion(
-              ctx.db,
-              motion!.systemId,
-              motion!,
-              ctx.sender,
-            ),
+            exclusionName:
+              pilot &&
+              nearJumpExclusion(ctx.db, motion!.systemId, pilot, motion!),
             driveDamaged:
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),

@@ -11,6 +11,7 @@ vi.mock("./combat", () => ({
   clearAim: vi.fn(),
 }));
 
+import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -456,6 +457,48 @@ function createFixture(
 }
 
 describe("server jump-drive authority", () => {
+  it("checks the pilot's station and gate access on request and throughout charging", () => {
+    const f = createFixture(albatross);
+    f.fit();
+    const at = { systemId: HOME_SYSTEM, x: 40_000, y: 0 };
+    f.db.stationPlanHost.insert({
+      ...at,
+      stationId: "restricted",
+      stage: "testers",
+      name: "Station",
+    });
+    const request = (operationId: string) =>
+      requestShipJumpDrive(f.ctx(f.pilotOwner), {
+        operationId,
+        shipId: f.shipId,
+        targetSystemId: ACUBENS.id,
+        targetX: ACUBENS.gate.x,
+        targetY: ACUBENS.gate.y,
+        targetName: ACUBENS.name,
+      });
+    expect(() => request("tester")).toThrow(/20 km.*Station/);
+    f.db.stationTester.owner.delete(f.pilotOwner);
+    // A gate with no visible parts must not supply a second refusal.
+    f.db.transitGateStructure.insert({
+      ...at,
+      gateId: "restricted-gate",
+      name: "Gate",
+      lifecycle: "active",
+      specJson: JSON.stringify({ ...DEFAULT_JUMP_GATE_SPEC, look: "halves" }),
+    });
+    request("ordinary");
+    f.advance(500_000n);
+    stepShipJumpDrives(f.ctx(f.bystanderOwner));
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId).phase).toBe("charging");
+    f.db.stationTester.insert({ owner: f.pilotOwner, addedMicros: f.now() });
+    f.advance(500_000n);
+    stepShipJumpDrives(f.ctx());
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId)).toMatchObject({
+      phase: "standby",
+      fuelL: 280,
+    });
+  });
+
   it("runs a complete large-ship jump to Acubens with crew, deducts fuel once, and writes zero rows during cooldown", () => {
     const f = createFixture(albatross);
     f.fit(280, "large");
@@ -693,12 +736,6 @@ describe("server jump-drive authority", () => {
       y: 0,
     });
     expect(() => req("ref-station")).toThrow(/20 km.*Keystone/i);
-    // A station that this player may not know is not named.
-    f.db.stationPlanHost.stationId.update({
-      ...f.db.stationPlanHost.stationId.find("keystone"),
-      stage: "testers",
-    });
-    expect(() => req("ref-hidden")).toThrow(/20 km.*something without a name/i);
     f.db.stationPlanHost.stationId.delete("keystone");
 
     // 7. Below 1,500 kW power refused (reactor switched off via shipDeviceSwitch).
