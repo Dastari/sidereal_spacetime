@@ -116,6 +116,7 @@ export const ITEM_TAGS: Readonly<Record<string, Tag>> = Object.freeze({
   "ammo.heavy-slug": tag("calibre", "11.4 mm loader", "11.4 mm loaders"),
   "ammo.scatter-shell": tag("calibre", "18 mm shells", "18 mm shells"),
   "ammo.penetrator": tag("calibre", "9.6 mm magazine", "9.6 mm magazines"),
+  "ammo.launch-charge": tag("calibre", "Launcher charge", "launcher charges"),
   "ammo.cell": tag("calibre", "Power cell", "power cells"),
   "ship-ammo.pd-20mm": tag("calibre", "20 mm rounds", "20 mm rounds"),
   "ship-ammo.ac-30mm": tag("calibre", "30 mm rounds", "30 mm rounds"),
