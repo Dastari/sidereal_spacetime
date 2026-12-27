@@ -116,6 +116,9 @@ const INTO_M = 0.17;
 const KNEEL_M = 0.5;
 /** The hand is on the thing for so long in one touch, and gets there and back in so long. */
 const TOUCH_S = 0.5,
+  /** So long, and to so near by, a body afloat comes first. Metres and seconds. */
+  COMES_S = 1.2,
+  NEAR_BY_M = 0.62,
   TAKE_S = 0.42;
 /** From the grip to the finger tips, and to the working end of a hand tool. */
 const TIP = 0.09,
@@ -404,6 +407,7 @@ export function createCrewWork(
     to = new Vector3();
   let key: string | undefined,
     clock = 0,
+    coming = 0,
     lean = 0;
   /** The crate that is searched, open for as long as that. */
   let opened: { key: string; asks: number; here?: OpenedHere } | undefined;
@@ -438,6 +442,11 @@ export function createCrewWork(
   const place = (work: VoxelCrewWork) => {
     root.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(work.at, inverse, to);
+  };
+  /** From the shoulders, over the floor. */
+  const awayFrom = (at: Vector3) => {
+    const from = node("upper_arm.R")?.computeWorldMatrix(true).getTranslation();
+    return from ? Math.hypot(at.x - from.x, at.z - from.z) : 0;
   };
   let reaches = 0;
   /** What the hands still do by themselves, one after the other. */
@@ -510,9 +519,18 @@ export function createCrewWork(
     ) {
       if (work && work.key !== key) {
         key = work.key;
-        clock = 0;
+        clock = coming = 0;
       }
-      clock += dt;
+      // Afloat the hand pushes once the body has come near enough.
+      const comes =
+        !!work &&
+        afloat &&
+        work.kind === "touch" &&
+        clock < TOUCH_S / 2 &&
+        coming < COMES_S &&
+        awayFrom(work.at) > NEAR_BY_M;
+      if (comes) coming += dt;
+      else clock += dt;
       openFor(still ? undefined : work);
       let goal: Hands = {},
         leans = 0;
