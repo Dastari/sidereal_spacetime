@@ -9,7 +9,13 @@ import { lineCrateId } from "@sidereal/content/station-things";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { createFloor } from "@sidereal/sim/factory-floor";
 import { saveLine } from "@sidereal/sim/factory-line";
+import * as manufacturing from "@sidereal/content/manufacturing";
 import { createFactoryScene } from "./scene";
+
+vi.mock("@sidereal/content/manufacturing", async (load) => {
+  const real = await load<typeof manufacturing>();
+  return { ...real, sharedCatalog: vi.fn(real.sharedCatalog) };
+});
 
 const library = new URL("../../../../assets/art-library/", import.meta.url);
 
@@ -74,3 +80,41 @@ test("a crate on a belt is found and outlined with the look of its goods, whatev
   expect(await crate("no-model-of-its-own")).not.toBe(plain);
   factory.dispose();
 }, 30_000);
+
+test("a place without lines builds no catalogue, and lines come, go and come back (#2436)", () => {
+  const scene = new Scene(new NullEngine()),
+    asked = vi.mocked(manufacturing.sharedCatalog).mockClear(),
+    height = vi.fn(() => undefined),
+    factory = createFactoryScene(
+      scene,
+      new TransformNode("ship", scene),
+      height,
+      undefined,
+      () => "data:,",
+    ),
+    layout = {
+      ...{ bounds: { x0: 0, y0: 0, x1: 1, y1: 1 }, pieces: [] },
+      ...{ walls: [], walkways: [], machines: [], tanks: [], stores: [] },
+    } as unknown as FactoryLayout,
+    row = {
+      ...{ id: "line", instanceId: "ship-1", deckId: "deck-0" },
+      ...{ designId: "built", name: "", x: 0, y: 0, mayOrder: false },
+      ...{ cratesJson: "{}", stockJson: "{}", savedMicros: 0n },
+      layoutJson: JSON.stringify(layout),
+      stateJson: saveLine(createFloor(new Map(), layout, {}, {})),
+    };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const rows of [undefined, []]) factory.update(rows, 0.02, 0);
+  expect(asked).not.toHaveBeenCalled();
+  // The catalogue is not there yet: the frame goes on without the line.
+  asked.mockReturnValueOnce(undefined);
+  factory.update([row], 0.02, 0);
+  expect([...factory.lines().keys()]).toEqual([]);
+  factory.update([row], 0.02, 0);
+  expect([...factory.lines().keys()]).toEqual(["line"]);
+  factory.update([], 0.02, 0);
+  expect([...factory.lines().keys()]).toEqual([]);
+  factory.update([row], 0.02, 0);
+  expect([...factory.lines().keys()]).toEqual(["line"]);
+  factory.dispose();
+});
