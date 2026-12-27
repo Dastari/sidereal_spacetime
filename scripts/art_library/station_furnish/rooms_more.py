@@ -118,6 +118,16 @@ def eva():
     r.put("rack.luggage.2", 16.0, 16.0)
     r.put("rack.luggage.2", 18.1, 16.0)
     r.put("kiosk.info", 9.0, 15.0, 20)
+    # Two islands beside the way in: suits that are checked before a walk outside, and double lockers in the
+    # colours of two crews.
+    for x, paint in ((6.6, "cargo:amber"), (18.6, "cargo:red")):
+        r.put("rug.4", x, 19.4, 0, paint)
+        for k in (-0.8, 0.8):
+            r.goods(r.put("stand.armour", x + k, 19.4), [("suit:marine", "suit:salvage")[k > 0]])
+        r.put("bench.2", x, 17.6)
+    for x, y, paint in ((4.6, 14.0, "cargo:amber"), (14.8, 19.9, "cargo:red")):
+        r.put("locker.row.2", x, y + 0.35, 180, paint)
+        r.put("locker.row.2", x, y - 0.35, 0, paint)
     r.person("crew.b", 8.0, 12.0, 90)
     r.person("sit.a", 13.2, 9.0, 0)
     return r
@@ -431,8 +441,15 @@ def vacuum():
     for y in (3.0, 5.4):
         r.wall("e", y, ["tank.2"])
     r.wall("e", 9.0, ["cabinet.power", "cabinet.power"])
-    r.wall("n", 1.0, ["locker.row.2"])
-    r.wall("s", 1.0, ["cabinet.power", 0.4, "locker.row.2"])
+    r.wall("n", 1.0, [("locker.row.2", "cargo:red")])
+    r.wall("s", 1.0, ["cabinet.power", 0.4, ("locker.row.2", "cargo:red")])
+    # What is tested today: plates of hull on two stands beside a robot arm, and air for the crew.
+    for i, x in enumerate((8.0, 14.0)):
+        r.put("stand.part.2", x, 6.0, 0, "cargo:amber")
+        r.put("cover.metal.1", x, 6.0, 0, ("cargo:red", "cargo:blue")[i], 0.6)
+    r.put("arm.loader", 11.0, 6.4, 180, "cargo:amber")
+    r.put("barrel.4", 20.0, 6.0, 0, "cargo:blue")
+    r.wall("s", 7.0, [("shelf", "cargo:amber"), 0.3, "bench.work.3", 0.3, "cart.tool"])
     r.person("crew.b", 3.4, 5.6, 90)
     return r
 
@@ -539,7 +556,7 @@ def vault():
 
 def flift():
     r = Room("flift")
-    r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
+    r.wall("n", 5.4, [("cabinet.power", "cargo:amber")] * 2 + [0.4, "crate.stack.c", 0.4, "bench.2", 0.4, ("locker.row.2", "cargo:red")])
     r.person("crew.a", 12.0, 9.0, 0)
     return r
 
@@ -561,7 +578,7 @@ def cargo():
 def cargolift():
     """Below the bay: the lifts open to the west, the way to the Warehouse is the south door."""
     r = Room("cargolift")
-    r.wall("e", 3.2, ["cabinet.power", 0.3, "locker.row.2", "locker.row.2", 0.4, "bin.sort"])
+    r.wall("e", 3.2, [("cabinet.power", "cargo:amber"), 0.3, ("locker.row.2", "cargo:red"), ("locker.row.2", "cargo:blue"), 0.4, "bin.sort"])
     r.person("crew.b", 4.6, 4.2, 180)
     return r
 
@@ -770,6 +787,12 @@ def council():
     r.green(22.9, 2.6)
     r.green(1.1, 11.2, "plant.sword")
     r.green(22.9, 11.2, "plant.sword")
+    # Before and after a meeting people talk in twos and threes, not at the table.
+    for x, paint in ((4.4, "cargo:red"), (19.6, "cargo:blue")):
+        r.put("rug.4", x, 10.4, 0)
+        _nook(r, x, 10.4, paint)
+    for x in (6.6, 17.4):
+        r.hedge(x, 2.9)
     r.person("sit.a", 9.6, 8.7, 0)
     r.person("sit.c", 14.4, 5.3, 180)
     r.person("crew.c", 3.4, 7.0, 90)
@@ -1229,8 +1252,8 @@ def recycle():
 
 def lifth():
     r = Room("lifth")
-    r.wall("n", 0.8, ["locker.row.2", "locker.row.2", "locker.row.2"])
-    r.wall("n", 13.0, ["cabinet.power", "cabinet.power", 0.3, "bench.2", 0.2, "bin.sort"])
+    r.wall("n", 0.8, [("locker.row.2", "cargo:" + c) for c in ("blue", "red", "amber")])
+    r.wall("n", 13.0, [("cabinet.power", "cargo:amber")] * 2 + [0.3, "bench.2", 0.2, "bin.sort"])
     r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4", 0.4, "crate.stack.a"])
     r.person("crew.b", 9.0, 12.4, 40)
     return r
@@ -1428,8 +1451,15 @@ def shield():
     r = Room("shield")
     for x, paint in ((4.0, "blue"), (8.6, "blue"), (31.0, "amber"), (35.6, "white"), (40.2, "white")):
         r.put("tank.4", x, 3.0, 180, "cargo:" + paint)
-    r.wall("n", 1.0, ["cabinet.power"] * 9)
-    r.wall("n", 27.0, ["cabinet.power"] * 12)
+    # Switchgear in blocks with what the crew needs between them, not one row of twenty doors.
+    r.wall("n", 1.0, [("cabinet.power", "cargo:blue")] * 3 + [0.4, "bench.work.3", 0.4] + [("cabinet.power", "cargo:amber")] * 3
+           + [0.4, "locker.row.2"])
+    r.wall("n", 27.0, ["locker.row.2", 0.4] + [("cabinet.power", "cargo:amber")] * 3 + [0.4, "bench.work.3", 0.4]
+           + [("cabinet.power", "cargo:red")] * 3 + [0.4, "shelf"])
+    # Finished shells of generators wait for the lift.
+    for i, x in enumerate((13.0, 15.0, 29.0, 31.0)):
+        r.put("pallet", x, 12.6, 0, "cargo:amber")
+        r.put("crate.m", x, 12.6, 0, CARGO[i], 0.16)
     for i in range(14):
         r.put("pipe." + ("valve" if i in (3, 10) else "straight"), 13.0 + i, 3.0, 0, "cargo:blue")
     r.consoles(19.0, 8.4, 3)
