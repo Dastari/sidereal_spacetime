@@ -22,6 +22,10 @@ const HAS_WORK: Condition = {
   ],
 };
 
+const IN_PORT: Condition = { is: "on-station", station: "nelcynda" };
+const PORT_BERTH: Condition = {
+  any: [{ is: "berth", station: "nelcynda", state: "asked" }, IN_PORT],
+};
 export const QUESTS: Readonly<Record<string, Quest>> = {
   /** Leads a new player from the first room of their ship to the first person with work. Each step
    * also counts for somebody who is further already: docked, on the station, or working. */
@@ -78,6 +82,60 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         needs: ARRIVED,
         leads: "person:keystone.general",
         text: "Talk to the shopkeeper and take the work",
+      },
+    ],
+    reward: { experience: 40 },
+  },
+  "port-message": {
+    name: "Two green lights",
+    summary:
+      "Take the fuel hand’s message from the fuel counter to the workshop. Bring back the reply.",
+    giver: "nelcynda.outpost-trader",
+    level: 1,
+    begins: "new-character",
+    ends: "last-step",
+    steps: [
+      {
+        id: "helm",
+        kind: "until",
+        when: { any: [{ is: "at-helm" }, PORT_BERTH] },
+        leads: "helm",
+        text: "Walk to the bridge and sit down at the helm",
+      },
+      {
+        id: "berth",
+        kind: "until",
+        when: PORT_BERTH,
+        leads: "station:nelcynda",
+        text: "Request a pad at Nelcynda. Follow the lights and hold fire both ways.",
+      },
+      {
+        id: "dock",
+        kind: "until",
+        when: {
+          any: [{ is: "berth", station: "nelcynda", state: "held" }, IN_PORT],
+        },
+        needs: PORT_BERTH,
+        leads: "station:nelcynda",
+        text: "Land on the pad, then take the lift up to the counters",
+      },
+      {
+        id: "message",
+        kind: "talk",
+        person: "nelcynda.outpost-trader",
+        text: "Ask at the fuel counter for the workshop message",
+      },
+      {
+        id: "reply",
+        kind: "talk",
+        person: "nelcynda.freight",
+        text: "Tell the workshop that the pump shows two green lights",
+      },
+      {
+        id: "back",
+        kind: "talk",
+        person: "nelcynda.outpost-trader",
+        text: "Tell the trader the spare pipe is holding",
       },
     ],
     reward: { experience: 40 },

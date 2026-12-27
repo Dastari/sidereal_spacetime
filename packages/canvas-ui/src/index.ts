@@ -884,7 +884,7 @@ export function createGameUI(
     !currentActions.scene?.() &&
     !state.objectMenuAt;
   const viewportChanged = () => {
-    if (chat?.open()) ui.invalidate();
+    if (chat?.open() || (ui.phone && state.trade)) ui.invalidate();
   };
   globalThis.visualViewport?.addEventListener("resize", viewportChanged);
   globalThis.visualViewport?.addEventListener("scroll", viewportChanged);
@@ -1429,7 +1429,8 @@ export function createGameUI(
     tactical.open ||
     menu ||
     ui.blocked();
-  const windowOpen = () => !!inventory?.isOpen() || blocksChat();
+  const windowOpen = () =>
+    !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
   controls.situation = () =>
     state.eva ? "eva" : state.seated ? "helm" : "foot";
   controls.toInterface = ({ id }) => {
@@ -1580,6 +1581,7 @@ export function createGameUI(
     else if (state.trade) tradeWindow.leave(state.trade);
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
+    else if (ui.phone?.backAccess(ui)) return;
     else if (state.lockPanel?.grade)
       return currentActions.operateLock?.(state.lockPanel.target, "Dismiss");
     else if (objectDetails?.isOpen()) objectDetails.close();
@@ -2479,6 +2481,16 @@ export function createGameUI(
       ui.modal = true;
       chat.draw(ui.height);
       return;
+    }
+    if (
+      ui.phone &&
+      !inventory?.isOpen() &&
+      !talking() &&
+      !currentActions.scene?.() &&
+      ui.phone.accessOpen(ui, state)
+    ) {
+      ui.modal = true;
+      return ui.phone.accessPage(ui, state, currentActions, tipNow());
     }
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;

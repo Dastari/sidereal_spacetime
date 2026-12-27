@@ -200,7 +200,11 @@ describe("station shops", () => {
     const sellers = STATION_SHOPS.filter((s) =>
       shopOffers(s).some((o) => SHOP_METALS.includes(o.definitionId)),
     );
-    expect(sellers.map((s) => s.id)).toEqual(["general", "outpost-trader"]);
+    expect(sellers.map((s) => [s.planId, s.id])).toEqual([
+      ["keystone", "general"],
+      ["tumbe", "outpost-trader"],
+      ["nelcynda", "outpost-trader"],
+    ]);
     const metals = shopOffers(sellers[0]!).filter((o) => o.goods === "metal");
     expect(metals.map((o) => o.definitionId)).toEqual(SHOP_METALS);
     for (const metal of metals) {
@@ -214,7 +218,7 @@ describe("station shops", () => {
   });
   it("has a shelf for all that ships are built from, filled by the metal ship", () => {
     const sold = STATION_SHOPS.filter(
-      ({ planId }) => planId !== "tumbe",
+      ({ planId }) => planId === "keystone",
     ).flatMap((shop) =>
       shopOffers(shop)
         .filter((o) => isShipGoods(o.definitionId))

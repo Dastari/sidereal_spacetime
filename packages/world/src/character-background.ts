@@ -31,6 +31,7 @@ import { introduceCharacter } from "./faction-relations";
 import { learnTalent } from "./progression";
 import { prefabShipSpawner } from "./ship-assign";
 import { SHIP_POLICY_ID } from "./ship-policy";
+import { returnPort } from "./port-recovery";
 import { stationKnownTo } from "./station-near";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -45,6 +46,9 @@ export const characterBackground = table(
     operationId: t.string(),
     perk: t.string(),
     offer: t.string(),
+    pirateStart: t.bool().default(false),
+    watchCleared: t.bool().default(false),
+    lastPort: t.string().default(""),
   },
 );
 
@@ -58,6 +62,8 @@ export const backgroundProjection = t.row("CharacterBackgroundStatus", {
   standing: t.u32(),
   credits: t.f64(),
   prices: t.array(t.f64()),
+  watchCheck: t.bool(),
+  returnPort: t.string(),
 });
 
 // The version covers the exact terms displayed in Review. No hidden location,
@@ -108,6 +114,10 @@ export function ownBackground(ctx: Reader) {
   return [
     {
       characterId,
+      returnPort: saved?.pirateStart
+        ? (returnPort(ctx, characterId)?.name ?? "")
+        : "",
+      watchCheck: !!saved?.pirateStart && !saved.watchCleared,
       story: saved?.story ?? "",
       faction: saved?.faction ?? "",
       ...starterOffer(ctx),
@@ -148,6 +158,9 @@ export function startBackground(
   introduceCharacter(ctx, characterId, faction, FIRST_CONTACT.standing);
   ctx.db.characterBackground.insert({
     characterId,
+    pirateStart: false,
+    watchCleared: false,
+    lastPort: "",
     operationId,
     story,
     faction,
@@ -178,5 +191,12 @@ export function chooseBackground(
       return;
     throw new SenderError("This character already has a background");
   }
-  ctx.db.characterBackground.insert({ ...args, perk: "", offer: "" });
+  ctx.db.characterBackground.insert({
+    ...args,
+    perk: "",
+    offer: "",
+    pirateStart: false,
+    watchCleared: false,
+    lastPort: "",
+  });
 }

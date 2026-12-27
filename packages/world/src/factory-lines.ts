@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import { RECOVERY } from "@sidereal/content/recycling";
 import { SKILL_RANKS } from "@sidereal/content/progression";
 import { access } from "./inventory";
@@ -972,7 +973,7 @@ const isPublic = ({ deckId, designId }: LineOwner) =>
  * have staff. */
 const mayOrder = (ctx: ViewContext, line: LineOwner) =>
   readStationDeckId(line.deckId)
-    ? isPublic(line) || !!ctx.db.stationTester.owner.find(ctx.sender)
+    ? isPublic(line) || stationStaff(ctx.db, ctx.sender)
     : ownedGameShipAccess(ctx, line.instanceId, line.deckId).useObjects;
 /** Whoever may use the crates of a ship may build there and use the hand slots. */
 const mayUse = (

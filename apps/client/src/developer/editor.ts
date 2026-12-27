@@ -48,6 +48,7 @@ import {
   quarters,
   type Carried,
 } from "./carry";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { HAND_MACHINES, handMachineName } from "@sidereal/sim/hand-machines";
 import { machineTechnology } from "@sidereal/content/factory";
 import { technologyLimit, type Technology } from "@sidereal/content/technology";
@@ -486,6 +487,54 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     named = { title, accept, then, value: value.slice(0, VESSEL_NAME_MOST) };
     naming.open();
   };
+  const askGift = async ({ id, name }: EditedThing) => {
+    try {
+      const fresh = await host.ask<{
+        items: Pick<
+          InventoryDefinition,
+          "id" | "name" | "massKg" | "maxStack"
+        >[];
+      }>((c) => c.designs());
+      if (!fresh) return;
+      host.choose(
+        "Find an item to test with " + nameText(name),
+        fresh.items.map((d) => {
+          const limit = d.maxStack ?? 1;
+          const give = (quantity: number) =>
+            void begin(
+              { do: "gift", id, definitionId: d.id, quantity },
+              "Give a test item to " + nameText(name) + "?",
+              "Give test item",
+              true,
+            );
+          return {
+            id: "give-" + d.id,
+            label: nameText(d.name),
+            detail: d.massKg + " kg · " + d.id,
+            keywords: d.id,
+            group: "Test items",
+            run: () => {
+              if (limit === 1) return give(1);
+              named = {
+                title: "How many " + nameText(d.name) + "?",
+                label: "One stack, 1 to " + limit,
+                value: "1",
+                accept: "Review",
+                good: (s) => {
+                  const n = amountOf(s);
+                  return !!n && n > 0 && n <= limit;
+                },
+                then: (s) => give(amountOf(s)!),
+              };
+              naming.open();
+            },
+          };
+        }),
+      );
+    } catch (error) {
+      failed("The item list cannot be read", error);
+    }
+  };
   const askMoney = ({ id, name }: EditedThing, currency: CurrencyInfo) => {
     named = {
       title: `How many ${currency.id === CREDITS ? "credits" : currency.name} for ${name}?`,
@@ -586,6 +635,13 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       return [
         { kind: "separator", id: "edit" },
         moveTool,
+        {
+          id: "gift",
+          label: "Give test item",
+          icon: iconPainter("cargo"),
+          priority: 3,
+          action: () => askGift(thing),
+        },
         {
           kind: "menu",
           id: "money",

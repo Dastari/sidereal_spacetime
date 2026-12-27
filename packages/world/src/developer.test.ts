@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
+import { stationStaff } from "./station-staff";
+import { stationKnownTo } from "./station-near";
 import { damageCharacter } from "./combat-damage";
 import { leftCharacterSafety } from "./developer-safety";
 import { developerShows } from "./developer-read";
@@ -83,6 +85,49 @@ beforeEach(() => {
   admin = join("Admin");
   player = join("Player");
 }, 60_000);
+
+test("visitor mode belongs to a tester account and never hides the station or the tool", () => {
+  const set = (who: Who, visitor: boolean) =>
+    run(who.session, (ctx) => worldModule.developerVisitor(ctx, { visitor }));
+  const tester = (who: Who) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      worldModule.operatorSetStationTester(ctx, {
+        operationId: operation(),
+        characterId: who.characterId,
+        allowed: true,
+      }),
+    );
+  grant(admin, "developer.inspect");
+  expect(look(admin).visitor).toBeUndefined();
+  expect(() => set(admin, true)).toThrow(/tester/);
+  tester(admin);
+  tester(player);
+  expect(() => set(player, true)).toThrow(/Developer access/);
+  const owner = admin.session.identity;
+  expect(look(admin).visitor).toBe(false);
+  expect(stationStaff(db(), owner)).toBe(true);
+  run(admin.session, (ctx) =>
+    ctx.db.lockSession.insert({
+      characterId: admin.characterId,
+      stationId: "test",
+      target: "locker",
+      message: "",
+      until: FOREVER,
+    }),
+  );
+  set(admin, true);
+  expect(db().lockSession.characterId.find(admin.characterId)).toBeFalsy();
+  run(admin.session, (ctx) => worldModule.leaveDeveloper(ctx, {}));
+  expect(stationStaff(db(), owner)).toBe(false);
+  expect(stationStaff(db(), player.session.identity)).toBe(true);
+  expect(
+    stationKnownTo(db(), { stage: "testers", stationId: "test" }, owner),
+  ).toBe(true);
+  run(admin.session, (ctx) => worldModule.enterDeveloper(ctx, {}));
+  expect(look(admin).visitor).toBe(true);
+  set(admin, false);
+  expect(stationStaff(db(), owner)).toBe(true);
+});
 
 describe("rights", () => {
   test("an ordinary account is refused every question, also about itself", () => {

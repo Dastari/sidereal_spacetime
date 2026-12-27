@@ -90,7 +90,7 @@ export function drawGraphicsMenu(
     ui,
     "graphics-reset",
     "Reset graphics",
-    { x: r.x, y, w: Math.min(r.w, 220), h: 38 },
+    { x: r.x, y, w: Math.min(r.w, 220), h: ui.phone ? 48 : 38 },
     () => reset?.(),
     {
       icon: "rotate-ccw",
@@ -104,5 +104,5 @@ export function drawGraphicsMenu(
       },
     },
   );
-  return y + 38 - r.y;
+  return y + (ui.phone ? 48 : 38) - r.y;
 }
