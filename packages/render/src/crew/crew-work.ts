@@ -1,6 +1,17 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { openings, type OpenedHere } from "../openings";
 import { createHands, type Hands, type Side } from "../station-people/hands";
+import {
+  createPassingThing,
+  LOW_M,
+  PASS_LOW,
+  passingHand,
+  type PassingThing,
+} from "./crew-thing";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+
+export { readPassing } from "./crew-thing";
 
 /**
  * Hands at work on a thing in the world: a push on a button, typing, going through a crate,
@@ -16,6 +27,16 @@ export const CREW_WORK_KINDS = [
   "mend",
   "pick",
   "cut",
+  /** A load goes into a storage or comes out of it: the arms do that by themselves. */
+  "stow",
+  "fetch",
+  /** One hand takes a small thing up or puts it there. */
+  "take",
+  "give",
+  /** With somebody, with a hand that talks along. */
+  "talk",
+  /** Before something to read: a finger goes along with it. */
+  "read",
 ] as const;
 export type CrewWorkKind = (typeof CREW_WORK_KINDS)[number];
 type OwnWork = "visor" | "visor-up" | "helmet" | "suit";
@@ -26,6 +47,8 @@ export interface VoxelCrewWork {
   key: string;
   /** What the hands go to, in render space. */
   at: Vector3;
+  /** A small thing that passes through one hand meanwhile. */
+  thing?: PassingThing;
 }
 /** The same as the server says it: ship-local metres, and metres over the floor. */
 export interface CrewWorkState {
@@ -34,6 +57,7 @@ export interface CrewWorkState {
   x: number;
   y: number;
   heightM: number;
+  thing?: PassingThing;
 }
 /** From the body to its work, as a renderer yaw. Nothing for what it stands on. */
 export const workFacing = (
@@ -54,6 +78,7 @@ export function shownWork(
     work && {
       kind: work.kind,
       key: work.key,
+      thing: work.thing,
       at: Vector3.TransformCoordinates(
         new Vector3(work.x, floorM + work.heightM, -work.y),
         ship.computeWorldMatrix(),
@@ -61,20 +86,39 @@ export function shownWork(
     }
   );
 }
-/** A push that was over before this body came into sight is not shown again. */
+/** Over by itself: a push, and what is put away or taken out. */
+export const isShortWork = (kind: string) =>
+  /^(touch|stow|fetch|take|give)$/.test(kind);
+/** What was over before this body came into sight is not shown again. */
 export function createWorkSight() {
   let first = true,
-    old: string | undefined;
+    old: string | undefined,
+    passed: string | undefined;
   return (work: CrewWorkState | undefined) => {
-    if (first && work?.kind === "touch") old = work.key;
+    if (first && work) {
+      if (isShortWork(work.kind)) old = work.key;
+      passed = work.thing?.key;
+    }
     first = false;
-    return work?.key === old ? undefined : work;
+    if (work?.key === old) return undefined;
+    return work?.thing && work.thing.key === passed
+      ? { ...work, thing: undefined }
+      : work;
   };
 }
+/** For so many pictures one waits for a crate to open. */
+const ASKS = 240;
+/** What lies on the floor is lower than this over it, metres. */
+const LYING_M = 0.1;
+/** So far below the edge of an open crate the hands go through it, metres. */
+const INTO_M = 0.17;
 /** Below this height over the floor it is done on one knee, metres. */
 const KNEEL_M = 0.5;
 /** The hand is on the thing for so long in one touch, and gets there and back in so long. */
 const TOUCH_S = 0.5,
+  /** So long, and to so near by, a body afloat comes first. Metres and seconds. */
+  COMES_S = 1.2,
+  NEAR_BY_M = 0.62,
   TAKE_S = 0.42;
 /** From the grip to the finger tips, and to the working end of a hand tool. */
 const TIP = 0.09,
@@ -272,6 +316,51 @@ function workHands(
         };
       return hands;
     }
+    case "talk": {
+      // A few beats with an open hand, then it hangs and one listens.
+      const side = one ?? "R",
+        s = side === "R" ? 1 : -1,
+        phrase = t % 5.2;
+      if (phrase > 2.9) return hands;
+      const beat = Math.abs(Math.sin(phrase * 3.3)),
+        wide = smooth(Math.sin(phrase * 1.1));
+      hands[side] = {
+        at: reach(
+          side,
+          new Vector3(s * (0.2 + wide * 0.1), 0.86 + beat * 0.055, -0.27),
+        ),
+        fingers: [-s * 0.25 + wide * s * 0.35, 0.25 + beat * 0.2, -1],
+        palm: [-s * 0.55, 0.8, 0],
+      };
+      return hands;
+    }
+    case "read": {
+      // Along a line, then the next one; now and then only the eyes go on.
+      const side = one ?? "R",
+        line = t % 1.7,
+        row = Math.floor(t / 1.7) % 4,
+        // Below the eyes, or the hand is before the face.
+        low = Math.min(0, 1 - to.y);
+      if (row === 3) return hands;
+      hands[side] = {
+        at: reach(
+          side,
+          near(
+            -0.1 + 0.2 * smooth(line / 1.4),
+            0.08 + low - row * 0.07,
+            TIP + 0.02,
+          ),
+        ),
+        fingers: dir(0, 0.35, 1),
+        palm: dir(side === "R" ? -0.2 : 0.2, -0.9, 0.3),
+      };
+      return hands;
+    }
+    case "stow":
+    case "fetch":
+    case "take":
+    case "give":
+      return hands;
   }
 }
 
@@ -306,24 +395,59 @@ export function createReach(joints: ReadonlyMap<string, TransformNode>) {
 export function createCrewWork(
   root: TransformNode,
   joints: ReadonlyMap<string, TransformNode>,
+  shown?: (meshes: AbstractMesh[]) => void,
 ) {
   const node = (name: string) => joints.get(name);
   const grips = { R: node("prop.R"), L: node("prop.L") };
   if (!grips.R || !grips.L) return;
   const hands = createHands(root, { R: grips.R, L: grips.L }, TAKE_S);
-  const reach = createReach(joints);
+  const reach = createReach(joints),
+    passes = createPassingThing(root, { R: grips.R, L: grips.L }, shown);
   const inverse = new Matrix(),
     to = new Vector3();
   let key: string | undefined,
     clock = 0,
+    coming = 0,
     lean = 0;
+  /** The crate that is searched, open for as long as that. */
+  let opened: { key: string; asks: number; here?: OpenedHere } | undefined;
+  const over = (work: VoxelCrewWork) =>
+    work.key === key &&
+    clock >
+      (work.kind === "touch"
+        ? TOUCH_S
+        : /^(take|give)$/.test(work.kind)
+          ? PASS_LOW.over
+          : (ownOf(work)?.s ?? Infinity));
+  const openFor = (work: VoxelCrewWork | undefined) => {
+    // Also for one thing out of a storage, but not for one that lies beside it.
+    const goesIn =
+      work?.kind === "search" ||
+      (!!work &&
+        /^(take|give)$/.test(work.kind) &&
+        work.at.y - root.getAbsolutePosition().y > LYING_M);
+    const searched = goesIn && work && !over(work) ? work : undefined;
+    if (opened?.key !== searched?.key) {
+      opened?.here?.release();
+      opened = searched && { key: searched.key, asks: 0 };
+    }
+    if (!searched || !opened || opened.here || opened.asks >= ASKS) return;
+    // It may still be on its way into the picture.
+    if (opened.asks++ % 8 === 0)
+      opened.here = openings(root.getScene()).open(
+        searched.at,
+        root.getAbsolutePosition(),
+      );
+  };
   const place = (work: VoxelCrewWork) => {
     root.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(work.at, inverse, to);
   };
-  const over = (work: VoxelCrewWork) =>
-    work.key === key &&
-    clock > (work.kind === "touch" ? TOUCH_S : (ownOf(work)?.s ?? Infinity));
+  /** From the shoulders, over the floor. */
+  const awayFrom = (at: Vector3) => {
+    const from = node("upper_arm.R")?.computeWorldMatrix(true).getTranslation();
+    return from ? Math.hypot(at.x - from.x, at.z - from.z) : 0;
+  };
   let reaches = 0;
   /** What the hands still do by themselves, one after the other. */
   let mine: VoxelCrewWork[] = [];
@@ -361,7 +485,13 @@ export function createCrewWork(
     },
     /** Low things are worked on from one knee. */
     kneels(work: VoxelCrewWork | undefined) {
-      if (!work || work.kind === "touch" || ownOf(work)) return false;
+      if (!work || ownOf(work)) return false;
+      if (/^(take|give)$/.test(work.kind)) {
+        const pass = passes.passing;
+        return !!pass?.low && pass.t < pass.times.holds;
+      }
+      if (/^(talk|read)$/.test(work.kind) || isShortWork(work.kind))
+        return false;
       place(work);
       return to.y < KNEEL_M;
     },
@@ -371,7 +501,12 @@ export function createCrewWork(
     },
     /** The hands are on their way to a thing or at it. */
     get busy() {
-      return hands.part("R") > 0 || hands.part("L") > 0;
+      return (
+        !!opened ||
+        !!passes.passing ||
+        hands.part("R") > 0 ||
+        hands.part("L") > 0
+      );
     },
     /** `one`: the only hand that is free, or the one with the tool. `afloat`: no feet on the
      * floor to lean from. */
@@ -384,13 +519,25 @@ export function createCrewWork(
     ) {
       if (work && work.key !== key) {
         key = work.key;
-        clock = 0;
+        clock = coming = 0;
       }
-      clock += dt;
+      // Afloat the hand pushes once the body has come near enough.
+      const comes =
+        !!work &&
+        afloat &&
+        work.kind === "touch" &&
+        clock < TOUCH_S / 2 &&
+        coming < COMES_S &&
+        awayFrom(work.at) > NEAR_BY_M;
+      if (comes) coming += dt;
+      else clock += dt;
+      openFor(still ? undefined : work);
       let goal: Hands = {},
         leans = 0;
       if (work && !over(work)) {
         place(work);
+        if (opened?.here?.opening.way === "lid")
+          to.y -= INTO_M * opened.here.opening.part();
         if (to.z < BEHIND) {
           goal = workHands(work.kind, still ? 0 : clock, to, one, (side, at) =>
             reach(side, at, inverse),
@@ -400,13 +547,55 @@ export function createCrewWork(
             Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
               (work.kind === "touch" ? 0 : 0.06),
           );
-          if (afloat || ownOf(work)) leans = 0;
+          if (afloat || ownOf(work) || /^(stow|fetch)$/.test(work.kind))
+            leans = 0;
         }
+      }
+      // One hand leaves what it does for the thing that goes through it.
+      const place3 = work && !afloat ? work.at : undefined;
+      if (work) place(work);
+      if (opened?.here?.opening.way === "lid")
+        to.y -= INTO_M * opened.here.opening.part();
+      passes.step(
+        dt,
+        still ? undefined : work?.thing,
+        one ?? "R",
+        place3,
+        Math.max(0, to.y),
+      );
+      const pass = passes.passing,
+        goes = pass && passingHand(pass, to);
+      if (pass && goes) {
+        const s = pass.side === "R" ? 1 : -1;
+        goal[pass.side] = {
+          at: reach(pass.side, goes.at, inverse),
+          fingers: !goes.there
+            ? [-s * 0.3, -0.75, -0.6]
+            : pass.low
+              ? [0, -0.8, -0.6]
+              : [0, -0.15, -1],
+          palm: goes.there && !pass.low ? [-s * 0.4, 0.9, 0] : [-s, -0.4, 0.2],
+        };
+        if (goes.there)
+          leans = Math.max(
+            leans,
+            Math.min(
+              LEAN_MOST,
+              Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
+                (pass.low ? 0.3 : 0.08),
+            ),
+          );
       }
       lean += (leans - lean) * (1 - Math.exp((-Math.LN2 * dt) / 0.12));
       if (lean < 0.002 && !leans) lean = 0;
       hands.step(dt, goal, undefined);
     },
     guide: (side: Side) => hands.guide(side),
+    /** Once the arms are where they go. */
+    follow: () => passes.follow(),
+    dispose() {
+      openFor(undefined);
+      passes.stop();
+    },
   };
 }

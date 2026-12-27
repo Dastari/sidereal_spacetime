@@ -40,7 +40,10 @@ import {
   createEvaBodyPresentation,
   type EvaCrewHandle,
 } from "../../packages/render/src/eva/eva-body";
-import type { CrewWorkKind } from "@sidereal/render/crew/crew-work";
+import {
+  readPassing,
+  type CrewWorkKind,
+} from "@sidereal/render/crew/crew-work";
 import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
@@ -73,7 +76,14 @@ type RouteStep = {
   /** The medkit in use during this step only, as the server reports it to the game. */
   medkit?: string;
   /** What the hands are busy with, metres from the body as it looks along +y. */
-  work?: { kind: string; ahead?: number; right?: number; height?: number };
+  work?: {
+    kind: string;
+    ahead?: number;
+    right?: number;
+    height?: number;
+    /** What goes through a hand: `+` or `-` before its definition. */
+    thing?: string;
+  };
   /** What it has in the arms: `crate:small` or `item:<definition id>`, with `/1` for one arm. */
   load?: string;
   /** The same thing on the floor, metres from the body as it looks along +y, in half metres. */
@@ -447,7 +457,8 @@ async function main() {
   // y = -range and +range, then snaps back; the game derives walking from displayed movement.
   let blows = 1n;
   let works = 0,
-    working: string | undefined;
+    working: string | undefined,
+    passed: string | undefined;
   let lifts = 0,
     lifted: string | undefined,
     onFloor: string | undefined;
@@ -480,7 +491,8 @@ async function main() {
           ? [
               {
                 ...{ id: "review", definitionId: look, reachable: true },
-                ...{ localX: x, localY: y },
+                // On the plates, as the server says it.
+                ...{ localX: x, localY: y, elevationM: 0.1875 },
               },
             ]
           : [],
@@ -607,6 +619,14 @@ async function main() {
             y: state.localY + ahead,
             heightM: height,
           },
+        });
+        world.update({ ...state });
+      }
+      if (step.work?.thing !== passed) {
+        passed = step.work?.thing;
+        const thing = readPassing(passed, BigInt(++works));
+        Object.assign(state, {
+          work: state.work && { ...state.work, thing },
         });
         world.update({ ...state });
       }

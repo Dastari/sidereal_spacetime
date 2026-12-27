@@ -147,6 +147,29 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
   expect(hand("R").z - seam.z).toBeLessThan(0.34);
   step({ hold: hull, combat: true, work }, 60, up);
   expect(Math.abs(hand("L").z - plates)).toBeGreaterThan(0.15);
+  // From a metre away it pulls itself to a button first, and only then the hand pushes.
+  const distant = new Vector3(position.x, 1.1, position.z - 1.25),
+    push = { kind: "touch", key: "c", at: distant } as const;
+  let closest = Infinity;
+  const ship = new TransformNode("ship", scene);
+  const outside = () => {
+    const eva = poseOutside<VoxelCrewEva & { localHeading: number }>(
+      {
+        ...{ phase: "free", forward: 0, strafe: 0, turn: 0, localHeading: 0 },
+        ...{ walking: false, cycling: false },
+      },
+      position,
+      ship,
+      { work: push },
+    );
+    body.update(eva, 0.016);
+    crew.root.rotation.y = eva.localHeading;
+    crew.setSeatContact(undefined);
+    closest = Math.min(closest, Vector3.Distance(hand("R"), distant));
+    return eva;
+  };
+  step({ work: push }, 100, outside(), outside);
+  expect(closest).toBeLessThan(0.17);
 }, 30000);
 
 it("rights a body for what its hands do and turns it there, but not for the jets or a gun", () => {

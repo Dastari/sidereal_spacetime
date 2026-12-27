@@ -956,7 +956,11 @@ export function writeScopedReceipt(
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
-  const mover = activeCharacterFor(ctx.db, ctx.sender)?.id;
+  const body = activeCharacterFor(ctx.db, ctx.sender),
+    mover = body?.id;
+  const definitionId = ctx.db.inventoryItem.id.find(
+    request.itemId,
+  )?.definitionId;
   const repo = buildCargoRepo(ctx, reader, mover, request.operationId);
   const affectedRoots = [
     reader.rootForContainer(request.sourceContainerId),
@@ -1014,7 +1018,33 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
       settleWornHealth(ctx, mover);
     }
     for (const id of affectedRoots) fitLocker(ctx, id);
+    if (body && definitionId)
+      showHand(ctx, body, definitionId, {
+        from:
+          aboard(request.sourceContainerId) &&
+          reader.rootForContainer(request.sourceContainerId),
+        to:
+          aboard(request.destinationContainerId) &&
+          reader.rootForContainer(request.destinationContainerId),
+      });
   }
+}
+/** Out of a storage or into it, with the hand on it. Nothing for what stays in the own bags. */
+export function showHand(
+  ctx: Context,
+  body: Parameters<typeof showPassing>[1],
+  definitionId: string,
+  { from, to }: { from?: string; to?: string },
+) {
+  const storageId = to || from;
+  if (storageId)
+    showPassing(
+      ctx,
+      body,
+      to ? "give" : "take",
+      definitionId,
+      placeAtStorage(ctx, body, storageId),
+    );
 }
 /** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
 export function equipScopedCargoItem(
@@ -1074,6 +1104,12 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
     if (actor) {
       settleRacks(ctx, actor.id, racks);
       for (const id of affectedRoots) fitLocker(ctx, id);
+      const put =
+        "itemId" in request && ctx.db.inventoryItem.id.find(request.itemId);
+      if (put)
+        showHand(ctx, actor, put.definitionId, {
+          from: reader.rootForContainer(request.sourceContainerId),
+        });
       for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
         if (item.equipmentSlot && !wornBefore.has(item.id)) {
           requireItemLevel(ctx, actor.id, item);
@@ -1856,3 +1892,4 @@ export function ownShipInventoryGrants(ctx: ReadContext) {
     }
   return [...out.values()];
 }
+import { placeAtStorage, showPassing } from "./crew-work";

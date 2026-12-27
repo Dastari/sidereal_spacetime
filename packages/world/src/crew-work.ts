@@ -17,6 +17,13 @@ import { seesOutside } from "./eva";
 import { spaceObserver } from "./shared-world-views";
 import { shipMotionOf } from "./ship-motion";
 import { worldToShip } from "@sidereal/sim/eva";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+  projectCargoFootprintToShipLocal,
+} from "@sidereal/sim/cargo-containers";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { shipPrefabBinding } from "./ship-logic";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -30,7 +37,14 @@ export const CREW_WORK_KINDS: ReadonlySet<string> = new Set([
   "mend",
   "pick",
   "cut",
+  /** With somebody, and before something to read. */
+  "talk",
+  "read",
 ]);
+/** What only the server says: a load has gone into a storage or come out of it. */
+export type LoadWork = "stow" | "fetch";
+/** And a small thing, with one hand: up from where it was, or put there. */
+export type HandWork = "take" | "give";
 /** Nobody works on something further away than this, metres. */
 const REACH_M = 3.5,
   HIGHEST_M = 3;
@@ -83,9 +97,82 @@ export function beginCrewWork(
   const table = ctx.db.crewWork;
   if (!table) return;
   const startedMicros = ctx.timestamp.microsSinceUnixEpoch;
-  const row = { characterId: id, shipId, kind, x, y, heightM, startedMicros };
+  const row = {
+    ...{ characterId: id, shipId, kind, x, y, heightM, startedMicros },
+    ...{ thing: "", passedMicros: 0n },
+  };
   if (table.characterId.find(id)) table.characterId.update(row);
   else table.insert(row);
+}
+
+/** How high hands reach into furniture, metres over the floor. */
+const SHELF_M = 0.9,
+  /** As far as a load is in from the side of a crate. */
+  EDGE_M = 0.25;
+/** Where hands go to a storage: its nearest part, not its middle, for a long crate is served where the
+ * body stands. */
+export function placeAtStorage(
+  ctx: Pick<Context, "db">,
+  actor: { localX: number; localY: number },
+  storageId: string,
+) {
+  const box = ctx.db.inventoryContainer.id.find(storageId),
+    crate = ctx.db.shipCargoContainer?.id.find(storageId),
+    spec = crate && cargoContainerSpec(crate.sizeClass);
+  if (!box) return undefined;
+  if (!crate || !spec)
+    return { at: [box.localX, box.localY] as const, heightM: SHELF_M };
+  const { width, height } = cargoFootprintForRotation(
+      spec,
+      crate.quarterTurns,
+    )!,
+    binding = shipPrefabBinding(ctx.db, crate.shipId),
+    corners = projectCargoFootprintToShipLocal({
+      ...{ x: crate.x, y: crate.y, width, height, quarterTurns: 0 },
+      prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
+    }).cellPolygonM;
+  const near = (axis: 0 | 1, n: number) => {
+    const all = corners.map((c) => c[axis]);
+    return Math.max(
+      Math.min(...all) + EDGE_M,
+      Math.min(Math.max(...all) - EDGE_M, n),
+    );
+  };
+  return {
+    at: [near(0, actor.localX), near(1, actor.localY)] as const,
+    heightM: crate.baseZM + spec.heightM / 2,
+  };
+}
+
+/** One shows what passes through the hands at most this often: a whole locker is emptied in one go. */
+const PASS_MICROS = 700_000n;
+/**
+ * For everybody's eyes: a thing in the hand, out of a storage or into it, up from the floor or down to
+ * it, over a counter. Whoever has a window open there stays at that; without one the body turns to the
+ * place for a moment.
+ */
+export function showPassing(
+  ctx: Context,
+  actor: { id: string; shipId: string; localX: number; localY: number },
+  way: HandWork,
+  definitionId: string,
+  place?: ReturnType<typeof placeAtStorage>,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    old = ctx.db.crewWork?.characterId.find(actor.id);
+  if (!ctx.db.crewWork || (old && now < old.passedMicros + PASS_MICROS)) return;
+  const passed = {
+    thing: (way === "take" ? "+" : "-") + definitionId,
+    passedMicros: now,
+  };
+  if (old && /^(search|type|talk|read)$/.test(old.kind)) {
+    ctx.db.crewWork.characterId.update({ ...old, ...passed });
+    return;
+  }
+  if (!place) return;
+  beginCrewWork(ctx, actor, way, place.at, place.heightM);
+  const row = ctx.db.crewWork.characterId.find(actor.id)!;
+  ctx.db.crewWork.characterId.update({ ...row, ...passed });
 }
 
 /** Hands down again: it is done, or the body walks on or falls. */
@@ -101,6 +188,8 @@ export const crewWorkProjection = t.row("CrewWorkReading", {
   y: t.f32(),
   heightM: t.f32(),
   startedMicros: t.u64(),
+  thing: t.string(),
+  passedMicros: t.u64(),
 });
 /** The own body and the others the caller sees. Reads nobody's position while nobody else there is
  * at work. */

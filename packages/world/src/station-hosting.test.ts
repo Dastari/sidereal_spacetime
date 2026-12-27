@@ -51,6 +51,7 @@ import { ownItemEffects, ownItemRolls } from "./item-rolls";
 type Row = Record<string, any>;
 
 const PRIMARY: Record<string, string> = {
+  crewWork: "characterId",
   worldSystem: "id",
   ship: "id",
   shipWorldMotion: "shipId",
