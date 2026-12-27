@@ -687,10 +687,18 @@ export function createBuildSite(input: {
     if (spare && spare.powerKw < 0) {
       const load = Math.ceil(lineLoadKw(need));
       const free = Math.max(0, Math.floor(spare.powerKw + lineLoadKw(need)));
+      if (budget?.station)
+        return `Not enough power. This needs ${load} kW and the station has ${free} kW left. Open “Build on this station” to add power generation.`;
       return `Not enough power: ${it} ${needs} ${load} kW, and the ship has ${free} kW left. Put in a reactor at a Ship Hall.`;
     }
-    if (spare && spare.heatKw < 0)
+    if (spare && spare.heatKw < 0) {
+      if (budget?.station) {
+        const missing = -spare.heatKw;
+        const need = budget.station.radiatorKw >= missing ? "a coolant pump" : budget.station.pumpKw >= missing ? "a radiator" : "a coolant pump and a radiator";
+        return `The station needs ${Math.ceil(missing)} kW more cooling. Open “Build on this station” to add ${need}.`;
+      }
       return `Not enough cooling: with ${it === "it" ? "it" : "them"} the ship gets ${Math.ceil(-spare.heatKw)} kW more heat than it can carry away. Put in a radiator at a Ship Hall.`;
+    }
     const machines = [layout, ...elsewhere].reduce(
       (n, line) => n + line.machines.length,
       0,

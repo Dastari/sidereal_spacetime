@@ -1,5 +1,6 @@
 /** What a ship has left for production machines (#1353). No fixed number of machines:
  * the room, the power and the cooling of the ship are the limit. */
+import { SHIP_THERMAL_MODEL } from "@sidereal/content/ship-components";
 import { CRANE_POWER_KW } from "@sidereal/content/gantry";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
@@ -16,6 +17,9 @@ export type MachineBudget = {
   heatKw: number;
   /** Heat of the reactors for each kW that they make. */
   heatPerKw: number;
+  /** Extra heat each half of the station cooling loop can handle on its own. */
+  station?: { radiatorKw:number; pumpKw:number };
+
 };
 type Standing = Pick<FactoryLayout, "machines" | "pieces" | "overhead">;
 
@@ -26,7 +30,7 @@ export function machineBudget(
   catalogRevision: string,
 ): MachineBudget {
   const input = prefabShipSystemsInput(doc, catalogRevision);
-  const { power, heat } = compileShipSystems(input);
+  const { power, heat, coolant } = compileShipSystems(input);
   const parts = new Map(input.catalog.components.map((c) => [c.id, c]));
   const reactorHeat = input.components.reduce((sum, { componentId }) => {
     const part = parts.get(componentId);
@@ -35,6 +39,10 @@ export function machineBudget(
       : sum;
   }, 0);
   return {
+    ...(doc.station && {station:{
+      radiatorKw:heat.radiatorKw - heat.pumpLimitedKw,
+      pumpKw:coolant.supplyLps * SHIP_THERMAL_MODEL.coolantKwPerLps - heat.pumpLimitedKw,
+    }}),
     powerKw: power.generationKw - power.modes.cruise.demandKw,
     heatKw: heat.modes.cruise.balanceKw,
     heatPerKw: power.generationKw ? reactorHeat / power.generationKw : 0,
