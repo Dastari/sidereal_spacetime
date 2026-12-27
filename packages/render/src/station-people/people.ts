@@ -89,6 +89,7 @@ export interface PersonSpot {
   };
 }
 export interface PeopleFrame {
+  gesture?: (id: string, x: number, y: number) => void;
   deck: number;
   /** The player first. */
   people: readonly { id: string; at: StationPoint }[];
@@ -137,6 +138,7 @@ export function createStationPeople(
   interface One {
     spot: PersonSpot;
     mind: Mind;
+    gesture?: number;
     body?: LivingBody;
     waking: boolean;
     unseen: number;
@@ -576,6 +578,18 @@ export function createStationPeople(
           bought: frame.sold.has(spot.npc.id) ? player.id : undefined,
           chat: chatOf(one),
         });
+        const gesture = mind.act.gesture;
+        if (
+          seen &&
+          !frame.onlyCamera &&
+          !walks &&
+          one.body &&
+          m < 6 &&
+          gesture?.hands &&
+          gesture.count !== one.gesture
+        )
+          frame.gesture?.(spot.npc.id, spot.at[0], spot.at[1]);
+        one.gesture = gesture?.count;
         const wished = walks ? undefined : mind.wish();
         if (starts && noise) {
           // Nobody ends a greeting first, or the job in hand.

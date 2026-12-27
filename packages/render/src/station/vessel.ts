@@ -227,6 +227,10 @@ export function createStationVessel(
   const armoury = attachStationArmoury(scene, view);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
+  let gestures: { id: string; x: number; y: number }[] | undefined;
+  const gesture = (id: string, x: number, y: number) => {
+    (gestures ??= []).push({ id, x, y });
+  };
   const cameras = attachStationCameras(
     scene,
     parent,
@@ -329,7 +333,8 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
-      state.stationAudio?.({ ...ways.moment(at), faults });
+      state.stationAudio?.({ ...ways.moment(at), faults, gestures });
+      gestures = undefined;
       faults = [];
     },
     /** What the prediction must not mistake for a relocation: the deck changes
@@ -526,6 +531,7 @@ export function createStationVessel(
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
+          gesture: live && state.stationAudio ? gesture : undefined,
           deck: frame.deck,
           people: [
             { id: "self", at: [at.x, at.y] },

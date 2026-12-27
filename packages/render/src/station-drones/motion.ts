@@ -10,6 +10,7 @@ import { DRONES, type DroneType } from "@sidereal/sim/drones";
 export interface DroneRow {
   id: string;
   droneType: string;
+  level?: number;
   x: number;
   y: number;
   /** Clockwise from north, like every aim angle of the game. */
