@@ -82,6 +82,8 @@ it("a screen hangs there while its own wall stands, whatever the wall across doe
     camera = new ArcRotateCamera("player", 0, 1, 12, Vector3.Zero(), scene),
     screens = attachStationScreens(scene, root, view),
     wall = stationScreens(id).find((s) => s.id === "screen-hq-wall")!;
+  camera.target.set(wall.at[0], wall.at[2], -wall.at[1]);
+  camera.getViewMatrix(true);
   /** The player's camera stands on that side of the room. */
   const hangs = (toCamera: [number, number]) => {
     view.update({

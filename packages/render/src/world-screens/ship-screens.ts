@@ -83,7 +83,7 @@ export function createShipScreens(
     made = documentJson;
     const doc = planOf(documentJson),
       list = doc && shipScreens(doc);
-    if (!doc || !list?.length) return;
+    if (!doc || !list) return;
     owner = { kind: "ship", id: doc.id };
     if (pageDrawing) {
       places = shipPageScreens(doc);
@@ -157,11 +157,13 @@ export function createShipScreens(
       now = f.nowMs;
       // Only who has the ship reads its figures. Without power every glass is dark.
       const drawn = pages?.frame({
-        list: places
-          .filter(({ page }) =>
-            page === "cameras"
-              ? state.outside !== "no-signal"
-              : state.inside === "live",
+        list: [...places, ...(f.pages?.machines ?? [])]
+          .filter(
+            ({ page }) =>
+              page === "machine" ||
+              (page === "cameras"
+                ? state.outside !== "no-signal"
+                : state.inside === "live"),
           )
           .map((place) => pageScreen(place, owner, f.pages)),
         ...{ used: f.pages?.used, camera: f.camera, nowMs: f.nowMs },

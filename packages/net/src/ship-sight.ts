@@ -65,6 +65,8 @@ export const RENEW_SPREAD_MS = 60_000;
 const RETRY_MS = 5_000;
 /** Said that all areas have answered, and the server still brings everything itself: said again. */
 const SAY_AGAIN_MS = 4_000;
+/** area-passes.ts accepts one changed centre per second per connection. */
+const NEXT_CENTRE_MS = 1_000;
 
 const same = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true;
@@ -448,6 +450,9 @@ function createShipSight(connection: SightConnection) {
   /** What the server was told last. It counts there only for the cells next to that middle, so a page
    * that waits too long for a new area gets everything from `near_*` again without a word. */
   let said: { what: string; at: number } | undefined;
+  let cooling = false,
+    centrePending = false;
+  let resume: ReturnType<typeof setTimeout> | undefined;
   function sayReady() {
     if (disposed || !resources || connection.isActive === false) return;
     const passes = [...ownAreaPasses.iter()];
@@ -472,18 +477,36 @@ function createShipSight(connection: SightConnection) {
       (now - said.at < SAY_AGAIN_MS || !nearShipMotion.count())
     )
       return;
+    if (cooling) {
+      centrePending = true;
+      return;
+    }
     said = { what, at: now };
-    say({ since, cellX, cellY });
+    // Start the interval at the answer, so even a delayed request cannot bunch
+    // up with the next one. Re-read the current passes instead of queuing cells.
+    cooling = true;
+    void say({ since, cellX, cellY }).then(() => {
+      if (disposed) return;
+      resume = setTimeout(() => {
+        cooling = false;
+        if (centrePending) {
+          centrePending = false;
+          sayReady();
+        }
+      }, NEXT_CENTRE_MS);
+    });
   }
   /** One of the areas ended: the server brings everything again until all have answered. */
   function takeBack() {
     if (!said) return;
     said = undefined;
-    say({ since: 0n, cellX: 0n, cellY: 0n });
+    void say({ since: 0n, cellX: 0n, cellY: 0n });
   }
   function say(what: { since: bigint; cellX: bigint; cellY: bigint }) {
     stats.ready = what.since !== 0n;
-    void connection.reducers.sayAreasReady(what).catch(() => {
+    const announcement = said;
+    return connection.reducers.sayAreasReady(what).catch(() => {
+      if (disposed || said !== announcement) return;
       // Not heard, too often, or not the areas of now.
       said = undefined;
       stats.ready = false;
@@ -567,6 +590,7 @@ function createShipSight(connection: SightConnection) {
     for (const remove of removers) remove();
     clearTimeout(holdTimer);
     clearTimeout(retry);
+    clearTimeout(resume);
     for (const { renewal } of areas.values()) clearTimeout(renewal);
     areas.clear();
     leaving.clear();
