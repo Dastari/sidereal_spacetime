@@ -442,6 +442,72 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   expect(words).toContain("EDGE");
 });
 
+it("keeps the rocks of a ping in their place, names only a few, and leaves nothing when its light is out", () => {
+  const rock = (i: number, x: number, y: number, pingS = 3) => ({
+      ...{ contactId: "rock" + i, x, y, pingS, channel: "Rock" },
+      ...{ faction: "Unknown", hostile: false, atWar: false },
+      ...{ platform: false, station: false },
+    }),
+    survey = {
+      ...{ detail: new Map(), overview: new Map(), ready: true },
+      ...{ focus: vi.fn(), dispose: vi.fn() },
+      scanner: { arcs: [], gravity: [], echoes: [rock(1, 400, 400)] },
+    } satisfies Survey,
+    { show, words, menu, has } = open({ chart: () => survey }, {}),
+    rocks = () => [...new Set(words.filter((w) => w.includes("ROCK")))];
+  expect(rocks()).toEqual(["ROCK · ~600 m"]);
+  // Four metres to a pixel: the second one is in the same spot.
+  survey.scanner.echoes = [rock(1, 400, 400), rock(2, 440, 400)];
+  show();
+  expect(rocks()).toEqual(["2 ROCKS · ~600 m"]);
+  survey.scanner.echoes = [0, 1, 2, 3, 4, 5].map((i) =>
+    rock(i, 300 * (i % 3) - 900, i < 3 ? 400 : 700),
+  );
+  show();
+  expect(rocks()).toEqual([]);
+  // Each can still be pointed at, where it really is.
+  menu(500 - 900 / 4, 320 - 400 / 4);
+  expect(show()).toContain("ROCK · ~1 km");
+  expect(has("chart-menu-waypoint")).toBe(true);
+  // The server takes them away a moment after their light is gone.
+  survey.scanner.echoes = [rock(1, 400, 400, 0)];
+  show();
+  show();
+  expect(rocks()).toEqual([]);
+});
+
+it("moves the name of a station aside for the marks of a ping once, and not back when they are gone", () => {
+  const survey = {
+      ...{ detail: new Map(), overview: new Map(), ready: true },
+      ...{ focus: vi.fn(), dispose: vi.fn() },
+      scanner: { arcs: [], gravity: [], echoes: [] as object[] },
+    },
+    stations = [{ id: "k", kind: "station", name: "Keystone", x: 0, y: 800 }],
+    { show, boxes } = open(
+      { chart: () => survey as unknown as Survey },
+      { tactical: { ...tactical, stations } as GameUIState["tactical"] },
+    ),
+    name = () => {
+      const { x, y } = boxes.find((b) => b.text === "KEYSTONE")!;
+      return { x, y };
+    },
+    first = name();
+  // A wreck in the middle of that name, four metres to a pixel.
+  survey.scanner.echoes = [
+    {
+      ...{ contactId: "w", channel: "Wreck", pingS: 3, faction: "Unknown" },
+      ...{ x: (first.x - 465) * 4, y: (320 - first.y - 6) * 4 },
+      ...{ hostile: false, atWar: false, platform: false, station: false },
+    },
+  ];
+  show();
+  const aside = name();
+  expect(aside).not.toEqual(first);
+  survey.scanner.echoes = [];
+  show();
+  expect(name()).toEqual(aside);
+});
+
 it("writes no name over another on a phone, and always that of the own ship and of the task (#1868)", () => {
   // A dozen things within a few hundred metres, with 25 metres to a pixel.
   const at = (i: number) => ({
