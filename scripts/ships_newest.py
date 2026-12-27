@@ -69,7 +69,8 @@ def record(args, row):
     op = require_operation_id(row.get('pending') or operation(args, row))
     found = sql(args.server, args.database,
                 f"SELECT kind, summary_json FROM ship_operator_operation WHERE operation_id = '{op}'")
-    if found and found[0]['kind'] == 'upgrade-prefab':
+    expected = 'first-crate' if row.get('then', row['action']) == 'crate' else 'upgrade-prefab'
+    if found and found[0]['kind'] == expected:
         return json.loads(found[0]['summary_json'])
     if found:
         raise ValueError(f"{op} stopped or reused ({found[0]['kind']}). Inspect again.")
@@ -122,6 +123,18 @@ def verify(args, saved):
             continue
         summary = record(args, row) if row['action'] != 'current' else None
         check(row['action'] == 'current' or summary, row['reason'] or 'missing applied operation')
+        first_crate = (summary or {}).get('firstCrate')
+        if row.get('then', row['action']) == 'crate':
+            check(bool(first_crate) and summary['shipId'] == sid, 'missing crate decision')
+            summary = None  # No hull upgrade or inventory displacement.
+            for crate in before['ship_cargo_container']:
+                if crate['ship_id'] == sid:
+                    check(keyed(after['ship_cargo_container']).get(crate['id']) == crate,
+                          'existing cargo changed ' + crate['id'])
+        if first_crate and first_crate.get('containerId'):
+            cid = first_crate['containerId']
+            check(keyed(after['ship_cargo_container']).get(cid, {}).get('ship_id') == sid
+                  and scopes.get(cid, {}).get('lifecycle') == 'active', 'missing cargo crate ' + cid)
         expected = row.get('target')
         if summary:
             check(summary['source']['blueprintSha256'] == row['source'] and summary['familyPin'] == expected,
@@ -143,8 +156,8 @@ def verify(args, saved):
         if summary:
             a = summary['pose']
             check(a['systemId'] == b.get('system_id'), 'system changed')
-        if row['action'] == 'current' and a and (math.hypot(a['vx'], a['vy']) > 0.05 or abs(a['omega']) > 0.01):
-            check(a['system_id'] == b.get('system_id'), 'moving ship changed system')
+        if row['action'] in ('current', 'crate') and a and (math.hypot(a['vx'], a['vy']) > 0.05 or abs(a['omega']) > 0.01):
+            check(a.get('system_id', a.get('systemId')) == b.get('system_id'), 'moving ship changed system')
         elif a and b:
             displacement = math.hypot(a['x'] - b['x'], a['y'] - b['y'])
             turn = math.remainder(a['heading'] - b['heading'], 2 * math.pi)
@@ -199,9 +212,12 @@ def verify(args, saved):
                          container=i['container_id'], name=containers[i['container_id']]['name'],
                          location=containers[i['container_id']]['ship_id']) for i in entries.values()]
         ships.append(dict(shipId=sid, name=row.get('name'), action=row['action'], pin=expected,
-                          containersBefore=len(old_boxes), containersAfter=len(boxes),
+                          firstCrate=first_crate, containersBefore=len(old_boxes), containersAfter=len(boxes),
                           before=manifest(old_items, old_boxes), after=manifest(items, boxes)))
+    no_room = [dict(shipId=row['shipId'], name=row['name']) for row in ships
+               if (row['firstCrate'] or {}).get('status') == 'no room']
     return dict(ok=not problems and not waiting, waiting=waiting, problems=problems, ships=ships,
+                noRoom=no_room,
                 equipmentBefore=list(worn.values()), equipmentAfter=list(still_worn.values()))
 
 
@@ -214,7 +230,7 @@ def run(args):
         if args.confirm_database != args.database:
             raise ValueError('--confirm-database must match --database')
         plan = inspect(args)
-        todo = [r for r in plan if r['action'] in ('wait', 'upgrade', 'replace')]
+        todo = [r for r in plan if r['action'] in ('wait', 'upgrade', 'replace', 'crate')]
         if not todo:
             return dict(ok=all(r['action'] == 'current' for r in plan), plan=plan)
         for row in todo:

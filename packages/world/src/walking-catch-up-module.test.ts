@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import * as characterPlace from "./character-place";
+import * as inputControl from "./input-control";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -545,4 +546,29 @@ describe("production world module: walking while the world step is late (#435)",
       expect(f.db.evaBody.characterId.find(f.characterId)).toBeTruthy();
     },
   );
+});
+
+test("one lease check per walking repeat, then a fresh check on consumption", () => {
+  const f = aboardBastion();
+  f.send({ dx: 1 });
+  f.wait(100);
+  const record = vi.spyOn(inputControl, "canRecordInput");
+  const consume = vi.spyOn(inputControl, "consumeInputControl");
+  try {
+    const start = f.at();
+    f.send({ dx: 1 });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(consume).not.toHaveBeenCalled();
+    expect(f.at()).toEqual(start);
+    f.step(50);
+    expect(consume).toHaveBeenCalled();
+    expect(f.at()[0]).toBeCloseTo(start[0] + 3 * WALK_STEP_M, 6);
+    f.wait(100);
+    record.mockClear();
+    f.send({ dy: 1 });
+    expect(record).toHaveBeenCalledTimes(2);
+  } finally {
+    record.mockRestore();
+    consume.mockRestore();
+  }
 });

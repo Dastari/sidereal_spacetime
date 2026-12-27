@@ -1,3 +1,4 @@
+import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import { LEVELS } from "@sidereal/content/progression";
 /** Private accepted rows and the same projected build stages as the picture.
  * One listener, one swarm. Never infer a discovery from a row going away. */
@@ -84,7 +85,8 @@ export function workReadings(
         .map((p) => [p.id, p] as const),
     ),
     full: shipId
-      ? db.ownShipMiningNotice.shipId.find(shipId)?.message === "Cargo full"
+      ? db.ownShipMiningNotice.shipId.find(shipId)?.message ===
+        HOLD_REFUSAL.space
       : false,
     holds,
   };

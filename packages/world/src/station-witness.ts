@@ -126,6 +126,25 @@ export function witnesses(
       .filter((w) => inView(w, seen) > 0 && line(w, seen));
   return [
     ...eyesOn(ctx, stationId, station, deck, [{ x, y }], nowMs(ctx)),
+    // Dock workers and visitors at the port can speak for themselves.
+    // Use the same sight as a shopkeeper, at the actual stop on their round.
+    ...(counters && station.plan.id === "nelcynda" && !place.hangarId
+      ? stationPosts(station.plan).flatMap((post): Watcher[] => {
+          if (post.watches || post.cameraDesk) return [];
+          const at = postNow(station, post, nowMs(ctx));
+          return at && at.deck === deck
+            ? [
+                {
+                  id: "post:" + post.id,
+                  kind: "keeper",
+                  x: at.x,
+                  y: at.y,
+                  yaw: -at.facing,
+                },
+              ]
+            : [];
+        })
+      : []),
     ...(counters
       ? keepersOf(station).filter(
           (k) => k.deck === deck && present(ctx, stationId, station, k),
@@ -211,7 +230,8 @@ export function report(
   detail = "",
 ) {
   const { stationId, station, room, deck, x, y } = place;
-  if (!eyes.length || !ctx.db.witnessReport) return;
+  if (station.plan.id === "nelcynda" || !eyes.length || !ctx.db.witnessReport)
+    return;
   const prior = reportOf(ctx, stationId, characterId, kind);
   if (prior && (!prior.sent || prior.room === (room ?? ""))) return prior;
   const list: Eye[] = [];
@@ -349,7 +369,8 @@ export function investigate(
   metres = 0,
 ) {
   const t = ctx.db.witnessReport;
-  if (!t || stationEvacuated(ctx, stationId)) return false;
+  if (station.plan.id === "nelcynda" || !t || stationEvacuated(ctx, stationId))
+    return false;
   const { deck, x, y } = at,
     now = nowMs(ctx),
     room = at.room ?? station.roomAt(deck, x, y)?.id ?? "";

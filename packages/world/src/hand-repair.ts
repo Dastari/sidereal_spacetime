@@ -79,7 +79,7 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
       prefabShipObjects(binding.doc, binding.catalog).find(
         ({ id }) => id === targetId,
       );
-    if (!row || !part) return;
+    if (!row || !part || row.state === "detached") return;
     const [min, , max] = planRectToShip(binding.doc, [
       part.min[0],
       part.min[1],

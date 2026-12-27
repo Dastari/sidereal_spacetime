@@ -100,7 +100,7 @@ export function openComponentControlService(
   function read(): ComponentControlState {
     if (state) return state;
     const reading = options.onStation
-      ? stationControl(db, options.station(), clock())
+      ? stationControl(db, options.station(), clock(), lines)
       : shipControl(db, draft, lines);
     // The lines of a ship are its owner's to lay.
     if (options.onStation || reading.empty || isCrewHere(db))
@@ -286,7 +286,7 @@ export function openComponentControlService(
     error = "";
     refresh();
     try {
-      if (options.onStation) {
+      if (options.onStation && !id.startsWith("machine:")) {
         const row = [...db.ownStationPower.iter()][0];
         if (!row) throw new Error("The panel gives no reading");
         await connection.reducers.setStationSwitch({
@@ -347,7 +347,7 @@ export function openComponentControlService(
   // Batteries run on between two readings, and the character walks.
   const timer = setInterval(refresh, 1000);
   const watched = options.onStation
-    ? [db.ownStationPower]
+    ? [db.ownStationPower, db.visibleFactoryLines]
     : [
         db.ownShipSwitches,
         db.ownShipInventoryGrants,

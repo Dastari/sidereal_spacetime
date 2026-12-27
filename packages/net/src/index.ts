@@ -197,6 +197,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
     ownShipRunningDark: "shipLogic",
+    ownSensorPing: "shipLogic",
+    visibleSensorPings: "shipLogic",
     visibleShipsRunningDark: "shipLogic",
     visibleShipLamps: "shipLogic",
     ownShipScreens: "shipLogic",
