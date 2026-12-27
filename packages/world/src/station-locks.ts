@@ -6,6 +6,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { startWork, copyCard, tap } from "./station-lock-work";
+import { computerAt, consolePanel, computerAction } from "./station-computers";
 import { activeCharacterFor } from "./active-character";
 import { stationPlace } from "./station-visit";
 import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
@@ -155,7 +156,7 @@ export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
       mode: shut ? "Locked" : "Open",
     };
   }
-  return best;
+  return best ?? computerAt(ctx, place);
 }
 
 const modes = ["Open", "Guests", "Crew", "Owner"];
@@ -171,9 +172,15 @@ function options(lock: Lock, staff: boolean) {
     ...(lock.kind === "door" && lock.grade <= lockRules.cutGrade
       ? ["Cut"]
       : []),
-    ...(staff ? ["Repair"] : []),
+    ...(lock.kind === "computer" && lock.powered ? ["Sign in"] : []),
+    ...(staff && lock.kind === "door" ? ["Repair"] : []),
     ...(staff
-      ? ["Issue card", lock.mode === "Locked" ? "Unlock" : "Lock"]
+      ? [
+          "Issue card",
+          ...(lock.kind === "door"
+            ? [lock.mode === "Locked" ? "Unlock" : "Lock"]
+            : []),
+        ]
       : []),
   ];
 }
@@ -201,6 +208,8 @@ export function ownLockPanel(ctx: Read) {
       },
     ];
   }
+  const screen = consolePanel(ctx, actor, lock);
+  if (screen) return [screen];
   const { target, label, grade } = lock;
   return [
     {
@@ -226,6 +235,12 @@ export function operateLock(
   if (!actor?.connected) return deny("Enter the world first");
   const lock = nearbyLock(ctx, actor);
   if (lock && !lock.property && lock.target === args.target) {
+    if (
+      lock.kind === "computer" &&
+      lock.powered &&
+      (args.action === "Sign in" || consolePanel(ctx, actor, lock))
+    )
+      return computerAction(ctx, actor, lock, args.action);
     const work = ctx.db.lockWork?.characterId.find(actor.id);
     if (work && work.target === lock.target) {
       if (args.action === "Stop") {

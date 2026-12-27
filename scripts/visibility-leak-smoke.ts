@@ -107,6 +107,8 @@ const PRIVATE_TABLES = [
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
+  "lock_session",
+  "lock_circuit",
   "lock_work",
   "lock_wear",
   "broken_lock",

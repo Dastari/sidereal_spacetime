@@ -6,6 +6,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
+import { closeConsoles } from "./station-computers";
 import { stepLockWork } from "./station-lock-work";
 import { stepStationPower } from "./station-power";
 import { eraseTestItems } from "./armoury";
@@ -32,6 +33,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationPower(ctx, stationId);
   stepStationDrones(ctx, stationId);
+  closeConsoles(ctx, stationId);
   stepLockWork(ctx, stationId);
   stepStationWatch(ctx, stationId);
   stepStationAlarm(ctx, stationId);
@@ -55,6 +57,7 @@ export function onStationLeave(
   characterId: string,
   _stationId: string,
 ) {
+  ctx.db.lockSession?.characterId.delete(characterId);
   ctx.db.lockWork?.characterId.delete(characterId);
   leaveStationSeat(ctx, characterId);
   eraseTestItems(ctx, characterId);

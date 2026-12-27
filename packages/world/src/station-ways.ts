@@ -51,6 +51,7 @@ import {
   stationPlaceRooms,
   type StationLive,
   type StationPlace as WingPlace,
+  type StationDoorway,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
 import {
@@ -538,6 +539,10 @@ export function stepStationWaysFor(
     else db.stationRoomFight.id.delete(fight.id);
   const rules = checkpointRules(station),
     power = stationPower(ctx, stationId);
+  const held = new Set(doorsHeldOpen(ctx, stationId, station));
+  for (const circuit of db.lockCircuit?.by_station.filter(stationId) ?? [])
+    if (circuit.kind === "release" && circuit.until > now)
+      held.add(circuit.localId);
   const changes = stepStationWays(
     ways,
     stationLive(ctx, stationId),
@@ -560,7 +565,7 @@ export function stepStationWaysFor(
           permits: [],
         }).length,
       pressed,
-      held: doorsHeldOpen(ctx, stationId, station),
+      held,
       fights,
       power: {
         door: (id) => stationDoorDrive(power.door(id), now),
@@ -884,11 +889,22 @@ export function lockDoor(
 ) {
   const { actor, place, way } = doorInReach(ctx, doorId, () => 4);
   if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
-  const live = stationLive(ctx, place.stationId);
+  ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "release", way.id));
+  ctx.db.lockCircuit?.id.delete(lockKey(place.stationId, "seal", way.id));
+  secureDoor(ctx, place.stationId, way, locked);
+}
+export function secureDoor(
+  ctx: Context,
+  stationId: string,
+  way: StationDoorway,
+  locked: boolean,
+) {
+  const doorId = way.id;
+  const live = stationLive(ctx, stationId);
   for (const id of way.pair ? [doorId, way.pair] : [doorId]) {
     const state = live.door(id);
     if (!!state?.locked === locked) continue;
-    saveDoor(ctx, place.stationId, id, {
+    saveDoor(ctx, stationId, id, {
       open: false,
       from: 0,
       since: ctx.timestamp.microsSinceUnixEpoch,
@@ -898,7 +914,7 @@ export function lockDoor(
       locked,
     });
   }
-  noteStationClosed(ctx, place.stationId);
+  noteStationClosed(ctx, stationId);
 }
 /** Staff close a scanner gate, or open it again. */
 export function closeGate(

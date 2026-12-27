@@ -1410,6 +1410,8 @@ const db = schema(
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
     stationRackTimer: stationRacksTables.stationRackTimer,
+    lockSession: lockTables.lockSession,
+    lockCircuit: lockTables.lockCircuit,
     lockWork: lockTables.lockWork,
     lockWear: lockTables.lockWear,
     brokenLock: lockTables.brokenLock,

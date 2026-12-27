@@ -61,3 +61,32 @@ export const brokenLock = table(
   { name: "broken_lock" },
   { id: t.string().primaryKey() },
 );
+
+const byStation = [
+  {
+    accessor: "by_station" as const,
+    algorithm: "btree" as const,
+    columns: ["stationId"] as ["stationId"],
+  },
+];
+export const lockSession = table(
+  { name: "lock_session", indexes: byStation },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    target: t.string(),
+    message: t.string(),
+    until: t.u64(),
+  },
+);
+export const lockCircuit = table(
+  { name: "lock_circuit", indexes: byStation },
+  {
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    kind: t.string(),
+    localId: t.string(),
+    until: t.u64(),
+    sinceMicros: t.u64(),
+  },
+);

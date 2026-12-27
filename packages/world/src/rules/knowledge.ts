@@ -1,3 +1,4 @@
+import { lockKey } from "../station-lock-rights";
 /**
  * Learning things (#1783): somebody reads a screen or a note, hears two people talk, or is told. Facts of one
  * topic add up to a lead, which is an area and never the place. The texts leave the server only for whoever has
@@ -267,6 +268,15 @@ function ownBody(ctx: Context) {
 function readingPlace(ctx: Context, characterId: string, piece: string) {
   const place = stationPlaceOf(ctx, characterId),
     thing = place && readablePlaces(place.station).get(piece);
+  if (place && thing?.readable.kind === "terminal" && ctx.db.lockSession) {
+    const session = ctx.db.lockSession.characterId.find(characterId);
+    if (
+      !session ||
+      session.target !== lockKey(place.stationId, "computer", piece) ||
+      session.until <= ctx.timestamp.microsSinceUnixEpoch
+    )
+      return;
+  }
   return thing &&
     canReadAt(thing, place) &&
     !isDead(ctx, characterId) &&
