@@ -20,6 +20,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import {
   CARGO_STANDING_OFFSET_M,
@@ -562,7 +563,7 @@ export function placeCargoContainer(
   args: PlaceCargoContainerArgs,
 ) {
   const actor = connectedActor(ctx);
-  const label = args.label.trim();
+  const label = clean(args.label);
   if (label.length > MAX_LABEL_LENGTH)
     fail(
       `Cargo container label must be at most ${MAX_LABEL_LENGTH} characters`,
@@ -1042,10 +1043,7 @@ function childContainersOf(
   ctx: Pick<ReadContext, "db">,
   parentItemId: string,
 ): ContainerRow[] {
-  const out: ContainerRow[] = [];
-  for (const c of ctx.db.inventoryContainer.iter())
-    if (c.parentItemId === parentItemId) out.push(c);
-  return out;
+  return [...ctx.db.inventoryContainer.by_parent_item.filter(parentItemId)];
 }
 
 function nestedMassOfItem(
