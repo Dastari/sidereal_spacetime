@@ -15,6 +15,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
   hullEdgeDistance,
@@ -62,8 +63,14 @@ export function tearsOf(
   hull: EvaShipModel,
   pieces: readonly { at: P2; half: P2; angle: number }[],
   /** Nothing that moves by itself may stand here: a gun, a dish. */
-  free: (x: number, y: number, reach: number) => boolean,
+  clear: (x: number, y: number, reach: number) => boolean,
 ): readonly Tear[] {
+  // The hull holds round its outer doors: they are the way into the wreck, and would hang in the air.
+  const free = (x: number, y: number, reach: number) =>
+    clear(x, y, reach) &&
+    !hull.entries.some(
+      ({ hatch }) => Math.hypot(hatch[0] - x, hatch[1] - y) < reach + 0.9,
+    );
   const R = hull.radiusM,
     tears = pieces.map(({ at: [x, y], half, angle }) => {
       const c = Math.cos(angle),
@@ -679,6 +686,19 @@ export function createWreckHull(
       ? kept
       : undefined;
   };
+  /** The outer doors are the ship's own, each in the colour of its board: only their paint burns. */
+  const doors = new Map<PBRMaterial, Color3>();
+  function burnDoors() {
+    for (const { name, material } of root.getChildMeshes())
+      if (
+        name.startsWith("prefab-doors:") &&
+        material instanceof PBRMaterial &&
+        !doors.has(material)
+      ) {
+        doors.set(material, material.albedoColor.clone());
+        material.albedoColor.scaleInPlace(0.3);
+      }
+  }
   function* make(mesh: InstancedMesh): Generator<void, void> {
     const from = mesh.sourceMesh,
       key = keyOf(mesh);
@@ -755,6 +775,7 @@ export function createWreckHull(
     },
     /** Call in each picture from the moment it breaks. What is not torn yet is not shown. */
     show() {
+      burnDoors();
       for (const mesh of wanted()) {
         const kept = keptOf(mesh);
         let row = twins.get(mesh);
@@ -824,6 +845,8 @@ export function createWreckHull(
         row.twin?.dispose();
       }
       twins.clear();
+      for (const [paint, colour] of doors) paint.albedoColor.copyFrom(colour);
+      doors.clear();
     },
   };
 }

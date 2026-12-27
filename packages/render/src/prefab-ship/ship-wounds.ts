@@ -507,7 +507,13 @@ export function createShipWoundLayer(
           wide: Math.abs(a[0] - c[0]) / 2,
           long: Math.abs(a[1] - c[1]) / 2,
         };
-      });
+      })
+      // The hull holds round its outer doors: they are the way into the wreck, and would hang in the air.
+      .concat(
+        hull.entries.map(({ hatch: [x, y] }) => ({
+          ...{ gun: true, moves: true, x, y, wide: 0.9, long: 0.9 },
+        })),
+      );
   let holes: readonly Tear[] | undefined;
   const tears = () => {
     if (holes) return holes;

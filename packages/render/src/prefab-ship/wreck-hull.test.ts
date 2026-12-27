@@ -6,7 +6,7 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { hullSurfaceAt, prefabEvaModel } from "@sidereal/sim/eva";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -71,7 +71,7 @@ test("a mesh loses exactly what lies in the hole, and its paint is burnt", () =>
 });
 
 test("every ship breaks at its edge, so that its outline tells it from far away", () => {
-  for (const { id } of PREFAB_SHIPS.filter(({ id }) => /-plan$/.test(id))) {
+  for (const { id } of SHIP_PLANS) {
     const doc = prefabById(id)!,
       hull = prefabEvaModel(doc, catalog),
       tears = tearsOf(hull, [], () => true),
@@ -82,6 +82,13 @@ test("every ship breaks at its edge, so that its outline tells it from far away"
         return inside > 0 && inside < outline.length;
       });
     expect(beyond.length, id).toBeGreaterThan(2);
+    // An outer door keeps its wall.
+    for (const { hatch } of hull.entries)
+      for (const { at, reach } of tears)
+        expect(
+          Math.hypot(at[0] - hatch[0], at[1] + hatch[1]),
+          id,
+        ).toBeGreaterThan(reach);
   }
 });
 
