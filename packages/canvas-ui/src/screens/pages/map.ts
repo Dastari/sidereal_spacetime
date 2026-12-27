@@ -232,7 +232,8 @@ export function createMapSource(
       ...{ value: walkingDistance(place.distance!), run: choose(place) },
     }));
   const back = () => {
-    if (!finding) return false;
+    // A room pressed on the map itself has its way back too.
+    if (!finding && !chosen) return false;
     go(() => {
       if (chosen) chosen = undefined;
       else if (area) area = undefined;

@@ -167,10 +167,10 @@ interface Thing {
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
   lock?: { id: string; x: number; y: number; reachM: number; label?: string };
-  /** The page on its glass (#1775). The glass and its computer are one thing. */
-  glass?: PageScreenPlace;
+  /** The pages on its glass (#1775). A glass and its computer or its desk are one thing. */
+  glasses?: PageScreenPlace[];
 }
-/** The glass of a monitor is this near to its middle (m). */
+/** The glass of a wall panel is this near to its middle (m). */
 const GLASS_M = 0.35;
 const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
 const seatThingId = (seat: StationSeat) =>
@@ -299,28 +299,36 @@ function thingsOf(station: CompiledStation) {
           byId.set(stationThingId("piece", id), made);
       }
   }
+  const pages = stationPageScreens(station).filter((page) => page.reachM > 0);
   for (const room of station.rooms.values()) {
     if (room.secret) continue;
-    for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+    for (const [index, { id, row }] of stationPieceRows(
+      station.furnish,
+      room.id,
+    ).entries()) {
       const locker = room.lockers?.[id];
-      if (!locker && !/^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]))
-        continue;
+      const computer = /^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]),
+        [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]),
+        glasses = locker
+          ? []
+          : pages.filter(
+              (page) =>
+                page.room === room.id &&
+                (page.id.startsWith(`device:${room.id}:${index}:`) ||
+                  (computer &&
+                    Math.hypot(page.at[0] - x, page.at[1] - y) < GLASS_M)),
+            );
+      if (!locker && !computer && !glasses.length) continue;
       const made = thing("piece", id, room.id);
       if (!made) continue;
-      const [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]);
-      made.lock = locker
-        ? { id, x, y, reachM: FIXTURE_REACH_M }
-        : { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
-      if (locker) continue;
-      const glass = stationPageScreens(station).find(
-        (page) =>
-          page.reachM > 0 &&
-          page.room === room.id &&
-          Math.hypot(page.at[0] - x, page.at[1] - y) < GLASS_M,
-      );
-      if (!glass) continue;
-      made.glass = glass;
-      byGlass.set(glass.id, made);
+      if (locker) made.lock = { id, x, y, reachM: FIXTURE_REACH_M };
+      else if (computer)
+        made.lock = { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
+      if (!glasses.length) continue;
+      made.glasses = glasses;
+      // A desk with a window of its own offers its glass beside that.
+      if (!made.crates)
+        for (const glass of glasses) byGlass.set(glass.id, made);
     }
   }
   for (const page of readablePlaces(station).values()) {
@@ -784,7 +792,8 @@ export function stationTips(
     let { box } = thing,
       part = false;
     // What the glass shows comes first, then what else the thing can do.
-    const page = thing.glass && pageThing(thing.glass),
+    const glass = nearGlass(thing),
+      page = glass && !crates && pageThing(glass),
       offers: TipOffer[] = page ? [...page.offers] : [];
     if (page) ({ name, box } = page);
     if (crates) {
@@ -806,7 +815,7 @@ export function stationTips(
           (s) => s.id === "console:" + offer.crate.id,
         );
         if (screen) offers.push(...pageThing(screen).offers);
-      }
+      } else if (glass) offers.push(...pageThing(glass).offers);
       if (offer.offer.run.kind === "fixture")
         name = offer.offer.run.action.label;
       if (crates.length > 1) {
@@ -1030,10 +1039,17 @@ export function stationTips(
             : undefined)),
     };
   }
-  /** A glass in a monitor or a wall panel is that thing, by its own id. */
+  /** Of an island with two of them, that on this side. */
+  function nearGlass({ glasses = [] }: Thing) {
+    const far = ({ at: [x, y] }: PageScreenPlace) => away({ x, y });
+    return glasses.length > 1
+      ? glasses.reduce((a, b) => (far(b) < far(a) ? b : a))
+      : glasses[0];
+  }
+  /** A glass in a monitor, a desk or a wall panel is that thing, by its own id. */
   function glassThing(place: PageScreenPlace): TipObject {
     const thing = byGlass.get(place.id);
-    return thing
+    return thing && nearGlass(thing) === place
       ? { ...read(thing), id: pageScreenThing(place.id) }
       : pageThing(place);
   }
@@ -1048,7 +1064,7 @@ export function stationTips(
       return [
         ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
           // It comes with the glasses below.
-          !thing.glass &&
+          (!thing.glasses || thing.crates) &&
           here(thing.box) <=
             (thing.fixture?.kind === "berth-board"
               ? SHUTTLE_REACH_M + 1

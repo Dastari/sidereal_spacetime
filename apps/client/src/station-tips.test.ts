@@ -436,3 +436,47 @@ test("an upgraded machine opens its window with E and the page on its small glas
     ["X", "Use the screen"],
   ]);
 });
+
+test("a desk with a glass offers its page wherever one points at it", () => {
+  const station = stationStructure("keystone", 3)!;
+  for (const [desk, glass, rows] of [
+    [
+      "factory/crane.desk-1",
+      "device:factory:64:0",
+      [
+        ["E", expect.stringMatching(/^Open crane desk/i)],
+        ["X", "Use the screen"],
+      ],
+    ],
+    [
+      "traffic/console.desk.2-1",
+      "device:traffic:0:0",
+      [["E", "Use the screen"]],
+    ],
+  ] as const) {
+    const {
+        deck,
+        at: place,
+        facingDeg,
+      } = stationPageScreens(station).find(({ id }) => id === glass)!,
+      turn = (facingDeg * Math.PI) / 180,
+      at = {
+        x: place[0] + Math.sin(turn) * 0.9,
+        y: place[1] + Math.cos(turn) * 0.9,
+      },
+      tips = stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
+          ...{ deck, ...at },
+        },
+        ...{ people: [], lines: [] },
+      });
+    expect(
+      readObjectTip({
+        ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+        pointer: "station:piece:" + desk,
+      })?.rows.map(({ key, label }) => [key, label]),
+      desk,
+    ).toEqual(rows);
+  }
+});
