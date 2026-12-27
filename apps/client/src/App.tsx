@@ -7069,7 +7069,8 @@ export default function App({
                     view.current?.getDiagnostics(enabled),
                   frameReport: {
                     label: frames.label,
-                    start() {
+                    jumpLabel: frames.jumpLabel,
+                    start(travel) {
                       const conn = connection.current;
                       return (
                         !!conn &&
@@ -7080,6 +7081,7 @@ export default function App({
                             connection.current === conn &&
                             conn.isActive &&
                             !!live.current.uiState.isAdmin,
+                          travel,
                         )
                       );
                     },

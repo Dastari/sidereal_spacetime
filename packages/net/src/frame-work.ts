@@ -22,6 +22,7 @@ export function observeRowWork(
   connection: DbConnection,
   store: object | undefined,
   add: (rows: number, netMs: number, storesMs: number, updates: number) => void,
+  byTable?: (name: string, rows: number, ms: number) => void,
 ) {
   const restore: (() => void)[] = [];
   let dispatching = 0;
@@ -36,13 +37,15 @@ export function observeRowWork(
     restore.push(() => publications.delete(source));
   }
   if (db)
-    for (const table of Object.values(db) as Table[]) {
+    for (const [name, table] of Object.entries(db) as [string, Table][]) {
       if (typeof table?.applyOperations !== "function") continue;
       const apply = table.applyOperations;
       const timed: Table["applyOperations"] = function (this: Table, ...args) {
         const start = performance.now();
         const events = apply.apply(this, args);
-        add(events.length, performance.now() - start, 0, 0);
+        const elapsed = performance.now() - start;
+        add(events.length, elapsed, 0, 0);
+        if (events.length) byTable?.(name, events.length, elapsed);
         for (const event of events) {
           const dispatch = event.cb;
           event.cb = () => {
