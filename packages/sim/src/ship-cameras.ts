@@ -11,6 +11,7 @@ import {
   TEXEL,
   type FaceNormal,
 } from "@sidereal/content/construction-grammar";
+import { factionTheme } from "@sidereal/content/world-screens";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import {
   CAMERA_DIP_RAD,
@@ -289,7 +290,11 @@ function wallScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
         at: [x + cos * along + sin * off, y - sin * along + cos * off, z],
         ...{ facingDeg: (yaw * 180) / Math.PI, leanDeg: 0 },
         ...{ widthM: glass.widthM, heightM: glass.heightM, pixelsWide: 512 },
-        ...{ shape: "flat", theme: "plain", hung: true },
+        ...{
+          shape: "flat",
+          theme: factionTheme(doc.faction) ?? doc.theme,
+          hung: true,
+        },
         // Its light falls on the wall at the back of the piece.
         wallM:
           off +
@@ -326,7 +331,11 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       facingDeg: (YAW[fixture.facing] * 180) / Math.PI + turn,
       ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
       pixelsWide: id === "main" || id === "watch" ? 512 : 192,
-      ...{ shape: "flat", theme: "plain", hung: false },
+      ...{
+        shape: "flat",
+        theme: factionTheme(doc.faction) ?? doc.theme,
+        hung: false,
+      },
       ...{ readM: 1.2, seeM: 8, access: "security" },
       slots: deskSlots(id, wide, cameras),
     }));

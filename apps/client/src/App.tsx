@@ -434,6 +434,7 @@ import {
 } from "./page-screens";
 import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
 import {
+  machineScreens,
   type PageScreenPlace,
   shipPageScreens,
   stationPageScreens,
@@ -2776,6 +2777,16 @@ export default function App({
     : prefabShip
       ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
       : [];
+  const machinePages = machineScreens(
+    factoryLines ?? [],
+    deckHere,
+    stationVisit?.deck ?? 0,
+    stationNow,
+    prefabShip?.doc.theme,
+  );
+  pageScreens.state.machines = machinePages;
+  if (machinePages.length)
+    screenPlaces.current = [...screenPlaces.current, ...machinePages];
   pageScreens.state.busy = new Set(
     Array.from(c?.db.visibleBusyScreens.iter() ?? [], (row) => row.screenId),
   );
@@ -2819,6 +2830,7 @@ export default function App({
   panelPages.current ??= createPanelPages({
     station: () => panelFacts.current.stationNow,
     here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
+    vitals: () => live.current.uiState.vitals,
     berths: () => panelFacts.current.berthsHere,
     places: () => screenPlaces.current,
     cameras(screenId) {
@@ -4456,6 +4468,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          machinePages,
           spot,
           sitting: sits,
           people: [...c.db.currentInteriorCrew.iter()].filter(

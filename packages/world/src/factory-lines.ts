@@ -1269,7 +1269,7 @@ function* shipLinesInView(
     if (sight.isPointVisible(x, y)) yield line;
   }
 }
-function* linesInView(ctx: ViewContext & StationReadContext) {
+export function* linesInView(ctx: ViewContext & StationReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return;
   const place = stationPlace(ctx, actor);

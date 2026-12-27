@@ -16,6 +16,7 @@ import {
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   stationGlass,
+  deviceGlasses,
   placeGlass,
 } from "@sidereal/content/station-screen-glass";
 import { stationScreens } from "@sidereal/content/station-screens";
@@ -30,7 +31,10 @@ import { KIOSK_REACH_M } from "./station-map";
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
+export { machineScreens } from "./machine-screens";
+
 export type PageKind =
+  | "vitals"
   | "shop"
   | "jobs"
   | "power"
@@ -67,13 +71,7 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
   const { plan } = station;
   return STATION_SHOPS.flatMap((shop) => {
     // A kiosk is a screen already, and heavy goods are handed out in person.
-    if (
-      shop.planId !== plan.id ||
-      shop.closed ||
-      shop.service ||
-      shop.kind === "kiosk"
-    )
-      return [];
+    if (shop.planId !== plan.id || shop.closed || shop.service) return [];
     const layout = shopLayout(station, shop),
       desk = layout?.desks.find(({ service }) => service === "shop"),
       counter = layout?.pieces.find(({ id }) => id === desk?.piece),
@@ -88,9 +86,12 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
     )
       return [];
     const [wide, deep, high] = counter.size,
+      kiosk = shop.kind === "kiosk",
       room = layout.rooms[0]!,
       theme =
-        factionTheme(shop.faction) ?? placeTheme(plan, station.rooms.get(room)),
+        station.rooms.get(room)?.screenTheme ??
+        factionTheme(shop.faction) ??
+        placeTheme(plan, station.rooms.get(room)),
       turn = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
       [sin, cos] = [Math.sin(turn), Math.cos(turn)],
       [x, y] = wingToStation(wing, counter.at),
@@ -102,13 +103,14 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
           at: [
             x + cos * along - sin * out,
             y + sin * along + cos * out,
-            high + 0.27,
+            (kiosk ? 1.03 : high) + 0.27,
           ],
           facingDeg: (180 - (turn * 180) / Math.PI + 360) % 360,
           ...{ ...DESK, mount: "desk", reachM: DESK_REACH_M },
         };
       },
-      end = wide / 2 - 0.45,
+      // Between the two display boxes on the front ledge.
+      end = kiosk ? 0 : wide / 2 - 0.45,
       jobs = jobsAt(shop.id).length > 0;
     return [
       on(`page:${shop.id}`, "shop", end),
@@ -191,6 +193,76 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
         },
       ];
     });
+}
+/** A small glass stays on its own piece, even on a raised desk in a
+ * rotated wing. A counter only offers its shop where a customer can stand.
+ * Unstaffed desks offer public directions or berth availability. */
+function devicePages(station: CompiledStation): PageScreenPlace[] {
+  const { plan, furnish } = station;
+  if (!furnish) return [];
+  const counters = STATION_SHOPS.flatMap((shop) => {
+    if (
+      shop.planId !== plan.id ||
+      shop.closed ||
+      shop.service ||
+      shop.kind === "kiosk"
+    )
+      return [];
+    const layout = shopLayout(station, shop);
+    return layout ? [{ layout, shop }] : [];
+  });
+  return plan.rooms.flatMap((room) => {
+    const wing = plan.wings.find((w) => w.id === room.wing);
+    if (!wing) return [];
+    const theme = placeTheme(plan, room);
+    return (furnish.rooms[room.id] ?? []).flatMap(
+      ([piece, x, y, z, turn], index) =>
+        deviceGlasses(piece, [x, y, z], turn).map(
+          (g, slot): PageScreenPlace => {
+            const [a, b, h] = g.at,
+              [east, north] = wingToStation(wing, [a, b]);
+            const counter =
+              piece === "top.monitor" || piece === "top.terminal"
+                ? counters.find(
+                    ({ layout }) =>
+                      layout.rooms.includes(room.id) &&
+                      layout.desks.some(
+                        (d) =>
+                          d.service === "shop" &&
+                          Math.hypot(d.at[0] - a, d.at[1] - b) <= DESK_REACH_M,
+                      ),
+                  )
+                : undefined;
+            const page = counter
+              ? "shop"
+              : piece === "monitor.medical"
+                ? "vitals"
+                : ((piece === "console.desk.2" && slot === 0) ||
+                      piece === "top.tablet") &&
+                    plan.berths.some((b) => b.kind !== "eva")
+                  ? "berths"
+                  : "map";
+            return {
+              ...g,
+              at: [east, north, h],
+              facingDeg: (g.facingDeg - wing.angleDeg + 360) % 360,
+              id: `device:${room.id}:${index}:${slot}`,
+              deck: room.deck,
+              room: room.id,
+              mount: "built",
+              page,
+              about: counter?.shop.id ?? "",
+              theme:
+                room.screenTheme ??
+                (page === "vitals"
+                  ? "medical"
+                  : (factionTheme(counter?.shop.faction) ?? theme)),
+              reachM: counter ? DESK_REACH_M : FIXTURE_REACH_M,
+            };
+          },
+        ),
+    );
+  });
 }
 /** The drone desk brings its own slanted glass. A switchboard gets the
  * same small terminal as a counter. Neither broadcasts the operator's data. */
@@ -296,6 +368,7 @@ export function stationPageScreens(station: CompiledStation) {
       ...wallPanels(station),
       ...kioskPages(station),
       ...consoles(station),
+      ...devicePages(station),
       ...cameraPanels(station),
     ];
     byStation.set(station, places);
@@ -314,7 +387,7 @@ export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
         ...{ id: wall ? s.id : `page:${s.id}`, page: s.page ?? "power" },
         ...{ about: "", deck: s.deck, room: s.room, at: s.at },
         ...{ facingDeg: s.facingDeg, leanDeg: s.leanDeg },
-        ...{ widthM: s.widthM, heightM: s.heightM, theme: "plain" },
+        ...{ widthM: s.widthM, heightM: s.heightM, theme: s.theme },
         // On a wall: a panel with the cameras that its owner has wired to it.
         mount: wall ? "panel" : "built",
         reachM: wall ? PANEL_REACH_M : 1.8,

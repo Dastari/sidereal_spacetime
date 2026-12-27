@@ -73,3 +73,34 @@ test("a page has the shape of its glass on every screen of the game", () => {
       expect(page.width / page.height).toBeCloseTo(shape, 5);
     }
 });
+
+test("authored glass gets one page per pane, with room and wing overrides", () => {
+  const station = stationStructure("keystone", 3)!;
+  const devices = stationPageScreens(station).filter((p) =>
+    p.id.startsWith("device:"),
+  );
+  expect(new Set(devices.map((p) => p.id)).size).toBe(devices.length);
+  expect(devices.find((p) => p.page === "vitals")).toMatchObject({
+    theme: "medical",
+    about: "",
+  });
+  expect(devices.find((p) => p.leanDeg === 90)).toMatchObject({
+    page: "berths",
+  });
+  for (const widthM of [0.65, 0.19])
+    expect(
+      devices.some((p) => p.widthM === widthM && p.page === "shop" && p.about),
+    ).toBe(true);
+  const pair = devices.find((p) => p.widthM === 0.81)!;
+  const other = devices.find((p) => p.id === pair.id.slice(0, -1) + "1")!;
+  expect(other.page).toBe("map");
+  expect(
+    Math.hypot(pair.at[0] - other.at[0], pair.at[1] - other.at[1]),
+  ).toBeCloseTo(0.96);
+  const plan = {
+    wings: [{ id: "a", factionId: "corsair" }],
+    screenTheme: "plain",
+  } as const;
+  expect(placeTheme(plan, { wing: "a" })).toBe("corsair");
+  expect(placeTheme(plan, { wing: "a", screenTheme: "market" })).toBe("market");
+});

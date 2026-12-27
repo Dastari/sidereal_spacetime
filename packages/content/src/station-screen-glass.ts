@@ -60,3 +60,73 @@ export const stationGlass = (
       return glass ? [{ ...glass, piece, deck, room }] : [];
     }),
   );
+
+/** Screens painted into the furniture itself. Centres come from the local
+ * transforms in counters.py, living.py and control.py. The desk pair face
+ * the operator, opposite the front edge of the furniture. */
+export const DEVICE_GLASS = {
+  "top.monitor": [
+    {
+      at: [0, -0.005, 0.326],
+      widthM: 0.65,
+      heightM: 0.36,
+      leanDeg: 6.875,
+      turn: 0,
+    },
+  ],
+  "top.terminal": [
+    {
+      at: [-0.055, -0.083, 0.15],
+      widthM: 0.19,
+      heightM: 0.17,
+      leanDeg: 32.275,
+      turn: 0,
+    },
+  ],
+  "monitor.medical": [
+    {
+      at: [0, 0.001, 1.379],
+      widthM: 0.5,
+      heightM: 0.36,
+      leanDeg: 6.875,
+      turn: 0,
+    },
+  ],
+  "top.tablet": [
+    {
+      at: [0.08, -0.01, 0.023],
+      widthM: 0.17,
+      heightM: 0.124,
+      leanDeg: 90,
+      turn: (-0.2 * 180) / Math.PI,
+    },
+  ],
+  "console.desk.2": [-0.48, 0.48].map((x) => ({
+    at: [x, -0.209, 1.11] as const,
+    widthM: 0.81,
+    heightM: 0.29,
+    leanDeg: (0.2 * 180) / Math.PI,
+    turn: 180,
+  })),
+} as const;
+
+export function deviceGlasses(
+  piece: string,
+  [x, y, z]: readonly [number, number, number],
+  turn: number,
+) {
+  if (!Object.hasOwn(DEVICE_GLASS, piece)) return [];
+  const angle = (turn * Math.PI) / 180,
+    cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  return DEVICE_GLASS[piece as keyof typeof DEVICE_GLASS].map((g) => {
+    const [a, b, h] = g.at;
+    return {
+      widthM: g.widthM,
+      heightM: g.heightM,
+      leanDeg: g.leanDeg,
+      at: [x + a * cos - b * sin, y + a * sin + b * cos, z + h] as const,
+      facingDeg: (((180 - turn - g.turn) % 360) + 360) % 360,
+    };
+  });
+}

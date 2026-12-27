@@ -102,6 +102,7 @@ export interface StationTipsInput {
   /** The character sits or lies on something here. */
   sitting?: boolean;
   lines: Iterable<FactoryLineRow>;
+  machinePages?: readonly PageScreenPlace[];
   /** Whether the server lets this container be opened from here. */
   opens?: (containerId: string) => boolean;
   ways?: Pick<StationWaysView, "near" | "door" | "call">;
@@ -957,12 +958,19 @@ export function stationTips(
       blocked: !(board ? [place.room] : (counter?.rooms ?? [])).includes(
         room ?? "",
       ),
-      refusal: counter && shops?.counter(counter.shop).refusal,
+      refusal:
+        counter &&
+        (shops?.counter(counter.shop).refusal ||
+          (place.mount === "built" &&
+          !counter.desks.some((d) => away(d) <= DESK_REACH_M)
+            ? "Go to the counter"
+            : undefined)),
     });
   }
-  const pageThings = stationPageScreens(station).filter(
-    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
-  );
+  const pageThings = [
+    ...stationPageScreens(station),
+    ...(input.machinePages ?? []),
+  ].filter(({ deck, reachM }) => deck === spot.deck && reachM > 0);
 
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
