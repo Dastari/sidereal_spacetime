@@ -11,7 +11,8 @@ export interface LockPanel {
   grade: number;
 }
 export const lockPanelHeight = (panel: LockPanel) =>
-  66 + 46 * panel.actions.length;
+  66 +
+  46 * Math.ceil(panel.actions.length / (panel.actions.length > 4 ? 2 : 1));
 export function drawLockPanel(
   ui: CanvasUI,
   r: Rect,
@@ -29,12 +30,22 @@ export function drawLockPanel(
     width: r.w - 24,
     color: palette.gold,
   });
+  const columns = panel.actions.length > 4 ? 2 : 1;
+  const width = (r.w - 16) / columns;
   panel.actions.forEach((action, i) =>
     ui.button(
       "lock-" + panel.target + "-" + action,
       action,
-      { x: r.x + 8, y: r.y + 56 + i * 46, w: r.w - 16, h: 42 },
+      {
+        x: r.x + 8 + (i % columns) * width,
+        y: r.y + 56 + Math.floor(i / columns) * 46,
+        w: width - 2,
+        h: 42,
+      },
       () => choose(action),
+      {
+        selected: action === "Pulse" && panel.status.startsWith("NOW"),
+      },
     ),
   );
 }

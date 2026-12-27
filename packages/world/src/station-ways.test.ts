@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { ownLockPanel, operateLock } from "./station-locks";
+import { stepLockWork } from "./station-lock-work";
 import { learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -499,7 +500,7 @@ test("a learned code releases only its door and only for its reader in reach", (
   expect(panel.label).toBe("Traffic control");
   const args = {
     target: panel.target,
-    action: "Use known code",
+    action: "Use code",
     expectedRevision: 0n,
     operationId: "known",
   };
@@ -514,4 +515,45 @@ test("a learned code releases only its door and only for its reader in reach", (
   put(0, 134, 70);
   expect(ownLockPanel(as(0))).toEqual([]);
   expect(() => operateLock(as(0), args)).toThrow();
+});
+
+test("a pulse is timed only on the server and a walk away ends automatic work", () => {
+  db.lockWork = table("characterId", { by_station: "stationId" });
+  db.lockWear = table("itemId");
+  db.lastingSecretRow = table("id");
+  db.lastingSecretRow.insert({ id: 0, value: "87".repeat(32) });
+  db.characterSkill = table("id", { by_character: "characterId" });
+  db.inventoryItem = table("id", { by_character: "characterId" });
+  db.inventoryContainer = table("id", { by_character: "characterId" });
+  db.inventoryItem.insert({
+    id: "tool",
+    definitionId: "precision-bypass",
+    characterId: "c0",
+    equipmentSlot: "hand",
+  });
+  put(0, 134, 127, 3);
+  const [panel] = ownLockPanel(as(0));
+  const ask = (action: string) =>
+    operateLock(as(0), {
+      target: panel.target,
+      action,
+      operationId: "op",
+      expectedRevision: 0n,
+    });
+  ask("Bypass");
+  expect(Object.keys(ownLockPanel(as(0))[0]).sort()).toEqual([
+    "actions",
+    "grade",
+    "label",
+    "status",
+    "target",
+  ]);
+  expect(ownLockPanel(as(0))[0].status).toContain("Wait");
+  ask("Pulse");
+  expect(db.lockWork.characterId.find("c0")).toBeFalsy();
+  ask("Automatic");
+  put(0, 134, 70);
+  stepLockWork(ctx, "keystone");
+  expect(db.lockWork.characterId.find("c0")).toBeFalsy();
+  expect(db.lockWear.itemId.find("tool").uses).toBe(2);
 });

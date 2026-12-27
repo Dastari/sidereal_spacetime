@@ -2,7 +2,7 @@ import { recipeReader } from "./recipe-settings";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
 import { hasShipHead, wholeHeadModel } from "./ship-cameras";
-import { isContraband } from "./contraband";
+import { substance } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
 import { isFound } from "./never-made";
@@ -343,6 +343,9 @@ function personalParts(item: InventoryDefinition): string | undefined {
       ? "armor-liner alloy-sheet pressure-seal"
       : "armor-liner pressure-seal";
   }
+  if (id === "bypass-tool") return "wire logic-board battery-cell";
+  if (id === "precision-bypass" || id === "card-copier")
+    return "optics logic-board logic-board battery-cell";
   if (id === "key-card") return "logic-board polymer-resin";
   if (id === "lock-module") return "servo logic-board metal-frame";
   if (id === "medgun") return "med-gel servo metal-frame";
@@ -539,7 +542,8 @@ export function manufacturingCatalog() {
   for (const item of INVENTORY_DEFINITIONS) {
     // Material and the parts of a repair bay are products already, with recipes of their own.
     if (products.has(item.id)) continue;
-    if (isFound(item.id) || isContraband(item.id)) continue;
+    // Restricted tools are manufactured. Controlled substances have no recipe.
+    if (isFound(item.id) || substance(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
     const parts = personalParts(item);

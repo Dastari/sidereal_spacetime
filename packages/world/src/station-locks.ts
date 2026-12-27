@@ -5,6 +5,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { startWork, copyCard, tap } from "./station-lock-work";
 import { activeCharacterFor } from "./active-character";
 import { stationPlace } from "./station-visit";
 import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
@@ -165,7 +166,12 @@ function options(lock: Lock, staff: boolean) {
       ...(lock.grade < 5 ? ["Fit lock"] : []),
     ];
   return [
-    ...(lock.powered ? ["Use card", "Use known code"] : []),
+    ...(lock.powered ? ["Use card", "Use code"] : []),
+    ...(lock.powered ? ["Bypass", "Automatic", "Copy card"] : []),
+    ...(lock.kind === "door" && lock.grade <= lockRules.cutGrade
+      ? ["Cut"]
+      : []),
+    ...(staff ? ["Repair"] : []),
     ...(staff
       ? ["Issue card", lock.mode === "Locked" ? "Unlock" : "Lock"]
       : []),
@@ -176,6 +182,25 @@ export function ownLockPanel(ctx: Read) {
   if (!actor?.connected) return [];
   const lock = nearbyLock(ctx, actor);
   if (!lock) return [];
+  const work = ctx.db.lockWork?.characterId.find(actor.id);
+  if (work && !lock.property && work.target === lock.target) {
+    const pulse = work.action === "Bypass";
+    return [
+      {
+        target: lock.target,
+        label: lock.label,
+        grade: lock.grade,
+        status: pulse
+          ? (work.phase === "signal" ? "NOW" : "Wait") +
+            " · " +
+            (work.step + 1) +
+            " / " +
+            work.steps
+          : work.action + " in progress",
+        actions: pulse ? ["Pulse", "Stop"] : ["Stop"],
+      },
+    ];
+  }
   const { target, label, grade } = lock;
   return [
     {
@@ -200,6 +225,17 @@ export function operateLock(
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return deny("Enter the world first");
   const lock = nearbyLock(ctx, actor);
+  if (lock && !lock.property && lock.target === args.target) {
+    const work = ctx.db.lockWork?.characterId.find(actor.id);
+    if (work && work.target === lock.target) {
+      if (args.action === "Stop") {
+        ctx.db.lockWork.characterId.delete(actor.id);
+        return;
+      }
+      if (args.action === "Pulse" && lock.powered) return tap(ctx, actor, lock);
+      return deny("Stop first");
+    }
+  }
   if (
     !lock ||
     lock.target !== args.target ||
@@ -226,6 +262,18 @@ export function operateLock(
     else if (modes.includes(action)) set(action, lock.grade);
     return;
   }
+  if (action === "Copy card") return copyCard(ctx, actor);
+  if (["Cut", "Automatic", "Bypass"].includes(action))
+    return startWork(ctx, actor, lock, action);
+  if (action === "Repair") {
+    transaction(ctx, args, "repair-lock", [target], (a) => {
+      if (!ctx.db.brokenLock.id.find(target))
+        return deny("This lock needs no repairs");
+      changePack(ctx, a, { "lock-module": -1 }, "repair-lock");
+      ctx.db.brokenLock.id.delete(target);
+    });
+    return;
+  }
   if (action === "Lock" || action === "Unlock")
     return lockDoor(ctx, { doorId: lock.localId, locked: action === "Lock" });
   const zone = stationPlace(ctx, actor)!.station.plan.rooms.find(
@@ -233,7 +281,7 @@ export function operateLock(
   )!;
   const staff = !!ctx.db.stationTester.owner.find(actor.owner);
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  if (action === "Use known code") {
+  if (action === "Use code") {
     if (!validPass(ctx, actor.id, lockKey(station, "code", room)))
       return deny("You have not learned this code today");
     issuePass(ctx, actor.id, target, "code");

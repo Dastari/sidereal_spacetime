@@ -455,6 +455,7 @@ function walkersOf(
       ...at,
       id: person.body.id,
       access: (way) =>
+        !!ctx.db.brokenLock?.id.find(lockKey(stationId, "door", way.id)) ||
         !!validPass(ctx, person.body.id, lockKey(stationId, "door", way.id)) ||
         areaRight(
           ctx,
@@ -863,6 +864,7 @@ export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
   if (
     !leaving &&
     !isStaff(ctx, actor.owner) &&
+    !ctx.db.brokenLock?.id.find(lockKey(place.stationId, "door", way.id)) &&
     !validPass(ctx, actor.id, lockKey(place.stationId, "door", way.id)) &&
     !areaRight(
       ctx,
