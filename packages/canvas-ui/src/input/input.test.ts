@@ -115,6 +115,22 @@ it("needs a stick and button to rest after a window before they act again", () =
   expect(controls.move.y).toBe(-1);
 });
 
+it("a pad held through blur cannot take the helm when hidden frames skipped polling", () => {
+  const controls = createPlayerControls(createBindings());
+  controls.situation = () => "helm";
+  const seen = listen(controls);
+  const held = pad([10], [0, 1, 0, 0]);
+  controls.readPad(held);
+  controls.blur();
+  seen.length = 0;
+  controls.readPad(held);
+  controls.readPad(held);
+  expect([seen, controls.move.y]).toEqual([[], 0]);
+  controls.readPad(pad());
+  controls.readPad(held);
+  expect(seen).toEqual(["+cruise", "+back"]);
+});
+
 it("keeps a sprint until the stick rests and releases all keys on blur", () => {
   const controls = createPlayerControls(createBindings());
   controls.readPad(pad([10], [0, -1, 0, 0]));
@@ -124,7 +140,10 @@ it("keeps a sprint until the stick rests and releases all keys on blur", () => {
   expect(controls.isHeld("sprint")).toBe(false);
   controls.keyDown("KeyW", false);
   controls.blur();
+  controls.keyDown("KeyW", true);
   expect(controls.isHeld("forward")).toBe(false);
+  controls.keyDown("KeyW", false);
+  expect(controls.isHeld("forward")).toBe(true);
 });
 
 it("points a raised weapon with the right stick and turns the view otherwise", () => {
