@@ -180,6 +180,7 @@ interface SourcePart {
   scaling: Vector3;
 }
 interface ExteriorMotion {
+  lostMounts?: (ids: readonly string[]) => boolean;
   activeMounts?: (
     active: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
@@ -805,6 +806,7 @@ export function createRemoteShipExteriors(
     entry.dark = entry.covered = undefined;
     entry.covers?.dispose();
     entry.covers = undefined;
+    entry.lostMounts = undefined;
     entry.wounds?.dispose();
     entry.wounds = undefined;
   };
@@ -1589,13 +1591,13 @@ export function createRemoteShipExteriors(
           if (entry.covers.set(kinds)) options.onCoversChanged?.();
         }
         const wounds = woundsOf?.get(id) ?? "";
-        if (design && (entry.wounds || (tier < 2 && wounds))) {
+        if (design && (entry.wounds || tier < 2)) {
           entry.wounds ??= createShipWoundLayer(
             scene,
             entry.root,
             design.doc,
             design.catalog,
-            { exteriorOnly: true },
+            { exteriorOnly: true, hide: entry.lostMounts },
           );
           entry.wounds.setEnabled(tier < 2);
           if (tier < 2) entry.wounds.setHull(full ? "full" : "proxy");

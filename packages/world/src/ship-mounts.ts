@@ -711,10 +711,12 @@ export function socketShipComponent(
     installedMicros: now,
     revision: nextRevision,
   });
-  const lost=ctx.db.shipComponentDamage?.id.find(args.shipId+"|mount:"+mountId);
-  if(lost?.state==="detached"){
-    repairMount(ctx,lost,Infinity,true);
-    forgetShed(ctx.db,args.shipId,lost.objectId);
+  const lost = ctx.db.shipComponentDamage?.id.find(
+    args.shipId + "|mount:" + mountId,
+  );
+  if (lost?.state === "detached") {
+    repairMount(ctx, lost, Infinity, true);
+    forgetShed(ctx.db, args.shipId, lost.objectId);
   }
   if (ctx.db.instanceInventoryBinding && ammoBoxes(ctx.db, args.shipId).size) {
     markEmpty(ctx.db, slot.key);

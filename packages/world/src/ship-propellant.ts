@@ -229,8 +229,8 @@ export function tankWorks(db: Db, tank: Tank) {
   const device = db.shipPowerDevice.id.find(tank.id);
   return (
     !device ||
-    db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)
-      ?.hp !== 0
+    db.shipComponentDamage?.id.find(`${tank.shipId}|${device.mountId}`)?.hp !==
+      0
   );
 }
 

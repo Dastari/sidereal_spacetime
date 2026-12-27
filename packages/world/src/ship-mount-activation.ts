@@ -305,7 +305,8 @@ export function loadRig(ctx: Context, shipId: string) {
   function ready(id: string) {
     const key = "mount:" + id,
       a = availability![key];
-    if(ctx.db.shipComponentDamage?.id.find(shipId+"|"+key)?.hp===0)return false;
+    if (ctx.db.shipComponentDamage?.id.find(shipId + "|" + key)?.hp === 0)
+      return false;
     return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
   }
   /** Words for a large gun that has too little power. */
@@ -864,6 +865,7 @@ export function resolve(
       target ?? "",
       payload ?? "he",
       aimM,
+      target ? field.contacts.find((c) => c.shipId === target) : undefined,
     );
     if (error) return error;
   } else if (intercept) {
@@ -903,23 +905,37 @@ export function resolve(
   } else if (hit) {
     const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
     const direction = field!.source.heading + heading - victim.heading;
-    const amount =
-        shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
-      damageKind = pd ? "pdc" : flak ? "flak" : weapon.damageType,
+    let distance = trace!.distanceM;
+    const damageKind = pd ? "pdc" : flak ? "flak" : weapon.damageType,
       outward: [number, number] = [Math.sin(direction), -Math.cos(direction)];
     // A range never nominates a victim. Only the first hull on the
     // accepted ray can be overflown, and only as far as a clear cursor.
-    let aim: [number,number] | undefined;
-    if(aimM!==undefined){
-      aim=hit.local;
-      if(aimM>=trace!.distanceM && aimM<=mountTraceRange(arc,variant) && aimM-trace!.distanceM<=2*victim.hull.radiusM){
-        const clear=traceMount(ctx,field!.source,rig.doc,arc,heading,{...field!,contacts:field!.contacts.filter(c=>c!==victim)},variant);
-        if(clear.distanceM>=aimM&&!clear.ownHull) {
-          const d=aimM-trace!.distanceM;
-          aim=[hit.local[0]-outward[0]*d,hit.local[1]-outward[1]*d];
+    let aim: [number, number] | undefined;
+    if (aimM !== undefined) {
+      aim = hit.local;
+      if (
+        aimM >= trace!.distanceM &&
+        aimM <= mountTraceRange(arc, variant) &&
+        aimM - trace!.distanceM <= 2 * victim.hull.radiusM
+      ) {
+        const clear = traceMount(
+          ctx,
+          field!.source,
+          rig.doc,
+          arc,
+          heading,
+          { ...field!, contacts: field!.contacts.filter((c) => c !== victim) },
+          variant,
+        );
+        if (clear.distanceM >= aimM && !clear.ownHull) {
+          distance = aimM;
+          const d = aimM - trace!.distanceM;
+          aim = [hit.local[0] - outward[0] * d, hit.local[1] - outward[1] * d];
         }
       }
     }
+    const amount =
+      shot.damagePerShot * mountDamageFactor(arc, distance, variant);
     const result = isStationContact(hit.shipId)
       ? applyStationStrike(
           ctx,
@@ -944,7 +960,8 @@ export function resolve(
     if (typeof result !== "string") {
       damage = result.damage;
       offsetM = result.offsetM;
-      if(!offsetM && aim && "aimed" in result && result.aimed)trace!.distanceM=aimM!;
+      if (!offsetM && aim && "aimed" in result && result.aimed)
+        trace!.distanceM = distance;
     } else if (target || result !== "Disabled contact") return result;
     if (typeof result !== "string" && !("wreck" in result))
       noteStationHit(ctx, hit.shipId, shipId);
@@ -1014,11 +1031,16 @@ export function resolve(
   if (previous) traces.key.update(visible);
   else traces.insert(visible);
 }
-type MountCommand = { shipId: string; mountId: string; operationId: string; aimM?: number };
+type MountCommand = {
+  shipId: string;
+  mountId: string;
+  operationId: string;
+  aimM?: number;
+};
 
 export function fireShipMountAt(
   ctx: Context,
-  command: MountCommand & { localHeading: number; aimM?:number },
+  command: MountCommand & { localHeading: number; aimM?: number },
 ) {
   if (!Number.isFinite(command.localHeading))
     throw new SenderError("Invalid local heading");
@@ -1061,7 +1083,8 @@ function manualFire(
   payload?: Payload,
 ) {
   const actor = pilot(ctx, shipId);
-  if(aimM!==undefined && (!Number.isFinite(aimM)||aimM<0)) throw new SenderError("Invalid aim distance");
+  if (aimM !== undefined && (!Number.isFinite(aimM) || aimM < 0))
+    throw new SenderError("Invalid aim distance");
   let key: string, request: string;
   try {
     key = mountSlotKey(shipId, mountId);
@@ -1106,7 +1129,14 @@ function manualFire(
       now >= lock.expiresMicros
     )
       throw new SenderError("Live missile lock required");
-    solution = missileSolution(ctx, rig, actor.id, missile, mountId);
+    solution = missileSolution(
+      ctx,
+      rig,
+      actor.id,
+      missile,
+      mountId,
+      aimM ? { heading: localHeading, range: aimM } : undefined,
+    );
     if (!solution) throw new SenderError("Missile target unavailable");
   }
   const error = resolve(
@@ -1120,7 +1150,7 @@ function manualFire(
     solution?.targetShipId,
     solution?.variant,
     payload,
-    aimM,
+    solution ? solution.range : aimM,
   );
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
   disarm(state);
@@ -1629,6 +1659,7 @@ function missileSolution(
   pilotId: string,
   choice: MissileChoice,
   mountId?: string,
+  cursor?: { heading: number; range: number },
 ) {
   const profile = MISSILE_VARIANTS.find((v) => v.id === choice.variant);
   if (!profile?.lockMs || choice.targetShipId === rig.shipId) return;
@@ -1654,11 +1685,37 @@ function missileSolution(
       !rig.ready(arc.mount)
     )
       continue;
+    // Retain an offset only on the locked hull, never on the far side
+    // of another contact. A lock away from the pointer seeks centre mass.
+    const [x, y] = shipToWorld(field.source, mountOrigin(rig.doc, arc));
+    const angle = field.source.heading + (cursor?.heading ?? 0);
+    const point = cursor && {
+      x: x - Math.sin(angle) * cursor.range,
+      y: y + Math.cos(angle) * cursor.range,
+    };
+    const picked =
+      point &&
+      Math.hypot(point.x - target.x, point.y - target.y) <=
+        target.hull.radiusM &&
+      traceMount(
+        ctx,
+        field.source,
+        rig.doc,
+        arc,
+        cursor!.heading,
+        {
+          contacts: field.contacts.filter((c) => c !== target),
+          scenery: field.scenery,
+        },
+        profile.id,
+      ).distanceM >= cursor!.range;
+    const destination = picked ? point! : target;
+    const range = Math.hypot(destination.x - x, destination.y - y);
     const bearing = scanBearing(
       field.source,
       rig.doc,
       { ...arc, rangeM: mountTraceRange(arc, profile.id) },
-      target,
+      destination,
     );
     if (bearing === undefined) continue;
     // On fire resolve() checks the first hit again before any debit.
@@ -1671,6 +1728,7 @@ function missileSolution(
     return {
       field,
       bearing,
+      range,
       variant: profile.id,
       targetShipId: target.shipId,
       lockMs: profile.lockMs,

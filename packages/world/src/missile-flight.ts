@@ -75,7 +75,8 @@ export function spawnMissiles(
   variant: MissileVariant,
   targetShipId: string,
   payload: Payload,
-  aimM?:number,
+  aimM?: number,
+  locked?: Contact,
 ) {
   const n = weapon.projectilesPerShot;
   const flights = ctx.db.shipMissileFlight;
@@ -105,6 +106,13 @@ export function spawnMissiles(
   )
     return "Invalid launcher";
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const [aimX, aimY] =
+    locked && aimM
+      ? worldToShip(locked, [
+          x - Math.sin(angle) * aimM,
+          y + Math.cos(angle) * aimM,
+        ])
+      : [0, 0];
   for (let i = 0; i < n; i++) {
     const lane = (i - (n - 1) / 2) * 0.16;
     flights.insert({
@@ -129,7 +137,9 @@ export function spawnMissiles(
         (payload === "he" ? 1 : payload === "emp" ? 2.5 : 2),
       travelM: 0,
       rangeM: mountTraceRange(arc, variant),
-      aimM: aimM && aimM<=mountTraceRange(arc,variant) ? aimM : 0,
+      aimX,
+      aimY,
+      aimM: aimM && aimM <= mountTraceRange(arc, variant) ? aimM : 0,
     });
   }
 }
@@ -198,9 +208,10 @@ function steer(
       : (2 * distance) /
           (speed + Math.sqrt(speed * speed + 2 * acceleration * distance)),
   );
+  const [x, y] = shipToWorld(target, [row.aimX ?? 0, row.aimY ?? 0]);
   const desired = Math.atan2(
-    target.y + target.vy * lead - row.y,
-    target.x + target.vx * lead - row.x,
+    y + target.vy * lead - row.y,
+    x + target.vx * lead - row.x,
   );
   const current = Math.atan2(row.vy, row.vx);
   const delta = Math.atan2(
@@ -338,11 +349,30 @@ function detonate(
           : undefined;
     // The actual incoming trajectory, including the offset of each rack,
     // determines where the intended depth falls on the first hull.
-    const extra=row.aimM-row.travelM, length=outward && Math.hypot(...outward);
-    const aim:P2|undefined=outward && length && extra>=0 && extra<=2*ship.hull.radiusM
-      ? [local[0]-outward[0]*extra/length,local[1]-outward[1]*extra/length] : undefined;
+    const extra = row.aimM - row.travelM,
+      length = outward && Math.hypot(...outward);
+    const locked = ship.shipId === row.targetShipId && row.aimM > 0;
+    const aim: P2 | undefined =
+      outward && length && row.aimM > 0
+        ? locked
+          ? [row.aimX, row.aimY]
+          : extra >= 0 && extra <= 2 * ship.hull.radiusM
+            ? [
+                local[0] - (outward[0] * extra) / length,
+                local[1] - (outward[1] * extra) / length,
+              ]
+            : local
+        : undefined;
     const strike = isStationContact(ship.shipId)
-      ? applyStationStrike(ctx, ship.shipId, local, amount, damageKind, outward,aim)
+      ? applyStationStrike(
+          ctx,
+          ship.shipId,
+          local,
+          amount,
+          damageKind,
+          outward,
+          aim,
+        )
       : applyShipStrike(
           ctx,
           row.shipId,

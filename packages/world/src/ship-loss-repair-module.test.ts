@@ -20,6 +20,7 @@ import { shipMotionOf } from "./ship-motion";
 import { saveFuel, tanksOf } from "./ship-running";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { TOW_MICROS } from "./ship-tow";
+import { repairMount } from "./ship-mount-repair";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
 
 function wren() {
@@ -370,4 +371,26 @@ test.each([
     s.db.characterBackground.characterId.find(s.characterId),
   ).toMatchObject({ lastPort: stationId, watchCleared: stage === "off" });
   expect(s.db.character.id.find(s.characterId)?.shipId).toBe(s.shipId);
+});
+
+test("a new empty socket refuses a patch and accepts a replacement, but old destroyed mounts remain repairable", () => {
+  const s = wren();
+  const gun = shipPrefabBinding(s.db as never, s.shipId)!.doc.mounts.find(
+    (m) => m.attach === "top",
+  )!;
+  const id = "mount:" + gun.id;
+  s.destroy([id]);
+  const row = s.hp(id)!;
+  expect(row).toMatchObject({ state: "detached", hp: 0 });
+  s.standAt(...s.middle(id));
+  expect(() => s.start(id)).toThrow();
+  s.server((ctx) => repairMount(ctx, row));
+  expect(s.hp(id)?.hp).toBe(0);
+  s.server((ctx) => repairMount(ctx, row, Infinity, true));
+  expect(s.hp(id)).toBeUndefined();
+  s.server((ctx) =>
+    ctx.db.shipComponentDamage.insert({ ...row, state: "destroyed" }),
+  );
+  s.server((ctx) => repairMount(ctx, row, 1));
+  expect(s.hp(id)?.hp).toBe(1);
 });

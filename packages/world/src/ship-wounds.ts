@@ -10,7 +10,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { hullHoles } from "@sidereal/sim/hull-holes";
-import { writeShipWounds } from "@sidereal/sim/ship-wounds";
+import { readShipWounds, writeShipWounds } from "@sidereal/sim/ship-wounds";
 import { shipPrefabBinding } from "./ship-logic";
 import { visibleShipIds } from "./shared-world-views";
 import type world from "./index";
@@ -29,7 +29,7 @@ export const visibleShipWoundsProjection = t.row("ShipWoundsSeen", {
 });
 
 /** Call after a hole or an outside part changed. Writes only a new picture. */
-export function noteShipWounds({ db }: Context, shipId: string) {
+export function noteShipWounds({ db }: Context, shipId: string, ended = false) {
   if (!db.shipWound) return;
   const mounts = shipPrefabBinding(db, shipId)?.doc.mounts,
     outside = new Set(
@@ -37,16 +37,22 @@ export function noteShipWounds({ db }: Context, shipId: string) {
         ?.filter((m) => m.attach === "top" || m.attach === "face")
         .map((m) => `mount:${m.id}`),
     ),
-    damage=[...db.shipComponentDamage.by_ship.filter(shipId)].filter(r=>outside.has(r.objectId)),
+    damage = [...db.shipComponentDamage.by_ship.filter(shipId)].filter((r) =>
+      outside.has(r.objectId),
+    ),
     lost = damage
       .filter((row) => row.hp <= 0)
       .map((row) => row.objectId.slice("mount:".length)),
+    holes = hullHoles(db.shipVoxelDamage.by_ship.filter(shipId)),
+    old = db.shipWound.shipId.find(shipId),
     wounds = writeShipWounds(
-      hullHoles(db.shipVoxelDamage.by_ship.filter(shipId)),
+      holes,
       lost,
+      ended ||
+        (holes.length + lost.length > 0 &&
+          !!readShipWounds(old?.wounds ?? "").ended),
       exteriorHealth(damage),
-    ),
-    old = db.shipWound.shipId.find(shipId);
+    );
   if ((old?.wounds ?? "") === wounds) return;
   if (!wounds) db.shipWound.shipId.delete(shipId);
   else if (old) db.shipWound.shipId.update({ shipId, wounds });
@@ -63,9 +69,15 @@ export function visibleShipWounds(ctx: ReadContext) {
 
 /** Public damage is rounded to five percent. Only the caller's allowlisted
  * external mounts belong in here. Zero belongs in the lost list. */
-export function exteriorHealth(rows: Iterable<{objectId:string;hp:number;maxHp:number}>){
- const health: Record<string,number>=Object.create(null);
- for(const r of rows)if(r.hp>0 && r.hp<r.maxHp)
-   health[r.objectId.slice(r.objectId.indexOf(":")+1)]=Math.max(5,Math.floor(20*r.hp/r.maxHp)*5);
- return health;
+export function exteriorHealth(
+  rows: Iterable<{ objectId: string; hp: number; maxHp: number }>,
+) {
+  const health: Record<string, number> = Object.create(null);
+  for (const r of rows)
+    if (r.hp > 0 && r.hp < r.maxHp)
+      health[r.objectId.slice(r.objectId.indexOf(":") + 1)] = Math.max(
+        5,
+        Math.floor((20 * r.hp) / r.maxHp) * 5,
+      );
+  return health;
 }

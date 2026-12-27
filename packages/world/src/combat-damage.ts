@@ -652,8 +652,8 @@ export function damageComponent(
       spillQuantumFuel(ctx, shipId);
     // Old zero-health rows stay repairable. Only new exterior losses
     // leave a socket that requires a complete replacement.
-    const exterior = mount.attach==="top" || mount.attach==="face";
-    const detached = hp===0 && exterior;
+    const exterior = mount.attach === "top" || mount.attach === "face";
+    const detached = hp === 0 && exterior;
     const next = {
       id,
       shipId,
@@ -673,13 +673,20 @@ export function damageComponent(
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
     if (exterior) noteShipWounds(ctx, shipId);
-    if (detached){
-      const slot=ctx.db.shipMountSlot?.key?.find(mountSlotKey(shipId,mount.id));
-      if(slot?.socketedItemId){
+    if (detached) {
+      const slot = ctx.db.shipMountSlot?.key?.find(
+        mountSlotKey(shipId, mount.id),
+      );
+      if (slot?.socketedItemId) {
         // A fitted item has no container membership. Its frame stays put.
         ctx.db.inventoryItem.id.delete(slot.socketedItemId);
         ctx.db.inventoryItemPin?.itemId.delete(slot.socketedItemId);
-        ctx.db.shipMountSlot.key.update({...slot,socketedItemId:"",componentDefinitionId:"",revision:slot.revision+1n});
+        ctx.db.shipMountSlot.key.update({
+          ...slot,
+          socketedItemId: "",
+          componentDefinitionId: "",
+          revision: slot.revision + 1n,
+        });
       }
     }
     wakeShipPower(ctx.db, shipId);

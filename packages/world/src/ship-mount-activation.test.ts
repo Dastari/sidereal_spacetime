@@ -1,6 +1,7 @@
 import { giantAsRow } from "./giant-asteroids";
 import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
-import { mountOrigin } from "@sidereal/sim/ship-defense";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { mountOrigin, partPoint } from "@sidereal/sim/ship-defense";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { resolveShipStrike, tickShipShields } from "./ship-shields";
 import {
@@ -2617,4 +2618,37 @@ test("wreck fire breaks only an exposed fitting without restarting combat or awa
   expect(
     [...db.lifecycleEvent.iter()].some((e: any) => e.objectId === shipId),
   ).toBe(false);
+});
+
+test("an aimed hit passes the rim to the selected Sentinel turret, leaving the plates and the other three intact", () => {
+  const { ctx, db, guns, events, tick } = platformFixture();
+  db.shipVoxelDamage = rows("id");
+  db.shipWound = rows("shipId");
+  const plan = prefabById("fed.s.sentinel")!;
+  const turret = prefabShipObjects(plan, defaultPrefabComponentCatalog()).find(
+    (o) => o.id === "mount:turret-e",
+  )!;
+  const at = partPoint(plan, turret);
+  const hit = applyShipStrike(
+    ctx,
+    "near",
+    shipId,
+    [at[0], -4],
+    1e6,
+    "kinetic",
+    "turret",
+    [0, -1],
+    at,
+  );
+  expect(hit).toMatchObject({ aimed: true });
+  expect(db.shipVoxelDamage.count()).toBe(0n);
+  expect(db.shipComponentDamage.by_ship.filter(shipId)).toMatchObject([
+    { objectId: turret.id, hp: 0, state: "detached" },
+  ]);
+  expect(db.shipWound.shipId.find(shipId).wounds).toBe("|turret-e");
+  tick();
+  expect([...events.values()].some((e) => e.mountId === "turret-e")).toBe(
+    false,
+  );
+  expect(guns).toHaveLength(4);
 });

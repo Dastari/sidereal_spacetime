@@ -4494,7 +4494,10 @@ export const visibleShipCovers = db.view(
 export const visibleShipWounds = db.view(
   { name: "visible_ship_wounds", public: true },
   t.array(visibleShipWoundsProjection),
-  auth.gameView(ctx=>[...shipWoundsSeen(ctx),...stationDefence.visibleStationGunWounds(ctx)]),
+  auth.gameView((ctx) => [
+    ...shipWoundsSeen(ctx),
+    ...stationDefence.visibleStationGunWounds(ctx),
+  ]),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },

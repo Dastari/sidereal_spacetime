@@ -25,7 +25,6 @@ import {
   type GunNode,
   type GunState,
 } from "../gun-kit";
-import { machineCover } from "../machine-damage";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens } from "../see-player";
 import { stationGunOrigins } from "../station-gun-origins";
@@ -95,7 +94,6 @@ export function createStationGuns(
     firing: boolean;
     far: boolean;
     /** What is drawn now, and all copies made so far, by lamps and distance. */
-    cover?: Mesh;
     look: string;
     looks: Map<string, InstancedMesh[]>;
   }
@@ -300,15 +298,10 @@ export function createStationGuns(
           pitch.rotation.x = gun.sunk;
           changed = true;
         }
-        if (failed && !gun.cover && gun.look) {
-          gun.cover = machineCover(yaw, gun.looks.get(gun.look)!, true, gun.id);
-          if (gun.cover) {
-            alwaysOpens(setMeshRole(gun.cover, "environment"));
-            changed = true;
-          }
-        } else if (!failed && gun.cover) {
-          gun.cover.dispose();
-          gun.cover = undefined;
+        // Only the fixed ring survives. The turret and all moving
+        // children return together on refit.
+        if (yaw.isEnabled(false) === !!failed) {
+          yaw.setEnabled(!failed);
           changed = true;
         }
         const kicked = !failed && gun.firing && !reduced;

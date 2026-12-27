@@ -15,27 +15,39 @@ export interface ShipWounds {
   readonly holes: readonly [number, number][];
   /** Mount ids. */
   readonly lost: readonly string[];
-  readonly health?: Readonly<Record<string,number>>;
+  readonly ended?: boolean;
+  readonly health?: Readonly<Record<string, number>>;
 }
 
 /** Empty when nothing shows. The order does not depend on the order of the rows. */
 export function writeShipWounds(
   holes: Iterable<Pick<VoxelCoord, "vx" | "vy">>,
   lost: Iterable<string>,
-  health: Record<string,number>={},
+  ended = false,
+  health: Record<string, number> = {},
 ) {
   const places = Array.from(holes, ({ vx, vy }) => `${vx},${vy}`)
       .sort()
       .slice(0, MAX_SHOWN_HOLES)
       .join(" "),
     parts = [...lost].sort().join(",");
-  const keys=Object.keys(health).sort();
-  if(keys.length)return places+"|"+parts+"|"+JSON.stringify(health,keys);
+  const keys = Object.keys(health).sort();
+  if (keys.length)
+    return (
+      places +
+      "|" +
+      parts +
+      "|" +
+      (ended ? "x" : "") +
+      "|" +
+      JSON.stringify(health, keys)
+    );
+  if (ended) return places + "|" + parts + "|x";
   return places || parts ? `${places}|${parts}` : "";
 }
 
 export function readShipWounds(text: string): ShipWounds {
-  const [places = "", parts = "", json] = text.split("|");
+  const [places = "", parts = "", end, json] = text.split("|");
   return {
     holes: places
       .split(" ")
@@ -47,6 +59,7 @@ export function readShipWounds(text: string): ShipWounds {
         return [[x, y] as [number, number]];
       }),
     lost: parts.split(",").filter(Boolean),
-    ...(json?{health:JSON.parse(json) as Record<string,number>}:{}),
+    ...(end === "x" && { ended: true }),
+    ...(json ? { health: JSON.parse(json) as Record<string, number> } : {}),
   };
 }
