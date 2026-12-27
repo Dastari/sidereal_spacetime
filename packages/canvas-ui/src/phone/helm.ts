@@ -167,7 +167,11 @@ export function helm(p: Play) {
         72,
         52,
       ),
-      () => open(nav.open === "leave" ? "" : "leave"),
+      // In a berth nothing can go wrong, so nobody is asked.
+      () =>
+        held
+          ? m.objectAction?.(leave.id)
+          : open(nav.open === "leave" ? "" : "leave"),
       { selected: nav.open === "leave" },
     );
   const bank = ship.fire,
@@ -196,6 +200,14 @@ export function helm(p: Play) {
       // Between the chat and the seat.
       ...(onTop ? { at: rect(a.x + 102, a.y + 142, a.w - 182, 20) } : {}),
     },
+    onTop
+      ? () => {
+          // Under the chat. The smallest phones have no room for it.
+          const y = a.y + 178,
+            h = own.y - 4 - y;
+          if (h >= 52) p.goal?.(rect(a.x, y, a.w - 80, h));
+        }
+      : p.goal,
   );
   const low = !listing || !tall,
     armed = !listing;

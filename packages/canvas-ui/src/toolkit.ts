@@ -6,7 +6,8 @@ import {
 } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
-import { measureInk, unite } from "./ink";
+import { screenPixels } from "@sidereal/render/screen-pixels";
+import { measureInk, unite, widenBands } from "./ink";
 import {
   createPadInput,
   padEvent,
@@ -532,7 +533,8 @@ interface SurfaceTexture {
 }
 interface SurfaceLayer {
   texture: SurfaceTexture;
-  layer: Layer;
+  /** Only its bands are drawn. */
+  layer: Layer & { bands?: readonly Rect[] };
 }
 /** What the interface needs of the place it is on: the canvas of the page, or
  * the glass of a screen in the world, which has no element of its own. */
@@ -2537,6 +2539,7 @@ export class CanvasUI {
       this.backingHeight,
     );
     this.marksArea = ink;
+    layer.bands = ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
@@ -2566,9 +2569,7 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = this.onGlass
-      ? 1
-      : Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass ? 1 : screenPixels(window.devicePixelRatio);
     this.pixelRatio = pixelRatio;
     this.selectLayout(w, h);
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
@@ -2667,10 +2668,17 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    if (part) this.ink?.drop(part);
-    const changed = part
-      ? [part]
-      : (this.ink?.end(this.backingWidth, this.backingHeight).changed ?? []);
+    const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
+    let changed: Rect[];
+    if (part) {
+      this.ink?.drop(part);
+      changed = [part];
+      if (layer?.bands) layer.bands = widenBands(layer.bands, part);
+    } else {
+      const all = this.ink?.end(this.backingWidth, this.backingHeight);
+      changed = all?.changed ?? [];
+      if (layer) layer.bands = all?.bands;
+    }
     for (const area of changed) this.send(this.texture, area);
     if (!changed.length) return;
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;

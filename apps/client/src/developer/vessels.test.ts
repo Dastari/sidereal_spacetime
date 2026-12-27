@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import type { DeveloperVesselsProps } from "@sidereal/canvas-ui/developer";
+import { canonicalShipPrefabJson } from "@sidereal/content/ship-prefab";
 import { EDITABLE_PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -100,6 +101,8 @@ describe("Vessels room helpers", () => {
         .map((c) => c.label);
     };
     expect(labels(structuredClone(WREN))).toEqual([]);
+    // As the server writes it: the same design with its fields in another order.
+    expect(labels(JSON.parse(canonicalShipPrefabJson(WREN)))).toEqual([]);
     const cell = hullAddCandidates(WREN, catalog, DEVELOPER_PROFILE)[0]!,
       hull = editVessel(WREN, [{ do: "hull-add", cell }], {
         catalog,
@@ -203,7 +206,7 @@ describe("createVesselsRoom", () => {
             by: "",
             micros: "0",
             dropped: false,
-            document: WREN,
+            document: id.endsWith("bp:rev-1") ? edited.document : WREN,
             steps: [],
             problems: [],
           } satisfies VesselDraftDetail);
@@ -292,6 +295,13 @@ describe("createVesselsRoom", () => {
     expect(pubCall!.operationId.length).toBeGreaterThan(8);
     expect(publishedCount).toBe(1);
     expect(room.state().list?.designs.some((d) => d.published)).toBe(true);
+    // Now the draft is the same as what is published: nothing left to publish.
+    await vi.waitFor(() =>
+      expect(room.state().draftDetail?.revision).toBe("3"),
+    );
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    expect(ui.view.inspector?.primary?.label).toBe("Publish rev 2…");
+    expect(ui.view.inspector?.changes).toEqual([]);
   });
 
   test("launches the shared 3D ship bench with a server-backed DesignKeeper and restores cleanly on close", async () => {
@@ -695,7 +705,10 @@ describe("createVesselsRoom", () => {
         if (id === `live:vessel:ship:${liveShipId}`) {
           throw new Error("Live ship removed");
         }
-        if (id === `live:vessel:${WREN.id}`) {
+        if (
+          id === `live:vessel:${WREN.id}` ||
+          id.startsWith("live:vessel:bp:")
+        ) {
           return JSON.stringify({
             id,
             kind: "vessel",
@@ -813,7 +826,7 @@ describe("createVesselsRoom", () => {
       },
     });
     expect(room.state().selectedKey).toBe(`draft:${newShipDraftId}`);
-    // Baseline gracefully fell back to document.id when live:vessel:ship:<id> threw
+    // Baseline gracefully is what the design is published as, also when the live ship is gone
     expect(room.state().baselineDoc?.id).toBe(WREN.id);
 
     room.draw({ x: 12, y: 52, w: 1416, h: 800 });

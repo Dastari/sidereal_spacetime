@@ -202,12 +202,14 @@ const roomsFor = ({
 };
 const noRoomFor = ({ ship }: ShipDesign, { bow, lock }: ShipRoomStamp) =>
   bow
-    ? ship.rooms.some((r) => G.roomTypes[r.type].control)
-      ? "The ship has it already"
-      : "The bow has to be free and as it was"
+    ? {
+        off: ship.rooms.some((r) => G.roomTypes[r.type].control)
+          ? "The ship has it already"
+          : "The bow has to be free and as it was",
+      }
     : lock
-      ? "Needs a free straight side of the hull"
-      : "Add free hull tiles first";
+      ? { off: "Needs a free straight side of the hull" }
+      : { off: "Add free hull tiles first", first: HULL_ADD_TOOL };
 
 const WALL_SIZES: Readonly<Record<WallTool, string>> = {
   "__wall-door__": "1 or 2 m",
@@ -357,7 +359,7 @@ export function shelfGroups(
             price: materialCostLabel(
               roomStampEstimate(stamp, design.catalog).rawTotal,
             ),
-            ...(fits ? {} : { off: noRoomFor(design, stamp) }),
+            ...(fits ? {} : noRoomFor(design, stamp)),
           };
         }
         const cost = shop?.room ? shop.room(stamp.id) : shop ? undefined : 0;
@@ -367,7 +369,7 @@ export function shelfGroups(
           size,
           price: shop ? (cost === undefined ? "" : price(cost)) : "",
           ...(!fits
-            ? { off: noRoomFor(design, stamp) }
+            ? noRoomFor(design, stamp)
             : shop?.room && cost === undefined
               ? { off: "No material for it here" }
               : {}),
