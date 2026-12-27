@@ -539,7 +539,16 @@ it("accepts only the actions of the current screen", async () => {
     actions!.cancel!();
     return [
       await actions!.select("a"),
-      await actions!.create("Casey", {}),
+      await actions!.create(
+        "Casey",
+        {},
+        {
+          story: "dock",
+          faction: "frontier",
+          perk: "strong-back",
+          offer: "test",
+        },
+      ),
       await actions!.customize({}),
     ];
   };

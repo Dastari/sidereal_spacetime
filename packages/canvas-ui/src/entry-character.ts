@@ -2,3 +2,4 @@
  * comes after sign-in; see `loadCharacterParts` in `entry.ts`. */
 export { createEntryEditor, randomLook } from "./entry-editor";
 export { drawInventoryIcon } from "./inventory";
+export { createBackgroundDraft } from "./entry-background";

@@ -463,6 +463,7 @@ export type GameUIState = {
   isAdmin?: boolean;
   sharedEntry?: SharedEntryState;
   characterAppearance?: CrewAppearance;
+  biography?: () => import("./entry-background").SheetBiography | undefined;
   audio?: AudioMix;
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
@@ -1008,6 +1009,7 @@ export function createGameUI(
     ? createInventoryUI(ui, liveInventoryActions, {
         presets: Object.keys(CREW_OUTFITS),
         appearance: () => appearance,
+        biography: () => state.biography?.(),
         change: (patch) => {
           appearance = { ...appearance, ...patch };
           customize();

@@ -1,3 +1,4 @@
+import { createStorySheet, type SheetBiography } from "./entry-background";
 import { drawSlot, type SlotFeedback } from "./slot-grid";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
@@ -47,6 +48,7 @@ import type { createCharacterPreview } from "@sidereal/render/character-preview"
 
 export type CharacterCosmetics = {
   presets: readonly string[];
+  biography?: () => SheetBiography | undefined;
   selected: () => string;
   label?: (preset: string) => string;
   select: (preset: string) => void;
@@ -323,6 +325,7 @@ export function createCharacterSheet(
     options.onPageChange?.();
     ui.invalidate();
   }
+  const storySheet = createStorySheet(ui, () => options.onPageChange?.());
   function vitals(r: Rect, state: InventoryState, status?: CrewStatus) {
     if (!status?.connected) {
       drawEmptyState(
@@ -935,6 +938,8 @@ export function createCharacterSheet(
         ["Vitals", "Vitals", "heart"],
       ];
       if (options.cosmetics?.change) pages.push(["Paint", "Paint", "palette"]);
+      const biography = options.cosmetics?.biography?.();
+      if (biography) pages.push(["Story", "Story", "book"]);
       const shown = page === "Gear" ? "Equipment" : page;
       if (ui.phone)
         ui.phone.pageLinks(
@@ -982,6 +987,8 @@ export function createCharacterSheet(
         );
       cancelIdleInvalidation();
       cancelDeadline();
+      if (page === "Story" && biography)
+        return top + storySheet(body, biography);
       return (
         top +
         (page === "Gear"
