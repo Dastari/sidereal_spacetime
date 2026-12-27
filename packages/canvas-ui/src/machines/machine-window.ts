@@ -254,11 +254,15 @@ export function createMachineWindow(
       least: 16,
       width: right - x,
     });
+    const summary = v.deposit
+        ? `${number(v.deposit.remaining)} left in the deposit`
+        : `Makes ${v.output.batch} every ${lengthText(v.seconds)}`;
+    const access = v.aboard && !a.start
+      ? v.cratesShut ? "View only" : a.load || a.openStorage ? "Owner sets orders" : ""
+      : "";
     drawText(
       ui,
-      v.deposit
-        ? `${number(v.deposit.remaining)} left in the deposit`
-        : `Makes ${v.output.batch} every ${lengthText(v.seconds)}`,
+      access ? access+" · "+summary : summary,
       x,
       r.y + (mode === "short" ? 25 : 30),
       { size: 14, color: palette.muted, width: right - x },
@@ -306,7 +310,9 @@ export function createMachineWindow(
         icon: look.icon,
         tone: v.stop.tone,
         title: v.stop.title,
-        text: v.stop.advice,
+        text: v.aboard && v.cratesShut && kind
+          ? "Ask the owner for cargo access to move goods."
+          : v.stop.advice,
         progress,
         action: press
           ? {

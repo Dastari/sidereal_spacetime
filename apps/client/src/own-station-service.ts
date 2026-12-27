@@ -198,7 +198,7 @@ export function openOwnStationService(
       {
         kind: "text",
         tone: "normal",
-        text: "Nobody but you comes in without a pass. A guest can dock, walk in and leave again whenever they like.",
+        text: "A pass lets a guest dock, enter and leave. Cargo access also lets them take goods, load and collect, and install machines. Only you can set orders or remove machines.",
       },
       ...(error
         ? [{ kind: "text" as const, tone: "error" as const, text: error }]
@@ -236,7 +236,7 @@ export function openOwnStationService(
         {
           ...{ kind: "switch", id: `station-uses-${guest.characterId}` },
           label: guest.name,
-          description: "May use the storages and machines",
+          description: "Allow cargo access",
           on: guest.uses,
           disabled: pending,
           change: (uses: boolean) =>

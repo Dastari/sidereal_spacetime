@@ -445,3 +445,21 @@ test("a tank with two goods does not count the second as the first", () => {
   expect(words).toContain("14 stored");
   expect(words).toContain("Also 6 Liquid hydrogen");
 });
+
+test("a visitor can see why the machine is waiting and what access is missing", () => {
+ const f=kitFixture(1100,780),window=createMachineWindow(f.ui,"m");
+ const bench=createMachineBench(MACHINE_BENCHES["small-smelter"]);
+ const words:string[]=[];
+ f.ui.ctx.fillText=(text)=>void words.push(text);
+ let helper=false;
+ f.ui.draw=()=>window.draw({x:20,y:20,w:900,h:640},bench.view({aboard:true,cratesShut:!helper}),helper?{load:vi.fn(),collect:vi.fn()}:{});
+ f.paint();
+ expect(words.join(" ")).toMatch(/View only.*cargo access/);
+ expect(f.has("m-load")).toBe(false);
+ helper=true;
+ words.length=0;
+ f.paint();
+ expect(words.join(" ")).toContain("Owner sets orders");
+ expect(f.has("m-load")).toBe(true);
+ expect(f.has("m-start")).toBe(false);
+});
