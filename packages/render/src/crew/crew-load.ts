@@ -159,6 +159,8 @@ interface Carried {
   falls?: boolean;
   /** For so long the server has had it elsewhere, seconds. */
   gone: number;
+  /** The deck may draw it from the next picture on. Until then it stays in this one. */
+  over?: boolean;
 }
 
 /**
@@ -438,8 +440,12 @@ export function createCrewLoad(
           state.still ||
           (lets && (c.t > LATE_S || (c.bearer?.ready?.() ?? true)))
         ) {
-          clear(c);
-          return hands.step(dt, {}, undefined);
+          if (c.over) {
+            clear(c);
+            return hands.step(dt, {}, undefined);
+          }
+          c.over = true;
+          c.bearer?.release();
         }
         Vector3.LerpToRef(holdAt, startAt, c.falls ? k : smooth(k * 1.2), at);
         at.y =

@@ -81,6 +81,13 @@ export function poseOutside<
   }
   return { ...eva, upright, localHeading, hangs };
 }
+/** Radians a second at most: a body that takes hold or lets go swings round, it does not snap. */
+const SWINGS = 5;
+/** What a body outside turns by in this picture, of the angle that is missing. */
+export function turnOutside(missing: number, dt: number) {
+  const most = SWINGS * dt;
+  return Math.max(-most, Math.min(most, missing * -Math.expm1(-dt * 16)));
+}
 /** Where the line is held: so far before the shoulders and below them, metres. */
 const BEFORE = 0.1,
   BELOW = 0.1;

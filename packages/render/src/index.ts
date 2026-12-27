@@ -189,7 +189,12 @@ import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
-import { hullHold, poseOutside, type HullPoint } from "./eva/eva-hands";
+import {
+  hullHold,
+  poseOutside,
+  turnOutside,
+  type HullPoint,
+} from "./eva/eva-hands";
 import { createEvaBodyPresentation } from "./eva/eva-body";
 import {
   createEvaTethers,
@@ -3337,8 +3342,10 @@ async function buildWorld(
         state.reducedMotion,
       );
     } else if (eva) {
-      avatar.rotation.y +=
-        angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
+      const missing = angleDelta(avatar.rotation.y, eva.localHeading);
+      avatar.rotation.y += state.reducedMotion
+        ? missing
+        : turnOutside(missing, dt);
     } else {
       const facing =
         walking || state.reducedMotion

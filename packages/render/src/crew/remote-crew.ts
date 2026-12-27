@@ -21,6 +21,7 @@ import { evaTetherMount } from "../eva/eva-tethers";
 import {
   hullHold,
   poseOutside,
+  turnOutside,
   type HullPoint,
   type SpaceHold,
 } from "../eva/eva-hands";
@@ -768,8 +769,7 @@ export function createRemoteCrew(
           entry.evaYaw =
             entry.evaYaw === undefined || reducedMotion || state.aimActive
               ? yaw
-              : entry.evaYaw +
-                angleDelta(entry.evaYaw, yaw) * -Math.expm1(-dt * 14);
+              : entry.evaYaw + turnOutside(angleDelta(entry.evaYaw, yaw), dt);
           crew.root.rotation.y = entry.evaYaw;
           entry.evaBody ??= createEvaBodyPresentation(scene, crew, {
             onMeshes: (meshes) => meshes.forEach((m) => onEffectMesh?.(m)),
