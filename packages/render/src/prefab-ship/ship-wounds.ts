@@ -522,8 +522,12 @@ export function createShipWoundLayer(
     };
   };
   /** Places all over the hull, each in turn on the other side; the first is its middle. */
+  const over = new Map<number, Spot[]>();
   function allOver(count: number, salt: number) {
+    const known = over.get(salt);
+    if (known) return known;
     const spots = [spotAt([0, 0])];
+    over.set(salt, spots);
     for (let i = salt; i < salt + 90 && spots.length < count; i++) {
       const far = hull.radiusM * (0.2 + 0.75 * noise(i + 3)),
         angle = (spots.length % 2 ? 0 : Math.PI) + (noise(i + 61) - 0.5) * 2.4,
@@ -532,8 +536,10 @@ export function createShipWoundLayer(
     }
     return spots;
   }
+  const burntPlaces = () => allOver(11, 200),
+    lastBlasts = () => allOver(7, 0);
   const wreck = (now: number) =>
-    fx.scars(allOver(11, 200), hull.radiusM, now, node);
+    fx.scars(burntPlaces(), hull.radiusM, now, node);
   let torn: readonly Torn[] | undefined;
   const tornPlaces = () => (torn ??= findTorn());
   /** All that takes long and does not wait for the first hit. */
@@ -541,6 +547,10 @@ export function createShipWoundLayer(
     prefabShipObjects(doc, catalog);
     yield;
     tornPlaces();
+    yield;
+    burntPlaces();
+    yield;
+    lastBlasts();
   })();
   let ready = false;
   /** Places where large pieces of the hull break off when it is lost: always the same ones, clear of all
@@ -597,7 +607,7 @@ export function createShipWoundLayer(
   /** The places that are open already. */
   let gaps: readonly Torn[] = [];
   function lostShip(now: number) {
-    const spots = allOver(7, 0),
+    const spots = lastBlasts(),
       core = now + 260 * spots.length + 500,
       R = hull.radiusM;
     fx.shipLost(root, spots, R, struck, now, node);

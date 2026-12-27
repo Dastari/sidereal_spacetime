@@ -6,6 +6,7 @@
  * the moment of a hit, so a cut is work in small steps (`cutting`), done a little in each picture. The search
  * for the surface under a hole (`surfaceNear`) goes the same way: seven rays through all of the hull took more.
  */
+import type { DataArray } from "@babylonjs/core/types";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -267,17 +268,36 @@ function* meshesNear(
   });
   for (const { buffer, raw, count, positions, ...mesh } of near) {
     yield;
-    const { type, byteOffset, byteStride, normalized } = buffer;
     yield {
       ...mesh,
-      positions:
-        positions ??
-        GetFloatData(
-          ...([raw, 3, type, byteOffset, byteStride] as const),
-          ...([normalized, count] as const),
-        ),
+      positions: positions ?? (yield* unpacked(buffer, raw, count)),
     };
   }
+}
+/** Places of the corners of hulls that were read not long ago: a lost ship is cut in many pieces. */
+const read = new WeakMap<VertexBuffer, WeakRef<Float32Array>>();
+function* unpacked(
+  buffer: VertexBuffer,
+  raw: DataArray,
+  count: number,
+): Generator<void, Float32Array> {
+  const known = read.get(buffer)?.deref();
+  if (known) return known;
+  const { type, byteOffset, byteStride, normalized } = buffer,
+    all = new Float32Array(count * 3),
+    step = 2 * A_STEP;
+  for (let i = 0; i < count; i += step) {
+    if (i) yield;
+    all.set(
+      GetFloatData(
+        ...([raw, 3, type, byteOffset + i * byteStride, byteStride] as const),
+        ...([normalized, Math.min(step, count - i)] as const),
+      ),
+      i * 3,
+    );
+  }
+  read.set(buffer, new WeakRef(all));
+  return all;
 }
 type NearMesh = Exclude<
   ReturnType<typeof meshesNear> extends Generator<infer T> ? T : never,
@@ -485,8 +505,10 @@ export function* cutting(
     yield;
     const made = canAppear(new Mesh("ship-piece", scene));
     made.parent = node;
-    for (const { kind, values, size } of parts)
+    for (const { kind, values, size } of parts) {
       made.setVerticesData(kind, values, false, size);
+      yield;
+    }
     made.setIndices(triangles);
     made.material = material;
     made.sideOrientation = from.sideOrientation;
@@ -501,6 +523,7 @@ export function* cutting(
       .sort((a, b) => b.triangles.length - a.triangles.length)
       .slice(0, MOST_PAINTS)) {
       const made = yield* piece(one);
+      yield;
       moldedLightRig(scene).include([made]);
       if (role !== "remote") continue;
       made.isVisible = false;
