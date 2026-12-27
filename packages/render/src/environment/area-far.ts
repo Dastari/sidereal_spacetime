@@ -50,7 +50,7 @@ float farOut(vec3 ray,vec3 eye){
 float farOn(vec3 ray){return fogFar.x*smoothstep(.30,.50,-ray.y);}
 float farIn(float gone,float torn,float veil){
  return smoothstep(mix(${share(FAR_JOIN.floor.from)},${share(FAR_JOIN.veil.from)},veil),mix(${share(FAR_JOIN.floor.to)},${share(FAR_JOIN.veil.to)},veil),
-  gone/fogFar.y+clamp((torn-.5)*1.4,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
+  gone/fogFar.y+clamp((torn-.5)*1.5,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
 }
 // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
 // Slices and sheets rise alike, or one would see where one ends over the other.
@@ -117,10 +117,11 @@ void main(){
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
  vec4 b=fold(q+bend,vec2(-.35,.50),vec2(.80,-.30),vec2(.13,.37),point);
  bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
- // The edge is torn by banks much smaller than the hole round the ship, or it would be a circle.
+ // The edge is torn by banks much smaller than the hole round the ship, or it would be a circle. The lower sheet
+ // reads them softer: nothing else is over its edge.
  vec4 c=vec4(.5);
- if(veil>.5||gone<fogFar.y)c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),point);
- float here=farIn(gone,a.x*.1+b.x*.4+c.x*.5,veil)*on;
+ if(veil>.5||gone<fogFar.y)c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),max(point,5.*(1.-veil)));
+ float here=farIn(gone,a.x*.1+b.x*.25+c.x*.65,veil)*on;
  if(here<.002)discard;
  float h=.42*a.x+.30*b.x;
  vec2 slope=.50*a.yz+.42*b.yz;
