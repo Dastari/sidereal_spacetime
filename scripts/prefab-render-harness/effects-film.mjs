@@ -86,7 +86,8 @@ try {
         const real = Performance.prototype.now.bind(performance), engine = __scene.getEngine(), times = [];
         let begun = 0, draws = 0;
         const a = __scene.onBeforeRenderObservable.add(() => (begun = real())), b = __scene.onAfterRenderObservable.add(() => times.push(real() - begun));
-        for (let i = 0; i < ${cost}; i++) { await __fx.at(${frames?.at(-1) ?? 0} + (i + 1) * 33); draws = Math.max(draws, engine._drawCalls?.current ?? 0); }
+        let last = engine._drawCalls?.current ?? 0;
+        for (let i = 0; i < ${cost}; i++) { const now = engine._drawCalls?.current ?? 0; if (i) draws = Math.max(draws, now - last); last = now; await __fx.at(${(frames?.at(-1) ?? 0) + 33} + i * 33); }
         a.remove(); b.remove(); times.sort((x, y) => x - y);
         return JSON.stringify({ ms: Math.round(times[times.length >> 1] * 100) / 100, worst: Math.round(times.at(-1) * 100) / 100, draws, active: __scene.getActiveMeshes().length });
       })()`));
