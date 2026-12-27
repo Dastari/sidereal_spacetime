@@ -74,9 +74,9 @@ const LOOKS: Record<ImpactKind, Look> = {
     ...{ smoke: 2, burn: 1.05, burnS: 5.5 },
   },
   laser: {
-    ...{ colour: LASER, lasts: 1.6, fire: 0, fireS: 0, flash: 1.15 },
-    ...{ sparks: 9, reach: 3.2, spread: 1.2, chips: 1, chipM: 0.16 },
-    ...{ smoke: 2, burn: 0.72, burnS: 3.2 },
+    ...{ colour: LASER, lasts: 2.2, fire: 0, fireS: 0, flash: 1.75 },
+    ...{ sparks: 22, reach: 5.6, spread: 1.15, chips: 4, chipM: 0.17 },
+    ...{ smoke: 4, burn: 1.05, burnS: 4.2 },
   },
   plasma: {
     ...{ colour: PLASMA, lasts: 2, fire: 1.35, fireS: 0.85, flash: 1.9 },
@@ -234,7 +234,14 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     }
     if (marks.length >= MOST_MARKS) marks.shift();
     marks.push({
-      ...{ root, lx, lz, size, start: now, colour: hit.look.colour },
+      ...{
+        root,
+        lx,
+        lz,
+        size,
+        start: now,
+        colour: hit.kind === "laser" ? GOLD : look.colour,
+      },
       ...{ y: Math.max(struck.top + 0.06, hit.y - 0.3), seed: hit.seed },
       ...{ lastsMs: look.burnS * CHAR_MS, angle: hit.seed * 6.283 },
     });
