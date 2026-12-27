@@ -224,14 +224,38 @@ export function inDoorway(
   );
 }
 
+/** The interior button of a chamber that cycles it. */
+const cycleButton = (
+  model: Pick<ShipLogicModel, "panels" | "graph">,
+  chamber: LogicChamber,
+  fits: (panel: LogicPanel) => boolean = () => true,
+) =>
+  model.panels.find((panel) => {
+    if (
+      panel.side !== "interior" ||
+      panel.room !== chamber.room ||
+      !fits(panel)
+    )
+      return false;
+    const targets = model.graph.wires.get(panel.deviceId + ".pressed");
+    return (
+      targets?.length === 1 &&
+      targets[0].device === chamber.controllerId &&
+      targets[0].port === "cycle"
+    );
+  });
+
 /**
  * The panel a body at `p` can press: on the panel's front side, within reach of its front point,
  * nearest first. `side` restricts to panels pressed from aboard (interior) or from space.
+ * `shut` says which doors are shut: at a shut inner door of a lock the button of the lock works
+ * from the other side too, or those who left through it could leave somebody shut in (#2485).
  */
 export function reachablePanel(
   model: Pick<ShipLogicModel, "panels"> & Partial<ShipLogicModel>,
   p: readonly [number, number],
   side: "interior" | "exterior",
+  shut?: (doorDeviceId: string) => boolean,
 ): LogicPanel | undefined {
   let best: { d: number; panel: LogicPanel } | undefined;
   for (const panel of model.panels) {
@@ -243,43 +267,40 @@ export function reachablePanel(
     const d = Math.hypot(p[0] - panel.front[0], p[1] - panel.front[1]);
     if (d <= LOGIC_PANEL_REACH_M && (!best || d < best.d)) best = { d, panel };
   }
-  if (
-    best ||
-    side !== "interior" ||
-    !model.graph ||
-    !model.chambers ||
-    !model.doors
-  )
+  const { graph, chambers, doors } = model;
+  if (best || side !== "interior" || !graph || !chambers || !doors)
     return best?.panel;
-  // The inside hatch control duplicates the adjacent cycle panel. Limit
-  // it to the actual chamber and aperture of the very same controller.
-  for (const chamber of model.chambers) {
-    if (!inChamber(chamber, p)) continue;
-    const id = model.graph.wires.get(chamber.controllerId + ".outer")?.[0]
-      ?.device;
-    const hatch = model.doors.find((d) => d.exterior && d.deviceId === id);
-    if (!hatch || !inDoorway(hatch, p)) continue;
-    const depth =
-      (hatch.center[0] - p[0]) * hatch.normal[0] +
-      (hatch.center[1] - p[1]) * hatch.normal[1];
-    if (depth <= 0) continue;
-    for (const panel of model.panels) {
-      if (
-        panel.side !== "interior" ||
-        panel.room !== chamber.room ||
-        panel.wall !== "hull"
-      )
-        continue;
-      const targets = model.graph.wires.get(panel.deviceId + ".pressed");
-      if (
-        targets?.length !== 1 ||
-        targets[0].device !== chamber.controllerId ||
-        targets[0].port !== "cycle"
-      )
-        continue;
-      if (Math.hypot(panel.front[0] - p[0], panel.front[1] - p[1]) <= 2.4)
-        return panel;
-    }
+  const logic = { panels: model.panels, graph };
+  for (const chamber of chambers) {
+    const wired = (port: string) =>
+      graph.wires.get(chamber.controllerId + port) ?? [];
+    if (inChamber(chamber, p)) {
+      // The inside hatch control duplicates the adjacent cycle panel. Limit
+      // it to the actual chamber and aperture of the very same controller.
+      const id = wired(".outer")[0]?.device,
+        hatch = doors.find((d) => d.exterior && d.deviceId === id);
+      if (!hatch || !inDoorway(hatch, p)) continue;
+      const depth =
+        (hatch.center[0] - p[0]) * hatch.normal[0] +
+        (hatch.center[1] - p[1]) * hatch.normal[1];
+      const panel =
+        depth > 0 &&
+        cycleButton(
+          logic,
+          chamber,
+          ({ wall, front }) =>
+            wall === "hull" &&
+            Math.hypot(front[0] - p[0], front[1] - p[1]) <= 2.4,
+        );
+      if (panel) return panel;
+    } else if (
+      shut &&
+      wired(".inner").some(({ device }) => {
+        const door = doors.find((d) => d.deviceId === device);
+        return !!door && inDoorway(door, p) && shut(device);
+      })
+    )
+      return cycleButton(logic, chamber);
   }
   return undefined;
 }

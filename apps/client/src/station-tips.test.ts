@@ -321,12 +321,12 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
   ]);
 });
 
-test("Use lock belongs to the door, desk or vault in reach", () => {
+test("Use lock belongs to the door or vault in reach, Use computer to the desk", () => {
   const station = stationStructure("keystone", 3)!;
-  for (const [id, x, y] of [
-    ["council--traffic", 134, 127],
-    ["hq/top.monitor-1", 97.6, 49.4],
-    ["hq/locker.row.2-1", 92, 37.7],
+  for (const [id, x, y, label] of [
+    ["council--traffic", 134, 127, "Use lock"],
+    ["hq/top.monitor-1", 97.6, 49.4, "Use computer"],
+    ["hq/locker.row.2-1", 92, 37.7, "Use lock"],
   ] as const) {
     const tips = stationTips(station, {
       spot: {
@@ -347,7 +347,7 @@ test("Use lock belongs to the door, desk or vault in reach", () => {
       tips.near
         .flatMap((o) => o.offers)
         .filter((o) => o.run.kind === "lock")
-        .map((o) => o.run),
-    ).toContainEqual({ kind: "lock", id });
+        .map((o) => [o.run, o.label]),
+    ).toContainEqual([{ kind: "lock", id }, label]);
   }
 });

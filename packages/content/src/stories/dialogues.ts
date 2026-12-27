@@ -18,6 +18,7 @@ import type {
 import { keepsakeTalks } from "./keepsakes";
 import { GUN_JOBS } from "./keepsake-guns";
 import { SUIT_JOBS } from "./keepsake-suits";
+import { STAFF_TALKS } from "./staff-talks";
 
 type Choice = DialogueNode["choices"][number];
 const bye = (text = "I have to go."): Choice => ({
@@ -1630,4 +1631,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     ],
   }),
   "quartermaster-keystone": quartermaster(),
+  ...Object.fromEntries(
+    STAFF_TALKS.map(({ id, person, ...talk }) => [
+      id,
+      keeper({ ...talk, people: [person], goods: false }),
+    ]),
+  ),
 };

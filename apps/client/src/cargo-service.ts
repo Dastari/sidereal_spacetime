@@ -751,7 +751,9 @@ export function openCargoService(
             badge:
               spec.mountKind === "wall"
                 ? "Wall"
-                : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
+                : spec.footprintCellsX * spec.footprintCellsY === 1
+                  ? "1 tile"
+                  : `${spec.footprintCellsX * spec.footprintCellsY} tiles`,
             detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
             ...freightImage(spec, plan.paintKey),
             disabled: pending || !ship,

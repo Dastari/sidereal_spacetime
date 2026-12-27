@@ -166,7 +166,7 @@ interface Thing {
   screen?: StationScreen;
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
-  lock?: { id: string; x: number; y: number; reachM: number };
+  lock?: { id: string; x: number; y: number; reachM: number; label?: string };
 }
 const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
 const seatThingId = (seat: StationSeat) =>
@@ -299,7 +299,9 @@ function thingsOf(station: CompiledStation) {
       const made = thing("piece", id, room.id);
       if (!made) continue;
       const [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]);
-      made.lock = { id, x, y, reachM: locker ? FIXTURE_REACH_M : READ_REACH_M };
+      made.lock = locker
+        ? { id, x, y, reachM: FIXTURE_REACH_M }
+        : { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
     }
   }
   for (const page of readablePlaces(station).values()) {
@@ -745,10 +747,11 @@ export function stationTips(
     id: string,
     distanceM: number,
     reachM: number,
+    label = "Use lock",
   ): TipOffer => ({
     id: "use-lock",
     verb: "button",
-    label: "Use lock",
+    label,
     distanceM,
     reachM,
     run: { kind: "lock", id },
@@ -810,7 +813,14 @@ export function stationTips(
       room === thing.room &&
       away(thing.lock) <= thing.lock.reachM
     )
-      offers.push(useLock(thing.lock.id, away(thing.lock), thing.lock.reachM));
+      offers.push(
+        useLock(
+          thing.lock.id,
+          away(thing.lock),
+          thing.lock.reachM,
+          thing.lock.label,
+        ),
+      );
     return {
       id,
       name,

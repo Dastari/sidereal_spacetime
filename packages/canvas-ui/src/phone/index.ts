@@ -39,4 +39,4 @@ export {
   loadingPage,
   rosterPage,
 } from "./entry";
-export { chatPage, tradePage, backTrade } from "./exchange";
+export { chatPage, tradeCard, tradePage, backTrade } from "./exchange";

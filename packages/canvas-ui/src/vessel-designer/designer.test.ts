@@ -119,37 +119,47 @@ test("the ship keeps an open middle between the panels", () => {
 });
 
 test("the buttons for the camera do not lie under another control", () => {
-  for (const width of [1920, 1366, 900, 390]) {
-    const names = [
-        ...["nearer", "farther", "turnLeft", "turnRight", "whole"],
-        "floor",
-      ],
-      camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
-      toggle = vi.fn(),
-      { ui } = open(width, {
-        camera: {
-          ...(camera as unknown as NonNullable<ShipDesignerProps["camera"]>),
-          roof: { on: false, toggle },
-        },
-      }),
-      row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
-    expect(row).toHaveLength(7);
-    for (const { id, rect: r, action } of row) {
-      for (const { id: other, rect: q } of ui.hits)
-        if (other !== id && !other.startsWith("designer-world"))
-          expect(
-            r.x + r.w <= q.x ||
-              q.x + q.w <= r.x ||
-              r.y + r.h <= q.y ||
-              q.y + q.h <= r.y,
-            `${width}: ${id} on ${other}`,
-          ).toBe(true);
-      action?.();
+  for (const touch of [false, true])
+    for (const width of [1920, 1366, 900, 390, 360]) {
+      const names = [
+          ...["nearer", "farther", "turnLeft", "turnRight", "whole"],
+          "floor",
+        ],
+        camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
+        toggle = vi.fn(),
+        { ui, paint } = open(width, {
+          camera: {
+            ...(camera as unknown as NonNullable<ShipDesignerProps["camera"]>),
+            roof: { on: false, toggle },
+            sides: { on: true, toggle },
+          },
+        });
+      if (touch) {
+        ui.pointerType = "touch";
+        paint();
+      }
+      const row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
+      expect(row).toHaveLength(8);
+      for (const { id, rect: r, action } of row) {
+        expect(r.x, `${width}: ${id} on the screen`).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.w).toBeLessThanOrEqual(width);
+        expect(r.w).toBeGreaterThanOrEqual(36);
+        for (const { id: other, rect: q } of ui.hits)
+          if (other !== id && !other.startsWith("designer-world"))
+            expect(
+              r.x + r.w <= q.x ||
+                q.x + q.w <= r.x ||
+                r.y + r.h <= q.y ||
+                q.y + q.h <= r.y,
+              `${width}: ${id} on ${other}`,
+            ).toBe(true);
+        action?.();
+      }
+      for (const run of Object.values(camera))
+        expect(run).toHaveBeenCalledOnce();
+      expect(toggle).toHaveBeenCalledTimes(2);
+      ui.dispose();
     }
-    for (const run of [...Object.values(camera), toggle])
-      expect(run).toHaveBeenCalledOnce();
-    ui.dispose();
-  }
 });
 
 test("review dialog supports a price-changed notice and custom primary label", () => {

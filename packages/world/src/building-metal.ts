@@ -28,6 +28,7 @@ import {
   settleLine,
   takeFromCrate,
 } from "./factory-lines";
+import { lotsOf, type Origins } from "./goods-origin";
 import { gridStorageOf } from "./grid-storage";
 import type { access } from "./inventory";
 import { carriedGoods } from "./pack-goods";
@@ -128,7 +129,7 @@ export function storeInCrates(
   room: Box,
   deckId: string,
   goods: Bill,
-  sourceFor?: string | ((id: string) => string | undefined),
+  origins: Origins,
 ): Bill {
   const left: Bill = {};
   const last = (crate: ReturnType<typeof cratesOn>[number]) =>
@@ -137,14 +138,15 @@ export function storeInCrates(
     .filter(({ x, y }) => inBox(room, x, y))
     .sort((p, q) => last(p) - last(q) || (p.id < q.id ? -1 : 1));
   for (const [id, n] of Object.entries(goods)) {
-    const source = typeof sourceFor === "function" ? sourceFor(id) : sourceFor;
-    let more = n;
-    for (const crate of crates) {
-      if (!more) break;
-      beforeCrateChange(ctx, [crate.id]);
-      more -= addToCrate(ctx, crate.id, id, more, source);
+    for (const { source, quantity } of lotsOf(id, n, origins)) {
+      let more = quantity;
+      for (const crate of crates) {
+        if (!more) break;
+        beforeCrateChange(ctx, [crate.id]);
+        more -= addToCrate(ctx, crate.id, id, more, source);
+      }
+      if (more) left[id] = (left[id] ?? 0) + more;
     }
-    if (more) left[id] = more;
   }
   return left;
 }
