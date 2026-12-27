@@ -112,11 +112,12 @@ test("the patrol comes when a pirate threatens a ship, warns it first, drives it
   );
   expect(apart(v.at(shipId), v.host)).toBeLessThan(apart(v.motion(), v.host));
   expect(v.stock()).toBe(PATROL.ships - 1);
-  expect(v.news()).toMatchObject({ stage: "coming" });
+  expect(v.news()).toBeUndefined(); // Dispatch is still outside local sight.
   const came = v.until(() => v.patrol()!.stage === "warning", 1_600);
   // Help that comes after the fight is none: 24 s of fire take the helm of a small ship.
   expect(came / 20).toBeLessThan(CAPTAIN.warningS + 20);
 
+  expect(v.news()).toMatchObject({ stage: "warning" });
   const shot = () =>
     [...v.db.shipWeaponCycle.by_ship.filter(shipId)].some(
       ({ sequence }) => sequence > 0n,

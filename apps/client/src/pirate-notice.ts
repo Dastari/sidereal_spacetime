@@ -5,6 +5,7 @@ import { serverSeconds } from "./station-docking";
 
 type Tables = DbConnection["db"];
 type Db = {
+  ownFlightCalls?: Pick<Tables["ownFlightCalls"], "shipId">;
   ownPirateNotices: Pick<Tables["ownPirateNotices"], "iter">;
   ownPatrolNotices: Pick<Tables["ownPatrolNotices"], "iter">;
   visibleShipMotion: {
@@ -155,7 +156,9 @@ export function pirateNotice(
       return {
         title: "Pirate ship",
         lines: [
-          "It wants your cargo. Fly away, and it lets you go.",
+          db.ownFlightCalls?.shipId.find(row.shipId)?.kind === "toll"
+            ? "Pay in Comms, fly away or fight."
+            : "It wants your cargo. Fly away, and it lets you go.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
           ...patrolLine(db),

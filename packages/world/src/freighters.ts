@@ -1,3 +1,4 @@
+import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { lostCaptain, type Captain } from "./captains";
 import { cover, masterOf } from "./captain-memory";
@@ -295,6 +296,8 @@ export function freightersAtTheHelm(ctx: Context) {
           stuckMicros: envelope ? 0n : nowOf(ctx),
         });
       if (!envelope) return;
+      if (row.stage === "adrift")
+        return { turn: 0, throttle: 0, sprint: false };
       const place = placeOf(db, row.stationId),
         delivery = voyage(db, row.deliveryId),
         course = place && delivery && courseOf(db, place, delivery);
@@ -451,17 +454,50 @@ function think(
     now = nowOf(ctx),
     ship = shipMotionOf<ShipMotionRow>(db, shipId);
   if (!ship) return void db.freighter.shipId.delete(shipId);
+  const mains = mainsLeft(ctx, ship);
   if (
     isShipDestroyed(ctx, shipId) ||
-    givesUp(
-      row.stuckMicros ? Number(now - row.stuckMicros) / 1e6 : 0,
-      mainsLeft(ctx, ship),
-    )
+    givesUp(row.stuckMicros ? Number(now - row.stuckMicros) / 1e6 : 0, mains)
   )
     return lost(ctx, row, ship);
 
   const master = captainOf(db, row.deliveryId);
-  if (master) cover(ctx, master, ship, players(ship.systemId).ships);
+  // A disabled engine is a repairable loss while another main still
+  // runs. Destruction or loss of all thrust above still settles the wreck.
+  if (master?.stage === "flight" && row.stage !== "leaving") {
+    if (row.stage === "adrift") {
+      if (
+        mains < 1 &&
+        now - row.stageMicros < micros(ENCOUNTERS.grace) &&
+        players(ship.systemId).all.some(
+          (p) => apart(ship, p) < FREIGHTER.aloneM,
+        )
+      )
+        return;
+      return put(row, { stage: "hauling", stageMicros: now, threatShipId: "" });
+    }
+    if (
+      !master.called &&
+      mains < 1 &&
+      master.credits >= master.fee + BigInt(ENCOUNTERS.repair)
+    ) {
+      const next = delayed(
+        ctx,
+        row,
+        now + micros(ENCOUNTERS.grace + FREIGHTER.delayS),
+      );
+      db.merchantCaptain.id.update({
+        ...db.merchantCaptain.id.find(master.id)!,
+        called: true,
+      });
+      return put(next, {
+        stage: "adrift",
+        stageMicros: now,
+        threatShipId: db.shipDefense.shipId.find(shipId)?.attacker ?? "",
+      });
+    }
+    cover(ctx, master, ship, players(ship.systemId).ships);
+  }
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
     fleeing = row.stage !== "hauling",

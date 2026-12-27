@@ -27,6 +27,8 @@ export const merchantCaptain = table(
     fee: t.u64(),
     alongside: t.i64(),
     covered: t.bool(),
+    /** One call for engine parts per passage, even across a sleep and wake. */
+    called: t.bool().default(false),
   },
 );
 export const captainMemory = table(

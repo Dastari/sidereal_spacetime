@@ -1,3 +1,4 @@
+import { radioSuffix } from "./flight-calls";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
   decodeExplorationChunk,
@@ -90,7 +91,14 @@ export function openExploration(
     get scanner() {
       if (ready && !closed && sourceId) {
         const row = c.db.ownScannerPlot.sourceId.find(sourceId);
-        if (row?.systemId === systemId) return row;
+        if (row?.systemId === systemId)
+          return {
+            ...row,
+            echoes: row.echoes.map((e) => ({
+              ...e,
+              channel: e.channel + radioSuffix(c.db, "echo:" + e.contactId),
+            })),
+          };
       }
     },
     get ready() {
