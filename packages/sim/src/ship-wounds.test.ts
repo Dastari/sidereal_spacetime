@@ -23,4 +23,10 @@ test("the wounds of a ship read back as they were written, in any order of rows"
   expect(readShipWounds(writeShipWounds(many, [])).holes).toHaveLength(
     MAX_SHOWN_HOLES,
   );
+  // The end of a ship stays readable, also of one without a mark outside.
+  expect(readShipWounds(writeShipWounds(holes, ["dish"], true))).toEqual({
+    ...{ holes: readShipWounds(writeShipWounds(holes, [])).holes },
+    ...{ lost: ["dish"], ended: true },
+  });
+  expect(readShipWounds(writeShipWounds([], [], true)).ended).toBe(true);
 });

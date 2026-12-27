@@ -13,9 +13,13 @@ export interface ContactOffer {
   /** For each character, each day. */
   readonly perDay: number;
 }
-export interface HiddenContact {
+export interface Contact {
   readonly id: string;
   readonly place: string;
+  readonly sells: boolean;
+  readonly offers: readonly ContactOffer[];
+}
+export interface HiddenContact extends Contact {
   readonly room: string;
   /** Where somebody stands to use it. */
   readonly stand: readonly [number, number];
@@ -24,8 +28,6 @@ export interface HiddenContact {
     readonly kind: string;
     readonly at: readonly [number, number];
   };
-  readonly sells: boolean;
-  readonly offers: readonly ContactOffer[];
 }
 export const CONTACT_REACH_M = 1.2;
 export const HIDDEN_CONTACTS: Readonly<
@@ -72,6 +74,45 @@ export const HIDDEN_CONTACTS: Readonly<
     },
   ],
 };
+
+/** Both desks are open to everybody. A walk between them must never
+ * earn the premium for smuggling through a checkpoint. */
+export const PORT_CONTACTS = [
+  {
+    id: "port-stores",
+    shop: "outpost-trader",
+    place: "Buy Bilgefire",
+    sells: true,
+    offers: [
+      {
+        definitionId: "contraband-bilgefire",
+        get price() {
+          return Math.max(terms.purchase, terms.sale);
+        },
+        get perDay() {
+          return terms.bought;
+        },
+      },
+    ],
+  },
+  {
+    id: "port-workshop",
+    shop: "freight",
+    place: "Sell Bilgefire",
+    sells: false,
+    offers: [
+      {
+        definitionId: "contraband-bilgefire",
+        get price() {
+          return Math.min(terms.purchase, terms.sale);
+        },
+        get perDay() {
+          return terms.sold;
+        },
+      },
+    ],
+  },
+] as const;
 
 export type ScanKind = "arch" | "patrol";
 /** Chance that one scan finds goods in an open bag. */

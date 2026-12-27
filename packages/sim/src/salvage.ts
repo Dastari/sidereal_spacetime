@@ -8,6 +8,14 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 
+/** The same refusals on a pilot's offers, at contact and when a collector starts. */
+export const HOLD_REFUSAL = {
+  missing: "No crate on grid. Use Cargo manager.",
+  ammo: "Ammo crates only. Add a cargo crate.",
+  weight: "Too heavy. Unload a crate.",
+  space: "No space left. Empty a crate.",
+} as const;
+
 export const SALVAGE_LIMITS = {
   /** Corpse salvage container lifetime (seconds). */
   corpseTtlSeconds: 1800,

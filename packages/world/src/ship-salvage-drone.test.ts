@@ -114,12 +114,12 @@ describe("ship salvage drones (#1034)", () => {
             salvageId: pileNoBay,
           });
         }),
-      ).toThrow("This ship has no crate on its cargo grid");
+      ).toThrow("No crate on grid");
 
       harness.db.inventoryContainer.id.delete("crate-aside");
       harness.db.shipCargoContainer.id.delete("crate-aside");
 
-      // 3. Add a tiny 1x1 cargo crate, fill it -> "The hold is full".
+      // 3. Add a tiny 1x1 cargo crate, fill it -> "No space left. Empty a crate.".
       addCargoCrate(harness.db, shipId, "crate-tiny", 1, 1);
       harness.db.inventoryItem.insert({
         grade: 1,
@@ -140,7 +140,7 @@ describe("ship salvage drones (#1034)", () => {
             salvageId: pileNoBay,
           });
         }),
-      ).toThrow("The hold is full");
+      ).toThrow("No space left. Empty a crate.");
 
       // Replace with a roomy cargo crate.
       harness.db.inventoryItem.id.delete("blocker-item");

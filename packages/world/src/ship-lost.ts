@@ -26,6 +26,7 @@ import { layCargo } from "./salvage";
 import { shedPart } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -96,6 +97,8 @@ export function settleShipLoss(
   const instance = ctx.db.constructionInstance?.id.find(shipId),
     binding = instance && prefabBindingOf(instance);
   if (!binding || !isShipLost(ctx, shipId)) return;
+  // Its core goes, and everybody near sees that. One whose captain only gave up drifts off whole.
+  if (isShipDestroyed(ctx, shipId)) noteShipWounds(ctx, shipId, true);
   // Nobody learns anything from a supply ship that did no harm (#1441), or from a patrol.
   if (
     !ctx.db.freighter?.shipId.find(shipId) &&

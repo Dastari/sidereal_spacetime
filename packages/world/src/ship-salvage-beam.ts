@@ -15,7 +15,7 @@ import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { canAccessShipCargo } from "./cargo-containers";
 import { hullBetween } from "./eva";
-import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
+import { collectPile, holdRefusal } from "./salvage";
 import { outsideHull } from "./scrap";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -85,8 +85,8 @@ export function linePile(
   const now = ctx.timestamp.microsSinceUnixEpoch,
     pile = ctx.db.salvageContainer.id.find(salvageId)!;
   if (taken(ctx, salvageId)) fail("Another beam has it");
-  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
-  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  const refusal = holdRefusal(ctx, pile, shipId);
+  if (refusal) fail(refusal);
   const seconds = EXTRA_S + apartM / ABILITY_RULES.lineReelMs;
   ctx.db.shipSalvageBeam.insert({
     salvageId,
@@ -125,8 +125,8 @@ export function collectSalvage(
   if (taken(ctx, salvageId)) fail("Another beam has it");
   const all = salvageProjectors(binding.doc);
   if (!all.length) fail("This ship has no tractor projector");
-  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
-  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  const refusal = holdRefusal(ctx, pile, shipId);
+  if (refusal) fail(refusal);
   const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
   let why = "Too far away";
   for (const { mountId: id, at, rangeM } of all) {
