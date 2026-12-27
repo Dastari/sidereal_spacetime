@@ -104,7 +104,10 @@ export function createWreckPieces(
         ]);
       cuts.push(() => {
         // The armour bends down over the edge of the hull, and nothing that stands on it comes along.
-        const cut = prismCut(at, outline, at.y - 1.3, at.y + 1.15);
+        const cut = {
+          ...prismCut(at, outline, at.y - 1.3, at.y + 1.15),
+          covered: 1.7 * halfX * halfZ,
+        };
         const piece = cutPiece(root, node, cut, role);
         if (!piece) return;
         const under = frames();

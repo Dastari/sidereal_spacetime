@@ -16,6 +16,9 @@ import { darkCover } from "./remote-dark";
 
 /** What lies inside of all planes, in the frame of the ship: x·nx + y·ny + z·nz <= d. */
 export interface Cut {
+  /** Of the area inside of the walls so much must be covered from above, or there is no piece: a pane or an
+   * open bay leaves only bare frames. */
+  readonly covered?: number;
   readonly middle: Vector3;
   readonly planes: readonly (readonly [
     nx: number,
@@ -140,6 +143,34 @@ function clip(
   return out;
 }
 
+/** Square metres of the triangles as they lie in the plan. Those of a closed skin over the cut fill it once. */
+function seenFromAbove(
+  p: ArrayLike<number>,
+  corners: readonly Corner[],
+  triangles: readonly number[],
+  m: ArrayLike<number>,
+) {
+  const at = (i: number) => {
+    const [a, b, c, u, v, w] = corners[i]!,
+      [x, y, z] = [0, 1, 2].map(
+        (k) => p[a * 3 + k]! * u + p[b * 3 + k]! * v + p[c * 3 + k]! * w,
+      ) as [number, number, number];
+    return [
+      x * m[0]! + y * m[4]! + z * m[8]!,
+      x * m[2]! + y * m[6]! + z * m[10]!,
+    ] as const;
+  };
+  let sum = 0;
+  for (let i = 0; i < triangles.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(triangles[i + k]!));
+    // Undersides look the other way and take nothing off.
+    sum += Math.abs(
+      (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]),
+    );
+  }
+  return sum / 2;
+}
+
 const drawn = (mesh: AbstractMesh, skip: TransformNode) => {
   const { material } = mesh,
     source = ((mesh as InstancedMesh).sourceMesh ?? mesh) as Mesh;
@@ -172,6 +203,7 @@ export function cutPiece(
     toShip = root.computeWorldMatrix(true).clone().invert(),
     middle = Vector3.TransformCoordinates(cut.middle, root.getWorldMatrix()),
     found: { area: number; data: () => Mesh }[] = [];
+  let shade = 0;
   for (const mesh of root.getChildMeshes()) {
     if (!drawn(mesh, skip)) continue;
     mesh.computeWorldMatrix(true);
@@ -215,12 +247,13 @@ export function cutPiece(
       for (let i = 2; i < at.length; i++)
         triangles.push(at[0]!, at[i - 1]!, at[i]!);
     }
+    if (cut.covered) shade += seenFromAbove(positions, corners, triangles, m);
     found.push({
       area: triangles.length,
       data: () => piece(mesh, corners, triangles, place),
     });
   }
-  if (!found.length) return;
+  if (!found.length || shade < (cut.covered ?? 0)) return;
   const node = new TransformNode("ship-piece", scene);
   node.parent = skip;
   node.position.copyFrom(cut.middle);

@@ -436,7 +436,12 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
           far = look.reach * (0.25 + 0.75 * h) * size ** 0.6 * 0.9 * t,
           // They come out of the fire; most are splinters and a few are plates.
           out = Math.min(1, 0.15 + t * 5),
-          r = look.chipM * size * (0.35 + 1.05 * k ** 2.2) * out,
+          // What is larger than a plate comes off as a real piece of the ship (wreck-pieces.ts).
+          r =
+            Math.min(
+              stone ? 1.8 : 0.85,
+              look.chipM * size * (0.35 + 1.05 * k ** 2.2),
+            ) * out,
           spin = (h - 0.5) * 14 * t,
           flip = 0.35 + 0.65 * Math.abs(Math.cos(t * (3 + 6 * k) + h * 6)),
           base = paint[i % paint.length]!,

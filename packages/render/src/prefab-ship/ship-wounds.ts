@@ -509,38 +509,46 @@ export function createShipWoundLayer(
   function tornPlaces() {
     const R = hull.radiusM,
       count = R < 9 ? 4 : R < 20 ? 6 : 9,
-      standing = prefabShipObjects(doc, catalog)
+      full = Math.min(4.1, Math.max(1.05, R * 0.19)),
+      parts = prefabShipObjects(doc, catalog)
         .filter(({ attach }) => attach === "top" || attach === "face")
-        .map((o) =>
-          planRectToShip(doc, [o.min[0], o.min[1], o.max[0], o.max[1]]),
-        ),
+        .map((o) => {
+          const [a, , c] = planRectToShip(doc, [
+            ...([o.min[0], o.min[1], o.max[0], o.max[1]] as const),
+          ]) as [P2, P2, P2, P2];
+          return {
+            gun: partKind(o.componentId ?? "") === "gun",
+            x: (a[0] + c[0]) / 2,
+            y: (a[1] + c[1]) / 2,
+            wide: Math.abs(a[0] - c[0]) / 2,
+            long: Math.abs(a[1] - c[1]) / 2,
+          };
+        }),
       torn: Torn[] = [];
-    for (let i = 0; i < 260 && torn.length < count; i++) {
-      // Between many guns there is only room for smaller ones.
-      const size =
-          Math.min(3.1, Math.max(0.95, R * 0.17)) * (i < 130 ? 1 : 0.65),
+    for (let i = 0; i < 300 && torn.length < count; i++) {
+      // First where the armour is plain. A large ship is full of fittings: then only its guns stay clear.
+      const plain = i < 100,
+        size = full * (i < 200 ? 1 : 0.6),
         half: P2 = [
-          size * (0.75 + 0.5 * noise(i + 301)),
-          size * (0.5 + 0.35 * noise(i + 317)),
+          size * (0.75 + 0.4 * noise(i + 301)),
+          size * (0.5 + 0.3 * noise(i + 317)),
         ],
         far = R * (0.12 + 0.8 * noise(i + 331)),
-        angle = noise(i + 347) * Math.PI * 2,
-        at: P2 = [Math.sin(angle) * far * 0.7, Math.cos(angle) * far],
-        clear = half[0] + 0.3;
+        way = noise(i + 347) * Math.PI * 2,
+        at: P2 = [Math.sin(way) * far * 0.7, Math.cos(way) * far],
+        near = (x: number, y: number, wide: number, long: number) =>
+          Math.abs(at[0] - x) < wide && Math.abs(at[1] - y) < long;
       if (
         hullSurfaceAt(hull, at) === undefined ||
         torn.some(
-          (o) => Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < clear * 2.1,
+          (o) =>
+            Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) <
+            (o.half[0] + half[0]) * 0.85,
         ) ||
-        standing.some((corners) => {
-          const [xs, ys] = [0, 1].map((k) => corners.map((c) => c[k]!));
-          return (
-            at[0] > Math.min(...xs!) - clear &&
-            at[0] < Math.max(...xs!) + clear &&
-            at[1] > Math.min(...ys!) - clear &&
-            at[1] < Math.max(...ys!) + clear
-          );
-        })
+        parts.some(
+          ({ gun, x, y, wide, long }) =>
+            (gun || plain) && near(x, y, wide + half[0], long + half[0]),
+        )
       )
         continue;
       torn.push({ at, half, angle: noise(i + 359) * Math.PI });
