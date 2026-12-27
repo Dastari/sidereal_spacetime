@@ -653,6 +653,7 @@ export async function visibilityLeakSmoke(options: {
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
+    await eventLeakSmoke(spy, ownShip.id, actor.id, motion, write, wait);
     const notices = owner
       .subscriptionBuilder()
       .subscribe([tables.ownPlayerTrade]);
@@ -1187,4 +1188,91 @@ export async function visitorRepairSmoke(
       ),
       key + " after passenger revocation",
     );
+}
+
+/** Take a materialized row from in range to far away without changing
+ * subscriptions. Keep a record of inserts for short-lived jobs too, since a
+ * step may clear an invalid test job before the next reducer reply. */
+async function eventLeakSmoke(
+  spy: DbConnection,
+  shipId: string,
+  characterId: string,
+  motion: { x: number; y: number; systemId: string },
+  write: (q: string) => void,
+  wait: (check: () => boolean, label: string) => Promise<void>,
+) {
+  const read = [...spy.db.ownCharacters.iter()][0]!.id,
+    { x, y, systemId } = motion;
+  const marker = "probe-" + crypto.randomUUID(),
+    far = marker + "-source",
+    now = BigInt(Date.now()) * 1000n,
+    end = now + 120000000n;
+  const leaks: string[] = [];
+  const observe = (view: string) => (_: unknown, row: unknown) => {
+    if (json(row).includes(far)) leaks.push(view);
+  };
+  const beam = observe("mining beam"),
+    drone = observe("salvage drone"),
+    cue = observe("pilot ability");
+  spy.db.visibleMiningBeams.onInsert(beam);
+  spy.db.visibleShipSalvageDrones.onInsert(drone);
+  spy.db.visibleAbilityCues.onInsert(cue);
+  const wake = () =>
+    [...spy.db.visibleShipWakes.iter()].find((w) => w.id === marker);
+  const shot = () =>
+    [...spy.db.visibleShipMountTraces.iter()].find((w) => w.key === marker);
+  const impact = () =>
+    [...spy.db.visibleShieldImpacts.iter()].find((w) => w.key === marker);
+  try {
+    write(
+      `INSERT INTO ship_wake (id,system_id,x,y,heading,hull,character_id,jumped_micros) VALUES ('${marker}','${systemId}',${x},${y},0,'S','${read}',${now})`,
+    );
+    await wait(() => !!wake(), "own nearby wake");
+    assert(!json(wake()).includes(read), "wake never names its pilot");
+    write(`UPDATE ship_wake SET x=${x + 25000} WHERE id='${marker}'`);
+    await wait(() => !wake(), "leaving eye range removes a wake");
+    write(
+      `INSERT INTO ship_mount_trace (key,ship_id,mount_id,sequence,activated_micros,local_heading,distance_m,hit) VALUES ('${marker}','${shipId}','probe',1,${now},0,1,false)`,
+    );
+    write(
+      `INSERT INTO shield_impact (key,ship_id,sector,sequence,activated_micros,local_x,local_y,strength,absorbed,kind,offset_m) VALUES ('${marker}','${shipId}',0,1,${end},0,0,1,1,'beam',0)`,
+    );
+    await wait(() => !!shot() && !!impact(), "nearby shots and shield impacts");
+    for (const table of ["ship_mount_trace", "shield_impact"])
+      write(`UPDATE ${table} SET ship_id='${far}' WHERE key='${marker}'`);
+    await wait(
+      () => !shot() && !impact(),
+      "only visible sources produce traces and impacts",
+    );
+    write(
+      `INSERT INTO ability_cue (key,character_id,ability,target,started_micros,until_micros) VALUES ('${far}','${characterId}','called-shot','${far}',${now},${end})`,
+    );
+    write(
+      `INSERT INTO ship_salvage_drone (salvage_id,ship_id,mount_id,slot,character_id,system_id,from_x,from_y,target_x,target_y,start_micros,arrive_micros,depart_micros,return_micros,load_items) VALUES ('${marker}','${far}','${far}',0,'${characterId}','${systemId}',${x + 2000},${y},${x},${y},${now},${now + 30000000n},${now + 60000000n},${end},0)`,
+    );
+    write(
+      `INSERT INTO ship_mining_beam (mount_key,ship_id,mount_id,character_id,system_id,rock_id,field_id,cell_x,cell_y,vein_index,material_id,rock_x,rock_y,rock_radius,start_micros,next_chunk_micros,chunks_cut,cell,aim_x,aim_y,owed_kg) VALUES ('${marker}','${far}','probe','${characterId}','${systemId}','rock','field',0,0,0,'iron',${x},${y},1,${now},${end},0,-1,0,0,0)`,
+    );
+    await spy.reducers.readStationAttack({ id: marker });
+    assert.deepEqual(
+      leaks,
+      [],
+      "no source details from a hidden pilot or ship",
+    );
+  } finally {
+    spy.db.visibleAbilityCues.removeOnInsert(cue);
+    spy.db.visibleMiningBeams.removeOnInsert(beam);
+    spy.db.visibleShipSalvageDrones.removeOnInsert(drone);
+    for (const [table, key] of [
+      ["ship_wake", "id"],
+      ["shield_impact", "key"],
+      ["ship_mount_trace", "key"],
+      ["ship_salvage_drone", "salvage_id"],
+      ["ship_mining_beam", "mount_key"],
+      ["ability_cue", "key"],
+    ])
+      write(
+        `DELETE FROM ${table} WHERE ${key}='${table === "ability_cue" ? far : marker}'`,
+      );
+  }
 }
