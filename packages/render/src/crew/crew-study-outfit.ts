@@ -473,6 +473,15 @@ export function createStudyCrewOutfit(
       appearance.visorOpen !== undefined &&
       next.visorOpen !== undefined &&
       !crew.reducedMotion;
+    // Somebody who comes into view is dressed already; what changes after that is put on.
+    const worn = appearance.equippedComponents ?? {},
+      puts = next.equippedComponents ?? {};
+    if (Object.values(worn).some(Boolean)) {
+      const on = (slot: "uniform" | "chest" | "helmet") =>
+        !!puts[slot] && puts[slot] !== worn[slot];
+      if (on("uniform") || on("chest")) crew.reachOwn("suit");
+      if (on("helmet")) crew.reachOwn("helmet");
+    }
     appearance = next;
     const look = resolveCrewAppearance(next);
     const female = look.bodyType === "female";
@@ -632,7 +641,7 @@ export function createStudyCrewOutfit(
       const seconds = visor.set(open, !visorMoves || helmet.id !== visored);
       changed();
       if (seconds) {
-        crew.reachVisor(open);
+        crew.reachOwn(open ? "visor-up" : "visor");
         options.onVisor?.({ open, seconds });
       }
     } else if (recolor) options.onChange?.();

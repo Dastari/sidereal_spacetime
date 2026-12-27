@@ -18,9 +18,10 @@ export const CREW_WORK_KINDS = [
   "cut",
 ] as const;
 export type CrewWorkKind = (typeof CREW_WORK_KINDS)[number];
+type OwnWork = "visor" | "visor-up" | "helmet" | "suit";
 export interface VoxelCrewWork {
-  /** "visor": the hand that goes along with the visor of the own helmet. */
-  kind: CrewWorkKind | "visor" | "visor-up";
+  /** The body's own: along with the visor of its helmet, or closing what it just put on. */
+  kind: CrewWorkKind | OwnWork;
   /** Another one for each start. */
   key: string;
   /** What the hands go to, in render space. */
@@ -85,9 +86,17 @@ const NEAR_M = 0.34,
 /** Further round than this the thing is behind the body. */
 const BEHIND = 0.12;
 
-/** The hand goes along with a visor for so long. */
-const VISOR_S = 0.55;
-const isVisor = ({ kind }: VoxelCrewWork) => kind.startsWith("visor");
+/** How long the hands are at the body's own things, and where those are: over a joint and ahead of it. */
+const OWN: Readonly<
+  Record<OwnWork, { s: number; joint: string; up: number; ahead: number }>
+> = {
+  visor: { s: 0.55, joint: "head", up: 0.17, ahead: 0.15 },
+  "visor-up": { s: 0.55, joint: "head", up: 0.17, ahead: 0.15 },
+  helmet: { s: 0.85, joint: "head", up: 0.17, ahead: 0.02 },
+  suit: { s: 1, joint: "chest", up: 0.1, ahead: 0.2 },
+};
+const ownOf = ({ kind }: VoxelCrewWork) =>
+  kind in OWN ? OWN[kind as OwnWork] : undefined;
 
 type Point = readonly [x: number, y: number, z: number];
 const smooth = (n: number) => {
@@ -106,11 +115,13 @@ function workHands(
   one: Side | undefined,
   reach: (side: Side, at: Vector3) => Point,
 ): Hands {
-  const ahead = new Vector3(to.x, 0, to.z);
+  const ahead =
+    kind in OWN ? Vector3.Forward(true) : new Vector3(to.x, 0, to.z);
   if (ahead.lengthSquared() < 1e-4) ahead.z = -1;
   ahead.normalize();
   // Nothing says where it is but the body itself: right before it.
-  if (Math.hypot(to.x, to.z) < 0.1) to = new Vector3(0, to.y, -NEAR_M);
+  if (!(kind in OWN) && Math.hypot(to.x, to.z) < 0.1)
+    to = new Vector3(0, to.y, -NEAR_M);
   const across = new Vector3(-ahead.z, 0, ahead.x);
   /** A place beside, above and before the thing. */
   const near = (side: number, up: number, before: number) =>
@@ -149,6 +160,33 @@ function workHands(
         fingers: dir(-s * 0.35, 0.95, 0.1),
         palm: dir(-s, -0.1, -0.35),
       };
+      return hands;
+    }
+    case "helmet": {
+      // Down over the head with both hands, and one firm push at the end.
+      const down = smooth((t - 0.2) / 0.35),
+        push = smooth((t - 0.6) / 0.12) - smooth((t - 0.72) / 0.12);
+      for (const side of sides) {
+        const s = side === "R" ? 1 : -1;
+        hands[side] = {
+          at: reach(side, near(s * 0.21, 0.1 - down * 0.12 - push * 0.03, 0)),
+          fingers: dir(-s * 0.3, 0.9, 0.25),
+          palm: dir(-s, -0.15, 0),
+        };
+      }
+      return hands;
+    }
+    case "suit": {
+      // The right hand runs the seal down, the left one holds the collar.
+      const down = smooth((t - 0.3) / 0.55);
+      for (const side of sides) {
+        const s = side === "R" ? 1 : -1;
+        hands[side] = {
+          at: reach(side, near(s * 0.06, s > 0 ? 0.08 - down * 0.3 : 0.1, 0)),
+          fingers: dir(-s * 0.9, 0.25, 0.1),
+          palm: dir(0, 0, -1),
+        };
+      }
       return hands;
     }
     case "type": {
@@ -266,44 +304,44 @@ export function createCrewWork(
   };
   const over = (work: VoxelCrewWork) =>
     work.key === key &&
-    (work.kind === "touch"
-      ? clock > TOUCH_S
-      : clock > VISOR_S && isVisor(work));
-  let reaches = 0,
-    visor: VoxelCrewWork | undefined;
+    clock > (work.kind === "touch" ? TOUCH_S : (ownOf(work)?.s ?? Infinity));
+  let reaches = 0;
+  /** What the hands still do by themselves, one after the other. */
+  let mine: VoxelCrewWork[] = [];
   return {
-    /** A hand goes to the visor as it opens or shuts. */
-    toVisor(open: boolean) {
-      visor = {
-        kind: open ? "visor-up" : "visor",
-        key: `visor-${++reaches}`,
-        at: new Vector3(),
-      };
+    /** The hands go to something of the body's own; the helmet comes after the suit. */
+    toOwn(kind: OwnWork) {
+      if (kind.startsWith("visor")) mine = [];
+      else if (mine.some((work) => work.kind === kind)) return;
+      const work = { kind, key: `own-${++reaches}`, at: new Vector3() };
+      if (kind === "suit" && mine[0]?.key !== key) mine.unshift(work);
+      else mine.push(work);
     },
     /** What the hands do by themselves now. */
     own(): VoxelCrewWork | undefined {
-      const head = visor && node("head");
-      if (!visor || !head) return undefined;
-      if (over(visor)) return (visor = undefined);
-      visor.at.copyFromFloats(0, 0, -1);
+      if (mine[0] && over(mine[0])) mine.shift();
+      const work = mine[0],
+        place = work && ownOf(work),
+        joint = place && node(place.joint);
+      if (!work || !joint) return undefined;
       Vector3.TransformNormalToRef(
-        visor.at,
+        Vector3.Forward(true),
         root.computeWorldMatrix(true),
-        visor.at,
+        work.at,
       );
-      visor.at
+      work.at
         .normalize()
-        .scaleInPlace(0.15)
-        .addInPlace(head.computeWorldMatrix(true).getTranslation());
-      visor.at.y += 0.17;
-      return visor;
+        .scaleInPlace(place.ahead)
+        .addInPlace(joint.computeWorldMatrix(true).getTranslation());
+      work.at.y += place.up;
+      return work;
     },
-    forgetVisor() {
-      visor = undefined;
+    forgetOwn() {
+      mine = [];
     },
     /** Low things are worked on from one knee. */
     kneels(work: VoxelCrewWork | undefined) {
-      if (!work || work.kind === "touch" || isVisor(work)) return false;
+      if (!work || work.kind === "touch" || ownOf(work)) return false;
       place(work);
       return to.y < KNEEL_M;
     },
@@ -355,7 +393,7 @@ export function createCrewWork(
             Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
               (work.kind === "touch" ? 0 : 0.06),
           );
-          if (isVisor(work)) leans = 0;
+          if (ownOf(work)) leans = 0;
         }
       }
       lean += (leans - lean) * (1 - Math.exp((-Math.LN2 * dt) / 0.12));
