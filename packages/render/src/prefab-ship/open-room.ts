@@ -72,7 +72,7 @@ void main(){
   vInside=inside;
   vAt=position;
   // Nearer to the eye on the same line of sight: torn strips of one hole must not fill the next.
-  at.xyz-=normalize(at.xyz-eye)*0.2;
+  at.xyz-=normalize(at.xyz-eye)*0.32;
   gl_Position=viewProjection*at;
 }`;
 
@@ -244,18 +244,21 @@ function machinesIn(
 }
 type Painted = Pick<ShipPrefabDocumentV1, "theme">;
 function coloursOf(doc: Painted) {
-  const [primary, secondary, , accent, trim] = hullPaint(doc).map((hex) =>
+  const [primary, second, , accent] = hullPaint(doc).map((hex) =>
     Color3.FromInts(
       (hex >> 16) & 255,
       (hex >> 8) & 255,
       hex & 255,
     ).toLinearSpace(),
   );
-  const pale = primary!.scale(0.7),
+  // Brighter than outside: a dark blue would be black under these lamps.
+  const [r, g, b] = second!.asArray().map((v) => Math.min(0.8, 0.02 + v * 1.7)),
+    secondary = new Color3(r, g, b),
+    pale = primary!.scale(0.7),
     grey = new Color3(0.3, 0.31, 0.35);
   return {
-    ...{ wall: primary!, band: secondary!, trim: accent! },
-    machines: [pale, secondary!, grey, accent!.scale(0.8), secondary!, pale],
+    ...{ wall: primary!, band: secondary, trim: accent! },
+    machines: [pale, secondary, grey, accent!.scale(0.8), secondary, pale],
   };
 }
 
