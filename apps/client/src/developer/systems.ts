@@ -308,7 +308,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     selected: string | undefined,
     /** Shown while something is being dragged. */
     preview: Doc | undefined,
-    placing: NewThing | undefined,
+    placing:
+      | NewThing
+      | { list: "fields"; source: Field }
+      | { list: "zones"; source: Zone }
+      | undefined,
     point: number | undefined,
     brushOp: FieldBrushOp = "add",
     brushRadiusM = 600,
@@ -998,8 +1002,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       selected = before;
   };
   const put = (at: Place) => {
-    const kind = placing;
-    if (!kind) return;
+    const tool = placing;
+    if (!tool) return;
+    const kind = typeof tool === "string" ? tool : tool.list;
     const near = moonOf(),
       prefix =
         kind === "fields"
@@ -1013,13 +1018,32 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     let node: string | undefined;
     placing = undefined;
     const reach = view.middle()?.reachM;
-    if (edit((map) => void (node = addThing(map, kind, at, id, near, reach)))) {
+    if (
+      edit((map) => {
+        if (typeof tool === "string") {
+          node = addThing(map, kind, at, id, near, reach);
+          return;
+        }
+        // Preserve local outlines, density strokes, and any parent-relative coordinates.
+        const name = tool.source.name.slice(0, 70) + " copy";
+        if (tool.list === "fields")
+          map.fields.push({ ...structuredClone(tool.source), id, name });
+        else
+          (map.zones ??= []).push({
+            ...structuredClone(tool.source),
+            id,
+            name,
+          });
+        node = nodeOf(tool.list, id);
+        moveTo(map, node, at);
+      })
+    ) {
       select(node);
       // It is a dot on the map of a system.
       if (kind === "fields") focus(node!);
     }
     // Still in the hand, so the next click can be a better place.
-    else placing = kind;
+    else placing = tool;
     ui.invalidate();
   };
   /** The planet that a new moon goes round. */
@@ -1354,6 +1378,25 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
                 if (brushWeight <= 1) brushWeight = 1.5;
                 painting = on;
                 placing = undefined;
+                ui.invalidate();
+              },
+            },
+          ]
+        : []),
+      ...(change && (itemList === "fields" || itemList === "zones")
+        ? [
+            {
+              id: "copy-area",
+              label: "Place a copy",
+              text: true,
+              icon: iconPainter("copy"),
+              action: () => {
+                painting = false;
+                strokeBuf = undefined;
+                placing =
+                  itemList === "fields"
+                    ? { list: itemList, source: structuredClone(item as Field) }
+                    : { list: itemList, source: structuredClone(item as Zone) };
                 ui.invalidate();
               },
             },
@@ -1702,7 +1745,10 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           ui.invalidate();
         },
         placing: placing && {
-          label: `Click where the new ${NEW[placing]} goes. Esc stops`,
+          label:
+            typeof placing === "string"
+              ? `Click where the new ${NEW[placing]} goes. Esc stops`
+              : `Click to place a copy of ${nameText(placing.source.name)}. Esc stops`,
           put,
         },
         paint: paintActive

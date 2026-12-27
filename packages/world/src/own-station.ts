@@ -14,6 +14,7 @@ import { contactOutline, type RigidBody } from "@sidereal/sim/collision";
 import { stationPartBreaks } from "@sidereal/sim/own-station";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
+import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { shipPrefabBinding } from "./ship-logic";
@@ -136,7 +137,7 @@ export function refusedAtLock(db: ReadContext["db"], shipId: string) {
 const FOR_GOOD_MICROS = 100n * 365n * 86_400_000_000n;
 const cargoGrantId = (shipId: string, characterId: string) =>
   `${shipId}:${characterId}:inventory.transfer`;
-const nameKey = (name: string) => name.trim().toLowerCase();
+const nameKey = (name: string) => clean(name).toLowerCase();
 
 /** The owner names somebody who may come in, and whether they may use what is there; or takes it back.
  * These are the same rows as the passes and the cargo right of ships, only without an end. */

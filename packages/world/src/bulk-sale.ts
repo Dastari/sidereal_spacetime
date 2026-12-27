@@ -1,3 +1,4 @@
+import { competingSale } from "./captain-memory";
 import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Selling and buying ore and metal by the kilogram (#924, #1045, #1441): the shops take as much of one kind as they have
@@ -382,6 +383,7 @@ export function sellBulkGoods(
     });
     markShipFlightDirty(ctx, actor.shipId);
   }
+  competingSale(ctx, stationId, shop.id, definitionId, actor.id);
   if (bought < quantity)
     paySale(
       ctx,

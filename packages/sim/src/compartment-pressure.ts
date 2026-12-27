@@ -129,6 +129,7 @@ export function stepCompartmentNetwork(
   links: readonly CompartmentAirLink[],
   dtSeconds: number,
   powered = true,
+  recovery = 1,
 ): Map<string, number> {
   const out = new Map<string, number>();
   if (rooms.length === 0) return out;
@@ -220,7 +221,9 @@ export function stepCompartmentNetwork(
       if (cur > maxP) maxP = cur;
       if (!comp.hardUnsealed) {
         const net =
-          (powered ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec : 0) -
+          (powered
+            ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * recovery
+            : 0) -
           COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[idx]!;
         if (net > 0 && cur < COMPARTMENT_PRESSURE.nominalKpa) wantsRise = true;
         if (net < 0 && cur > 0) wantsFall = true;
@@ -250,10 +253,13 @@ export function stepCompartmentNetwork(
           false,
           dtSeconds,
           powered,
+          recovery,
         );
       } else if (leak[idx]! > 0) {
         const net =
-          (powered ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec : 0) -
+          (powered
+            ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * recovery
+            : 0) -
           COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[idx]!;
         p[idx] = clampPressure(p[idx]! + net * dtSeconds);
       } else {
@@ -263,6 +269,7 @@ export function stepCompartmentNetwork(
           true,
           dtSeconds,
           powered,
+          recovery,
         );
       }
       activeComp[c] = 0;
@@ -309,7 +316,8 @@ export function stepCompartmentNetwork(
               COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[i]! * subDt;
           }
           if (!components[cid]!.hardUnsealed && powered) {
-            next += COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * subDt;
+            next +=
+              COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * recovery * subDt;
           }
         }
         const clamped = clampPressure(next);
@@ -388,6 +396,7 @@ export function stepCompartmentPressure(
   sealed: boolean,
   dtSeconds: number,
   powered = true,
+  recovery = 1,
 ): number {
   const current = clampPressure(kPa);
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return current;
@@ -398,7 +407,8 @@ export function stepCompartmentPressure(
   }
   if (!powered) return current;
   const next =
-    current + COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * dtSeconds;
+    current +
+    COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * recovery * dtSeconds;
   return clampPressure(Math.round(next * 1e6) / 1e6);
 }
 
