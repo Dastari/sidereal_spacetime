@@ -122,7 +122,11 @@ void main(){
  float s=fogSize.x;
  // The banks lean, so that one looks into them from near. From far above that would only smear them: there all
  // slices show the banks of the place at which the line of sight meets the ships.
- vec2 lies=p.xz+p.y*vec2(.41,-.29);
+ // Along the plane they lean more, or they would stand there like columns. It is at a right angle to the lean from
+ // above: along one line the two would cancel out between the views, and a streak would run across the picture. The
+ // change lies between what a window shows and what is seen from above.
+ float level=1.-smoothstep(.5,.78,-ray.y);
+ vec2 lies=p.xz+p.y*mix(vec2(.41,-.29),vec2(.52,.74),level);
  if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farOn(ray)/fogFar.x);
  vec2 at=fogPlace.xy+lies*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
@@ -130,16 +134,16 @@ void main(){
  // Only the layers near the flight plane carry the wake. Fade before skipping
  // the deeper layers, where a dependent texture read would delay both noise reads.
  float height=abs(p.y+6.);
- // Seen from above it may be tall. Along the plane it is a low layer: it is one flat picture, and a tall one stands
- // before a window like a curtain.
- float tall=mix(11.,42.,smoothstep(.15,.6,-ray.y));
+ // Seen from above it may be tall. Along the plane it is a lower layer and moves the banks less: it is one flat
+ // picture, and in full it stands before a window like a curtain or draws arches where it ends.
+ float tall=mix(42.,20.,level);
  if(fogFlow.w>0.&&height<tall*1.33){
   vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
   float h=height/tall;
   // The clamped border of the flow texture is zero: beyond it nothing has to be read.
   if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(tall*.81,tall*1.33,height))*smoothstep(6.,34.,length(fromEye));
  }
- at-=stream.xy*s;
+ at-=stream.xy*(1.-.92*level)*s;
  // A sensor ping pushes it and lights it from inside.
  vec3 ping=pingHue.w>.5?pingFog(p.xz):vec3(0.);
  at-=ping.yz*s;
