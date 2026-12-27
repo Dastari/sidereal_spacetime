@@ -1,6 +1,7 @@
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -289,3 +290,64 @@ it.each([
     }
   },
 );
+
+it("keeps a hull in the picture while the one without a lost part is made", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const parts = Array.from({ length: 8 }, (_, i) => {
+      const mesh = CreateBox("hull" + i, {}, scene);
+      mesh.material = new PBRMaterial("paint" + i, scene);
+      return { mesh };
+    });
+    const [, turret] = parts;
+    turret!.mesh.metadata = {
+      authoredStudy: {
+        placementRanges: [
+          { object: "mount:gun", indexStart: 0, indexCount: 36 },
+        ],
+      },
+    };
+    const made: InstancedMesh[] = [];
+    let ready = true;
+    const bank = formationBank(
+      new TransformNode("bank", scene),
+      () => parts,
+      (mesh) => ({ mesh }),
+      (group, parent) => {
+        for (const { mesh } of group) {
+          const copy = mesh.createInstance("copy");
+          copy.parent = parent;
+          copy.isReady = () => ready;
+          made.push(copy);
+        }
+      },
+    );
+    const shown = () =>
+      made.filter((copy) => !copy.isDisposed() && copy.isEnabled()).length;
+    const ship = bank.instance(new TransformNode("ship", scene), "w");
+    for (const px of [300, 180]) {
+      ship.lostMounts([]);
+      ship.prepareFull(px);
+      ship.prepareFull(px);
+      const whole = shown();
+      expect(whole).toBeGreaterThan(0);
+      // The shaders of the new one are not there yet.
+      ready = false;
+      expect(ship.lostMounts(["gun"])).toBe(true);
+      expect(shown()).toBe(whole);
+      for (let i = 0; i < 5; i++) {
+        ship.prepareFull(px);
+        expect(shown()).toBeGreaterThanOrEqual(whole);
+      }
+      ready = true;
+      ship.prepareFull(px);
+      expect(shown()).toBe(7);
+    }
+    ship.lostMounts([]);
+    ship.releaseFull();
+    expect(made.every((copy) => copy.isDisposed())).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
