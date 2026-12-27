@@ -135,15 +135,18 @@ export function synchronizeLegacyInventory(
   ctx: Context,
   characterId: string,
   before: LegacyInventorySnapshot,
+  /** A simultaneous transfer preserves these rows for the recipient to update. */
+  transferred?: ReadonlySet<string>,
 ) {
   const after = legacyInventorySnapshot(ctx, characterId),
     plan = planLegacyInventoryMetadata(characterId, before, after);
   const changedContainers = new Set(plan.changedContainerIds),
     changedItems = new Set(plan.changedItemIds);
   for (const id of plan.removedContainerIds)
-    ctx.db.inventoryContainerScope.containerId.delete(id);
+    if (!transferred?.has(id))
+      ctx.db.inventoryContainerScope.containerId.delete(id);
   for (const id of plan.removedItemIds)
-    ctx.db.inventoryItemMembership.itemId.delete(id);
+    if (!transferred?.has(id)) ctx.db.inventoryItemMembership.itemId.delete(id);
   for (const m of plan.containerMembership) {
     const old = ctx.db.inventoryContainerScope.containerId.find(m.containerId);
     if (old?.rootKind === "instance")
