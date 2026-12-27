@@ -2,6 +2,7 @@
  * Who can be called from the helm now: stations, outposts and gates, the nearest first. A row selects
  * that place, as a click on it in space does, and its own window has everything that can be asked of it.
  */
+import { helmStripRect } from "./helm-strip";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, type KitTone } from "./kit/display/text";
 import { drawListRow } from "./kit/data/list-row";
@@ -108,7 +109,9 @@ export function createCommsWindow(
       const contacts = read();
       if (contacts.length === 1 && actions()!.select(contacts[0]!.id)) return;
       scroll.offset = 0;
-      stack.open(ID, { x: 8, y: 124, w: WIDTH, h: 200 }, undefined, 124);
+      const strip = helmStripRect(ui.width, ui.pointerType === "touch"),
+        y = strip.y + strip.h + 10;
+      stack.open(ID, { x: 8, y, w: WIDTH, h: 200 }, undefined, y);
       ui.invalidate();
     },
     /** Changes when more than the distances must be painted. These get their own small repaint,
