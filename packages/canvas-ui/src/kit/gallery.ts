@@ -1,3 +1,4 @@
+import { tradePage } from "../player-trade";
 import { waitingLinePage } from "../waiting-line";
 import { phonePage } from "./phone/gallery";
 import { contains, type Rect } from "../layout";
@@ -33,7 +34,7 @@ export const kitSections: readonly KitSection[] = [
     pages: [...overlays, phonePage, waitingLinePage],
   },
   { id: "controls", title: "Controls", pages: controls },
-  { id: "shops", title: "Shops", pages: shops },
+  { id: "shops", title: "Shops", pages: [...shops, tradePage] },
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },
   { id: "station", title: "Station", pages: station },
