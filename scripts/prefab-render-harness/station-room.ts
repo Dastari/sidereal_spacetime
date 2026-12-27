@@ -58,6 +58,8 @@ interface Look {
   charge?: number;
   /** Machines that are switched off. */
   resting?: string[];
+  /** Give the picture back as well. */
+  save?: boolean;
 }
 
 const params = new URLSearchParams(location.search),
@@ -102,14 +104,39 @@ const feedsNear = (deck: number, [x, y]: readonly [number, number]) =>
       })),
     );
 
+/** On a machine without a graphics card drawing is nearly all of the time. */
+const NO_DRAWING = {
+  drawElements() {},
+  drawArrays() {},
+  drawElementsInstanced() {},
+  drawArraysInstanced() {},
+};
+
 async function main() {
   const canvas = document.getElementById("view") as HTMLCanvasElement;
-  canvas.width = innerWidth;
-  canvas.height = innerHeight;
-  const pump = setInterval(() => tick(16), 4);
+  /** The page loads with a small picture, for the sky light is drawn once while it does. */
+  const size = (width: number, height: number) => {
+      canvas.style.width = `${(canvas.width = width)}px`;
+      canvas.style.height = `${(canvas.height = height)}px`;
+      dispatchEvent(new Event("resize"));
+    },
+    pixel = new Uint8Array(4);
+  let scene: Scene | undefined;
+  size(160, 90);
+  const pump = setInterval(() => {
+      tick(16);
+      // No faster than the pictures are drawn, or thousands of them wait in line.
+      if (scene)
+        canvas.getContext("webgl2")!.readPixels(0, 0, 1, 1, 6408, 5121, pixel);
+    }, 4),
+    drawing = (on: boolean) => {
+      const gl = canvas.getContext("webgl2")!;
+      if (!on) return void Object.assign(gl, NO_DRAWING);
+      for (const name of Object.keys(NO_DRAWING))
+        Reflect.deleteProperty(gl, name);
+    };
   await loadCanvasFonts();
   let now: Look = { x: 0, y: 0 },
-    scene: Scene | undefined,
     counts: SceneInstrumentation | undefined,
     failed = "",
     world: Awaited<ReturnType<typeof createWorld>> | undefined;
@@ -234,28 +261,44 @@ async function main() {
     } as SceneState;
   };
   const real = () => new Event("tick").timeStamp;
+  let looks = 0;
   async function look(next: Look) {
     const from = real(),
       engine = scene!.getEngine();
     now = next;
-    // Small while files come, people dress and screens find their picture.
-    engine.setHardwareScalingLevel(8);
-    for (let i = 0; i < 90 || real() - from < 2500; i++) {
+    // Files come, people dress and doors open without a picture.
+    drawing(false);
+    const least = looks++ ? 60 : 120;
+    for (let i = 0; i < least || real() - from < 2000; i++) {
       if (i % 6 === 0) world!.update(state());
-      tick(33);
-      await realWait(4);
+      tick(50);
+      await realWait(8);
+    }
+    drawing(true);
+    // Small ones for the pictures of the cameras, which take turns; then the picture itself.
+    engine.setHardwareScalingLevel(8);
+    for (let i = 0; i < 12; i++) {
+      tick(100);
+      await realWait(8);
     }
     engine.setHardwareScalingLevel(1);
-    for (let i = 0; i < 12; i++) {
+    const settledMs = real();
+    for (let i = 0; i < 3; i++) {
+      await realWait(8);
       tick(33);
-      await realWait(4);
     }
-    const active = scene!.getActiveMeshes();
+    const drawnMs = real(),
+      // Taken by the page itself, right after a frame: the browser waits for its own clock.
+      png = next.save ? canvas.toDataURL("image/png") : undefined,
+      active = scene!.getActiveMeshes();
     let triangles = 0;
     for (let i = 0; i < active.length; i++)
       triangles += active.data[i]!.getTotalIndices() / 3;
     return {
-      ms: Math.round(real() - from),
+      png,
+      ms: [settledMs - from, drawnMs - settledMs, real() - drawnMs].map(
+        Math.round,
+      ),
       draws: counts!.drawCallsCounter.current,
       triangles,
       room: station.roomAt(
@@ -265,8 +308,9 @@ async function main() {
     };
   }
   clearInterval(pump);
+  size(innerWidth, innerHeight);
   Object.assign(window, {
-    __kit: { look, scene, engine: scene!.getEngine(), world, station },
+    __kit: { look, tick, scene, engine: scene!.getEngine(), world, station },
     __kitReady: true,
   });
 }
