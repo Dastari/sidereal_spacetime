@@ -21,8 +21,7 @@ import {
   type SignalId,
 } from "@sidereal/scripting/rules";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
-import { npcPlaces } from "@sidereal/sim/npc-places";
-import { knowsWhere } from "@sidereal/sim/watch-sight";
+
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
 import { readableKinds, requireDefinitionGrant } from "../content-definitions";
@@ -44,6 +43,7 @@ import {
   type Running,
 } from "./definitions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { reportOf, heardByStaff, witnesses } from "../station-witness";
 import { readsSecretly } from "./knowledge";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -131,8 +131,9 @@ function noiseOn(ctx: Context, stationId: string, now: number) {
   if (!fresh.length && !alarm) return undefined;
   const hear = hears(ctx, stationId),
     station = fresh.length ? stationStructureOf(ctx, stationId) : undefined,
-    staff = station ? [...npcPlaces(station).values()] : [],
-    bangs = fresh.filter((bang) => staff.some((one) => hear(bang, one))),
+    bangs = fresh.filter(
+      (bang) => station && heardByStaff(ctx, stationId, station, bang),
+    ),
     near = new Map<string, SignalId[]>();
   for (const { body, deck, x, y } of stationPeople(ctx, stationId)) {
     const at = { deck, x, y },
@@ -163,11 +164,19 @@ function signalsOf(
   const watch = watchCaseOf(ctx, characterId, stationId);
   if (watch?.attacked) return undefined;
   const notice = notices.get(characterId),
+    call = notice && reportOf(ctx, stationId, characterId, notice.reason),
     known =
-      !!notice && knowsWhere(notice, securityOf(stationId).memory, nowMs(ctx));
+      !!notice &&
+      !!call?.sent &&
+      call.room === (place.room ?? "") &&
+      (notice.seen ||
+        (notice.reason === "armed" &&
+          witnesses(ctx, characterId, false).length > 0));
   if (!known) return new Set(["out-of-sight"]);
   const reads: SignalId[] =
-    notice.seen && readsSecretly(ctx, characterId) ? ["reading-seen"] : [];
+    notice.reason === "reading" && readsSecretly(ctx, characterId)
+      ? ["reading-seen"]
+      : [];
   const planId = place.station.plan.id,
     weaponRooms = Object.hasOwn(WEAPON_ROOMS, planId)
       ? WEAPON_ROOMS[planId]!
@@ -177,7 +186,9 @@ function signalsOf(
       !weaponRooms.includes(place.room ?? "");
   if (!raised) return new Set(["weapon-lowered", ...reads]);
   // Nobody has to stand there unarmed while another player shoots at them.
-  return new Set(notice.seen && !watch?.defends ? ["weapon-seen"] : []);
+  return new Set(
+    notice.reason === "armed" && !watch?.defends ? ["weapon-seen"] : [],
+  );
 }
 
 const personOf = (planId: string) => `${planId}.watch`;

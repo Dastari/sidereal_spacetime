@@ -7,7 +7,10 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/loaders/glTF";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { every } from "@sidereal/content/test-every";
-import { partitionCrewTriangles } from "./voxel-crew-regions";
+import {
+  createStudyBaseCoverage,
+  partitionCrewTriangles,
+} from "./voxel-crew-regions";
 
 it("gives every triangle of the bare body one region, so clothes can hide exactly what they cover", async () => {
   const engine = new NullEngine();
@@ -42,7 +45,9 @@ it("gives every triangle of the bare body one region, so clothes can hide exactl
       expect([...mesh.getIndices()!]).toEqual(before);
     },
   );
+  const coverage = createStudyBaseCoverage(base);
   body.dispose();
+  expect(() => coverage.dispose()).not.toThrow();
   scene.dispose();
   engine.dispose();
 });

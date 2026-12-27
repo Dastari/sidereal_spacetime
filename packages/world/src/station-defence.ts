@@ -35,6 +35,9 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
+import { lockRules } from "@sidereal/content/station-panels";
+import { shipIdentifies, stationIdentifies } from "./space-witness";
+import { isShipDestroyed } from "./combat-damage";
 import { reportStationAttack } from "./own-station-alerts";
 import { isOwnStation } from "./own-station";
 import { activeCharacterFor } from "./active-character";
@@ -249,6 +252,36 @@ export function noteStationHit(
     (!host || host.stage === "off" || !stationKnownTo(db, host, owner))
   )
     return;
+  if (struck) {
+    if (!shipIdentifies(ctx, contactId, shipId)) return;
+    const id = JSON.stringify([stationId, contactId, shipId]);
+    if (!db.shipWitness.id.find(id))
+      db.shipWitness.insert({
+        id,
+        stationId,
+        shipId,
+        witnessId: contactId,
+        struck,
+        due:
+          ctx.timestamp.microsSinceUnixEpoch +
+          BigInt(lockRules.reportSeconds) * 1_000_000n,
+      });
+    return;
+  }
+  if (
+    own
+      ? shipIdentifies(ctx, stationId, shipId)
+      : stationIdentifies(ctx, stationId, shipId)
+  )
+    warnShip(ctx, stationId, shipId, struck);
+}
+function warnShip(
+  ctx: Context,
+  stationId: string,
+  shipId: string,
+  struck: string,
+) {
+  const table = ctx.db.stationCaution;
   const id = `${stationId}/${shipId}`,
     now = ctx.timestamp.microsSinceUnixEpoch,
     old = table.id.find(id) ?? undefined,
@@ -287,6 +320,17 @@ export function markStationAttack(
 export function stepStationDefence(ctx: Context) {
   const table = ctx.db.stationAttacker,
     now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const report of [...(ctx.db.shipWitness?.iter() ?? [])]) {
+    if (report.due > now) continue;
+    ctx.db.shipWitness.id.delete(report.id);
+    const { stationId, shipId, witnessId, struck } = report;
+    if (
+      stationStruck(ctx, witnessId)?.stationId === stationId &&
+      !isShipDestroyed(ctx, witnessId) &&
+      ctx.db.ship.id.find(shipId)
+    )
+      warnShip(ctx, stationId, shipId, struck);
+  }
   const calm = new Set<string>();
   for (const row of [...(table?.iter() ?? [])]) {
     if (row.untilMicros > now) continue;

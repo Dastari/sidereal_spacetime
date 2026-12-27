@@ -1,4 +1,15 @@
 import { tunedRow } from "./economy-factors";
+// Clients animate the same shift, but learn nothing about current power or reports.
+export const cameraShift = tunedRow(
+  "station-locks",
+  "Locks",
+  { deskSeconds: 360, breakSeconds: 45 },
+  {
+    deskSeconds: ["Camera shift", "s", 5, 3600],
+    breakSeconds: ["Camera break", "s", 1, 600],
+  },
+  true,
+);
 export const lockRules = tunedRow(
   "station-locks",
   "Locks",
@@ -7,6 +18,10 @@ export const lockRules = tunedRow(
     warningSeconds: 10,
     memorySeconds: 120,
     walkSpeed: 2,
+    reportSeconds: 3,
+    searchSeconds: 16,
+    heardSeconds: 8,
+    escortM: 1.8,
     guardSeconds: 3,
     standingLoss: 2,
     warningDebt: 5,
@@ -38,6 +53,10 @@ export const lockRules = tunedRow(
     warningSeconds: ["Warning time", "s", 8, 60],
     memorySeconds: ["Remember warnings", "s", 15, 600],
     walkSpeed: ["Walking pace for warnings", "m/s", 1, 6],
+    searchSeconds: ["Search time", "s", 3, 120],
+    heardSeconds: ["Follow noise", "s", 1, 60],
+    escortM: ["Escort reach", "m", 1, 2, 1],
+    reportSeconds: ["Witness radio delay", "s", 1, 30],
     guardSeconds: ["Guard response", "s", 1, 10],
     standingLoss: ["Standing lost", "points", 1, 10],
     warningDebt: ["Skip first warning above debt", "points", 0, 100],

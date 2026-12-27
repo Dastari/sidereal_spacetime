@@ -4,6 +4,7 @@
  * found out at the arches, and answers three times: goods, fine, wait. A second
  * player on the same floor learns nothing of any of it.
  */
+import { onCameraShift } from "@sidereal/sim/station-posts";
 import assert from "node:assert/strict";
 import { STARTING_CREDITS } from "../packages/content/src/currencies";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
@@ -161,6 +162,12 @@ export async function contrabandSmoke(
     // the goods for half an hour; here that is forgotten at once.
     const own = gear();
     const caught = async (finds: number) => {
+      // An arch without a staffed desk has nobody to receive the scan.
+      const deadline = Date.now() + 65000;
+      while (!onCameraShift(Date.now()) || !onCameraShift(Date.now() + 13000)) {
+        assert(Date.now() < deadline, "desk did not reopen");
+        await sleep(500);
+      }
       for (let tries = 0; !lawCase(); tries++) {
         assert(tries < 12, "the arches never found a bottle");
         sql(`DELETE FROM scan_pass WHERE id = '${me}|arch'`);
@@ -197,7 +204,7 @@ export async function contrabandSmoke(
     const waited = lawCase()!.waitLeftMs;
     await wait(() => lawCase()!.waitLeftMs < waited, "the time runs");
     sql(`UPDATE law_case SET wait_left_ms = 1000 WHERE character_id = '${me}'`);
-    await wait(() => !lawCase(), "let out by itself");
+    await wait(() => !lawCase(), "wait served");
     assert.equal(goods().length, 0);
     assert.equal(gear(), own, "everything else stays theirs");
 

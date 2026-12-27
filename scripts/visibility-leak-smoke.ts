@@ -128,6 +128,8 @@ const PRIVATE_TABLES = [
   "access_pass",
   "property_lock",
   "station_camera_watch",
+  "witness_report",
+  "ship_witness",
   "giant_asteroid",
   "giant_asteroid_plan",
   "giant_discovery",

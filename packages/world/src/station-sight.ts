@@ -1,3 +1,5 @@
+import { cameraDesks, onCameraShift } from "@sidereal/sim/station-posts";
+import { stationEvacuated } from "./station-state";
 import { lockKey } from "./station-lock-rights";
 /**
  * Who sees whom on a station (#728): the server side of
@@ -194,7 +196,17 @@ export function groupLooks(
       group,
       p,
       old,
-      look(old, seen?.rate ?? 0, p.at, group.memory, now),
+      look(
+        group.id.endsWith(SECURITY) &&
+          seen &&
+          seen.watcher.id !== old?.watcherId
+          ? undefined
+          : old,
+        seen?.rate ?? 0,
+        p.at,
+        group.memory,
+        now,
+      ),
       seen?.watcher,
     );
   }
@@ -324,6 +336,26 @@ export function eyeLine(beam: PrefabBeamModel) {
 }
 const cameraKey = (stationId: string, cameraId: string) =>
   `${stationId}/${cameraId}`;
+/** Only an attended, powered desk can turn a feed into a witness. */
+export function deskOperator(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  now: number,
+) {
+  if (!onCameraShift(now) || stationEvacuated(ctx, stationId)) return;
+  const power = stationPower(ctx, stationId);
+  return cameraDesks(station).find(({ room, id }) => {
+    const state = ctx.db.characterVitals?.characterId.find(
+      stationId + "/post:" + id,
+    )?.state;
+    return (
+      (!state || state === "active") &&
+      power.room(room).level === "mains" &&
+      !ctx.db.lockCircuit?.id.find(lockKey(stationId, "cameras", room))
+    );
+  });
+}
 /** The cameras of a deck that work now, near one of these places. */
 export function workingCameras(
   ctx: Context,
@@ -333,6 +365,7 @@ export function workingCameras(
   places: readonly { x: number; y: number }[],
   now: number,
 ): Watcher[] {
+  if (!deskOperator(ctx, stationId, station, now)) return [];
   const works = worksNow(ctx, stationId, now);
   return [...cameraEyes(station).values()]
     .filter(
@@ -358,7 +391,7 @@ export function worksNow(ctx: Context, stationId: string, now: number) {
   const power = stationPower(ctx, stationId);
   return (c: CameraEye) =>
     !ctx.db.lockCircuit?.id.find(lockKey(stationId, "cameras", c.room)) &&
-    power.room(c.room).level !== "emergency" &&
+    power.room(c.room).level === "mains" &&
     hangs(ctx, stationId, c.id, now);
 }
 const hangs = (
@@ -424,6 +457,10 @@ export function followWithCameras(
     ),
     caught = people.filter((p) => p.caught);
   if (!rows.size && !caught.length && !bangs.length) return;
+  if (!deskOperator(ctx, stationId, station, now)) {
+    for (const row of rows.values()) stationCameraWatch.id.delete(row.id);
+    return;
+  }
   const eyes = cameraEyes(station),
     works = worksNow(ctx, stationId, now),
     write = (c: CameraEye, watch: CameraWatch, characterId: string) => {
@@ -636,7 +673,13 @@ export function ownStationNotices(ctx: ReadContext) {
       alerted: n.alerted,
       watcherId: n.watcherId,
       watcherKind: n.watcherKind,
-      reason: n.reason,
+      reason:
+        n.groupId.endsWith(SECURITY) &&
+        ctx.db.witnessReport?.id.find(
+          JSON.stringify([n.stationId, n.characterId, n.reason]),
+        )?.sent
+          ? "reported"
+          : n.reason,
     }));
 }
 export function visibleBrokenCameras(ctx: ReadContext) {

@@ -147,6 +147,8 @@ test("whoever hits the patrol gets words, and it never turns on a player", () =>
         noteStationHit(ctx, shipId, v.shipId);
       });
   hit();
+  expect([...v.db.stationCaution.iter()]).toEqual([]);
+  v.stepWorldTicks(65);
   expect([...v.db.stationCaution.iter()]).toMatchObject([
     { stationId: "keystone", shipId: v.shipId, step: 1, struck: "patrol ship" },
   ]);
@@ -154,6 +156,7 @@ test("whoever hits the patrol gets words, and it never turns on a player", () =>
     v.stepWorldTicks(STATION_DEFENCE.incidentS * 20 + 2);
     hit();
   }
+  v.stepWorldTicks(65);
   // Its station has had enough. The ship itself still only deals with the pirate.
   expect([...v.db.stationAttacker.iter()]).toHaveLength(1);
   v.stepWorldTicks(100);
@@ -162,6 +165,7 @@ test("whoever hits the patrol gets words, and it never turns on a player", () =>
 
   // The patrol shoots last, and the pirate still counts for the player who fought it.
   const pirate = v.pirate()!.shipId;
+  v.move({ x: v.at(pirate).x + 200, y: v.at(pirate).y });
   v.operator((ctx) => {
     applyShipStrike(ctx, v.shipId, pirate, [0, 0], 40, "kinetic", "test");
     applyShipStrike(ctx, shipId, pirate, [0, 0], 40, "kinetic", "test");

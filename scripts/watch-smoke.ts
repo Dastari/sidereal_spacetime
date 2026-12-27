@@ -4,6 +4,7 @@
  * after the first hit on one of them, and shoot back only after a second one.
  */
 import assert from "node:assert/strict";
+import { onCameraShift } from "@sidereal/sim/station-posts";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
 import { CAMERA_LENS_M, cameraEyes } from "@sidereal/sim/station-cameras";
@@ -99,7 +100,8 @@ export async function watchSmoke(
             })
             // Too soon after the last shot, or an old revision: try again.
             .catch(() => {});
-        await sleep(100);
+        // Leave time for a living witness to finish the call before shooting again.
+        await sleep(3350);
       }
     };
     await shoot(() => notice() === "warned", "a warning after the first hit");
@@ -190,6 +192,12 @@ async function cameraSmoke(
       () => Math.hypot(p.at()[0] - spot[0], p.at()[1] - spot[1]) < 0.5,
       "in view of a camera",
     );
+    // A scheduled break is a valid blind interval. Begin with a staffed desk.
+    const opens = Date.now() + 75000;
+    while (!onCameraShift(Date.now()) || !onCameraShift(Date.now() + 24000)) {
+      assert(Date.now() < opens, "desk did not reopen");
+      await sleep(500);
+    }
     const angle = () => bearing(eye.x - p.at()[0], eye.y - p.at()[1]),
       end = Date.now() + 25_000;
     while (!notices().some((n) => n.alerted)) {
@@ -211,7 +219,7 @@ async function cameraSmoke(
     assert.equal(following()!.characterId, p.actor().id);
     const [seen] = notices();
     assert.equal(seen!.group, "security");
-    assert.equal(seen!.reason, "armed");
+    assert(["armed", "reported"].includes(seen!.reason));
     // A guard says so and gives eight seconds; lowered in time, that is all (#879).
     const line = () => [...p.c.db.ownReactions.iter()][0],
       told = Date.now() + 10_000;

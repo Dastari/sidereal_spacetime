@@ -215,6 +215,7 @@ describe("a raised weapon in the arrivals hall", () => {
     w.run(5_000);
     damageCharacter(w.ctx, "c2", 5, { causationId: "t", actorId: "c1" });
     attackedPerson(w.ctx, "c1", "c2");
+    w.run(3200);
     expect(stage()).toBe("warned");
     expect(w.db.watchPerson.characterId.find("c1").harmMs).toBeGreaterThan(0);
     // From here on the Watch answers by its own rules, and nobody asks nicely.
@@ -364,7 +365,7 @@ describe("shots that are heard (#879)", () => {
     w.add(2, [HALL[0] - 4, HALL[1]]);
     w.add(4, [HALL[0] - 5, HALL[1]]);
     attackedPerson(w.ctx, "c1", "c4", true);
-    w.run(600);
+    w.run(3600);
     expect(lines(2)).toEqual([expect.stringMatching(/^Security alarm near/)]);
   });
 });

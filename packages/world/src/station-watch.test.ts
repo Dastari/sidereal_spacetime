@@ -6,6 +6,7 @@ vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { onStationLeave } from "./station-hooks";
+import { investigate } from "./station-witness";
 import { ownStationAlarm } from "./station-alarm";
 import {
   attackedPerson,
@@ -131,12 +132,15 @@ describe("the patrol at the checkpoint", () => {
     w.run(100);
     expect(signals.stationId.find(STATION)?.alarm).toBe(false);
     shoot();
+    expect(stage()).toBe("");
+    w.run(3200);
     expect(signals.stationId.find(STATION)?.alarm).toBe(true);
     expect(stage()).toBe("warned");
     w.run(4_100);
     expect(seen()[0]).toMatchObject({ signal: "alarm", notice: "warned" });
     expect(health()).toBe(100);
     shoot();
+    w.run(3200);
     expect(stage()).toBe("answered");
     // Heal as they fire, so that the ten seconds run out before the person does.
     const heal = () => w.db.characterVitals.characterId.delete("c1");
@@ -195,7 +199,7 @@ describe("the patrol at the checkpoint", () => {
     expect(droneInRay(w.ctx, from, 0, 30, 0)?.droneId).toBe(d.id);
     expect(
       dronesNear(w.ctx, { shipId: STATION, deckId: stationDeckId(STATION, 2) }),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(
       dronesNear(w.ctx, { shipId: STATION, deckId: stationDeckId(STATION, 1) }),
     ).toHaveLength(2);
@@ -208,9 +212,11 @@ describe("people against people", () => {
     hurt(1, 2);
     w.run(500);
     hurt(2, 1);
+    w.run(2800);
     expect([stage(1), stage(2)]).toEqual(["warned", ""]);
     w.run(600);
     hurt(1, 2);
+    w.run(3200);
     expect([stage(1), stage(2)]).toEqual(["answered", ""]);
     const own = health(2);
     w.run(6_000);
@@ -228,6 +234,8 @@ describe("people against people", () => {
   test("a fight that nobody of the station sees is not theirs", () => {
     both(UNSEEN);
     hurt(1, 2);
+    w.run(3500);
+    expect(w.db.witnessReport.iter()).toEqual([]);
     expect(stage(1)).toBe("");
   });
   test("a guard whom the plan gave eyes sees it, one with ears hears it", () => {
@@ -257,12 +265,11 @@ describe("people against people", () => {
       });
       both(UNSEEN);
       hurt(1, 2);
+      w.run(3200);
       return stage(1);
     };
     expect(guard(1_900_001, { seesM: 10, angleDeg: 90, hearsM: 0 })).toBe("");
-    expect(guard(1_900_002, { seesM: 10, angleDeg: 90, hearsM: 10 })).toBe(
-      "warned",
-    );
+    expect(guard(1_900_002, { seesM: 10, angleDeg: 90, hearsM: 10 })).toBe("");
     w.db.watchPerson.characterId.delete("c1");
     expect(guard(1_900_003, { seesM: 10, angleDeg: 360, hearsM: 0 })).toBe(
       "warned",
@@ -275,9 +282,10 @@ describe("people against people", () => {
     expect(stage(1)).toBe("");
     lamps = "mains";
     hurt(1, 2);
+    w.run(3200);
     expect(stage(1)).toBe("warned");
   });
-  test("a silent blow behind the patrol's back is not heard", () => {
+  test("even a loud blow behind the patrol does not name the attacker", () => {
     const [a, b] = w.db.stationDrone.iter();
     for (const d of [a, b])
       w.db.stationDrone.id.update({ ...d, x: 130, y: 112, yaw: Math.PI / 2 });
@@ -286,7 +294,8 @@ describe("people against people", () => {
     attackedPerson(w.ctx, "c1", "c2", true);
     expect(stage(1)).toBe("");
     attackedPerson(w.ctx, "c1", "c2", false);
-    expect(stage(1)).toBe("warned");
+    w.run(3200);
+    expect(stage(1)).toBe("");
   });
 });
 
@@ -325,6 +334,33 @@ describe("cameras (#728)", () => {
         return w.ctx.timestamp.microsSinceUnixEpoch;
       },
     });
+  test("a powered picture alone sees nothing while the camera desk is empty", () => {
+    stand(5);
+    aim();
+    w.ctx.timestamp = { microsSinceUnixEpoch: 1_180_000_000n };
+    w.run(12000);
+    expect(ownStationNotices(w.as(1))).toEqual([]);
+    expect(shotAtStationProperty(w.ctx, "c1")).toBe(false);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+    w.ctx.timestamp = { microsSinceUnixEpoch: 1_216_000_000n };
+    w.run(12000);
+    expect(ownStationNotices(w.as(1))).toMatchObject([
+      { watcherKind: "camera" },
+    ]);
+  });
+  test("the only witness loses power mid-call", () => {
+    stand(5);
+
+    expect(shotAtStationProperty(w.ctx, "c1")).toBe(true);
+    expect(w.db.witnessReport.iter()).toHaveLength(1);
+    lamps = "emergency";
+    w.run(1000);
+    lamps = "mains";
+    w.run(3000);
+    expect(w.db.witnessReport.iter()).toEqual([]);
+    expect(stage()).toBe("");
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+  });
   test("only somebody with a reason is watched, and a raised weapon is one", () => {
     stand(5);
     w.run(4_000);
@@ -332,7 +368,7 @@ describe("cameras (#728)", () => {
     aim();
     w.run(12_000);
     expect(ownStationNotices(w.as(1))).toMatchObject([
-      { group: "security", watcherKind: "camera", reason: "armed" },
+      { group: "security", watcherKind: "camera", reason: "reported" },
     ]);
     // Being noticed is no crime.
     expect(stage(1)).toBe("");
@@ -396,6 +432,8 @@ describe("cameras (#728)", () => {
     expect(
       w.db.stationNotice.iter().filter((n: any) => n.reason === "shot"),
     ).toHaveLength(1);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+    w.run(3200);
     expect(ownStationAlarm(w.as(1))).toMatchObject([{ deck: 2 }]);
     // Further damage has nothing left to break.
     expect(fire(5)).toBeUndefined();
@@ -406,7 +444,7 @@ describe("cameras (#728)", () => {
     w.run(12_000);
     expect(w.db.stationNotice.iter()).toEqual([]);
     w.ctx.timestamp = {
-      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 600_000_000n,
+      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 630_000_000n,
     };
     w.run(12_000);
     expect(visibleBrokenCameras(w.as(1))).toEqual([]);
@@ -418,7 +456,10 @@ describe("cameras (#728)", () => {
     // One stray round is a warning; the siren is for whoever goes on after it.
     expect(ownStationAlarm(w.as(1))).toEqual([]);
     w.run(5_000);
-    shotAtStationProperty(w.ctx, "c1");
+    // The lens can be pointing away during the second shot.
+    for (let i = 0; i < 25 && !shotAtStationProperty(w.ctx, "c1"); i++)
+      w.run(200);
+    w.run(3200);
     expect(ownStationAlarm(w.as(1))).toHaveLength(1);
     const wanted = w.db.watchPerson.characterId.find("c1");
     expect(wanted).toBeDefined();
@@ -459,6 +500,20 @@ test("a smelter hides who crouches behind it from a patrol and a camera, a plain
   }
   w.db.factoryLine.id.delete("line");
   expect(sees("patrol", ...smelter)).toBe(true);
+});
+test("a silent lock needs a staffed receiver and the alert names nobody", () => {
+  const point = { deck: 2, x: UNSEEN[0], y: UNSEEN[1] };
+  const ring = () =>
+    investigate(w.ctx, STATION, w.structure(), point, "lock", 0);
+  lamps = "emergency";
+  expect(ring()).toBe(false);
+  expect(w.db.witnessReport.iter()).toHaveLength(0);
+  lamps = "mains";
+  expect(ring()).toBe(true);
+  expect(w.db.witnessReport.iter()).toMatchObject([
+    { sent: true, characterId: "", room: "medical" },
+  ]);
+  expect(stage()).toBe("");
 });
 describe("shots that are heard (#951)", () => {
   const PISTOL = shotCarriesM("compact-pistol", false);
@@ -584,7 +639,7 @@ test("a red line needs a witness and a target, and ceases fire when they leave",
   expect(db.areaWarning.characterId.find("c1")?.stage).not.toBe("attack");
   move(117, 131.5);
   let attacked = false;
-  w.run(4000, () => {
+  w.run(9000, () => {
     if (db.areaWarning.characterId.find("c1")?.stage === "attack")
       attacked = true;
   });
@@ -597,4 +652,33 @@ test("a red line needs a witness and a target, and ceases fire when they leave",
   move(134, 127);
   w.run(750);
   expect(db.areaWarning.characterId.find("c1")?.stage).not.toBe("attack");
+});
+
+test("a call brings a patrol to the sighting, and a late patrol cannot escort", () => {
+  const db = w.db;
+  db.areaWarning = table("characterId", { by_station: "stationId" });
+  db.stationTester = table("owner");
+  db.stationStanding = table("id");
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  db.lockWork = table("characterId", { by_station: "stationId" });
+  db.stationShopState = table("shopKey");
+  const move = (localX: number, localY: number) =>
+    db.character.id.update({ ...db.character.id.find("c1"), localX, localY });
+  const drone = () =>
+    db.stationDrone.iter().find((d: any) => d.arenaId.endsWith(":vault"));
+  move(73, 64);
+  w.run(6000);
+  expect(
+    db.witnessReport.iter().some((r: any) => r.sent && r.room === "vault"),
+  ).toBe(true);
+  const range = () => Math.hypot(drone().x - 73, drone().y - 64);
+  expect(range()).toBeLessThan(7);
+  move(...HALL);
+  w.run(25000);
+  expect(db.character.id.find("c1")).toMatchObject({
+    localX: HALL[0],
+    localY: HALL[1],
+  });
+  expect(db.stationStanding.iter()).toEqual([]);
+  expect(db.witnessReport.iter()).toEqual([]);
 });

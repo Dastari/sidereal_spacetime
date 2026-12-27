@@ -11,6 +11,8 @@ export interface NoticeMeterState {
   stage: "unaware" | "suspicious" | "alerted";
   /** Somebody sees the player at this moment. */
   seen: boolean;
+  reported?: boolean;
+  guard?: boolean;
   by: "camera" | "drone" | "person";
 }
 const WHO = {
@@ -23,14 +25,29 @@ export const NOTICE_METER_H = 40;
 const QUIET = 0.05;
 export const noticeMeterShows = (s: NoticeMeterState | undefined) =>
   !!s && s.level > QUIET;
-export function noticeMeterText({ stage, seen, by }: NoticeMeterState) {
-  if (stage === "alerted") return seen ? `${WHO[by]} sees you` : "Out of sight";
+export function noticeMeterText({
+  stage,
+  seen,
+  by,
+  reported,
+  guard,
+}: NoticeMeterState) {
+  if (reported && seen) return "Reported";
+  if (seen && stage === "alerted")
+    return guard
+      ? "A guard saw you"
+      : by === "camera"
+        ? "The operator saw you"
+        : by === "person"
+          ? "Staff saw you"
+          : "A drone saw you";
+  if (stage === "alerted") return "Out of sight";
   return seen ? `${WHO[by]} looks your way` : "Nobody looks now";
 }
 /** Changes when the picture has to: the bar moves in steps of two per cent. */
 export const noticeMeterRevision = (s: NoticeMeterState | undefined) =>
   noticeMeterShows(s)
-    ? `eye:${Math.round(s!.level * 50)}${s!.stage[0]}${s!.seen ? 1 : 0}${s!.by}`
+    ? `eye:${Math.round(s!.level * 50)}${s!.stage[0]}${s!.seen ? 1 : 0}${s!.by}${s!.reported ? 1 : 0}${s!.guard ? 1 : 0}`
     : "";
 
 /** An eye that opens with the attention, words, and a bar that fills. */
