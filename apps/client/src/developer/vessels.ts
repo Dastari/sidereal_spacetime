@@ -193,6 +193,15 @@ const fmtSigned = (delta: number, unit: string, digits = 1) => {
   return `${sign}${delta.toFixed(digits)} ${unit}`;
 };
 
+/** The server writes the fields of a design in another order than its author did. */
+const written = (value: unknown) =>
+  JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === "object" && !Array.isArray(part)
+      ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : part,
+  );
 const compared = new WeakMap<
   ShipPrefabDocumentV1,
   { before?: ShipPrefabDocumentV1; revision: string; said: VesselComparison }
@@ -301,8 +310,7 @@ function compareVessels(
     lines.push(`Changes the role to ${after.role || "none"}`);
   }
 
-  const newLines =
-    JSON.stringify(before.serviceLines) !== JSON.stringify(after.serviceLines);
+  const newLines = written(before.serviceLines) !== written(after.serviceLines);
   if (newLines) {
     const said = ({ serviceLines }: ShipPrefabDocumentV1) =>
       serviceLines ? `${serviceLines.length} laid by hand` : "Standard lines";
@@ -322,7 +330,7 @@ function compareVessels(
       lines.push(line);
     },
     differ = (what: (d: ShipPrefabDocumentV1) => unknown) =>
-      JSON.stringify(what(before)) !== JSON.stringify(what(after)),
+      written(what(before)) !== written(what(after)),
     sBefore = prefabStats(before, catalog),
     sAfter = prefabStats(after, catalog),
     squareM = (n: number) => `${Math.round(n)} m²`,
@@ -346,7 +354,7 @@ function compareVessels(
         { id: `room:${room.id}`, group: made, label: `Added ${label}` },
         `Adds the room ${label}`,
       );
-    else if (JSON.stringify(old) !== JSON.stringify(room))
+    else if (written(old) !== written(room))
       tell(
         { id: `room:${room.id}`, group: made, label: `Changed ${label}` },
         `Changes the room ${label}`,
