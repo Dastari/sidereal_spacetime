@@ -216,6 +216,11 @@ import {
   type InventoryState,
   type InventoryActions,
 } from "./inventory";
+import {
+  createPlayerTrade,
+  type PlayerTrade,
+  type TradeIntent,
+} from "./player-trade";
 export type { InventoryState, InventoryActions } from "./inventory";
 import {
   resolveCrewAppearance,
@@ -489,6 +494,7 @@ export type GameUIState = {
   flightTelemetry?: { id: string; read(): FlightReading };
   networkTelemetry?: () => NetworkReading | undefined;
   shipHud?: ShipHudState;
+  trade?: PlayerTrade;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
   /** The ship under the player lacks air (#1563). */
@@ -750,6 +756,7 @@ export type GameUIActions = FireActions &
     /** Back to the list of characters. */
     changeCharacter?: () => void;
     signOut?: () => void;
+    trade?: (intent: TradeIntent) => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     /** Pages on glasses in the world, used from where the player stands. */
@@ -857,6 +864,9 @@ export function createGameUI(
     scene
       ? undefined
       : { label: "Practice flight", scopedInput: true, allowPhone: true },
+  );
+  const tradeWindow = createPlayerTrade(ui, (intent) =>
+    currentActions.trade?.(intent),
   );
   createOnScreenKeyboard(ui).attach();
   const controls = initialActions.controls ?? createPlayerControls();
@@ -1377,6 +1387,7 @@ export function createGameUI(
   };
   /** A window, a menu or a talk has the controller and the thumbs. */
   const windowOpen = () =>
+    !!state.trade ||
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
     !!inventory?.isOpen() ||
@@ -1535,6 +1546,7 @@ export function createGameUI(
     if (targetFocused) return change();
     if (menu && ui.phone?.backMenu(ui)) return;
     if (menu) menu = false;
+    else if (state.trade) tradeWindow.leave(state.trade);
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
@@ -2414,6 +2426,15 @@ export function createGameUI(
       if (!ui.phone && targetShown())
         objectDetails?.draw(state.objectDetails, state.pending);
       return;
+    }
+    if (ui.phone && !menu && state.trade && state.inventory) {
+      ui.modal = true;
+      return tradeWindow.draw(
+        state.trade,
+        state.inventory,
+        state.pending,
+        state.error,
+      );
     }
     if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && phonePlay() && touchNow()) {
@@ -4174,6 +4195,13 @@ export function createGameUI(
         room,
       );
     }
+    if (!menu && state.trade && state.inventory)
+      tradeWindow.draw(
+        state.trade,
+        state.inventory,
+        state.pending,
+        state.error,
+      );
     if (canCall()) comms.draw(room);
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.

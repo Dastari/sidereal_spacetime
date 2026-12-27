@@ -501,6 +501,13 @@ import {
 } from "./component-catalog-tables";
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
+import {
+  playerTrade,
+  tradeNotice,
+  tradeRecord,
+  tradeStatus,
+} from "./player-trade-tables";
+import * as trades from "./player-trade";
 import * as itemRollTables from "./item-roll-tables";
 import * as itemBindings from "./item-binding";
 import * as itemBindingTables from "./item-binding-tables";
@@ -1346,6 +1353,9 @@ const db = schema(
     contentDefinitionReceipt,
     contentDefinitionUsage,
     inventoryItemPin,
+    playerTrade,
+    tradeNotice,
+    tradeRecord,
     ...itemRollTables,
     ...itemBindingTables,
     ...itemEffectTables,
@@ -1761,6 +1771,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
@@ -2587,6 +2598,7 @@ export const stepWorld = db.reducer(
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
     else runWorldSteps(ctx, [now], false);
+    trades.stepTrades(ctx);
   },
 );
 type StepContext = ReducerCtx<InferSchema<typeof db>>;
@@ -7242,4 +7254,24 @@ export const operatorSetShipJumpDrive = db.reducer(
     fuelL: t.f64(),
   },
   jumpDrive.operatorSetShipJumpDrive,
+);
+
+export const ownPlayerTrade = db.view(
+  { name: "own_player_trade", public: true },
+  t.array(tradeStatus),
+  auth.gameView(trades.ownTrade),
+);
+export const requestPlayerTrade = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(trades.requestTrade)),
+);
+export const updatePlayerTrade = db.reducer(
+  {
+    id: t.string(),
+    revision: t.u64(),
+    action: t.string(),
+    itemId: t.string(),
+    amount: t.u64(),
+  },
+  auth.gameAction(trades.updateTrade),
 );

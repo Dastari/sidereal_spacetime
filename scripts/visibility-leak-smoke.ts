@@ -104,6 +104,9 @@ const PRIVATE_TABLES = [
   "construction_deck",
   "construction_location",
   "game_ship_access",
+  "player_trade",
+  "trade_notice",
+  "trade_record",
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
@@ -549,6 +552,33 @@ export async function visibilityLeakSmoke(options: {
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
+    const notices = owner
+      .subscriptionBuilder()
+      .subscribe([tables.ownPlayerTrade]);
+    try {
+      write(
+        `INSERT INTO trade_notice (character_id, id, message) VALUES ('${actor.id}', 'private-trade', 'Trade declined.')`,
+      );
+      await wait(
+        () => owner.db.ownPlayerTrade.count() === 1n,
+        "trade result for participant",
+      );
+      assert.equal(spy.db.ownPlayerTrade.count(), 0n);
+      await owner.reducers.updatePlayerTrade({
+        id: "private-trade",
+        action: "dismiss",
+        amount: 0n,
+        itemId: "",
+        revision: 0n,
+      });
+      await wait(
+        () => owner.db.ownPlayerTrade.count() === 0n,
+        "dismissal ends delivery",
+      );
+      assert.equal(spy.db.ownPlayerTrade.count(), 0n);
+    } finally {
+      notices.unsubscribe();
+    }
     const station = "smoke-report-station";
     write(
       `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1)`,

@@ -69,6 +69,10 @@ export function installItemPresentation(connection: DbConnection) {
   const pins = new Map<string, ItemPin & { definitionId: string }>();
   for (const p of connection.db.ownItemDefinitionPins.iter())
     pins.set(p.itemId, p);
+  const offers = [...(connection.db.ownPlayerTrade?.iter() ?? [])].flatMap(
+    (t) => t.theirs.items,
+  );
+  for (const card of offers) pins.set(card.itemId, card);
   const pinOf = (i: ItemInstanceRef): ItemPin => {
     const p = i.id ? pins.get(i.id) : undefined;
     return p && p.definitionId === i.definitionId
@@ -82,7 +86,9 @@ export function installItemPresentation(connection: DbConnection) {
       readEffects(e.effectsJson),
     ]),
   );
-  for (const r of connection.db.ownItemRolls.iter())
+  for (const card of offers)
+    effects.set(card.itemId, readEffects(card.effectsJson));
+  for (const r of [...connection.db.ownItemRolls.iter(), ...offers])
     if (isItemQuality(r.quality))
       rolls.set(r.itemId, {
         definitionId: r.definitionId,

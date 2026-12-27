@@ -127,6 +127,7 @@ import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
 import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
 import { rescueLook, rescueState } from "./rescue";
@@ -2845,6 +2846,8 @@ export default function App({
     inspectedScreen &&
     actor &&
     pageScreenDetails(inspectedScreen, { x: actor.localX, y: actor.localY });
+  const traders =
+    c && actor && ready && !seated ? tradeTargets(c, actor, deckHere) : [];
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
       ? stationSpot.current && stationHere
@@ -4089,7 +4092,8 @@ export default function App({
               actions: [],
             }
           : selectedObject?.startsWith(STATION_THING_PREFIX)
-            ? (screenDetails ?? stationDetails)
+            ? (screenDetails ??
+              tradeCard(traders, selectedObject, stationDetails))
             : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
               ? prefabDetails && {
                   ...prefabDetails,
@@ -4228,6 +4232,8 @@ export default function App({
             home: ship,
           })
         : undefined,
+    trade:
+      ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined,
     inventory: {
       ...inventory,
       medkit,
@@ -4608,8 +4614,8 @@ export default function App({
     if (sits && !near.some(({ own }) => own))
       near = [...near, ownSeatObject("seated", at)];
     return {
-      near,
-      object,
+      near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
+      object: (id) => traders.find((t) => t.id === id) ?? object(id),
       actor: {
         pose,
         dead,
@@ -5147,6 +5153,16 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action === "trade") {
+      const target = readStationThingId(placementId);
+      if (connectionNow && target?.sort === "person") {
+        setSelectedObject(undefined);
+        void perform(() =>
+          connectionNow.reducers.requestPlayerTrade({ characterId: target.id }),
+        );
+      }
+      return;
+    }
     if (action === REFILL_SUIT_PROPELLANT) {
       if (connectionNow?.isActive && live.current.actor?.connected)
         void perform(async () => {
@@ -6715,6 +6731,13 @@ export default function App({
                   signOut: () => onSignOutRef.current(),
                   nearPage: pageScreens.near,
                   eachFrame: pageScreens.tick,
+                  trade: (intent) => {
+                    const conn = connection.current;
+                    if (conn)
+                      void perform(() =>
+                        conn.reducers.updatePlayerTrade(intent),
+                      );
+                  },
                   objectDetails: {
                     page: {
                       shape(id) {
