@@ -29,7 +29,6 @@ import {
   drawQuestOffer,
   drawQuestNotice,
   drawQuestTracker,
-  QUEST_NOTICE_H,
   type QuestView,
   drawTalkChoice,
   drawWarning,
@@ -44,9 +43,15 @@ import { drawSpeechBubble } from "./speech-bubble";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
-  drawStationWayNotice,
   type StationWayNotice,
 } from "./station-lift";
+import {
+  drawStationWayNotice,
+  drawWayChip,
+  createWayMemory,
+  WAY_LINE_MS,
+  wayChipWidth,
+} from "./way-notice";
 
 const REWARD = {
   money: [{ currency: "credits", amount: 150 }],
@@ -503,11 +508,11 @@ const lift: KitPage = {
         },
         {
           label: "A step of a quest is done",
-          height: 70,
+          height: 100,
           draw: (r) =>
             drawQuestNotice(
               ui,
-              { ...r, w: Math.min(360, r.w), h: QUEST_NOTICE_H },
+              { ...r, w: Math.min(360, r.w) },
               {
                 title: "Step done",
                 detail: "Next: bring two medkits to the quartermaster",
@@ -635,7 +640,7 @@ const lift: KitPage = {
         },
         {
           label: "What a pilot is told of a place that harms ships",
-          height: 720,
+          height: 440,
           draw: (r) => {
             const now = performance.now();
             let { y } = r;
@@ -660,6 +665,26 @@ const lift: KitPage = {
                     startsAtMs: now + inS * 1000,
                   },
                 ) + 8;
+          },
+        },
+        {
+          label: "The same place when it is known, as a chip beside the name",
+          height: 48,
+          draw: (r) => {
+            const notice: StationWayNotice = {
+                ...{ kind: "hazard", title: "Dark field", stage: "calm" },
+                ...{ lightning: true, startsAtMs: 0 },
+              },
+              known = createWayMemory();
+            known.read(notice, 0);
+            const chip = known.read(notice, WAY_LINE_MS);
+            if (chip)
+              drawWayChip(
+                ui,
+                { ...r, w: wayChipWidth(ui, chip), h: 34 },
+                chip,
+                notice,
+              );
           },
         },
         {

@@ -77,6 +77,7 @@ export const scannerPlotProjection = t.row("ScannerPlot", {
       channel: t.string(),
       station: t.bool(),
       contactId: t.string(),
+      pingedUntilMs: t.option(t.f64()),
       x: t.f64(),
       y: t.f64(),
       faction: t.string(),

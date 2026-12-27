@@ -21,7 +21,7 @@ import {
   spaceObserver,
   visibleShipMotion,
 } from "./shared-world-views";
-import { flightSurvey } from "./scanner-survey";
+import { flightSurvey, dueForSurvey } from "./scanner-survey";
 import { isShipCrew } from "./ship-crew-access";
 
 export const scannerMemory = table(
@@ -107,15 +107,19 @@ export function endScans(ctx: Context, characterId: string, last: boolean) {
 }
 export function rememberScans(
   { db, timestamp }: Context,
-  crew: Iterable<{ id: string; owner: Identity }>,
+  crew: Iterable<{ id: string; owner: Identity; shipId: string }>,
+  completedSteps: number,
+  positions?: ReadonlyMap<string, import("./ship-motion").ShipMotionRow>,
 ) {
   if (!db.scannerMemory) return;
-  const survey = flightSurvey(db);
   const scenes = new Map<
     string,
     ReturnType<typeof import("./scanner-signals").signalsFor>
   >();
-  for (const { id: characterId, owner: sender } of crew) {
+  let survey: ReturnType<typeof flightSurvey> | undefined;
+  for (const { id: characterId, owner: sender, shipId: receiver } of crew) {
+    if (!dueForSurvey(receiver, completedSteps)) continue;
+    survey ??= flightSurvey(db, positions);
     const ctx = { db, sender },
       current = db.scannerMemory.characterId.find(characterId);
     const origin = spaceObserver(ctx);

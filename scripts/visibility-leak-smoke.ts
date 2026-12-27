@@ -36,6 +36,17 @@ const MOTION_COLUMNS = [
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
+  visibleSensorPings: [
+    "holdSeconds",
+    "id",
+    "rangeM",
+    "shipId",
+    "speedMs",
+    "startMicros",
+    "systemId",
+    "x",
+    "y",
+  ],
   nearShipMotion: MOTION_COLUMNS,
   nearShipExhaust: EXHAUST_COLUMNS,
   visibleShipDescriptions: [
@@ -45,6 +56,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
+  visibleShipWounds: ["shipId", "wounds"],
   visibleShipExhaust: EXHAUST_COLUMNS,
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
@@ -167,6 +179,9 @@ const PRIVATE_TABLES = [
   "scanner_memory",
   "scanner_share",
   "scanner_beacon",
+  "ship_sensor_ping",
+  "ship_sensor_returns",
+  "ship_sensor_window",
   "lasting_secret",
   "area_pass_switch",
   "crew_pass_switch",
@@ -590,6 +605,18 @@ export async function visibilityLeakSmoke(options: {
     // qualified above. Suit state remains the observer's own only.
     const observerShip = [...observer.db.ownShips.iter()][0]!.id;
     const observerActor = [...observer.db.ownCharacters.iter()][0]!.id;
+    assert(
+      [...spy.db.ownSensorPing.iter()].every(
+        (row) => row.shipId === observerShip,
+      ),
+      "only the pilot sees scanner readiness",
+    );
+    assert.equal(
+      spy.db.visibleSensorPings.count(),
+      0n,
+      "no pulse before a pilot sends it",
+    );
+    await assert.rejects(observer.reducers.sensorPing({ shipId: ownShip.id }));
     const logic = [...spy.db.visibleShipLogic.iter()];
     assert(
       logic.every((r) => r.shipId === observerShip || r.shipId === ownShip.id),
@@ -684,6 +711,42 @@ export async function visibilityLeakSmoke(options: {
       operatorSql(options.host, options.database, query);
     await eventLeakSmoke(spy, ownShip.id, actor.id, motion, write, wait);
     await salvageReachSmoke(spy, motion, write, wait);
+    // Same open subscription throughout. A visible ship does not give the
+    // observer its exact pulse origin if it emitted far out of sight.
+    const erasePing = () =>
+      write(`DELETE FROM ship_sensor_ping WHERE ship_id = '${ownShip.id}'`);
+    const sendAt = (x: number) => {
+      const at = BigInt(Date.now()) * 1000n;
+      write(
+        `INSERT INTO ship_sensor_ping (ship_id, id, system_id, x, y, start_micros, range_m, speed_ms, hold_seconds, loud_range_m, ready_micros, active, due_micros) VALUES ('${ownShip.id}', 'smoke-ping', '${motion.systemId}', ${x}, ${motion.y}, ${at}, 3000, 1500, 4, 6000, ${at + 12000000n}, true, ${at + 6000000n})`,
+      );
+    };
+    try {
+      sendAt(motion.x);
+      await wait(
+        () => !!spy.db.visibleSensorPings.shipId.find(ownShip.id),
+        "nearby observer sees the wave",
+      );
+      assert.deepEqual(
+        Object.keys(spy.db.visibleSensorPings.shipId.find(ownShip.id)!).sort(),
+        EXTERIOR_VIEWS.visibleSensorPings,
+      );
+      assert(!spy.db.ownSensorPing.shipId.find(ownShip.id));
+      erasePing();
+      await wait(
+        () => spy.db.visibleSensorPings.count() === 0n,
+        "the wave ends",
+      );
+      sendAt(motion.x + 1800);
+      await spy.reducers.readStationAttack({ id: "no-such-report" });
+      assert.equal(
+        spy.db.visibleSensorPings.count(),
+        0n,
+        "a distant emission stays anonymous",
+      );
+    } finally {
+      erasePing();
+    }
     const notices = owner
       .subscriptionBuilder()
       .subscribe([tables.ownPlayerTrade]);

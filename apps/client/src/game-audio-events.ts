@@ -1,3 +1,13 @@
+import {
+  glassCue,
+  glassRate,
+  handCue,
+  impactCue,
+  plantRates,
+} from "./soundscape";
+import type { ScreenSound } from "./page-screens";
+import type { PageScreenPlace } from "@sidereal/sim/page-screens";
+import { exchange, stillHere, type Battle } from "./combat-music";
 import { createLampSound, type HeardLamp } from "./lamp-sound";
 import { createEquipmentSounds } from "./equipment-sound";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
@@ -114,7 +124,7 @@ function battery(id: string): SoundCue {
     ? "pdc"
     : "cannon";
 }
-type Feedback = {
+type Feedback = Battle & {
   dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
@@ -138,7 +148,6 @@ type Feedback = {
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
-  incoming?: boolean;
   health?: number;
   contacts?: number;
   error?: string;
@@ -483,6 +492,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     cabin: ReturnType<typeof shipSoundPlan>,
     paths: SoundPaths | undefined,
     linesAt = 0;
+  let terminal:
+    { glass: PageScreenPlace; text: boolean; signal?: boolean } | undefined;
   const walkers = new Map<string, { x: number; y: number; gone: number }>();
   /** What keeps sounding where it stands. */
   const standing = (s: SceneState) => {
@@ -496,6 +507,52 @@ export function createWorldSound(audio: Audio = gameAudio) {
     ];
     const soon: SoundCue[] = [...local.soon];
     equipment.add(loops, soon, visionReady, receiver);
+    if (terminal) {
+      const { glass, text } = terminal;
+      const [x, y] = glass.at;
+      const p = placeOf(s, x, y, { deck: glass.deck, reach: 0.3 });
+      if (
+        s.dead ||
+        s.eva ||
+        !s.interior ||
+        p.muffle >= 1 ||
+        p.distance > glass.reachM + 1
+      )
+        terminal = undefined;
+      else {
+        if (text)
+          loops.push({
+            kind: "text-idle",
+            level: 0.18,
+            distance: p.distance,
+            pan: p.pan,
+            muffle: p.muffle,
+            rate: glassRate(glass.theme),
+          });
+        if (glass.page === "cameras") {
+          // A missing row or revoked access says nothing about a camera.
+          const feeds = s.stationScreens?.feeds.filter(
+            (f) => f.screenId === glass.id,
+          );
+          const signal = feeds?.some((f) => f.state === "live")
+            ? true
+            : feeds?.some((f) => f.state === "no-signal")
+              ? false
+              : undefined;
+          if (signal === false && terminal.signal === true)
+            play(
+              "screen-no-signal",
+              0.42 * falloff(p.distance),
+              p.pan,
+              0,
+              glassRate(glass.theme),
+              { muffle: p.muffle },
+            );
+          terminal.signal = signal;
+          if (signal) soon.push("screen-no-signal");
+        }
+      }
+    }
     if (coupled(s) && !s.dead) {
       if (lamps.installed())
         soon.push("front-on", "front-off", "spot-on", "spot-off");
@@ -621,6 +678,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   let previous: SceneState | undefined,
     last: Feedback | undefined,
     mix: SoundState | undefined,
+    plateStep = 0,
     stride = 0,
     armed = "",
     armedOutside = false;
@@ -639,6 +697,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   // a change of ship or system, an uncoupled listener, or a travel cut.
   const hearsStar = (s: SceneState, meta: Feedback) =>
     !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
+  let opponent: string | undefined;
   let bayOpen: boolean | undefined;
   let areaMusic: AmbienceMusic | undefined;
   function update(s: SceneState, meta: Feedback) {
@@ -660,6 +719,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       s.selfCharacterId !== prev?.selfCharacterId ||
       meta.systemId !== before?.systemId
     ) {
+      terminal = undefined;
       thunder.clear();
       inFields.clear();
     }
@@ -672,6 +732,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
       local = work(s);
+      terminal = undefined;
       previous = last = mix = undefined;
       recent.clear();
       doors.clear();
@@ -712,6 +773,22 @@ export function createWorldSound(audio: Audio = gameAudio) {
         if (Number.isFinite(a.throttle))
           thrust = Math.max(thrust, Math.min(1, a.throttle));
     const engines = propulsion(s, meta);
+    const plant = plantRates(s, meta.engineSlots);
+    if (
+      plant.shieldRate &&
+      s.shipSystems?.shields?.some(
+        (row) =>
+          row.powered && row.chargeHp < row.capacityHp && row.rechargePerS > 0,
+      )
+    ) {
+      local.loops.push({
+        kind: "coil-field",
+        level: 0.21,
+        rate: plant.shieldRate,
+        distance: 0,
+        pan: 0,
+      });
+    }
     if (engines)
       thrust = engines.drives.reduce(
         (level, d) => Math.max(level, d.throttle),
@@ -720,6 +797,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        reactorRate: plant.reactorRate,
         dialogue: meta.dialogue,
         star:
           hearsStar(s, meta) &&
@@ -829,6 +907,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     const now = Date.now();
     const timely = (at: bigint) => Math.abs(Number(at) / 1000 - now) < 1500;
+    const next =
+      !baseline && prev && before && meta.systemId === before.systemId
+        ? exchange(s, prev, meta, before, now)
+        : undefined;
+    if (next !== undefined) {
+      opponent = next;
+      audio.combatMusic?.();
+    } else if (
+      opponent !== undefined &&
+      (baseline ||
+        s.dead ||
+        meta.systemId !== before?.systemId ||
+        (opponent && !stillHere(opponent, s, meta)))
+    ) {
+      opponent = undefined;
+      audio.combatMusic?.(false);
+    }
     const hull = coupled(s) ? s.mountShipId : undefined;
     for (const e of s.mountEvents ?? []) {
       if (
@@ -836,7 +931,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
         e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
-        audio.combatMusic?.();
         const cue = battery(e.componentId ?? e.mountId);
         // The render clock follows each muzzle release, including hidden roof guns.
         if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
@@ -864,10 +958,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
         const lightning = s.shipLightning?.some(
           (l) => l.shipId === e.shipId && l.hitMicros === e.activatedMicros,
         );
-        if (!lightning) audio.combatMusic?.();
         // A strike has its own sound, see field-sounds.ts.
         if (!lightning || !hasCue("strike-shield"))
-          play("shield", 0.94, e.localX / 14);
+          play("shield", 0.94, e.localX / 14, 0, plant.shieldRate ?? 1);
       }
     }
     for (const e of s.ordnanceImpacts ?? []) {
@@ -904,10 +997,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
       );
       const { damage, family } = splitProfile(profile);
       const fired = fresh("shot:" + characterId, shot, seed);
-      if (self && fired) audio.combatMusic?.();
       if (fired && !directed) {
         const place = self ? undefined : placeOf(s, a.originX, a.originY);
-        if (a.mode === "thrown") {
+        if (a.mode === "thrown" && a.definitionId === "grenade") {
           // The arm and the pin; the charge itself is heard where it goes off.
           audio.weapon(
             {
@@ -1004,6 +1096,39 @@ export function createWorldSound(audio: Audio = gameAudio) {
         doors.set(d.openingId, d.fraction);
     }
     if (baseline || !prev || !before) return;
+    if (
+      s.stationWays?.visit === prev.stationWays?.visit &&
+      s.interior &&
+      prev.interior &&
+      !eva &&
+      !prev.eva
+    ) {
+      const hands = handCue(s, prev);
+      if (hands) play(hands, hands === "body-fall" ? 0.68 : 0.48);
+      if (
+        !s.dead &&
+        prev.crewmates?.length &&
+        s.crewmates?.length &&
+        s.crewmates !== prev.crewmates
+      ) {
+        const prior = new Map(prev.crewmates.map((c) => [c.id, c]));
+        for (const mate of s.crewmates) {
+          const old = prior.get(mate.id);
+          if (!old || mate.eva || old.eva || !mate.connected || !old.connected)
+            continue;
+          const cue = handCue(mate, old);
+          if (!cue) continue;
+          const p = placeOf(s, mate.localX, mate.localY, {
+            deck: onStation.deckAt(mate.elevation),
+          });
+          if (p.distance < STEPS_HEARD_M && p.muffle < 1)
+            play(cue, 0.48 * falloff(p.distance), p.pan, 0, 1, {
+              who: mate.id,
+              muffle: p.muffle,
+            });
+        }
+      }
+    }
     // Only the listener’s accepted readings can raise these warnings.
     if (meta.detected && !before.detected) play("alarm-detected", 0.91);
     if (meta.lowAir && before.lowAir === false) play("alarm-air", 1);
@@ -1164,8 +1289,20 @@ export function createWorldSound(audio: Audio = gameAudio) {
       prev.seated &&
       before.contacts === 0 &&
       (meta.contacts ?? 0) > 0
-    )
-      play("notify");
+    ) {
+      const spot = meta.work?.bearing?.();
+      if (spot && spot.systemId === meta.systemId && !s.stationWays && !s.eva) {
+        const dx = spot.x - s.x,
+          dy = spot.y - s.y,
+          a = audio.cameraAlpha();
+        play(
+          "bearing",
+          0.65,
+          (dx * Math.sin(a) + dy * Math.cos(a)) /
+            Math.max(1, Math.hypot(dx, dy)),
+        );
+      } else play("notify");
+    }
     if (meta.error && meta.error !== before.error) {
       const empty = /empty|ammunition|reload|no compatible/i.test(meta.error);
       if (empty && !s.seated && meta.weaponDefinitionId) {
@@ -1205,7 +1342,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
       let far = false;
       for (const d of systems.damage ?? []) {
         if (d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
-        audio.combatMusic?.();
         if (
           d.hp <= 0 &&
           !s.eva &&
@@ -1220,7 +1356,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
         if (at && Math.hypot(at[0] - s.localX, at[1] - s.localY) > 10)
           far = true;
         else {
-          play("hull-hit", 0.68);
+          const hit = impactCue(d.objectId, meta.engineSlots);
+          // The new impacts measure 3.4 LU above the old hull recording.
+          play(hit, hit === "hull-hit" ? 0.68 : 0.46);
           far = false;
           break;
         }
@@ -1229,7 +1367,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     if (s.dead && !prev.dead) play("death");
     else if ((meta.health ?? Infinity) < (before.health ?? 0)) {
-      audio.combatMusic?.();
       play("hurt");
     }
     if (!local.material && (meta.mass ?? 0) > (before.mass ?? Infinity))
@@ -1274,6 +1411,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
       } else if (stride >= length) {
         stride %= length;
         const carpet = !eva && cabin?.carpet(s.localX, s.localY);
+        if (!eva && onStation.loosePlates() && ++plateStep % 4 === 0)
+          play("port-plate", 0.42, 0, 0.035);
         play(
           eva
             ? "magboot"
@@ -1364,6 +1503,28 @@ export function createWorldSound(audio: Audio = gameAudio) {
   return Object.assign(update, {
     weaponEvent,
     mountAudio,
+    screen(
+      sound: ScreenSound,
+      glass: PageScreenPlace | undefined,
+      text = false,
+    ) {
+      if (sound === "screen-leave" || sound === "screen-open")
+        terminal = undefined;
+      const s = previous;
+      if (!s || !glass || s.dead || s.eva || !s.interior) return;
+      const [x, y] = glass.at;
+      const p = placeOf(s, x, y, { deck: glass.deck, reach: 0.3 });
+      if (p.muffle >= 1 || p.distance > Math.max(3, glass.reachM + 1)) return;
+      if (sound === "screen-open") terminal = { glass, text };
+      play(
+        glassCue(sound, glass.theme, text),
+        (sound === "screen-line" ? 0.26 : 0.52) * falloff(p.distance),
+        p.pan,
+        0,
+        glassRate(glass.theme),
+        { muffle: p.muffle },
+      );
+    },
     starMoment(star: SoundState["star"]) {
       if (!previous || !last || !mix || !hearsStar(previous, last)) return;
       const old = mix.star;
@@ -1416,7 +1577,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
     },
     stationMoment(moment: StationMoment) {
       const s = previous;
-      if (onStation.moment(moment) && s?.stationWays && mix)
+      if (
+        s?.stationWays &&
+        mix &&
+        !s.dead &&
+        !s.eva &&
+        onStation.moment(moment)
+      )
         audio.update((mix = { ...mix, ...standing(s) }));
     },
     /** In each frame: the music and the storm of the area where the ship is. */

@@ -1,6 +1,13 @@
+import { drawMeterBar } from "./kit/charts/meters";
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import { drawButton } from "./kit/display/button";
 import { drawPlate, drawValueTag } from "./kit/display/hud";
+import {
+  drawStripCell,
+  drawStripRule,
+  stripWidths,
+  type StripCell,
+} from "./kit/display/strip";
 import { drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { LinePen } from "./line-pen";
@@ -19,6 +26,7 @@ export type FireCone = {
   inner: (P | undefined)[];
 };
 export type FireOverlay = {
+  part?: { name: string; percent: number };
   origin: P;
   pointer?: P;
   arc: number;
@@ -204,6 +212,8 @@ export function overlayRevision(
     p ? Math.round(p.x * w) + "," + Math.round(p.y * h) : "-";
   return [
     f.distance > 1 ? key(f.pointer) : "-",
+    f.part?.name,
+    f.part?.percent,
     coneTone(f),
     ...f.contacts.map(
       (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
@@ -317,6 +327,33 @@ export function drawEnvelope(
   }
   if (f.pointer && f.distance > 1) {
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
+    if (f.part) {
+      const label = nameText(f.part.name) + " · " + f.part.percent + "%",
+        width = textWidth(ui, label, 14) + 12,
+        place = placeReadout(
+          { x: x(f.pointer), y: y(f.pointer) },
+          { w: width, h: 26 },
+          small,
+          w,
+          h,
+        ),
+        cx = place
+          ? place.x + width / 2
+          : Math.max(width / 2, Math.min(w - width / 2, x(f.pointer))),
+        top = place
+          ? place.y + 2
+          : y(f.pointer) > 66
+            ? y(f.pointer) - 54
+            : y(f.pointer) + 23,
+        color = f.part.percent < 35 ? palette.gold : palette.text;
+      drawValueTag(ui, label, cx, top, color);
+      drawMeterBar(
+        ui,
+        { x: cx - width / 2, y: top + 18, w: width, h: 4 },
+        f.part.percent / 100,
+        color,
+      );
+    }
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
@@ -375,24 +412,20 @@ export function drawGroupPicker(
     );
 }
 
-export const payloadHeight = (width: number) => (width < 518 ? 80 : 44);
+/** One row for the pointer. Thumbs and narrow places get buttons in two. */
+export const payloadHeight = (width: number, pointer = false) =>
+  pointer && width >= 400 ? 38 : 80;
 const warheads = [
   ["he", "HE", "High explosive · concentrated blast"],
   ["emp", "EMP", "Electromagnetic pulse · drains shields and disrupts systems"],
   ["cluster", "Cluster", "Cluster · wide fragmentation blast"],
 ] as const;
 const payloads = [
-  ["standard", "Standard", "Std", " · free", "Standard · manual fire"],
-  ["seeker", "Seeker", "Seek", " · 0.8s", "Seeker · long effective range"],
-  [
-    "breaker",
-    "Breaker",
-    "Brk",
-    " · 1.8s",
-    "Breaker · shorter range, 165% damage",
-  ],
+  ["standard", "Standard", "Std", "Free, aimed by hand"],
+  ["seeker", "Seeker", "Seek", "Locks in 0.8 s · long effective range"],
+  ["breaker", "Breaker", "Brk", "Locks in 1.8 s · short range, 165% damage"],
 ] as const;
-/** Missile type and lock in one row, warhead in the next, or beside it. */
+/** Missile type, warhead and lock: side by side in a strip, or in two rows of buttons. */
 export function drawPayload(
   ui: CanvasUI,
   r: Rect,
@@ -401,47 +434,97 @@ export function drawPayload(
   frame?: FireOverlay,
 ) {
   drawPlate(ui, r);
-  const target = s.target ?? nearestContact(frame, ui.width, ui.height);
-  const refusal = s.target
-    ? undefined
-    : frame?.contacts.find((t) => t.id === target)?.refusal;
-  const narrow = r.w < 518;
+  const target = s.target ?? nearestContact(frame, ui.width, ui.height),
+    refusal = s.target
+      ? undefined
+      : frame?.contacts.find((t) => t.id === target)?.refusal,
+    dead = s.variant === "standard" || !target || !!refusal,
+    lock = () => actions.lock?.(s.target ? "" : target!),
+    note = s.target ? "Release " + s.name : "Lock highlighted ship",
+    [label, short] = s.target
+      ? s.ready
+        ? ["Unlock", "Free"]
+        : ["Cancel", "Stop"]
+      : s.variant === "standard"
+        ? ["Manual", "Man"]
+        : refusal
+          ? [refusal, "None"]
+          : target
+            ? ["Lock", "Lock"]
+            : ["No target", "None"];
+  if (r.h < 60) {
+    const cells: StripCell[] = [
+        ...payloads.map(([id, text, , note]) => ({
+          ...{ id: "missile-" + id, label: text, text, note },
+          state: s.variant === id ? ("on" as const) : ("off" as const),
+          action: () => actions.payload?.(id),
+        })),
+        ...warheads.map(([id, text, note]) => ({
+          ...{ id: "warhead-" + id, label: text, text, note },
+          state:
+            (s.warhead ?? "he") === id ? ("on" as const) : ("off" as const),
+          action: () => actions.warhead?.(id),
+        })),
+        {
+          ...{ id: "missile-lock", label, text: label, note },
+          hint: dead ? undefined : { action: "lock" },
+          state: dead
+            ? "blocked"
+            : s.ready
+              ? "on"
+              : s.target
+                ? "charging"
+                : "off",
+          action: dead ? undefined : lock,
+        },
+      ],
+      gap = 2,
+      rule = 9,
+      room = r.w - 16 - rule * 2,
+      widths = stripWidths(ui, cells, 34, room, gap),
+      spare =
+        (room - gap * 6 - widths.reduce((a, b) => a + b, 0)) / cells.length;
+    let x = r.x + 8;
+    cells.forEach((cell, i) => {
+      if (i === 3 || i === 6) {
+        drawStripRule(ui, x + 3, r.y + r.h / 2 - 9, 18);
+        x += rule;
+      }
+      const w = widths[i]! + spare;
+      drawStripCell(ui, { x, y: r.y + 1, w, h: r.h - 2 }, cell);
+      x += w + gap;
+    });
+    return;
+  }
   const gap = 4,
     pad = 8,
-    h = 32;
-  const room = r.w - pad * 2;
-  const head = narrow ? room : Math.round((room - 12) * 0.62);
-  const tail = narrow ? room : room - 12 - head;
-  const w = (head - 3 * gap) / 4,
-    each = (tail - 2 * gap) / 3;
+    h = 32,
+    room = r.w - pad * 2,
+    w = (room - 3 * gap) / 4,
+    each = (room - 2 * gap) / 3;
   const slot = (i: number) => ({
     x: r.x + pad + (gap + w) * i,
     y: r.y + 6,
     w,
     h,
   });
-  const micro = w < 65,
+  const micro = w < 72,
     fontSize = 14;
   warheads.forEach(([id, label, description], i) =>
     drawButton(
       ui,
       "warhead-" + id,
       label,
-      {
-        x: r.x + pad + (narrow ? 0 : head + 12) + i * (each + gap),
-        y: r.y + (narrow ? 42 : 6),
-        w: each,
-        h,
-      },
+      { x: r.x + pad + i * (each + gap), y: r.y + 42, w: each, h },
       () => actions.warhead?.(id),
       { selected: (s.warhead ?? "he") === id, fontSize, description },
     ),
   );
-  payloads.forEach(([id, label, short, time, description], i) =>
+  payloads.forEach(([id, label, short, description], i) =>
     drawButton(
       ui,
       "missile-" + id,
-      micro ? short : w < 118 ? label : label + time,
+      micro ? short : label,
       slot(i),
       () => actions.payload?.(id),
       {
@@ -452,34 +535,13 @@ export function drawPayload(
       },
     ),
   );
-  const [label, short] = s.target
-    ? s.ready
-      ? ["Unlock", "Free"]
-      : ["Cancel", "Stop"]
-    : s.variant === "standard"
-      ? ["Manual", "Man"]
-      : refusal
-        ? [refusal, "None"]
-        : target
-          ? ["Lock", "Lock"]
-          : ["No target", "None"];
-  drawButton(
-    ui,
-    "missile-lock",
-    micro ? short : label,
-    slot(3),
-    () => actions.lock?.(s.target ? "" : target!),
-    {
-      disabled: s.variant === "standard" || !target || !!refusal,
-      a11y: { label },
-      selected: !!s.ready,
-      hint:
-        s.variant !== "standard" && target && !refusal && !micro
-          ? { action: "lock" }
-          : undefined,
-      align: "center",
-      fontSize,
-      description: s.target ? "Release " + s.name : "Lock highlighted ship",
-    },
-  );
+  drawButton(ui, "missile-lock", micro ? short : label, slot(3), lock, {
+    disabled: dead,
+    a11y: { label },
+    selected: !!s.ready,
+    hint: dead || micro ? undefined : { action: "lock" },
+    align: "center",
+    fontSize,
+    description: note,
+  });
 }

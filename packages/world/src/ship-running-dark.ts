@@ -3,6 +3,7 @@
  * `Architecture/Visibility and Interest Management`, "Running dark"). Numbers and formulas are in
  * `packages/sim/src/running-dark.ts`.
  */
+import { SENSOR_PING } from "@sidereal/content/economy-private";
 import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import {
   SenderError,
@@ -32,7 +33,9 @@ import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** The table may be missing in the small databases of older tests. */
-type DarkDb = Partial<Pick<ReadContext["db"], "shipRunningDark">>;
+type DarkDb = Partial<
+  Pick<ReadContext["db"], "shipRunningDark" | "shipSensorPing">
+>;
 type Docked = (ctx: Context, shipId: string) => boolean;
 
 const rowOf = (db: DarkDb, shipId: string) =>
@@ -49,7 +52,12 @@ export const signatureInTheDark = (
   shipId: string,
   signature: Signature,
   now: bigint,
-) => darkSignature(signature, rowOf(db, shipId), now);
+) => {
+  const signal = darkSignature(signature, rowOf(db, shipId), now);
+  if (db.shipSensorPing?.shipId.find(shipId)?.active)
+    return { ...signal, em: signal.em + SENSOR_PING.signal };
+  return signal;
+};
 
 /** Open maps learn it at once, not within a second. */
 function darkChanged({ db }: Context, shipId: string) {
@@ -79,6 +87,7 @@ function obstacle(ctx: Context, shipId: string, docked: Docked) {
   const { db } = ctx;
   const occupant = db.station.shipId.find(shipId)?.occupantId;
   if (isShipDestroyed(ctx, shipId)) return "destroyed";
+  if (db.shipSensorPing?.shipId.find(shipId)?.active) return "ping";
   if (
     db.shipTransit?.shipId.find(shipId)?.reason === "" ||
     isShipLockedInTransit(db, shipId) ||
@@ -93,6 +102,7 @@ function obstacle(ctx: Context, shipId: string, docked: Docked) {
 }
 const REFUSALS: Readonly<Record<string, string>> = {
   destroyed: "The ship is disabled",
+  ping: "The scanner is still emitting",
   jump: "Leave cruise first",
   docked: "Undock first",
   burner: "Release the burner first",

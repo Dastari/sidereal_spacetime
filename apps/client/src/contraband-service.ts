@@ -50,6 +50,8 @@ export function contrabandPrompt(
     LAW_ROOMS[here.planId]?.answer.includes(here.room)
   )
     return { panel: "law", label: `Answer the ${LAW.name}` };
+  // At a public counter the offer is a second action on the person serving.
+  if (here?.planId === "nelcynda") return;
   const offer = first(connection.db.ownContrabandOffers.iter());
   return offer && { panel: "contraband", label: offer.place };
 }

@@ -8,17 +8,38 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { isLent, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { stockKind } from "@sidereal/content/shop-economy";
+import {
+  CRAFTED_ITEM_SOURCE,
+  isLent,
+  QUEST_ITEM_SOURCE,
+  SHOP_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
 import type world from "./index";
 import { isTestCopy, keepTestMark } from "./armoury";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 
-/** Where these goods come from, if that forbids to pass them on. */
+/** Keep the origin that controls trade, sale experience or yard trial credit. */
 export function restrictedSource({ db }: ReadContext, itemId: string) {
-  const source = db.inventoryItemPin?.itemId.find(itemId)?.source;
+  const pin = db.inventoryItemPin?.itemId.find(itemId);
+  if (!pin) return;
+  return keptSource(pin.definitionId, pin.source);
+}
+function keptSource(definitionId: string, source: string) {
+  // Bulk sales and orders pay XP only for a player's own work. Keep separate
+  // stacks for these goods without changing how ordinary ammunition stacks.
+  if (source === SHOP_ITEM_SOURCE || source === CRAFTED_ITEM_SOURCE) {
+    const kind = stockKind({}, { definitionId });
+    if (kind === "metal" || kind === "works") return source;
+  }
   return source === QUEST_ITEM_SOURCE || isLent(source) ? source : undefined;
+}
+/** A stack about to be delivered has no binding or test copy. */
+export function deliveryMark(definitionId: string, source: string) {
+  const kept = keptSource(definitionId, source);
+  return kept ? [kept, "", ""].join("|") : "";
 }
 /** Stacks join only when this is the same for both. Empty for ordinary goods. */
 export function stackMark(ctx: ReadContext, itemId: string) {

@@ -1,3 +1,4 @@
+import { gameAudio } from "./game-audio";
 import type { DbConnection } from "@sidereal/net";
 import type { PlayerLine } from "@sidereal/canvas-ui";
 
@@ -6,6 +7,7 @@ import type { PlayerLine } from "@sidereal/canvas-ui";
 export function chatInbox() {
   let rows: readonly PlayerLine[] = [];
   let dirty = false;
+  let latest: bigint | undefined;
   return {
     attach(c: DbConnection, changed: () => void) {
       const table = c.db.ownChat;
@@ -19,6 +21,7 @@ export function chatInbox() {
       return () => {
         table.removeOnInsert(mark);
         table.removeOnDelete(mark);
+        latest = undefined;
         rows = [];
         dirty = false;
       };
@@ -26,6 +29,21 @@ export function chatInbox() {
     read(c: DbConnection | null) {
       if (dirty && c) {
         rows = [...c.db.ownChat.iter()];
+        const before = latest;
+        latest = rows.reduce(
+          (at, line) => (line.sentMicros > at ? line.sentMicros : at),
+          latest ?? 0n,
+        );
+        if (
+          before !== undefined &&
+          rows.some(
+            (line) =>
+              !line.own &&
+              line.sentMicros > before &&
+              Math.abs(Date.now() - Number(line.sentMicros) / 1000) < 2000,
+          )
+        )
+          gameAudio.play("chat-arrival", 0.54);
         dirty = false;
       }
       return rows;

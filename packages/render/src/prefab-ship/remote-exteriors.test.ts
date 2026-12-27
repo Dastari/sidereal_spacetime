@@ -1,3 +1,4 @@
+import { remainingExterior } from "./compact-exterior";
 import { createFlightMotion } from "../flight-motion";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -154,8 +155,12 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
       .isEnabled(false),
   ).toBe(true);
   const check = vi.spyOn(formation.getChildMeshes()[0]!, "isReady");
-  for (let i = 0; i < 8; i++) {
+  // Shader work yields after 8 ms. Allow one mesh per frame on a busy
+  // worker, including the joints and access parts ahead of this batch.
+  const draws = formation.parent!.getChildMeshes().length;
+  for (let i = 0; i <= draws && !check.mock.calls.length; i++) {
     scene.onAfterRenderObservable.notifyObservers(scene);
+    await Promise.resolve();
     await Promise.resolve();
   }
   expect(check).toHaveBeenCalledWith(true);
@@ -727,7 +732,9 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     expect(lit("near")).toBe(1);
     expect(lit("far")).toBe(0);
     expect(lit("odd")).toBe(0); // unpublished hull: marker only, no guessed nozzles
-    remote.update({ x: 0, y: 0 }, 32, camera, 1000, new Map());
+    // The flame dies away, it does not vanish.
+    for (const at of [32, 1032])
+      remote.update({ x: 0, y: 0 }, at, camera, 1000, new Map());
     expect(lit("near")).toBe(0);
     // A row leaving the view removes the ship at once.
     store.replace([
@@ -1357,4 +1364,30 @@ it("resolves swapped exterior guns and shares one prototype for identical outsid
   expect(load).toHaveBeenCalledOnce();
   expect(remote.count).toBe(2);
   remote.dispose();
+});
+
+test("a broken mount leaves no triangles in the shared paint of this ship alone", () => {
+  const scene = new Scene(new NullEngine());
+  try {
+    const mesh = new Mesh("paint", scene);
+    mesh.setVerticesData("position", [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
+    mesh.setIndices([0, 1, 2, 1, 2, 3]);
+    mesh.metadata = {
+      authoredStudy: {
+        placementRanges: [
+          { object: "mount:turret", indexStart: 0, indexCount: 3 },
+          { object: "mount:sensor", indexStart: 3, indexCount: 3 },
+        ],
+      },
+    };
+    const close = new Mesh("contact", scene);
+    const [cut] = remainingExterior([{ mesh }], new Set(["sensor"]), close);
+    expect([...cut!.mesh.getIndices()!]).toEqual([0, 1, 2, 1, 1, 1]);
+    expect([...mesh.getIndices()!]).toEqual([0, 1, 2, 1, 2, 3]);
+    expect(remainingExterior([{ mesh }], new Set(), close)[0]?.mesh).toBe(mesh);
+    close.dispose();
+    expect(cut!.mesh.isDisposed()).toBe(true);
+  } finally {
+    scene.dispose();
+  }
 });

@@ -1,3 +1,4 @@
+import { helmStripRect } from "./helm-strip";
 import { downloads } from "@sidereal/render/asset-downloads";
 import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
@@ -246,14 +247,17 @@ const TOP = 52,
   PAGE_W = 460;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
-/** The window of a target opens under the flight controls. */
-const TARGET_TOP = 124;
 export function createObjectDetailsUI(
   ui: CanvasUI,
   actions: ObjectDetailsActions,
   /** For things in space. */
   target: () => TargetActions | undefined = () => undefined,
 ) {
+  /** The window of a target opens under the strip of the ship. */
+  const targetTop = () => {
+    const strip = helmStripRect(ui.width, ui.pointerType === "touch");
+    return strip.y + strip.h + 8;
+  };
   const stack = new WindowStack(ui),
     images = new Map<string, HTMLImageElement>(),
     failedImages = new Set<string>();
@@ -787,7 +791,7 @@ export function createObjectDetailsUI(
         scroll = scrollState();
         side = scrollState();
         // Clear of the flight controls, where there is room for both.
-        const top = state.target ? TARGET_TOP : undefined;
+        const top = state.target ? targetTop() : undefined;
         stack.open(
           "object-details",
           { x: 8, y: top ?? 82, w: 340, h: 300 },
@@ -838,7 +842,7 @@ export function createObjectDetailsUI(
         state.target &&
         !short &&
         !room &&
-        TARGET_TOP + head + contentH + tail > floor - 4
+        targetTop() + head + contentH + tail > floor - 4
       ) {
         content = facts(true);
         contentH = measure(width, content);
@@ -851,7 +855,7 @@ export function createObjectDetailsUI(
           h: Math.min(
             room?.h ??
               (state.target && !short
-                ? Math.max(260, floor - 4 - TARGET_TOP)
+                ? Math.max(260, floor - 4 - targetTop())
                 : 660),
             head + contentH + tail,
           ),

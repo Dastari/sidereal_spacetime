@@ -2,18 +2,26 @@ import { shipIdentifies } from "./space-witness";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
+import {
+  exposedPart,
+  impactedMount,
+  partDistanceM,
+} from "@sidereal/sim/ship-defense";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { CAPTAIN, pirateShotShare } from "@sidereal/sim/ship-captain";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
+import { hullSurfaceAt, prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
   shipVoxelDamageId,
   voxelCellKey,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
 import { SHIP_FIGHT, sizeShare } from "@sidereal/sim/ship-fight";
-import { settleHullHit } from "@sidereal/sim/hull-holes";
+import {
+  hullHoles,
+  HOLES_PER_METRE,
+  settleHullHit,
+} from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { calledPart, calledPartBroke } from "./ability-state";
@@ -65,6 +73,7 @@ export function applyShipStrike(
   kind: string,
   causationId: string,
   outward?: P2,
+  aim?: P2,
 ) {
   const other = shipPrefabBinding(ctx.db, victimId);
   if (
@@ -96,18 +105,76 @@ export function applyShipStrike(
       called &&
       !destroyed.has(called.objectId) &&
       objects.find((o) => o.id === called.objectId);
+  // The shield is tested at entry, before crossing the roof. Deliberate
+  // aim is a point on the accepted ray, never a part id supplied by a pilot.
+  const direct =
+    aim &&
+    exposedPart(other.doc, objects, aim, destroyed, local, GUN_PLATFORM.aimM);
+  const onHull = aim && hullSurfaceAt(other.eva, aim) !== undefined;
+  const point = aim && (direct || onHull) ? aim : local;
+  const mark =
+    marked && partDistanceM(other.doc, marked, point) <= ABILITY_RULES.markM
+      ? marked
+      : undefined;
+  const selected = direct || mark;
+  // A wreck has no second combat encounter. Only exposed hardware can still
+  // come off, never a tank, cargo, crew, internal machine or another reward.
+  if (isShipLost(ctx, victimId)) {
+    const outside = objects.filter(
+      (o) =>
+        o.kind === "component" && (o.attach === "top" || o.attach === "face"),
+    );
+    const id =
+      outside.find((o) => o.id === selected?.id)?.id ??
+      (aim ? undefined : impactedMount(other.doc, outside, local, destroyed));
+    const dropped = outside.filter((o) => destroyed.has(o.id)).length;
+    const damage =
+      id && kind !== "emp"
+        ? damageComponent(
+            ctx,
+            victimId,
+            id,
+            amount,
+            false,
+            { causationId },
+            1,
+            { share: SHIP_FIGHT.partShare, vitalS: 0 },
+            {
+              scrap:
+                dropped < GUN_PLATFORM.wreckPieces &&
+                !ctx.db.pirateShip?.shipId.find(victimId),
+            },
+          ).damage
+        : 0;
+    return {
+      damage,
+      offsetM: 0,
+      structural: 0,
+      cell: undefined,
+      wreck: true,
+      aimed: !!direct,
+    };
+  }
+  // A hole can expose only what is actually behind it. In particular a
+  // shot at bare plate never walks the catalogue looking for a surviving gun.
   const objectId =
-    marked && partDistanceM(other.doc, marked, local) <= ABILITY_RULES.markM
-      ? marked.id
-      : impactedMount(other.doc, objects, local, destroyed);
-  if (!objectId || isShipLost(ctx, victimId)) return "Disabled contact";
+    selected?.id ??
+    (aim
+      ? objects.find(
+          (o) =>
+            o.kind === "component" &&
+            o.attach === "interior" &&
+            !destroyed.has(o.id) &&
+            partDistanceM(other.doc, o, point) === 0,
+        )?.id
+      : impactedMount(other.doc, objects, local, destroyed));
   const result = resolveShipStrike(
     ctx,
     victimId,
     local,
     amount,
     kind,
-    objectId,
+    objectId ?? "",
     outward,
     SHIP_FIGHT.shieldShare,
   );
@@ -119,29 +186,39 @@ export function applyShipStrike(
     physical = result.physical * size;
   const structure =
     // The hull of a player's station is as solid as that of the big ones.
-    physical > 0 && !isOwnStation(ctx.db, victimId)
-      ? strikeHull(ctx, victimId, other, local, physical, outward)
+    !selected && physical > 0 && !isOwnStation(ctx.db, victimId)
+      ? strikeHull(ctx, victimId, other, point, physical, outward, !!aim)
       : undefined;
   const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
     actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
   };
-  const damage =
-    penetration > 0
-      ? damageComponent(ctx, victimId, objectId, penetration, false, cause, 1, {
-          share: SHIP_FIGHT.partShare,
-          vitalS: vitalMounts(other.doc).includes(objectId)
-            ? SHIP_FIGHT.vitalS / size
-            : 0,
-        }).damage
+  let damage =
+    penetration > 0 && objectId
+      ? damageComponent(
+          ctx,
+          victimId,
+          objectId,
+          penetration * (mark?.id === objectId ? GUN_PLATFORM.markScale : 1),
+          false,
+          cause,
+          1,
+          {
+            share: SHIP_FIGHT.partShare,
+            vitalS: vitalMounts(other.doc).includes(objectId)
+              ? SHIP_FIGHT.vitalS / size
+              : 0,
+          },
+        ).damage
       : 0;
   const core =
-    damage > 0 &&
+    !selected &&
+    penetration > 0 &&
     ctx.db.defensePlatform?.shipId.find(victimId) &&
     objects.find((o) => o.componentId?.startsWith("reactor."));
   if (core && core.id !== objectId)
-    damageComponent(
+    damage += damageComponent(
       ctx,
       victimId,
       core.id,
@@ -149,14 +226,17 @@ export function applyShipStrike(
       false,
       cause,
       0,
-    );
+      // Splash to the reactor shares the same loss budget as direct hits.
+      { share: 1, vitalS: SHIP_FIGHT.vitalS },
+    ).damage;
   if (
-    called?.objectId === objectId &&
+    called &&
+    called.objectId === objectId &&
     ctx.db.shipComponentDamage.id.find(victimId + "|" + objectId)?.hp === 0
   )
     calledPartBroke(ctx, called.characterId);
   const machineHits =
-    penetration > 0 && !isOwnStation(ctx.db, victimId)
+    !selected && penetration > 0 && !isOwnStation(ctx.db, victimId)
       ? damageShipFactoryMachinesAtImpact(
           ctx,
           victimId,
@@ -189,6 +269,7 @@ export function applyShipStrike(
   }
   return {
     damage,
+    aimed: !!direct || !!onHull,
     offsetM: result.offsetM,
     structural: structure?.absorbed ?? 0,
     cell: structure?.cellKey,
@@ -210,6 +291,7 @@ function strikeHull(
   local: P2,
   physical: number,
   outward?: P2,
+  deliberate = false,
 ) {
   const rows = ctx.db.shipVoxelDamage;
   if (!rows) return undefined;
@@ -220,6 +302,7 @@ function strikeHull(
     physical,
     damaged,
     outward,
+    deliberate,
   );
   if (!hit) return undefined;
   if (hit.losses.length) {
@@ -251,7 +334,38 @@ function strikeHull(
     if (applied.breachedCount)
       for (const { cell } of hit.losses) {
         const [x, y] = voxelToMetresCenter(cell);
+        if (rows.id.find(shipVoxelDamageId(victimId, cell))?.integrity !== 0)
+          continue;
         shedHull(ctx, victimId, binding, [x, y]);
+        // A whole metre of torn plate removes the hardware fixed to it.
+        const holes = [...rows.by_ship.filter(victimId)].filter(
+          (r) => r.integrity === 0 && r.deckIndex === cell.deckIndex,
+        );
+        if (holes.length < HOLES_PER_METRE) continue;
+        for (const part of prefabShipObjects(binding.doc, binding.catalog)) {
+          if (
+            part.kind !== "component" ||
+            (part.attach !== "face" && part.attach !== "top") ||
+            partDistanceM(binding.doc, part, [x, y]) > GUN_PLATFORM.supportM
+          )
+            continue;
+          const near = holes.filter((h) => {
+            const [a, b] = voxelToMetresCenter(h);
+            return (
+              Math.hypot(x - a, y - b) <= 1 &&
+              partDistanceM(binding.doc, part, [a, b]) <= GUN_PLATFORM.supportM
+            );
+          });
+          if (hullHoles(near).length >= HOLES_PER_METRE)
+            damageComponent(
+              ctx,
+              victimId,
+              part.id,
+              Number.MAX_SAFE_INTEGER,
+              false,
+              { causationId: "support:" + shipVoxelDamageId(victimId, cell) },
+            );
+        }
       }
   }
   return {
