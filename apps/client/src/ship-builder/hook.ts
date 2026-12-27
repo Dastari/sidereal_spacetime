@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DbConnection } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
+import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import type { DeveloperDoor } from "../developer/hook";
 import { createOperationId } from "../operation-id";
 import { purse } from "../wallet-service";
@@ -62,7 +64,7 @@ export function useShipBuilder(door: Door) {
         import("./mode"),
         callsOf(c).ships(),
       ]);
-      const answer = JSON.parse(text),
+      const answer = readServerAnswer<ShipsAtCounter>(text),
         first = shipToBuild(answer);
       if ("why" in first) throw Error(first.why);
       const { renderer, canvas, hud, showStore, opened } = now.current;
