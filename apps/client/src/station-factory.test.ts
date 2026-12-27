@@ -7,7 +7,11 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
-import { machineAccess, machineTips, openMachineService } from "./station-factory";
+import {
+  machineAccess,
+  machineTips,
+  openMachineService,
+} from "./station-factory";
 
 vi.stubGlobal(
   "Image",
