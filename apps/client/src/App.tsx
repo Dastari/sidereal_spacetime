@@ -578,6 +578,7 @@ import {
   evaBodiesForScene,
   evaModelOfDocument,
   hullBeside,
+  hullPlanOfDocument,
   exteriorButtonAction,
   exteriorHatches,
   doorReadings,
@@ -2236,16 +2237,21 @@ export default function App({
   /** The hull that a hand of somebody outside could hold on to. */
   const hullInSight = (shipId: string) => {
     const row = c?.db.visibleShipDescriptions.shipId.find(shipId),
-      hull =
-        (row &&
-          publishedExteriorModels(
-            row.publishedExteriorAssetId,
-            row.appearanceRevision,
-          )?.eva) ||
-        (shipId === evaShipPose?.id
-          ? evaModelOfDocument(constructionInstance?.documentJson)
-          : undefined);
-    return hull && { hull, pose: c?.db.visibleShipMotion.shipId.find(shipId) };
+      own = shipId === evaShipPose?.id && constructionInstance?.documentJson,
+      seen =
+        row &&
+        publishedExteriorModels(
+          row.publishedExteriorAssetId,
+          row.appearanceRevision,
+        ),
+      hull = seen?.eva ?? (own ? evaModelOfDocument(own) : undefined);
+    return (
+      hull && {
+        hull,
+        plan: seen?.plan ?? (own ? hullPlanOfDocument(own) : undefined),
+        pose: c?.db.visibleShipMotion.shipId.find(shipId),
+      }
+    );
   };
   const evaSuitRow =
     c && actor

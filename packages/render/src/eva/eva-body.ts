@@ -31,6 +31,9 @@ import { voxelCrewEvaClip, type VoxelCrewEva } from "../crew/voxel-crew-clips";
 export const EVA_PRONE_PITCH = -Math.PI / 2;
 /** Upright ↔ prone blend when no transition clip exists (s). */
 export const PITCH_BLEND_S = 0.4;
+/** How far a body that holds on to a hull leans to it (radians), about its chest (m). */
+const HANG_PITCH = 0.42,
+  CHEST_M = 1.05;
 /** Hip height used to keep the prone body centred over the accepted point (m). */
 const BODY_CENTRE_M = 0.9;
 
@@ -222,7 +225,9 @@ export function createEvaBodyPresentation(
   });
   const meshes = exhaust.map((e) => e.mesh);
   options.onMeshes?.(meshes);
-  let pitch = 0;
+  let pitch = 0,
+    hang = 0,
+    ahead = 0;
   let phase: VoxelCrewEva["phase"] | undefined;
   let time = 0;
   /** The hips come down while it rights itself, not at once. */
@@ -257,15 +262,25 @@ export function createEvaBodyPresentation(
           : 0;
       const step = options.reducedMotion ? 1 : dt / PITCH_BLEND_S;
       pitch += Math.max(-step, Math.min(step, target - pitch));
-      crew.model.rotation.x = EVA_PRONE_PITCH * pitch;
+      const { hangs } = options.dead ? {} : (eva ?? {});
+      hang += Math.max(
+        -step,
+        Math.min(step, (hangs === undefined ? 0 : 1) - hang),
+      );
+      ahead += ((hangs ?? 0) - ahead) * Math.min(1, step * 2);
+      const leans = HANG_PITCH * hang * hang * (3 - 2 * hang);
+      crew.model.rotation.x = EVA_PRONE_PITCH * pitch - leans;
       // Keep the body centred over the accepted point while pitched (the pivot is the feet).
       const bob =
         eva?.phase === "free" && !options.reducedMotion
           ? Math.sin(time * 1.7) * 0.04
           : 0;
-      crew.model.position.y = BODY_CENTRE_M * pitch * 0.35 + bob;
+      crew.model.position.y =
+        BODY_CENTRE_M * pitch * 0.35 + bob + CHEST_M * (1 - Math.cos(leans));
       crew.model.position.z =
-        -Math.sign(EVA_PRONE_PITCH) * BODY_CENTRE_M * pitch;
+        -Math.sign(EVA_PRONE_PITCH) * BODY_CENTRE_M * pitch +
+        CHEST_M * Math.sin(leans) -
+        ahead;
       const active =
         !!eva && eva.phase === "free" && !eva.cycling && !options.dead;
       mount.setEnabled(active);

@@ -645,7 +645,7 @@ async function main() {
           selfCharacterId: "review",
           eva: step.outside &&
             eva && {
-              ...{ ...eva, localHeading: 0, elevation: 0.35 },
+              ...{ ...eva, localHeading: 0, elevation: 0.5375 },
               hull: hull && at(hull),
             },
           evaTethers: anchor

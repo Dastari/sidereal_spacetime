@@ -12,7 +12,7 @@ import {
 import { reachablePanel, shipLogicModel } from "../ship-logic-model";
 import { outsideLayers } from "./button";
 import { layerBounds, layerHolds, TEXELS } from "./layers";
-import { evaBodyModel } from "./skin";
+import { evaBodyModel, hullAtHands } from "./skin";
 
 const catalog = defaultPrefabComponentCatalog(),
   SHUT = new Set<string>();
@@ -140,5 +140,19 @@ it("leaves every door open to a body, and every button within its reach", () => 
           `${doc.id} ${panel.deviceId}, ${off.toFixed(2)} m from the wall`,
         ).toBe(panel.deviceId);
     }
+  }
+});
+
+it("gives hands a plate that is there, or the line of the hull", () => {
+  const doc = SHIP_PLANS.find(({ id }) => id === "fed.m.wayfarer-plan")!;
+  // Beside the button of the cargo door, and beside the bare wall of that door.
+  for (const [x, y, plate] of [
+    [6.94, -3, 6.55],
+    [6.56, -5.5, 6.25],
+  ] as const) {
+    const { point, distance } = hullAtHands(doc, catalog, [x, y])!;
+    expect(point[0]).toBeCloseTo(plate, 1);
+    expect(point[1]).toBeCloseTo(y, 1);
+    expect(distance).toBeCloseTo(x - plate, 1);
   }
 });

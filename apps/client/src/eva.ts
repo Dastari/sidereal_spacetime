@@ -27,6 +27,7 @@ import {
   worldToShip,
   wrapAngle,
   type EvaShipModel,
+  type P2,
   type ShipPose,
 } from "@sidereal/sim/eva";
 import {
@@ -113,7 +114,10 @@ export interface PrefabModels {
   sizeClass: ShipPrefabDocumentV1["sizeClass"];
   eva: EvaShipModel;
   logic: ShipLogicModel | null;
+  /** The plan it was made from. */
+  plan?: HullPlan;
 }
+type HullPlan = Pick<PrefabShipBinding, "doc" | "catalog">;
 /** With the plan it was made from: from outside nobody gets the document of the ship itself. */
 interface PublishedModels extends PrefabModels {
   ship: PrefabShipBinding;
@@ -136,6 +140,7 @@ export function publishedExteriorModels(
       sizeClass: doc.sizeClass,
       eva: prefabEvaModel(doc, catalog),
       logic: shipLogicModel(doc, catalog),
+      plan: { doc, catalog },
       ship: { doc, catalog, furnishings: readFurnishingOverrides(undefined) },
     };
     publishedModels.set(key, result);
@@ -281,6 +286,7 @@ export function modelsOfDocument(documentJson: string | undefined) {
         sizeClass: doc.sizeClass,
         eva: prefabEvaModel(doc, catalog),
         logic: shipLogicModel(doc, catalog),
+        plan: { doc, catalog },
       };
     }
   } catch {
@@ -292,6 +298,9 @@ export function modelsOfDocument(documentJson: string | undefined) {
 /** EVA geometry of a construction instance document (prefab ships only), cached per document. */
 export const evaModelOfDocument = (documentJson: string | undefined) =>
   modelsOfDocument(documentJson)?.eva ?? null;
+/** The plan of a ship on whose hull hands could lie, of the same document. */
+export const hullPlanOfDocument = (documentJson: string | undefined) =>
+  modelsOfDocument(documentJson)?.plan;
 /** Ship logic geometry (panels, doors) of a construction instance document, or null. */
 export const logicModelOfDocument = (documentJson: string | undefined) =>
   modelsOfDocument(documentJson)?.logic ?? null;
@@ -953,8 +962,17 @@ export function evaStatusLabel(
   return `${mode} · ${speed.toFixed(1)} m/s`;
 }
 
+let plates: typeof import("@sidereal/sim/structure/skin") | undefined,
+  platesAsked: unknown;
+/** The plate that hands find before a body. The rules of the hulls load with the first of them. */
+function plateBefore({ doc, catalog }: HullPlan, at: P2) {
+  platesAsked ??= import("@sidereal/sim/structure/skin")
+    .then((m) => (plates = m))
+    .catch(() => (platesAsked = undefined));
+  return plates?.hullAtHands(doc, catalog, at);
+}
 /** How far from the middle of a body its hands reach a hull, metres. */
-const HULL_REACH_M = EVA.bodyRadiusM + 0.38;
+const HULL_REACH_M = EVA.bodyRadiusM + 0.5;
 /** Whoever passes faster than this does not hold on, metres a second. */
 const HOLD_MPS = 1.6;
 /**
@@ -968,10 +986,12 @@ export function hullBeside(
   >,
   ship: ShipPose & { id: string },
   /** The hull of a ship in sight, and where that is. */
-  hullOf: (
-    shipId: string,
-  ) =>
-    | { hull: Pick<EvaShipModel, "hull">; pose?: ShipPose | null }
+  hullOf: (shipId: string) =>
+    | {
+        hull: Pick<EvaShipModel, "hull">;
+        plan?: HullPlan;
+        pose?: ShipPose | null;
+      }
     | null
     | undefined,
 ): { x: number; y: number } | undefined {
@@ -983,10 +1003,10 @@ export function hullBeside(
   if (!of || !pose) return undefined;
   const [vx, vy] = pointVelocity(pose, [body.x, body.y]);
   if (Math.hypot(body.vx - vx, body.vy - vy) > HOLD_MPS) return undefined;
-  const edge = hullEdgeDistance(
-    of.hull,
-    own ? [body.localX, body.localY] : worldToShip(of.pose!, [body.x, body.y]),
-  );
+  const at: P2 = own
+      ? [body.localX, body.localY]
+      : worldToShip(of.pose!, [body.x, body.y]),
+    edge = of.plan ? plateBefore(of.plan, at) : hullEdgeDistance(of.hull, at);
   if (!edge || edge.distance > HULL_REACH_M) return undefined;
   const [x, y] = own
     ? edge.point
