@@ -170,7 +170,8 @@ export function pirateNotice(
       return {
         title: "Pirate wants your cargo",
         ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
-        short: left > 0 ? `Fly away. It opens fire in ${left}\u00a0s` : "Fly away",
+        short:
+          left > 0 ? `Fly away. It opens fire in ${left}\u00a0s` : "Fly away",
         lines: [
           "It wants your cargo. Fly away, and it lets you go.",
           ...place,
