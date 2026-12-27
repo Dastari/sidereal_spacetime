@@ -16,7 +16,7 @@ import { tileIndexAt, type CommandResult } from "./commands";
 import { geometriesOf } from "./derive";
 import type { ToolState } from "./keymap";
 import { roomRectFromDrag, skylightCandidate } from "./snapping";
-import { mirrorTile, sameTile } from "./symmetry";
+import { mirrorTile, sameTile } from "@sidereal/content/prefab-symmetry";
 import {
   buttonGesture,
   buttonPlace,

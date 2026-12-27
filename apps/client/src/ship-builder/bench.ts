@@ -132,6 +132,12 @@ const KEYS: Readonly<Record<string, FlightKey>> = {
   Equal: "nearer",
   Minus: "farther",
 };
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};
 /** Shelves are looked at again this often. */
 const SHELVES_MS = 5_000;
 const TYPING_MS = 700;
@@ -181,6 +187,12 @@ export function looseShow(
               piece,
               tint: preview!.why ? ("blocked" as const) : ("fits" as const),
             })),
+          ...(preview?.twins ?? [])
+            .filter(({ piece }) => loosePiece(piece))
+            .map(({ piece }) => ({
+              piece,
+              tint: preview!.why ? ("blocked" as const) : ("fits" as const),
+            })),
         ]
       : [],
     hidden: [
@@ -195,7 +207,7 @@ export function looseShow(
 export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   gameAudio.prepare("snap");
   const overlay = mountCanvasOverlay(
-    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it, C its roof, U its pipes and cables.`,
+    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it, C its roof, U its pipes and cables. B builds on both sides, and the arrow keys carry the chosen part.`,
     host.covered,
   );
   const { canvas } = overlay,
@@ -496,6 +508,11 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         whole: camera.whole,
         roof: { on: roof, toggle: () => lookFrom(!roof) },
         floor: openLines,
+        ...(locked()
+          ? {}
+          : {
+              sides: { on: design.middle !== undefined, toggle: bothSides },
+            }),
       },
       world: host.built()
         ? worldView(
@@ -550,6 +567,26 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     piece()
       ?.actions.find((a) => a.id === id)
       ?.run();
+  const bothSides = () => {
+    design.bothSides(design.middle === undefined);
+    changed();
+  };
+  /** One step along the line of the plan that runs that way on the picture. */
+  const nudge = (dx: number, dy: number) => {
+    const { world } = designerLayout(ui.width, ui.height),
+      [x, y] = [world.x + world.w / 2, world.y + world.h / 2],
+      from = planAt(x, y),
+      to = planAt(x + dx * 40, y + dy * 40);
+    if (!from || !to || !design.selected) return;
+    const [ax, ay] = [to[0] - from[0], to[1] - from[1]],
+      lock = design.lockOn(design.selected);
+    if (lock) return tell([{ text: lock }]);
+    tell(
+      Math.abs(ax) >= Math.abs(ay)
+        ? design.nudge(Math.sign(ax), 0)
+        : design.nudge(0, Math.sign(ay)),
+    );
+  };
   const keyDown = (e: KeyboardEvent) => {
     const typing =
       e.target instanceof HTMLInputElement ||
@@ -568,6 +605,12 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       return changed();
     }
     if (e.altKey) return;
+    const arrow = ARROWS[e.code];
+    // With a piece chosen the arrows carry it; W, A, S and D still move the view.
+    if (arrow && design.selected && !design.held && !locked()) {
+      e.preventDefault();
+      return nudge(...arrow);
+    }
     const key = KEYS[e.code];
     if (key) {
       e.preventDefault();
@@ -587,6 +630,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       ...{ KeyF: camera.whole, Home: camera.whole },
       KeyC: () => lookFrom(!roof),
       KeyU: openLines,
+      KeyB: bothSides,
     }[e.code];
     if (look) {
       e.preventDefault();

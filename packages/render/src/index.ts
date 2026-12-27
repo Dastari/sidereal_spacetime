@@ -3477,6 +3477,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
       shows: placeShown,
+      names: !freeCamera,
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -4004,6 +4005,7 @@ async function buildWorld(
         reducedMotion: state.reducedMotion,
         heightOf: stationHeight(),
         shows: placeShown,
+        names: !freeCamera,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
