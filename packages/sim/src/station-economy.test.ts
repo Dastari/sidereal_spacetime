@@ -42,6 +42,11 @@ describe("shop economy", () => {
     expect(next.short).toEqual([
       [medical.shop.id, medical.offer.definitionId, medical.offer.quality, 1],
     ]);
+    const other = [{ shelf: shelf("scarce"), count: 1 }];
+    const refilled = drawSupply(other, next.stockJson, 6n * HOUR);
+    expect(refilled.stockJson).toBe(
+      drawSupply(other, "{}", 6n * HOUR).stockJson,
+    );
     const empty = drawSupply(request(1), next.stockJson, 6n * MINUTE);
     expect(empty.loaded).toEqual([]);
     expect(empty.stockJson).toBe(next.stockJson);

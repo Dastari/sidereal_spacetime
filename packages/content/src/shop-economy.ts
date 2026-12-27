@@ -275,18 +275,23 @@ export const SUPPLY_ORIGINS = tunedRow(
   { enabled: 1 },
   { enabled: ["Supply origins (0 off, 1 on)", "switch", 0, 1] },
 );
-function source(id: string, name: string, hourly: number, capacity: number) {
+function source<Id extends string>(
+  id: Id,
+  name: string,
+  hourly: number,
+  capacity: number,
+) {
   return tunedRow(
     "origin-" + id,
     "Supply origins",
-    { name, hourly, capacity },
+    { id, name, hourly, capacity },
     {
       hourly: [name + " · Made per hour", "per good", 0, 100000, 2],
       capacity: [name + " · Storage", "per good", 0, 1000000],
     },
   );
 }
-const suppliers = {
+export const SUPPLIERS = {
   ice: source("ice", "Gregale ice rocks", 120, 1200),
   fuel: source("fuel", "Tumbe refinery", 12000, 72000),
   ore: source("ore", "Keystone asteroid field", 200, 4000),
@@ -299,17 +304,17 @@ export function supplierOf({
   definitionId,
   goods,
 }: Pick<ShopOffer, "definitionId" | "goods">) {
-  if (definitionId === SHIP_FUEL_ID) return suppliers.fuel;
+  if (definitionId === SHIP_FUEL_ID) return SUPPLIERS.fuel;
   if (definitionId === "water-ice" || definitionId === "liquid-hydrogen")
-    return suppliers.ice;
+    return SUPPLIERS.ice;
   if (
     goods === "metal" ||
     WORKS_SHELF[definitionId] ||
     METAL_A_DAY[definitionId]
   )
-    return suppliers.ore;
-  if (goods === "food" || goods === "drink") return suppliers.kitchen;
-  if (goods === "medical") return suppliers.medical;
-  if (goods === "ammo" || goods === "ship-ammo") return suppliers.rounds;
-  return suppliers.workshop;
+    return SUPPLIERS.ore;
+  if (goods === "food" || goods === "drink") return SUPPLIERS.kitchen;
+  if (goods === "medical") return SUPPLIERS.medical;
+  if (goods === "ammo" || goods === "ship-ammo") return SUPPLIERS.rounds;
+  return SUPPLIERS.workshop;
 }

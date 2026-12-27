@@ -7,6 +7,7 @@ import { hash01 } from "@sidereal/content/construction-grammar";
 import {
   SUPPLY,
   supplierOf,
+  SUPPLIERS,
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
@@ -601,37 +602,45 @@ export function workshopRound(
  * ships leaving at once. Rates have two decimals, so a hundredth per hour
  * earns one tick per microsecond. No production credit beyond a full bin. */
 const UNIT = HOUR * 100n;
-type Bins = Record<string, [ticks: string, sinceMicros: string]>;
+type Bins = Record<string, [supplier: keyof typeof SUPPLIERS, ticks: string]>;
 export function drawSupply(
   requests: readonly DeliveryLine[],
   stockJson: string,
   now: bigint,
 ) {
-  const bins: Bins = JSON.parse(stockJson);
+  // Only depleted bins need space. Bring them to the same instant once per
+  // loading, so a quiet month costs no more than the last few departures.
+  const { since, bins = {} }: { since?: string; bins?: Bins } =
+    JSON.parse(stockJson);
+  const elapsed = since ? now - BigInt(since) : 0n;
+  for (const [key, [id, ticks]] of Object.entries(bins)) {
+    const { hourly, capacity } = SUPPLIERS[id];
+    const total = BigInt(ticks) + elapsed * BigInt(Math.round(hourly * 100));
+    if (total >= BigInt(capacity) * UNIT) delete bins[key];
+    else bins[key] = [id, String(total)];
+  }
   const loaded: DeliveryLine[] = [];
   const short: Cargo = [];
   for (const { shelf, count } of requests) {
     const { shop, offer } = shelf;
-    const { capacity, hourly } = supplierOf(offer);
+    const { id, capacity } = supplierOf(offer);
     const key = wareKey(offer);
-    const saved = bins[key];
-    const full = BigInt(capacity) * UNIT;
-    const made = saved
-      ? BigInt(saved[0]) +
-        (now - BigInt(saved[1])) * BigInt(Math.round(hourly * 100))
-      : full;
-    const available = made < full ? made : full;
+    const available = bins[key]
+      ? BigInt(bins[key][1])
+      : BigInt(capacity) * UNIT;
     const take = Math.min(count, Number(available / UNIT));
     if (take < count)
       short.push([shop.id, offer.definitionId, offer.quality, count - take]);
     if (take <= 0) continue;
     loaded.push({ shelf, count: take });
-    bins[key] = [String(available - BigInt(take) * UNIT), String(now)];
+    bins[key] = [id, String(available - BigInt(take) * UNIT)];
   }
   return {
     loaded,
     short,
-    stockJson: loaded.length ? JSON.stringify(bins) : stockJson,
+    stockJson: loaded.length
+      ? JSON.stringify({ since: String(now), bins })
+      : stockJson,
   };
 }
 
