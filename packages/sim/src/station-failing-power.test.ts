@@ -1,7 +1,6 @@
 import {
-  MOOD_LAMPS,
+  NELCYNDA_PLAN as PLAN,
   TUMBE_PLAN,
-  type StationPlan,
 } from "@sidereal/content/station-plan";
 import { expect, test } from "vitest";
 import {
@@ -16,20 +15,6 @@ import {
   tripLengthS,
 } from "./station-failing-power";
 
-/** The outpost, as if nobody had looked after it for twenty years. */
-const PLAN: StationPlan = {
-  ...TUMBE_PLAN,
-  failingPower: { dipEveryS: 240 },
-  rooms: TUMBE_PLAN.rooms.map((room, i) => ({
-    ...room,
-    mood: {
-      ambient: 0.13,
-      lamp: MOOD_LAMPS[i % MOOD_LAMPS.length]!,
-      wall: "patched",
-      flicker: i % 2 ? 1 : 2,
-    },
-  })),
-};
 const { circuits } = stationCircuits(PLAN);
 
 test("a station that somebody maintains has no failing lamps", () => {
