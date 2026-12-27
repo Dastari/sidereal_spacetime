@@ -47,6 +47,7 @@ import {
 import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import { roomRows } from "@sidereal/sim/station-dress";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { lookLabel } from "@sidereal/sim/ship-look";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import {
   canonicalStationPlanJson,
@@ -192,8 +193,24 @@ const fmtSigned = (delta: number, unit: string, digits = 1) => {
   return `${sign}${delta.toFixed(digits)} ${unit}`;
 };
 
-/** Pure comparison between a published ship design and a working draft. */
+const compared = new WeakMap<
+  ShipPrefabDocumentV1,
+  { before?: ShipPrefabDocumentV1; revision: string; said: VesselComparison }
+>();
+/** Between a published ship design and a working draft. The room asks for it at every picture. */
 export function vesselComparison(
+  before: ShipPrefabDocumentV1 | undefined,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): VesselComparison {
+  const { revision } = catalog,
+    last = compared.get(after);
+  if (last?.before === before && last?.revision === revision) return last!.said;
+  const said = compareVessels(before, after, catalog);
+  compared.set(after, { before, revision, said });
+  return said;
+}
+function compareVessels(
   before: ShipPrefabDocumentV1 | undefined,
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -281,6 +298,7 @@ export function vesselComparison(
       before: before.role || "—",
       after: after.role || "—",
     });
+    lines.push(`Changes the role to ${after.role || "none"}`);
   }
 
   const newLines =
@@ -299,17 +317,94 @@ export function vesselComparison(
     );
   }
 
-  const totalDiffs =
-    (newLines ? 1 : 0) +
-    order.goesIn.length +
-    order.comesOut.length +
-    order.moves.length +
-    (before.name !== after.name ? 1 : 0) +
-    (before.role !== after.role ? 1 : 0);
+  const tell = (item: ChangeItem, line: string) => {
+      changes.push(item);
+      lines.push(line);
+    },
+    differ = (what: (d: ShipPrefabDocumentV1) => unknown) =>
+      JSON.stringify(what(before)) !== JSON.stringify(what(after)),
+    sBefore = prefabStats(before, catalog),
+    sAfter = prefabStats(after, catalog),
+    squareM = (n: number) => `${Math.round(n)} m²`,
+    made = "Hull and rooms";
+  if (differ((d) => d.volumes))
+    tell(
+      {
+        ...{ id: "hull", group: made, label: "Shape of the hull" },
+        before: squareM(sBefore.hullAreaM2),
+        after: squareM(sAfter.hullAreaM2),
+      },
+      `Changes the hull from ${squareM(sBefore.hullAreaM2)} to ${squareM(sAfter.hullAreaM2)}`,
+    );
+  const had = new Map(before.rooms.map((r) => [r.id, r])),
+    has = new Set(after.rooms.map((r) => r.id));
+  for (const room of after.rooms) {
+    const old = had.get(room.id),
+      label = nameText(room.label);
+    if (!old)
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Added ${label}` },
+        `Adds the room ${label}`,
+      );
+    else if (JSON.stringify(old) !== JSON.stringify(room))
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Changed ${label}` },
+        `Changes the room ${label}`,
+      );
+  }
+  for (const room of before.rooms)
+    if (!has.has(room.id)) {
+      const label = nameText(room.label);
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Removed ${label}` },
+        `Removes the room ${label}`,
+      );
+    }
+  if (differ((d) => d.edges))
+    tell(
+      { id: "walls", group: made, label: "Walls and doors changed" },
+      "Changes walls and doors",
+    );
+  // A new name is told as one already.
+  const look = (order.look ?? []).filter(
+    (l) => l !== "lettering" || differ((d) => d.markings),
+  );
+  if (look.length)
+    tell(
+      { id: "look", group: "Design", label: lookLabel(look) },
+      `${lookLabel(look)} for ships of this design`,
+    );
+  if (order.modules)
+    tell(
+      { id: "modules", group: "Design", label: "Nose, wings or drive changed" },
+      "Changes the nose, wings or drive",
+    );
+  if (before.faction !== after.faction)
+    tell(
+      {
+        ...{ id: "meta:faction", group: "Design", label: "Maker" },
+        ...{ before: before.faction || "—", after: after.faction || "—" },
+      },
+      `Changes the maker to ${after.faction || "none"}`,
+    );
+  if (before.description !== after.description)
+    tell(
+      { id: "meta:description", group: "Design", label: "New description" },
+      "Changes the description",
+    );
+  // Whatever has no words of its own yet is still a change that can be published.
+  if (
+    !changes.length &&
+    differ((d) => ({ ...d, id: "", name: "", revision: 0 }))
+  )
+    tell(
+      { id: "other", group: "Design", label: "Other parts of the design" },
+      "Changes other parts of the design",
+    );
+
+  const totalDiffs = changes.length;
 
   if (totalDiffs > 0) {
-    const sBefore = prefabStats(before, catalog);
-    const sAfter = prefabStats(after, catalog);
     const massDelta = (sAfter.massKg - sBefore.massKg) / 1000;
     if (Math.abs(massDelta) >= 0.05) {
       changes.push({
