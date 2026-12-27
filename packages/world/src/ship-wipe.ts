@@ -49,6 +49,7 @@ export const WIPED_SHIP_TABLES = [
   "stationAttackReport",
   "shipWitness",
   "shipJumpDrive",
+  "shipArrival",
   "spaceContacts",
   "shipVicinity",
   "constructionInstance",

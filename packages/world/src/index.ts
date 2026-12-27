@@ -893,6 +893,8 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
+import {shipArrival,arrivalProjection} from "./arrival-tables";
+import {ownArrivalScenery as arrivalScenery} from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1497,6 +1499,7 @@ const db = schema(
     transitGateReceipt,
     shipTow,
     rescueSuit,
+    shipArrival,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -7385,6 +7388,11 @@ export const cancelShipTransit = db.reducer(
     gateId: t.string(),
   },
   operatorOrGameAction(transitGate.cancelShipTransit),
+);
+export const ownArrivalScenery = db.view(
+ {name:"own_arrival_scenery",public:true},
+ t.array(arrivalProjection),
+ auth.gameView(arrivalScenery),
 );
 export const visibleShipJumpDrives = db.view(
   { name: "visible_ship_jump_drives", public: true },
