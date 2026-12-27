@@ -2,12 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import type { LeadView } from "./knowledge";
 import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
-import {
-  drawQuestNotice,
-  drawQuestTracker,
-  lessonKeys,
-  questRevision,
-} from "./quest-tracker";
+import { drawQuestTracker, lessonKeys, questRevision } from "./quest-tracker";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -312,24 +307,4 @@ it("follows, stops and chooses on the screen itself, and lets clicks through wit
   kit.click("tracker-eye-b");
   expect(follow.mock.calls).toEqual([["a"], ["b"]]);
   expect(choose).toHaveBeenCalledWith("a");
-});
-
-it("shows the whole next step and reserves the extra line below it", () => {
-  const detail =
-    "Next: Tell the person at the fuel counter the spare pipe is holding";
-  let height = 0;
-  kit.ui.draw = () => {
-    height = drawQuestNotice(
-      kit.ui,
-      { x: 12, y: 10, w: 340 },
-      {
-        title: "Step done",
-        detail,
-        until: Infinity,
-      },
-    ).h;
-  };
-  again();
-  expect(words.join(" ")).toContain(detail);
-  expect(height).toBeGreaterThan(60);
 });

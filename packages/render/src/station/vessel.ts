@@ -61,6 +61,7 @@ import {
   stationPiecesWithoutMachineParts,
 } from "../station-machines";
 import { createStationFailingLights } from "../station-failing-lights";
+import { createStationSmallLife } from "../station-small-life";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -227,6 +228,9 @@ export function createStationVessel(
   };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
+  const smallLife = options.pieces?.dress
+    ? createStationSmallLife(scene, parent, view)
+    : undefined;
   const failing = createStationFailingLights(view.station.plan, view.materials);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
   let faults: CameraFault[] = [];
@@ -533,7 +537,13 @@ export function createStationVessel(
         dt,
         state.reducedMotion,
       );
+      const lives = smallLife?.update({
+        dt,
+        people: frame.people.map(({ x, y }) => [x, y]),
+        still: state.reducedMotion,
+      });
       changed =
+        lives ||
         cooled ||
         lit ||
         sagged ||
@@ -708,6 +718,7 @@ export function createStationVessel(
       ways.dispose();
       view.dispose();
       machines?.dispose();
+      smallLife?.dispose();
       cranes?.dispose();
       plant?.dispose();
     },

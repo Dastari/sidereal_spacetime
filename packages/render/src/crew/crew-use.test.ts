@@ -328,6 +328,16 @@ it(
   30000,
 );
 
+it("lies stretched out for one who wants no motion", async () => {
+  const body = await standing();
+  const use = { kind: "bed", height: 0.28, side: 1, edge: 0.4 } as const;
+  body.step({ use, reducedMotion: true }, 6);
+  expect(body.crew.activeClips).toEqual(["idle"]);
+  expect(Math.max(...body.skin(/^foot/).map((p) => p.y))).toBeLessThan(0.65);
+  expect(Math.max(...body.skin(/^foot/).map((p) => p.z))).toBeLessThan(-0.4);
+  body.crew.dispose();
+}, 30000);
+
 it("goes to its seat and back from it instead of jumping there", async () => {
   const body = await standing();
   const { root } = body.crew;

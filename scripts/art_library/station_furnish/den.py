@@ -5,8 +5,8 @@ Lamps carry their own colour (den:red, den:teal ...), so one room holds pools of
 from math import ceil, cos, pi, sin
 from random import Random
 
-from forms import cut_rect, fillet, fitting, octagon, ring
-from junk import CLOTH, IRON, JUNK, bag, blob, can, wire
+from forms import cut_rect, fillet, fitting, octagon, rect, ring, slashes
+from junk import CLOTH, IRON, JUNK, bag, blob, can, stain, wire
 
 ROCK, BOARD = "den:rock", "den:board"
 RED, TEAL, GREEN, COLD, AMBER, VIOLET = "den:red", "den:teal", "den:green", "den:cold", "den:amber", "den:violet"
@@ -56,17 +56,24 @@ def tube_lamp(p, paint, a, b, y, z, watts=0, tilt=0.0, dead=False):
 
 
 def mesh_wall(p, x0, x1, z0, z1, y=0.0, step=0.16, slot="metal", shade=0.9):
-    """Welded mesh: upright bars, and a few across."""
+    """Welded mesh: upright bars, and a few across. Far away they are flat, but all of them are there: a cage that
+    gets its bars when somebody comes near looks broken."""
+
+    def bar(x, z, at, part=1.0, **more):
+        if p.lod:
+            p.flat(slot, rect(x, z), 0, at[0], 0, "front", shade * part)
+        else:
+            p.box(slot, x, at, z, 0, shade=shade * part, **more)
+
     with p.pin(IRON):
-        s = step * (2 if p.lod else 1)
-        n = max(2, round((x1 - x0) / s))
+        n = max(2, round((x1 - x0) / step))
         for i in range(1, n):
             x = x0 + (x1 - x0) * i / n
-            p.box(slot, (x - 0.011, x + 0.011), (y - 0.011, y + 0.011), (z0, z1), 0, shade=shade, skip="ud")
-        n = max(2, round((z1 - z0) / (s * 2)))
+            bar((x - 0.011, x + 0.011), (z0, z1), (y - 0.011, y + 0.011), skip="ud")
+        n = max(2, round((z1 - z0) / (step * 2)))
         for i in range(1, n):
             z = z0 + (z1 - z0) * i / n
-            p.box(slot, (x0, x1), (y - 0.02, y + 0.005), (z - 0.011, z + 0.011), 0, shade=shade * 0.85, skip="lr")
+            bar((x0, x1), (z - 0.011, z + 0.011), (y - 0.02, y + 0.005), 0.85, skip="lr")
 
 
 def post(p, x, y, h, w=0.05, slot="primary", shade=0.9):
@@ -1382,3 +1389,94 @@ def _(p):
             p.plate("accent", -0.9 + i * 0.38, -0.36, -0.72 + i * 0.38, -0.26, 0.005, 0, "top", 0.6)
         p.box("metal", (-0.5, 0.5), (-0.2, 0.2), (0.0, 0.02), 0, shade=0.5, skip="d")
     p.solid((-1.0, -0.06, -0.88, 0.06, 2.7), (0.88, -0.06, 1.0, 0.06, 2.7))
+
+
+# ---- small life ------------------------------------------------------------------------------------------------------
+@fitting("den.pipe.leak", (2.7, 0.5, 2.35), "A pipe on the wall with a joint that nobody ever repaired", "den", IRON)
+def _(p):
+    """It drips from (0.3, -0.27, 1.71) into den.bucket.drip under it: station-small-life.ts."""
+    y, z = -0.27, 1.9
+    with p.pin(IRON):
+        # Out of the wall and into it again, each end through a collar.
+        p.tube("trim", fillet([(-1.15, 0.0, z), (-1.15, y, z), (1.15, y, z), (1.15, 0.0, z)], 0.17), 0.1, 12, caps=False, shade=1.1)
+        for x in (-1.15, 1.15):
+            with p.at(x, 0, z, 0, pi / 2):
+                p.lathe("secondary", [(0.09, 0.0), (0.2, 0.0), (0.2, 0.045), (0.1, 0.06)], (0, 0), 12, shade=1.5)
+        for x in (-0.72, 0.78):
+            p.box("secondary", (x - 0.035, x + 0.035), (y - 0.13, 0.0), (z - 0.15, z - 0.11), 0, shade=1.4)
+            p.box("secondary", (x - 0.035, x + 0.035), (y - 0.14, y - 0.105), (z - 0.15, z + 0.1), 0, shade=1.4)
+        # The joint: two flanges that do not meet any more.
+        with p.at(0.0, y, z, 0, 0, 0):
+            for x, turn in ((0.22, 0.05), (0.33, -0.06)):
+                with p.at(x, 0, 0, turn):
+                    p.prism("metal", ring(0.165, 12), -0.024, 0.024, "x", 0.006, 1, 0.7)
+            with p.fine():
+                for i in range(5):
+                    a = 0.5 + 2 * pi * i / 6
+                    p.tube("metal", [(0.17, 0.135 * cos(a), 0.135 * sin(a)), (0.38, 0.135 * cos(a), 0.135 * sin(a))], 0.014, 5, shade=1.2)
+        # What it did to the wall: damp under the bracket, and runs that end round.
+        for x, wide, low in ((0.13, 0.045, 1.2), (0.27, 0.07, 0.62), (0.4, 0.04, 0.95), (0.78, 0.04, 1.3)):
+            end = [(x + wide * cos(a), low - wide * sin(a) * 1.4) for a in (0.0, 0.6, 1.2, pi / 2, pi - 1.2, pi - 0.6, pi)]
+            p.flat("trim", [(x + wide * 1.5, 1.8), *end, (x - wide * 1.4, 1.8)], 0, -0.004, 0, shade=0.42)
+        # A valve, shut, for all the good it did.
+        p.cylinder("secondary", (-0.32, y), 0.045, (z + 0.09, z + 0.24), 8, 0, 1.6)
+    with p.pin(RED):
+        with p.at(-0.32, y, z + 0.25):
+            p.lathe("primary", [(0.105, -0.018), (0.135, -0.018), (0.135, 0.018), (0.105, 0.018), (0.105, -0.018)], (0, 0), 12, shade=1.2)
+            for a in (0.4, 0.4 + pi / 2):
+                with p.at(0, 0, 0, a):
+                    p.box("primary", (-0.115, 0.115), (-0.014, 0.014), (-0.01, 0.01), 0, shade=1.0)
+    with p.pin(CLOTH):
+        # Rags and tape round it, and an end that hangs down.
+        for k, (x, wide) in enumerate(((0.235, 0.05), (0.29, 0.05), (0.345, 0.045))):
+            p.prism("trim" if k == 1 else "primary", ring(0.185 + 0.012 * (k % 2), 9, 0.2 * k, (y, z)), x - wide / 2, x + wide / 2, "x", 0.01, 1, 1.15)
+        with p.at(0.29, y, z - 0.17, 0.25, 0.08):
+            p.prism("primary", [(-0.05, 0.02), (0.06, 0.02), (0.045, -0.13), (0.01, -0.19), (-0.035, -0.12)], -0.008, 0.008, "y", 0, 1, 0.95)
+    p.solid()
+
+
+@fitting("den.bucket.drip", (0.62, 0.62, 0.38), "A bucket that has been full for years, and the water round it", "den", JUNK)
+def _(p):
+    """It stands under the joint of den.pipe.leak; its water is at 0.21: station-small-life.ts."""
+    r = Random("drip")
+    with p.pin(JUNK):
+        p.lathe("trim", [(0.0, 0.02), (0.15, 0.02), (0.2, 0.36), (0.215, 0.36), (0.165, 0.0), (0.0, 0.0)], (0, 0), 14, shade=1.1)
+        p.lathe("metal", [(0.2, 0.35), (0.222, 0.35), (0.222, 0.375), (0.2, 0.375), (0.2, 0.35)], (0, 0), 14, shade=0.8)
+        p.flat("dark", ring(0.178, 14), 0, 0, 0.21, "top", 2.2)
+        with p.fine():
+            p.tube("metal", [(-0.215, 0.0, 0.34), (-0.2, -0.13, 0.2), (0.0, -0.225, 0.13), (0.2, -0.13, 0.2), (0.215, 0.0, 0.34)], 0.008, 4)
+        p.flat("glass", [(x, v) for x, v in blob(r, 0.36, 15, 0.22, 1.35)], 0.02, -0.12, 0.006, "top", 0.6)
+    p.solid((-0.22, -0.22, 0.22, 0.22, 0.36))
+
+
+@fitting("den.sweeper", (0.66, 0.62, 0.36), "A small floor cleaner of the old company. It looks to -Y", "den", AMBER)
+def _(p):
+    """Nobody told it that the mine has closed. It moves by itself: station-small-life.ts."""
+    with p.pin(AMBER):
+        p.loft("primary", [(0.05, ring(0.255, 14)), (0.16, ring(0.265, 14)), (0.21, ring(0.215, 14))], 0.018, 2, 1.25)
+        p.prism("trim", ring(0.2, 14), 0.2, 0.225, "z", 0.008, 1, 0.8)
+    with p.pin(IRON):
+        # The bumper, worn from all the walls, and what it rolls on.
+        p.lathe("dark", [(0.262, 0.07), (0.292, 0.07), (0.292, 0.125), (0.262, 0.125)], (0, 0), 14, pi + 0.35, pi - 0.7, shade=2.6)
+        p.cylinder("dark", (0, 0), 0.2, (0.012, 0.06), 10, 0, 2.0)
+        # A brush at each side of its nose.
+        for s in (-1, 1):
+            p.cylinder("metal", (s * 0.19, -0.2), 0.035, (0.03, 0.085), 8, 0, 0.9)
+            with p.pin(CLOTH):
+                p.prism("accent", ring(0.105, 9, 0.3 * s, (s * 0.19, -0.2)), 0.008, 0.032, "z", 0, 1, 1.3)
+        # The lid of its bin is open: it is full.
+        p.box("secondary", (-0.12, 0.12), (0.02, 0.17), (0.225, 0.26), 0.008, shade=1.4)
+        with p.at(0, 0.17, 0.26, 0, -0.95):
+            p.box("trim", (-0.13, 0.13), (-0.16, 0.0), (0.0, 0.018), 0.004, shade=1.1)
+    with p.pin(JUNK):
+        with p.at(0.03, 0.09, 0.285, 0.5):
+            p.prism("accent", ring(0.04, 8), -0.06, 0.06, "x", 0)
+        with p.at(-0.06, 0.1, 0.27, -0.4, 0.3):
+            p.box("trim", (-0.045, 0.045), (-0.04, 0.04), (0, 0.045), 0, shade=1.2)
+    with p.pin("safety"):
+        slashes(p, 0.0, 0.14, 0.05, -0.294, 3)
+    # One eye.
+    with p.pin(IRON):
+        p.box("dark", (-0.07, 0.07), (-0.15, -0.07), (0.22, 0.285), 0.014, shade=2.0)
+    glow(p, COLD, (-0.045, 0.045), (-0.158, -0.148), (0.24, 0.268), 0)
+    p.solid()

@@ -202,10 +202,14 @@ export function createAutopilotNotice() {
         return {
           title: NOBODY_FLIES,
           lines: ["The ship comes to rest by itself."],
-          seconds: 8,
+          ...{ seconds: 8, icon: "autopilot", tone: "warning" },
         };
       return Number(order.struckUntilMicros / 1000n) > nowMs
-        ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
+        ? {
+            title: "Ship under fire",
+            lines: ["The autopilot flies on."],
+            ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
+          }
         : undefined;
     }
     if (flying && order.reason !== "Docked" && order.reason !== NOBODY_FLIES)
@@ -218,13 +222,14 @@ export function createAutopilotNotice() {
             ? "Autopilot off · Stop command"
             : "Autopilot off · Manual control",
         lines: [],
-        seconds: 3,
+        ...{ seconds: 3, icon: "autopilot" },
       };
     return ended
       ? {
           title: DONE[ended] ? ended : "Autopilot ended",
           lines: [DONE[ended] ?? `${ended}.`],
-          seconds: 8,
+          ...{ seconds: 6, icon: "autopilot" },
+          tone: DONE[ended] ? "good" : "warning",
         }
       : undefined;
   };
