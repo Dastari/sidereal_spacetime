@@ -172,14 +172,16 @@ function hasActiveInventoryGrant(
   shipId: string,
   actor: Pick<CharacterRow, "id">,
   nowMicros: bigint,
+  /** Whose it is: in a world step nobody sends anything. */
+  owner = ctx.sender,
 ): boolean {
   if (!ctx.db.shipInventoryGrant?.by_grantee) return false;
   let count = 0;
-  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(ctx.sender)) {
+  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(owner)) {
     if (++count > 128) break;
     if (
       grant.shipId === shipId &&
-      grant.granteeOwner.isEqual(ctx.sender) &&
+      grant.granteeOwner.isEqual(owner) &&
       grant.granteeId === actor.id &&
       grant.capability === "inventory.transfer" &&
       !grant.revoked &&
@@ -214,7 +216,7 @@ export function canCharacterAccessShipCargo(
   const ship = ctx.db.ship.id.find(shipId);
   if (!ship) return false;
   if (ship.owner.isEqual(actor.owner)) return true;
-  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
+  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros, actor.owner);
 }
 
 /** The crates of a ship that stand on something, not those that somebody carries. */
