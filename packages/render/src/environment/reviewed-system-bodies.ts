@@ -359,6 +359,13 @@ export function createReviewedSystemBodies(
           !entry.ahead ||
           nowMs - (entry.leftAt ??= nowMs) > AHEAD_KEPT_MS
         ) {
+          // Still in the picture: it goes out of it first.
+          if (
+            fades &&
+            !fades.still &&
+            entry.active?.runtime?.root.isEnabled(false)
+          )
+            continue;
           release(entry);
           entries.delete(id);
         }
@@ -429,9 +436,10 @@ export function createReviewedSystemBodies(
         if (!selectedIds.has(id)) {
           const node = entry.active?.runtime?.root;
           if (node?.isEnabled(false)) {
-            const body = bodies.find((b) => b.id === id);
-            // A larger one took its place. It goes along with the others until it is gone.
-            if (body && !unseen(body) && fades && !fades.still) {
+            const body = bodies.find((b) => b.id === id) ?? entry.body;
+            // A larger one took its place, or it is not there any more. It stays at its place
+            // in the world until nothing of it is left.
+            if (!unseen(body) && fades && !fades.still) {
               node.position.set(
                 body.x - origin.x,
                 body.height,

@@ -163,6 +163,14 @@ it("lets a body that a larger one displaces fade at its place in the world", asy
     expect(f.scene.getTransformNodeByName("c")?.isEnabled(false) ?? false).toBe(
       false,
     );
+    // One that is no longer told goes the same way, and then all of it is released.
+    const b = f.scene.getTransformNodeByName("b")!;
+    f.update([]);
+    pass(250);
+    expect(b.isEnabled(false)).toBe(true);
+    pass(400);
+    f.update([]);
+    expect(b.isDisposed()).toBe(true);
   } finally {
     f.dispose();
   }
