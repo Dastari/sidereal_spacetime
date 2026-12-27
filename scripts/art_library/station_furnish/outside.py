@@ -157,7 +157,7 @@ def rows(plan):
     ground("flood.dead", 50.6, -65.6, 100, flats[47, -68])
     # The old shaft fell in, and people still go down there.
     ground("shaft.fallen", -20, -46, 25, flats[-20, -46])
-    ground("cabins", -31.6, -50.4, 120, flats[-34, -52], 0.8)
+    ground("cabins", -34.0, -52.0, 120, flats[-34, -52], 0.8)
     ground("flood.green", -10.8, -41.2, 210, flats[-20, -46])
     ground("silo", -46.6, -47.4, 0, flats[-45, -46] - 1.5)
     ground("silo", -42.2, -45.0, 60, flats[-45, -46] - 2.4)
@@ -207,8 +207,8 @@ def rows(plan):
     on("east-pad", "hoses", 40.0, side[-1], 0, z=top)
     on("east-pad", "hoses", 28.0, side[1], 180, z=top)
     # The trusses that carry it start in the hill.
-    on("east-pad", "truss.28", 53.0, side[-1] - 1.6, 180, z=FOOT)
-    on("east-pad", "truss.28", 53.0, side[1] + 1.6, 180, z=FOOT)
+    on("east-pad", "truss.28", 53.0, side[-1] - 1.3, 180, z=FOOT, k=0.8)  # it ends before the lamp box under the pad
+    on("east-pad", "truss.28", 53.0, side[1] + 1.3, 180, z=FOOT, k=0.8)
     # Somebody's ship is moored beside it, for its parts.
     on("east-pad", "wreck", 24.0, side[1] + 11.0, 8, z=LOW - 2.6, k=1.0)
     for x in (20.4, 27.2):
@@ -217,6 +217,16 @@ def rows(plan):
     ground("wreck", 11, -62.5, 200, -9.6, 0.95)
 
     refuse(site, plan, solid)
+    # No fan of the roof itself looks out of the stone that lies there.
+    for cx, cy, r, _ in plan["rock"]["covers"]:
+        for room in site.rooms:
+            u, v = site.into(room["wing"], cx, cy)
+            x0, y0, x1, y1 = room["rect"]
+            box = [max(x0, u - r), max(y0, v - r), min(x1, u + r), min(y1, v + r)]
+            if room["kind"] != "void" and box[0] < box[2] and box[1] < box[3]:
+                x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                if site.under(room["wing"], x, y) == room["id"]:
+                    roofs.setdefault(room["id"], []).append([round(q, 2) for q in box])
 
     # Loose stone that keeps the rock company, clear of every way for ships.
     drift = []

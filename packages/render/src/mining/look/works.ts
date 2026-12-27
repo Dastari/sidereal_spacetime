@@ -242,7 +242,10 @@ export function worksFields({ rock, boxes }: WorksPlan) {
         dy = b[1] - a[1],
         t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)),
         d = Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
-      h = Math.min(h, z + (end - z) * t + Math.max(0, d - halfM) * 5);
+      h = Math.min(
+        h,
+        z + (end - z) * t + Math.max(0, d - halfM) * (z === end ? 5 : 1.9),
+      );
     }
     for (const [fx, fy, r, z] of rock.flats ?? [])
       h += (z - h) * smooth(r + 2.2, r, Math.hypot(x - fx, y - fy));
@@ -333,8 +336,8 @@ function chipped(seed: number, field: Field): Field {
     return (
       v +
       own *
-        (0.55 * (t - 0.62) +
-          0.26 *
+        (0.4 * (t - 0.62) +
+          0.17 *
             ((x - cell.x * CHIP_M) * Math.cos(u) +
               (z - cell.z * CHIP_M) * Math.sin(u) +
               (h - cell.y * CHIP_M) * (t - 0.5)))
@@ -399,7 +402,108 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
     if (outward > 0) kept.push(a, c, b);
     else kept.push(a, b, c);
   }
-  return paint({ ...net, indices: Uint32Array.from(kept) }, rock, skin, bench);
+  const whole = { ...net, indices: Uint32Array.from(kept) };
+  unfold(whole);
+  return paint(whole, rock, skin, bench);
+}
+
+/** Where the skin folded over itself, or runs out into a splinter, its corners go to the middle of their
+ * neighbours until it lies open. All else stays as it is. */
+function unfold({
+  positions: p,
+  normals: q,
+  indices,
+}: Pick<ReturnType<typeof netOf>, "positions" | "normals" | "indices">) {
+  // Corners on a sharp edge are there once for each face.
+  const known = new Map<string, number>(),
+    one = Int32Array.from({ length: p.length / 3 }, (_, i) => {
+      const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`,
+        first = known.get(key);
+      if (first === undefined) known.set(key, i);
+      return first ?? i;
+    }),
+    n = indices.length / 3,
+    face = new Float32Array(3 * n),
+    size = new Float32Array(n),
+    beside = new Map<number, number[]>(),
+    edges = new Map<number, number[]>(),
+    pairs: number[] = [];
+  for (let t = 0; t < n; t++)
+    for (let k = 0; k < 3; k++) {
+      const a = one[indices[3 * t + k]!]!,
+        b = one[indices[3 * t + ((k + 1) % 3)]!]!,
+        key = Math.min(a, b) * 2 ** 26 + Math.max(a, b),
+        other = edges.get(key);
+      if (other) other.push(t);
+      else edges.set(key, [t]);
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        const list = beside.get(from);
+        if (!list) beside.set(from, [to]);
+        else if (!list.includes(to)) list.push(to);
+      }
+    }
+  // Four faces meet where two walls of stone touch: that is no fold.
+  for (const own of edges.values()) if (own.length === 2) pairs.push(...own);
+  const measure = (t: number) => {
+    const [a, b, c] = [0, 1, 2].map(
+        (k) => 3 * one[indices[3 * t + k]!]!,
+      ) as Vec,
+      [ux, uy, uz] = [0, 1, 2].map((o) => p[b + o]! - p[a + o]!) as Vec,
+      [vx, vy, vz] = [0, 1, 2].map((o) => p[c + o]! - p[a + o]!) as Vec,
+      // The front of a face is on the other side in this order.
+      [x, y, z] = [uz * vy - uy * vz, ux * vz - uz * vx, uy * vx - ux * vy],
+      l = Math.hypot(x, y, z);
+    size[t] = l;
+    face.set(l ? [x / l, y / l, z / l] : [0, 0, 0], 3 * t);
+  };
+  const moved = new Set<number>();
+  for (let round = 0; round < 6; round++) {
+    for (let t = 0; t < n; t++) measure(t);
+    const bad = new Set<number>();
+    for (let e = 0; e < pairs.length; e += 2) {
+      const [s, t] = [3 * pairs[e]!, 3 * pairs[e + 1]!],
+        alike =
+          face[s]! * face[t]! +
+          face[s + 1]! * face[t + 1]! +
+          face[s + 2]! * face[t + 2]!;
+      if (alike < -0.25)
+        for (const f of [s, t])
+          for (let k = 0; k < 3; k++) bad.add(one[indices[f + k]!]!);
+    }
+    if (!bad.size) break;
+    for (let step = 0; step < 4; step++)
+      for (const v of bad) {
+        const near = beside.get(v)!;
+        for (let o = 0; o < 3; o++) {
+          let sum = 0;
+          for (const w of near) sum += p[3 * w + o]!;
+          p[3 * v + o]! += 0.5 * (sum / near.length - p[3 * v + o]!);
+        }
+      }
+    for (const v of bad) moved.add(v);
+  }
+  if (!moved.size) return;
+  for (let t = 0; t < n; t++) measure(t);
+  const soft = new Map<number, Vec>([...moved].map((v) => [v, [0, 0, 0]]));
+  for (let t = 0; t < n; t++)
+    for (let k = 0; k < 3; k++) {
+      const sum = soft.get(one[indices[3 * t + k]!]!);
+      if (sum)
+        for (let o = 0; o < 3; o++) sum[o]! += face[3 * t + o]! * size[t]!;
+    }
+  for (let i = 0; i < one.length; i++) {
+    const v = one[i]!,
+      sum = soft.get(v);
+    if (!sum) continue;
+    const l = Math.hypot(...sum) || 1;
+    for (let o = 0; o < 3; o++) {
+      p[3 * i + o] = p[3 * v + o]!;
+      q[3 * i + o] = sum[o]! / l;
+    }
+  }
 }
 
 function paint(
