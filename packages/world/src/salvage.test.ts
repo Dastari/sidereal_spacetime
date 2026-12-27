@@ -27,7 +27,7 @@ import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy"
 import {
   collectPile,
   expireSalvageContainers,
-  holdHasRoom,
+  holdRefusal,
   layScrap,
   lootSalvageItem,
   spawnMiningPiece,
@@ -975,11 +975,17 @@ describe("salvage world authority", () => {
       maxMassKg: 1e6,
       shipId: "ship-1",
     });
-    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(true);
+    const crate = db.inventoryContainer.id.find("crate")!;
+    db.inventoryContainer.id.update({ ...crate, maxMassKg: 0 });
+    expect(holdRefusal(ctx, pileRow(), "ship-1")).toContain("Too heavy");
+    db.inventoryContainer.id.update(crate);
+    expect(holdRefusal(ctx, pileRow(), "ship-1")).toBeUndefined();
     const ids = goods(containerId).map((i) => i.id);
     expect(collect(3)).toEqual({ moved: 3, done: false });
     expect(collect(24)).toEqual({ moved: 1, done: true });
-    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(false);
+    expect(holdRefusal(ctx, pileRow(), "ship-1")).toBe(
+      "No space left. Empty a crate.",
+    );
     expect(goods("crate")).toHaveLength(4);
     // The rest is still outside, and nothing was made or lost on the way.
     expect(goods(containerId)).toHaveLength(lying - 4);
@@ -1048,7 +1054,7 @@ describe("salvage world authority", () => {
         ttlMicros: 1_000_000_000n,
       })!;
       const cause = { causationId: "test", actorId: "char-owner" };
-      const result = holdHasRoom(ctx, pile, "ship-1")
+      const result = !holdRefusal(ctx, pile, "ship-1")
         ? collectPile(ctx, pile.id, "ship-1", cause, 24)
         : undefined;
       const [outside] = db.inventoryItem.by_container.filter(pile.containerId);
@@ -1276,7 +1282,7 @@ describe("salvage world authority", () => {
     });
   });
 
-  it("respects typed-slot crates in holdHasRoom and collectPile (ship beam / drone path)", () => {
+  it("respects typed-slot crates in holdRefusal and collectPile (ship beam / drone path)", () => {
     const { db, ctxFor } = makeFixture();
     const ctx = ctxFor(OWNER);
     const wreck = spawnShipWreckSalvage(ctx, "ship-wreck-slot", "sys-1", 20, 0);
@@ -1337,8 +1343,10 @@ describe("salvage world authority", () => {
       revision: 1n,
     });
 
-    // Only an incompatible medkit is in the pile: holdHasRoom must be false and collectPile must move nothing.
-    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(false);
+    // Only an incompatible medkit is in the pile: the hold must refuse it and collectPile must move nothing.
+    expect(holdRefusal(ctx, wreck, "ship-1")).toBe(
+      "No space left. Empty a crate.",
+    );
     expect(
       collectPile(
         ctx,
@@ -1352,7 +1360,7 @@ describe("salvage world authority", () => {
       wreck.containerId,
     );
 
-    // Adding a compatible rifle makes holdHasRoom true; collectPile moves only the rifle into the policy slot.
+    // Adding a compatible rifle clears the refusal; collectPile moves only the rifle into the policy slot.
     db.inventoryItem.insert({
       id: "pile-rifle",
       characterId: "",
@@ -1364,7 +1372,7 @@ describe("salvage world authority", () => {
       rotated: false,
       quantity: 1,
     });
-    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(true);
+    expect(holdRefusal(ctx, wreck, "ship-1")).toBeUndefined();
     expect(
       collectPile(
         ctx,

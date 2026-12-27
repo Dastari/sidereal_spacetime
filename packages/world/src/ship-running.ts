@@ -169,6 +169,9 @@ export function ensureDurableBurnsOnIsolateMiss(
 
 /** Behind a mount in `burns`: the sideways nozzles, which are rated on their own. */
 export const SIDE = "|side";
+/** A lit reverse nozzle, distinct from the ordinary nozzles on this mount.
+ * Presence matters even at zero impulse (pilot flame). */
+export const REVERSE_BURN = "|reverse";
 const same = <T>(a: ArrayLike<T>, b: ArrayLike<T>) => {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -590,11 +593,14 @@ export function saveBurns(
   burnTick: bigint,
   burns: ReadonlyMap<string, number>,
 ) {
-  // Keep the places while the same nozzles exist, also those that rest now.
+  // A resting nozzle keeps its place. A reverse pilot flame is different:
+  // even zero impulse means it is lit, so drop its key when the burn ends.
   const old = orderOf(db, shipId)?.burns ?? [],
-    keys = [...burns.keys()].every((key) => old.includes(key))
-      ? old
-      : [...burns.keys()].sort();
+    keys =
+      old.every((key) => !key.endsWith(REVERSE_BURN) || burns.has(key)) &&
+      [...burns.keys()].every((key) => old.includes(key))
+        ? old
+        : [...burns.keys()].sort();
   saveOrder(db, shipId, { burns: keys });
   save(db, shipId, {
     burnTick,

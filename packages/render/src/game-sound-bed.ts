@@ -639,7 +639,14 @@ export function createBeds(
       else talk = undefined;
       choose();
     },
-    combat() {
+    combat(active = true) {
+      if (!active) {
+        if (closed || !combatEnd) return;
+        combatEnd = 0;
+        releaseCombat();
+        choose();
+        return;
+      }
       if (
         closed ||
         override ||
