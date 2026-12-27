@@ -432,3 +432,15 @@ it("points into a room with the right stick and presses with the trigger", () =>
   pointer.leave();
   vi.unstubAllGlobals();
 });
+
+it("requires a fresh press after typing interrupts a held key", () => {
+  const controls = createPlayerControls();
+  const seen = listen(controls);
+  controls.keyDown("KeyW", false);
+  controls.releaseForText();
+  controls.keyDown("KeyW", true);
+  expect(seen).toEqual(["+forward", "-forward"]);
+  controls.keyUp("KeyW");
+  controls.keyDown("KeyW", false);
+  expect(controls.isHeld("forward")).toBe(true);
+});
