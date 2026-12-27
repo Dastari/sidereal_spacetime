@@ -25,7 +25,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
     summary:
       "A kiln has been cooling in my workshop for nine years. The timer still says one minute. Bring a piece of glass from stores. I want to see if it melts.",
     steps: [
-      n.buy("glass", "Buy a test pane from Fuel and stores"),
+      n.buy("glass", "Buy a test pane from the stores counter"),
       n.visit(
         "workshop",
         "Set the glass on the kiln and watch the edge",
@@ -108,7 +108,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
     summary:
       "Repair drones have taken to building little hexagons in the vents. They’ll follow the smell of a fresh patch. Lead them out of the sleeping quarters.",
     steps: [
-      n.buy("patch-kit", "Buy a patch kit at Fuel and stores"),
+      n.buy("patch-kit", "Buy a patch kit at the stores counter"),
       n.visit(
         "bunks",
         "Seal the vent above the bunks with a patch kit",
@@ -209,7 +209,7 @@ export const SUIT_JOBS: readonly Keepsake[] = [
   },
   {
     id: "soft-feet",
-    name: "The unlit landing",
+    name: "A landing in the dark",
     giver: "nelcynda.plant-hand",
     level: 26,
     items: suit("moonmoth", "legend"),
