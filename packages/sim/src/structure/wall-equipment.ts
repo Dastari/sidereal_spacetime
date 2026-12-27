@@ -552,7 +552,7 @@ function niche(pen: Pen, along: Range, z: Range, kind: "mirror" | "hooks") {
         soft: [0.3, 0.4],
         shade: 0.7,
       });
-    face("accent", [x + 1.5, x + 3.7], [v0 + 4.2, v0 + 6.4], [2.6, 3], {
+    face("accent", [x + 1.5, x + 3.7], [v0 + 4.2, v0 + 6.4], [2.6, 2.95], {
       soft: [0.2, 0.2],
     });
     face("metal", [x + 1.2, x + 4], [v1 - 6.2, v1 - 5.6], [1.05, 2.7]);
@@ -590,11 +590,16 @@ function trade(
       depth: Range,
       look: Look = {},
     ) =>
-      pen.prism("wall.equipment", "paint", slot, "across", points, depth, {
-        skip: "<",
-        soft: [0.25, 0.3],
-        ...look,
-      }),
+      pen.prism(
+        // What stands out further is a shelf over the floor.
+        depth[1] >= 3 ? "wall.shelf" : "wall.equipment",
+        "paint",
+        slot,
+        "across",
+        points,
+        depth,
+        { skip: "<", soft: [0.25, 0.3], ...look },
+      ),
     box = (
       slot: StructureSlot,
       u: Range,
@@ -758,7 +763,7 @@ function trade(
           // A hammer.
           box("accent", [x + 1.7, x + 3.3], [low, low + 5.4], [1.05, 2.4]);
           box("metal", [x + 2.1, x + 2.9], [low + 5.4, high - 2], [1.05, 2.1]);
-          box("metal", [x + 0.2, x + 4.8], [high - 3.2, high], [1.05, 3], {
+          box("metal", [x + 0.2, x + 4.8], [high - 3.2, high], [1.05, 2.9], {
             shade: 1.4,
           });
         },
