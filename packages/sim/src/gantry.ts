@@ -15,17 +15,11 @@ import type {
   StationSide,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
+import { OUT, RAIL_HALF_M, stairSide } from "./station-rails";
 
-const RAIL_HALF_M = 0.06;
 /** Floor before the first step that still counts, so that a body at the foot stands on something. */
 export const GANTRY_FOOT_M = 1;
 const SIDES = ["s", "e", "n", "w"] as const;
-const OUT: Record<StationSide, StationPoint> = {
-  s: [0, -1],
-  e: [1, 0],
-  n: [0, 1],
-  w: [-1, 0],
-};
 export const OPPOSITE: Record<StationSide, StationSide> = {
   n: "s",
   s: "n",
@@ -92,7 +86,11 @@ const cabinRect = ([x, y]: StationPoint): StationRect => [
 /** The tile over a cell, by its lower corner. */
 const key = (x: number, y: number) => `${x},${y}`;
 
-export function gantryModel(gantry: Gantry): GantryModel {
+export function gantryModel(
+  gantry: Gantry,
+  /** Its stairs may stand against a wall of the room. */
+  byWalls = false,
+): GantryModel {
   const { id, heightM, stairs } = gantry;
   const tiles = new Map<string, StationPoint>(),
     cabins = (gantry.cabins ?? []).map(({ at, door }) => ({
@@ -179,11 +177,21 @@ export function gantryModel(gantry: Gantry): GantryModel {
     b,
     halfWidthM: RAIL_HALF_M,
   });
-  const walls = stairs.flatMap(({ rect, up }, i) =>
-    SIDES.filter((side) => side !== up && side !== OPPOSITE[up]).map((side) =>
-      rail(`stair-${i}:${side}`, ...rectSide(rect, side)),
-    ),
-  );
+  const sidesOf = (stair: GantryStair, i: number, rect: StationRect) =>
+    SIDES.filter(
+      (side) => side !== stair.up && side !== OPPOSITE[stair.up],
+    ).map((side) => {
+      const [a, b] = rectSide(rect, side);
+      return {
+        ...rail(`stair-${i}:${side}`, a, b),
+        ...(byWalls && stairSide(side, a, b)),
+      };
+    });
+  const walls = stairs.flatMap((stair, i) => sidesOf(stair, i, stair.rect)),
+    // The step that leaves the stair ends beside it, where the wall of the room counts.
+    wallsAbove = byWalls
+      ? stairs.flatMap((stair, i) => sidesOf(stair, i, withFoot(stair)))
+      : walls;
   const cabinWalls = cabins.flatMap(({ rect, door }, i) =>
     SIDES.flatMap((side) => {
       const [a, b] = rectSide(rect, side);
@@ -214,7 +222,7 @@ export function gantryModel(gantry: Gantry): GantryModel {
         ...cabins.map(({ rect }) => rect),
         ...stairs.map(withFoot),
       ],
-      segments: [...rails, ...walls, ...cabinWalls],
+      segments: [...rails, ...wallsAbove, ...cabinWalls],
     },
     ground: [
       ...walls,
@@ -276,7 +284,7 @@ export function stationGantries(
     known.set(
       plan,
       (models = new Map(
-        (plan.gantries ?? []).map((g) => [g.id, gantryModel(g)]),
+        (plan.gantries ?? []).map((g) => [g.id, gantryModel(g, true)]),
       )),
     );
   return models;

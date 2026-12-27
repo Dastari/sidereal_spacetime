@@ -16,6 +16,7 @@ import {
   type PieceKind,
 } from "@sidereal/content/conveyor";
 import { batchSeconds } from "@sidereal/content/machine-numbers";
+import { stockId } from "@sidereal/content/material-stock";
 import {
   FloorIndex,
   tankPort,
@@ -187,7 +188,9 @@ export function createFloorView(
     return b;
   };
   const loads = new Map<string, Batch>();
-  const loadBatch = (product: string) => {
+  const loadBatch = (key: string) => {
+    // Every grade of a material travels in the look of the material.
+    const product = stockId(key);
     let b = loads.get(product);
     if (b) return b;
     // Goods without a model of their own travel in a plain crate.
@@ -812,7 +815,7 @@ export function createFloorView(
             (l) => l.slot === index && (!product || l.product === product),
           ) ?? lastLoads.find((l) => l.product === product);
         if (!live) return undefined;
-        const data = stock.get(live.product) ?? crateShape();
+        const data = stock.get(stockId(live.product)) ?? crateShape();
         const mat = spotMatrix(
           live.x,
           live.y,

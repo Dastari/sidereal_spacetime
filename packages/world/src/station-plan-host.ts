@@ -30,7 +30,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
-import { freeStationSpot } from "@sidereal/sim/station-walk";
+import { freeStationSpot, outOfWall } from "@sidereal/sim/station-walk";
 import {
   inUse,
   onlyPeopleDiffer,
@@ -806,19 +806,24 @@ function sweepStation(
       position,
       STATION_BODY_RADIUS_M,
     );
-  // Like a ship deck: an unsupported body stays where it is.
-  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return;
+  // Like a ship deck: an unsupported body stays where it is. One that is a little inside a wall
+  // comes out of it first.
+  const free = canOccupyDeck(frame, start, STATION_BODY_RADIUS_M),
+    out = free ? undefined : outOfWall(frame, position);
+  if (!free && !out) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
-  const to = over
-    ? over(frame, position)
-    : walkDeckCircle(
-        frame,
-        start,
-        [command.dx * reach, command.dy * reach],
-        STATION_BODY_RADIUS_M,
-      ).position;
+  const to =
+    out ??
+    (over
+      ? over(frame, position)
+      : walkDeckCircle(
+          frame,
+          start,
+          [command.dx * reach, command.dy * reach],
+          STATION_BODY_RADIUS_M,
+        ).position);
   if (!to) return;
   const [localX, localY] = to;
   // Through the inner door of the lock everybody comes into the hangar of their own ship.

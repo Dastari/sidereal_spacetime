@@ -47,3 +47,10 @@ it("does not synthesize unobserved bodies or use an arbitrary appearance as a UR
   expect(rows).toHaveLength(1);
   expect(rows[0].asset).toBeUndefined();
 });
+it("a planet on the map has its bright side towards its star", () => {
+  const star = { ...body, id: "star", kind: "star", x: 420, y: 500 },
+    marks = layoutBodies([body, star], (p) => p, 800, 600);
+  expect(marks.find((m) => m.id === "body")?.light).toEqual({ x: 0.6, y: 0.8 });
+  expect(marks.find((m) => m.id === "star")?.light).toBeUndefined();
+  expect(layoutBodies([body], (p) => p, 800, 600)[0].light).toBeUndefined();
+});

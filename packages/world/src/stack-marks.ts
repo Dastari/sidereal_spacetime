@@ -27,7 +27,8 @@ export function restrictedSource({ db }: ReadContext, itemId: string) {
   if (!pin) return;
   return keptSource(pin.definitionId, pin.source);
 }
-function keptSource(definitionId: string, source: string) {
+/** The origin that keeps goods apart from others of the same kind, if it does. */
+export function keptSource(definitionId: string, source: string) {
   // Bulk sales and orders pay XP only for a player's own work. Keep separate
   // stacks for these goods without changing how ordinary ammunition stacks.
   if (source === SHOP_ITEM_SOURCE || source === CRAFTED_ITEM_SOURCE) {

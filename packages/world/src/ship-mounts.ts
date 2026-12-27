@@ -20,6 +20,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { repairMount } from "./ship-mount-repair";
+import { noOrigins } from "./goods-origin";
 import { forgetShed } from "./scrap";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
@@ -868,7 +869,7 @@ export function unsocketShipComponent(
     for (const r of roundsIn(ctx, args.shipId))
       if (r.mountId === mountId) rounds[r.definitionId] = r.quantity;
   if (Object.keys(rounds).length)
-    returnMaterials(ctx, actor, args.shipId, "", rounds, new Set());
+    returnMaterials(ctx, actor, args.shipId, "", rounds, noOrigins());
   ctx.db.shipMountSlot.key.update({
     ...slot,
     socketedItemId: "",

@@ -400,7 +400,7 @@ export function rearmShip(
       ))
         left.set(id, left.get(id)! - n);
     const { ops } = gridRoomFor(ctx, shipId, Object.fromEntries(left));
-    putGoods(ctx, auth.actor, shipId, ops, new Set());
+    putGoods(ctx, auth.actor, shipId, ops);
   }
   const state = db.shipDefense.shipId.find(shipId);
   if (state)

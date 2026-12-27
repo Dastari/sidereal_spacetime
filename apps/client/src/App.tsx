@@ -284,6 +284,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
 import {
@@ -1853,6 +1854,14 @@ export default function App({
       () => undefined,
     );
   }, [needsShipFiles]);
+  const jumpsAway = !!c && status === "ready" && leavesSystem(c.db);
+  useEffect(() => {
+    if (!jumpsAway) return;
+    void renderModulePreloader.load().then(
+      ({ fetchJumpFiles }) => fetchJumpFiles(),
+      () => undefined,
+    );
+  }, [jumpsAway]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
