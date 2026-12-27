@@ -76,6 +76,7 @@ export const lawCase = table(
     /** Up to when the wait is counted. */
     countedMicros: t.u64(),
     openedMicros: t.u64(),
+    itemsJson: t.string().default(""),
   },
 );
 /** How many of a good a character traded at a hidden place on one day. */

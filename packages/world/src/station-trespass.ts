@@ -16,7 +16,7 @@ import { placeInStationRoom } from "./station-plan-host";
 import { leaveStationSeat } from "./station-seats";
 import { shopKeyOf } from "./station-economy";
 import { returnTaking } from "./station-lockers";
-import { securitySees } from "./station-watch";
+import { report, reportOf, witnesses, witnessWords } from "./station-witness";
 type Ctx = ReducerCtx<InferSchema<typeof world>>;
 type Warning = NonNullable<
   ReturnType<Ctx["db"]["areaWarning"]["characterId"]["find"]>
@@ -126,7 +126,9 @@ export function checkAreas(ctx: Ctx, stationId: string) {
         )
       );
     const same = old?.room === room.id;
-    const caught = foreign || (same && old?.stage === "caught");
+    // Seeing a person beside a broken lock later is no evidence that they broke it.
+    const lockReport = reportOf(ctx, stationId, characterId, "lock:" + room.id);
+    const caught = foreign || (same && old?.stage === "caught" && !!lockReport);
     const area =
       room.area === "restricted"
         ? "red"
@@ -149,12 +151,43 @@ export function checkAreas(ctx: Ctx, stationId: string) {
       clear();
       continue;
     }
-    if (!securitySees(ctx, characterId, true).length) {
-      if (old?.stage === "attack") clear();
+    const eyes = witnesses(ctx, characterId);
+    if (!eyes.length) {
+      if (old?.stage === "attack" || old?.stage === "caught") clear();
       continue;
     }
+    const local = eyes.find((e) => e.kind !== "camera");
+    const call = report(
+      ctx,
+      place,
+      characterId,
+      (caught ? "lock:" : "area:") + room.id,
+      eyes,
+    );
+    // The desk cannot issue a warning over a call it has yet to make.
+    if (!local && !call?.sent) continue;
+    const who = call?.sent ? "Reported" : witnessWords(local!);
+    const alongside = eyes.some(
+      (e) =>
+        (e.kind === "patrol" || e.kind === "guard") &&
+        place.station.roomAt(place.deck, e.x, e.y)?.id === room.id &&
+        Math.hypot(e.x - place.x, e.y - place.y) <= rules.escortM,
+    );
+    if (
+      same &&
+      old?.message &&
+      call?.sent &&
+      !old.message.startsWith("Reported")
+    ) {
+      old = {
+        ...old,
+        message: ["Reported", ...old.message.split(" · ").slice(1)].join(" · "),
+      };
+      rows.characterId.update(old);
+    }
     const set = (stage: string, message: string, seconds = 0) => {
-      if (same && old?.stage === stage && old.message === message) return;
+      message = who + (message ? " · " + message : "");
+      if (same && old?.stage === stage && old.message) return;
       const until = now + seconds * 1000;
       save(ctx, {
         stationId,
@@ -176,7 +209,7 @@ export function checkAreas(ctx: Ctx, stationId: string) {
     }
     if (caught) {
       if (!same || old?.stage !== "caught") {
-        set("caught", "Security approaching", rules.guardSeconds);
+        set("caught", "Leave the lock", rules.guardSeconds);
         continue;
       }
       if (now < old!.until) continue;
@@ -214,6 +247,10 @@ export function checkAreas(ctx: Ctx, stationId: string) {
         set("last", "Last warning · Leave now", seconds);
         continue;
       }
+    }
+    if (!alongside || (caught && !call?.sent)) {
+      if (area === "red" && !caught) set("leave", "Restricted · Leave now");
+      continue;
     }
     leaveStationSeat(ctx, characterId);
     const fallback = place.station.plan.rooms.find(

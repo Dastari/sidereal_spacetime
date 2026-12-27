@@ -6,6 +6,7 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { lockRules } from "@sidereal/content/station-panels";
 import { WEAPON_ROOMS } from "@sidereal/content/station-watch";
 import {
   createSoundPaths,
@@ -30,7 +31,7 @@ export interface Heard {
 }
 const GROUP = "/heard";
 /** Somebody who heard it goes on looking for this long after the last shot. */
-export const HEARD_MS = 8_000;
+const heardMs = () => lockRules.heardSeconds * 1000;
 /** A burst is one bang: its mark is written once in this time. */
 const BURST_MS = 1_000;
 const nowMs = (ctx: Context) =>
@@ -89,7 +90,7 @@ export function bangOf(ctx: Context, characterId: string, metres: number) {
 /** The bangs people may still go and look for. */
 export const bangsOn = (ctx: Context, stationId: string): Heard[] =>
   [...(ctx.db.stationNotice?.by_group.filter(stationId + GROUP) ?? [])]
-    .filter(({ atMs }) => nowMs(ctx) - atMs < HEARD_MS)
+    .filter(({ atMs }) => nowMs(ctx) - atMs < heardMs())
     .map(({ watcherId, x, y, atMs, rate }) => ({
       deck: Number(watcherId),
       x,
@@ -101,7 +102,7 @@ export function forgetBangs(ctx: Context, stationId: string) {
   for (const row of [
     ...ctx.db.stationNotice.by_group.filter(stationId + GROUP),
   ])
-    if (nowMs(ctx) - row.atMs >= HEARD_MS)
+    if (nowMs(ctx) - row.atMs >= heardMs())
       ctx.db.stationNotice.id.delete(row.id);
 }
 

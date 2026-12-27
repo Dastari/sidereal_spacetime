@@ -8,7 +8,7 @@ import {
   type StationPost,
 } from "@sidereal/content/station-posts";
 import { stationSeat } from "./station-seats";
-import { lockRules } from "@sidereal/content/station-panels";
+import { cameraShift } from "@sidereal/content/station-panels";
 import { stationPieceRows } from "@sidereal/content/station-things";
 import { wingToStation, type CompiledStation } from "./station-structure";
 
@@ -60,8 +60,8 @@ export function stationPostPlace(
 /** The same clock drives the empty chair and the server's eyes. */
 export function onCameraShift(ms: number) {
   return (
-    ms % ((lockRules.deskSeconds + lockRules.breakSeconds) * 1000) <
-    lockRules.deskSeconds * 1000
+    ms % ((cameraShift.deskSeconds + cameraShift.breakSeconds) * 1000) <
+    cameraShift.deskSeconds * 1000
   );
 }
 const desks = new WeakMap<

@@ -1404,6 +1404,7 @@ const db = schema(
     arenaFighter: droneTables.arenaFighter,
     watchPerson: droneTables.watchPerson,
     watchSignalState: droneTables.watchSignalState,
+    witnessReport: stationSightTables.witnessReport,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,

@@ -196,7 +196,17 @@ export function groupLooks(
       group,
       p,
       old,
-      look(old, seen?.rate ?? 0, p.at, group.memory, now),
+      look(
+        group.id.endsWith(SECURITY) &&
+          seen &&
+          seen.watcher.id !== old?.watcherId
+          ? undefined
+          : old,
+        seen?.rate ?? 0,
+        p.at,
+        group.memory,
+        now,
+      ),
       seen?.watcher,
     );
   }
@@ -663,7 +673,13 @@ export function ownStationNotices(ctx: ReadContext) {
       alerted: n.alerted,
       watcherId: n.watcherId,
       watcherKind: n.watcherKind,
-      reason: n.reason,
+      reason:
+        n.groupId.endsWith(SECURITY) &&
+        ctx.db.witnessReport?.id.find(
+          JSON.stringify([n.stationId, n.characterId, n.reason]),
+        )?.sent
+          ? "reported"
+          : n.reason,
     }));
 }
 export function visibleBrokenCameras(ctx: ReadContext) {
