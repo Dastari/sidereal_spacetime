@@ -58,10 +58,17 @@ export const canAccept = (t: PlayerTrade) =>
   !t.mine.accepted &&
   (offered(t.mine) || offered(t.theirs));
 export function tradeBag(bag: InventoryState) {
+  const occupied = new Set(bag.items.map((i) => i.containerId));
+  const full = new Set(
+    bag.containers
+      .filter((c) => c.amountLitres > 0 || occupied.has(c.id))
+      .map((c) => c.parentItemId),
+  );
   return bag.items.filter(
     (i) =>
       !i.equipmentSlot &&
       isCarried(bag, i) &&
+      !full.has(i.id) &&
       !itemHoldOf(i) &&
       !uniqueModel(i.definitionId),
   );

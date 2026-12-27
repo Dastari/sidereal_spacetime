@@ -1,3 +1,4 @@
+import { prefabSeatPresentation } from "./seated-presentation";
 import type { DbConnection } from "@sidereal/net";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -16,6 +17,7 @@ export function tradeTargets(
   c: DbConnection,
   actor: { id: string; shipId: string; localX: number; localY: number },
   deck: string | undefined,
+  ship: Parameters<typeof prefabSeatPresentation>[0],
 ) {
   const targets: TipObject[] = [];
   if (!deck) return targets;
@@ -28,6 +30,14 @@ export function tradeTargets(
       row.dead
     )
       continue;
+    // A seated pilot cannot trade. Ordinary ship furniture has a separate use pose.
+    if (
+      ship &&
+      c.db.visibleCrewPresentation.characterId.find(row.characterId)?.seated
+    ) {
+      const seat = prefabSeatPresentation(ship, row.localX, row.localY);
+      if (seat && !seat.use) continue;
+    }
     const distanceM = Math.hypot(
       actor.localX - row.localX,
       actor.localY - row.localY,

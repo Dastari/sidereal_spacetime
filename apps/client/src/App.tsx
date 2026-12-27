@@ -1582,10 +1582,15 @@ export default function App({
               servicePanel.startsWith(READ_PANEL),
           };
     invalidate();
-    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    // These rows can change without any HUD change, e.g. a visitor flies into boarding range.
     const unlisten = shopOfPanel(servicePanel)
       ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
-      : undefined;
+      : servicePanel === "eva-links"
+        ? getDomainRevisionHandle(c)?.subscribe(
+            ["eva", "admission"],
+            invalidate,
+          )
+        : undefined;
     return () => {
       unlisten?.();
       if (source) pageScreens.close();
@@ -2858,7 +2863,7 @@ export default function App({
     ready && c && actor?.connected ? playerTrade(c, actor.id) : undefined;
   const traders =
     c && actor && ready && !seated && !trade
-      ? tradeTargets(c, actor, deckHere)
+      ? tradeTargets(c, actor, deckHere, stationHere ? undefined : prefabShip)
       : [];
   const stationDetails =
     selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor

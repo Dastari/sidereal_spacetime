@@ -113,7 +113,7 @@ function helm(
     rims = touchRects(area, now, settings),
     [stick, fire] = rims as [Rect, Rect];
   return {
-    ...{ ui, hit, stick, fire, rims },
+    ...{ ui, hit, stick, fire, rims, settle },
     panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
       const { x, y, w, h } = hit(id)!;
@@ -325,4 +325,39 @@ it("keeps the suit warning readable above a tracked quest on a portrait phone", 
   const warning = game.hit("suit-warning")!;
   expect(jobLine.at).toBeDefined();
   expect(jobLine.at!.y).toBeGreaterThanOrEqual(warning.y + warning.h);
+});
+
+it("opens chat beside the backpack without taking Enter from a focused field", () => {
+  const release = vi.fn();
+  const { ui, hit, settle } = helm(
+    1120,
+    700,
+    "foot",
+    {
+      chat: {
+        actor: () => "one",
+        read: () => [],
+        head: () => undefined,
+        release,
+        send: vi.fn(),
+      },
+    },
+    false,
+  );
+  expect(ui.shortcut("KeyI")).toBe(true);
+  settle();
+  const search = ui.hits.find((q) => q.edit)!;
+  expect(search).toBeDefined();
+  ui.focus = search.id;
+  expect(ui.shortcut("Enter")).toBe(false);
+  ui.focus = "";
+  expect(ui.shortcut("Enter")).toBe(true);
+  settle();
+  expect(release).toHaveBeenCalledOnce();
+  expect(hit("chat-message")!.x).toBeGreaterThan(search.rect.x + search.rect.w);
+  expect(ui.shortcut("KeyM")).toBe(false);
+  ui.escape();
+  settle();
+  expect(hit("chat-message")).toBeUndefined();
+  expect(hit(search.id)).toBeDefined();
 });
