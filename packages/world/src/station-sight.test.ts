@@ -543,9 +543,11 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(pass()).toBeUndefined();
   const before = JSON.parse(show("currentInteriorCrew", view()));
   on(true);
-  const key = pass()!;
-  expect(pass(harness.viewContext(bob.auth))).toBe(key);
+  const key = pass()!,
+    bobs = () => pass(harness.viewContext(bob.auth))!,
+    left = bobs();
   expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
+  expect(open(left)).toEqual(open(key));
   expect(ids(key.replace("general", "atrium"))).toEqual([]);
   expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
   harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));
@@ -575,11 +577,11 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(pass()).toBe(key);
   expect(open(key)).not.toEqual(before);
   place("factory");
-  expect(open(key)).toEqual([]);
+  expect(open(left)).toEqual([]);
   expect(ids(pass()!)).toEqual([characterId]);
   expect(show("currentInteriorCrew", view())).not.toContain(other);
   place("general");
-  const again = pass()!;
+  const again = bobs();
   harness.withReducerTx(operatorAuth, (ctx) => {
     const visit = ctx.db.stationVisit.characterId.find(other)!;
     ctx.db.stationVisit.characterId.update({
@@ -593,7 +595,7 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
       localY: 92,
     });
   });
-  expect(pass(harness.viewContext(bob.auth))).toBeUndefined();
+  expect(bobs()).toBeUndefined();
   expect(open(again)).toEqual([]);
   expect(ids(pass()!)).toEqual([characterId]);
   place("general");
@@ -607,11 +609,12 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     });
   });
   expect(open(together)).toEqual([]);
-  const fresh = pass()!;
+  const fresh = pass()!,
+    gone = bobs();
   expect(fresh).not.toBe(together);
   expect(ids(fresh)).toEqual([characterId, other].sort());
   w.disconnectPlayer(bob);
-  expect(open(fresh)).toEqual([]);
+  expect(open(gone)).toEqual([]);
   expect(open(together)).toEqual([]);
   expect(ids(pass()!)).toEqual([characterId, other].sort());
   const last = pass()!;
@@ -619,6 +622,60 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(open(last)).toEqual([]);
   expect(pass()).toBeUndefined();
   expect(show("currentInteriorCrew", view())).toContain(other);
+});
+
+test("whoever leaves a crowded room makes only the passes of a few void (#1858)", () => {
+  const w = visitor(),
+    { harness, operatorAuth } = w;
+  const people = [
+    { auth: w.alice.auth, id: w.characterId },
+    ...Array.from({ length: 11 }, (_, i) => {
+      const session = w.connectDevPlayer("crowd-" + i);
+      return {
+        auth: session.auth,
+        id: w.enterPlayer(session, "Person " + i).characterId,
+      };
+    }),
+  ];
+  const put = (id: string, room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      expect(placeInStationRoom(ctx, id, stationId, room)).toBe(true),
+    );
+  // The first step makes the secret of the world.
+  w.stepWorldTicks(1);
+  for (const { id } of people) put(id, "atrium");
+  const passOf = ({ auth }: (typeof people)[number]) =>
+    JSON.parse(show("ownCrewPass", harness.viewContext(auth)))[0]
+      .pass as string;
+  const seenBy = (person: (typeof people)[number], kept?: string) =>
+    (
+      roomCrew as unknown as (
+        ctx: object,
+        a: { pass: string },
+      ) => { characterId: string }[]
+    )({ db: harness.db }, { pass: kept ?? passOf(person) }).map(
+      (row) => row.characterId,
+    );
+  const before = people.map(passOf);
+  for (const person of people) expect(seenBy(person)).toHaveLength(12);
+  expect(new Set(before).size).toBeGreaterThan(2);
+  put(people[0]!.id, "factory");
+  // Their own old pass is dead at once, and nobody else's list shows them.
+  expect(seenBy(people[0]!, before[0])).toEqual([]);
+  const stay = people.slice(1);
+  for (const person of stay)
+    expect(seenBy(person).sort()).toEqual(stay.map(({ id }) => id).sort());
+  const renewed = stay.filter((p, i) => passOf(p) !== before[i + 1]);
+  expect(renewed.length).toBe(
+    before.filter((pass) => pass === before[0]).length - 1,
+  );
+  // Ready for the shared list, somebody is told apart only of who is not in it.
+  const reader = stay[0]!,
+    pass = passOf(reader);
+  harness.withReducerTx(reader.auth, (ctx) => sayCrewReady(ctx, { pass }));
+  expect(show("currentInteriorCrew", harness.viewContext(reader.auth))).toBe(
+    "[]",
+  );
 });
 
 test("a crowded arrival reads occupied points once and the next search sees the new arrival", () => {

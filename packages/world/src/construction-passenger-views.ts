@@ -273,9 +273,13 @@ const support = createConstructionStandingSupport();
  * locations, so other decks' moving character rows do not invalidate this deck's crew.
  * Shared by every crew projection so they can never disagree about who is visible.
  */
-export function visibleInteriorBodies(ctx: Context) {
+export function visibleInteriorBodies(
+  ctx: Context,
+  /** People on a station whom the caller is told of in another way. */
+  apart?: ReturnType<typeof sharedCrew>,
+) {
   const a = currentActor(ctx),
-    onStation = a && visibleStationBodies(ctx, a);
+    onStation = a && visibleStationBodies(ctx, a, apart);
   if (onStation) return onStation;
   const l = a && ctx.db.constructionLocation.characterId.find(a.id);
   if (
@@ -329,6 +333,7 @@ export function visibleInteriorBodies(ctx: Context) {
 function visibleStationBodies(
   ctx: Context,
   a: NonNullable<ReturnType<typeof currentActor>>,
+  apart?: ReturnType<typeof sharedCrew>,
 ) {
   const place = stationPlace(ctx, a);
   if (!place) return undefined;
@@ -336,7 +341,12 @@ function visibleStationBodies(
   // Who is in sight is remembered for each person (#1858), so positions are read by the views that
   // show them.
   let sight: ReturnType<typeof stationSight> | undefined;
-  for (const person of stationPeople(ctx, place.stationId, place.hangarId))
+  for (const person of stationPeople(
+    ctx,
+    place.stationId,
+    place.hangarId,
+    apart && ((visit) => !apart(visit)),
+  ))
     if (
       person.body.id === a.id ||
       (sight ??= stationSight(ctx, place)).seesPerson(person)
@@ -347,8 +357,11 @@ function visibleStationBodies(
 /** The bodies of `visibleInteriorBodies` and, from space, the people behind the
  * open glass of a station nearby. Those belong to another place: their `shipId`
  * is the station. For drawing people only, never for reach, aim or items. */
-export function visibleBodiesToDraw(ctx: Context) {
-  const inside = visibleInteriorBodies(ctx),
+export function visibleBodiesToDraw(
+  ctx: Context,
+  apart?: ReturnType<typeof sharedCrew>,
+) {
+  const inside = visibleInteriorBodies(ctx, apart),
     actor = inside?.actor ?? currentActor(ctx);
   if (!actor) return undefined;
   const outside = stationPeopleSeenFromSpace(ctx);
@@ -359,15 +372,8 @@ export function visibleBodiesToDraw(ctx: Context) {
 /** Current same-deck bodies only; never account identities or inventory. Retained
  * disconnected/recovering bodies remain physically present and visible to crew. */
 export function currentInteriorCrew(ctx: Context) {
-  const visible = visibleBodiesToDraw(ctx);
-  if (!visible) return [];
-  const shared = sharedCrew(ctx);
-  return crewRows(
-    ctx,
-    shared
-      ? visible.bodies.filter(({ body }) => !shared.has(body.id))
-      : visible.bodies,
-  );
+  const visible = visibleBodiesToDraw(ctx, sharedCrew(ctx));
+  return visible ? crewRows(ctx, visible.bodies) : [];
 }
 export function crewRows(
   ctx: Pick<Context, "db">,

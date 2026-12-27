@@ -1129,8 +1129,8 @@ export async function crewPassSmoke(
     () => joined.ready && passes(watcher).length === 1 && raw.count() === 0n,
     "both in shared Wharf",
   );
-  const { pass } = passes(watcher)[0]!;
-  assert.equal(pass, passes(walker)[0]!.pass);
+  // The pass of the one who will leave, in the hands of the one who stays.
+  const { pass } = passes(walker)[0]!;
   const query = (key: string) =>
     "SELECT * FROM room_crew('" + key.replaceAll("'", "''") + "')";
   const stale = await ask(watcher, [query(pass)]);
@@ -1149,7 +1149,8 @@ export async function crewPassSmoke(
       await wait(
         () =>
           watcher.db.roomCrew.count() === 0n &&
-          passes(watcher)[0]?.pass !== pass,
+          passes(watcher).length === 1 &&
+          passes(watcher)[0]!.pass !== pass,
         "old subscription lost the entire room",
       );
       assert.equal(stranger.db.roomCrew.count(), 0n);
