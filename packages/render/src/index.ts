@@ -32,6 +32,7 @@ import {
   type Sphere,
 } from "./space-projection";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
+import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
@@ -238,6 +239,8 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
+import { createTornMachines } from "./torn-machines";
+import type { WallQuery } from "./hit-surface";
 import {
   createCombatFx,
   type BodyEffect,
@@ -402,6 +405,7 @@ import {
   type LiveLine,
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
+import { stationShadows } from "./ship-lamps/shadow-outlines";
 import { createShipLamps } from "./ship-lamps";
 import { bodyLampsOf, type LampBearer } from "./ship-lamps/bodies";
 import { createShipLampModels } from "./ship-lamps/models";
@@ -1748,6 +1752,17 @@ async function buildWorld(
         )
       : undefined;
   const mountEffects = createMountEffects(scene);
+  const struck = createStruckQuery({
+    hulls: () => remoteShips?.hulls(true) ?? [],
+    own: () =>
+      prefabBinding && !state.interior
+        ? { root: shipRoot, ...prefabBinding }
+        : undefined,
+    rocks: () => visibleBodies(performance.now()),
+    at: () => displayed,
+    station: (x, y) =>
+      !!options.sharedWorld?.placeAt?.(x, y, 2)?.includes("station"),
+  });
   const helmAim = createHelmAim();
   const trackHelm = (dt: number) =>
     helmAim.track(
@@ -1854,22 +1869,10 @@ async function buildWorld(
       [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
-        for (const { id, kind, x, y, height, radius } of rocks) {
-          const shade =
-            kind === "asteroid" ? environment.shadeOf(id, radius) * 0.9 : 0;
-          if (shade)
-            yield {
-              kind: "ball",
-              ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-              radius: shade,
-            };
-        }
-        for (const { x, y, height, radius } of environment.leavingRocks())
-          yield {
-            kind: "ball",
-            ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-            radius: radius * 0.9,
-          };
+        yield* environment.lampRocks(rocks);
+        yield* stationShadows(state.stations ?? [], stationExteriors.root);
+        yield* salvagePiles.shadows();
+        yield* mining.shadows();
       },
       camera.target,
       displayed,
@@ -2351,17 +2354,21 @@ async function buildWorld(
     });
   }
   // r001 weapon effects for every accepted combat action on this deck (local and remote).
+  const wallAhead: WallQuery = (...way) =>
+    (stationVessel
+      ? stationVessel.wall(state.constructionDeckId, ...way)
+      : prefabBeamClip?.wall(...way)) ?? Infinity;
   const fxPlayer = heldItem
     ? createVoxelFxPlayer(scene, shipRoot, {
         onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
-        wall: (...way) =>
-          (stationVessel
-            ? stationVessel.wall(state.constructionDeckId, ...way)
-            : prefabBeamClip?.wall(...way)) ?? Infinity,
+        wall: wallAhead,
       })
     : undefined;
+  const tornMachines =
+    fxPlayer &&
+    createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
   const fieldJolt = createFieldJolt();
@@ -3511,6 +3518,8 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
+    if (cabinShown || stationVessel)
+      tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     const jolted =
@@ -4071,10 +4080,6 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    if (lightLamps(wholeBodies, dt, frameStarted / 1000)) {
-      flightActiveSet.invalidate();
-      fastSnapshot?.invalidate();
-    }
     if (docksNow) {
       const { stationId } = docksNow,
         rooms = insideStation?.visible;
@@ -4179,6 +4184,8 @@ async function buildWorld(
           stationMounts: docks.mounts,
           tools: mining.tools,
           pixelsPerM: pixelsPerM(),
+          struck,
+          pieces: renderQuality.particles ? 1 : 0.4,
         },
       ) ||
       servicing ||
@@ -4194,6 +4201,10 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    if (lightLamps(bodies, dt, frameStarted / 1000)) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     // Behind the walls of a jump the picture becomes another one.
     if (environment.jumpCovers || !renderQuality.fade) appearances.settle();
     if (appearances.step(frameStarted)) {
@@ -4335,6 +4346,8 @@ async function buildWorld(
       presentationFrames.ready();
     }
   };
+  // Prepare the disabled fans too when the player enters with all lights off.
+  void prepareDrawsAhead(scene, shipLamps.prepare(), () => !scene.isDisposed);
   await remoteShips?.warmLocal();
   const gatedRenderFrame = guardTextureBindingFailure(
     createdEngine.active,

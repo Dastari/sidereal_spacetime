@@ -278,6 +278,7 @@ import SellShipToYardReducer from "./sell_ship_to_yard_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
 import SendChatReducer from "./send_chat_reducer";
 import SendRepairDronesReducer from "./send_repair_drones_reducer";
+import SensorPingReducer from "./sensor_ping_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
@@ -512,6 +513,7 @@ import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnScreenFeedsRow from "./own_screen_feeds_table";
+import OwnSensorPingRow from "./own_sensor_ping_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipAutopilotRow from "./own_ship_autopilot_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
@@ -608,6 +610,7 @@ import VisibleSalvageItemsRow from "./visible_salvage_items_table";
 import VisibleScreenLooksRow from "./visible_screen_looks_table";
 import VisibleScreenPeopleRow from "./visible_screen_people_table";
 import VisibleSecondHandRow from "./visible_second_hand_table";
+import VisibleSensorPingsRow from "./visible_sensor_pings_table";
 import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipCoversRow from "./visible_ship_covers_table";
@@ -1498,6 +1501,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScreenFeedsRow),
+  ownSensorPing: __table({
+    name: 'own_sensor_ping',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSensorPingRow),
   ownShipAtmosphere: __table({
     name: 'own_ship_atmosphere',
     indexes: [
@@ -2170,6 +2180,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSecondHandRow),
+  visibleSensorPings: __table({
+    name: 'visible_sensor_pings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleSensorPingsRow),
   visibleShieldImpacts: __table({
     name: 'visible_shield_impacts',
     indexes: [
@@ -2733,6 +2750,7 @@ const reducersSchema = __reducers(
   __reducerSchema("sell_shop_item", SellShopItemReducer),
   __reducerSchema("send_chat", SendChatReducer),
   __reducerSchema("send_repair_drones", SendRepairDronesReducer),
+  __reducerSchema("sensor_ping", SensorPingReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),

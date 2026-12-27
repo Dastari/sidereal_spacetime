@@ -25,6 +25,7 @@ import {
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
 import { areaRulesReader } from "./zones";
+import { addPingEchoes } from "./sensor-ping-plot";
 import { signalsFor } from "./scanner-signals";
 import {
   Range,
@@ -2050,6 +2051,12 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
   };
   return { shipId, characterId, rig, scan, now, identify };
 }
+export function workingScannerReach(ctx: ReadContext, shipId: string) {
+  const active = workingScanners(ctx, true);
+  return active?.shipId === shipId
+    ? Math.max(...active.scan.map((a) => a.rangeM))
+    : 0;
+}
 /** How far the best working scanner of the reader's ship reaches, whichever way it looks. 0 for none, and
  * for somebody who is outside. `at` is about where the ship is, for the rules of that area. */
 export function scannerRangeM(
@@ -2346,6 +2353,7 @@ export function ownScannerPlot(ctx: ReadContext) {
           station,
           // Chart key only: no game action takes it and it does not name the ship.
           // Going dark ends the old mark, so nobody can tell that it is the same ship (#1786).
+          pingedUntilMs: undefined,
           contactId: mark(
             !station && isRunningDark(ctx.db, id) ? `${id}|dark` : id,
           ),
@@ -2420,6 +2428,7 @@ export function ownScannerPlot(ctx: ReadContext) {
           ...UNKNOWN,
           channel: "Rock",
           station: false,
+          pingedUntilMs: undefined,
           contactId: mark("giant:" + row.id),
           x: Math.round(row.x / 100) * 100 || 0,
           y: Math.round(row.y / 100) * 100 || 0,
@@ -2441,6 +2450,7 @@ export function ownScannerPlot(ctx: ReadContext) {
     )
       echoes.push({
         ...{ ...UNKNOWN, channel: "EM", station: false },
+        pingedUntilMs: undefined,
         ...{ contactId: mark(place.id), ...roughly(place, source) },
       });
   for (const { body, motion } of bodies) {
@@ -2461,7 +2471,7 @@ export function ownScannerPlot(ctx: ReadContext) {
       sourceId: source.shipId,
       systemId: source.systemId,
       arcs,
-      echoes,
+      echoes: addPingEchoes(ctx, source, mark, echoes),
       gravity,
     },
   ];

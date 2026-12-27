@@ -226,11 +226,14 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
         : all[name],
   });
   /** Its engines just did this. */
-  const fire = (burn: { id: string; newtonSeconds: number }) =>
+  const fire = (
+    burn: { id: string; newtonSeconds: number },
+    reverseBurn?: ReadonlySet<string>,
+  ) =>
     recordFlightConsumption(
       { db: flying } as never,
       ctx.timestamp.microsSinceUnixEpoch / 50_000n,
-      [{ bodyId: "ship", actuators: [burn] }],
+      [{ bodyId: "ship", actuators: [burn], reverseBurn }],
     );
   const fuel = () => tanksOf(db, "ship").map((tank) => tank.remainingL);
   return { ctx, db, compile, tick, damage, device, charge, fire, fuel };
@@ -1742,6 +1745,48 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   expect(lit.fuel / plain.fuel).toBeCloseTo(1.8 * 1.6, 8);
   expect(lit.watts).toBeGreaterThan(plain.watts);
   expect(burn("brake", rated * 3).fuel).toBeCloseTo(plain.fuel * 3, 9);
+});
+
+test("a reverse RCS burn charges the cluster and leaves idle mains alone", () => {
+  const doc = prefabById("rj.m.marauder")!,
+    f = fixture(doc);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const jet = doc.mounts.find((m) => m.component.startsWith("rcs"))!;
+  const part = shipComponentCatalogFor(CATALOG.revision).components.find(
+    (c) => c.id === jet.component,
+  )!;
+  const rated = part.propulsion!.thrustKn * 1000 * 0.05;
+  f.db.constructionFlightFitting.insert({
+    id: "jet",
+    shipId: "ship",
+    sourceDeviceId: "mount-" + jet.id + "#aft",
+  });
+  f.db.shipAfterburner.insert({ shipId: "ship", mode: "" });
+  const burn = (lit: boolean) => {
+    f.db.shipAfterburner.shipId.update({
+      shipId: "ship",
+      mode: lit ? "burn" : "",
+    });
+    const left = () => f.fuel().reduce((a, b) => a + b, 0);
+    const before = left();
+    f.fire(
+      { id: "jet", newtonSeconds: rated * (lit ? 1.8 : 1) },
+      lit ? new Set(["jet"]) : undefined,
+    );
+    f.tick();
+    return {
+      fuel: before - left(),
+      watts: currentShipPower(f.ctx, "ship")!.demandW,
+    };
+  };
+  const plain = burn(false),
+    boosted = burn(true);
+  expect(boosted.fuel / plain.fuel).toBeCloseTo(1.8 * 1.6, 6);
+  expect(boosted.watts).toBeGreaterThan(plain.watts);
+  expect(burn(false).fuel).toBeCloseTo(plain.fuel, 8);
 });
 
 test("Light Touch saves the pilot's manoeuvring jets a quarter, and not the main drive", () => {

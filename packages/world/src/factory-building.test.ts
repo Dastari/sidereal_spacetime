@@ -28,6 +28,7 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
+import { payFromCrates } from "./building-metal";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -1583,4 +1584,33 @@ test("an engine of a large ship is made from what lies in the crates here, and l
     "crafted",
   );
   expect(collect).toThrow("Nothing lies in this slot");
+});
+
+test("an unavailable line cannot pay from a crate it did not debit", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 8 });
+  build([ORE[0]!]);
+  const line = lineRow()!;
+  const [crate] = db().factoryStore.by_line.filter(line.id);
+  give(owner, { "iron-ingot": 10 });
+  stow("iron-ingot", crate!.containerId);
+  const room = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find((r) => r.id === ROOM)!;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.factoryRun.lineId.delete(line.id);
+  });
+  expect(() =>
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      payFromCrates(
+        ctx as any,
+        access(ctx as any, ctx.timestamp.microsSinceUnixEpoch)!,
+        room,
+        line.deckId,
+        { "iron-ingot": -4 },
+      );
+    }),
+  ).toThrow("Cannot take goods");
+  expect(holds(crate!.containerId)).toBe(10);
 });

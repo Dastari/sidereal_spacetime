@@ -17,6 +17,7 @@ export type MissileEvent = {
   updatedMicros: bigint;
 };
 export type OrdnanceImpactEvent = {
+  shipId?: string;
   id: string;
   payload: string;
   x: number;
@@ -214,12 +215,11 @@ function drawImpact(
   const emp = row.payload === "emp",
     cluster = row.payload === "cluster";
   const tint = colour(row.payload);
-  const t = (now - b.start) / (reduced ? 235 : emp ? 820 : 690);
-  if (t >= 1) return false;
-  if (reduced) {
-    batch.flash(x, HEIGHT, z, 1.4 * scale, tint, 0.78 * (1 - t));
-    return true;
-  }
+  // A torpedo is not a larger firework: its wave also takes longer.
+  const slow = Math.max(0.8, Math.sqrt(Math.max(1, row.radiusM) / 7));
+  const t = (now - b.start) / ((emp ? 980 : 640) * slow);
+  // With reduced motion the still light of the impact says enough.
+  if (t >= 1 || reduced) return false;
   // Join the last received position to the server contact. No fabricated
   // trajectory for expired missiles or contacts outside the observed set.
   if (last && t < 0.11) {
@@ -260,24 +260,15 @@ function drawImpact(
   };
   pressure(front, fade * (emp ? 1.4 : 0.42), tint);
   if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, 0x60faff);
-  batch.flash(
-    x,
-    HEIGHT,
-    z,
-    Math.min(radius, 3.7 * scale) * (0.7 + t),
-    tint,
-    2.85 * fade * fade,
-  );
-  batch.flash(
-    x,
-    HEIGHT,
-    z,
-    Math.min(radius, 1.7 * scale),
-    0xfff8d2,
-    1.9 * fade ** 4,
-  );
+  // The rest of the burst is an impact like that of a gun (ship-impacts.ts).
+  if (!emp && !cluster) return true;
+  if (emp)
+    batch.flash(
+      ...([x, HEIGHT, z, Math.min(radius, 3.7 * scale) * (0.7 + t)] as const),
+      ...([tint, 1.9 * fade * fade] as const),
+    );
   const phase = Number(row.impactMicros % 997n) * 0.017;
-  const count = cluster ? 8 : emp ? 14 : 17;
+  const count = cluster ? 8 : 14;
   for (let i = 0; i < count; i++) {
     const angle = (i * Math.PI * 2) / count + phase;
     const dx = Math.sin(angle),
@@ -305,9 +296,8 @@ function drawImpact(
           fade,
         );
     } else {
-      const fraction = cluster ? Math.min(1, t * 2.6) : 1 - (1 - t) ** 2;
-      const distance = extent * fraction;
-      const tail = Math.min(distance, (cluster ? 1.28 : 1.88) * scale * fade);
+      const distance = extent * Math.min(1, t * 2.6);
+      const tail = Math.min(distance, 1.28 * scale * fade);
       batch.strip(
         Shape.Tracer,
         x + dx * (distance - tail),
@@ -317,23 +307,18 @@ function drawImpact(
         dz,
         tail,
         0.155 * scale,
-        cluster ? 0xffb640 : gold,
+        0xffb640,
         fade * 2.5,
       );
-      if (cluster) {
-        const age = t - 0.32 - (i % 3) * 0.049;
-        if (age >= 0 && age < 0.47) {
-          const flash = age / 0.47;
-          batch.flash(
-            x + dx * extent,
-            HEIGHT,
-            z + dz * extent,
-            Math.min(radius * 0.34, 1.4 * scale) * (0.6 + flash),
-            gold,
-            1.8 * (1 - flash) ** 2,
-          );
-        }
-      }
+      // Each small charge goes off by itself.
+      const age = (t - 0.3 - (i % 4) * 0.055) / 0.5;
+      if (age > 0 && age < 1)
+        batch.piece(
+          Shape.Fire,
+          ...([x + dx * extent, HEIGHT + 0.2, z + dz * extent] as const),
+          Math.min(radius * 0.3, 1.5 * scale) * (0.5 + 0.7 * age),
+          ...([angle, gold, age, (i * 0.37) % 1] as const),
+        );
     }
   }
   return true;
@@ -355,6 +340,8 @@ export function createOrdnance() {
     batch: CombatBatch,
     scale: number,
     reduced: boolean,
+    /** Told once for each burst, with the way that the missile came. */
+    land?: (event: OrdnanceImpactEvent, dx: number, dz: number) => void,
   ) => {
     for (const event of events) {
       if (impacts.get(event.id) === event.impactMicros) continue;
@@ -379,8 +366,12 @@ export function createOrdnance() {
       )
         continue;
       if (blasts.length >= 24) blasts.shift();
-      if (!reduced && event.payload !== "emp")
-        smoke.burst(event, event.radiusM, now);
+      const speed = last ? Math.hypot(last.vx, last.vy) : 0;
+      land?.(
+        event,
+        speed ? last!.vx / speed : 0,
+        speed ? -last!.vy / speed : 1,
+      );
       batch.fog.blast(
         ...([event.x, event.y, Math.max(3, event.radiusM * 0.8)] as const),
         event.payload === "emp" ? 0.55 : 1,
