@@ -40,6 +40,17 @@ interface Trouble extends Spot {
   /** Whose it is, to take it off again. */
   of: object;
 }
+/** The light of one engine, told anew in every frame it burns. */
+interface Lamp {
+  root: TransformNode;
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  colour: number;
+  power: number;
+}
+const MOST_LAMPS = 160;
 interface Later {
   at: number;
   run(now: number): void;
@@ -69,6 +80,8 @@ function create() {
     later: Later[] = [],
     /** When the last shot that flies at a ship is there. */
     landing = new WeakMap<TransformNode, number>();
+  const lamps: Lamp[] = [];
+  let lit = 0;
   let serial = 0,
     frame = { x: 0, y: 0 };
   const place = { x: 0, y: 0, z: 0, outX: 0, outZ: 0 };
@@ -132,6 +145,23 @@ function create() {
     },
     get busy() {
       return impacts.size + troubles.length + later.length > 0;
+    },
+    lamp(
+      ...[root, x, y, z, size, { r, g, b }, power]: [
+        root: TransformNode,
+        x: number,
+        y: number,
+        z: number,
+        size: number,
+        colour: { r: number; g: number; b: number },
+        power: number,
+      ]
+    ) {
+      if (lit >= MOST_LAMPS || power < 0.01) return;
+      const lamp = (lamps[lit++] ??= {} as Lamp),
+        byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
+      Object.assign(lamp, { root, x, y, z, size, power });
+      lamp.colour = (byte(r) << 16) | (byte(g) << 8) | byte(b);
     },
     /** Takes off what belongs to somebody: repaired, or out of sight. */
     end(of: object) {
@@ -229,6 +259,20 @@ function create() {
       for (let i = later.length - 1; i >= 0; i--)
         if (now >= later[i]!.at) later.splice(i, 1)[0]!.run(now);
       const s = scale ** 0.5;
+      for (let i = 0; i < lit; i++) {
+        const { root, x, y, z, size, colour, power } = lamps[i]!;
+        if (root.isDisposed() || !root.isEnabled()) continue;
+        const c = Math.cos(root.rotation.y),
+          q = Math.sin(root.rotation.y);
+        batch.piece(
+          Shape.Wash,
+          root.position.x + c * x + q * z,
+          root.position.y + y + size * 0.3,
+          root.position.z - q * x + c * z,
+          ...([size, 0, colour, power, 0] as const),
+        );
+      }
+      lit = 0;
       for (let i = troubles.length - 1; i >= 0; i--) {
         const one = troubles[i]!,
           t = now - one.start;

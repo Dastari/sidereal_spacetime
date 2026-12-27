@@ -44,6 +44,7 @@ import {
 import { fogShine } from "../environment/fog-shine";
 import { fogStir } from "../environment/fog-stir";
 import { engineLight } from "../structure/switch";
+import { shipFx } from "../ship-breaks";
 import {
   EMBER_DENSITY,
   EMBER_LAMP,
@@ -370,13 +371,17 @@ export function prefabExhaustActuator(
   return compilePrefabExhaustBindings(doc, catalog).resolve(sourceId);
 }
 
-/** Jet shape for a throttle: width factor and length in nozzle radii. Pure. */
-export function exhaustShape(kind: ExhaustKind, throttle: number) {
-  const t = Math.max(0, Math.min(1, throttle));
-  if (kind === "rcs") return { width: 0.9 + 0.5 * t, length: 3 + 12 * t };
-  if (kind === "reverser")
-    return { width: 0.55 + 0.25 * t, length: 1.5 + 4 * t };
-  return { width: 0.8 + 0.35 * Math.sqrt(t), length: 2 + 11 * t };
+/** Width of a jet in nozzle radii. */
+export function exhaustWidth(kind: ExhaustKind, t: number) {
+  if (kind === "rcs") return 1.5 + 0.7 * t;
+  if (kind === "reverser") return 0.55 + 0.25 * t;
+  return 0.82 + 0.4 * Math.sqrt(t);
+}
+/** Length of a jet in nozzle radii. Full thrust stands out from half: the flame grows faster than the throttle. */
+export function exhaustLength(kind: ExhaustKind, t: number) {
+  if (kind === "rcs") return 6 + 17 * t;
+  if (kind === "reverser") return 1.5 + 4 * t;
+  return 2 + 8 * t + 9 * t * t;
 }
 
 /** Own ship: `own_authored_flight_actuators` rows (placedObjectId `<shipId>:<sourceId>`). */
@@ -900,6 +905,8 @@ export function createShipExhaust(
     heat = 0,
     ember = 0;
   const puff = cold.emissiveColor.clone();
+  const fx = shipFx(scene),
+    stern = qualityOf(scene).exhaust;
   const shine = fogShine(scene),
     stir = fogStir(scene),
     middle = new Vector3(),
@@ -1052,18 +1059,8 @@ export function createShipExhaust(
         e.node.position.set(j.nozzleX, j.height, -j.nozzleY);
         // Local +Z (the jet) points along the plan exhaust (x, y) -> Babylon (x, -y).
         e.node.rotation.y = Math.atan2(j.exhaustX, -j.exhaustY);
-        let shapeWidth: number;
-        let shapeLength: number;
-        if (j.kind === "rcs") {
-          shapeWidth = 0.9 + 0.5 * t;
-          shapeLength = 3 + 12 * t;
-        } else if (j.kind === "reverser") {
-          shapeWidth = 0.55 + 0.25 * t;
-          shapeLength = 1.5 + 4 * t;
-        } else {
-          shapeWidth = 0.8 + 0.35 * Math.sqrt(t);
-          shapeLength = 2 + 11 * t;
-        }
+        let shapeWidth = exhaustWidth(j.kind, t),
+          shapeLength = exhaustLength(j.kind, t);
         if (e.profile) {
           shapeLength *= e.profile.length;
           shapeWidth *= e.profile.width;
@@ -1078,6 +1075,20 @@ export function createShipExhaust(
         const out = Math.min(1, t / 0.14);
         const w = j.radius * shapeWidth * (0.5 + 0.5 * out + 0.22 * e.kick);
         const baseLen = j.radius * shapeLength * out * (1 + 0.32 * e.kick);
+        // Its light lies on the stern and on whatever is near.
+        if (stern && j.kind !== "reverser") {
+          const c = (j.kind === "rcs" ? cold : hot).emissiveColor,
+            size = j.kind === "rcs" ? w * 7 : w * 3.1 + baseLen * 0.22;
+          if (size > 0.5)
+            fx.lamp(
+              shipFrame,
+              ...([j.nozzleX + j.exhaustX * baseLen * 0.16, j.height] as const),
+              -(j.nozzleY + j.exhaustY * baseLen * 0.16),
+              ...([size, c] as const),
+              (j.kind === "rcs" ? 0.3 : 0.2 + 0.24 * t + 0.2 * e.kick) *
+                (1 - 0.9 * dark),
+            );
+        }
         const timePhase = nowMs * 0.037;
         for (let k = 0; k < e.jets.length; k++) {
           const jet = e.jets[k];
