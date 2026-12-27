@@ -266,6 +266,7 @@ const UPPER_BODY_ACTIONS = new Set<VoxelCrewAction>([
   "wave",
   "point",
   "thumbs_up",
+  "stagger" as VoxelCrewAction,
 ]);
 
 export function voxelCrewActionLayer(
