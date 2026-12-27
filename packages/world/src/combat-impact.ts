@@ -1,3 +1,4 @@
+import { inSomeonesArms } from "./cargo-in-beam";
 import { furnishingState } from "./ship-furnishings-tables";
 /**
  * Authoritative end point of an accepted handheld shot. The server casts the beam from the
@@ -93,7 +94,11 @@ function standingAboard(
     ...cargoBeamObjects(
       [
         ...(ctx.db.shipCargoContainer?.by_ship.filter(instance.id) ?? []),
-      ].filter((row) => deckId === undefined || row.deckId === deckId),
+      ].filter(
+        (row) =>
+          (deckId === undefined || row.deckId === deckId) &&
+          !inSomeonesArms(ctx.db, row.id),
+      ),
       instancePrefabOrigin(instance),
     ),
     ...factoryCover(ctx, instance.id, deckId),

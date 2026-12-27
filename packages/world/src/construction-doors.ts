@@ -1,3 +1,4 @@
+import { inSomeonesArms } from "./cargo-in-beam";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -249,7 +250,7 @@ const shipCratesOn = (
   deckId: string,
 ) =>
   [...(ctx.db.shipCargoContainer?.by_ship.filter(instanceId) ?? [])].filter(
-    (c) => c.deckId === deckId,
+    (c) => c.deckId === deckId && !inSomeonesArms(ctx.db, c.id),
   );
 
 /**

@@ -10,6 +10,7 @@
  *   berthed, active airlock, crew standing where a wall/piece would stand,
  *   active ship build queue, factory lines, repair bay jobs, depot refuelling, or cargo transfers).
  */
+import { letGoAboard } from "./crew-carry";
 import { insertPart } from "./ship-parts-kept";
 import {
   SenderError,
@@ -531,6 +532,7 @@ export function applyPublishedShipDesign(
     fail("The game does not have this published ship design");
   const ship =
     db.ship.id.find(shipId) ?? fail("That ship is not there any more");
+  letGoAboard(ctx, shipId);
   const name = ship.name || "The ship without a name";
   const instance =
     db.constructionInstance.id.find(shipId) ??

@@ -5,6 +5,7 @@ import {
   readGroundPlacement,
   writeGroundPlacement,
 } from "@sidereal/sim/ground-placement";
+import { inSomeonesArms } from "./cargo-in-beam";
 import { readCargo } from "./scoped-inventory-authority";
 import { resolveCargoAccess } from "./scoped-inventory";
 import { stationPlace } from "./station-visit";
@@ -66,6 +67,7 @@ export function createGroundAccess(ctx: Context, actor: Actor, nowMicros = 0n) {
     const placement = readGroundPlacement(binding.placementId);
     if (
       !placement ||
+      inSomeonesArms(ctx.db, container.id) ||
       container.shipId !== actor.shipId ||
       container.parentItemId ||
       container.carried

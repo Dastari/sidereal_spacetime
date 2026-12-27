@@ -1,4 +1,5 @@
 import { gradedMaterial } from "@sidereal/content/material-stock";
+import { inSomeonesArms } from "./cargo-in-beam";
 import { isTestCopy, refuseMixedStacks } from "./armoury";
 import { keepStackMarks, restrictedSource, stackMark } from "./stack-marks";
 import { SenderError, t } from "spacetimedb/server";
@@ -464,6 +465,7 @@ export function groundItemsInSight(ctx: ReadContext) {
     if (c.parentItemId || c.carried) continue;
     const binding = ctx.db.storageBinding.containerId.find(c.id);
     if (!binding || !binding.placementId.startsWith("ground:")) continue;
+    if (inSomeonesArms(ctx.db, c.id)) continue;
     const placement = readGroundPlacement(binding.placementId);
     if (
       !placement ||
@@ -590,7 +592,8 @@ export function pickupGroundItem(
         item.containerId !== container.id ||
         item.equipmentSlot ||
         container.parentItemId ||
-        container.carried
+        container.carried ||
+        inSomeonesArms(ctx.db, container.id)
       )
         throw new SenderError("Ground item is no longer available");
       const currentContainerRevision = containerScope?.revision ?? 1n;

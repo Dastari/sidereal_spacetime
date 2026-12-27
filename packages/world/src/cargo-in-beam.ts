@@ -6,6 +6,7 @@ import {
 } from "@sidereal/sim/cargo-containers";
 
 type Jobs = {
+  crewCarry?: { subjectId: { find(id: string): unknown } };
   shipHoldCrane?: {
     containerId: { find(id: string): unknown };
     shipId: {
@@ -39,8 +40,12 @@ type Jobs = {
   };
 };
 
-export const CRATE_IN_BEAM = "A crane or tractor beam holds this crate";
+export const CRATE_IN_BEAM = "Somebody, a crane or a tractor beam holds this";
+/** In the arms of somebody: its rows still say where it stood before (crew-carry.ts). */
+export const inSomeonesArms = (db: unknown, subjectId: string) =>
+  !!(db as Jobs).crewCarry?.subjectId.find(subjectId);
 export const crateInStationBeam = (db: unknown, containerId: string) =>
+  inSomeonesArms(db, containerId) ||
   !!(db as Jobs).stationBeamJob?.containerId?.find(containerId) ||
   !!(db as Jobs).shipHoldCrane?.containerId.find(containerId);
 

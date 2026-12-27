@@ -412,7 +412,11 @@ function resolveTractorTarget(
     if (!container || container.carried || container.shipId !== pose.shipId)
       return { status: "missing" };
     const binding = ctx.db.storageBinding?.containerId.find(container.id);
-    if (!binding || !binding.placementId.startsWith("ground:"))
+    if (
+      !binding ||
+      !binding.placementId.startsWith("ground:") ||
+      crateInStationBeam(ctx.db, binding.containerId)
+    )
       return { status: "missing" };
     const placement = readGroundPlacement(binding.placementId);
     if (
