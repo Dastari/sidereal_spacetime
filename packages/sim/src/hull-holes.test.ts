@@ -93,3 +93,30 @@ test("broken cells side by side are one hole", () => {
   expect(hullHoles([cell(0), cell(1), cell(3)])).toHaveLength(1);
   expect(hullHoles([cell(0), cell(4), cell(9, 0.2)])).toHaveLength(2);
 });
+
+test.each(["fed.s.sentinel", "rj.s.jackal-plan", "fed.l.bastion-plan"])(
+  "concentrated fire cuts four separate plates on %s before passing through",
+  (id) => {
+    const hull = prefabEvaModel(
+      prefabById(id)!,
+      defaultPrefabComponentCatalog(),
+    );
+    const cells = new Map<string, VoxelCoord & { integrity: number }>();
+    const shoot = () =>
+      settleHullHit(
+        hull,
+        [0, 0],
+        ARMOUR_HP.hull,
+        cells.values(),
+        [0, -1],
+        true,
+      )!;
+    for (let i = 1; i <= 4; i++) {
+      const shot = shoot();
+      expect(shot.absorbed).toBe(ARMOUR_HP.hull);
+      cells.set(voxelCellKey(shot.cell), { ...shot.cell, integrity: 0 });
+      expect(hullHoles(cells.values())).toHaveLength(i);
+    }
+    expect(shoot()).toMatchObject({ absorbed: 0, penetration: ARMOUR_HP.hull });
+  },
+);

@@ -16,6 +16,7 @@ import {
   type ControlLineChannel,
   type ControlPart,
 } from "@sidereal/sim/component-control";
+import { machineOfLane } from "@sidereal/sim/factory";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
@@ -428,7 +429,9 @@ export function shipControl(
   const drawing = [
     ...steps.values(),
     ...production
-      .filter((e) => e.id.startsWith("machine:"))
+      .filter(
+        (e) => e.id.startsWith("machine:") && machineOfLane(e.id) === e.id,
+      )
       .map((e) => ({
         step: "production" as const,
         dark: e.missing[0] === SHIP_POWER_STOP.title,

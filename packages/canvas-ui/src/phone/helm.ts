@@ -1,4 +1,6 @@
+import { pingReading } from "../ship-hud";
 import { warnings } from "./access";
+import { shipSpeed } from "../helm-strip";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
 import { drawText, nameText } from "../kit/display/text";
@@ -126,8 +128,7 @@ export function helm(p: Play) {
     drawText(
       ui,
       (s.heading === undefined ? "" : Math.round(s.heading) + "°    ") +
-        Math.round(s.speed ?? 0) +
-        " m/s",
+        shipSpeed(s.speed ?? 0),
       speed.x + speed.w / 2,
       speed.y + 12,
       {
@@ -277,6 +278,10 @@ export function helm(p: Play) {
         ship.defense.enabled ? "Defense off" : "Defense on",
         m.defense,
       ]);
+    if (ship.ping && m.ping) {
+      const { disabled, note } = pingReading(ship.ping);
+      orders.push(["ping", disabled ? note : "Sensor ping", m.ping, disabled]);
+    }
     if (ship.dark && m.dark) orders.push(["dark", "Run dark", m.dark]);
     for (const k of ["front", "spot"] as const)
       if (ship.lamps?.[k] !== undefined)

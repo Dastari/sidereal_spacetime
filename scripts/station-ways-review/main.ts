@@ -19,9 +19,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import {
   drawStationLiftPanel,
-  drawStationWayNotice,
   type StationWayNotice,
 } from "@sidereal/canvas-ui/station-lift";
+import { drawStationWayNotice } from "@sidereal/canvas-ui/way-notice";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
