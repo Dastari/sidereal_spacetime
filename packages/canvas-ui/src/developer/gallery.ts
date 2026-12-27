@@ -9,6 +9,7 @@ import {
   createDeveloperHistory,
   createDeveloperNameDialog,
   createDeveloperReview,
+  createDeveloperWordsDialog,
   drawDeveloperGhost,
   drawDeveloperPlacing,
 } from "./change";
@@ -2041,6 +2042,55 @@ const screenEffectsPage: KitPage = {
   },
 };
 
+const wordsPage: KitPage = {
+  id: "words",
+  title: "What a design says",
+  create(ui) {
+    const dialog = createDeveloperWordsDialog(ui, "sample-words");
+    const said = {
+      role: "Light hauler",
+      faction: "Independent",
+      description:
+        "A small ship for one or two people, with a cargo grid behind the cockpit.",
+    };
+    const change = (key: keyof typeof said) => (value: string) => {
+      said[key] = value;
+      ui.invalidate();
+    };
+    return ({ area: r }) => {
+      drawButton(
+        ui,
+        "sample-words-open",
+        "Role and text",
+        { ...r, w: 180, h: 40 },
+        dialog.open,
+      );
+      dialog.draw({
+        title: "What the design says",
+        acceptLabel: "Keep it",
+        accept: nothing,
+        closed: nothing,
+        fields: [
+          {
+            ...{ id: "role", label: "Role", value: said.role, max: 40 },
+            change: change("role"),
+          },
+          {
+            ...{ id: "faction", label: "Maker", value: said.faction, max: 40 },
+            change: change("faction"),
+          },
+          {
+            ...{ id: "description", label: "Description", long: true },
+            ...{ value: said.description, max: 400 },
+            change: change("description"),
+          },
+        ],
+      });
+      return 60;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   parts,
   changes,
@@ -2054,5 +2104,6 @@ export const pages: readonly KitPage[] = [
   vesselsPage,
   stationPage,
   walkPage,
+  wordsPage,
   screenEffectsPage,
 ];
