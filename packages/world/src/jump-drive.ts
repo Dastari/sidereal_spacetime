@@ -64,7 +64,6 @@ import {
   isQuantumTankSize,
   stepJumpDriveSequence,
   virtualJumpDriveMassKg,
-  type JumpArrivalObstacle,
   type JumpDrivePhase,
   type QuantumTankSize,
 } from "@sidereal/sim/jump-drive";
@@ -73,8 +72,8 @@ import { requireMovable } from "./own-station";
 import type world from "./index";
 import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
-import { rockInCircle } from "./asteroid-fields";
-import { onPlane } from "@sidereal/sim/rock-bands";
+import { arrivalObstaclesIn, freeOfRocks, shipRadiusOf } from "./jump-arrival";
+export { CONVOY_GAP_M, shipRadiusOf } from "./jump-arrival";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
@@ -84,7 +83,7 @@ import { isQuantumTankDestroyed } from "./jump-drive-parts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf } from "./ship-motion";
 import {
   archiveJson,
   priorOperation,
@@ -112,7 +111,7 @@ const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
 const MAX_RECEIPTS_PER_ACTOR = 256;
 const MAX_DRIVES_PER_TICK = 64;
 const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
-const DEFAULT_SHIP_RADIUS_M = 20;
+
 const CREW_RADIUS_M = 0.3;
 
 function deckZeroIdOf(
@@ -197,16 +196,6 @@ function shipSizeClassOf(
   shipId: string,
 ): string | undefined {
   return shipPrefabBinding(db, shipId)?.doc.sizeClass;
-}
-
-/** So much space stays between the hulls of a convoy when it comes out. One ship is out a moment
- * before the other and flies on, so the last look before that asks for less. */
-export const CONVOY_GAP_M = 40;
-export function shipRadiusOf(
-  db: Pick<Context["db"], "constructionInstance">,
-  shipId: string,
-): number {
-  return shipPrefabBinding(db, shipId)?.eva.radiusM ?? DEFAULT_SHIP_RADIUS_M;
 }
 
 /**
@@ -413,58 +402,6 @@ export function nearJumpExclusion(
   }
   return undefined;
 }
-
-function arrivalObstaclesIn(
-  db: Pick<
-    Context["db"],
-    | "shipWorldMotion"
-    | "constructionInstance"
-    | "stationPlanHost"
-    | "transitGateStructure"
-    | "systemBody"
-    | "bodyWorldMotion"
-    | "fieldAsteroid"
-  >,
-  systemId: string,
-  selfShipId: string,
-  /** The ships of its convoy come out beside it: they only must not touch. */
-  convoy: readonly string[] = [],
-): JumpArrivalObstacle[] {
-  const obstacles: JumpArrivalObstacle[] = [];
-  for (const other of shipMotionsIn(db, systemId)) {
-    if (other.shipId === selfShipId) continue;
-    obstacles.push({
-      x: other.x,
-      y: other.y,
-      clearanceM:
-        shipRadiusOf(db, other.shipId) +
-        (convoy.includes(other.shipId) ? CONVOY_GAP_M / 8 : 150),
-    });
-  }
-  for (const host of db.stationPlanHost.by_system.filter(systemId)) {
-    if (host.stage === "off") continue;
-    obstacles.push({ x: host.x, y: host.y, clearanceM: 450 });
-  }
-  for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
-    obstacles.push({ x: gate.x, y: gate.y, clearanceM: 450 });
-  }
-  for (const body of db.systemBody.by_system.filter(systemId)) {
-    const at = db.bodyWorldMotion.bodyId.find(body.id);
-    if (!at) continue;
-    obstacles.push({ x: at.x, y: at.y, clearanceM: body.radius + 500 });
-  }
-  for (const rock of db.fieldAsteroid.by_system.filter(systemId)) {
-    if (!onPlane(rock)) continue;
-    obstacles.push({ x: rock.x, y: rock.y, clearanceM: rock.radius + 100 });
-  }
-  return obstacles;
-}
-
-/** No rock of an asteroid field within 100 m of the ship. */
-const freeOfRocks =
-  (db: Context["db"], systemId: string, shipRadiusM: number) =>
-  (at: { x: number; y: number }) =>
-    !rockInCircle(db, systemId, at, shipRadiusM + 100);
 
 // ------------------------------------------------------------------ install / dev helper
 

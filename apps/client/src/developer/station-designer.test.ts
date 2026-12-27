@@ -222,8 +222,12 @@ test("place a staffed counter, move and turn it, then remove it", () => {
   ghost.place([92, 92]);
   const counter = d.plan().fixtures.find((f) => f.connection === "weapons")!;
   expect(counter.at).toEqual([92, 92]);
-  d.tool("move-work");
+  expect(d.designer.tools().some((t) => t.id === "copy-work")).toBe(false);
+  d.add("work-counter-weapons");
   d.designer.place()!.place([92, 90]);
+  expect(
+    d.plan().fixtures.filter((f) => f.connection === "weapons"),
+  ).toMatchObject([{ id: counter.id, at: [92, 90] }]);
   d.tool("turn");
   expect(d.refused.at(-1)).toMatch(/door .* blocked/);
   d.tool("move-work");
@@ -235,4 +239,33 @@ test("place a staffed counter, move and turn it, then remove it", () => {
   });
   d.tool("remove");
   expect(d.plan().fixtures.some((f) => f.id === counter.id)).toBe(false);
+});
+
+test("copying a working machine gives it a separate mark and keeps its rotation", () => {
+  const d = desk();
+  d.choose({ kind: "room", id: "h1" });
+  d.add("work-machine-smelter");
+  d.designer.place()!.place([2.5, 106.5]);
+  const first = d.pick()!;
+  expect(first.kind).toBe("fixture");
+  d.tool("copy-work");
+  const ghost = d.designer.place()!;
+  expect(ghost.shape([2.5, 106.5]).reason).toBeTruthy();
+  const room = d.plan().rooms.find((r) => r.id === "h1")!;
+  const [x0, y0, x1, y1] = room.rect;
+  for (let x = x0 + 2; x < x1; x += 2)
+    for (let y = y0 + 2; y < y1; y += 2) {
+      if (ghost.shape([x, y]).reason) continue;
+      ghost.place([x, y]);
+      expect(d.pick()!.id).not.toBe(first.id);
+      expect(
+        d
+          .plan()
+          .fixtures.filter(
+            (f) => f.kind === "work-machine" && f.connection === "smelter",
+          ),
+      ).toHaveLength(2);
+      return;
+    }
+  throw Error("No free floor for the copy");
 });

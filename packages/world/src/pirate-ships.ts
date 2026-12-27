@@ -47,6 +47,7 @@ import { cratesOnGrid } from "./grid-storage";
 import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
+import { onPirateApproach } from "./pirate-passage";
 import { REPLACEMENTS, stockAt } from "./pirate-loot";
 export { stockAt } from "./pirate-loot";
 import { needsPatrol, PIRATE_BASES, tooSmallFor } from "./pirate-bases";
@@ -211,12 +212,24 @@ export function playersIn(ctx: Context, systemId: string) {
 export type Players = ReturnType<typeof playersIn>;
 
 /** Whoever is here is left alone: a gate with its depot, and every station. */
-function quietPlace(db: Context["db"], systemId: string, at: Fix) {
+function quietPlace(
+  db: Context["db"],
+  systemId: string,
+  at: Fix,
+  traffic?: { shipId: string; shotFirst: boolean },
+) {
   if (apart(at, ACUBENS.gate) < PIRATES.gateM) return true;
   for (const gate of db.transitGateStructure.by_system.filter(systemId))
     if (apart(at, gate) < PIRATES.gateM) return true;
   for (const host of db.stationPlanHost.by_system.filter(systemId))
-    if (host.stage !== "off" && apart(at, host) < PIRATES.stationM) return true;
+    if (host.stage !== "off" && apart(at, host) < PIRATES.stationM) {
+      if (!traffic || host.stationId !== "nelcynda") return true;
+      if (
+        !traffic.shotFirst &&
+        onPirateApproach(db, { ...at, systemId, shipId: traffic.shipId })
+      )
+        return true;
+    }
   return false;
 }
 
@@ -459,7 +472,12 @@ export function stepPirates(ctx: Context, previous: bigint | undefined) {
     if (!holdsTrigger(Number(now - at.stageMicros) / 1e6)) continue;
     const target = shipMotionOf<ShipMotionRow>(db, at.targetShipId),
       ship = shipMotionOf<ShipMotionRow>(db, at.shipId);
-    if (target && ship && apart(ship, target) <= CAPTAIN.seesM)
+    if (
+      target &&
+      ship &&
+      apart(ship, target) <= CAPTAIN.seesM &&
+      (at.laneShooters.includes(target.shipId) || !onPirateApproach(db, target))
+    )
       fireAtPart(ctx, ship, target.shipId, aimOf(db, at, target));
   }
   if (second)
@@ -495,6 +513,10 @@ function think(
   )
     return goHome(ctx, row);
 
+  const laneShooters = row.laneShooters.filter((id) => {
+    const other = shipMotionOf<ShipMotionRow>(db, id);
+    return other && onPirateApproach(db, other);
+  });
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
     fights = row.stage === "attack" || row.stage === "warning";
@@ -503,12 +525,12 @@ function think(
     const id = other.shipId,
       far = apart(ship, other),
       current = fights && id === row.targetShipId,
-      shotFirst = id === shooter;
+      shotFirst = id === shooter || laneShooters.includes(id);
     if (
       id === shipId ||
       apart(other, base) >
         PIRATES.areaM + (current || shotFirst ? PIRATES.followM : 0) ||
-      quietPlace(db, ship.systemId, other) ||
+      quietPlace(db, ship.systemId, other, { shipId: id, shotFirst }) ||
       isShipLockedInTransit(db, id) ||
       isShipDestroyed(ctx, id) ||
       // That is enough.
@@ -584,11 +606,12 @@ function think(
     stage !== row.stage ||
     targetShipId !== row.targetShipId ||
     aimAt !== row.aimAt ||
+    laneShooters.length !== row.laneShooters.length ||
     aloneMicros !== row.aloneMicros
   )
     db.pirateShip.shipId.update({
       ...row,
-      ...{ stage, targetShipId, aimAt, stageMicros, aloneMicros },
+      ...{ stage, targetShipId, aimAt, stageMicros, aloneMicros, laneShooters },
     });
   // Without a reactor the last hit has settled it already.
   if (stage === "beaten" && row.stage !== "beaten")
@@ -657,6 +680,7 @@ function sendShip(
   armCrewShip(ctx, shipId, true);
   db.pirateBase.id.update({ ...row, ...left, stock: left.stock - 1 });
   db.pirateShip.insert({
+    laneShooters: [],
     ...{ shipId, baseId: row.id, stage: "patrol", stageMicros: now },
     ...{ targetShipId: "", aimAt: "", stuckMicros: 0n, aloneMicros: 0n },
   });

@@ -119,6 +119,7 @@ export type LeftSafety =
       readonly fromMicros?: string;
     };
 export interface LookAnswer {
+  readonly visitor?: boolean;
   readonly micros: string;
   readonly tick: string;
   readonly left?: LeftSafety;

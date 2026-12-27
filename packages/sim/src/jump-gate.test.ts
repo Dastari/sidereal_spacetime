@@ -5,6 +5,7 @@ import {
   gateAdvice,
   gateApproach,
   gateFare,
+  gateSizeAdvice,
   gatePull,
   gateThrow,
   gateBeside,
@@ -144,4 +145,12 @@ it("asks for the fare at home, and lets everybody home", () => {
   });
   expect(gateFare(fares, "L", "far", 40)).toEqual({ fare: 40, short: 0 });
   expect(gateFare(fares, "L", "far", 900)).toEqual({ fare: 300, short: 0 });
+});
+
+it("uses both ends for ship size independently of fare", () => {
+  const { halves, ring, wild } = GATE_LOOKS;
+  expect(gateSizeAdvice(halves!, "L", ring!)).toBeUndefined();
+  expect(gateSizeAdvice(halves!, "XL")).toContain("size L");
+  expect(gateSizeAdvice(halves!, "L", wild!)).toContain("size M");
+  expect(gateSizeAdvice(wild!, "M")).toBeUndefined();
 });

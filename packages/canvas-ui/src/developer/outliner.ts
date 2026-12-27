@@ -1,3 +1,8 @@
+import {
+  choiceRowHeight,
+  drawSwitch,
+  type SwitchProps,
+} from "../kit/choices/toggles";
 import type { Selection } from "../kit/data/selection";
 import { createTree, type TreeItem } from "../kit/data/tree";
 import type { CollectionStatus } from "../kit/data/paint";
@@ -20,6 +25,7 @@ export interface DeveloperOutlinerProps {
   readonly goTo: (id: string) => void;
   readonly load?: (node: TreeItem) => Promise<unknown>;
   readonly status?: CollectionStatus;
+  readonly preference?: SwitchProps;
   /** Left out while nothing can be changed. */
   readonly add?: { readonly label: string; readonly run: () => void };
 }
@@ -98,7 +104,16 @@ export function createDeveloperOutliner(
           selection: new Set(p.selected ? [p.selected] : []),
         };
       const top = used + 8,
-        foot = p.add ? 44 : 0;
+        foot =
+          (p.add ? 44 : 0) +
+          (p.preference ? choiceRowHeight(ui, p.preference) + 4 : 0);
+      if (p.preference)
+        drawSwitch(
+          ui,
+          id + "-preference",
+          { ...body, y: body.y + body.h - foot },
+          p.preference,
+        );
       if (p.add)
         drawButton(
           ui,

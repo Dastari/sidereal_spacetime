@@ -40,27 +40,32 @@ export function drawRendererSetting(
       blocked: controls ? undefined : "Not available on this device.",
       controlWidth: 260,
       control: (box) =>
-        drawSegmented(ui, "graphics-renderer", box, {
-          label: "Renderer",
-          options: RENDER_BACKEND_CHOICES.map((value) => ({
-            value,
-            label: renderBackendLabel(value),
-          })),
-          value: state?.requested ?? "auto",
-          disabled: !controls,
-          change: (value) => controls?.set(value),
-        }),
+        (ui.phone?.graphicChoices ?? drawSegmented)(
+          ui,
+          "graphics-renderer",
+          box,
+          {
+            label: "Renderer",
+            options: RENDER_BACKEND_CHOICES.map((value) => ({
+              value,
+              label: renderBackendLabel(value),
+            })),
+            value: state?.requested ?? "auto",
+            disabled: !controls,
+            change: (value) => controls?.set(value),
+          },
+        ),
     });
   if (controls && state?.reloadRequired) {
     drawButton(
       ui,
       "graphics-renderer-apply",
       "Reload game to apply",
-      { x: r.x, y: y + 10, w: Math.min(r.w, 260), h: 38 },
+      { x: r.x, y: y + 10, w: Math.min(r.w, 260), h: ui.phone ? 48 : 38 },
       controls.apply,
       { variant: "primary", icon: "refresh" },
     );
-    y += 48;
+    y += ui.phone ? 58 : 48;
   }
   return y - r.y;
 }

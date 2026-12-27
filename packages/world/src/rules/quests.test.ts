@@ -634,6 +634,34 @@ describe("the work of the people on the stations", () => {
   });
 });
 
+test("a port arrival carries the reply once, without the ordinary introduction", () => {
+  Object.assign(w.db.stationPlanHost.stationId.find(STATION), {
+    planId: "nelcynda",
+    planRevision: 1,
+    stage: "public",
+  });
+  w.structure = () => stationStructure("nelcynda", 1)!;
+  beginFirstQuests(w.as(1), "c1", true);
+  stepQuestVisits(w.as(1));
+  const trader = "nelcynda.outpost-trader",
+    shop = "nelcynda.freight";
+  expect(quests().map((q) => q.questId)).toEqual(["port-message"]);
+  expect(quests()[0].leadsTo).toBe("person:" + trader);
+  start(shop);
+  expect(quests()[0].leadsTo).toBe("person:" + trader);
+  start(trader);
+  expect(quests()[0].leadsTo).toBe("person:" + shop);
+  start(shop);
+  expect(quests()[0].leadsTo).toBe("person:" + trader);
+  start(trader);
+  start(trader);
+  expect(quests()).toMatchObject([
+    { state: "done", reward: { experience: 40 } },
+  ]);
+  expect(w.db.characterQuest.id.find("port-message|c1").finished).toBe(1);
+  // The standard rested bonus doubles the single 40 XP reward.
+  expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
+});
 describe("the first job of a new player", () => {
   const SHIP = "wren",
     body = () => w.db.character.id.find("c1"),
