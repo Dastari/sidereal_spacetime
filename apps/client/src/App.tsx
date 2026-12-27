@@ -7977,8 +7977,9 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation &&
-        (!!transit || cruise.active || autopilot.stage === "Cruising"),
+        !!uiState.shipHud?.afterburner?.active ||
+        (!!cruiseRelation &&
+          (!!transit || cruise.active || autopilot.stage === "Cruising")),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
