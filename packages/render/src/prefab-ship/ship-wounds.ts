@@ -24,6 +24,7 @@ import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
+import { airRooms, roomsOpenToSpace } from "@sidereal/sim/hull-air";
 import {
   readShipWounds,
   type ShipWounds as Wounds,
@@ -51,6 +52,14 @@ import {
   type Paint,
 } from "./torn-metal";
 import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
+import {
+  HOLE_CORNERS,
+  holeEdge,
+  lookInto,
+  openRoomSample,
+  shipMachines,
+  type PlacedHole,
+} from "./open-room";
 import { createWreckPieces, TORN_OUTLINE } from "./wreck-pieces";
 import { wreckFloor } from "./wreck-floor";
 import { createWreckHull, tearsOf, wreckBones, type Tear } from "./wreck-hull";
@@ -64,12 +73,9 @@ const FLYING = 7,
 /** Lies in the x-y plane and looks along +z, out of the hull. */
 function holeShape() {
   const s = new Shape(),
-    n = 22,
+    n = HOLE_CORNERS,
     R = HOLE_RADIUS_M;
-  const edge = (i: number) => {
-    const k = ((i % n) + n) % n;
-    return R * (0.62 + 0.42 * noise(k) + (k % 3 === 0 ? 0.14 : 0));
-  };
+  const edge = (i: number) => holeEdge(i, R);
   const ring = (scale: (i: number) => number, z: number, c: Paint) =>
     Array.from({ length: n }, (_, i) => {
       const a = (i / n) * Math.PI * 2,
@@ -361,6 +367,7 @@ export function prepareShipWounds(scene: Scene) {
       // All that is shown of them is copies, which have a shader of their own.
       first = [hole, stump, frames[0]!, slab];
       for (const mesh of first) mesh.createInstance("first").setEnabled(false);
+      first.push(openRoomSample(scene));
     }
     return first;
   });
@@ -993,11 +1000,68 @@ export function createShipWoundLayer(
       else if (moved || !placed.has(id)) queue.push(placeHole(id, x, y, torn));
     }
   }
+  /** The rooms that stand open to space. */
+  let opened: Mesh[] = [],
+    openedFor = "",
+    openWork: Iterator<void> | undefined;
+  function shutRooms() {
+    for (const mesh of opened) mesh.dispose(false, true);
+    opened = [];
+    openedFor = "";
+    openWork = undefined;
+  }
+  /** What the holes that lie there show; from far the ship has another hull, and nobody could see in. */
+  function* openUp(): Generator<void, void> {
+    const machines = shipMachines(doc, catalog);
+    yield;
+    const rooms = airRooms(doc, (deck) => deck === 0);
+    yield;
+    const next: Mesh[] = [];
+    for (const { room, holes } of roomsOpenToSpace(rooms, wounds.holes)) {
+      const lie = holes.flatMap(([x, y]): PlacedHole[] => {
+        const id = idOf.hole([x, y]),
+          spot = spots.get(`${shown}|${id}`);
+        return spot
+          ? [{ ...spot, radius: HOLE_RADIUS_M * placed.get(id)!.scaling.x }]
+          : [];
+      });
+      if (lie.length)
+        next.push(
+          lookInto(scene, node, doc, room, machines, lie, !wounds.dark),
+        );
+      yield;
+    }
+    for (const mesh of next)
+      setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
+    for (const mesh of opened) mesh.dispose(false, true);
+    opened = next;
+    changed = true;
+  }
+  function stepRooms() {
+    const near = view === "flight" && (shown === "" || shown === "full"),
+      wants =
+        near && !wounds.ended && wounds.holes.length
+          ? [shown, !!wounds.dark, wounds.holes.join(" ")].join("|")
+          : "";
+    if (!wants) {
+      if (openedFor) {
+        shutRooms();
+        changed = true;
+      }
+      return;
+    }
+    if (wants !== openedFor) {
+      openedFor = wants;
+      openWork = openUp();
+    }
+    if (openWork && workOn(scene, openWork)) openWork = undefined;
+  }
   const show = () => node.setEnabled(enabled);
   const clear = () => {
     fx.end(node);
     fx.end(soot);
     wholeAgain();
+    shutRooms();
     for (const mesh of placed.values()) {
       fx.end(mesh);
       mesh.dispose();
@@ -1085,7 +1149,7 @@ export function createShipWoundLayer(
       if (enabled && queue.length) {
         while (queue.length && workOn(scene, queue[0]!)) queue.shift();
         changed = true;
-      }
+      } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
       if (enabled) breakUp(now);
