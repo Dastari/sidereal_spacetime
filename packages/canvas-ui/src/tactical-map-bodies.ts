@@ -36,24 +36,66 @@ export function chartPortraits(ui: CanvasUI) {
   };
 }
 
+/** Towards the nearest star on the map, as long as one. */
+function lightFrom(
+  stars: readonly ChartPoint[],
+  { x, y }: ChartPoint,
+): ChartPoint | undefined {
+  let near = Infinity,
+    light: ChartPoint | undefined;
+  for (const star of stars) {
+    const far = Math.hypot(star.x - x, star.y - y);
+    if (far < near && far > 0) {
+      near = far;
+      light = { x: (star.x - x) / far, y: (star.y - y) / far };
+    }
+  }
+  return light;
+}
+/** The night side of a planet. The pictures are lit from the front, so the map says where its star is. */
+function drawNight(
+  c: CanvasRenderingContext2D,
+  { x, y }: ChartPoint,
+  r: number,
+  light: ChartPoint,
+) {
+  const shade = c.createRadialGradient(
+    ...([x + light.x * r * 0.9, y + light.y * r * 0.9, r * 0.7] as const),
+    ...([x + light.x * r * 0.5, y + light.y * r * 0.5, r * 1.5] as const),
+  );
+  shade.addColorStop(0, "rgba(3,5,14,0)");
+  shade.addColorStop(0.45, "rgba(3,5,14,0.5)");
+  shade.addColorStop(1, "rgba(3,5,14,0.86)");
+  c.fillStyle = shade;
+  c.beginPath();
+  c.arc(x, y, r * 1.02, 0, 2 * Math.PI);
+  c.fill();
+}
+
 export function layoutBodies(
   bodies: readonly Body[],
   project: (p: ChartPoint) => ChartPoint,
   width: number,
   height: number,
 ) {
+  const stars = bodies
+    .filter((body) => body.kind === "star")
+    .map(project)
+    .filter(({ x, y }) => Number.isFinite(x + y));
   const ranked = bodies
     .map((body) => {
       const asset = body.appearance && celestialAsset(body.appearance);
       const radius =
         body.kind === "star" ? 26 : asset && asset.style === "moon" ? 10 : 18;
+      const pixel = project(body);
       return {
         id: body.id,
         name: body.name,
         point: body,
-        pixel: project(body),
+        pixel,
         radius,
         asset: asset || undefined,
+        light: body.kind === "star" ? undefined : lightFrom(stars, pixel),
       };
     })
     .sort((a, b) => b.radius - a.radius);
@@ -96,11 +138,13 @@ export function drawBodies(
     asset,
     name,
     nearby,
+    light,
   } of marks) {
     const image = asset && portrait(asset.id);
     if (image && asset) {
       const r = radius / portraitRadiusFraction(asset.id);
       c.drawImage(image, x - r, y - r, r * 2, r * 2);
+      if (light) drawNight(c, { x, y }, radius, light);
     } else {
       c.beginPath();
       c.arc(x, y, 5, 0, 2 * Math.PI);
