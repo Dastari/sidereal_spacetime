@@ -4301,6 +4301,7 @@ export default function App({
       : ((gameShipAccess ? ship?.name : constructionInstance?.name) ??
         ship?.name ??
         ""),
+    awaitingShip,
     stationAboard: !!stationHere,
     seated,
     interior,
