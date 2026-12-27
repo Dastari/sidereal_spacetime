@@ -148,10 +148,12 @@ void main(){
  vec4 a2=read(vUV-vec2(2.*e.x,0.)),b2=read(vUV+vec2(2.*e.x,0.)),c2=read(vUV-vec2(0.,2.*e.y)),d2=read(vUV+vec2(0.,2.*e.y));
  vec4 a4=read(vUV-vec2(4.*e.x,0.)),b4=read(vUV+vec2(4.*e.x,0.)),c4=read(vUV-vec2(0.,4.*e.y)),d4=read(vUV+vec2(0.,4.*e.y));
  vec4 near=vec4(a.z,b.z,c.z,d.z),wide=vec4(a2.z,b2.z,c2.z,d2.z);
- vec4 one=over(near),two=over(wide);
+ vec4 one=over(near),two=over(wide),four=over(vec4(a4.z,b4.z,c4.z,d4.z));
  float own=1./here.z;
  // Steps, by 1/distance: nothing on a flat surface, however it lies. As metres, against the size of a point.
  vec2 gone=min(min(abs((one.xz-one.yw)-(two.xz-one.xz)-(one.yw-two.yw)),abs(two.xz-two.yw)),abs(one.xz-one.yw));
+ // On all that was built a step is still there a little further on. Struts close together are none.
+ if(kind>.5&&kind<4.5)gone=min(gone,abs(four.xz-four.yw)*1.5);
  vec2 mine=step(max(one.xz,one.yw)-own,gone*.5);
  // One step between two calm sides is an edge. Many in a row are small things, and they would only be noise.
  vec2 busy=abs((two.xz-one.xz)-(one.yw-two.yw))/max(gone,vec2(1.e-7));

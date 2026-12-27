@@ -93,8 +93,7 @@ export interface SensorPingFrame {
   readonly hidden?: boolean;
 }
 
-/** What stands there itself: no glow, nobody in a suit. Glass is a surface too, or all the small things under it
- * would draw their lines. */
+/** What stands there itself: no glass, no glow, nobody in a suit. */
 function solid(mesh: AbstractMesh) {
   const { material } = mesh;
   return (
@@ -106,7 +105,7 @@ function solid(mesh: AbstractMesh) {
     mesh.metadata?.role !== "effect" &&
     mesh.metadata?.role !== "proxy" &&
     mesh.getTotalVertices() > 0 &&
-    (!material.needAlphaBlendingForMesh(mesh) || /glass/i.test(material.name))
+    !material.needAlphaBlendingForMesh(mesh)
   );
 }
 
