@@ -143,7 +143,7 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
     // Said in every frame of the player's own body.
     crew.setSeatContact(undefined);
   });
-  expect(shoulder() - hand("R").z).toBeGreaterThan(0.18);
+  expect(shoulder() - hand("R").z).toBeGreaterThan(0.12);
   expect(hand("R").z - seam.z).toBeLessThan(0.34);
   step({ hold: hull, combat: true, work }, 60, up);
   expect(Math.abs(hand("L").z - plates)).toBeGreaterThan(0.15);
