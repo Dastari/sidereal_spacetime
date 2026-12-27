@@ -136,13 +136,14 @@ export function drawShopOrders(
       // A narrow card gives the pay, the deposit and the time a line each, and
       // the words the whole width under the picture.
       extra = (haul ? 1 : 0) + (mine && order.leftS !== undefined ? 1 : 0),
-      lineX = narrow ? r.x + 16 : textX,
-      lineW = narrow ? r.w - 32 : textW,
+      under = narrow && order.state !== "taken",
+      lineX = under ? r.x + 16 : textX,
+      lineW = under ? r.w - 32 : textW,
       lines = clampLines(ui, line, lineW, 6, 15).lines,
-      lineY = narrow ? Math.max(ICON + 26, payY + 28 + extra * 22) : payY + 26,
+      lineY = under ? Math.max(ICON + 26, payY + 28 + extra * 22) : payY + 26,
       buttonsY = Math.max(
         ICON + 28,
-        lineY + lines.length * 19 + 4 + (mine && !haul ? 30 : 0),
+        lineY + lines.length * 19 + 8 + (mine && !haul ? 30 : 0),
       ),
       stacked = narrow && mine,
       cardH =
