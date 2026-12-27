@@ -1,8 +1,11 @@
 // This is the only runtime entry to the phone layout from the game canvas.
 export { pageScale, sizeSetting } from "./scale";
 export { frame, room } from "../kit/phone/frame";
+export { coreSteps } from "./core";
+export { jobCards } from "./jobs";
 export { workshopLayout, freightPage, fuelPage } from "./industry";
 export { layout, clearMarkers, moveCoveredObjectives, zones } from "./play";
+export { accessOpen, backAccess, accessPage } from "./access";
 export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
 export { menu, backMenu } from "./menu";
