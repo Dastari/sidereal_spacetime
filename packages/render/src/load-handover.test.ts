@@ -19,14 +19,12 @@ it("draws a load once: on the deck until the arms have it, and in the arms until
   vi.advanceTimersByTime(200);
   expect(sold()).toBe(false);
 
-  const keep = vi.fn(),
-    stays = handover.leave({ ...crate, at }, keep);
+  const stays = handover.leave({ ...crate, at });
   expect(handover.take("crate", "cargo-crate-flat", body)).toBeUndefined();
   expect(
     handover.take("crate", crate.look, new Vector3(9, 0, 0)),
   ).toBeUndefined();
   const taken = handover.take("crate", crate.look, body)!;
-  expect(keep).toHaveBeenCalledOnce();
   // The model in the arms loads for a moment.
   vi.advanceTimersByTime(400);
   expect(stays()).toBe(true);

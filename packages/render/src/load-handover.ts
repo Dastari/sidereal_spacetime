@@ -18,7 +18,6 @@ interface Leaving extends DeckLoad {
   since: number;
   /** Somebody lifts it, and draws it from now on or soon. */
   claimed?: boolean;
-  keep?: () => void;
   drawn?: boolean;
 }
 export interface LoadBearer {
@@ -52,10 +51,9 @@ function createHandover(now = () => performance.now()) {
     b: { kind: string; look: string },
   ) => a.kind === b.kind && a.look === b.look;
   return {
-    /** The deck: this one is gone. Tells for how long the deck still has to draw it. `keep` is
-     * for a deck that draws it again only when somebody lifts it. */
-    leave(load: DeckLoad, keep?: () => void): () => boolean {
-      const entry: Leaving = { ...load, keep, since: now() };
+    /** The deck: this one is gone. Tells for how long the deck still has to draw it. */
+    leave(load: DeckLoad): () => boolean {
+      const entry: Leaving = { ...load, since: now() };
       leaving = leaving.filter((l) => now() - l.since < DRAWN_MS);
       leaving.push(entry);
       return () =>
@@ -77,7 +75,6 @@ function createHandover(now = () => performance.now()) {
       if (!best) return undefined;
       const from = best;
       from.claimed = true;
-      from.keep?.();
       return {
         at: from.at,
         drawn: () => {
