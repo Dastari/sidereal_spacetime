@@ -75,6 +75,14 @@ export const CREW_FACE_MOODS: Readonly<Record<string, CrewFaceExpression>> = {
     under: "blush",
     over: "none",
   },
+  asleep: {
+    eyes: "closed",
+    iris: "none",
+    brows: "neutral",
+    mouth: "small",
+    under: "none",
+    over: "none",
+  },
 };
 
 /** Python round(): half to even (exact pixel parity with the reference compositor). */

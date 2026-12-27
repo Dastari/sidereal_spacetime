@@ -128,6 +128,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     look: Look,
     mannequin: boolean,
     seat?: VoxelCrewUse,
+    asleep = false,
   ) {
     const crew = await createVoxelCrewVisual(scene, stage, undefined, {
       shared: true,
@@ -143,15 +144,23 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     try {
       crew.customize(look);
       outfit.apply(look);
-      if (seat)
-        // At once on the seat, without the way down to it.
+      if (asleep) crew.face.setExpression("asleep");
+      const ready = () => !outfit.pending && crew.face.ready;
+      // At once on the seat, without the way down to it.
+      const sit = () =>
         crew.update({
           moving: false,
           seated: false,
           reducedMotion: true,
           use: seat,
         });
-      await dressed(stage, () => !outfit.pending && crew.face.ready);
+      if (seat) sit();
+      await dressed(stage, ready);
+      if (seat?.kind === "bed" && !scene.isDisposed) {
+        // It is down now and may stretch its legs: until then it sat on the edge.
+        sit();
+        await dressed(stage, ready);
+      }
     } catch (error) {
       leave();
       throw error;
@@ -192,12 +201,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     name: string,
     look: Look,
     seat?: VoxelCrewUse,
+    asleep?: boolean,
   ): Promise<TransformNode | undefined> {
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     try {
       // A display body has no knees to bend: who sits is one that can move.
-      fitted = await fit(stage, look, !seat, seat);
+      fitted = await fit(stage, look, !seat, seat, asleep);
       if (disposed || scene.isDisposed) return undefined;
       const { body } = fitted,
         features = fitted.crew.face;
@@ -235,8 +245,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
 
   return {
     /** Someone standing at the origin, facing the shop's front, or on a `seat`. */
-    pose: (name: string, look: Look, seat?: VoxelCrewUse) =>
-      inLine(() => make(name, look, seat)),
+    pose: (
+      name: string,
+      look: Look,
+      seat?: VoxelCrewUse,
+      /** With closed eyes. */
+      asleep?: boolean,
+    ) => inLine(() => make(name, look, seat, asleep)),
     /** The same person with a body that moves; undefined when that is not
      * `wanted` any more by the time it is their turn. */
     wake: (look: Look, wanted: () => boolean) =>
