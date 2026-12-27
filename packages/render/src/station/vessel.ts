@@ -650,7 +650,10 @@ export function createStationVessel(
         list:
           deck === undefined
             ? []
-            : stationPageScreens(view.station)
+            : [
+                ...stationPageScreens(view.station),
+                ...(state.pageScreens?.machines ?? []),
+              ]
                 .filter(
                   (place) =>
                     place.deck === deck && view.rooms.visible.has(place.room),

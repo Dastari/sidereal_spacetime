@@ -1,3 +1,5 @@
+import { needRoomFor, onShipsOf } from "./player-shares";
+import { stepStarts } from "./world-clock";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -179,8 +181,11 @@ export function grantShipPassenger(
     throw new SenderError(
       "Passenger admission duration must be 1–3600 seconds",
     );
-  if (ctx.db.constructionPassengerGrant.count() >= 256n)
-    throw new SenderError("Passenger admission capacity reached");
+  needRoomFor("passes", ctx.db.constructionPassengerGrant.count(), () =>
+    onShipsOf(ctx.db, ctx.sender, (id) =>
+      ctx.db.constructionPassengerGrant.by_ship.filter(id),
+    ),
+  );
   let count = 0;
   for (const old of ctx.db.constructionPassengerGrant.by_ship.filter(
     args.shipId,
@@ -344,8 +349,11 @@ export function boardShipPassenger(
       break;
     }
   if (!point) throw new SenderError("Passenger entry is blocked");
-  if (ctx.db.constructionPassengerVisit.count() >= 128n)
-    throw new SenderError("Passenger visit capacity reached");
+  needRoomFor("visitors", ctx.db.constructionPassengerVisit.count(), () =>
+    onShipsOf(ctx.db, i.owner, (id) =>
+      ctx.db.constructionPassengerVisit.by_ship.filter(id),
+    ),
+  );
   compileShipFlight(ctx.db, i.id, (id) => readConstructionFlightInput(ctx, id));
   if (ctx.db.constructionFlightCompiled.shipId.find(i.id)?.status !== "ready")
     throw new SenderError("Passenger destination flight definition is invalid");
@@ -561,12 +569,12 @@ export function revokeShipPassenger(
   if (v?.grantId === g.id) recover(ctx, v);
   receipt(ctx, op, g.id, g.revision + 1n);
 }
-/** At most 256 active grants and 128 visits exist; recover at most eight bodies
- * per tick. Revocation denies access immediately even when recovery is blocked. */
+/** Four times a second. Recover at most eight bodies at once. Revocation denies access immediately even when recovery is blocked. */
 export function expireShipPassengers(ctx: Context) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity))
     throw new SenderError("Server passenger expiry only");
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!stepStarts(now, 250_000n)) return;
   for (const g of [...ctx.db.constructionPassengerGrant.iter()])
     if (g.expiresMicros <= now)
       ctx.db.constructionPassengerGrant.id.delete(g.id);
