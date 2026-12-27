@@ -7,6 +7,7 @@
  * at most one ship. `station_berth_claim.phase` says what happens; `stepStationBerths` moves it on.
  */
 import { SenderError } from "spacetimedb/server";
+import { arrivalCheck } from "./pirate-arrival";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { requireMovable } from "./own-station";
@@ -474,6 +475,7 @@ export function requestStationBerth(
         ? "That berth does not fit your ship"
         : "No berth here fits your ship",
     );
+  arrivalCheck(ctx, actor.id, host, motion);
   let claim = freshClaim(ctx, shipId, actor.id, host.stationId, args.berthId);
   // Asking again keeps the place in the queue.
   if (old?.phase === "hold" && old.stationId === host.stationId)
