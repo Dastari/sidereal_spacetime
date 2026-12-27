@@ -14,4 +14,12 @@
   }
 </style>
 <canvas id="view"></canvas>
-<script type="module" src="./station-kit.ts"></script>
+<script type="module">
+  // Rooms come from the game's own renderer. `?parts` shows what the game has no such view of:
+  // the outside with ships at its berths, cranes at work, rooms without furniture.
+  const page = new URLSearchParams(location.search).has("parts")
+    ? import("./station-kit.ts")
+    : import("./station-room.ts");
+  // The first visit makes the harness gather its packages, and it answers once more after that.
+  page.catch(() => setTimeout(() => location.reload(), 2000));
+</script>

@@ -468,7 +468,12 @@ export function createShopWindow(
       y += pickerH;
     }
     if (delivers) {
-      const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
+      const where = destination?.label ?? "Checking delivery…",
+        // Not a place yet, or the reason why there is none.
+        label =
+          destination?.retry || where.endsWith("…")
+            ? where
+            : "DELIVER TO: " + where;
       if (destination?.explanation) {
         drawText(ui, destination.explanation, r.x + 3, y, {
           size: 14,

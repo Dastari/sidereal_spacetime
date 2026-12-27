@@ -22,6 +22,10 @@ import { onboardNewCharacter, setStarterPrefab } from "./ship-policy";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { createCrewCharacter } from "./character-creation";
+import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { worldToStation } from "@sidereal/sim/station-docking";
+import { berthRoute, gateFor, nearestAlong } from "@sidereal/sim/station-lanes";
+import { inPassage } from "./pirate-passage";
 import { RESERVED_GEAR_SCHEMES } from "@sidereal/content/gear-schemes";
 
 type Row = Record<string, any>;
@@ -762,7 +766,27 @@ test("only an authorised, open port offers a new pilot a marked lane", () => {
   createCrewCharacter(ctx, args, choice);
   createCrewCharacter(ctx, args, choice);
   expect(db.ship.rows).toHaveLength(1);
-  expect(db.shipWorldMotion.rows).toMatchObject([{ x: 7095.56, y: 4123.43 }]);
+  // Beside the outer end of a lane: a protected place that is in nobody's way in.
+  const [woken] = db.shipWorldMotion.rows as Row[];
+  expect(
+    inPassage(NELCYNDA_PLAN, host, woken as { x: number; y: number }),
+  ).toBe(true);
+  // Docking control keeps 17 m for the largest ship here, 10 m for this one and 8 m between them.
+  const [x, y] = worldToStation(host, [woken!.x, woken!.y]);
+  for (const id of ["P1", "P2"]) {
+    const { inbound } = berthRoute(NELCYNDA_PLAN, id)!;
+    expect(nearestAlong(inbound, [x, y]).distance).toBeGreaterThan(35);
+    const { at, dir, halfM } = gateFor(NELCYNDA_PLAN, id, {
+      hull: [[0, 0]],
+      outside: [],
+    })!;
+    for (const side of [1, -1]) {
+      const beside = side * (halfM + 12 + 17);
+      expect(
+        Math.hypot(x - at[0] + dir[1] * beside, y - at[1] - dir[0] * beside),
+      ).toBeGreaterThan(35);
+    }
+  }
   expect(ownBackground(ctx)[0]).toMatchObject({
     watchCheck: true,
     story: "medic",

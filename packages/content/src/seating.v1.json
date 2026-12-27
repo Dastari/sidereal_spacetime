@@ -195,6 +195,15 @@
         "cushions": [[0], [1]]
       }
     },
+    "bunk.open.2": {
+      "name": "Bunk bed",
+      "pose": "lie",
+      "height": 0.53,
+      "entry": "side",
+      "edge": 0.43,
+      "places": [[0, -0.02, 270]],
+      "lyingOnly": "The bed above leaves no headroom to sit."
+    },
     "bunk.pod.2": {
       "name": "Sleeping pod",
       "pose": "lie",

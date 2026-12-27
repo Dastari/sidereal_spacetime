@@ -26,6 +26,11 @@ async function card(refuses: boolean) {
   return { harness, scene, failed, log };
 }
 afterEach(() => vi.restoreAllMocks());
+/** The real compilers block the thread, for seconds on a busy machine. So it counts
+ * turns of the event loop and no time: the answer of the card is the next thing in it. */
+async function until(done: () => boolean) {
+  while (!done()) await new Promise((turn) => setTimeout(turn));
+}
 const wave: JumpWave = {
   ...{ key: "a", shipId: "a", kind: "arrive", drive: true, own: true },
   ...{ x: 0, y: 0, heading: 0, ship: { length: 10, width: 4 }, at: 0.1 },
@@ -35,7 +40,7 @@ it("a jump goes on without its pressure wave when the card refuses the shader", 
   const { harness, scene, failed, log } = await card(true),
     waves = createJumpWaves(scene);
   waves.prepare();
-  await expect.poll(() => waves.prepare()).toBe(true);
+  await until(() => waves.prepare());
   waves.update([wave], wave);
   scene.onBeforeRenderObservable.notifyObservers(scene);
   expect(waves.attached).toBe(false);
@@ -53,7 +58,7 @@ it("the wave is drawn once the card has read its shader, not before", async () =
   waves.update([wave], wave);
   frame();
   expect(waves.attached).toBe(false);
-  await expect.poll(() => (frame(), waves.attached)).toBe(true);
+  await until(() => (frame(), waves.attached));
   harness.dispose();
 }, 60_000);
 
@@ -72,7 +77,8 @@ it("any other refused shader still leads to WebGL2", async () => {
     false,
     "#define OTHER",
   );
-  await expect.poll(() => failed.mock.calls.length).toBe(1);
+  await until(() => failed.mock.calls.length > 0);
+  expect(failed).toHaveBeenCalledTimes(1);
   expect(failed.mock.calls[0]![0]).toContain("not uniform");
   harness.dispose();
 }, 60_000);
