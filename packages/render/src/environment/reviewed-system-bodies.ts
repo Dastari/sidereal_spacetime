@@ -28,6 +28,7 @@ import {
   updateBodyFrustumPlanes,
 } from "./body-visibility";
 import type { SpaceBodyState } from "./index";
+import { appearFades } from "../appear-fade";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
@@ -39,6 +40,8 @@ type Runtime = {
   ready(): boolean;
   lod(): number;
   error?(): string | undefined;
+  /** The light around it, while it comes into view or goes: 0 to 1. */
+  shine?(share: number): void;
   dispose(): void;
 };
 type Candidate = {
@@ -58,6 +61,10 @@ type Entry = {
   ahead?: boolean;
   /** When its body left the list. */
   leftAt?: number;
+  /** It was in the picture, or could have been, since it was chosen. */
+  shown?: boolean;
+  /** It was coming or going in the last picture. */
+  faded?: boolean;
   glowMeshes?: Set<Mesh>;
   glowActive: boolean;
   glowDirty: boolean;
@@ -133,6 +140,10 @@ export function createReviewedSystemBodies(
   const onNewMeshObserver = scene.onNewMeshAddedObservable.add(() => {
     sceneMeshGeneration++;
   });
+  const fades = appearFades(scene);
+  /** Still in the picture, on its way out of it. */
+  const goes = ({ active }: Entry) =>
+    !!active?.runtime && !!fades?.leaving(active.runtime.root);
   const stop = (candidate?: Candidate) => {
     candidate?.controller.abort();
     candidate?.runtime?.dispose();
@@ -150,15 +161,19 @@ export function createReviewedSystemBodies(
     stop(entry.active);
   };
   const syncEntryGlow = (entry: Entry, active: Runtime | undefined) => {
-    const shouldGlow =
-      !!active && !!reviewedNativePlanet(entry.body.appearance)?.glow;
+    // Its glow is no part of the dots.
+    const faint = !!active && !!fades && fades.share(active.root) < 0.5,
+      shouldGlow =
+        !!active &&
+        !faint &&
+        !!reviewedNativePlanet(entry.body.appearance)?.glow;
     if (!shouldGlow) {
       if (entry.glowMeshes && entry.glowMeshes.size > 0) {
         for (const mesh of entry.glowMeshes) glow.removeIncludedOnlyMesh(mesh);
         entry.glowMeshes.clear();
       }
       entry.glowActive = false;
-      entry.glowDirty = false;
+      entry.glowDirty = faint;
       entry.glowSyncRuntime = active;
       entry.glowSyncLod = active?.lod();
       entry.glowSyncMeshGen = sceneMeshGeneration;
@@ -291,6 +306,7 @@ export function createReviewedSystemBodies(
           ready: () => planet.stats().active !== undefined,
           lod: () => planet.stats().requestedLOD ?? 2,
           error: () => planet.stats().error,
+          shine: (share) => void atmosphere?.shine(share),
           dispose: () => {
             for (const mesh of planet.root.getChildMeshes())
               if (mesh instanceof Mesh) glow.removeIncludedOnlyMesh(mesh);
@@ -369,6 +385,13 @@ export function createReviewedSystemBodies(
           !entry.ahead ||
           nowMs - (entry.leftAt ??= nowMs) > AHEAD_KEPT_MS
         ) {
+          // Still in the picture: it goes out of it first.
+          if (
+            fades &&
+            !fades.still &&
+            entry.active?.runtime?.root.isEnabled(false)
+          )
+            continue;
           release(entry);
           entries.delete(id);
         }
@@ -437,8 +460,28 @@ export function createReviewedSystemBodies(
         selectedIds.add(topSlots[i].body!.id);
       for (const [id, entry] of entries)
         if (!selectedIds.has(id)) {
-          entry.active?.runtime?.root.setEnabled(false);
+          const node = entry.active?.runtime?.root;
+          if (node?.isEnabled(false)) {
+            const body = bodies.find((b) => b.id === id) ?? entry.body;
+            // A larger one took its place, or it is not there any more. It stays at its place
+            // in the world until nothing of it is left.
+            if (!unseen(body) && fades && !fades.still) {
+              node.position.set(
+                body.x - origin.x,
+                body.height,
+                -(body.y - origin.y),
+              );
+              if (!fades.leaving(node))
+                fades.leave(node, () => node.setEnabled(false));
+              entry.active!.runtime!.shine?.(fades.share(node));
+              entry.faded = true;
+            } else {
+              fades?.drop(node);
+              node.setEnabled(false);
+            }
+          }
           entry.glowActive = false;
+          entry.shown = false;
         }
       for (let i = 0; i < admittedCount; i++) {
         const slot = topSlots[i];
@@ -451,7 +494,7 @@ export function createReviewedSystemBodies(
             let oldestId: string | undefined;
             let oldestEntry: Entry | undefined;
             for (const [id, candidate] of entries) {
-              if (selectedIds.has(id)) continue;
+              if (selectedIds.has(id) || goes(candidate)) continue;
               if (!oldestEntry || candidate.seen < oldestEntry.seen) {
                 oldestId = id;
                 oldestEntry = candidate;
@@ -526,6 +569,16 @@ export function createReviewedSystemBodies(
               body.radius * frustumEnvelope(body),
               activeFrustum,
             );
+          // Built only now, while it is in the picture already.
+          if (fades && inView && (!entry.shown || fades.leaving(active.root)))
+            fades.arrive(active.root);
+          else if (fades && active.root.isEnabled(false) && !inView)
+            fades.drop(active.root);
+          entry.shown = true;
+          if (fades?.fades(active.root) || entry.faded) {
+            entry.faded = fades!.fades(active.root);
+            active.shine?.(fades!.share(active.root));
+          }
           setBodyRenderEnabled(active.root, inView);
           if (inView)
             active.light?.(
@@ -569,6 +622,7 @@ export function createReviewedSystemBodies(
             for (const [id, candidate] of entries)
               if (
                 !selectedIds.has(id) &&
+                !goes(candidate) &&
                 (!oldest || candidate.seen < oldest.seen)
               )
                 oldest = candidate;
