@@ -36,6 +36,9 @@ export type ChartName = {
   light?: number;
 };
 
+/** On which side of its sign each name stood in the last picture, and where the sign was. */
+export type HeldSides = Map<string, Point & { side: number }>;
+
 const shared = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
@@ -81,11 +84,13 @@ function places(name: ChartName, w: number, h: number): Place[] {
 
 /** Writes the names of one picture so that none lies over another or over a sign. The higher rank
  * chooses first; what finds no free place stays away, and its sign stands alone. Gives where each
- * name stands. */
+ * name stands. A name keeps the side it has in `held` while that is free, so that the marks of a ping
+ * push it aside once at most, and not back again when they are gone. A sign that jumped starts anew. */
 export function writeNames(
   ui: CanvasUI,
   names: readonly ChartName[],
   keep: readonly Rect[],
+  held: HeldSides = new Map(),
 ) {
   const taken = [...keep],
     written = new Map<string, Rect>();
@@ -95,13 +100,16 @@ export function writeNames(
         textWidth(ui, line.name ? nameText(line.words) : line.words, line.size),
       w = Math.min(name.width, Math.max(...lines.map(wide))),
       h = lines.reduce((sum, line) => sum + line.size + 4, 0),
-      onScreen = places(name, w, h).filter(
-        (b) => b.x >= 5 && b.x + w <= ui.width - 5,
-      ),
+      onScreen = places(name, w, h)
+        .map((b, side) => ({ ...b, side }))
+        .filter((b) => b.x >= 5 && b.x + w <= ui.width - 5),
       // Clear of the tools above and below.
-      free = onScreen.find(
+      clear = onScreen.filter(
         (b) => b.y > 56 && b.y + h < ui.height - 56 && !hidden(b),
-      );
+      ),
+      last = held.get(name.id),
+      stayed = last && Math.hypot(last.x - name.at.x, last.y - name.at.y) < 12,
+      free = (stayed && clear.find((b) => b.side === last.side)) || clear[0];
     return { onScreen, free, lines };
   };
   for (const name of [...names].sort((a, b) => a.rank - b.rank)) {
@@ -117,6 +125,7 @@ export function writeNames(
     // Two names side by side would read as one.
     taken.push({ ...place, x: place.x - 8, w: place.w + 16 });
     written.set(name.id, place);
+    held.set(name.id, { ...name.at, side: place.side });
     const { x, w, align } = place,
       at = align === "left" ? x : align === "right" ? x + w : x + w / 2;
     let y = place.y;

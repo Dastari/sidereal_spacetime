@@ -476,6 +476,38 @@ it("keeps the rocks of a ping in their place, names only a few, and leaves nothi
   expect(rocks()).toEqual([]);
 });
 
+it("moves the name of a station aside for the marks of a ping once, and not back when they are gone", () => {
+  const survey = {
+      ...{ detail: new Map(), overview: new Map(), ready: true },
+      ...{ focus: vi.fn(), dispose: vi.fn() },
+      scanner: { arcs: [], gravity: [], echoes: [] as object[] },
+    },
+    stations = [{ id: "k", kind: "station", name: "Keystone", x: 0, y: 800 }],
+    { show, boxes } = open(
+      { chart: () => survey as unknown as Survey },
+      { tactical: { ...tactical, stations } as GameUIState["tactical"] },
+    ),
+    name = () => {
+      const { x, y } = boxes.find((b) => b.text === "KEYSTONE")!;
+      return { x, y };
+    },
+    first = name();
+  // A wreck in the middle of that name, four metres to a pixel.
+  survey.scanner.echoes = [
+    {
+      ...{ contactId: "w", channel: "Wreck", pingS: 3, faction: "Unknown" },
+      ...{ x: (first.x - 465) * 4, y: (320 - first.y - 6) * 4 },
+      ...{ hostile: false, atWar: false, platform: false, station: false },
+    },
+  ];
+  show();
+  const aside = name();
+  expect(aside).not.toEqual(first);
+  survey.scanner.echoes = [];
+  show();
+  expect(name()).toEqual(aside);
+});
+
 it("writes no name over another on a phone, and always that of the own ship and of the task (#1868)", () => {
   // A dozen things within a few hundred metres, with 25 metres to a pixel.
   const at = (i: number) => ({

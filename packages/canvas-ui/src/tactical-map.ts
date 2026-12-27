@@ -43,7 +43,12 @@ import {
   type MenuEntry,
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
-import { NAME_RANK, writeNames, type ChartName } from "./tactical-map-names";
+import {
+  NAME_RANK,
+  writeNames,
+  type ChartName,
+  type HeldSides,
+} from "./tactical-map-names";
 import { ago, memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
@@ -668,6 +673,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     reducedMotion: () => reduced,
   });
   const portrait = chartPortraits(ui);
+  // The side of its sign each name stands on, for as long as the scale stays.
+  const sides = { scale: 0, of: new Map() as HeldSides };
   const MENU = "chart-menu";
   let menu:
     | {
@@ -2142,7 +2149,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               if (rock && rocks.length > NAMED_ROCKS) continue;
               names.push({
                 ...{ id, at: pixel, gap: 21, width: 164 },
-                rank: rock ? NAME_RANK.find : NAME_RANK.ship,
+                rank: takesSides(q) ? NAME_RANK.ship : NAME_RANK.find,
                 light: contactShare(contactLook(q)),
                 lines: [
                   { words: q.name, name: true, size: 14 },
@@ -2167,7 +2174,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawObjective(chart, ship);
             drawHelm(state, chart);
             drawLeadNames(chart, nav.leads ?? []);
-            labels = writeNames(ui, names, [
+            if (sides.scale !== frame.camera.scale) {
+              sides.scale = frame.camera.scale;
+              sides.of.clear();
+            }
+            const signs = [
               ...written,
               ...(beacon ? [beacon] : []),
               ...(ui.phone
@@ -2184,7 +2195,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                   ? []
                   : [{ x: x - r, y: y - r, w: r * 2, h: r * 2 }];
               }),
-            ]);
+            ];
+            labels = writeNames(ui, names, signs, sides.of);
           },
         },
       );
