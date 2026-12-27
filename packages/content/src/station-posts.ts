@@ -45,6 +45,8 @@ export interface StationPost {
   round?: PostRound;
   /** What they see and hear, the security of the station knows. */
   watches?: PostWatch;
+  /** Seated at a monitor. During a break the seat stays reserved. */
+  cameraDesk?: boolean;
 }
 export interface PostWatch {
   /** Metres. */
@@ -164,6 +166,17 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     clothes: MECHANIC,
     place: stands(126.6, 133.9, 140),
     mate: "berth-steward",
+  },
+  {
+    id: "camera-desk",
+    trade: "watch",
+    role: "Camera operator",
+    bodyType: "female",
+    manner: "brisk",
+    hair: ["hair.bun", "#1F1B1E"],
+    clothes: SECURITY,
+    place: { seat: "hq/chair.desk-1/1" },
+    cameraDesk: true,
   },
   {
     id: "visitor-lounge-1",

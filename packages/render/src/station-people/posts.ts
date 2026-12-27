@@ -7,7 +7,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
-import { stationPostPlace, stationPosts } from "@sidereal/sim/station-posts";
+import {
+  onCameraShift,
+  stationPostPlace,
+  stationPosts,
+} from "@sidereal/sim/station-posts";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
@@ -74,6 +78,8 @@ export function attachStationPosts(
     }),
     ...posts.map((one) => {
       const { post, place, npc, seat } = one;
+      // Keep the operator facing the screen, without ambient turns toward passers-by.
+      if (post.cameraDesk) return () => {};
       return people.add({
         npc,
         still: () => (one.still?.isDisposed() ? undefined : one.still),
@@ -106,6 +112,18 @@ export function attachStationPosts(
           return people.place(npc.id)?.[1] ?? place.y;
         },
       })),
+    shift(ms: number, evacuating: boolean) {
+      let changed = false;
+      for (const one of filled)
+        if (one.post.cameraDesk && one.still) {
+          const seated = !evacuating && onCameraShift(ms);
+          if (one.still.isEnabled(false) !== seated) {
+            one.still.setEnabled(seated);
+            changed = true;
+          }
+        }
+      return changed;
+    },
     still: (id: string) => posts.find(({ post }) => post.id === id)?.still,
     /** Rooms that were let go and built again have their people back. */
     look() {

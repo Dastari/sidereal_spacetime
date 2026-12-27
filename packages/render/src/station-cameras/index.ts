@@ -16,7 +16,13 @@ import {
 } from "@sidereal/sim/station-sections";
 import type { StationPassages } from "@sidereal/sim/station-structure";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
-import { SIGHT, type SightKind, type Watcher } from "@sidereal/sim/watch-sight";
+import { cameraDesks, onCameraShift } from "@sidereal/sim/station-posts";
+import {
+  clearLine,
+  SIGHT,
+  type SightKind,
+  type Watcher,
+} from "@sidereal/sim/watch-sight";
 import type { DronePose } from "../station-drones/motion";
 import type { StationView } from "../station/station-view";
 import { loadStationKit, type StationKit } from "../station-kit/kit-file";
@@ -117,6 +123,9 @@ export function attachStationCameras(
     heads: readonly (CameraPose & { z: number })[] = [];
   /** What each camera in the picture did in the last frame. */
   let last = new Map<string, { yaw: number; fell?: number; spark: number }>();
+  const desks = cameraDesks(station);
+  // Local observation only. Do not query a remote chair again on a shift boundary.
+  let sawEmpty = false;
   const inverse = new Matrix();
   /** The nearest head on a line: how far along, in lengths of `along`. Render
    * world in. A broken one is only found by who looks at it. */
@@ -294,6 +303,25 @@ export function attachStationCameras(
             f.nowMs,
           )
         : [];
+      if (!f.watch || f.deck === undefined) sawEmpty = false;
+      else if (
+        desks.length &&
+        room &&
+        desks.every((d) => d.room === room.id && f.rooms.has(room.id))
+      ) {
+        const beam = wallsOf(f.deck, f.passages(), f.lines);
+        if (
+          f.watch.cutCameras ||
+          (beam && desks.every((d) => clearLine(beam, f.at, 1.5, d, 1.25)))
+        ) {
+          sawEmpty = !!f.watch.cutCameras || !onCameraShift(f.nowMs) || dark;
+        }
+      }
+      if (f.watch?.notices.some((n) => n.seen && n.watcherKind === "camera"))
+        sawEmpty = false;
+      if (sawEmpty)
+        for (const area of shown)
+          if (area.watcher.kind === "camera") area.quiet = true;
       changed =
         areas.update(
           shown,

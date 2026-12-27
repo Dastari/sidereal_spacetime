@@ -325,6 +325,20 @@ describe("cameras (#728)", () => {
         return w.ctx.timestamp.microsSinceUnixEpoch;
       },
     });
+  test("a powered picture alone sees nothing while the camera desk is empty", () => {
+    stand(5);
+    aim();
+    w.ctx.timestamp = { microsSinceUnixEpoch: 1_180_000_000n };
+    w.run(12000);
+    expect(ownStationNotices(w.as(1))).toEqual([]);
+    expect(shotAtStationProperty(w.ctx, "c1")).toBe(false);
+    expect(ownStationAlarm(w.as(1))).toEqual([]);
+    w.ctx.timestamp = { microsSinceUnixEpoch: 1_216_000_000n };
+    w.run(12000);
+    expect(ownStationNotices(w.as(1))).toMatchObject([
+      { watcherKind: "camera" },
+    ]);
+  });
   test("only somebody with a reason is watched, and a raised weapon is one", () => {
     stand(5);
     w.run(4_000);
@@ -406,7 +420,7 @@ describe("cameras (#728)", () => {
     w.run(12_000);
     expect(w.db.stationNotice.iter()).toEqual([]);
     w.ctx.timestamp = {
-      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 600_000_000n,
+      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 630_000_000n,
     };
     w.run(12_000);
     expect(visibleBrokenCameras(w.as(1))).toEqual([]);
