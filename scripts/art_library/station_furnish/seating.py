@@ -109,7 +109,7 @@ def _(p):
     p.use(0, -0.02, 180, "sit")
 
 
-for _w, _d in ((3, 2), (4, 3), (6, 4)):
+for _w, _d in ((3, 2), (4, 3), (6, 4), (10, 4)):  # the last one lies under a whole row of tables
 
     def _rug(p, w=_w, d=_d):
         """Flat carpet: a dark field in a paler border with cut corners; people walk over it."""
