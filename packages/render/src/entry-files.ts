@@ -15,10 +15,14 @@ import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
 import { SKIN_URLS } from "./structure/skin";
 import { fleetSurface } from "./prefab-ship/fleet-components";
 import { shipModelUrls } from "./prefab-ship/ship-models";
-import type { StationPlanRef } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  type StationPlanRef,
+} from "@sidereal/sim/station-structure";
 import {
   STATION_FURNISH_URLS,
   stationFurnishFilesAt,
+  stationFurnishFilesOf,
 } from "./station-furnish/game-furnish";
 import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
 
@@ -68,15 +72,22 @@ export interface StationPlace {
   y: number;
 }
 /** Walls and the furniture in view, as soon as the player is known to be on a station.
- * The rest comes with the outside, after the first picture. For a ship on its way in
- * there is time, so without a place all furniture comes. */
-export const fetchStationFiles = (place?: StationPlace) =>
-  fetchAhead(
+ * The rest comes with the outside, after the first picture. For somebody on their way in
+ * there is time, so they get all furniture of that station. */
+export function fetchStationFiles(
+  place?: StationPlace,
+  ahead?: StationPlanRef,
+) {
+  const next = ahead && hostedStation(ahead);
+  return fetchAhead(
     [
       ...STATION_INSIDE_URLS,
       ...(place
         ? stationFurnishFilesAt(place.station, place.deck, [place.x, place.y])
-        : STATION_FURNISH_URLS),
+        : next
+          ? stationFurnishFilesOf(next)
+          : STATION_FURNISH_URLS),
     ],
     "auto",
   );
+}

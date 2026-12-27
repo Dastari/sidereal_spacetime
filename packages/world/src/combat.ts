@@ -79,6 +79,7 @@ import {
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
 import { activeCharacterFor } from "./active-character";
 import { handsBusy, hasTalent } from "./ability-state";
+import { armsFull, requireFreeArms } from "./crew-carry";
 import { blastGear, hitGear } from "./placed-gear";
 import { isVaulting } from "./crew-stance";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
@@ -153,6 +154,7 @@ export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
     throw new SenderError("You are dead");
   if (args.active && !available(ctx, actor))
     throw new SenderError("Stand up before aiming");
+  if (args.active) requireFreeArms(ctx.db, actor.id, false);
   if (
     args.active &&
     isStunned(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)
@@ -274,7 +276,9 @@ function weaponIntent(
   }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (isStunned(ctx, actor.id, now)) throw new SenderError("You are stunned");
-  const busy = handsBusy(ctx.db, actor.id, now, kind === "reload");
+  const busy =
+    armsFull(ctx.db, actor.id, defs.item(item).twoHanded) ??
+    handsBusy(ctx.db, actor.id, now, kind === "reload");
   if (busy) throw new SenderError(busy);
   if (isVaulting(ctx.db, actor.id, now))
     throw new SenderError("Not on the way over");
@@ -390,7 +394,7 @@ type EvaBodyRow = NonNullable<
 type CombatActionRow = NonNullable<
   ReturnType<Context["db"]["combatAction"]["characterId"]["find"]>
 >;
-function emptyAction(characterId: string): CombatActionRow {
+export function emptyAction(characterId: string): CombatActionRow {
   return {
     characterId,
     shipId: "",
