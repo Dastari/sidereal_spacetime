@@ -61,7 +61,7 @@ const MARKS = [
   "scratch",
   "freckles",
   "dirt",
-  "bandage",
+  "scar",
   "tattoo",
 ] as const;
 

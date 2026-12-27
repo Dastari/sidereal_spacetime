@@ -77,13 +77,13 @@ const worn = (
   more: Partial<ClothesWear> = {},
 ): ClothesWear => ({ dirt, patches, cloth: RAGS, ...more });
 /** What the port's own guards have in common, whatever else they wear: a plate cut from a red hull on
- * one shoulder and a red belt. Nobody else there has it. */
+ * one shoulder and a red strip at the belt. Nobody else there has it. */
 const HOUSE: readonly Piece[] = [
   [
     "armor-shoulders-scrapjack-superior",
     { p: "#b32c22", a: "#d9c49a", m: "#d9c49a", d: TAR, e: LAMP },
   ],
-  ["belt-scrapjack-common", { p: "#b32c22", s: SOOT, m: BONE, d: TAR }],
+  ["belt-scrapjack-common", { p: SOOT, s: "#b32c22", m: BONE, d: TAR }],
 ];
 
 const PORT = {
@@ -694,7 +694,7 @@ const CLEAN = {
   "travel-holiday": outfit("Traveller: open shirt and shorts", [
     ["uniform-shoreleave-common", { p: NAVY, s: WHITE }],
     ["wear-chest-shoreleave-uncommon", { p: HIVIS, s: WHITE, a: YELLOW }],
-    ["wear-boots-shoreleave-common", { d: BROWN }],
+    ["wear-boots-shoreleave-common", { d: WHITE }],
     ["wear-hat-fieldhand-common", { s: HIVIS, m: SAND }],
   ]),
   "travel-gala": outfit("Traveller: plum evening jacket", [

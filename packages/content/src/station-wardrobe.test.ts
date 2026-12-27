@@ -29,7 +29,7 @@ it("dyes only colours that the piece has", () => {
   expect(wrong).toEqual([]);
 });
 
-it("marks the guards of the port with a red plate and belt that nobody else has", () => {
+it("marks the guards of the port with a red plate and strip that nobody else has", () => {
   const port = npcsOf("nelcynda"),
     mark = (npc: (typeof port)[number]) =>
       JSON.stringify([
