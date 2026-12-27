@@ -46,6 +46,7 @@ import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
+import { createStationFailingLights } from "../../packages/render/src/station-failing-lights";
 import { createStationView } from "../../packages/render/src/station/station-view";
 import { attachStationShops } from "../../packages/render/src/station-shops/attach";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
@@ -176,6 +177,8 @@ interface Look {
   }[];
   /** Seconds since the cranes began to carry crates, see station-cranes.ts. */
   cranes?: number;
+  /** The shared clock in milliseconds, for lamps that nobody maintains; left out: they burn steady. */
+  clock?: number;
   /** What is left on the shelves that are not full. */
   stock?: { shopId: string; definitionId: string; left: number }[];
   /** The station from space, as from a ship. */
@@ -393,6 +396,7 @@ void (async () => {
       await stationKit();
     }
   }
+  const failing = createStationFailingLights(plan, view.materials);
   async function look({
     x,
     y,
@@ -413,6 +417,7 @@ void (async () => {
     resting = [],
     load = 0.3,
     cranes: craneSeconds = 0,
+    clock,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -450,6 +455,7 @@ void (async () => {
           id,
           out.some((room) => rooms.includes(room)) ? "emergency" : "mains",
         );
+      failing?.update(clock ?? Date.now(), clock === undefined);
       consoles?.update(vessel, { standing, wave: 1 }, 0.1);
       const rows = plan.fixtures.map(({ id }) => ({
         deviceId: id,

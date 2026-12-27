@@ -1,4 +1,5 @@
 import { FACTION_UNIQUES, factionUniqueReload } from "./faction-uniques";
+import { KEEPSAKE_WEAPONS } from "./keepsake-weapons";
 import { LEGENDARY_GUNS, legendaryGunReload } from "./legendary-guns";
 import {
   MILITARY_GUNS,
@@ -80,7 +81,7 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
     ]),
   ),
   ...Object.fromEntries(
-    LEGENDARY_GUNS.map((g): [string, WeaponSound] => [
+    [...LEGENDARY_GUNS, ...KEEPSAKE_WEAPONS].map((g): [string, WeaponSound] => [
       g.id,
       g.fxProfile
         ? { ...shotOf(g), reload: legendaryGunReload(g.id) }

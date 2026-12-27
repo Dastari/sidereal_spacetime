@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { stepContacts, type RigidBody } from "./collision";
 import { evaSolidAt } from "./eva";
 import {
@@ -6,7 +7,7 @@ import {
   stationHullModel,
   stationRigidBody,
 } from "./station-hull";
-import { stationStructure } from "./station-structure";
+import { stationStructure, wingToStation } from "./station-structure";
 
 const keystone = stationStructure("keystone", 3)!;
 const model = stationHullModel(keystone);
@@ -114,4 +115,37 @@ it("lets ships pass that it is not solid for", () => {
   expect(
     fly(start, stationRigidBody(keystone, pose, new Set(["ship"])), 2).impacts,
   ).toBeGreaterThan(0);
+});
+
+it("is one body for the contact step for every station of the game, whatever way its wings lie", () => {
+  const pose = { id: "station", x: 0, y: 0, heading: 0 };
+  for (const plan of STATION_PLANS) {
+    const { parts } = stationRigidBody(
+      stationStructure(plan.id, plan.revision)!,
+      pose,
+    ).outline!;
+    expect(parts.length, plan.id).toBeGreaterThan(plan.wings.length - 1);
+    // Into each bay with an open side one can fly, and its far wall stops the ship.
+    for (const berth of plan.berths.filter(({ kind }) => kind === "pad")) {
+      const wing = plan.wings.find(({ id }) => id === berth.wing)!,
+        to = ([x, y]: readonly [number, number], out: number) =>
+          wingToStation(wing, [
+            x + berth.normal[0] * out,
+            y + berth.normal[1] * out,
+          ]),
+        [from, inside] = [to(berth.at, 40), to(berth.at, -20)],
+        body = stationRigidBody(
+          stationStructure(plan.id, plan.revision)!,
+          pose,
+        ),
+        way = {
+          x: from[0],
+          y: from[1],
+          vx: (inside[0] - from[0]) / 3,
+          vy: (inside[1] - from[1]) / 3,
+        };
+      expect(fly(way, body, 3).impacts, berth.id).toBe(0);
+      expect(fly(way, body, 6).impacts, berth.id).toBeGreaterThan(0);
+    }
+  }
 });

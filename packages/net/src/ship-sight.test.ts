@@ -357,6 +357,21 @@ test("the end of a connection leaves no subscription, timer or listener behind",
   for (const source of Object.values(w.raw)) expect(source.listeners()).toBe(0);
 });
 
+test("rapid crossings announce only the latest complete centre after the server interval", async () => {
+  const w = await withPass();
+  for (const x of [1, 2]) {
+    await w.tx([
+      ["ownAreaPasses", "-", pass(`s/${x - 1}/0`)],
+      ["ownAreaPasses", "+", pass(`s/${x}/0`)],
+    ]);
+    await w.areas().at(-1)!.answer();
+  }
+  await vi.advanceTimersByTimeAsync(999);
+  expect(w.ready).toEqual(["7@0/0"]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(w.ready).toEqual(["7@0/0", "7@2/0"]);
+});
+
 test("the server is told when all areas have answered, and when one of them ended", async () => {
   const w = world(),
     row = (shipId: string) => ({ characterId: "me", shipId });
@@ -384,7 +399,8 @@ test("the server is told when all areas have answered, and when one of them ende
   ]);
   expect(w.told()).toEqual(["+ own@1", "= own@2", "= own@3"]);
 
-  // Over a border: told again as soon as the new area has answered. Until then the server counts itself.
+  // Over a border after the server interval: wait for the new area to answer.
+  await vi.advanceTimersByTimeAsync(1_000);
   await w.tx([end(pass("s/-2/0")), add(pass("s/3/0"))]);
   expect(w.ready).toEqual([]);
   await w.areas().at(-1)!.answer();
@@ -399,6 +415,7 @@ test("the server is told when all areas have answered, and when one of them ende
   expect(w.ready.splice(0)).toEqual(["7@1/0"]);
 
   // After a jump, or when the server forgot it: told anew.
+  await vi.advanceTimersByTimeAsync(1_000);
   await w.tx([
     ...five(1).map(end),
     ...five(1).map((p) => add({ ...pass(p.area as string, 1, 9n) })),
