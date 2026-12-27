@@ -77,7 +77,11 @@ export function openExploration(
       ready = false;
       rebuild();
     })
-    .subscribe([tables.ownExplorationChunks, tables.ownGiantDiscoveries]);
+    .subscribe([
+      tables.ownExplorationChunks,
+      tables.ownGiantDiscoveries,
+      tables.ownScannerPlot,
+    ]);
   return {
     detail,
     overview,

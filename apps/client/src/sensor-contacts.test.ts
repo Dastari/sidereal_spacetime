@@ -35,3 +35,29 @@ test("a dropped echo freezes between surveys and cannot follow a character chang
   expect(read(700)).toEqual(frozen);
   expect(read(800, "other")).toEqual([]);
 });
+
+test("a sampled bearing survives between ticks, then stops being live immediately", () => {
+  const fix = {
+    contactId: "anon",
+    systemId: "here",
+    x: 700,
+    y: 100,
+    channel: "EM",
+    seenMs: 0,
+    station: false,
+  };
+  let received = true;
+  const c = {
+    db: {
+      ownScannerPlot: { sourceId: { find: () => null } },
+      ownScannerHistory: { iter: () => (received ? [fix] : []) },
+    },
+  } as unknown as DbConnection;
+  const read = (now: number) =>
+    sensorPicture(c, "reader", "here", "ship", now, true).echoes;
+  expect(read(100)[0]).toMatchObject({ appearedMs: 100, seenMs: 0 });
+  expect(read(900)[0]).toMatchObject({ appearedMs: 100, seenMs: 0 });
+  received = false;
+  expect(read(1200)[0]).toMatchObject({ x: 700, seenMs: 1200 });
+  expect(read(4000)).toEqual([]);
+});

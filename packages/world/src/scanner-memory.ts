@@ -24,7 +24,8 @@ import {
   spaceObserver,
   visibleShipMotion,
 } from "./shared-world-views";
-import type { signalsFor } from "./scanner-signals";
+import { flightSurvey } from "./scanner-survey";
+import { isShipCrew } from "./ship-crew-access";
 
 export const scannerMemory = table(
   { name: "scanner_memory" },
@@ -50,6 +51,7 @@ type Fix = {
   channel: string;
   station: boolean;
   seenMs: number;
+  receiver?: string;
 };
 const LIMIT = 32;
 type Contact = Omit<Fix, "seenMs">;
@@ -59,7 +61,15 @@ export function recordFixes(
   now: number,
 ) {
   const live = new Map<string, Fix>();
-  for (const { contactId, systemId, x, y, channel, station } of contacts) {
+  for (const {
+    contactId,
+    systemId,
+    x,
+    y,
+    channel,
+    station,
+    receiver,
+  } of contacts) {
     live.set(contactId, {
       contactId,
       systemId,
@@ -68,6 +78,7 @@ export function recordFixes(
       channel,
       station,
       seenMs: 0,
+      receiver,
     });
     if (live.size === LIMIT) break;
   }
@@ -102,16 +113,16 @@ export function rememberScans(
   crew: Iterable<{ id: string; owner: Identity }>,
 ) {
   if (!db.scannerMemory) return;
-  const scenes = new Map<string, ReturnType<typeof signalsFor>>();
+  const survey = flightSurvey(db);
   for (const { id: characterId, owner: sender } of crew) {
     const ctx = { db, sender },
       current = db.scannerMemory.characterId.find(characterId);
     const origin = spaceObserver(ctx);
     if (!origin || origin.admitted.characterId !== characterId) continue;
     const { shipId, systemId } = origin.admitted;
-    const plot = ownScannerPlot(ctx, scenes)[0];
+    const plot = ownScannerPlot(ctx, undefined, survey)[0];
     const contacts: Contact[] =
-      plot?.echoes.map((e) => ({ ...e, systemId })) ?? [];
+      plot?.echoes.map((e) => ({ ...e, systemId, receiver: shipId })) ?? [];
     // Reuse this step's personal 400 m visibility answer. A suit has no
     // anchored contact row, so it measures from the body itself.
     const ids = origin.observerId
@@ -173,12 +184,29 @@ export function ownScannerHistory(
   const row = ctx.db.scannerMemory.characterId.find(actor.characterId);
   if (!row) return [];
   const anchor = ctx.db.explorationAnchor.characterId.find(actor.characterId),
-    focus = ctx.db.explorationFocus.characterId.find(actor.characterId);
+    requested = ctx.db.explorationFocus.characterId.find(actor.characterId),
+    session =
+      requested && ctx.db.authSession.connectionId.find(requested.connectionId),
+    focus =
+      session?.game && session.owner.isEqual(ctx.sender)
+        ? requested
+        : undefined;
   const fixes: Fix[] = JSON.parse(row.log);
-  return fixes.filter(
-    (f) =>
-      f.seenMs &&
-      f.systemId === actor.systemId &&
-      (onPage(anchor, f) || onPage(focus, f)),
-  );
+  // Eye and remote observations can contribute history but never become
+  // live bearings. Revoke an aboard share even between two survey ticks.
+  let allowed: boolean | undefined;
+  const hasReceiver = () =>
+    (allowed ??=
+      !ctx.db.evaBody.characterId.find(actor.characterId) &&
+      (ctx.db.ship.id.find(actor.shipId)?.owner.isEqual(ctx.sender) ||
+        isShipCrew(
+          ctx,
+          { id: actor.characterId, shipId: actor.shipId },
+          actor.shipId,
+        )));
+  return fixes.flatMap(({ receiver, ...f }) => {
+    if (f.systemId !== actor.systemId) return [];
+    if (!f.seenMs) return receiver === actor.shipId && hasReceiver() ? [f] : [];
+    return onPage(anchor, f) || onPage(focus, f) ? [f] : [];
+  });
 }

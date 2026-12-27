@@ -30,6 +30,7 @@ export function sensorPicture(
   systemId: string,
   sourceId: string,
   now = Date.now(),
+  flight = false,
 ) {
   const key = JSON.stringify([characterId, systemId, sourceId]);
   const before = readers.get(c),
@@ -45,14 +46,24 @@ export function sensorPicture(
     });
   }
   for (const echo of c.db.ownScannerHistory.iter()) {
-    if (echo.systemId !== systemId || next.has(echo.contactId)) continue;
+    if (
+      echo.systemId !== systemId ||
+      next.has(echo.contactId) ||
+      (!flight && !echo.seenMs)
+    )
+      continue;
+    const last = memory.get(echo.contactId);
     next.set(echo.contactId, {
       ...echo,
       platform: false,
       faction: "Unknown",
       hostile: false,
       atWar: false,
-      appearedMs: 0,
+      appearedMs: echo.seenMs
+        ? 0
+        : last && !last.seenMs
+          ? last.appearedMs
+          : now,
     });
   }
   for (const [id, prior] of memory) {
@@ -67,7 +78,7 @@ export function sensorPicture(
       hostile: false,
       atWar: false,
       faction: "Unknown",
-      seenMs: prior.seenMs ?? now,
+      seenMs: prior.seenMs || now,
     });
   }
   const echoes = Array.from(next.values());
@@ -83,7 +94,7 @@ export function flightEchoes(
   at: { x: number; y: number },
 ) {
   const distance = (e: Echo) => Math.hypot(e.x - at.x, e.y - at.y);
-  return sensorPicture(c, characterId, systemId, sourceId)
+  return sensorPicture(c, characterId, systemId, sourceId, Date.now(), true)
     .echoes.filter(
       (e) =>
         distance(e) > SPACE_DISCOVERY_RADIUS_METERS &&

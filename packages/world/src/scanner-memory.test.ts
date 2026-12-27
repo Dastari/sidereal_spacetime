@@ -1,3 +1,4 @@
+import { flightSurvey } from "./scanner-survey";
 import { test, expect } from "vitest";
 import * as world from "./index";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -53,6 +54,15 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
   place(550);
   const live = read().plot!.echoes[0]!;
   expect(live).toBeDefined();
+  expect(read().history).toContainEqual({
+    contactId: live.contactId,
+    channel: live.channel,
+    station: false,
+    systemId: w.motion().systemId,
+    x: live.x,
+    y: live.y,
+    seenMs: 0,
+  });
   expect(live.contactId).not.toContain(second.shipId);
   w.helm(false);
   expect(read().plot!.echoes).toContainEqual(live);
@@ -63,6 +73,7 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
     y: live.y,
     seenMs: expect.any(Number),
   });
+  expect(known?.seenMs).toBeGreaterThan(0);
   expect(read(other.auth).history).not.toContainEqual(known);
   place(35000);
   expect(read().history).toContainEqual(known);
@@ -101,4 +112,46 @@ test("disconnect freezes reception at departure and closes the reader's current 
         .seenMs,
     ).toEqual(Number(ctx.timestamp.microsSinceUnixEpoch / 1000n));
   });
+});
+
+test("the survey ignores uncovered cells, other systems and ships below the pad before reading motion", () => {
+  const calls: string[] = [];
+  const ids = ["me", "near", "overlap", "distant", "elsewhere", "below"];
+  const db = {
+    shipCell: {
+      iter: () =>
+        ids.map((shipId, i) => ({
+          shipId,
+          cellX: i === 3 ? 1000n : 2n,
+          cellY: 0n,
+        })),
+    },
+    shipPlace: {
+      shipId: {
+        find: (id: string) => ({
+          systemId: id === "elsewhere" ? "other" : "home",
+        }),
+      },
+    },
+    shipWorldMotion: {
+      shipId: {
+        find: (id: string) => {
+          calls.push(id);
+          return { shipId: id, systemId: "home", x: 900, y: 0 };
+        },
+      },
+    },
+    stationBerthClaim: {
+      iter: () => [{ shipId: "below", kind: "pad", phase: "docked" }],
+    },
+  };
+  const survey = flightSurvey(db as never);
+  const near = [
+    ...survey.near(
+      { shipId: "me", x: 0, y: 0, systemId: "home" } as never,
+      850 ** 2,
+    ),
+  ];
+  expect(near.map((t) => t.shipId)).toEqual(["near", "overlap"]);
+  expect(calls).toEqual(["near", "overlap"]);
 });

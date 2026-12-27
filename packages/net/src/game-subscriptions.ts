@@ -76,7 +76,6 @@ export const GAME_VIEW_KEYS = [
   "visibleShieldImpacts",
   "ownFactions",
   "ownScannerContacts",
-  "ownScannerPlot",
   "ownScannerHistory",
   "ownShipShields",
   "ownShipRadiation",

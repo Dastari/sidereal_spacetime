@@ -2307,6 +2307,7 @@ function fittedSignature(
 export function ownScannerPlot(
   ctx: ReadContext,
   scenes?: Map<string, ReturnType<typeof signalsFor>>,
+  survey?: import("./scanner-survey").FlightSurvey,
 ) {
   const working = workingScanners(ctx, true);
   if (!working) return [];
@@ -2327,7 +2328,8 @@ export function ownScannerPlot(
     { doc } = rig;
   const at = admission ?? shipMotionOf(ctx.db, working.shipId);
   if (!at) return [];
-  let scene = scenes?.get(at.systemId);
+  let scene =
+    survey?.scene(working.shipId, at.systemId) ?? scenes?.get(at.systemId);
   if (!scene) {
     scene = signalsFor(ctx, at.systemId);
     scenes?.set(at.systemId, scene);
@@ -2401,7 +2403,7 @@ export function ownScannerPlot(
     ),
   );
   let count = 0;
-  for (const row of ships) {
+  for (const row of survey?.near(source, maxRangeSq) ?? ships) {
     if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
     const d2 = (row.x - source.x) ** 2 + (row.y - source.y) ** 2;
     if (d2 <= SPACE_DISCOVERY_RADIUS_METERS ** 2 || d2 > maxRangeSq) continue;
