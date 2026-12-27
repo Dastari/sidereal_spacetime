@@ -405,15 +405,16 @@ export function freeBerth(
       (s) => s.stationId === starterPort && s.planId === starterPort,
     );
     if (!host) return;
-    // Beside the outer end of a marked lane: whoever sleeps there is in nobody's way in or out.
+    // Beyond the outer end of a marked lane and beside its line: docking control still flies the
+    // largest ship that fits a pad past whoever sleeps there, through the gate and around it.
     const lanes = ["P1", "P2"]
       .filter(
         (id) =>
           !db.stationBerthState?.key.find(host.stationId + "/" + id)?.closed,
       )
       .map((id) => berthRoute(NELCYNDA_PLAN, id)!.inbound);
-    const aside = NELCYNDA_PLAN.lanes[0]!.width / 2 + own + 4;
-    for (const s of [0, 45])
+    const aside = own + 30;
+    for (const s of [-15, -50])
       for (const side of [1, -1])
         for (const lane of lanes) {
           const [a, b] = [pointAlong(lane, 0).at, pointAlong(lane, 1).at],

@@ -11,7 +11,7 @@ import { shipIdentifies } from "./space-witness";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Point = { x: number; y: number };
 /** Beside the outer end of a lane, so far out, ships wait without lying in the way of others (m). */
-export const PASSAGE_WAIT_M = 65;
+export const PASSAGE_WAIT_M = 70;
 const lanes = new WeakMap<StationPlan, ReturnType<typeof berthRoute>[]>();
 /** The lamps use exactly these polylines in both directions. New pilots wake up where ships wait. */
 export function inPassage(
