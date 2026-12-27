@@ -43,6 +43,7 @@ import { stationGlowCards } from "./glow-cards";
 import {
   STATION_LEAF_KINDS,
   stationRoomLayout,
+  stationHallFloor,
   stationRoomStyle,
   stationSeed,
   type StationRoomStyle,
@@ -435,6 +436,7 @@ export function* stationRoomSteps(
       pieces.floor(sink, {
         ...size,
         bay: room.kind === "bay",
+        hall: stationHallFloor(roomId, room),
         walls: wallsOfFloor(layout.sides, a, b, d),
         ...padOfFloor(plan, roomId, a, b, d),
         // Many doors: people pass through here on their way.

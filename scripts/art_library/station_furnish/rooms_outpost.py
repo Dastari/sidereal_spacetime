@@ -147,27 +147,37 @@ def workshop():
 
 
 def bunks():
-    """Four pods for whoever stays the night, and the only window with a view."""
+    """Four pods for whoever stays the night, and the only window with a view. No two are of the same make: they
+    came with four ships."""
     r = Room("bunks", "fit:warm")
-    for y in (1.5, 4.0, 6.5):
-        r.west("bunk.pod.2", y, 2.4)
-    r.east("bunk.pod.2", 6.5, 2.4)
-    r.wall("e", 0.5, ["locker.row.2"])
+    for y, paint in ((1.5, RED), (4.0, BLUE), (6.5, AMBER)):
+        r.west("bunk.pod.2", y, 2.4, paint)
+    r.east("bunk.pod.2", 6.5, 2.4, DARK)
+    r.wall("e", 0.5, [("locker.row.2", BLUE)])
     r.put("rug.4", 5.0, 3.0, 0)
-    r.put("bench.2", 5.0, 1.0, 180)
+    r.put("bench.2", 5.0, 1.0, 180, RED)
     t = r.put("table.low", 5.0, 2.5)
     r.on(t, "top.1", "good.cup")
+    # What people hang up and leave behind while they sleep.
+    r.wall("n", 2.6, ["hooks.2"])
+    r.put("rack.shoes.2", 3.5, 0.5, 180)
     r.put("bag.case", 6.8, 1.0, 20, BLUE)
+    r.put("bag.case", 3.4, 5.4, 70, RED)
+    r.green(6.5, 7.0, "plant.sword")
     r.person("crew.c", 5.6, 4.8, 180)
     return r
 
 
 def wash():
+    """Showers, basins and the machines that wash what a week in a suit leaves."""
     r = Room("wash", "fit:clean")
-    r.wall("e", 0.5, ["shower.1", "shower.1", 0.5, "toilet.stall.1", "toilet.stall.1"], gap=0)
-    r.wall("n", 1.0, ["wash.2"])
-    r.wall("s", 1.0, ["laundry.2"])
-    r.put("cart.linen", 3.6, 1.2, 90)
+    r.wall("e", 0.5, [("shower.1", BLUE), ("shower.1", BLUE), 0.5, ("toilet.stall.1", RED), ("toilet.stall.1", RED)], gap=0)
+    r.wall("n", 1.0, [("wash.2", BLUE)])
+    r.wall("n", 3.5, ["hooks.2"])
+    r.wall("s", 1.0, [("laundry.2", AMBER)])
+    r.wall("w", 1.0, ["shelf.linen.2"])
+    r.put("bench.2", 0.55, 6.0, 90, BLUE)
+    r.put("cart.linen", 3.6, 1.2, 90, AMBER)
     return r
 
 
@@ -213,14 +223,19 @@ def hangar_lobby():
     """Over the landing bay: seats at the glass, and the lift down to the ships."""
     r = Room("hangar-lobby")
     r.put("seat.row.3", 1.5, 6.0, 270)
+    r.put("rug.4", 4.5, 6.0, 90, RED)
     # Beside the glass, with its front to who comes in.
     r.wall("w", 10.5, ["vend.drink"])
-    r.wall("s", 3.0, ["locker.row.2"], gap=0)
+    r.wall("s", 2.0, ["locker.row.2"], gap=0)
     r.put("crate.stack.a", 12.8, 1.2, 0, RED)
     r.put("crate.stack.c", 7.0, 0.75, 0, AMBER)
     r.put("barrel.4", 1.0, 1.0, 0, RED)
     r.put("trolley", 3.5, 11.0, 0, AMBER)
     r.put("drum.cable", 5.5, 11.1, 12, DARK)
+    # Luggage waits for the lift, and a green corner for people who wait longer.
+    r.put("rack.luggage.2", 5.0, 1.0, 180)
+    r.green(1.5, 3.5, "plant.sword")
+    r.green(1.5, 8.5, "plant.big")
     r.person("crew.b", 3.2, 6.0, 90)
     return r
 

@@ -325,6 +325,7 @@ export function stationKitPieces(
           street,
           hole: open,
           landing,
+          hall: divided,
         } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
@@ -349,10 +350,7 @@ export function stationKitPieces(
           y + 0.99 > open[1] &&
           y + 0.01 < open[3],
         under = landing && landingTaken(landing),
-        hall =
-          look === "works" && !open && !landing
-            ? hallFloor(columns, rows)
-            : null;
+        hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
       if (landing) landingFloor(kit, sink, landing, spec.far);
       for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
         // The rim of a landing pad has marks of its own.
@@ -419,7 +417,9 @@ export function stationKitPieces(
                     ? FIELD_LIGHT * 0.86
                     : FIELD_LIGHT
                   : hall
-                    ? AISLE_LIGHT
+                    ? look === "works"
+                      ? AISLE_LIGHT
+                      : shade
                     : shade,
         });
     },

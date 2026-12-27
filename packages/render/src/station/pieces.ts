@@ -117,6 +117,8 @@ export interface StationFloorSpec extends StationLookSpec {
   street?: boolean;
   /** The opening over a landing pad, x0, y0, x1, y1: nothing lies there. */
   hole?: readonly [number, number, number, number];
+  /** Divided by channels for cables, when it is large enough. */
+  hall?: boolean;
   /** Where the plate of a landing pad comes down in its hangar. */
   landing?: LandingFloor;
   /** Seen only from another room or far away: use lighter kit LOD. */

@@ -638,6 +638,11 @@ def office():
             r.on(d, "top.1", "top.monitor", 180)
             r.on(d, "top.2", ("top.trays", "top.lamp", "top.tablet")[(row + col) % 3], 180)
             r.put("chair.desk", x - 0.25, y + 0.95, 20 * ((row + col) % 3 - 1))
+        # A carpet under each group of desks, one house colour and one warm row.
+        paint = "fit:warm" if row == 1 else "faction"
+        for x in (6.0, 14.0, 25.0):
+            r.put("rug.6", x, y + 0.5, 0, paint)
+        r.put("rug.4", 31.0, y + 0.5, 0, paint)
         for x in (6.0, 14.0, 25.0):
             if row == 1:
                 r.green(x, y, "plant.big")
@@ -677,6 +682,8 @@ def traffic():
     for x in (16.0, 18.0, 26.0, 28.0):
         r.put("console.desk.2", x, 3.6, 180)
         r.put("chair.desk", x, 2.5, 180)
+    for x in (6.0, 18.0, 26.0, 38.0):
+        r.put("rug.6", x, 6.0)
     for x in (11.6, 32.4):
         r.hedge(x, 7.6, 90)
     r.green(22.0, 3.4)
