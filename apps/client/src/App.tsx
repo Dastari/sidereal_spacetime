@@ -447,7 +447,7 @@ import {
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
-import { cargoCard, hasGridStorage } from "./grid-storage";
+import { cargoCard, salvageHold } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -4695,7 +4695,9 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: hasGridStorage(c.db, evaShipPose.id),
+            hold: ownsCurrentShip
+              ? salvageHold(c.db, evaShipPose.id)
+              : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
