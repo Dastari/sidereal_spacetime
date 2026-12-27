@@ -10,8 +10,10 @@ import { shipIdentifies } from "./space-witness";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Point = { x: number; y: number };
+/** Beside the outer end of a lane, so far out, ships wait without lying in the way of others (m). */
+export const PASSAGE_WAIT_M = 65;
 const lanes = new WeakMap<StationPlan, ReturnType<typeof berthRoute>[]>();
-/** The lamps use exactly these polylines in both directions. */
+/** The lamps use exactly these polylines in both directions. New pilots wake up where ships wait. */
 export function inPassage(
   plan: StationPlan,
   host: Point & { heading: number },
@@ -25,7 +27,10 @@ export function inPassage(
   const p = worldToStation(host, [ship.x, ship.y]);
   return paths.some(
     (path) =>
-      path && nearestAlong(path.inbound, p).distance <= path.lane.width / 2,
+      path &&
+      (nearestAlong(path.inbound, p).distance <= path.lane.width / 2 ||
+        Math.hypot(p[0] - path.inbound[0]![0], p[1] - path.inbound[0]![1]) <=
+          PASSAGE_WAIT_M),
   );
 }
 export function onPirateApproach(

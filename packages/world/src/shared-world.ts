@@ -405,18 +405,24 @@ export function freeBerth(
       (s) => s.stationId === starterPort && s.planId === starterPort,
     );
     if (!host) return;
-    // Alternate the two marked axes before trying another place on one.
+    // Beside the outer end of a marked lane: whoever sleeps there is in nobody's way in or out.
     const lanes = ["P1", "P2"]
       .filter(
         (id) =>
           !db.stationBerthState?.key.find(host.stationId + "/" + id)?.closed,
       )
       .map((id) => berthRoute(NELCYNDA_PLAN, id)!.inbound);
-    for (let s = 0; s <= STATION_CLEAR_M; s += 50)
-      for (const lane of lanes) {
-        const [x, y] = stationToWorld(host, pointAlong(lane, s).at);
-        if (free({ x, y })) return { x, y };
-      }
+    const aside = NELCYNDA_PLAN.lanes[0]!.width / 2 + own + 4;
+    for (const s of [0, 45])
+      for (const side of [1, -1])
+        for (const lane of lanes) {
+          const [a, b] = [pointAlong(lane, 0).at, pointAlong(lane, 1).at],
+            [x, y] = stationToWorld(host, [
+              a[0] + (b[0] - a[0]) * s - (b[1] - a[1]) * aside * side,
+              a[1] + (b[1] - a[1]) * s + (b[0] - a[0]) * aside * side,
+            ]);
+          if (free({ x, y })) return { x, y };
+        }
     return;
   }
   if (starterPort) {
