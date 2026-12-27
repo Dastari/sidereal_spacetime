@@ -34,6 +34,12 @@ const chosen = (
 ): EntryState => ({
   kind: "character",
   characters,
+  starter: {
+    offer: "test",
+    credits: 500,
+    standing: 10,
+    prices: [260, 170, 1220, 48, 128, 75],
+  },
   activeId: characters[0]?.id,
   limit: 4,
   error: "",
@@ -436,7 +442,17 @@ describe("creating a character", () => {
     f.press("character-name");
     f.type("na");
     f.press("create-character");
-    expect(f.actions.create).toHaveBeenCalledExactlyOnceWith("Ana", {});
+    expect(f.actions.create).not.toHaveBeenCalled();
+    f.press("story-raider");
+    f.press("change-perks");
+    f.press("perk-patch-up");
+    f.press("background-next");
+    f.press("confirm-character");
+    expect(f.actions.create).toHaveBeenCalledExactlyOnceWith(
+      "Ana",
+      { suit: "#b62419", accent: "#ffab24" },
+      { story: "raider", faction: "riftjack", perk: "patch-up", offer: "test" },
+    );
     await tick();
     f.set(chosen(crew("new")));
     expect(f.ui.snapshot().mode).toBe("select");
@@ -452,6 +468,8 @@ describe("creating a character", () => {
     f.type("Mara");
     f.actions.create.mockResolvedValue(false);
     f.press("create-character");
+    f.press("background-next");
+    f.press("confirm-character");
     await tick();
     f.set(chosen(crew("a"), { error: "Name is already used" }));
     expect(f.shown("Name is already used")).toBe(true);
@@ -463,8 +481,12 @@ describe("creating a character", () => {
     f.set(chosen(crew("a")));
     expect(f.ui.snapshot().mode).toBe("create");
     expect(f.ui.cast().at(-1)).toMatchObject({ id: NEW_CHARACTER, look });
-    f.press("create-character");
-    expect(f.actions.create).toHaveBeenLastCalledWith("Mara", look);
+    f.press("confirm-character");
+    expect(f.actions.create).toHaveBeenLastCalledWith(
+      "Mara",
+      expect.objectContaining(look),
+      expect.objectContaining({ offer: "test" }),
+    );
     f.ui.dispose();
   });
   it("refuses a name already on the account without asking the server", () => {

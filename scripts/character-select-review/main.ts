@@ -73,6 +73,12 @@ const read = (): EntryState => {
     };
   return {
     kind: "character",
+    starter: {
+      offer: "fixture",
+      credits: 500,
+      standing: 10,
+      prices: [260, 170, 1220, 48, 128, 75],
+    },
     characters: people.map((c) => fixtureEntry(c, c.id === activeId)),
     activeId,
     limit: 4,

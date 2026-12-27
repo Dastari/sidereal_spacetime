@@ -439,10 +439,10 @@ export function startCanvasClient(parent: HTMLElement) {
         state.kind === "character" &&
         (!state.busy || state.busy === "select") &&
         !!(await presentation?.select(id)),
-      create: async (name, look) =>
+      create: async (name, look, choice) =>
         state.kind === "character" &&
         !state.busy &&
-        !!(await presentation?.create(name, look)),
+        !!(await presentation?.create(name, look, choice)),
       customize: async (look) =>
         state.kind === "character" &&
         !!state.activeId &&
