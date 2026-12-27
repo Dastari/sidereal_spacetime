@@ -858,6 +858,9 @@ export function stationTips(
       name,
       ...(thing.shop?.desks.length &&
         hasWork(shopNpc(thing.shop.shop, station.plan))),
+      // Without their ship here nothing at this place matters more: not the row of seats in front.
+      ...(input.shuttle &&
+        thing.fixture?.kind === "berth-board" && { priority: 2 }),
       ...(note && { note }),
       box,
       ...(part && { part }),

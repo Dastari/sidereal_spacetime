@@ -1634,7 +1634,7 @@ describe("a hatch without a ship is an airlock (#772)", () => {
       leave = () => leaveStation(v.f.context(v.who.owner)),
       board = plan.fixtures.find(({ kind }) => kind === "berth-board")!;
     v.stand(-1);
-    expect(leave).toThrow("berth boards");
+    expect(leave).toThrow("departures boards");
     Object.assign(v.actor(), { localX: board.at[0], localY: board.at[1] - 2 });
     leave();
     expect(v.ashore()).toBe(false);

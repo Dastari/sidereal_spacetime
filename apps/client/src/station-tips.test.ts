@@ -53,6 +53,33 @@ test("the desk in the room is the drone console: pointing at it offers to open i
   ).toHaveLength(2);
 });
 
+test("whoever has no ship here gets the shuttle at the departures board, not the seats before it", () => {
+  const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+    // Between the board of the arrivals and the row of seats under it.
+    at = { deck: 2, x: 121, y: 112.5 },
+    says = (shuttle: boolean) =>
+      readObjectTip({
+        ...stationTips(station, {
+          spot: {
+            station: {
+              stationId: "s",
+              planId: station.plan.id,
+              planRevision: station.plan.revision,
+            },
+            ...at,
+          },
+          people: [],
+          lines: [],
+          shuttle,
+        }),
+        actor: { pose: "standing" },
+        at,
+        facing: Math.PI,
+      })?.rows[0]?.label;
+  expect(says(true)).toBe("Shuttle to your ship");
+  expect(says(false)).toContain("Sit on");
+});
+
 test("a hit on a drone names the drone", () => {
   const drones = [
     { id: "a", droneType: "trooper", paint: "" },

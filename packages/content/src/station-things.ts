@@ -993,7 +993,7 @@ const FIXTURES = read({
     "The rooms on this deck and the ways between them.",
   ],
   "berth-board": [
-    "Berth board",
+    "Departures board",
     "Information",
     "Which ship is at which berth, and which is coming.",
   ],

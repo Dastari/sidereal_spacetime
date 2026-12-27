@@ -623,8 +623,8 @@ export function shipIsAway(db: Db): boolean {
 }
 export const SHIP_AWAY_NOTICE = {
   title: "Your ship is not at a berth here",
-  short: "A shuttle goes there from every berth board",
-  lines: ["A shuttle takes you to it. It leaves from every berth board."],
+  short: "A shuttle goes there from every departures board",
+  lines: ["A shuttle takes you to it. It leaves from every departures board."],
   ...{ icon: "ship", folds: true },
 } satisfies ContextNotice;
 /** The ship is held where people walk across, so no other way over is offered. */
