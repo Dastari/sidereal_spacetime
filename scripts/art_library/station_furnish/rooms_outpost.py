@@ -251,9 +251,12 @@ def hangar_lobby():
 def hangar_way():
     """Below: from the lift to the lock of the hangars."""
     r = Room("hangar-way")
-    r.wall("s", 1.0, ["cabinet.power", "cabinet.power", "locker.row.2"], gap=0)
-    r.wall("s", 9.5, ["cage.2"], AMBER)
-    r.put("barrel.4", 1.2, 10.8, 0, AMBER)
+    # Tall things keep off the south wall: from there they hide the words on the floor.
+    r.wall("e", 1.0, ["cabinet.power", "cabinet.power"], gap=0)
+    r.wall("e", 8.5, ["locker.row.2"], gap=0)
+    r.wall("n", 0.5, ["cage.2"], AMBER)
+    r.put("barrel.4", 1.2, 1.2, 0, AMBER)
+    r.put("trolley", 3.4, 0.8, 0, AMBER)
     r.put("tank.2", 4.0, 10.5, 0, RED)
     return r
 
