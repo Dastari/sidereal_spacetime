@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import "./placed-geometry-assets";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -14,7 +14,6 @@ import {
 import { WAYFARER_ACCESS_SOURCE } from "@sidereal/content/wayfarer-access-profile";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createPrefabShipView } from "../packages/render/src/prefab-ship/ship-view";
-import { fleetAsset } from "../packages/render/src/prefab-ship/fleet-test-assets";
 import {
   prefabDoorSpecs,
   interiorLeafM,
@@ -71,28 +70,6 @@ const boundary = new Set([
   "canopy",
   "glass",
 ]);
-const stub: object = new Proxy(() => stub, {
-  get: (_t, k) =>
-    k === "then" ? undefined : k === Symbol.toPrimitive ? () => 0 : stub,
-  apply: () => stub,
-});
-Object.assign(globalThis, {
-  fetch: async (url: string) => {
-    if (url.startsWith("/assets/ship-components/fleet/"))
-      return fleetAsset(url);
-    if (!url.startsWith("/assets/")) throw Error(url);
-    return new Response(readFileSync("assets/runtime/" + url.slice(8)));
-  },
-  OffscreenCanvas: class {
-    constructor(
-      public width: number,
-      public height: number,
-    ) {}
-    getContext() {
-      return stub;
-    }
-  },
-});
 const catalog = defaultPrefabComponentCatalog();
 for (const doc of [
   ...PREFAB_SHIPS,

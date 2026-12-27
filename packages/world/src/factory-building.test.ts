@@ -1209,6 +1209,46 @@ test("bought metal in a machine is not the work of the player when the line also
   });
 });
 
+test("in a backpack made goods lie apart from bought ones, and bought ones never become made (#2478)", () => {
+  strip(owner);
+  const move = (goods: Bill, source?: string) => {
+    const once = operation(owner);
+    world.harness.withReducerTx(owner.session.auth, (ctx) =>
+      transaction(ctx as any, once, "test", goods, (a) =>
+        changePack(ctx as any, a, goods, "test", source),
+      ),
+    );
+  };
+  move({ "iron-ingot": 5 }, "shop");
+  move({ "iron-ingot": 1 }, "crafted");
+  move({ "iron-ingot": 2 }, "shop");
+  move({ "iron-ingot": 3 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 7, crafted: 4 });
+  // What is bought is spent first.
+  move({ "iron-ingot": -6 });
+  expect(madeOf("iron-ingot")).toEqual({ shop: 1, crafted: 4 });
+
+  // No cell is free now: units have to share a stack, and the work of the player is the last.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const box of [
+      ...ctx.db.inventoryContainer.by_character.filter(owner.id),
+    ])
+      if (box.kind === "grid")
+        ctx.db.inventoryContainer.id.update({
+          ...{ ...box, height: 1 },
+          width: box.parentItemId ? 2 : 1,
+        });
+  });
+  move({ "copper-cathode": 1 });
+  move({ "iron-ingot": 1 }, "found");
+  move({ "iron-ingot": 1 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 2, crafted: 5 });
+  move({ "iron-ingot": -2 });
+  move({ "alloy-sheet": 1 });
+  move({ "iron-ingot": 1 }, "shop");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 6 });
+});
+
 test("every one of the six ship materials can be made from raw goods to the end on placed machines with carried items", () => {
   strip(owner);
   const stockCrate = (

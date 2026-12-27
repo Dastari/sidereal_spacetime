@@ -619,6 +619,13 @@ function clearWay(
       });
   return !peopleBetween(ctx, plan, claim, binding).length;
 }
+/** The same for a ship whose own door shuts at its berth. */
+export function clearBerthWay(ctx: Context, binding: ShipPrefabBinding) {
+  const claim = berthClaimOf(ctx.db, binding.shipId),
+    host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
+    plan = host && planOf(ctx.db, host);
+  return !!plan && clearWay(ctx, plan, claim, binding);
+}
 function peopleBetween(
   ctx: Context,
   plan: StationPlan,

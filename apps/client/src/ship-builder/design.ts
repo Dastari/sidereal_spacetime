@@ -39,7 +39,15 @@ import {
   isUnfinishedShip,
   STOPS_FLYING,
 } from "@sidereal/sim/ship-build-check";
-import { mirrorPoint, OTHER_SIDE, twinIn, twinPiece, twinTile } from "./twin";
+import { sameRect } from "@sidereal/content/prefab-symmetry";
+import {
+  mirrorBox,
+  mirrorPoint,
+  OTHER_SIDE,
+  twinIn,
+  twinPiece,
+  twinTile,
+} from "./twin";
 import {
   lookChanges,
   lookLabel,
@@ -418,6 +426,19 @@ export function createShipDesign(
   /** The piece on the other side that is changed along with this one. */
   const twinOf = (p: VesselPiece | undefined) =>
     p && middle !== undefined ? twinIn(pieces, p, middle) : undefined;
+  /** The same room on the other side of the ship. */
+  const roomTwinOf = (room: PrefabRoom | undefined) => {
+    if (!room || middle === undefined) return undefined;
+    const there = mirrorBox(room.rect, middle);
+    return ship.rooms.find(
+      (r) =>
+        r.id !== room.id &&
+        r.type === room.type &&
+        r.stamp === room.stamp &&
+        (r.deck ?? 0) === (room.deck ?? 0) &&
+        sameRect(r.rect, there),
+    );
+  };
   const freshId = (what: string) => {
     const base = what.replace(/[^a-z0-9]+/g, "-");
     let id: string;
@@ -707,7 +728,16 @@ export function createShipDesign(
   const placing = (at: NonNullable<ReturnType<typeof wanted>>) => {
     if (at.plan) return at.plan;
     const { id, what, turn } = at,
-      { from, roof } = held!;
+      { from, roof, roomFrom } = held!;
+    if (roomFrom)
+      return {
+        ...{ do: "room-move", id, at: at.at, turn },
+      } satisfies VesselCommand;
+    if (isRoomTool(what))
+      return {
+        ...{ do: "room-stamp", id, stamp: roomStampIdFromTool(what)! },
+        ...{ at: at.at, turn },
+      } satisfies VesselCommand;
     if (isHullTool(what)) {
       const cell: [number, number] = [at.at[0], at.at[1]],
         spec = heldHullSpec(held);
@@ -740,6 +770,15 @@ export function createShipDesign(
     const twin = lands && twinPiece(lands, middle);
     if (!twin) return [];
     const { at, turn } = twin;
+    if (mine.do === "room-stamp" || mine.do === "room-move") {
+      // A room over the middle is on both sides already.
+      if (lands.rect[1] < middle && lands.rect[3] > middle) return [];
+      const at: [number, number] = [twin.rect[0], twin.rect[1]];
+      if (mine.do === "room-stamp")
+        return [{ ...mine, id: freshId(mine.stamp), at, turn }];
+      const other = roomTwinOf(ship.rooms.find((r) => r.id === mine.id));
+      return other ? [{ ...mine, id: other.id, at, turn }] : [];
+    }
     if (mine.do === "move") {
       const other = twinOf(pieces.find((p) => p.id === mine.id));
       return other
@@ -770,7 +809,6 @@ export function createShipDesign(
   const withTwins = (one: DesignPreview | undefined) => {
     const at = middle === undefined || !one ? undefined : wanted();
     if (!one || !at || middle === undefined) return one;
-    if (held?.roomFrom || isRoomTool(at.what)) return one;
     if (
       twinSeen?.one === one &&
       twinSeen.ship === ship &&
@@ -1055,9 +1093,12 @@ export function createShipDesign(
         (r) => (r.deck ?? 0) === 0 && r.id === roomId,
       );
       if (!room) return [];
-      const said = change(`Take out ${nameText(room.label)}`, [
-        { do: "room-remove", id: roomId },
-      ]);
+      const other = roomTwinOf(room),
+        said = changeBoth(
+          `Take out ${nameText(room.label)}`,
+          [{ do: "room-remove", id: roomId }],
+          other ? [{ do: "room-remove", id: other.id }] : [],
+        );
       if (!said.length) selectedRoomId = undefined;
       return said;
     },
@@ -1433,25 +1474,25 @@ export function createShipDesign(
         return said;
       }
       if (held.roomFrom) {
-        const said = change(`Move ${nameText(held.roomFrom.label)}`, [
-          { do: "room-move", id: held.id, at: at.at, turn: at.turn },
-        ]);
+        const mine = placing(at),
+          said = changeBoth(
+            `Move ${nameText(held.roomFrom.label)}`,
+            [mine],
+            twinsOf(mine, seen?.pieces[0]),
+          );
         if (said.length) return said;
         selectedRoomId = held.id;
         letGo();
         return [];
       }
       if (isRoomTool(at.what)) {
-        const stampId = roomStampIdFromTool(at.what)!;
-        const said = change(`Add ${nameText(name(at.what))}`, [
-          {
-            do: "room-stamp",
-            id: at.id,
-            stamp: stampId,
-            at: at.at,
-            turn: at.turn,
-          },
-        ]);
+        const stampId = roomStampIdFromTool(at.what)!,
+          mine = placing(at),
+          said = changeBoth(
+            `Add ${nameText(name(at.what))}`,
+            [mine],
+            twinsOf(mine, seen?.pieces[0]),
+          );
         if (said.length) return said;
         held = { ...held, id: freshId(stampId) };
         refreshExteriorGuides();

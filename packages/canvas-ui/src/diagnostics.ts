@@ -58,6 +58,7 @@ const finishes: readonly [Finish, string][] = [
   ["ssao", "SSAO"],
   ["clearCoat", "Clear coat"],
   ["glow", "Glow and bloom"],
+  ["fogDots", "Soft shapes in fog"],
 ];
 const ID = "diagnostics";
 const known = (v: number | undefined, unit: string, digits = 2) =>

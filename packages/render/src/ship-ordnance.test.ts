@@ -1,7 +1,8 @@
 import { expect, it, vi, afterEach } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
-import { Shape } from "./ship-activation-batch";
+import { Shape, type CombatBatch } from "./ship-activation-batch";
+import { createOrdnance } from "./ship-ordnance";
 import { createMountEffects, type MountFrame } from "./ship-activation";
 
 const engines: NullEngine[] = [];
@@ -88,11 +89,44 @@ it("coasts and interpolates actual scoped positions across origin changes and re
   expect(next(Shape.Wake).length).toBeGreaterThan(0);
   // At 20 Hz this frame also receives a new sample. It must not stall.
   expect(at(150)(Shape.Missile)[0].endX).toBeCloseTo(32);
-  const retired = draw(200, { x: 1e8 + 100 });
+  // Out of sight: it goes out where it was seen last, within a third of a second.
+  const going = draw(200, { x: 1e8 });
+  expect(going(Shape.Missile)[0].endX).toBeCloseTo(48);
+  expect(draw(280, { x: 1e8 })(Shape.Missile)[0].endX).toBeLessThan(65);
+  for (const t of [380, 480]) draw(t, { x: 1e8 });
+  const retired = draw(560, { x: 1e8 + 100 });
   expect(retired(Shape.Missile)).toHaveLength(0);
   expect(retired(Shape.Smoke).length).toBeGreaterThan(10);
   expect(retired(Shape.Smoke)[0].startX).toBeLessThan(-90);
   expect(draw(2100, {})(Shape.Smoke)).toHaveLength(0);
+});
+it("grows out of nothing when it flies into sight, but not at its tube", () => {
+  const level = (launchedMicros: bigint) => {
+    const draw = createOrdnance(),
+      seen: number[] = [],
+      batch = {
+        fog: { trail() {}, blast() {} },
+        flash() {},
+        ribbon() {},
+        piece() {},
+        strip: (shape: Shape, ...rest: number[]) =>
+          void (shape === Shape.Missile && seen.push(rest.at(-1)!)),
+      } as unknown as CombatBatch;
+    for (const now of [0, 100, 200, 300, 400])
+      draw(
+        [{ ...missile, launchedMicros }],
+        [],
+        { x: 1e8, y: 20 },
+        now,
+        9000 + now,
+        batch,
+        1,
+        true,
+      );
+    return seen.map((v) => +(v / 1.2).toFixed(2));
+  };
+  expect(level(8_900_000n)).toEqual([1, 1, 1, 1, 1]);
+  expect(level(5_000_000n)).toEqual([0, 0.33, 0.67, 1, 1]);
 });
 it.each(["he", "cluster", "emp"])(
   "uses actual splash radius and a distinct %s detonation, then retires the event",
