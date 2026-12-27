@@ -1,3 +1,4 @@
+import { barred } from "./port-house";
 import { stationStaff } from "./station-staff";
 import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
 /**
@@ -144,12 +145,14 @@ export function servedAt(
         ? stationShop(shopId, place.plan.id)
         : undefined);
   if (!shop) fail("Go to the counter first");
+  if (place.plan.id === "nelcynda" && barred(ctx.db, actor.id, place.stationId))
+    fail("The house refuses service. Leave the port first.");
   requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };
 }
 /** Why a shop serves nobody now. Shops are the first to go without when a
  * section of the station has too little power. */
-function shutReason(
+export function shutReason(
   ctx: ReadContext,
   place: ShopPlace,
   shop: StationShop,
