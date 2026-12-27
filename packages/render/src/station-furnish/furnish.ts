@@ -30,7 +30,14 @@ export const stationFurnishRow = (paint: string) =>
 
 /** The paints for `paintSets` of a station view, in the order of their rows. */
 export const stationFurnishPaintSets = (): StationKitPaint[] =>
-  STATION_FURNISH_PAINTS.map((name) => FIXED[name]!);
+  STATION_FURNISH_PAINTS.map((name) =>
+    // The red lamps show the way out when the others sag.
+    name === "den:red"
+      ? { ...FIXED[name]!, steady: true }
+      : name === "den:screen"
+        ? { ...FIXED[name]!, picture: true }
+        : FIXED[name]!,
+  );
 
 /**
  * The same sink with a fixed paint for everything that has none of its own.

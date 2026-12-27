@@ -20,6 +20,7 @@ import {
 import {
   MAX_WIRED_CAMERAS,
   shipCameras,
+  shipDeskGlasses,
   shipScreens,
   type ShipCamera,
 } from "@sidereal/sim/ship-cameras";
@@ -42,6 +43,7 @@ type Row = NonNullable<
 type Panel = Row["panels"][number];
 interface Plan {
   readonly doc: ShipPrefabDocumentV1;
+  readonly desks: ReturnType<typeof shipDeskGlasses>;
   readonly cameras: ReadonlyMap<string, ShipCamera>;
   readonly screens: ReadonlyMap<string, StationScreen>;
   /** Outside cameras that stand on a mount. */
@@ -58,6 +60,7 @@ function planOf(db: ReadContext["db"], shipId: string): Plan | undefined {
       doc,
       (plan = {
         doc,
+        desks: shipDeskGlasses(doc),
         cameras: new Map(shipCameras(doc).map((c) => [c.id, c])),
         screens: new Map(shipScreens(doc).map((s) => [s.id, s])),
         mounts: doc.mounts.flatMap(({ id, component }) =>
@@ -79,7 +82,7 @@ function aboard(ctx: ReadContext, now?: bigint) {
   const owns = ownedGameShipAccess(ctx, shipId, visit.deckId, now).useObjects;
   if (!owns && !isShipCrew(ctx, actor, shipId, now)) return undefined;
   const plan = planOf(ctx.db, shipId);
-  return plan?.screens.size
+  return plan && (plan.screens.size || plan.desks.length)
     ? { actor, shipId, owns, plan, deckId: visit.deckId }
     : undefined;
 }
@@ -90,7 +93,7 @@ type Aboard = NonNullable<ReturnType<typeof aboard>>;
 function atGlass(
   ctx: ReadContext,
   { actor, plan, deckId }: Aboard,
-  screen: StationScreen,
+  screen: Pick<StationScreen, "at" | "deck" | "facingDeg" | "room">,
 ) {
   const { id, localX, localY } = actor,
     x = localX - screen.at[0],
@@ -120,6 +123,16 @@ function atGlass(
 export function shipPageInReach(ctx: ReadContext, id: string) {
   const here = aboard(ctx);
   if (!here) return false;
+  const desk = here.plan.desks.find((d) => d.id === id);
+  if (desk)
+    return (
+      here.owns &&
+      Math.hypot(
+        here.actor.localX - desk.at[0],
+        here.actor.localY - desk.at[1],
+      ) <= desk.reachM &&
+      atGlass(ctx, here, desk)
+    );
   const screen = here.plan.screens.get(
     id.startsWith("page:") ? id.slice(5) : id,
   );

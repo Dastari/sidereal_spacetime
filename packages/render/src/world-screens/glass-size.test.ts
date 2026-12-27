@@ -2,7 +2,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
 import { fixtureSize } from "@sidereal/content/ship-prefab";
-import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
+import {
+  DEVICE_GLASS,
+  deviceGlasses,
+  SCREEN_GLASS,
+} from "@sidereal/content/station-screen-glass";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipScreens } from "@sidereal/sim/ship-cameras";
 import { expect, test } from "vitest";
@@ -112,4 +116,39 @@ test("the pictures on a ship's desks stand before what is painted there", async 
     expect(Math.max(...before), screen.id).toBeGreaterThan(-0.015);
   }
   engine.dispose();
+});
+
+test("furniture panes match the shipped glass, including each half of the console", () => {
+  const kit = stationFurnishTestKit();
+  for (const piece of Object.keys(DEVICE_GLASS)) {
+    const points = Object.values(kit.piece(piece)!.lods[0]!)
+      .flat()
+      .flatMap(({ positions }) => positions);
+    for (const pane of deviceGlasses(piece, [0, 0, 0], 0)) {
+      const [x, y, z] = pane.at,
+        turn = ((180 - pane.facingDeg) * Math.PI) / 180,
+        tilt = (pane.leanDeg * Math.PI) / 180;
+      const near: number[][] = [];
+      for (let i = 0; i < points.length; i += 3) {
+        const dx = points[i]! - x,
+          dy = points[i + 1]! - y,
+          dz = points[i + 2]! - z,
+          along = dx * Math.cos(turn) + dy * Math.sin(turn),
+          out = dx * Math.sin(turn) - dy * Math.cos(turn),
+          depth = out * Math.cos(tilt) + dz * Math.sin(tilt),
+          up = dz * Math.cos(tilt) - out * Math.sin(tilt);
+        if (
+          Math.abs(depth) < 0.004 &&
+          Math.abs(along) < pane.widthM / 2 + 0.002 &&
+          Math.abs(up) < pane.heightM / 2 + 0.002
+        )
+          near.push([along, up]);
+      }
+      for (const [i, span] of [pane.widthM, pane.heightM].entries()) {
+        const coords = near.map((v) => v[i]!);
+        expect(Math.min(...coords), piece).toBeCloseTo(-span / 2, 2);
+        expect(Math.max(...coords), piece).toBeCloseTo(span / 2, 2);
+      }
+    }
+  }
 });

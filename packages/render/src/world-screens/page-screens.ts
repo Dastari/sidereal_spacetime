@@ -27,6 +27,7 @@ import {
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
+import { readingDistance } from "./reading-distance";
 import type { ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
 import {
@@ -49,6 +50,8 @@ export interface PageScreensState {
   live?: { id: string; highPx: number };
   /** Those that somebody else uses. */
   busy?: ReadonlySet<string>;
+  /** Only displays on the lines the server shows on this deck. */
+  machines?: readonly PageScreenPlace[];
 }
 export interface PageScreensFrame {
   /** The screens around the player, and the one the player uses. */
@@ -64,9 +67,14 @@ const LEAST_PX = 12;
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
 /** In use, everything farther than this before the glass is left out. */
-const CLEAR_M = 0.45;
+const CLEAR_M = 0.06;
 /** The page lies so far before the glass. */
 const LIFT_M = 0.006;
+/** Allow just the page and a rounding margin past the near plane. Even
+ * a centimetre of the desk can put a rail across the keys. A horizontal
+ * tablet also needs the small difference in depth between its two edges. */
+const BUILT_CLEAR_M = LIFT_M + 0.0002;
+const TABLET_TILT = 0.01;
 /** From the glass of a panel back to its wall. */
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
@@ -128,10 +136,18 @@ export const pageScreen = (
 const pictureBehind = ({ shows }: PageScreen) =>
   shows.kind === "page-with-feeds";
 const ease = (t: number) => t * t * (3 - 2 * t);
-const place = (s: PageScreen) =>
-  [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM]
-    .concat(s.shape === "curved" ? 1 : 0)
-    .join();
+const samePlace = (a: PageScreen, b: PageScreen) =>
+  a.deck === b.deck &&
+  a.at[0] === b.at[0] &&
+  a.at[1] === b.at[1] &&
+  a.at[2] === b.at[2] &&
+  a.facingDeg === b.facingDeg &&
+  a.leanDeg === b.leanDeg &&
+  a.widthM === b.widthM &&
+  a.heightM === b.heightM &&
+  a.shape === b.shape &&
+  a.theme === b.theme &&
+  a.mount === b.mount;
 
 interface Housing {
   shell: string;
@@ -158,7 +174,8 @@ export function attachPageScreens(
     drawing(screen: WorldScreen): ScreenDrawing;
   },
 ) {
-  const shown = new Map<string, Shown>(),
+  const range = readingDistance(parent, options.elevationM),
+    shown = new Map<string, Shown>(),
     housing = new StandardMaterial("page-screen housing", scene);
   // The colour of a housing is in its corners, so that all share one material.
   housing.specularColor = Color3.FromHexString("#1a1e24");
@@ -385,6 +402,17 @@ export function attachPageScreens(
       root.getWorldMatrix(),
       front,
     );
+    // Looking straight down loses the horizontal direction of a tablet.
+    // Keep a tiny component towards its bottom edge for the orbit camera.
+    if (screen.leanDeg === 90) {
+      Vector3.TransformNormalFromFloatsToRef(
+        0,
+        -TABLET_TILT,
+        1,
+        root.getWorldMatrix(),
+        front,
+      );
+    }
     front.normalize();
     const engine = scene.getEngine(),
       aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
@@ -435,29 +463,40 @@ export function attachPageScreens(
       );
       camera.alpha = Math.atan2(offset.z, offset.x);
       // Whoever stands before the glass is not in the way of the one who uses it.
-      return t ** 3 * Math.max(0, camera.radius - CLEAR_M);
+      const { mount, leanDeg, heightM } = glideTo.screen,
+        gap =
+          mount === "built"
+            ? BUILT_CLEAR_M + (leanDeg === 90 ? (heightM * TABLET_TILT) / 2 : 0)
+            : CLEAR_M;
+      return t ** 3 * Math.max(0, camera.radius - gap);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
     frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
       let changed = false;
       used = inUse;
       player = camera;
-      const wanted = new Map(list.map((screen) => [screen.id, screen])),
+      const near = range(camera, LEAST_PX),
+        wanted = new Map<string, PageScreen>(),
         readable: Shown[] = [];
+      for (const screen of list) {
+        if (
+          screen.id === used ||
+          (near(screen, shown.has(screen.id)) && inView(screen))
+        )
+          wanted.set(screen.id, screen);
+      }
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
-        if (next && place(next) === place(own.screen) && inView(next)) {
+        if (next && samePlace(next, own.screen)) {
           own.screen = next;
           continue;
         }
-        if (own.screen.id === used && next) continue;
         remove(own);
         changed = true;
       }
-      for (const screen of list) {
+      for (const screen of wanted.values()) {
         let own = shown.get(screen.id);
         if (!own) {
-          if (!inView(screen)) continue;
           shown.set(screen.id, (own = create(screen)));
           changed = true;
         }
@@ -563,9 +602,22 @@ export function attachPageScreens(
     /** So high is a glass in the picture, as a part of it. */
     high(id: string) {
       const it = shown.get(id);
-      if (!it || !player) return 0;
+      if (!it || !player || !player.isInFrustum(it.glass.page.mesh)) return 0;
+      // A nearby edge or the rear of a panel must never take the pointer.
+      Vector3.TransformNormalFromFloatsToRef(
+        0,
+        0,
+        1,
+        it.root.getWorldMatrix(),
+        front,
+      );
+      eye.subtractToRef(it.root.getAbsolutePosition(), offset);
+      const cosine = Math.max(
+        0,
+        Vector3.Dot(front.normalize(), offset.normalize()),
+      );
       return (
-        it.screen.heightM /
+        (it.screen.heightM * cosine) /
         (2 *
           Math.max(0.01, Vector3.Distance(it.root.getAbsolutePosition(), eye)) *
           Math.tan(player.fov / 2))
