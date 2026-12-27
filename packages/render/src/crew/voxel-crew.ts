@@ -853,7 +853,7 @@ export async function createVoxelCrewVisual(
         : undefined,
       !poseClass(m) && !m.combat,
     );
-    flinch?.step(frameS, !!(m.reducedMotion || m.dead || m.downed));
+    flinch?.step(frameS, !!m.reducedMotion, !!(m.dead || m.downed));
     slingArms?.update(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
       frameS,
