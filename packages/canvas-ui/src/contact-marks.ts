@@ -156,6 +156,8 @@ export function drawContactMark(
     else {
       // Only its face goes in blocks. Its drawing stays, faint, so that everybody can tell to the end what it is.
       const light = c.globalAlpha;
+      // The dark under it goes too, or a black hole would be left on the map.
+      c.globalAlpha = light * Math.min(1, share * 2.5);
       outline(c, kind);
       c.fillStyle = paper;
       c.fill();
@@ -221,10 +223,12 @@ export function drawRoughPlace(
   { x, y }: { readonly x: number; readonly y: number },
   scale: number,
   color: string,
+  light = 1,
 ) {
   const radius = ROUGH_M / scale;
   if (radius < 18) return;
   c.save();
+  c.globalAlpha *= light;
   c.beginPath();
   c.arc(x, y, radius, 0, Math.PI * 2);
   c.fillStyle = rgba(color, 0.08);

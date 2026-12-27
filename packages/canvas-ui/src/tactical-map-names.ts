@@ -32,6 +32,8 @@ export type ChartName = {
   around?: { at: Point; radius: number };
   /** Written even where nothing is free, at the place that hides least. */
   always?: boolean;
+  /** 0 to 1: it goes out together with its sign. */
+  light?: number;
 };
 
 const shared = (a: Rect, b: Rect) =>
@@ -112,15 +114,19 @@ export function writeNames(
           ? all.onScreen.sort((a, b) => hidden(a) - hidden(b))[0]
           : undefined);
     if (!place) continue;
-    taken.push(place);
+    // Two names side by side would read as one.
+    taken.push({ ...place, x: place.x - 8, w: place.w + 16 });
     written.set(name.id, place);
     const { x, w, align } = place,
       at = align === "left" ? x : align === "right" ? x + w : x + w / 2;
     let y = place.y;
+    ui.ctx.save();
+    ui.ctx.globalAlpha *= name.light ?? 1;
     for (const { words, ...line } of free ? lines : name.lines) {
       drawText(ui, words, at, y, { ...line, align, width: w + 1 });
       y += line.size + 4;
     }
+    ui.ctx.restore();
   }
   return written;
 }

@@ -16,6 +16,7 @@ import { exitBar, markerColors, objectiveStar } from "./edge-markers";
 import {
   contactColor,
   contactLook,
+  contactShare,
   drawContactMark,
   drawRoughPlace,
   SENSOR_COLOR,
@@ -68,6 +69,8 @@ export type ChartContact = Point & {
   station?: boolean;
   /** A ping still holds it in its light for so long (s). */
   pingS?: number;
+  /** So many rocks are in the same spot of the chart. */
+  rocks?: number;
 };
 
 export type ChartPing = Point & {
@@ -619,6 +622,10 @@ type Named = ChartTarget;
 /** A rock, a wreck and loose cargo belong to nobody. */
 const takesSides = (q: ChartContact) =>
   ["ship", "station"].includes(contactLook(q).kind);
+const isRock = (q: ChartContact | undefined) =>
+  !!q && contactLook(q).kind === "rock";
+/** More rocks than this are a field: their names would hide it. */
+const NAMED_ROCKS = 4;
 const standing = (q: ChartContact) =>
   // Nobody knows whose it is, so nobody knows that it is neutral.
   q.faction === "Unknown" && !q.hostile && !q.atWar
@@ -887,6 +894,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     scanned.sort(
       (a, b) =>
         Number(b.hostile) - Number(a.hostile) ||
+        // What else is there has the place first.
+        Number(isRock(a)) - Number(isRock(b)) ||
         a.shipId.localeCompare(b.shipId),
     );
     // Resolve crowded markers in screen space. Navigation always uses
@@ -903,11 +912,37 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         real.x > r.w ||
         real.y < 0 ||
         real.y > r.h ||
-        contacts.has(id)
+        contacts.has(id) ||
+        // The light of the ping has left it; the server takes it away a moment later.
+        contactShare(contactLook(contact)) <= 0
       )
         continue;
+      // Rocks are never moved aside: a field would become a web of lines. Those in one spot are one mark.
+      const rock = isRock(contact),
+        heap =
+          rock &&
+          targets.find(
+            (t) =>
+              isRock(contacts.get(t.id)) &&
+              Math.hypot(t.pixel.x - real.x, t.pixel.y - real.y) < 14,
+          );
+      if (heap) {
+        const first = contacts.get(heap.id)!,
+          rocks = (first.rocks ?? 1) + 1;
+        heap.name = `${rocks} rocks · ${contact.name.split(" · ").at(-1)}`;
+        contacts.set(heap.id, {
+          ...first,
+          rocks,
+          name: heap.name,
+          pingS:
+            first.pingS === undefined || contact.pingS === undefined
+              ? undefined
+              : Math.max(first.pingS, contact.pingS),
+        });
+        continue;
+      }
       let icon = real;
-      if (crowded(real)) {
+      if (!rock && crowded(real)) {
         const angle = Math.atan2(real.y - helm.y, real.x - helm.x);
         for (let i = 0; i < 24; i++) {
           const a = angle + ((i % 8) * Math.PI) / 4,
@@ -1105,15 +1140,19 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   }
   function drawContact(q: ChartContact, at: Point, real: Point) {
     const c = ui.ctx,
-      tone = contactColor(q.hostile || q.atWar);
-    if (q.distant) drawRoughPlace(c, real, view.camera.scale, tone);
+      tone = contactColor(q.hostile || q.atWar),
+      light = contactShare(contactLook(q));
+    if (q.distant) drawRoughPlace(c, real, view.camera.scale, tone, light);
     c.save();
     c.strokeStyle = tone;
     if (Math.hypot(real.x - at.x, real.y - at.y) > 1) {
+      c.save();
+      c.globalAlpha *= 0.6 * light;
       c.beginPath();
       c.moveTo(real.x, real.y);
       c.lineTo(at.x, at.y);
       c.stroke();
+      c.restore();
     }
     if (q.distant)
       drawContactMark(c, contactLook(q), at, {
@@ -1964,7 +2003,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
         // A gate or a station is drawn over the planet it stands at.
-        const under = (t: Named) => (/^(body|field|lead):/.test(t.id) ? 1 : 0),
+        const under = (t: Named) =>
+            /^(body|field|lead):/.test(t.id) || isRock(chart.contacts.get(t.id))
+              ? 1
+              : 0,
           near = chart.targets
             .filter((t) => away(t) <= t.radius + 5)
             .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
@@ -2087,12 +2129,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 goal ? [pixel, helm, project(goal)] : [pixel, helm],
                 actions.chartHull?.("sentinel"),
               );
-            for (const { id, pixel } of targets) {
-              const q = contacts.get(id);
-              if (!q) continue;
+            const seen = targets.flatMap(({ id, pixel }) => {
+                const q = contacts.get(id);
+                return q ? [{ id, pixel, q, rock: isRock(q) }] : [];
+              }),
+              rocks = seen.filter(({ rock }) => rock);
+            for (const { id, pixel, q, rock } of [
+              ...rocks,
+              ...seen.filter(({ rock }) => !rock),
+            ]) {
               drawContact(q, pixel, project(q));
+              if (rock && rocks.length > NAMED_ROCKS) continue;
               names.push({
-                ...{ id, rank: NAME_RANK.ship, at: pixel, gap: 21, width: 164 },
+                ...{ id, at: pixel, gap: 21, width: 164 },
+                rank: rock ? NAME_RANK.find : NAME_RANK.ship,
+                light: contactShare(contactLook(q)),
                 lines: [
                   { words: q.name, name: true, size: 14 },
                   ...(takesSides(q)
