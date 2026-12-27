@@ -1,3 +1,5 @@
+import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -55,6 +57,50 @@ test("a hit on a drone names the drone", () => {
   expect(droneName(drones, "a")).toBe("Trooper drone");
   expect(droneName(drones, "b")).toBe("Sentry drone");
   expect(droneName(drones, "gone")).toBe("Drone");
+});
+
+test("open trade leaves E for the messenger at both port counters", () => {
+  const plan = NELCYNDA_PLAN,
+    station = stationStructure(plan.id, plan.revision)!;
+  for (const id of ["outpost-trader", "freight"]) {
+    const npc = npcPlaces(station).get(plan.id + "." + id)!,
+      [x, y] = npc.desks[0]!,
+      trade = id === "freight" ? "Sell Bilgefire" : "Buy Bilgefire",
+      tips = stationTips(station, {
+        spot: {
+          station: {
+            stationId: "s",
+            planId: plan.id,
+            planRevision: plan.revision,
+          },
+          deck: npc.deck,
+          x,
+          y,
+        },
+        sitting: false,
+        people: [],
+        lines: [],
+        sentTo: new Set([npc.id]),
+        shops: {
+          counter: (shop) => ({ panel: shop.id, label: "Open", trade }),
+          ware: () => undefined,
+        },
+      }),
+      tip = readObjectTip({
+        ...tips,
+        actor: { pose: "standing" },
+        at: { x, y },
+        facing: 0,
+      });
+    expect(tip?.rows.slice(0, 2)).toMatchObject([
+      { id: "talk", key: "E", allowed: true },
+      { id: "contraband", label: trade, key: "X", allowed: true },
+    ]);
+    expect(tip?.commands.get("contraband")).toEqual({
+      kind: "panel",
+      panel: "contraband",
+    });
+  }
 });
 
 test("somebody with a job comes before the bar stool, and only then", () => {

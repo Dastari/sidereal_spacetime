@@ -5,7 +5,12 @@ vi.mock("spacetimedb/server", async () =>
 );
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { npcPlaces } from "@sidereal/sim/npc-places";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import * as witness from "./station-witness";
+import { seenAtLock, houseShot, houseStep, barred } from "./port-house";
+import { leaveReactions } from "./rules/reactions";
+import { KEYSTONE_PLAN, NELCYNDA_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
 import { stationSeatsInReach } from "@sidereal/sim/station-seats";
@@ -295,6 +300,100 @@ beforeEach(() => {
   // Skip door and lift simulation during the long arrest timers.
   vi.spyOn(ways, "stepStationWaysFor").mockImplementation(() => {});
   f = fixture();
+});
+
+describe("the open port", () => {
+  const port = stationStructure(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const trader = npcPlaces(port).get("nelcynda.outpost-trader")!,
+    workshop = npcPlaces(port).get("nelcynda.freight")!;
+  beforeEach(() => {
+    Object.assign(f.db, {
+      ruleState: table("id", {
+        by_station: "stationId",
+        by_character: "characterId",
+        by_owner: "owner",
+      }),
+    });
+    Object.assign(f.db.stationPlanHost.stationId.find(STATION), {
+      planId: port.plan.id,
+      planRevision: port.plan.revision,
+      stage: "public",
+    });
+    f.stand([trader.deck, ...trader.desks[0]!]);
+  });
+  it("trades at real desks with no arrest and no profit for walking to the next one", () => {
+    const before = f.credits();
+    f.run(400);
+    expect(ownContrabandOffers(f.ctx)).toMatchObject([
+      { sells: true, price: 48 },
+    ]);
+    f.buy(48);
+    expect(() => f.sell(20)).toThrow("There is nothing here");
+    f.stand([workshop.deck, ...workshop.desks[0]!]);
+    f.run(400);
+    expect(ownContrabandOffers(f.ctx)).toMatchObject([
+      { sells: false, price: 20 },
+    ]);
+    f.sell(20);
+    expect(f.goods()).toHaveLength(0);
+    expect(f.credits()).toBe(before - 28);
+    expect(f.case()).toBeUndefined();
+  });
+  it("needs an eyewitness to identify a shooter and a heavy in sight to stun them", () => {
+    const eyes = vi.spyOn(witness, "witnesses").mockReturnValue([]),
+      hit = [{ targetId: "shop:" + trader.pieceId }],
+      stun = vi.fn(),
+      step = () => {
+        f.skip(500);
+        houseStep(f.ctx, STATION, stun);
+      };
+    houseShot(f.ctx, "me", hit);
+    expect(barred(f.ctx.db, "me", STATION)).toBe(false);
+    eyes.mockReturnValueOnce([
+      { id: trader.pieceId, kind: "keeper", x: trader.x, y: trader.y, yaw: 0 },
+    ]);
+    houseShot(f.ctx, "me", hit);
+    step();
+    expect(stun).not.toHaveBeenCalled();
+    eyes.mockRestore();
+    const guards = witness
+      .eyesOn(f.ctx, STATION, port, trader.deck, [], witness.nowMs(f.ctx))
+      .filter(({ kind }) => kind === "guard");
+    expect(guards).toHaveLength(2);
+    // Step into each posted guard's view. The second guard can see us too,
+    // but a single witnessed shot only triggers one stun.
+    for (const guard of guards) {
+      f.stand([
+        trader.deck,
+        guard.x + Math.sin(guard.yaw),
+        guard.y + Math.cos(guard.yaw),
+      ]);
+      expect(witness.witnesses(f.ctx, "me", false)).toContainEqual(guard);
+      step();
+      expect(stun).toHaveBeenCalledTimes(1);
+    }
+    expect(barred(f.ctx.db, "me", STATION)).toBe(true);
+  });
+  it("keeps a witnessed lock dispute personal and bars only a witnessed shooter until departure", () => {
+    seenAtLock(f.ctx, "me");
+    expect(f.ctx.db.ruleState.iter()).toMatchObject([{ state: "shout" }]);
+    houseShot(f.ctx, "me", [{ targetId: "wall" }]);
+    expect(barred(f.ctx.db, "me", STATION)).toBe(false);
+    const targetId = "shop:" + trader.pieceId;
+    expect(
+      port.decks.get(trader.deck)!.blockers.some((b) => b.id === targetId),
+    ).toBe(true);
+    houseShot(f.ctx, "me", [{ targetId }]);
+    expect(barred(f.ctx.db, "me", STATION)).toBe(true);
+    expect(() => f.buy(48)).toThrow("There is nothing here");
+    f.run(400);
+    expect(f.db.watchPerson.iter()).toHaveLength(0);
+    expect(f.db.witnessReport.iter()).toHaveLength(0);
+    leaveReactions(f.ctx, "me");
+    expect(barred(f.ctx.db, "me", STATION)).toBe(true);
+    leaveReactions(f.ctx, "me", true);
+    expect(barred(f.ctx.db, "me", STATION)).toBe(false);
+  });
 });
 
 describe("hidden places", () => {

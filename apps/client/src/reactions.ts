@@ -45,7 +45,7 @@ export function reactionWarning(db: Db): WarningView | undefined {
       .sort((a, b) => running(b) - running(a) || b.lineMs - a.lineMs);
   if (!row) return undefined;
   return {
-    who: "Common Watch",
+    who: row.speakerKind === "house" ? "Port crew" : "Common Watch",
     text: plainLine(row.text),
     tone: row.tone === "calm" || row.tone === "danger" ? row.tone : "warning",
     ...(row.untilMs && {
