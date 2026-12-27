@@ -16,7 +16,7 @@ import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { canConsume } from "./auth";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import { clearThrow, peopleNear } from "./people-near";
-import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
@@ -70,8 +70,11 @@ export const chatRow = t.row("ChatRow", {
 export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
   const id = activeCharacterIdFor(ctx.db, ctx.sender);
   if (!id) return [];
-  return [...ctx.db.chatLine.by_reader.filter(id)].map(
-    ({ id, channel, name, own, body, speaker, expires }) => ({
+  // Cap the replicated window even in a busy room.
+  return [...ctx.db.chatLine.by_reader.filter(id)]
+    .sort((a, b) => Number(a.expires - b.expires))
+    .slice(-200)
+    .map(({ id, channel, name, own, body, speaker, expires }) => ({
       id,
       channel,
       name,
@@ -79,8 +82,7 @@ export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
       body,
       speaker,
       sentMicros: expires - lifetime,
-    }),
-  );
+    }));
 }
 export function expireChat(ctx: Context) {
   const lines = ctx.db.chatLine;
@@ -149,7 +151,7 @@ export function sendChat(
   if (old) db.chatWriter.characterId.update(writer);
   else db.chatWriter.insert(writer);
   if (channel === "ignore" || channel === "unignore") {
-    if (!target || target === key(actor.name) || target.length > 40)
+    if (!target || target.length > 80)
       return note("Choose another player's name.");
     const names = new Set(writer.ignored);
     if (channel === "ignore") names.add(target);
@@ -158,7 +160,7 @@ export function sendChat(
     db.chatWriter.characterId.update({ ...writer, ignored: [...names] });
     return note(
       (channel === "ignore" ? "Ignoring " : "Listening to ") +
-        clean(args.target) +
+        clean(args.target).toUpperCase() +
         ".",
     );
   }
@@ -210,6 +212,8 @@ export function sendChat(
   if (!origin) return note("Use this channel aboard a ship.");
   const ships = new Set([actor.shipId]);
   if (channel === "radio") {
+    if (shipsBelow(db).has(actor.shipId))
+      return note("Leave the hangar to use the radio.");
     const range = radioRange.read(economyFactors());
     for (const s of shipMotionsIn(db, origin.systemId)) {
       if (Math.hypot(s.x - origin.x, s.y - origin.y) <= range)
