@@ -24,6 +24,7 @@ import {
   placeOnStation,
   stationToWorld,
   stepStationActor,
+  walkStationFloor,
   stepStations,
   visibleStations,
   wakeOnStation,
@@ -516,4 +517,23 @@ test("views read a position only when somebody else or a thing is there", () => 
   expect(visibleInteriorBodies(view(0))!.bodies).toHaveLength(2);
   expect(reads).toBeGreaterThan(0);
   expect([place.x, place.y, place.room]).toEqual([118, 131, "wharf"]);
+});
+
+
+test("single floor sweeps give the same positions as the station actor path", () => {
+  expect(put(0, 134, 70)).toBe(true);
+  const read = () => db.character.id.find("c0");
+  const batch = {passages: new Map(), save: (row: ReturnType<typeof read>) => db.character.id.update(row)};
+  for(let i=0; i<100; i++){
+    tick();
+    const command = {dx: i % 10 < 5 ? .38 : -.38, dy: i<50 ? .61 : -.61, sprint: i%6===0};
+    const micros = i%3===0 ? 23000n : 50000n;
+    const before=read();
+    batch.passages.clear();
+    expect(walkStationFloor(ctx,before,command,micros,batch)).toBe(0n);
+    const walked=read();
+    db.character.id.update(before);
+    expect(stepStationActor(ctx,before,command,Number(micros)/1e6)).toBe(true);
+    expect(read()).toEqual(walked);
+  }
 });

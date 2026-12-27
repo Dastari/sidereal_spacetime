@@ -2537,7 +2537,7 @@ function walkFor(
         }
       : undefined;
   const remaining =
-    batch && before && paid.micros > WALK_STEP_MICROS
+    batch && before && paid.micros > 0n
       ? stationPlan.walkStationFloor(
           ctx,
           before,
@@ -3307,17 +3307,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         : { walk: 0n, owed: 0n };
       // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
       const due = held?.walkDueMicros ?? 0n;
-      // Read again only when `holdsWalk` may have touched input or something is paid.
-      if (
-        held ||
-        (command &&
-          (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
-      ) {
-        const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
-        if (
-          stored &&
-          (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
-        )
+      // A live lease leaves the command unchanged. A rejected one can
+      // clear it, so never copy the old direction back over that release.
+      if (command && (command.walkOwedMicros !== pay.owed || command.walkDueMicros)) {
+        const stored = held ? command : ctx.db.input.characterId.find(actor.id);
+        if (stored && (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros))
           ctx.db.input.characterId.update({
             ...stored,
             walkOwedMicros: pay.owed,
