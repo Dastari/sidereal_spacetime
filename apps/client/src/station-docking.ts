@@ -205,6 +205,7 @@ function hangarsBelow(
     );
   if (!visit)
     return claim &&
+      !floats(db, actor.id) &&
       pads.has(claim.berthId) &&
       inOwnHangar("pad", claim.phase) &&
       actor.shipId === shipId
@@ -224,6 +225,11 @@ const hangarRows = (db: Db, stationId: string) =>
   [...db.ownHangars.iter()].filter(
     (row) => row.stationId === stationId && inOwnHangar("pad", row.phase),
   );
+/** Outside in a suit. They still count as aboard the ship they came from, wherever that one stands. */
+const floats = (db: Db, characterId: string) =>
+  [...(db.ownEvaBody?.iter() ?? [])].some(
+    (body) => body.characterId === characterId,
+  );
 /** The kind of the berth that a claim names. */
 function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
   const host = db.visibleStations.stationId.find(claim.stationId);
@@ -240,7 +246,7 @@ export function inHangar(db: Db, shipId: string) {
 /** The station that the player is inside of: on a walk there, or aboard in their own hangar. */
 export const insideStation = (db: Db, shipId: string) =>
   [...db.ownStationVisit.iter()][0]?.stationId ??
-  (inHangar(db, shipId)
+  (inHangar(db, shipId) && ![...(db.ownEvaBody?.iter() ?? [])].length
     ? db.ownStationBerth.shipId.find(shipId)?.stationId
     : undefined);
 /** The lock under this pad opens to the player. */
@@ -315,7 +321,8 @@ function landings(
         below.find((hangar) => hangar.shipId === row.shipId) ??
         (row.shipId === shipId ? claim : undefined),
       motion = padMotion(row.state, seconds, own?.moveSeconds),
-      aboard = !!own && !visit && actor.shipId === row.shipId,
+      aboard =
+        !!own && !visit && actor.shipId === row.shipId && !floats(db, actor.id),
       model = (row.shipId && modelOf(db, row.shipId)) || undefined,
       stand = padStand(model);
     pads.push({

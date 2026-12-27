@@ -3372,6 +3372,7 @@ export function createGameUI(
               : lessonKeys({
                   helm: state.seated,
                   deck: state.interior,
+                  outside: !!state.eva,
                   call: canCall() && !phase,
                   docked: phase === "docked",
                   held: !!phase && berthHoldsShip(phase),

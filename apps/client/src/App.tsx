@@ -4434,7 +4434,8 @@ export default function App({
             stations: stationRows,
             hatches: hatches!,
             body: evaBody,
-            home: ship,
+            // Down in its hangar it has no door to space.
+            home: ship && !inHangar(c.db, ship.id) ? ship : undefined,
           })
         : undefined,
     trade,
@@ -8218,7 +8219,9 @@ export default function App({
                 body: evaBody,
                 rows: logicRows,
                 motions: c.db.visibleShipMotion.iter(),
-                descriptions: c.db.visibleShipDescriptions.iter(),
+                descriptions: [...c.db.visibleShipDescriptions.iter()].filter(
+                  ({ shipId }) => !inHangar(c.db, shipId),
+                ),
               }),
               ...stationHatchCues(stationRows, evaBody, evaShipPose, hatches!),
             ]

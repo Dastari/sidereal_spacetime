@@ -20,6 +20,8 @@ export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
+  /** Floating outside in a suit. */
+  readonly outside?: boolean;
   /** No station has been asked yet, and one can be called. */
   readonly call?: boolean;
   /** At the berth: there is nothing left to fly. */
@@ -49,8 +51,8 @@ export const lessonKeys = (at: {
             ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
           ]
         : [
-            [["forward", "left", "back", "right"], "Walk"],
-            [["interact"], "Use"],
+            [["forward", "left", "back", "right"], at.outside ? "Fly" : "Walk"],
+            [["interact"], at.outside ? "Go in at a hatch" : "Use"],
           ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
