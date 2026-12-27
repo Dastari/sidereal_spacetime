@@ -9,7 +9,12 @@ import {
 } from "./index";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { emptyAction } from "./combat";
+import { floorPastCrates, keepsWays } from "./crate-ways";
+import { letGo } from "./crew-carry";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { saveCharacter } from "./character-place";
+import { shipPrefabBinding } from "./ship-logic";
 import { skilledWorld } from "./skilled-world-test-support";
 
 /** The hold of this ship: metres of the plan to metres of the deck. */
@@ -122,6 +127,161 @@ test("a crate falls where its carrier is hit, stunned, runs, sits down, leaves o
     const [x, y] = p.at(),
       [cx, cy] = deck(x! + 0.5, y! + 0.5);
     expect(Math.hypot(cx - to[0], cy - to[1])).toBeLessThan(1.6);
+  });
+});
+
+test("a crate left in an outer door leaves room to step in again", () => {
+  const p = hold(),
+    { entries } = shipPrefabBinding(p.db, p.shipId)!.eva;
+  expect(entries.length).toBeGreaterThan(0);
+  every(entries, ({ inside: [x, y] }) => {
+    const [cx, cy] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5);
+    p.stand(cx - 1.2, cy);
+    if (p.lift()) p.stand(cx + 1.2, cy);
+    if (!p.carried()) expect(p.lift()).toBe("");
+    p.stand(x, y);
+    p.seconds(0.1);
+    // Gone from the deck, as somebody is who walked out of the door.
+    const place = p.db.constructionLocation.characterId.find(p.me);
+    p.operator((ctx) => {
+      ctx.db.constructionLocation.characterId.delete(p.me);
+      letGo(ctx, p.me);
+      ctx.db.constructionLocation.insert(place);
+    });
+    expect(p.carried()).toBeFalsy();
+    const [bx, by] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5);
+    // The crate is a metre wide, a body 0.6 m.
+    expect(Math.max(Math.abs(bx - x), Math.abs(by - y))).toBeGreaterThan(0.8);
+    expect(Math.hypot(bx - x, by - y)).toBeLessThan(3);
+  });
+});
+
+/** A room of 4 by 4 m, a passage 1.4 m wide and a second room with a door to a third. */
+const floorPlan = () => {
+  const wall = (id: string, ...[ax, ay, bx, by]: number[]) => ({
+    ...{ id, halfWidthM: 0, kind: "partition" as const },
+    ...{ a: [ax, ay] as [number, number], b: [bx, by] as [number, number] },
+  });
+  const outline = [
+    ...[wall("1", 0, 0, 4, 0), wall("2", 0, 4, 4, 4), wall("3", 0, 0, 0, 4)],
+    ...[wall("4", 4, 0, 4, 1.3), wall("5", 4, 2.7, 4, 4)],
+    ...[wall("6", 4, 1.3, 8, 1.3), wall("7", 4, 2.7, 8, 2.7)],
+    ...[wall("8", 8, 0, 8, 1.3), wall("9", 8, 2.7, 8, 4)],
+    ...[wall("10", 8, 0, 16, 0), wall("11", 8, 4, 16, 4)],
+    ...[wall("12", 16, 0, 16, 4)],
+    ...[wall("13", 12, 0, 12, 1.5), wall("14", 12, 2.5, 12, 4)],
+  ];
+  const door = wall("opening:door", 12, 1.5, 12, 2.5);
+  return keepsWays(
+    {
+      ...{ shipId: "s", deckId: "d", obstacles: [] },
+      segments: [...outline, door],
+      floors: [
+        [
+          [0, 0],
+          [16, 0],
+          [16, 4],
+          [0, 4],
+        ],
+      ],
+    } as never,
+    [door],
+    [[14.5, 2.5]],
+  );
+};
+
+test("a crate that falls closes no passage and no door, also when the door is shut", () => {
+  const keeps = floorPlan();
+  every(
+    [
+      ["a corner of a room", 0, 0, true],
+      ["the middle of a room", 1.5, 1.5, true],
+      ["the passage", 5.5, 1.5, false],
+      ["the mouth of the passage", 3, 1.5, false],
+      ["before the shut door", 11, 1.5, false],
+      ["behind it", 12, 1.5, false],
+      ["beside it", 11, 0, true],
+      ["where one gets up from a seat", 14, 2, false],
+    ] as [string, number, number, boolean][],
+    (_, x, y, open) =>
+      expect(
+        keeps([
+          [x, y],
+          [x + 1, y],
+          [x + 1, y + 1],
+          [x, y + 1],
+        ]),
+      ).toBe(open),
+  );
+});
+
+test("without a free place near, a crate stays in the arms, and goes back where it stood when nobody holds it", () => {
+  const p = hold();
+  expect(p.lift()).toBe("");
+  p.stand(...deck(12, -2));
+  p.seconds(0.1);
+  p.operator((ctx) => {
+    const { db } = ctx,
+      crate = db.shipCargoContainer.id.find("crate");
+    // Everything around is full. Its old place is not.
+    for (let x = 8; x < 17; x++)
+      for (let y = -8; y < 4; y++)
+        if (Math.hypot(x + 0.5 - 12, y + 0.5 + 2) > 0.9)
+          db.shipCargoContainer.insert({
+            ...{ ...crate, id: `full ${x} ${y}` },
+            ...{ x, y },
+          });
+  });
+  p.hit(5);
+  p.seconds(0.1);
+  expect(p.carried()).toBeTruthy();
+  p.hit(1_000);
+  p.seconds(0.1);
+  expect(p.carried()).toBeFalsy();
+  expect(p.db.shipCargoContainer.id.find("crate")).toMatchObject({
+    x: 7,
+    y: -3.5,
+  });
+});
+
+test("whoever sits down at the helm with a crate can get up again", () => {
+  const p = hold(),
+    { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!,
+    pose = prefabPilotPose(prefabFlightModel(doc, catalog).station!);
+  expect(p.lift()).toBe("");
+  p.stand(...pose.position);
+  p.operator((ctx) => letGo(ctx, p.me));
+  const [cx, cy] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5),
+    [x, y] = pose.approach;
+  expect(Math.max(Math.abs(cx - x), Math.abs(cy - y))).toBeGreaterThan(0.8);
+});
+
+test("a crate that already stands behind an outer door is passed by whoever comes in", () => {
+  const p = hold(),
+    { entries } = shipPrefabBinding(p.db, p.shipId)!.eva,
+    instance = p.db.constructionInstance.id.find(p.shipId),
+    { deckId } = p.db.shipCargoContainer.id.find("crate"),
+    past = (at: readonly [number, number]) =>
+      floorPastCrates({ db: p.db }, instance, deckId, at);
+  every(entries, ({ inside }) => {
+    expect(past(inside)).toBeUndefined();
+    p.operator((ctx) => {
+      const crate = ctx.db.shipCargoContainer.id.find("crate"),
+        [x, y] = [inside[1] + 18, 6 - inside[0]];
+      ctx.db.shipCargoContainer.id.update({
+        ...crate,
+        ...{ x: x - 0.5, y: y - 0.5 },
+      });
+    });
+    const at = past(inside)!;
+    expect(at).toBeTruthy();
+    expect(Math.hypot(at[0] - inside[0], at[1] - inside[1])).toBeLessThan(2);
+    p.operator((ctx) =>
+      ctx.db.shipCargoContainer.id.update({
+        ...ctx.db.shipCargoContainer.id.find("crate"),
+        ...{ x: 7, y: -3.5 },
+      }),
+    );
   });
 });
 

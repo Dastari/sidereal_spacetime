@@ -43,6 +43,30 @@ it("stands from far above in place of the slices, and never at the helm or besid
   expect(fog.far.some((sheet) => sheet.isEnabled())).toBe(false);
   scene.dispose();
 });
+it("draws each slice once, and tells its depth dot by dot only in a level view", () => {
+  const scene = new Scene(new NullEngine()),
+    camera = new FreeCamera("eye", Vector3.Zero(), scene),
+    noise = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
+    fog = createAreaFog(scene, new TransformNode("root", scene), noise),
+    look = fullAreaAmbience({ look: "ice-haze" }).fog as never,
+    drawn = (x: number, y: number) => {
+      camera.position.set(0, 6, 0);
+      camera.setTarget(new Vector3(x, 6 + y, 0));
+      camera.getViewMatrix(true);
+      fog.update(1, camera, { fog: look, x: 0, y: 0, age: 0 });
+      return fog.meshes
+        .filter((mesh) => mesh.isEnabled())
+        .map((mesh) => [mesh.name, mesh.subMeshes[0]!.indexCount / 6]);
+    };
+  const above = drawn(0.01, -1),
+    level = drawn(1, -0.1);
+  expect(above).toEqual([["area-fog", expect.any(Number)]]);
+  // Not more sheets than from above: a card shades all of each, whatever is left out of it.
+  expect(level).toEqual([["area-fog-level", above[0]![1]]]);
+  fog.update(0, camera, { fog: look, x: 0, y: 0, age: 0 });
+  expect(fog.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
+  scene.dispose();
+});
 it("has a picture of the banks without a seam and with its contrast whole", () => {
   const size = 64,
     { pixels, next } = createReliefPixels(size);

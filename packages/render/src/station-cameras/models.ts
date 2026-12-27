@@ -56,6 +56,7 @@ export interface CameraPart {
 }
 type Part = "arm" | "head" | "lamp";
 const FULL = 32;
+const DARK = [0.02, 0.022, 0.03] as const;
 interface Batch {
   mesh: Mesh;
   matrices: Float32Array;
@@ -140,6 +141,16 @@ export function createCameraModels(
     }
     return b;
   }
+  // The kit and palette are fixed for this station. Lamps share a batch
+  // across rows, while arms and heads use the room's palette.
+  function group(row: number, lod: number) {
+    return {
+      arm: batch("arm", row, lod),
+      head: batch("head", row, lod),
+      lamp: batch("lamp", row, lod),
+    };
+  }
+  const byRow = new Map<number, ReturnType<typeof group>[]>();
   /** Pieces of cameras somebody looks at, by camera. */
   const kept = new Map<string, { parts: CameraPart[]; asked: boolean }>(),
     paints = new WeakMap<Mesh, Float32Array>();
@@ -162,9 +173,13 @@ export function createCameraModels(
     return paint;
   }
   /** The same list while its meshes stay, with the places of this frame. */
-  function keep(id: string, now: readonly [Batch | undefined, Matrix][]) {
+  function keep(id: string, parts: ReturnType<typeof group>) {
     const seen = kept.get(id);
     if (!seen) return;
+    const now: [Batch | undefined, Matrix][] = [
+      [parts.arm, arm],
+      [parts.head, matrix],
+    ];
     const drawn = now.flatMap(([b, at]) => (b ? [{ mesh: b.mesh, at }] : []));
     if (
       drawn.length !== seen.parts.length ||
@@ -191,7 +206,8 @@ export function createCameraModels(
   ) {
     if (!b || b.count >= FULL) return;
     m.copyToArray(b.matrices, b.count * 16);
-    if (colour) b.colours?.set([...colour, 1], b.count * 4);
+    // Alpha stays at the initial 1.
+    if (colour) b.colours?.set(colour, b.count * 4);
     b.count++;
   }
   return {
@@ -204,6 +220,9 @@ export function createCameraModels(
         else kept.delete(id);
       for (const { eye, yaw, lamp, fell } of cameras) {
         const row = rows.get(eye.room) ?? 0;
+        let levels = byRow.get(row);
+        if (!levels) byRow.set(row, (levels = []));
+        const parts = (levels[lod] ??= group(row, lod));
         Quaternion.RotationAxisToRef(
           Vector3.UpReadOnly,
           turnOf(eye.wallYaw),
@@ -215,7 +234,7 @@ export function createCameraModels(
           place.set(eye.wallX, floorM, -eye.wallY),
           arm,
         );
-        put(batch("arm", row, lod), arm);
+        put(parts.arm, arm);
         Quaternion.RotationAxisToRef(Vector3.UpReadOnly, turnOf(yaw), turn);
         const fallen = fell === undefined ? undefined : hangs(fell);
         if (!lamp) {
@@ -238,12 +257,9 @@ export function createCameraModels(
           ),
           matrix,
         );
-        put(batch("head", row, lod), matrix);
-        put(batch("lamp", row, lod), matrix, lamp ?? [0.02, 0.022, 0.03]);
-        keep(eye.id, [
-          [batch("arm", row, lod), arm],
-          [batch("head", row, lod), matrix],
-        ]);
+        put(parts.head, matrix);
+        put(parts.lamp, matrix, lamp ?? DARK);
+        keep(eye.id, parts);
       }
       let drawn = "";
       for (const [key, b] of batches) {
@@ -268,6 +284,7 @@ export function createCameraModels(
     dispose() {
       for (const { mesh } of batches.values()) mesh.dispose();
       batches.clear();
+      byRow.clear();
       glow?.dispose();
     },
   };

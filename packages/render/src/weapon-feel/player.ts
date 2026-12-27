@@ -775,12 +775,14 @@ export function createFeelPlayer(
       );
   }
 
+  const onPerson = (surface?: HitMaterial) =>
+    surface === "body" || surface === "armor";
   /** Straight back along the shot, squared to the ship. Good for walls; a normal wins if given. */
   function surfaceNormal({ ray, from, at }: HitInput, out: Vector3) {
     if (ray.normal) return out.copyFrom(ray.normal).normalize();
     const dx = at.x - from.x,
       dz = at.z - from.z;
-    if (ray.surface === "body" || ray.surface === "armor") {
+    if (onPerson(ray.surface)) {
       const l = Math.hypot(dx, dz) || 1;
       return out.set(-dx / l, 0, -dz / l);
     }
@@ -927,7 +929,8 @@ export function createFeelPlayer(
         hot: 1,
         size: size * (look === "plasma" ? 1 : 1.15) * Math.sqrt(far),
         roll: random() * 6.28,
-        life: look === "plasma" ? 0.11 : 0.05,
+        // Nothing stays on a person that shows where they were hit, so it is seen a moment longer.
+        life: look === "plasma" ? 0.11 : onPerson(ray.surface) ? 0.1 : 0.05,
       });
     // Off the face, and on past it: a grazing round throws its sparks along the wall.
     out.copyFrom(at).subtractInPlace(hit.from).normalize();
