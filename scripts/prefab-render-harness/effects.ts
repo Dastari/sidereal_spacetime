@@ -347,6 +347,14 @@ async function main() {
   };
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
+      docks: () =>
+        shot.station && {
+          ...{ revision: "film", stationId: "keystone", plan: KEYSTONE_PLAN },
+          factionId: "federation",
+          pose: { x: shot.station[0], y: shot.station[1], heading: 0 },
+          traffic: { taken: new Set(), closed: new Set() },
+          ...{ ships: [], inside: false, gunsPowered: true },
+        },
       bodies: () =>
         (shot.rocks ?? []).map((r) => ({
           ...r,
