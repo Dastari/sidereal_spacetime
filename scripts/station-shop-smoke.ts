@@ -30,6 +30,7 @@ export async function stationShopSmoke(
     .subscribe([
       tables.visibleStationShops,
       tables.visibleShopShelves,
+      tables.visibleStationDeliveries,
       tables.ownResaleOffers,
       tables.ownBulkOffers,
       tables.ownCharacterWallet,
@@ -74,6 +75,17 @@ export async function stationShopSmoke(
     [p.at()[0], desk[1]],
     [desk[0], desk[1]],
   ]);
+  // Keep the subscription through departure (stationStateLeakSmoke).
+  await wait(
+    () => c.db.visibleStationDeliveries.count() > 0n,
+    "shop dispatch reports",
+  );
+  const here = new Set(
+    [...c.db.visibleStationShops.iter()].map((s) => s.shopId),
+  );
+  for (const delivery of c.db.visibleStationDeliveries.iter())
+    for (const [id] of JSON.parse(delivery.short || "[]"))
+      assert.ok(here.has(id), "no shortages from other rooms");
   // What a new character begins with is not enough for this many.
   const begins = BigInt(STARTING_CREDITS),
     tooMany = Number(begins / price("medkit")) + 1;

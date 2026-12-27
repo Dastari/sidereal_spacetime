@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { stationShop, shopOffers } from "@sidereal/content/station-shops";
 import {
   DEPOT_IDS,
@@ -44,6 +45,7 @@ beforeEach(() => {
       stationShopStock: table("id"),
       stationEconomy: table("stationId"),
       stationDelivery: table("id"),
+      supplyStock: table("id"),
       stationTradeNews: table("stationId"),
       stationStockChange: table("id"),
     },
@@ -76,6 +78,50 @@ const supplyOnItsWay = () =>
 const left = (id: string) => ctx.db.stationShopStock.id.find(id)?.quantity;
 
 describe("shop economy on the server", () => {
+  it("writes one supplier row per nonempty loading on a quiet day, none between visits", () => {
+    const stock = ctx.db.supplyStock;
+    step();
+    const writes = vi.spyOn(stock.id, "update");
+    const visits = vi.spyOn(ctx.db.stationDelivery.id, "update");
+    step();
+    expect(writes).not.toHaveBeenCalled();
+    for (let h = 0; h < 24; h++) step(60n * MINUTE);
+    const loads = visits.mock.calls.filter(
+      ([row]: any) => row.loaded && row.goods !== "[]",
+    );
+    expect(writes.mock.calls.length).toBe(loads.length);
+    expect(writes.mock.calls.length).toBeGreaterThanOrEqual(
+      4 * (1 + DEPOT_IDS.size),
+    );
+    expect(writes.mock.calls.length).toBeLessThanOrEqual(
+      6 + 4 * DEPOT_IDS.size,
+    );
+    expect(stock.iter()).toHaveLength(1);
+  });
+  it("limits simultaneous departures and keeps the old loading rule when switched off", () => {
+    const fuel = () =>
+      ctx.db.stationDelivery
+        .iter()
+        .filter((d: any) => d.route === "supply")
+        .flatMap((d: any) => JSON.parse(d.goods))
+        .filter((line: any) => line[1] === SHIP_FUEL_ID);
+    withEconomyFactors(
+      { "setting:origin-fuel:capacity": { price: 1 / 6 } },
+      () => step(),
+    );
+    expect(fuel()).toHaveLength(1);
+    expect(
+      ctx.db.stationDelivery
+        .iter()
+        .some((d: any) => d.short.includes(SHIP_FUEL_ID)),
+    ).toBe(true);
+    const before = ctx.db.supplyStock.iter();
+    withEconomyFactors({ "setting:origins:enabled": { price: 0 } }, () =>
+      step(DAY / 4n),
+    );
+    expect(fuel()).toHaveLength(1 + DEPOT_IDS.size);
+    expect(ctx.db.supplyStock.iter()).toEqual(before);
+  });
   it("runs a week of ships, and the records account for every unit and credit", () => {
     // Everything sold on the first day, so the ships have work.
     step();

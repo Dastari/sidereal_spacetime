@@ -123,6 +123,8 @@ export const visibleStationDeliveryProjection = t.row(
     news: t.string(),
     /** JSON list: the kinds of goods for all shops of the station, most first, for the board (#1438). */
     brings: t.string(),
+    /** Unfilled lines for the shops in this room only. */
+    short: t.string(),
   },
 );
 /** Goods in the docked ships of the caller that shops buy (#1241). */

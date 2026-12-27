@@ -333,6 +333,37 @@ it("shows prices by the stock, the next ship with its goods, and what the shops 
     { credits: 369, refusal: "Not enough money left here" },
   ]);
 });
+it("reports an empty supplier only for the grade and shop which missed out", () => {
+  world("weapons", {
+    visibleShopShelves: ["common", "uncommon"].map((quality) => ({
+      shopId: "weapons",
+      definitionId: "rifle",
+      quality,
+      quantity: 0,
+      sinceMicros: 0n,
+    })),
+    visibleStationDeliveries: [
+      {
+        route: "supply",
+        stationId: "s1",
+        loaded: true,
+        arrivesMicros: BigInt(NOW) * 1000n,
+        goods: "[]",
+        short: JSON.stringify([
+          ["weapons", "rifle", "common", 1],
+          ["general", "rifle", "uncommon", 1],
+        ]),
+      },
+    ],
+  });
+  const rifles = windows
+    .read()
+    .goods.filter((g: any) => g.definition.id === "rifle");
+  expect(rifles.map((g: any) => g.origin)).toEqual([
+    "Keystone workshop · store ran out",
+    "Keystone workshop · not in this load",
+  ]);
+});
 it("says why the server refused", async () => {
   const w = world("weapons");
   w.buyShopItem.mockRejectedValueOnce(new Error("not enough credits"));
