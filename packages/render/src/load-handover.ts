@@ -24,6 +24,8 @@ interface Leaving extends DeckLoad {
 export interface LoadBearer {
   /** Where it goes now that it stands on the deck again. */
   target?: Matrix;
+  /** The deck has its model. Until then the arms draw it, so that it is never gone in between. */
+  ready?(): boolean;
   /** The deck may draw it. */
   release(): void;
 }
@@ -40,7 +42,7 @@ const REACH_M = 3.2;
 const NOTICE_MS = 90,
   DRAWN_MS = 1500;
 /** No load is on its way for longer than this. */
-const LANDED_MS = 1200;
+const LANDED_MS = 2500;
 
 function createHandover(now = () => performance.now()) {
   let leaving: Leaving[] = [];
@@ -96,7 +98,7 @@ function createHandover(now = () => performance.now()) {
       return bearer;
     },
     /** The deck: this one is new here. If it comes out of somebody's arms, tells how long that takes. */
-    arrive(load: DeckLoad): (() => boolean) | undefined {
+    arrive(load: DeckLoad, ready?: () => boolean): (() => boolean) | undefined {
       const since = now(),
         [x, y, z] = [load.at.m[12]!, load.at.m[13]!, load.at.m[14]!];
       let best: Bearer | undefined,
@@ -110,6 +112,7 @@ function createHandover(now = () => performance.now()) {
       if (!best) return undefined;
       const from = best;
       from.target = load.at;
+      from.ready = ready;
       return () => !from.released && now() - since < LANDED_MS;
     },
   };

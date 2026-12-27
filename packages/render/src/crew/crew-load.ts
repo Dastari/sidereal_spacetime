@@ -71,6 +71,8 @@ const DOWN_S = 0.24,
   UP_S = 0.42,
   PUT_S = 0.44,
   FALL_S = 0.26,
+  /** So long it stays in the picture at most, until the deck has its model. */
+  LATE_S = 2,
   /** Into a storage: so long, and so far ahead of the chest, metres. */
   STOW_S = 0.5,
   STOW_M = 0.55;
@@ -414,7 +416,8 @@ export function createCrewLoad(
         c.drawn?.();
       }
       held(c);
-      let lead: Hands | undefined;
+      let lead: Hands | undefined,
+        lets = false;
       if (c.phase === "take") {
         toBody(c.from!, startAt, startTurn);
         const k = (c.t - DOWN_S) / UP_S;
@@ -428,8 +431,13 @@ export function createCrewLoad(
         Quaternion.SlerpToRef(startTurn, holdTurn, smooth(k), turn);
       } else if (c.phase === "put") {
         toBody(c.from!, startAt, startTurn);
-        const k = c.t / (c.falls ? FALL_S : PUT_S);
-        if (k >= 1 || state.still) {
+        const way = c.t / (c.falls ? FALL_S : PUT_S),
+          k = Math.min(1, way);
+        lets = way >= 1;
+        if (
+          state.still ||
+          (lets && (c.t > LATE_S || (c.bearer?.ready?.() ?? true)))
+        ) {
           clear(c);
           return hands.step(dt, {}, undefined);
         }
@@ -451,7 +459,7 @@ export function createCrewLoad(
           at.z -= STOW_M * smooth(k);
         }
       }
-      if (!c.falls) lead = gripsOn(c);
+      if (!c.falls && !lets) lead = gripsOn(c);
       Matrix.ComposeToRef(one, turn, at, local);
       local.multiplyToRef(root.getWorldMatrix(), local);
       const parent = c.node.parent as TransformNode | null;
