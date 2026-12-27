@@ -60,8 +60,10 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
-  /** Spans along the wall with furniture or a room code: flat plates only. */
+  /** Spans along the wall with a room code or a screen: flat plates only. */
   plain?: readonly (readonly [number, number])[];
+  /** Spans with furniture that stands or hangs right before the wall. */
+  behind?: readonly (readonly [number, number])[];
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }
@@ -120,6 +122,8 @@ export interface StationFloorSpec extends StationLookSpec {
   street?: boolean;
   /** The opening over a landing pad, x0, y0, x1, y1: nothing lies there. */
   hole?: readonly [number, number, number, number];
+  /** Divided by channels for cables, when it is large enough. */
+  hall?: boolean;
   /** Where the plate of a landing pad comes down in its hangar. */
   landing?: LandingFloor;
   /** Seen only from another room or far away: use lighter kit LOD. */

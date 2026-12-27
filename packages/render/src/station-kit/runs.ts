@@ -65,6 +65,11 @@ const EQUIPMENT: Record<StationRoomStyle, string[]> = {
   bay: ["bay.pipes.2", "bay.fire.2", "bay.riser.2", "bay.vent.2"],
 };
 
+/** People read or use these: not behind a cupboard. */
+const FOR_HANDS = /^bay\.(fire|power|screen|battery)/,
+  /** Nor is an air grille. It looks like the door of a store. */
+  BREATHES = /^bay\.vent/;
+
 /**
  * A wall of calm wide plates with service plates, pilasters and equipment
  * between them. Never two pieces of equipment side by side, never the same twice
@@ -74,16 +79,19 @@ export function wallRun(
   length: number,
   seed: number,
   style: StationRoomStyle = "public",
-  /** Spans with furniture or a room code: flat plates only. */
+  /** Spans with a room code or a screen: flat plates only. */
   plain: readonly (readonly [number, number])[] = [],
+  /** Spans with furniture before them: no pilaster would fit there, and nobody
+   * could reach what is for hands. */
+  behind: readonly (readonly [number, number])[] = [],
 ): KitRun[] {
   const random = kitRandom(seed),
     whole = metres(length),
     /** May something that stands out or needs a hand fill the next n metres? */
-    free = (n: number) => {
+    free = (n: number, spans = plain) => {
       const from = ((whole - left) * length) / whole,
         to = from + (n * length) / whole;
-      return !plain.some(([a, b]) => a < to && b > from);
+      return !spans.some(([a, b]) => a < to && b > from);
     },
     share = style === "works" || style === "bay" ? 0.6 : 0.3,
     ids: [string, number][] = [];
@@ -97,16 +105,23 @@ export function wallRun(
   while (left > 0) {
     const calm = /^face\.wall\.\d/.test(last);
     if (calm && left >= 5 && random() < share && free(2)) {
-      const kinds = EQUIPMENT[style].filter(
-        (id) => !ids.slice(-3).some(([old]) => old === id),
-      );
-      add(
-        kinds[Math.floor(random() * kinds.length)] ?? "face.wall.service.2",
-        2,
-      );
+      const open = free(2, behind),
+        kinds = EQUIPMENT[style].filter(
+          (id) =>
+            !ids.slice(-3).some(([old]) => old === id) &&
+            (open || !FOR_HANDS.test(id)),
+        ),
+        id = kinds[Math.floor(random() * kinds.length)];
+      add(id && (open || !BREATHES.test(id)) ? id : "face.wall.service.2", 2);
     } else if (calm && left >= 4 && random() < 0.4 && free(2))
       add("face.wall.service.2", 2);
-    else if (calm && left >= 5 && random() < 0.5 && free(1)) {
+    else if (
+      calm &&
+      left >= 5 &&
+      random() < 0.5 &&
+      free(1) &&
+      free(1, behind)
+    ) {
       add("face.rib.1", 1);
     } else {
       const n = left >= 6 && random() < 0.6 ? 4 : left >= 2 ? 2 : 1;

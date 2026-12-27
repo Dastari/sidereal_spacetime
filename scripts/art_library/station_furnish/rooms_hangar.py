@@ -17,8 +17,10 @@ def racks(r, places, turn=0, first=0):
 
 
 def pipes(r, x, y, kinds, paint, turn=0):
+    """Pipes of 1 m in a row. A kind may bring a turn of its own: ("turn", 0) bends to the west and south."""
     for i, kind in enumerate(kinds):
-        r.put("pipe." + kind, x + (i + 0.5 if turn == 0 else 0), y + (i + 0.5 if turn else 0), turn, paint)
+        kind, own = kind if isinstance(kind, tuple) else (kind, turn)
+        r.put("pipe." + kind, x + (i + 0.5 if turn == 0 else 0), y + (i + 0.5 if turn else 0), own, paint)
 
 
 def stores(r, row, fills=(("coils", "pumps", "boxes"), ("boxes", "tubes", "fuses"), ("fuses", "boxes", "coils"))):
@@ -31,8 +33,9 @@ def fuel(r, x, y):
     r.put("tank.2", x, y, 0, RED)
     r.put("tank.2", x + 2.5, y, 0, AMBER)
     r.put("tank.2", x + 5.0, y, 0, BLUE)
-    r.put("pipe.pump", x + 7.5, y, 0, AMBER)
-    pipes(r, x + 8.5, y, ("straight", "valve", "straight"), AMBER)
+    r.put("pipe.pump", x + 7.0, y + 0.3, 0, AMBER)
+    pipes(r, x + 8.0, y + 0.3, ("straight", "valve", "straight", ("turn", 270)), AMBER)
+    r.put("pipe.straight", x + 11.5, y + 1.3, 90, AMBER)
 
 
 def hangar_1():
@@ -66,10 +69,11 @@ def hangar_1():
     r.wall("s", 13.0, ["bench.work.3", "bench.work.3"], gap=0)
     r.put("cart.tool", 20.0, 1.0, 190, RED)
     r.put("drum.cable", 22.0, 0.8, 12, AMBER)
-    r.put("pipe.pump", 25.0, 1.0, 0, BLUE)
-    pipes(r, 26.0, 1.0, ("straight", "valve", "straight", "straight"), BLUE)
+    r.put("pipe.turn", 23.5, 0.7, 90, BLUE)
+    r.put("pipe.pump", 25.0, 0.7, 0, BLUE)
+    pipes(r, 26.0, 0.7, ("straight", "valve", "straight", "straight", ("turn", 0)), BLUE)
     r.put("trolley", 32.5, 1.0, 0, AMBER)
-    r.put("crate.m", 32.1, 1.0, 6, RED, 0.315)
+    r.put("crate.m", 32.5, 1.0, 6, RED, 0.315)
     r.put("barrel.4", 36.0, 1.2, 0, AMBER)
     r.put("crate.stack.c", 39.0, 0.9, 0, BLUE)
     for x in (44.0, 46.0):
@@ -113,14 +117,15 @@ def hangar_2():
     r.put("drum.cable", 18.0, 0.8, 10, RED)
     r.put("drum.cable", 19.4, 0.8, -6, AMBER)
     r.put("crate.stack.c", 23.0, 0.9, 0, WHITE)
-    r.put("pipe.pump", 28.0, 1.0, 0, AMBER)
-    pipes(r, 29.0, 1.0, ("straight", "valve", "straight", "tee", "straight", "straight"), AMBER)
+    r.put("pipe.turn", 26.5, 0.7, 90, AMBER)
+    r.put("pipe.pump", 28.0, 0.7, 0, AMBER)
+    pipes(r, 29.0, 0.7, ("straight", "valve", "straight", "tee", "straight", "straight", ("turn", 0)), AMBER)
     r.put("barrel.4", 37.0, 1.2, 0, AMBER)
     r.put("crate.l", 40.0, 0.8, 0, RED)
     r.put("crate.l", 42.0, 0.8, 0, BLUE)
     r.put("crate.l", 41.0, 0.8, 0, WHITE, 0.96)
     r.put("trolley", 46.0, 1.0, 0, AMBER)
-    r.put("crate.m", 45.6, 1.0, 4, DARK, 0.315)
+    r.put("crate.m", 46.0, 1.0, 4, DARK, 0.315)
     r.wall("s", 50.0, ["bench.work.3", "bench.work.3"], gap=0)
     r.put("crate.stack.c", 60.0, 0.9, 0, BLUE)
     for x in (64.0, 66.0):
@@ -173,7 +178,7 @@ def way():
     r.wall("n", 36.0, ["cabinet.power", "cabinet.power"], gap=0)
     r.put("crate.stack.c", 12.5, 0.9, 0, RED)
     r.put("trolley", 15.5, 1.0, 0, AMBER)
-    r.put("crate.m", 15.1, 1.0, 5, BLUE, 0.315)
+    r.put("crate.m", 15.5, 1.0, 5, BLUE, 0.315)
     r.person("crew.c", 25.0, 5.6, 200)
     r.person("crew.b", 13.8, 2.6, 20)
     return r
@@ -185,8 +190,9 @@ def way_2():
     r = Room("hangar-way-2")
     # The lines to the far hangar run along the west wall.
     for y, paint in ((17.0, BLUE), (34.0, AMBER), (51.0, BLUE)):
-        r.put("pipe.pump", 1.0, y, 90, paint)
-        pipes(r, 1.0, y + 1.0, ("straight", "valve", "straight", "straight", "tee", "straight", "riser"), paint, 90)
+        r.put("pipe.turn", 0.7, y - 1.5, 270, paint)
+        r.put("pipe.pump", 0.7, y, 90, paint)
+        pipes(r, 0.7, y + 1.0, ("straight", "valve", "straight", "straight", ("tee", 270), "straight", ("turn", 0)), paint, 90)
     r.wall("w", 2.0, ["cabinet.power"] * 4, gap=0)
     r.wall("w", 27.0, ["locker.row.2", "locker.row.2"], gap=0)
     r.put("crate.stack.c", 0.9, 44.5, 90, RED)

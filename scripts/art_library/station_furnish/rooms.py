@@ -30,6 +30,18 @@ SIZE = {p["id"]: p["size"][:2] for p in FACTS}
 BACK = 0.17  # face of the wall to the wall line
 
 
+def pipe_loop(r, x, y, paint, side=1, long=5):
+    """A pipe on the floor from the machine at x to the one at x + long, with a pump and a valve between them. It
+    ends to the north of y (side 1) or to the south of it (side -1), 0.5 m from the line."""
+    r.pipe_returns = True  # the game closes the gap to the machine with a sleeve
+    r.put("pipe.turn", x, y, 180 if side > 0 else 90, paint)
+    r.put("pipe.valve", x + 1, y, 0, paint)
+    r.put("pipe.pump", x + 2.5, y, 0, paint)
+    for i in range(4, long):
+        r.put("pipe.straight", x + i, y, 0, paint)
+    r.put("pipe.turn", x + long, y, 270 if side > 0 else 0, paint)
+
+
 class Room:
     """The furniture of one room, and the goods a preview shows on its sockets."""
 
@@ -320,8 +332,8 @@ def arrivals():
     r.on(p, "tree", "tree.small")
     for i, kind in enumerate(("plant.fern", "plant.flowers", "plant.fern", "plant.flowers", "plant.fern", "plant.flowers")):
         r.on(p, f"plant.{i + 1}", kind, 60 * i)
-    r.north("rack.news", 38.0, 0.6, "fit:warm")
-    r.north("bin.sort", 30.5, 0.5)
+    r.wall("e", 16.6, ["rack.news"], "fit:warm")
+    r.north("bin.sort", 30.75, 0.5)
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 29.0, 16.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.trays")
@@ -493,7 +505,7 @@ def security():
     r.put("belt.queue.2", 18.4, 3.5)  # closes the gap to the guard
     for x in (17.4, 19.4):
         r.put("post.queue", x, 3.5)
-    b = r.put("booth.guard", 20.9, 4.8)
+    b = r.put("booth.guard", 20.9, 4.6)
     r.on(b, "top.1", "top.monitor", 180)
     # Left things wait in the west corners; those who are called aside sit in the east ones.
     r.wall("n", 0.6, ["locker.row.2", "cooler.1"])
@@ -638,6 +650,11 @@ def office():
             r.on(d, "top.1", "top.monitor", 180)
             r.on(d, "top.2", ("top.trays", "top.lamp", "top.tablet")[(row + col) % 3], 180)
             r.put("chair.desk", x - 0.25, y + 0.95, 20 * ((row + col) % 3 - 1))
+        # A carpet under each group of desks, one house colour and one warm row.
+        paint = "fit:warm" if row == 1 else "faction"
+        for x in (6.0, 14.0, 25.0):
+            r.put("rug.6", x, y + 0.5, 0, paint)
+        r.put("rug.4", 31.0, y + 0.5, 0, paint)
         for x in (6.0, 14.0, 25.0):
             if row == 1:
                 r.green(x, y, "plant.big")
@@ -677,9 +694,12 @@ def traffic():
     for x in (16.0, 18.0, 26.0, 28.0):
         r.put("console.desk.2", x, 3.6, 180)
         r.put("chair.desk", x, 2.5, 180)
+    for x in (6.0, 18.0, 26.0, 38.0):
+        r.put("rug.6", x, 6.0)
     for x in (11.6, 32.4):
         r.hedge(x, 7.6, 90)
-    r.green(22.0, 3.4)
+    r.green(14.0, 3.4)
+    r.green(30.0, 3.4)
     r.wall("e", 2.0, ["screen.wall.4"])
     r.wall("w", 8.0, ["screen.wall.1"])
     r.person("crew.c", 22.0, 4.9, 180)
@@ -810,38 +830,44 @@ def silos():
         r.put("tank.2", x, 1.6, 180, "cargo:blue")
     r.put("hopper.4", 9.0, 26.0, 0, "cargo:amber")
     r.put("hopper.4", 9.0, 18.0, 0, "cargo:dark")
-    for i in range(7):
-        r.put("pipe.straight", 9.0, 9.5 + i, 90, "cargo:amber")
+    for y in (2.5, 3.5, 4.5, 5.5, 6.5, *(9.5 + i for i in range(9))):  # from the water tanks to the chute of the hopper
+        r.put("pipe.straight", 9.0, y, 90, "cargo:amber")
     r.put("pipe.pump", 9.0, 8.0, 90, "cargo:amber")
     r.wall("w", 3.0, ["cabinet.power"] * 3 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
     r.wall("s", 26.0, ["crate.stack.a", "crate.stack.b", 1.0, "crate.stack.a"])
     for x, paint in ((25, "cargo:blue"), (29.6, "cargo:blue"), (34.2, "cargo:red")):
         r.put("tank.4", x, 37, 0, paint)
-    for y in (32.6, 29.8, 35.4):
+    for y in (29.2, 31.3, 33.4):
         r.put("tank.2", 38.2, y, 270, "cargo:red")
     r.put("gantry.stair", 24.2, 33.6)
     for x in (28.2, 32.2):
         r.put("gantry.4", x, 33.6)
-    r.put("hopper.4", 25.6, 28.4, 0, "cargo:amber")
+    r.put("gantry.edge.1", 34.2, 33.6, 270, "safety", 3.0)
+    r.put("hopper.4", 25.6, 28.5, 0, "cargo:amber")
     y = 31.2
+    r.put("pipe.turn", 25.5, y, 90, "cargo:amber")
+    for x in (26.5, 27.5):
+        r.put("pipe.straight", x, y, 0, "cargo:amber")
+    for dy in (1, 2):
+        r.put("pipe.straight", 25.5, y - dy, 90, "cargo:amber")
     for i, k in enumerate(("straight", "straight", "valve", "straight", "tee", "straight", "straight")):
         r.put("pipe." + k, 28.5 + i, y, 0, "cargo:amber")
-    r.put("pipe.pump", 36.5, y, 0, "cargo:amber")
+    r.put("pipe.pump", 36.0, y, 0, "cargo:amber")
     for i in range(3):
         r.put("pipe.straight", 32.5, y - 1 - i, 90, "cargo:amber")
-    r.put("pipe.riser", 32.5, y - 4, 90, "cargo:amber")["draw_offset"] = (0, 0, 180)
+    r.put("tank.2", 32.5, 26.9, 0, "cargo:amber")  # the branch fills the tank that the bench draws from
     for i in range(4):
         r.put("rail.guard.2", 29.5 + i * 2, 25.6)
-    r.put("cabinet.power", 29.0, 28.8, 90)
-    r.put("cabinet.power", 29.0, 27.8, 90)
-    r.put("bench.work.3", 34.6, 27.6)
-    r.put("cart.tool", 36.9, 26.9, 20, "cargo:red")
+    r.put("bench.work.3", 35.5, 27.6)
+    r.put("cabinet.power", 37.5, 27.6)
+    r.put("cabinet.power", 38.5, 27.6)
+    r.put("cart.tool", 37.0, 26.2, 20, "cargo:red")
     r.put("drum.cable", 23.6, 24.4, 30, "cargo:amber")
     r.put("barrel.4", 38.4, 25.4)
     r.put("barrel.4", 36.2, 24.0, 90)
     r.put("crate.stack.b", 26.6, 24.0)
     r.person("crew.a", 31.0, 29.8, 200)
-    r.person("crew.b", 34.4, 26.4, 180)
+    r.person("crew.b", 35.4, 26.4, 180)
     return r
 
 
