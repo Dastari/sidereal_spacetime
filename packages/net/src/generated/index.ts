@@ -165,6 +165,7 @@ import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OpenFactoryMachineReducer from "./open_factory_machine_reducer";
 import OpenStationRackReducer from "./open_station_rack_reducer";
+import OperateLockReducer from "./operate_lock_reducer";
 import OperatorApplySystemFieldsReducer from "./operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
 import OperatorBringBelowReducer from "./operator_bring_below_reducer";
@@ -471,6 +472,7 @@ import OwnJobsRow from "./own_jobs_table";
 import OwnKnowledgeRow from "./own_knowledge_table";
 import OwnLawCaseRow from "./own_law_case_table";
 import OwnLeadsRow from "./own_leads_table";
+import OwnLockPanelRow from "./own_lock_panel_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
@@ -1253,6 +1255,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnLeadsRow),
+  ownLockPanel: __table({
+    name: 'own_lock_panel',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnLockPanelRow),
   ownMapShips: __table({
     name: 'own_map_ships',
     indexes: [
@@ -2564,6 +2573,7 @@ const reducersSchema = __reducers(
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("open_factory_machine", OpenFactoryMachineReducer),
   __reducerSchema("open_station_rack", OpenStationRackReducer),
+  __reducerSchema("operate_lock", OperateLockReducer),
   __reducerSchema("operator_apply_system_fields", OperatorApplySystemFieldsReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
   __reducerSchema("operator_bring_below", OperatorBringBelowReducer),

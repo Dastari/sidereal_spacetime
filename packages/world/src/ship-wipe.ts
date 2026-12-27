@@ -140,6 +140,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionTraversal",
   "constructionTraversalReservation",
   // Ship logic (wiki Systems/Ship Logic): device states and timers
+  "propertyLock",
   "shipLogicState",
   "shipLogicTimer",
   // Seats, interactions, passengers, review

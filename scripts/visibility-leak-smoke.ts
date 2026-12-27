@@ -107,6 +107,9 @@ const PRIVATE_TABLES = [
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
+  "access_card",
+  "access_pass",
+  "property_lock",
   "station_camera_watch",
   "giant_asteroid",
   "giant_asteroid_plan",
@@ -345,6 +348,12 @@ export async function visibilityLeakSmoke(options: {
     (a) => a.shipId === ownShip.id,
   );
   assert(access, "the owner's prefab ship has game-ship access");
+  assert(
+    ![...observer.db.ownLockPanel.iter()].some((row) =>
+      row.target.includes(ownShip.id),
+    ),
+    "foreign locks do not leave the server",
+  );
   const shared = ownIdentifiers(observer);
   const secrets = [...ownIdentifiers(owner)].filter(
     (v) => v !== ownShip.id && !shared.has(v),

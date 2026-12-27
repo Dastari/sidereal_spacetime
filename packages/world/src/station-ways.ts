@@ -67,6 +67,7 @@ import {
   type StationDoorRow,
 } from "@sidereal/sim/station-ways-client";
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
+import { areaRight, lockKey, validPass } from "./station-lock-rights";
 import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
@@ -453,6 +454,14 @@ function walkersOf(
     walkers.push({
       ...at,
       id: person.body.id,
+      access: (way) =>
+        !!validPass(ctx, person.body.id, lockKey(stationId, "door", way.id)) ||
+        areaRight(
+          ctx,
+          stationId,
+          stationWaysOf(station).rooms.get(way.inner)!,
+          person.body.id,
+        ),
       staff: isStaff(ctx, person.body.owner),
       hangar: (padId) => !!hangarOf(ctx, person.body.id, stationId, padId),
       from:
@@ -854,6 +863,13 @@ export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
   if (
     !leaving &&
     !isStaff(ctx, actor.owner) &&
+    !validPass(ctx, actor.id, lockKey(place.stationId, "door", way.id)) &&
+    !areaRight(
+      ctx,
+      place.stationId,
+      stationWaysOf(place.station).rooms.get(way.inner)!,
+      actor.id,
+    ) &&
     (way.staffOnly || state?.locked)
   )
     throw new SenderError(state?.locked ? "Locked" : "Staff only");

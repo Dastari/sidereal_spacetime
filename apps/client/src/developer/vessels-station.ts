@@ -196,6 +196,43 @@ export function stationPropertyGroups(
                 },
               },
               {
+                id: "grade",
+                kind: "choice",
+                label: "Lock grade",
+                value: String(
+                  room.lockGrade ?? (room.area === "restricted" ? 3 : 1),
+                ),
+                disabled,
+                options: [1, 2, 3, 4, 5].map((n) => ({
+                  value: String(n),
+                  label: String(n),
+                })),
+                onChange: (value) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { lockGrade: Number(value) },
+                    },
+                  ]),
+              },
+              ...(["jobId", "questId"] as const).map((k) => ({
+                id: k,
+                kind: "text" as const,
+                label: k === "jobId" ? "Job pass" : "Quest pass",
+                value: room[k] ?? "",
+                disabled,
+                max: 80,
+                onChange: (value: string) =>
+                  commit([
+                    {
+                      do: "set-room",
+                      id: room.id,
+                      patch: { [k]: value.trim() },
+                    },
+                  ]),
+              })),
+              {
                 id: "room-line",
                 label: "Line inside",
                 kind: "choice",

@@ -1,3 +1,18 @@
+import { tunedRow } from "./economy-factors";
+export const lockRules = tunedRow(
+  "station-locks",
+  "Locks",
+  {
+    release: 30,
+    cardHours: 24,
+  },
+  {
+    release: ["Release time", "s", 5, 300],
+    cardHours: ["Issued card life", "h", 1, 168],
+  },
+  false,
+);
+
 /**
  * What the panels of a station follow: the state of the station, and of the place behind a door.
  * Signs, boards and wall screens read this one table, on a station and later on a ship.

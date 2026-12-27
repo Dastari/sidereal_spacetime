@@ -11,6 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
+import { propertyAllows } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -418,6 +419,32 @@ export function pressShipButton(
     if (!exteriorAllowed(actor.id, args.shipId))
       throw new SenderError("The panel does not respond to you");
   } else throw new SenderError("Move closer to the button");
+  // Walk the authored wiring, including controllers. Never block an interior airlock exit.
+  const connected = new Set([panel.deviceId]);
+  for (const device of connected)
+    for (const [port, links] of binding.logic.graph.wires) {
+      if (port.startsWith(device + "."))
+        for (const link of links) connected.add(link.device);
+    }
+  for (const door of binding.logic.doors) {
+    if (!connected.has(door.deviceId)) continue;
+    if (
+      panel.side === "interior" &&
+      (door.exterior || !door.entryRoom || panel.room !== door.entryRoom)
+    )
+      continue;
+    if (
+      !propertyAllows(
+        ctx,
+        args.shipId,
+        "door",
+        door.deviceId,
+        actor,
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    )
+      throw new SenderError("The door is locked");
+  }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
 }
 

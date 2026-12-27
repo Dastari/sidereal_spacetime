@@ -1,4 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { ownLockPanel, operateLock } from "./station-locks";
+import { learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -485,4 +487,31 @@ test("somebody whose gantry is gone from the plan stands on the floor again", ()
   db.stationVisit.characterId.update({ ...visit, linkId: "an-old-gantry" });
   go(0, 93.3, 44);
   expect(at(0)).toMatchObject({ deck: 1, z: -5, linkId: "" });
+});
+
+test("a learned code releases only its door and only for its reader in reach", () => {
+  db.accessPass = table("id");
+  db.lastingSecretRow = table("id");
+  db.lastingSecretRow.insert({ id: 0, value: "42".repeat(32) });
+  put(0, 134, 127, 3);
+  put(1, 135, 127, 3);
+  const [panel] = ownLockPanel(as(0));
+  expect(panel.label).toBe("Traffic control");
+  const args = {
+    target: panel.target,
+    action: "Use known code",
+    expectedRevision: 0n,
+    operationId: "known",
+  };
+  learnCode(ctx, "c0", "keystone", "traffic");
+  expect(ownLockPanel(as(0))).toEqual(ownLockPanel(as(1)));
+  expect(() => operateLock(as(1), args)).toThrow();
+  operateLock(as(0), args);
+  tick(1);
+  expect(db.stationDoorState.id.find("keystone/council--traffic").open).toBe(
+    true,
+  );
+  put(0, 134, 70);
+  expect(ownLockPanel(as(0))).toEqual([]);
+  expect(() => operateLock(as(0), args)).toThrow();
 });
