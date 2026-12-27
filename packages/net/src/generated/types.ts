@@ -614,6 +614,13 @@ export const CharacterQuest = __t.object("CharacterQuest", {
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
+export const CharacterRadiation = __t.object("CharacterRadiation", {
+  characterId: __t.string(),
+  dose: __t.f64(),
+  toldMicros: __t.u64(),
+});
+export type CharacterRadiation = __Infer<typeof CharacterRadiation>;
+
 export const CharacterSelectionReceipt = __t.object("CharacterSelectionReceipt", {
   key: __t.string(),
   owner: __t.identity(),
@@ -705,6 +712,8 @@ export const CharacterVitalsStatus = __t.object("CharacterVitalsStatus", {
   downedUntilMicros: __t.u64(),
   hitSequence: __t.u64(),
   lastHitDamage: __t.f64(),
+  radiationDose: __t.f64(),
+  radiationExposed: __t.bool(),
 });
 export type CharacterVitalsStatus = __Infer<typeof CharacterVitalsStatus>;
 
@@ -5886,6 +5895,7 @@ export const ShipRadiation = __t.object("ShipRadiation", {
   shipId: __t.string(),
   starId: __t.string(),
   toldMicros: __t.u64(),
+  exposed: __t.bool(),
 });
 export type ShipRadiation = __Infer<typeof ShipRadiation>;
 

@@ -37,6 +37,8 @@ export interface CombatHitFeedback {
   targetMaxHp: number;
 }
 export interface VitalsFeedback {
+  radiationDose?: number;
+  radiationExposed?: boolean;
   health: number;
   maxHealth: number;
   state: string;
@@ -239,6 +241,25 @@ export function createCombatFeedback(
       c.fillStyle = grad;
       c.fillRect(0, 0, w, h);
       c.restore();
+    }
+    if (
+      vitals?.state === "active" &&
+      (vitals.radiationExposed || vitals.radiationDose)
+    ) {
+      const dose = Math.floor(vitals.radiationDose ?? 0);
+      const r = { x: 14, y: readings - 78, w: Math.min(340, w - 28), h: 38 };
+      drawPlate(ui, r, { accent: palette.gold });
+      drawText(
+        ui,
+        vitals.radiationExposed
+          ? dose >= 100
+            ? "Radiation burns · Leave now"
+            : `Radiation ${dose}% · Leave before 100%`
+          : `Radiation ${dose}% · Recovering`,
+        r.x + 12,
+        r.y + 9,
+        { size: 16, width: r.w - 24, color: palette.gold },
+      );
     }
     if (hurtK < 1 && hurt > 0) {
       c.save();

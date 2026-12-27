@@ -826,6 +826,7 @@ import {
 import {
   ownShipRadiationProjection,
   shipRadiation,
+  characterRadiation,
 } from "./star-radiation-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
@@ -1207,6 +1208,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    characterRadiation,
     shipLightning,
     shieldImpact,
     shipDisruption,
