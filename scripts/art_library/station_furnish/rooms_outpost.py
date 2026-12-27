@@ -55,11 +55,16 @@ def tanks():
     r = Room("tanks", "cargo:amber")
     r.put("tank.4", 3.0, 8.5, 90, "faction")
     r.put("tank.4", 3.0, 3.5, 90, RED)
-    r.put("tank.2", 9.5, 3.0, 0, RED)  # each pump fills a small tank for the ships
-    r.put("tank.2", 9.5, 8.0, 0, BLUE)
-    for y in (8.0, 3.0):
-        pipes(r, 4.65, y, 0, ["valve", "straight"])
-        r.put("pipe.pump", 7.65, y, 0, AMBER)
+    r.put("tank.2", 9.5, 1.5, 0, BLUE)
+    # One line joins both tanks and fills the small one that the ships draw from.
+    r.put("pipe.turn", 5.15, 8.0, 0, AMBER)
+    r.put("pipe.pump", 5.15, 6.5, 90, AMBER)
+    r.put("pipe.valve", 5.15, 5.0, 90, AMBER)
+    r.put("pipe.straight", 5.15, 4.0, 90, AMBER)
+    r.put("pipe.tee", 5.15, 3.0, 180, AMBER)
+    r.put("pipe.valve", 6.15, 3.0, 0, AMBER)
+    r.put("pipe.pump", 7.65, 3.0, 0, AMBER)
+    r.put("pipe.turn", 9.15, 3.0, 0, AMBER)
     r.wall("e", 5.0, ["cabinet.power", "cabinet.power"], "faction", gap=0)
     r.put("rail.guard.2", 6.5, 5.5, 0, "safety")
     r.put("barrel.4", 6.3, 1.0, 0, RED)
