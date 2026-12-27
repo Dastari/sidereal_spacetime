@@ -482,7 +482,12 @@ import { reactionWarning } from "./reactions";
 import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
-import { questLead, shownFrom, type QuestLead } from "./quest-lead";
+import {
+  bodyOnScreen,
+  questLead,
+  shownFrom,
+  type QuestLead,
+} from "./quest-lead";
 import { createKnowledge, type Knowledge } from "./knowledge";
 import { createQuests, type QuestTarget } from "./quests";
 import { createScenePlayer } from "./scene-player";
@@ -6619,10 +6624,13 @@ export default function App({
                     );
                   },
                   readHelmAim: () => {
-                    const { ship, weapons, lock } = live.current;
+                    const { ship, weapons, lock, dockedAtStation } =
+                      live.current;
                     const group = weapons.active;
                     if (!ship || group.blocked || !group.count || !view.current)
                       return;
+                    // At a berth no gun aims at anything.
+                    if (dockedAtStation) return;
                     if (
                       lock?.targetShipId &&
                       group.enabled.every((m) => m.group === "missiles")
@@ -7363,6 +7371,20 @@ export default function App({
                         ...point,
                         label: at.label,
                         distance,
+                        bodies: [
+                          { x: localX, y: localY },
+                          ...(at.label === "Talk" ? [at] : []),
+                        ].flatMap(
+                          (p) =>
+                            bodyOnScreen((h) =>
+                              view.current?.projectDeckPoint(
+                                p.x,
+                                p.y,
+                                at.deck,
+                                h,
+                              ),
+                            ) ?? [],
+                        ),
                       }
                     );
                   },

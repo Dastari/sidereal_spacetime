@@ -62,7 +62,7 @@ export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
         : [
             `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
           ]),
-    ...(trade.captainNews ? [nameText(trade.captainNews)] : []),
+    ...(trade.captainNews ? [trade.captainNews] : []),
     ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
   ];
 }

@@ -112,7 +112,7 @@ const descriptions: Record<string, string> = {
   "wardrobe-basic-deck-boots":
     "Plain soft-soled boots for walking the deck, in your own colours. No armour and no magnetic grip.",
   "resource-canister":
-    "A pressure-rated fuel vessel with a sealed cap. Its reservoir remains attached when the canister changes hands.",
+    "Fuel for the engines of a ship, in a sealed canister. Pour it into the tank from the cargo hold or the pump of the ship.",
 };
 /** Filter tab of a handheld family (definition data, never an id list). */
 const HANDHELD_TABS: Record<
@@ -399,8 +399,12 @@ export function itemDetails(
         ]
       : d.reservoir
         ? [
-            ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
-            ["Contents", d.reservoir.liquidType],
+            ["Holds", d.reservoir.capacityLitres + " L"],
+            [
+              "Contents",
+              d.reservoir.liquidType[0]!.toUpperCase() +
+                d.reservoir.liquidType.slice(1),
+            ],
           ]
         : (weaponStats(d.id, weapon) ??
           (d.id === QUANTUM_CANISTER_ID
