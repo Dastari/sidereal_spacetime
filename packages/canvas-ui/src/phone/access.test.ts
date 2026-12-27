@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import type { GameUIActions, GameUIState } from "../index";
 import * as phone from "./index";
-import { accessPrompt, warnings } from "./access";
+import { accessPrompt } from "./access";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -80,19 +80,6 @@ it("lets a walker leave the hangar page and reads the actual hazard countdown", 
   expect(m.letIntoHangar).toHaveBeenCalledWith("one", "two", true);
   f.click("access-close");
   expect(f.has("hangar-in-two")).toBe(false);
-  const words: string[] = [];
-  f.ui.ctx.fillText = (v) => {
-    words.push(v);
-  };
-  s.stationNotice = {
-    kind: "hazard",
-    title: "Radiation",
-    stage: "bare",
-    startsAtMs: performance.now() + 5000,
-  };
-  f.ui.draw = () => warnings(f.ui, s, m, { x: 100, y: 70, w: 480, h: 90 });
-  f.paint();
-  expect(words.join(" ")).toMatch(/5 s/);
 });
 
 it("keeps the core draft through review and only submits on the final tap", () => {

@@ -157,6 +157,7 @@ import { resolveShipLocalCargoPlacement } from "./cargo-containers";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { letGoAboard } from "./crew-carry";
 import { replayShipOrders, publishExterior } from "./ship-build";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { catalogAfterBuild } from "@sidereal/sim/prefab-catalog";
@@ -272,6 +273,9 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 
 /** Per-ship rows the upgrade leaves untouched (the ship id and pose are kept). */
 export const UPGRADE_KEPT_SHIP_TABLES = [
+  // Let go before the upgrade itself (`letGoAboard`).
+  "crewCarry",
+  "crewCarryStep",
   // Guests stay, and invitations follow the ship (`followRevision`).
   "constructionPassengerGrant",
   "constructionPassengerVisit",
@@ -1525,6 +1529,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     : baseRequest;
   if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
     return;
+  if (!args.dryRun) letGoAboard(ctx, args.shipId);
   let plan = planPrefabUpgrade(ctx, args, fleet);
   const record = (summary: unknown) =>
     ctx.db.shipOperatorOperation.insert({

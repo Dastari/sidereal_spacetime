@@ -35,6 +35,9 @@ interface Ship {
   /** How hard its engines burn, 0 to 1; `steer` for the steering jets. */
   main?: number;
   steer?: number;
+  /** How hard the jets in the bow push it backwards, and from when to when the overdrive helps them. */
+  back?: number;
+  boost?: [from: number, to: number];
   redline?: boolean;
   dark?: boolean;
   /** As in `ship-wounds`; from the start or from a moment of the shot on. */
@@ -328,7 +331,14 @@ async function main() {
         runningDark: () =>
           new Set((shot.ships ?? []).filter((s) => s.dark).map((s) => s.id)),
         redline: () =>
-          new Set((shot.ships ?? []).filter((s) => s.redline).map((s) => s.id)),
+          new Set(
+            (shot.ships ?? [])
+              .filter(
+                ({ redline, boost: [from, to] = [1, 0] }) =>
+                  redline || (clock >= begun + from && clock < begun + to),
+              )
+              .map((s) => s.id),
+          ),
         exhaust: () =>
           new Map(
             (shot.ships ?? []).map((s) => [
@@ -339,7 +349,9 @@ async function main() {
                   n.kind === "main"
                     ? (s.main ?? 0)
                     : n.kind === "rcs"
-                      ? (s.steer ?? 0)
+                      ? ((n.exhaustY > 0.75 ? s.back : undefined) ??
+                        s.steer ??
+                        0)
                       : 0,
                 ]),
               ),

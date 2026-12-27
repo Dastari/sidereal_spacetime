@@ -455,7 +455,7 @@ it("never sends stale moves after another operator changes a manifest row", () =
   data.ownShipCargoContainers[0].revision++;
   submit.run();
   expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
-  expect(paint().messages.join(" ")).toContain("Storage changed");
+  expect(paint().messages.join(" ")).toContain("storage changed");
 });
 
 it("checks the complete item footprint, occupied cells and visible mass before dispatch", () => {
@@ -711,14 +711,14 @@ it("distinguishes identical accessible cases by name, grid and height without gu
   });
   const rows = paint().descriptions;
   expect(rows.get("cargo-open-hold")).toContain(
-    "Cold storage. Floor. Open  ·  64 slots",
+    "COLD STORAGE. Floor. Open  ·  64 slots",
   );
   expect(rows.get("cargo-open-upper")).toContain(
-    "Cold storage 2. +1 m. Open  ·  64 slots",
+    "COLD STORAGE 2. +1 m. Open  ·  64 slots",
   );
   data.ownShipCargoContainers.pop();
   expect(paint().descriptions.get("cargo-open-upper")).toBe(
-    "Open  ·  Cold storage",
+    "Open COLD STORAGE",
   );
   press("open-upper");
   expect(openStorage).toHaveBeenCalledWith("upper");

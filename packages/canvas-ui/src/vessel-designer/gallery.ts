@@ -373,7 +373,7 @@ const builder: KitPage = {
                 items: ["Bridge", "Airlock", "Reactor", "Engine", "Air"].map(
                   (label, i) => ({ id: label, label, done: !i }),
                 ),
-                next: "Next: rooms: an airlock at a straight side of the hull.",
+                next: "Next: put an airlock at a straight side of the hull.",
               }),
           },
           {

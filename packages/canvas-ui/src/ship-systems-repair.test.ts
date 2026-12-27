@@ -26,7 +26,7 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
       {
         id: "hull:ship-1:0:12:4:16",
         group: "Hull",
-        name: "Hull at the bridge, port side",
+        name: "Hull, bridge, port side",
         status: "1.5 m",
         details: [],
         links: [],
@@ -137,7 +137,7 @@ test("Ship systems Hull tab shows severed conduit cost, refusal, and splice acti
   const state: ShipSystemsState = {
     ready: true,
     name: "Wren",
-    status: "Brownout",
+    status: "Too little power",
     error: "",
     pending: "",
     budget: [],

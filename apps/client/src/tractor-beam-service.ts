@@ -34,31 +34,23 @@ export function ownTractorLink(db: DbConnection["db"]) {
   return [...(db.ownTractorBeamLinks?.iter() ?? [])].find((l) => l.active);
 }
 
-/** Where a crate in the own beam stands when it is set down now. The picture, the
- * reason and the command all use this one place. */
-export function tractorLanding(db: DbConnection["db"]) {
-  const link = ownTractorLink(db);
-  if (link?.targetKind !== "cargo_crate") return;
-  const crates = [...(db.ownShipCargoContainers?.iter() ?? [])].map((row) => ({
-    ...row,
-    baseZM: row.baseZm,
-  }));
-  const crate = crates.find((c) => c.id === link.targetId);
-  const spec = crate && cargoContainerSpec(crate.sizeClass);
-  if (!crate || !spec) return;
-  // The beam counts its turns from the way the crate stood.
-  const quarterTurns =
-    (((crate.quarterTurns + Math.round(link.holdRotation / (Math.PI / 2))) %
-      4) +
-      4) %
-    4;
+/** Whether a crate with its middle at `middle`, in metres of the ship, can stand in the nearest
+ * half metres there, how high, and why not. The server asks the same. */
+export function cratePlace<
+  C extends { id: string; shipId: string; deckId: string; sizeClass: string },
+>(
+  db: DbConnection["db"],
+  crate: C,
+  middle: readonly [x: number, y: number],
+  turns: number,
+  rangeM: number,
+) {
+  const spec = cargoContainerSpec(crate.sizeClass);
+  if (!spec) return;
+  const quarterTurns = ((turns % 4) + 4) % 4;
   const { width, height } = cargoFootprintForRotation(spec, quarterTurns)!;
   const plan = shipPlan(db, crate.shipId);
-  // The beam holds the middle of the crate, in metres of the ship.
-  const [u, v] = plan?.toPlan?.([link.holdX, link.holdY]) ?? [
-    link.holdX,
-    link.holdY,
-  ];
+  const [u, v] = plan?.toPlan?.([middle[0], middle[1]]) ?? middle;
   const { x, y } = snapPositionToHalfMeterGrid(
     u - width / 2,
     v - height / 2,
@@ -78,7 +70,9 @@ export function tractorLanding(db: DbConnection["db"]) {
       plan && deck
         ? plan.bounds(deck)
         : { minX: -50, maxX: 50, minY: -50, maxY: 50 },
-    existing: crates.filter((c) => c.shipId === crate.shipId),
+    existing: [...(db.ownShipCargoContainers?.iter() ?? [])].flatMap((row) =>
+      row.shipId === crate.shipId ? [{ ...row, baseZM: row.baseZm }] : [],
+    ),
     deckClearHeightM: deck
       ? effectiveDeckClearHeightM(deck.ceiling, !!plan?.isPrefab)
       : undefined,
@@ -106,8 +100,8 @@ export function tractorLanding(db: DbConnection["db"]) {
   const refusal =
     actor &&
     Math.hypot(centreM[0] - actor.localX, centreM[1] - actor.localY) >
-      TRACTOR_BEAM_LIMITS.maxRangeM + 1e-6
-      ? `Out of range (max ${TRACTOR_BEAM_LIMITS.maxRangeM} m)`
+      rangeM + 1e-6
+      ? `Out of range (max ${rangeM} m)`
       : !placed.ok
         ? placed.message
         : clear && !clear(x, y)
@@ -115,6 +109,7 @@ export function tractorLanding(db: DbConnection["db"]) {
           : undefined;
   return {
     refusal,
+    centreM,
     row: {
       ...crate,
       x,
@@ -123,6 +118,27 @@ export function tractorLanding(db: DbConnection["db"]) {
       baseZM: placed.ok ? placed.baseZM : (placed.previewBaseZM ?? 0),
     },
   };
+}
+
+/** Where a crate in the own beam stands when it is set down now. The picture, the
+ * reason and the command all use this one place. */
+export function tractorLanding(db: DbConnection["db"]) {
+  const link = ownTractorLink(db);
+  if (link?.targetKind !== "cargo_crate") return;
+  const crate = [...(db.ownShipCargoContainers?.iter() ?? [])].find(
+    (c) => c.id === link.targetId,
+  );
+  return (
+    crate &&
+    cratePlace(
+      db,
+      crate,
+      // The beam holds the middle of the crate, and counts its turns from the way it stood.
+      [link.holdX, link.holdY],
+      crate.quarterTurns + Math.round(link.holdRotation / (Math.PI / 2)),
+      TRACTOR_BEAM_LIMITS.maxRangeM,
+    )
+  );
 }
 
 /** The crate in the own beam, for the tooltip. */

@@ -8,7 +8,7 @@
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
 import type { PrefabShipBinding } from "./container-selection";
-import { hullButton } from "@sidereal/sim/structure/from-ship";
+import type { HullButton } from "@sidereal/sim/structure/from-ship";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import { playerControls } from "./player-input";
 import {
@@ -19,6 +19,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { characterEffects } from "@sidereal/sim/progression";
 import {
   EVA,
+  hullEdgeDistance,
   pointVelocity,
   shipToWorld,
   prefabEvaModel,
@@ -26,6 +27,7 @@ import {
   worldToShip,
   wrapAngle,
   type EvaShipModel,
+  type P2,
   type ShipPose,
 } from "@sidereal/sim/eva";
 import {
@@ -74,6 +76,8 @@ export interface VisibleEvaRow {
   phase: string;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   heading: number;
   anchorShipId: string;
   localX: number;
@@ -110,7 +114,10 @@ export interface PrefabModels {
   sizeClass: ShipPrefabDocumentV1["sizeClass"];
   eva: EvaShipModel;
   logic: ShipLogicModel | null;
+  /** The plan it was made from. */
+  plan?: HullPlan;
 }
+type HullPlan = Pick<PrefabShipBinding, "doc" | "catalog">;
 /** With the plan it was made from: from outside nobody gets the document of the ship itself. */
 interface PublishedModels extends PrefabModels {
   ship: PrefabShipBinding;
@@ -133,6 +140,7 @@ export function publishedExteriorModels(
       sizeClass: doc.sizeClass,
       eva: prefabEvaModel(doc, catalog),
       logic: shipLogicModel(doc, catalog),
+      plan: { doc, catalog },
       ship: { doc, catalog, furnishings: readFurnishingOverrides(undefined) },
     };
     publishedModels.set(key, result);
@@ -140,6 +148,21 @@ export function publishedExteriorModels(
   return result;
 }
 
+type HullButtonRule =
+  (typeof import("@sidereal/sim/structure/button"))["hullButton"];
+let hullButton: HullButtonRule | undefined, asked: unknown;
+/** Where a button lies on the plates of a hull. The rules of the hulls load with the ships. */
+function buttonOn(
+  { doc, catalog }: PrefabShipBinding,
+  logic: ShipLogicModel,
+  deviceId: string,
+): HullButton | undefined {
+  asked ??= import("@sidereal/sim/structure/button")
+    .then((m) => (hullButton = m.hullButton))
+    .catch(() => (asked = undefined));
+  const panel = logic.panels.find((p) => p.deviceId === deviceId);
+  return panel && hullButton?.(doc, catalog, panel);
+}
 /** Target-frame interaction from accepted exterior rows while physically in EVA. */
 export function exteriorButtonAction(input: {
   body: EvaBodyRow | undefined;
@@ -182,9 +205,7 @@ export function exteriorButtonAction(input: {
         hull: {
           pose: motion,
           logic: model.logic,
-          buttonHeight: hullButton({
-            id: prefabIdOfExterior(description.publishedExteriorAssetId) ?? "",
-          }).height,
+          button: buttonOn(model.ship, model.logic, action.deviceId),
         },
       }
     : undefined;
@@ -265,6 +286,7 @@ export function modelsOfDocument(documentJson: string | undefined) {
         sizeClass: doc.sizeClass,
         eva: prefabEvaModel(doc, catalog),
         logic: shipLogicModel(doc, catalog),
+        plan: { doc, catalog },
       };
     }
   } catch {
@@ -276,6 +298,9 @@ export function modelsOfDocument(documentJson: string | undefined) {
 /** EVA geometry of a construction instance document (prefab ships only), cached per document. */
 export const evaModelOfDocument = (documentJson: string | undefined) =>
   modelsOfDocument(documentJson)?.eva ?? null;
+/** The plan of a ship on whose hull hands could lie, of the same document. */
+export const hullPlanOfDocument = (documentJson: string | undefined) =>
+  modelsOfDocument(documentJson)?.plan;
 /** Ship logic geometry (panels, doors) of a construction instance document, or null. */
 export const logicModelOfDocument = (documentJson: string | undefined) =>
   modelsOfDocument(documentJson)?.logic ?? null;
@@ -382,7 +407,7 @@ export type EvaAction =
         controllerLight: boolean;
       };
       /** From space: the ship it is on, where that floats now. */
-      hull?: { pose: ShipPose; logic: ShipLogicModel; buttonHeight: number };
+      hull?: { pose: ShipPose; logic: ShipLogicModel; button?: HullButton };
     }
   | undefined;
 
@@ -582,8 +607,8 @@ export function doorPanelCommands(
   return [...entries.values()];
 }
 
-/** Report the actual interlock state until the actor walks through the hatch,
- * even when they have moved beyond reach of the panel. */
+/** Only what somebody in the airlock has to do. The panel of the airlock shows its phase and its time,
+ * and an open hatch is seen. */
 export function airlockNotice(
   rows: readonly ShipLogicRow[],
   shipId: string | undefined,
@@ -614,6 +639,7 @@ export function airlockNotice(
       if (outer && !open && inDoorway(outer, at))
         return {
           title: "Outer hatch closed",
+          icon: "airlock",
           lines: [
             logicButtonAction({ shipId, logic, aboard: at, rows })?.cycle
               ? `Press ${playerControls.word("interact")} to cycle out. Stay clear of the inner door.`
@@ -627,6 +653,7 @@ export function airlockNotice(
       if (inside || blocking)
         return {
           title: leaving ? "Inner door blocked" : "Outer hatch blocked",
+          ...{ icon: "airlock", tone: "warning" },
           lines: [
             !blocking
               ? "Waiting for the doorway to clear."
@@ -637,31 +664,6 @@ export function airlockNotice(
                   : "Step back to let the airlock door close.",
           ],
         };
-    } else if (inside && cycling)
-      return {
-        title: leaving ? "Depressurising" : "Pressurising",
-        lines: [
-          leaving
-            ? "The outer hatch will open automatically."
-            : "The inner door will open automatically.",
-        ],
-      };
-    else if (
-      inside &&
-      controller.state === "vacuum" &&
-      rows.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
-    ) {
-      const outer = logic.doors.find((d) => d.deviceId === device);
-      return {
-        title: "Outer hatch open",
-        lines: [
-          outer && inDoorway(outer, at)
-            ? "Walk out, or step further inside to go back in."
-            : "Walk out, or use the panel to go back in.",
-        ],
-        // It covers the way out, and the hatch itself shows that it is open.
-        seconds: 5,
-      };
     }
   }
 }
@@ -937,6 +939,58 @@ export function evaStatusLabel(
   return `${mode} · ${speed.toFixed(1)} m/s`;
 }
 
+let plates: typeof import("@sidereal/sim/structure/skin") | undefined,
+  platesAsked: unknown;
+/** The plate that hands find before a body. The rules of the hulls load with the first of them. */
+function plateBefore({ doc, catalog }: HullPlan, at: P2) {
+  platesAsked ??= import("@sidereal/sim/structure/skin")
+    .then((m) => (plates = m))
+    .catch(() => (platesAsked = undefined));
+  return plates?.hullAtHands(doc, catalog, at);
+}
+/** How far from the middle of a body its hands reach a hull, metres. */
+const HULL_REACH_M = EVA.bodyRadiusM + 0.5;
+/** Whoever passes faster than this does not hold on, metres a second. */
+const HOLD_MPS = 1.6;
+/**
+ * The nearest point of the hull beside a body that is not on its way past it, in the frame of the
+ * loaded ship: it rights itself there, and its hands hold on while the jets are off.
+ */
+export function hullBeside(
+  body: Pick<
+    EvaBodyRow,
+    "phase" | "x" | "y" | "anchorShipId" | "vx" | "vy" | "localX" | "localY"
+  >,
+  ship: ShipPose & { id: string },
+  /** The hull of a ship in sight, and where that is. */
+  hullOf: (shipId: string) =>
+    | {
+        hull: Pick<EvaShipModel, "hull">;
+        plan?: HullPlan;
+        pose?: ShipPose | null;
+      }
+    | null
+    | undefined,
+): { x: number; y: number } | undefined {
+  const { anchorShipId } = body;
+  if (body.phase === "free" || !anchorShipId) return undefined;
+  const own = anchorShipId === ship.id,
+    of = hullOf(anchorShipId),
+    pose = own ? ship : of?.pose;
+  if (!of || !pose) return undefined;
+  const [vx, vy] = pointVelocity(pose, [body.x, body.y]);
+  if (Math.hypot(body.vx - vx, body.vy - vy) > HOLD_MPS) return undefined;
+  const at: P2 = own
+      ? [body.localX, body.localY]
+      : worldToShip(of.pose!, [body.x, body.y]),
+    edge = of.plan ? plateBefore(of.plan, at) : hullEdgeDistance(of.hull, at);
+  if (!edge || edge.distance > HULL_REACH_M) return undefined;
+  const [x, y] = own
+    ? edge.point
+    : worldToShip(ship, shipToWorld(of.pose!, [...edge.point]));
+  return { x, y };
+}
+
 /** Other EVA bodies as own-ship-local remote crew states (the renderer draws them like crewmates). */
 export function evaBodiesForScene(
   rows: Iterable<VisibleEvaRow>,
@@ -946,6 +1000,7 @@ export function evaBodiesForScene(
     appearanceJson: string,
     equipmentJson: string,
   ) => { crewAppearance: CrewAppearance; heldItem: string | null },
+  hullOf?: Parameters<typeof hullBeside>[2],
 ) {
   if (!ship) return [];
   const out = [];
@@ -975,7 +1030,10 @@ export function evaBodiesForScene(
         : undefined,
       appearance: crewAppearance,
       heldItem,
-      eva: scene,
+      eva: {
+        ...scene,
+        hull: hullOf && !row.dead ? hullBeside(row, ship, hullOf) : undefined,
+      },
     });
   }
   return out;

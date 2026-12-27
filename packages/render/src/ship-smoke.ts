@@ -10,6 +10,8 @@ const REACH = 1.7;
 type Point = { x: number; y: number };
 type Emitter = Point & {
   salvo: boolean;
+  /** Its trail stands for those of the rounds beside it. */
+  leads?: boolean;
   remainder: number;
   vx: number;
   vy: number;
@@ -70,7 +72,7 @@ export function createSmoke() {
           x + (dx * i) / d - body * f.vx,
           y + (dy * i) / d - body * f.vy,
           now,
-          f.salvo,
+          f.salvo && !f.leads,
           dx / d,
           dy / d,
         );

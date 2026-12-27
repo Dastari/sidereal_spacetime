@@ -1,5 +1,6 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { clampLines } from "../display/text";
 import { control, isHeld, isPressed, roving, targetHeight } from "./input";
 import { drawCheckMark } from "./options";
 import {
@@ -32,14 +33,43 @@ interface RowState {
 const inactive = (o: { disabled?: boolean; pending?: boolean }) =>
   !!(o.disabled || o.pending);
 const second = (o: RowState) => (o.disabled && o.reason) || o.description || "";
-export const choiceRowHeight = (ui: CanvasUI, o: RowState) =>
-  ui.phone ? 48 : targetHeight(ui, second(o) ? 44 : 30);
+const NOTE = 13;
+/** What a row says under its name: whole on a phone, where nothing hovers. */
+const noteLines = (ui: CanvasUI, o: RowState, width: number) =>
+  clampLines(ui, second(o), width, 4, NOTE).lines;
+/** `width` is the width of the whole row. */
+export const choiceRowHeight = (
+  ui: CanvasUI,
+  o: RowState & { readonly offText?: string },
+  width: number,
+) => {
+  if (!ui.phone) return targetHeight(ui, second(o) ? 44 : 30);
+  if (!second(o)) return 48;
+  const word = o.offText ? textWidth(ui, o.offText) + 10 : 0;
+  return Math.max(48, 30 + noteLines(ui, o, width - 66 - word).length * 17);
+};
 
 function rowText(ui: CanvasUI, r: Rect, o: RowState) {
   const under = second(o);
   const ink = inactive(o) ? colors.textMuted : colors.text;
   const label = o.label + (o.pending ? "…" : "");
   if (!under) return line(ui, label, r, { color: ink });
+  const noteColor =
+    o.disabled && o.reason ? colors.warning : colors.textSecondary;
+  if (ui.phone) {
+    const lines = noteLines(ui, o, r.w),
+      top = r.y + (r.h - 20 - lines.length * 17) / 2;
+    line(ui, label, { ...r, y: top, h: 18 }, { color: ink });
+    lines.forEach((text, i) =>
+      line(
+        ui,
+        text,
+        { ...r, y: top + 21 + i * 17, h: 16 },
+        { size: NOTE, face: "body", color: noteColor },
+      ),
+    );
+    return;
+  }
   const top = r.y + (r.h - 36) / 2;
   line(ui, label, { ...r, y: top, h: 18 }, { color: ink });
   line(
@@ -49,7 +79,7 @@ function rowText(ui: CanvasUI, r: Rect, o: RowState) {
     {
       size: 12,
       face: "body",
-      color: o.disabled && o.reason ? colors.warning : colors.textSecondary,
+      color: noteColor,
     },
   );
 }
@@ -71,7 +101,7 @@ export function drawCheckbox(
   r: Rect,
   p: CheckboxProps,
 ) {
-  const row = { ...r, h: choiceRowHeight(ui, p) };
+  const row = { ...r, h: choiceRowHeight(ui, p, r.w) };
   rowSurface(ui, id, row, p);
   drawCheckMark(ui, iconBox(row, 18, "left", 7), p.checked, inactive(p), {
     hovered: ui.hover === id,
@@ -245,7 +275,7 @@ export function drawRadioGroup<T extends string>(
         h: cardHeight,
       });
     else {
-      const h = choiceRowHeight(ui, o);
+      const h = choiceRowHeight(ui, o, r.w);
       rects.push({ x: r.x, y, w: r.w, h });
       y += h;
     }
@@ -355,7 +385,7 @@ export interface SwitchProps extends RowState {
 }
 /** On or off, applied at once. The bead carries a tick or a bar as well as its position. */
 export function drawSwitch(ui: CanvasUI, id: string, r: Rect, p: SwitchProps) {
-  const row = { ...r, h: choiceRowHeight(ui, p) };
+  const row = { ...r, h: choiceRowHeight(ui, p, r.w) };
   rowSurface(ui, id, row, p);
   const off = inactive(p);
   ui.switchTrack(

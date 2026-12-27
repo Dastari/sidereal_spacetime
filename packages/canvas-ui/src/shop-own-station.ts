@@ -45,9 +45,13 @@ interface Shared {
   readonly pending: boolean;
 }
 
+/** What the ship is called whose crew places the core: no name, so not in capitals. */
+const YOUR_SHIP = "your ship";
 const PAD = 14;
-/** What the map shows first: the kilometre round the ship is still a circle one can see (m). Farther away one zooms out. */
+/** What the map shows first, at most: so far to each side of the ship (m). Farther away one zooms out. */
 const NEAR_M = 4_000;
+/** So far apart the ship and the suggested place begin, in pixels: neither mark covers the other. */
+const APART = 80;
 const number = (n: number) => n.toLocaleString("en-US");
 const NAME = /^[A-Za-z0-9 ._/-]{2,16}$/;
 const WINDS = [
@@ -60,7 +64,7 @@ function placeText(at: StationPlace, ship: CoreSite["ship"]) {
   const x = at.x - ship.x,
     y = at.y - ship.y,
     wind = WINDS[Math.round((Math.atan2(x, y) * 4) / Math.PI + 8) % 8];
-  return `${(Math.hypot(x, y) / 1000).toFixed(1)} km ${wind} of ${nameText(ship.name)}`;
+  return `${(Math.hypot(x, y) / 1000).toFixed(1)} km ${wind} of ${ship.name === YOUR_SHIP ? ship.name : nameText(ship.name)}`;
 }
 
 /** One paragraph. Returns its height. */
@@ -87,6 +91,8 @@ export function createOwnStationPage(ui: CanvasUI) {
     }),
     form = createScrollArea(ui, "own-station-form", { label: "your station" });
   let place: StationPlace | undefined,
+    /** How far from the ship the suggested place lies. The map keeps its scale when they choose another. */
+    suggestedM = 0,
     name = "",
     sure = false;
   let todo: OwnStationActions = {};
@@ -94,12 +100,17 @@ export function createOwnStationPage(ui: CanvasUI) {
   function drawMap(r: Rect, view: CoreSite) {
     const { ship } = view,
       at = place!,
-      wrong = stationPlaceProblem(at, ship, view.blocks);
+      wrong = stationPlaceProblem(at, ship, view.blocks),
+      nearM = suggestedM
+        ? Math.min(NEAR_M, (suggestedM * Math.min(r.w, r.h)) / 2 / APART)
+        : NEAR_M;
     const choose = ([x, y]: readonly [number, number]) => {
       place = roundStationPlace({ x, y });
       sure = false;
       ui.invalidate();
     };
+    // The ship that carries the core keeps its own distance too.
+    const isShip = (b: StationPlace) => b.x === ship.x && b.y === ship.y;
     const under = (frame: MapFrame) => {
       const c = ui.ctx,
         disc = (p: StationPlace, radiusM: number) => {
@@ -136,16 +147,17 @@ export function createOwnStationPage(ui: CanvasUI) {
       r,
       {
         bounds: [
-          ship.x - NEAR_M,
-          ship.y - NEAR_M,
-          ship.x + NEAR_M,
-          ship.y + NEAR_M,
+          ship.x - nearM,
+          ship.y - nearM,
+          ship.x + nearM,
+          ship.y + nearM,
         ],
         grid: 1000,
         marks: [
           ...view.blocks.map((b, i) => ({
             ...{ id: `block-${i}`, at: [b.x, b.y] as const, label: b.name },
-            ...{ icon: "station" as const, color: palette.red, size: 22 },
+            icon: isShip(b) ? ("ship" as const) : ("station" as const),
+            ...{ color: isShip(b) ? palette.blue : palette.red, size: 22 },
           })),
           {
             ...{ id: "place", at: [at.x, at.y] as const, size: 30 },
@@ -166,7 +178,10 @@ export function createOwnStationPage(ui: CanvasUI) {
       wide = r.w >= 640,
       formW = wide ? Math.min(330, r.w * 0.42) : r.w,
       top = { ...r, h };
-    place ??= freeStationPlace(ship, blocks) ?? { x: ship.x, y: ship.y };
+    if (!place) {
+      place = freeStationPlace(ship, blocks) ?? { x: ship.x, y: ship.y };
+      suggestedM = Math.hypot(place.x - ship.x, place.y - ship.y);
+    }
 
     if (ui.phone) {
       const at = place;
@@ -240,7 +255,8 @@ export function createOwnStationPage(ui: CanvasUI) {
         { x, y: at_, w: w - 2 },
         {
           ...{ label: "Name", value: name, max: 16, reserve: true },
-          error: badName,
+          // Nothing is wrong before they type.
+          error: name.trim() ? badName : undefined,
           change: (value) => {
             // Empty stays empty while they type another one.
             name = value || " ";
@@ -260,7 +276,10 @@ export function createOwnStationPage(ui: CanvasUI) {
         ) + 8;
       return { h: at_ - page.y + 6 };
     });
-    const block = shared.block ?? wrong ?? badName;
+    const block =
+      shared.block ??
+      wrong ??
+      (name.trim() ? badName : "Give your station a name first");
     drawButton(
       ui,
       "own-station-deploy",
