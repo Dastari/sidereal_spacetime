@@ -49,6 +49,8 @@ const PRIMARY: Record<string, string> = {
   inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
+  itemBinding: "itemId",
+  armouryCopy: "itemId",
   combatAim: "characterId",
   objectLifecycle: "objectId",
   lifecycleEvent: "eventId",
@@ -1186,6 +1188,65 @@ describe("multi-size ship cargo containers (#186)", () => {
     });
     expect(f.db.shipCargoContainer.id.find("legacy-overhigh").baseZM).toBe(0);
   });
+});
+
+it("a stack keeps its marks in a crate, and joins only stacks with the same marks", () => {
+  const { ctx, db, shipId, deckId, as } = makeFixture();
+  as(OWNER);
+  placeCargoContainer(ctx, {
+    shipId,
+    deckId,
+    sizeClass: "cargo-crate-small",
+    x: 0,
+    y: 0,
+    quarterTurns: 0,
+    label: "Stores",
+    expectedRevision: 1n,
+    operationId: "place-stores",
+  });
+  const crate = db.shipCargoContainer.rows[0].id;
+  let nr = 0;
+  const put = (itemId: string, quantity: number, back = false) => {
+    const revision = (id: string) =>
+        db.inventoryContainerScope.containerId.find(id).revision,
+      [from, to] = back ? [crate, "pockets-owner"] : ["pockets-owner", crate];
+    transferBetweenContainers(ctx, {
+      itemId,
+      sourceContainerId: from,
+      destinationContainerId: to,
+      quantity,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: revision(from),
+      expectedDestinationRevision: revision(to),
+      operationId: `marks-${nr++}`,
+    });
+  };
+  const cells = "item-cells-1",
+    pin = db.inventoryItemPin.itemId.find(cells);
+  db.inventoryItemPin.itemId.update({ ...pin, source: "lent:job" });
+  db.itemBinding.insert({ itemId: cells, characterId: "char-owner" });
+  db.armouryCopy.insert({ itemId: cells, characterId: "char-owner" });
+  put(cells, 3);
+  const part = db.inventoryItem.rows.find((i: Row) => i.containerId === crate);
+  expect(part.quantity).toBe(3);
+  expect(db.inventoryItemPin.itemId.find(part.id).source).toBe("lent:job");
+  expect(db.itemBinding.itemId.find(part.id).characterId).toBe("char-owner");
+  expect(db.armouryCopy.itemId.find(part.id)).toBeDefined();
+
+  // Ordinary cells of the same make lie beside them.
+  db.inventoryItem.insert({ ...part, id: "plain", x: 1, quantity: 4 });
+  db.inventoryItemPin.insert({ ...pin, itemId: "plain", source: "created" });
+  put(cells, 2);
+  expect(db.inventoryItem.id.find("plain").quantity).toBe(4);
+  expect(db.inventoryItem.id.find(part.id).quantity).toBe(5);
+
+  // The rest of the marked stack joins, and leaves nothing behind.
+  put(cells, 5);
+  expect(db.inventoryItem.id.find(part.id).quantity).toBe(10);
+  for (const table of [db.inventoryItemPin, db.itemBinding, db.armouryCopy])
+    expect(table.itemId.find(cells)).toBeUndefined();
 });
 
 it("the Albatross lifts a real crate once, stops over crew and on power loss, and resumes in place", () => {

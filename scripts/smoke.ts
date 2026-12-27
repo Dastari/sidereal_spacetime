@@ -1,3 +1,4 @@
+import { oddCallsSmoke } from "./odd-calls-smoke";
 import { playerTradeSmoke } from "./player-trade-smoke";
 import {
   enterNativePilotSeatFresh,
@@ -1190,6 +1191,10 @@ if (restore) {
         owner.connection.disconnect();
         observer.connection.disconnect();
       }
+    });
+
+    await runner.step("inventory", "odd-calls", async () => {
+      summary.odd_calls = await oddCallsSmoke(client, wait, lifecycleSql);
     });
 
     await runner.step("inventory", "player-trade", async () => {

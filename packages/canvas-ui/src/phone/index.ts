@@ -6,6 +6,7 @@ export { jobCards } from "./jobs";
 export { workshopLayout, freightPage, fuelPage } from "./industry";
 export { layout, clearMarkers, moveCoveredObjectives, zones } from "./play";
 export { accessOpen, backAccess, accessPage } from "./access";
+export { waitingForShip, assignmentPage } from "./assignment";
 export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
 export { qualitySection, graphicChoices } from "./graphics";

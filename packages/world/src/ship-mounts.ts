@@ -21,6 +21,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { makeRoomForReceipt } from "./receipt-limits";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
 import { requireAlive, prefabBindingOf } from "./combat-damage";
@@ -253,10 +254,24 @@ function checkReceipt(
       fail("Operation ID reused with different request");
     return { replay: true, key };
   }
-  const existing = [...ctx.db.shipMountReceipt.by_actor.filter(actorId)];
-  if (existing.length >= SHIP_MOUNT_LIMITS.maxReceiptsPerActor)
-    fail("Mount operation receipt ledger full");
   return { replay: false, key };
+}
+
+function writeReceipt(
+  ctx: Context,
+  actorId: string,
+  key: string,
+  requestJson: string,
+  revision: bigint,
+) {
+  const table = ctx.db.shipMountReceipt;
+  makeRoomForReceipt(table.by_actor.filter(actorId), (r) =>
+    table.key.delete(r.key),
+  );
+  table.insert({
+    ...{ key, actorId, requestJson, revision },
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
 }
 
 function isContainerCarriedByActor(
@@ -531,12 +546,7 @@ export function installMountFrame(
     });
   }
 
-  ctx.db.shipMountReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  writeReceipt(ctx, actor.id, op.key, canonicalRequest, nextRevision);
 
   if (ctx.db.constructionFlightBinding) markShipFlightDirty(ctx, args.shipId);
   if (ctx.db.shipSystemsDirty) markShipSystemsDirty(ctx, args.shipId, "refit");
@@ -704,12 +714,7 @@ export function socketShipComponent(
     settleAmmoStores(ctx, args.shipId, { gone: [mountId] });
   }
 
-  ctx.db.shipMountReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  writeReceipt(ctx, actor.id, op.key, canonicalRequest, nextRevision);
 
   if (ctx.db.constructionFlightBinding) markShipFlightDirty(ctx, args.shipId);
   if (ctx.db.shipSystemsDirty) markShipSystemsDirty(ctx, args.shipId, "refit");
@@ -864,12 +869,7 @@ export function unsocketShipComponent(
   if (boxes.has(mountId))
     settleAmmoStores(ctx, args.shipId, { gone: [mountId] });
 
-  ctx.db.shipMountReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  writeReceipt(ctx, actor.id, op.key, canonicalRequest, nextRevision);
 
   if (ctx.db.constructionFlightBinding) markShipFlightDirty(ctx, args.shipId);
   if (ctx.db.shipSystemsDirty) markShipSystemsDirty(ctx, args.shipId, "refit");
