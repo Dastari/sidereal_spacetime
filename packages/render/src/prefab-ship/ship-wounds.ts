@@ -648,7 +648,7 @@ export function createShipWoundLayer(
       }
       if (
         text !== wanted &&
-        !(wanted !== undefined && now < (fx.landing.get(root) ?? 0))
+        !(wanted !== undefined && now < fx.landsAt(root))
       ) {
         const first = wanted === undefined;
         const before = new Set(wounds.lost),

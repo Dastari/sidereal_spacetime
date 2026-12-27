@@ -9,6 +9,7 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Struck } from "./struck-surface";
 import { Shape, type CombatBatch } from "./ship-activation-batch";
+import { shipFrame } from "./ship-frame";
 
 export type ImpactKind =
   | "gun"
@@ -186,10 +187,9 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     marks: Mark[] = [];
   let serial = 0;
   const local = (root: TransformNode, x: number, z: number) => {
-    const c = Math.cos(root.rotation.y),
-      s = Math.sin(root.rotation.y),
-      dx = x - root.position.x,
-      dz = z - root.position.z;
+    const { cos: c, sin: s, ...at } = shipFrame(root),
+      dx = x - at.x,
+      dz = z - at.z;
     return [c * dx - s * dz, s * dx + c * dz] as const;
   };
   const place = { x: 0, z: 0 };
@@ -205,10 +205,9 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
       return true;
     }
     if (root.isDisposed()) return false;
-    const c = Math.cos(root.rotation.y),
-      s = Math.sin(root.rotation.y);
-    place.x = root.position.x + c * lx + s * lz;
-    place.z = root.position.z - s * lx + c * lz;
+    const { x, z, cos: c, sin: s } = shipFrame(root);
+    place.x = x + c * lx + s * lz;
+    place.z = z - s * lx + c * lz;
     return true;
   }
   function mark(hit: Live, now: number) {
@@ -241,8 +240,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
   function in2(hit: Live, axis: 0 | 1) {
     const root = hit.struck?.root;
     if (!root) return axis ? hit.dz : hit.dx;
-    const c = Math.cos(root.rotation.y),
-      s = Math.sin(root.rotation.y);
+    const { cos: c, sin: s } = shipFrame(root);
     return axis ? s * hit.dx + c * hit.dz : c * hit.dx - s * hit.dz;
   }
 

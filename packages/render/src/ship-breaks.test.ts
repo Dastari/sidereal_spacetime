@@ -14,16 +14,25 @@ const doc = prefabById("fed.s.wren")!,
 
 function stage() {
   const scene = new Scene(new NullEngine()),
-    root = new TransformNode("ship", scene),
+    ship = new TransformNode("ship", scene),
+    // As the own ship: its view is inside the node that moves and is fired at.
+    root = new TransformNode("view", scene),
     hull = MeshBuilder.CreateBox("hull", { size: 7, height: 5 }, scene);
   hull.parent = root;
+  root.parent = ship;
+  ship.position.x = 30;
+  ship.rotation.y = Math.PI;
   const layer = createShipWoundLayer(scene, root, doc, catalog, {
       exteriorOnly: true,
     }),
     fx = shipFx(scene);
-  let drawn: Shape[] = [];
+  let drawn: Shape[] = [],
+    leak = 0;
   const batch = {
-    strip: (s: Shape) => void drawn.push(s),
+    strip: (s: Shape, x: number) => {
+      drawn.push(s);
+      if (s === Shape.Gas) leak = x;
+    },
     piece: (s: Shape) => void drawn.push(s),
     flash: () => void drawn.push(Shape.Flash),
   } as unknown as CombatBatch;
@@ -33,21 +42,23 @@ function stage() {
     fx.draw(batch, { x: 0, y: 0 }, now, 1, 1, false);
     return (shape: Shape) => drawn.filter((s) => s === shape).length;
   };
-  return { scene, root, layer, fx, look };
+  return { scene, ship, layer, fx, look, leak: () => leak };
 }
 
 it("opens the hull when the shot is there, and a repair ends the fire", () => {
-  const { scene, root, layer, fx, look } = stage();
+  const { scene, ship, layer, fx, look, leak } = stage();
   fx.fighting = true;
   layer.set("", 0);
   // The row is there at once, the shell in half a second.
-  fx.landing.set(root, 500);
+  fx.landing.set(ship, 500);
   for (const t of [10, 20, 480]) layer.set("55,31|turret", t);
   expect(look(490)(Shape.Gas)).toBe(0);
   for (const t of [510, 520]) layer.set("55,31|turret", t);
   const then = look(1500);
   expect(then(Shape.Gas)).toBeGreaterThan(0);
   expect(then(Shape.Billow)).toBeGreaterThan(0);
+  // The hole is at x = 3.4 of a ship at 30 that has turned round.
+  expect(leak()).toBeLessThan(28);
   // The turret is mended, the hole is not.
   layer.set("55,31|", 1600);
   layer.set("55,31|", 1610);

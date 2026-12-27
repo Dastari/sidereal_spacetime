@@ -6,7 +6,8 @@
  * Every one of them is a small record with a place on its ship. All are drawn with the hits, in the one draw
  * of the ship weapons.
  */
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import { Shape, type CombatBatch } from "./ship-activation-batch";
 import {
@@ -14,6 +15,7 @@ import {
   createShipImpacts,
   type ImpactKind,
 } from "./ship-impacts";
+import { shipFrame } from "./ship-frame";
 import type { Struck } from "./struck-surface";
 
 /** A place on a ship, in its own frame, and the way out of the hull there. */
@@ -71,12 +73,10 @@ function create() {
     frame = { x: 0, y: 0 };
   const place = { x: 0, y: 0, z: 0, outX: 0, outZ: 0 };
   function find(spot: Spot) {
-    const { root } = spot,
-      c = Math.cos(root.rotation.y),
-      s = Math.sin(root.rotation.y);
-    place.x = root.position.x + c * spot.x + s * spot.z;
-    place.y = root.position.y + spot.y;
-    place.z = root.position.z - s * spot.x + c * spot.z;
+    const { x, y, z, cos: c, sin: s } = shipFrame(spot.root);
+    place.x = x + c * spot.x + s * spot.z;
+    place.y = y + spot.y;
+    place.z = z - s * spot.x + c * spot.z;
     place.outX = c * spot.outX + s * spot.outZ;
     place.outZ = -s * spot.outX + c * spot.outZ;
     return place;
@@ -119,6 +119,17 @@ function create() {
     /** The weapons are drawn too, so a wound can wait for its shot. */
     fighting: false,
     landing,
+    /** The view of the own ship is inside the node that is fired at. */
+    landsAt(root: TransformNode) {
+      let at = 0;
+      for (
+        let node: Node | null = root;
+        node instanceof TransformNode;
+        node = node.parent
+      )
+        at = Math.max(at, landing.get(node) ?? 0);
+      return at;
+    },
     get busy() {
       return impacts.size + troubles.length + later.length > 0;
     },
