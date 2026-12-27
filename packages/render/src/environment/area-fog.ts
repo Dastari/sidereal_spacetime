@@ -25,7 +25,7 @@ import {
   PING_FOG_GLSL,
   PING_FOG_UNIFORMS,
 } from "../sensor-ping/fog";
-import { softCeiling } from "./area-sky";
+import { SKY_PLANE, softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
@@ -97,6 +97,7 @@ uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
 ${FOG_FAR}
 ${softCeiling(0.3, 2.2)}
+${SKY_PLANE}
 ${PING_FOG_GLSL}
 // They follow the stream: a wake bends them, a blast bows them outwards. Metres.
 vec2 threadBent(vec2 q){
@@ -191,8 +192,8 @@ void main(){
  // The clouds of the sky behind are seen in the thick fog too.
  float folds=.35*alike;
  if(away>.01&&alike<.97){
-  vec2 far=ray.xz/(abs(ray.y)+.42)+ray.y*vec2(.68,-.50);
-  vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
+  vec2 far=skyPlane(ray)+ray.y*vec2(.68,-.50);
+  vec4 sky=texture2DLodEXT(areaNoise,far*(.62+.2*level)+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
   // Gone over before the reading stops, or the light of a strike would end there on a circle round the ship.
   folds=mix(smoothstep(.44,.84,sky.r*.7+small.g*.3),folds,smoothstep(.4,.96,alike));
  }
