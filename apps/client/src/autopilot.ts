@@ -18,7 +18,7 @@ export type ShipOrder = {
 };
 /** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
 type OwnStage = "Docking" | "Undocking" | "Waiting" | "Queueing" | "Stopping";
-/** The pilot did this, or the docking panel says it, so it needs no notice. */
+/** Routine stops do not count as a failure in the flight panel. */
 const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
 /** It ended because it did what it was asked to. */
 const DONE: Record<string, string> = {
@@ -80,6 +80,13 @@ export function createAutopilot(now = () => performance.now()) {
     /** The ship flies by itself, or was just told to. */
     get active() {
       return waiting()?.on ?? !!order?.active;
+    },
+    /** A real order from another helm supersedes this tab's old cruise. The
+     * automatic brake while the lease was absent is not a new destination. */
+    get ordered() {
+      return (
+        waiting()?.on ?? (!!order?.active && order.reason !== NOBODY_FLIES)
+      );
     },
     /** Why it gave up, for the flight panel, for a while. */
     get gaveUp() {
@@ -176,8 +183,18 @@ export function createAutopilotNotice() {
         ? { title: "Ship under fire", lines: ["The autopilot flies on."] }
         : undefined;
     }
-    if (flying && !QUIET.includes(order.reason)) ended = order.reason;
+    if (flying && order.reason !== "Docked" && order.reason !== NOBODY_FLIES)
+      ended = order.reason;
     flying = false;
+    if (ended === "Manual control" || ended === "Stopped")
+      return {
+        title:
+          ended === "Stopped"
+            ? "Autopilot off · Stop command"
+            : "Autopilot off · Manual control",
+        lines: [],
+        seconds: 3,
+      };
     return ended
       ? {
           title: DONE[ended] ? ended : "Autopilot ended",
