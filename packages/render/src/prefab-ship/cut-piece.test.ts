@@ -1,3 +1,4 @@
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -76,6 +77,25 @@ test("a part that is drawn mirrored does not come off inside out", () => {
     "equipment",
   )!;
   expect(facing(node.getChildMeshes()[0]!)).toEqual(right);
+});
+
+test("what the graphics card is told for each copy of a mesh is not cut", () => {
+  const { root, layer, hull, scene } = ship();
+  hull.setVerticesBuffer(
+    new VertexBuffer(scene.getEngine(), new Float32Array(16), "world0", {
+      instanced: true,
+      size: 4,
+      stride: 16,
+    }),
+  );
+  const [piece] = cutPiece(
+    root,
+    layer,
+    boxCut(new Vector3(2, 2, 2), 0.5, 1, 1.4, 3),
+    "equipment",
+  )!.getChildMeshes();
+  expect(piece!.isVerticesDataPresent(VertexBuffer.PositionKind)).toBe(true);
+  expect(piece!.isVerticesDataPresent("world0")).toBe(false);
 });
 
 test("a piece of a large hull is cut in many small steps, also when the ship leaves the part out meanwhile", () => {
