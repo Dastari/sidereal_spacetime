@@ -564,7 +564,7 @@ export function availableMaterials(
   return counts;
 }
 
-function bumpShipContainerRevision(ctx: Context, containerId: string) {
+export function bumpShipContainerRevision(ctx: Context, containerId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
   const cargo = ctx.db.shipCargoContainer.id.find(containerId);
@@ -2244,6 +2244,15 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   if (!queue) return;
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (queue.operationId.startsWith("station-core:")) {
+    if (now < queue.stepFinishesMicros)
+      scheduleQueueWake(ctx, shipId, queue.stepFinishesMicros);
+    else {
+      clearQueueWake(db, shipId);
+      db.shipBuildQueue.shipId.delete(shipId);
+    }
+    return;
+  }
   const actor = db.character.id.find(queue.characterId);
   if (!actor) {
     clearQueueWake(db, shipId);
@@ -2607,6 +2616,8 @@ export function cancelShipBuildQueue(
   if (!queue) fail("No build queue is running on this ship");
   if (queue.characterId !== actor.id) fail("This is not your build queue");
 
+  if (queue.operationId.startsWith("station-core:"))
+    fail("The anchored core is unfolding");
   const reserved = JSON.parse(queue.reservedJson) as Bill;
   // No ship stands there yet: what is built of it is taken to pieces again.
   if (queue.newShipJson) addBill(reserved, JSON.parse(queue.spentJson) as Bill);
@@ -2664,6 +2675,9 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
       currentTargetJson: stepWithOrigin?.targetLocal
         ? JSON.stringify({
             target: stepWithOrigin.targetLocal,
+            ...(q.operationId.startsWith("station-core:")
+              ? { size: [14, 8, 3] }
+              : {}),
             origin: stepWithOrigin.originLocal,
             units: stepWithOrigin.units,
             kind: stepWithOrigin.kind,

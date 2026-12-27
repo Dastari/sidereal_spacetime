@@ -3262,7 +3262,12 @@ export default function App({
           : []),
         ...(ready && c && ownStationHere(c.db)
           ? [{ id: "own-station", label: "Your station" }]
-          : []),
+          : ready &&
+              c &&
+              seated &&
+              [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+            ? [{ id: "own-station", label: "Place station core" }]
+            : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];

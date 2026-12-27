@@ -959,14 +959,10 @@ export function createShopWindow(
           ...{ balance: view.balance, pending: view.pending },
         };
       station.use(actions.ownStation ?? {});
-      if (ownStation && !ownStation.own && station.open) {
-        station.drawPlace(body, ownStation, shared);
-        return;
-      }
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
           station: ownStation && {
-            first: !!ownStation.own || !ownStation.refusal,
+            first: true,
             draw: (r) => station.drawCard(r, ownStation, shared),
           },
           own: view.ownShips,
@@ -1278,12 +1274,6 @@ export function createShopWindow(
     showShips() {
       mode = "ships";
       owner?.invalidate();
-    },
-    /** The map for a station of one's own. */
-    showOwnStation(ui: CanvasUI) {
-      adopt(ui);
-      mode = "ships";
-      station.show();
     },
     /** Hull plan licences and requirements at the Ship Hall counter (#987). */
     showPlans() {

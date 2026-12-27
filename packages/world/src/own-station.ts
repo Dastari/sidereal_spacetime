@@ -1,6 +1,6 @@
 /**
  * Stations that players own, as far as the rest of the server has to know them: which vessel is one,
- * that it never moves, that others only break what can be mended, and whom its owner lets in. Buying and
+ * that it never moves, that others only break what can be mended, and whom its owner lets in. Deployment and
  * selling is in `own-station-trade.ts`.
  *
  * It is a vessel like every ship, with the same rights, storage, machines and power. Only it is not in
