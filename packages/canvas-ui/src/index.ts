@@ -1789,7 +1789,13 @@ export function createGameUI(
       framed,
       edge: placed,
       guide: guide?.shown
-        ? { ...guide, y: aboveWords({ ...guide.marker, ...guide }, words) }
+        ? {
+            ...guide,
+            y: aboveWords(
+              { ...guide.marker, ...guide },
+              tipBox ? [...words, tipBox] : words,
+            ),
+          }
         : undefined,
     };
   };
@@ -1950,8 +1956,9 @@ export function createGameUI(
     if (factions.open || skills.open) return "";
     if (tactical.open)
       return tactical.revision() + targetRevision(targetView());
-    if (!kitGallery.isOpen() && !actions.readService?.()) tracked = bearings();
     const talk = talking();
+    if (!kitGallery.isOpen() && !actions.readService?.() && !(ui.phone && talk))
+      tracked = bearings();
     const activeScene =
       state.hasActor && state.connected && !menu
         ? currentActions.scene?.()
@@ -3439,6 +3446,8 @@ export function createGameUI(
           anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
           avoid: [
             ...(tip.avoid ?? []).map(onUi),
+            // Never over whoever the followed quest leads to.
+            ...(actions.questGuide?.()?.bodies ?? []).map(onUi),
             ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
               speechRoom({
                 x: x / ui.scale,
