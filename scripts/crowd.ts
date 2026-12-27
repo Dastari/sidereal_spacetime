@@ -390,6 +390,7 @@ async function run(players: Player[], waiting = 0) {
     refused,
   };
   if (windows) {
+    const inputKey = "spacetime_reducer_plus_query_duration_sec:set_intent";
     appendFileSync(
       windows,
       JSON.stringify({
@@ -400,9 +401,9 @@ async function run(players: Player[], waiting = 0) {
         waiting,
         pilots: n - walkers,
         steps: step.count,
-        inputs: histogramDeltas(before, after)[
-          "spacetime_reducer_plus_query_duration_sec:set_intent"
-        ]?.count,
+        inputs:
+          (after.histograms[inputKey]?.count ?? 0) -
+          (before.histograms[inputKey]?.count ?? 0),
         views: views.reduce((sum, v) => sum + v.runs, 0),
         inputMs: perStep.inputReducerMs,
         viewMs: result.viewMsPerStep,

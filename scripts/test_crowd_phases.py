@@ -32,6 +32,7 @@ class CrowdPhaseTests(unittest.TestCase):
     def test_two_windows_and_no_pilots(self):
         records = [*self.lines, *self.lines, 'Timing span "crowd_walking": 20ms']
         logs = '\n'.join(json.dumps({"ts": i, "message": line}) for i, line in enumerate(records))
+        logs += '\n{"message":"crowd_step '
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             report(logs, [{**self.window, "start": 0, "end": len(self.lines)},
