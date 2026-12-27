@@ -114,11 +114,11 @@ const KICK: Record<string, number> = {
   pistol: 0.2,
   pistol1h: 0.25,
   smg: 0.13,
-  carbine: 0.27,
-  rifle: 0.36,
+  carbine: 0.21,
+  rifle: 0.22,
   shotgun: 0.6,
   rail: 0.7,
-  heavy: 0.34,
+  heavy: 0.3,
 };
 /** Where a hand should be in the world, and how firmly it is taken there. */
 export type HandGuide = () => { goal: Matrix; weight: number } | undefined;
