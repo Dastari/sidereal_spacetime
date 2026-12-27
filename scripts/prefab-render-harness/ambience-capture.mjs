@@ -75,8 +75,19 @@ try {
       const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => __scene.onAfterRenderObservable.addOnce(r)); };
       ${quality ? `__world.setRenderQuality(${JSON.stringify(quality)});` : ""}
       const engine = __scene.getEngine(), start = performance.now();
-      // The glide takes seconds of the game: small pictures until it is there.
-      if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }
+      // The glide takes seconds of the game: empty pictures until it is there.
+      if (${wait} > 6) {
+        const shown = __scene.meshes.map((m) => [m, m.layerMask]);
+        for (const [m] of shown) m.layerMask = 0;
+        engine.setHardwareScalingLevel(8);
+        // A tenth of a second each, however fast this machine is.
+        const usual = engine.getDeltaTime;
+        engine.getDeltaTime = () => 100;
+        await frames(${wait});
+        engine.getDeltaTime = usual;
+        engine.setHardwareScalingLevel(1);
+        for (const [m, mask] of shown) m.layerMask = mask;
+      }
       await frames(3);
       for (const m of __scene.meshes) {
         m.__mask ??= m.layerMask;
