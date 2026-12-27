@@ -43,6 +43,10 @@ export const FAR_JOIN = {
   later: 0.5,
 } as const;
 const share = (v: number) => v.toFixed(3);
+/** How much more light thin fog has far out, for density 0. */
+const FAR_THIN_LIGHT = 0.9;
+/** Thick fog is this much deeper past its reach, or rocks and hulls are seen there that nobody can see from near. */
+const FAR_COVER = 1.8;
 /** How far the sheets have come in at a place, and the slices have gone. Both read the same line of sight, where
  * it meets the plane of the ships. `fogFar`: 1 from above, reach, metres of a point at 1 m,
  * and how much the slices lie straight under each other. */
@@ -59,9 +63,10 @@ float farIn(float gone,float torn,float veil){
 }
 // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
 // Slices and sheets rise alike, or one would see where one ends over the other.
-float farRise(float out_,float lanes){
+// Thin fog lets the sky behind it through and takes its colour away: it shines more itself, or it is only a dull film.
+float farRise(float out_,float lanes,float density){
  float much=smoothstep(.4,.8,lanes);
- return mix(1.-.55*much,1.+.3*much,smoothstep(.7,3.,out_));
+ return mix(1.-.55*much,1.+.3*much,smoothstep(.7,3.,out_))*(1.+${FAR_THIN_LIGHT.toFixed(2)}*(1.-density)*smoothstep(.7,1.8,out_));
 }
 // torn: 0 to 1
 float slicesGo(float gone,float y,float torn){
@@ -152,7 +157,7 @@ void main(){
  vec3 light=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
  // Lower down less light arrives.
  light*=mix(.84,1.,veil);
- light*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w);
+ light*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w,fogShape.x);
  float billow=.05+.9*top*lit+.5*wisp;
  // A strike lights them as it lights the slices, or its light would end where they begin.
  light+=fogStrikeHue*fogSize.w*.22*billow;
@@ -166,6 +171,7 @@ void main(){
  float lane=mix(1.,.40+1.1*top,fogShape.w);
  float sigma=fogShape.x*lane*(.0035+.040*(60./(60.+fogShape.z*.25)));
  float deep=mix(${FLOOR_DEEP_M.toFixed(1)},${VEIL_DEEP_M.toFixed(1)},veil)/-ray.y;
+ deep*=1.+${FAR_COVER.toFixed(1)}*fogShape.x*fogShape.x*smoothstep(1.1,1.9,gone/fogFar.y+(a.x-.5)*.5);
  float alpha=(1.-exp(-sigma*deep))*fogSize.y*here;
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
  gl_FragColor=vec4(ceiling(light)*alpha+grain/255.*alpha,alpha);

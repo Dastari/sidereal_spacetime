@@ -159,7 +159,7 @@ void main(){
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
  if(alike>0.){
-  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
+  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w,fogShape.x);
   c=mix(c,far,alike);
  }
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
