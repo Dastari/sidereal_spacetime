@@ -73,10 +73,10 @@ def liner():
         r.put("post.queue", x, 12.2)
     for x in (24.5, 26.7, 28.9, 31.1):
         r.put("belt.queue.2", x, 12.2)
-    # Tables for those who come too early.
+    # Tables for those who come too early, beside the way of the visitors.
     for x in (4.0, 8.0):
-        r.put("rug.3", x, 8.0)
-        r.cafe(x, 8.0)
+        r.put("rug.3", x, 5.6)
+        r.cafe(x, 5.6)
     r.tree(9.4, 13.4)
     r.tree(14.0, 15.8)
     r.wall("n", 22.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
@@ -340,7 +340,7 @@ def refit():
     for x in range(8, 26, 2):
         for y in (5.0, 9.0):
             r.put("crane.track.2", x + 1.0, y)
-    r.put("machine.reactor", 12.0, 7.0)
+    r.put("gantry.cabin", 12.0, 7.0, 0, "cargo:red")
     r.put("crane.portal", 20.0, 7.0, 0, "cargo:amber")
     for i, x in enumerate((32.0, 35.5, 39.0)):
         for y in (7.0, 18.0):
@@ -646,11 +646,13 @@ def h1():
         r.put("tank.4", x, 25.0, 0, "cargo:" + paint)
     for i in range(9):
         r.put("pipe." + ("valve" if i in (2, 6) else "straight"), 8.5 + i * 1.5, 21.5, 90, "cargo:amber")
-    # The crane stands over a reactor that waits for its ship.
+    # The crane stands over a switchboard and batteries that wait for their ship.
     for x in range(8, 26, 2):
         for y in (7.0, 11.0):
             r.put("crane.track.2", x + 1.0, y)
-    r.put("machine.reactor", 12.0, 9.0)
+    r.put("board.main", 11.5, 9.6)
+    for x in (9.5, 13.0):
+        r.put("frame.battery", x, 7.4)
     r.put("crane.portal", 20.0, 9.0, 0, "cargo:amber")
     for x in (31.0, 34.5, 38.0):
         r.put("frame.battery", x, 24.5)
