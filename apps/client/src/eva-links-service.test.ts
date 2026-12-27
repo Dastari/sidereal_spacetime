@@ -327,7 +327,7 @@ it("only lets the recipient accept and deduplicates active dock links from both 
   data.visibleShipDockingLinks.push(dock);
   await cancel();
   expect(reducers.undockShip).not.toHaveBeenCalled();
-  expect(paint().text.match(/Seal pressurised/g)).toHaveLength(1);
+  expect(paint().text.match(/air between the ships/g)).toHaveLength(1);
   await paint().get("Undock")();
   expect(reducers.undockShip).toHaveBeenCalledWith({
     linkId: dock.id,
@@ -476,7 +476,7 @@ it("distinguishes two identical ship names and follows the partner's response", 
   data.visibleShipDescriptions[1].displayName = "Alpha";
   await paint().get("Request docking")();
   data.ownShipDockingLinks.push({ ...dock, shipAId: "a", shipBId: "b" });
-  expect(paint().text).toContain("Awaiting docking approval");
+  expect(paint().text).toContain("has not answered yet");
   Object.assign(data.ownShipDockingLinks[0], {
     state: "docked",
     sealPressurized: true,
@@ -484,7 +484,7 @@ it("distinguishes two identical ship names and follows the partner's response", 
   });
   const current = paint();
   expect(current.text).toContain("Alpha (you) → Alpha · b");
-  expect(current.text).toContain("Seal pressurised");
+  expect(current.text).toContain("air between the ships");
   expect(current.text).not.toContain("request sent");
   expect(current.buttons).toEqual(["Undock", "Call a tow"]);
 });
@@ -652,7 +652,7 @@ function pairedShips() {
 
 it("only asks from the current deck and withdraws a private request without granting access", async () => {
   const { paint, reducers, data, request, body, grant } = pairedShips();
-  expect(paint().text).toContain("character name and ID");
+  expect(paint().text).toContain("sees your name");
   const stale = paint().get("Request boarding");
   data.ownConstructionLocation[0].visitId = "new";
   await stale();

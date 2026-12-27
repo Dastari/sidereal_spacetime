@@ -2,6 +2,7 @@
  * What is wrong with the ship around the player, worst first, and the clock of a repair by hand
  * (#422). Reads accepted rows only; the server checks reach, material and time again.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type {
   DroneRepair,
   ShipTrouble,
@@ -202,7 +203,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
       item: {
         id: part.objectId,
         icon,
-        title: `${spec?.name ?? "Part"}: broken`,
+        title: `${nameText(spec?.name ?? "Part")}: broken`,
         detail: [
           vital && kind === "reactor"
             ? power
@@ -232,7 +233,12 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         },
       });
   return found
-    .sort((a, b) => a.rank - b.rank || a.distance - b.distance)
+    .sort(
+      (a, b) =>
+        Number(!!b.item.danger) - Number(!!a.item.danger) ||
+        a.rank - b.rank ||
+        a.distance - b.distance,
+    )
     .map(({ item }) => item);
 }
 

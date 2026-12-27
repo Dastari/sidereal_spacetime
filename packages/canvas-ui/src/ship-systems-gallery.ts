@@ -70,7 +70,7 @@ function makeSampleState(
           {
             id: "hull:bridge-port",
             group: "Hull" as const,
-            name: "Hull at the bridge, port side",
+            name: "Hull, bridge, port side",
             status: "1.8 m",
             details: [],
             links: [],
@@ -97,7 +97,7 @@ function makeSampleState(
           {
             id: "hull:engine-starboard",
             group: "Hull" as const,
-            name: "Hull at the engine room, starboard side",
+            name: "Hull, engine room, starboard side",
             status: "6.4 m",
             details: [],
             links: [],

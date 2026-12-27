@@ -61,7 +61,10 @@ export function createPlayerControls(
 ) {
   const listeners = new Set<ControlListener>();
   const held = new Map<string, readonly ActionId[]>();
-  let device: InputDevice = "keyboard";
+  // Until the first press: what the device says of itself.
+  let device: InputDevice = globalThis.matchMedia?.("(pointer: coarse)").matches
+    ? "touch"
+    : "keyboard";
   const deviceListeners = new Set<(device: InputDevice) => void>();
   /** A stick is hard to hold down and push. Its sprint stays on until the stick
    * rests or is pressed again. */

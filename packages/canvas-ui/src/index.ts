@@ -324,6 +324,7 @@ import {
   type BodyCompass,
   type StruckFeedback,
   type VitalsFeedback,
+  deathRect,
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
 export type {
@@ -2334,11 +2335,13 @@ export function createGameUI(
           ui.scale = logicalUiScale(value);
           change();
         },
-        openKit() {
-          menu = false;
-          kitGallery.open();
-          change();
-        },
+        openKit: !state.isAdmin
+          ? undefined
+          : () => {
+              menu = false;
+              kitGallery.open();
+              change();
+            },
       },
       graphics: [
         state.graphics,
@@ -2401,7 +2404,7 @@ export function createGameUI(
                   : num(state.thrust / 1000) + " kN",
             },
             {
-              label: "World position",
+              label: "Position",
               value:
                 state.x === undefined || state.y === undefined
                   ? undefined
@@ -2461,11 +2464,13 @@ export function createGameUI(
     if (!gunsNow) gunsNote = undefined;
     const near = targetHint();
     return gameMessages({
-      connection: connected
-        ? undefined
-        : state.connected
-          ? state.status.charAt(0).toUpperCase() + state.status.slice(1)
-          : "No connection",
+      // The window in the middle says what else is wrong.
+      connection:
+        connected || state.status !== "ready"
+          ? undefined
+          : state.connected
+            ? state.status.charAt(0).toUpperCase() + state.status.slice(1)
+            : "No connection",
       error: messagesCover() ? undefined : state.error,
       dismissError: actions.dismiss,
       suit: connected && suitWarning ? suitMessage(suitWarning) : undefined,
@@ -3185,7 +3190,12 @@ export function createGameUI(
     let docked: Rect | undefined;
     hudReadings = undefined;
     words = [];
-    if (showStatus) {
+    // Whoever is dead or without a connection reads that in the middle.
+    if (
+      showStatus &&
+      state.status === "ready" &&
+      state.vitals?.state !== "dead"
+    ) {
       const r = status;
       const locker =
         inventory &&
@@ -3383,7 +3393,10 @@ export function createGameUI(
                     : row,
                 )
               : rows,
-          rows = !tip.anchor && tip.brief ? short(tip.rows) : tip.rows,
+          // A thumb has no keys.
+          rows = (!tip.anchor && tip.brief ? short(tip.rows) : tip.rows).map(
+            (row) => (thumbs ? { ...row, key: undefined } : row),
+          ),
           choose = (id: string) => currentActions.objectAction?.(id),
           dockFor = (props: Parameters<typeof actionTipSize>[1]) => ({
             ...interaction,
@@ -3414,6 +3427,7 @@ export function createGameUI(
             ),
             status,
             bar,
+            ...rims,
             ...(showCombat ? [weapon] : []),
             ...(lock ? [airlock] : []),
             ...(details ? [details] : []),
@@ -3910,8 +3924,8 @@ export function createGameUI(
             label: inspectingDestination
               ? "Return to ship"
               : low
-                ? "Observe"
-                : "Observe destination",
+                ? "Look"
+                : "Look at it",
             icon: inspectingDestination ? ("ship" as const) : ("eye" as const),
             run() {
               inspectingDestination = !inspectingDestination;
@@ -4124,8 +4138,8 @@ export function createGameUI(
       const copy = ready
         ? onboarding.description
         : state.status === "offline"
-          ? "Your controls are inactive. Reconnect to resume your character."
-          : "Waiting for your permitted character and vessel data.";
+          ? "The connection to the game is lost. Reconnect to go on where you were."
+          : "Loading your character and your ship.";
       const lines = ui.wrap(copy, inner, 15, "body");
       const identity = ready
         ? ui.wrap(onboarding.identity, inner, 13, "body")
@@ -4470,7 +4484,16 @@ export function createGameUI(
       // No room over the thumbs: a phone has its own place for it.
       (!thumbs || chatY >= 220 || chat?.open())
     ) {
-      chat?.draw(Math.max(180, chatY), besideWindow);
+      const fallen =
+        ui.phone && state.vitals?.state === "dead"
+          ? deathRect(w, h)
+          : undefined;
+      chat?.draw(
+        Math.max(180, chatY),
+        besideWindow,
+        // On a phone it stands under the news instead of behind it.
+        fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
+      );
     }
     if (
       ui.keyboard &&
