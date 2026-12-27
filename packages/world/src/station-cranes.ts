@@ -6,6 +6,7 @@
  * and the crane waits there with it. Its way is worked out from the row and the clock, so nothing is written while
  * it moves; the world step only looks whether the next time in the row has come.
  */
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -364,8 +365,7 @@ function readOrders(json: string): CraneOrder[] {
   });
 }
 /** A tester, until stations have staff; as with the machines of a station. */
-const mayOrder = (ctx: ViewContext) =>
-  !!ctx.db.stationTester.owner.find(ctx.sender);
+const mayOrder = (ctx: ViewContext) => stationStaff(ctx.db, ctx.sender);
 
 /** The cranes in the rooms that somebody on the station sees. */
 export function visibleStationCranes(ctx: ViewContext) {

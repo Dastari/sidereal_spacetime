@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import { SHOP_TERMS, SUPPLY_ORIGINS } from "@sidereal/content/shop-economy";
 /**
  * Server side of station shops (#490, #244). The client sends what it wants and
@@ -742,12 +743,13 @@ export function loadStationFreight(
 
 /** The operator, or a tester of the plan stations, who counts as staff. */
 const isStaff = (ctx: Context) =>
-  isShipOperator(ctx) || !!ctx.db.stationTester.owner.find(ctx.sender);
+  stationStaff(ctx.db, ctx.sender) ||
+  (isShipOperator(ctx) && !ctx.db.stationTester.owner.find(ctx.sender));
 /** The test place exists only on a private database, where everyone tests. */
 const hasTestCredits = (
   ctx: Pick<ReadContext, "db" | "sender">,
   p: ShopPlace,
-) => !p.visitor || !!ctx.db.stationTester.owner.find(ctx.sender);
+) => !p.visitor || stationStaff(ctx.db, ctx.sender);
 /** Test money for a tester: fills the wallet up to a fixed amount, so asking
  * twice gives nothing more. Never open to ordinary players. */
 export function claimTestAllowance(
