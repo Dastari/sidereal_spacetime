@@ -205,6 +205,8 @@ export interface MachineView {
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
+  /** What somebody who does not own the machine may do with it, and who may do the rest. */
+  readonly guest?: string;
 }
 
 export interface MachineSnapshot {
@@ -246,6 +248,8 @@ export interface MachineSnapshot {
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
+  /** What somebody who does not own the machine may do with it, and who may do the rest. */
+  readonly guest?: string;
 }
 
 /** What the player may do. The window leaves out the control for a missing action,
@@ -549,6 +553,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     gradeHint: s.gradeHint,
     makerLevel: s.makerLevel,
     keeps: s.keeps,
+    guest: s.guest,
   };
   return { ...view, stop: describeStop(view) };
 }

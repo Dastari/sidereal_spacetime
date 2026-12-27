@@ -216,10 +216,16 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
     const { look, struck, gain } = hit;
     if (!look.burn || hit.shield !== undefined || !struck) return;
     const size = look.burn * gain,
-      // On the hull, not half beside it.
-      lx = hit.lx + in2(hit, 0) * size * 0.55,
-      lz = hit.lz + in2(hit, 1) * size * 0.55,
+      ax = hit.lx + in2(hit, 0) * size * 0.55,
+      az = hit.lz + in2(hit, 1) * size * 0.55,
       root = struck.root,
+      // On the hull, not half beside it.
+      on =
+        root && struck.onto
+          ? struck.onto(ax, az, size * 0.6)
+          : { x: ax, z: az, top: struck.top };
+    if (!on) return;
+    const { x: lx, z: lz } = on,
       near = marks.find(
         (m) =>
           m.root === root &&
@@ -241,7 +247,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         start: now,
         colour: hit.kind === "laser" ? GOLD : look.colour,
       },
-      ...{ y: Math.max(struck.top + 0.06, hit.y - 0.3), seed: hit.seed },
+      ...{ y: Math.max(on.top + 0.06, hit.y - 0.3), seed: hit.seed },
       ...{ lastsMs: look.burnS * CHAR_MS, angle: hit.seed * 6.283 },
     });
   }
@@ -436,7 +442,12 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
           far = look.reach * (0.25 + 0.75 * h) * size ** 0.6 * 0.9 * t,
           // They come out of the fire; most are splinters and a few are plates.
           out = Math.min(1, 0.15 + t * 5),
-          r = look.chipM * size * (0.35 + 1.05 * k ** 2.2) * out,
+          // What is larger than a plate comes off as a real piece of the ship (wreck-pieces.ts).
+          r =
+            Math.min(
+              stone ? 1.8 : 0.85,
+              look.chipM * size * (0.35 + 1.05 * k ** 2.2),
+            ) * out,
           spin = (h - 0.5) * 14 * t,
           flip = 0.35 + 0.65 * Math.abs(Math.cos(t * (3 + 6 * k) + h * 6)),
           base = paint[i % paint.length]!,

@@ -356,6 +356,12 @@ export const states: Record<string, GameUIState> = {
     ...foot,
     suitWarning: { reason: "Helmet open", danger: false, due: 0n },
   },
+  /** No air in the whole ship: a tow is free. */
+  tow: {
+    ...foot,
+    zones: ["Port corridor"],
+    rescue: { suit: true, tow: "offer" },
+  },
   eva: {
     ...foot,
     interior: false,
@@ -782,6 +788,7 @@ export function fixtureActions(
     payload: call("payload"),
     lock: call("lock"),
     rearmShip: call("rearm"),
+    callTow: call("call-tow"),
     patchShip: call("patch-ship"),
     cancelShipRepair: call("cancel-ship-repair"),
     repairDrones: call("repair-drones"),

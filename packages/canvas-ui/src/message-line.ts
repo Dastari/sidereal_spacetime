@@ -31,6 +31,8 @@ export interface Message {
   readonly advice?: string;
   /** 0 a tip, 1 news (as without it), 2 it presses, 3 it cannot wait. A higher one breaks in. */
   readonly rank?: 0 | 1 | 2 | 3;
+  /** What the player has just asked for did not work: that comes before everything. */
+  readonly answer?: boolean;
   /** So long it is in sight. Without it: as long as it is true. */
   readonly seconds?: number;
   /** It has happened: it waits for its turn, also when its source says no more. */
@@ -115,6 +117,7 @@ export function createMessageMemory() {
               .filter((entry) => !entry.folded)
               .sort(
                 (a, b) =>
+                  Number(!!b.message.answer) - Number(!!a.message.answer) ||
                   rank(b) - rank(a) ||
                   // What passes comes before what stays, and nobody is cut short.
                   Number(b.message.seconds !== undefined) -

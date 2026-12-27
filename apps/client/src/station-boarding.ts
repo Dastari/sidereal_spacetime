@@ -10,6 +10,7 @@ import { berthHoldsShip, worldToStation } from "@sidereal/sim/station-docking";
 import {
   hostedStation,
   type CompiledStation,
+  type StationPlanRef,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { hangarWayUp } from "./station-docking";
@@ -20,13 +21,22 @@ const NEAR_HATCH_M = 70;
 export interface Boarding {
   /** Changes when `ahead` has to be given to the scene again. */
   key: string;
-  /** Station files are wanted, though the ship may still be on its way in. */
-  files: boolean;
+  /** The files of this station are wanted, though the ship may still be on its way in. */
+  files?: StationPlanRef;
   ahead?: NonNullable<VesselAhead>;
 }
 type Host = NonNullable<
   ReturnType<DbConnection["db"]["visibleStations"]["stationId"]["find"]>
 >;
+const planRef = ({
+  stationId,
+  planId,
+  planRevision,
+}: Host): StationPlanRef => ({
+  stationId,
+  planId,
+  planRevision,
+});
 const stationAhead = (
   host: Host,
   station: CompiledStation,
@@ -68,7 +78,10 @@ function floatingAhead(
           : Infinity;
       if (!point || metres >= least) continue;
       least = metres;
-      best = { files: true, ...stationAhead(host, station, id, point) };
+      best = {
+        files: planRef(host),
+        ...stationAhead(host, station, id, point),
+      };
     }
   }
   return best;
@@ -161,7 +174,6 @@ function collarAhead(
       inside.documentJson.length,
       begin,
     ]),
-    files: false,
     ahead: {
       input: { construction: inside, authoredFlightEffects: true },
       begin,
@@ -206,7 +218,10 @@ export function boardingAhead(
     station = host && hostedStation(host);
   if (!station || (visit && visit.stationId !== host.stationId)) return;
   const files = {
-      files: claim.phase === "assigned" || berthHoldsShip(claim.phase),
+      files:
+        claim.phase === "assigned" || berthHoldsShip(claim.phase)
+          ? planRef(host)
+          : undefined,
     },
     point =
       berthHoldsShip(claim.phase) && berthDoorstep(station, claim.berthId);

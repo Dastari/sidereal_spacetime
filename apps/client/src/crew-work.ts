@@ -55,6 +55,8 @@ export function workOfCommand(command: TipCommand): CrewWorkKind | undefined {
     case "screen":
     case "ship-screen":
       return "touch";
+    case "carry":
+      return /^(lift|in)$/.test(command.action) ? "touch" : undefined;
     default:
       return undefined;
   }
@@ -75,8 +77,13 @@ export function workPlace(
       return between(n, lo + d, hi - d);
     };
   const comfortable = kind === "touch" ? 1 : 0.9,
+    // A push on a plate goes well into it, not to its rim.
+    rim = kind === "touch" ? Math.min(0.15, (z1 - z0) / 2) : 0,
     // The top of what is low, and the front of what is tall.
-    heightM = z1 <= 1.15 ? between(z1, z0, 1.15) : between(comfortable, z0, z1);
+    heightM =
+      z1 <= 1.15
+        ? between(z1, z0, 1.15)
+        : between(comfortable, z0 + rim, z1 - rim);
   return {
     x: into(body.x, x0, x1),
     y: into(body.y, y0, y1),
