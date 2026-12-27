@@ -17,9 +17,13 @@ const LIFT = 0.75;
 const BEFORE = 1.35;
 /** The shade reaches out to here, over what stands on the ground at the edge. */
 const REACH = 1.2;
-/** Radii that the ground fills all round. One broken moon is less than round, and the shade would be seen beside it. */
+/** Radii that the ground fills all round. The moons of loose plates are less than round, and the shade would be seen
+ * beside them. */
 const WHOLE = 1.05,
-  BROKEN: Readonly<Record<string, number>> = { "crystal-moon-2-r010": 0.84 };
+  BROKEN: Readonly<Record<string, number>> = {
+    "crystal-moon-1-r010": 0.92,
+    "crystal-moon-2-r010": 0.84,
+  };
 
 export const planetNightVertex = /* glsl */ `
 precision highp float;
