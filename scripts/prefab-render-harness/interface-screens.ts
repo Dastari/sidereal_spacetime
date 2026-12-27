@@ -124,6 +124,31 @@ async function glass(canvas: HTMLCanvasElement, t: Tile, quick = false) {
   });
   if (quick) {
     host.paint(g, pixels, screen, 0);
+    const ui = host.ui!;
+    const keys = ui.hits.filter((h) => !h.surface && h.id.startsWith("key-"));
+    for (const [i, { id, rect: r }] of keys.entries()) {
+      const tag = [t.theme, t.size, t.page, id].join(" ");
+      if (
+        r.x < 0 ||
+        r.y < 40 ||
+        r.w < 1 ||
+        r.x + r.w > ui.width + 1 ||
+        r.y + r.h > ui.height + 1
+      )
+        errors.push(tag + " outside");
+      if (
+        keys
+          .slice(i + 1)
+          .some(
+            ({ rect: s }) =>
+              r.x < s.x + s.w &&
+              r.x + r.w > s.x &&
+              r.y < s.y + s.h &&
+              r.y + r.h > s.y,
+          )
+      )
+        errors.push(tag + " overlaps");
+    }
     host.dispose?.();
     return;
   }
@@ -210,7 +235,8 @@ async function matrix(theme: ScreenTheme) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.font = "700 18px Rajdhani";
   ctx.fillStyle = "#e5ecff";
-  ctx.fillText(theme, 12, 30);
+  const label = theme === "covert" ? "Restricted" : theme;
+  ctx.fillText(`← ${label} →`, 12, 30, 144);
   const tile = document.createElement("canvas");
   for (const [i, size] of SAMPLE_SIZES.entries()) {
     const x = 160 + i * w;
@@ -239,7 +265,8 @@ if (theme !== null) {
     document.body.replaceChildren(canvas);
   }
   window.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (e.repeat || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
     index =
       (index + (e.key === "ArrowLeft" ? -1 : 1) + sheet.themes.length) %
       sheet.themes.length;

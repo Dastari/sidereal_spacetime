@@ -54,6 +54,25 @@ export const SAMPLE_SIZES = [
   { id: "systems", name: "Ship systems", widthM: 0.55, heightM: 0.362 },
   { id: "cabin", name: "Cabin wall", widthM: 1.6, heightM: 0.9 },
   { id: "reader", name: "Writing desk", widthM: 0.36, heightM: 0.22 },
+  { id: "custody", name: "Custody desk", widthM: 0.46, heightM: 0.27 },
+  // Also exercise the narrower faces of utility equipment. They do not
+  // acquire a service just by being included in this review.
+  { id: "galley", name: "Galley", widthM: 0.16, heightM: 0.06 },
+  { id: "cold", name: "Cold store", widthM: 0.24, heightM: 0.17 },
+  { id: "locker", name: "Locker", widthM: 0.094, heightM: 0.1 },
+  { id: "scanner", name: "Scanner", widthM: 0.27, heightM: 0.5 },
+  { id: "vending", name: "Vending", widthM: 0.2, heightM: 0.32 },
+  { id: "gantry", name: "Gantry", widthM: 0.52, heightM: 0.36 },
+  { id: "wash", name: "Laundry", widthM: 0.34, heightM: 0.12 },
+  { id: "bunk", name: "Bunk", widthM: 0.32, heightM: 0.22 },
+  { id: "fridge", name: "Fridge", widthM: 0.26, heightM: 0.2 },
+  { id: "bag", name: "Bag scanner", widthM: 0.66, heightM: 0.36 },
+  {
+    id: "showroom",
+    name: "Showroom",
+    widthM: 0.46,
+    heightM: Math.hypot(0.11, 0.17) - 0.05,
+  },
   { id: "arena", name: "Damage board", widthM: 4, heightM: 1.8 },
   { id: "inspect", name: "Inspection", widthM: 0.64, heightM: 0.36 },
   ...Object.entries(SCREEN_GLASS).map(([id, { widthM, heightM }]) => ({

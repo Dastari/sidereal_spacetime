@@ -34,8 +34,16 @@ test("a room may look different from its station, and whoever runs it comes befo
   expect(placeTheme(undefined, undefined)).toBe("plain");
 });
 
-test("every panel on the walls of both stations has a page and looks into its room", () => {
-  for (const id of ["keystone", "tumbe"]) {
+test("the pirate port has orange terminals for public directions", () => {
+  const maps = stationPageScreens(stationStructure("nelcynda", 1)!).filter(
+    (p) => p.page === "map",
+  );
+  expect(maps.length).toBeGreaterThan(0);
+  for (const map of maps) expect(map.theme, map.id).toBe("riftjack");
+});
+
+test("every panel on the station walls has a page and looks into its room", () => {
+  for (const id of ["keystone", "tumbe", "nelcynda"]) {
     const station = stationStructure(id, 1)!,
       panels = stationPageScreens(station).filter((p) => p.mount === "panel");
     expect(panels.length).toBeGreaterThan(3);
@@ -54,7 +62,7 @@ test("every panel on the walls of both stations has a page and looks into its ro
 test("a page has the shape of its glass on every screen of the game", () => {
   const glasses = [
     ...Object.entries(SCREEN_GLASS).map(([id, glass]) => ({ id, ...glass })),
-    ...["keystone", "tumbe"].flatMap((id) =>
+    ...["keystone", "tumbe", "nelcynda"].flatMap((id) =>
       stationPageScreens(stationStructure(id, 1)!),
     ),
     // Shapes that no part has yet.

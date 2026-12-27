@@ -70,6 +70,8 @@ const GLIDE_S = 0.55;
 const CLEAR_M = 0.06;
 /** The page lies so far before the glass. */
 const LIFT_M = 0.006;
+/** The edge of a built-in keyboard can stand right before the status line. */
+const BUILT_CLEAR_M = LIFT_M + 0.008;
 /** From the glass of a panel back to its wall. */
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
@@ -458,7 +460,8 @@ export function attachPageScreens(
       );
       camera.alpha = Math.atan2(offset.z, offset.x);
       // Whoever stands before the glass is not in the way of the one who uses it.
-      return t ** 3 * Math.max(0, camera.radius - CLEAR_M);
+      const gap = glideTo.screen.mount === "built" ? BUILT_CLEAR_M : CLEAR_M;
+      return t ** 3 * Math.max(0, camera.radius - gap);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
     frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
@@ -592,9 +595,22 @@ export function attachPageScreens(
     /** So high is a glass in the picture, as a part of it. */
     high(id: string) {
       const it = shown.get(id);
-      if (!it || !player) return 0;
+      if (!it || !player || !player.isInFrustum(it.glass.page.mesh)) return 0;
+      // A nearby edge or the rear of a panel must never take the pointer.
+      Vector3.TransformNormalFromFloatsToRef(
+        0,
+        0,
+        1,
+        it.root.getWorldMatrix(),
+        front,
+      );
+      eye.subtractToRef(it.root.getAbsolutePosition(), offset);
+      const cosine = Math.max(
+        0,
+        Vector3.Dot(front.normalize(), offset.normalize()),
+      );
       return (
-        it.screen.heightM /
+        (it.screen.heightM * cosine) /
         (2 *
           Math.max(0.01, Vector3.Distance(it.root.getAbsolutePosition(), eye)) *
           Math.tan(player.fov / 2))

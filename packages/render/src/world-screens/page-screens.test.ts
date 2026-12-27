@@ -169,3 +169,8 @@ test("a circle of a page is a circle on the glass", () => {
         0.01,
       );
 });
+
+test("a large panel turned away cannot capture live input", () => {
+  expect(setup(screen({}), 1).pages.high("a")).toBeGreaterThan(0);
+  expect(setup(screen({ facingDeg: 0 }), 1).pages.high("a")).toBe(0);
+});
