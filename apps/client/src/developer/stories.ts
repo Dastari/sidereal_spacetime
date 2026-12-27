@@ -305,7 +305,8 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         blocked?: string;
       }
     | undefined;
-  let naming_: { kind: StoryKind; value: string } | undefined;
+  let naming_:
+    { kind: StoryKind; value: string; copy?: StoryValue } | undefined;
 
   const operation = () => `dev-${crypto.randomUUID()}`;
   const may = (kind: StoryKind, capability: DefinitionCapability) =>
@@ -4748,7 +4749,29 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ? { kind: "loading", label: "Reading the stories" }
               : undefined,
         },
-        tools: topTools(allIssues),
+        tools: [
+          ...topTools(allIssues),
+          ...(!boardMode && work && may(work.kind, "definition.write")
+            ? [
+                {
+                  id: "copy-story",
+                  label: "Make a copy",
+                  icon: iconPainter("copy"),
+                  text: true,
+                  action: () => {
+                    if (!work) return;
+                    naming_ = {
+                      kind: work.kind,
+                      value: work.value.name,
+                      copy: structuredClone(work.value),
+                    };
+                    naming.open();
+                    ui.invalidate();
+                  },
+                },
+              ]
+            : []),
+        ],
         graph,
         timeline,
         status:
@@ -4914,8 +4937,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       if (naming_) {
         const n = naming_;
         naming.draw({
-          title:
-            n.kind === "dialogue"
+          title: n.copy
+            ? "Name the inactive copy"
+            : n.kind === "dialogue"
               ? "What is this conversation called?"
               : n.kind === "quest"
                 ? "What is this quest called?"
@@ -4933,7 +4957,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             const name = n.value.trim(),
               id = newId(n.kind, name);
             openDraft(n.kind, id, {
-              ...DEFINITION_KIND_SPECS[n.kind].template(id),
+              ...(n.copy
+                ? { ...n.copy, off: true }
+                : DEFINITION_KIND_SPECS[n.kind].template(id)),
               name,
             } as unknown as StoryValue);
           },

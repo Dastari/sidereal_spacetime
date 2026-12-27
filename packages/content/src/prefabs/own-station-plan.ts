@@ -80,7 +80,7 @@ const CORNERS = [
 
 export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.own-station",
-  revision: 1,
+  revision: 2,
   name: "Shamiani",
   faction: "Federation",
   theme: "federation",
@@ -208,7 +208,7 @@ export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("tree-c", "cabin.tree", [9.25, -2.75], "port"),
     fixture("sofa-a", "cabin.sofa.2", [11.05, -0.65], "starboard"),
     fixture("low-a", "cabin.low-table.1", [11.55, -1.9], "fore"),
-    fixture("chair-a", "cabin.chair", [10.75, -1.65], "fore"),
+    fixture("chair-a", "cabin.chair", [10.8, -1.7], "fore"),
     fixture("chair-b", "cabin.chair", [12.85, -1.65], "aft"),
     fixture("finds", "cabin.finds", [13.4, -2.8], "port"),
     fixture("tree-d", "cabin.tree", [18.1, -2.75], "port"),

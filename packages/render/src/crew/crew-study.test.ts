@@ -1107,6 +1107,52 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
+  it("keeps the hair until the helmet that hides it is there", async () => {
+    const { scene, engine, crew } = await load();
+    const read = (url: string) =>
+      SceneLoader.LoadAssetContainerAsync(
+        "",
+        urlBytes(url),
+        scene,
+        undefined,
+        ".glb",
+      );
+    let arrive!: () => void;
+    const late = new Promise<void>((done) => (arrive = done));
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: async (url) => {
+        if (url.includes("headwear")) await late;
+        return read(url);
+      },
+    });
+    const hairStyle = Object.keys(CREW_STUDY.parts).find((id) =>
+      id.startsWith("hair."),
+    )!;
+    const hairs = () =>
+      crew.root
+        .getChildMeshes()
+        .filter(
+          (mesh) => mesh.isEnabled() && /GEO-(hair|groom)\./.test(mesh.name),
+        ).length;
+    outfit.apply({ hairStyle: hairStyle as never, equippedComponents: {} });
+    await settle(outfit);
+    const worn = hairs();
+    expect(worn).toBeGreaterThan(0);
+    outfit.apply({
+      hairStyle: hairStyle as never,
+      equippedComponents: { helmet: "wardrobe-suit-helmet" },
+    });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(hairs()).toBe(worn);
+    arrive();
+    await settle(outfit);
+    expect(hairs()).toBe(0);
+    outfit.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
   it("retains visible base fallback when a requested helmet rejects or has an incompatible rig", async () => {
     const { scene, engine, crew } = await load();
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});

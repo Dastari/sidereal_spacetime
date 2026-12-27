@@ -1,3 +1,4 @@
+import { prefabSeats, qualifyPrefabBed } from "./prefab-seats";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import {
   deriveInterior,
@@ -162,5 +163,29 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
       return !!locker && !locker.approachesM.some((p) => free(p) && front(p));
     })
     .map(({ name }) => name);
+  // Require a clear transition as well as a route to every place, including both bunk edges.
+  const seats = prefabSeats(ship, catalog);
+  for (const spot of seats) {
+    // When two people get up, the first must not block the second exit.
+    if (spot.shares?.length === 2) {
+      const [a, b] = spot.shares.map((id) =>
+        seats.find((seat) => seat.placementId === id),
+      );
+      if (
+        !a ||
+        !b ||
+        Math.hypot(a.approachX - b.approachX, a.approachY - b.approachY) <=
+          0.60001
+      )
+        missed.push(spot.placementId);
+    }
+    if (
+      !qualifyPrefabBed(frame, spot) ||
+      !reached.some(
+        ([x, y]) => Math.hypot(x - spot.approachX, y - spot.approachY) < 0.2,
+      )
+    )
+      missed.push(spot.placementId);
+  }
   return noSeat ? ["pilot chair", ...missed] : missed;
 }

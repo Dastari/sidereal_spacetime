@@ -143,7 +143,7 @@ function makeFixture() {
     }),
     constructionPassengerGrant: mockTable("id", { by_ship: "shipId" }),
     constructionPassengerVisit: mockTable("characterId"),
-    constructionPassengerReceipt: mockTable("id", { by_actor: "owner" }),
+    constructionPassengerReceipt: mockTable("id", { by_owner: "owner" }),
     gameShipAccess: mockTable("shipId", { by_ship: "shipId" }),
     worldAdmission: mockTable("characterId", { by_owner: "owner" }),
     shipWorldMotion: mockTable("shipId", { by_system: "systemId" }),
@@ -534,6 +534,43 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     expect(Math.hypot(sepB.vx - sepA.vx, sepB.vy - sepA.vy)).toBeGreaterThan(
       0.5,
     );
+  });
+
+  it("a docking request without an answer ends, and does not stop the docked ships", () => {
+    const f = makeFixture(),
+      ask = (operationId: string) =>
+        requestShipDock(f.makeCtx(f.alice), {
+          ...{ shipId: "ship-a", entryId: f.collar.id },
+          ...{ targetShipId: "ship-b", targetEntryId: f.collar.id },
+          operationId,
+        });
+    ask("ask-first");
+    const [asked] = f.db.shipDockingLink.rows;
+    stepDockedShips(f.makeCtx(f.alice, asked.createdMicros + 119_000_000n));
+    expect(() => ask("ask-again")).toThrow("already has a docking link");
+    for (let i = 0; i < 64; i++)
+      f.db.shipDockingLink.insert({
+        ...asked,
+        id: `0-${i}`,
+        collarAKey: `a${i}`,
+        collarBKey: `b${i}`,
+        createdMicros: asked.createdMicros + 60_000_000n,
+      });
+    stepDockedShips(f.makeCtx(f.alice, asked.createdMicros + 120_000_000n));
+    expect(f.db.shipDockingLink.rows).toHaveLength(64);
+
+    ask("ask-later");
+    const link = f.db.shipDockingLink.rows.at(-1);
+    acceptShipDock(f.makeCtx(f.bob), {
+      linkId: link.id,
+      expectedRevision: 1n,
+      operationId: "accept-later",
+    });
+    const drifted = f.db.shipWorldMotion.shipId.find("ship-b"),
+      at = drifted.x;
+    f.db.shipWorldMotion.shipId.update({ ...drifted, x: at + 5 });
+    stepDockedShips(f.makeCtx(f.alice));
+    expect(f.db.shipWorldMotion.shipId.find("ship-b").x).toBeCloseTo(at);
   });
 
   it("relocates stranded EVA character to safe harbor when own ship is missing and bumps revision on applyEvaRecoil", () => {

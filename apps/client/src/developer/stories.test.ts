@@ -549,6 +549,19 @@ describe("createStoriesRoom", () => {
       draft: expect.stringContaining('"people":["keystone.gunsmith"]'),
     });
     expect(store.dialogue!["guns-keystone"]).not.toHaveProperty("draft");
+    hit("developer-stories-tools-copy-story")!.action!();
+    hit("developer-new-story-text")!.edit!.change("A second favour");
+    hit("developer-new-story-accept")!.action!();
+    open("favour");
+    await settle();
+    expect(
+      JSON.parse((store.quest!["a-second-favour"] as { draft: string }).draft),
+    ).toMatchObject({
+      name: "A second favour",
+      off: true,
+      giver: favour.giver,
+    });
+    expect(store.quest!["favour"]).not.toHaveProperty("draft");
     // From the game back into the editor, it goes on where the author left.
     room.close();
     enter();

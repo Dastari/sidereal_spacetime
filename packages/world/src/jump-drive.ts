@@ -70,6 +70,7 @@ import {
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { requireMovable } from "./own-station";
 import type world from "./index";
+import { clean as plainText } from "./plain-text";
 import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { arrivalObstaclesIn, freeOfRocks, shipRadiusOf } from "./jump-arrival";
@@ -95,8 +96,11 @@ import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
+import { stationKnownTo } from "./station-near";
 import {
+  gateKnownTo,
   isShipActivelyDocked,
+  lookOf,
   relocateShip,
   shipHeldBack,
 } from "./transit-gate";
@@ -267,20 +271,16 @@ export function isShipInAnyGate(
   return false;
 }
 
-function pilotStillAtHelm(
-  ctx: Context,
-  pilotCharacterId: string,
-  shipId: string,
-): boolean {
-  if (!pilotCharacterId) return false;
+function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
+  if (!pilotCharacterId) return;
   const actor = ctx.db.character.id.find(pilotCharacterId);
-  if (!actor?.connected || actor.shipId !== shipId) return false;
-  if (isDead(ctx, pilotCharacterId)) return false;
-  if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return false;
-  if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId))
-    return false;
+  if (!actor?.connected || actor.shipId !== shipId) return;
+  if (isDead(ctx, pilotCharacterId)) return;
+  if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return;
+  if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId)) return;
   const seat = ctx.db.station.shipId.find(shipId);
-  return !!seat?.operational && seat.occupantId === pilotCharacterId;
+  if (seat?.operational && seat.occupantId === pilotCharacterId)
+    return actor.owner;
 }
 
 function clearPilotAndShipInputs(
@@ -358,17 +358,22 @@ function lockShipVelocityDuringTransit(
 
 /**
  * Returns the name of any station, jump gate, or planet/star/moon within 20 km
- * of `pos` in `systemId`, or `undefined` when clear.
+ * that the pilot can know about. A refusal must not reveal a private site.
  */
 export function nearJumpExclusion(
   db: Pick<
     Context["db"],
     | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
     | "transitGateStructure"
     | "systemBody"
     | "bodyWorldMotion"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
+  pilot: Context["sender"],
   pos: { readonly x: number; readonly y: number },
 ): string | undefined {
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
@@ -376,9 +381,8 @@ export function nearJumpExclusion(
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.stage === "found"
-        ? "something without a name"
-        : host.name || "a station";
+      if (!stationKnownTo(db, host, pilot)) continue;
+      return host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
@@ -386,6 +390,7 @@ export function nearJumpExclusion(
     if (
       Math.hypot(gate.x - pos.x, gate.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
+      if (!gateKnownTo(db, gate, lookOf(gate), pilot)) continue;
       return gate.name || "a jump gate";
     }
   }
@@ -651,8 +656,8 @@ function validateTargetSystemBounds(
 }
 
 function fallbackTargetName(targetSystemId: string, given: string): string {
-  const clean = given.replace(/\s+/g, " ").trim().slice(0, 48);
-  if (clean && !/[\u0000-\u001f\u007f<>]/.test(clean)) return clean;
+  const clean = plainText(given).slice(0, 48);
+  if (clean && !/[<>]/.test(clean)) return clean;
   if (targetSystemId === HOME_SYSTEM) return "Bosona";
   return (
     STAR_SYSTEMS.find((s) => s.id === targetSystemId)?.name ?? "Destination"
@@ -755,7 +760,12 @@ export function startShipJump(
     systemId: motion.systemId,
     destinationSystemId: args.targetSystemId,
   });
-  const exclusionName = nearJumpExclusion(ctx.db, motion.systemId, motion);
+  const exclusionName = nearJumpExclusion(
+    ctx.db,
+    motion.systemId,
+    actor.owner,
+    motion,
+  );
 
   const decision = evaluateJumpDriveStart({
     rates: QUANTUM,
@@ -936,7 +946,12 @@ export function stepShipJumpDrives(
 ): void {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
-    .filter((r) => r.phase !== "standby")
+    // A cooldown only writes once, when its timer finishes.
+    .filter(
+      (r) =>
+        r.phase !== "standby" &&
+        !(r.phase === "cooldown" && now < r.cooldownUntilMicros),
+    )
     .sort((a, b) => (a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0));
 
   let processed = 0;
@@ -947,8 +962,6 @@ export function stepShipJumpDrives(
       continue;
     }
     if (!isJumpDrivePhase(row.phase)) continue;
-    // Cooldown only writes once when its timer finishes.
-    if (row.phase === "cooldown" && now < row.cooldownUntilMicros) continue;
 
     const motion = shipMotionOf(ctx.db, row.shipId);
     const preCommit = isJumpDrivePreCommitPhase(row.phase);
@@ -1008,6 +1021,10 @@ export function stepShipJumpDrives(
       }
     }
 
+    // The scheduled tick has its own identity. Use the current pilot for sight.
+    const pilot = preCommit
+      ? pilotAtHelm(ctx, row.activePilotCharacterId, row.shipId)
+      : undefined;
     const stepResult = stepJumpDriveSequence(
       {
         phase: row.phase,
@@ -1026,11 +1043,7 @@ export function stepShipJumpDrives(
       preCommit
         ? {
             nowMicros: now,
-            pilotAtHelm: pilotStillAtHelm(
-              ctx,
-              row.activePilotCharacterId,
-              row.shipId,
-            ),
+            pilotAtHelm: !!pilot,
             docked: isShipActivelyDocked(ctx.db, row.shipId),
             inGate: isShipInAnyGate(ctx.db, row.shipId),
             heldBackReason:
@@ -1041,7 +1054,9 @@ export function stepShipJumpDrives(
                     systemId: motion!.systemId,
                     destinationSystemId: row.targetSystemId,
                   })),
-            exclusionName: nearJumpExclusion(ctx.db, motion!.systemId, motion!),
+            exclusionName:
+              pilot &&
+              nearJumpExclusion(ctx.db, motion!.systemId, pilot, motion!),
             driveDamaged:
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),

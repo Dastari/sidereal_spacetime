@@ -256,6 +256,7 @@ import SetCharacterAppearanceReducer from "../set_character_appearance_reducer";
 import SetCombatAimReducer from "../set_combat_aim_reducer";
 import SetConstructionDoorReducer from "../set_construction_door_reducer";
 import SetConstructionGrantReducer from "../set_construction_grant_reducer";
+import SetCrewWorkReducer from "../set_crew_work_reducer";
 import SetCrouchReducer from "../set_crouch_reducer";
 import SetEvaTetherModeReducer from "../set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "../set_exploration_focus_reducer";
@@ -589,6 +590,7 @@ export type SetCharacterAppearanceParams = __Infer<typeof SetCharacterAppearance
 export type SetCombatAimParams = __Infer<typeof SetCombatAimReducer>;
 export type SetConstructionDoorParams = __Infer<typeof SetConstructionDoorReducer>;
 export type SetConstructionGrantParams = __Infer<typeof SetConstructionGrantReducer>;
+export type SetCrewWorkParams = __Infer<typeof SetCrewWorkReducer>;
 export type SetCrouchParams = __Infer<typeof SetCrouchReducer>;
 export type SetEvaTetherModeParams = __Infer<typeof SetEvaTetherModeReducer>;
 export type SetExplorationFocusParams = __Infer<typeof SetExplorationFocusReducer>;
