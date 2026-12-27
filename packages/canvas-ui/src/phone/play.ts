@@ -36,6 +36,22 @@ export const rect = (x: number, y: number, w: number, h = w): Rect => ({
   w,
   h,
 });
+/** The own ship or person is in the middle of the picture. Nothing may stand on it. */
+export const OWN_PLACE = 84;
+export const ownPlace = (ui: Pick<CanvasUI, "width" | "height">) =>
+  rect(
+    (ui.width - OWN_PLACE) / 2,
+    (ui.height - OWN_PLACE) / 2,
+    OWN_PLACE,
+    OWN_PLACE,
+  );
+/** An upright phone too short for the target strip between the own ship and the thumbs. The strip goes
+ * to the top then, and what stands there moves down by this. */
+export const STRIP_ROOM = 58;
+export const stripOnTop = (ui: CanvasUI, a = room(ui)) => {
+  const own = ownPlace(ui);
+  return a.h > a.w && a.y + a.h - 208 - STRIP_ROOM < own.y + own.h;
+};
 export function pads(area: Rect, left: boolean, size: number) {
   const { x, y, w, h } = area,
     b = y + h;
@@ -122,7 +138,7 @@ export function instruments(p: Play, readings: Reading[]) {
       p.map,
     );
   drawIconButton(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
-  if (a.h > a.w)
+  if (a.h > a.w && !(state.seated && stripOnTop(ui, a)))
     drawText(ui, "Turn sideways for more room", a.x + a.w / 2, a.y + 65, {
       size: 16,
       align: "center",
@@ -146,11 +162,11 @@ export function trigger(p: Play, r: Rect) {
   );
 }
 
-export function speedRect(a: Rect) {
+export function speedRect(a: Rect, onTop = false) {
   const tall = a.h > a.w;
   return rect(
     a.x + (tall ? 102 : 262),
-    a.y + (tall ? 96 : 3),
+    a.y + (onTop ? 129 : tall ? 96 : 3),
     Math.min(206, tall ? a.w - 186 : a.w - 460),
     42,
   );
@@ -159,8 +175,9 @@ export function speedRect(a: Rect) {
 export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
   const a = room(ui);
   const { leftHanded, touchSize } = controls.bindings.settings;
-  const speed = speedRect(a);
+  const speed = speedRect(a, stripOnTop(ui, a));
   return [
+    ...(seated ? [ownPlace(ui)] : []),
     ...(seated && speed.w >= 118 ? [speed] : []),
     rect(a.x, a.y, Math.min(252, a.w - 116), 50),
     pads(a, leftHanded, touchSize).stickZone,

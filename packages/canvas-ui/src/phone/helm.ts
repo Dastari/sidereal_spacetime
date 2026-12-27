@@ -9,6 +9,7 @@ import { drawPlate } from "../kit/display/hud";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { thumbButton } from "../kit/phone/thumb";
 import { palette, type CanvasUI } from "../toolkit";
+import type { Rect } from "../layout";
 import {
   dockingChip,
   dockingWords,
@@ -18,10 +19,13 @@ import {
 } from "../docking-panel";
 import {
   instruments,
+  ownPlace,
   pads,
   press,
   rect,
   speedRect,
+  STRIP_ROOM,
+  stripOnTop,
   trigger,
   type Play,
 } from "./play";
@@ -112,7 +116,9 @@ export function helm(p: Play) {
     { fire, reflect, corner } = pads(a, leftHanded, touchSize),
     b = a.y + a.h,
     right = a.x + a.w,
-    tall = a.h > a.w;
+    tall = a.h > a.w,
+    onTop = stripOnTop(ui, a),
+    own = ownPlace(ui);
   const nav = data(ui),
     open = (key = "") => {
       nav.open = key;
@@ -124,7 +130,7 @@ export function helm(p: Play) {
     berth = selected?.docking ?? m.docking?.read(),
     dock = selected?.docking ? m.target?.docking : m.docking;
   const held = berth?.phase === "docked";
-  const speed = speedRect(a);
+  const speed = speedRect(a, onTop);
   if (speed.w >= 118) {
     drawPlate(ui, speed, { passive: true });
     drawText(
@@ -145,13 +151,21 @@ export function helm(p: Play) {
     tip?.leave ??
     tip?.rows.find((r) => /leave|exit|stand/i.test(r.id + " " + r.label));
   if (nav.open === "leave" && !leave?.allowed) open();
+  // The orders take the place of the thumbs while they are open: of all of them upright, of those at the
+  // trigger sideways. The own ship stays in sight.
+  const listing = !!nav.open;
   if (leave?.allowed)
     thumbButton(
       ui,
       "phone-leave",
       "Leave",
       "seat",
-      rect(right - (tall ? 72 : 186), a.y + (tall ? 88 : 0), 72, 52),
+      rect(
+        right - (tall ? 72 : 186),
+        a.y + (onTop ? 124 : tall ? 88 : 0),
+        72,
+        52,
+      ),
       () => open(nav.open === "leave" ? "" : "leave"),
       { selected: nav.open === "leave" },
     );
@@ -172,11 +186,15 @@ export function helm(p: Play) {
     s,
     m,
     tall
-      ? rect(a.x, a.y + 154, a.w, 112)
-      : rect(a.x + 102, a.y + 58, a.w - 112, 90),
+      ? onTop
+        ? rect(a.x, a.y + 124, a.w - 80, own.y - a.y - 124)
+        : rect(a.x, a.y + 154, a.w, Math.min(112, own.y - a.y - 154))
+      : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58),
     status,
   );
-  if (!held && !s.interior && m.cruise && ship.cruiseAvailable)
+  const low = !listing || !tall,
+    armed = !listing;
+  if (low && !held && !s.interior && m.cruise && ship.cruiseAvailable)
     thumbButton(
       ui,
       "phone-cruise",
@@ -186,16 +204,17 @@ export function helm(p: Play) {
       m.cruise,
       { selected: ship.cruiseActive },
     );
-  thumbButton(
-    ui,
-    "phone-more",
-    "More",
-    "more",
-    reflect(rect(a.x + 84, b - 194, 62, 54)),
-    () => open(nav.open === "more" ? "" : "more"),
-    { selected: nav.open === "more" },
-  );
-  if (!held && !s.interior && ship.afterburner)
+  if (low)
+    thumbButton(
+      ui,
+      "phone-more",
+      "More",
+      "more",
+      reflect(rect(a.x + 84, b - 194, 62, 54)),
+      () => open(nav.open === "more" ? "" : "more"),
+      { selected: nav.open === "more" },
+    );
+  if (armed && !held && !s.interior && ship.afterburner)
     thumbButton(
       ui,
       "phone-boost",
@@ -205,8 +224,8 @@ export function helm(p: Play) {
       () => press(controls, "afterburner"),
       { pressed: ship.afterburner.active },
     );
-  if (!held && canShoot(s)) trigger(p, fire);
-  if (!held && !s.interior && (bank || ship.weapons))
+  if (armed && !held && canShoot(s)) trigger(p, fire);
+  if (armed && !held && !s.interior && (bank || ship.weapons))
     thumbButton(
       ui,
       "phone-group",
@@ -343,7 +362,7 @@ export function helm(p: Play) {
       !!s.objectDetails?.target &&
       (!nav.open || nav.open === "target"),
     stripH = onTarget ? 58 : 50,
-    y = b - (tall ? 208 : 4) - stripH;
+    y = onTop ? a.y + STRIP_ROOM : b - (tall ? 208 : 4) - stripH;
   const title =
     nav.open === "leave"
       ? "Leave seat?"
@@ -362,7 +381,11 @@ export function helm(p: Play) {
         cardActions(selected, (id) => m.target?.choose(id), m.target!.docking),
       ),
       m.target!.readings(),
-      { on: !!nav.open, toggle: () => open(nav.open ? "" : "target") },
+      {
+        on: !!nav.open,
+        below: tall,
+        toggle: () => open(nav.open ? "" : "target"),
+      },
     );
   else
     drawButton(
@@ -371,7 +394,10 @@ export function helm(p: Play) {
       title,
       rect(x, y, width, stripH),
       () => open(nav.open ? "" : "target"),
-      { icon: nav.open ? "chevron-down" : "chevron-up", fontSize: 17 },
+      {
+        icon: !nav.open === tall ? "chevron-down" : "chevron-up",
+        fontSize: 17,
+      },
     );
   if (!nav.open) return;
   const detail =
@@ -380,15 +406,27 @@ export function helm(p: Play) {
           info,
           m.target
             ?.readings()
+            // The strip has the distance and the speed.
+            .slice(onTarget ? 2 : 0)
             .map((r) => r.label + " " + r.value)
             .join("  "),
         ].filter(Boolean)
       : [];
-  const height = Math.min(
-    y - a.y - 64,
-    Math.ceil(orders.length / 2) * 56 + detail.length * 21 + 12,
-  );
-  const body = rect(x, y - height - 8, width, height);
+  const need = (columns: number) =>
+    Math.ceil(orders.length / columns) * 56 + detail.length * 21 + 12;
+  let body: Rect,
+    columns = 2;
+  if (tall) {
+    const top = Math.max(y + stripH, own.y + own.h) + 8;
+    // Down to the end: half a stick below it looks broken.
+    body = rect(x, top, width, b - top);
+  } else {
+    const wide = Math.min(300, right - own.x - own.w - 8),
+      top = a.y + 58;
+    columns = wide < 260 ? 1 : 2;
+    const h = Math.min(y - 8 - top, need(columns));
+    body = reflect(rect(right - wide, y - 8 - h, wide, h));
+  }
   drawPlate(ui, body, { opacity: 0.98 });
   scrollView(
     ui,
@@ -403,15 +441,15 @@ export function helm(p: Play) {
           color: palette.gold,
         }),
       );
-      const w = (r.w - 8) / 2;
+      const w = (r.w - 8 * (columns - 1)) / columns;
       orders.forEach(([id, text, act, disabled], i) =>
         drawButton(
           ui,
           "order-" + id,
           text,
           rect(
-            r.x + (i % 2) * (w + 8),
-            r.y + detail.length * 21 + Math.floor(i / 2) * 56,
+            r.x + (i % columns) * (w + 8),
+            r.y + detail.length * 21 + Math.floor(i / columns) * 56,
             w,
             48,
           ),
@@ -419,10 +457,10 @@ export function helm(p: Play) {
             open();
             act();
           },
-          { disabled: disabled || s.pending, fontSize: 15 },
+          { disabled: disabled || s.pending, fontSize: w < 140 ? 14 : 15 },
         ),
       );
-      return detail.length * 21 + Math.ceil(orders.length / 2) * 56;
+      return detail.length * 21 + Math.ceil(orders.length / columns) * 56;
     },
   );
 }
