@@ -499,7 +499,7 @@ function wayPieces(kit: StationKit) {
           stair.link,
           stair.lower,
           [axis, line, from, to],
-          ["wall", "hull", "window"],
+          ["wall", "hull"],
         ).reduce((sum, [s, t]) => sum + t - s, 0);
       return bare < to - from - 0.5 ? STAIR_OFF_WALL_M : 0;
     };
