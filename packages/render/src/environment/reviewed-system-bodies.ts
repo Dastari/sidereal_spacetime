@@ -276,6 +276,7 @@ export function createReviewedSystemBodies(
           body.id,
           planet.root,
           descriptor.glow,
+          body.appearance,
         );
         created = {
           root: planet.root,
