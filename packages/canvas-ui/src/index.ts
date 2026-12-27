@@ -1,3 +1,4 @@
+import { aimRevision } from "./target-card";
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
@@ -149,6 +150,7 @@ import {
 } from "./docking-panel";
 import {
   drawTargetHint,
+  readingsRevision,
   targetRevision,
   type TargetActions,
   type TargetHint,
@@ -1895,6 +1897,7 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
+          !!objectDetails?.folded() && !!aimedPart()?.part,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
       for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
@@ -1936,6 +1939,7 @@ export function createGameUI(
       (chat?.update() ?? "") +
       dockingRevision(dockingState()) +
       targetRevision(target) +
+      (target ? phoneNumbers() : "") +
       comms.revision() +
       (hint ? hint.id + hint.text : "") +
       warningRevision(warned()) +
@@ -1984,7 +1988,41 @@ export function createGameUI(
         overlay = { ...overlay, pointer: undefined };
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
-    return cue + (helmAim ?? "") + (reading() ?? "") + lockable(overlay);
+    return (
+      cue +
+      (helmAim ?? "") +
+      (reading() ?? "") +
+      lockable(overlay) +
+      (objectDetails?.folded() ? aimRevision(aimedPart()?.part) : "")
+    );
+  };
+  /** On a phone the numbers of the target stand in a strip of the whole picture: as often as in the
+   * window, five times a second at most. */
+  let lastNumbers = { at: 0, text: "" };
+  const phoneNumbers = () => {
+    const now = performance.now();
+    if (!ui.phone) return "";
+    if (now - lastNumbers.at >= 200)
+      lastNumbers = {
+        at: now,
+        text: readingsRevision(currentActions.target?.readings() ?? []),
+      };
+    return lastNumbers.text;
+  };
+  /** The part of the target under the guns, while they can aim at one. */
+  const aimedPart = () => {
+    const id = state.objectDetails?.target && state.objectDetails.placementId;
+    if (!overlay || !id || !/^space:(ship|station):/.test(id)) return;
+    const { part } = overlay;
+    return { part: part?.of && id.endsWith(":" + part.of) ? part : undefined };
+  };
+  /** The whole window of a target in flight, or only its card: as the player left it. */
+  let whole = false;
+  const wholeTarget = () => currentActions.target?.whole?.read() ?? whole;
+  const showWhole = (on: boolean) => {
+    whole = on;
+    currentActions.target?.whole?.save(on);
+    ui.invalidate();
   };
   ui.followRevision = () => following;
   const reading = () => aimReading(overlay, state.shipHud?.fire?.missile);
@@ -3239,7 +3277,8 @@ export function createGameUI(
       );
       const windowOver =
         !!room &&
-        (comms.isOpen() || !!objectDetails?.isOpen()) &&
+        (comms.isOpen() ||
+          (!!objectDetails?.isOpen() && !objectDetails.folded())) &&
         overlaps(room, { x: questX, y: questTop, w: questW, h: 40 });
       if (
         questsShown &&
@@ -3673,10 +3712,29 @@ export function createGameUI(
           8,
       };
     };
+    // The target stands right under the ship, and what else is on the left under it.
+    const inFlight =
+        !low &&
+        !ui.phone &&
+        !tactical.open &&
+        targetShown() &&
+        !(state.objectMenuAt && state.connected),
+      cardAt =
+        inFlight && !wholeTarget()
+          ? objectDetails?.drawCard(
+              state.objectDetails!,
+              leftTop,
+              leftTop + leftArea(330).h + 8,
+              () => showWhole(true),
+              aimedPart(),
+            )
+          : undefined;
+    if (cardAt) leftTop = cardAt.y + cardAt.h + 8;
     /** An open window on the left lies over the damage: there it stands beside it, under the
      * notice in the middle, and in one line until it is pressed. */
     const besideDetails = () => {
-      const r = !low && state.objectDetails && objectDetails?.bounds();
+      const r =
+        !low && !cardAt && state.objectDetails && objectDetails?.bounds();
       if (!r || r.x >= 12 + SHIP_TROUBLE_W || r.y >= status.y) return;
       const x = r.x + r.w + 10;
       if (w - x < SHIP_TROUBLE_W + 12) return;
@@ -3746,7 +3804,7 @@ export function createGameUI(
     if (hint && leftTop + 44 < status.y) {
       const window = state.objectDetails && objectDetails?.bounds(),
         x =
-          !low && window && window.x < 200 && window.y < leftTop + 44
+          !low && !cardAt && window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10
             : left;
       // Beside the window it would lie on the notice in the middle.
@@ -4356,7 +4414,7 @@ export function createGameUI(
       state.connected &&
       state.objectMenuAt &&
       state.objectDetails;
-    if (!menu && state.hasActor && state.status === "ready") {
+    if (!cardAt && !menu && state.hasActor && state.status === "ready") {
       const shown =
           context || (state.objectDetails?.target && !targetShown())
             ? undefined
@@ -4368,6 +4426,7 @@ export function createGameUI(
         tip && tip.id === shown.placementId ? tip.rows : [],
         thumbs ? status.y : readings?.y,
         room,
+        inFlight && wholeTarget() ? () => showWhole(false) : undefined,
       );
     }
     if (!menu && state.trade && state.inventory)
@@ -4421,7 +4480,9 @@ export function createGameUI(
       );
     touch.draw();
     const besideWindow =
-      !!inventory?.isOpen() || comms.isOpen() || !!objectDetails?.isOpen();
+      !!inventory?.isOpen() ||
+      comms.isOpen() ||
+      (!!objectDetails?.isOpen() && !cardAt);
     if (canChat() && !menu && (!besideWindow || chat?.open())) {
       chat?.draw(
         Math.max(180, Math.min(h - 16, (hudReadings?.y ?? h) - 10)),

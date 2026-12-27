@@ -206,6 +206,35 @@ it("reads the speed of a ship only with the telemetry of a strong scanner", () =
   expect(speed(3)).toBe("5.0 m/s");
 });
 
+it("names each kind in a few words for the card, and of a strange ship nothing that is not known", () => {
+  const line = (key: string, tier = 0) =>
+    targetDetails(
+      world({
+        visibleShipDescriptions: table("shipId", [
+          {
+            ...{ shipId: "other", displayName: "Ship" },
+            publishedExteriorAssetId: "prefab:fed.s.wren-plan",
+            appearanceRevision: 1n,
+          },
+        ]),
+        visibleShipTows: table("shipId"),
+        ownTargetIntel: table("key", [
+          { key: "space:ship:other", sourceId: "mine", systemId: "s", tier },
+        ]),
+      }),
+      key,
+      from,
+      places,
+    )!.brief!.line;
+  expect(line("space:ship:other")).toBe("Ship · not identified");
+  expect(line("space:ship:other", 1)).toBe("Ship · not identified");
+  expect(line("space:ship:other", 2)).toMatch(/^S · Wren/);
+  expect(line("space:gate:g")).toMatch(/^Jump gate/);
+  expect(line("asteroid:r40")).toMatch(/^12 m · /);
+  expect(line("space:field:f")).toBe("Asteroid field");
+  expect(line("space:body:p")).toContain("Planet");
+});
+
 it("finds the station under a click, and stops beside a planet", () => {
   const { db } = world();
   const at = targetAt(db, "space:station:k", from, places)!;
