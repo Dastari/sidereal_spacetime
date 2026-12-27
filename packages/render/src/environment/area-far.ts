@@ -31,8 +31,8 @@ const VEIL_DEEP_M = 42,
 /** Shares of the reach of the fog: where a sheet comes in, how far the banks tear that edge, and where the slices go
  * for which it stands. They stay until it is whole everywhere. */
 export const FAR_JOIN = {
-  floor: { from: 0.48, to: 0.65, slices: [0.9, 1.2] },
-  veil: { from: 0.85, to: 1.1, slices: [1.35, 1.75] },
+  floor: { from: 0.35, to: 0.65, slices: [0.9, 1.2] },
+  veil: { from: 0.65, to: 1.1, slices: [1.35, 1.75] },
   torn: 0.25,
   /** The slices go this much later at the most: where they end is as torn as the banks, never an arc. */
   later: 0.5,
@@ -50,7 +50,7 @@ float farOut(vec3 ray,vec3 eye){
 float farOn(vec3 ray){return fogFar.x*smoothstep(.30,.50,-ray.y);}
 float farIn(float gone,float torn,float veil){
  return smoothstep(mix(${share(FAR_JOIN.floor.from)},${share(FAR_JOIN.veil.from)},veil),mix(${share(FAR_JOIN.floor.to)},${share(FAR_JOIN.veil.to)},veil),
-  gone/fogFar.y+clamp((torn-.5)*1.1,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
+  gone/fogFar.y+clamp((torn-.5)*1.4,-${share(FAR_JOIN.torn)},${share(FAR_JOIN.torn)}));
 }
 // Where fog has clear lanes it is dark round the ship: the light rises from there, without an edge.
 // Slices and sheets rise alike, or one would see where one ends over the other.
@@ -116,14 +116,16 @@ void main(){
  vec4 a=fold(q,vec2(.15,.15),vec2(.35,.10),vec2(.0,.0),point);
  vec2 bend=(a.xw-vec2(.5,.4))*vec2(.10,.06);
  vec4 b=fold(q+bend,vec2(-.35,.50),vec2(.80,-.30),vec2(.13,.37),point);
- float here=farIn(gone,a.x*.4+b.x*.6,veil)*on;
+ bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
+ // The edge is torn by banks much smaller than the hole round the ship, or it would be a circle.
+ vec4 c=vec4(.5);
+ if(veil>.5||gone<fogFar.y)c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),point);
+ float here=farIn(gone,a.x*.1+b.x*.4+c.x*.5,veil)*on;
  if(here<.002)discard;
  float h=.42*a.x+.30*b.x;
  vec2 slope=.50*a.yz+.42*b.yz;
  float wisp=b.w;
  if(veil>.5){
-  bend+=(b.xw-vec2(.5,.4))*vec2(.15,-.09);
-  vec4 c=fold(q+bend,vec2(1.50,.60),vec2(1.60,.90),vec2(.26,.74),point);
   h+=.18*c.x;slope+=.28*c.yz;wisp*=.35+.65*c.w;
   if(sun.z>.5){
    vec4 d=fold(q+bend+(c.xw-vec2(.5,.4))*vec2(.045,.03),vec2(2.70,-3.35),vec2(3.,-1.),vec2(.39,.11),point);
@@ -135,15 +137,15 @@ void main(){
  float lit=.5+.5*side/sqrt(1.+side*side);
  float top=smoothstep(.05,.95,h);
  wisp*=smoothstep(.3,.7,h);
- vec3 c=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
+ vec3 light=fogColor*(.17+.35*top)+fogGlow*(.08+.74*lit*(.25+.75*top)+.19*wisp);
  // Lower down less light arrives.
- c*=mix(.84,1.,veil);
- c*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w);
+ light*=mix(.84,1.,veil);
+ light*=farRise(gone/fogFar.y+(a.x-.5)*.8,fogShape.w);
  float billow=.05+.9*top*lit+.5*wisp;
- c+=fogStrikeHue*fogSize.w*.09*billow;
+ light+=fogStrikeHue*fogSize.w*.09*billow;
  if(fogStrike.w>.001){
   vec3 d=at-fogStrike.xyz;float gap=dot(d,d)/fogStrikeWide;
-  c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
+  light+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
  // As thick as the slices are there, and its hollows are never as thin as their lanes.
  float lane=mix(1.,.40+1.1*top,fogShape.w);
@@ -151,7 +153,7 @@ void main(){
  float deep=mix(${FLOOR_DEEP_M.toFixed(1)},${VEIL_DEEP_M.toFixed(1)},veil)/-ray.y;
  float alpha=(1.-exp(-sigma*deep))*fogSize.y*here;
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor=vec4(ceiling(c)*alpha+grain/255.*alpha,alpha);
+ gl_FragColor=vec4(ceiling(light)*alpha+grain/255.*alpha,alpha);
 }`;
 
 export interface AreaFarNow {

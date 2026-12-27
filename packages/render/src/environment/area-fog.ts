@@ -120,7 +120,7 @@ void main(){
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  // They end along the banks, not on a circle round the ship.
- if(fogFar.x>0.)stays=1.-farOn(ray)*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*1.5+(small.r-.5)*.5,0.,1.));
+ if(fogFar.x>0.)stays=1.-farOn(ray)*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*.7+(small.r-.5)*.9,0.,1.));
  float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
@@ -135,19 +135,20 @@ void main(){
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
+ // Towards the sheets of the far fog it takes their light, so that nothing shows where it ends over them.
+ float alike=fogFar.x>0.?farOn(ray)*smoothstep(.3,.8,gone/fogFar.y):0.;
  // The clouds of the sky behind are seen in the thick fog too.
- float folds=0.;
- if(away>.01){
+ float folds=.35*alike;
+ if(away>.01&&alike<.97){
   vec2 far=ray.xz/(abs(ray.y)+.42)+ray.y*vec2(.68,-.50);
   vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
   folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
- // Towards the sheets of the far fog it takes their light, so that nothing shows where it ends over them.
- if(fogFar.x>0.){
-  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.19+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
-  c=mix(c,far,farOn(ray)*smoothstep(.4,1.3,gone/fogFar.y));
+ if(alike>0.){
+  vec3 far=(fogColor*(.17+.35*bank)+fogGlow*(.17+.28*bank))*.84*farRise(gone/fogFar.y,fogShape.w);
+  c=mix(c,far,alike);
  }
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
