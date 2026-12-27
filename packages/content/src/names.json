@@ -353,37 +353,47 @@
       "meaning": "Former nickel mine in Western Australia",
       "source": "https://en.wikipedia.org/wiki/Windarra_Nickel_Mine",
       "seed": "names-1:Frontier Industrial"
+    },
+    {
+      "name": "Redwing",
+      "meaning": "Small thrush. US Navy minesweeper from 1918",
+      "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+      "seed": "names-5:Orion Crest small ship"
+    },
+    {
+      "name": "Barnegat",
+      "meaning": "US lightship station, manned from 1927",
+      "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+      "seed": "names-5:Orion Crest large ship"
+    },
+    {
+      "name": "Okracoke",
+      "meaning": "US lightship station, manned from 1852",
+      "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
+      "seed": "names-5:Orion Crest large ship"
+    },
+    {
+      "name": "Varne",
+      "meaning": "Sand bank off Dover; had a lightship",
+      "source": "https://en.wikipedia.org/wiki/Varne_Bank",
+      "seed": "names-5:Orion Crest large ship"
+    },
+    {
+      "name": "Gigir",
+      "meaning": "Star in the Bull. Sumerian: the chariot",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-5:Hamal ship"
+    },
+    {
+      "name": "Iwami",
+      "meaning": "Old silver mine in Japan, a World Heritage Site",
+      "source": "https://en.wikipedia.org/wiki/Iwami_Ginzan_Silver_Mine",
+      "seed": "names-5:Windarra ship"
     }
   ],
   "shelf": {
-    "Orion Crest small ship": [
-      {
-        "name": "Redwing",
-        "meaning": "Small thrush. US Navy minesweeper from 1918",
-        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
-        "seed": "names-5:Orion Crest small ship"
-      }
-    ],
-    "Orion Crest large ship": [
-      {
-        "name": "Barnegat",
-        "meaning": "US lightship station, manned from 1927",
-        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
-        "seed": "names-5:Orion Crest large ship"
-      },
-      {
-        "name": "Okracoke",
-        "meaning": "US lightship station, manned from 1852",
-        "source": "https://en.wikipedia.org/wiki/List_of_lightships_of_the_United_States",
-        "seed": "names-5:Orion Crest large ship"
-      },
-      {
-        "name": "Varne",
-        "meaning": "Sand bank off Dover; had a lightship",
-        "source": "https://en.wikipedia.org/wiki/Varne_Bank",
-        "seed": "names-5:Orion Crest large ship"
-      }
-    ],
+    "Orion Crest small ship": [],
+    "Orion Crest large ship": [],
     "Riftjack ship": [
       {
         "name": "Rum Cove",
@@ -392,22 +402,8 @@
         "seed": "names-5:Riftjack ship"
       }
     ],
-    "Hamal ship": [
-      {
-        "name": "Gigir",
-        "meaning": "Star in the Bull. Sumerian: the chariot",
-        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
-        "seed": "names-5:Hamal ship"
-      }
-    ],
-    "Windarra ship": [
-      {
-        "name": "Iwami",
-        "meaning": "Old silver mine in Japan, a World Heritage Site",
-        "source": "https://en.wikipedia.org/wiki/Iwami_Ginzan_Silver_Mine",
-        "seed": "names-5:Windarra ship"
-      }
-    ],
+    "Hamal ship": [],
+    "Windarra ship": [],
     "Vitreous ship": [
       {
         "name": "Fugara",
