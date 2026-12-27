@@ -27,6 +27,8 @@ export type CrewAppearance = {
   civilianBase?: boolean;
   /** Omitted: catalog preview; provided (including {}): actual inventory authority. */
   equippedComponents?: EquippedCharacterComponents;
+  /** By slot: colours in place of a piece's own. Only people of a station have dyed clothes. */
+  dyes?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   outfit?: CrewLook | "crew" | "explorer";
   bodyStyle?: "jacket" | "flight-suit" | "uniform" | "lab-coat";
   armor?:
