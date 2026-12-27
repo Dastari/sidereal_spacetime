@@ -241,25 +241,31 @@ void main(){
      // How fast it changes in a bank at rest: metres to the two lines, so that a thread is as thin everywhere.
      vec2 east=texture2DLodEXT(areaNoise,on+vec2(e,0.),lod).rg-.5-here,south=texture2DLodEXT(areaNoise,on+vec2(0.,e),lod).rg-.5-here;
      vec2 rest=max(vec2(.012),sqrt(east*east+south*south))*2.2*s/e,m=abs(here)/rest;
-     // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
-     // banks squeeze a thread. The four points beside it are read where the slope of the wide clouds puts them, and
-     // not worked out in full. Half of what it changes both ways together: at a sharp rim that is the same for the
-     // point in the middle of it and for the two beside it, so that they are equally bright.
-     vec2 dx=vec2(2.2,0.)+(texture2DLodEXT(areaNoise,wideAt+vec2(1./128.,0.),0.).rb-wide.rb)*42.24;
-     vec2 dy=vec2(0.,2.2)+(texture2DLodEXT(areaNoise,wideAt+vec2(0.,1./128.),0.).rb-wide.rb)*42.24;
-     vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
-     vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
-     vec2 one=u,two=-u,front=v,back=-v;
-     if(stirred){one+=bent-threadBent(q+u);two+=bent-threadBent(q-u);front+=bent-threadBent(q+v);back+=bent-threadBent(q-v);}
-     one*=s;two*=s;front*=s;back*=s;
-     vec2 aside=(abs(texture2DLodEXT(areaNoise,on+dx*one.x+dy*one.y,lod).rg-.5-here)
-      +abs(texture2DLodEXT(areaNoise,on+dx*two.x+dy*two.y,lod).rg-.5-here))*.5/reach.x;
-     vec2 ahead=(abs(texture2DLodEXT(areaNoise,on+dx*front.x+dy*front.y,lod).rg-.5-here)
-      +abs(texture2DLodEXT(areaNoise,on+dx*back.x+dy*back.y,lod).rg-.5-here))*.5/reach.y;
-     vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest;
+     // Only close to a line does it matter how thin it is. Everywhere else its glow is so even that nothing has to be
+     // asked: three of four points of the picture end here.
+     float wideNow=max(1.,coarse);
+     vec2 close=1.-smoothstep(vec2(6.*wideNow),vec2(10.*wideNow),m),aside=vec2(0.),ahead=vec2(0.);
+     if(dot(some,close)>.002){
+      // How fast it really changes from point to point of the picture, across the view and along it: wakes and torn
+      // banks squeeze a thread. The four points beside it are read where the slope of the wide clouds puts them, and
+      // not worked out in full. Half of what it changes both ways together: at a sharp rim that is the same for the
+      // point in the middle of it and for the two beside it, so that they are equally bright.
+      vec2 dx=vec2(2.2,0.)+(texture2DLodEXT(areaNoise,wideAt+vec2(1./128.,0.),0.).rb-wide.rb)*42.24;
+      vec2 dy=vec2(0.,2.2)+(texture2DLodEXT(areaNoise,wideAt+vec2(0.,1./128.),0.).rb-wide.rb)*42.24;
+      vec2 onward=length(ray.xz)>.001?normalize(ray.xz):vec2(1.,0.),beside=vec2(-onward.y,onward.x);
+      vec2 reach=max(vec2(point,slant),vec2(1./(563.2*s))),u=beside*reach.x,v=onward*reach.y;
+      vec2 one=u,two=-u,front=v,back=-v;
+      if(stirred){one+=bent-threadBent(q+u);two+=bent-threadBent(q-u);front+=bent-threadBent(q+v);back+=bent-threadBent(q-v);}
+      one*=s;two*=s;front*=s;back*=s;
+      aside=(abs(texture2DLodEXT(areaNoise,on+dx*one.x+dy*one.y,lod).rg-.5-here)
+       +abs(texture2DLodEXT(areaNoise,on+dx*two.x+dy*two.y,lod).rg-.5-here))*.5/reach.x;
+      ahead=(abs(texture2DLodEXT(areaNoise,on+dx*front.x+dy*front.y,lod).rg-.5-here)
+       +abs(texture2DLodEXT(areaNoise,on+dx*back.x+dy*back.y,lod).rg-.5-here))*.5/reach.y;
+     }
+     vec2 across=sqrt(aside*aside*point*point+ahead*ahead*slant*slant)/rest*close;
      // Thinner than a point it gets paler and not thinner, or it would break into dots. Where it is folded to
      // nothing it goes out.
-     some*=smoothstep(vec2(8.),vec2(3.),sqrt(aside*aside+ahead*ahead)/rest);
+     some*=mix(vec2(1.),smoothstep(vec2(8.),vec2(3.),sqrt(aside*aside+ahead*ahead)/rest),close);
      float fine=.16+far*.0022;
      vec2 w=max(vec2(fine),1.2*across),near=max(vec2(1.1),across),wider=max(vec2(5.),across);
      vec2 core=smoothstep(w*2.,w*.4,m)*pow(fine/w,vec2(.85));
