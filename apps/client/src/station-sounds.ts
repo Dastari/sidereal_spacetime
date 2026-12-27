@@ -1,3 +1,4 @@
+import { createPortSounds, portDoor } from "./port-sounds";
 import { stationAcoustics } from "./room-acoustics";
 import { inHangarRoom } from "@sidereal/sim/station-pad";
 /** Doors, lifts and combat drones of the station the player is on (#490). The
@@ -14,7 +15,7 @@ import type {
   SoundState,
 } from "@sidereal/render/game-sound";
 import type { StationDoorKind } from "@sidereal/content/station-plan";
-import type { DroneType } from "@sidereal/sim/drones";
+import { MAX_DRONE_LEVEL, type DroneType } from "@sidereal/sim/drones";
 import { ALARM_REACH_M } from "@sidereal/sim/station-alarm-rooms";
 import {
   stationDoorFraction,
@@ -88,7 +89,12 @@ const DRONE_BEDS: Record<
   shield: { kind: "drone-hover", rate: 0.88, level: 0.85 },
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
-const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
+const DRONE_CUES: SoundCue[] = [
+  "drone-slew",
+  "drone-wake",
+  "drone-alert",
+  "drone-down",
+];
 /** A camera that is shot to pieces, and its wires that touch now and then. */
 const CAMERA_FAULTS = {
   break: { cue: "drone-down", level: 0.75, rate: 1.35 },
@@ -130,6 +136,7 @@ export function createStationSounds(
   panOf: (x: number, y: number) => number,
   steady: () => number = () => performance.now() / 1000,
 ) {
+  const port = createPortSounds(play);
   let place = "",
     stair = false,
     ladder = false,
@@ -233,7 +240,8 @@ export function createStationSounds(
       const left = row.open ? 1 - row.from : row.from;
       if (turned && left > 0.1)
         play(
-          `${clip[0]}-${row.open ? "open" : "close"}`,
+          (place === "nelcynda" && portDoor(way.door.kind)) ||
+            `${clip[0]}-${row.open ? "open" : "close"}`,
           level * (0.4 + 0.6 * left),
           pan,
           0,
@@ -312,7 +320,9 @@ export function createStationSounds(
       const clip = DOOR_CLIPS[way.door.kind];
       if (!clip || way.door.deck !== m.deck) continue;
       if (doorHeard(m, way).metres > LOAD_M) continue;
-      cues.add(`${clip[0]}-open`).add(`${clip[0]}-close`);
+      const worn = place === "nelcynda" && portDoor(way.door.kind);
+      if (worn) cues.add(worn);
+      else cues.add(`${clip[0]}-open`).add(`${clip[0]}-close`);
       if (way.staffOnly || way.timing.mode === "button")
         cues.add("door-refused");
     }
@@ -327,9 +337,14 @@ export function createStationSounds(
     for (const { gantry } of all.gantries.values())
       if (gantry.stairs.some(({ kind }) => kind === "ladder"))
         cues.add("ladder-hand").add("ladder-foot");
+    if (place === "nelcynda") cues.add("port-relay").add("port-plate");
     ways = [...cues];
   }
 
+  // The disclosed arena level deepens the motor independently of its chassis.
+  const motorRate = (d: Drones[number]) =>
+    1 -
+    0.22 * Math.min(1, Math.max(0, (d.level ?? 1) - 1) / (MAX_DRONE_LEVEL - 1));
   function flyDrones(s: SceneState): Loops {
     const rows = s.drones ?? [];
     const ways = new Map(
@@ -344,16 +359,25 @@ export function createStationSounds(
       /** A pack that does the same thing at once is a few voices, the nearest. */
       const say = (cue: SoundCue, d: Drones[number], gap: number) => {
         if (time - (droneSaid.get(cue) ?? -Infinity) < gap) return;
-        droneSaid.set(cue, time);
         const { x, y, shut } = ways.get(d.id)!;
-        play(cue, falloff(far(d)), panOf(x, y), 0, 1, { muffle: shut });
+        if (shut >= 1 || far(d) > HEARD_M) return;
+        droneSaid.set(cue, time);
+        play(
+          cue,
+          falloff(far(d)) * (cue === "drone-slew" ? 0.36 : 1),
+          panOf(x, y),
+          0,
+          motorRate(d),
+          { muffle: shut },
+        );
       };
       for (const d of [...rows].sort((a, b) => far(a) - far(b))) {
         here.add(d.id);
         const before = drones.get(d.id);
         drones.set(d.id, d.intent);
         if (first || before === d.intent) continue;
-        if (d.intent === "wake") say("drone-wake", d, 0.12);
+        if (d.intent === "lock" && before) say("drone-slew", d, 0.24);
+        else if (d.intent === "wake") say("drone-wake", d, 0.12);
         else if (d.intent === "dead" && before) say("drone-down", d, 0.06);
         // The long shot is the one to run from, so it is never left out.
         else if (d.intent === "aim")
@@ -365,7 +389,16 @@ export function createStationSounds(
       const bed = DRONE_BEDS[d.droneType as DroneType];
       if (!bed || d.intent === "dead") return [];
       const { metres, x, y, shut } = ways.get(d.id)!;
-      return [{ ...bed, distance: metres, pan: panOf(x, y), muffle: shut }];
+      if (shut >= 1 || metres > HEARD_M) return [];
+      return [
+        {
+          ...bed,
+          rate: bed.rate * motorRate(d),
+          distance: metres,
+          pan: panOf(x, y),
+          muffle: shut,
+        },
+      ];
     });
   }
   /** The way of a sound on this station; straight while its doors are unknown. */
@@ -447,6 +480,7 @@ export function createStationSounds(
     stair = ladder = false;
     craneRows = [];
     cranes.clear();
+    port.clear();
     privateBay = false;
     ways = [];
     cabins = [];
@@ -473,6 +507,7 @@ export function createStationSounds(
     },
     onStair: () => stair,
     onLadder: () => ladder,
+    loosePlates: port.plate,
     /** For each frame on a station with live doors. True when a cabin started or
      * stopped or a door is on its way: that must not wait for the next accepted
      * state. */
@@ -497,6 +532,7 @@ export function createStationSounds(
         amount = surrounds?.open;
       surrounds = acoustic?.hear(room, m.x, m.y, m, doorClosure);
       const changed =
+        (place === "nelcynda" && port.moment(m, room, time)) ||
         before !== surrounds?.room ||
         other !== surrounds?.through ||
         amount !== surrounds?.open;
@@ -520,6 +556,19 @@ export function createStationSounds(
       }
       moveDoors(m, all);
       moveLifts(m, all);
+      if (m.gestures)
+        for (const { id, x, y } of m.gestures) {
+          const path = paths!.from(x, y, m.deck);
+          if (!path || path.shut >= 1 || path.metres > 6) continue;
+          play(
+            "sleeve",
+            0.45 * falloff(path.metres),
+            panOf(path.x, path.y),
+            0,
+            1,
+            { who: id, muffle: path.shut },
+          );
+        }
       for (const { kind, x, y } of m.faults ?? []) {
         const { level, pan, muffle } = arrives(
             paths!.from(x, y, m.deck, {
@@ -557,7 +606,12 @@ export function createStationSounds(
       alertNearby(s);
       panelCalls(s);
       craneRows = s.stationWays.cranes ?? [];
-      const loops = [...cabins, ...cranes.loops(), ...flyDrones(s)];
+      const loops = [
+        ...cabins,
+        ...cranes.loops(),
+        ...flyDrones(s),
+        ...(!s.dead && !s.eva ? port.loops() : []),
+      ];
       if (privateBay)
         loops.push({ kind: "own-hangar", level: 0.245, distance: 0, pan: 0 });
       const soon = [...ways, ...CAMERA_CUES, ...cranes.soon()];

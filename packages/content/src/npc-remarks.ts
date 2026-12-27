@@ -20,8 +20,10 @@ export const NPC_OCCASIONS = [
   "leave",
   "idle",
   "alarm",
+  "dip",
 ] as const;
-/** `idle` is said to nobody in particular, `alarm` when shots were heard or an attack was seen. */
+/** `idle` is said to nobody in particular, `alarm` when shots were heard or an attack was seen, `dip`
+ * when the light of a neglected station goes down for some seconds. */
 export type NpcOccasion = (typeof NPC_OCCASIONS)[number];
 
 export interface NpcRemark {
@@ -36,6 +38,8 @@ export interface NpcRemark {
   room?: true;
   /** Ids of the people it belongs to, for what is only true at their place. */
   npcs?: readonly string[];
+  /** The plan of the station whose people talk like this. They then say nothing else on that occasion. */
+  home?: string;
   /** Reserved for the conditions of #879. Until they exist such a line stays unsaid. */
   when?: unknown;
 }
@@ -123,7 +127,7 @@ export function npcRemark(
   remarks: readonly NpcRemark[] = NPC_REMARKS,
 ): NpcRemark | undefined {
   const manner = wordsOf(npc),
-    fits = remarks.filter(
+    all = remarks.filter(
       (r) =>
         r.on === on &&
         r.when === undefined &&
@@ -131,9 +135,12 @@ export function npcRemark(
         (!r.manners || r.manners.includes(manner)) &&
         (r.trades
           ? r.trades.includes(npc.trade)
-          : !!r.npcs || servesShop(npc.trade)) &&
-        (!r.npcs || r.npcs.includes(npc.id)),
-    );
+          : !!r.npcs || on === "dip" || servesShop(npc.trade)) &&
+        (!r.npcs || r.npcs.includes(npc.id)) &&
+        (!r.home || npc.id.startsWith(`${r.home}.`)),
+    ),
+    local = all.filter((r) => r.home),
+    fits = local.length ? local : all;
   const fresh = fits.filter((r) => !heard.includes(r.id)),
     from = fresh.length ? fresh : fits;
   return from[

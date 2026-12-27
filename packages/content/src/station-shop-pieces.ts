@@ -288,10 +288,11 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
       ),
     );
   }
-  // A counter is a row of parts: an end, middles of one or two metres, an end.
+  // A counter is a row of parts: an end, middles of one or two metres, an end. Or panes over one.
   const counters = new Map<string, { at: StationPoint; long: number }[]>();
   for (const [name, x, y, z, turnDeg] of rows) {
-    const part = /^(till|hero|bar)\.(?:end\.[lr]|mid\.(\d))$/.exec(name);
+    const part =
+      /^(till|hero|bar|den\.glass)\.(?:end\.[lr]|(?:mid\.)?(\d))$/.exec(name);
     if (!part || z) continue;
     const key = `${part[1]}|${turnDeg}`;
     counters.set(key, [

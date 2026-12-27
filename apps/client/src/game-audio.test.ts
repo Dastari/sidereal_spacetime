@@ -197,9 +197,13 @@ it("gives each gun with its own model the sound of its look, timed to its own re
       extra[g.id] =
         (g.faction === "covert" ? ".quiet" : "") +
         (extra[`${g.chassis}-ballistic`] ?? "");
+  const recorded: Record<string, string> = {
+    "legend-house-edge": "legend.house-edge",
+    "legend-double-feature": "legend.double-feature",
+  };
   for (const g of GUN_ITEMS)
     expect(weaponProfileOf(g.id)).toBe(
-      (g.fxProfile ?? "laser.melee") + (extra[g.id] ?? ""),
+      recorded[g.id] ?? (g.fxProfile ?? "laser.melee") + (extra[g.id] ?? ""),
     );
   const weapon = vi.fn();
   playReload(

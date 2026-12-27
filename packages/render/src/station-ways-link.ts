@@ -136,6 +136,10 @@ export interface StationMoment {
   linkId: string;
   x: number;
   y: number;
+  /** Fraction at the lamp in the occupied room, including its switchboard. */
+  lightOf?: (room: string) => number;
+  /** Nearby moving sleeves, only while the person is in view. */
+  gestures?: readonly { id: string; x: number; y: number }[];
   /** Cameras that broke or gave off sparks just now. */
   faults?: readonly { kind: "break" | "spark"; x: number; y: number }[];
 }
@@ -281,9 +285,28 @@ export function createStationWaysLink(
           : undefined,
       );
     },
-    moment: ({ x, y }: At): StationMoment => {
+    moment: (
+      { x, y }: At,
+      circuit?: (room: string) => number,
+    ): StationMoment => {
       const { deck, linkId } = feet;
-      return { station, live, now, deck, linkId, x, y };
+      return {
+        station,
+        live,
+        now,
+        deck,
+        linkId,
+        x,
+        y,
+        lightOf(room) {
+          const level = power.room(room).level;
+          return level === "mains"
+            ? (circuit?.(room) ?? 1)
+            : level === "low"
+              ? 0.5
+              : 0;
+        },
+      };
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
     walkFrame: (

@@ -6,8 +6,10 @@
  *
  * They only look the part: what the station's guards see, warn and shoot at is
  * decided by its cameras and drones (#799). A plan can give somebody eyes and
- * ears for them (`watches`, #876). Nobody who ships with the game has them.
+ * ears for them (`watches`, #876). Of those who ship with the game only the heavies in the hall of the port have
+ * them.
  */
+import nelcynda from "./station-nelcynda-people.v1.json";
 import type { NpcManner, NpcReaction } from "./npcs";
 import type { StationPlan, StationPoint } from "./station-plan";
 import { VISITOR_ROUNDS, type PostRound } from "./station-rounds";
@@ -300,7 +302,9 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
 export const STATION_POSTS: readonly StationPost[] = [
   ...KEYSTONE.map((post) => ({ planId: "keystone", ...post })),
   ...TUMBE.map((post) => ({ planId: "tumbe", ...post })),
-  ...TUMBE.map((post) => ({ planId: "nelcynda", ...post })),
+  ...(nelcynda.posts as unknown as Omit<StationPost, "planId">[]).map(
+    (post) => ({ planId: "nelcynda", ...post }),
+  ),
 ].map(({ planId, ...post }) => {
   const known = VISITOR_ROUNDS.find(
     (round) => round.planId === planId && round.postId === post.id,
