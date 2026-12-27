@@ -37890,6 +37890,26 @@
           "bytes": 14104
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-core-r001-lfs.tar.xz",
+      "status": "Proposed station core crate and icon for owner review",
+      "sha256": "93bf8327d5da86a24eae07b1e520bba201f4adeea1c301ee7a855e3489e3f7e3",
+      "bytes": 84152,
+      "objects": [
+        {
+          "sha256": "f631f914c646963b0bd22480e41a44fa57bf5397bd9d806b43f0bb409d9e4ded",
+          "bytes": 175596
+        },
+        {
+          "sha256": "2005ef943ce84b40dddd90a7bb804fbbb9cb5c3b578d2d07ec306124a7807834",
+          "bytes": 68116
+        },
+        {
+          "sha256": "070883fb82169a3aa68ba15a45c1b36c58888f849fc26508a6eb739b19871310",
+          "bytes": 68739
+        }
+      ]
     }
   ]
 }

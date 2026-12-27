@@ -29,6 +29,7 @@ TURN = {"part_titanium_sponge": 38, "part_charged_crystal": -30, "part_greens": 
 TURN.update(bypass_tool=-86, precision_bypass=-82, key_card=-92, card_copier=-79, lock_module=-73)
 # Flat things are looked at from higher up than the usual 14 degrees, or only their edge would show.
 TILT = {"part_greens": 40, "part_distilled_water": 20, "part_med_gel": 20, "part_liquid_oxygen": 20, "part_liquid_hydrogen": 20, "part_silicon_wafer": 48, "part_logic_board": 42, "part_optics": 34, "part_nozzle": 20, "part_servo": 28, "part_barrel": 18, "part_cartridge": 24, "part_uraninite": 24, "part_enriched_uranium": 24, "part_armor_liner": 40, "part_raw_scrap": 28, "builder_drone": 30, "part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "part_titanium_ore": 22, "part_glass": 34, "part_polymer_resin": 20, "part_metal_frame": 38, "part_wire": 30, "part_hull_paint": 34, "part_silica": 20, "part_carbonaceous_rock": 28, "part_plastics_feedstock": 20, "part_carbon_powder": 38, "part_reinforced_polymer": 34, "part_water_ice": 20, "part_phase_quartz": 20, "part_phase_quartz_lattice": 40, "part_pressure_vessel": 20, "part_quantum_canister": 22, "bilgefire": 28, "food_noodle_bowl": 34, "food_dumplings": 36, "food_bean_stew": 34, "food_garden_wrap": 30, "food_ration_bar": 52, "drink_coffee": 26, "drink_tea": 26, "drink_water": 20, "drink_citrus_fizz": 26, "drink_ring_tonic": 28, "part_coil": 40, "part_heat_exchanger": 28}
+TURN["station_core"], TILT["station_core"] = 102, 29
 # Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
 CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
@@ -206,7 +207,8 @@ def bake(job):
         palette = {"suit_primary": "#c2e1f2", "metal": "#97aec9", "dark": "#43567a", "accent": "#235fcf"}
     elif name == "part_charged_crystal":
         palette = {"suit_primary": "#ffae17"}
-    image = picture(name, model, palette, spec["cells"])
+    # The core fills a 16 by 12 grid. Keep the aspect and limit the supersampled canvas.
+    image = picture(name, model, palette, spec["cells"], cell_px=32 if name == "station_core" else CELL_PX)
     OUT.mkdir(parents=True, exist_ok=True)
     image.save(OUT / f"{name}.png", optimize=True)
     pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731

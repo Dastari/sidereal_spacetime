@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { STATION_CORE_PLAN } from "@sidereal/content/prefabs";
+import {
+  withEconomyFactors,
+  economySettings,
+} from "@sidereal/content/economy-factors";
+import { materialWorth } from "@sidereal/content/item-sources";
+import { editVessel, PLAYER_PROFILE } from "./vessel-edit";
+import { shipOrder } from "./ship-order";
 import { materialCredits } from "@sidereal/content/ship-materials";
 import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
@@ -164,4 +172,34 @@ it("counts the crate a ship came with once, so that free crates put into it neve
     expect(pays(id, "cargo-crate-large", "cargo-crate-large"), id).toBe(full);
     expect(pays(id, "cargo-crate-quarter"), id).toBeLessThanOrEqual(full);
   }
+});
+
+it("selling a fabricated core and its extensions cannot buy back the inputs", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    cost = materialWorth({ id: "station-core" })!;
+  const sell = (doc: typeof STATION_CORE_PLAN) =>
+    usedShip(doc, catalog, { components: [], voxels: [] }, [
+      "cargo-crate-large",
+    ]).credits;
+  const core = sell(STATION_CORE_PLAN);
+  expect(core).toBe(Math.floor(cost * 0.75));
+  const share = economySettings.get("setting:resale:crafted")!;
+  expect(
+    withEconomyFactors({ [share.id]: { price: share.factor(0.5) } }, () =>
+      sell(STATION_CORE_PLAN),
+    ),
+  ).toBe(Math.floor(cost / 2));
+  const added = editVessel(
+    STATION_CORE_PLAN,
+    [{ do: "hull-add", cell: [14, 0] }],
+    { catalog, profile: PLAYER_PROFILE },
+  );
+  if (!added.ok) throw Error(added.problems[0].text);
+  const price = materialCredits(
+    shipOrder(STATION_CORE_PLAN, added.document, catalog).needs,
+  );
+  const total = sell(added.document);
+  expect(total).toBeGreaterThan(core);
+  expect(total).toBeLessThanOrEqual(Math.floor((cost + price) * 0.75));
+  expect(total - core).toBeLessThan(price);
 });

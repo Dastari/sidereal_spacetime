@@ -866,7 +866,6 @@ function applyDamagedScrapRule(
   back: Bill,
 ) {
   const { db } = ctx;
-  const station = isOwnStation(db, shipId);
   for (const piece of order.comesOut) {
     if (piece.kind === "furniture") continue;
     const pieceKey = `mount:${piece.id}`;
@@ -875,11 +874,6 @@ function applyDamagedScrapRule(
     const hasShed = Object.keys(shed).length > 0;
     if (!dmg && !hasShed) continue;
 
-    if (station) {
-      if (dmg) db.shipComponentDamage.id.delete(dmg.id);
-      if (hasShed) forgetShed(db, shipId, pieceKey);
-      continue;
-    }
     // Damaged component cannot come back as an intact finished part.
     const itemId = shipPartItemId(piece.what);
     if ((back[itemId] ?? 0) > 0) {
@@ -922,11 +916,10 @@ function applyDamagedScrapRule(
       const pieceKey = `hull:${cmd.cell[0]},${cmd.cell[1]}`;
       removedCells.add(pieceKey);
       const shed = pieceShed(db, shipId, pieceKey);
-      if (!station)
-        for (const [id, n] of Object.entries(shed)) {
-          const sub = Math.min(n, back[id] ?? 0);
-          if (sub > 0) addBill(back, { [id]: sub }, -1);
-        }
+      for (const [id, n] of Object.entries(shed)) {
+        const sub = Math.min(n, back[id] ?? 0);
+        if (sub > 0) addBill(back, { [id]: sub }, -1);
+      }
       if (Object.keys(shed).length) forgetShed(db, shipId, pieceKey);
     }
   }
@@ -982,6 +975,29 @@ export const cratesAboard = (db: Db, shipId: string): CrateAboard[] =>
       ? [{ label, rect: [x, y, x + size.width, y + size.height] as const }]
       : [];
   });
+
+const HAND_WORK_REASON = "Return aboard to continue building by hand.";
+
+/** Freeze hand work on the last disconnect, even if its owner returns before the next wake. */
+export function pauseHandWork(
+  ctx: Context,
+  actor: { id: string; shipId: string },
+) {
+  if (!actor.shipId) return;
+  const work = ctx.db.shipBuildQueue.shipId.find(actor.shipId);
+  if (
+    work?.characterId === actor.id &&
+    work.droneCount === 0 &&
+    work.status === "active"
+  )
+    pauseQueue(
+      ctx,
+      work,
+      "paused_occupied",
+      HAND_WORK_REASON,
+      ctx.timestamp.microsSinceUnixEpoch,
+    );
+}
 
 /** Pauses a build queue while preserving exact remaining time on the current piece. */
 export function pauseQueue(
@@ -1128,7 +1144,7 @@ function queueBlocker(
         ? undefined
         : {
             status: "paused_occupied",
-            reason: "Return aboard to continue building by hand.",
+            reason: HAND_WORK_REASON,
           };
     const bay = shipBayDrones(ctx, shipId);
     if (bay.problem) {

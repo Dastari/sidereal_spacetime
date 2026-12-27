@@ -9,7 +9,8 @@ import {
 } from "@sidereal/content/cargo-containers";
 import { perEconomy } from "@sidereal/content/economy-factors";
 import type { Bill } from "@sidereal/content/industry-core";
-import { prefabById } from "@sidereal/content/prefabs";
+import { materialWorth } from "@sidereal/content/item-sources";
+import { STATION_CORE_PLAN, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabStats,
@@ -191,6 +192,27 @@ function countedCrate(
   const most = [...aboard].sort((a, b) => kg(b) - kg(a))[0]!;
   return crateMaterials(kg(most) < kg(came) ? most : came);
 }
+/** The core is one crafted item, not a collection of separately purchased ship parts.
+ * The initial crate and installed kit come with it. Pay only the net change since deployment
+ * at the ship rate, including deductions for missing or damaged parts. No sale history needed. */
+function buyBack(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  bill: Bill,
+) {
+  const value = materialCredits(bill);
+  if (doc.id !== STATION_CORE_PLAN.id) return Math.floor(BUY_BACK.ship * value);
+  const { built, parts } = shipMaterials(STATION_CORE_PLAN, catalog);
+  const crate = firstCrate(STATION_CORE_PLAN);
+  const initial =
+    materialCredits(built) +
+    materialCredits(parts) +
+    (crate ? materialCredits(crateMaterials(crate)) : 0);
+  const core = BUY_BACK.crafted * (materialWorth({ id: "station-core" }) ?? 0);
+  const capped = Math.min(BUY_BACK.ship * initial, core);
+  return Math.max(0, Math.floor(capped + BUY_BACK.ship * (value - initial)));
+}
+
 /** As it stands there now, with every change its owner made (#1036). A part in a ship may have been
  * made by its owner, so it counts as its material, like everything that players make. */
 export function usedShip(
@@ -232,7 +254,7 @@ export function usedShip(
   return {
     bill,
     whole: known.mounts.filter(({ id }) => !harmed.has(`mount:${id}`)),
-    credits: Math.floor(BUY_BACK.ship * materialCredits(bill)),
+    credits: buyBack(doc, catalog, bill),
   };
 }
 

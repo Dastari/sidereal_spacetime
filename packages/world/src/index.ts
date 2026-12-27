@@ -1785,6 +1785,8 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);

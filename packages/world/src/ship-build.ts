@@ -267,8 +267,11 @@ export function shipInBerth(
         column === "deck" ? "deckId" : column,
         column === "deck" ? decks[0]!.id : shipId,
       ).length
-    )
+    ) {
+      if (table === "constructionPassengerVisit" && isOwnStation(db, shipId))
+        fail("Wait for guests to leave the station before building");
       fail("This ship cannot be changed here");
+    }
   const design = namedShip(readShipPrefab(document.prefab.document), ship.name);
   if (design.id === "ind.s.station-core" && isOwnStation(db, shipId))
     design.sizeClass = hullPlanStatusFor(ctx, actor.id).highestPlan;

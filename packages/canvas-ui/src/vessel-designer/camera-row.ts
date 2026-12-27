@@ -14,13 +14,16 @@ export interface DesignerCameraProps {
   /** The pipes and cables under the floor. */
   readonly floor?: () => void;
 }
+export const cameraRowHeight = (ui: CanvasUI) =>
+  (ui.pointerType === "touch" ? 44 : 36) + 12;
+
 /** The camera for people who do not know the keys, in the upper corner of the picture. */
 export function drawDesignerCamera(
   ui: CanvasUI,
   area: Rect,
   p: DesignerCameraProps,
 ) {
-  const size = ui.pointerType === "touch" ? 44 : 36,
+  const size = cameraRowHeight(ui) - 12,
     row = [
       ["left", "rotate-cw", "Turn the ship left", "Q", p.turnLeft],
       ["right", "rotate-ccw", "Turn the ship right", "E", p.turnRight],

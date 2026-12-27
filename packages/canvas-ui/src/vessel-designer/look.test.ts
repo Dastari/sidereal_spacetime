@@ -39,7 +39,13 @@ test("the look has a page of its own beside the parts, and says what was chosen"
     });
   f.paint();
   expect(f.has("designer-colours-b")).toBe(false);
+  const ink = vi.spyOn(f.ui, "text");
   f.click("designer-sides-look");
+  const { x, w } = f.find("designer-emblem-none").rect;
+  const none = ink.mock.calls.find(([label]) => label === "None");
+  expect(none).toBeDefined();
+  expect(none![1]).toBeGreaterThan(x);
+  expect(none![1] + 4 * 7).toBeLessThan(x + w);
   expect(turned).toHaveBeenCalledWith("look");
   f.click("designer-colours-b");
   f.click("designer-colours-a");

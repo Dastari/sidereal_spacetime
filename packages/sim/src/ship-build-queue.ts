@@ -1,3 +1,4 @@
+import { OWN_STATION } from "@sidereal/content/own-station";
 import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 /**
  * Pure rules and timing for the drone build queue (#940, #986).
@@ -686,6 +687,10 @@ export function buildQueueSteps(
       distanceM,
       options?.fleet,
     );
+    // Keep drone trips and charge cycles intact. Only the station clock scales.
+    const wallMicros = before.station
+      ? BigInt(Math.round(Number(durationMicros) * OWN_STATION.buildTime))
+      : durationMicros;
     workUsed += workSeconds;
     steps.push({
       kind,
@@ -695,7 +700,7 @@ export function buildQueueSteps(
       trips,
       distanceM,
       workSeconds,
-      durationMicros: durationMicros.toString(),
+      durationMicros: wallMicros.toString(),
       materialBill,
       backBill,
       ...(Object.keys(keepBill).length ? { keepBill } : {}),
