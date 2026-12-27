@@ -86,6 +86,8 @@ export const characterJob = table(
     updatedMicros: t.i64(),
     /** How many of these were paid. */
     paidCount: t.u32(),
+    reserved: t.u64().default(0n),
+    reason: t.string().default(""),
   },
 );
 
@@ -113,4 +115,6 @@ export const ownJobProjection = t.row("OwnJob", {
   y: t.f64(),
   /** When the next one can be taken. */
   readyMicros: t.i64(),
+  reserved: t.u64(),
+  reason: t.string(),
 });

@@ -21,6 +21,7 @@ import {
 
 type Point = { x: number; y: number };
 type StationRow = Point & {
+  routes?: ChartStation["routes"];
   stationId: string;
   systemId: string;
   planId: string;
@@ -86,6 +87,7 @@ export function placesOf(
         id: row.stationId,
         name: row.name,
         kind: "station" as const,
+        routes: row.routes,
         x: middleOf(row).x,
         y: middleOf(row).y,
       })),

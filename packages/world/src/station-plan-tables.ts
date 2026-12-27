@@ -112,6 +112,13 @@ export const stationVisit = table(
   },
 );
 export const visibleStationProjection = t.row("StationInView", {
+  routes: t.array(
+    t.object("StationRouteReport", {
+      route: t.string(),
+      lastRaid: t.i64(),
+      previousRaid: t.i64(),
+    }),
+  ),
   stationId: t.string().primaryKey(),
   planId: t.string(),
   planRevision: t.u32(),

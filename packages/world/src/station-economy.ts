@@ -14,6 +14,7 @@ import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   SHOP_TERMS,
+  ROUTE_SAFETY,
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_STOCK,
@@ -271,7 +272,7 @@ export function setUpShelves(ctx: Context, stationId: string, planId: string) {
 type Delivery = NonNullable<
   ReturnType<Context["db"]["stationDelivery"]["id"]["find"]>
 >;
-const deliveryId = (stationId: string, route: DeliveryRoute) =>
+export const deliveryId = (stationId: string, route: DeliveryRoute) =>
   JSON.stringify([stationId, route]);
 /** Names one visit of one ship. */
 const visitOf = ({ id, arrivesMicros }: Delivery) => `${id}@${arrivesMicros}`;
@@ -324,8 +325,22 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
   ]);
   return { ...delivery, loaded: true, short, goods: JSON.stringify(goods) };
 }
-/** Its ship is lost with everything aboard (#1441): nothing comes before the next visit. Returns what it
- * carried, once. */
+
+/** On a loss skip at most one sailing. The next normal arrival restores the timetable. */
+function afterLoss(row: Delivery, now: bigint) {
+  const route = row.route as DeliveryRoute;
+  const next = nextVisit(
+    route,
+    row.arrivesMicros > now ? row.arrivesMicros : now,
+  );
+  if (!ROUTE_SAFETY.enabled) return { arrivesMicros: next };
+  return {
+    lastRaid: now,
+    previousRaid: row.lastRaid ?? 0n,
+    funded: false,
+    arrivesMicros: ROUTE_SAFETY.skip ? nextVisit(route, next) : next,
+  };
+}
 function recordLoss(ctx: Context, row: Delivery) {
   const goods = parseCargo(row.goods);
   record(
@@ -342,7 +357,7 @@ export function loseDelivery(ctx: Context, id: string): Cargo {
   const goods = recordLoss(ctx, row);
   ctx.db.stationDelivery.id.update({
     ...row,
-    arrivesMicros: nextVisit(row.route as DeliveryRoute, row.arrivesMicros),
+    ...afterLoss(row, micros(ctx)),
     loaded: false,
     goods: "[]",
     short: "",
@@ -507,6 +522,9 @@ function visit(
     flown: false,
     safeTrips,
     robbedLast,
+    lastRaid: old?.lastRaid ?? 0n,
+    previousRaid: old?.previousRaid ?? 0n,
+    funded: old?.funded ?? false,
     loaded: false,
     goods: "[]",
     short: "",
@@ -520,7 +538,7 @@ function visit(
       row.arrivesMicros;
     if (!sent && robbed(ctx, row, planId)) {
       recordLoss(ctx, row);
-      row = next(0, true);
+      row = { ...next(0, true), ...afterLoss(row, now) };
     } else {
       const shipment = row.loaded ? row : load(ctx, row, planId);
       unload(ctx, shipment, planId);

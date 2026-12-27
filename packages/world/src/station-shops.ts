@@ -904,7 +904,13 @@ export function visibleStationDeliveries(ctx: ReadContext) {
       goods,
       short,
       robbedLast,
+      lastRaid,
+      previousRaid,
+      funded,
     }) => ({
+      lastRaid,
+      previousRaid,
+      funded,
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,

@@ -333,3 +333,31 @@ export const PIRATE_LOOT = tunedRow(
     fallback: ["Build time without loot", "×", 0.1, 10, 2],
   },
 );
+
+export const ROUTE_SAFETY = tunedRow(
+  "route-safety",
+  "Route safety",
+  {
+    enabled: 1,
+    dangerHours: 24,
+    memoryHours: 72,
+    skip: 1,
+    patrol: 600,
+    escort: 900,
+    escortMinutes: 20,
+    guardM: 900,
+    premium: 0.25,
+  },
+  {
+    enabled: ["Route safety (0 off, 1 on)", "switch", 0, 1],
+    dangerHours: ["Danger after a robbery", "h", 1, 72],
+    memoryHours: ["Remember robberies", "h", 1, 168],
+    skip: ["Skip a departure after a loss", "switch", 0, 1],
+    patrol: ["Route patrol pay", "cr", 1, 10000],
+    escort: ["Escort pay", "cr", 1, 10000],
+    escortMinutes: ["Offer escort before arrival", "min", 3, 60],
+    guardM: ["Escort range from station", "m", 400, 1800],
+    premium: ["Dangerous haul bonus", "share", 0, 1, 2],
+  },
+  true,
+);

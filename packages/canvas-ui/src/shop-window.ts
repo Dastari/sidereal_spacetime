@@ -810,20 +810,28 @@ export function createShopWindow(
             },
           ]
         : []),
-      view.faction
-        ? {
-            id: "jobs",
-            label: "Jobs",
-            icon: iconPainter("waypoint"),
-            count:
-              view.jobs?.filter((j) => j.state === "done").length || undefined,
-          }
-        : {
-            id: "sell",
-            label: "Sell",
-            icon: iconPainter("credits"),
-            count: view.resale.length,
-          },
+      ...(view.faction || view.jobs?.length
+        ? [
+            {
+              id: "jobs",
+              label: "Jobs",
+              icon: iconPainter("waypoint"),
+              count:
+                view.jobs?.filter((j) => j.state === "done").length ||
+                undefined,
+            },
+          ]
+        : []),
+      ...(!view.faction
+        ? [
+            {
+              id: "sell",
+              label: "Sell",
+              icon: iconPainter("credits"),
+              count: view.resale.length,
+            },
+          ]
+        : []),
       ...(view.orders
         ? [
             {

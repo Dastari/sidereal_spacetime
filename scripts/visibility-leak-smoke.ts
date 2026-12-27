@@ -133,6 +133,8 @@ const PRIVATE_TABLES = [
   "station_state",
   "supply_stock",
   "pirate_base",
+  "station_delivery",
+  "character_job",
   "station_screen_pick",
   "station_screen_watch",
   "station_screen_room",

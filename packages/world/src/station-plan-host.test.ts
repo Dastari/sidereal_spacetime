@@ -75,6 +75,7 @@ beforeEach(() => {
     constructionPilotSeat: table("characterId"),
     couchSeat: table("characterId"),
     station: table("shipId"),
+    stationDelivery: table("id"),
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     transitGateStructure: table("gateId", { by_system: "systemId" }),
     stationHatch: table("key", { by_station: "stationId" }),
@@ -279,7 +280,16 @@ test("answers where a person is and what is in reach", () => {
 test("hides a station until its stage allows it, and measures the way to it", () => {
   expect(visibleStations(as(0))).toEqual([]);
   db.stationTester.insert({ owner: owners[0], addedMicros: 1n });
-  expect(visibleStations(as(0))).toHaveLength(1);
+  db.stationDelivery.insert({
+    id: JSON.stringify(["keystone", "supply"]),
+    route: "supply",
+    lastRaid: 10n,
+    previousRaid: 0n,
+    goods: "private",
+  });
+  expect(visibleStations(as(0))[0]?.routes).toEqual([
+    { route: "supply", lastRaid: 10n, previousRaid: 0n },
+  ]);
   expect(visibleStations(as(1))).toEqual([]);
   const host = db.stationPlanHost.stationId.find("keystone");
   db.stationPlanHost.stationId.update({ ...host, stage: "off" });

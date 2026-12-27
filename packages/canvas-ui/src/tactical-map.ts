@@ -1,3 +1,5 @@
+import { routeDanger } from "@sidereal/sim/route-danger";
+import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
 import { fixedPicture } from "./ink";
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { chartWells, orbits, drawOrbits, gridStroke } from "./chart-gravity";
@@ -55,7 +57,9 @@ export type ChartContact = Point & {
   distant?: boolean;
   hull?: HTMLCanvasElement;
 };
+
 export type ChartStation = {
+  routes?: readonly { route: string; lastRaid: bigint; previousRaid: bigint }[];
   id: string;
   name: string;
   /** station: a ship can dock there. owned: the small station of a player. */
@@ -1362,6 +1366,25 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         lines: [
           { words: ps.name, name: true, size: 14, color: palette.gold },
           { words: range(ship, ps), size: 13 },
+          ...(ROUTE_SAFETY.enabled ? (ps.routes ?? []) : []).map((row) => {
+            const danger = routeDanger(row, BigInt(Date.now()) * 1000n);
+            const label =
+              row.route === "supply"
+                ? "Supply"
+                : row.route === "parts"
+                  ? "Parts"
+                  : "Metal";
+            return {
+              words: label + " · " + danger,
+              size: 13,
+              color:
+                danger === "Dangerous"
+                  ? palette.red
+                  : danger === "Watched"
+                    ? palette.gold
+                    : palette.green,
+            };
+          }),
         ],
       });
     }

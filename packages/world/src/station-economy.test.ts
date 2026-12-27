@@ -1,3 +1,4 @@
+import { routeDanger } from "@sidereal/sim/route-danger";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -132,6 +133,14 @@ describe("shop economy on the server", () => {
     expect(trips()).toHaveLength(1);
     expect(writes).toHaveBeenCalledTimes(1);
     expect(delivery()).toMatchObject({ safeTrips: 0, robbedLast: true });
+    const lost = delivery();
+    expect(lost.arrivesMicros - now).toBeGreaterThan(DAY / 4n);
+    expect(routeDanger(lost, now)).toBe("Dangerous");
+    expect(routeDanger(lost, now + DAY)).toBe("Watched");
+    expect(routeDanger(lost, now + 3n * DAY)).toBe("Quiet");
+    withEconomyFactors({ "setting:route-safety:enabled": { price: 0 } }, () =>
+      expect(routeDanger(lost, now)).toBe("Quiet"),
+    );
     expect(db.pirateBase.id.find("gregale").stock).toBeGreaterThan(2);
     for (let i = 0; i < 9; i++) step(DAY / 4n);
     for (let i = 0; i < 100; i++) {
@@ -149,6 +158,8 @@ describe("shop economy on the server", () => {
     step();
     expect(writes).not.toHaveBeenCalled();
     for (let h = 0; h < 24; h++) step(60n * MINUTE);
+    // Four supply visits per destination plus loading and unloading both daily routes.
+    expect(visits).toHaveBeenCalledTimes(4 * (1 + DEPOT_IDS.size) + 4);
     const loads = visits.mock.calls.filter(
       ([row]: any) => row.loaded && row.goods !== "[]",
     );

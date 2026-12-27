@@ -325,6 +325,21 @@ export async function stationSmoke(
     assert.equal(planId, "keystone");
     assert.equal(stranger!.c.db.visibleStations.count(), 0n);
     await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
+    // Keep the same subscription. Losing permission removes the whole report.
+    for (const allowed of [true, false]) {
+      operator(
+        "operator_set_station_tester",
+        JSON.stringify("route-report-" + allowed),
+        JSON.stringify(stranger!.actor().id),
+        String(allowed),
+      );
+      await wait(
+        () =>
+          !!stranger!.c.db.visibleStations.stationId.find(stationId)?.routes ===
+          allowed,
+        "station route reports follow tester access",
+      );
+    }
     // Nobody is taken from a ship to the station any more: they dock or float across (#772).
     await assert.rejects(a!.c.reducers.enterStation({ stationId }), /Dock/);
 

@@ -157,6 +157,7 @@ const SECTIONS: Record<string, readonly string[]> = {
   Supply: [
     "Supply origins",
     "Pirate supplies",
+    "Route safety",
     "Deliveries",
     "Workshop deliveries",
     "Station smelter",

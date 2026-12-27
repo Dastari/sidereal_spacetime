@@ -15,6 +15,9 @@ import {
   cargoContainerSpec,
   findStackedCargoAbove,
 } from "@sidereal/sim/cargo-containers";
+import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
+import { routeOf } from "@sidereal/sim/station-economy";
+import { routeDanger } from "@sidereal/sim/route-danger";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { npcId } from "@sidereal/content/npcs";
@@ -47,6 +50,7 @@ import { insertShipStock } from "./ship-cargo-operator";
 import { ownShipsHere } from "./ship-cargo-sale";
 import { crateOnGrid } from "./ship-stores-fit";
 import {
+  deliveryId,
   moveStock,
   shopPurse,
   stockedShelves,
@@ -160,15 +164,29 @@ const offersNow = (ctx: Context) => {
             : sum,
         0,
       ),
-  ).map((offer) => ({
-    ...offer,
-    id: JSON.stringify([
-      offer.fromStation,
-      offer.toStation,
-      offer.definitionId,
-      offer.quantity,
-    ]),
-  }));
+  ).flatMap((offer) => {
+    const route = routeOf({}, offer);
+    const delivery = ctx.db.stationDelivery.id.find(
+      deliveryId(offer.toStation, route),
+    );
+    const credits =
+      delivery && routeDanger(delivery, now) === "Dangerous"
+        ? Math.floor(offer.credits * (1 + ROUTE_SAFETY.premium))
+        : offer.credits;
+    if (BigInt(credits) > shopPurse(ctx, offer.toStation, now)) return [];
+    return [
+      {
+        ...offer,
+        credits,
+        id: JSON.stringify([
+          offer.fromStation,
+          offer.toStation,
+          offer.definitionId,
+          offer.quantity,
+        ]),
+      },
+    ];
+  });
 };
 /** What waits at the counters now. Writes only what is different. */
 function setOffers(ctx: Context) {
