@@ -100,9 +100,9 @@ void main(){
     // then, a hard hit several times.
     float often=floor(t/0.7),seldom=floor(t/2.4);
     float into=fract(t/2.4)*2.4-0.2-1.5*hash(vec2(seldom,3.0));
-    float hiccup=smoothstep(0.0,0.06,into)*(1.0-smoothstep(0.12,0.42,into))*max(smoothstep(0.1,0.42,place.x)*0.6,stun*0.4);
+    float hiccup=smoothstep(0.0,0.06,into)*(1.0-smoothstep(0.12,0.42,into))*max(smoothstep(0.13,0.2,place.x)*0.55,stun*0.4);
     float jolt=pow(sin(3.14159*fract(t/0.7)),0.7)*smoothstep(0.28,0.55,place.x);
-    float hit=storm.z*moves,fault=mix(0.22*max(smoothstep(0.1,0.5,place.x),stun*0.4),max(hiccup,jolt),moves);
+    float hit=storm.z*moves,fault=mix(0.22*max(smoothstep(0.13,0.35,place.x),stun*0.4),max(hiccup,jolt),moves);
     float seed=hit>=fault?storm.w:jolt>=hiccup?often:seldom+0.5;
     float power=max(hit,fault);
     vec2 heart=hit>=fault?storm.xy:vec2(0.5+0.7*(hash(vec2(seed,1.7))-0.5),0.5+0.7*(hash(vec2(seed,4.1))-0.5));
