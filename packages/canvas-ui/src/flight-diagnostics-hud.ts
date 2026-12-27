@@ -1,3 +1,4 @@
+import { helmLine } from "./helm-strip";
 import type { GameUIState } from "./index";
 import { visualStateEqual } from "./toolkit";
 
@@ -31,6 +32,8 @@ export function flightHudPixels(s: GameUIState) {
       s.stationNotice?.kind === "hazard"
         ? [s.stationNotice.title, s.stationNotice.stage]
         : s.stationNotice,
+    // The line under the name of the ship: fuel and power get there only when they run low.
+    helmLine: ship && helmLine(ship, s.shipTrouble),
     shipHud: ship && {
       ...ship,
       grid: grid && [

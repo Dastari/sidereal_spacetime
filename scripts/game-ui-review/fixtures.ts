@@ -382,6 +382,29 @@ export const states: Record<string, GameUIState> = {
     speed: 1300.5,
     shipHud: { ...ship, cruiseActive: true, cruiseSpeed: 1300.5 },
   },
+  /** The ship flies by itself: the goal, the time left and how much of the way is done. */
+  autopilot: {
+    ...helm,
+    speed: 212.4,
+    tactical: { ...helm.tactical!, active: true },
+    shipHud: {
+      ...ship,
+      cruiseActive: true,
+      autopilot: "Keystone · 40 s left",
+      route: { goal: "Keystone", left: "40 s", progress: 0.72 },
+    },
+  },
+  /** The supercruise field runs up, and holds. */
+  charging: {
+    ...helm,
+    speed: 48_000,
+    shipHud: { ...ship, cruiseActive: true, transitSpeed: 48_000 },
+  },
+  transit: {
+    ...helm,
+    speed: 200_000,
+    shipHud: { ...ship, cruiseActive: true, transitSpeed: 200_000 },
+  },
   missiles,
   /** A gate and a station selected, and damage. */
   gate: { ...helm, objectDetails: selected(GATE, "Bise", "Jump gate") },
