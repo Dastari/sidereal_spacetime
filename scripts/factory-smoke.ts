@@ -51,11 +51,23 @@ async function moveItem(
     db.ownReachableCargoItems.id.find(id)!.revision;
   const from = (db.ownInventoryItems.id.find(itemId) ??
     db.ownReachableCargoItems.id.find(itemId))!.containerId;
+  // A drop onto a matching stack may succeed with part of the source still
+  // in the pack. This check moves whole stacks, so aim at empty cells.
+  const occupied = [
+    ...db.ownInventoryItems.iter(),
+    ...db.ownReachableCargoItems.iter(),
+  ];
   let refusal: unknown;
   for (const box of to)
     for (let y = 0; y < box.height; y++)
       for (let x = 0; x < box.width; x++)
         try {
+          if (
+            occupied.some(
+              (i) => i.containerId === box.id && i.x === x && i.y === y,
+            )
+          )
+            continue;
           return await reducers.transferScopedCargoItem({
             operationId: crypto.randomUUID(),
             itemId,
@@ -76,7 +88,9 @@ async function moveItem(
   assert.fail(`not moved: ${String(refusal)}`);
 }
 const carriedGrids = ({ db }: Connection) =>
-  [...db.ownInventoryContainers.iter()].filter(({ kind }) => kind === "grid");
+  [...db.ownInventoryContainers.iter()].filter(
+    ({ kind, carried }) => carried && kind === "grid",
+  );
 
 /** The player builds with what that line makes (#699): a crate, then a smelter in
  * the other cargo wing. It works by hand, and goes away again for its full price. */
