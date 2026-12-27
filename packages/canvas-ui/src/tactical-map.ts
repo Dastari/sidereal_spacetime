@@ -36,7 +36,7 @@ import {
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
 import { NAME_RANK, writeNames, type ChartName } from "./tactical-map-names";
-import { memoryLook, type Remembered } from "./chart-memory";
+import { ago, memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -1257,9 +1257,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         id,
         asteroid: true,
         name: "Giant asteroid",
-        note:
-          "Seen " +
-          new Date(Number(seenMicros / 1000n)).toISOString().slice(0, 10),
+        note: "Seen " + ago(Date.now() / 1000 - Number(seenMicros) / 1e6),
       })),
     ];
   }
@@ -2032,7 +2030,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ...{ id: "body:" + id, rank: NAME_RANK.body, first: "under" },
                 ...{ at: pixel, gap: radius + 10, width: 110 },
                 lines: [
-                  { words: name + (nearby ? "  +" + nearby : ""), size: 13 },
+                  {
+                    words: nameText(name) + (nearby ? "  +" + nearby : ""),
+                    size: 13,
+                  },
                 ],
               });
             if (goal) {

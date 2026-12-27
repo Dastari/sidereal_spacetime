@@ -4,7 +4,7 @@
  */
 import { helmStripRect } from "./helm-strip";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, type KitTone } from "./kit/display/text";
+import { drawText, nameText, type KitTone } from "./kit/display/text";
 import { drawListRow } from "./kit/data/list-row";
 import { scrollState, scrollView } from "./kit/overlays/parts";
 import type { Rect } from "./layout";
@@ -70,7 +70,7 @@ export function drawCommsRows(
         h,
       },
       {
-        title: name,
+        title: nameText(name),
         detail: state ? `${kind} · ${state.text}` : kind,
         icon: (ui, r, color) => drawIcon(ui, r, icon, { color }),
         iconTone: state?.tone,

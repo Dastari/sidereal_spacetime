@@ -200,7 +200,7 @@ export function createControlsMenu(ui: CanvasUI) {
   /** Draws the page and returns its height. */
   return (r: Row, controls: PlayerControls) => {
     const { bindings } = controls;
-    const device = shown ?? controls.device;
+    const device = shown ?? (ui.phone ? "touch" : controls.device);
     let y = r.y;
     drawSectionHeading(ui, { ...r, y, h: HEADING }, "Keys and buttons");
     y += HEADING + 12;

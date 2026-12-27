@@ -1,5 +1,6 @@
 /** Everything the game says at the helm and on foot without being asked, as messages for the one line
  * (`message-line.ts`). Whoever adds a message adds it here, and nowhere else on the screen. */
+import { ago } from "./chart-memory";
 import type { ContextNotice } from "./context-notice";
 import { nameText } from "./kit/display/text";
 import type { Message } from "./message-line";
@@ -61,8 +62,16 @@ export function gameMessages(s: MessageSources): Message[] {
   if (s.rescue) {
     const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
     out.push({
-      ...{ id: "rescue", icon: "oxygen", rank: 2, folds: true },
-      ...{ tone: "warning", title: "No air aboard" },
+      ...(s.rescue.air
+        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+        : ({
+            id: "rescue",
+            icon: "oxygen",
+            rank: 2,
+            folds: true,
+            tone: "warning",
+          } as const)),
+      title: s.rescue.air ? text.title : "No air aboard",
       text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
       action:
         s.rescue.tow === "offer" && s.callTow
@@ -77,7 +86,7 @@ export function gameMessages(s: MessageSources): Message[] {
   if (s.error)
     out.push({
       ...{ id: "error:" + s.error, icon: "error", rank: 2, tone: "danger" },
-      ...{ text: s.error, hide: s.dismissError },
+      ...{ text: s.error, answer: true, hide: s.dismissError },
     });
   if (s.notice) {
     const { title, lines, short, ...more } = s.notice,
@@ -92,9 +101,7 @@ export function gameMessages(s: MessageSources): Message[] {
     out.push({
       ...{ id: "attack:" + id, icon: "siren", tone: "danger" },
       title: "Station attacked",
-      text: `${nameText(name)}, ${new Date(startedMs).toLocaleString([], {
-        ...{ dateStyle: "short", timeStyle: "short" },
-      })}`,
+      text: `${nameText(name)}, ${ago((Date.now() - startedMs) / 1000)}`,
       ...{ hide: read, action: map },
     });
   }
