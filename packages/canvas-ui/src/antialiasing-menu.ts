@@ -65,7 +65,7 @@ export function drawAntialiasingMenu(
       blocked: controls ? undefined : "Not available on this device.",
       controlWidth: 372,
       control: (box) =>
-        drawSegmented(ui, "graphics-aa", box, {
+        (ui.phone?.graphicChoices ?? drawSegmented)(ui, "graphics-aa", box, {
           label: "Antialiasing",
           options: modes.map(([value, label]) => ({
             value,
@@ -93,17 +93,22 @@ export function drawAntialiasingMenu(
         : "Only used with MSAA.",
       controlWidth: 200,
       control: (box) =>
-        drawSegmented(ui, "graphics-aa-samples", box, {
-          label: "MSAA samples",
-          options: (["2", "4", "8"] as const).map((value) => ({
-            value,
-            label: value + "×",
-          })),
-          value: String(state?.requested.samples ?? 4) as "2" | "4" | "8",
-          disabled: !controls || !sampled,
-          change: (value) =>
-            controls?.set({ samples: Number(value) as 2 | 4 | 8 }),
-        }),
+        (ui.phone?.graphicChoices ?? drawSegmented)(
+          ui,
+          "graphics-aa-samples",
+          box,
+          {
+            label: "MSAA samples",
+            options: (["2", "4", "8"] as const).map((value) => ({
+              value,
+              label: value + "×",
+            })),
+            value: String(state?.requested.samples ?? 4) as "2" | "4" | "8",
+            disabled: !controls || !sampled,
+            change: (value) =>
+              controls?.set({ samples: Number(value) as 2 | 4 | 8 }),
+          },
+        ),
     },
   );
   return y - r.y;

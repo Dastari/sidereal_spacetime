@@ -37,13 +37,18 @@ export function drawSettingRow(
 ) {
   const { label, reset, blocked } = props;
   const note = blocked ?? props.description;
-  const h = props.fieldControlHeight ?? fieldControlHeight(ui);
+  const phone = !!ui.phone;
+  const h = phone
+    ? Math.max(48, props.fieldControlHeight ?? 0)
+    : (props.fieldControlHeight ?? fieldControlHeight(ui));
   const wanted = props.controlWidth ?? 220;
   const beside = r.w >= wanted + 200;
-  const slot = reset ? (ui.pointerType === "touch" ? 44 : 32) : 0;
-  const textWidth = beside ? r.w - wanted - 20 - 38 : r.w - slot;
-  const lines = note ? ui.wrap(note, textWidth, 13, "body") : [];
-  const text = 18 + lines.length * 17;
+  const slot = reset ? (phone ? 48 : ui.pointerType === "touch" ? 44 : 32) : 0;
+  const resetSpace = phone ? 56 : 38;
+  const textWidth = beside ? r.w - wanted - 20 - resetSpace : r.w - slot;
+  const font = phone ? 14 : 13;
+  const lines = note ? ui.wrap(note, textWidth, font, "body") : [];
+  const text = Math.max(phone ? slot : 0, 18 + lines.length * 17);
   const body = beside ? Math.max(h, text) : text + 8 + h;
   const top = r.y + 9;
   let y = beside ? top + (body - text) / 2 : top;
@@ -54,7 +59,7 @@ export function drawSettingRow(
       line.trimEnd(),
       r.x,
       y,
-      13,
+      font,
       blocked ? palette.gold : uiTheme.colors.textMuted,
       textWidth,
       false,
@@ -69,7 +74,7 @@ export function drawSettingRow(
     drawBoxAction(
       ui,
       beside
-        ? { x: control.x - 38, y: control.y, w: 32, h }
+        ? { x: control.x - resetSpace, y: control.y, w: phone ? 48 : 32, h }
         : { x: r.x + r.w - slot, y: r.y, w: slot, h: slot },
       {
         id: `${id}-default`,

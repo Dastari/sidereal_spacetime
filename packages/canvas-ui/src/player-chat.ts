@@ -198,7 +198,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     if (!open) {
       const area = phone?.room(ui);
       const rect = area
-        ? { x: area.x, y: area.y + (area.h > area.w ? 94 : 58), w: 94, h: 46 }
+        ? { x: area.x, y: area.y + (area.h > area.w ? 94 : 58), w: 94, h: 48 }
         : { x: 16, y: bottom - 34, w: 142, h: 34 };
       drawButton(
         ui,
@@ -248,14 +248,14 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       })),
       change: pick,
     };
-    const compact = lower - upper < 240;
+
     const frame = () => {
       if (phone) {
-        return phone.frame(
+        return phone.chatPage(
           ui,
-          { id: "chat", title: "Chat", tabs: compact ? undefined : tabProps },
-          close,
           { x: 0, y: upper, w: ui.width, h: lower - upper },
+          close,
+          tabProps,
         );
       }
       const h = Math.min(350, bottom - 10),
@@ -281,6 +281,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       return { x: x + 10, y: y + 48, w: w - 20, h: h - 58 };
     };
     const r = frame();
+    if (!r) return;
     const bar = phone ? 48 : 40,
       y = r.y + r.h - bar;
     const hint = peer ? "To " + nameText(peer.name) : title(sending());
@@ -323,7 +324,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
           ui,
           "chat-" + id,
           id,
-          { x: r.x + (i * r.w) / 3, y, w: r.w / 3 - 4, h: bar },
+          { x: r.x + (i * (r.w + 8)) / 3, y, w: (r.w + 8) / 3 - 8, h: bar },
           run,
           { fontSize: 15 },
         );
@@ -344,7 +345,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         field,
         "Chat message",
         draft,
-        { x: r.x, y, w: r.w - 80, h: bar },
+        { x: r.x, y, w: r.w - 82, h: bar },
         (v) => {
           draft = v;
         },

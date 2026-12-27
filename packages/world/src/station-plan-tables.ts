@@ -64,7 +64,11 @@ export const stationPlanHost = table(
 /** Accounts that see a station before it is public. */
 export const stationTester = table(
   { name: "station_tester", public: false },
-  { owner: t.identity().primaryKey(), addedMicros: t.u64() },
+  {
+    owner: t.identity().primaryKey(),
+    addedMicros: t.u64(),
+    visitor: t.bool().default(false),
+  },
 );
 /** Who has found a station of stage "found", or was told of it. The key is the owner and the station. */
 export const stationFound = table(

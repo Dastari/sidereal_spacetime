@@ -1,3 +1,4 @@
+import { stationStaff } from "./station-staff";
 import {
   SenderError,
   type InferSchema,
@@ -127,7 +128,7 @@ export function computerAction(
   const { actions, doors } = controls(place, lock);
   if (action === "Sign in") {
     if (
-      !ctx.db.stationTester.owner.find(actor.owner) &&
+      !stationStaff(ctx.db, actor.owner) &&
       !areaRight(ctx, stationId, station.rooms.get(lock.room)!, actor.id) &&
       !validPass(ctx, actor.id, lock.target)
     )
