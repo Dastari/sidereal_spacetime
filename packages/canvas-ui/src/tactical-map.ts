@@ -14,6 +14,13 @@ import { hostile, type FactionRow } from "./factions";
 import { palette, type CanvasUI } from "./toolkit";
 import { exitBar, markerColors, objectiveStar } from "./edge-markers";
 import {
+  contactColor,
+  contactLook,
+  drawContactMark,
+  drawRoughPlace,
+  SENSOR_COLOR,
+} from "./contact-marks";
+import {
   createMapView,
   MAP_PAPER,
   mapPixel,
@@ -56,6 +63,11 @@ export type ChartContact = Point & {
   heading: number;
   distant?: boolean;
   hull?: HTMLCanvasElement;
+  /** What the scanner heard it by. */
+  channel?: string;
+  station?: boolean;
+  /** A ping still holds it in its light for so long (s). */
+  pingS?: number;
 };
 
 export type ChartPing = Point & {
@@ -131,6 +143,7 @@ export type Survey = {
       platform: boolean;
       station: boolean;
       channel: string;
+      pingS?: number;
     })[];
     gravity: (Point & { bodyId: string; kind: string })[];
   };
@@ -603,12 +616,18 @@ export function drawLeadAreas(
 
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
+/** A rock, a wreck and loose cargo belong to nobody. */
+const takesSides = (q: ChartContact) =>
+  ["ship", "station"].includes(contactLook(q).kind);
 const standing = (q: ChartContact) =>
-  q.faction +
-  "  ·  " +
-  (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
+  // Nobody knows whose it is, so nobody knows that it is neutral.
+  q.faction === "Unknown" && !q.hostile && !q.atWar
+    ? "Unknown"
+    : q.faction +
+      "  ·  " +
+      (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
 const contactTone = (q: ChartContact) =>
-  q.hostile || q.atWar ? palette.red : palette.muted;
+  q.hostile || q.atWar ? contactColor(true) : palette.muted;
 
 export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   let scope = "",
@@ -663,6 +682,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (view.moving) return String(performance.now());
     // A ping runs over the chart as smoothly as over the picture.
     if (actions.chartPings?.().length) return "ping" + performance.now();
+    // Its last marks go out block by block.
+    if (survey?.scanner?.echoes.some((echo) => echo.pingS !== undefined))
+      return "pinged" + Math.floor(performance.now() / 50);
     if (!actions.chartContacts) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
@@ -1047,8 +1069,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       if (radius < 1) continue;
       const { x, y } = chart.project(at),
         veil = c.createRadialGradient(x, y, radius * 0.72, x, y, radius);
-      veil.addColorStop(0, alpha(palette.blue, 0));
-      veil.addColorStop(1, alpha(palette.blue, 0.3 * light));
+      veil.addColorStop(0, alpha(SENSOR_COLOR, 0));
+      veil.addColorStop(1, alpha(SENSOR_COLOR, 0.3 * light));
       c.fillStyle = veil;
       c.beginPath();
       c.arc(x, y, radius, 0, Math.PI * 2);
@@ -1083,7 +1105,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   }
   function drawContact(q: ChartContact, at: Point, real: Point) {
     const c = ui.ctx,
-      tone = contactTone(q);
+      tone = contactColor(q.hostile || q.atWar);
+    if (q.distant) drawRoughPlace(c, real, view.camera.scale, tone);
     c.save();
     c.strokeStyle = tone;
     if (Math.hypot(real.x - at.x, real.y - at.y) > 1) {
@@ -1092,18 +1115,19 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.lineTo(at.x, at.y);
       c.stroke();
     }
-    c.translate(at.x, at.y);
-    if (q.distant) {
-      c.rotate(Math.PI / 4);
-      c.fillStyle = MAP_PAPER;
-      c.fillRect(-8, -8, 16, 16);
-      c.strokeRect(-8, -8, 16, 16);
-      c.fillStyle = tone;
-      c.fillRect(-3, -3, 6, 6);
-    } else {
+    if (q.distant)
+      drawContactMark(c, contactLook(q), at, {
+        paper: MAP_PAPER,
+        calm: ui.reducedMotion(),
+      });
+    else {
+      c.translate(at.x, at.y);
       c.rotate(-q.heading);
+      c.lineWidth = 2;
       c.fillStyle = MAP_PAPER;
       ring({ x: 0, y: 0 }, 14, tone);
+      c.fill();
+      c.fillStyle = alpha(tone, 0.24);
       c.fill();
       if (q.hull) c.drawImage(fixedPicture(q.hull), -12, -12, 24, 24);
       c.beginPath();
@@ -1732,12 +1756,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           : []),
       );
     const scan = id && contacts.get(id);
-    if (scan)
+    if (scan && takesSides(scan))
       entries.push({
         kind: "label",
         id: "faction",
         label: standing(scan),
         plain: true,
+      });
+    if (scan && scan.distant)
+      entries.push({
+        ...{ kind: "label", id: "rough", plain: true },
+        label: "Only a rough place",
       });
     if (id === "station" && actions.sentinelWaypoint)
       entries.push({
@@ -2066,7 +2095,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ...{ id, rank: NAME_RANK.ship, at: pixel, gap: 21, width: 164 },
                 lines: [
                   { words: q.name, name: true, size: 14 },
-                  { words: standing(q), size: 13, color: contactTone(q) },
+                  ...(takesSides(q)
+                    ? [{ words: standing(q), size: 13, color: contactTone(q) }]
+                    : []),
                 ],
               });
             }
