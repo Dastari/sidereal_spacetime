@@ -112,6 +112,8 @@ const OUTLINE = [
   [0.1, 0.72],
   [-0.8, 0.88],
 ] as const;
+/** Black paint is still seen: a black plate on a floor would look like a hole in it. */
+const LEAST = 0.03;
 /** A piece of armour that came off: thick, in the paint of its ship, burnt all along its edge. */
 export function tornPlate(
   middle: Vector3,
@@ -132,9 +134,9 @@ export function tornPlate(
     /** `lowest`: no corner of it goes below this. */
     add(s: Shape, [r, g, b]: Paint, light: number, lowest = -Infinity) {
       const tone = (k: number): Paint => [
-          r * light * k,
-          g * light * k,
-          b * light * k,
+          (r * light + LEAST) * k,
+          (g * light + LEAST) * k,
+          (b * light + LEAST) * k,
           1,
         ],
         layer = (points: readonly Vector3[], c: Paint) =>
