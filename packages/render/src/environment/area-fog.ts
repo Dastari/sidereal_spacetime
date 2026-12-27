@@ -186,6 +186,10 @@ void main(){
    vec2 core=smoothstep(vec2(w*2.),vec2(w*.4),m);
    vec2 glow=exp(-m/1.1)*.34+exp(-m/5.)*.13;
    float seen=fogThreads.w*fogSize.y*(1.-smoothstep(120.,420.,far));
+   // The part of its own slice that lies in front covers it. So it goes over from slice to slice without an
+   // edge, where the fog of the nearer one would begin or stop to cover it at once.
+   float share=.5+log(max(.0001,length(q-eye.xz)/max(.0001,length(fromEye.xz))))*length(fromEye)/thick;
+   seen*=pow(max(.001,1.-a),clamp(share,0.,1.));
    c+=(mix(fogThreads.rgb,vec3(1.),.78)*dot(core,some)*1.15+fogThreads.rgb*dot(glow,some))*seen;
   }
  }
