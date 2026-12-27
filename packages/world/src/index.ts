@@ -855,6 +855,9 @@ import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
+import { expirePasses } from "./station-lock-rights";
+import * as locks from "./station-locks";
+import * as lockTables from "./station-lock-tables";
 import * as stationWays from "./station-ways";
 import * as stationWaysTables from "./station-ways-tables";
 import {
@@ -1423,6 +1426,17 @@ const db = schema(
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
     stationRackTimer: stationRacksTables.stationRackTimer,
+    lockSession: lockTables.lockSession,
+    lockCircuit: lockTables.lockCircuit,
+    areaWarning: lockTables.areaWarning,
+    stationStanding: lockTables.stationStanding,
+    lockTaking: lockTables.lockTaking,
+    lockWork: lockTables.lockWork,
+    lockWear: lockTables.lockWear,
+    brokenLock: lockTables.brokenLock,
+    accessCard: lockTables.accessCard,
+    accessPass: lockTables.accessPass,
+    propertyLock: lockTables.propertyLock,
     stationDoorState: stationWaysTables.stationDoorState,
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
@@ -2668,6 +2682,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    expirePasses(ctx);
     chat.expireChat(ctx);
     playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);
@@ -6072,6 +6087,20 @@ export const leaveStation = db.reducer(
 export const useStationAirlock = db.reducer(
   { stationId: t.string() },
   auth.gameAction(alive(stationAirlock.useStationAirlock)),
+);
+export const ownLockPanel = db.view(
+  { name: "own_lock_panel", public: true },
+  t.array(lockTables.lockPanel),
+  auth.gameView(locks.ownLockPanel),
+);
+export const operateLock = db.reducer(
+  {
+    target: t.string(),
+    action: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(locks.operateLock)),
 );
 export const visibleStationDoors = db.view(
   { name: "visible_station_doors", public: true },

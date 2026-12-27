@@ -36,6 +36,20 @@ export const AbilityWait = __t.object("AbilityWait", {
 });
 export type AbilityWait = __Infer<typeof AbilityWait>;
 
+export const AccessCard = __t.object("AccessCard", {
+  itemId: __t.string(),
+  target: __t.string(),
+  until: __t.u64(),
+});
+export type AccessCard = __Infer<typeof AccessCard>;
+
+export const AccessPass = __t.object("AccessPass", {
+  id: __t.string(),
+  source: __t.string(),
+  until: __t.u64(),
+});
+export type AccessPass = __Infer<typeof AccessPass>;
+
 export const ActiveCharacterSession = __t.object("ActiveCharacterSession", {
   owner: __t.identity(),
   characterId: __t.string(),
@@ -213,6 +227,17 @@ export const AreaShipMotion = __t.object("AreaShipMotion", {
   pass: __t.string(),
 });
 export type AreaShipMotion = __Infer<typeof AreaShipMotion>;
+
+export const AreaWarning = __t.object("AreaWarning", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+  stage: __t.string(),
+  message: __t.string(),
+  until: __t.f64(),
+  forget: __t.f64(),
+});
+export type AreaWarning = __Infer<typeof AreaWarning>;
 
 export const ArenaBoard = __t.object("ArenaBoard", {});
 export type ArenaBoard = __Infer<typeof ArenaBoard>;
@@ -418,6 +443,11 @@ export const BodyWorldMotion = __t.object("BodyWorldMotion", {
   cellY: __t.i64(),
 });
 export type BodyWorldMotion = __Infer<typeof BodyWorldMotion>;
+
+export const BrokenLock = __t.object("BrokenLock", {
+  id: __t.string(),
+});
+export type BrokenLock = __Infer<typeof BrokenLock>;
 
 export const BrokenStationCamera = __t.object("BrokenStationCamera", {
   cameraId: __t.string(),
@@ -2878,6 +2908,63 @@ export const LifecycleOutbox = __t.object("LifecycleOutbox", {
 });
 export type LifecycleOutbox = __Infer<typeof LifecycleOutbox>;
 
+export const LockCircuit = __t.object("LockCircuit", {
+  id: __t.string(),
+  stationId: __t.string(),
+  kind: __t.string(),
+  localId: __t.string(),
+  until: __t.u64(),
+  sinceMicros: __t.u64(),
+});
+export type LockCircuit = __Infer<typeof LockCircuit>;
+
+export const LockPanel = __t.object("LockPanel", {
+  target: __t.string(),
+  label: __t.string(),
+  grade: __t.u8(),
+  status: __t.string(),
+  actions: __t.array(__t.string()),
+});
+export type LockPanel = __Infer<typeof LockPanel>;
+
+export const LockSession = __t.object("LockSession", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  target: __t.string(),
+  message: __t.string(),
+  until: __t.u64(),
+});
+export type LockSession = __Infer<typeof LockSession>;
+
+export const LockTaking = __t.object("LockTaking", {
+  itemId: __t.string(),
+  stationId: __t.string(),
+  characterId: __t.string(),
+  containerId: __t.string(),
+  until: __t.u64(),
+});
+export type LockTaking = __Infer<typeof LockTaking>;
+
+export const LockWear = __t.object("LockWear", {
+  itemId: __t.string(),
+  uses: __t.u32(),
+});
+export type LockWear = __Infer<typeof LockWear>;
+
+export const LockWork = __t.object("LockWork", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  target: __t.string(),
+  tool: __t.string(),
+  action: __t.string(),
+  phase: __t.string(),
+  step: __t.u8(),
+  steps: __t.u8(),
+  started: __t.f64(),
+  due: __t.f64(),
+});
+export type LockWork = __Infer<typeof LockWork>;
+
 export const MapShipProjection = __t.object("MapShipProjection", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -3541,6 +3628,9 @@ export type OwnLeadRow = __Infer<typeof OwnLeadRow>;
 
 export const OwnLeads = __t.object("OwnLeads", {});
 export type OwnLeads = __Infer<typeof OwnLeads>;
+
+export const OwnLockPanel = __t.object("OwnLockPanel", {});
+export type OwnLockPanel = __Infer<typeof OwnLockPanel>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
@@ -4408,6 +4498,13 @@ export const ProgressReceipt = __t.object("ProgressReceipt", {
   paidMicros: __t.u64(),
 });
 export type ProgressReceipt = __Infer<typeof ProgressReceipt>;
+
+export const PropertyLock = __t.object("PropertyLock", {
+  id: __t.string(),
+  mode: __t.string(),
+  grade: __t.u8(),
+});
+export type PropertyLock = __Infer<typeof PropertyLock>;
 
 export const PublishedItemDefinition = __t.object("PublishedItemDefinition", {
   definitionRef: __t.string(),
@@ -7564,6 +7661,12 @@ export const StationSight = __t.object("StationSight", {
   seenRoomsJson: __t.string(),
 });
 export type StationSight = __Infer<typeof StationSight>;
+
+export const StationStanding = __t.object("StationStanding", {
+  id: __t.string(),
+  value: __t.i32(),
+});
+export type StationStanding = __Infer<typeof StationStanding>;
 
 export const StationState = __t.object("StationState", {
   stationId: __t.string(),

@@ -72,6 +72,7 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
+import { checkAreas } from "./station-trespass";
 import { readsSecretly } from "./rules/knowledge";
 import { raiseAlarm } from "./station-alarm";
 import {
@@ -510,6 +511,7 @@ function securityLooks(
     last = sighted.get(stationId) ?? 0;
   if (now >= last && now < last + SIGHT_BEAT_MS) return;
   sighted.set(stationId, now);
+  checkAreas(ctx, stationId);
   repairCameras(ctx, stationId, now);
   dismissPatrols(ctx, stationId, station);
   const weapons = Object.hasOwn(WEAPON_ROOMS, station.plan.id)
@@ -526,7 +528,8 @@ function securityLooks(
         ? "wanted"
         : room && weapons.includes(room.id)
           ? ""
-          : room?.access === "staff" &&
+          : !room?.area &&
+              room?.access === "staff" &&
               !ctx.db.stationTester?.owner.find(body.owner)
             ? "staff"
             : conduct.armed || conduct.fired
@@ -716,6 +719,26 @@ function stepFloor(
     if (!place?.room || !beat.rooms.includes(place.room)) continue;
     const [x, y] = stationToWing(wing, [place.x, place.y]);
     noticed.push({ id: n.characterId, x, y });
+  }
+  // Restricted targets are local and expire on stepping back over the line.
+  for (const row of ctx.db.areaWarning?.by_station.filter(stationId) ?? []) {
+    if (
+      !["attack", "caught"].includes(row.stage) ||
+      !beat.rooms.includes(row.room) ||
+      row.forget <= now
+    )
+      continue;
+    const place = stationPlaceOf(ctx, row.characterId);
+    if (
+      place?.room !== row.room ||
+      place.stationId !== stationId ||
+      isDead(ctx, row.characterId)
+    )
+      continue;
+    const [x, y] = stationToWing(wing, [place.x, place.y]);
+    const targets = row.stage === "attack" ? answered : warned;
+    if (!targets.some((t) => t.id === row.characterId))
+      targets.push({ id: row.characterId, x, y });
   }
   // One of them flies to a shot in its rooms, or looks towards one outside.
   let heard: { x: number; y: number } | undefined;

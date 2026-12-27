@@ -56,6 +56,7 @@ import { onStationCooling, onStationSectionPower } from "./station-hooks";
 import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
+  stationSight,
   stationStructureOf,
   type StationPlace,
   type StationReadContext,
@@ -730,7 +731,9 @@ function visitOf(ctx: ViewContext) {
 export function visibleStationSections(ctx: ViewContext) {
   const visit = visitOf(ctx);
   if (!visit) return [];
-  return [...ctx.db.stationSectionPower.by_station.filter(visit.stationId)]
+  const rows = [
+    ...ctx.db.stationSectionPower.by_station.filter(visit.stationId),
+  ]
     .filter(({ level, motion }) => level !== "mains" || !motion)
     .map(({ sectionId, stationId, level, motion, sinceMicros }) => ({
       sectionId,
@@ -739,6 +742,23 @@ export function visibleStationSections(ctx: ViewContext) {
       motion,
       sinceMicros,
     }));
+  const lamps = [
+    ...(ctx.db.lockCircuit?.by_station.filter(visit.stationId) ?? []),
+  ].filter((r) => r.kind === "lights");
+  const place = lamps.length && stationPlaceOf(ctx, visit.characterId);
+  if (place) {
+    const sight = stationSight(ctx, place);
+    for (const { stationId, localId, sinceMicros } of lamps)
+      if (sight.seesRoom(localId))
+        rows.push({
+          stationId,
+          sectionId: "lamp/" + localId,
+          level: "emergency",
+          motion: true,
+          sinceMicros,
+        });
+  }
+  return rows;
 }
 /** The lamps of the batteries, for everybody aboard. */
 export function visibleStationBatteries(ctx: ViewContext) {

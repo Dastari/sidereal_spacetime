@@ -43,6 +43,54 @@ export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
         [128.5, 108.8],
       ],
     },
+    {
+      id: "traffic",
+      wing: "main",
+      deck: 3,
+      rooms: ["traffic"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [121, 133],
+        [129, 133],
+      ],
+    },
+    {
+      id: "hq",
+      wing: "main",
+      deck: 3,
+      rooms: ["hq"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [90, 47],
+        [96, 47],
+      ],
+    },
+    {
+      id: "plant",
+      wing: "main",
+      deck: 1,
+      rooms: ["plant"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [171, 100],
+        [177, 100],
+      ],
+    },
+    {
+      id: "shield",
+      wing: "main",
+      deck: 1,
+      rooms: ["shield"],
+      drones: ["trooper"],
+      level: 5,
+      round: [
+        [172, 31],
+        [178, 31],
+      ],
+    },
   ],
 };
 /** The patrols of drones on a station with this plan. */
