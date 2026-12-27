@@ -3694,10 +3694,7 @@ async function buildWorld(
       if (wounds)
         docksNow = {
           ...docksNow,
-          brokenEquipment: [
-            ...(docksNow.brokenEquipment ?? []),
-            ...readShipWounds(wounds).lost,
-          ],
+          detachedGuns: readShipWounds(wounds).lost,
         };
     }
     const order = docksNow?.cargoPlan;
