@@ -1,3 +1,4 @@
+import { lockKey } from "./station-lock-rights";
 /**
  * Who sees whom on a station (#728): the server side of
  * `@sidereal/sim/watch-sight`. An arena's drones are one group that notices
@@ -137,6 +138,7 @@ export function conductOf(
 }
 /** Is the light of a room gone? */
 export const isDark = (ctx: Context, stationId: string, roomId: string) =>
+  !!ctx.db.lockCircuit?.id.find(lockKey(stationId, "lights", roomId)) ||
   stationPower(ctx, stationId).room(roomId).level === "emergency";
 export const bodyInSight = (
   at: { x: number; y: number },
@@ -355,6 +357,7 @@ export function workingCameras(
 export function worksNow(ctx: Context, stationId: string, now: number) {
   const power = stationPower(ctx, stationId);
   return (c: CameraEye) =>
+    !ctx.db.lockCircuit?.id.find(lockKey(stationId, "cameras", c.room)) &&
     power.room(c.room).level !== "emergency" &&
     hangs(ctx, stationId, c.id, now);
 }
@@ -639,9 +642,25 @@ export function ownStationNotices(ctx: ReadContext) {
 export function visibleBrokenCameras(ctx: ReadContext) {
   const visit = visitOf(ctx);
   if (!visit) return [];
-  return [...ctx.db.stationCameraFault.by_station.filter(visit.stationId)]
-    .filter(({ brokenUntilMs }) => brokenUntilMs > 0)
-    .map(({ cameraId }) => ({ cameraId }));
+  const place = stationPlaceOf(ctx, visit.characterId);
+  if (!place) return [];
+  const sight = stationSight(ctx, place),
+    eyes = cameraEyes(place.station);
+  const broken = new Set(
+    [...ctx.db.stationCameraFault.by_station.filter(visit.stationId)]
+      .filter((r) => r.brokenUntilMs > 0)
+      .map((r) => r.cameraId),
+  );
+  const off = new Set(
+    [...(ctx.db.lockCircuit?.by_station.filter(visit.stationId) ?? [])]
+      .filter((r) => r.kind === "cameras")
+      .map((r) => r.localId),
+  );
+  return [...eyes].flatMap(([cameraId, c]) =>
+    (off.has(c.room) || broken.has(cameraId)) && sight.seesRoom(c.room)
+      ? [{ cameraId }]
+      : [],
+  );
 }
 /** Cameras in the rooms in sight that left their swing, and whom they follow if the reader sees that
  * person anyway. One in another room would tell that somebody is there (#1786). */

@@ -1,3 +1,60 @@
+import { tunedRow } from "./economy-factors";
+export const lockRules = tunedRow(
+  "station-locks",
+  "Locks",
+  {
+    newLevel: 1,
+    warningSeconds: 10,
+    memorySeconds: 120,
+    walkSpeed: 2,
+    guardSeconds: 3,
+    standingLoss: 2,
+    uses: 24,
+    cutGrade: 3,
+    expert: 10,
+    stepMs: 2100,
+    jitterMs: 800,
+    speedBonus: 0.35,
+    cutMs: 4500,
+    autoMs: 6500,
+    cutNoise: 60,
+    noise: 6,
+    mistakeNoise: 18,
+    windowMs: 900,
+    xp: 6,
+    copySeconds: 600,
+    controlSeconds: 60,
+    release: 30,
+    cardHours: 24,
+  },
+  {
+    newLevel: ["Escort through level", "level", 0, 20],
+    warningSeconds: ["Warning time", "s", 8, 60],
+    memorySeconds: ["Remember warnings", "s", 15, 600],
+    walkSpeed: ["Walking pace for warnings", "m/s", 1, 6],
+    guardSeconds: ["Guard response", "s", 1, 10],
+    standingLoss: ["Standing lost", "points", 1, 10],
+    uses: ["Tool life", "uses", 1, 500],
+    cutGrade: ["Cut up to grade", "grade", 1, 4],
+    expert: ["Expert engineering", "rank", 1, 100],
+    stepMs: ["Pulse delay", "ms", 500, 4000],
+    jitterMs: ["Pulse variation", "ms", 100, 2000],
+    speedBonus: ["Expert speed bonus", "share", 0, 0.8, 2],
+    cutMs: ["Cutting time per stage", "ms", 2000, 20000],
+    autoMs: ["Automatic time per stage", "ms", 3000, 30000],
+    cutNoise: ["Cutter range", "m", 10, 120],
+    noise: ["Tool range", "m", 1, 20],
+    mistakeNoise: ["Mistake range", "m", 1, 50],
+    windowMs: ["Pulse tolerance", "ms", 500, 3000],
+    xp: ["Bypass experience", "XP", 1, 50],
+    copySeconds: ["Copied card life", "s", 30, 3600],
+    controlSeconds: ["Computer controls", "s", 10, 300],
+    release: ["Release time", "s", 5, 300],
+    cardHours: ["Issued card life", "h", 1, 168],
+  },
+  false,
+);
+
 /**
  * What the panels of a station follow: the state of the station, and of the place behind a door.
  * Signs, boards and wall screens read this one table, on a station and later on a ship.
@@ -17,6 +74,8 @@ export type PlaceState =
   | "open"
   | "way-out"
   | "staff"
+  | "private"
+  | "restricted"
   | "in-use"
   | "closed"
   | "no-power"
@@ -49,6 +108,18 @@ export const PLACE_LOOKS: Record<PlaceState, PlaceLook> = {
   "way-out": {
     ...{ rank: 1, color: GREEN, word: "WAY OUT", short: "EXIT" },
     ...{ mark: "run", loud: false },
+  },
+  private: {
+    ...{ rank: 2, color: AMBER, word: "PRIVATE", short: "PRIVATE" },
+    ...{ mark: "icon-key", loud: false },
+  },
+  restricted: {
+    rank: 7.5,
+    color: RED,
+    word: "RESTRICTED",
+    short: "STOP",
+    mark: "warn",
+    loud: true,
   },
   staff: {
     ...{ rank: 2, color: AMBER, word: "CREW ONLY", short: "CREW" },

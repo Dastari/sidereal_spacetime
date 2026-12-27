@@ -1,3 +1,4 @@
+import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
@@ -533,6 +534,7 @@ export type GameUIState = {
     place?: { x: number; y: number; gate: boolean };
   };
   /** On a station, for its staff: the lock or gate in reach. */
+  lockPanel?: LockPanel;
   stationStaff?: StationStaffControl;
   /** At the lock of a ship's own hangar. */
   stationHangar?: HangarPanelState;
@@ -772,6 +774,7 @@ export type GameUIActions = FireActions &
     vault?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
+    operateLock?: (target: string, action: string) => void;
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     chooseHangar?: (shipId: string) => void;
     letIntoHangar?: (
@@ -3074,6 +3077,14 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
+      } else if (state.lockPanel && state.connected) {
+        const panel = state.lockPanel;
+        drawLockPanel(
+          ui,
+          beside(Math.min(260, w - 24), lockPanelHeight(panel)),
+          panel,
+          (action) => currentActions.operateLock?.(panel.target, action),
+        );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(

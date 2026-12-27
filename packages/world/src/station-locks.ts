@@ -1,0 +1,448 @@
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { startWork, copyCard, tap } from "./station-lock-work";
+import { computerAt, consolePanel, computerAction } from "./station-computers";
+import { lockerAt, openLocker } from "./station-lockers";
+import { activeCharacterFor } from "./active-character";
+import { stationPlace } from "./station-visit";
+import { stationWaysOf, wingPlace } from "@sidereal/sim/station-ways-passages";
+import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
+import { stationPower } from "./station-power";
+import { lockDoor, stationLive } from "./station-ways";
+import { access, transaction } from "./inventory";
+import { changePack } from "./pack-goods";
+import { isOwnStation } from "./own-station";
+import { shipPrefabBinding } from "./ship-logic";
+import { isTestCopy } from "./armoury";
+import {
+  ticket,
+  lockKey,
+  areaRight,
+  validPass,
+  issuePass,
+} from "./station-lock-rights";
+import { lockRules } from "@sidereal/content/station-panels";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Actor = NonNullable<ReturnType<Read["db"]["character"]["id"]["find"]>>;
+export interface Lock {
+  target: string;
+  grade: number;
+  label: string;
+  room: string;
+  property: boolean;
+  powered: boolean;
+  mode: string;
+  kind: string;
+  methods?: string;
+  privateRoom?: boolean;
+  localId: string;
+}
+export const deny = (why: string): never => {
+  throw new SenderError(why);
+};
+
+/** Only owner controls appear on a player's property. A crafted request never selects an object. */
+function ownProperty(ctx: Read, actor: Actor): Lock | undefined {
+  const ship = actor.shipId,
+    visit = ctx.db.constructionLocation.characterId.find(actor.id);
+  if (
+    !visit ||
+    visit.instanceId !== ship ||
+    !ctx.db.ship.id.find(ship)?.owner.isEqual(actor.owner)
+  )
+    return;
+  let best: Lock | undefined,
+    distance = DOOR_BUTTON_REACH_M;
+  function offer(
+    kind: string,
+    id: string,
+    label: string,
+    x: number,
+    y: number,
+    room = "",
+  ) {
+    const d = Math.hypot(actor.localX - x, actor.localY - y);
+    if (d > distance) return;
+    distance = d;
+    const target = lockKey(ship, kind, id),
+      lock = ctx.db.propertyLock.id.find(target);
+    best = {
+      target,
+      grade: lock?.grade ?? 1,
+      mode: lock?.mode ?? "Open",
+      property: true,
+      powered: true,
+      room,
+      privateRoom:
+        !!room && !!ctx.db.propertyLock.id.find(lockKey(ship, "private", room)),
+      label,
+      kind,
+      localId: id,
+    };
+  }
+  for (const row of ctx.db.inventoryContainerScope.by_instance_deck.filter([
+    ship,
+    visit.deckId,
+  ])) {
+    if (
+      row.rootKind !== "instance" ||
+      row.rootContainerId !== row.containerId ||
+      row.lifecycle !== "active"
+    )
+      continue;
+    offer(
+      "storage",
+      row.containerId,
+      ctx.db.inventoryContainer.id.find(row.containerId)?.name || "Storage",
+      row.accessX,
+      row.accessY,
+    );
+  }
+  const logic = shipPrefabBinding(ctx.db, ship)?.logic;
+  for (const door of logic?.doors ?? [])
+    offer(
+      "door",
+      door.deviceId,
+      door.exterior ? "Airlock" : "Door",
+      ...door.center,
+      isOwnStation(ctx.db, ship) ? door.innerRoom : undefined,
+    );
+  return best;
+}
+
+export function nearbyLock(ctx: Read, actor: Actor): Lock | undefined {
+  const place = stationPlace(ctx, actor);
+  if (!place) return ownProperty(ctx, actor);
+  if (place.hangarId || place.visit.linkId) return;
+  const { station, stationId } = place,
+    at = wingPlace(station, place);
+  if (!at) return;
+  const ways = stationWaysOf(station),
+    room = place.room;
+  let best: Lock | undefined,
+    distance = DOOR_BUTTON_REACH_M;
+  for (const way of ways.doorways.values()) {
+    const { door, inner, axis, a, b } = way;
+    if (
+      way.pad ||
+      way.pair ||
+      door.wing !== at.wing ||
+      door.deck !== at.deck ||
+      !(room === door.a || room === door.b) ||
+      ways.rooms.get(door.a)?.secret ||
+      ways.rooms.get(door.b)?.secret
+    )
+      continue;
+    const along = axis === 0 ? at.x : at.y,
+      across = axis === 0 ? at.y : at.x;
+    const d = Math.hypot(
+      Math.max(a[axis] - along, 0, along - b[axis]),
+      across - a[1 - axis],
+    );
+    if (d > distance) continue;
+    const zone = ways.rooms.get(inner)!;
+    if (!zone.area || zone.area === "public") continue;
+    const shut =
+      way.staffOnly || stationLive(ctx, stationId).door(way.id)?.locked;
+
+    distance = d;
+    best = {
+      target: lockKey(stationId, "door", way.id),
+      localId: way.id,
+      kind: "door",
+      methods: zone.entries?.[way.id]?.method,
+      grade:
+        zone.entries?.[way.id]?.grade ??
+        zone.lockGrade ??
+        (zone.area === "restricted" ? 3 : 1),
+      label: zone.name,
+      room: inner,
+      property: false,
+      powered: stationPower(ctx, stationId).door(way.id).level === "mains",
+      mode: shut ? "Locked" : "Private · Open",
+    };
+  }
+  return lockerAt(ctx, place) ?? best ?? computerAt(ctx, place);
+}
+
+const modes = ["Open", "Guests", "Crew", "Owner"];
+function options(lock: Lock, staff: boolean) {
+  if (lock.property)
+    return [
+      ...(lock.room ? [lock.privateRoom ? "Make public" : "Mark private"] : []),
+      ...modes.filter((m) => m !== lock.mode),
+      ...(lock.grade < 5 ? ["Fit lock"] : []),
+    ];
+  const method = lock.methods ?? "All";
+  const allowTools = method === "All" || method === "Tools";
+  const credentials = method === "All" || method === "Credentials";
+  return [
+    ...(lock.powered && credentials
+      ? lock.kind === "vault"
+        ? ["Use card"]
+        : ["Use card", "Use code"]
+      : []),
+    ...(lock.powered && ["locker", "vault"].includes(lock.kind)
+      ? ["Open storage"]
+      : []),
+    ...(lock.powered && allowTools && lock.mode !== "Private · Open"
+      ? ["Bypass", "Automatic"]
+      : []),
+    ...(lock.powered && credentials ? ["Copy card"] : []),
+    ...(allowTools &&
+    lock.mode !== "Private · Open" &&
+    lock.kind === "door" &&
+    lock.grade <= lockRules.cutGrade
+      ? ["Cut"]
+      : []),
+    ...(lock.kind === "computer" && lock.powered ? ["Sign in"] : []),
+    ...(staff && lock.kind === "door" ? ["Repair"] : []),
+    ...(staff
+      ? [
+          "Issue card",
+          ...(lock.kind === "door"
+            ? [lock.mode === "Locked" ? "Unlock" : "Lock"]
+            : []),
+        ]
+      : []),
+  ];
+}
+export function ownLockPanel(ctx: Read) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return [];
+  const notice = ctx.db.areaWarning?.characterId.find(actor.id);
+  if (notice?.message && notice.stationId === actor.shipId)
+    return [
+      {
+        target: "notice",
+        label: "Station security",
+        grade: 0,
+        status: notice.message,
+        actions: [],
+      },
+    ];
+  const lock = nearbyLock(ctx, actor);
+  if (!lock) {
+    if (
+      isOwnStation(ctx.db, actor.shipId) &&
+      ctx.db.constructionLocation.characterId.find(actor.id)?.instanceId ===
+        actor.shipId
+    ) {
+      for (const door of shipPrefabBinding(ctx.db, actor.shipId)?.logic
+        ?.doors ?? [])
+        if (
+          door.innerRoom &&
+          Math.hypot(
+            actor.localX - door.center[0],
+            actor.localY - door.center[1],
+          ) <= DOOR_BUTTON_REACH_M &&
+          ctx.db.propertyLock.id.find(
+            lockKey(actor.shipId, "private", door.innerRoom),
+          )
+        )
+          return [
+            {
+              target: "notice",
+              grade: 0,
+              label: "Private room",
+              status: "Invitation only",
+              actions: [],
+            },
+          ];
+    }
+    return [];
+  }
+  const work = ctx.db.lockWork?.characterId.find(actor.id);
+  if (work && !lock.property && work.target === lock.target) {
+    const pulse = work.action === "Bypass";
+    return [
+      {
+        target: lock.target,
+        label: lock.label,
+        grade: lock.grade,
+        status: pulse
+          ? (work.phase === "signal" ? "NOW" : "Wait") +
+            " · " +
+            (work.step + 1) +
+            " / " +
+            work.steps
+          : work.action + " in progress",
+        actions: pulse ? ["Pulse", "Stop"] : ["Stop"],
+      },
+    ];
+  }
+  const screen = consolePanel(ctx, actor, lock);
+  if (screen) return [screen];
+  const { target, label, grade } = lock;
+  const pass =
+    !lock.property && ctx.db.accessPass?.id.find(ticket(actor.id, target));
+  const broken =
+    lock.kind === "door" &&
+    !lock.property &&
+    ctx.db.brokenLock?.id.find(target);
+  const status = broken
+    ? "Broken"
+    : !lock.powered
+      ? "No power"
+      : pass
+        ? lock.kind === "vault" && pass.source === "card"
+          ? "Card accepted"
+          : lock.kind === "computer"
+            ? "Ready to sign in"
+            : lock.kind === "door"
+              ? "Released"
+              : "Ready to open"
+        : lock.mode;
+  return [
+    {
+      target,
+      label: lock.privateRoom ? "Private room" : label,
+      grade,
+      status,
+      actions: options(lock, !!ctx.db.stationTester.owner.find(actor.owner)),
+    },
+  ];
+}
+
+export function operateLock(
+  ctx: Context,
+  args: {
+    target: string;
+    action: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return deny("Enter the world first");
+  const lock = nearbyLock(ctx, actor);
+  if (lock && !lock.property && lock.target === args.target) {
+    if (
+      lock.kind === "computer" &&
+      lock.powered &&
+      (args.action === "Sign in" || consolePanel(ctx, actor, lock))
+    )
+      return computerAction(ctx, actor, lock, args.action);
+    const work = ctx.db.lockWork?.characterId.find(actor.id);
+    if (work && work.target === lock.target) {
+      if (args.action === "Stop") {
+        ctx.db.lockWork.characterId.delete(actor.id);
+        return;
+      }
+      if (args.action === "Pulse" && lock.powered) return tap(ctx, actor, lock);
+      return deny("Stop first");
+    }
+  }
+  if (
+    !lock ||
+    lock.target !== args.target ||
+    !options(lock, !!ctx.db.stationTester.owner.find(actor.owner)).includes(
+      args.action,
+    )
+  )
+    return deny("No such control here");
+  const { target, room } = lock,
+    { action } = args,
+    station = actor.shipId;
+  if (lock.property) {
+    const old = ctx.db.propertyLock.id.find(target);
+    const set = (mode: string, grade: number) => {
+      const row = { id: target, mode, grade };
+      if (old) ctx.db.propertyLock.id.update(row);
+      else ctx.db.propertyLock.insert(row);
+    };
+    if (lock.room && ["Mark private", "Make public"].includes(action)) {
+      const id = lockKey(station, "private", lock.room);
+      if (action === "Make public") ctx.db.propertyLock.id.delete(id);
+      else if (!ctx.db.propertyLock.id.find(id))
+        ctx.db.propertyLock.insert({ id, grade: 1, mode: "Private" });
+      return;
+    }
+    if (action === "Fit lock")
+      transaction(ctx, args, "fit-lock", [target, lock.grade], (a) => {
+        changePack(ctx, a, { "lock-module": -1 }, "fit-lock");
+        set(lock.mode, lock.grade + 1);
+      });
+    else if (modes.includes(action)) set(action, lock.grade);
+    return;
+  }
+  if (action === "Open storage") return openLocker(ctx, actor, lock.target);
+  if (action === "Cut" && ctx.db.brokenLock.id.find(target))
+    return deny("Already broken");
+  if (action === "Copy card") return copyCard(ctx, actor);
+  if (["Cut", "Automatic", "Bypass"].includes(action))
+    return startWork(ctx, actor, lock, action);
+  if (action === "Repair") {
+    transaction(ctx, args, "repair-lock", [target], (a) => {
+      if (!ctx.db.brokenLock.id.find(target))
+        return deny("This lock needs no repairs");
+      changePack(ctx, a, { "lock-module": -1 }, "repair-lock");
+      ctx.db.brokenLock.id.delete(target);
+    });
+    return;
+  }
+  if (action === "Lock" || action === "Unlock")
+    return lockDoor(ctx, { doorId: lock.localId, locked: action === "Lock" });
+  const zone = stationPlace(ctx, actor)!.station.plan.rooms.find(
+    (r) => r.id === room,
+  )!;
+  const staff = !!ctx.db.stationTester.owner.find(actor.owner);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (action === "Use code") {
+    if (!validPass(ctx, actor.id, lockKey(station, "code", room)))
+      return deny("You have not learned this code today");
+    issuePass(ctx, actor.id, target, "code");
+    return;
+  }
+  const a = access(ctx, now);
+  const card = a?.data.items.find(
+    (item) =>
+      item.definitionId === "key-card" &&
+      item.equipmentSlot === "hand" &&
+      !isTestCopy(ctx, item.id),
+  );
+  if (!card) return deny("Hold a key card");
+  const old = ctx.db.accessCard.itemId.find(card.id);
+  if (action === "Issue card") {
+    if (!staff && !areaRight(ctx, station, zone, actor.id))
+      return deny("You cannot issue a card here");
+    if (old && old.until > now) return deny("This card is already in use");
+    const row = {
+      itemId: card.id,
+      target,
+      until: now + BigInt(lockRules.cardHours) * 3600000000n,
+    };
+    if (old) ctx.db.accessCard.itemId.update(row);
+    else ctx.db.accessCard.insert(row);
+    return;
+  }
+  if (!old || old.until <= now || old.target !== target)
+    return deny("The card does not open this lock");
+  if (lock.kind === "door")
+    issuePass(ctx, actor.id, lockKey(station, "room", room), "card", old.until);
+  issuePass(
+    ctx,
+    actor.id,
+    target,
+    "card",
+    old.until <
+      now +
+        BigInt(
+          lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+        ) *
+          1000000n
+      ? old.until
+      : now +
+          BigInt(
+            lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+          ) *
+            1000000n,
+  );
+}

@@ -181,6 +181,7 @@ export function createStationSigns(
       return [wing.id, { node, within }];
     }),
   );
+  const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const wingOf = (room: string) => wings.get(rooms.get(room)!.wing)!,
     nodeOf = (room: string) => wingOf(room).node;
   const { texture, atlas } = createSignAtlas(scene);
@@ -265,7 +266,10 @@ export function createStationSigns(
   const doorState = (sign: StationDoorSign): PlaceState => {
     const { access, from, to } = sign,
       states: PlaceState[] = [];
-    if (access === "staff") states.push("staff");
+    const area = rooms.get(to)?.area;
+    if (area === "restricted") states.push("restricted");
+    else if (area === "private") states.push("private");
+    else if (!area && access === "staff") states.push("staff");
     if (locked.has(sign)) states.push("locked");
     if (waiting.has(sign)) states.push("cycling");
     for (const why of [noTrade(to), station.why(to)]) if (why) states.push(why);
@@ -304,7 +308,7 @@ export function createStationSigns(
   let turning: string[] = [],
     lastTurn = 0;
   const pitch = plan.deckPitchM;
-  const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
+
   const shown = new Set<string>();
   /** Over the floor, from what the camera looks at to the camera. */
   let toCamera: StationPoint = [0, -1];
@@ -425,6 +429,40 @@ export function createStationSigns(
     const room = rooms.get(id)!,
       ground = (room.deck - 2) * pitch,
       z = ground + PAINT_HEIGHT_M;
+    if (!room.secret) {
+      for (const door of plan.doors) {
+        if (
+          door.kind === "window" ||
+          (door.a !== id && door.b !== id) ||
+          rooms.get(door.a)?.secret ||
+          rooms.get(door.b)?.secret
+        )
+          continue;
+        const other = rooms.get(door.a === id ? door.b : door.a);
+        const approach = other?.area === "restricted";
+        if (!approach && room.area !== "restricted" && room.area !== "private")
+          continue;
+        const along = door.axis === "x" ? 0 : 1,
+          across = 1 - along;
+        const a: [number, number] = [...door.at],
+          b: [number, number] = [...door.at];
+        a[along] -= door.width / 2;
+        b[along] += door.width / 2;
+        a[across] = b[across] =
+          door.at[across] +
+          (room.rect[across] >= door.at[across] ? 1 : -1) *
+            (approach ? 0.6 : (room.lineM ?? 2));
+        ribbon(
+          out,
+          [a, b],
+          0.24,
+          approach || room.area === "restricted"
+            ? [1, 0.04, 0.02, 1]
+            : [1, 0.55, 0.03, 1],
+          z,
+        );
+      }
+    }
     for (const band of floor.bands)
       if (band.room === id) floorBand(out, band, z);
     floorRuns(out, lines ? floor.runs.filter((run) => run.room === id) : [], z);

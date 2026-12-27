@@ -43,6 +43,9 @@ export interface LogicPanel {
 export interface LogicDoor {
   deviceId: string;
   doorId: string;
+  /** Panel room nearer an exit, or undefined when the way out is ambiguous. */
+  entryRoom?: string;
+  innerRoom?: string;
   exterior: boolean;
   /** Door line centre, unit direction along the span, unit normal (outward for exterior doors). */
   center: P2;
@@ -86,6 +89,18 @@ export function shipLogicModel(
   ];
   const toShipDir = (v: readonly number[]): P2 => [zero(-v[1]), zero(v[0])];
   const interior = deriveInterior(doc, 0, catalog);
+  // Distance to an exterior hatch or a chamber. Only block walks away from an
+  // exit. Missing room geometry must never trap somebody on the wrong side.
+  const depths = new Map<string, number>();
+  for (const door of interior.doors)
+    if (door.exterior)
+      for (const room of door.rooms) if (room) depths.set(room, 0);
+  for (const [room, depth] of depths)
+    for (const { rooms } of interior.doors) {
+      if (rooms.includes(room))
+        for (const next of rooms)
+          if (next && !depths.has(next)) depths.set(next, depth + 1);
+    }
   const panels: LogicPanel[] = [];
   const doors: LogicDoor[] = [];
   for (const d of [...doc.logic.devices].sort((a, b) =>
@@ -125,7 +140,20 @@ export function shipLogicModel(
         if (mount?.normal)
           normal = toShipDir(NORMAL_VECTOR[mount.normal as FaceNormal]);
       }
+      const [aRoom, bRoom] = door.rooms;
+      const from = aRoom && depths.get(aRoom),
+        to = bRoom && depths.get(bRoom);
+      const entryRoom =
+        typeof from === "number" && typeof to === "number" && from !== to
+          ? from < to
+            ? aRoom
+            : bRoom
+          : undefined;
       doors.push({
+        ...(entryRoom && {
+          entryRoom,
+          innerRoom: (entryRoom === aRoom ? bRoom : aRoom) ?? undefined,
+        }),
         deviceId: d.id,
         doorId: door.id,
         exterior: door.exterior,

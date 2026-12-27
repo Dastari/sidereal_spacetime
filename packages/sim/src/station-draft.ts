@@ -183,13 +183,20 @@ export type StationRoomPatch = Partial<
     | "code"
     | "district"
     | "access"
+    | "entries"
+    | "lockers"
+    | "computers"
+    | "lockGrade"
+    | "jobId"
+    | "questId"
+    | "lineM"
     | "factionId"
     | "glassMode"
     | "outer"
     | "roof"
     | "rect"
   >
->;
+> & { area?: StationRoom["area"] | null };
 export type StationDoorPatch = Partial<
   Pick<StationDoor, "kind" | "width" | "glazed" | "at" | "axis">
 >;
@@ -596,6 +603,104 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             throw new Error("Invalid district");
           patch.district = p.district.trim();
         }
+        if ("area" in p && p.area === null) patch.area = null;
+        else if ("area" in p && p.area !== undefined) {
+          if (
+            p.area !== "public" &&
+            p.area !== "private" &&
+            p.area !== "restricted"
+          )
+            throw new Error("Invalid room area");
+          patch.area = p.area;
+        }
+        if ("entries" in p && p.entries !== undefined) {
+          if (!isRecord(p.entries) || Object.keys(p.entries).length > 128)
+            throw new Error("Invalid lock methods");
+          patch.entries = {};
+          for (const [id, c] of Object.entries(p.entries)) {
+            if (
+              !/^[a-z0-9][a-z0-9._\/-]{1,100}$/.test(id) ||
+              !isRecord(c) ||
+              typeof c.method !== "string" ||
+              !["All", "Credentials", "Tools", "Rights"].includes(c.method) ||
+              (c.grade !== undefined &&
+                (typeof c.grade !== "number" ||
+                  !Number.isInteger(c.grade) ||
+                  c.grade < 1 ||
+                  c.grade > 4))
+            )
+              throw new Error("Invalid lock method");
+            patch.entries[id] = {
+              method: c.method,
+              ...(typeof c.grade === "number" && { grade: c.grade }),
+            };
+          }
+        }
+        if ("lockers" in p && p.lockers !== undefined) {
+          if (!isRecord(p.lockers) || Object.keys(p.lockers).length > 64)
+            throw new Error("Invalid lockers");
+          patch.lockers = {};
+          for (const [id, c] of Object.entries(p.lockers)) {
+            if (
+              !/^[a-z0-9_-]+\/locker\.[a-z0-9._-]{1,80}$/.test(id) ||
+              !isRecord(c) ||
+              typeof c.grade !== "number" ||
+              !Number.isInteger(c.grade) ||
+              c.grade < 1 ||
+              c.grade > 5 ||
+              typeof c.stock !== "string" ||
+              !["tool", "sidearm", "medical", "ammo"].includes(c.stock)
+            )
+              throw new Error("Invalid locker");
+            patch.lockers[id] = { grade: c.grade, stock: c.stock };
+          }
+        }
+        if ("computers" in p && p.computers !== undefined) {
+          if (!isRecord(p.computers) || Object.keys(p.computers).length > 64)
+            throw new Error("Invalid terminals");
+          patch.computers = {};
+          for (const [id, c] of Object.entries(p.computers)) {
+            if (
+              !/^[a-z0-9_-]+\/[a-z0-9._-]{1,80}$/.test(id) ||
+              !isRecord(c) ||
+              typeof c.grade !== "number" ||
+              !Number.isInteger(c.grade) ||
+              c.grade < 1 ||
+              c.grade > 4 ||
+              typeof c.controls !== "string" ||
+              !["All", "Doors", "Systems", "Messages"].includes(c.controls)
+            )
+              throw new Error("Invalid terminal");
+            patch.computers[id] = { grade: c.grade, controls: c.controls };
+          }
+        }
+        if ("lockGrade" in p && p.lockGrade !== undefined) {
+          if (
+            typeof p.lockGrade !== "number" ||
+            !Number.isInteger(p.lockGrade) ||
+            p.lockGrade < 1 ||
+            p.lockGrade > 5
+          )
+            throw new Error("Invalid lock grade");
+          patch.lockGrade = p.lockGrade;
+        }
+        for (const k of ["jobId", "questId"] as const)
+          if (k in p && p[k] !== undefined) {
+            const v = p[k];
+            if (typeof v !== "string" || !/^[a-z0-9:_-]{0,80}$/.test(v))
+              throw new Error("Invalid pass source");
+            patch[k] = v;
+          }
+        if ("lineM" in p && p.lineM !== undefined) {
+          if (
+            typeof p.lineM !== "number" ||
+            !Number.isFinite(p.lineM) ||
+            p.lineM < 1 ||
+            p.lineM > 4
+          )
+            throw new Error("The line must be 1 to 4 metres inside");
+          patch.lineM = p.lineM;
+        }
         if ("access" in p) {
           if (!ACCESS_VALUES.includes(p.access as StationAccess))
             throw new Error("Room access must be public or staff");
@@ -890,6 +995,20 @@ function applyRoomPatch(
   if ("code" in patch && patch.code !== undefined) next.code = patch.code;
   if ("district" in patch && patch.district !== undefined)
     next.district = patch.district;
+  if ("area" in patch) {
+    if (patch.area) next.area = patch.area;
+    else delete next.area;
+  }
+  if ("entries" in patch) next.entries = patch.entries;
+  if ("lockers" in patch) next.lockers = patch.lockers;
+  if ("computers" in patch) next.computers = patch.computers;
+  if ("lockGrade" in patch) next.lockGrade = patch.lockGrade;
+  for (const k of ["jobId", "questId"] as const)
+    if (k in patch) next[k] = patch[k] || undefined;
+  if ("lineM" in patch) {
+    if (patch.lineM) next.lineM = patch.lineM;
+    else delete next.lineM;
+  }
   if ("access" in patch && patch.access !== undefined)
     next.access = patch.access;
   if ("rect" in patch && patch.rect !== undefined) next.rect = [...patch.rect];
@@ -1541,6 +1660,8 @@ export function stationComparison(
       const details: string[] = [];
       if (prev.name !== r.name) details.push(`name ${prev.name} → ${r.name}`);
       if (prev.code !== r.code) details.push(`code ${prev.code} → ${r.code}`);
+      if (prev.area !== r.area || prev.lineM !== r.lineM)
+        details.push(`area ${r.area ?? r.access}, line at ${r.lineM ?? 2} m`);
       if (prev.access !== r.access)
         details.push(`access ${prev.access} → ${r.access}`);
       if (prev.roof !== r.roof)
