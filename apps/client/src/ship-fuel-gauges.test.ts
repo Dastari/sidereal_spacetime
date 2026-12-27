@@ -36,3 +36,34 @@ it("reads the two outlets independently and shows neither flow nor filling witho
   expect(partReading({ fuelL: 20 }, tank)?.figures).toHaveLength(1);
   expect(shipFuelGauges(power)).toBe(power);
 });
+
+it("uses the private oxygen level for the correct glass and distinguishes wear from duty", () => {
+  const tank = prefabComponentDefinition("oxygen-tank.sm")!;
+  const a = partReading(
+    { oxygenHours: 12, oxygenMax: 48, oxygenDraw: 2, airLow: true },
+    tank,
+  )!;
+  expect(
+    shipFuelGauges(undefined, new Map([["port", a]]))?.get("port")?.level,
+  ).toBe(0.25);
+  expect(a.airWarning).toBeTruthy();
+  const plant = partReading(
+    {
+      airLps: 50,
+      filterWear: 0.5,
+      waterL: 1,
+      waterMaxL: 8,
+      motorC: 85,
+      motorLimitC: 80,
+      airFlying: true,
+    },
+    prefabComponentDefinition("life-support.sm")!,
+  )!;
+  expect(plant.load).toBe(0.25);
+  expect(plant.figures.find((r) => r.label === "Filter wear")?.meter).toBe(0.5);
+  expect(plant.figures.find((r) => r.label === "Water")?.meter).toBe(0.125);
+  expect(plant.figures.find((r) => r.label === "Motor")?.value).toContain(
+    "Limited",
+  );
+  expect(partReading({}, tank)).toBeUndefined();
+});

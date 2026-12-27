@@ -1,3 +1,4 @@
+import { serviceAir } from "./ship-air";
 import { isTestCopy, noteReload } from "./armoury";
 import { nothingIsLost } from "./drones";
 import { SenderError } from "spacetimedb/server";
@@ -78,6 +79,9 @@ export function useItemInternal(
   if (effect?.kind === "substance") {
     if (nothingIsLost(ctx, a.actor.id)) fail("Not in the arena");
     swallow(ctx, a.actor.id, item.definitionId);
+  } else if (effect?.kind === "ship_air") {
+    if (free) fail("Use real supplies aboard your ship");
+    serviceAir(ctx, a.actor, effect.service);
   } else if (effect?.kind === "suit_oxygen") {
     addSuitOxygen(ctx, a, effect.litres);
   } else if (effect?.kind === "recharge_weapon") {

@@ -258,7 +258,7 @@ export const NO_POWER_NOTICE = {
  * over, nothing while it still holds. */
 export function powerNews() {
   const warn = batteryWarnings();
-  let dead: string | undefined;
+  let dead: string | undefined, airNotice: string | undefined;
   return (
     shipId: string,
     stores: ShipStores | undefined,
@@ -273,7 +273,24 @@ export function powerNews() {
     const over = dead !== undefined || !((stores?.battery?.flowW ?? 0) < 0);
     dead = undefined;
     const low = warn(shipId, stores?.battery);
-    return low ? batteryNotice(low) : over ? null : undefined;
+    if (low) return batteryNotice(low);
+    const warning = [...(stores?.instruments?.values() ?? [])].find(
+      (r) => r.airWarning,
+    )?.airWarning;
+    if (warning) {
+      const key = shipId + warning;
+      if (airNotice === key) return undefined;
+      airNotice = key;
+      return {
+        title: warning,
+        lines: [
+          "Check oxygen, water and filters in Ship systems.",
+          "Dock for supplies. Use a patch kit for filters.",
+        ],
+      };
+    }
+    airNotice = undefined;
+    return over ? null : undefined;
   };
 }
 
