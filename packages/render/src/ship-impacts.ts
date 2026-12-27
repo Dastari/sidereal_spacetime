@@ -167,8 +167,10 @@ const CHAR_MS = 3500;
 export const STRONG_FLASHES = 3;
 const STRONG_M = 2;
 /** Bolts of an EMP one after the other, the joints of each, and how long it keeps its shape. */
-const BOLTS = 9,
-  JOINTS = 7,
+const BOLTS = 20,
+  /** A shield keeps them for a moment only. */
+  SHIELD_BOLTS = 7,
+  JOINTS = 8,
   BOLT_MS = 75;
 
 /** The same dice on every machine. */
@@ -267,31 +269,34 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
   function boltsOf(hit: Live) {
     const onto = hit.struck?.root && hit.struck.onto,
       ahead = Math.atan2(in2(hit, 0), in2(hit, 1));
-    return Array.from({ length: BOLTS }, (_, i): Arc => {
-      const h = dice(hit.seed * 61 + i),
-        // Over a hull mostly the way the missile flew, in the open to all sides.
-        a = ahead + (h - 0.5) * (onto ? 3.6 : 6.28),
-        reach =
-          (onto ? 2.6 + 0.75 * i : 1.6 + 0.2 * i) *
-          Math.max(0.8, hit.gain) *
-          (0.7 + 0.6 * dice(hit.seed * 19 + i)),
-        bow = (dice(hit.seed * 43 + i) - 0.5) * reach * 0.7,
-        way: { x: number; z: number; y: number }[] = [];
-      for (let j = 0; j < JOINTS; j++) {
-        const u = j / (JOINTS - 1),
-          d = reach * u,
-          off = bow * Math.sin(u * Math.PI),
-          x = hit.lx + Math.sin(a) * d + Math.cos(a) * off,
-          z = hit.lz + Math.cos(a) * d - Math.sin(a) * off,
-          on = onto ? onto(x, z, 0.35) : { x, z, top: hit.y };
-        if (on)
-          way.push({
-            ...{ x: on.x - hit.lx, z: on.z - hit.lz },
-            y: Math.max(on.top + 0.12, hit.y - 0.3),
-          });
-      }
-      return { starts: 0.03 + 0.17 * i, lasts: 0.36 + 0.3 * h, way };
-    });
+    return Array.from(
+      { length: hit.shield === undefined ? BOLTS : SHIELD_BOLTS },
+      (_, i): Arc => {
+        const h = dice(hit.seed * 61 + i),
+          // Over a hull mostly the way the missile flew, in the open to all sides.
+          a = ahead + (h - 0.5) * (onto ? 3.6 : 6.28),
+          reach =
+            (onto ? 2.6 + 0.42 * i : 1.6 + 0.2 * i) *
+            Math.max(0.8, hit.gain) *
+            (0.7 + 0.6 * dice(hit.seed * 19 + i)),
+          bow = (dice(hit.seed * 43 + i) - 0.5) * reach * 0.7,
+          way: { x: number; z: number; y: number }[] = [];
+        for (let j = 0; j < JOINTS; j++) {
+          const u = j / (JOINTS - 1),
+            d = reach * u,
+            off = bow * Math.sin(u * Math.PI),
+            x = hit.lx + Math.sin(a) * d + Math.cos(a) * off,
+            z = hit.lz + Math.cos(a) * d - Math.sin(a) * off,
+            on = onto ? onto(x, z, 0.35) : { x, z, top: hit.y };
+          if (on)
+            way.push({
+              ...{ x: on.x - hit.lx, z: on.z - hit.lz },
+              y: Math.max(on.top + 0.12, hit.y - 0.3),
+            });
+        }
+        return { starts: 0.02 + 0.085 * i, lasts: 0.34 + 0.32 * h, way };
+      },
+    );
   }
   function drawBolts(batch: CombatBatch, hit: Live, t: number, s: number) {
     const { x, z } = place,
@@ -320,8 +325,8 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
           const long = Math.hypot(bx - ax, bz - az) || 1e-3,
             way2 = [(bx - ax) / long, (bz - az) / long] as const;
           for (const [wide, tint, energy] of [
-            [0.34, colour, 0.95],
-            [0.085, mix(colour, 0xffffff, 0.7), 1.5],
+            [0.5, colour, 1.05],
+            [0.13, mix(colour, 0xffffff, 0.75), 1.7],
           ] as const)
             batch.strip(
               ...([Shape.Wake, ax, at.y, az, ...way2] as const),
@@ -332,7 +337,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
         az = bz;
       }
       // Where it bites into the metal.
-      batch.flash(ax, way[to]!.y, az, 0.55 * s, colour, 1.1 * power);
+      batch.flash(ax, way[to]!.y, az, 0.8 * s, colour, 1.3 * power);
     });
   }
   /** The way of the shot in the frame that `lx` and `lz` count in. */
