@@ -27,7 +27,6 @@ import {
 import { drawNoticeMeter } from "./notice-meter";
 import {
   drawQuestOffer,
-  drawQuestNotice,
   drawQuestTracker,
   type QuestView,
   drawTalkChoice,
@@ -507,20 +506,6 @@ const lift: KitPage = {
             ]),
         },
         {
-          label: "A step of a quest is done",
-          height: 100,
-          draw: (r) =>
-            drawQuestNotice(
-              ui,
-              { ...r, w: Math.min(360, r.w) },
-              {
-                title: "Step done",
-                detail: "Next: bring two medkits to the quartermaster",
-                until: Infinity,
-              },
-            ),
-        },
-        {
           label: "A quest offer",
           height: 320,
           draw: (r) =>
@@ -954,7 +939,7 @@ const target: KitPage = {
               void drawTargetHint(
                 ui,
                 r,
-                { id: "", text: "Select the gate to jump" },
+                { id: "", name: "Bise", text: "Close enough to jump" },
                 () => {},
               ),
           },

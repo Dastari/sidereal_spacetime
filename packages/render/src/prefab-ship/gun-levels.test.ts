@@ -154,6 +154,25 @@ it("warms only the plasma foot and windows, keeping chamber colours and playback
   }
 });
 
+it("warms the nova missile and the tall screen on ships with cyan light only", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    lamp = new PBRMaterial("emit_c@mid", scene);
+  try {
+    for (const piece of [
+      "munition.missile.nova.lg",
+      "prop.props_lounge.wall_screen_tall",
+    ]) {
+      expect(repaintPlasmaLamp(piece, lamp, "aurelian")).toBe(false);
+      expect(repaintPlasmaLamp(piece, lamp, "crystalline")).toBe(true);
+      expect(lamp.emissiveColor.asArray()).toEqual(PLASMA_WARM);
+    }
+    expect(repaintPlasmaLamp("prop.bed", lamp, "crystalline")).toBe(false);
+  } finally {
+    engine.dispose();
+  }
+});
+
 it("drives the bearing, feed, heat and breakaway plate from one mount through all eight phases", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);

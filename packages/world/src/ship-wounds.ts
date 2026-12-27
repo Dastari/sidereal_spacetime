@@ -29,7 +29,12 @@ export const visibleShipWoundsProjection = t.row("ShipWoundsSeen", {
 });
 
 /** Call after a hole or an outside part changed. Writes only a new picture. */
-export function noteShipWounds({ db }: Context, shipId: string, ended = false) {
+export function noteShipWounds(
+  { db }: Context,
+  shipId: string,
+  ended = false,
+  dark?: boolean,
+) {
   if (!db.shipWound) return;
   const mounts = shipPrefabBinding(db, shipId)?.doc.mounts,
     outside = new Set(
@@ -45,18 +50,28 @@ export function noteShipWounds({ db }: Context, shipId: string, ended = false) {
       .map((row) => row.objectId.slice("mount:".length)),
     holes = hullHoles(db.shipVoxelDamage.by_ship.filter(shipId)),
     old = db.shipWound.shipId.find(shipId),
+    before = readShipWounds(old?.wounds ?? ""),
     wounds = writeShipWounds(
       holes,
       lost,
       ended ||
-        (holes.length + lost.length > 0 &&
-          !!readShipWounds(old?.wounds ?? "").ended),
+        (!!before.ended &&
+          (dark !== undefined || holes.length + lost.length > 0)),
       exteriorHealth(damage),
+      dark ?? !!before.dark,
     );
   if ((old?.wounds ?? "") === wounds) return;
   if (!wounds) db.shipWound.shipId.delete(shipId);
   else if (old) db.shipWound.shipId.update({ shipId, wounds });
   else db.shipWound.insert({ shipId, wounds });
+}
+
+/** After each solve of the power: whoever sees the ship sees its lamps go out when nothing is left, and
+ * come back. Writes only when that changes. */
+export function noteShipDark(ctx: Context, shipId: string, dark: boolean) {
+  const row = ctx.db.shipWound?.shipId.find(shipId);
+  if (dark !== !!readShipWounds(row?.wounds ?? "").dark)
+    noteShipWounds(ctx, shipId, false, dark);
 }
 
 /** For everybody who sees the ship from near by, and the people aboard. */

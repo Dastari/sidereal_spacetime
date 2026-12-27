@@ -470,7 +470,10 @@
     "den.tank.2",
     "den.tank.4",
     "den.lock.stall.3",
-    "den.shower.2"
+    "den.shower.2",
+    "den.pipe.leak",
+    "den.bucket.drip",
+    "den.sweeper"
   ],
   "outpost": [
     "outpost.shard.a",
@@ -510,5 +513,14 @@
     "outpost.paint.pay",
     "outpost.rig",
     "outpost.rubble"
+  ],
+  "tables": [
+    "meal.eaten",
+    "meal.plate",
+    "meal.stew",
+    "place.set",
+    "top.caddy",
+    "top.carafe",
+    "top.plant"
   ]
 }

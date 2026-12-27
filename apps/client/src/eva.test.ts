@@ -365,7 +365,8 @@ describe("wall buttons (E)", () => {
     );
     expect(notice()?.title).toBe("Inner door blocked");
     controller.endsMicros = 4000000n;
-    expect(notice()?.title).toBe("Depressurising");
+    // The panel of the airlock counts, and an open hatch is seen.
+    expect(notice()).toBeUndefined();
     controller.state = "vacuum";
     controller.endsMicros = 0n;
     expect(notice()).toBeUndefined();
@@ -375,10 +376,7 @@ describe("wall buttons (E)", () => {
       kind: "door",
       open: true,
     });
-    expect(notice([3, 0])).toMatchObject({
-      title: "Outer hatch open",
-      seconds: 5,
-    });
+    expect(notice([3, 0])).toBeUndefined();
     expect(notice([0, 0])).toBeUndefined();
     // At a station's collar the hatch is open and the chamber keeps its air.
     controller.state = "pressurised";
@@ -388,20 +386,14 @@ describe("wall buttons (E)", () => {
     expect(action()?.label).toBe("Open inner door");
     // Coming in: the button works in the hatch's doorway, but the hatch cannot close on a body.
     expect(action()).not.toHaveProperty("step");
-    expect(notice()?.lines).toEqual([
-      "Walk out, or use the panel to go back in.",
-    ]);
     expect(
       logicButtonAction({ shipId: "wren", logic, aboard: [3, 0], rows }),
     ).toMatchObject({
       label: "Open inner door",
       step: "Step further inside",
     });
-    expect(notice([3, 0])?.lines).toEqual([
-      "Walk out, or step further inside to go back in.",
-    ]);
     controller.state = "pressurising";
-    expect(notice([3, 0])).toEqual({
+    expect(notice([3, 0])).toMatchObject({
       title: "Outer hatch blocked",
       lines: ["Step further inside to let the hatch close."],
     });

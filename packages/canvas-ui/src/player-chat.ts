@@ -1,4 +1,5 @@
 import type { CanvasUI } from "./toolkit";
+import type { Rect } from "./layout";
 import { palette } from "./toolkit";
 import { createChatLog, type ChatEntry } from "./kit/data/chat-log";
 import { nameText } from "./kit/display/text";
@@ -190,7 +191,8 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     }
     return result;
   };
-  const draw = (bottom: number, besideWindow = false) => {
+  /** `at`: where the button stands on a phone. */
+  const draw = (bottom: number, besideWindow = false, at?: Rect) => {
     update();
     if (!actor) return;
     const phone = ui.phone;
@@ -198,12 +200,12 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     if (!open) {
       const area = phone?.room(ui);
       const rect = area
-        ? { x: area.x, y: area.y + (area.h > area.w ? 94 : 58), w: 94, h: 48 }
+        ? (at ?? { x: area.x, y: area.y + 58, w: 94, h: 48 })
         : { x: 16, y: bottom - 34, w: 142, h: 34 };
       drawButton(
         ui,
         "open-chat",
-        (area ? "Chat" : "Chat   Enter") +
+        (area || ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
           (unread.size ? " • " + Math.min(99, unread.size) : ""),
         rect,
         start,

@@ -190,6 +190,24 @@ it("reads no distance to the station that one is inside of", () => {
   expect(read("k")).toBe(0);
 });
 
+it("reads no distances on the way through hyperspace", () => {
+  const db = world();
+  const gate = [...db.db.visibleTransitGates.iter()][0]!;
+  const read = (phase: string) =>
+    targetReadings(
+      world({
+        visibleTransitGates: table("gateId", [
+          { ...gate, activeShipId: from.shipId, phase },
+        ]),
+      }),
+      "space:station:k",
+      from,
+      places,
+    ).length;
+  expect(read("charging")).toBe(3);
+  expect(read("transit")).toBe(0);
+});
+
 it("reads the speed of a ship only with the telemetry of a strong scanner", () => {
   const speed = (tier: number) =>
     targetReadings(

@@ -45,20 +45,21 @@ export function rescueState(
       (row) => row.shipId === shipId,
     ),
     rooms = all.filter((row) => !row.breathable);
-  if (!rooms.length) return;
+  const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId);
   // Only the hold or the airlock stands open, and the rest of the ship has its air.
   if (
-    rooms.length < all.length &&
-    rooms.every((row) => doors.some(({ room }) => room === row.compartmentId))
+    !rooms.length ||
+    (rooms.length < all.length &&
+      rooms.every((row) =>
+        doors.some(({ room }) => room === row.compartmentId),
+      ))
   )
-    return;
-  const tow = [...db.visibleShipTows.iter()].find((t) => t.shipId === shipId),
-    berthed = [...db.ownStationBerth.iter()].some(
-      (row) =>
-        row.shipId === shipId &&
-        row.phase !== "hold" &&
-        row.phase !== "assigned",
-    );
+    // A called tow comes, whatever the air does.
+    return tow && { suit: false, air: true, tow: { atMicros: tow.endsMicros } };
+  const berthed = [...db.ownStationBerth.iter()].some(
+    (row) =>
+      row.shipId === shipId && row.phase !== "hold" && row.phase !== "assigned",
+  );
   return {
     suit: [...db.ownRescueSuit.iter()].some((row) => row.shipId === shipId),
     tow: tow

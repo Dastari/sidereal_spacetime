@@ -13,6 +13,7 @@ import {
   hullEdgeDistance,
   hullSurfaceAt,
   prefabEvaModel,
+  type EvaShipModel,
 } from "@sidereal/sim/eva";
 import { STONES } from "./mining/look/rock";
 
@@ -28,6 +29,14 @@ export interface Struck {
   top: number;
   /** Colours of its broken pieces, 0xrrggbb. */
   paint: readonly number[];
+  /** The place on the surface for a mark that reaches this far, near a place in the frame of `root`.
+   * Nothing: the hull is too narrow there, and the mark would hang in space. */
+  onto?(x: number, z: number, reach: number): Onto | undefined;
+}
+interface Onto {
+  x: number;
+  z: number;
+  top: number;
 }
 /** Scene x and z. */
 export type StruckQuery = (x: number, z: number) => Struck | undefined;
@@ -98,6 +107,31 @@ function* hulls(sources: Sources) {
   yield* sources.hulls();
 }
 
+/** A shot ends a little before the drawn edge or beside a narrow tip: its mark moves inwards. */
+export function ontoHull(
+  model: EvaShipModel,
+  x: number,
+  z: number,
+  reach: number,
+): Onto | undefined {
+  const from = [x, -z] as const,
+    inside = hullSurfaceAt(model, from) !== undefined,
+    edge = hullEdgeDistance(model, from);
+  let [px, py] = from;
+  if (edge && edge.distance > 1e-6 && !(inside && edge.distance >= reach)) {
+    const way = (inside ? 1 : -1) * (reach / edge.distance);
+    px = edge.point[0] + (from[0] - edge.point[0]) * way;
+    py = edge.point[1] + (from[1] - edge.point[1]) * way;
+  }
+  const roof = hullSurfaceAt(model, [px, py]);
+  if (
+    roof === undefined ||
+    (hullEdgeDistance(model, [px, py])?.distance ?? reach) < reach / 2
+  )
+    return;
+  return { x: px, z: -py, top: roof + HULL_SKIN_M };
+}
+
 export function createStruckQuery(sources: Sources): StruckQuery {
   return (x, z) => {
     let best: Struck | undefined,
@@ -120,6 +154,7 @@ export function createStruckQuery(sources: Sources): StruckQuery {
       least = away || 1e-6;
       best = {
         ...{ kind: "hull", root, paint: hullPaint(doc) },
+        onto: (x, z, reach) => ontoHull(model, x, z, reach),
         top:
           (inside ?? Math.max(...model.hull.map((h) => h.roofM))) + HULL_SKIN_M,
       };

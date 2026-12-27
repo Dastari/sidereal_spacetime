@@ -106,7 +106,7 @@ export function createDeveloperOutliner(
       const top = used + 8,
         foot =
           (p.add ? 44 : 0) +
-          (p.preference ? choiceRowHeight(ui, p.preference) + 4 : 0);
+          (p.preference ? choiceRowHeight(ui, p.preference, body.w) + 4 : 0);
       if (p.preference)
         drawSwitch(
           ui,

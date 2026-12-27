@@ -292,6 +292,7 @@ import {
 } from "@sidereal/canvas-ui/docking-panel";
 import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
 import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createErrorNote } from "./error-note";
 import { createEvaSuitInput } from "./eva-suit-input";
@@ -3208,7 +3209,7 @@ export default function App({
   const allStores = ownsCurrentShip ? shipStores : undefined,
     lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
-    [batteryNews, setBatteryNews] = useState<typeof NO_POWER_NOTICE>();
+    [batteryNews, setBatteryNews] = useState<ContextNotice>();
   const powerShip = constructionInstance?.id;
   useEffect(() => {
     const news = powerShip && readPowerNews(powerShip, allStores, lights);
@@ -3904,6 +3905,8 @@ export default function App({
       (awaitingShip
         ? {
             title: "No ship assigned",
+            ...{ icon: "ship", folds: true },
+            short: "A new one will be assigned to you",
             lines: [
               "Your character and personal kit are safe.",
               "A new ship will be assigned to your account.",
@@ -3911,7 +3914,8 @@ export default function App({
           }
         : passengerInterior
           ? {
-              title: `${passengerInterior.name} · Passenger`,
+              title: passengerInterior.name,
+              ...{ icon: "users", seconds: 6, short: "You are a passenger" },
               lines: [
                 ...(passengerInterior.flightStatus !== "ready"
                   ? [`Flight unavailable: ${passengerInterior.flightReason}`]
@@ -7256,6 +7260,10 @@ export default function App({
                         at.deck !== stationSpot.current?.deck)
                     )
                       return;
+                    const distance =
+                      at.distance ?? Math.hypot(at.x - localX, at.y - localY);
+                    // Here its own prompt says what to do, and the mark would stand on the person.
+                    if (distance < 1.5) return;
                     const point = shownFrom(
                       (x, y) => view.current?.projectDeckPoint(x, y, at.deck),
                       { x: localX, y: localY },
@@ -7265,9 +7273,7 @@ export default function App({
                       point && {
                         ...point,
                         label: at.label,
-                        distance:
-                          at.distance ??
-                          Math.hypot(at.x - localX, at.y - localY),
+                        distance,
                       }
                     );
                   },

@@ -96,6 +96,14 @@ const BODY_NAMES = new Map(NAMED_BODIES.map((b) => [b.id, b.name]));
 
 const using = (phase: string) =>
   /^(alignment|charging|opening|transit|exit)$/.test(phase);
+/** Nothing is far or near for a ship on its way through a gate or by its own drive. */
+export const inHyperspace = (db: Db, shipId: string) =>
+  [...(db.visibleTransitGates?.iter() ?? [])].some(
+    (gate) => gate.activeShipId === shipId && gate.phase === "transit",
+  ) ||
+  [...(db.visibleShipJumpDrives?.iter() ?? [])].some(
+    (drive) => drive.shipId === shipId && drive.phase === "transit",
+  );
 const secondsIn = (row: { phaseStartedAtMicros: bigint }, now: number) =>
   now - Number(row.phaseStartedAtMicros) / 1e6;
 const lengthOf = (row: { phaseDurationMicros: bigint }) =>

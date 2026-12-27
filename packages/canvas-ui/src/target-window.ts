@@ -11,6 +11,7 @@ import { drawButton } from "./kit/display/button";
 import {
   clampLines,
   drawText,
+  nameText,
   textWidth,
   type KitTone,
 } from "./kit/display/text";
@@ -56,7 +57,11 @@ export interface TargetActions {
 }
 export interface TargetHint {
   readonly id: string;
+  readonly name: string;
+  /** What can be done there, or how the flight to the berth goes. */
   readonly text: string;
+  /** For as long as it is true, not only when the place comes near. */
+  readonly lasting?: boolean;
 }
 
 /** Changes when more than the numbers must be painted. */
@@ -163,11 +168,12 @@ export function drawTargetHint(
   select: () => void,
 ): Rect {
   const h = ui.pointerType === "touch" ? 44 : 34,
-    w = Math.min(at.w, textWidth(ui, hint.text, 15) + 52),
+    text = `${nameText(hint.name)} · ${hint.text}`,
+    w = Math.min(at.w, textWidth(ui, text, 15) + 52),
     r = { x: at.x, y: at.y, w, h };
   // The guns do not aim through it.
   ui.panels.push(r);
-  drawButton(ui, "target-hint", hint.text, r, select, {
+  drawButton(ui, "target-hint", text, r, select, {
     fontSize: 15,
     icon: "scan",
   });

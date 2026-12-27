@@ -240,6 +240,17 @@ function caption(key: Key, v: string | number | boolean) {
     ? Math.round(v * 100) + "%"
     : String(v);
 }
+/** Every switch of a quality at once. */
+export function applyQuality(
+  p: Preset,
+  change: QualityControls["change"],
+  setLights?: (v: LocalLightLimit) => void,
+  aa?: Pick<AntialiasingControls, "set">,
+) {
+  change(QUALITY[p]);
+  setLights?.(LIGHTS[p]);
+  aa?.set(SMOOTHING[p]);
+}
 export function drawQuality(
   ui: CanvasUI,
   r: Pick<Rect, "x" | "y" | "w">,
@@ -260,9 +271,7 @@ export function drawQuality(
       (aa.state.requested.mode !== smoothing.mode ||
         aa.state.requested.samples !== smoothing.samples));
   const apply = (p: Preset) => {
-    change(QUALITY[p]);
-    setLights?.(LIGHTS[p]);
-    aa?.set(SMOOTHING[p]);
+    applyQuality(p, change, setLights, aa);
     ui.invalidate();
   };
   const phone = ui.phone,
