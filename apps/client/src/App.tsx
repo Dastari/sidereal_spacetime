@@ -449,6 +449,7 @@ import {
   pageScreenDetails,
   pageScreenThing,
   pageScreenTip,
+  withGlasses,
   readPageThing,
   readScreenPanel,
   type ScreenStand,
@@ -4683,6 +4684,10 @@ export default function App({
         deckSalvage.find((item) => item.id === id);
     } else {
       if (couch && shipSeatPose(couch) === "lie") pose = "lying";
+      const glassUse = (place: PageScreenPlace) => ({
+        distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
+        blocked: seated,
+      });
       const tips = shipTips({
         at,
         ship: prefabShip,
@@ -4749,7 +4754,11 @@ export default function App({
         ],
         ground,
         machines: deckHere
-          ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
+          ? withGlasses(
+              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []),
+              machinePages,
+              glassUse,
+            )
           : [],
         reactors: [...c.db.ownShipSwitches.iter()].flatMap((row) => {
           const id = "mount:" + row.mountId;
@@ -4763,12 +4772,15 @@ export default function App({
         details: detailsOf,
       });
       const consoles = screenPlaces.current.map((place) =>
-        pageScreenTip(place, {
-          distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
-          blocked: seated,
-        }),
+        pageScreenTip(place, glassUse(place)),
       );
-      near = [...tips.near, ...deckSalvage, ...consoles];
+      // A machine offers its glass itself.
+      const own = new Set(machinePages.map(({ id }) => pageScreenThing(id)));
+      near = [
+        ...tips.near,
+        ...deckSalvage,
+        ...consoles.filter(({ id }) => !own.has(id)),
+      ];
       object = (id) =>
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??

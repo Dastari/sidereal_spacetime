@@ -4,7 +4,7 @@ import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationThingId } from "@sidereal/content/station-things";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
-import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { machineScreens, stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
 import {
@@ -400,4 +400,39 @@ test("a glass and its computer are one thing, and the key goes to the page on it
       id,
     ).toHaveLength(1);
   }
+});
+
+test("an upgraded machine opens its window with E and the page on its small glass with X", () => {
+  const station = stationStructure("keystone", 3)!,
+    at = { x: 135.4, y: 58.6 },
+    line = {
+      ...{ id: "line", deckId: "s/deck-1", x: 126, y: 57 },
+      ...{ designId: "", name: "", stateJson: "{}", stockJson: "{}" },
+      cratesJson: "{}",
+      layoutJson: JSON.stringify({
+        ...{ bounds: { x0: 0, y0: 0, x1: 21, y1: 9 }, pieces: [], stores: [] },
+        machines: [
+          {
+            ...{ id: "forge", facility: "smelter", size: "md", technology: 3 },
+            ...{ x: 9.5, y: 3.5, turns: 0 },
+          },
+        ],
+      }),
+    } as never,
+    machinePages = machineScreens([line], "s/deck-1", 1, station),
+    tips = stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        ...{ deck: 1, ...at },
+      },
+      ...{ people: [], lines: [line], machinePages },
+    });
+  expect(machinePages).toHaveLength(1);
+  const tip = readObjectTip({
+    ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+  });
+  expect(tip?.rows.map(({ key, label }) => [key, label])).toEqual([
+    ["E", expect.stringMatching(/^Open .*smelter/i)],
+    ["X", "Use the screen"],
+  ]);
 });

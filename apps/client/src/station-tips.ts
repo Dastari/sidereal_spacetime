@@ -83,7 +83,7 @@ import {
 } from "./station-arena";
 import { lineStores, machineTips } from "./station-factory";
 import { lineStoreTips } from "./ship-tips";
-import { pageScreenThing, pageScreenTip } from "./page-screens";
+import { pageScreenThing, pageScreenTip, withGlasses } from "./page-screens";
 import {
   type PageScreenPlace,
   stationPageScreens,
@@ -986,13 +986,17 @@ export function stationTips(
   }
   let machines: TipObject[] | undefined;
   const machineThings = () =>
-    (machines ??= machineTips(
-      {
-        deckId: stationDeckId(stationId, spot.deck),
-        x: spot.x,
-        y: spot.y,
-      },
-      input.lines,
+    (machines ??= withGlasses(
+      machineTips(
+        {
+          deckId: stationDeckId(stationId, spot.deck),
+          x: spot.x,
+          y: spot.y,
+        },
+        input.lines,
+      ),
+      input.machinePages ?? [],
+      glassUse,
     ));
   let stores: TipObject[] | undefined;
   /** Only the lines whose crates one may use name them, so there is nothing to refuse. */
@@ -1004,10 +1008,12 @@ export function stationTips(
     ));
 
   /** The page is the window of the counter, so the same rule says who gets it. */
-  function pageThing(place: PageScreenPlace): TipObject {
+  const pageThing = (place: PageScreenPlace) =>
+    pageScreenTip(place, glassUse(place));
+  function glassUse(place: PageScreenPlace) {
     const counter = counterOf(station, place.about)?.shop,
       board = place.mount !== "desk" || place.page === "switches";
-    return pageScreenTip(place, {
+    return {
       distanceM:
         counter && !board
           ? Math.min(...counter.desks.map(away))
@@ -1022,7 +1028,7 @@ export function stationTips(
           !counter.desks.some((d) => away(d) <= DESK_REACH_M)
             ? "Go to the counter"
             : undefined)),
-    });
+    };
   }
   /** A glass in a monitor or a wall panel is that thing, by its own id. */
   function glassThing(place: PageScreenPlace): TipObject {
@@ -1070,7 +1076,12 @@ export function stationTips(
           ({ box }) => here(box) <= NEAR_M,
         ),
         ...pageThings
-          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
+          .filter(
+            (place) =>
+              // A machine offers its glass itself.
+              !input.machinePages?.includes(place) &&
+              away({ x: place.at[0], y: place.at[1] }) <= NEAR_M + 1,
+          )
           .map(glassThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
