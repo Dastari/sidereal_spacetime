@@ -611,6 +611,32 @@ describe("server jump-drive authority", () => {
     expect(dist).toBeGreaterThanOrEqual(40_500);
   });
 
+  it("charges a drive however many others cool down", () => {
+    const f = createFixture(albatross);
+    f.fit(280, "large");
+    requestShipJumpDrive(f.ctx(f.pilotOwner), {
+      operationId: "jump-busy",
+      shipId: f.shipId,
+      targetSystemId: ACUBENS.id,
+      targetX: ACUBENS.gate.x,
+      targetY: ACUBENS.gate.y,
+      targetName: ACUBENS.name,
+    });
+    const row = f.db.shipJumpDrive.shipId.find(f.shipId);
+    for (let i = 0; i < 64; i++)
+      f.db.shipJumpDrive.insert({
+        ...row,
+        shipId: `#${i}`,
+        phase: "cooldown",
+        cooldownUntilMicros: f.now() + 600_000_000n,
+      });
+    f.advance(1_000_000n);
+    stepShipJumpDrives(f.ctx());
+    expect(
+      f.db.shipJumpDrive.shipId.find(f.shipId).energyChargedMJ,
+    ).toBeGreaterThan(0);
+  });
+
   it("refuses each disallowed jump case once", () => {
     // 1. Small ship cannot fit a jump drive.
     const small = createFixture(wren);
@@ -667,6 +693,12 @@ describe("server jump-drive authority", () => {
       y: 0,
     });
     expect(() => req("ref-station")).toThrow(/20 km.*Keystone/i);
+    // A station that this player may not know is not named.
+    f.db.stationPlanHost.stationId.update({
+      ...f.db.stationPlanHost.stationId.find("keystone"),
+      stage: "testers",
+    });
+    expect(() => req("ref-hidden")).toThrow(/20 km.*something without a name/i);
     f.db.stationPlanHost.stationId.delete("keystone");
 
     // 7. Below 1,500 kW power refused (reactor switched off via shipDeviceSwitch).

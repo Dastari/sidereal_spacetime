@@ -95,8 +95,11 @@ import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
+import { stationKnownTo } from "./station-near";
 import {
+  gateKnownTo,
   isShipActivelyDocked,
+  lookOf,
   relocateShip,
   shipHeldBack,
 } from "./transit-gate";
@@ -110,6 +113,7 @@ type DriveRow = Infer<typeof shipJumpDrive.rowType>;
 const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
 const MAX_RECEIPTS_PER_ACTOR = 256;
 const MAX_DRIVES_PER_TICK = 64;
+const UNKNOWN_PLACE = "something without a name";
 const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
 
 const CREW_RADIUS_M = 0.3;
@@ -358,7 +362,8 @@ function lockShipVelocityDuringTransit(
 
 /**
  * Returns the name of any station, jump gate, or planet/star/moon within 20 km
- * of `pos` in `systemId`, or `undefined` when clear.
+ * of `pos` in `systemId`, or `undefined` when clear. A place that this player
+ * may not know keeps its name to itself.
  */
 export function nearJumpExclusion(
   db: Pick<
@@ -367,18 +372,21 @@ export function nearJumpExclusion(
     | "transitGateStructure"
     | "systemBody"
     | "bodyWorldMotion"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
   pos: { readonly x: number; readonly y: number },
+  owner: Context["sender"],
 ): string | undefined {
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     if (host.stage === "off") continue;
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.stage === "found"
-        ? "something without a name"
-        : host.name || "a station";
+      return stationKnownTo(db, host, owner)
+        ? host.name || "a station"
+        : UNKNOWN_PLACE;
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
@@ -386,7 +394,9 @@ export function nearJumpExclusion(
     if (
       Math.hypot(gate.x - pos.x, gate.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return gate.name || "a jump gate";
+      return gateKnownTo(db, gate, lookOf(gate), owner)
+        ? gate.name || "a jump gate"
+        : UNKNOWN_PLACE;
     }
   }
   for (const body of db.systemBody.by_system.filter(systemId)) {
@@ -755,7 +765,12 @@ export function startShipJump(
     systemId: motion.systemId,
     destinationSystemId: args.targetSystemId,
   });
-  const exclusionName = nearJumpExclusion(ctx.db, motion.systemId, motion);
+  const exclusionName = nearJumpExclusion(
+    ctx.db,
+    motion.systemId,
+    motion,
+    actor.owner,
+  );
 
   const decision = evaluateJumpDriveStart({
     rates: QUANTUM,
@@ -936,7 +951,12 @@ export function stepShipJumpDrives(
 ): void {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
-    .filter((r) => r.phase !== "standby")
+    // A cooldown only writes once, when its timer finishes.
+    .filter(
+      (r) =>
+        r.phase !== "standby" &&
+        !(r.phase === "cooldown" && now < r.cooldownUntilMicros),
+    )
     .sort((a, b) => (a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0));
 
   let processed = 0;
@@ -947,8 +967,6 @@ export function stepShipJumpDrives(
       continue;
     }
     if (!isJumpDrivePhase(row.phase)) continue;
-    // Cooldown only writes once when its timer finishes.
-    if (row.phase === "cooldown" && now < row.cooldownUntilMicros) continue;
 
     const motion = shipMotionOf(ctx.db, row.shipId);
     const preCommit = isJumpDrivePreCommitPhase(row.phase);
@@ -1041,7 +1059,12 @@ export function stepShipJumpDrives(
                     systemId: motion!.systemId,
                     destinationSystemId: row.targetSystemId,
                   })),
-            exclusionName: nearJumpExclusion(ctx.db, motion!.systemId, motion!),
+            exclusionName: nearJumpExclusion(
+              ctx.db,
+              motion!.systemId,
+              motion!,
+              ctx.sender,
+            ),
             driveDamaged:
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),
