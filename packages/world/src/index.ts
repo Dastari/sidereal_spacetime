@@ -3404,8 +3404,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
-      rememberScans(ctx, connected);
     }
+    rememberScans(
+      ctx,
+      connected,
+      previous?.completedSteps ?? 0,
+      placesResult.motionsById,
+    );
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     noteStepBefore(undefined);

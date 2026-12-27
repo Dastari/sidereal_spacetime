@@ -5,21 +5,27 @@ import type { Signature } from "@sidereal/sim/sensor-signature";
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
 import { shipsBelow, shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { STEP_MICROS } from "./world-clock";
 import type { signalsFor } from "./scanner-signals";
 
 export type FlightSurvey = ReturnType<typeof flightSurvey>;
-type Cell = { x: number; y: number; id: string };
-export function flightSurvey(db: ReducerCtx<InferSchema<typeof world>>["db"]) {
+type Cell = { x: number; y: number; id: string; systemId?: string };
+export function flightSurvey(
+  db: ReducerCtx<InferSchema<typeof world>>["db"],
+  positions?: ReadonlyMap<string, ShipMotionRow>,
+) {
   let cells: Cell[] | undefined;
   const signatures = new Map<string, Signature>();
   const excluded = shipsBelow(db);
   function index() {
     if (cells) return cells;
     cells = [];
-    for (const { shipId, cellX, cellY } of db.shipCell.iter()) {
+    for (const cell of positions?.values() ?? db.shipCell.iter()) {
+      const { shipId, cellX, cellY } = cell;
       if (excluded.has(shipId)) continue;
       cells.push({
         id: shipId,
+        systemId: positions?.get(shipId)?.systemId,
         x: (Number(cellX) + 0.5) * WIDTH,
         y: (Number(cellY) + 0.5) * WIDTH,
       });
@@ -30,7 +36,7 @@ export function flightSurvey(db: ReducerCtx<InferSchema<typeof world>>["db"]) {
     scene(id: string, systemId: string): ReturnType<typeof signalsFor> {
       const source = excluded.has(id)
         ? undefined
-        : shipMotionOf<ShipMotionRow>(db, id);
+        : (positions?.get(id) ?? shipMotionOf<ShipMotionRow>(db, id));
       return {
         ships: source?.systemId === systemId ? [source] : [],
         bodies: [],
@@ -43,18 +49,28 @@ export function flightSurvey(db: ReducerCtx<InferSchema<typeof world>>["db"]) {
       };
     },
     *near(origin: ShipMotionRow, rangeSq: number) {
-      for (const { x, y, id } of index()) {
+      for (const { x, y, id, systemId } of index()) {
         if (id === origin.shipId) continue;
         const dx = Math.max(0, Math.abs(origin.x - x) - WIDTH / 2),
           dy = Math.max(0, Math.abs(origin.y - y) - WIDTH / 2);
         if (
           dx * dx + dy * dy > rangeSq ||
-          db.shipPlace.shipId.find(id)?.systemId !== origin.systemId
+          (systemId ?? db.shipPlace.shipId.find(id)?.systemId) !==
+            origin.systemId
         )
           continue;
-        const target = shipMotionOf<ShipMotionRow>(db, id);
+        const target =
+          positions?.get(id) ?? shipMotionOf<ShipMotionRow>(db, id);
         if (target?.systemId === origin.systemId) yield target;
       }
     },
   };
+}
+
+const SURVEY_STEPS = Number(1_000_000n / STEP_MICROS);
+/** A survey is spread over one second of simulation. Group by receiver
+ * so all aboard see the same sample. A slow step cannot skip a group. */
+export function dueForSurvey(shipId: string, completedSteps: number) {
+  const group = parseInt(shipId.slice(-4), 16) || 0;
+  return group % SURVEY_STEPS === completedSteps % SURVEY_STEPS;
 }

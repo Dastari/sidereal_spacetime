@@ -2417,7 +2417,16 @@ export function ownScannerPlot(
       (past && !past(row))
     )
       continue;
-    const hit = identify(row.shipId);
+    // A survey only stores positions and signal channels. It needs no
+    // disposition, treaties or relation to a combatant.
+    const hit = survey
+      ? isShipLockedInTransit(ctx.db, row.shipId)
+        ? undefined
+        : {
+            ...UNKNOWN,
+            platform: !!ctx.db.defensePlatform.shipId.find(row.shipId),
+          }
+      : identify(row.shipId);
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
@@ -2443,7 +2452,9 @@ export function ownScannerPlot(
     const echo = receive(row.constructionInstanceId, row, true);
     if (echo)
       echoes.push({
-        ...stationDisposition(ctx, characterId, row.factionId),
+        ...(survey
+          ? UNKNOWN
+          : stationDisposition(ctx, characterId, row.factionId)),
         platform: false,
         ...echo,
       });

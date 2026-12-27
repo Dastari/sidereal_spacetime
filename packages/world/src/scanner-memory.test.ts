@@ -1,4 +1,4 @@
-import { flightSurvey } from "./scanner-survey";
+import { flightSurvey, dueForSurvey } from "./scanner-survey";
 import { test, expect } from "vitest";
 import * as world from "./index";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -154,4 +154,16 @@ test("the survey ignores uncovered cells, other systems and ships below the pad 
   ];
   expect(near.map((t) => t.shipId)).toEqual(["near", "overlap"]);
   expect(calls).toEqual(["near", "overlap"]);
+});
+
+test("every receiver has exactly one turn per second of simulation even across wraparound", () => {
+  for (const id of ["0000", "0aaa", "4c3b", "ffff"]) {
+    const steps = Array.from({ length: 40 }, (_, i) => i + 17).filter((step) =>
+      dueForSurvey(id, step),
+    );
+    expect(steps).toHaveLength(2);
+    expect(steps[1]! - steps[0]!).toBe(20);
+  }
+  expect(dueForSurvey("0000", 20)).toBe(true);
+  expect(dueForSurvey("0001", 20)).toBe(false);
 });
