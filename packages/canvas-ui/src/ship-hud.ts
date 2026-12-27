@@ -579,6 +579,8 @@ function drawCrewStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
 
 type ShipActions = FireActions & {
   aim?: HelmAim;
+  /** Why the shot is less than full while the guns bear, see `aimReading`. */
+  reading?: string;
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   dark?: () => void;
@@ -883,10 +885,11 @@ export function drawShipActions(
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
       const rounds = out ? "" : roundsLeft(rearm, r.w);
+      const says = (aim === "In arc" && actions.reading) || aim;
       bankLabel =
         r.w < 350
-          ? (out ?? aim)
-          : bankName + count + " · " + (out ?? aim) + rounds;
+          ? (out ?? says)
+          : bankName + count + " · " + (out ?? says) + rounds;
     } else {
       const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
@@ -899,13 +902,15 @@ export function drawShipActions(
         : palette.gold
       : aim === "Out of arc"
         ? palette.red
-        : aim === "In arc" || aim === "Locked"
-          ? palette.green
-          : aim === "Tracking" ||
-              aim === "Locking" ||
-              (bank?.count && (bank.blocked || reading?.cold))
-            ? palette.gold
-            : palette.blue;
+        : aim === "In arc" && actions.reading
+          ? palette.gold
+          : aim === "In arc" || aim === "Locked"
+            ? palette.green
+            : aim === "Tracking" ||
+                aim === "Locking" ||
+                (bank?.count && (bank.blocked || reading?.cold))
+              ? palette.gold
+              : palette.blue;
   drawPlate(ui, r);
   // Incoming missiles take priority over routine defense/dark readings in the warning slot.
   const incomingCount = state.incomingMissiles ?? 0;
