@@ -10,7 +10,12 @@ import {
  * may build may also use these crates: the owner of the ship and crew with cargo
  * access. What a person carries is used first.
  */
-import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
 import type world from "./index";
 import type { Bill } from "@sidereal/content/industry-core";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
@@ -98,14 +103,18 @@ export function payFromCrates(
       const short = -left[id]! - carriedGoods(ctx, a, id);
       const n = Math.min(short, crate.goods[id] ?? 0);
       if (n <= 0) continue;
-      if (crate.lineId)
-        settleLine(ctx, crate.lineId, ({ state }) => {
+      if (crate.lineId) {
+        const paid = settleLine(ctx, crate.lineId, ({ state }) => {
           takeFromCrate(ctx, crate.id, id, n);
           const { storeId } = ctx.db.factoryStore.containerId.find(crate.id)!;
           const stock = state.bins[storeId]?.stock;
           if (stock?.[id]) stock[id] -= n;
         });
-      else takeFromCrate(ctx, crate.id, id, n);
+        if (!paid)
+          throw new SenderError(
+            "Cannot take goods from a stopped production line. Move them to your pack first.",
+          );
+      } else takeFromCrate(ctx, crate.id, id, n);
       left[id]! += n;
     }
   return left;
