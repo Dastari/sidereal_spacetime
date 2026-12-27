@@ -9,6 +9,8 @@ import { palette, type CanvasUI } from "./toolkit";
 export interface RescueState {
   /** The viewer wears the rescue suit now. */
   readonly suit: boolean;
+  /** There is air again, and the tow still comes. */
+  readonly air?: boolean;
   /** A tow can be called, or comes at this server time (µs since the epoch). */
   readonly tow?: "offer" | { readonly atMicros: bigint };
 }
@@ -31,7 +33,7 @@ export function deathChoices(
 
 /** Exported for tests. */
 export function rescueText(
-  { suit, tow }: RescueState,
+  { suit, tow, air }: RescueState,
   dead: boolean,
   wallMicros: number,
 ) {
@@ -40,15 +42,17 @@ export function rescueText(
       ? Math.ceil((Number(tow.atMicros) - wallMicros) / 1e6)
       : 0;
   return {
-    title: dead
-      ? "No air aboard. You wake up in a rescue suit"
-      : suit
-        ? "No air aboard. Your suit holds"
-        : "No air aboard",
+    title: air
+      ? "Tow on its way"
+      : dead
+        ? "No air aboard. You wake up in a rescue suit"
+        : suit
+          ? "No air aboard. Your suit holds"
+          : "No air aboard",
     tow:
       typeof tow === "object"
         ? left > 0
-          ? `A tow takes the ship to a station in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+          ? `${air ? "At" : "A tow takes the ship to"} a station in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
           : "The tow is here. It waits for a free berth"
         : undefined,
   };

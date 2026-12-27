@@ -62,8 +62,16 @@ export function gameMessages(s: MessageSources): Message[] {
   if (s.rescue) {
     const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
     out.push({
-      ...{ id: "rescue", icon: "oxygen", rank: 2, folds: true },
-      ...{ tone: "warning", title: "No air aboard" },
+      ...(s.rescue.air
+        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+        : ({
+            id: "rescue",
+            icon: "oxygen",
+            rank: 2,
+            folds: true,
+            tone: "warning",
+          } as const)),
+      title: s.rescue.air ? text.title : "No air aboard",
       text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
       action:
         s.rescue.tow === "offer" && s.callTow
@@ -78,7 +86,7 @@ export function gameMessages(s: MessageSources): Message[] {
   if (s.error)
     out.push({
       ...{ id: "error:" + s.error, icon: "error", rank: 2, tone: "danger" },
-      ...{ text: s.error, hide: s.dismissError },
+      ...{ text: s.error, answer: true, hide: s.dismissError },
     });
   if (s.notice) {
     const { title, lines, short, ...more } = s.notice,

@@ -188,7 +188,12 @@ export function pirateNotice(
           !returnFire || returnFire.on
             ? "Fly away"
             : `${returnFire.key}: shoot back. Or fly away`,
-          near,
+          // Its mark says how far it is and where, so the line has room for the help.
+          [...db.ownPatrolNotices.iter()].some(
+            ({ stage }) => stage === "coming",
+          )
+            ? "Help is coming"
+            : "",
         ]
           .filter(Boolean)
           .join(" · "),
