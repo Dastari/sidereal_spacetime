@@ -180,6 +180,7 @@ interface SourcePart {
   scaling: Vector3;
 }
 interface ExteriorMotion {
+  lostMounts?: (ids: readonly string[]) => boolean;
   activeMounts?: (
     active: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
@@ -638,6 +639,8 @@ interface Entry extends ExteriorMotion {
   /** What is fitted over its outside parts. Built the first time that it is near. */
   covers?: ShipCovers;
   wounds?: ShipWoundLayer;
+  /** It was seen without any, so the first ones are news. */
+  whole?: boolean;
 }
 
 /** Smaller than this radius on the screen, pixels, nobody sees what a ship is made of. */
@@ -805,8 +808,10 @@ export function createRemoteShipExteriors(
     entry.dark = entry.covered = undefined;
     entry.covers?.dispose();
     entry.covers = undefined;
+    entry.lostMounts = undefined;
     entry.wounds?.dispose();
     entry.wounds = undefined;
+    entry.whole = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1595,12 +1600,14 @@ export function createRemoteShipExteriors(
             entry.root,
             design.doc,
             design.catalog,
-            { exteriorOnly: true },
+            { exteriorOnly: true, hide: entry.lostMounts },
           );
+          if (entry.whole) entry.wounds.set("");
+          entry.whole = false;
           entry.wounds.setEnabled(tier < 2);
           if (tier < 2) entry.wounds.setHull(full ? "full" : "proxy");
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
-        }
+        } else if (design) entry.whole = !wounds;
         const goesDark = !!runningDark?.has(id);
         // A ship seen for the first time shows as it is, without the fade.
         entry.dark = advanceDark(

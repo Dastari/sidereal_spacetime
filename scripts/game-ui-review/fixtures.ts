@@ -205,6 +205,8 @@ const ship: NonNullable<GameUIState["shipHud"]> = {
     guns: { count: 6 },
     missiles: { count: 2 },
   },
+  ping: { reason: "", readyMicros: 0n },
+  lamps: { front: true, spot: false },
   defense: {
     enabled: false,
     status: "Watching",
@@ -381,6 +383,29 @@ export const states: Record<string, GameUIState> = {
     ...helm,
     speed: 1300.5,
     shipHud: { ...ship, cruiseActive: true, cruiseSpeed: 1300.5 },
+  },
+  /** The ship flies by itself: the goal, the time left and how much of the way is done. */
+  autopilot: {
+    ...helm,
+    speed: 212.4,
+    tactical: { ...helm.tactical!, active: true },
+    shipHud: {
+      ...ship,
+      cruiseActive: true,
+      autopilot: "Keystone · 40 s left",
+      route: { goal: "Keystone", left: "40 s", progress: 0.72 },
+    },
+  },
+  /** The supercruise field runs up, and holds. */
+  charging: {
+    ...helm,
+    speed: 48_000,
+    shipHud: { ...ship, cruiseActive: true, transitSpeed: 48_000 },
+  },
+  transit: {
+    ...helm,
+    speed: 200_000,
+    shipHud: { ...ship, cruiseActive: true, transitSpeed: 200_000 },
   },
   missiles,
   /** A gate and a station selected, and damage. */
@@ -691,6 +716,8 @@ export function fixtureActions(
     supercruise: call("supercruise"),
     autopilot: call("autopilot"),
     defense: call("defense"),
+    ping: call("ping"),
+    lamps: call("lamps"),
     selectGroup: call("select-group"),
     selectShipWeapon: call("select-weapon"),
     warhead: call("warhead"),

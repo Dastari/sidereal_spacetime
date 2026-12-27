@@ -1,5 +1,5 @@
 /** Production lines against the real module and its data store (#565). */
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { resolveShotImpact } from "./combat-impact";
 import * as worldModule from "./index";
 import { STEP_BUDGET } from "@sidereal/sim/factory-line";
@@ -900,4 +900,28 @@ test("many lines due at one moment take a bounded time, each in its own step", (
   );
   expect(crate("goods", `${LINE}-3`)).toEqual({ "iron-ingot": 960 });
   expect(STEP_BUDGET).toBeLessThanOrEqual(8000);
+});
+
+test("settling twice at the same instant only writes a changed line", () => {
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    settleLine(ctx, LINE);
+    // The database accessors are frozen. Count writes through the real index.
+    const table = ctx.db.factoryRun;
+    const update = vi.fn(table.lineId.update.bind(table.lineId));
+    const db = Object.create(ctx.db, {
+      factoryRun: {
+        value: {
+          ...table,
+          lineId: { find: table.lineId.find.bind(table.lineId), update },
+        },
+      },
+    });
+    const watched = Object.create(ctx, { db: { value: db } });
+    settleLine(watched, LINE);
+    expect(update).not.toHaveBeenCalled();
+    settleLine(watched, LINE, (floor) => {
+      floor.state.faults[floor.state.layout.pieces[0]!.id] = "damaged";
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+  });
 });

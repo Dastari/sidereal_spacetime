@@ -45,6 +45,7 @@ import { gameAudio } from "./game-audio";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
+import { musicContacts } from "./combat-music";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
@@ -86,7 +87,8 @@ import {
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
-  autopilotLine,
+  createShipRoute,
+  routeLine,
   createAutopilot,
   createAutopilotNotice,
   flightInput,
@@ -447,7 +449,7 @@ import {
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
-import { cargoCard, hasGridStorage } from "./grid-storage";
+import { cargoCard, salvageHold } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -696,6 +698,7 @@ export default function App({
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [autopilotNotice] = useState(createAutopilotNotice);
+  const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
   useEffect(
     () => () => {
@@ -747,11 +750,17 @@ export default function App({
       createPageScreens({
         view: () => view.current ?? undefined,
         leave: closeServicePanel,
+        heard: (sound, id, text) =>
+          worldSound.screen(
+            sound,
+            screenPlaces.current.find((p) => p.id === id),
+            text,
+          ),
         goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
         own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
-    [closeServicePanel],
+    [closeServicePanel, worldSound],
   );
   /** Screens whose page is there without going close: the one in the window about it,
    * or else a large one near the player. */
@@ -3350,9 +3359,9 @@ export default function App({
   autopilot.follow(routeScope ?? "", shipOrder);
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
-  const autopilotText =
+  const shipRoute =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
-      ? autopilotLine(
+      ? routeOf(
           shipOrder,
           evaShipPose,
           [
@@ -3369,7 +3378,8 @@ export default function App({
           envelope,
           !!transit,
         )
-      : autopilot.gaveUp;
+      : undefined;
+  const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
@@ -4088,6 +4098,10 @@ export default function App({
                 }
               : undefined,
           defense: shipDefense,
+          ping:
+            seated && c && ready && prefabShip
+              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -4135,6 +4149,7 @@ export default function App({
             !!cruiseRelation,
           cruiseSpeed: cruise.active ? cruiseSpeed(envelope) : undefined,
           autopilot: autopilotText,
+          route: shipRoute,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
@@ -4672,7 +4687,15 @@ export default function App({
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??
         consoles.find((item) => item.id === id);
-      if (seated && evaShipPose)
+      // In a fight nothing may stand in front of the target.
+      if (
+        seated &&
+        evaShipPose &&
+        !enemyNear(c.db, {
+          ...evaShipPose,
+          systemId: sharedAdmission?.systemId ?? "",
+        })
+      )
         near = [
           ...near,
           ...shipSalvageTips({
@@ -4681,7 +4704,9 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: hasGridStorage(c.db, evaShipPose.id),
+            hold: ownsCurrentShip
+              ? salvageHold(c.db, evaShipPose.id)
+              : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -4886,6 +4911,12 @@ export default function App({
         enabled: !defense.enabled,
       }),
     );
+  };
+  const sendSensorPing = () => {
+    const { ship, uiState } = live.current,
+      conn = connection.current;
+    if (!conn?.isActive || !ship || !uiState.seated) return;
+    void perform(() => conn.reducers.sensorPing({ shipId: ship.id }));
   };
   const toggleDark = () => {
     const { ship, uiState } = live.current;
@@ -6702,6 +6733,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  ping: sendSensorPing,
                   lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
@@ -8001,8 +8033,9 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation &&
-        (!!transit || cruise.active || autopilot.stage === "Cruising"),
+        !!uiState.shipHud?.afterburner?.active ||
+        (!!cruiseRelation &&
+          (!!transit || cruise.active || autopilot.stage === "Cruising")),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -8360,6 +8393,15 @@ export default function App({
       return;
     }
     worldSound(sceneState.current, {
+      get ships() {
+        return ready && c && ship && sharedAdmission && !stationHere
+          ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+          : undefined;
+      },
+      radius: shipRadiusM,
+      damage: shipDefense?.lastDamage,
+      struck: ownStruck?.hitMicros,
+      pursued: shipOrder?.struckUntilMicros,
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
@@ -8892,24 +8934,26 @@ export default function App({
           return guided &&
             group.enabled.some((m) => m.mount === id && m.group === "missiles")
             ? lock?.ready
-              ? 0
+              ? (view.current?.helmCursorBearing(id) ?? 0)
               : undefined
             : view.current?.helmBearing(ship.id, id);
         },
         (m, localHeading) =>
           m.group === "missiles"
-            ? conn.reducers.launchShipMissile({
+            ? conn.reducers.launchShipMissileAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 targetShipId: guided && lock?.ready ? lock.targetShipId : "",
                 variant,
                 payload: warhead,
                 operationId: createOperationId(),
               })
-            : conn.reducers.fireShipMountAt({
+            : conn.reducers.fireShipMountAtPoint({
                 shipId: ship.id,
                 mountId: m.mount,
+                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
                 localHeading,
                 operationId: createOperationId(),
               }),
@@ -9068,6 +9112,8 @@ export default function App({
       switch (id) {
         case "return-fire":
           return once(toggleDefense);
+        case "sensor-ping":
+          return once(sendSensorPing);
         case "dark":
           return once(toggleDark);
         case "front-lights":

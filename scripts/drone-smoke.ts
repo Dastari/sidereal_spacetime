@@ -551,7 +551,10 @@ async function alone() {
       JSON.stringify(`arena-starter-${Date.now()}`),
       JSON.stringify(prefabId),
       JSON.stringify(STARTER_CATALOG.revision),
-      "false",
+      // Only the hold regression still uses this earlier layout.
+      JSON.stringify(
+        process.argv[2] === "factory" && prefabId === "fed.l.bastion",
+      ),
     );
   starter(STARTER_PREFAB_ID);
   const put = (id: string, x: number, y: number) =>

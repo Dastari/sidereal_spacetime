@@ -878,6 +878,7 @@ export const CombatActionPin = __t.object("CombatActionPin", {
   characterId: __t.string(),
   definitionId: __t.string(),
   weaponRevision: __t.u64(),
+  blastDamage: __t.f64(),
 });
 export type CombatActionPin = __Infer<typeof CombatActionPin>;
 
@@ -3978,6 +3979,16 @@ export type OwnScreenFeed = __Infer<typeof OwnScreenFeed>;
 export const OwnScreenFeeds = __t.object("OwnScreenFeeds", {});
 export type OwnScreenFeeds = __Infer<typeof OwnScreenFeeds>;
 
+export const OwnSensorPing = __t.object("OwnSensorPing", {});
+export type OwnSensorPing = __Infer<typeof OwnSensorPing>;
+
+export const OwnSensorPingStatus = __t.object("OwnSensorPingStatus", {
+  shipId: __t.string(),
+  readyMicros: __t.u64(),
+  reason: __t.string(),
+});
+export type OwnSensorPingStatus = __Infer<typeof OwnSensorPingStatus>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -4504,6 +4515,7 @@ export const PirateBase = __t.object("PirateBase", {
   stockMicros: __t.u64(),
   restMicros: __t.u64(),
   loot: __t.u32(),
+  gearMisses: __t.u32(),
 });
 export type PirateBase = __Infer<typeof PirateBase>;
 
@@ -4872,6 +4884,7 @@ export const ScannerEcho = __t.object("ScannerEcho", {
   channel: __t.string(),
   station: __t.bool(),
   contactId: __t.string(),
+  pingedUntilMs: __t.option(__t.f64()),
   x: __t.f64(),
   y: __t.f64(),
   faction: __t.string(),
@@ -5014,6 +5027,15 @@ export const ScreenUse = __t.object("ScreenUse", {
   y: __t.f64(),
 });
 export type ScreenUse = __Infer<typeof ScreenUse>;
+
+export const SensorReturn = __t.object("SensorReturn", {
+  key: __t.string(),
+  channel: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  distance: __t.f64(),
+});
+export type SensorReturn = __Infer<typeof SensorReturn>;
 
 export const SharedAdmissionProjection = __t.object("SharedAdmissionProjection", {
   characterId: __t.string(),
@@ -5880,6 +5902,9 @@ export const ShipMissileFlight = __t.object("ShipMissileFlight", {
   radiusM: __t.f64(),
   travelM: __t.f64(),
   rangeM: __t.f64(),
+  aimM: __t.f64(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
 });
 export type ShipMissileFlight = __Infer<typeof ShipMissileFlight>;
 
@@ -6398,6 +6423,39 @@ export const ShipScreenChoice = __t.object("ShipScreenChoice", {
   chosen: __t.string(),
 });
 export type ShipScreenChoice = __Infer<typeof ShipScreenChoice>;
+
+export const ShipSensorPing = __t.object("ShipSensorPing", {
+  shipId: __t.string(),
+  id: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  startMicros: __t.u64(),
+  rangeM: __t.f64(),
+  speedMs: __t.f64(),
+  holdSeconds: __t.f64(),
+  loudRangeM: __t.f64(),
+  readyMicros: __t.u64(),
+  active: __t.bool(),
+  dueMicros: __t.u64(),
+});
+export type ShipSensorPing = __Infer<typeof ShipSensorPing>;
+
+export const ShipSensorReturns = __t.object("ShipSensorReturns", {
+  shipId: __t.string(),
+  get hits() {
+    return __t.array(SensorReturn);
+  },
+});
+export type ShipSensorReturns = __Infer<typeof ShipSensorReturns>;
+
+export const ShipSensorWindow = __t.object("ShipSensorWindow", {
+  shipId: __t.string(),
+  first: __t.u32(),
+  end: __t.u32(),
+  nextMicros: __t.u64(),
+});
+export type ShipSensorWindow = __Infer<typeof ShipSensorWindow>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -8742,6 +8800,22 @@ export const VisibleSecondHandRow = __t.object("VisibleSecondHandRow", {
   soldMicros: __t.i64(),
 });
 export type VisibleSecondHandRow = __Infer<typeof VisibleSecondHandRow>;
+
+export const VisibleSensorPing = __t.object("VisibleSensorPing", {
+  id: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  startMicros: __t.u64(),
+  rangeM: __t.f64(),
+  speedMs: __t.f64(),
+  holdSeconds: __t.f64(),
+  shipId: __t.string(),
+});
+export type VisibleSensorPing = __Infer<typeof VisibleSensorPing>;
+
+export const VisibleSensorPings = __t.object("VisibleSensorPings", {});
+export type VisibleSensorPings = __Infer<typeof VisibleSensorPings>;
 
 export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),

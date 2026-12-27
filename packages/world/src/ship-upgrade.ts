@@ -1,3 +1,4 @@
+import { fitFirstCrate } from "./first-cargo";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
   planReplacementStorage,
@@ -1962,6 +1963,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   );
   followRevision(ctx, next);
   settlePeople(ctx, plan.people);
+  const firstCrate = fleet && actor ? fitFirstCrate(ctx, S) : undefined;
   markShipFlightDirty(ctx, S);
 
   if (
@@ -2038,6 +2040,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     refusals: [],
     account: { before: accountBefore, after: accountAfter },
     archivedRows: sequence.next,
+    firstCrate,
     inventory: after,
   });
 }

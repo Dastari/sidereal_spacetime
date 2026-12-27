@@ -111,6 +111,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { payFitted } from "./progression";
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { repairMount } from "./ship-mount-repair";
 import {
   forgetShed,
@@ -928,7 +929,10 @@ function applyDamagedScrapRule(
         if (net > 0) addBill(back, { [id]: net });
       }
     }
-    if (dmg) db.shipComponentDamage.id.delete(dmg.id);
+    if (dmg) {
+      db.shipComponentDamage.id.delete(dmg.id);
+      noteShipWounds(ctx, shipId);
+    }
     if (hasShed) forgetShed(db, shipId, pieceKey);
   }
 
@@ -1743,7 +1747,14 @@ function repairWork(
   available: ReadonlyMap<string, number>,
 ) {
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)],
-    components = [...db.shipComponentDamage.by_ship.filter(shipId)],
+    components = [...db.shipComponentDamage.by_ship.filter(shipId)].filter(
+      (row) =>
+        // Item-backed sockets take the actual item through socketShipComponent.
+        row.state !== "detached" ||
+        !db.shipMountSlot?.key?.find(
+          mountSlotKey(shipId, row.objectId.slice(6)),
+        ),
+    ),
     drone = buildDroneSpecFor(tier, itemLevel);
   const { steps } = repairQueueSteps(
     design,
@@ -2439,6 +2450,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   const returnStationId = dockedNow ? activeQueue.stationId : "";
 
   if (step.repair) {
+    let used = true;
     if (step.repair.kind === "hull") {
       let firstDeleted:
         | NonNullable<ReturnType<Db["shipVoxelDamage"]["id"]["find"]>>
@@ -2459,13 +2471,27 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       }
     } else {
       const row = db.shipComponentDamage.id.find(step.repair.damageId);
-      if (row) {
+      // A part can have been shot off after the repair quote. Return
+      // unused supplies instead of turning an old patch into a new gun.
+      const item = shipPartItemId(step.repair.componentId);
+      if (!row || row.componentId !== step.repair.componentId) used = false;
+      else if (row.state === "detached") {
+        const whole = shipPart(item)
+          ? step.materialBill[item] === 1 && (reserved[item] ?? 0) >= 1
+          : step.repair.replacement;
+        if (whole) {
+          repairMount(ctx, row, Infinity, true);
+          forgetShed(db, shipId, row.objectId);
+        } else used = false;
+      } else {
         repairMount(ctx, row);
         noteMountRepair(ctx, shipId, row.objectId, step.repair.kits);
       }
     }
     const spent = JSON.parse(activeQueue.spentJson) as Bill;
-    for (const [id, qty] of Object.entries(step.materialBill)) {
+    for (const [id, qty] of Object.entries(
+      used ? step.materialBill : ({} as Bill),
+    )) {
       const taken = Math.min(qty, reserved[id] ?? 0);
       if (taken > 0) {
         addBill(reserved, { [id]: taken }, -1);

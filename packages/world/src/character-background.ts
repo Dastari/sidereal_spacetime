@@ -22,6 +22,7 @@ import {
   PROGRESSION_REVISION,
 } from "@sidereal/content/progression";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
 import { basePrice } from "@sidereal/content/station-shops";
 import { talentRefusal } from "@sidereal/sim/progression";
 import type world from "./index";
@@ -116,7 +117,7 @@ function starterOffer({ db, sender }: Reader) {
   if (
     home &&
     home.planId === "nelcynda" &&
-    home.planRevision === 1 &&
+    home.planRevision <= NELCYNDA_PLAN.revision &&
     home.factionId === "riftjack" &&
     home.systemId === SHARED_SYSTEM_SEED.systemId &&
     stationKnownTo(db, home, sender) &&

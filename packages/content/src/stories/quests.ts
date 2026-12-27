@@ -5,6 +5,10 @@
  */
 import type { Condition, Quest } from "@sidereal/scripting/rules";
 
+import { keepsakeQuests } from "./keepsakes";
+import { GUN_JOBS } from "./keepsake-guns";
+import { SUIT_JOBS } from "./keepsake-suits";
+
 const ON_KEYSTONE: Condition = { is: "on-station", station: "keystone" };
 const HAS_BERTH: Condition = {
   any: [{ is: "berth", station: "keystone", state: "asked" }, ON_KEYSTONE],
@@ -52,7 +56,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "until",
         when: HAS_BERTH,
         leads: "station:keystone",
-        text: "Request docking at Keystone",
+        text: "Request docking at KEYSTONE",
       },
       {
         id: "dock",
@@ -73,7 +77,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         },
         needs: ARRIVED,
         leads: "place:keystone.general",
-        text: "Walk to General goods on the station",
+        text: "Leave your ship and follow the line to {person:keystone.general}",
       },
       {
         id: "work",
@@ -81,7 +85,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         when: HAS_WORK,
         needs: ARRIVED,
         leads: "person:keystone.general",
-        text: "Talk to the shopkeeper and take the work",
+        text: "Ask {person:keystone.general} for work",
       },
     ],
     reward: { experience: 40 },
@@ -107,7 +111,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "until",
         when: PORT_BERTH,
         leads: "station:nelcynda",
-        text: "Request a pad at Nelcynda. Follow the lights and hold fire both ways.",
+        text: "Request a pad at NELCYNDA. Follow the lights and hold fire both ways.",
       },
       {
         id: "dock",
@@ -123,19 +127,19 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         id: "message",
         kind: "talk",
         person: "nelcynda.outpost-trader",
-        text: "Ask at the fuel counter for the workshop message",
+        text: "Ask {person:nelcynda.outpost-trader} for the message at the fuel counter",
       },
       {
         id: "reply",
         kind: "talk",
         person: "nelcynda.freight",
-        text: "Tell the workshop that the pump shows two green lights",
+        text: "Tell {person:nelcynda.freight} about the two green lights",
       },
       {
         id: "back",
         kind: "talk",
         person: "nelcynda.outpost-trader",
-        text: "Tell the trader the spare pipe is holding",
+        text: "Tell {person:nelcynda.outpost-trader} the spare pipe is holding",
       },
     ],
     reward: { experience: 40 },
@@ -165,7 +169,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         id: "freight",
         kind: "talk",
         person: "keystone.freight",
-        text: "Talk to the clerk at the Freight exchange",
+        text: "Talk to {person:keystone.freight} at the FREIGHT EXCHANGE",
       },
       {
         id: "gallery",
@@ -710,7 +714,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         id: "talk",
         kind: "talk",
         person: "keystone.freight",
-        text: "Talk to the clerk at the Freight exchange",
+        text: "Talk to {person:keystone.freight} at the FREIGHT EXCHANGE",
       },
       {
         id: "buy",
@@ -730,4 +734,6 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     ],
     reward: { credits: 50, experience: 10 },
   },
+  ...keepsakeQuests(SUIT_JOBS),
+  ...keepsakeQuests(GUN_JOBS),
 };

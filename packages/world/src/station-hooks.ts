@@ -3,6 +3,8 @@
  * the code in the lane's own file. Whether something has power: `stationPower`
  * in station-power.ts.
  */
+import { stun } from "./combat";
+import { houseStep } from "./port-house";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { stationSections } from "@sidereal/sim/station-sections";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
@@ -39,10 +41,12 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationDrones(ctx, stationId);
   closeConsoles(ctx, stationId);
   stepLockWork(ctx, stationId);
-  stepStationWatch(ctx, stationId);
+  const house = stationStructureOf(ctx, stationId)?.plan.id === "nelcynda";
+  if (house) houseStep(ctx, stationId, stun);
+  else stepStationWatch(ctx, stationId);
   stepStationAlarm(ctx, stationId);
   stepStationState(ctx, stationId);
-  stepReactions(ctx, stationId);
+  if (!house) stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
   // After the Watch has looked: whoever is seen learns nothing in the same step.
   stepReadings(ctx, stationId);
@@ -80,7 +84,7 @@ export function onStationLeave(
   leaveScreens(ctx, characterId);
   forgetNotices(ctx, characterId);
   leaveLaw(ctx, characterId);
-  leaveReactions(ctx, characterId);
+  leaveReactions(ctx, characterId, true);
   leaveTalk(ctx, characterId);
   leaveReading(ctx, characterId);
   leaveScene(ctx, characterId);

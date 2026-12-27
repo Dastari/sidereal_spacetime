@@ -14,6 +14,35 @@ import {
   type RollSource,
 } from "./item-rolls";
 
+export const SENSOR_PING = tunedRow(
+  "sensor-ping",
+  "Sensor ping",
+  {
+    seconds: 2.25,
+    hold: 3.75,
+    cooldown: 12,
+    energy: 50000,
+    reach: 1,
+    quiet: 0.3,
+    loud: 2,
+    signal: 4,
+    rocks: 24,
+    goods: 24,
+  },
+  {
+    seconds: ["Time to scanner limit", "s", 1, 5, 2],
+    hold: ["Return lifetime", "s", 1, 10, 2],
+    cooldown: ["Recharge time", "s", 2, 120, 2],
+    energy: ["Stored energy per pulse", "J", 1, 10000000],
+    reach: ["Scanner reach", "×", 0.1, 2, 2],
+    quiet: ["Reach against running dark", "share", 0, 1, 2],
+    signal: ["Extra radio signal", "units", 0, 100, 2],
+    loud: ["Emission reach", "×", 1, 5, 2],
+    rocks: ["Nearest rock returns", "units", 1, 64],
+    goods: ["Nearest salvage returns", "units", 1, 64],
+  },
+);
+
 export const OPENING_STOCK = tunedRow(
   "shop_stock",
   "Stock",
@@ -69,6 +98,9 @@ export const SALVAGE = tunedRow(
     rare: 2,
     ordinary: 1,
     gear: 0.15,
+    issue: 0.12,
+    guarantee: 12,
+    elite: 0.01,
     heavy: 0.35,
     rounds: 1 / 3,
   },
@@ -78,6 +110,9 @@ export const SALVAGE = tunedRow(
     level: ["More scrap per level", "share", 0, 1, 4],
     rare: ["Rare crate", "rolls", 1, 16],
     ordinary: ["Ordinary crate", "rolls", 1, 16],
+    issue: ["Faction piece in place of gear", "share", 0.001, 1, 4],
+    guarantee: ["Faction piece guaranteed by", "gear rolls", 1, 100],
+    elite: ["Epic faction piece per enemy level", "share", 0, 0.05, 4],
     gear: ["Warship gear chance", "share", 0.001, 1, 4],
     heavy: ["Heavy warship gear chance", "share", 0.001, 1, 4],
     rounds: ["Ammunition recovered", "share", 0, 1, 4],

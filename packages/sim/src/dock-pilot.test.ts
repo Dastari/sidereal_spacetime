@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN as plan,
+  NELCYNDA_PLAN,
+} from "@sidereal/content/station-plan";
 import { contactOutline } from "./collision";
 import {
   canDockItself,
@@ -24,10 +27,7 @@ import { stationRigidBody } from "./station-hull";
 import { stationStructure } from "./station-structure";
 import { stepSystemSpace } from "./system-space";
 
-const catalog = defaultPrefabComponentCatalog(),
-  station = stationRigidBody(stationStructure("keystone", plan.revision)!, {
-    ...{ id: "station", x: 0, y: 0, heading: 0 },
-  });
+const catalog = defaultPrefabComponentCatalog();
 
 /** Real thrusters and the solid station, from a start until the clamps take the ship; without one,
  * out of the berth until it is clear. */
@@ -35,17 +35,24 @@ function fly(
   prefabId: string,
   berthId: string,
   start?: readonly [x: number, y: number],
+  port = plan,
 ) {
-  const ship = prefabById(prefabId)!,
+  const solid = stationRigidBody(stationStructure(port.id, port.revision)!, {
+      id: "station",
+      x: 0,
+      y: 0,
+      heading: 0,
+    }),
+    ship = prefabById(prefabId)!,
     { mass, actuators, envelope } = compilePrefabFlight(ship, catalog),
     model = prefabEvaModel(ship, catalog) as EvaShipModel,
     profile = shipDockProfile(model, ship.sizeClass),
-    fitted = fitBerth(plan, berthId, profile);
+    fitted = fitBerth(port, berthId, profile);
   if (!fitted.ok) throw Error("does not fit");
-  const run = dockRun(plan, fitted.fit, model.radiusM, profile)!,
+  const run = dockRun(port, fitted.fit, model.radiusM, profile)!,
     frame = berthFrame(
-      plan,
-      shipBerths(plan).find(({ id }) => id === berthId)!,
+      port,
+      shipBerths(port).find(({ id }) => id === berthId)!,
     ),
     hull = {
       ...{ id: "ship", massKg: mass.massKg, inertia: mass.inertiaKgM2 },
@@ -65,7 +72,7 @@ function fly(
         },
     impacts = 0,
     // How far beside its middle the ship came through the gate, in and out.
-    gate = !!start && gateAhead(plan, run, [...start]),
+    gate = !!start && gateAhead(port, run, [...start]),
     before: number | undefined;
   const through: { way: "in" | "out"; besideM: number }[] = [];
   for (let tick = 0; tick < 400 * 20; tick++) {
@@ -89,7 +96,7 @@ function fly(
       { vx, vy, heading } = command;
     if ("passed" in command && command.passed) gate = false;
     const step = stepSystemSpace(
-      [{ ...hull, ...at }, station],
+      [{ ...hull, ...at }, solid],
       [
         {
           ...{ bodyId: "ship", enabled: true },
@@ -162,3 +169,14 @@ test("a ship without thrust to one side cannot dock by itself", () => {
   expect(canDockItself(envelope)).toBe(true);
   expect(canDockItself({ ...envelope, left: 0 })).toBe(false);
 });
+
+test("automatic docking at T1 takes a medium ship through the gate once each way", () => {
+  const ship = "ind.m.mule-plan";
+  const trip = fly(ship, "T1", [-272, -44], NELCYNDA_PLAN);
+  expect(trip.impacts).toBe(0);
+  expect(trip.through.map(({ way }) => way)).toEqual(["in"]);
+  expect(trip.seconds).toBeLessThan(300);
+  const away = fly(ship, "T1", undefined, NELCYNDA_PLAN);
+  expect(away.through.map(({ way }) => way)).toEqual(["out"]);
+  expect(away.impacts).toBe(0);
+}, 60_000);
