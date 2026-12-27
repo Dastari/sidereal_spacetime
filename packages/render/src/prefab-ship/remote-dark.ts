@@ -5,6 +5,9 @@
  * in its material. Instead the lit instance of a dark ship is hidden and an unlit twin takes its
  * place as its child. The twin follows the pose, the detail level and the disposal of the original.
  * Doors, airlocks, fault lamps and door panels are not touched.
+ *
+ * A ship without any light, a wreck or one without power, has the same lamps but no shutters: its windows
+ * are black glass.
  */
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -43,21 +46,23 @@ export function createRemoteDarkness(scene: Scene) {
   const twins = new WeakSet<InstancedMesh>();
   const hidden = new WeakMap<
     InstancedMesh,
-    { twin: InstancedMesh; mask: number; on: boolean }
+    { twin: InstancedMesh; mask: number; on: boolean; black: boolean }
   >();
 
-  function material(cover: Cover, theme: ShipThemeId) {
-    const key = cover === "glass" ? `glass:${theme}` : cover;
+  function material(cover: Cover, theme: ShipThemeId, black: boolean) {
+    const key =
+      cover === "glass" ? (black ? "glass" : `glass:${theme}`) : cover;
     let made = materials.get(key);
     if (made) return { key, material: made };
     made = new PBRMaterial(`remote-dark:${key}`, scene);
-    if (cover === "glass")
+    if (key === "glass") made.albedoColor.set(0.006, 0.009, 0.015);
+    else if (cover === "glass")
       made.albedoColor = Color3.FromArray(
         SHIP_THEMES[theme].slots.primary.colour,
       ).scale(0.6);
     else if (cover === "lamp") made.albedoColor.set(0.02, 0.022, 0.027);
     made.metallic = 0.24;
-    made.roughness = 0.55;
+    made.roughness = key === "glass" ? 0.16 : 0.55;
     made.directIntensity = 0.6;
     made.backFaceCulling = false;
     made.twoSidedLighting = true;
@@ -66,12 +71,12 @@ export function createRemoteDarkness(scene: Scene) {
     return { key, material: made };
   }
 
-  function source(of: Mesh, cover: Cover, theme: ShipThemeId) {
+  function source(of: Mesh, cover: Cover, theme: ShipThemeId, black: boolean) {
     // The simple version of a ship brings its paint without the lights along (`reliefMesh`).
     const paint =
       cover === "engines"
         ? { key: cover, material: of.metadata.unlit as PBRMaterial }
-        : material(cover, theme);
+        : material(cover, theme, black);
     let made = sources.get(of);
     if (!made) sources.set(of, (made = new Map()));
     let mesh = made.get(paint.key);
@@ -94,9 +99,17 @@ export function createRemoteDarkness(scene: Scene) {
     return mesh;
   }
 
+  const isGlass = ({ material }: Mesh) =>
+    !!material && covers.get(material) === "glass";
   return {
     /** Call every frame for a ship that is or was dark: detail levels come and go. */
-    apply(root: TransformNode, theme: ShipThemeId, dark: boolean) {
+    apply(
+      root: TransformNode,
+      theme: ShipThemeId,
+      dark: boolean,
+      /** Nothing aboard gives light any more. */
+      black = false,
+    ) {
       for (const mesh of root.getChildMeshes()) {
         if (!(mesh instanceof InstancedMesh) || twins.has(mesh)) continue;
         let row = hidden.get(mesh);
@@ -107,6 +120,12 @@ export function createRemoteDarkness(scene: Scene) {
           row.twin.setEnabled(false);
           continue;
         }
+        // One that hid behind its shutters and is then shot dead.
+        if (row && row.black !== black && isGlass(mesh.sourceMesh)) {
+          row.twin.dispose();
+          if (row.on) mesh.layerMask = row.mask;
+          row = undefined;
+        }
         if (!row) {
           const of = mesh.sourceMesh;
           if (!of.material) continue;
@@ -114,7 +133,7 @@ export function createRemoteDarkness(scene: Scene) {
           if (!cover)
             covers.set(of.material, (cover = darkCover(of) ?? "none"));
           if (cover === "none") continue;
-          const twin = source(of, cover, theme).createInstance(
+          const twin = source(of, cover, theme, black).createInstance(
             `${mesh.name}:dark`,
           );
           twins.add(twin);
@@ -125,7 +144,8 @@ export function createRemoteDarkness(scene: Scene) {
           twin.rotation.setAll(0);
           twin.scaling.setAll(1);
           twin.metadata = { ...mesh.metadata, runningDark: true };
-          hidden.set(mesh, (row = { twin, mask: mesh.layerMask, on: false }));
+          row = { twin, mask: mesh.layerMask, on: false, black };
+          hidden.set(mesh, row);
         }
         if (!row.on) {
           row.on = true;

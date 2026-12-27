@@ -178,3 +178,22 @@ it("keeps each missile body in the server salvo without multiplying draw calls",
   expect(bodies).toHaveLength(12);
   for (let i = 0; i < 12; i++) expect(bodies[i].z).toBeCloseTo(-1 - 0.16 * i);
 });
+
+it("draws as many rounds of a pod side by side as one can tell apart", () => {
+  // Twelve rounds 16 cm apart, as the server fires them.
+  const salvo = Array.from({ length: 12 }, (_, i) => ({
+    ...missile,
+    ...{ id: `round-${i}`, y: 20 + i * 0.16 },
+  }));
+  const seen = (pixelsPerM: number, missiles = salvo) =>
+    probe()(0, { missiles, pixelsPerM })(Shape.Missile).map(({ z }) => -z);
+  expect(seen(22)).toHaveLength(12);
+  const high = seen(6).sort((a, b) => a - b);
+  expect(high.length).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i < high.length; i++)
+    expect((high[i]! - high[i - 1]!) * 6).toBeGreaterThan(4);
+  // The last one that still flies is always there.
+  for (const one of salvo) expect(seen(6, [one])).toHaveLength(1);
+  // Two of them, side by side, are never both left out.
+  expect(seen(6, salvo.slice(5, 7))).toHaveLength(1);
+});
