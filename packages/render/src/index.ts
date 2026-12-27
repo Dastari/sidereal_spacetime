@@ -461,7 +461,7 @@ import { lateFiles, onLateFiles } from "./late-files";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
 import {
   stationFurnishByRoom,
-  stationFurnishPieces,
+  stationFurnishOutside,
   onLateFurniture,
 } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -1321,13 +1321,11 @@ async function buildWorld(
     flightActiveSet.invalidate();
   });
   const stationExteriors = createStationExteriors(scene, {
-    pieces: async () => {
-      const [walls, furniture] = await Promise.all([
-        stationPiecesFromKit(true),
-        stationFurnishPieces(),
-      ]);
-      return { ...walls, ...furniture };
-    },
+    pieces: async () => ({
+      ...(await stationPiecesFromKit(true)),
+      ...stationFurnishOutside.pieces,
+    }),
+    ready: stationFurnishOutside.ready,
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
