@@ -69,6 +69,9 @@ export const SALVAGE = tunedRow(
     rare: 2,
     ordinary: 1,
     gear: 0.15,
+    issue: 0.12,
+    guarantee: 12,
+    elite: 0.01,
     heavy: 0.35,
     rounds: 1 / 3,
   },
@@ -78,6 +81,9 @@ export const SALVAGE = tunedRow(
     level: ["More scrap per level", "share", 0, 1, 4],
     rare: ["Rare crate", "rolls", 1, 16],
     ordinary: ["Ordinary crate", "rolls", 1, 16],
+    issue: ["Faction piece in place of gear", "share", 0.001, 1, 4],
+    guarantee: ["Faction piece guaranteed by", "gear rolls", 1, 100],
+    elite: ["Epic faction piece per enemy level", "share", 0, 0.05, 4],
     gear: ["Warship gear chance", "share", 0.001, 1, 4],
     heavy: ["Heavy warship gear chance", "share", 0.001, 1, 4],
     rounds: ["Ammunition recovered", "share", 0, 1, 4],
@@ -249,6 +255,15 @@ export const privateSettings: readonly SettingDefinition[] = [
     max,
     decimals,
   }));
+export const rescueAnswerSeconds = defineSetting({
+  id: "rescue:answer",
+  group: "Safety lines",
+  name: "Time to agree to being pulled aboard",
+  unit: "seconds",
+  base: 20,
+  min: 3,
+  max: 120,
+});
 const requests = "Requests from one player";
 export const requestsPerSecond = defineSetting({
   id: "requests:rate",
@@ -270,3 +285,66 @@ export const requestBurst = defineSetting({
   min: 50,
   max: 10000,
 });
+const shares = "Shares of one player";
+const limit = (
+  id: string,
+  name: string,
+  unit: string,
+  base: number,
+  max: number,
+) =>
+  defineSetting({
+    id: "share:" + id,
+    group: shares,
+    ...{ name, unit, base, max, min: 1 },
+    description: "Things above a smaller number stay; only new ones wait.",
+  });
+export const cratesInWorld = limit(
+  "crates-world",
+  "Crates in the whole world",
+  "crates",
+  12000,
+  100000,
+);
+export const cratesOfOne = limit(
+  "crates",
+  "Crates on all ships of one player",
+  "crates",
+  200,
+  100000,
+);
+export const passesInWorld = limit(
+  "passes-world",
+  "Passes for guests in the whole world",
+  "passes",
+  2000,
+  20000,
+);
+export const passesOfOne = limit(
+  "passes",
+  "Passes that one player gives",
+  "passes",
+  32,
+  20000,
+);
+export const visitorsInWorld = limit(
+  "visitors-world",
+  "Guests aboard in the whole world",
+  "people",
+  500,
+  5000,
+);
+export const visitorsOfOne = limit(
+  "visitors",
+  "Guests aboard the ships of one player",
+  "people",
+  32,
+  5000,
+);
+export const missilesOfShip = limit(
+  "missiles",
+  "Missiles of one ship in flight",
+  "missiles",
+  96,
+  192,
+);

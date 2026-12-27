@@ -62,6 +62,7 @@ import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { yardShip } from "@sidereal/sim/station-yard";
 import {
   HULL_PLANS_TESTER_ONLY_ABOVE_S,
@@ -193,7 +194,7 @@ export interface ShopThing {
   refusal?: string;
 }
 export interface ShopThings {
-  counter(shop: StationShop): ShopThing;
+  counter(shop: StationShop): ShopThing & { trade?: string };
   /** One item on show: the plainest quality of it that is not sold out. */
   ware(shop: StationShop, definitionId: string): ShopThing | undefined;
 }
@@ -232,6 +233,10 @@ export function shopThings(
       panel: shopPanel(shop.id),
       label: actionText("Shop at", shop.name),
       refusal: read(shop).shut,
+      trade:
+        shop.planId === "nelcynda"
+          ? [...connection.db.ownContrabandOffers.iter()][0]?.place
+          : undefined,
     }),
     ware(shop, definitionId) {
       const { shut, offers, left, earned } = read(shop),
@@ -448,7 +453,7 @@ function deliveryAt(
         void connection.procedures
           .shopDelivery(args)
           .then((text) => {
-            entry.quote = JSON.parse(text) as Quote;
+            entry.quote = readServerAnswer<Quote>(text);
           })
           .catch((error) => {
             entry.error = reason(error);

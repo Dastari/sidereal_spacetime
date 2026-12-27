@@ -895,13 +895,13 @@ export function publishedStationPlanForCaller(
   ctx: Context,
   args: { planId: string; planRevision: number },
 ): string {
+  const rights = developerRights(ctx);
   const canonical = findPublishedStationBlueprint(
     ctx.db,
     args.planId,
     args.planRevision,
   );
   if (!canonical) return "";
-  const rights = developerRights(ctx);
   if (
     rights.includes("developer.inspect") ||
     rights.includes("developer.design")

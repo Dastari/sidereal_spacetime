@@ -8,7 +8,8 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { linesInView } from "./factory-lines";
+import { machineScreens, stationPageScreens } from "@sidereal/sim/page-screens";
 import { canReachShop } from "@sidereal/sim/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
@@ -39,6 +40,25 @@ export const busyGlass = t.row("BusyGlass", {
 });
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+/** Both the user and a neighbour must have sight of the actual line.
+ * A busy lamp must not reveal a machine behind a closed door. */
+function visibleMachines(
+  ctx: Read,
+  actor: NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>,
+) {
+  const here = stationPlace(ctx, actor);
+  return machineScreens(
+    [...linesInView(ctx)].map((line) => ({
+      ...line,
+      stateJson: ctx.db.factoryRun.lineId.find(line.id)?.stateJson,
+    })),
+    here?.deckId ??
+      ctx.db.constructionLocation.characterId.find(actor.id)?.deckId,
+    here?.deck ?? 0,
+    here?.station,
+  );
+}
+const machineId = (id: string) => id.startsWith("station:machine:");
 function inReach(
   ctx: Read,
   actor: NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>,
@@ -46,6 +66,15 @@ function inReach(
 ) {
   if (!actor.connected || isDead(ctx, actor.id)) return false;
   const here = stationPlace(ctx, actor);
+  if (machineId(screenId)) {
+    const device = visibleMachines(ctx, actor).find((p) => p.id === screenId);
+    return (
+      !!device &&
+      (!here || (here.room === device.room && upOnGantryM(here) <= 0.6)) &&
+      Math.hypot(actor.localX - device.at[0], actor.localY - device.at[1]) <=
+        (reachNow(ctx, actor.id, "screen", device.reachM) ?? -1)
+    );
+  }
   if (!here) return shipPageInReach(ctx, screenId);
   const page = stationPageScreens(here.station).find((s) => s.id === screenId);
   if (
@@ -56,11 +85,17 @@ function inReach(
   )
     return false;
   const reach = reachNow(ctx, actor.id, "screen", page.reachM) ?? -1;
-  if (page.mount === "desk" && page.page !== "switches") {
+  if (
+    (page.mount === "desk" && page.page !== "switches") ||
+    (page.mount === "built" && page.page === "shop")
+  ) {
     const place = shopPlace(ctx, actor),
       shop = stationShop(page.about, here.station.plan.id),
       layout = shop && shopLayout(here.station, shop);
     return !!(
+      (page.mount === "desk" ||
+        (here.room === page.room &&
+          Math.hypot(here.x - page.at[0], here.y - page.at[1]) <= reach)) &&
       layout &&
       place?.visitor &&
       canReachShop(layout, place.visitor, undefined, reach)
@@ -120,5 +155,10 @@ export function visibleBusyScreens(ctx: Read) {
   const ids = new Set(
     rows.filter((r) => seen.has(r.characterId)).map((r) => r.screenId),
   );
+  const machines = [...ids].filter(machineId);
+  if (machines.length) {
+    const visible = new Set(visibleMachines(ctx, actor).map((p) => p.id));
+    for (const id of machines) if (!visible.has(id)) ids.delete(id);
+  }
   return [...ids].map((screenId) => ({ screenId }));
 }
