@@ -540,6 +540,26 @@ export function manufacturingCatalog() {
     if (isFound(item.id) || isContraband(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
+    if (item.id === "station-core") {
+      recipe(
+        "item:" + item.id,
+        "fabricator_lg",
+        {
+          "metal-frame": 1500,
+          "alloy-sheet": 900,
+          "pressure-vessel": 450,
+          "logic-board": 300,
+          "battery-cell": 300,
+          servo: 150,
+        },
+        "inventory:" + item.assetId,
+        item.massKg,
+        item.name,
+        0,
+        900,
+      );
+      continue;
+    }
     const parts = personalParts(item);
     if (!parts) continue;
     // A production run makes a box of ammunition or a tray of food. The item

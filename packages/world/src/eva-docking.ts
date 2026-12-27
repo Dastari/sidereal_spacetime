@@ -366,6 +366,13 @@ export function requestShipDock(
       : [mine, theirs],
     toStation = a !== mine;
   // Nobody sits there to accept: the list of the owner decides at once.
+  if (
+    toStation &&
+    ctx.db.shipBuildQueue?.shipId
+      .find(a.ship.id)
+      ?.operationId.startsWith("station-core:")
+  )
+    throw new SenderError("Wait for the station core to unfold");
   if (toStation && !welcomeAt(ctx.db, a.ship.id, actor))
     throw new SenderError(refusedAtLock(ctx.db, a.ship.id));
 

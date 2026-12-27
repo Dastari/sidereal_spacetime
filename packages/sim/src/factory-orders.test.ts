@@ -396,3 +396,28 @@ test("a selected pass takes ten once, keeps its yield through pause and save, an
   advanceFloor(restored, HOUR);
   expect(restored.state.bins.goods.stock).toEqual({ "iron-ingot#G2": 3 });
 });
+
+test("a heavy fabricator can assemble a station core for freight without an output belt", async () => {
+  const { isInventoryItem } = await import("@sidereal/content/inventory");
+  const { handLoad, handStock, ofHands } = await import("./factory-orders");
+  const layout = emptyLayout(12, 12);
+  layout.machines = [
+    {
+      id: "press",
+      facility: "fabricator_lg",
+      size: "sm",
+      x: 5,
+      y: 5,
+      turns: 0,
+    },
+  ];
+  const product = "item:station-core",
+    recipe = catalog.get(product)!.recipe!;
+  const floor = createFloor(catalog, layout, { press: product }, {});
+  expect(orderLimit(floor, "press", product, isInventoryItem)).toBeUndefined();
+  for (const [id, n] of Object.entries(recipe.inputs))
+    handLoad(floor, "press", id, n);
+  advanceFloor(floor, (recipe.seconds + 1) * 20);
+  expect(handStock(floor, "press", "out")).toEqual({ [product]: 1 });
+  expect(ofHands(product)).toEqual("station-core");
+});
