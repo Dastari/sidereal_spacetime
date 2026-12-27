@@ -1719,9 +1719,10 @@ export async function createVoxelCrewVisual(
         | undefined,
     ) {
       if (operatorPose) return;
-      seatContact = contact;
       // Source pelvis rests within the authored chair pan. The accepted actor root stays put.
-      visual.position.z = -(contact?.forward ?? 0);
+      // Without a chair the place belongs to who floats outside.
+      if (contact || seatContact) visual.position.z = -(contact?.forward ?? 0);
+      seatContact = contact;
     },
     setHairMotion(style: string | undefined, packed: boolean) {
       hairMotion?.fit(style, packed);

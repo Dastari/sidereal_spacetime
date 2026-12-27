@@ -267,7 +267,7 @@ export function createEvaBodyPresentation(
         -step,
         Math.min(step, (hangs === undefined ? 0 : 1) - hang),
       );
-      ahead += ((hangs ?? 0) - ahead) * Math.min(1, step * 2);
+      ahead += ((hangs ?? 0) - ahead) * Math.min(1, step * 4);
       const leans = HANG_PITCH * hang * hang * (3 - 2 * hang);
       crew.model.rotation.x = EVA_PRONE_PITCH * pitch - leans;
       // Keep the body centred over the accepted point while pitched (the pivot is the feet).

@@ -46,7 +46,7 @@ export function poseOutside<
   ship: TransformNode,
   does: {
     hold?: SpaceHold;
-    work?: { at: Vector3 };
+    work?: { at: Vector3; kind?: string };
     aims?: boolean;
   },
 ): T {
@@ -70,7 +70,13 @@ export function poseOutside<
     if (far > 0.1) localHeading = Math.atan2(-x, -z);
     // Armour stands out below the plates that the hands hold: the legs stay clear of it.
     if (eva.hull && still)
-      hangs = Math.max(-GOES_M, Math.min(GOES_M, far - HANGS_M));
+      hangs = Math.max(
+        -GOES_M,
+        Math.min(
+          GOES_M,
+          far - (/mend|cut/.test(work?.kind ?? "") ? TOOL_HANGS_M : HANGS_M),
+        ),
+      );
   }
   return { ...eva, upright, localHeading, hangs };
 }
@@ -86,9 +92,11 @@ const FASTEST = 1.3;
 /** How far a hand may miss what it holds before it lets go, metres. */
 const MISS = 0.07,
   MISS_HULL = 0.12;
-/** The chest of a body that hangs at a hull stays so far from it, and goes no further to get there. */
+/** The chest of a body that hangs at a hull stays so far from it, further with a tool before its
+ * hand, and goes no further to get there. */
 const HANGS_M = 0.4,
-  GOES_M = 0.3;
+  TOOL_HANGS_M = 0.44,
+  GOES_M = 0.36;
 
 /** Where both hands are after so many strokes. A hand that goes back for more is off the line. */
 export function lineHand(strokes: number) {
