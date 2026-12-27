@@ -19,7 +19,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
       n.visit("wash", "Listen at the drain for the missing coin", 20),
     ],
     report: "I found a seventh face.",
-    thanks: "That explains last Tuesday.",
+    thanks: "That explains yesterday.",
   },
   {
     id: "bottle-pilot",
@@ -80,7 +80,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
   },
   {
     id: "quiet-hours",
-    name: "Quiet hours",
+    name: "Keep it down",
     giver: "tumbe.plant-hand",
     level: 13,
     items: weapon("cradle-song"),
@@ -230,7 +230,7 @@ export const GUN_JOBS: readonly Keepsake[] = [
   },
   {
     id: "after-bell",
-    name: "After the last bell",
+    name: "After the bell",
     giver: "nelcynda.freight",
     level: 27,
     items: weapon("evensong"),
