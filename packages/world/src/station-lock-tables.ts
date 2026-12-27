@@ -32,3 +32,32 @@ export const lockPanel = t.row("LockPanel", {
   status: t.string(),
   actions: t.array(t.string()),
 });
+
+export const lockWork = table(
+  {
+    name: "lock_work",
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    target: t.string(),
+    tool: t.string(),
+    action: t.string(),
+    phase: t.string(),
+    step: t.u8(),
+    steps: t.u8(),
+    started: t.f64(),
+    due: t.f64(),
+  },
+);
+export const lockWear = table(
+  { name: "lock_wear" },
+  { itemId: t.string().primaryKey(), uses: t.u32() },
+);
+export const brokenLock = table(
+  { name: "broken_lock" },
+  { id: t.string().primaryKey() },
+);

@@ -1,5 +1,5 @@
 import { plainPartId, technologyOf } from "./technology";
-import { isContraband } from "./contraband";
+import { isContraband, substance } from "./contraband";
 import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { existsSync, readFileSync } from "node:fs";
@@ -46,7 +46,8 @@ describe("industrial catalogue", () => {
         if ("massKg" in item) expect(product.massKg).toBe(item.massKg);
       }
     for (const d of INVENTORY_DEFINITIONS)
-      if (isContraband(d.id)) expect(catalog.has("item:" + d.id)).toBe(false);
+      if (isContraband(d.id))
+        expect(catalog.has("item:" + d.id)).toBe(!substance(d.id));
     const checked = new Set<string>();
     for (const p of catalog.values()) {
       expect(p.massKg).toBeGreaterThan(0);

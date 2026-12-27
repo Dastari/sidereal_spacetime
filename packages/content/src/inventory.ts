@@ -453,6 +453,9 @@ export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
     ...[
+      ["bypass-tool", "Bypass tool"],
+      ["precision-bypass", "Precision bypass tool"],
+      ["card-copier", "Card copier"],
       ["key-card", "Key card"],
       ["lock-module", "Lock module"],
     ].map(([id, name]): InventoryDefinition => ({
