@@ -95,6 +95,10 @@ void main(){
     float d=r-0.94;
     core=0.5*exp(-2800.0*d*d);
     aura=exp(-300.0*d*d)+0.42*exp(-100.0*(r-0.83)*(r-0.83))+0.15*(1.0-smoothstep(0.4,0.98,r));
+    // Nothing of it reaches the edge of its square.
+    float inside=1.0-smoothstep(0.95,0.995,r);
+    core*=inside;
+    aura*=inside;
   } else if(shape<8.5){
     aura=exp(-4.5*u*u);
     core=0.45*exp(-52.0*u*u);

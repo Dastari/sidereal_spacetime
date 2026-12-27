@@ -1,3 +1,4 @@
+import { renderRootReady } from "../mesh-readiness";
 import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
@@ -578,6 +579,9 @@ export function remainingExterior<T extends { mesh: Mesh }>(
   });
 }
 
+/** So many frames at most for the shaders of a hull that has lost a part. */
+const MOST_WAIT = 240;
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -702,7 +706,15 @@ export function formationBank<T extends { mesh: Mesh }>(
         if (hood.root.parent !== parent) hood.root.parent = parent;
       };
       let missing = new Set<string>();
+      /** The hull as it was before a part was lost. It stays in the picture until the new one can be drawn. */
+      let before: TransformNode[] = [],
+        waited = 0;
+      const dropBefore = () => {
+        for (const node of before) node.dispose();
+        before = [];
+      };
       const releaseFull = () => {
+        dropBefore();
         hood?.root.dispose();
         hood = undefined;
         if (shellVisible) motion.releaseDetail();
@@ -720,8 +732,14 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (ids.length === missing.size && ids.every((id) => missing.has(id)))
             return false;
           missing = new Set(ids);
-          releaseFull();
           motion.lost(ids);
+          const shown = [close, distant].filter((node) => !!node);
+          // A second loss before the hull of the first one was ever drawn: the old one stays.
+          if (before.length) for (const node of shown) node.dispose();
+          else before = shown;
+          waited = 0;
+          close = distant = detail = reduced = undefined;
+          compact = simplified = false;
           return true;
         },
         releaseFull,
@@ -772,6 +790,13 @@ export function formationBank<T extends { mesh: Mesh }>(
           motion.show(bank, full, !next);
           raiseHood(full);
           const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
+          const now = next ? distant : close;
+          if (
+            before.length &&
+            now &&
+            (++waited > MOST_WAIT || renderRootReady(now))
+          )
+            dropBefore();
           if (
             next === compact &&
             (next ? distant : close) &&
