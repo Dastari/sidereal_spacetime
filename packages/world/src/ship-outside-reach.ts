@@ -5,7 +5,8 @@
  */
 import { stationStaff } from "./station-staff";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
-import { prefabHull, worldToShip } from "@sidereal/sim/eva";
+import { worldToShip } from "@sidereal/sim/eva";
+import { evaBodyModel } from "@sidereal/sim/structure/skin";
 import {
   ammoSockets,
   outsideReachM,
@@ -150,7 +151,15 @@ function reachOf(db: Db, body: Body, nowMicros: bigint) {
     if (!sockets) {
       sockets = ammoSockets(rig.doc, rig.catalog, rig.installed).flatMap((s) =>
         s.outside
-          ? [{ ...s, reachM: outsideReachM(prefabHull(rig.doc), s) }]
+          ? [
+              {
+                ...s,
+                reachM: outsideReachM(
+                  evaBodyModel(rig.doc, rig.catalog).hull,
+                  s,
+                ),
+              },
+            ]
           : [],
       );
       socketsOf.set(rig, sockets);

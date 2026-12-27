@@ -1,0 +1,144 @@
+import { SHIP_PLANS } from "@sidereal/content/prefabs";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { expect, it } from "vitest";
+import {
+  evaBodyBlocked,
+  evaEntryThrough,
+  evaMove,
+  hullEdgeDistance,
+  type P2,
+} from "../eva";
+import { reachablePanel, shipLogicModel } from "../ship-logic-model";
+import { outsideLayers } from "./button";
+import { layerBounds, layerHolds, TEXELS } from "./layers";
+import { evaBodyModel } from "./skin";
+
+const catalog = defaultPrefabComponentCatalog(),
+  SHUT = new Set<string>();
+
+it("stops a body before the armour that is drawn, close enough to touch it", () => {
+  for (const doc of SHIP_PLANS) {
+    const model = evaBodyModel(doc, catalog),
+      [ox, oy] = prefabOrigin(doc),
+      layers = outsideLayers(doc, catalog),
+      /** From the knee to the head. */
+      levels = [13, 17, 21, 25, 29, 33].map((z) => ({
+        z,
+        // The last layer wins.
+        layers: layers
+          .filter((layer) => {
+            const { low, high } = layerBounds(layer);
+            return low[2]! < z && high[2]! > z;
+          })
+          .reverse(),
+      })),
+      drawn = ([x, y]: P2) =>
+        levels.some(({ z, layers }) => {
+          const top = layers.find((layer) =>
+            layerHolds(layer, (ox + y) * TEXELS, (oy - x) * TEXELS, z),
+          );
+          return !!top && top.role !== "void";
+        });
+    let near = 0,
+      deep = 0,
+      places = 0;
+    for (const { outline } of model.hull)
+      outline.outer.forEach(([ax, ay], i) => {
+        const [bx, by] = outline.outer[(i + 1) % outline.outer.length]!,
+          length = Math.hypot(bx - ax, by - ay);
+        for (let s = 0.25; s < length; s += 0.5) {
+          const at = [
+              ax + ((bx - ax) * s) / length,
+              ay + ((by - ay) * s) / length,
+            ],
+            // The hull lies on one side of its line.
+            sides = [1, -1].map((k): P2 => [
+              at[0]! + (k * 0.32 * (by - ay)) / length,
+              at[1]! - (k * 0.32 * (bx - ax)) / length,
+            ]),
+            body = sides.find((p) => !evaBodyBlocked(model, p, SHUT));
+          if (!body) continue;
+          places++;
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4,
+              rim: P2 = [
+                body[0] + Math.cos(a) * 0.15,
+                body[1] + Math.sin(a) * 0.15,
+              ];
+            if (drawn(rim)) {
+              deep++;
+              break;
+            }
+          }
+          const { point } = hullEdgeDistance(model, body)!,
+            into = [point[0] - body[0], point[1] - body[1]],
+            far = Math.hypot(into[0]!, into[1]!);
+          for (let d = far; d < far + 0.45; d += 0.05)
+            if (
+              drawn([
+                body[0] + (into[0]! * d) / far,
+                body[1] + (into[1]! * d) / far,
+              ])
+            ) {
+              near++;
+              break;
+            }
+        }
+      });
+    expect(places).toBeGreaterThan(20);
+    // At a corner the line may cut a hand's breadth.
+    expect(deep / places, `${doc.id}: bodies in plates`).toBeLessThan(0.02);
+    expect(near / places, `${doc.id}: plates out of reach`).toBeGreaterThan(
+      0.8,
+    );
+  }
+});
+
+it("leaves every door open to a body, and every button within its reach", () => {
+  for (const doc of SHIP_PLANS) {
+    const model = evaBodyModel(doc, catalog),
+      logic = shipLogicModel(doc, catalog);
+    for (const { id, hatch, normal, along } of model.entries)
+      for (const aside of [-0.3, 0, 0.3]) {
+        const open = new Set([id]);
+        let p: P2 = [
+          hatch[0] + normal[0] * 3 + along[0] * aside,
+          hatch[1] + normal[1] * 3 + along[1] * aside,
+        ];
+        const v: P2 = [-normal[0], -normal[1]],
+          float = (doors: ReadonlySet<string>) => {
+            for (let i = 0; i < 300 && !evaEntryThrough(model, p, doors); i++)
+              p = evaMove(model, p, [v[0] / 60, v[1] / 60], v, doors).point;
+            return evaEntryThrough(model, p, doors)?.id;
+          };
+        expect(float(SHUT), `${doc.id} ${id} is shut`).toBeUndefined();
+        expect(float(open), `${doc.id} ${id} is open`).toBe(id);
+      }
+    for (const panel of logic?.panels ?? []) {
+      if (panel.side !== "exterior") continue;
+      const { surface, normal } = panel;
+      let off = 0;
+      while (
+        evaBodyBlocked(
+          model,
+          [surface[0] + normal[0] * off, surface[1] + normal[1] * off],
+          SHUT,
+        )
+      )
+        off += 0.05;
+      for (const aside of [-0.4, 0, 0.4])
+        expect(
+          reachablePanel(
+            logic!,
+            [
+              surface[0] + normal[0] * off - normal[1] * aside,
+              surface[1] + normal[1] * off + normal[0] * aside,
+            ],
+            "exterior",
+          )?.deviceId,
+          `${doc.id} ${panel.deviceId}, ${off.toFixed(2)} m from the wall`,
+        ).toBe(panel.deviceId);
+    }
+  }
+});
