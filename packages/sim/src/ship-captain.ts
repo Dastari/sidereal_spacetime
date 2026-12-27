@@ -334,3 +334,24 @@ export function fleeSteering(
   const { turn, throttle, sprint } = guidance(ship, goal, envelope);
   return { turn, throttle, sprint };
 }
+
+/** Leave enough room to stop behind a ship ahead in the same lane.
+ * A stopped leader can be waiting for an engine repair. */
+export function convoyThrottle(
+  ship: RouteMotion,
+  leader: RouteMotion,
+  clearM: number,
+  envelope: FlightEnvelope,
+) {
+  const dx = leader.x - ship.x,
+    dy = leader.y - ship.y,
+    x = -Math.sin(ship.heading),
+    y = Math.cos(ship.heading),
+    ahead = x * dx + y * dy;
+  if (ahead <= 0 || Math.abs(y * dx - x * dy) >= clearM) return 1;
+  const speed = Math.max(0, leader.vx * x + leader.vy * y);
+  const brake = Math.min(PREFAB_FLIGHT_PROFILE.maxAcceleration, envelope.reverse);
+  // Use half the theoretical deceleration to leave room for lateral correction.
+  const limit = Math.sqrt(Math.max(0, speed ** 2 + brake * (ahead - clearM)));
+  return Math.min(1, limit / SHIP_FLIGHT_SPEED.forward);
+}

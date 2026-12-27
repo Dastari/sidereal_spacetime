@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import {
   CAPTAIN,
+  convoyThrottle,
   facePast,
   fleeSteering,
   holdsTrigger,
@@ -206,4 +207,16 @@ test("orders set the warning, damage threshold and spacing of volleys", () => {
   expect(nextCaptainStage({ ...calm, mains: 0.6 }, 20, 0.7)).toBe("leaving");
   expect(holdsTrigger(0.6, 0.85, 3.15)).toBe(true);
   expect(holdsTrigger(0.6, 0.4, 2.6)).toBe(false);
+});
+
+test("a convoy brakes for the stopped leader, not for a ship abeam or astern", () => {
+  const ship = { x: 0, y: 0, vx: 0, vy: 30, heading: 0, omega: 0 };
+  const envelope = { forward: 7, reverse: 5, left: 1, right: 1, angularPositive: 1, angularNegative: 1 };
+  const limit = (x: number, y: number, vy = 0) =>
+    convoyThrottle(ship, { ...ship, x, y, vy }, 90, envelope);
+  expect(limit(0, 90)).toBe(0);
+  expect(limit(0, 150)).toBeLessThan(1);
+  expect(limit(0, 150, 30)).toBe(1);
+  expect(limit(100, 20)).toBe(1);
+  expect(limit(0, -10)).toBe(1);
 });
