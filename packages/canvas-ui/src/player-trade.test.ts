@@ -1,6 +1,11 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { createPlayerTrade, tradeBag, type PlayerTrade } from "./player-trade";
+import {
+  createPlayerTrade,
+  tradeBag,
+  tradeSentence,
+  type PlayerTrade,
+} from "./player-trade";
 import { drawTransferSlot } from "./slot-grid";
 import type { InventoryState } from "./inventory";
 
@@ -156,4 +161,17 @@ it("keeps a touch offer exact through rotation and returns to review before acce
     amount: trade.balance,
   });
   expect(f.has("trade-credits")).toBe(true);
+});
+
+it("puts only the name in capitals, not the whole sentence", () => {
+  const t = {
+    mine: { name: "Flight A" },
+    theirs: { name: "Flight B" },
+  } as PlayerTrade;
+  expect(tradeSentence(t, "Flight B offered 2 × Medkit.")).toBe(
+    "FLIGHT B offered 2 × Medkit.",
+  );
+  expect(tradeSentence(t, "Trade complete. Received nothing.")).toBe(
+    "Trade complete. Received nothing.",
+  );
 });

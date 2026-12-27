@@ -905,10 +905,16 @@ export function createGameUI(
     currentActions.trade?.(intent),
   );
   createOnScreenKeyboard(ui).attach();
+  /** On a phone a question is a card over the game, no page of its own. */
+  const tradeAsks = () =>
+    !!ui.phone &&
+    !!state.trade &&
+    !!(state.trade.message || state.trade.expires);
+  const trading = () => !!state.trade && !tradeAsks();
   const chat = initialActions.chat && createPlayerChat(ui, initialActions.chat);
   const canChat = () =>
     !!chat &&
-    !state.trade &&
+    !trading() &&
     state.hasActor &&
     state.connected &&
     state.status === "ready" &&
@@ -1448,7 +1454,7 @@ export function createGameUI(
   // Inventory shares the screen with chat. Its focused fields still own Enter through ui.blocked().
   const blocksChat = () =>
     !!chat?.open() ||
-    !!state.trade ||
+    trading() ||
     !!actions.readService?.() ||
     kitGallery.isOpen() ||
     // With a mouse the list is beside the flight; with a controller it has the buttons.
@@ -1611,7 +1617,7 @@ export function createGameUI(
     if (targetFocused) return change();
     if (menu && ui.phone?.backMenu(ui)) return;
     if (menu) menu = false;
-    else if (state.trade) tradeWindow.leave(state.trade);
+    else if (state.trade && trading()) tradeWindow.leave(state.trade);
     else if (inventory?.isOpen()) inventory.close();
     else if (comms.isOpen()) comms.close();
     else if (ui.phone?.backAccess(ui)) return;
@@ -2708,7 +2714,7 @@ export function createGameUI(
       return;
     }
     if (chat?.open() && !canChat()) chat.close();
-    if (ui.phone && !menu && state.trade && state.inventory) {
+    if (ui.phone && !menu && trading() && state.trade && state.inventory) {
       ui.modal = true;
       return tradeWindow.draw(
         state.trade,
@@ -3412,6 +3418,7 @@ export function createGameUI(
               ...leaving,
               dock: dockFor(leaving),
             });
+        const chatWindow = chat?.window();
         const at = drawActionTip(ui, "object-tip", {
           ...tip,
           rows,
@@ -3432,6 +3439,7 @@ export function createGameUI(
             ...(lock ? [airlock] : []),
             ...(details ? [details] : []),
             ...(stationPanel ? [stationPanel] : []),
+            ...(chatWindow ? [chatWindow] : []),
             ...(seat ? [seat] : []),
           ],
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
@@ -4424,7 +4432,7 @@ export function createGameUI(
         inFlight && wholeTarget() ? () => showWhole(false) : undefined,
       );
     }
-    if (!menu && state.trade && state.inventory)
+    if (!menu && trading() && state.trade && state.inventory)
       tradeWindow.draw(
         state.trade,
         state.inventory,
@@ -4542,6 +4550,13 @@ export function createGameUI(
   ui.draw = () => {
     pictured = false;
     paint();
+    if (tradeAsks() && state.trade && state.inventory)
+      tradeWindow.draw(
+        state.trade,
+        state.inventory,
+        state.pending,
+        state.error,
+      );
     if (currentActions.practice) {
       const time = currentActions.practice.seconds(),
         phone = !!ui.phone;

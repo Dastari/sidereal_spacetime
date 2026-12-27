@@ -74,6 +74,16 @@ export function tradeBag(bag: InventoryState) {
   );
 }
 
+/** What the server says about a trade begins with a name, which stands in capitals. */
+export const tradeSentence = (
+  t: Pick<PlayerTrade, "mine" | "theirs">,
+  text: string,
+) => {
+  const name = [t.mine.name, t.theirs.name].find(
+    (n) => n && text.startsWith(n + " "),
+  );
+  return name ? nameText(name) + text.slice(name.length) : text;
+};
 export function createPlayerTrade(
   ui: CanvasUI,
   send: (intent: TradeIntent) => void,
@@ -158,7 +168,7 @@ export function createPlayerTrade(
         : "Waiting for " + nameText(t.theirs.name) + " to reply.";
       const lines = clampLines(
         ui,
-        t.message ? nameText(t.message) : request,
+        t.message ? tradeSentence(t, t.message) : request,
         w - 16,
         Math.max(1, Math.floor((h - 60) / 22)),
         17,
@@ -265,7 +275,7 @@ export function createPlayerTrade(
       });
       drawText(
         ui,
-        s.accepted ? "ACCEPTED" : "Editing",
+        s.accepted ? "Accepted" : "Editing",
         at + width - 8,
         top + 7,
         {
@@ -422,13 +432,13 @@ export function createPlayerTrade(
       });
     const left = clock(t.unlock);
     if (left) ui.wake(200);
-    drawText(ui, error || nameText(t.change), x, bottom - 24, {
+    drawText(ui, error || tradeSentence(t, t.change), x, bottom - 24, {
       size: 14,
       width: w,
       color: error ? palette.red : left ? palette.gold : palette.muted,
     });
     footer(
-      t.mine.accepted ? "Accepted" : left ? "Wait " + left + " s" : "ACCEPT",
+      t.mine.accepted ? "Accepted" : left ? "Wait " + left + " s" : "Accept",
       () => command(t, "accept"),
       !canAccept(t),
     );
@@ -451,6 +461,8 @@ export function createPlayerTrade(
         editor = undefined;
         manager = createWindowManager(ui);
       }
+      if (ui.phone && small)
+        return ui.phone.tradeCard(ui, t, pending, send, () => leave(t), clock);
       if (ui.phone)
         return ui.phone.tradePage(
           ui,

@@ -1,12 +1,14 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { drawButton } from "../kit/display/button";
-import { drawText, nameText } from "../kit/display/text";
+import { drawListRow } from "../kit/data/list-row";
+import { drawPlate } from "../kit/display/hud";
+import { clampLines, drawText, nameText, textWidth } from "../kit/display/text";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { frame, room } from "../kit/phone/frame";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import type { PlayerTrade, TradeIntent } from "../player-trade";
-import { canAccept, tradeBag } from "../player-trade";
+import { canAccept, tradeBag, tradeSentence } from "../player-trade";
 import { drawInventoryIcon, type InventoryState } from "../inventory";
 
 export function chatPage(
@@ -73,6 +75,8 @@ export function chatPage(
   });
 }
 
+/** High enough for a thumb. */
+const ROW = 58;
 type Edit = { id: string; value: string; max: bigint; label: string };
 const state = (ui: CanvasUI) =>
   local(ui, "trade-page", () => ({
@@ -92,6 +96,80 @@ export function backTrade(ui: CanvasUI) {
   ui.invalidate();
   return true;
 }
+/** Somebody asks, or it is over: a card under the readings. The game goes on
+ * behind it, so nobody can take a player's screen by asking. */
+export function tradeCard(
+  ui: CanvasUI,
+  t: PlayerTrade,
+  pending: boolean,
+  send: (intent: TradeIntent) => void,
+  leave: () => void,
+  clock: (until: bigint) => number,
+) {
+  const space = room(ui);
+  const upright = space.h > space.w;
+  const w = Math.min(space.w, 380),
+    pad = 14;
+  const words = t.message
+    ? tradeSentence(t, t.message)
+    : t.incoming
+      ? nameText(t.theirs.name) + " wants to trade."
+      : "Waiting for " + nameText(t.theirs.name) + " to reply.";
+  const time = t.expires ? clock(t.expires) + " s" : "";
+  const taken = time ? textWidth(ui, "00 s", 16) + 12 : 0;
+  const { lines } = clampLines(ui, words, w - 2 * pad - taken, 4, 17);
+  const card = {
+    x: space.x + (space.w - w) / 2,
+    y: space.y + (upright ? 114 : 58),
+    w,
+    h: pad + lines.length * 21 + 10 + 48 + pad,
+  };
+  drawPlate(ui, card, { opacity: 0.96 });
+  lines.forEach((line, i) =>
+    drawText(ui, line, card.x + pad, card.y + pad + i * 21, { size: 17 }),
+  );
+  if (time) {
+    drawText(ui, time, card.x + w - pad, card.y + pad, {
+      size: 16,
+      align: "right",
+      color: palette.gold,
+    });
+    ui.wake(250);
+  }
+  const y = card.y + card.h - pad - 48,
+    half = (w - 2 * pad - 8) / 2;
+  const button = (
+    id: string,
+    label: string,
+    right: boolean,
+    run: () => void,
+    whole = false,
+  ) =>
+    drawButton(
+      ui,
+      "trade-" + id,
+      label,
+      {
+        ...{ x: card.x + pad + (right ? half + 8 : 0), y, h: 48 },
+        w: whole ? w - 2 * pad : half,
+      },
+      run,
+      {
+        disabled: pending,
+        variant: right ? "primary" : "secondary",
+        fontSize: 16,
+      },
+    );
+  if (t.expires && t.incoming) {
+    button("cancel", "Decline", false, leave);
+    button("confirm", "Trade", true, () =>
+      send({
+        ...{ id: t.id, revision: t.revision, action: "join" as const },
+        ...{ itemId: "", amount: 0n },
+      }),
+    );
+  } else button("finish", t.message ? "Done" : "Cancel", false, leave, true);
+}
 export function tradePage(
   ui: CanvasUI,
   t: PlayerTrade,
@@ -103,9 +181,8 @@ export function tradePage(
   clock: (until: bigint) => number,
 ) {
   const nav = state(ui);
-  const key = t.id + (t.message ? "-done" : t.expires ? "-request" : "-terms");
-  if (nav.key !== key) {
-    nav.key = key;
+  if (nav.key !== t.id) {
+    nav.key = t.id;
     nav.bag = false;
     nav.edit = undefined;
     nav.review.offset = nav.items.offset = 0;
@@ -141,13 +218,7 @@ export function tradePage(
   const tiny = bounds && room(ui, bounds).h < 196;
   const title =
     edit?.label ??
-    (nav.bag
-      ? "Your bag"
-      : t.message
-        ? "Trade"
-        : t.expires
-          ? "Trade request"
-          : "Trade with " + nameText(t.theirs.name));
+    (nav.bag ? "Your bag" : "Trade with " + nameText(t.theirs.name));
   const r = frame(
     ui,
     { id: "trade", title, closeDisabled: pending },
@@ -163,42 +234,6 @@ export function tradePage(
     w: half,
     h: 48,
   });
-  if (t.message || t.expires) {
-    const request = t.incoming
-      ? nameText(t.theirs.name) + " wants to trade."
-      : "Waiting for " + nameText(t.theirs.name) + " to reply.";
-    ui.paragraph(
-      t.message ? nameText(t.message) : request,
-      { ...r, h: h - 90 },
-      18,
-      palette.text,
-    );
-    if (t.expires) {
-      drawText(ui, clock(t.expires) + " s left", x, bottom - 30, {
-        color: palette.gold,
-        size: 16,
-      });
-      ui.wake(250);
-    }
-    if (t.expires && t.incoming) {
-      button("cancel", "Decline", row(bottom), leave);
-      button(
-        "confirm",
-        "Trade",
-        row(bottom, true),
-        () => command("join"),
-        false,
-        true,
-      );
-    } else
-      button(
-        "finish",
-        t.message ? "Done" : "Cancel",
-        { ...r, y: bottom, h: 48 },
-        leave,
-      );
-    return;
-  }
   const bag = tradeBag(inventory);
   const change = (id: string) => {
     const item = bag.find((i) => i.id === id);
@@ -285,35 +320,34 @@ export function tradePage(
     );
     return;
   }
+  /** What is offered or could be, as one row: a press changes how many. */
   const line = (
-    box: Rect,
+    box: Pick<Rect, "x" | "y" | "w">,
     item: { definitionId: string; grade?: number; quantity?: number },
     id: string,
     canEdit: boolean,
   ) => {
     const d = itemDefinitionOf(item);
-    if (d) drawInventoryIcon(ui, d, { ...box, w: 46, h: 46 });
-    const label = nameText(d?.name ?? "Item");
-    const details =
-      "×" + (item.quantity ?? 1) + "  ·  Grade " + (item.grade ?? 1);
-    const w = box.w - 54;
-    if (canEdit)
-      button("item-" + id, label, { ...box, x: box.x + 54, w }, () =>
-        change(id),
-      );
-    else drawText(ui, label, box.x + 54, box.y + 14, { size: 16, width: w });
-    drawText(ui, details, box.x + 54, box.y + 50, {
-      size: 15,
-      width: w,
-      color: palette.muted,
-    });
+    drawListRow(
+      ui,
+      "trade-item-" + id,
+      { ...box, h: ROW },
+      {
+        title: nameText(d?.name ?? "Item"),
+        detail: "Grade " + (item.grade ?? 1),
+        meta: "×" + (item.quantity ?? 1),
+        icon: (_, r) => d && drawInventoryIcon(ui, d, r),
+        disabled: canEdit && pending,
+        ...(canEdit && { onPress: () => change(id) }),
+      },
+    );
   };
   if (nav.bag) {
     scrollView(ui, "trade-items", r, nav.items, (area) => {
       bag.forEach((item, i) =>
-        line({ ...area, y: area.y + i * 76, h: 48 }, item, item.id, true),
+        line({ ...area, y: area.y + i * ROW }, item, item.id, true),
       );
-      return bag.length * 76;
+      return bag.length * ROW;
     });
     return;
   }
@@ -345,13 +379,13 @@ export function tradePage(
       });
       s.items.forEach((item, i) =>
         line(
-          { x: left, y: top + 50 + i * 76, w: width, h: 48 },
+          { x: left, y: top + 50 + i * ROW, w: width },
           item,
           item.itemId,
           mine,
         ),
       );
-      return 56 + s.items.length * 76;
+      return 62 + s.items.length * ROW;
     }
     const first = side(t.mine, area.x, area.y, true);
     const other = side(
@@ -362,11 +396,17 @@ export function tradePage(
     );
     return wide ? Math.max(first, other) : first + other;
   });
-  drawText(ui, error || nameText(t.change), x, bottom - (short ? 26 : 83), {
-    size: 15,
-    color: error ? palette.red : palette.muted,
-    width: w,
-  });
+  drawText(
+    ui,
+    error || tradeSentence(t, t.change),
+    x,
+    bottom - (short ? 26 : 83),
+    {
+      size: 15,
+      color: error ? palette.red : palette.muted,
+      width: w,
+    },
+  );
   const tool = (right: boolean) =>
     short
       ? { x: x + (right ? (w + 8) / 3 : 0), y: bottom, w: (w - 16) / 3, h: 48 }
