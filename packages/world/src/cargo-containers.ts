@@ -6,6 +6,7 @@
  * moves, CAS expected revisions, and `operationId` idempotency receipts.
  */
 import { needRoomFor, onShipsOf } from "./player-shares";
+import { entryStandingRoom } from "@sidereal/sim/eva";
 import { footprint, walksOf } from "@sidereal/sim/factory-overhead";
 import { layoutOf } from "./factory-floor-space";
 import { holdLift, holdTrip, holdMotion } from "@sidereal/sim/crane";
@@ -344,10 +345,13 @@ export function resolveShipLocalCargoPlacement(
       }
     }
     const frame = constructionCollision(ctx, instance, args.deckId);
-    const protectedSegments = constructionProtectedOpenings(
-      instance,
-      args.deckId,
-    );
+    const protectedSegments = [
+      ...constructionProtectedOpenings(instance, args.deckId),
+      // The outer doors of a prefab are all on its lowest deck.
+      ...(binding && !deck.elevation
+        ? binding.eva.entries.map(entryStandingRoom)
+        : []),
+    ];
     const crewPositionsM: [number, number][] = [];
     if (ctx.db.character?.by_ship && ctx.db.constructionLocation?.characterId) {
       for (const c of ctx.db.character.by_ship.filter(args.shipId)) {

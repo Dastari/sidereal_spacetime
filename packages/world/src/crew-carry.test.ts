@@ -9,7 +9,9 @@ import {
 } from "./index";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { emptyAction } from "./combat";
+import { letGo } from "./crew-carry";
 import { saveCharacter } from "./character-place";
+import { shipPrefabBinding } from "./ship-logic";
 import { skilledWorld } from "./skilled-world-test-support";
 
 /** The hold of this ship: metres of the plan to metres of the deck. */
@@ -122,6 +124,32 @@ test("a crate falls where its carrier is hit, stunned, runs, sits down, leaves o
     const [x, y] = p.at(),
       [cx, cy] = deck(x! + 0.5, y! + 0.5);
     expect(Math.hypot(cx - to[0], cy - to[1])).toBeLessThan(1.6);
+  });
+});
+
+test("a crate left in an outer door leaves room to step in again", () => {
+  const p = hold(),
+    { entries } = shipPrefabBinding(p.db, p.shipId)!.eva;
+  expect(entries.length).toBeGreaterThan(0);
+  every(entries, ({ inside: [x, y] }) => {
+    const [cx, cy] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5);
+    p.stand(cx - 1.2, cy);
+    if (p.lift()) p.stand(cx + 1.2, cy);
+    if (!p.carried()) expect(p.lift()).toBe("");
+    p.stand(x, y);
+    p.seconds(0.1);
+    // Gone from the deck, as somebody is who walked out of the door.
+    const place = p.db.constructionLocation.characterId.find(p.me);
+    p.operator((ctx) => {
+      ctx.db.constructionLocation.characterId.delete(p.me);
+      letGo(ctx, p.me);
+      ctx.db.constructionLocation.insert(place);
+    });
+    expect(p.carried()).toBeFalsy();
+    const [bx, by] = deck(p.at()[0]! + 0.5, p.at()[1]! + 0.5);
+    // The crate is a metre wide, a body 0.6 m.
+    expect(Math.max(Math.abs(bx - x), Math.abs(by - y))).toBeGreaterThan(0.8);
+    expect(Math.hypot(bx - x, by - y)).toBeLessThan(3);
   });
 });
 

@@ -14,6 +14,7 @@ import {
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { entryStandingRoom, prefabEvaModel } from "@sidereal/sim/eva";
 import {
   planDeckOf,
   roomNameAt,
@@ -85,7 +86,8 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   const origin = prefab && prefabOrigin(prefab);
   let lastKey = "",
     lastValid = false;
-  let frame: ReturnType<typeof prefabWalkFrame> | undefined;
+  let frame: ReturnType<typeof prefabWalkFrame> | undefined,
+    doors: ReturnType<typeof entryStandingRoom>[] | undefined;
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
     isPrefab: Boolean(prefab),
@@ -128,6 +130,9 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
         binding.catalog,
         binding.furnishings,
       );
+      doors ??= prefabEvaModel(binding.doc, binding.catalog).entries.map(
+        entryStandingRoom,
+      );
       const floor = frame;
       return (x: number, y: number) => {
         // One result per immutable layout avoids polygon clipping on each
@@ -156,6 +161,7 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
           frame: floor,
           supportHeightM: deck.elevation + CARGO_STANDING_OFFSET_M,
           crewPositionsM: [[localX, localY]],
+          protectedSegments: doors,
         }).ok;
         lastKey = key;
         return lastValid;
