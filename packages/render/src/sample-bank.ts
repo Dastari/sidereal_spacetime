@@ -1,3 +1,4 @@
+import { audioDecodeWork } from "./interface-work";
 // One budget per listener, including both ship and personal sounds.
 export const SAMPLE_CACHE_BYTES = 32_000_000;
 /** Beds play behind a low-pass, so half rate loses nothing and halves their memory. */
@@ -59,9 +60,11 @@ function makeBank(ctx: Decoder) {
       try {
         const response = await fetch(url);
         if (!response.ok) continue;
-        const buffer = await (bed ? bedDecoder() : ctx).decodeAudioData(
-          await response.arrayBuffer(),
-        );
+        const data = await response.arrayBuffer(),
+          started = audioDecodeWork.size ? performance.now() : undefined;
+        const buffer = await (bed ? bedDecoder() : ctx).decodeAudioData(data);
+        if (started !== undefined)
+          for (const add of audioDecodeWork) add(performance.now() - started);
         if (size(buffer) > SAMPLE_CACHE_BYTES) break;
         if (url !== key) preferMp3 = true;
         retry.delete(key);

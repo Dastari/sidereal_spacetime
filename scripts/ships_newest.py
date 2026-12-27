@@ -156,8 +156,8 @@ def verify(args, saved):
         if summary:
             a = summary['pose']
             check(a['systemId'] == b.get('system_id'), 'system changed')
-        if row['action'] == 'current' and a and (math.hypot(a['vx'], a['vy']) > 0.05 or abs(a['omega']) > 0.01):
-            check(a['system_id'] == b.get('system_id'), 'moving ship changed system')
+        if row['action'] in ('current', 'crate') and a and (math.hypot(a['vx'], a['vy']) > 0.05 or abs(a['omega']) > 0.01):
+            check(a.get('system_id', a.get('systemId')) == b.get('system_id'), 'moving ship changed system')
         elif a and b:
             displacement = math.hypot(a['x'] - b['x'], a['y'] - b['y'])
             turn = math.remainder(a['heading'] - b['heading'], 2 * math.pi)

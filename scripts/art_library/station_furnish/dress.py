@@ -491,10 +491,13 @@ def main():
     only = [a for a in argv if a in rooms.SCENES]
     force_snap = "--check-snap" in argv
     out, blocks, hung, high, ribs, faults, total = {}, {}, {}, {}, {}, 0, 0
+    offsets, pipe_returns = {}, []
     for scene, make in rooms.SCENES.items():
         if only and scene not in only:
             continue
         room = make()
+        if getattr(room, "pipe_returns", False):
+            pipe_returns.append(room.id)
         placed = resolve(room.rows, facts)
         drawn = [(p, q) for p, q in zip(room.rows, placed) if not p.get("plan")]
         # Over a hall there is no floor to walk on.
@@ -506,6 +509,10 @@ def main():
         for line in dict.fromkeys(bad):
             print(f"  {room.id}: {line}")
         x0, y0 = ROOMS[room.id]["rect"][:2]
+        for index, (p, q) in enumerate(drawn):
+            # Visual fit within the original bay. No change to walkable cells, use sockets or blockers.
+            if offset := p.get("draw_offset"):
+                offsets.setdefault(room.id, []).append([index, q[0], *offset])
         rows = [[q[0], num(q[1] + x0), num(q[2] + y0), num(q[3]), num(q[4] % 360)] + ([q[5]] if q[5] != "faction" else []) for _, q in drawn]
         assert room.id not in out, room.id
         out[room.id] = rows
@@ -523,6 +530,10 @@ def main():
         total += tri
         print(f"{room.id:10} {len(placed):4} pieces {tri:7} triangles near {far:7} far {len(blocks[room.id]):4} boxes {'ok' if not bad else str(len(bad)) + ' FAULTS'}")
     head = dict(schema="sidereal.station-furnish/1", plan=PLAN["id"], revision=PLAN["revision"])
+    if offsets:
+        head["drawOffsets"] = offsets
+    if pipe_returns:
+        head["pipeReturns"] = sorted(pipe_returns)
     text = "{\n" + "".join(f'  "{k}": {json.dumps(v)},\n' for k, v in head.items())
     block = lambda name, rows: f'  "{name}": {{\n' + ",\n".join(f'    "{k}": [\n      ' + ",\n      ".join(json.dumps(r) for r in v) + "\n    ]" if v else f'    "{k}": []' for k, v in rows.items()) + "\n  }"
     text += block("rooms", out) + ",\n" + block("blockers", blocks) + ",\n" + block("high", high)
