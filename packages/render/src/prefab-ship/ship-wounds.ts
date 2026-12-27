@@ -17,6 +17,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { placeMount, volumeGeometry } from "@sidereal/content/ship-prefab";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -737,16 +738,26 @@ export function createShipWoundLayer(
       (o) => o.id === `mount:${mountId}`,
     );
     if (!part || view !== "flight") return;
-    const [a, , c] = planRectToShip(doc, [
-      part.min[0],
-      part.min[1],
-      part.max[0],
-      part.max[1],
-    ]) as [P2, P2, P2, P2];
+    // A long barrel shifts the damage envelope forward of its socket.
+    // The burnt frame stays on the tile even when the barrel is gone.
+    const mount = doc.mounts.find((m) => m.id === mountId);
+    const socket =
+      mount?.tile && options.hide
+        ? placeMount(
+            mount,
+            catalog.get(mount.component),
+            doc.volumes.map(volumeGeometry),
+            doc,
+          )
+        : undefined;
+    const [a, , c] = planRectToShip(
+      doc,
+      socket?.rect ?? [part.min[0], part.min[1], part.max[0], part.max[1]],
+    ) as [P2, P2, P2, P2];
     const middle: P2 = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2],
-      low = part.min[2],
+      low = socket ? socket.anchorZ / 16 : part.min[2],
       // What is left where the part is really gone, or else a shell around it.
-      height = (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
+      height = socket ? 0.3 : (part.max[2] - low) * (options.hide ? 0.6 : 1.08),
       grow = options.hide ? 0.9 : 1.08;
     const mesh = instance(
       sourcesOf(scene)[options.hide ? "frame" : "stump"],
@@ -771,13 +782,21 @@ export function createShipWoundLayer(
     const away = inShip(hullOutward(hull, middle), 0);
     // The part itself, as it stood there, before the ship leaves it out.
     if (options.hide) {
-      const wide = Math.abs(c[0] - a[0]) / 2,
-        long = Math.abs(c[1] - a[1]) / 2;
+      // All of the part, not only its socket: a barrel reaches far over it.
+      const [p, , q] = planRectToShip(doc, [
+          part.min[0],
+          part.min[1],
+          part.max[0],
+          part.max[1],
+        ]) as [P2, P2, P2, P2],
+        [bottom, top] = [part.min[2], part.max[2]];
       pieces.part(
         boxCut(
-          inShip(middle, low + height * 0.5),
-          // Barrels stand out over the place that the part takes up.
-          ...([wide + 0.5, long + 0.5, low + 0.1, low + height * 2.2] as const),
+          inShip([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], (bottom + top) / 2),
+          Math.abs(q[0] - p[0]) / 2 + 0.5,
+          Math.abs(q[1] - p[1]) / 2 + 0.5,
+          bottom + 0.1,
+          bottom + (top - bottom) * 1.32,
         ),
         {
           speed: away
