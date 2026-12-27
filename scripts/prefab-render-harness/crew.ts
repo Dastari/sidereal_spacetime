@@ -79,6 +79,9 @@ declare global {
       state: SceneState;
       expression(id: string | null): void;
       play(action: string): void;
+      /** Somebody out of sight hits the crew: from this side, degrees round it (0: from ahead of a
+       * body that looks along +y), with this item. "stun" is the accepted stun of the crew itself. */
+      struck(fromDeg: number, item?: string): void;
       motion(override: Record<string, unknown> | undefined): void;
       walk(speed: number, sprint?: boolean): void;
       settled(): boolean;
@@ -414,6 +417,7 @@ async function main() {
       | undefined;
   // Harness walk: the target position runs ahead along +Y (ship fore) at `speed` m/s between
   // y = -range and +range, then snaps back; the game derives walking from displayed movement.
+  let blows = 1n;
   let walkSpeed = 0;
   const walkStart = state.localY;
   scene!.onBeforeRenderObservable.add(() => {
@@ -611,6 +615,34 @@ async function main() {
     },
     expression: (id) => crew()?.face.setExpression(id),
     play: (action) => crew()?.play(action),
+    struck(fromDeg, item = "carbine") {
+      const side = (fromDeg * Math.PI) / 180,
+        x = state.localX,
+        y = state.localY;
+      const row = (n: bigint) => ({
+        characterId: item === "stun" ? "review" : "attacker",
+        crewItemId: item === "stun" ? null : item,
+        mode: item === "baton" ? "melee" : "beam",
+        shotSequence: item === "stun" ? 0n : n,
+        points: [[x, y, 1, 1.1]] as const,
+        originX: x + Math.sin(side) * 4,
+        originY: y + Math.cos(side) * 4,
+        landX: 0,
+        landY: 0,
+        detonated: false,
+        blastRadiusM: 0,
+        reloadSequence: 0n,
+        stunSequence: item === "stun" ? n : 0n,
+      });
+      // The first row of a body is only where it stood; the next one is the shot.
+      for (const n of [blows, ++blows]) {
+        Object.assign(state, {
+          selfCharacterId: "review",
+          combatActions: [row(n)],
+        });
+        world.update({ ...state });
+      }
+    },
     motion(o) {
       crew()?.setMotionOverride(o);
       const flying = o?.eva as VoxelCrewEva | undefined;
