@@ -1,3 +1,9 @@
+import { captainPlace } from "../captain-places";
+import { captainTalk } from "../captain-talk";
+import { remember, masterOf } from "../captain-memory";
+import { stationReach } from "../station-visit";
+import { DESK_REACH_M } from "@sidereal/content/station-shop-layout";
+import { TALK_LEAVE_M } from "@sidereal/sim/npc-places";
 /**
  * Talks with the people of a station (#879). The server picks the opening, shows one node and the
  * answers this player may see, and does what an answer does. The client only sends a number. Each
@@ -148,7 +154,14 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
   const own = ownBody(ctx),
     place = stationPlaceOf(ctx, own.id),
     npc = place && npcPlaces(place.station).get(npcId);
-  if (!npc || !canStartTalk(npc, place))
+  const merchant = place && captainPlace(ctx, place, npcId);
+  if (
+    !place ||
+    !(merchant
+      ? merchant.room === place.room &&
+        stationReach(ctx, place, merchant, DESK_REACH_M)
+      : npc && canStartTalk(npc, place))
+  )
     throw new SenderError("Stand closer to talk");
   const { stationId } = place;
   // As for everything at a counter: from a seat, but not lying down.
@@ -158,7 +171,7 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
     throw new SenderError("Nobody talks to you now");
   if (stationEvacuated(ctx, stationId))
     throw new SenderError("Everybody is on the way out. Talk to them later");
-  const one = dialogueOf(ctx, npcId);
+  const one = captainTalk(ctx, npcId, own.id) ?? dialogueOf(ctx, npcId);
   if (!one) throw new SenderError(SILENT);
   // First, so that a quest which only asked for this talk can be handed in within it.
   questEvent(ctx, own.id, { kind: "talk", person: npcId });
@@ -203,7 +216,11 @@ export function chooseDialogue(
     row = ctx.db.activeDialogue.characterId.find(own.id);
   // The second press of a quick double click, or an answer that came late: nothing to say about it.
   if (!row || row.serial !== serial) return;
-  const dialogue = pinned(ctx, "dialogue", row.ref),
+  const merchant = captainTalk(ctx, row.npcId, own.id);
+  const dialogue =
+      merchant?.ref === row.ref
+        ? merchant.rule
+        : pinned(ctx, "dialogue", row.ref),
     node = dialogue?.nodes[row.node];
   if (!dialogue || !node || stopReason(ctx, row)) return endOf(ctx, own.id);
   const id = row.choiceIds[n - 1],
@@ -228,6 +245,8 @@ export function chooseDialogue(
     return;
   }
   const { choice } = offered;
+  if (merchant && choice.id === "offer")
+    remember(ctx, row.npcId, own.id, "offer");
   act(ctx, row, choice.do);
   // Taken or handed in: the mark over their head follows at once.
   if (choice.kind === "quest") refreshStationWork(ctx, own.id);
@@ -283,6 +302,20 @@ function stopReason(ctx: Context, row: TalkRow) {
     place = body?.connected ? stationPlaceOf(ctx, row.characterId) : undefined;
   if (place?.stationId !== row.stationId || isDead(ctx, row.characterId))
     return "gone";
+  if (masterOf(row.npcId)) {
+    const spot = captainPlace(
+      { db: ctx.db, sender: row.owner },
+      place,
+      row.npcId,
+    );
+    return spot &&
+      spot.room === place.room &&
+      stationReach(ctx, place, spot, TALK_LEAVE_M) &&
+      (ctx.db.characterVitals.characterId.find(row.characterId)
+        ?.lastDamageMicros ?? 0n) <= row.startedMicros
+      ? undefined
+      : "gone";
+  }
   const npc = npcPlaces(place.station).get(row.npcId);
   if (!npc || !canGoOnTalking(npc, place)) return "too far";
   const hurt =

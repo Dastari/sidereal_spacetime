@@ -21,7 +21,10 @@ export interface ConstructionFlightTables {
     by_ship: { filter(shipId: string): Iterable<Fitting> };
   };
   constructionFlightStation: Table<Station> & { stationId: Primary<Station> };
-  constructionFlightReceipt: Table<Receipt> & { id: Primary<Receipt> };
+  constructionFlightReceipt: Table<Receipt> & {
+    id: Primary<Receipt>;
+    by_station?: { filter(stationId: string): Iterable<Receipt> };
+  };
 }
 type BaseContext = ReducerCtx<InferSchema<typeof world>>;
 export type ConstructionFlightContext = Omit<BaseContext, "db"> & {

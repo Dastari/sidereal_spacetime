@@ -39,6 +39,7 @@ import {
   createEvaBodyPresentation,
   type EvaCrewHandle,
 } from "../../packages/render/src/eva/eva-body";
+import type { CrewWorkKind } from "@sidereal/render/crew/crew-work";
 import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -67,6 +68,8 @@ type RouteStep = {
   hand?: string;
   /** The medkit in use during this step only, as the server reports it to the game. */
   medkit?: string;
+  /** What the hands are busy with, metres from the body as it looks along +y. */
+  work?: { kind: string; ahead?: number; right?: number; height?: number };
 };
 declare global {
   interface Window {
@@ -79,6 +82,9 @@ declare global {
       state: SceneState;
       expression(id: string | null): void;
       play(action: string): void;
+      /** Somebody out of sight hits the crew: from this side, degrees round it (0: from ahead of a
+       * body that looks along +y), with this item. "stun" is the accepted stun of the crew itself. */
+      struck(fromDeg: number, item?: string): void;
       motion(override: Record<string, unknown> | undefined): void;
       walk(speed: number, sprint?: boolean): void;
       settled(): boolean;
@@ -212,6 +218,10 @@ function stage(scene: Scene, parent: TransformNode | null, base: Vector3) {
   } else if (kind === "terminal") {
     box([-0.4, 0.4, 0, 1.5, 0.45, 0.8], 0.4);
     box([-0.3, 0.3, 0.8, 1.35, 0.42, 0.46], 0.35, new Color3(0.2, 0.7, 1.2));
+  } else if (kind === "crate") {
+    box([-0.4, 0.4, 0, 0.42, 0.3, 0.9], 0.3, new Color3(1, 0.75, 0.3));
+  } else if (kind === "locker") {
+    box([-0.4, 0.4, 0, 1.9, 0.4, 0.9], 0.3, new Color3(0.4, 0.8, 1));
   } else if (kind === "bench") {
     box([-1, 1, 0, 0.29, -0.95, -0.4], 0.4);
     box([-1, 1, 0.29, 0.42, -1.04, -0.3], 0.12);
@@ -414,6 +424,9 @@ async function main() {
       | undefined;
   // Harness walk: the target position runs ahead along +Y (ship fore) at `speed` m/s between
   // y = -range and +range, then snaps back; the game derives walking from displayed movement.
+  let blows = 1n;
+  let works = 0,
+    working: string | undefined;
   let walkSpeed = 0;
   const walkStart = state.localY;
   scene!.onBeforeRenderObservable.add(() => {
@@ -522,6 +535,21 @@ async function main() {
         Object.assign(state, appearanceFor(equip, hand));
         world.update({ ...state });
       }
+      // Hands at work, given from the body: metres ahead, to its right, and over the floor.
+      if (step.work?.kind !== working) {
+        working = step.work?.kind;
+        const { kind, ahead = 0.4, right = 0, height = 0.9 } = step.work ?? {};
+        Object.assign(state, {
+          work: kind && {
+            kind: kind as CrewWorkKind,
+            key: `review-${kind}-${++works}`,
+            x: state.localX + right,
+            y: state.localY + ahead,
+            heightM: height,
+          },
+        });
+        world.update({ ...state });
+      }
       if (step.medkit !== using) {
         using = step.medkit;
         if (using) uses++;
@@ -611,6 +639,34 @@ async function main() {
     },
     expression: (id) => crew()?.face.setExpression(id),
     play: (action) => crew()?.play(action),
+    struck(fromDeg, item = "compact-carbine") {
+      const side = (fromDeg * Math.PI) / 180,
+        x = state.localX,
+        y = state.localY;
+      const row = (n: bigint) => ({
+        characterId: item === "stun" ? "review" : "attacker",
+        crewItemId: item === "stun" ? null : item,
+        mode: item === "baton" ? "melee" : "beam",
+        shotSequence: item === "stun" ? 0n : n,
+        points: [[x, y, 1, 1.1]] as const,
+        originX: x + Math.sin(side) * 4,
+        originY: y + Math.cos(side) * 4,
+        landX: 0,
+        landY: 0,
+        detonated: false,
+        blastRadiusM: 0,
+        reloadSequence: 0n,
+        stunSequence: item === "stun" ? n : 0n,
+      });
+      // The first row of a body is only where it stood; the next one is the shot.
+      for (const n of [blows, ++blows]) {
+        Object.assign(state, {
+          selfCharacterId: "review",
+          combatActions: [row(n)],
+        });
+        world.update({ ...state });
+      }
+    },
     motion(o) {
       crew()?.setMotionOverride(o);
       const flying = o?.eva as VoxelCrewEva | undefined;
