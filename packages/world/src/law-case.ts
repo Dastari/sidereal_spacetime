@@ -54,6 +54,24 @@ export function carriedItems(
     return false;
   });
 }
+/** Only the units actually scanned. Pre-upgrade cases have counts by kind. */
+export function caseGoods(
+  db: Db,
+  characterId: string,
+  row: { itemsJson: string; goodsJson: string },
+) {
+  const left = new Map<string, number>(
+    JSON.parse(row.itemsJson || row.goodsJson),
+  );
+  return carriedContraband(db, characterId).flatMap((g) => {
+    const key = row.itemsJson ? g.id : g.definitionId;
+    const n = left.get(key) ?? 0;
+    if (!n) return [];
+    const quantity = Math.min(n, g.quantity ?? 1);
+    left.set(key, n - quantity);
+    return [{ ...g, quantity }];
+  });
+}
 /** What an open case lists stays in the bag until the case is answered, on the
  * station or off it: nobody lays it down, says "take it", and picks it up again.
  * Call it before a change of the bag, and the result of it after. */
@@ -61,9 +79,11 @@ export function holdGoods(db: Db, characterId: string) {
   const row = db.lawCase?.characterId.find(characterId);
   if (!row || !db.stationPlanHost?.stationId.find(row.stationId))
     return () => {};
-  const before = carriedContraband(db, characterId).map((i) => i.id);
+  const held = () =>
+    caseGoods(db, characterId, row).map((i) => i.id + "|" + i.quantity);
+  const before = held();
   return () => {
-    const now = new Set(carriedContraband(db, characterId).map((i) => i.id));
+    const now = new Set(held());
     if (before.some((id) => !now.has(id)))
       throw new SenderError(
         `The ${LAW.name} knows of that. Answer the ${LAW.name} first`,

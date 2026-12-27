@@ -5,6 +5,36 @@
  */
 import { table, t } from "spacetimedb/server";
 
+/** Private. A pending transmission is not a case or authority to pursue. */
+export const witnessReport = table(
+  {
+    name: "witness_report",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    characterId: t.string(),
+    kind: t.string(),
+    room: t.string(),
+    deck: t.i32(),
+    x: t.f64(),
+    y: t.f64(),
+    eyes: t.string(),
+    detail: t.string(),
+    due: t.f64(),
+    until: t.f64(),
+    sent: t.bool(),
+  },
+);
 /**
  * What one group of watchers knows of one person: the drones of an arena, or a
  * station's security. Attention runs on by itself from `atMs`, so a row is

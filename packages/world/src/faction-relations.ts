@@ -1,3 +1,4 @@
+import { CONTACTS as factions } from "@sidereal/content/backgrounds";
 import { activeCharacterFor } from "./active-character";
 import {
   SenderError,
@@ -13,15 +14,6 @@ import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-/** Every player gets this list. The covert faction is a rumour, so it is not in it. */
-const factions = new Map([
-  ["federation", "Orion Crest"],
-  ["riftjack", "Riftjack"],
-  ["aurelian", "Hamal Synod"],
-  ["frontier", "Windarra Industrial"],
-  ["choir", "Vitreous Nonet"],
-  ["security", "Common Watch"],
-]);
 const faction = (id: string) => "f:" + id;
 const person = (id: string) => "p:" + id;
 const neutral = { standing: 0, atWar: false };
@@ -55,6 +47,15 @@ function write(
     if (old) ctx.db.factionStance.key.delete(key);
   } else if (old) ctx.db.factionStance.key.update(row);
   else ctx.db.factionStance.insert(row);
+}
+/** Initial goodwill is one-way. The character has no stance or war. */
+export function introduceCharacter(
+  ctx: Context,
+  characterId: string,
+  factionId: string,
+  standing: number,
+) {
+  write(ctx, faction(factionId), person(characterId), { standing });
 }
 export function setDisposition(
   ctx: Context,

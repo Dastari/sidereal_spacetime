@@ -253,6 +253,9 @@ function fixture(
     },
   };
   ctx.db.shipWorldMotion = {
+    shipId: {
+      find: (id: string) => ctx.db.contacts.find((c: any) => c.shipId === id),
+    },
     by_system: {
       filter: (id: string) =>
         ctx.db.contacts

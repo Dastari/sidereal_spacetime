@@ -107,6 +107,10 @@ export function stationWorld() {
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
+    witnessReport: table("id", {
+      by_station: "stationId",
+      by_character: "characterId",
+    }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationAlarm: table("stationId"),
     characterStationMap: table("key", { by_character: "characterId" }),

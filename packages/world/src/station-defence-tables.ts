@@ -2,6 +2,18 @@
  * only the warning for their own ship, through `own_station_warnings`. */
 import { table, t } from "spacetimedb/server";
 
+/** A patrol or supply ship must survive long enough to finish the transmission. */
+export const shipWitness = table(
+  { name: "ship_witness", public: false },
+  {
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    shipId: t.string(),
+    witnessId: t.string(),
+    due: t.u64(),
+    struck: t.string(),
+  },
+);
 export const stationAttacker = table(
   {
     name: "station_attacker",

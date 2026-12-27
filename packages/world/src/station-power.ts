@@ -164,8 +164,20 @@ export function stationPowered(
 /** Part of its demand that a gun or a computer needs. All of it, as on ships; the
  * network solver may be a rounding error short. */
 export const FULL_SUPPLY = 0.999;
-/** Could a gun of the station shoot now? One needs its power and a working station
- * computer. What is switched off, broken or not delivered yet gets no power. */
+/** Powered computers provide local traffic control and gun targeting. */
+export function stationComputerOnline(
+  ctx: PowerContext,
+  station: CompiledStation,
+  stationId: string,
+) {
+  const net = netOf(station);
+  return !!net?.services.equipment.some(
+    ({ id, component }) =>
+      component.startsWith("computer-core.") &&
+      (ctx.db.stationPowerDevice?.id.find(keyOf(stationId, id))?.supply ?? 0) >=
+        FULL_SUPPLY,
+  );
+}
 export function stationArmed(
   ctx: PowerContext,
   station: CompiledStation,
@@ -178,10 +190,7 @@ export function stationArmed(
   return (
     !!net &&
     [...net.guns].some(works) &&
-    net.services.equipment.some(
-      ({ id, component }) =>
-        component.startsWith("computer-core.") && works(id),
-    )
+    stationComputerOnline(ctx, station, stationId)
   );
 }
 

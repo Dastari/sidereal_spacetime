@@ -20,6 +20,8 @@ import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
+import { investigate } from "./station-witness";
+import { stationPlaceOf } from "./station-visit";
 import type world from "./index";
 import {
   sharedShipPrefab,
@@ -309,6 +311,10 @@ export function damageCharacter(
   };
   if (row) ctx.db.characterVitals.characterId.update(next);
   else ctx.db.characterVitals.insert(next);
+  if (result.killed && ctx.db.witnessReport) {
+    const place = stationPlaceOf(ctx, characterId);
+    if (place) investigate(ctx, place.stationId, place.station, place, "trace");
+  }
   // Damage that waited is no new hit.
   if (result.applied > 0 && !options?.waited) stopDose(ctx.db, characterId);
   // One lifecycle event per applied hit: the killing hit is the death.

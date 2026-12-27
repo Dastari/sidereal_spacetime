@@ -126,7 +126,7 @@ import {
 } from "./ship-lamps";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
-import type { EntryState } from "@sidereal/canvas-ui/entry";
+import type { EntryActions, EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
@@ -607,7 +607,7 @@ export type GamePresentation = {
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
-  create: (name: string, look: CrewAppearance) => Promise<boolean>;
+  create: EntryActions["create"];
   customize: (look: CrewAppearance) => Promise<boolean>;
   /** In the world the connection dropped, or gave up for good. */
   outage?: "reconnecting" | "stopped";
@@ -837,6 +837,7 @@ export default function App({
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
   const [roster] = useState(createRosterReader);
+  const lastCreation = useRef({ request: "", operationId: "" });
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
@@ -3882,6 +3883,23 @@ export default function App({
     isAdmin,
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
+    biography: () => {
+      const current = connection.current;
+      const row = current?.db.ownBackground.iter().next().value;
+      if (!current || !row?.characterId || row.characterId !== actor?.id)
+        return;
+      return {
+        characterId: row.characterId,
+        story: row.story,
+        faction: row.faction,
+        save: (choice) =>
+          current.reducers.chooseBackground({
+            ...choice,
+            characterId: row.characterId,
+            operationId: createOperationId(),
+          }),
+      };
+    },
     audio: gameAudio.mix(),
     graphics: view.current?.getGraphicsSettings(),
     antialiasing: view.current?.getAntialiasing(),
@@ -9407,6 +9425,7 @@ export default function App({
         : !showingDeckLoad && ready && c && !(entering && actor)
           ? {
               kind: "character",
+              starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
                 location:
@@ -9457,12 +9476,22 @@ export default function App({
       },
       cancel: () => setEntering(false),
       select: selectEntryCharacter,
-      create: (name, look) =>
+      create: (name, look, choice) =>
         entryAction("create", async (current) => {
-          await current.reducers.createCrewCharacter({
+          const args = {
+            ...choice,
             name,
             appearanceJson: JSON.stringify(look),
-            operationId: createOperationId(),
+          };
+          const request = JSON.stringify(args);
+          if (lastCreation.current.request !== request)
+            lastCreation.current = {
+              request,
+              operationId: createOperationId(),
+            };
+          await current.reducers.createWithBackground({
+            ...args,
+            operationId: lastCreation.current.operationId,
           });
         }),
       customize: (look) =>

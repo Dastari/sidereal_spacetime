@@ -4,6 +4,8 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { investigate } from "./station-witness";
 import type world from "./index";
 import { stationPieceRows } from "@sidereal/content/station-things";
 import { lockRules } from "@sidereal/content/station-panels";
@@ -209,6 +211,13 @@ export function computerAction(
       lock.room,
       until,
     );
+    if (kind === "cameras") {
+      const station = stationStructureOf(ctx, stationId);
+      const eye =
+        station &&
+        [...cameraEyes(station).values()].find((e) => e.room === lock.room);
+      if (station && eye) investigate(ctx, stationId, station, eye, "camera");
+    }
     message = action;
   }
   rows.characterId.update({ ...old, message });

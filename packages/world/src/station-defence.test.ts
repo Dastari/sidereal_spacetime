@@ -63,6 +63,7 @@ beforeEach(() => {
       stationCaution: table("id", { by_ship: "shipId" }),
       stationBerthClaim: table("shipId"),
       ship: table("id"),
+      shipWorldMotion: table("shipId"),
       activeCharacterSession: table("owner"),
       character: table("id", { by_owner: "owner" }),
       stationPower: table("stationId"),
@@ -91,6 +92,12 @@ beforeEach(() => {
     [stranger, "mule"],
   ] as const) {
     ctx.db.ship.insert({ id, owner });
+    ctx.db.shipWorldMotion.insert({
+      shipId: id,
+      systemId: "sol",
+      x: 1100,
+      y: 900,
+    });
     ctx.db.activeCharacterSession.insert({ owner, characterId: `on-${id}` });
     ctx.db.character.insert({ id: `on-${id}`, owner, shipId: id });
   }
@@ -265,6 +272,22 @@ describe("who the station takes for an attacker", () => {
   const warnings = (sender: Identity) => ownStationWarnings({ ...ctx, sender });
   const T = 75n * SECOND;
 
+  it("an impact cannot identify a ship beyond sight or in a different system", () => {
+    for (const [systemId, x] of [
+      ["sol", 9000],
+      ["elsewhere", 1000],
+    ]) {
+      ctx.db.shipWorldMotion.shipId.update({
+        shipId: "wren",
+        systemId,
+        x,
+        y: 500,
+      });
+      shoot();
+    }
+    expect(cautions(tester)).toEqual([]);
+    expect(marks()).toEqual([]);
+  });
   it("says it three times, to that ship alone, before it takes it for an attacker", () => {
     const say = (seconds: number) => {
       ctx.timestamp.microsSinceUnixEpoch += BigInt(seconds) * SECOND;

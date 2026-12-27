@@ -78,6 +78,7 @@ import CaptureConstructionBlueprintReducer from "./capture_construction_blueprin
 import CarveRockReducer from "./carve_rock_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
+import ChooseBackgroundReducer from "./choose_background_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ChooseHangarReducer from "./choose_hangar_reducer";
 import ChooseShipScreenReducer from "./choose_ship_screen_reducer";
@@ -97,6 +98,7 @@ import CollectSalvageByDroneReducer from "./collect_salvage_by_drone_reducer";
 import ComeBackAtBeaconReducer from "./come_back_at_beacon_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
+import CreateWithBackgroundReducer from "./create_with_background_reducer";
 import CrossLeadReducer from "./cross_lead_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
@@ -419,6 +421,7 @@ import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
 import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fittings_table";
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
+import OwnBackgroundRow from "./own_background_table";
 import OwnBuildingMetalRow from "./own_building_metal_table";
 import OwnBulkOffersRow from "./own_bulk_offers_table";
 import OwnCargoResaleOffersRow from "./own_cargo_resale_offers_table";
@@ -868,6 +871,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnAuthoredFlightsRow),
+  ownBackground: __table({
+    name: 'own_background',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnBackgroundRow),
   ownBuildingMetal: __table({
     name: 'own_building_metal',
     indexes: [
@@ -2505,6 +2515,7 @@ const reducersSchema = __reducers(
   __reducerSchema("carve_rock", CarveRockReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship", ChangeShipReducer),
+  __reducerSchema("choose_background", ChooseBackgroundReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("choose_hangar", ChooseHangarReducer),
   __reducerSchema("choose_ship_screen", ChooseShipScreenReducer),
@@ -2524,6 +2535,7 @@ const reducersSchema = __reducers(
   __reducerSchema("come_back_at_beacon", ComeBackAtBeaconReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
+  __reducerSchema("create_with_background", CreateWithBackgroundReducer),
   __reducerSchema("cross_lead", CrossLeadReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
   __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),

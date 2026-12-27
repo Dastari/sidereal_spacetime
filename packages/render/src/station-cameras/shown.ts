@@ -33,6 +33,7 @@ export interface OwnNotice {
   alerted: boolean;
   watcherId: string;
   watcherKind: string;
+  reason?: string;
 }
 /** A row of `visible_watching_cameras`. */
 export interface CameraFollows extends CameraWatch {
@@ -43,6 +44,7 @@ export interface CameraFollows extends CameraWatch {
 /** What the client hands over with the scene. */
 export interface StationWatchState {
   notices: readonly OwnNotice[];
+  cutCameras?: boolean;
   /** Cameras that do not work. */
   broken: readonly string[];
   /** Cameras that look after somebody instead of swinging. */
@@ -76,6 +78,7 @@ export const isNews = (n: OwnNotice, now: Noticed, conduct: Conduct) =>
 
 export interface SeenArea {
   watcher: Watcher;
+  quiet?: boolean;
   /** How far it sees this player now. */
   reachM: number;
   bodyM: number;

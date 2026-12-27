@@ -143,8 +143,11 @@ test("near a player the supply ship flies to its berth, on time and with its goo
   expect(couple).toThrow("Nobody aboard that ship answers");
   v.move({ x, y });
   // One stray round: a friendly word about the right thing, and it goes on.
+  v.move({ x: v.at().x + 300, y: v.at().y });
   v.hit();
-  v.stepWorldTicks(8);
+  expect([...v.db.stationCaution.iter()]).toEqual([]);
+  v.stepWorldTicks(68);
+  v.move({ x, y });
   expect(v.freighter()!.stage).toBe("hauling");
   expect([...v.db.stationCaution.iter()]).toMatchObject([
     { stationId: "keystone", step: 1, struck: "supply ship" },
@@ -194,10 +197,12 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   v.until(() => !!v.freighter(), 120);
   const first = v.freighter()!;
   const { arrivesMicros, goods } = v.delivery();
+  v.move({ x: v.at().x + 250, y: v.at().y });
   v.hit();
   v.stepWorldTicks(110);
+  v.move({ x: v.at().x + 250, y: v.at().y });
   v.hit("pd");
-  v.until(() => v.freighter()!.stage === "fleeing", 12);
+  v.until(() => v.freighter()!.stage === "fleeing", 85);
   // Half an hour later, and nobody takes the drawn ship for it meanwhile.
   expect(
     Number(v.delivery().arrivesMicros - arrivesMicros) / 1e6,
@@ -228,9 +233,7 @@ test("attacked it flees and comes later as damaged as it was; lost, its goods li
   for (const part of ENGINES) v.hit(part);
   v.until(() => !v.freighter(), 200);
   expect(xp()).toBe(learned);
-  expect([...v.db.stationAttacker.iter()].map((a) => a.shipId)).toEqual([
-    v.shipId,
-  ]);
+  expect([...v.db.stationAttacker.iter()]).toEqual([]);
   const lying: Record<string, number> = {};
   const crates = [...v.db.salvageContainer.iter()].filter(
     (s) => s.kind === "loot_crate" && s.sourceId === shipId,

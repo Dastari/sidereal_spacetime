@@ -18,7 +18,7 @@ export type CharacterRow = NonNullable<
 
 /** Where the new ship appears. World XY metres and heading radians. */
 export type PrefabSpawnPose =
-  | { kind: "berth" }
+  | { kind: "berth"; keystoneOnly?: boolean }
   | { kind: "at"; systemId: string; x: number; y: number; heading: number };
 
 /** `name` is the gameplay ship name; "" means the prefab's own name. */
