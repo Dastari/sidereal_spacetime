@@ -1,6 +1,7 @@
 /**
  * The night side of a planet. Its ground is lit from above like the ships, whichever side its star is on, and
- * its many materials stay as they are: one soft shade lies in front of it, turned towards the nearest star.
+ * its many materials stay as they are: one soft shade lies in front of it, turned towards the nearest star. The day
+ * side is not touched, so it is as colourful as the planet was made.
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -32,12 +33,15 @@ precision highp float;
 varying vec3 vOff;
 uniform vec3 toStar;
 uniform vec3 toEye;
+uniform float dark;
 void main(){
  float r=length(vOff);
  vec3 n=vOff+toEye*sqrt(max(0.,1.-r*r));
  float day=dot(n/max(1.,r),toStar);
- float night=1.-smoothstep(-.42,.42,day);
- gl_FragColor=vec4(.006,.010,.030,.84*night*(1.-smoothstep(1.05,${REACH.toFixed(2)},r)));
+ float night=1.-smoothstep(-.52,.28,day);
+ // The rim stays readable before dark space.
+ vec3 rim=vec3(.05,.09,.17)*smoothstep(.84,1.,r);
+ gl_FragColor=vec4(vec3(.006,.010,.030)+rim,dark*night*(1.-smoothstep(1.05,${REACH.toFixed(2)},r)));
 }`;
 
 interface Place {
@@ -71,6 +75,8 @@ export function createPlanetNight(
   scene: Scene,
   name: string,
   planet: TransformNode,
+  /** Lava, crystals and lights on it are seen at night. */
+  glows = false,
 ) {
   const mesh = CreatePlane(name + ":night", { size: 2 * REACH }, scene);
   setMeshRole(mesh, "planet");
@@ -84,13 +90,14 @@ export function createPlanetNight(
     { vertexSource: planetNightVertex, fragmentSource: planetNightFragment },
     {
       attributes: ["position"],
-      uniforms: ["world", "viewProjection", "toStar", "toEye"],
+      uniforms: ["world", "viewProjection", "toStar", "toEye", "dark"],
       needAlphaBlending: true,
     },
   );
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   mesh.material = material;
+  material.setFloat("dark", glows ? 0.64 : 0.82);
   const star = new Vector3(0, 1, 0),
     eye = new Vector3();
   material.setVector3("toStar", star).setVector3("toEye", eye);

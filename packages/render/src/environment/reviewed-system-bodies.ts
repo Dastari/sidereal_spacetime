@@ -271,7 +271,12 @@ export function createReviewedSystemBodies(
         );
         let atmosphere:
           ReturnType<typeof createNativePlanetAtmosphere> | undefined;
-        const night = createPlanetNight(scene, body.id, planet.root);
+        const night = createPlanetNight(
+          scene,
+          body.id,
+          planet.root,
+          descriptor.glow,
+        );
         created = {
           root: planet.root,
           update: (projected) => planet.update(projected),
