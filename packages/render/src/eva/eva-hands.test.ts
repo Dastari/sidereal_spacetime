@@ -121,7 +121,7 @@ it("goes along its line hand over hand, lays hands on a hull, and lets go to wor
   const { position } = crew.root,
     seam = new Vector3(position.x, 1.35, position.z - 0.31),
     mend = { kind: "mend", key: "b", at: seam } as const,
-    { hangs } = poseOutside(
+    { hangs } = poseOutside<VoxelCrewEva & { localHeading: number }>(
       {
         ...{ phase: "free", forward: 0, strafe: 0, turn: 0, localHeading: 0 },
         ...{ walking: false, cycling: false, hull: { x: 0, y: 0 } },
