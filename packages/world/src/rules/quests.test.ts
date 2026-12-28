@@ -765,6 +765,48 @@ test("an unfinished message can continue at a known fallback without paying twic
     finished: 0,
   });
 });
+test.each([true, false])(
+  "either abandoned introduction can be resumed at the fuel counter (port start %s)",
+  (port) => {
+    const host = w.db.stationPlanHost.stationId.find(STATION);
+    const land = () => {
+      Object.assign(host, {
+        planId: "nelcynda",
+        planRevision: 1,
+        stage: "public",
+      });
+      w.structure = () => stationStructure("nelcynda", 1)!;
+    };
+    if (port) land();
+    else host.stage = "public";
+    beginFirstQuests(w.as(1), "c1", port);
+    abandonQuest(w.as(1), { questId: port ? "port-message" : "first-job" });
+    land();
+    const trader = "nelcynda.outpost-trader";
+    stepStationWork(w.as(1));
+    const promised = () => ownStationWork(w.as(1)).map((o) => o.name);
+    expect(promised()).toContain("Two green lights");
+    start(trader);
+    choose("Do you have work for me?");
+    expect(talk().offer.name).toBe("Two green lights");
+    choose("Not now.");
+    choose("Can I take the station tour?");
+    expect(talk().offer.name).toBe("Find it in the dark");
+    start(trader);
+    choose("Do you have work for me?");
+    choose("I will take the message.");
+    stepQuestVisits(w.as(1));
+    expect(promised()).not.toContain("Two green lights");
+    for (const npc of [trader, "nelcynda.freight", trader, trader]) start(npc);
+    expect(w.db.characterQuest.id.find("port-message|c1").finished).toBe(1);
+    expect(promised()).not.toContain("Two green lights");
+    Object.assign(host, { planId: "keystone", planRevision: 3 });
+    w.structure = () => stationStructure("keystone", 3)!;
+    stepStationWork(w.as(1));
+    expect(promised()).not.toContain("Your first job");
+    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
+  },
+);
 test("a port arrival carries the reply once, without the ordinary introduction", () => {
   Object.assign(w.db.stationPlanHost.stationId.find(STATION), {
     planId: "nelcynda",
@@ -1025,8 +1067,14 @@ describe("the first job of a new player", () => {
     abandonQuest(w.as(1), { questId: "first-job" });
     pass();
     expect(now()).toBeUndefined();
-    // Nobody can give it to them again, and the log does not promise it.
-    expect(past()).toMatchObject([{ state: "given-up", againMicros: 0n }]);
+    expect(past()).toMatchObject([{ state: "given-up", againMicros: 1n }]);
+    ashore("general");
+    start(GENERAL);
+    choose("Do you have work for me?");
+    expect(talk().offer.name).toBe("Your first job");
+    choose("I will start again.");
+    pass();
+    expect(now()).toBeDefined();
   });
 });
 

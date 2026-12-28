@@ -179,6 +179,23 @@ export function questStateOf(
         : runningQuest(ctx, questId)
       )?.rule;
   if (!quest) return "locked";
+  if (isIntroduction(questId) && !row?.open) {
+    if (row?.finished) return "done";
+    // Both starts share one introduction. Only a pilot who gave it up can ask
+    // the local trader to start it again, even after landing at the other port.
+    const place = stationPlaceOf(ctx, characterId);
+    if (
+      !place ||
+      place.stationId !== stationId ||
+      INTRODUCTIONS[
+        place.station.plan.id as keyof typeof INTRODUCTIONS
+      ]?.[1] !== questId ||
+      !canResumeIntroduction(ctx, characterId) ||
+      isJobQuest(quest) ||
+      !knowsTheWay(ctx, ctx.db.character.id.find(characterId)!.owner, quest)
+    )
+      return "locked";
+  }
   return isJobQuest(quest)
     ? jobState(ctx, characterId, stationId, quest.job)
     : questState(
@@ -202,8 +219,6 @@ export function startQuest(
   questId: string,
   facts: Facts,
 ) {
-  if (questId === "port-message" || questId === "first-job")
-    fail("This introduction starts with your character");
   const actor = actorOf(ctx, characterId),
     one = runningQuest(ctx, questId) ?? fail("There is no such quest now"),
     state = questStateOf(ctx, characterId, stationId, questId, facts);
@@ -406,6 +421,17 @@ const INTRODUCTIONS = {
   keystone: ["port-message", "first-job"],
   nelcynda: ["first-job", "port-message"],
 } as const;
+const isIntroduction = (id: string) =>
+  id === "first-job" || id === "port-message";
+function canResumeIntroduction(ctx: Db, characterId: string) {
+  const starts = INTRODUCTIONS.keystone.map((id) =>
+    ctx.db.characterQuest.id.find(keyOf(id, characterId)),
+  );
+  return (
+    starts.some((q) => q?.givenUp) &&
+    !starts.some((q) => q?.open || q?.finished)
+  );
+}
 /** Whoever lands somewhere else than their introduction says goes on with the one of that port, as
  * long as neither is finished. It is one introduction: only the one that ends there is paid. */
 export function introduceAt(ctx: Context, characterId: string, planId: string) {
@@ -1119,9 +1145,12 @@ export function ownQuestPast(ctx: ReadContext) {
             state: !lost ? "done" : row.givenUp ? "given-up" : "failed",
             endedMicros: micros(lost ? row.lostMs : row.finishedMs),
             times: row.finished,
-            // One that begins by itself is not on offer anywhere.
             againMicros: !row.finished
-              ? BigInt(quest.begins !== "new-character")
+              ? BigInt(
+                  isIntroduction(row.questId)
+                    ? canResumeIntroduction(ctx, own)
+                    : quest.begins !== "new-character",
+                )
               : quest.repeatMinutes
                 ? micros(row.finishedMs + quest.repeatMinutes * 60_000)
                 : 0n,
