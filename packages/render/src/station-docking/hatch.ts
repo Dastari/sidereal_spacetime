@@ -5,6 +5,7 @@
  * door in its portal.
  */
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { finishSteps } from "../steps";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationBerth } from "@sidereal/content/station-plan";
 import { stationChamber } from "@sidereal/sim/station-airlock";
@@ -56,29 +57,38 @@ export function createHatch(
     parts?.door.dispose();
     parts = undefined;
   };
-  function build(detail: BerthDetail) {
+  function* prepare(detail: BerthDetail) {
     drop();
     built = detail;
-    const made = (
+    const made = function* (
       name: string,
       key: string,
       draw: Parameters<BerthKit["part"]>[4],
-    ) => kit.part(`hatch-${hatch.id}-${name}`, node, key, detail, draw);
+    ) {
+      yield* kit.ahead(key, detail, draw);
+      yield;
+      return kit.part(`hatch-${hatch.id}-${name}`, node, key, detail, draw);
+    };
     parts = {
       ...(lock && {
-        quiet: made("quiet", "lock-quiet", (put) => {
+        quiet: yield* made("quiet", "lock-quiet", (put) => {
           porch(0)(put);
           porchLid(0)(put);
           doorLeaf(halfM, heightM, 0, -endM)(put);
         }),
-        body: made("body", "lock", porch(0)),
+        body: yield* made("body", "lock", porch(0)),
       }),
-      door: made("door", `door:${halfM}`, doorLeaf(halfM, heightM, -halfM, 0)),
+      door: yield* made(
+        "door",
+        `door:${halfM}`,
+        doorLeaf(halfM, heightM, -halfM, 0),
+      ),
     };
     // Its origin is at the side where the leaf pushes together.
     parts.door.node.position.set(halfM, 0, endM - (lock ? 0 : 0.1));
   }
   return {
+    prepare,
     /** `seen`: a hatch that nobody uses is in view too. `dt` Infinity: as it is now. True when
      * draws were added or removed. */
     set(
@@ -89,7 +99,7 @@ export function createHatch(
     ) {
       let changed = false;
       if (detail !== built) {
-        build(detail);
+        finishSteps(prepare(detail));
         changed = true;
       }
       const { quiet, body, door } = parts!;

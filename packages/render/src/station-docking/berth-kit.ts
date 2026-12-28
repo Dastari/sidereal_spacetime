@@ -18,13 +18,21 @@ import {
 } from "@sidereal/sim/station-docking";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens } from "../see-player";
-import { createStationGeometry, type StationSink } from "../station/geometry";
+import {
+  createStationGeometry,
+  finishSteps,
+  type StationSink,
+} from "../station/geometry";
 import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
-import type { StampOptions, StationKit } from "../station-kit/kit-file";
 import { createAtRest } from "../station/at-rest";
+import {
+  stampSteps,
+  type StampOptions,
+  type StationKit,
+} from "../station-kit/kit-file";
 import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
@@ -80,13 +88,13 @@ function withoutTop(
         to.box("secondary", [from, front, top - CAP_M], [end, back, top]);
       return {
         ...to,
-        mesh(part) {
+        mesh(part, steps) {
           const z = (i: number) => part.positions[part.indices[i]! * 3 + 2]!,
             indices: number[] = [];
           for (let i = 0; i < part.indices.length; i += 3)
             if (z(i) + z(i + 1) + z(i + 2) < 3 * (top - CAP_M / 2))
               for (const k of [i, i + 1, i + 2]) indices.push(part.indices[k]!);
-          if (indices.length) to.mesh({ ...part, indices });
+          if (indices.length) to.mesh({ ...part, indices }, steps);
         },
       };
     },
@@ -103,7 +111,7 @@ export type Put = (
   slot?: StampOptions["slot"],
 ) => void;
 /** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
-type Draw = (put: Put, sink?: StationSink) => void;
+export type Draw = (put: Put, sink?: StationSink) => void;
 /** `near` for people on foot, `far` as the hull is drawn from space. */
 export type BerthDetail = "near" | "far";
 
@@ -235,36 +243,44 @@ export function createBerthKit(
     uses: number;
   }
   const sources = new Map<string, Source>();
-  function source(key: string, detail: BerthDetail, draw: Draw) {
-    let found = sources.get(key);
-    if (found) return found;
-    found = { meshes: [], uses: 0 };
+  /** The most work of a berth is here: it can be done over some pictures (#1904). */
+  function* sourceSteps(
+    key: string,
+    detail: BerthDetail,
+    draw: Draw,
+  ): Generator<void, Source> {
+    const known = sources.get(key);
+    if (known) return known;
+    const found: Source = { meshes: [], uses: 0 };
     const lod = detail === "near" ? 0 : 1;
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw(
-        (id, x, y, z = 0, stretch, turn = 0, slot) => {
-          const piece = kit.piece(id);
-          for (const layer of clear
-            ? (["clear"] as const)
-            : (["solid", "signal"] as const))
-            if (piece?.lods[lod]?.[layer])
-              kit.stamp(
-                detail === "near" && FRAMES[id]
-                  ? withoutTop(geometry, FRAMES[id], layer === "solid")
-                  : geometry,
-                id,
-                x,
-                y,
-                z,
-                turn,
-                { lod, layer, stretch, slot },
-              );
-        },
-        clear ? undefined : geometry,
+      yield* stampSteps(kit, (pieces) =>
+        draw(
+          (id, x, y, z = 0, stretch, turn = 0, slot) => {
+            const layers = kit.piece(id)?.lods[lod];
+            for (const layer of clear
+              ? (["clear"] as const)
+              : (["solid", "signal"] as const))
+              if (layers && layer in layers)
+                pieces.stamp(
+                  detail === "near" && FRAMES[id]
+                    ? withoutTop(geometry, FRAMES[id], layer === "solid")
+                    : geometry,
+                  id,
+                  x,
+                  y,
+                  z,
+                  turn,
+                  { lod, layer, stretch, slot },
+                );
+          },
+          clear ? undefined : geometry,
+        ),
       );
+      yield;
       if (!clear)
-        geometry.light(
+        yield* geometry.lightSteps(
           geometry.lamps.map(({ at, watts, slot, row }) => ({
             at,
             watts,
@@ -272,10 +288,10 @@ export function createBerthKit(
           })),
           1,
         );
-      const mesh = geometry.build(
-        `berth-source:${key}${clear ? ":glass" : ""}`,
-        scene,
-      );
+      yield;
+      const make = yield* geometry.packSteps();
+      yield;
+      const mesh = make(`berth-source:${key}${clear ? ":glass" : ""}`, scene);
       if (!mesh) continue;
       mesh.material = clear ? materials.clear : materials.solid;
       mesh.parent = parent;
@@ -284,10 +300,25 @@ export function createBerthKit(
       if (!clear) alwaysOpens(mesh);
       found.meshes.push(mesh);
     }
+    // Somebody needed it at once in the meantime.
+    const first = sources.get(key);
+    if (first) {
+      for (const mesh of found.meshes) mesh.dispose();
+      return first;
+    }
     sources.set(key, found);
     return found;
   }
+  const source = (...asked: Parameters<typeof sourceSteps>) =>
+    finishSteps(sourceSteps(...asked));
   return {
+    /** What `part` will copy for this key, a little with each step. */
+    *ahead(key: string, detail: BerthDetail, draw: Draw) {
+      yield* sourceSteps(`${key}:${detail}`, detail, draw);
+    },
+    *aheadRow(key: string, detail: BerthDetail, draw: Draw) {
+      yield* sourceSteps(`row:${key}:${detail}`, detail, draw);
+    },
     /** One part of a berth. The same key always draws the same. */
     part(
       name: string,
@@ -400,22 +431,24 @@ export function createCollar(
     | undefined;
   let key = "",
     length: number = STATION_DOCKING.collarMinM;
-  function build(
-    collarM: number,
-    /** Along the wall as the docking rules count it, against X here. */
-    shiftM: number,
-    /** The outer door of the empty hatch stands in the walkway. */
-    shut: boolean,
-    detail: BerthDetail,
-  ) {
+  type Ship = { collarM: number; shiftM: number } | undefined;
+  const shape = (ship: Ship, used: boolean, detail: BerthDetail) =>
+    `${ship ? `${ship.collarM}:${ship.shiftM}` : used ? "used" : "shut"}:${detail}`;
+  function* prepare(ship: Ship, used: boolean, detail: BerthDetail) {
+    const collarM = ship?.collarM ?? STATION_DOCKING.collarMinM,
+      shut = !ship && !used,
+      shiftM = ship?.shiftM ?? 0;
     drop();
     length = collarM;
     const shift = -shiftM || 0,
       metres = walkwayPartM(collarM),
       size = `${collarM}:${shift}`,
-      made = (name: string, what: string, draw: Draw) =>
-        kit.part(`collar-${berthId}-${name}`, node, what, detail, draw);
-    const base = made("base", `base:${size}:${shut}`, (put) => {
+      made = function* (name: string, what: string, draw: Draw) {
+        yield* kit.ahead(what, detail, draw);
+        yield;
+        return kit.part(`collar-${berthId}-${name}`, node, what, detail, draw);
+      };
+    const base = yield* made("base", `base:${size}:${shut}`, (put) => {
       porch(shift)(put);
       fixedWalkway(shift, metres)(put);
       if (shut)
@@ -426,27 +459,30 @@ export function createCollar(
           -PORCH_M - metres + 0.1,
         )(put);
     });
+    const clamps: { from: number; arm: BerthPart; hand: BerthPart }[] = [];
     parts = {
       base,
-      lid: made("lid", `lid:${size}`, (put) => {
+      lid: yield* made("lid", `lid:${size}`, (put) => {
         porchLid(shift)(put);
         walkway("dock.tube.lid.1", shift, metres, false)(put);
       }),
-      sleeve: made("sleeve", `sleeve:${size}`, sleeve(shift, metres)),
-      sleeveLid: made(
+      sleeve: yield* made("sleeve", `sleeve:${size}`, sleeve(shift, metres)),
+      sleeveLid: yield* made(
         "sleeve-lid",
         `sleeve-lid:${size}`,
         walkway("dock.tube.lid.1", shift, metres, true),
       ),
-      clamps: clampPlaces(shift).map(({ x, from }, i) => {
-        const metres = handM(collarM) - from,
-          arm = made(`arm-${i}`, `arm:${metres}`, clampArm(metres)),
-          hand = made(`hand-${i}`, "hand", clampHand);
-        arm.node.position.set(x, 0, from);
-        hand.node.position.x = x;
-        return { from, arm, hand };
-      }),
+      clamps,
     };
+    for (const [i, { x, from }] of clampPlaces(shift).entries()) {
+      const metres = handM(collarM) - from,
+        arm = yield* made(`arm-${i}`, `arm:${metres}`, clampArm(metres)),
+        hand = yield* made(`hand-${i}`, "hand", clampHand);
+      arm.node.position.set(x, 0, from);
+      hand.node.position.x = x;
+      clamps.push({ from, arm, hand });
+    }
+    key = shape(ship, used, detail);
     parts.sleeveLid.node.parent = parts.sleeve.node;
   }
   function drop() {
@@ -458,9 +494,10 @@ export function createCollar(
     parts = undefined;
   }
   return {
+    prepare,
     /** `reach`: clamps, `out`: walkway, both 0 to 1. True when draws were added or removed. */
     set(
-      ship: { collarM: number; shiftM: number } | undefined,
+      ship: Ship,
       reach: number,
       out: number,
       roofs: boolean,
@@ -469,15 +506,8 @@ export function createCollar(
       detail: BerthDetail,
     ): boolean {
       let changed = false;
-      const next = `${ship ? `${ship.collarM}:${ship.shiftM}` : used ? "used" : "shut"}:${detail}`;
-      if (next !== key) {
-        key = next;
-        build(
-          ship?.collarM ?? STATION_DOCKING.collarMinM,
-          ship?.shiftM ?? 0,
-          !ship && !used,
-          detail,
-        );
+      if (shape(ship, used, detail) !== key) {
+        finishSteps(prepare(ship, used, detail));
         changed = true;
       }
       const { lid, sleeve, sleeveLid, clamps } = parts!;

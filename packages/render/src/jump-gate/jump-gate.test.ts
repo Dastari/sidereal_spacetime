@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createAppearFades } from "../appear-fade";
@@ -50,6 +50,15 @@ it("comes into view and goes out of it dot by dot, but not in a jump", async () 
   fades.settle();
   pass(1100);
   gates.update(here, at, 1);
+  // Even without a preview the first draw cannot finish the whole ring.
+  await Promise.resolve();
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => ++now);
+  try {
+    gates.update(here, at, 1);
+    expect(root()).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
   // Its shaders are made first, a step in each picture.
   for (let i = 0; i < 900 && !root()?.isEnabled(); i++) {
     await Promise.resolve();
@@ -210,4 +219,31 @@ it("does not flicker between two steps", () => {
   expect(gateStep(0.55, 1)).toBe(1);
   expect(gateStep(0.6, 1)).toBe(0);
   expect(gateStep(0.1, 0)).toBe(2);
+});
+
+it("yields during ring preparation and can abandon an unfinished gate without drawing", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) });
+  const preview = [stands("next", "ring", 300)];
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => ++now);
+  try {
+    gates.prepare(preview, 1, Infinity);
+    await Promise.resolve();
+    for (let i = 0; i < 5; i++)
+      expect(gates.prepare(preview, 1, now + 3)).toBe(false);
+    expect(scene.meshes).toHaveLength(0);
+    gates.update([], { x: 0, y: 0 }, 2);
+    gates.prepare(preview, 3, Infinity);
+    const root = scene.getTransformNodeByName("jump-gate:next")!;
+    expect(root.isEnabled()).toBe(false);
+    expect(root.getChildMeshes().some((mesh) => mesh.isEnabled())).toBe(false);
+    gates.update([], { x: 0, y: 0 }, 4);
+    expect(root.isDisposed()).toBe(true);
+  } finally {
+    clock.mockRestore();
+    gates.dispose();
+    engine.dispose();
+  }
 });

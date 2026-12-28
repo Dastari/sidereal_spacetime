@@ -14,7 +14,7 @@ import type { BuildQueueStep } from "@sidereal/sim/ship-build-queue";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
-import { OWN_STATION } from "@sidereal/content/own-station";
+import { CORE_UNFOLDING, OWN_STATION } from "@sidereal/content/own-station";
 import { STATION_CORE_PLAN } from "@sidereal/content/prefabs";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import {
@@ -241,7 +241,7 @@ export function placeStationCore(
     finish = now + BigInt(Math.round(seconds * 1e6));
   const step: BuildQueueStep = {
     kind: "install",
-    label: "Unfolding station core",
+    label: CORE_UNFOLDING,
     commands: [],
     units: 8,
     workSeconds: seconds,

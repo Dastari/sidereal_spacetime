@@ -45,6 +45,18 @@ export async function backpackSmoke(
     (c) => c.kind === "liquid",
   );
   const contents = items().filter((i) => i.containerId === packGrid.id);
+  const otherBag = () => {
+    const hidden = new Set([pack.id, ...contents.map((item) => item.id)]);
+    assert(
+      ![...b.db.ownInventoryItems.iter()].some((item) => hidden.has(item.id)),
+    );
+    assert(
+      ![...b.db.ownInventoryContainers.iter()].some(
+        (box) => box.id === packGrid.id || box.parentItemId === pack.id,
+      ),
+    );
+  };
+  otherBag();
   await a.reducers.dropInventoryItem({ ...mutation(), itemId: pack.id });
   await wait(
     () => [...a.db.ownGroundItems.iter()].some((i) => i.id === pack.id),
@@ -78,6 +90,7 @@ export async function backpackSmoke(
     ![...b.db.ownGroundItems.iter()].some((i) => i.id === pack.id),
     "another character cannot discover the private ground wrapper",
   );
+  otherBag();
   assert(!items().some((i) => i.equipmentSlot === "back"));
   const revision = state().revision;
   await assert.rejects(
@@ -103,6 +116,7 @@ export async function backpackSmoke(
     "full-pocket pickup equips backpack directly",
   );
   await a.reducers.transferInventoryItem(command);
+  otherBag();
   assert.equal(
     state().revision,
     revision + 1n,

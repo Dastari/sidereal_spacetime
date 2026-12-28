@@ -89,8 +89,9 @@ const clerkOf = (ctx: Db, stationId: string) =>
   npcId(planOf(ctx, stationId), FREIGHT_SHOP_ID);
 const goodsName = ({ definitionId }: Pick<Haul, "definitionId">) =>
   inventoryDefinition(definitionId).name.toLowerCase();
+/** Where to comes first: a small screen cuts the end. */
 const haulName = (ctx: Db, haul: Haul) =>
-  `Haul ${haul.quantity} kg of ${goodsName(haul)} to ${placeName(ctx, haul.toStation)}`;
+  `Crate for ${placeName(ctx, haul.toStation)}: ${haul.quantity} kg of ${goodsName(haul)}`;
 const crateOf = (haul: Pick<Haul, "definitionId" | "quantity">) =>
   haulCrate(inventoryDefinition(haul.definitionId), haul.quantity)!;
 const haulsOf = ({ db }: Db, characterId: string) => [

@@ -317,6 +317,18 @@ export function compileStation(
   plan: StationPlan,
   furnish?: StationFurnish,
 ): CompiledStation {
+  const work = compileSteps(plan, furnish);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The synchronous simulation and a travelling client's idle work use the same compiler. */
+function* compileSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): Generator<void, CompiledStation> {
   const errors = stationPlanErrors(plan);
   if (errors.length) throw new Error(`Station plan: ${errors[0]}`);
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
@@ -362,6 +374,7 @@ export function compileStation(
     (a, b) => Number(a.kind === "void") - Number(b.kind === "void"),
   );
   for (const room of ordered) {
+    yield;
     const wing = wings.get(room.wing)!,
       here = (other: StationRoom) =>
         other.wing === room.wing && other.deck === room.deck,
@@ -421,6 +434,7 @@ export function compileStation(
 
   for (const wing of plan.wings)
     for (const number of wing.decks) {
+      yield;
       const deck = decks.get(number)!,
         grid = grids.get(gridKey(wing.id, number))!,
         at = (x: number, y: number) =>
@@ -478,6 +492,7 @@ export function compileStation(
         const [lineFrom, lineTo, from, to] =
           axis === "x" ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
         for (let line = lineFrom; line <= lineTo; line++) {
+          if ((line - lineFrom) % 4 === 0) yield;
           let run:
             | {
                 start: number;
@@ -541,6 +556,7 @@ export function compileStation(
     });
   }
   for (const joint of plan.joints) {
+    yield;
     const end = ({ wing, room, at }: typeof joint.a) => {
       const half = joint.width / 2,
         [hx, hy] =
@@ -657,6 +673,7 @@ export function compileStation(
       );
     }
   for (const fixture of plan.fixtures) {
+    yield;
     for (const [i, [x, y]] of (fixture.posts ?? []).entries())
       decks.get(fixture.deck)!.blockers.push({
         id: `${fixture.id}:post-${i + 1}`,
@@ -710,6 +727,7 @@ export function compileStation(
       }),
     );
   for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
+    yield;
     const room = plan.rooms.find((spec) => spec.id === id);
     if (!room) continue;
     const wing = wings.get(room.wing)!,
@@ -738,6 +756,7 @@ export function compileStation(
   // What a shop needs besides the furniture above: its person, and all of its
   // shelves on a station without a furniture list.
   for (const shop of STATION_SHOPS) {
+    yield;
     if (shop.planId !== plan.id || !("room" in shop.place)) continue;
     const layout = shopLayout({ plan, furnish }, shop);
     for (const piece of layout?.pieces ?? []) {
@@ -911,6 +930,27 @@ export function furnishOf(plan: StationPlan): StationFurnish | undefined {
 
 const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
 const byStation = new Map<string, CompiledStation | "broken">();
+/** Warm only an existing public plan. Abandoning an iterator publishes nothing.
+ * Immediate requests can still build at once, and then win the cache race. */
+export function* prepareStationPlan(ref: StationPlanRef): Generator<void> {
+  const document = pinnedStationPlan(ref.planId, ref.planRevision);
+  if (!document || byPlan.has(document.plan)) return;
+  const { plan, furnish } = document;
+  const work = compileSteps(plan, furnish);
+  try {
+    while (!byPlan.has(plan)) {
+      const step = work.next();
+      if (step.done) {
+        byPlan.set(plan, step.value);
+        return;
+      }
+      yield;
+    }
+  } catch {
+    // An invalid revision must not prevent a later corrected plan from loading.
+    byPlan.set(plan, "broken");
+  }
+}
 /** Enough for every station of a system; an old revision falls out. */
 const STATIONS_KEPT = 64;
 /**

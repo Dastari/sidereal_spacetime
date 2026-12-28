@@ -91,6 +91,8 @@ export function stationStairGround(ways: StationWays, linkId: string) {
 
 /** How far from its ends a stair already counts for feet: a long running step. */
 const STAIR_NEAR_M = 1.5;
+/** Milliseconds of one picture for a new look of what stands still. */
+const STEP_MS = 3;
 /** `stationStairGround` of the stair that somebody at this point (station frame,
  * metres above the dock deck) stands on or is about to step on, in line with it.
  * Beside a stair, or on the other deck at its end, the floor is level. */
@@ -285,6 +287,11 @@ export interface StationWaysPainters {
   ): {
     still(look: StationDeckLook): void;
     moving(motion: StationDeckMotion): void;
+    /** Goes on with what `still` asked for, at least one step. True when something new shows. */
+    step?(until: number): boolean;
+    /** Every door, stair and lift that was asked for is there, if not yet as it looks from here. */
+    settled?(): boolean;
+    dispose?(): void;
     /** Glow cards for the lamps that stand still; `place` puts the deck in the
      * station frame. */
     glow?(place: Matrix): Float32Array[];
@@ -463,7 +470,18 @@ export function createStationWaysView(
     },
     /** Glow cards of the lamps in view; the same array while nothing changes. */
     glows: () => glows,
-    update(live: StationLive, now: bigint, focus: StationWaysFocus) {
+    settled: () =>
+      decks.every(
+        (level) => !level.node.isEnabled(false) || (level.settled?.() ?? true),
+      ),
+    update(
+      live: StationLive,
+      now: bigint,
+      focus: StationWaysFocus,
+      /** For what a new look has to build, of all decks together. */
+      ms = STEP_MS,
+    ) {
+      const until = performance.now() + ms;
       shown = stationShownDeck(ways, focus.height, shown);
       // Sixteen directions are enough, and a slow turn rebuilds only between them.
       const [cx, cy] = focus.camera ?? [0, -1],
@@ -549,6 +567,7 @@ export function createStationWaysView(
             return `${g.id}${state?.shows}${state?.closed}`;
           }),
         ].join();
+        let stale = false;
         if (stillKey !== level.stillKey) {
           level.stillKey = stillKey;
           changed = true;
@@ -573,6 +592,10 @@ export function createStationWaysView(
             camera,
             rooms: focus.rooms,
           });
+          stale = true;
+        }
+        if (level.step?.(until)) changed = stale = true;
+        if (stale) {
           level.cards =
             level.glow?.(
               level.node
@@ -651,6 +674,7 @@ export function createStationWaysView(
       return changed;
     },
     dispose() {
+      for (const level of decks) level.dispose?.();
       root.dispose();
       if (!kit) paint.dispose?.();
     },

@@ -92,6 +92,7 @@ export interface RenderDiagnosticsOptions {
 }
 
 export type RenderDiagnostics = {
+  pipelineHistory?: readonly import("./visible-pipelines").PipelineCreation[];
   sceneKind?: "world" | "world-preview" | "training";
   planetBuild?: { lastBuildMs?: number; pendingBuilds: number };
   renderBackend?: import("./render-backend").RenderBackend;
