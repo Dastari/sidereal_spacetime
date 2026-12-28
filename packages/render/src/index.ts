@@ -4773,6 +4773,7 @@ async function buildWorld(
               return crew && !state.dead
                 ? {
                     root: avatar,
+                    marker,
                     seated: state.seated,
                     seatContact: state.seatContact,
                     crouched: state.crouched,
