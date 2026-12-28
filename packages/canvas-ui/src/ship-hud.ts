@@ -10,7 +10,7 @@ import {
 } from "@sidereal/sim/running-dark";
 import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
-import { helmBarRect } from "./action-bar";
+import { helmBarRect, helmRingRect } from "./action-bar";
 import {
   helmAction,
   helmStripRect,
@@ -20,8 +20,10 @@ import {
 import {
   drawStripCells,
   drawStripRule,
+  stripCellLabel,
   type StripCell,
 } from "./kit/display/strip";
+import { drawBar, drawBarTitle, REST, type BarPlace } from "./bar";
 import { drawVital } from "./kit/display/composed";
 import {
   drawKeyPrompt,
@@ -609,10 +611,17 @@ export function selectShipWeapon(
 
 /** The name, the ways to fly and the pages stand clear of the Menu button.
  * The weapons stay on the screen centreline independent of the status HUD. */
-export function shipActionRects(width: number, height: number, touch = false) {
+export function shipActionRects(
+  width: number,
+  height: number,
+  touch = false,
+  rings = false,
+) {
   return {
     navigation: helmStripRect(width, touch),
-    weapons: helmBarRect(width, height, touch),
+    weapons: rings
+      ? helmRingRect(width, height)
+      : helmBarRect(width, height, touch),
   };
 }
 
@@ -694,6 +703,11 @@ export function drawShipActions(
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
+  /** On a wide screen without touch: only what can be used, as rings. */
+  rings?: {
+    readonly strength: number;
+    readonly skills: readonly BarPlace[];
+  },
 ) {
   const { weapons, defense, fire, dark, rearm } = state;
   const reading = darkReading(dark);
@@ -714,6 +728,7 @@ export function drawShipActions(
         ? "Reloading"
         : "Empty"
       : undefined;
+  const says = aim && (out ?? ((aim === "In arc" && actions.reading) || aim));
   let bankLabel = "Weapons";
   if (fire?.number === 0) bankLabel = bankName;
   else if (bank?.count && reading?.cold)
@@ -723,11 +738,7 @@ export function drawShipActions(
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
       const rounds = out ? "" : roundsLeft(rearm, r.w);
-      const says = (aim === "In arc" && actions.reading) || aim;
-      bankLabel =
-        r.w < 350
-          ? (out ?? says)
-          : bankName + count + " · " + (out ?? says) + rounds;
+      bankLabel = r.w < 350 ? says! : bankName + count + " · " + says + rounds;
     } else {
       const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
@@ -749,7 +760,6 @@ export function drawShipActions(
                 (bank?.count && (bank.blocked || reading?.cold))
               ? palette.gold
               : palette.blue;
-  drawPlate(ui, r);
   // Incoming missiles take priority over routine defense/dark readings in the warning slot.
   const incomingCount = state.incomingMissiles ?? 0;
   const incoming =
@@ -768,21 +778,6 @@ export function drawShipActions(
     (defense?.enabled && !reading?.urgent
       ? { text: defense.status, color: palette.blue }
       : reading);
-  const titleSize = r.w < 350 ? 13 : 14,
-    titleY = r.y + 5;
-  const status = right
-    ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
-        size: titleSize,
-        align: "right",
-        color: right.color,
-        width: r.w * 0.45,
-      })
-    : 0;
-  drawText(ui, bankLabel, r.x + 11, titleY, {
-    size: titleSize,
-    color: aimColor,
-    width: r.w - status - 32,
-  });
   const weapon = (group: ShipWeaponGroup): StripCell => {
     const info = weapons?.[group],
       guns = group === "guns",
@@ -853,8 +848,70 @@ export function drawShipActions(
       },
       ...(state.ping ? [pingCell(state.ping, actions.ping)] : []),
       ...lampCells(state.lamps, actions.lamps),
-    ],
-    pad = r.w < 380 ? 4 : 8,
+    ];
+  if (rings) {
+    const place = (cell: StripCell, small: boolean): BarPlace => ({
+      ...{ id: cell.id, hint: cell.hint ?? "", icon: cell.icon },
+      ...{ label: stripCellLabel(ui, cell), on: cell.state === "on", small },
+      ...{ disabled: !cell.action, apart: false },
+      tip: { title: cell.label, text: cell.note },
+      action: cell.action && (() => helmAction(ui, cell.action!)),
+    });
+    const own = groups.filter((g) => g.state !== "blocked" && g.icon);
+    const parts = [
+      own.map((cell) => place(cell, false)),
+      [...rings.skills],
+      switches.filter((c) => c.action).map((cell) => place(cell, true)),
+    ];
+    const places = parts.flatMap((part, i) =>
+      part.map((p, n) => ({
+        ...p,
+        apart: !n && parts.slice(0, i).some((before) => before.length),
+      })),
+    );
+    // While nothing happens only the rings stand there.
+    if (own.length || right)
+      drawBarTitle(
+        ui,
+        { ...r, h: 30 },
+        {
+          count:
+            aim && !out && rearm
+              ? rearm.unlimited
+                ? "∞"
+                : rearm.left.toLocaleString()
+              : undefined,
+          name: own.length ? bankName : "",
+          rest: !own.length
+            ? undefined
+            : reading?.cold
+              ? "Cold"
+              : (says ?? (bank?.blocked || undefined)),
+          tone: aimColor,
+          news: right,
+        },
+        (rings.strength - REST.strength) / (1 - REST.strength),
+      );
+    drawBar(ui, r, places, rings.strength);
+    return;
+  }
+  drawPlate(ui, r);
+  const titleSize = r.w < 350 ? 13 : 14,
+    titleY = r.y + 5;
+  const status = right
+    ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
+        size: titleSize,
+        align: "right",
+        color: right.color,
+        width: r.w * 0.45,
+      })
+    : 0;
+  drawText(ui, bankLabel, r.x + 11, titleY, {
+    size: titleSize,
+    color: aimColor,
+    width: r.w - status - 32,
+  });
+  const pad = r.w < 380 ? 4 : 8,
     each =
       (r.w - 2 * pad - 7 - (groups.length + switches.length - 2) * 2) /
       (groups.length + switches.length),
@@ -884,7 +941,7 @@ function pingCell(
 ): StripCell {
   const { note, disabled } = pingReading(ping);
   return {
-    ...{ id: "ship-ping", label: "Sensor ping", icon: "scan", quiet: true },
+    ...{ id: "ship-ping", label: "Sensor ping", icon: "signal", quiet: true },
     ...{ hint: key("9"), note, state: disabled ? "blocked" : "off" },
     action: disabled ? undefined : action,
   };
