@@ -157,7 +157,7 @@ test("a glass in use stays whole over the key for leaving, in every window", () 
   for (const size of SAMPLE_SIZES)
     for (const [aspect, foot] of [
       [16 / 9, 0],
-      [16 / 9, 60 / 1080],
+      [16 / 9, 88 / 1080],
       [16 / 9, 60 / 640],
       [2.1, 60 / 360],
       [9 / 19, 60 / 800],

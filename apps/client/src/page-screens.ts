@@ -583,8 +583,9 @@ export function createPageScreens(options: PageScreenOptions) {
       display = {
         allowWalking: true,
         draw(ui) {
-          const w = 132,
-            h = 44;
+          // As easy to find in a large window as in a small one.
+          const h = Math.max(44, Math.min(72, ui.height / 15)),
+            w = 3 * h;
           foot = (h + 4 + LEAVE_CLEAR) / ui.height;
           ui.through = {
             ...onGlass,
@@ -598,7 +599,10 @@ export function createPageScreens(options: PageScreenOptions) {
             nameText("Leave"),
             { x: (ui.width - w) / 2, y: ui.height - h - 4, w, h },
             options.leave,
-            { icon: "close", description: "Leave the screen" },
+            {
+              ...{ icon: "close", description: "Leave the screen" },
+              fontSize: Math.round(h * 0.38),
+            },
           );
         },
         scroll: () => false,

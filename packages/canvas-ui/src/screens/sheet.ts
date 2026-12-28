@@ -611,7 +611,10 @@ export function drawTile(
     // A smaller value rather than half a word.
     if (r.h < TWO_LINES && name > besides()) large = LETTER;
     const beside = besides(),
-      one = name <= beside;
+      one = name <= beside,
+      parts = one ? undefined : broken(ui, tile.label, beside, LETTER),
+      // The value keeps its place at the end, as in the rows without a long name.
+      two = !!parts?.fits && parts.lines.length <= 2;
     if (tile.art && mark)
       drawArt(
         ui,
@@ -621,7 +624,7 @@ export function drawTile(
         tile.art,
         color,
       );
-    if (one || !value || r.h < TWO_LINES) {
+    if (one || two || !value || r.h < TWO_LINES) {
       const lines = one ? [tile.label] : lettersOf(ui, tile.label, beside);
       const top = y + (r.h - lines.length * (LETTER + 1)) / 2;
       lines.forEach((line, i) =>
