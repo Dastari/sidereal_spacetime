@@ -248,26 +248,44 @@ export function createStationGeometry(
   const { cullDownward = false, wallBackCull, lenses } = options;
   const block = palette - (palette % STATION_PALETTE_ROWS),
     inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
-  const positions: number[] = [],
-    paints: number[] = [],
-    indices: number[] = [],
+  const indices: number[] = [],
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
-  // Normal and RGB are private until packing. Grow in fixed pages so a
-  // large facade never has to copy its earlier vertices at a checkpoint.
-  // Work in doubles through culling and lighting. Only packing rounds.
-  const pages: Float64Array[] = [];
-  const pageSize = 256;
-  const offset = (corner: number) => (corner % pageSize) * 6;
+  // Six doubles for normal and RGB and three for position. The paint table
+  // has 16 columns and 1024 rows. Keep its two indices in smaller pages.
+  // Keep full precision through lighting and culling. Only packing rounds.
+  const pages: Float64Array[] = [],
+    swatches: Int16Array[] = [];
+  const pageSize = 128,
+    stride = 9;
+  let vertices = 0;
+  const offset = (corner: number) => (corner % pageSize) * stride;
   const pageOf = (corner: number) => pages[Math.floor(corner / pageSize)]!;
+  const paintOf = (corner: number, axis: number) =>
+    swatches[Math.floor(corner / pageSize)]![(corner % pageSize) * 2 + axis]!;
   const normal = (corner: number, axis: number) =>
     pageOf(corner)[offset(corner) + axis]!;
+  const position = (corner: number, axis: number) =>
+    pageOf(corner)[offset(corner) + 6 + axis]!;
+  // A few callers need flat arrays. Furniture reads positions before drawing
+  // and follows their growth. Keep each requested view live from then on.
+  let positions: number[] | undefined, paints: number[] | undefined;
+  function flatten(
+    width: number,
+    read: (corner: number, axis: number) => number,
+  ) {
+    const values = new Array<number>(vertices * width);
+    for (let i = 0; i < vertices; i++) {
+      for (let k = 0; k < width; k++) values[i * width + k] = read(i, k);
+    }
+    return values;
+  }
   /** Corners that decide where the parts are cut. */
   let body = Infinity;
 
   /** Yield while packing a busy part without adding draws to the finished station. */
   function* packed(part: readonly number[]) {
-    const at = new Uint32Array(positions.length / 3),
+    const at = new Uint32Array(vertices),
       corners: number[] = [],
       index = new Uint32Array(part.length);
     for (let i = 0; i < part.length; i++) {
@@ -286,12 +304,12 @@ export function createStationGeometry(
         start = offset(corner);
       if (own && own % 1024 === 0) yield;
       for (let k = 0; k < 3; k++) {
-        points[own * 3 + k] = positions[corner * 3 + k]!;
+        points[own * 3 + k] = page[start + 6 + k]!;
         directions[own * 3 + k] = page[start + k]!;
       }
       // The second UV set picks the paint slot and district.
-      paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
-      paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
+      paint[own * 2] = (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS;
+      paint[own * 2 + 1] = (paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS;
       // Preserve the old float32 rounding while spreading the conversion
       // across the same checkpoints as the corner copy.
       const atColor = start + 3;
@@ -370,8 +388,8 @@ export function createStationGeometry(
       let x = 0,
         y = 0;
       for (let k = i; k < i + 3; k++) {
-        x += positions[indices[k]! * 3]! / 3;
-        y -= positions[indices[k]! * 3 + 2]! / 3;
+        x += position(indices[k]!, 0) / 3;
+        y -= position(indices[k]!, 2) / 3;
       }
       const u = x * c + y * s,
         v = y * c - x * s;
@@ -421,12 +439,22 @@ export function createStationGeometry(
       row = palette,
     ) => {
       // Station (x, y, up z) is (x, z, -y) in the renderer.
-      positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
-      paints.push(STATION_SLOTS.indexOf(slot), inBlock(row));
-      const corner = positions.length / 3 - 1,
+      const corner = vertices++,
         start = offset(corner);
-      if (!start) pages.push(new Float64Array(pageSize * 6));
+      if (!start) {
+        pages.push(new Float64Array(pageSize * stride));
+        swatches.push(new Int16Array(pageSize * 2));
+      }
       const page = pageOf(corner);
+      page[start + 6] = ox + x * c - y * s;
+      page[start + 7] = oz + z;
+      page[start + 8] = -(oy + x * s + y * c);
+      const paint = swatches[swatches.length - 1]!,
+        at = (corner % pageSize) * 2;
+      paint[at] = STATION_SLOTS.indexOf(slot);
+      paint[at + 1] = inBlock(row);
+      positions?.push(page[start + 6]!, page[start + 7]!, page[start + 8]!);
+      paints?.push(paint[at]!, paint[at + 1]!);
       page[start] = nx * c - ny * s;
       page[start + 1] = nz;
       page[start + 2] = -(nx * s + ny * c);
@@ -442,18 +470,15 @@ export function createStationGeometry(
         // The heads pan and zoom, but never translate. Babylon winds the
         // triangles opposite their outward normal. Use the actual plane, not
         // smoothed vertex normals, and keep grazing faces for float rounding.
-        const a = v0 * 3,
-          b = v1 * 3,
-          c = v2 * 3,
-          x = positions[a]!,
-          y = positions[a + 1]!,
-          z = positions[a + 2]!,
-          u = positions[b]! - x,
-          v = positions[b + 1]! - y,
-          w = positions[b + 2]! - z,
-          i = positions[c]! - x,
-          j = positions[c + 1]! - y,
-          k = positions[c + 2]! - z,
+        const x = position(v0, 0),
+          y = position(v0, 1),
+          z = position(v0, 2),
+          u = position(v1, 0) - x,
+          v = position(v1, 1) - y,
+          w = position(v1, 2) - z,
+          i = position(v2, 0) - x,
+          j = position(v2, 1) - y,
+          k = position(v2, 2) - z,
           nx = v * k - w * j,
           ny = w * i - u * k,
           nz = u * j - v * i,
@@ -470,9 +495,9 @@ export function createStationGeometry(
         if (!seen) return false;
       }
       if (wallBackCull?.length) {
-        const z0 = positions[v0 * 3 + 1]!,
-          z1 = positions[v1 * 3 + 1]!,
-          z2 = positions[v2 * 3 + 1]!;
+        const z0 = position(v0, 1),
+          z1 = position(v1, 1),
+          z2 = position(v2, 1);
         const snx = (normal(v0, 0) + normal(v1, 0) + normal(v2, 0)) / 3,
           sny = -(normal(v0, 2) + normal(v1, 2) + normal(v2, 2)) / 3;
         for (const w of wallBackCull) {
@@ -481,8 +506,8 @@ export function createStationGeometry(
           let flush = true;
           for (let k = 0; k < 3; k++) {
             const v = k === 0 ? v0 : k === 1 ? v1 : v2;
-            const dx = positions[v * 3]! - w.ax,
-              dy = -positions[v * 3 + 2]! - w.ay;
+            const dx = position(v, 0) - w.ax,
+              dy = -position(v, 2) - w.ay;
             const along = dx * w.tx + dy * w.ty;
             const dist = dx * w.nx + dy * w.ny;
             if (
@@ -521,7 +546,7 @@ export function createStationGeometry(
     // A single facade stamp can be much larger than one frame's budget.
     // Keep one vertex base across pauses, including for shared corners.
     function* meshSteps(part: Parameters<StationSink["mesh"]>[0]) {
-      const first = positions.length / 3;
+      const first = vertices;
       const count = part.positions.length / 3;
       for (let start = 0; start < count; start += 256) {
         if (start) yield;
@@ -685,7 +710,7 @@ export function createStationGeometry(
         if (steps) steps.push(meshSteps(part));
         else {
           // Synchronous stamps need neither a generator nor its yield records.
-          const first = positions.length / 3;
+          const first = vertices;
           appendVertices(part, 0, part.positions.length / 3);
           appendTriangles(part.indices, first, 0, part.indices.length);
         }
@@ -723,10 +748,18 @@ export function createStationGeometry(
     },
     lamps,
     glows,
-    raw: () => ({ positions, indices, paints }),
+    raw: () => ({
+      get positions() {
+        return (positions ??= flatten(3, position));
+      },
+      indices,
+      get paints() {
+        return (paints ??= flatten(2, paintOf));
+      },
+    }),
     shades() {
       const colors: number[] = [];
-      for (let i = 0; i < positions.length / 3; i++) {
+      for (let i = 0; i < vertices; i++) {
         const page = pageOf(i),
           tint = offset(i) + 3;
         colors.push(page[tint]!, page[tint + 1]!, page[tint + 2]!, 1);
@@ -753,13 +786,13 @@ export function createStationGeometry(
         near: StationLight[] = [],
         cx = NaN,
         cz = NaN;
-      for (let v = 0; v < positions.length; v += 3) {
-        if (v && v % 768 === 0) yield;
-        const page = pageOf(v / 3),
-          start = offset(v / 3);
-        const x = positions[v]!,
-          y = positions[v + 1]!,
-          z = positions[v + 2]!;
+      for (let v = 0; v < vertices; v++) {
+        if (v && v % 256 === 0) yield;
+        const page = pageOf(v),
+          start = offset(v);
+        const x = page[start + 6]!,
+          y = page[start + 7]!,
+          z = page[start + 8]!;
         sum[0] = sum[1] = sum[2] = ambient;
         if (cell(x) !== cx || cell(z) !== cz) {
           key = `${(cx = cell(x))},${(cz = cell(z))}`;
@@ -784,14 +817,12 @@ export function createStationGeometry(
           const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
           for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
         }
+        const slot = paintOf(v, 0);
         const soft =
-          inside && paints[(v / 3) * 2] === PLATE_SLOT
+          inside && slot === PLATE_SLOT
             ? softened(Math.max(sum[0]!, sum[1]!, sum[2]!))
             : 1;
-        const dirt =
-          dirty && !SHINES.has(paints[(v / 3) * 2]!)
-            ? dirtAt(x, y, z)
-            : undefined;
+        const dirt = dirty && !SHINES.has(slot) ? dirtAt(x, y, z) : undefined;
         for (let k = 0; k < 3; k++)
           page[start + 3 + k]! *=
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);

@@ -116,12 +116,12 @@ export function* createStationFurniture<T>(
   ): Generator<void, { solid: StationGeometry; clear: StationGeometry }> {
     const solid = createStationGeometry(row, solidOptions),
       clear = createStationGeometry(row);
-    const { positions } = solid.raw();
+    const positions = far ? solid.raw().positions : undefined;
     for (const item of drawn) {
-      const first = positions.length;
+      const first = positions?.length ?? 0;
       item.draw(solid, clear, far);
       yield;
-      if (!far) continue;
+      if (!positions) continue;
       if (item.legs) {
         feet.push(...stationLegs(positions, first, item.turn));
         continue;
