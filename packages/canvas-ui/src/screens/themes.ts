@@ -8,29 +8,16 @@
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import type { EmblemId } from "@sidereal/content/ship-prefab";
 import type { ScreenTheme } from "@sidereal/content/world-screens";
-import type {
-  BarForm,
-  ControlPaint,
-  CornerForm,
-  MarkForm,
-  UiSkin,
+import {
+  type BarForm,
+  type ControlPaint,
+  type CornerForm,
+  type MarkForm,
+  mix,
+  type UiSkin,
 } from "@sidereal/ui/theme";
 
-const channels = (hex: string) => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255];
-};
-/** `t` of the way from `a` to `b`. */
-export const mix = (a: string, b: string, t: number) => {
-  const [x, y] = [channels(a), channels(b)];
-  return `#${x
-    .map((v, i) =>
-      Math.round(v + (y[i]! - v) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-};
+export { mix };
 
 /** What the strip above a page carries beside its title. */
 export type BandMark =
