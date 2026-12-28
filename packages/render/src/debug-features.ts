@@ -1,3 +1,4 @@
+import { fullGlowBlurScenes } from "./ship-glow-blur";
 import { directFxaaScenes } from "./antialiasing-settings";
 import type { Scene } from "@babylonjs/core/scene";
 import { createEquipmentGeometryOverride } from "./debug-equipment-geometry";
@@ -19,7 +20,8 @@ export type DebugFeature =
   | "skeleton"
   | "lightBounds"
   | "collision"
-  | "directFxaa";
+  | "directFxaa"
+  | "fullGlowBlur";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
   isEnabled(checkAncestors?: boolean): boolean;
@@ -47,15 +49,19 @@ export function createDebugFeatures(
     lightBounds: false,
     collision: false,
     directFxaa: false,
+    fullGlowBlur: false,
   };
   const initialFlags = { ...flags };
-  flags.directFxaa =
-    new URLSearchParams(globalThis.location?.search).get("graph") === "1";
-  function syncFxaa() {
+  const params = new URLSearchParams(globalThis.location?.search);
+  flags.directFxaa = params.get("graph") === "1";
+  flags.fullGlowBlur = params.get("glowClip") === "0";
+  function syncExperiments() {
     if (flags.directFxaa) directFxaaScenes.add(scene);
     else directFxaaScenes.delete(scene);
+    if (flags.fullGlowBlur) fullGlowBlurScenes.add(scene);
+    else fullGlowBlurScenes.delete(scene);
   }
-  syncFxaa();
+  syncExperiments();
   const indirect = createIndirectLightingOverride(scene);
   const geometry = createEquipmentGeometryOverride(scene);
   let overlays: ReturnType<typeof createDebugOverlays> | undefined;
@@ -131,7 +137,7 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
-      if (key === "directFxaa") syncFxaa();
+      if (key === "directFxaa" || key === "fullGlowBlur") syncExperiments();
       restoreEquipment();
       apply();
     },
@@ -147,11 +153,12 @@ export function createDebugFeatures(
     afterFrame: apply,
     reset() {
       Object.assign(flags, initialFlags);
-      syncFxaa();
+      syncExperiments();
       restoreEquipment();
       apply();
     },
     dispose() {
+      fullGlowBlurScenes.delete(scene);
       directFxaaScenes.delete(scene);
       restoreEquipment();
       indirect.dispose();

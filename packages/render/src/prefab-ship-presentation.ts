@@ -29,7 +29,7 @@ import {
 } from "./prefab-ship/ship-wounds";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { ShipGlowLayer } from "./ship-glow-blur";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
@@ -497,7 +497,7 @@ export async function loadPrefabShipPresentation(
         .emissiveMeshes()
         .some((mesh) => mesh.material?.metadata?.authoredAssetEmission),
     );
-    const glow = new GlowLayer("prefab-ship-glow", scene, {
+    const glow = new ShipGlowLayer(scene, {
       mainTextureFixedSize: SHIP_GLOW_PROFILE.mainTextureFixedSize,
       blurKernelSize: SHIP_GLOW_PROFILE.blurKernelSize,
       ...(halo.assetHalo
