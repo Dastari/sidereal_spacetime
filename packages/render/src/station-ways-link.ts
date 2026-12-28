@@ -418,6 +418,30 @@ export function createStationWaysLink(
           changed = true;
       return changed;
     },
+    /** Doors, stairs and lifts behind the hatch of a docked ship, before their
+     * states are known here: all closed, and nobody sees them yet. */
+    ahead(
+      deck: number,
+      at: At,
+      toCamera: StationPoint,
+      rooms: ReadonlySet<string>,
+      ms: number,
+    ) {
+      const wing = station.roomAt(deck, at.x, at.y)?.wing ?? plan.wings[0]!.id,
+        [x, y] = stationToWing(
+          plan.wings.find(({ id }) => id === wing)!,
+          [at.x, at.y],
+        ),
+        height = (deck - ways.zeroDeck) * plan.deckPitchM;
+      for (const view of views)
+        view.update(
+          live,
+          now,
+          { wing, x, y, height, camera: toCamera, rooms },
+          ms,
+        );
+    },
+    settled: () => views.every((view) => view.settled()),
     /** Glow cards of the lamps in view; the same array while nothing changes. */
     glows() {
       const now = views.map((view) => view.glows());

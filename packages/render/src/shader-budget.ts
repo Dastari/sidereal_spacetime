@@ -13,7 +13,11 @@ function createBudget(scene: Scene) {
     frame = -1,
     spent = 0,
     first = 0,
-    waiting = 0;
+    waiting = 0,
+    held = false,
+    fighting = false;
+  const rankOf = (priority: ShaderPriority) =>
+    fighting && priority === "combat" ? rank.next + 1 : rank[priority];
   const observer = engine.onBeforeShaderCompilationObservable.add(() => {
     compiled = scene.getFrameId();
   });
@@ -25,6 +29,8 @@ function createBudget(scene: Scene) {
     built: () => compiled === scene.getFrameId(),
     /** Nothing more in this picture. */
     due(priority: ShaderPriority = "next") {
+      const mine = rankOf(priority);
+      if (held && mine < rank.next) return true;
       const now = scene.getFrameId();
       if (frame !== now) {
         // A late caller blocked by this picture's work gets first use of
@@ -34,12 +40,18 @@ function createBudget(scene: Scene) {
         frame = now;
         spent = 0;
       }
-      if (compiled === now || spent >= SHARE_MS || rank[priority] < first) {
-        waiting = Math.max(waiting, rank[priority]);
+      if (compiled === now || spent >= SHARE_MS || mine < first) {
+        waiting = Math.max(waiting, mine);
         return true;
       }
       first = 0;
       return false;
+    },
+    /** `on`: the view just changed, and only what shows next is built. In a fight its own shaders
+     * go before all others (view-calm.ts). */
+    hold(on: boolean, inFight: boolean) {
+      held = on;
+      fighting = inFight;
     },
     /** Counts work, not the wait between two callers. */
     charge(started: number) {

@@ -473,7 +473,8 @@ export function createStationVessel(
       );
     },
     /** The first look at the rooms and signs is complete. */
-    settled: () => view.settled() && (signs?.settled() ?? signsLeft),
+    settled: () =>
+      view.settled() && ways.settled() && (signs?.settled() ?? signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
      * With `sliceMs` it stops after that time and goes on in the next frame. */
     update(
@@ -612,7 +613,8 @@ export function createStationVessel(
         if (of.some((cards, i) => cards !== soft.of[i]))
           soft = { of, all: of.flat() };
         changed = view.addGlow(soft.all) || drawn || changed;
-      }
+      } else if (sliceMs !== undefined && !parent.isEnabled())
+        ways.ahead(deck, at, toCamera, view.rooms.visible, sliceMs);
       const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
       if (!signs) makeSigns(performance.now() + signsMs);
       if (!signs) return changed;

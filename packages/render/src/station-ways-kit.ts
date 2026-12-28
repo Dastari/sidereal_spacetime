@@ -1213,10 +1213,26 @@ export function stationWaysKit(
        * its successor is complete; a camera that goes on turning cannot starve it. */
       let wanted: StationDeckLook | undefined,
         work: ReturnType<typeof solidSteps> | undefined,
-        first = true;
+        /** Which doors, stairs and lifts are there, in work and asked for last. */
+        standing: ReadonlySet<string> = new Set(),
+        coming = standing,
+        asked = standing,
+        met = false;
+      const complete = () => [...asked].every((id) => standing.has(id));
       const stepSolids = (until: number) => {
+        // Behind a hatch nobody misses what is still being built. Whoever comes in sees every
+        // door and stair at once; from then on only a new look of them takes its time.
+        if (!met && node.isEnabled()) {
+          met = true;
+          if (!complete()) until = Infinity;
+        }
+        if (until === Infinity && work && wanted) {
+          work.return({ made: [], glow: [] });
+          work = undefined;
+        }
         if (!work && wanted) {
           work = solidSteps(wanted);
+          coming = asked;
           wanted = undefined;
         }
         const done = work && stepUntil(work, until);
@@ -1226,6 +1242,7 @@ export function stationWaysKit(
         solids = done.value.made;
         for (const mesh of solids) mesh.setEnabled(true);
         glows.solid = done.value.glow;
+        standing = coming;
         return true;
       };
       return {
@@ -1259,9 +1276,15 @@ export function stationWaysKit(
           if (key !== solidKey) {
             solidKey = key;
             wanted = look;
-            // The first time there is nothing else to show meanwhile.
-            if (first) stepSolids(Infinity);
-            first = false;
+            asked = new Set([
+              ...doors.map(({ way }) => way.id),
+              ...landings.map(({ shaft }) => shaft.link.id),
+              ...flights.map((s) => `^${s.link.id}`),
+              ...wells.map((s) => `v${s.link.id}`),
+              ...[...pits.stairs, ...pits.shafts].map((s) => `_${s.link.id}`),
+              ...gates.map(({ gate }) => gate.id),
+            ]);
+            if (!met && node.isEnabled()) stepSolids(0);
           }
           for (const mesh of signals) mesh.dispose();
           const lit = new Map<
@@ -1335,6 +1358,7 @@ export function stationWaysKit(
           });
         },
         step: stepSolids,
+        settled: complete,
         dispose: () => void work?.return({ made: [], glow: [] }),
         glow: (place) => [
           stationGlowCards(
