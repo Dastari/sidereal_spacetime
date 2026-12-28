@@ -3517,12 +3517,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
     }
-    updateBearings(
-      ctx,
-      connected,
-      previous?.completedSteps ?? 0,
-      placesResult.motionsById,
-    );
+    updateBearings(ctx, connected, placesResult.motionsById);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     noteStepBefore(undefined);

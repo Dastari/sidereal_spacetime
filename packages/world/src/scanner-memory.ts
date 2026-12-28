@@ -185,17 +185,17 @@ function update(
 export function updateBearings(
   { db, timestamp }: Context,
   crew: Iterable<{ id: string; owner: Identity; shipId: string }>,
-  completedSteps: number,
   positions?: ReadonlyMap<string, ShipMotionRow>,
 ) {
-  if (!db.scannerReception || !surveyStep(completedSteps)) return;
-  const now = Number(timestamp.microsSinceUnixEpoch / 1000n);
+  const micros = timestamp.microsSinceUnixEpoch;
+  if (!db.scannerReception || !surveyStep(micros)) return;
+  const now = Number(micros / 1000n);
   const interval = flightSurveySeconds.read(economyFactors());
   let survey: ReturnType<typeof flightSurvey> | undefined;
   for (const { id: characterId, owner: sender, shipId } of crew) {
-    if (!dueForSurvey(shipId, completedSteps)) continue;
+    if (!dueForSurvey(shipId, micros)) continue;
     if (
-      !dueForSurvey(shipId, completedSteps, interval) &&
+      !dueForSurvey(shipId, micros, interval) &&
       !db.explorationFocus.characterId.find(characterId)
     )
       continue;

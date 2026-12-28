@@ -1,5 +1,6 @@
+import { noteStepBefore } from "./world-clock";
 import { flightSurveySeconds } from "@sidereal/content/economy-private";
-import { flightSurvey, dueForSurvey } from "./scanner-survey";
+import { flightSurvey, dueForSurvey, surveyStep } from "./scanner-survey";
 import { test, expect } from "vitest";
 import * as world from "./index";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -194,32 +195,35 @@ test("the survey ignores uncovered cells, other systems and ships below the pad 
   expect(calls).toEqual(["near", "overlap"]);
 });
 
-test("every receiver has exactly one turn per second of simulation even across wraparound", () => {
-  for (const id of ["0000", "0aaa", "4c3b", "ffff"]) {
-    const steps = Array.from({ length: 40 }, (_, i) => i + 17).filter((step) =>
-      dueForSurvey(id, step),
-    );
-    expect(steps).toHaveLength(2);
-    expect(steps[1]! - steps[0]!).toBe(20);
-  }
-  expect(dueForSurvey("0000", 20)).toBe(true);
-  expect(dueForSurvey("0001", 20)).toBe(false);
-});
-
-test("flight samples take at most two seconds, with a one-second setting matching the map", () => {
+test("a slow server samples every receiver in two seconds, in one with the map or fast setting", () => {
   const normal = flightSurveySeconds.read({});
   const fast = flightSurveySeconds.read({
     [flightSurveySeconds.id]: { price: flightSurveySeconds.factor(1) },
   });
   expect(normal).toBe(2);
   expect(fast).toBe(1);
-  for (let i = 0; i < 8; i++) {
-    const id = i.toString(16);
-    const steps = Array.from({ length: 40 }, (_, step) => step + 1);
-    const flight = steps.filter((step) => dueForSurvey(id, step, normal));
-    const map = steps.filter((step) => dueForSurvey(id, step));
-    expect(flight).toHaveLength(1);
-    expect(map).toContain(flight[0]);
-    expect(steps.filter((step) => dueForSurvey(id, step, fast))).toEqual(map);
+  const samples = (id: string, step: bigint, seconds?: number) => {
+    const readings: bigint[] = [];
+    for (let time = 10_000_000n + step; time <= 12_000_000n; time += step) {
+      noteStepBefore(time - step);
+      if (surveyStep(time) && dueForSurvey(id, time, seconds))
+        readings.push(time);
+    }
+    return readings;
+  };
+  try {
+    for (const step of [50_000n, 100_000n, 400_000n]) {
+      for (let i = 0; i < 8; i++) {
+        const id = i.toString(16);
+        const flight = samples(id, step, normal);
+        const map = samples(id, step);
+        expect(flight).toHaveLength(1);
+        expect(map).toHaveLength(2);
+        expect(map).toContain(flight[0]);
+        expect(samples(id, step, fast)).toEqual(map);
+      }
+    }
+  } finally {
+    noteStepBefore(undefined);
   }
 });
