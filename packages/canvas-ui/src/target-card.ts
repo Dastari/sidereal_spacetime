@@ -13,9 +13,11 @@ import {
   primary,
   type DockingPanelActions,
 } from "./docking-panel";
+import { showsRings } from "./action-bar";
 import { helmStripRect } from "./helm-strip";
 import { drawMeterBar } from "./kit/charts/meters";
-import { drawPlate } from "./kit/display/hud";
+import { drawPlate, onPicture } from "./kit/display/hud";
+import { drawRingGauge } from "./kit/display/ring-gauge";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
   drawStripCell,
@@ -341,6 +343,13 @@ export function drawPhoneTarget(
     },
   });
 }
+/** Without a panel: the ring at the left, the words beside it, the orders under both. */
+const RING = 78,
+  BESIDE = RING + 10;
+const aimedAt = (model: TargetCardModel) =>
+  model.meters.find(({ label }) => label !== "Shield" && label !== "Hull");
+/** The name, the numbers, and how whole it is. */
+const openHead = (model: TargetCardModel) => 66 + (aimedAt(model) ? 20 : 0);
 const actionRow = (touch: boolean) => (touch ? 46 : 34);
 /** At the place of the ship's own strip, `y` below it. Its height follows what there is to say. */
 export function targetCardRect(
@@ -351,6 +360,16 @@ export function targetCardRect(
   const touch = ui.pointerType === "touch",
     { x, w } = helmStripRect(ui.width, touch),
     lines = noteLines(ui, model, w).length;
+  if (showsRings(ui)) {
+    const beside = noteLines(ui, model, w - BESIDE + PAD * 2).length;
+    return {
+      ...{ x, y, w },
+      h: Math.max(
+        RING,
+        openHead(model) + (beside ? beside * LINE + 4 : 0) + actionRow(touch),
+      ),
+    };
+  }
   return {
     ...{ x, y, w },
     h:
@@ -465,14 +484,144 @@ export function cardCells(
 const cardHit = (id: string) =>
   /^dock-(?!lock)/.test(id) ? id : "object-action-" + id;
 
-/** Returns where its numbers stand, which run while the rest stands still. */
-export function drawTargetCard(
+/** The same without a panel, as the own ship has it: the ring is its hull, the one around it its
+ * shield. */
+function drawOpenTarget(
   ui: CanvasUI,
   r: Rect,
   model: TargetCardModel,
   readings: readonly TargetReading[],
   { more, close }: { more: () => void; close: () => void },
 ): Rect {
+  const { chip, meters } = model,
+    color = chip ? toneColor(chip.tone) : palette.blue,
+    hull = meters.find(({ label }) => label === "Hull"),
+    shield = meters.find(({ label }) => label === "Shield"),
+    aimed = aimedAt(model),
+    at = { x: r.x, y: r.y, w: RING, h: RING },
+    x = r.x + BESIDE,
+    w = r.w - BESIDE;
+  const ring = drawRingGauge(ui, at, {
+    part: hull?.percent === undefined ? undefined : hull.percent / 100,
+    color: hull ? hue(hull) : color,
+    plain: !hull,
+    faces: shield && [
+      {
+        part: shield.percent === undefined ? undefined : shield.percent / 100,
+      },
+    ],
+  });
+  drawIcon(ui, { x: ring.x - 14, y: ring.y - 14, w: 28, h: 28 }, model.icon, {
+    color,
+  });
+  // Everything stands in one column beside the ring, so that it is one thing without a box.
+  let left =
+    x +
+    drawText(ui, model.name, x, r.y + 2, {
+      ...{ name: true, size: 18, width: w - 32 - (chip ? 60 : 0) },
+    }) +
+    10;
+  if (chip)
+    left +=
+      drawText(ui, chip.text, left, r.y + 5, {
+        ...{ size: 14, color, width: x + w - 32 - left, least: 11 },
+      }) + 2;
+  const lit =
+    ui.hover === CARD_CLOSE || (ui.keyboard && ui.focus === CARD_CLOSE);
+  drawIcon(ui, { x: left + 9, y: r.y + 7, w: 12, h: 12 }, "close", {
+    color: lit ? palette.text : palette.muted,
+  });
+  ui.hits.push({
+    id: CARD_CLOSE,
+    rect: { x: left, y: r.y, w: 30, h: 30 },
+    label: `Let go of ${nameText(model.name)}`,
+    action: close,
+  });
+  const numbers = { x, y: r.y + 24, w, h: 22 };
+  left = x;
+  const [first, second, third] = readings;
+  if (first)
+    left += drawText(ui, first.value, left, r.y + 25, { size: 17 }) + 12;
+  if (second)
+    left +=
+      drawText(
+        ui,
+        second.value === "—" ? "Speed ?" : second.value,
+        left,
+        r.y + 27,
+        { size: 14, color: palette.muted },
+      ) + 12;
+  // Right in front of the berth it is 0, and says nothing.
+  if (third?.label === "Sideways" && !/^0(\.0+)? m$/.test(third.value))
+    drawText(ui, third.value + " aside", left, r.y + 27, {
+      ...{ size: 14, color: palette.muted },
+      width: r.x + r.w - left,
+      least: 11,
+    });
+  let y = r.y + 47;
+  const words: { text: string; color: string }[] = [hull, shield].flatMap(
+    (meter) =>
+      meter
+        ? [
+            {
+              text: `${meter.label} ${meter.percent === undefined ? "?" : meter.percent + "%"}`,
+              color: hue(meter),
+            },
+          ]
+        : [],
+  );
+  left = x;
+  // Its class says little once its hull is known.
+  for (const { text, color } of words.length
+    ? words
+    : [{ text: model.line, color: palette.muted }])
+    left +=
+      drawText(ui, text, left, y, {
+        ...{ size: 14, color, least: 11, width: r.x + r.w - left },
+      }) + 14;
+  if (aimed) {
+    y += 20;
+    drawIcon(ui, { x, y: y + 1, w: 14, h: 14 }, "crosshair", {
+      color: aimed.empty ? palette.muted : hue(aimed),
+    });
+    drawText(
+      ui,
+      aimed.empty
+        ? "Nothing under the guns"
+        : `${aimed.label} ${aimed.percent === undefined ? "?" : aimed.percent + "%"}`,
+      x + 20,
+      y,
+      {
+        ...{ size: 14, width: r.w - BESIDE - 20, least: 11 },
+        color: aimed.empty ? palette.muted : hue(aimed),
+      },
+    );
+  }
+  y = r.y + openHead(model);
+  const lines = noteLines(ui, model, w + PAD * 2);
+  lines.forEach((line, i) =>
+    drawText(ui, line, x, y + 2 + i * LINE, {
+      ...{ size: 14, color: model.refused ? palette.red : palette.text },
+    }),
+  );
+  if (lines.length) y += lines.length * LINE + 4;
+  drawOrders(ui, { ...r, x: x - 17, w: w + 17 }, y, model, more);
+  return numbers;
+}
+
+/** Returns where its numbers stand, which run while the rest stands still. */
+export function drawTargetCard(
+  ui: CanvasUI,
+  r: Rect,
+  model: TargetCardModel,
+  readings: readonly TargetReading[],
+  press: { more: () => void; close: () => void },
+): Rect {
+  if (showsRings(ui))
+    return onPicture(ui, r, () =>
+      drawOpenTarget(ui, r, model, readings, press),
+    );
+  const { more, close } = press;
   const touch = ui.pointerType === "touch",
     { chip } = model,
     color = chip ? toneColor(chip.tone) : palette.blue,
@@ -532,7 +681,19 @@ export function drawTargetCard(
   if (lines.length) y += 4;
   ui.ctx.fillStyle = alpha(palette.line, 0.45);
   ui.ctx.fillRect(r.x + 10, y, r.w - 20, 1);
-  const h = actionRow(touch) - 2,
+  drawOrders(ui, r, y, model, more);
+  return row;
+}
+/** The orders in one row, at the end of it all the others. */
+function drawOrders(
+  ui: CanvasUI,
+  r: Rect,
+  y: number,
+  model: TargetCardModel,
+  more: () => void,
+) {
+  const touch = ui.pointerType === "touch",
+    h = actionRow(touch) - 2,
     all: StripCell = {
       ...{ id: CARD_MORE, label: "More", text: "More", icon: "chevron-down" },
       ...{ quiet: true, note: "Everything about it.", action: more },
@@ -554,8 +715,8 @@ export function drawTargetCard(
     );
     x += w + 2;
   }
-  drawStripCell(ui, { x: end, y: y + 1, w: wide, h }, all);
-  return row;
+  // Without a panel it stands right behind them, or it would be a thing of its own.
+  drawStripCell(ui, { x: ui.bare ? x + 4 : end, y: y + 1, w: wide, h }, all);
 }
 /** Changes when more than the numbers of the card must be painted. */
 export const aimRevision = (part: AimedTargetPart | undefined) =>
