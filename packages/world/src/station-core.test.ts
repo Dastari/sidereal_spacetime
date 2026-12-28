@@ -19,6 +19,7 @@ import { machineBudget } from "@sidereal/sim/machine-budget";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 
+import { lockAhead } from "./own-station-docking";
 import { ownStationOffers } from "./own-station-trade";
 import {
   startShipBuildQueue,
@@ -80,6 +81,30 @@ function deployCore() {
   });
   expect(gridStorageOf(db, home)).toHaveLength(1);
   expect(db.shipBuildQueue.shipId.find(home)?.status).toBe("active");
+  const autopilot = () =>
+    w.run(pilot.auth, (ctx) => {
+      lockAhead(
+        ctx,
+        ctx.db.character.id.find(characterId)!,
+        shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
+        home,
+      );
+    });
+  expect(autopilot).toThrow("Wait for the station core to unfold");
+  expect(() =>
+    w.run(pilot.auth, (ctx) =>
+      requestShipDock(ctx, {
+        shipId,
+        targetShipId: home,
+        entryId: shipPrefabBinding(ctx.db, shipId)!.eva.entries.find(
+          (e) => e.airlock,
+        )!.id,
+        targetEntryId: "dock-outer",
+        operationId: "too-early",
+      }),
+    ),
+  ).toThrow("Wait for the station core to unfold");
+  expect([...db.shipDockingLink.iter()]).toHaveLength(0);
   w.operator((ctx) => {
     const wake = ctx.db.shipBuildWake.shipId.find(home)!;
     const queue = ctx.db.shipBuildQueue.shipId.find(home)!;
@@ -87,6 +112,7 @@ function deployCore() {
     wakeShipBuildQueue(ctx, { wake });
   });
   expect(db.shipBuildQueue.shipId.find(home)).toBeFalsy();
+  expect(autopilot).not.toThrow();
   return { ...w, home };
 }
 it("uses one core once, then builds a room by hand only aboard the deployed station", () => {
