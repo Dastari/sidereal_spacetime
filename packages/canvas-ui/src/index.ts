@@ -4054,7 +4054,7 @@ export function createGameUI(
                   h: h / ui.scale,
                 }),
               ),
-              status,
+              readings ?? status,
               bar,
               ...rims,
               ...(showCombat ? [weapon] : []),
