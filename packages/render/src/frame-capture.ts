@@ -191,7 +191,8 @@ export function createFrameCapture(
       last = drawn;
     drawn = now;
     if (!now || !last) return {};
-    const since = (k: keyof InterfaceWork) => (now[k] ?? 0) - (last[k] ?? 0);
+    const since = (k: Exclude<keyof InterfaceWork, "causes">) =>
+      (now[k] ?? 0) - (last[k] ?? 0);
     return {
       interfaceMs: since("paintMs"),
       interfacePaints: since("repaints"),
@@ -199,6 +200,17 @@ export function createFrameCapture(
       interfaceSentKB: since("uploadedBytes") / 1000,
     };
   };
+  let causesBefore: ReadonlyMap<string, number> | undefined;
+  /** What the interface painted for during the recording, the most frequent first. */
+  const interfaceCauses = () =>
+    Object.fromEntries(
+      [...(interfaceWork.get(scene)?.().causes ?? [])]
+        .map(
+          ([cause, n]) => [cause, n - (causesBefore?.get(cause) ?? 0)] as const,
+        )
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1]),
+    );
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
   let parts: ReturnType<typeof watchFrameParts> | undefined;
   let computer: ReturnType<typeof measureComputer> | undefined;
@@ -268,6 +280,7 @@ export function createFrameCapture(
         ...summarizeFrames(frames),
         passes: seen,
         frameParts: named,
+        interfaceCauses: interfaceCauses(),
         // The same sum before and after: a busy computer shows here, not in the counts.
         computer: { before: computer, after: measureComputer() },
         visibleAtStart: work,
@@ -315,6 +328,7 @@ export function createFrameCapture(
       i.captureRenderTime = true;
       gpuCount = gpu.getGPUFrameTimeCounter?.().count ?? 0;
       drawn = interfaceWork.get(scene)?.();
+      causesBefore = new Map(drawn?.causes);
       begin = performance.now();
       timer = setTimeout(complete, CAPTURE_MS);
     },
