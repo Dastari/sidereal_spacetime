@@ -1,5 +1,6 @@
 import {
   chitsOf,
+  moneyNote,
   type ChitFaction,
   CREDITS,
 } from "@sidereal/content/currencies";
@@ -39,22 +40,38 @@ export interface ShopJobActions {
 }
 
 const CARD = 224;
-/** The jobs of a counter: what to do, what it pays, and the next step as a button. Returns the
- * height used. */
+type Jobs = {
+  readonly block?: string;
+  readonly pending: boolean;
+  /** The job whose "give up" was pressed once. */
+  readonly asking: string;
+  ask(id: string): void;
+  readonly actions: ShopJobActions;
+};
+/** The jobs of a counter: what to do, what it pays, and the next step as a button. Under them what
+ * Chits are, if they pay any. Returns the height used. */
 export function drawShopJobs(
   ui: CanvasUI,
   r: Rect,
   jobs: readonly ShopJob[],
-  p: {
-    readonly block?: string;
-    readonly pending: boolean;
-    /** The job whose "give up" was pressed once. */
-    readonly asking: string;
-    ask(id: string): void;
-    readonly actions: ShopJobActions;
-  },
+  p: Jobs,
 ) {
-  if (ui.phone) return ui.phone.jobCards(ui, r, jobs, p);
+  const h = (ui.phone?.jobCards ?? jobCards)(ui, r, jobs, p),
+    note = jobs.flatMap((j) =>
+      j.chits ? [moneyNote(chitsOf(j.faction))!] : [],
+    )[0];
+  if (!note) return h;
+  const size = ui.phone ? 16 : 14;
+  let y = r.y + h + 10;
+  for (const line of ui.wrap(note, r.w - 32, size, "body")) {
+    drawText(ui, line, r.x + 16, y, {
+      ...{ size, face: "body", color: palette.muted },
+    });
+    y += size + 5;
+  }
+  return y - r.y;
+}
+function jobCards(ui: CanvasUI, r: Rect, jobs: readonly ShopJob[], p: Jobs) {
   const h = controlHeight(ui, "lg");
   jobs.forEach((job, i) => {
     const card = { x: r.x, y: r.y + i * (CARD + 10), w: r.w, h: CARD };

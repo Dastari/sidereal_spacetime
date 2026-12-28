@@ -46,6 +46,7 @@ export interface FogHull {
   readonly lengthM: number;
   readonly widthM: number;
 }
+/** In its plan a ship lies along x. */
 const sizes = new WeakMap<
   ShipPrefabDocumentV1,
   { lengthM: number; widthM: number }
@@ -60,7 +61,7 @@ export function fogHull(
   let size = sizes.get(doc);
   if (!size) {
     const [x0, y0, x1, y1] = prefabBounds(doc.volumes.map(volumeGeometry));
-    sizes.set(doc, (size = { lengthM: y1 - y0, widthM: x1 - x0 }));
+    sizes.set(doc, (size = { lengthM: x1 - x0, widthM: y1 - y0 }));
   }
   const { x, z } = root.position;
   return { id, x: at.x + x, y: at.y - z, heading: root.rotation.y, ...size };

@@ -120,7 +120,8 @@ export function createDrawMeshCandidates(
       materialUses.length = len;
       return materialUses;
     },
-    materialUseScan(): MaterialUseScan | undefined {
+    /** `hidden`: also the hidden uses that keep a shared material live. */
+    materialUseScan(hidden = true): MaterialUseScan | undefined {
       if (!enabled()) return undefined;
       resetParentCache();
       let len = 0;
@@ -128,6 +129,7 @@ export function createDrawMeshCandidates(
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
         const vis = drawable(mesh);
+        if (!vis && !hidden) continue;
         const elig = isStaticMaterialUse(mesh);
         if (vis || !elig) {
           materialUses[len] = mesh;

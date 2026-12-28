@@ -53,6 +53,7 @@ import {
   abandonQuest,
   beginFirstQuests,
   continueFirstJob,
+  introduceAt,
   giveItems,
   ownQuestPast,
   ownQuests,
@@ -606,8 +607,24 @@ describe("the work of the people on the stations", () => {
             start(step.person);
             break;
           case "buy":
-            giveItems(w.as(1), "c1", [step]);
             questEvent(w.as(1), "c1", step);
+            if (id === "hairline") {
+              inRoom("workshop");
+              expect(quests()[0].leadsTo).toBe("");
+              expect(quests()[0].steps.at(-1)).toMatchObject({
+                text: "Put the copper cathode in your bag. Check your ship’s crate.",
+                have: 0,
+              });
+            }
+            giveItems(w.as(1), "c1", [step]);
+            if (id === "hairline") {
+              expect(quests()[0].leadsTo).toBe("place:nelcynda.workshop");
+              inRoom("workshop");
+              expect(quests()[0].steps.at(-1)).toMatchObject({
+                text: "Fill the crack with copper at the bench",
+                have: 1,
+              });
+            }
             break;
           case "visit":
             for (let i = 0; i < (step.seconds ?? 1); i++)
@@ -781,6 +798,53 @@ test("a port arrival carries the reply once, without the ordinary introduction",
   expect(w.db.characterQuest.id.find("first-job|c1")).toBeFalsy();
   // The standard rested bonus doubles the single 40 XP reward.
   expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
+});
+test("a visitor who lands at the port gets its introduction, and the other one again at home", () => {
+  const host = w.db.stationPlanHost.stationId.find(STATION),
+    land = (planId: string, planRevision: number) => {
+      Object.assign(host, { planId, planRevision, stage: "public" });
+      w.structure = () => stationStructure(planId, planRevision)!;
+      introduceAt(w.as(1), "c1", planId);
+      stepQuestVisits(w.as(1));
+    },
+    open = () =>
+      quests()
+        .filter((q) => q.state === "active")
+        .map((q) => q.questId);
+  beginFirstQuests(w.as(1), "c1");
+  land("keystone", 3);
+  expect(open()).toEqual(["first-job"]);
+  land("nelcynda", 1);
+  expect(open()).toEqual(["port-message"]);
+  // The star leads to the counter and not back to the ship.
+  expect(quests().find((q) => q.state === "active").leadsTo).toBe(
+    "person:nelcynda.outpost-trader",
+  );
+  land("keystone", 3);
+  expect(open()).toEqual(["first-job"]);
+  land("nelcynda", 1);
+  for (const who of ["outpost-trader", "freight", "outpost-trader"])
+    start(`nelcynda.${who}`);
+  expect(open()).toEqual([]);
+  // Finished once: nobody is introduced, and paid, a second time.
+  land("keystone", 3);
+  expect(open()).toEqual([]);
+  // Then there is work for somebody of level 1.
+  land("nelcynda", 1);
+  start("nelcynda.outpost-trader");
+  // The keepsake jobs begin at a higher level: no empty list is offered.
+  expect(talk().choices.map((c: any) => c.text)).not.toContain(
+    "Anything out of the ordinary?",
+  );
+  if (talk().choices.every((c: any) => c.text !== "Do you have work for me?"))
+    choose("Something else.");
+  choose("Do you have work for me?");
+  choose("I will find them.");
+  for (const who of ["bar-hand", "freight", "port-clinic"])
+    start(`nelcynda.${who}`);
+  expect(quests()).toContainEqual(
+    expect.objectContaining({ questId: "port-round", state: "ready" }),
+  );
 });
 describe("the first job of a new player", () => {
   const SHIP = "wren",

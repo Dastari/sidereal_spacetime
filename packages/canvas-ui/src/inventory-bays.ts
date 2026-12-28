@@ -67,6 +67,8 @@ const STAND: readonly (readonly [string, string])[] = [
 const standIcon = (slot: string) =>
   (slot === "uniform" ? "shirt" : `equipment-${slot}`) as KitIcon;
 
+/** Lines for a name under a place this wide. */
+const nameRows = (w: number) => (w < 110 ? 3 : w < 160 ? 2 : 1);
 /** Places in a pane of this width, from its top left corner. */
 export function layoutBays(
   policy: ContainerSlotPolicy,
@@ -105,7 +107,8 @@ export function layoutBays(
       spare = (width - GAP * (row.length - 1) - cells * size) / row.length,
       beside = spare >= WORDS,
       tall = Math.max(...row.map((s) => s.height)) * size,
-      h = tall + (beside ? 0 : 24);
+      narrowest = Math.min(...row.map((s) => s.width)) * size + spare,
+      h = tall + (beside ? 0 : 10 + 14 * nameRows(narrowest));
     let x = 0;
     for (const slot of row) {
       const w = slot.width * size + spare;
@@ -238,14 +241,29 @@ export function drawBay(
       y += size + 3;
     }
     drawText(ui, note, x, y + 2, { size: 13, width: w, color: palette.muted });
-  } else
-    drawText(ui, item?.name ?? name, box.x + box.w / 2, box.y + box.h - 21, {
-      name: true,
-      size: 13,
-      align: "center",
-      width: box.w - 12,
-      color: item ? palette.text : palette.muted,
-    });
+  } else if (item || box.w >= 70) {
+    // Too narrow for a name, an empty place says what it takes when somebody points at it.
+    const { lines, size } = nameLines(
+      ui,
+      item?.name ?? name,
+      box.w - (box.w < 70 ? 4 : 12),
+      nameRows(box.w),
+      13,
+    );
+    lines.forEach((line, i) =>
+      drawText(
+        ui,
+        line,
+        box.x + box.w / 2,
+        box.y + box.h - 7 - (lines.length - i) * 14,
+        {
+          size,
+          align: "center",
+          color: item ? palette.text : palette.muted,
+        },
+      ),
+    );
+  }
   c.restore();
   return `${name}: ${item?.name ?? "empty"}`;
 }

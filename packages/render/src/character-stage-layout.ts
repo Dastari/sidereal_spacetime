@@ -8,7 +8,6 @@
  * is a lens shift.
  */
 export const HANGAR_PLATE = {
-  url: "/assets/ui/hangar-r002.webp",
   width: 1672,
   height: 941,
   /**
@@ -138,8 +137,8 @@ export const FRAME = { width: 1.24, bottom: 0.12, top: 2.1 } as const;
 
 const CENTRE = floorPoint(836, 737);
 const SIDE = { left: floorPoint(535, 688), right: floorPoint(1131, 688) };
-/** Behind the right-hand gap, where a fourth character stays visible. */
-const REAR = floorPoint(985, 634);
+/** The fourth berth has its own column, clear of both adjacent helmets. */
+const REAR = floorPoint(1454, 688);
 
 export type StageSpot = {
   /** Character ID, or undefined for an empty platform. */
@@ -225,6 +224,7 @@ export function createStageLayout() {
   let viewFrom = view,
     viewTo = view,
     viewStart = -Infinity;
+  let hidden = false;
   let viewport: { w: number; h: number } = { w: P.width, h: P.height };
   let now = 0,
     reduced = false,
@@ -394,7 +394,7 @@ export function createStageLayout() {
       return viewport;
     },
     get spots(): readonly StageSpot[] {
-      return spots;
+      return hidden ? [] : spots;
     },
     get revision() {
       return revision;
@@ -416,18 +416,32 @@ export function createStageLayout() {
       assign();
       advance();
     },
-    /** Resizing snaps. Changing what the view frames at one size glides. */
-    aim(size: { w: number; h: number }, next: PlateView) {
+    /** A new panel may cover the previous camera position. Snap to its
+     * preview or hide the stage without unloading the crew. */
+    aim(
+      size: { w: number; h: number },
+      next: PlateView,
+      framing: "glide" | "snap" | "hide" = "glide",
+    ) {
       const resized = size.w !== viewport.w || size.h !== viewport.h;
+      const visibilityChanged = hidden !== (framing === "hide");
+      hidden = framing === "hide";
       viewport = { w: size.w, h: size.h };
       if (
         next.scale === viewTo.scale &&
         next.x === viewTo.x &&
         next.y === viewTo.y &&
+        !visibilityChanged &&
         !resized
       )
         return;
-      viewFrom = resized || viewStart === -Infinity ? next : view;
+      viewFrom =
+        resized ||
+        visibilityChanged ||
+        framing !== "glide" ||
+        viewStart === -Infinity
+          ? next
+          : view;
       viewTo = next;
       viewStart = viewFrom === next ? now - 1e6 : now;
       revision++;

@@ -75,6 +75,8 @@ export function createLineOverview(
     tools: false,
     reducedMotion: () => ui.still(),
   } as const;
+  /** On a small screen names stay readable, and the line is moved with a finger. */
+  const READABLE = 0.9;
   const across = createNodeCanvas(ui, `${id}-line`, {
     ...shared,
     layerGap: 62,
@@ -86,6 +88,7 @@ export function createLineOverview(
     layerGap: 42,
     nodeGap: 8,
     margin: 6,
+    least: READABLE,
   });
   const down = createNodeCanvas(ui, `${id}-line`, {
     ...shared,
@@ -93,6 +96,7 @@ export function createLineOverview(
     layerGap: 38,
     nodeGap: 9,
     margin: 6,
+    least: READABLE,
   });
   let kept: { key: string; nodes: GraphNode[]; links: GraphLink[] } | undefined;
 
@@ -287,7 +291,11 @@ export function createLineOverview(
       actions: { readonly open?: (machineId: string) => void } = {},
     ) {
       const mode =
-        r.w < 620 && r.h > r.w ? "down" : r.h < 420 ? "small" : "wide";
+        r.w < 620 && r.h > r.w
+          ? "down"
+          : r.h < 420 || ui.height < 500
+            ? "small"
+            : "wide";
       const tight = mode !== "wide";
       const pane = { wide: across, small, down }[mode];
       const finding = findBottleneck(line);
@@ -398,7 +406,10 @@ export function createLineOverview(
       (
         [
           ["fit", "maximise", "Show everything", () => pane.fit()],
-          ["out", "zoom-out", "Zoom out", () => pane.zoom(0.8)],
+          // Fingers move the line; the names under more buttons would be hidden.
+          ...(tight
+            ? []
+            : [["out", "zoom-out", "Zoom out", () => pane.zoom(0.8)] as const]),
           ["in", "zoom-in", "Zoom in", () => pane.zoom(1.25)],
         ] as const
       ).forEach(([key, icon, label, run], i) =>

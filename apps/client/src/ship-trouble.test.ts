@@ -178,8 +178,8 @@ test("drones are offered only where there are some, and say what they wait for",
     droneRepair(undefined, {
       ...berth,
       offer: { ...offer, affordable: 0, credits: 0 },
-    })?.order,
-  ).toBe("send");
+    }),
+  ).toMatchObject({ order: "send", detail: "Costs 900 cr, or bring material" });
 
   const queue = {
     currentStep: 1,
@@ -195,10 +195,11 @@ test("drones are offered only where there are some, and say what they wait for",
   const short = {
     ...queue,
     status: "paused_missing_material",
-    statusReason: "Bring alloy",
+    statusReason:
+      "Waiting for 3 Hull alloy — buy at General store or Fuel and stores or smelt from Copper ore.",
   };
   expect(droneRepair(short, bay)).toMatchObject({
-    detail: "Bring alloy",
+    detail: "3 Hull alloy — buy at General store",
     waiting: true,
     order: "resume",
   });

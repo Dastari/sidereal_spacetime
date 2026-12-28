@@ -362,7 +362,7 @@ async function main() {
         (perf || berth || gate) && validCam
           ? (camera) => {
               if (cam.length >= 5) camera.target.set(cam[3], 1.2, -cam[4]);
-              if (berth) camera.maxZ = 3000;
+              if (berth) camera.maxZ = 30_000;
               [camera.alpha, camera.beta, camera.radius] = cam as [
                 number,
                 number,
@@ -717,14 +717,6 @@ async function main() {
     // Warm the existing on-demand diagnostics before sampling so actual
     // quality/debug settings are available in the completed provenance record.
     world.getDiagnostics(true);
-    // Private experiment switches use the same F3 path, before probe warmup.
-    const captureExperiment = q.get("captureExperiment");
-    if (captureExperiment === "cache")
-      world.toggleDebugFeature("captureListCache");
-    if (captureExperiment === "motion")
-      world.toggleDebugFeature("captureOnMotion");
-    if (captureExperiment === "globals")
-      world.toggleDebugFeature("captureGlobalsOnly");
     const bounded = (
       name: string,
       fallback: number,

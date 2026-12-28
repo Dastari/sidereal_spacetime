@@ -46,10 +46,26 @@ export function fadeableMaterial(material: Material) {
   new StationFade(material);
 }
 
+type Fades = Pick<AbstractMesh, "visibility">;
+/** The other way, from what shows of them now. Returns how much is left. `back` undoes it. */
+export function createFadeOut(meshes: readonly Fades[], lengthMs = 0) {
+  const before = meshes.map(({ visibility }) => visibility);
+  let from: number | undefined;
+  const show = (left: number) => {
+    meshes.forEach((mesh, i) => (mesh.visibility = before[i]! * left));
+    return left;
+  };
+  return Object.assign(
+    (nowMs: number) =>
+      show(Math.max(0, 1 - (nowMs - (from ??= nowMs)) / Math.max(1, lengthMs))),
+    { back: () => void show(1) },
+  );
+}
+
 /** Runs from the first call; true while the picture still changes. */
 export function createFadeIn(
   /** Asked in each step, as more of them may come during the fade. */
-  meshes: () => readonly Pick<AbstractMesh, "visibility">[],
+  meshes: () => readonly Fades[],
   lengthMs = 0,
 ) {
   let from: number | undefined,

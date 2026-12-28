@@ -4,6 +4,7 @@ import {
   type KitIcon,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
+import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import type { DeveloperKind, Found, LookAnswer } from "./answers";
 
 export const KIND_ICONS: Readonly<Record<DeveloperKind, KitIcon>> = {
@@ -53,6 +54,16 @@ const icon = (kind: DeveloperKind) => {
   return paint;
 };
 
+/** A jump gate stands there as its solid parts, each a station of the same name: say so. */
+export function gatePartWords({ id, planId }: { id: string; planId?: string }) {
+  const look = planId === undefined ? undefined : gateLookOfPlan(planId);
+  if (!look) return undefined;
+  const part = /-(\d+)$/.exec(id)?.[1];
+  return part && look.parts.length > 1
+    ? `Jump gate, part ${part} of ${look.parts.length}`
+    : "Jump gate";
+}
+
 /** The system as a list. `aboard` holds the people that were asked for, by vessel. */
 export function worldNodes(
   look: Pick<LookAnswer, "ships" | "stations"> &
@@ -75,11 +86,16 @@ export function worldNodes(
   };
   const vessel =
     (kind: "ship" | "station") =>
-    (v: { id: string; name: string; of?: string }): TreeItem => ({
+    (v: {
+      id: string;
+      name: string;
+      of?: string;
+      planId?: string;
+    }): TreeItem => ({
       id: nodeId(kind, v.id),
       label: v.name ? nameText(v.name) : "Without a name",
       // Many ships have the name of their design.
-      detail: v.of ? nameText(v.of) : undefined,
+      detail: v.of ? nameText(v.of) : gatePartWords(v),
       icon: icon(kind),
       ...within(v.id),
     });

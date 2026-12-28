@@ -68,7 +68,7 @@ describe("doors", () => {
   it("private rooms admit a visitor and restricted rooms allow free exit", () => {
     const w = world();
     w.add("guest", 2, 124, 103);
-    w.walkTo("guest", 118, 103);
+    w.walkTo("guest", 119.6, 103);
     const red = world();
     red.add("guest", 3, 134, 125);
     expect(() => red.walkTo("guest", 134, 129, { ticks: 60 })).toThrow("is at");
@@ -78,9 +78,9 @@ describe("doors", () => {
     back.walkTo("guest", 134, 125);
     const s = world();
     s.add("staff", 2, 124, 103, true);
-    s.walkTo("staff", 118, 103);
+    s.walkTo("staff", 119.6, 103);
     const out = world();
-    out.add("guest", 2, 118, 103);
+    out.add("guest", 2, 119.6, 103);
     out.walkTo("guest", 126, 103);
   });
   it("a lock keeps visitors out and nobody in", () => {

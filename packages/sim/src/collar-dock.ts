@@ -44,7 +44,8 @@ export function collarRun(
         ? []
         : [((d > 0 ? around[i + 2]! : around[i]!) - p) / d];
     }),
-    frontM = Math.max(0, Math.min(...ways)) + DOCK_PILOT.marginM;
+    frontM = Math.max(0, Math.min(...ways)) + DOCK_PILOT.marginM,
+    front: StationPoint = [pose.x + out[0] * frontM, pose.y + out[1] * frontM];
   return {
     fit: {
       ...{ berthId: lock.id, kind: "collar", entryId: door.id },
@@ -53,7 +54,7 @@ export function collarRun(
     },
     frame: { at: lock.outside, out, along: [out[1], -out[0]] },
     ...{ radiusM: ship.radiusM, around, frontM },
-    front: [pose.x + out[0] * frontM, pose.y + out[1] * frontM],
+    ...{ front, away: [front] },
   };
 }
 

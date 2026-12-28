@@ -43,7 +43,7 @@ const rigidPlugins = new Set<Function>([
   TemporalInstanceAttributes,
 ]);
 
-export function hasRigidMaterial(material: Material | null): boolean {
+function hasRigidMaterial(material: Material | null): boolean {
   if (!material) return false;
   if (typeof material.customShaderNameResolve === "function") return false;
   if (material.constructor === MultiMaterial) {
@@ -444,8 +444,7 @@ function fillGlassSampleBoxes(
 }
 
 /** Only the helper-owned opaque target uses this callback. ObjectRenderer installs
- * that target's camera/frustum before calling it. Reuse admission while the
- * actual frustum, input list, visibility and rigid bounds remain unchanged. */
+ * that target's camera/frustum before calling it. */
 export function createTransmissionCaptureFilter(
   scene: Scene,
   previous: RenderListCallback | null,
@@ -453,33 +452,18 @@ export function createTransmissionCaptureFilter(
     target: RenderTargetTexture;
     candidates: () => Iterable<AbstractMesh> | null;
   },
-  cacheEnabled: () => boolean = () => true,
 ): RenderListCallback {
   const filtered: AbstractMesh[] = [];
-  const inputs: unknown[] = [];
-  const rigid: boolean[] = [];
   const boxPool: ScreenBox[] = [];
   const samplePool: SamplePlane[][] = [];
   const samplingScratch: ThinGlassSampling = { depth: 0, texels: 0 };
-  let valid = false,
-    changed = true,
-    cursor = 0;
-  const read = (value: unknown) => {
-    if (!Object.is(inputs[cursor], value)) {
-      inputs[cursor] = value;
-      changed = true;
-    }
-    cursor++;
-  };
   return function (this: unknown, face, renderList, renderListLength) {
     const selected =
       previous?.call(this, face, renderList, renderListLength) ?? null;
     const list = selected ?? renderList;
     const planes = scene.frustumPlanes;
-    if (!list || scene.skipFrustumClipping || !finitePlanes(planes)) {
-      valid = false;
+    if (!list || scene.skipFrustumClipping || !finitePlanes(planes))
       return selected;
-    }
     const length = selected
       ? selected.length
       : Math.min(list.length, Math.max(0, renderListLength));
@@ -509,67 +493,12 @@ export function createTransmissionCaptureFilter(
       }
     }
     const hasSamples = sampleCount >= 0;
-    const caching = cacheEnabled();
-    if (caching) {
-      cursor = 0;
-      changed = !valid;
-      read(face);
-      read(length);
-      read(!hasSamples);
-      read(hasSamples ? sampleCount : 0);
-      if (hasSamples) {
-        for (let i = 0; i < sampleCount; i++) {
-          const sample = samplePool[i];
-          for (let j = 0; j < 4; j++) {
-            const plane = sample[j];
-            read(plane.x);
-            read(plane.y);
-            read(plane.z);
-            read(plane.d);
-          }
-        }
-      }
-      for (let i = 0; i < 6; i++) {
-        const plane = planes[i];
-        read(plane.normal.x);
-        read(plane.normal.y);
-        read(plane.normal.z);
-        read(plane.d);
-      }
-      // Comparing public values catches in-place list/geometry edits. It avoids
-      // the per-frame vertex/plane filter and preserves upstream callback order.
-      for (let i = 0; i < length; i++) {
-        const mesh = list[i];
-        read(mesh);
-        const enabled = !!mesh && mesh.isEnabled() && mesh.isVisible;
-        read(enabled);
-        const isRigid = enabled && hasConservativeRigidBounds(mesh);
-        rigid[i] = isRigid;
-        read(isRigid);
-        if (!isRigid) continue;
-        const m = mesh.computeWorldMatrix().asArray();
-        for (let j = 0; j < m.length; j++) read(m[j]);
-        const box = mesh.getBoundingInfo().boundingBox;
-        read(box.minimum.x);
-        read(box.minimum.y);
-        read(box.minimum.z);
-        read(box.maximum.x);
-        read(box.maximum.y);
-        read(box.maximum.z);
-      }
-      if (inputs.length !== cursor) {
-        inputs.length = cursor;
-        changed = true;
-      }
-      if (!changed) return filtered;
-    }
-    valid = caching;
     filtered.length = 0;
     for (let i = 0; i < length; i++) {
       const mesh = list[i];
       if (!mesh || !mesh.isEnabled() || !mesh.isVisible) continue;
       // Preserve upstream visibility/material/mask handling for exceptional meshes.
-      if (!(caching ? rigid[i] : hasConservativeRigidBounds(mesh))) {
+      if (!hasConservativeRigidBounds(mesh)) {
         filtered.push(mesh);
         continue;
       }

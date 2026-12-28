@@ -194,7 +194,12 @@ describe("structure of a ship in the game", () => {
 });
 
 it("leaves no piece of an inner wall standing over rooms a visitor may not see", () => {
-  for (const id of ["fed.s.wren", "ind.m.mule", "au.m.crescent"]) {
+  for (const id of [
+    "fed.s.wren",
+    "ind.m.mule",
+    "au.m.crescent",
+    "fed.l.albatross-plan",
+  ]) {
     const doc = prefabById(id)!,
       { made } = build("deck", doc),
       { walls } = kinds(made.meshes),

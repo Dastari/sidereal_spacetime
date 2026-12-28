@@ -8,6 +8,7 @@
  * interior: A's character (crew position inside), deck, instance, containers, items, fittings or
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
+import { spatialCell } from "../packages/sim/src/spatial-cells";
 import { createConnectionResources } from "../packages/net/src/connection-resources";
 import { crewSight } from "../packages/net/src/crew-sight";
 import assert from "node:assert/strict";
@@ -35,6 +36,7 @@ const MOTION_COLUMNS = [
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
+  ownFlightCalls: ["credits", "kind", "reachM", "seconds", "shipId", "since"],
   visibleSensorPings: [
     "holdSeconds",
     "id",
@@ -474,6 +476,11 @@ export async function visibilityLeakSmoke(options: {
       assert(fix.seenMs >= 0 && fix.x % 100 === 0 && fix.y % 100 === 0);
     }
     assert.equal(
+      spy.db.ownFlightCalls.count(),
+      0n,
+      "no radio traffic from outside the observer's contacts",
+    );
+    assert.equal(
       spy.db.visibleBusyScreens.count(),
       0n,
       "a remote observer receives no screen activity",
@@ -667,6 +674,11 @@ export async function visibilityLeakSmoke(options: {
         (row) => row.characterId === actor.id,
       ),
       "visible_crew_work: no hands at work inside another player's ship",
+    );
+    assert.equal(
+      spy.db.visibleCrewCarry.count(),
+      0n,
+      "visible_crew_carry: no loads inside another player's ship",
     );
     const received = [...spy.db.ownChat.iter()];
     assert.equal(received.length, 1);
@@ -1080,6 +1092,28 @@ export async function stationStateLeakSmoke(
         ...{ stationId, shopId: "general" },
         open,
       });
+  // Shared aboard by design. No subscription is replaced on the way home.
+  const clear = (c: DbConnection) =>
+    !c.db.visibleStationSections.count() &&
+    !c.db.visibleStationBatteries.count() &&
+    !c.db.visibleStationMachines.count() &&
+    !c.db.visibleWatchingCameras.count() &&
+    !c.db.visibleBrokenCameras.count() &&
+    !c.db.visibleDrones.count() &&
+    ![...c.db.visibleSalvageContainers.iter()].some(
+      (r) => r.shipId === stationId,
+    ) &&
+    ![...c.db.visibleTractorBeamLinks.iter()].some(
+      (r) => r.shipId === stationId,
+    );
+  assert(
+    clear(stranger),
+    "no station equipment or activity on a stranger's ship",
+  );
+  // The panel exercise has just restored mains. Healthy sections have no
+  // exception rows, but these two reports must survive until departure.
+  assert(visitor.db.visibleStationMachines.count() > 0n);
+  assert(visitor.db.visibleStationBatteries.count() > 0n);
   await shut(false);
   for (const c of [staff, visitor])
     await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
@@ -1088,13 +1122,21 @@ export async function stationStateLeakSmoke(
     ["before", "closed", "danger", "drill", "level", "sinceMs", "stationId"],
     "own_station_state exposes only its columns",
   );
+  assert.equal(
+    stranger.db.ownStationRooms.count(),
+    0n,
+    "no layout from another station",
+  );
   assert.equal(stranger.db.ownStationState.count(), 0n, "nothing elsewhere");
   return {
     /** After they have left, while the shop is still shut. */
     async left() {
       for (const c of [staff, visitor])
         await wait(
-          () => c.db.ownStationState.count() === 0n,
+          () =>
+            c.db.ownStationState.count() === 0n &&
+            c.db.ownStationRooms.count() === 0n &&
+            clear(c),
           "whoever left the station is told no more",
         );
       await wait(
@@ -1132,14 +1174,20 @@ export async function crewPassSmoke(
     return handle;
   };
   const own = await ask(watcher, ["SELECT * FROM own_crew_pass"]);
-  assert.equal(passes(watcher).length, 0);
+  // Shared from the start, without a word from the operator, and off and on again.
+  await wait(() => passes(watcher).length === 1, "a room is shared by itself");
+  turn(false);
+  await wait(
+    () => passes(watcher).length === 0 && raw.count() === 2n,
+    "sharing is off",
+  );
   turn(true);
   await wait(
     () => joined.ready && passes(watcher).length === 1 && raw.count() === 0n,
     "both in shared Wharf",
   );
-  const { pass } = passes(watcher)[0]!;
-  assert.equal(pass, passes(walker)[0]!.pass);
+  // The pass of the one who will leave, in the hands of the one who stays.
+  const { pass } = passes(walker)[0]!;
   const query = (key: string) =>
     "SELECT * FROM room_crew('" + key.replaceAll("'", "''") + "')";
   const stale = await ask(watcher, [query(pass)]);
@@ -1158,7 +1206,8 @@ export async function crewPassSmoke(
       await wait(
         () =>
           watcher.db.roomCrew.count() === 0n &&
-          passes(watcher)[0]?.pass !== pass,
+          passes(watcher).length === 1 &&
+          passes(watcher)[0]!.pass !== pass,
         "old subscription lost the entire room",
       );
       assert.equal(stranger.db.roomCrew.count(), 0n);
@@ -1174,6 +1223,8 @@ export async function crewPassSmoke(
         "crew fallback restored",
       );
       assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+      // The rest of the smoke plays as the game does.
+      turn(true);
       own.unsubscribe();
       wrong.unsubscribe();
       // Keep the joined table listening until the station smoke disconnects.
@@ -1466,4 +1517,124 @@ async function distantCargoSmoke(
       write(`DELETE FROM ${table} WHERE item_id='${item}'`);
     write(`DELETE FROM inventory_container_scope WHERE container_id='${box}'`);
   }
+}
+
+/** Exercise the publisher as well as the materialised views. The fixture
+ * changes only the text in one room. It adds no doors or obstacles to the walk. */
+export async function publishVisibilityStation(
+  c: DbConnection,
+  operator: (name: string, ...args: string[]) => void,
+  planId: string,
+) {
+  const draftId = crypto.randomUUID();
+  const marker = "Visit " + draftId.slice(0, 8);
+  const grant = (revoke: boolean) => {
+    for (const capability of ["developer.inspect", "developer.design"])
+      operator(
+        "operator_set_developer_grant",
+        JSON.stringify(crypto.randomUUID()),
+        JSON.stringify(c.identity!.toHexString()),
+        JSON.stringify(capability),
+        "18446744073709551615",
+        String(revoke),
+      );
+  };
+  const change = (expectedRevision: bigint, change: object) =>
+    c.reducers.developerDraftChange({
+      draftId,
+      operationId: crypto.randomUUID(),
+      expectedRevision,
+      changeJson: JSON.stringify(change),
+    });
+  grant(false);
+  try {
+    await change(0n, {
+      do: "open",
+      kind: "station",
+      name: "Visitor check",
+      design: planId,
+    });
+    await change(1n, {
+      do: "edit",
+      commands: [{ do: "set-room", id: "wharf", patch: { name: marker } }],
+    });
+    await change(2n, { do: "publish" });
+  } finally {
+    grant(true);
+  }
+  const ref = { planId, planRevision: 1000001 };
+  return {
+    revision: ref.planRevision,
+    async shell(visitor: DbConnection, stranger: DbConnection) {
+      const layout = await visitor.procedures.publishedStationPlan(ref);
+      assert(
+        layout.length > 0 && !layout.includes(marker),
+        "the visitor shell has no room text",
+      );
+      assert.equal(
+        await stranger.procedures.publishedStationPlan(ref),
+        "",
+        "no shell before the station is known",
+      );
+    },
+    seesWharf(visitor: DbConnection) {
+      return [...visitor.db.ownStationRooms.iter()].some(
+        (r) => r.roomId === "wharf" && r.contentJson.includes(marker),
+      );
+    },
+  };
+}
+
+/** These rows come from real station guns in the defence smoke. The second
+ * pilot first sees no station, gets permission, then flies out of visual
+ * range while still entitled to the station's route and berth reports. */
+export async function stationGunVisibility(
+  shipId: string,
+  stationId: string,
+  close: DbConnection,
+  other: DbConnection,
+  allow: (yes: boolean) => void,
+  write: (query: string) => string,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const key = "station:" + stationId,
+    barrels = (c: DbConnection) =>
+      [...c.db.visibleShipBarrels.iter()].filter((b) => b.shipId === key),
+    traces = (c: DbConnection) =>
+      [...c.db.visibleShipMountTraces.iter()].filter((b) => b.shipId === key),
+    impacts = (c: DbConnection) =>
+      [...c.db.visibleShieldImpacts.iter()].filter((b) =>
+        b.shipId.startsWith(key + "/"),
+      ),
+    quiet = () =>
+      !barrels(other).length && !traces(other).length && !impacts(other).length,
+    motion = () => other.db.visibleShipMotion.shipId.find(shipId)!;
+  await wait(
+    () => barrels(close).length > 0,
+    "barrels of the station in sight",
+  );
+  assert(quiet(), "a nearby stranger receives no station weapons");
+  allow(true);
+  try {
+    await wait(
+      () => barrels(other).length > 0,
+      "the new tester sees the station guns",
+    );
+    const x = motion().x + 20000;
+    write(
+      `UPDATE ship_world_motion SET x=${x}, cell_x=${spatialCell({ x, y: motion().y }).cellX}, vx=0, vy=0, motion_id=0 WHERE ship_id='${shipId}'`,
+    );
+    await wait(
+      () => Math.abs(motion().x - x) < 1 && quiet(),
+      "a known station out of sight sends no shots, barrel changes or shield hits",
+    );
+    assert(other.db.visibleStations.stationId.find(stationId));
+    assert(barrels(close).length > 0, "the barrels are still there");
+  } finally {
+    allow(false);
+  }
+  await wait(
+    () => !other.db.visibleStations.stationId.find(stationId),
+    "revoking tester access hides the station again",
+  );
 }

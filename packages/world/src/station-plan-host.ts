@@ -10,6 +10,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { visitorStationShell } from "./station-room-views";
 import { placedHere } from "./station-trespass";
 import { changePlanMachines, planMachines } from "./developer-machines";
 import { giveRescueSuit } from "./rescue-suit";
@@ -30,7 +31,8 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
-import { freeStationSpot } from "@sidereal/sim/station-walk";
+import { hatchBehind, hatchFront } from "@sidereal/sim/station-airlock";
+import { freeStationSpot, outOfWall } from "@sidereal/sim/station-walk";
 import {
   inUse,
   onlyPeopleDiffer,
@@ -620,9 +622,7 @@ export function leaveStation(ctx: Context) {
     plan &&
     !shuttleStop(plan, { deck: visit.deck, x: actor.localX, y: actor.localY })
   )
-    fail(
-      "The shuttle to your ship leaves from the berth boards. Reload the page if you do not see it there",
-    );
+    fail("The shuttle to your ship leaves from the departures boards");
   requireFree(ctx, actor);
   if (!returnToShip(ctx, actor.id))
     fail("Your ship has no room for you, or is not there any more");
@@ -733,8 +733,12 @@ export function stepStationActor(
             ? visit.revision
             : visit.revision + 1n,
       });
-      // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
-      if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+      // Onto a stair, into a lift, a hangar or to another deck: they see other rooms from the same spot.
+      if (
+        next.deck !== visit.deck ||
+        next.linkId !== visit.linkId ||
+        hangarId !== place.hangarId
+      )
         syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
     }
   }
@@ -790,6 +794,14 @@ export function walkStationFloor(
   return micros;
 }
 
+/** Inside of the hatch behind which this place is. */
+function behindHatch(
+  { station: { plan }, deck }: NonNullable<ReturnType<typeof stationPlace>>,
+  [x, y]: readonly [number, number],
+) {
+  const hatch = hatchBehind(plan, { deck, x, y });
+  return hatch && hatchFront(plan, hatch);
+}
 function sweepStation(
   ctx: Context,
   actor: Actor,
@@ -806,19 +818,26 @@ function sweepStation(
       position,
       STATION_BODY_RADIUS_M,
     );
-  // Like a ship deck: an unsupported body stays where it is.
-  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return;
+  // Like a ship deck: an unsupported body stays where it is. One that is a little inside a wall
+  // comes out of it first, and one whose collar is gone with its ship stands inside of the hatch.
+  const free = canOccupyDeck(frame, start, STATION_BODY_RADIUS_M),
+    out = free
+      ? undefined
+      : (outOfWall(frame, position) ?? behindHatch(place, position));
+  if (!free && !out) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
-  const to = over
-    ? over(frame, position)
-    : walkDeckCircle(
-        frame,
-        start,
-        [command.dx * reach, command.dy * reach],
-        STATION_BODY_RADIUS_M,
-      ).position;
+  const to =
+    out ??
+    (over
+      ? over(frame, position)
+      : walkDeckCircle(
+          frame,
+          start,
+          [command.dx * reach, command.dy * reach],
+          STATION_BODY_RADIUS_M,
+        ).position);
   if (!to) return;
   const [localX, localY] = to;
   // Through the inner door of the lock everybody comes into the hangar of their own ship.
@@ -915,7 +934,7 @@ export function publishedStationPlanForCaller(
         host.planId === args.planId && host.planRevision === args.planRevision,
     )
   ) {
-    return canonical;
+    return visitorStationShell(canonical);
   }
   return "";
 }

@@ -1,13 +1,15 @@
 /** Draws the machines of one line together (#1402). What stands still becomes one mesh for
- * each material of the whole line. A part that moves, or a lamp, is drawn once for all
- * machines that have the same one, each at its own place and in its own pose.
+ * each material of the whole line. Parts that move, and lamps, are drawn together too: all of
+ * one finish on the joints of one mesh, or one shape for all machines that have it,
+ * whichever takes fewer draws. Each keeps its own place and its own pose.
  *
  * The meshes of the machines stay where they are, for picking and for the outline of one
  * machine, but no camera draws them. */
 import { Bone } from "@babylonjs/core/Bones/bone";
 import { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -121,8 +123,36 @@ function bindPiece(group: JointGroup, data: VertexData, pose: Pose) {
   data.matricesWeights = weights;
   group.data.push(data);
 }
+/** Joints of one mesh; so many also fit without a texture for them. */
+const JOINTS = 32,
+  /** Copies of one shape share their triangles, joined pieces do not. */
+  MOST_JOINED_VERTICES = 40_000;
 const hidden = Matrix.Scaling(0, 0, 0);
-function animateGroup(mesh: Mesh, group: JointGroup) {
+type Reach = readonly [Vector3, Vector3];
+/** All machines of a line, with room for what moves, in the frame of the line. */
+function reachOf(
+  root: TransformNode,
+  machines: readonly { meshes: Mesh[] }[],
+): Reach {
+  const least = new Vector3(Infinity, Infinity, Infinity),
+    most = least.negate(),
+    toRoot = root.computeWorldMatrix(true).clone().invert(),
+    corner = new Vector3();
+  for (const { meshes } of machines)
+    for (const mesh of meshes) {
+      const at = mesh.computeWorldMatrix(true).multiply(toRoot);
+      for (const v of mesh.getBoundingInfo().boundingBox.vectors) {
+        Vector3.TransformCoordinatesToRef(v, at, corner);
+        least.minimizeInPlace(corner);
+        most.maximizeInPlace(corner);
+      }
+    }
+  return [
+    least.addInPlaceFromFloats(-1, -1, -1),
+    most.addInPlaceFromFloats(1, 1, 1),
+  ];
+}
+function animateGroup(mesh: Mesh, group: JointGroup, reach: Reach) {
   const skeleton = new Skeleton(
     mesh.name,
     String(mesh.uniqueId),
@@ -134,7 +164,7 @@ function animateGroup(mesh: Mesh, group: JointGroup) {
   }));
   mesh.skeleton = skeleton;
   mesh.numBoneInfluencers = 1;
-  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.setBoundingInfo(new BoundingInfo(...reach));
   return {
     mesh,
     update() {
@@ -166,6 +196,10 @@ export function batchMachines(
   const poses: Pose[] = [];
   const byFinish = new Map<string, JointGroup>();
   const groups: JointGroup[] = [];
+  const looseByFinish = new Map<
+    string,
+    { pieces: { mesh: Mesh; pose: Pose }[]; joined: boolean }
+  >();
   for (const { meshes, moves, articulated } of machines) {
     // Parts of one node move as one.
     const ofNode = new Map<unknown, Pose>();
@@ -186,34 +220,52 @@ export function batchMachines(
           ofNode.set(node, pose);
           poses.push(pose);
         }
-        if (articulated) {
-          let group = byFinish.get(looks);
-          if (
-            !group ||
-            (group.joints.size === 32 && !group.joints.has(known))
-          ) {
-            group = { like: mesh, data: [], joints: new Map() };
-            groups.push(group);
-            byFinish.set(looks, group);
-          }
-          bindPiece(group, VertexData.ExtractFromMesh(mesh, true, true), known);
-          mesh.layerMask = 0;
-          continue;
-        }
-        const { key, corner } = shapeOf(mesh);
-        const group = moving.get(key + looks) ?? { like: mesh, copies: [] };
-        moving.set(key + looks, group);
-        const from = shapeOf(group.like).corner;
-        const [x, y, z] = corner.map((v, i) => v - from[i]!);
-        group.copies.push({
-          pose: known,
-          shift: Matrix.Translation(x!, y!, z!),
-        });
+        const loose = looseByFinish.get(looks) ?? { pieces: [], joined: false };
+        looseByFinish.set(looks, loose);
+        loose.pieces.push({ mesh, pose: known });
+        loose.joined ||= !!articulated;
       }
       // Never drawn itself, only its outline.
       mesh.layerMask = 0;
     }
   }
+  // Moving pieces of one finish: once for each shape, or all together on joints,
+  // whichever takes fewer draws.
+  for (const [looks, { pieces, joined }] of looseByFinish) {
+    const shapesHere = new Set(pieces.map(({ mesh }) => shapeOf(mesh).key)),
+      posesHere = new Set(pieces.map(({ pose }) => pose)),
+      vertices = pieces.reduce((n, { mesh }) => n + mesh.getTotalVertices(), 0);
+    if (
+      joined ||
+      (vertices <= MOST_JOINED_VERTICES &&
+        shapesHere.size > Math.ceil(posesHere.size / JOINTS))
+    ) {
+      let group: JointGroup | undefined;
+      for (const { mesh, pose } of pieces) {
+        if (
+          !group ||
+          (group.joints.size === JOINTS && !group.joints.has(pose))
+        ) {
+          group = { like: mesh, data: [], joints: new Map() };
+          groups.push(group);
+          byFinish.set(looks, group);
+        }
+        bindPiece(group, VertexData.ExtractFromMesh(mesh, true, true), pose);
+      }
+      continue;
+    }
+    for (const { mesh, pose } of pieces) {
+      const { key, corner } = shapeOf(mesh);
+      const group = moving.get(key + looks) ?? { like: mesh, copies: [] };
+      moving.set(key + looks, group);
+      const from = shapeOf(group.like).corner;
+      const [x, y, z] = corner.map((v, i) => v - from[i]!);
+      group.copies.push({ pose, shift: Matrix.Translation(x!, y!, z!) });
+    }
+  }
+  // Nor is it in the list of the scene, which many steps walk in every frame.
+  for (const { meshes } of machines)
+    for (const mesh of meshes) scene.removeMesh(mesh);
   const make = (name: string, like: Mesh, data: VertexData) => {
     const mesh = new Mesh(name, scene);
     data.applyToMesh(mesh);
@@ -228,7 +280,7 @@ export function batchMachines(
   const fixed: Pose = { at: Matrix.Identity(), steps: [], shown: true };
   for (const [looks, group] of byFinish) {
     const body = still.get(looks);
-    if (!body || group.joints.size >= 32) continue;
+    if (!body || group.joints.size >= JOINTS) continue;
     const vertices = body.data.reduce((n, d) => n + d.positions!.length / 3, 0);
     if (vertices > 8192) continue;
     for (const data of body.data) bindPiece(group, data, fixed);
@@ -241,6 +293,7 @@ export function batchMachines(
       rest.length ? (first!.merge(rest) as VertexData) : first!,
     ),
   );
+  const reach = reachOf(root, machines);
   const joints = groups.map((group) => {
     const [first, ...rest] = group.data;
     const mesh = make(
@@ -248,7 +301,7 @@ export function batchMachines(
       group.like,
       rest.length ? first!.merge(rest, true) : first!,
     );
-    return animateGroup(mesh, group);
+    return animateGroup(mesh, group, reach);
   });
   const parts = [...moving.values()].map(({ like, copies }) => ({
     batch: new Batch(

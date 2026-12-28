@@ -49,6 +49,10 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   ui.hits[0]!.action?.();
   expect(patch).toHaveBeenCalledWith("cell-1");
 
+  // Out of reach it says that hands can do it.
+  draw({ items: [{ ...fault("worst"), far: true }] });
+  expect(words.mock.calls.map(([text]) => text)).toContain("Go close to patch");
+
   // Little room: fewer rows, and the plate stays inside.
   const small = draw({ items }, 130);
   expect(small.r!.h).toBeLessThanOrEqual(130);
@@ -74,7 +78,7 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   // What they wait for is read to its end, in more lines than one.
   const short = draw({ items, drones } as never).r!.h,
     detail =
-      "Waiting for 1124 Copper cathode and 4 more: sold at the metal exchange of the station.";
+      "1124 Security officer gloves and 24 more — craft from Armour lining and Pressure seal, by hand or in a workshop of the station.";
   expect(
     draw({ items, drones: { ...drones, detail, waiting: true } } as never).r!.h,
   ).toBeGreaterThan(short);

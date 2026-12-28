@@ -1581,9 +1581,21 @@ export function scannersSee(
 }
 const partGone = ({ db }: Context, shipId: string, mountId: string) =>
   (db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.hp ?? 1) <= 0;
-/** A gun that still works has a round for its next shot. Without power there is no telling: true. */
+/** A captain loses its firing solution with the last dish. A temporary
+ * power cut, or a design that never carried a dish, is not a lost part. */
+function lostScanners(ctx: Context, rig: Rig) {
+  let fitted = false;
+  for (const arc of rig.arcs) {
+    if (!rig.installed(arc.mount)?.sensor || arc.rangeM <= 0) continue;
+    if (!partGone(ctx, rig.shipId, arc.mount)) return false;
+    fitted = true;
+  }
+  return fitted;
+}
+/** Can a computer captain still put a round on target? Without power there is no telling. */
 export function gunsLoaded(ctx: Context, shipId: string) {
   const rig = loadRig(ctx, shipId);
+  if (rig && lostScanners(ctx, rig)) return false;
   return (
     !rig ||
     rig.arcs.some(
@@ -1616,7 +1628,8 @@ export function fireAtPart(
     );
   if (!guns.length || isShipLockedInTransit(db, shipId)) return;
   const rig = loadRig(ctx, shipId);
-  if (!rig) return;
+  // A shot may fall between the hit and the captain's next decision.
+  if (!rig || lostScanners(ctx, rig)) return;
   let field: ReturnType<typeof fieldAround> | null = null;
   const look = () => {
     if (field !== null) return field;

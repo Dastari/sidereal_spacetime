@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { setMeshRole } from "./mesh-roles";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -123,8 +125,11 @@ export function createHolographicDisc(
   const material = new ShaderMaterial(
     "portrait-holographic-light",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
       uniforms: ["worldViewProjection", "time", "motion", "reflectionEnabled"],
       samplers: ["reflectionSampler"],
@@ -218,3 +223,75 @@ export function createHolographicDisc(
     },
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying vUV: vec2f;
+varying vClip: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vUV = vertexInputs.uv;
+  vertexOutputs.vClip = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+  vertexOutputs.position = vertexOutputs.vClip;
+}`,
+  fragmentSource: /* wgsl */ `
+varying vUV: vec2f;
+varying vClip: vec4f;
+uniform time: f32;
+uniform motion: f32;
+uniform reflectionEnabled: f32;
+var reflectionSamplerSampler: sampler;
+var reflectionSampler: texture_2d<f32>;
+const PI: f32 = 3.14159265359;
+const TAU: f32 = 6.28318530718;
+fn ring(r: f32, radius: f32, width: f32) -> f32 {
+  let d = abs(r - radius);
+  return 1.0 - smoothstep(width * .4, width * 1.7, d);
+}
+fn arc(angle: f32, start: f32, span: f32) -> f32 {
+  let a = ((angle - start + TAU * 4.0) - (TAU) * floor((angle - start + TAU * 4.0) / (TAU)));
+  return smoothstep(0.0, .024, a) * (1.0 - smoothstep(span - .024, span, a));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = (fragmentInputs.vUV - .5) * 2.0;
+  let r = length(p);
+  let a = atan2(p.y, p.x);
+  if (r > 1.0) { discard; }
+  let t = uniforms.time * uniforms.motion;
+  var thin: f32 = ring(r, .752, .0035) * .5 + ring(r, .78, .0038) * .8;
+  thin += ring(r, .61, .0028) * .55 + ring(r, .405, .0027) * .4;
+  let broken = arc(a, t * .085, .9) + arc(a, t * .085 + 2.12, 1.15) + arc(a, t * .085 + 4.35, .8);
+  var bright: f32 = ring(r, .704, .007) * broken;
+  bright += ring(r, .535, .006) * (arc(a, -t * .12 + .25, .84) + arc(a, -t * .12 + 3.2, .84));
+  bright += ring(r, .817, .004) * (arc(a, .25, 1.25) + arc(a, PI + .25, 1.25));
+  let tickAngle = abs(fract((a + PI) / TAU * 72.0) - .5);
+  var ticks: f32 = (1.0 - smoothstep(.075, .15, tickAngle)) * smoothstep(.835, .84, r) * (1.0 - smoothstep(.864, .87, r));
+  let majorAngle = abs(fract((a + PI) / TAU * 12.0) - .5);
+  ticks += (1.0 - smoothstep(.017, .037, majorAngle)) * smoothstep(.79, .795, r) * (1.0 - smoothstep(.888, .894, r));
+  let sweepAngle = ((a - t * .18 + TAU * 4.0) - (TAU) * floor((a - t * .18 + TAU * 4.0) / (TAU)));
+  let sweep = exp(-sweepAngle * 9.0) * smoothstep(.3, .4, r) * (1.0 - smoothstep(.7, .76, r)) * .16;
+  let filamentRadius = .66 + .008 * sin(a * 41.0 - t * 2.2) + .004 * sin(a * 97.0 + t * .8);
+  let gate = arc(a, t * .21 + 1.7, .58) * (uniforms.motion * .7 + .3);
+  let filament = ring(r, filamentRadius, .0023) * gate;
+  var glow: f32 = exp(-pow((r - .714) / .065, 2.0)) * .13;
+  glow += exp(-pow((r - .54) / .038, 2.0)) * .07;
+  let surface = exp(-r * r * 5.4) * .065;
+  let ink = clamp(thin + bright + ticks * .7 + filament * .9, 0.0, 1.0);
+  var alpha: f32 = clamp(ink * .88 + glow + surface + sweep, 0.0, .95);
+  let blue = vec3f(.025, .42, .95);
+  let cyan = vec3f(.13, .88, 1.0);
+  var color: vec3f = mix(blue, cyan, clamp(ink * .8 + filament * .4, 0.0, 1.0));
+  let reflectionUV = fragmentInputs.vClip.xy / fragmentInputs.vClip.w * .5 + .5;
+  var reflected: vec4f = vec4f(0.0);
+  if (uniforms.reflectionEnabled > 0.0) { reflected = textureSample(reflectionSampler, reflectionSamplerSampler, reflectionUV); }
+  let reflection = reflected.a * (1.0 - smoothstep(.28, .7, r)) * .13 * uniforms.reflectionEnabled;
+  color = mix(color, reflected.rgb * vec3f(.3, .72, 1.0), reflection / (alpha + reflection + .001));
+  alpha = clamp(alpha + reflection, 0.0, .95);
+  if (alpha < .001) { discard; }
+  fragmentOutputs.color = vec4f(color, alpha);
+}`,
+};

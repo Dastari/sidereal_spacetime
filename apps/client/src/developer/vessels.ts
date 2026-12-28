@@ -8,6 +8,7 @@
  */
 import {
   createDeveloperNameDialog,
+  createDeveloperWordsDialog,
   createDeveloperReview,
   createDeveloperVessels,
   type DeveloperBarProps,
@@ -46,6 +47,7 @@ import {
 import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import { roomRows } from "@sidereal/sim/station-dress";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { lookLabel } from "@sidereal/sim/ship-look";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import {
   canonicalStationPlanJson,
@@ -72,7 +74,16 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import {
+  VESSEL_ABOUT_MAX,
+  type VesselAbout,
+  type VesselAboutCommand,
+} from "@sidereal/sim/vessel-draft";
 import type { VesselLineCommand } from "@sidereal/sim/vessel-lines";
+import {
+  wallButtons,
+  type VesselFittingCommand,
+} from "@sidereal/sim/vessel-fittings";
 import { bringStation, stationsBehind } from "./bring-station";
 import type { StationSpot } from "./spot";
 import {
@@ -100,6 +111,7 @@ import {
   type StationSelection,
 } from "./vessels-station";
 import { createStationDesigner } from "./station-designer";
+import { createDesignFittings } from "./vessel-fittings";
 import { createDesignLines, unjoined } from "./vessel-lines";
 import {
   openDraftWalk,
@@ -180,14 +192,44 @@ const fmtKN = (n: number) => `${Math.round(n / 1000)} kN`;
 const fmtPos = (at: readonly [number, number]) =>
   `(${at[0].toFixed(1)}, ${at[1].toFixed(1)})`;
 
+/** How many changes a draft holds, without those taken back. */
+const stepCount = (steps: readonly { readonly undone?: boolean }[]) => {
+  const count = steps.filter((s) => !s.undone).length;
+  return `${count} ${count === 1 ? "step" : "steps"}`;
+};
 const fmtSigned = (delta: number, unit: string, digits = 1) => {
   if (Math.abs(delta) < Math.pow(10, -(digits + 1))) return undefined;
   const sign = delta > 0 ? "+" : "";
   return `${sign}${delta.toFixed(digits)} ${unit}`;
 };
 
-/** Pure comparison between a published ship design and a working draft. */
+/** The server writes the fields of a design in another order than its author did. */
+const written = (value: unknown) =>
+  JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === "object" && !Array.isArray(part)
+      ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : part,
+  );
+const compared = new WeakMap<
+  ShipPrefabDocumentV1,
+  { before?: ShipPrefabDocumentV1; revision: string; said: VesselComparison }
+>();
+/** Between a published ship design and a working draft. The room asks for it at every picture. */
 export function vesselComparison(
+  before: ShipPrefabDocumentV1 | undefined,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): VesselComparison {
+  const { revision } = catalog,
+    last = compared.get(after);
+  if (last?.before === before && last?.revision === revision) return last!.said;
+  const said = compareVessels(before, after, catalog);
+  compared.set(after, { before, revision, said });
+  return said;
+}
+function compareVessels(
   before: ShipPrefabDocumentV1 | undefined,
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -275,10 +317,10 @@ export function vesselComparison(
       before: before.role || "—",
       after: after.role || "—",
     });
+    lines.push(`Changes the role to ${after.role || "none"}`);
   }
 
-  const newLines =
-    JSON.stringify(before.serviceLines) !== JSON.stringify(after.serviceLines);
+  const newLines = written(before.serviceLines) !== written(after.serviceLines);
   if (newLines) {
     const said = ({ serviceLines }: ShipPrefabDocumentV1) =>
       serviceLines ? `${serviceLines.length} laid by hand` : "Standard lines";
@@ -293,17 +335,112 @@ export function vesselComparison(
     );
   }
 
-  const totalDiffs =
-    (newLines ? 1 : 0) +
-    order.goesIn.length +
-    order.comesOut.length +
-    order.moves.length +
-    (before.name !== after.name ? 1 : 0) +
-    (before.role !== after.role ? 1 : 0);
+  const tell = (item: ChangeItem, line: string) => {
+      changes.push(item);
+      lines.push(line);
+    },
+    differ = (what: (d: ShipPrefabDocumentV1) => unknown) =>
+      written(what(before)) !== written(what(after)),
+    sBefore = prefabStats(before, catalog),
+    sAfter = prefabStats(after, catalog),
+    squareM = (n: number) => `${Math.round(n)} m²`,
+    made = "Hull and rooms";
+  if (differ((d) => d.volumes))
+    tell(
+      {
+        ...{ id: "hull", group: made, label: "Shape of the hull" },
+        before: squareM(sBefore.hullAreaM2),
+        after: squareM(sAfter.hullAreaM2),
+      },
+      `Changes the hull from ${squareM(sBefore.hullAreaM2)} to ${squareM(sAfter.hullAreaM2)}`,
+    );
+  const had = new Map(before.rooms.map((r) => [r.id, r])),
+    has = new Set(after.rooms.map((r) => r.id));
+  for (const room of after.rooms) {
+    const old = had.get(room.id),
+      label = nameText(room.label);
+    if (!old)
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Added ${label}` },
+        `Adds the room ${label}`,
+      );
+    else if (written(old) !== written(room))
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Changed ${label}` },
+        `Changes the room ${label}`,
+      );
+  }
+  for (const room of before.rooms)
+    if (!has.has(room.id)) {
+      const label = nameText(room.label);
+      tell(
+        { id: `room:${room.id}`, group: made, label: `Removed ${label}` },
+        `Removes the room ${label}`,
+      );
+    }
+  if (differ((d) => d.logic))
+    tell(
+      {
+        ...{ id: "buttons", group: made, label: "Wall buttons" },
+        before: String(wallButtons(before, catalog).length),
+        after: String(wallButtons(after, catalog).length),
+      },
+      "Changes wall buttons or the doors they open",
+    );
+  if (differ((d) => d.skylights))
+    tell(
+      {
+        ...{ id: "skylights", group: made, label: "Skylights" },
+        before: String(before.skylights.length),
+        after: String(after.skylights.length),
+      },
+      "Changes the skylights",
+    );
+  if (differ((d) => d.edges))
+    tell(
+      { id: "walls", group: made, label: "Walls and doors changed" },
+      "Changes walls and doors",
+    );
+  // A new name is told as one already.
+  const look = (order.look ?? []).filter(
+    (l) => l !== "lettering" || differ((d) => d.markings),
+  );
+  if (look.length)
+    tell(
+      { id: "look", group: "Design", label: lookLabel(look) },
+      `${lookLabel(look)} for ships of this design`,
+    );
+  if (order.modules)
+    tell(
+      { id: "modules", group: "Design", label: "Nose, wings or drive changed" },
+      "Changes the nose, wings or drive",
+    );
+  if (before.faction !== after.faction)
+    tell(
+      {
+        ...{ id: "meta:faction", group: "Design", label: "Maker" },
+        ...{ before: before.faction || "—", after: after.faction || "—" },
+      },
+      `Changes the maker to ${after.faction || "none"}`,
+    );
+  if (before.description !== after.description)
+    tell(
+      { id: "meta:description", group: "Design", label: "New description" },
+      "Changes the description",
+    );
+  // Whatever has no words of its own yet is still a change that can be published.
+  if (
+    !changes.length &&
+    differ((d) => ({ ...d, id: "", name: "", revision: 0 }))
+  )
+    tell(
+      { id: "other", group: "Design", label: "Other parts of the design" },
+      "Changes other parts of the design",
+    );
+
+  const totalDiffs = changes.length;
 
   if (totalDiffs > 0) {
-    const sBefore = prefabStats(before, catalog);
-    const sAfter = prefabStats(after, catalog);
     const massDelta = (sAfter.massKg - sBefore.massKg) / 1000;
     if (Math.abs(massDelta) >= 0.05) {
       changes.push({
@@ -419,6 +556,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   const screen = createDeveloperVessels(ui, "dev-vessels"),
     toasts = createToasts(ui, "dev-vessels-notes"),
     renameDialog = createDeveloperNameDialog(ui, "dev-vessels-rename"),
+    aboutDialog = createDeveloperWordsDialog(ui, "dev-vessels-about"),
     publishReview = createDeveloperReview(ui, "dev-vessels-publish"),
     files = host.files ?? browserFiles("Ship design"),
     catalog = defaultPrefabComponentCatalog();
@@ -440,6 +578,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     busy = false,
     publishing = false,
     renaming = "";
+  let about: VesselAbout | undefined;
 
   // Active shared 3D bench state (when developer clicked "Open on 3D bench")
   let bench: ShipBench | undefined,
@@ -458,20 +597,22 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     title: string,
     error?: unknown,
     tone: "warning" | "success" = "warning",
-    next?: { detail: string; label: string; run: () => void },
+    next?: { detail: string; label?: string; run?: () => void },
   ) => {
     toasts.push({
       tone,
       title,
       detail: error ? errMessage(error) : next?.detail,
       duration: next ? 12000 : 5000,
-      ...(next ? { action: { label: next.label, run: next.run } } : {}),
+      ...(next?.label && next.run
+        ? { action: { label: next.label, run: next.run } }
+        : {}),
     });
     bench?.toasts.push({
       tone,
       title,
-      detail: error ? errMessage(error) : undefined,
-      duration: 5000,
+      detail: error ? errMessage(error) : next?.detail,
+      duration: next ? 12000 : 5000,
     });
     ui.invalidate();
     bench?.ui.invalidate();
@@ -515,8 +656,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     let designKey = detail.from || detail.document.id;
     if (designKey.startsWith("bp:")) {
       const exact = designs.find((d) => d.id === designKey);
-      if (exact) return exact;
-      designKey = detail.document.id;
+      designKey = exact?.designId || detail.document.id;
     } else if (designKey.startsWith("ship:")) {
       designKey = detail.document.id;
     }
@@ -677,9 +817,12 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         if (!got || selectedKey !== key) return;
         clearSelectionState(got.id);
         draftDetail = got;
-        baselineDoc = got.from
-          ? await loadBaseline(got.from, got.document.id)
-          : undefined;
+        // What this design is published as now; only without one, what the draft was made from.
+        const published = latestPublishedFor(got)?.id;
+        baselineDoc =
+          published || got.from
+            ? await loadBaseline(published ?? got.from, got.document.id)
+            : undefined;
         trouble = "";
       } catch (error) {
         if (selectedKey === key) trouble = errMessage(error);
@@ -773,7 +916,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     draftId: string,
     expectedRevision: bigint,
     change:
-      | DraftChange<ShipPrefabDocumentV1, VesselCommand | VesselLineCommand>
+      | DraftChange<
+          ShipPrefabDocumentV1,
+          | VesselCommand
+          | VesselLineCommand
+          | VesselFittingCommand
+          | VesselAboutCommand
+        >
       | DraftChange<StationPlan, StationCommand>,
     operationId = freshUuid(),
   ) => {
@@ -1036,26 +1185,41 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   };
 
   // ------------------------------------------------- pipes and cables
-  let underFloor: ReturnType<typeof createDesignLines> | undefined, room: Rect;
+  /** One of the two plans of the draft, over the room. */
+  let underFloor:
+      | ReturnType<typeof createDesignLines | typeof createDesignFittings>
+      | undefined,
+    room: Rect;
   const closeLines = () => {
     underFloor = undefined;
     ui.invalidate();
   };
-  const openLines = () => {
+  const planHost = (wrong: string) => {
     const done = () => draftDetail?.steps.filter((s) => !s.undone).length ?? 0,
       before = done();
-    underFloor = createDesignLines({
+    return {
       ...{ catalog, busy: () => busy, close: closeLines },
       ...{ document: () => draftDetail?.document, bounds: () => room },
       changed: () => ui.invalidate(),
       // Only what was done here, not the steps from before.
       undo: () =>
         done() > before && !busy ? () => void doStep("undo") : undefined,
-      step: (command) => void layStep(command),
-    });
+      step: (command: VesselLineCommand | VesselFittingCommand) =>
+        void planStep(command, wrong),
+    };
+  };
+  const openLines = () => {
+    underFloor = createDesignLines(planHost("The line could not be laid"));
     ui.invalidate();
   };
-  const layStep = async (command: VesselLineCommand) => {
+  const openFittings = () => {
+    underFloor = createDesignFittings(planHost("That could not be changed"));
+    ui.invalidate();
+  };
+  const planStep = async (
+    command: VesselLineCommand | VesselFittingCommand,
+    wrong: string,
+  ) => {
     if (!draftDetail || busy) return;
     const { id, revision } = draftDetail;
     busy = true;
@@ -1066,7 +1230,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       });
       await refresh(`draft:${id}`);
     } catch (error) {
-      say("The line could not be laid", error);
+      say(wrong, error);
     } finally {
       busy = false;
       ui.invalidate();
@@ -1088,6 +1252,34 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       say("Draft renamed", undefined, "success");
     } catch (error) {
       say("Could not rename draft", error);
+    } finally {
+      busy = false;
+      ui.invalidate();
+    }
+  };
+
+  const askAbout = () => {
+    if (!draftDetail) return;
+    const { role, faction, description } = draftDetail.document;
+    about = { role, faction, description };
+    aboutDialog.open();
+    ui.invalidate();
+  };
+  const saveAbout = async () => {
+    const target = draftDetail,
+      words = about;
+    if (!target || !words || busy) return;
+    busy = true;
+    ui.invalidate();
+    try {
+      await sendDraftChange(target.id, BigInt(target.revision), {
+        do: "edit",
+        commands: [{ do: "about", ...words }],
+      });
+      await refresh(`draft:${target.id}`);
+      say("The design says it now", undefined, "success");
+    } catch (error) {
+      say("Could not change the words of the design", error);
     } finally {
       busy = false;
       ui.invalidate();
@@ -1289,9 +1481,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       benchReview?.close();
       await refresh(`draft:${current.id}`);
       say(
-        `Saved ${formatStationRevision(nextRev)} of ${nameText(current.document.name)}`,
+        `Published rev ${nextRev} of ${nameText(current.document.name)}`,
         undefined,
         "success",
+        {
+          detail:
+            "No ship has changed yet. Choose a ship under World to give it this design",
+        },
       );
     } catch (error) {
       say("Publish failed", error);
@@ -1718,6 +1914,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
           { id: "id", label: "ID", kind: "fact", value: doc.id },
           { id: "role", label: "Role", kind: "fact", value: doc.role || "—" },
           {
+            ...{ id: "faction", label: "Maker", kind: "fact" as const },
+            value: doc.faction || "—",
+          },
+          {
             id: "size",
             label: "Size class",
             kind: "fact",
@@ -1774,6 +1974,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         publishReview.close();
         return true;
       }
+      if (aboutDialog.isOpen()) {
+        aboutDialog.close();
+        return true;
+      }
       if (renameDialog.isOpen()) {
         renameDialog.close();
         return true;
@@ -1790,7 +1994,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       return designer.stop();
     },
     key: (e: KeyboardEvent) =>
-      !publishReview.isOpen() && !renameDialog.isOpen() && designer.key(e),
+      !publishReview.isOpen() &&
+      !renameDialog.isOpen() &&
+      !aboutDialog.isOpen() &&
+      designer.key(e),
     badge: (): Pick<DeveloperBarProps, "world" | "access"> => ({
       world: {
         label:
@@ -1986,7 +2193,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               isStationDraft ? stationDraftDetail!.name : plan.name,
             ).toUpperCase(),
             detail: isStationDraft
-              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stationDraftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Station draft · ${stationDraftDetail!.dropped ? "Removed · " : ""}rev ${stationDraftDetail!.revision} · ${stepCount(stationDraftDetail!.steps)}`
               : selectedStationDesign?.detail ||
                 `Station plan · rev ${plan.revision}`,
             badge: isStationDraft
@@ -2160,6 +2367,11 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                     ...{ icon: iconPainter("route"), action: openLines },
                   },
                   {
+                    ...{ id: "fittings", label: "Buttons and skylights" },
+                    ...{ text: true, icon: iconPainter("door-open") },
+                    action: openFittings,
+                  },
+                  {
                     id: "rename",
                     label: "Rename",
                     text: true,
@@ -2169,6 +2381,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                       renameDialog.open();
                       ui.invalidate();
                     },
+                  },
+                  {
+                    ...{ id: "about", label: "Role and text", text: true },
+                    ...{ icon: iconPainter("info"), action: askAbout },
                   },
                 ]
               : []),
@@ -2264,7 +2480,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
             : "VESSELS",
           detail: activeDetail
             ? isDraft
-              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${draftDetail!.steps.filter((s) => !s.undone).length} steps`
+              ? `Draft · ${draftDetail!.dropped ? "Removed · " : ""}rev ${draftDetail!.revision} · ${stepCount(draftDetail!.steps)}`
               : selectedDesign?.detail || "Published ship design"
             : "Open any published ship design as a draft",
           badge: activeDetail
@@ -2408,6 +2624,25 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
           ui.invalidate();
         },
         accept: () => void doRename(renaming),
+        closed: () => ui.invalidate(),
+      });
+      const field = (id: keyof VesselAbout, label: string, long = false) => ({
+        ...{ id, label, long, max: VESSEL_ABOUT_MAX[id] },
+        value: about?.[id] ?? "",
+        change: (value: string) => {
+          if (about) about = { ...about, [id]: value };
+          ui.invalidate();
+        },
+      });
+      aboutDialog.draw({
+        title: "What the design says",
+        fields: [
+          field("role", "Role"),
+          field("faction", "Maker"),
+          field("description", "Description", true),
+        ],
+        acceptLabel: "Save",
+        accept: () => void saveAbout(),
         closed: () => ui.invalidate(),
       });
       toasts.draw();

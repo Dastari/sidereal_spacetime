@@ -19,6 +19,8 @@ export interface DesignerPart {
   readonly picture?: string;
   /** Why it cannot be taken now, in a few words. */
   readonly off?: string;
+  /** What has to come first: pressing the part takes this in the hand, so nobody has to look for it. */
+  readonly first?: string;
 }
 export interface DesignerPartGroup {
   readonly id: string;
@@ -110,7 +112,8 @@ export function createDesignerShelf(ui: CanvasUI) {
           labelOf: (row) =>
             row.kind === "part" ? row.part.name : row.group.label,
           isHeading: (row) => row.kind !== "part",
-          isDisabled: (row) => row.kind === "part" && !!row.part.off,
+          isDisabled: (row) =>
+            row.kind === "part" && !!row.part.off && !row.part.first,
           describe: (row) =>
             row.kind === "part"
               ? {
@@ -128,7 +131,9 @@ export function createDesignerShelf(ui: CanvasUI) {
           mode: "single",
           selected: new Set(p.picked ? [p.picked] : []),
           activateOnClick: true,
-          onActivate: (row) => row.kind === "part" && p.pick(row.part.id),
+          onActivate: (row) =>
+            row.kind === "part" &&
+            p.pick((row.part.off && row.part.first) || row.part.id),
           status: rows.length
             ? undefined
             : { kind: "empty", title: "No part has this name" },

@@ -35106,7 +35106,7 @@
     "group": "Interiors",
     "category": "Conveyors",
     "path": "/assets/factory/conveyor/r003/stock-2.glb",
-    "triangles": 26145,
+    "triangles": 26351,
     "materials": ["stock"]
   },
   {
@@ -53979,6 +53979,45 @@
   {
     "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.crystal",
+    "name": "Bay ore crystal",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 727,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.crystal"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.ice",
+    "name": "Bay ore ice",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 727,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.ice"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.iron",
+    "name": "Bay ore iron",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 725,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.iron"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
     "id": "station/furnish-r008/cargo/cage.2",
     "name": "Cage 2",
     "group": "Interiors",
@@ -54096,6 +54135,58 @@
   {
     "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
+    "id": "station/furnish-r008/cargo/mark.arrow.2",
+    "name": "Mark arrow 2",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 6,
+    "piece": {
+      "set": "station",
+      "id": "mark.arrow.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.bay.3",
+    "name": "Mark bay 3",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 50,
+    "piece": {
+      "set": "station",
+      "id": "mark.bay.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.cross.4",
+    "name": "Mark cross 4",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 20,
+    "piece": {
+      "set": "station",
+      "id": "mark.cross.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.line.4",
+    "name": "Mark line 4",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 4,
+    "piece": {
+      "set": "station",
+      "id": "mark.line.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
     "id": "station/furnish-r008/cargo/pallet",
     "name": "Pallet",
     "group": "Interiors",
@@ -54130,6 +54221,19 @@
     "piece": {
       "set": "station",
       "id": "trolley"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/case.cups.2",
+    "name": "Case cups 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 1832,
+    "piece": {
+      "set": "station",
+      "id": "case.cups.2"
     }
   },
   {
@@ -54226,6 +54330,32 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/dummy.spar",
+    "name": "Dummy spar",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 1542,
+    "piece": {
+      "set": "station",
+      "id": "dummy.spar"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/engine.stand.3",
+    "name": "Engine stand 3",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 1652,
+    "piece": {
+      "set": "station",
+      "id": "engine.stand.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/frame.target",
     "name": "Frame target",
     "group": "Interiors",
@@ -54252,6 +54382,19 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/hull.section.6",
+    "name": "Hull section 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 4466,
+    "piece": {
+      "set": "station",
+      "id": "hull.section.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/leg.test",
     "name": "Leg test",
     "group": "Interiors",
@@ -54265,6 +54408,58 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/mark.ring.6",
+    "name": "Mark ring 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 264,
+    "piece": {
+      "set": "station",
+      "id": "mark.ring.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/mark.zone.6",
+    "name": "Mark zone 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 76,
+    "piece": {
+      "set": "station",
+      "id": "mark.zone.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/mat.corner.2",
+    "name": "Mat corner 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 44,
+    "piece": {
+      "set": "station",
+      "id": "mat.corner.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/mat.spar.3",
+    "name": "Mat spar 3",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 168,
+    "piece": {
+      "set": "station",
+      "id": "mat.spar.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/pad.drone",
     "name": "Pad drone",
     "group": "Interiors",
@@ -54273,6 +54468,32 @@
     "piece": {
       "set": "station",
       "id": "pad.drone"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/plate.hull.2",
+    "name": "Plate hull 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 412,
+    "piece": {
+      "set": "station",
+      "id": "plate.hull.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/plate.hull.open.2",
+    "name": "Plate hull open 2",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 782,
+    "piece": {
+      "set": "station",
+      "id": "plate.hull.open.2"
     }
   },
   {
@@ -54312,6 +54533,32 @@
     "piece": {
       "set": "station",
       "id": "range.table.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/sign.fighter.l",
+    "name": "Sign fighter l",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 309,
+    "piece": {
+      "set": "station",
+      "id": "sign.fighter.l"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/sign.fighter.r",
+    "name": "Sign fighter r",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 309,
+    "piece": {
+      "set": "station",
+      "id": "sign.fighter.r"
     }
   },
   {
@@ -54403,6 +54650,19 @@
     "piece": {
       "set": "station",
       "id": "screen.wall.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/control.glb",
+    "materials": [],
+    "id": "station/furnish-r008/control/table.lanes.4",
+    "name": "Table lanes 4",
+    "group": "Interiors",
+    "category": "Station control",
+    "triangles": 874,
+    "piece": {
+      "set": "station",
+      "id": "table.lanes.4"
     }
   },
   {
@@ -54997,7 +55257,7 @@
     "name": "Den bench red",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 204,
+    "triangles": 228,
     "piece": {
       "set": "station",
       "id": "den.bench.red"
@@ -55010,7 +55270,7 @@
     "name": "Den board l last",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1076,
+    "triangles": 1166,
     "piece": {
       "set": "station",
       "id": "den.board.l.last"
@@ -55023,7 +55283,7 @@
     "name": "Den board l odds",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 863,
+    "triangles": 955,
     "piece": {
       "set": "station",
       "id": "den.board.l.odds"
@@ -55036,7 +55296,7 @@
     "name": "Den board l race",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1298,
+    "triangles": 1388,
     "piece": {
       "set": "station",
       "id": "den.board.l.race"
@@ -55049,7 +55309,7 @@
     "name": "Den board m luck",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1161,
+    "triangles": 1252,
     "piece": {
       "set": "station",
       "id": "den.board.m.luck"
@@ -55062,7 +55322,7 @@
     "name": "Den board m rules",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1590,
+    "triangles": 1683,
     "piece": {
       "set": "station",
       "id": "den.board.m.rules"
@@ -55075,7 +55335,7 @@
     "name": "Den board s drone",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 551,
+    "triangles": 643,
     "piece": {
       "set": "station",
       "id": "den.board.s.drone"
@@ -55088,7 +55348,7 @@
     "name": "Den board s wait",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 807,
+    "triangles": 899,
     "piece": {
       "set": "station",
       "id": "den.board.s.wait"
@@ -55101,7 +55361,7 @@
     "name": "Den board xl odds",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 879,
+    "triangles": 971,
     "piece": {
       "set": "station",
       "id": "den.board.xl.odds"
@@ -55114,36 +55374,10 @@
     "name": "Den board xl race",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1295,
+    "triangles": 1389,
     "piece": {
       "set": "station",
       "id": "den.board.xl.race"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/den.glb",
-    "materials": [],
-    "id": "station/furnish-r008/den/den.boards.a",
-    "name": "Den boards a",
-    "group": "Interiors",
-    "category": "Station den",
-    "triangles": 2269,
-    "piece": {
-      "set": "station",
-      "id": "den.boards.a"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/den.glb",
-    "materials": [],
-    "id": "station/furnish-r008/den/den.boards.b",
-    "name": "Den boards b",
-    "group": "Interiors",
-    "category": "Station den",
-    "triangles": 2013,
-    "piece": {
-      "set": "station",
-      "id": "den.boards.b"
     }
   },
   {
@@ -55153,10 +55387,23 @@
     "name": "Den bracket",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 148,
+    "triangles": 232,
     "piece": {
       "set": "station",
       "id": "den.bracket"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.bucket.drip",
+    "name": "Den bucket drip",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 354,
+    "piece": {
+      "set": "station",
+      "id": "den.bucket.drip"
     }
   },
   {
@@ -55179,7 +55426,7 @@
     "name": "Den cables 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1340,
+    "triangles": 1522,
     "piece": {
       "set": "station",
       "id": "den.cables.3"
@@ -55218,7 +55465,7 @@
     "name": "Den cagelamp amber",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.amber"
@@ -55231,7 +55478,7 @@
     "name": "Den cagelamp cold",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.cold"
@@ -55244,7 +55491,7 @@
     "name": "Den cagelamp green",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.green"
@@ -55257,7 +55504,7 @@
     "name": "Den cagelamp red",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.red"
@@ -55270,7 +55517,7 @@
     "name": "Den cagelamp teal",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.teal"
@@ -55283,7 +55530,7 @@
     "name": "Den cagelamp violet",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 328,
+    "triangles": 372,
     "piece": {
       "set": "station",
       "id": "den.cagelamp.violet"
@@ -55296,7 +55543,7 @@
     "name": "Den cell 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1972,
+    "triangles": 2996,
     "piece": {
       "set": "station",
       "id": "den.cell.3"
@@ -55374,7 +55621,7 @@
     "name": "Den door 1",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 505,
+    "triangles": 577,
     "piece": {
       "set": "station",
       "id": "den.door.1"
@@ -55387,7 +55634,7 @@
     "name": "Den door 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 589,
+    "triangles": 705,
     "piece": {
       "set": "station",
       "id": "den.door.3"
@@ -55400,7 +55647,7 @@
     "name": "Den door 4",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 524,
+    "triangles": 596,
     "piece": {
       "set": "station",
       "id": "den.door.4"
@@ -55413,7 +55660,7 @@
     "name": "Den door 6",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 638,
+    "triangles": 798,
     "piece": {
       "set": "station",
       "id": "den.door.6"
@@ -55426,7 +55673,7 @@
     "name": "Den drop 1",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 488,
+    "triangles": 682,
     "piece": {
       "set": "station",
       "id": "den.drop.1"
@@ -55448,37 +55695,11 @@
   {
     "path": "/assets/station/furnish-r008/den.glb",
     "materials": [],
-    "id": "station/furnish-r008/den/den.frame.2",
-    "name": "Den frame 2",
-    "group": "Interiors",
-    "category": "Station den",
-    "triangles": 310,
-    "piece": {
-      "set": "station",
-      "id": "den.frame.2"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/den.glb",
-    "materials": [],
-    "id": "station/furnish-r008/den/den.frame.5",
-    "name": "Den frame 5",
-    "group": "Interiors",
-    "category": "Station den",
-    "triangles": 317,
-    "piece": {
-      "set": "station",
-      "id": "den.frame.5"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/den.glb",
-    "materials": [],
     "id": "station/furnish-r008/den/den.generator",
     "name": "Den generator",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1248,
+    "triangles": 1292,
     "piece": {
       "set": "station",
       "id": "den.generator"
@@ -55517,7 +55738,7 @@
     "name": "Den hose floor 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 574,
+    "triangles": 564,
     "piece": {
       "set": "station",
       "id": "den.hose.floor.3"
@@ -55595,7 +55816,7 @@
     "name": "Den laundry 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 248,
+    "triangles": 320,
     "piece": {
       "set": "station",
       "id": "den.laundry.3"
@@ -55660,7 +55881,7 @@
     "name": "Den net 2",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1396,
+    "triangles": 1620,
     "piece": {
       "set": "station",
       "id": "den.net.2"
@@ -55695,11 +55916,37 @@
   {
     "path": "/assets/station/furnish-r008/den.glb",
     "materials": [],
+    "id": "station/furnish-r008/den/den.number.2",
+    "name": "Den number 2",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 138,
+    "piece": {
+      "set": "station",
+      "id": "den.number.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.number.5",
+    "name": "Den number 5",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 145,
+    "piece": {
+      "set": "station",
+      "id": "den.number.5"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
     "id": "station/furnish-r008/den/den.old.assay",
     "name": "Den old assay",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 274,
+    "triangles": 324,
     "piece": {
       "set": "station",
       "id": "den.old.assay"
@@ -55712,7 +55959,7 @@
     "name": "Den old cabins",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 459,
+    "triangles": 509,
     "piece": {
       "set": "station",
       "id": "den.old.cabins"
@@ -55725,7 +55972,7 @@
     "name": "Den old cells",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 462,
+    "triangles": 512,
     "piece": {
       "set": "station",
       "id": "den.old.cells"
@@ -55738,7 +55985,7 @@
     "name": "Den old control",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 290,
+    "triangles": 340,
     "piece": {
       "set": "station",
       "id": "den.old.control"
@@ -55751,7 +55998,7 @@
     "name": "Den old crusher",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 456,
+    "triangles": 506,
     "piece": {
       "set": "station",
       "id": "den.old.crusher"
@@ -55764,7 +56011,7 @@
     "name": "Den old decon",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 478,
+    "triangles": 528,
     "piece": {
       "set": "station",
       "id": "den.old.decon"
@@ -55777,7 +56024,7 @@
     "name": "Den old dock",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 325,
+    "triangles": 375,
     "piece": {
       "set": "station",
       "id": "den.old.dock"
@@ -55790,7 +56037,7 @@
     "name": "Den old tools",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 378,
+    "triangles": 428,
     "piece": {
       "set": "station",
       "id": "den.old.tools"
@@ -55803,10 +56050,36 @@
     "name": "Den old wash",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 338,
+    "triangles": 388,
     "piece": {
       "set": "station",
       "id": "den.old.wash"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.pipe.down",
+    "name": "Den pipe down",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 412,
+    "piece": {
+      "set": "station",
+      "id": "den.pipe.down"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.pipe.leak",
+    "name": "Den pipe leak",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 1124,
+    "piece": {
+      "set": "station",
+      "id": "den.pipe.leak"
     }
   },
   {
@@ -55816,7 +56089,7 @@
     "name": "Den pledge 3",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1406,
+    "triangles": 1418,
     "piece": {
       "set": "station",
       "id": "den.pledge.3"
@@ -55833,6 +56106,19 @@
     "piece": {
       "set": "station",
       "id": "den.press.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.rack.7",
+    "name": "Den rack 7",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 4519,
+    "piece": {
+      "set": "station",
+      "id": "den.rack.7"
     }
   },
   {
@@ -55907,7 +56193,7 @@
     "name": "Den sign pit",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 161,
+    "triangles": 162,
     "piece": {
       "set": "station",
       "id": "den.sign.pit"
@@ -55920,7 +56206,7 @@
     "name": "Den sign shop",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 274,
+    "triangles": 271,
     "piece": {
       "set": "station",
       "id": "den.sign.shop"
@@ -55933,10 +56219,23 @@
     "name": "Den stall tarp 2",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 972,
+    "triangles": 1020,
     "piece": {
       "set": "station",
       "id": "den.stall.tarp.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.string.2",
+    "name": "Den string 2",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 498,
+    "piece": {
+      "set": "station",
+      "id": "den.string.2"
     }
   },
   {
@@ -55946,7 +56245,7 @@
     "name": "Den string 4",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 624,
+    "triangles": 674,
     "piece": {
       "set": "station",
       "id": "den.string.4"
@@ -55981,6 +56280,19 @@
   {
     "path": "/assets/station/furnish-r008/den.glb",
     "materials": [],
+    "id": "station/furnish-r008/den/den.sweeper",
+    "name": "Den sweeper",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 714,
+    "piece": {
+      "set": "station",
+      "id": "den.sweeper"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
     "id": "station/furnish-r008/den/den.table.guns",
     "name": "Den table guns",
     "group": "Interiors",
@@ -56002,6 +56314,32 @@
     "piece": {
       "set": "station",
       "id": "den.tags.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.tank.2",
+    "name": "Den tank 2",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 1588,
+    "piece": {
+      "set": "station",
+      "id": "den.tank.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/den.glb",
+    "materials": [],
+    "id": "station/furnish-r008/den/den.tank.4",
+    "name": "Den tank 4",
+    "group": "Interiors",
+    "category": "Station den",
+    "triangles": 2346,
+    "piece": {
+      "set": "station",
+      "id": "den.tank.4"
     }
   },
   {
@@ -56037,7 +56375,7 @@
     "name": "Den tube amber",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.amber"
@@ -56050,7 +56388,7 @@
     "name": "Den tube cold",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.cold"
@@ -56063,7 +56401,7 @@
     "name": "Den tube dead",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 112,
+    "triangles": 156,
     "piece": {
       "set": "station",
       "id": "den.tube.dead"
@@ -56076,7 +56414,7 @@
     "name": "Den tube green",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.green"
@@ -56089,7 +56427,7 @@
     "name": "Den tube red",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.red"
@@ -56102,7 +56440,7 @@
     "name": "Den tube teal",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.teal"
@@ -56115,7 +56453,7 @@
     "name": "Den tube violet",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 184,
+    "triangles": 230,
     "piece": {
       "set": "station",
       "id": "den.tube.violet"
@@ -56141,7 +56479,7 @@
     "name": "Den wreck",
     "group": "Interiors",
     "category": "Station den",
-    "triangles": 1386,
+    "triangles": 1476,
     "piece": {
       "set": "station",
       "id": "den.wreck"
@@ -56353,6 +56691,32 @@
     "piece": {
       "set": "station",
       "id": "console.drone"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/drones.glb",
+    "materials": [],
+    "id": "station/furnish-r008/drones/mark.drone.3",
+    "name": "Mark drone 3",
+    "group": "Interiors",
+    "category": "Station drones",
+    "triangles": 380,
+    "piece": {
+      "set": "station",
+      "id": "mark.drone.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/drones.glb",
+    "materials": [],
+    "id": "station/furnish-r008/drones/rack.drones.3",
+    "name": "Rack drones 3",
+    "group": "Interiors",
+    "category": "Station drones",
+    "triangles": 1764,
+    "piece": {
+      "set": "station",
+      "id": "rack.drones.3"
     }
   },
   {
@@ -57034,6 +57398,19 @@
   {
     "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
+    "id": "station/furnish-r008/habitat/bunk.open.2",
+    "name": "Bunk open 2",
+    "group": "Interiors",
+    "category": "Station habitat",
+    "triangles": 1866,
+    "piece": {
+      "set": "station",
+      "id": "bunk.open.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/habitat.glb",
+    "materials": [],
     "id": "station/furnish-r008/habitat/camera.stand",
     "name": "Camera stand",
     "group": "Interiors",
@@ -57281,6 +57658,19 @@
   {
     "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
+    "id": "station/furnish-r008/habitat/suit.stand.1",
+    "name": "Suit stand 1",
+    "group": "Interiors",
+    "category": "Station habitat",
+    "triangles": 2198,
+    "piece": {
+      "set": "station",
+      "id": "suit.stand.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/habitat.glb",
+    "materials": [],
     "id": "station/furnish-r008/habitat/toilet.stall.1",
     "name": "Toilet stall 1",
     "group": "Interiors",
@@ -57311,7 +57701,7 @@
     "name": "Heap bottles",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 1485,
+    "triangles": 1533,
     "piece": {
       "set": "station",
       "id": "heap.bottles"
@@ -57324,7 +57714,7 @@
     "name": "Heap corner",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 1098,
+    "triangles": 1168,
     "piece": {
       "set": "station",
       "id": "heap.corner"
@@ -57337,7 +57727,7 @@
     "name": "Heap packs",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 344,
+    "triangles": 394,
     "piece": {
       "set": "station",
       "id": "heap.packs"
@@ -57350,7 +57740,7 @@
     "name": "Heap parts",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 888,
+    "triangles": 936,
     "piece": {
       "set": "station",
       "id": "heap.parts"
@@ -57363,7 +57753,7 @@
     "name": "Heap wall 3",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 1109,
+    "triangles": 1177,
     "piece": {
       "set": "station",
       "id": "heap.wall.3"
@@ -57376,7 +57766,7 @@
     "name": "Junk bags",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 1189,
+    "triangles": 1245,
     "piece": {
       "set": "station",
       "id": "junk.bags"
@@ -57493,7 +57883,7 @@
     "name": "Junk riser",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 520,
+    "triangles": 600,
     "piece": {
       "set": "station",
       "id": "junk.riser"
@@ -57545,7 +57935,7 @@
     "name": "Junk tracks",
     "group": "Interiors",
     "category": "Station junk",
-    "triangles": 148,
+    "triangles": 1580,
     "piece": {
       "set": "station",
       "id": "junk.tracks"
@@ -57640,6 +58030,19 @@
     "piece": {
       "set": "station",
       "id": "bar.taps"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/kitchen.glb",
+    "materials": [],
+    "id": "station/furnish-r008/kitchen/bar.wall.3",
+    "name": "Bar wall 3",
+    "group": "Interiors",
+    "category": "Station kitchen",
+    "triangles": 2142,
+    "piece": {
+      "set": "station",
+      "id": "bar.wall.3"
     }
   },
   {
@@ -57931,6 +58334,19 @@
   {
     "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
+    "id": "station/furnish-r008/office/banner.hang.1",
+    "name": "Banner hang 1",
+    "group": "Interiors",
+    "category": "Station office",
+    "triangles": 206,
+    "piece": {
+      "set": "station",
+      "id": "banner.hang.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/office.glb",
+    "materials": [],
     "id": "station/furnish-r008/office/chart.orbit",
     "name": "Chart orbit",
     "group": "Interiors",
@@ -57978,6 +58394,19 @@
     "piece": {
       "set": "station",
       "id": "screen.wall.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/office.glb",
+    "materials": [],
+    "id": "station/furnish-r008/office/seal.floor.5",
+    "name": "Seal floor 5",
+    "group": "Interiors",
+    "category": "Station office",
+    "triangles": 402,
+    "piece": {
+      "set": "station",
+      "id": "seal.floor.5"
     }
   },
   {
@@ -58074,6 +58503,19 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.boom",
+    "name": "Outpost boom",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 540,
+    "piece": {
+      "set": "station",
+      "id": "outpost.boom"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
     "id": "station/furnish-r008/outpost/outpost.cabins",
     "name": "Outpost cabins",
     "group": "Interiors",
@@ -58082,6 +58524,32 @@
     "piece": {
       "set": "station",
       "id": "outpost.cabins"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.conveyor.30",
+    "name": "Outpost conveyor 30",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 3256,
+    "piece": {
+      "set": "station",
+      "id": "outpost.conveyor.30"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.crusher.house",
+    "name": "Outpost crusher house",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 2548,
+    "piece": {
+      "set": "station",
+      "id": "outpost.crusher.house"
     }
   },
   {
@@ -58104,10 +58572,75 @@
     "name": "Outpost flood",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 130,
+    "triangles": 198,
     "piece": {
       "set": "station",
       "id": "outpost.flood"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.flood.dead",
+    "name": "Outpost flood dead",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 204,
+    "piece": {
+      "set": "station",
+      "id": "outpost.flood.dead"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.flood.green",
+    "name": "Outpost flood green",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 198,
+    "piece": {
+      "set": "station",
+      "id": "outpost.flood.green"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.flood.red",
+    "name": "Outpost flood red",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 198,
+    "piece": {
+      "set": "station",
+      "id": "outpost.flood.red"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.flood.warm",
+    "name": "Outpost flood warm",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 198,
+    "piece": {
+      "set": "station",
+      "id": "outpost.flood.warm"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.hoses",
+    "name": "Outpost hoses",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 960,
+    "piece": {
+      "set": "station",
+      "id": "outpost.hoses"
     }
   },
   {
@@ -58139,6 +58672,71 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.paint.ours",
+    "name": "Outpost paint ours",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 166,
+    "piece": {
+      "set": "station",
+      "id": "outpost.paint.ours"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.paint.pay",
+    "name": "Outpost paint pay",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 160,
+    "piece": {
+      "set": "station",
+      "id": "outpost.paint.pay"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.patch.a",
+    "name": "Outpost patch a",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 882,
+    "piece": {
+      "set": "station",
+      "id": "outpost.patch.a"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.patch.b",
+    "name": "Outpost patch b",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 686,
+    "piece": {
+      "set": "station",
+      "id": "outpost.patch.b"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.patch.c",
+    "name": "Outpost patch c",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 490,
+    "piece": {
+      "set": "station",
+      "id": "outpost.patch.c"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
     "id": "station/furnish-r008/outpost/outpost.pipe.8",
     "name": "Outpost pipe 8",
     "group": "Interiors",
@@ -58165,66 +58763,40 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
-    "id": "station/furnish-r008/outpost/outpost.rock.a",
-    "name": "Outpost rock a",
+    "id": "station/furnish-r008/outpost/outpost.portal",
+    "name": "Outpost portal",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 82,
+    "triangles": 984,
     "piece": {
       "set": "station",
-      "id": "outpost.rock.a"
+      "id": "outpost.portal"
     }
   },
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
-    "id": "station/furnish-r008/outpost/outpost.rock.b",
-    "name": "Outpost rock b",
+    "id": "station/furnish-r008/outpost/outpost.rig",
+    "name": "Outpost rig",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 84,
+    "triangles": 1068,
     "piece": {
       "set": "station",
-      "id": "outpost.rock.b"
+      "id": "outpost.rig"
     }
   },
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
-    "id": "station/furnish-r008/outpost/outpost.rock.c",
-    "name": "Outpost rock c",
+    "id": "station/furnish-r008/outpost/outpost.rubble",
+    "name": "Outpost rubble",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 86,
+    "triangles": 952,
     "piece": {
       "set": "station",
-      "id": "outpost.rock.c"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/outpost.glb",
-    "materials": [],
-    "id": "station/furnish-r008/outpost/outpost.rock.d",
-    "name": "Outpost rock d",
-    "group": "Interiors",
-    "category": "Station outpost",
-    "triangles": 82,
-    "piece": {
-      "set": "station",
-      "id": "outpost.rock.d"
-    }
-  },
-  {
-    "path": "/assets/station/furnish-r008/outpost.glb",
-    "materials": [],
-    "id": "station/furnish-r008/outpost/outpost.rock.e",
-    "name": "Outpost rock e",
-    "group": "Interiors",
-    "category": "Station outpost",
-    "triangles": 90,
-    "piece": {
-      "set": "station",
-      "id": "outpost.rock.e"
+      "id": "outpost.rubble"
     }
   },
   {
@@ -58243,11 +58815,37 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.scorch",
+    "name": "Outpost scorch",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 224,
+    "piece": {
+      "set": "station",
+      "id": "outpost.scorch"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.shaft.fallen",
+    "name": "Outpost shaft fallen",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 1728,
+    "piece": {
+      "set": "station",
+      "id": "outpost.shaft.fallen"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
     "id": "station/furnish-r008/outpost/outpost.shard.a",
     "name": "Outpost shard a",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 42,
+    "triangles": 28,
     "piece": {
       "set": "station",
       "id": "outpost.shard.a"
@@ -58260,7 +58858,7 @@
     "name": "Outpost shard b",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 44,
+    "triangles": 28,
     "piece": {
       "set": "station",
       "id": "outpost.shard.b"
@@ -58273,7 +58871,7 @@
     "name": "Outpost shard c",
     "group": "Interiors",
     "category": "Station outpost",
-    "triangles": 40,
+    "triangles": 28,
     "piece": {
       "set": "station",
       "id": "outpost.shard.c"
@@ -58295,6 +58893,19 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.stairhouse",
+    "name": "Outpost stairhouse",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 534,
+    "piece": {
+      "set": "station",
+      "id": "outpost.stairhouse"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
     "id": "station/furnish-r008/outpost/outpost.tank",
     "name": "Outpost tank",
     "group": "Interiors",
@@ -58308,6 +58919,19 @@
   {
     "path": "/assets/station/furnish-r008/outpost.glb",
     "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.tarp",
+    "name": "Outpost tarp",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 372,
+    "piece": {
+      "set": "station",
+      "id": "outpost.tarp"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
     "id": "station/furnish-r008/outpost/outpost.tower",
     "name": "Outpost tower",
     "group": "Interiors",
@@ -58316,6 +58940,19 @@
     "piece": {
       "set": "station",
       "id": "outpost.tower"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/outpost.glb",
+    "materials": [],
+    "id": "station/furnish-r008/outpost/outpost.truss.28",
+    "name": "Outpost truss 28",
+    "group": "Interiors",
+    "category": "Station outpost",
+    "triangles": 1076,
+    "piece": {
+      "set": "station",
+      "id": "outpost.truss.28"
     }
   },
   {
@@ -58641,6 +59278,19 @@
     "piece": {
       "set": "station",
       "id": "chair.cafe"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/seating.glb",
+    "materials": [],
+    "id": "station/furnish-r008/seating/rug.10",
+    "name": "Rug 10",
+    "group": "Interiors",
+    "category": "Station seating",
+    "triangles": 40,
+    "piece": {
+      "set": "station",
+      "id": "rug.10"
     }
   },
   {
@@ -59034,6 +59684,97 @@
     }
   },
   {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.eaten",
+    "name": "Meal eaten",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 349,
+    "piece": {
+      "set": "station",
+      "id": "meal.eaten"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.plate",
+    "name": "Meal plate",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 382,
+    "piece": {
+      "set": "station",
+      "id": "meal.plate"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/meal.stew",
+    "name": "Meal stew",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 393,
+    "piece": {
+      "set": "station",
+      "id": "meal.stew"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/place.set",
+    "name": "Place set",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 164,
+    "piece": {
+      "set": "station",
+      "id": "place.set"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.caddy",
+    "name": "Top caddy",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 222,
+    "piece": {
+      "set": "station",
+      "id": "top.caddy"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.carafe",
+    "name": "Top carafe",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 214,
+    "piece": {
+      "set": "station",
+      "id": "top.carafe"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/tables.glb",
+    "materials": [],
+    "id": "station/furnish-r008/tables/top.plant",
+    "name": "Top plant",
+    "group": "Interiors",
+    "category": "Station tables",
+    "triangles": 258,
+    "piece": {
+      "set": "station",
+      "id": "top.plant"
+    }
+  },
+  {
     "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
     "id": "station/furnish-r008/works/bench.work.3",
@@ -59287,7 +60028,7 @@
     "name": "Worn floor long a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 149,
+    "triangles": 142,
     "piece": {
       "set": "station",
       "id": "worn.floor.long.a"
@@ -59313,7 +60054,7 @@
     "name": "Worn floor rubber 2",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 48,
+    "triangles": 192,
     "piece": {
       "set": "station",
       "id": "worn.floor.rubber.2"
@@ -59469,7 +60210,7 @@
     "name": "Worn plate 1 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 378,
+    "triangles": 380,
     "piece": {
       "set": "station",
       "id": "worn.plate.1.a"
@@ -59482,7 +60223,7 @@
     "name": "Worn plate 2 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 687,
+    "triangles": 689,
     "piece": {
       "set": "station",
       "id": "worn.plate.2.a"
@@ -59495,7 +60236,7 @@
     "name": "Worn plate 2 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 441,
+    "triangles": 443,
     "piece": {
       "set": "station",
       "id": "worn.plate.2.b"
@@ -59508,7 +60249,7 @@
     "name": "Worn plate 2 c",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 782,
+    "triangles": 784,
     "piece": {
       "set": "station",
       "id": "worn.plate.2.c"
@@ -59521,7 +60262,7 @@
     "name": "Worn plate 4 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 1416,
+    "triangles": 1418,
     "piece": {
       "set": "station",
       "id": "worn.plate.4.a"
@@ -59534,7 +60275,7 @@
     "name": "Worn plate 4 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 863,
+    "triangles": 865,
     "piece": {
       "set": "station",
       "id": "worn.plate.4.b"
@@ -59547,7 +60288,7 @@
     "name": "Worn plate 4 c",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 1165,
+    "triangles": 1317,
     "piece": {
       "set": "station",
       "id": "worn.plate.4.c"
@@ -59560,7 +60301,7 @@
     "name": "Worn plate low 1 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 134,
+    "triangles": 136,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.1.a"
@@ -59573,7 +60314,7 @@
     "name": "Worn plate low 2 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 155,
+    "triangles": 157,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.2.a"
@@ -59586,7 +60327,7 @@
     "name": "Worn plate low 2 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 155,
+    "triangles": 157,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.2.b"
@@ -59599,7 +60340,7 @@
     "name": "Worn plate low 2 c",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 254,
+    "triangles": 256,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.2.c"
@@ -59612,7 +60353,7 @@
     "name": "Worn plate low 4 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 379,
+    "triangles": 381,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.4.a"
@@ -59625,7 +60366,7 @@
     "name": "Worn plate low 4 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 280,
+    "triangles": 282,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.4.b"
@@ -59638,7 +60379,7 @@
     "name": "Worn plate low 4 c",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 411,
+    "triangles": 413,
     "piece": {
       "set": "station",
       "id": "worn.plate.low.4.c"
@@ -59677,7 +60418,7 @@
     "name": "Worn rock 1 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 36,
+    "triangles": 38,
     "piece": {
       "set": "station",
       "id": "worn.rock.1.a"
@@ -59690,7 +60431,7 @@
     "name": "Worn rock 2 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 72,
+    "triangles": 74,
     "piece": {
       "set": "station",
       "id": "worn.rock.2.a"
@@ -59703,7 +60444,7 @@
     "name": "Worn rock 2 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 72,
+    "triangles": 74,
     "piece": {
       "set": "station",
       "id": "worn.rock.2.b"
@@ -59716,7 +60457,7 @@
     "name": "Worn rock 4 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 144,
+    "triangles": 146,
     "piece": {
       "set": "station",
       "id": "worn.rock.4.a"
@@ -59729,7 +60470,7 @@
     "name": "Worn rock 4 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 144,
+    "triangles": 146,
     "piece": {
       "set": "station",
       "id": "worn.rock.4.b"
@@ -59742,7 +60483,7 @@
     "name": "Worn rock low 1 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 12,
+    "triangles": 14,
     "piece": {
       "set": "station",
       "id": "worn.rock.low.1.a"
@@ -59755,7 +60496,7 @@
     "name": "Worn rock low 2 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 24,
+    "triangles": 26,
     "piece": {
       "set": "station",
       "id": "worn.rock.low.2.a"
@@ -59768,7 +60509,7 @@
     "name": "Worn rock low 2 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 24,
+    "triangles": 26,
     "piece": {
       "set": "station",
       "id": "worn.rock.low.2.b"
@@ -59781,7 +60522,7 @@
     "name": "Worn rock low 4 a",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 48,
+    "triangles": 50,
     "piece": {
       "set": "station",
       "id": "worn.rock.low.4.a"
@@ -59794,7 +60535,7 @@
     "name": "Worn rock low 4 b",
     "group": "Interiors",
     "category": "Station worn",
-    "triangles": 48,
+    "triangles": 50,
     "piece": {
       "set": "station",
       "id": "worn.rock.low.4.b"
@@ -66008,7 +66749,7 @@
     "name": "Floor glass run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 314,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.1"
@@ -66021,7 +66762,7 @@
     "name": "Floor glass run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 314,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.2"
@@ -66034,7 +66775,7 @@
     "name": "Floor glass run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 234,
+    "triangles": 334,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.4"
@@ -66047,7 +66788,7 @@
     "name": "Floor grate run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 266,
+    "triangles": 346,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.1"
@@ -66060,7 +66801,7 @@
     "name": "Floor grate run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 308,
+    "triangles": 388,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.2"
@@ -66073,7 +66814,7 @@
     "name": "Floor grate run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 392,
+    "triangles": 492,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.4"

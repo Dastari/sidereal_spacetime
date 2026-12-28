@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import type { Scene } from "@babylonjs/core/scene";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
@@ -22,6 +24,20 @@ export {
 ShaderStore.ShadersStore.siderealGraphicsFragmentShader = `precision highp float;
 varying vec2 vUV;uniform sampler2D textureSampler;uniform vec4 adjustments;
 void main(){vec4 pixel=texture2D(textureSampler,vUV);float l=dot(pixel.rgb,vec3(.2126,.7152,.0722));vec3 c=mix(vec3(l),pixel.rgb,adjustments.w);c=(c*adjustments.x-.5)*adjustments.y+.5;c=pow(clamp(c,0.,1.),vec3(1./adjustments.z));gl_FragColor=vec4(c,pixel.a);}`;
+ShaderStore.ShadersStoreWGSL.siderealGraphicsFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform adjustments: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let pixel = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let l = dot(pixel.rgb, vec3f(.2126, .7152, .0722));
+  var c: vec3f = mix(vec3f(l), pixel.rgb, uniforms.adjustments.w);
+  c = (c * uniforms.adjustments.x - .5) * uniforms.adjustments.y + .5;
+  c = pow(clamp(c, vec3f(0.), vec3f(1.)), vec3f(1. / uniforms.adjustments.z));
+  fragmentOutputs.color = vec4f(c, pixel.a);
+}`;
 type Store = Pick<Storage, "getItem" | "setItem">;
 export function createGraphicsSettings(scene: Scene, storage?: Store) {
   if (!storage)
@@ -55,12 +71,15 @@ export function createGraphicsSettings(scene: Scene, storage?: Store) {
       pass = new PostProcess(
         "graphics-display-adjustments",
         "siderealGraphics",
-        ["adjustments"],
-        [],
-        1,
-        null,
-        Texture.BILINEAR_SAMPLINGMODE,
-        scene.getEngine(),
+        {
+          uniforms: ["adjustments"],
+          samplers: [],
+          samplingMode: Texture.BILINEAR_SAMPLINGMODE,
+          engine: scene.getEngine(),
+          shaderLanguage: useNativeShaders(scene)
+            ? ShaderLanguage.WGSL
+            : ShaderLanguage.GLSL,
+        },
       );
       pass.onApply = (e) =>
         e.setFloat4(

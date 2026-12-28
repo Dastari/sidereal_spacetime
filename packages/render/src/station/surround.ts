@@ -7,6 +7,8 @@
  * covers what lies behind the walls and nothing inside them. In front of a window
  * or a way out it lies lower, so that a docked ship stands there on black.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -42,6 +44,10 @@ const ROOMS = 32,
   FADE_S = 0.4,
   /** Walls, and what hangs on their outer face. */
   WALL_M = 0.6,
+  /** So far below a floor the black starts at the edge of a room. */
+  BELOW_M = 0.3,
+  /** Through gratings and glass one sees to the bottom of the channel (0.62 m). */
+  CHANNEL_M = 0.65,
   /** Signs stand above the walls. */
   ABOVE_M = 3,
   /** Beside its gate and out from the wall, with the way there: what the
@@ -51,6 +57,43 @@ const ROOMS = 32,
   SHIP_TOP_M = 5,
   /** Going out, ships and the station itself are there at once and the far sky fades in. */
   NEARBY_M = 260;
+
+/** What stands before a window, seen past its edge, and what the camera moves in one frame. */
+const BESIDE_M = 3;
+/** Past the edge of the picture a window counts this much longer, so that nothing comes and goes
+ * with every small move of the camera. */
+const STAYS_S = 1;
+/** Whether any of a window can be in the picture. A plane of the picture with all its corners on
+ * the far side says no, also for corners behind the camera. */
+export function windowInPicture(
+  { a, b, floor, top }: Pick<SpaceOpening, "a" | "b" | "floor" | "top">,
+  /** From the station frame of the renderer to the picture. */
+  toClip: Matrix,
+): boolean {
+  const m = toClip.m,
+    length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+    [x, y] = [
+      ((b[0] - a[0]) / length) * BESIDE_M,
+      ((b[1] - a[1]) / length) * BESIDE_M,
+    ];
+  /** Corners beyond the left, right, lower and upper edge, and behind the camera. */
+  const past = [0, 0, 0, 0, 0];
+  for (const [px, py] of [
+    [a[0] - x, a[1] - y],
+    [b[0] + x, b[1] + y],
+  ] as const)
+    for (const h of [floor - BESIDE_M, top + BESIDE_M]) {
+      const at = (k: number) =>
+          px * m[k]! + h * m[4 + k]! - py * m[8 + k]! + m[12 + k]!,
+        [u, v, w] = [at(0), at(1), at(3)];
+      if (u < -w) past[0]!++;
+      if (u > w) past[1]!++;
+      if (v < -w) past[2]!++;
+      if (v > w) past[3]!++;
+      if (w <= 0) past[4]!++;
+    }
+  return !past.includes(4);
+}
 
 /** Berths with a ship that are kept in view at once. */
 const SHIPS = 16;
@@ -92,6 +135,11 @@ void main() {
     vec3 t0 = (vec3(-size.x,size.z,-size.y)-p)/d, t1 = (vec3(size.x,size.w,size.y)-p)/d;
     vec3 near = min(t0,t1), far = max(t0,t1);
     float enter = max(max(near.x,near.y),near.z), leave = min(min(far.x,far.y),far.z);
+    // Down through the floor itself: to the bottom of the channels in it.
+    float ground = (size.z+${BELOW_M.toFixed(2)}-p.y)/d.y;
+    vec2 at = abs(p.xz+d.xz*ground);
+    if (d.y<0.0&&ground>0.0&&at.x<size.x-${WALL_M.toFixed(2)}&&at.y<size.y-${WALL_M.toFixed(2)})
+      leave = max(leave,ground-${CHANNEL_M.toFixed(2)}/d.y);
     if (leave>max(enter,0.0)) leaves = max(leaves,leave);
   }
   // Through the hole of a stair or shaft one sees down to the next floor. Only
@@ -158,6 +206,11 @@ export function createStationSurround(scene: Scene) {
     pits = 0;
   /** How far each opening has faded in. */
   let openings: (SpaceOpening & { shown: number; drawn: boolean })[] = [];
+  /** Some of them are in the picture: those that show the sky, and those with something before them. */
+  let skySeen = false,
+    outsideSeen = false,
+    skyS = 0,
+    outsideS = 0;
   /** Berths that hold a ship, and those of them at a room in view. */
   let held: readonly string[] = [],
     chambers: readonly string[] = [],
@@ -174,8 +227,11 @@ export function createStationSurround(scene: Scene) {
     material = new ShaderMaterial(
       "station-surround",
       scene,
-      { vertexSource, fragmentSource },
+      useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: [
           "fromClip",
@@ -239,7 +295,7 @@ export function createStationSurround(scene: Scene) {
         found.flatMap(({ half: [u, v], from, to }) => [
           u + WALL_M,
           v + WALL_M,
-          from - 0.3,
+          from - BELOW_M,
           to + ABOVE_M,
         ]),
         ROOMS,
@@ -446,12 +502,21 @@ export function createStationSurround(scene: Scene) {
         }
       }
       last = inside;
+      const was = [skySeen, outsideSeen];
+      skyS -= dt;
+      outsideS -= dt;
       scene.clearColor = inside ? black : outside;
       if (mesh!.isEnabled() !== dark > 0) mesh!.setEnabled(dark > 0);
       if (dark) {
         root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
+        for (const opening of openings) {
+          const seen = windowInPicture(opening, toClip);
+          if (seen && opening.drawn) skyS = STAYS_S;
+          // Pads and collars stand at a way out and are seen from its room without it.
+          if (seen || opening.way) outsideS = STAYS_S;
+        }
         material!
           .setMatrix("toClip", toClip)
           .setMatrix("fromClip", fromClip)
@@ -467,15 +532,22 @@ export function createStationSurround(scene: Scene) {
           )
           .setVector3("counts", counts.set(rooms, openings.length, pits));
       }
-      return changed || dark !== before;
+      skySeen = !!openings.length && skyS > 0;
+      outsideSeen = !!openings.length && outsideS > 0;
+      return (
+        changed ||
+        dark !== before ||
+        was[0] !== skySeen ||
+        was[1] !== outsideSeen
+      );
     },
     /** Nothing outside can be seen, so it need not be drawn. */
     get complete() {
-      return dark === 1 && !openings.length && !ships;
+      return dark === 1 && !outsideSeen && !ships;
     },
-    /** No glass or mouth shows the sky; a docked ship may still be seen. */
+    /** No glass or mouth in the picture shows the sky; a docked ship may still be seen. */
     get skyless() {
-      return dark === 1 && !openings.some(({ drawn }) => drawn);
+      return dark === 1 && !skySeen;
     },
     get openings(): readonly SpaceOpening[] {
       return openings;
@@ -490,3 +562,105 @@ export function createStationSurround(scene: Scene) {
   };
 }
 export type StationSurround = ReturnType<typeof createStationSurround>;
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform fromClip: mat4x4f;
+varying vFar: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vFar = uniforms.fromClip * vec4f(vertexInputs.position.xy, 0.9, 1.0);
+  vertexOutputs.position = vec4f(vertexInputs.position.xy, 0.5, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vFar: vec4f;
+uniform toClip: mat4x4f;
+uniform shipPlace: array<vec4f, ${SHIPS}>;
+uniform shipSize: array<vec4f, ${SHIPS}>;
+uniform eye: vec3f;
+uniform look: vec4f;
+uniform counts: vec3f;
+uniform roomPlace: array<vec4f, ${ROOMS}>;
+uniform roomSize: array<vec4f, ${ROOMS}>;
+uniform pitPlace: array<vec4f, ${PITS}>;
+uniform pitSize: array<vec4f, ${PITS}>;
+uniform openingEnds: array<vec4f, ${OPENINGS}>;
+uniform openingSize: array<vec4f, ${OPENINGS}>;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  var dir: vec3f = normalize(fragmentInputs.vFar.xyz / fragmentInputs.vFar.w - uniforms.eye);
+  dir += select(vec3f(0.0), vec3f(1.0), abs(dir) < vec3f(1e-5)) * 2e-5;
+  var leaves: f32 = -1.0;
+  for (var i: i32 = 0; i < ${ROOMS}; i++) {
+    if (f32(i) >= uniforms.counts.x) { break; }
+    let place = uniforms.roomPlace[i];
+    let size = uniforms.roomSize[i];
+    let start = uniforms.eye.xz - place.xy;
+    let u = place.zw;
+    let v = vec2f(-u.y, u.x);
+    let p = vec3f(dot(start, u), uniforms.eye.y, dot(start, v));
+    var d: vec3f = vec3f(dot(dir.xz, u), dir.y, dot(dir.xz, v));
+    d += select(vec3f(0.0), vec3f(1.0), abs(d) < vec3f(1e-5)) * 2e-5;
+    let t0 = (vec3f(-size.x, size.z, -size.y) - p) / d;
+    let t1 = (vec3f(size.x, size.w, size.y) - p) / d;
+    let near = min(t0, t1);
+    let far = max(t0, t1);
+    let enter = max(max(near.x, near.y), near.z);
+    var leave: f32 = min(min(far.x, far.y), far.z);
+    let ground = (size.z + ${BELOW_M.toFixed(2)} - p.y) / d.y;
+    let at = abs(p.xz + d.xz * ground);
+    if (d.y < 0.0 && ground > 0.0 && at.x < size.x - ${WALL_M.toFixed(2)} && at.y < size.y - ${WALL_M.toFixed(2)}) { leave = max(leave, ground - ${CHANNEL_M.toFixed(2)} / d.y); }
+    if (leave > max(enter, 0.0)) { leaves = max(leaves, leave); }
+  }
+  if (dir.y < 0.0) { for (var i: i32 = 0; i < ${PITS}; i++) {
+    if (f32(i) >= uniforms.counts.z) { break; }
+    let place = uniforms.pitPlace[i];
+    let size = uniforms.pitSize[i];
+    let t = (size.z - uniforms.eye.y) / dir.y;
+    let at = uniforms.eye.xz + dir.xz * t - place.xy;
+    let u = place.zw;
+    if (t > 0.0 && abs(dot(at, u)) < size.x && abs(dot(at, vec2f(-u.y, u.x))) < size.y) { leaves = max(leaves, (size.w - uniforms.eye.y) / dir.y); }
+  } }
+  var clear: f32 = 0.0;
+  for (var i: i32 = 0; i < ${OPENINGS}; i++) {
+    if (f32(i) >= uniforms.counts.y) { break; }
+    let ends = uniforms.openingEnds[i];
+    let size = uniforms.openingSize[i];
+    var along: vec2f = ends.zw - ends.xy;
+    let width = length(along);
+    along /= width;
+    let out2 = vec2f(-along.y, along.x);
+    let outward = dot(dir.xz, out2);
+    if (size.w > 0.5 && outward > 0.0) {
+      let t = dot(ends.xy - uniforms.eye.xz, out2) / outward;
+      let hit = uniforms.eye + dir * t;
+      let u = dot(hit.xz - ends.xy, along);
+      if (t > 0.0 && hit.y > size.x && hit.y < size.z && u > 0.0 && u < width && dot(uniforms.eye.xz + dir.xz * leaves - ends.xy, out2) < 1.2) { clear = max(clear, size.y); }
+    }
+  }
+  var under: f32 = 0.0;
+  for (var i: i32 = 0; i < ${SHIPS}; i++) {
+    let place = uniforms.shipPlace[i];
+    let size = uniforms.shipSize[i];
+    if (size.x <= 0.0 || dir.y >= 0.0) { break; }
+    let ground = (size.z - uniforms.eye.y) / dir.y;
+    let at = uniforms.eye.xz + dir.xz * ground - place.xy;
+    let away = dot(at, place.zw);
+    let side = abs(dot(at, vec2f(-place.w, place.z)));
+    if (away > -${SHIP_TOP_M.toFixed(1)} && away < size.y && side < size.x) { under = max(under, ground - ${BELOW_SHIPS_M.toFixed(1)} / dir.y); }
+  }
+  let alpha = uniforms.look.x * (1.0 - clear);
+  if (alpha < 0.002) { discard; }
+  var reach: f32 = select(uniforms.look.w, leaves, leaves > 0.0);
+  if (under > 0.0) { reach = max(reach, under); }
+  var depth: f32 = uniforms.look.z;
+  if (reach > 0.0) {
+    let at = uniforms.toClip * vec4f(uniforms.eye + dir * reach, 1.0);
+    depth = at.z / at.w;
+    if (uniforms.look.y < 0.5) { depth = depth * 0.5 + 0.5; }
+  }
+  fragmentOutputs.fragDepth = clamp(depth, 0.0, 1.0);
+  fragmentOutputs.color = vec4f(0.0, 0.0, 0.0, alpha);
+}`,
+};

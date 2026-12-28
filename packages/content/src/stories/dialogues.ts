@@ -18,6 +18,7 @@ import type {
 import { keepsakeTalks } from "./keepsakes";
 import { GUN_JOBS } from "./keepsake-guns";
 import { SUIT_JOBS } from "./keepsake-suits";
+import { STAFF_TALKS } from "./staff-talks";
 
 type Choice = DialogueNode["choices"][number];
 const bye = (text = "I have to go."): Choice => ({
@@ -339,6 +340,8 @@ function keeper(p: {
   dry?: readonly string[];
   work: string;
   tip: string;
+  /** Said to somebody who asks for work and gets none here: who has some. */
+  hires?: string;
   /** How one asks for the goods. `false`: they sell nothing. */
   goods?: string | false;
   quests?: readonly QuestTalk[];
@@ -373,6 +376,11 @@ function keeper(p: {
               id: "odd-jobs",
               kind: "quest",
               text: "Anything out of the ordinary?",
+              // Nobody is asked in for an empty list.
+              when: {
+                is: "level",
+                atLeast: Math.min(...odd.map(({ level }) => level)),
+              },
               go: "odd-jobs",
             } as const,
           ]
@@ -392,6 +400,16 @@ function keeper(p: {
     goods = sells ? [shop(p.goods || undefined)] : [],
     dry = p.dry ?? DRY;
   const ask: Choice[] = [
+    ...(p.hires
+      ? [
+          {
+            id: "hires",
+            kind: "ask",
+            text: "Who has work here?",
+            go: "hires",
+          } as const,
+        ]
+      : []),
     {
       id: "work",
       kind: "ask",
@@ -405,6 +423,7 @@ function keeper(p: {
       go: "tip",
     },
   ];
+  const others = (id: string) => ask.filter((one) => one.id !== id);
   return {
     name: p.name,
     ...(p.music && { music: p.music }),
@@ -548,8 +567,23 @@ function keeper(p: {
               ...(tells ? [{ do: "tell-place", place: tells } as const] : []),
               ...(learns ? [{ do: "learn", fact: learns } as const] : []),
             ],
-            // The sign of a job hangs over them already: it is there to take.
-            choices: [...goods, ...wants, ...ask, bye("Good to know.")],
+            // The sign of a job hangs over them already: it is there to take. A list of odd jobs is
+            // one answer away, or the talk grows over its limit.
+            choices: [
+              ...goods,
+              ...(odd.length
+                ? [
+                    ...works,
+                    {
+                      id: "else",
+                      kind: "say",
+                      text: "Something else.",
+                      go: "again",
+                    } as const,
+                  ]
+                : [...wants, ...ask]),
+              bye("Good to know."),
+            ],
           },
         ]),
       ),
@@ -571,13 +605,23 @@ function keeper(p: {
       work: {
         mood: "amused",
         text: sells ? `${p.work} {shelves}` : p.work,
-        choices: [...goods, ask[1]!, bye("Good luck with that.")],
+        choices: [...goods, ...others("work"), bye("Good luck with that.")],
       },
       tip: {
         mood: "friendly",
         text: p.tip,
-        choices: [...goods, ask[0]!, bye("Thanks. I will have a look.")],
+        choices: [
+          ...goods,
+          ...others("tip"),
+          bye("Thanks. I will have a look."),
+        ],
       },
+      ...(p.hires && {
+        hires: {
+          text: p.hires,
+          choices: [...goods, ...others("hires"), bye("I will ask there.")],
+        } satisfies DialogueNode,
+      }),
       armed: {
         mood: "alarmed",
         text: sells
@@ -716,6 +760,8 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "Keep clear of the lift until it stops. See those dents in the doors? That was somebody who did not.",
     again: "Back in one piece, then.",
     work: "Ask at the cage across the hall. They sell the fuel, I only carry it.",
+    hires:
+      "{person:nelcynda.outpost-trader}, at the cage in the {place:nelcynda.hall}. Knock on the glass.",
     tip: "West through the old wash for P1. East past the red doors for P2. If the lamps go, stand still and wait. They come back.",
     goods: false,
   }),
@@ -732,14 +778,33 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "Fuel and stores on Nelcynda",
     people: ["nelcynda.outpost-trader"],
     hello:
-      "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the workshop.",
+      "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the {place:nelcynda.workshop}.",
     again: "How is the ship running?",
+    dry: [
+      "Same glass, same prices, {player}.",
+      "You lean on that glass like somebody who pays for it.",
+    ],
     work: "We trade in fuel, spares and news. The last one is free.",
     tip: "Stay between the lights on your way in and out. Fire a gun and anyone who sees it can fire back.",
+    quests: [
+      {
+        quest: "port-round",
+        ask: "Do you have work for me?",
+        offer:
+          "You are new, so I say this once. I do not pay people I have to go and look for. Say hello at the bar, in the {place:nelcynda.workshop} and at the doctor’s, and come back here on your own feet. Then I know that you find a door in the dark.",
+        accept: "I will find them.",
+        started:
+          "The bar is right behind you. The other two are where the light is bad.",
+        back: "And back again. Nobody had to carry you.",
+        report: "I have met them all.",
+        thanks:
+          "Here is your money. Now I know your face, and the people one needs here know it, too. Come and ask again when you have flown a little.",
+      },
+    ],
     news: [
       during(
         "port-message",
-        "Two green lights on the pump. Tell {person:nelcynda.freight} in the workshop and bring me their answer. They know why it matters.",
+        "Two green lights on the pump. Tell {person:nelcynda.freight} in the {place:nelcynda.workshop} and bring me their answer. They know why it matters.",
       ),
       {
         key: "pipe",
@@ -755,6 +820,8 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "We do not ask who you are, {player}. We only remember who shot at the counter.",
     again: "Still walking. Good. Keep it like that.",
     work: "I sit here. As long as I sit, everybody is polite.",
+    hires:
+      "Not me. {person:nelcynda.outpost-trader}, behind the glass over there. Be quick, and be polite.",
     tip: "Nobody asks for papers, and nobody wants to see your hold. But shoot at the people who work here, or at a ship on a pad, and we stand up.",
     alarm: "Whoever started this is going to be very sorry. Move, {player}.",
     goods: false,
@@ -765,8 +832,22 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello: "You are standing in my light. There is not much of it.",
     again: "You again. I had just stopped looking at you.",
     work: "I look at people. Most of them remember then that they have to be somewhere else.",
+    hires:
+      "The cage. {person:nelcynda.outpost-trader}. I can see it from here, and so can you.",
     tip: "Walk on the plates that are worn. The others may be loose.",
     alarm: "Behind the bar, {player}. Not at the bar. Behind it.",
+    goods: false,
+  }),
+  "port-heavy-row": keeper({
+    name: "The heavy at the cabins on Nelcynda",
+    people: ["nelcynda.heavy-row"],
+    hello:
+      "Walk softly, {player}. Somebody is asleep back there, and they threw a boot at the last one.",
+    again: "Softly, I said.",
+    work: "I watch the doors. Mostly I watch the floor. The floor is less trouble.",
+    tip: "Pay for the bed before you lie down. Who pays after has to look for their boots first.",
+    alarm:
+      "Into a cabin, {player}, and shut the door. I will knock when it is over.",
     goods: false,
   }),
   "port-bar": keeper({
@@ -776,8 +857,16 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "This bar used to carry ore. It still moves a little when the light comes back, so hold on to your cup.",
     again: "{player}. Same cup, I did not wash it.",
     work: "I pour what the last ship brought. Today that is brown.",
+    hires:
+      "{person:nelcynda.outpost-trader}, the cage across the hall. Small things first, for whoever is new. When you have a name, {person:nelcynda.freight} in the {place:nelcynda.workshop} pays better.",
     tip: "The boards over the pit say what is not happening tonight. Read the small one, too.",
     goods: false,
+    news: [
+      during(
+        "port-round",
+        "{person:nelcynda.outpost-trader} sends you round? Then you are hired already, you only do not know it. This is the bar. Now you have seen it.",
+      ),
+    ],
   }),
   "port-boards": keeper({
     name: "The board hand on Nelcynda",
@@ -786,6 +875,8 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "No race today, {player}. The pilot is asleep, the other pilot sold the ship, and all bets are lost.",
     again: "Still no race. I would tell you.",
     work: "I hang the boards. When somebody loses, they throw things at the boards. I hang them again.",
+    hires:
+      "The cage across the hall. {person:nelcynda.outpost-trader} always has something nobody else wants to carry.",
     tip: "If a board is torn, it told the truth.",
     goods: false,
   }),
@@ -793,9 +884,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The stall hand on Nelcynda",
     people: ["nelcynda.stall-hand"],
     hello:
-      "Look with your eyes. If you want to buy, go to the cage. If you have something to sell that nobody should see, go to the workshop.",
+      "Look with your eyes. If you want to buy, go to the cage. If you have something to sell that nobody should see, go to the {place:nelcynda.workshop}.",
     again: "Nothing new. It is all old, that is why it is here.",
     work: "I sit beside other people’s things until they are mine.",
+    hires:
+      "{person:nelcynda.outpost-trader} at the cage. I would go myself, but then who sits here?",
     tip: "The doctor is behind the green tube. The door sticks, push it low.",
     goods: false,
   }),
@@ -807,6 +900,12 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     again: "Walking by yourself, {player}. I like that in a customer.",
     work: "This was the lock where they washed the dust off the miners. The drain in the floor still helps.",
     tip: "When the light over the table dips, I stop and count to ten. Do the same out there.",
+    news: [
+      during(
+        "port-round",
+        "You found the door without bleeding on it. That puts you ahead of most. Remember the green tube, and come before it is bad.",
+      ),
+    ],
   }),
   "port-workshop": keeper({
     name: "Workshop on Nelcynda",
@@ -817,6 +916,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Half these plates used to be somebody’s ship. We keep the good bits.",
     tip: "Take the lift beside your pad to get back to your ship.",
     news: [
+      during(
+        "port-round",
+        "On the round, are you? This is where your ship gets its parts back, or somebody else gets them. Watch the line on the floor.",
+      ),
       during(
         "port-message",
         "Both green? Good. Tell {person:nelcynda.outpost-trader} the spare pipe is holding. We can leave the floor down this time.",
@@ -1618,4 +1721,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     ],
   }),
   "quartermaster-keystone": quartermaster(),
+  ...Object.fromEntries(
+    STAFF_TALKS.map(({ id, person, ...talk }) => [
+      id,
+      keeper({ ...talk, people: [person], goods: false }),
+    ]),
+  ),
 };

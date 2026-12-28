@@ -29,4 +29,12 @@ test("the wounds of a ship read back as they were written, in any order of rows"
     ...{ lost: ["dish"], ended: true },
   });
   expect(readShipWounds(writeShipWounds([], [], true)).ended).toBe(true);
+  // Without power as well, and with what is known of its parts.
+  const dark = readShipWounds(
+    writeShipWounds([], [], true, { dish: 65 }, true),
+  );
+  expect(dark).toMatchObject({ ended: true, dark: true, health: { dish: 65 } });
+  expect(readShipWounds(writeShipWounds([], [], false, {}, true))).toEqual({
+    ...{ holes: [], lost: [], dark: true },
+  });
 });

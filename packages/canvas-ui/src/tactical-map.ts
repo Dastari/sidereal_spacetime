@@ -12,8 +12,17 @@ import {
 } from "./tactical-map-bodies";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
-import { palette, type CanvasUI } from "./toolkit";
+import { palette, visualStateEqual, type CanvasUI } from "./toolkit";
+import { flightHudPixels } from "./flight-diagnostics-hud";
 import { exitBar, markerColors, objectiveStar } from "./edge-markers";
+import {
+  contactColor,
+  contactLook,
+  contactShare,
+  drawContactMark,
+  drawRoughPlace,
+  SENSOR_COLOR,
+} from "./contact-marks";
 import {
   createMapView,
   MAP_PAPER,
@@ -36,8 +45,13 @@ import {
   type MenuEntry,
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
-import { NAME_RANK, writeNames, type ChartName } from "./tactical-map-names";
-import { memoryLook, type Remembered } from "./chart-memory";
+import {
+  NAME_RANK,
+  writeNames,
+  type ChartName,
+  type HeldSides,
+} from "./tactical-map-names";
+import { ago, memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -48,18 +62,28 @@ import {
 } from "@sidereal/sim/exploration";
 
 type Point = { x: number; y: number };
-export type ChartContact = Point &
-  EchoAge & {
-    shipId: string;
-    name: string;
-    faction: string;
-    hostile: boolean;
-    atWar: boolean;
-    heading: number;
-    distant?: boolean;
-    hull?: HTMLCanvasElement;
-  };
+export type ChartContact = Point & EchoAge & {
+  shipId: string;
+  name: string;
+  faction: string;
+  hostile: boolean;
+  atWar: boolean;
+  heading: number;
+  distant?: boolean;
+  hull?: HTMLCanvasElement;
+  /** What the scanner heard it by. */
+  channel?: string;
+  station?: boolean;
+  /** A ping still holds it in its light for so long (s). */
+  pingS?: number;
+  /** So many rocks are in the same spot of the chart. */
+  rocks?: number;
+};
 
+export type ChartPing = Point & {
+  readonly front: number;
+  readonly light: number;
+};
 export type ChartStation = {
   routes?: readonly { route: string; lastRaid: bigint; previousRaid: bigint }[];
   id: string;
@@ -129,6 +153,7 @@ export type Survey = {
       platform: boolean;
       station: boolean;
       channel: string;
+      pingS?: number;
     })[];
     gravity: (Point & { bodyId: string; kind: string })[];
   };
@@ -601,14 +626,24 @@ export function drawLeadAreas(
 
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
+/** A rock, a wreck and loose cargo belong to nobody. */
+const takesSides = (q: ChartContact) =>
+  ["ship", "station"].includes(contactLook(q).kind);
+const isRock = (q: ChartContact | undefined) =>
+  !!q && contactLook(q).kind === "rock";
+/** More rocks than this are a field: their names would hide it. */
+const NAMED_ROCKS = 4;
 const standing = (q: ChartContact) =>
   q.seenMs
     ? "Last known position"
+    : // Nobody knows whose it is, so nobody knows that it is neutral.
+  q.faction === "Unknown" && !q.hostile && !q.atWar
+    ? "Unknown"
     : q.faction +
       "  ·  " +
       (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
 const contactTone = (q: ChartContact) =>
-  q.hostile || q.atWar ? palette.red : palette.muted;
+  q.hostile || q.atWar ? contactColor(true) : palette.muted;
 
 export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   let scope = "",
@@ -642,6 +677,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     reducedMotion: () => reduced,
   });
   const portrait = chartPortraits(ui);
+  // The side of its sign each name stands on, for as long as the scale stays.
+  const sides = { scale: 0, of: new Map() as HeldSides };
   const MENU = "chart-menu";
   let menu:
     | {
@@ -656,21 +693,39 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (menuIsOpen(ui, MENU)) closeMenu(ui);
   };
   // Live contacts are pulled, unlike survey and navigation changes. Keep
-  // polling at 10 Hz, without redrawing the chart for another empty scan.
+  // polling at 10 Hz, without redrawing the chart when none of them moved a pixel.
   let lastScan = -1,
-    hadContacts = false;
+    scan = "";
+  /** Where the live contacts stand and how they look, in pixels and degrees. */
+  const scanned = () =>
+    (actions.chartContacts?.() ?? [])
+      .map((q) =>
+        JSON.stringify({
+          ...q,
+          ...onPixel(q),
+          hull: !!q.hull,
+          heading: Math.round((q.heading * 180) / Math.PI),
+          pingS: q.pingS && Math.ceil(contactShare(contactLook(q)) * 24),
+        }),
+      )
+      .join();
   function revision() {
     if (view.moving) return String(performance.now());
-    if (!actions.chartContacts && !survey) return "map";
+    // A ping runs over the chart as smoothly as over the picture.
+    if (actions.chartPings?.().length) return "ping" + performance.now();
+    // Its last marks go out block by block.
+    if (survey?.scanner?.echoes.some((echo) => echo.pingS !== undefined))
+      return "pinged" + Math.floor(performance.now() / 50);
+    const sampled = survey?.scanner?.echoes;
+    if (sampled?.some(e=>e.seenMs||e.appearedMs && Date.now()-e.appearedMs<550))
+      return "bearing"+Math.floor(performance.now()/100);
+    if (!actions.chartContacts) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
       lastScan = tick;
-      if (!hadContacts)
-        hadContacts =
-          !!actions.chartContacts?.().length ||
-          !!survey?.scanner?.echoes.length;
+      scan = scanned();
     }
-    return hadContacts ? "scan" + tick : "map";
+    return "map" + scan;
   }
   function close() {
     dismiss();
@@ -697,10 +752,36 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     actions.autopilot?.();
   }
 
+  /** The place of the ship in whole pixels of the screen. The chart that follows it stands still
+   * until the ship is a pixel further, and nothing on it is painted for less. */
+  const onPixel = ({ x, y }: Point, { scale } = view.camera): Point => {
+    const step = scale * ui.devicePixel;
+    return { x: Math.round(x / step) * step, y: Math.round(y / step) * step };
+  };
+  /** What the chart shows of a state. */
+  const looks = (s: GameUIState) => {
+      const at = onPixel({ x: s.x ?? 0, y: s.y ?? 0 });
+      return {
+        ...flightHudPixels(s),
+        ...{ x: at.x, y: at.y, speed: undefined },
+        ...{ shipHud: undefined, helmLine: undefined, shipTrouble: undefined },
+      };
+    },
+    /** The distances in words, which change without anything that moves. */
+    distances = ({ x = 0, y = 0, tactical, objective }: GameUIState) =>
+      [
+        tactical?.waypoint,
+        objective,
+        menu?.point,
+        ...(tactical?.stations ?? []),
+      ]
+        .map((to) => to && range({ x, y }, to) + bearing({ x, y }, to))
+        .join();
   /** Everything on the chart this frame, and where it stands on the screen. */
   function read(
     state: GameUIState,
     ship: Point,
+    own: Point,
     goal: Point | undefined,
     { pixel: at, rect: r }: MapFrame,
   ) {
@@ -711,7 +792,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const scanner = survey?.scanner;
     const destinations = known(state);
     const marks = layoutBodies(destinations, project, r.w, r.h);
-    const pixel = project(ship);
+    const pixel = project(own);
     // Separate the helm glyph from a planet directly below it, keeping
     // navigation, bearing and the line endpoint at the real world position.
     const docked = marks.some(
@@ -836,8 +917,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     // After the waypoint: where both are one place, the menu is that of the waypoint.
     if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
-    const scanned = [...(actions.chartContacts?.() ?? [])];
-    hadContacts = scanned.length > 0 || !!scanner?.echoes.length;
+    const seen = [...(actions.chartContacts?.() ?? [])];
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
       if (
@@ -851,7 +931,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       )
         continue;
       const away = Math.hypot(ship.x - echo.x, ship.y - echo.y);
-      scanned.push({
+      seen.push({
         ...echo,
         shipId: "echo:" + echo.contactId,
         distant: true,
@@ -864,9 +944,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           units(Math.round(away / 100) * 100),
       });
     }
-    scanned.sort(
+    seen.sort(
       (a, b) =>
         Number(b.hostile) - Number(a.hostile) ||
+        // What else is there has the place first.
+        Number(isRock(a)) - Number(isRock(b)) ||
         a.shipId.localeCompare(b.shipId),
     );
     // Resolve crowded markers in screen space. Navigation always uses
@@ -875,7 +957,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       targets.some(
         (t) => Math.hypot(t.pixel.x - q.x, t.pixel.y - q.y) < t.radius + 18,
       );
-    for (const contact of scanned) {
+    for (const contact of seen) {
       const id = "contact:" + contact.shipId;
       const real = project(contact);
       if (
@@ -883,11 +965,37 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         real.x > r.w ||
         real.y < 0 ||
         real.y > r.h ||
-        contacts.has(id)
+        contacts.has(id) ||
+        // The light of the ping has left it; the server takes it away a moment later.
+        contactShare(contactLook(contact)) <= 0
       )
         continue;
+      // Rocks are never moved aside: a field would become a web of lines. Those in one spot are one mark.
+      const rock = isRock(contact),
+        heap =
+          rock &&
+          targets.find(
+            (t) =>
+              isRock(contacts.get(t.id)) &&
+              Math.hypot(t.pixel.x - real.x, t.pixel.y - real.y) < 14,
+          );
+      if (heap) {
+        const first = contacts.get(heap.id)!,
+          rocks = (first.rocks ?? 1) + 1;
+        heap.name = `${rocks} rocks · ${contact.name.split(" · ").at(-1)}`;
+        contacts.set(heap.id, {
+          ...first,
+          rocks,
+          name: heap.name,
+          pingS:
+            first.pingS === undefined || contact.pingS === undefined
+              ? undefined
+              : Math.max(first.pingS, contact.pingS),
+        });
+        continue;
+      }
       let icon = real;
-      if (crowded(real)) {
+      if (!rock && crowded(real)) {
         const angle = Math.atan2(real.y - helm.y, real.x - helm.x);
         for (let i = 0; i < 24; i++) {
           const a = angle + ((i % 8) * Math.PI) / 4,
@@ -1039,6 +1147,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.restore();
   }
+  /** The front of a sensor ping: a bright ring, and a veil that it leaves behind. */
+  function drawPings(chart: Chart) {
+    const c = ui.ctx,
+      { scale } = view.camera;
+    c.save();
+    for (const { front, light, ...at } of actions.chartPings?.() ?? []) {
+      const radius = front / scale;
+      if (radius < 1) continue;
+      const { x, y } = chart.project(at),
+        veil = c.createRadialGradient(x, y, radius * 0.72, x, y, radius);
+      veil.addColorStop(0, alpha(SENSOR_COLOR, 0));
+      veil.addColorStop(1, alpha(SENSOR_COLOR, 0.3 * light));
+      c.fillStyle = veil;
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = 2;
+      ring({ x, y }, radius, alpha(palette.text, 0.9 * light));
+    }
+    c.restore();
+  }
   /** Where the radiation of a star begins: a course that crosses it wears the shields down. */
   function drawRadiation(chart: Chart) {
     const c = ui.ctx,
@@ -1064,28 +1193,36 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   }
   function drawContact(q: ChartContact, at: Point, real: Point) {
     const c = ui.ctx,
-      tone = contactTone(q);
+      tone = contactColor(q.hostile || q.atWar),
+      light = contactShare(contactLook(q));
+    if (q.distant) drawRoughPlace(c, real, view.camera.scale, tone, light);
     c.save();
     c.strokeStyle = tone;
     if (Math.hypot(real.x - at.x, real.y - at.y) > 1) {
+      c.save();
+      c.globalAlpha *= 0.6 * light;
       c.beginPath();
       c.moveTo(real.x, real.y);
       c.lineTo(at.x, at.y);
       c.stroke();
+      c.restore();
     }
-    c.translate(at.x, at.y);
     if (q.distant) {
-      echoClip(c, q);
-      c.rotate(Math.PI / 4);
-      c.fillStyle = MAP_PAPER;
-      c.fillRect(-8, -8, 16, 16);
-      c.strokeRect(-8, -8, 16, 16);
-      c.fillStyle = tone;
-      if (!q.seenMs) c.fillRect(-3, -3, 6, 6);
+      c.translate(at.x,at.y);
+      echoClip(c,q);
+      c.translate(-at.x,-at.y);
+      drawContactMark(c, contactLook(q), at, {
+        paper: MAP_PAPER,
+        calm: ui.reducedMotion(),
+      });
     } else {
+      c.translate(at.x, at.y);
       c.rotate(-q.heading);
+      c.lineWidth = 2;
       c.fillStyle = MAP_PAPER;
       ring({ x: 0, y: 0 }, 14, tone);
+      c.fill();
+      c.fillStyle = alpha(tone, 0.24);
       c.fill();
       if (q.hull) c.drawImage(fixedPicture(q.hull), -12, -12, 24, 24);
       c.beginPath();
@@ -1239,9 +1376,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         id,
         asteroid: true,
         name: "Giant asteroid",
-        note:
-          "Seen " +
-          new Date(Number(seenMicros / 1000n)).toISOString().slice(0, 10),
+        note: "Seen " + ago(Date.now() / 1000 - Number(seenMicros) / 1e6),
       })),
     ];
   }
@@ -1716,12 +1851,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           : []),
       );
     const scan = id && contacts.get(id);
-    if (scan)
+    if (scan && takesSides(scan))
       entries.push({
         kind: "label",
         id: "faction",
         label: standing(scan),
         plain: true,
+      });
+    if (scan && scan.distant)
+      entries.push({
+        ...{ kind: "label", id: "rough", plain: true },
+        label: "Only a rough place",
       });
     if (id === "station" && actions.sentinelWaypoint)
       entries.push({
@@ -1873,6 +2013,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     },
     close,
     revision,
+    /** What of the open chart differs between two states: all of it, only distances in words, or
+     * nothing that anybody could see. */
+    differs(prev: GameUIState, next: GameUIState) {
+      return !visualStateEqual(looks(prev), looks(next))
+        ? "chart"
+        : distances(prev) !== distances(next)
+          ? "words"
+          : undefined;
+    },
     togglePilot,
     show,
     scroll(delta: number, x: number, y: number) {
@@ -1898,7 +2047,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         show(state);
       }
       ui.modal = true;
+      // How old something is stands in words too.
+      ui.wake(10_000);
       const ship = { x: state.x, y: state.y },
+        own = onPixel(ship),
         goal = nav.waypoint,
         r = { x: 0, y: 0, w: ui.width, h: ui.height };
       let chart!: Chart,
@@ -1919,7 +2071,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
         // A gate or a station is drawn over the planet it stands at.
-        const under = (t: Named) => (/^(body|field|lead):/.test(t.id) ? 1 : 0),
+        const under = (t: Named) =>
+            /^(body|field|lead):/.test(t.id) || isRock(chart.contacts.get(t.id))
+              ? 1
+              : 0,
           near = chart.targets
             .filter((t) => away(t) <= t.radius + 5)
             .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
@@ -1964,7 +2119,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         r,
         { bounds: bounds(state, ship, goal) },
         {
-          follow: [ship.x, ship.y],
+          follow: [own.x, own.y],
           // The status line and the waypoint panel lie under the tools.
           tools: ui.phone ? false : { bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
@@ -1972,7 +2127,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           under: (frame) => {
             written = [];
             names = [];
-            chart = read(state, ship, goal, frame);
+            chart = read(state, ship, own, goal, frame);
             const { scale } = frame.camera,
               c = ui.ctx;
             survey?.focus(frame.camera.x, frame.camera.y);
@@ -1999,7 +2154,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             written.push(...drawHarms(ui, nav.harms ?? [], chart.project));
             drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
-            drawReach(state, ship, chart);
+            drawReach(state, own, chart);
+            drawPings(chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))
                 ring(mark.pixel, mark.radius + 4, alpha(palette.green, 0.73));
@@ -2013,7 +2169,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ...{ id: "body:" + id, rank: NAME_RANK.body, first: "under" },
                 ...{ at: pixel, gap: radius + 10, width: 110 },
                 lines: [
-                  { words: name + (nearby ? "  +" + nearby : ""), size: 13 },
+                  {
+                    words: nameText(name) + (nearby ? "  +" + nearby : ""),
+                    size: 13,
+                  },
                 ],
               });
             if (goal) {
@@ -2038,15 +2197,26 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 goal ? [pixel, helm, project(goal)] : [pixel, helm],
                 actions.chartHull?.("sentinel"),
               );
-            for (const { id, pixel } of targets) {
-              const q = contacts.get(id);
-              if (!q) continue;
+            const seen = targets.flatMap(({ id, pixel }) => {
+                const q = contacts.get(id);
+                return q ? [{ id, pixel, q, rock: isRock(q) }] : [];
+              }),
+              rocks = seen.filter(({ rock }) => rock);
+            for (const { id, pixel, q, rock } of [
+              ...rocks,
+              ...seen.filter(({ rock }) => !rock),
+            ]) {
               drawContact(q, pixel, project(q));
+              if (rock && rocks.length > NAMED_ROCKS) continue;
               names.push({
-                ...{ id, rank: NAME_RANK.ship, at: pixel, gap: 21, width: 164 },
+                ...{ id, at: pixel, gap: 21, width: 164 },
+                rank: takesSides(q) ? NAME_RANK.ship : NAME_RANK.find,
+                light: contactShare(contactLook(q)),
                 lines: [
                   { words: q.name, name: true, size: 14 },
-                  { words: standing(q), size: 13, color: contactTone(q) },
+                  ...(takesSides(q)
+                    ? [{ words: standing(q), size: 13, color: contactTone(q) }]
+                    : []),
                 ],
               });
             }
@@ -2065,7 +2235,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawObjective(chart, ship);
             drawHelm(state, chart);
             drawLeadNames(chart, nav.leads ?? []);
-            labels = writeNames(ui, names, [
+            if (sides.scale !== frame.camera.scale) {
+              sides.scale = frame.camera.scale;
+              sides.of.clear();
+            }
+            const signs = [
               ...written,
               ...(beacon ? [beacon] : []),
               ...(ui.phone
@@ -2082,7 +2256,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                   ? []
                   : [{ x: x - r, y: y - r, w: r * 2, h: r * 2 }];
               }),
-            ]);
+            ];
+            labels = writeNames(ui, names, signs, sides.of);
           },
         },
       );

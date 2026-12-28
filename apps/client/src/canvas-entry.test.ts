@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   manager: {
     getUser: vi.fn(),
     signinSilent: vi.fn(),
+    signinPopup: vi.fn(),
     signinRedirect: vi.fn(),
     signinRedirectCallback: vi.fn(),
     events: {
@@ -68,6 +69,8 @@ const harness = vi.hoisted(() => ({
     characters: {} as Record<string, string>,
     canvas: { style: {}, remove: vi.fn() },
     setCharacters: vi.fn(),
+    depart: vi.fn(() => 0),
+    cancelDeparture: vi.fn(),
     characterStatus: (id: string): string =>
       harness.stage.characters[id] ?? "loading",
     portrait: vi.fn(),
@@ -402,7 +405,9 @@ it("opens the public identity provider once with the local return query", async 
     );
     harness.actions!.signIn();
     harness.actions!.signIn();
-    expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+    expect(harness.manager.signinPopup).toHaveBeenCalledExactlyOnceWith({
+      nonce: expect.any(String),
+      popupSignal: expect.any(AbortSignal),
       state: { returnQuery: "?review=ship" },
     });
     expect(harness.receive).toBeUndefined();
@@ -481,7 +486,7 @@ it("offers a new release only while nothing else is going on", async () => {
   expect(release.stop).toHaveBeenCalledOnce();
 });
 it("says over the world that the connection is gone, and takes the keys", async () => {
-  const canvases: { inert?: boolean }[] = [];
+  const canvases: { inert?: boolean; style: { visibility?: string } }[] = [];
   const client = mount("http://localhost");
   document.createElement = (() => {
     const canvas = { style: {}, remove: vi.fn(), inert: undefined };
@@ -493,7 +498,7 @@ it("says over the world that the connection is gone, and takes the keys", async 
     appendChild: vi.fn(),
     insertBefore: vi.fn(),
   } as unknown as HTMLElement);
-  const [game] = canvases;
+  const [game, entry] = canvases;
   harness.receive = harness.lost = undefined;
   await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
   const release = harness.release!;
@@ -501,8 +506,11 @@ it("says over the world that the connection is gone, and takes the keys", async 
   // On the way in the loading screen has the word.
   harness.receive!({ ...loading, outage: "reconnecting" });
   expect(harness.lost).toBeUndefined();
+  expect(entry.style.visibility).toBe("");
   harness.receive!({ state: world });
   expect(game.inert).toBe(false);
+  // Gone at once, not with the next frame that it paints.
+  expect(entry.style.visibility).toBe("hidden");
   harness.receive!({ state: world, outage: "reconnecting" });
   expect(game.inert).toBe(true);
   expect(release.outage).toHaveBeenLastCalledWith(true);
@@ -592,3 +600,137 @@ it("returns to sign-in when reconnect auth expiry notifies onAuthExpired", async
     client.dispose();
   }
 });
+
+it("starts loading on the press and holds the world until one full departure", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      arrive = vi.fn();
+    harness.receive!({ ...choosing([person("a")]), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    harness.actions!.enter();
+    expect(enter).toHaveBeenCalledExactlyOnceWith(true);
+    const departed = vi.fn();
+    harness.receive!({ ...loading, ...{ departed } });
+    vi.advanceTimersByTime(1749);
+    expect(harness.read!()).toMatchObject({ kind: "character", busy: "enter" });
+    expect(departed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(departed).toHaveBeenCalledOnce();
+    expect(harness.read!()).toMatchObject({ kind: "loading" });
+    const world = { state: { kind: "world" as const }, arrive };
+    harness.receive!(world);
+    harness.receive!(world);
+    expect(arrive).toHaveBeenCalledOnce();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("cancels the beam when the authoritative character changes during charge", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      people = [person("a"), person("b")];
+    harness.receive!({ ...choosing(people), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    const departed = vi.fn(),
+      cancel = vi.fn();
+    harness.receive!({
+      ...choosing(people, { activeId: "b" }),
+      ...{ enter, departed, cancel },
+    });
+    vi.advanceTimersByTime(2000);
+    expect(enter).toHaveBeenCalledOnce();
+    expect(departed).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(harness.stage.cancelDeparture).toHaveBeenCalledWith(true);
+    expect(harness.read!()).toMatchObject({ activeId: "b" });
+  } finally {
+    client.dispose();
+  }
+});
+
+it.each(["cancel", "failure", "disconnect"])(
+  "reverses an interrupted departure on %s",
+  async (reason) => {
+    const client = await setup();
+    try {
+      const enter = vi.fn(),
+        cancel = vi.fn(),
+        departed = vi.fn();
+      const choice = { ...choosing([person("a")]), enter, cancel, departed };
+      harness.receive!(choice);
+      await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+      harness.stage.depart.mockReturnValueOnce(1750);
+      harness.actions!.enter();
+      vi.advanceTimersByTime(950);
+      const error = reason === "failure" ? "Load interrupted" : "";
+      harness.receive!({
+        ...choice,
+        state: {
+          kind: "loading",
+          error,
+          reconnecting: reason === "disconnect",
+        },
+      });
+      if (reason === "cancel") harness.actions!.cancel!();
+      expect(cancel).toHaveBeenCalledOnce();
+      if (error) expect(cancel).toHaveBeenCalledWith(error);
+      expect(harness.stage.cancelDeparture).toHaveBeenCalledWith(true);
+      harness.receive!(choice);
+      vi.advanceTimersByTime(2000);
+      expect(departed).not.toHaveBeenCalled();
+      expect(harness.read!()).toMatchObject({
+        kind: "character",
+        activeId: "a",
+      });
+      harness.actions!.enter();
+      expect(enter).toHaveBeenCalledTimes(2);
+    } finally {
+      client.dispose();
+    }
+  },
+);
+
+it.each(["failure", "expired"])(
+  "uses the same tab on the next press after popup %s",
+  async (reason) => {
+    const client = mount(publicOrigin, "/?review=ship");
+    try {
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({ ready: true }),
+      );
+      if (reason === "failure")
+        harness.manager.signinPopup.mockRejectedValueOnce(
+          new Error("Interrupted"),
+        );
+      else
+        harness.manager.signinPopup.mockImplementationOnce(async () => {
+          harness.manager.events.addUserLoaded.mock.calls[0][0]({
+            ...player,
+            expired: true,
+          });
+        });
+      harness.actions!.signIn();
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({
+          pending: false,
+          error: expect.stringContaining("continue in this tab"),
+        }),
+      );
+      harness.actions!.signIn();
+      expect(harness.manager.signinPopup).toHaveBeenCalledOnce();
+      expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+        state: { returnQuery: "?review=ship" },
+        nonce: expect.any(String),
+      });
+    } finally {
+      client.dispose();
+    }
+  },
+);

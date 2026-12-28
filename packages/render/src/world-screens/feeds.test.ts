@@ -17,6 +17,7 @@ import {
   feedAim,
   feedPixels,
   nextFeed,
+  STILL_PASSES,
 } from "./feeds";
 
 test("the large picture runs smoothly and no small one is forgotten", () => {
@@ -84,12 +85,16 @@ test("a picture stays on the glass while its camera changes to another size", ()
       { id: "cam", shape: 16 / 9, main: true },
     ];
   expect(feeds.picture("cam", 16 / 9)).toBeUndefined();
+  // The first pass leaves things out, so it is on no glass.
+  feeds.frame(both, 900);
+  expect(feeds.picture("cam", 16 / 9)).toBeUndefined();
   feeds.frame(both, 1000);
   const first = feeds.picture("cam", 16 / 9)!;
   expect(first.getSize().width).toBe(384);
   // On a small and a large glass at once: one camera, and it stays as it is.
   for (let now = 1300; now < 3000; now += 300) feeds.frame(both, now);
   expect(feeds.picture("cam", 16 / 9)).toBe(first);
+  const before = feeds.stats().pictures;
   // Somebody uses the large one: the old picture until the sharp one is there.
   feeds.frame([{ id: "cam", shape: 16 / 9, main: true, close: true }], 3010);
   const seen = feeds.picture("cam", 16 / 9)!;
@@ -98,8 +103,11 @@ test("a picture stays on the glass while its camera changes to another size", ()
   expect(feeds.picture("cam", 16 / 9)!.getSize().width).toBe(768);
   expect(feeds.stats().feeds).toBe(1);
   setSceneQuality(scene, QUALITY.low);
-  const still = feeds.stats().pictures;
   const close = [{ id: "cam", shape: 16 / 9, main: true, close: true }];
+  // Taken a few times more, for what came late; then it stands still.
+  for (let now = 4000; now < 6000; now += 300) feeds.frame(close, now);
+  const still = feeds.stats().pictures;
+  expect(still).toBe(before + STILL_PASSES);
   expect(feeds.frame(close, 6000)).toBe(false);
   expect(feeds.stats().pictures).toBe(still);
   expect(feeds.picture("cam", 16 / 9)).toBeDefined();
@@ -109,7 +117,7 @@ test("a picture stays on the glass while its camera changes to another size", ()
   engine.dispose();
 });
 
-test("what the player's camera leaves out is on no picture", () => {
+test("what the player's camera leaves out is on no picture", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     [sofa, blocker] = ["sofa", "glow-blocker"].map((name) =>
@@ -125,8 +133,11 @@ test("what the player's camera leaves out is on no picture", () => {
     }),
     wanted = [{ id: "cam", shape: 16 / 9, main: true }];
   let now = 1000;
-  while (!feeds.picture("cam", 16 / 9) && now < 9000)
+  while (!feeds.picture("cam", 16 / 9) && now < 9000) {
     feeds.frame(wanted, (now += 300));
+    // The shader of the sofa is made anew after the first pass.
+    await new Promise((resolve) => setTimeout(resolve));
+  }
   let drawn: string[] = [];
   const picture = feeds.picture("cam", 16 / 9) as RenderTargetTexture;
   picture.onBeforeRenderObservable.add(() => {
@@ -151,7 +162,8 @@ test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
     });
     // As large as the glass is and no matter which pixels it has.
     const glass = { widthM: shape, heightM: 1 };
-    feeds.frame([{ id: "cam", shape, main: true }], 1000);
+    for (const now of [900, 1000])
+      feeds.frame([{ id: "cam", shape, main: true }], now);
     const picture = feeds.picture("cam", shape)!,
       { width, height } = picture.getSize(),
       eye = picture.activeCamera!;

@@ -114,6 +114,8 @@ const softened = (light: number) => {
 };
 /** Long walls, floors and roofs are cut into meshes of about this length. */
 export const STATION_PART_M = 24;
+/** From outside one sees most of a station or little of it, so its parts are larger: each is a draw (#766). */
+export const OUTSIDE_PART_M = 72;
 const SHINES = new Set(
   STATION_SLOTS.flatMap((slot, i) => (slot.startsWith("emit") ? [i] : [])),
 );
@@ -161,6 +163,13 @@ export interface StationGeometry extends StationSink {
     /** Dirt of years: patches of rust and soot over all that is painted. */
     dirty?: boolean,
   ): void;
+  /** Same bake and partition, with checkpoints for large shells. */
+  lightSteps(
+    ...args: Parameters<StationGeometry["light"]>
+  ): Generator<void, void>;
+  partSteps(
+    ...args: Parameters<StationGeometry["parts"]>
+  ): Generator<void, (() => Mesh)[]>;
   /** The bare triangles, for picking and outlines: positions and corners, and
    * the paint slot and row of each vertex. */
   raw(): {
@@ -185,6 +194,8 @@ export interface StationGeometry extends StationSink {
     scene: Scene,
     turn?: number,
     held?: boolean,
+    /** How large a part is about, metres. */
+    partM?: number,
   ): (() => Mesh)[];
   /** From here on, small things that stand off: they get no parts of their own. */
   aside(): void;
@@ -273,13 +284,14 @@ export function createStationGeometry(
     return mesh;
   }
   /** The triangles by where their middle is, in a frame turned by `turn`. */
-  function partsOf(turn: number) {
+  function* partsOf(turn: number, partM: number) {
     const c = Math.cos(turn),
       s = Math.sin(turn),
       middles: [number, number][] = [];
     const least = [Infinity, Infinity],
       most = [-Infinity, -Infinity];
     for (let i = 0; i < indices.length; i += 3) {
+      if (i && i % 3072 === 0) yield;
       let x = 0,
         y = 0;
       for (let k = i; k < i + 3; k++) {
@@ -295,10 +307,11 @@ export function createStationGeometry(
       }
     }
     const steps = [0, 1].map((k) =>
-        Math.max(1, Math.round((most[k]! - least[k]!) / STATION_PART_M)),
+        Math.max(1, Math.round((most[k]! - least[k]!) / partM)),
       ),
       parts = new Map<number, number[]>();
-    middles.forEach((at, i) => {
+    for (const [i, at] of middles.entries()) {
+      if (i && i % 1024 === 0) yield;
       const [u, v] = [0, 1].map((k) =>
           Math.max(
             0,
@@ -315,7 +328,7 @@ export function createStationGeometry(
       let part = parts.get(key);
       if (!part) parts.set(key, (part = []));
       part.push(indices[i * 3]!, indices[i * 3 + 1]!, indices[i * 3 + 2]!);
-    });
+    }
     return [...parts].sort(([a], [b]) => a - b).map(([, part]) => part);
   }
 
@@ -599,7 +612,10 @@ export function createStationGeometry(
     glows,
     raw: () => ({ positions, indices, paints }),
     shades: () => colors,
-    light(lights, ambient, inside = false, dirty = false) {
+    light(...args) {
+      finishSteps(this.lightSteps(...args));
+    },
+    *lightSteps(lights, ambient, inside = false, dirty = false) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.
       const grid = new Map<string, StationLight[]>(),
         cell = (v: number) => Math.floor(v / LAMP_REACH_M);
@@ -616,6 +632,7 @@ export function createStationGeometry(
         cx = NaN,
         cz = NaN;
       for (let v = 0; v < positions.length; v += 3) {
+        if (v && v % 768 === 0) yield;
         const x = positions[v]!,
           y = positions[v + 1]!,
           z = positions[v + 2]!,
@@ -657,11 +674,15 @@ export function createStationGeometry(
     aside() {
       body = indices.length;
     },
-    parts: (name, scene, turn = 0, held = false) =>
-      partsOf(turn).map(
+    parts(...args) {
+      return finishSteps(this.partSteps(...args));
+    },
+    *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
+      return (yield* partsOf(turn, partM)).map(
         (part, i) => () =>
           meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
-      ),
+      );
+    },
     buildParts(...args) {
       return this.parts(...args).map((make) => make());
     },
@@ -676,3 +697,9 @@ export const STATION_TABLE_BLOCKS = 16;
 export const STATION_TABLE_ROWS = STATION_PALETTE_ROWS * STATION_TABLE_BLOCKS;
 /** The first row after the districts: paint sets of the kit and furniture. */
 export const STATION_PAINT_SET_ROW = 16;
+
+export function finishSteps<T>(work: Generator<void, T>): T {
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}

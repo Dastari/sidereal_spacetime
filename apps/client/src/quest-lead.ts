@@ -2,9 +2,10 @@
  * Where the marker of the followed quest stands (#879): a point in space while the player flies, and a
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { npcPlaces } from "@sidereal/sim/npc-places";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
 import { middleOf } from "./places";
 import type { QuestTarget } from "./quests";
 import type { StationSpot } from "./station-arena";
@@ -16,6 +17,8 @@ export interface LeadInput {
   spot?: StationSpot;
   /** There: in front of the hatch of the own ship. */
   ownShip?: { deck: number; x: number; y: number };
+  /** The own ship is not at a berth here: the shuttle at the berth boards goes there. */
+  shuttle?: boolean;
   /** On foot on the own ship. */
   aboard?: {
     helm?: { x: number; y: number };
@@ -65,6 +68,18 @@ export function shownFrom(
   return a && b && { x: a.x + (b.x - a.x) * 1e3, y: a.y + (b.y - a.y) * 1e3 };
 }
 
+/** Where somebody of 1.8 m stands on the screen. */
+export function bodyOnScreen(
+  project: (heightM: number) => Shown | undefined,
+): { x: number; y: number; w: number; h: number } | undefined {
+  const head = project(1.8),
+    feet = project(0);
+  if (!head || !feet) return;
+  const h = Math.max(1, feet.y - head.y),
+    w = Math.max(12, h * 0.6);
+  return { x: (head.x + feet.x - w) / 2, y: head.y, w, h };
+}
+
 const middle = (points: readonly (readonly [number, number])[]) => {
   const of = (i: 0 | 1) => {
     const all = points.map((p) => p[i]);
@@ -72,6 +87,29 @@ const middle = (points: readonly (readonly [number, number])[]) => {
   };
   return { x: of(0), y: of(1) };
 };
+
+/** The berth board that is next to somebody, those of their own deck first. */
+function nearestBoard(
+  station: NonNullable<ReturnType<typeof hostedStation>>,
+  spot: StationSpot,
+) {
+  const [near] = station.plan.fixtures
+    .filter(({ kind }) => kind === "berth-board")
+    .flatMap(({ wing, at, deck }) => {
+      const frame = station.plan.wings.find(({ id }) => id === wing);
+      if (!frame) return [];
+      const [x, y] = wingToStation(frame, at);
+      return [
+        {
+          ...{ x, y, deck },
+          far:
+            Math.hypot(x - spot.x, y - spot.y) + (deck === spot.deck ? 0 : 1e4),
+        },
+      ];
+    })
+    .sort((a, b) => a.far - b.far);
+  return near && { x: near.x, y: near.y, deck: near.deck };
+}
 
 export function questLead(input: LeadInput): QuestLead {
   const { target, spot, ownShip, aboard, stations } = input;
@@ -85,10 +123,15 @@ export function questLead(input: LeadInput): QuestLead {
           ? target
           : undefined,
       ship = !place;
-    if (ship && !ownShip) return {};
+    // Without a berth there is no hatch to walk to: a shuttle goes from the nearest board.
+    const board =
+      ship && !ownShip && input.shuttle
+        ? nearestBoard(station, spot)
+        : undefined;
+    if (ship && !ownShip && !board) return {};
     const point = place
         ? place.person && npcPlaces(station).get(place.person)
-        : ownShip,
+        : (ownShip ?? board),
       here = station.roomAt(spot.deck, spot.x, spot.y)?.id,
       goal = point
         ? station.roomAt(point.deck, point.x, point.y)?.id
@@ -97,7 +140,14 @@ export function questLead(input: LeadInput): QuestLead {
     if (next) return { deck: { ...next, label: "Go here" } };
     if (point) {
       const { x, y, deck } = point;
-      return { deck: { x, y, deck, label: ship ? "Your ship" : "Talk" } };
+      return {
+        deck: {
+          x,
+          y,
+          deck,
+          label: board ? "Shuttle" : ship ? "Your ship" : "Talk",
+        },
+      };
     }
     const room = goal ? station.rooms.get(goal) : undefined;
     // In the room itself nothing is left to point at.
@@ -123,7 +173,7 @@ export function questLead(input: LeadInput): QuestLead {
       home = stations.find(({ planId }) => planId === target.planId),
       from = home ? middleOf(home) : input.ship;
     const [near] = fields
-      .map(({ name, at: [x, y] }) => ({ x, y, lines: [name] }))
+      .map(({ name, at: [x, y] }) => ({ x, y, lines: [nameText(name)] }))
       .sort((a, b) =>
         from
           ? Math.hypot(a.x - from.x, a.y - from.y) -
@@ -138,17 +188,17 @@ export function questLead(input: LeadInput): QuestLead {
     // Inside there is nothing to point at: they have to look.
     return ship && Math.hypot(ship.x - x, ship.y - y) < radiusM
       ? {}
-      : { space: { x, y, lines: [name, "Search this area"] } };
+      : { space: { x, y, lines: [nameText(name), "Search this area"] } };
   }
   if (target.kind !== "station" && target.kind !== "area") return {};
   const row =
     target.kind === "station" &&
     stations.find(({ planId }) => planId === target.planId);
-  if (row) return { space: { ...middleOf(row), lines: [row.name] } };
+  if (row) return { space: { ...middleOf(row), lines: [nameText(row.name)] } };
   const [gate, ...more] = [...(input.gates ?? [])].filter(
     (g) => g.systemId === input.systemId,
   );
   return gate && !more.length
-    ? { space: { x: gate.x, y: gate.y, lines: [gate.name] } }
+    ? { space: { x: gate.x, y: gate.y, lines: [nameText(gate.name)] } }
     : {};
 }

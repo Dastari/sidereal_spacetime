@@ -163,6 +163,18 @@ def pit(p, w, d):
         p.face("metal", [(*a, lo), (*b, lo), (*b, -0.1), (*a, -0.1)], shade=GRAPHITE * 0.5)
 
 
+def wall_lanes(p, w):
+    """The same colours again along both sides of a channel. Whoever looks across it, as the camera
+    of the game does, sees the far side of the pit and not its bottom."""
+    for y in (0.055, 0.945):
+        for z, slot in ((-0.21, "accent"), (-0.30, "yellow"), (-0.39, "trim")):
+            p.tube(slot, [(0, y, z), (w, y, z)], 0.034, 5, caps=False)
+        for x in [w / 2] if w < 4 else [1, 3]:
+            a, b, hidden = (0.0, 0.10, "f") if y < 0.5 else (0.90, 1.0, "b")
+            # Its end in the wall is left out: it lay in the wall of a channel beside this one.
+            p.box("metal", (x - 0.035, x + 0.035), (a, b), (-0.45, -0.16), 0, skip="d" + hidden, shade=STEEL)
+
+
 def rim(p, w, d, band=0.07):
     for x, y in (((0, w), (0, band)), ((0, w), (d - band, d)), ((0, band), (band, d - band)), ((w - band, w), (band, d - band))):
         p.box("metal", x, y, (-0.12, 0), 0.008, skip="d", shade=G * 1.3)
@@ -174,6 +186,7 @@ for n in (1, 2, 4):
     def _(p, n=n):
         pit(p, n, 1)
         lanes(p, 0, n, low=True)
+        wall_lanes(p, n)
         rim(p, n, 1)
         for x in range(1, n):
             p.box("metal", (x - 0.03, x + 0.03), (0.07, 0.93), (-0.12, 0), 0, skip="dfb", shade=G * 1.3)
@@ -186,6 +199,7 @@ for n in (1, 2, 4):
     def _(p, n=n):
         pit(p, n, 1)
         lanes(p, 0, n, low=True)
+        wall_lanes(p, n)
         rim(p, n, 1, 0.09)
         p.box("emit_b", (0.12, n - 0.12), (0.902, 0.915), (-0.09, -0.05), 0, skip="lrbud", shade=0.4)
         p.face("glass", [(0.09, 0.09, -0.012), (n - 0.09, 0.09, -0.012), (n - 0.09, 0.91, -0.012), (0.09, 0.91, -0.012)])

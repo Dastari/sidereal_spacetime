@@ -1,3 +1,4 @@
+import { shipReadings } from "./part-readings";
 import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -52,6 +53,11 @@ import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** What each part gets of the power it asks for, when that is not all. */
+/** Of the plan's own check, what a page about power has to say. */
+const isPowerIssue = ({ severity, code }: { severity: string; code: string }) =>
+  severity !== "info" &&
+  /^(power-|no-power-|gun-without-power$|capacitor-)/.test(code);
+
 function shortSupply(grid: { shortJson: string } | undefined) {
   return grid && (JSON.parse(grid.shortJson || "{}") as Record<string, number>);
 }
@@ -203,7 +209,11 @@ export function openShipSystemsService(
         : shipId && hullEntries.length
           ? JSON.stringify([actor?.id ?? "", shipId, "hull"])
           : "";
-    const next = JSON.stringify([key, directory]);
+    state.readings =
+      ready && actor && shipId
+        ? shipReadings(shipId, db.ownShipInstruments.iter())
+        : undefined;
+    const next = JSON.stringify([key, directory, state.readings]);
     state.directory = directory;
     state.directoryKey = key;
     refreshPower();
@@ -230,7 +240,7 @@ export function openShipSystemsService(
     }
     const power = grid
       ? (grid.brownout
-          ? "Brownout"
+          ? "Too little power"
           : grid.corePowered
             ? "Core on"
             : "Core off") +
@@ -262,6 +272,7 @@ export function openShipSystemsService(
       documentJson = instance?.documentJson;
       source = systemsDesignSource(documentJson);
     }
+    const crew = isCrewHere(connection.db);
     const network = [...connection.db.ownShipNetworks.iter()].find(
       (r) => r.shipId === actor?.shipId,
     );
@@ -285,11 +296,13 @@ export function openShipSystemsService(
       (estimate &&
         budgetOfReport(estimate.report, estimate.damaged, estimate.destroyed));
     let issues: string[] = [],
+      powerIssue: string | undefined,
       shield: ShieldStrength | undefined;
     try {
       const parsed = report?.reportJson
         ? JSON.parse(report.reportJson)
         : estimate?.report;
+      powerIssue = parsed?.issues?.find(isPowerIssue)?.message;
       issues =
         parsed?.issues
           // The size of the bubble no longer matters, but a ship keeps its last report until something in it changes.
@@ -323,8 +336,10 @@ export function openShipSystemsService(
       ready,
       name: nameHere(),
       status: budget
-        ? budgetStatus(budget)
-        : "No compatible power installation",
+        ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
+        : !owned && !crew
+          ? "Only the owner and crew can read ship systems"
+          : "No compatible power installation",
       error,
       pending,
       budget: budget
@@ -337,6 +352,7 @@ export function openShipSystemsService(
           ]
         : [],
       issues,
+      powerIssue,
       canInspect: !!actor?.connected && !!source,
       engines: engines.map(({ mountId, label, on }) => ({
         id: mountId,
@@ -357,13 +373,14 @@ export function openShipSystemsService(
           enabled: owned,
         };
       }),
-      fuel: actor?.shipId
-        ? buildShipFuelState(connection.db, {
-            shipId: actor.shipId,
-            owned,
-            crew: isCrewHere(connection.db),
-          })
-        : undefined,
+      fuel:
+        actor?.shipId && (owned || crew)
+          ? buildShipFuelState(connection.db, {
+              shipId: actor.shipId,
+              owned,
+              crew,
+            })
+          : undefined,
       repair: actor?.shipId
         ? stationRepairOffer(connection.db, actor.shipId)
         : undefined,

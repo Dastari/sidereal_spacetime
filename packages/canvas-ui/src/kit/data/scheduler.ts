@@ -29,7 +29,7 @@ import {
 } from "./paint";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { createScrollArea } from "./scroll-area";
-import { clockText, dayOf } from "./time-text";
+import { clockText, dateText, dayOf } from "./time-text";
 
 export interface ScheduleLane {
   readonly id: string;
@@ -822,7 +822,7 @@ export function createScheduler(
         midnight = (t - origin) % DAY === 0;
       const label =
         midnight && step >= HOUR && t !== origin
-          ? new Date(t).toLocaleDateString(undefined, {
+          ? dateText(t, {
               weekday: "short",
               day: "numeric",
             })

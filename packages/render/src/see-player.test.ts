@@ -203,7 +203,7 @@ test("a closed circle has no place, however the camera moves", async () => {
 });
 describe("on a spacewalk the camera looks down on the body", () => {
   /** What the circle does within a third of a second. */
-  const walk = (above = true) => {
+  const walk = (above: "flat" | "upright" | false = "flat") => {
     camera.beta = 0.22;
     for (let i = 0; i < 20; i++) {
       scene.render();
@@ -222,6 +222,15 @@ describe("on a spacewalk the camera looks down on the body", () => {
     expect(walk()).toBe(0);
     roof.position.set(5, 3, 0);
     expect(walk()).toBe(0);
+  });
+  test("a hull beside an upright body opens when it hides the legs", () => {
+    // It stands out over the body from the side of the camera.
+    const eye = camera.globalPosition,
+      side = Math.sign(eye.z || 1);
+    const hull = box("hull", [6, 0.4, 2], [0, 1.4, side * 1.1]);
+    expect(walk("upright")).toBe(1);
+    hull.position.z = side * 1.6;
+    expect(walk("upright")).toBe(0);
   });
   test("the pointer finds what shows through it, and beside the circle the roof", () => {
     const roof = box("remote", [9, 0.4, 9], [0, 3, 0]);
@@ -339,6 +348,6 @@ test("in WebGL2 both halves of a program end the block of the scene with a semic
   await vi.waitFor(() => expect(program._fragmentSourceCode).toBeTruthy());
   for (const code of [program._vertexSourceCode, program._fragmentSourceCode])
     expect(code).toMatch(
-      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*vec4 seePlayer;[^}]*\}\s*;/,
+      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*(?:vec4 viewportInfo;\s*)?vec4 seePlayer;[^}]*\}\s*;/,
     );
 });

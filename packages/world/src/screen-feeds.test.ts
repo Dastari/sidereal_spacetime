@@ -3,6 +3,8 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({ requireGame: () => {} }));
+// First: it must be the one that loads station-ways, or it gets the real one instead of the mock below.
+import { onStationLeave } from "./station-hooks";
 import { stationScreens } from "@sidereal/content/station-screens";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -15,7 +17,6 @@ import {
   visibleScreenLooks,
   visibleScreenPeople,
 } from "./screen-feeds";
-import { onStationLeave } from "./station-hooks";
 import { STATION, stationWorld } from "./station-test-world";
 
 vi.mock("./station-ways", async (original) => ({

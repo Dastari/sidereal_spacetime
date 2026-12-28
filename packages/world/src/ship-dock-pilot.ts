@@ -13,10 +13,12 @@ import {
 import { routeLeg, type RouteObstacle } from "@sidereal/sim/autopilot";
 import {
   crossesRect,
+  DOCK_PILOT,
   dockCommand,
   dockRun,
   gateAhead,
   undockCommand,
+  type DockCommand,
   type DockRun,
 } from "@sidereal/sim/dock-pilot";
 import { rotate } from "@sidereal/sim/eva";
@@ -89,13 +91,20 @@ function wayAt(
   if (host && run)
     return { host, plan: plan!, run, control: hasDockingControl(plan!) };
 }
-/** The berth that holds this ship, and the point in front of it where it is let go. */
+/** The berth that holds this ship or that it is just leaving, the gate it leaves by, and the place where
+ * it is let go. */
 export function berthBehind(ctx: Context, shipId: string) {
   const claim = berthClaimOf(ctx.db, shipId),
-    way = claim?.phase === "docked" && wayAt(ctx, shipId, claim);
+    way =
+      /^(docked|releasing|rising|departing)$/.test(claim?.phase ?? "") &&
+      wayAt(ctx, shipId, claim!);
   if (!claim || !way) return;
-  const [x, y] = stationToWorld(poseOf(way.host), way.run.front);
-  return { ...way, claim, x, y };
+  const { gate, away } = way.run,
+    [x, y] = stationToWorld(poseOf(way.host), away[0]!);
+  return {
+    ...{ ...way, claim, x, y },
+    gate: gate?.bothWays && stationToWorld(poseOf(way.host), gate.at),
+  };
 }
 
 /** Other ships and rocks near the way, in the station frame. Ships at their berths have their own
@@ -168,29 +177,59 @@ export function dockSteering(
   if (!ahead || ahead.claim.berthKey !== order.dock) return;
   const { host, run } = ahead,
     { motion, at, obstacles } = sightOf(ctx, ahead, ship, definition, solid);
-  // The order keeps the gate until the ship is through.
-  let gate = order.legX !== undefined,
-    command = dockCommand(run, motion, definition.envelope, undefined, gate),
-    waits = false;
-  if (command.stage === "gate" && blocked(at, command.to, obstacles)) {
-    // Somebody stands in the gate: beside it, then.
-    gate = false;
-    command = dockCommand(run, motion, definition.envelope);
-  }
-  if (command.stage === "in" || command.stage === "out")
-    waits =
-      blocked(at, command.to, obstacles) ||
-      (command.stage === "in" &&
-        obstructed(ctx, host, run.fit, ship.shipId, run.radiusM));
-  else if (blocked(at, command.to, obstacles)) {
-    const leg = aroundIt(run, at, command.to, obstacles);
-    if (leg) command = dockCommand(run, motion, definition.envelope, leg, gate);
-    else waits = true;
-  }
+  const towards = (gate: boolean) => {
+    const by = (leg?: StationPoint) =>
+        dockCommand(run, motion, definition.envelope, leg, gate),
+      way = past(run, at, by, obstacles);
+    return {
+      ...way,
+      waits:
+        way.waits ||
+        (way.command.stage === "in" &&
+          obstructed(ctx, host, run.fit, ship.shipId, run.radiusM)),
+    };
+  };
+  const { command, waits, gate } = byGate(ctx, order, towards);
   return {
     ...asked(ahead, ship, motion, definition, command, waits),
     gate: gate && !command.passed,
   };
+}
+/** The way to the next point, or around whoever stands there. In the gate and at the berth it waits. */
+function past<C extends DockCommand>(
+  run: DockRun,
+  at: StationPoint,
+  by: (leg?: StationPoint) => C,
+  obstacles: readonly RouteObstacle[],
+) {
+  const command = by();
+  if (!blocked(at, command.to, obstacles)) return { command, waits: false };
+  const leg =
+    command.stage === "in" ||
+    command.stage === "out" ||
+    command.stage === "gate"
+      ? undefined
+      : aroundIt(run, at, command.to, obstacles);
+  return { command: leg ? by(leg) : command, waits: !leg };
+}
+/** The order keeps the gate until the ship is through. Does somebody stand in it, or a while where the
+ * ship has to line up for it, then it goes past beside it. */
+function byGate<W extends { command: DockCommand; waits: boolean }>(
+  ctx: Context,
+  { legX, stillMicros }: AutopilotOrder,
+  towards: (gate: boolean) => W,
+) {
+  const gate = legX !== undefined,
+    way = towards(gate),
+    long =
+      stillMicros > 0n &&
+      ctx.timestamp.microsSinceUnixEpoch - stillMicros >= DOCK_PILOT.gateMicros;
+  return gate &&
+    way.waits &&
+    way.command.stage !== "out" &&
+    (long || way.command.stage === "gate")
+    ? { ...towards(false), gate: false }
+    : { ...way, gate };
 }
 /** The same to any place with a way of its own, without the berths of a big station. */
 export function flyRun(
@@ -227,13 +266,24 @@ export function undockSteering(
   const [stationId, berthId] = order.dock.split("/"),
     way = wayAt(ctx, ship.shipId, { stationId: stationId!, berthId: berthId! });
   if (!way) return;
-  const { motion, at, obstacles } = sightOf(ctx, way, ship, definition, solid),
-    command = undockCommand(way.run, motion, definition.envelope),
-    shut = !command.clear && blocked(at, command.to, obstacles);
+  const { run } = way,
+    { motion, at, obstacles } = sightOf(ctx, way, ship, definition, solid),
+    // Others that left may still stand there, or on the way to it.
+    free = run.away.filter(([x, y]) =>
+      obstacles.every((o) => Math.hypot(o.x - x, o.y - y) >= o.radius),
+    ),
+    away = free.find((to) => !blocked(at, to, obstacles)) ?? free[0];
+  const { command, waits, gate } = byGate(ctx, order, (gate) =>
+    past(
+      ...([run, at] as const),
+      (leg) =>
+        undockCommand(run, motion, definition.envelope, away, leg, !gate),
+      obstacles,
+    ),
+  );
   return {
-    ...asked(way, ship, motion, definition, command, shut),
-    // Out of everybody's room, and somebody stands before the gate: the pilot goes on from here.
-    clear: command.clear || (shut && command.stage !== "out"),
+    ...asked(way, ship, motion, definition, command, waits),
+    ...{ gate, clear: command.clear },
   };
 }
 /** The ship and what is near its way, in the station frame. */

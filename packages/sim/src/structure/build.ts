@@ -80,6 +80,13 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     return { ...out, layers: out.layers.map(whiter(input.small)) };
   return out;
 }
+/** The sides of the hull alone: a small part of the work, for what lies or floats beside them. */
+export function buildHullSides(plain: StructureInput) {
+  const input = withCockpit(plain),
+    out = empty();
+  for (const volume of input.volumes) hullSides(out, input, volume);
+  return out.layers;
+}
 /** What the hull is made of as it is seen from outside. Of the rooms only a few show
  * there, so a ship can keep its outside when other rooms become known. */
 export function outsideOfStructure(input: StructureInput): StructureInput {
@@ -96,6 +103,7 @@ export function outsideOfStructure(input: StructureInput): StructureInput {
     edges: [],
     doors: [],
     stands: [],
+    buttons: [],
     grids: [],
   };
 }

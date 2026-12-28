@@ -122,6 +122,14 @@ export function hitText(hit: CombatHitFeedback): string {
   return `${head}  ${detail}`;
 }
 
+/** Where the news of the own death stands. */
+export const deathRect = (w: number, h: number) => ({
+  x: (w - Math.min(440, w - 32)) / 2,
+  y: Math.max(64, h * 0.16),
+  w: Math.min(440, w - 32),
+  h: 104,
+});
+
 export function createCombatFeedback(
   clock: () => number = () => performance.now(),
   wallMicros: () => number = () => Date.now() * 1000,
@@ -327,13 +335,7 @@ export function createCombatFeedback(
         c.restore();
       }
       const text = deathText(vitals, wallMicros());
-      const width = Math.min(440, w - 32);
-      const r = {
-        x: (w - width) / 2,
-        y: Math.max(64, h * 0.16),
-        w: width,
-        h: 104,
-      };
+      const r = deathRect(w, h);
       drawPlate(ui, r, { accent: uiTheme.colors.signalRed });
       drawIcon(ui, { x: r.x + 18, y: r.y + 28, w: 48, h: 48 }, "skull", {
         color: uiTheme.colors.signalRed,

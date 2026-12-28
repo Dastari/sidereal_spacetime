@@ -9,6 +9,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { answersPing } from "../sensor-ping/answers";
 import {
   appearFades,
   canAppear,
@@ -142,7 +143,10 @@ export function createFinds(
     return found;
   }
   function build(find: Find, open: boolean): Crate {
-    const root = new TransformNode(`loot-crate:${find.id}`, scene),
+    const root = answersPing(
+        new TransformNode(`loot-crate:${find.id}`, scene),
+        "goods",
+      ),
       slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
       inside: Mesh[] = [],
       meshes: Crate["meshes"] = [];

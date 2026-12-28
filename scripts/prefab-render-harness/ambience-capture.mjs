@@ -1,7 +1,7 @@
 /**
  * Pictures of the areas of a star system (ambience.ts), one page load for all of them.
  *   node scripts/prefab-render-harness/ambience-capture.mjs OUT_DIR shots.json [--port 5461] [--prefab ID] [--size 960x540]
- * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes] }]
+ * shots.json: [{ "name", "at": {x, y, heading}, "view", "half", "bodies", "gate", "station", "storm": "near"|"far"|"none", "after", "strike": [seconds before it hits, x, y of the ship, seed], "wait", "measure": frames, "hide": [names of meshes], "quality": {settings of the graphics}, "slices": true for the fog without its far sheets }]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -64,6 +64,8 @@ try {
       after = 0,
       measure = 0,
       hide = [],
+      slices = false,
+      quality,
       ...set
     } = shot;
     const facts = await run(`(async()=>{
@@ -71,13 +73,45 @@ try {
       ${storm ? `__areas.storm(${JSON.stringify(storm)}, ${after}); __areas.show();` : "__areas.go();"}
       ${strike ? `__areas.strike(...${JSON.stringify(strike)});` : ""}
       const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => __scene.onAfterRenderObservable.addOnce(r)); };
+      ${quality ? `__world.setRenderQuality(${JSON.stringify(quality)});` : ""}
       const engine = __scene.getEngine(), start = performance.now();
-      // The glide takes seconds of the game: small pictures until it is there.
-      if (${wait} > 6) { engine.setHardwareScalingLevel(8); await frames(${wait}); engine.setHardwareScalingLevel(1); }
+      // The glide takes seconds of the game: empty pictures until it is there.
+      if (${wait} > 6) {
+        const shown = __scene.meshes.map((m) => [m, m.layerMask]);
+        for (const [m] of shown) m.layerMask = 0;
+        engine.setHardwareScalingLevel(8);
+        // A tenth of a second each, however fast this machine is.
+        const usual = engine.getDeltaTime;
+        engine.getDeltaTime = () => 100;
+        await frames(${wait});
+        engine.getDeltaTime = usual;
+        engine.setHardwareScalingLevel(1);
+        for (const [m, mask] of shown) m.layerMask = mask;
+      }
+      // Planets, stars, gates and stations are loaded while the game runs.
+      const lies = new Set((__areas.bodies ?? []).filter((b) => Math.hypot(b.x, b.y) < 6000).map((b) => b.id)), far = __areas.gate || __areas.station;
+      if (lies.size || far) {
+        engine.setHardwareScalingLevel(8);
+        let still = 0, count = 0;
+        for (const begun = performance.now(); performance.now() - begun < 90000 && still < 25; ) {
+          await frames(1);
+          await new Promise((r) => setTimeout(r, 150));
+          const there = __scene.meshes.filter((m) => m.isEnabled());
+          for (const m of [...there, ...__scene.transformNodes.filter((n) => n.isEnabled())]) lies.delete(m.metadata?.bodyId);
+          still = there.length === count && (!lies.size || far) ? still + 1 : 0;
+          count = there.length;
+        }
+        engine.setHardwareScalingLevel(1);
+      }
       await frames(3);
       for (const m of __scene.meshes) {
         m.__mask ??= m.layerMask;
-        m.layerMask = ${JSON.stringify(hide)}.includes(m.name) ? 0 : m.__mask;
+        m.layerMask = ${JSON.stringify(slices ? [...hide, "area-far-floor", "area-far-veil"] : hide)}.includes(m.name) ? 0 : m.__mask;
+        if (!m.name.startsWith("area-fog")) continue;
+        // The slices alone, as before there were sheets.
+        m.material.__set ??= m.material.setVector4.bind(m.material);
+        m.material.setVector4 = (name, v) =>
+          m.material.__set(name, ${slices} && name === "fogFar" ? v.scale(0) : v);
       }
       // Time of the page itself in a picture, and from one picture to the next (here without a graphics card).
       let own = 0, begun = 0, all = performance.now();
@@ -89,7 +123,7 @@ try {
       }
       all = performance.now() - all;
       const { ambience, strike } = __areas.now;
-      return JSON.stringify({ s: Math.round((performance.now() - start) / 100) / 10, rocks: __areas.rocks,
+      return JSON.stringify({ s: Math.round((performance.now() - start) / 100) / 10, rocks: __areas.rocks, missing: [...lies],
         fog: ambience.fog.density, sky: ambience.backdrop, strike: strike && strike.light,
         ...(${measure} && { ownMs: Math.round(own / ${measure} * 100) / 100, pictureMs: Math.round(all / ${measure}), draws: engine._drawCalls?.current }) });
     })()`);

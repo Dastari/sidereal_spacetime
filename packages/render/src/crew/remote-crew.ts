@@ -1,3 +1,4 @@
+import { EVA } from "@sidereal/sim/eva";
 import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
@@ -17,9 +18,23 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
+import {
+  hullHold,
+  poseOutside,
+  turnOutside,
+  type HullPoint,
+  type SpaceHold,
+} from "../eva/eva-hands";
 import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
+import {
+  nameScale,
+  NAME_PLATE,
+  pagePixelsPerMetre,
+  paintName,
+} from "./name-label";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { createJoinedBody, type JoinedBody } from "./joined-body";
 import type { VisorEvent } from "./crew-visor";
 import type { LampBearer } from "../ship-lamps/bodies";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
@@ -31,6 +46,7 @@ import {
   CREW_LOD,
   type CrewLodTier,
 } from "../presentation-lod";
+import type { CrewLoadState } from "./crew-load";
 import {
   createWorkSight,
   shownWork,
@@ -39,10 +55,8 @@ import {
 } from "./crew-work";
 import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
-import {
-  createEvaBodyPresentation,
-  evaHipLiftCorrection,
-} from "../eva/eva-body";
+import { angleDelta } from "../camera";
+import { createEvaBodyPresentation } from "../eva/eva-body";
 
 /** Server-projected presentation of another character (current_interior_crew + visible_crew_presentation). */
 export interface RemoteCrewState {
@@ -62,6 +76,8 @@ export interface RemoteCrewState {
   vault?: AcceptedVault;
   /** What its hands are busy with, and where that is. */
   work?: CrewWorkState;
+  /** What it has in the arms. */
+  load?: CrewLoadState;
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
   seatFacing?: number;
@@ -78,7 +94,7 @@ export interface RemoteCrewState {
   heldItem: string | null;
   secondaryHandOccupied?: boolean;
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
-  eva?: VoxelCrewEva & { localHeading: number };
+  eva?: VoxelCrewEva & { localHeading: number; hull?: HullPoint };
 }
 
 /** The body on its way over an obstacle instead of where the walk has it. */
@@ -126,12 +142,16 @@ interface Entry {
   outfit?: ReturnType<typeof createVoxelCrewOutfit>;
   /** Shares the local character’s held item attachments. */
   held?: VoxelHeldItem;
+  /** All of the above in a few draws, while nothing changes on it. */
+  joined?: JoinedBody;
   appearanceKey: string;
   /** Name label; absent where no 2D canvas exists (headless tests). */
   label?: Mesh;
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
+  /** The way it is turned outside. */
+  evaYaw?: number;
   /** Not in the picture yet: it fades in with the first model that can be drawn. */
   fresh?: boolean;
   /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
@@ -193,6 +213,10 @@ export function createRemoteCrew(
     onShot?: (impact: { x: number; y: number; struck: boolean }) => void;
     /** A short-lived emissive effect mesh (shot tracer) was created (glow inclusion). */
     onEffectMesh?: (mesh: Mesh) => void;
+    /** A load in the arms of somebody has come into the scene. */
+    onLoad?: (meshes: AbstractMesh[]) => void;
+    /** The safety line of somebody outside. */
+    line?: (id: string) => SpaceHold | undefined;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
   } = {},
@@ -228,8 +252,12 @@ export function createRemoteCrew(
   let visible = true;
   let reducedMotion = false;
   let lastFrameAt: number | undefined;
+  const outside = options.line;
   const onEffectMesh = options.onEffectMesh;
+  /** Some bodies are drawn in other meshes. All lists are made anew for it, once in a picture. */
+  let rejoined = false;
   const changed = () => {
+    rejoined = false;
     if (!disposed) options.onMeshesChanged?.();
   };
 
@@ -280,7 +308,7 @@ export function createRemoteCrew(
     if (!canDrawText) return undefined;
     const plane = CreatePlane(
       "remote-crew-label-" + id,
-      { width: 1.4, height: 0.22 },
+      { width: NAME_PLATE.width, height: NAME_PLATE.height },
       scene,
     );
     setMeshRole(plane, "effect");
@@ -288,9 +316,9 @@ export function createRemoteCrew(
     plane.isPickable = false;
     const texture = new DynamicTexture(
       "remote-crew-label-" + id,
-      { width: 512, height: 80 },
+      { width: NAME_PLATE.px, height: NAME_PLATE.py },
       scene,
-      false,
+      true,
     );
     texture.hasAlpha = true;
     const material = new StandardMaterial("remote-crew-label-" + id, scene);
@@ -311,33 +339,37 @@ export function createRemoteCrew(
     const material = entry.label.material as StandardMaterial;
     const texture = material.diffuseTexture as DynamicTexture;
     const ctx = texture.getContext();
-    ctx.clearRect(0, 0, 512, 80);
-    ctx.fillStyle = "rgba(8, 14, 24, 0.62)";
-    ctx.beginPath();
-    ctx.arc(86, 40, 30, Math.PI / 2, (Math.PI * 3) / 2);
-    ctx.arc(426, 40, 30, (Math.PI * 3) / 2, Math.PI / 2);
-    ctx.closePath();
-    ctx.fill();
-    const text = name.length > 22 ? name.slice(0, 21) + "…" : name;
-    // x null centres the text; no clear colour keeps the pill drawn above.
-    texture.drawText(
-      text,
-      null,
-      54,
-      "600 38px sans-serif",
+    paintName(
+      ctx as CanvasRenderingContext2D,
+      name,
       dead ? "#ff8f8f" : connected ? "#e8f1ff" : "#8b98ab",
-      null,
-      true,
-      true,
     );
+    texture.update();
+  };
+  /** A name can be read from as far away as the camera goes in play. */
+  const sizeLabel = (entry: Entry) => {
+    const { label } = entry,
+      camera = scene.activeCamera;
+    if (!label?.isEnabled() || !camera) return;
+    const scale = nameScale(
+      pagePixelsPerMetre(camera, entry.crew!.root.getAbsolutePosition()),
+    );
+    if (!scale) return label.setEnabled(false);
+    label.scaling.setAll(scale);
+    label.position.y = 2.04 + (NAME_PLATE.height / 2) * scale;
   };
 
+  const reworn = (entry: Entry) => {
+    entry.joined?.touch();
+    changed();
+  };
   const applyLook = (entry: Entry) => {
     const crew = entry.crew;
     if (!crew || entry.disposed) return;
     const key = JSON.stringify(entry.state.appearance);
     if (key !== entry.appearanceKey) {
       entry.appearanceKey = key;
+      entry.joined?.touch();
       crew.customize(entry.state.appearance);
       // Rows say nothing of a closed visor, so that a missing value is a known one.
       entry.outfit?.apply({
@@ -346,7 +378,7 @@ export function createRemoteCrew(
       });
     }
     entry.held ??= createVoxelHeldItem(scene, crew, {
-      onChange: changed,
+      onChange: () => reworn(entry),
       resting: () =>
         entry.state.seated || (!entry.state.aimActive && !entry.state.eva),
     });
@@ -379,6 +411,7 @@ export function createRemoteCrew(
     entry.labelKey = "";
     entry.label?.setEnabled(false);
     createVoxelCrewVisual(scene, group, options.assetUrl, {
+      onLoad: options.onLoad,
       shared: true,
     })
       .then((crew) => {
@@ -388,8 +421,9 @@ export function createRemoteCrew(
         crew.root.setEnabled(false);
         entry.crew = crew;
         entry.dressBy = now() + DRESS_MS;
+        entry.joined = createJoinedBody(scene, crew, () => (rejoined = true));
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
-          onChange: changed,
+          onChange: () => reworn(entry),
           onVisor: (event) => options.onVisor?.(entry.state.id, event),
         });
         if (entry.label) {
@@ -409,6 +443,8 @@ export function createRemoteCrew(
   /** Release the full-detail body (skinned mesh, outfit, held item, label, EVA effects). */
   const releaseFull = (entry: Entry) => {
     entry.generation++;
+    entry.joined?.dispose();
+    entry.joined = undefined;
     entry.held?.dispose();
     entry.held = undefined;
     entry.outfit?.dispose();
@@ -619,6 +655,8 @@ export function createRemoteCrew(
         /** Is this place drawn? The server sends people a little before their room comes into
          * view, and whoever left goes with their room, however much of them has faded. */
         shows?: (x: number, y: number, z: number) => boolean;
+        /** False where somebody else writes the names, as developer mode does. */
+        names?: boolean;
       } = {},
     ) {
       if (disposed) return;
@@ -710,6 +748,7 @@ export function createRemoteCrew(
         // A name does not fade: it is there when all of the body is.
         entry.label?.setEnabled(
           visible &&
+            options.names !== false &&
             entry.tier === "full" &&
             !entry.leaving &&
             !fades?.fades(crew.root),
@@ -732,22 +771,38 @@ export function createRemoteCrew(
           -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
-        if (state.eva) {
-          crew.root.position.y -= evaHipLiftCorrection(state.eva, (clip) =>
-            crew.hasClip(clip),
-          );
+        sizeLabel(entry);
+        const hold =
+            state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
+          shown = shownWork(
+            work,
+            d.z - (state.eva ? EVA.floatElevationM : 0),
+            shipRoot,
+          ),
+          eva =
+            state.eva &&
+            poseOutside(state.eva, crew.root.position, shipRoot, {
+              hold,
+              work: shown,
+              aims: state.aimActive || !!state.dead,
+            });
+        if (eva) {
           // Outside a ship: the accepted heading (or the aim) turns the body; zero-g clips play.
-          crew.root.rotation.y = state.aimActive
-            ? -state.aimAngle
-            : state.eva.localHeading;
+          const yaw = state.aimActive ? -state.aimAngle : eva.localHeading;
+          entry.evaYaw =
+            entry.evaYaw === undefined || reducedMotion || state.aimActive
+              ? yaw
+              : entry.evaYaw + turnOutside(angleDelta(entry.evaYaw, yaw), dt);
+          crew.root.rotation.y = entry.evaYaw;
           entry.evaBody ??= createEvaBodyPresentation(scene, crew, {
             onMeshes: (meshes) => meshes.forEach((m) => onEffectMesh?.(m)),
           });
-        }
-        entry.evaBody?.update(state.eva, dt, {
+        } else entry.evaYaw = undefined;
+        entry.evaBody?.update(eva, dt, {
           reducedMotion,
           dead: state.dead,
         });
+        if (eva) crew.root.position.y -= entry.evaBody?.lift ?? 0;
         const gait = entry.gait(
           d.speed,
           dt,
@@ -756,7 +811,7 @@ export function createRemoteCrew(
         );
         crew.update({
           weaponPose: entry.held?.phase === "stowed" ? "none" : undefined,
-          eva: state.eva,
+          eva,
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
@@ -766,7 +821,9 @@ export function createRemoteCrew(
           vault: over?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,
-          work: shownWork(work, d.z, shipRoot),
+          work: shown,
+          hold,
+          load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
           secondaryHandOccupied: state.secondaryHandOccupied,
@@ -785,6 +842,8 @@ export function createRemoteCrew(
         )
           fireTracer(entry);
         entry.lastShot = state.shotSequence;
+        if (entry.dressBy === undefined && !entry.outfit?.pending)
+          entry.joined?.step(dt);
       }
       for (let i = tracers.length - 1; i >= 0; i--) {
         const k = (t - tracers[i].start) / TRACER_MS;
@@ -793,8 +852,9 @@ export function createRemoteCrew(
           tracers.splice(i, 1);
         } else tracers[i].mesh.visibility = 1 - k;
       }
+      if (rejoined) changed();
     },
-    /** Every mesh of every loaded body (lighting, shadows, glow occlusion). */
+    /** Every mesh of every loaded body: those that are lit and seen, those that throw a shadow, all. */
     meshes(): AbstractMesh[] {
       return [...entries.values()].flatMap(
         (e) =>
@@ -816,6 +876,9 @@ export function createRemoteCrew(
           : [],
       );
     },
+    /** Where the line runs through its hands. */
+    lineGrip: (id: string, out: Vector3) =>
+      entries.get(id)?.crew?.lineGrip(out) ?? 0,
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
       if (!entry?.state.eva || entry.leaving) return false;

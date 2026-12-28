@@ -1,6 +1,7 @@
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { afterEach, expect, it, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
+import { nameText } from "./kit/display/text";
 import { kitFixture } from "./kit/test-fixture";
 import { sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
@@ -91,7 +92,9 @@ it("leads back to a talk that waits, clear of the sign", () => {
       button = f.ui.hits.find((h) => h.id.endsWith("-talk"))!,
       sign = f.texts.filter(
         (t) =>
-          t.text && f.view.sign.includes(t.text) && t.y < button.rect.y + 50,
+          t.text &&
+          nameText(f.view.name).includes(t.text) &&
+          t.y < button.rect.y + 50,
       );
     expect(button.rect.h, id).toBeGreaterThanOrEqual(44);
     expect(button.rect.x + button.rect.w).toBeLessThanOrEqual(size[0]);
@@ -116,7 +119,9 @@ it("offers what a counter does besides selling, beside the talk", () => {
     expect(button.rect.h).toBeGreaterThanOrEqual(44);
     expect(button.rect.x, `${size}`).toBeGreaterThanOrEqual(0);
     expect(apart(button.rect, talk.rect), `${size}`).toBe(true);
-    for (const t of f.texts.filter((t) => f.view.sign.includes(t.text)))
+    for (const t of f.texts.filter((t) =>
+      nameText(f.view.name).includes(t.text),
+    ))
       if (t.y < button.rect.y + 50)
         expect(apart(t, button.rect), `${size} ${t.text}`).toBe(true);
     f.click(button.id);
@@ -138,11 +143,11 @@ it("shows the whole sign and purse at every size", () =>
         )!;
         expect(purse, at).toBeTruthy();
         // The sign is one line, or two whole ones in the same row as the purse.
-        const words = f.view.sign.split(" ");
+        const words = nameText(f.view.name).split(" ");
         const lines = f.texts.filter(
           (t) =>
             Math.abs(t.y + t.h / 2 - purse.y - purse.h / 2) < 26 &&
-            f.view.sign.includes(t.text) &&
+            nameText(f.view.name).includes(t.text) &&
             t.x < purse.x,
         );
         expect(

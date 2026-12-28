@@ -25,6 +25,7 @@ import {
   guideIn,
   hatchRow,
   hatchState,
+  clearHatch,
   notOutside,
   peopleAt,
   startCycle,
@@ -94,6 +95,7 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
       if (row.characterId === actor.id) return;
       fail(BUSY);
     }
+    if (!row || row.phase === "open") clearHatch(ctx, host, plan, hatch);
     const { chamber, doorway } = peopleAt(ctx, host, plan, hatch);
     if (row?.phase === "filling" || chamber.length || doorway.length)
       fail(BUSY);
@@ -135,6 +137,7 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
     )
   )
     fail("There is no room in the airlock");
+  clearHatch(ctx, host, plan, hatch);
   const { chamber, doorway } = peopleAt(ctx, host, plan, hatch);
   if (doorway.length) fail("Somebody stands in the door");
   if (chamber.some((person) => notOutside(ctx, person)))

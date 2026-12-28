@@ -13,12 +13,21 @@ import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 import {
   manufacturingCatalog,
   productionPlan,
+  sharedCatalog,
   FACILITIES,
   type Bill,
 } from "./manufacturing";
 const catalog = manufacturingCatalog();
 const NAMED_SET = /^wardrobe-(epic|legend)-/;
 describe("industrial catalogue", () => {
+  it("is the same one when it is built bit by bit, and only built once (#2436)", () => {
+    expect(sharedCatalog(0)).toBeUndefined();
+    let steps = 1;
+    while (!sharedCatalog(0)) steps++;
+    expect(steps).toBeGreaterThan(PREFAB_SHIPS.length);
+    expect([...sharedCatalog()]).toEqual([...catalog]);
+    expect(sharedCatalog(0)).toBe(sharedCatalog());
+  });
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
       // What is only found, given or banned has no recipe. Crated ship parts are made as the components below.

@@ -1,0 +1,138 @@
+import { afterEach, expect, test } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { registerOwnedShadowCasterBank } from "./shadow-transform-refresh";
+import { mergeStillCasters } from "./still-casters";
+
+const engines: NullEngine[] = [];
+afterEach(() => engines.splice(0).forEach((engine) => engine.dispose()));
+
+function ship() {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  engines.push(engine);
+  new FreeCamera("eye", new Vector3(0, 0, -20), scene);
+  const sun = new DirectionalLight("sun", new Vector3(-0.6, -1, 0.4), scene),
+    shadow = new ShadowGenerator(64, sun),
+    root = new TransformNode("ship", scene);
+  root.position.set(300, 2, -40);
+  root.rotation.y = 0.7;
+  const plain = new StandardMaterial("plain", scene),
+    open = new StandardMaterial("open", scene),
+    glass = new StandardMaterial("glass", scene);
+  open.backFaceCulling = false;
+  glass.alpha = 0.4;
+  const parts = Array.from({ length: 9 }, (_, i) => {
+    const mesh = CreateBox(`part-${i}`, { size: 1 + i / 10 }, scene);
+    mesh.position.set(i * 2, (i % 3) - 1, i);
+    mesh.rotation.x = i / 5;
+    mesh.parent = root;
+    mesh.material = i === 8 ? glass : i % 2 ? open : plain;
+    shadow.addShadowCaster(mesh);
+    return mesh;
+  });
+  const person = CreateBox("person", { size: 1 }, scene);
+  person.material = plain;
+  shadow.addShadowCaster(person);
+  const bank = registerOwnedShadowCasterBank(root, parts),
+    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }]),
+    map = shadow.getShadowMap()!;
+  const list = (): readonly AbstractMesh[] =>
+    map.getCustomRenderList!(0, map.renderList, map.renderList!.length) ??
+    map.renderList!;
+  const pass = (pictures: number) => {
+    for (let i = 0; i < pictures; i++)
+      scene.onBeforeRenderObservable.notifyObservers(scene);
+  };
+  return { scene, map, root, parts, person, bank, merge, list, pass };
+}
+const corners = (meshes: readonly AbstractMesh[]) =>
+  meshes
+    .flatMap((mesh) => {
+      const at = mesh.getVerticesData("position")!,
+        to = mesh.getVerticesData("normal")!,
+        world = mesh.computeWorldMatrix(true);
+      return Array.from(mesh.getIndices()!, (i) =>
+        [
+          ...Vector3.TransformCoordinates(
+            Vector3.FromArray(at, i * 3),
+            world,
+          ).asArray(),
+          ...Vector3.TransformNormal(
+            Vector3.FromArray(to, i * 3),
+            world,
+          ).asArray(),
+        ]
+          .map((n) => (Math.round(n * 100) / 100 || 0).toFixed(2))
+          .join(),
+      );
+    })
+    .sort();
+
+test("the still parts of a ship are one draw for each kind of face, with the same corners at the same place", () => {
+  const { scene, map, root, parts, person, list, pass } = ship();
+  expect(list()).toHaveLength(10);
+  const solid = parts.slice(0, 8);
+  pass(120);
+  const now = list();
+  expect(now).toHaveLength(4);
+  expect(now.slice(0, 2)).toEqual([parts[8], person]);
+  expect(corners(now.slice(2))).toEqual(corners(solid));
+  // The light still fits itself to the parts, and nothing else sees the merged ones.
+  expect(map.renderList).toHaveLength(10);
+  expect(scene.meshes.some((m) => m.name === "ship-shadow-casters")).toBe(
+    false,
+  );
+  root.position.x += 25;
+  root.rotation.y += 0.4;
+  root.computeWorldMatrix(true);
+  expect(corners(list().slice(2))).toEqual(corners(solid));
+});
+
+test.each<
+  [string, (mesh: Mesh, bank: ReturnType<typeof ship>["bank"]) => void]
+>([
+  ["hidden", (mesh) => mesh.setEnabled(false)],
+  ["out of view", (mesh) => void (mesh.isVisible = false)],
+  ["in other paint", (mesh) => void (mesh.material = null)],
+  ["with a hole", (mesh) => mesh.setIndices([0, 1, 2])],
+  ["said to have moved", (_, bank) => bank.invalidate()],
+  ["gone", (mesh) => mesh.dispose()],
+])("a part that is %s brings the parts back at once", (_, change) => {
+  const { map, parts, bank, list, pass } = ship();
+  pass(120);
+  expect(list().length).toBeLessThan(5);
+  change(parts[2]!, bank);
+  expect(list()).toEqual(map.renderList);
+  pass(120);
+  expect(list().length).toBeLessThan(6);
+});
+
+test("it leaves the map as it was", () => {
+  const { map, merge, list, pass } = ship();
+  pass(120);
+  const made = list().slice(2) as Mesh[];
+  merge.dispose();
+  expect(map.getCustomRenderList).toBe(null);
+  expect(made.every((mesh) => mesh.isDisposed())).toBe(true);
+});
+
+test("hidden as a whole they draw nothing, and are still merged when they come back", () => {
+  const { map, root, person, list, pass } = ship();
+  pass(120);
+  const made = list().slice(2);
+  root.setEnabled(false);
+  expect(list().filter((mesh) => mesh.isEnabled())).toEqual([person]);
+  expect(list()).toEqual(map.renderList);
+  root.setEnabled(true);
+  expect(list().slice(2)).toEqual(made);
+});

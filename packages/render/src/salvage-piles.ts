@@ -1,3 +1,4 @@
+import { answersPing } from "./sensor-ping/answers";
 import { appearFades, canAppear } from "./appear-fade";
 import { lateFiles } from "./late-files";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -279,7 +280,10 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       if (heap?.key !== key) {
         if (heap) drop(heap);
         const { x, y } = first;
-        const root = new TransformNode(`salvage:${id}`, scene);
+        const root = answersPing(
+          new TransformNode(`salvage:${id}`, scene),
+          "wreck",
+        );
         heap = { key, root, x, y, meshes: build(piles, x, y) };
         for (const mesh of heap.meshes) mesh.parent = root;
         heaps.set(id, heap);

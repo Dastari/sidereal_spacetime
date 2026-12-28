@@ -27,6 +27,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Node } from "@babylonjs/core/node";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -39,12 +40,18 @@ import {
   createEvaBodyPresentation,
   type EvaCrewHandle,
 } from "../../packages/render/src/eva/eva-body";
-import type { CrewWorkKind } from "@sidereal/render/crew/crew-work";
+import {
+  readPassing,
+  type CrewWorkKind,
+} from "@sidereal/render/crew/crew-work";
 import type { VoxelCrewEva } from "../../packages/render/src/crew/voxel-crew-clips";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { VOXEL_CREW_ANKLE_HEIGHT_M } from "@sidereal/content/crew-voxel-bundle";
+import { freightPaintKey } from "@sidereal/content/freight-paint";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
   INVENTORY_DEFINITIONS,
@@ -69,7 +76,24 @@ type RouteStep = {
   /** The medkit in use during this step only, as the server reports it to the game. */
   medkit?: string;
   /** What the hands are busy with, metres from the body as it looks along +y. */
-  work?: { kind: string; ahead?: number; right?: number; height?: number };
+  work?: {
+    kind: string;
+    ahead?: number;
+    right?: number;
+    height?: number;
+    /** What goes through a hand: `+` or `-` before its definition. */
+    thing?: string;
+  };
+  /** What it has in the arms: `crate:small` or `item:<definition id>`, with `/1` for one arm. */
+  load?: string;
+  /** The same thing on the floor, metres from the body as it looks along +y, in half metres. */
+  floor?: { load: string; ahead?: number; right?: number };
+  /** Outside, with what `motion.eva` says: its safety line to a place, or a hull beside it, both in
+   * metres from where the body starts as it looks along +y. */
+  outside?: {
+    line?: { ahead: number; right?: number; mode?: string };
+    hull?: { ahead: number; right?: number };
+  };
 };
 declare global {
   interface Window {
@@ -88,6 +112,13 @@ declare global {
       motion(override: Record<string, unknown> | undefined): void;
       walk(speed: number, sprint?: boolean): void;
       settled(): boolean;
+      /** So many other people on the same deck, dressed and armed one unlike the other, in rows
+       * before the camera or behind it. */
+      crowd(
+        count: number,
+        how?: { walks?: boolean; behind?: boolean; apartM?: number },
+      ): void;
+      scene: Scene;
       footTrace(seconds: number): Promise<unknown>;
       visual(): unknown;
       /** Stands at another place of the deck. */
@@ -328,6 +359,15 @@ async function main() {
     // while hiding every fixture, label and wall. No simulation or collision state is changed.
     const prepared = new Set<AbstractMesh>();
     const floors = new Set<AbstractMesh>();
+    /** Loads, what lies on the floor for them, and safety lines. */
+    const stays = (m: AbstractMesh) => {
+      if (m.metadata?.role === "review-stage") return true;
+      if (/^eva-(tether|anchor)/.test(m.name)) return true;
+      for (let node: Node | null = m; node; node = node.parent)
+        if (/^(crew-load|ship-cargo|ground-item|remote-crew-)/.test(node.name))
+          return true;
+      return false;
+    };
     document.getElementById("labels")!.style.display = "none";
     scene!.onBeforeRenderObservable.add(() => {
       const body = world.getCrewVisual()?.root;
@@ -354,8 +394,7 @@ async function main() {
             }
           } else if (m.metadata?.role === "floor") floors.add(m);
         }
-        if (!floors.has(m) && m.metadata?.role !== "review-stage")
-          m.isVisible = false;
+        if (!floors.has(m) && !stays(m)) m.isVisible = false;
       }
     });
   } else if (q.get("clear") === "1") {
@@ -426,7 +465,48 @@ async function main() {
   // y = -range and +range, then snaps back; the game derives walking from displayed movement.
   let blows = 1n;
   let works = 0,
-    working: string | undefined;
+    working: string | undefined,
+    passed: string | undefined;
+  let lifts = 0,
+    lifted: string | undefined,
+    onFloor: string | undefined;
+  /** The thing the arms take up or put down, as the server would report it on the deck. */
+  let startedAt: { x: number; y: number } | undefined;
+  let outsidePart = "";
+  function layOnFloor(floor: RouteStep["floor"]) {
+    const [kind, look = ""] = (floor?.load ?? "").split(":"),
+      x = state.localX + (floor?.right ?? 0),
+      y = state.localY + (floor?.ahead ?? 0.9),
+      origin = prefabOrigin(doc),
+      size = cargoContainerSpec(look),
+      half = (n: number) => Math.round(n * 2) / 2;
+    Object.assign(state, {
+      constructionDeckId: "deck-0",
+      shipCargoContainers:
+        kind === "crate" && size
+          ? [
+              {
+                ...{ id: "review", shipId: construction.layout.id },
+                ...{ deckId: "deck-0", sizeClass: look, quarterTurns: 0 },
+                x: half(origin[0] + y - size.footprintCellsX / 2),
+                y: half(origin[1] - x - size.footprintCellsY / 2),
+                revision: BigInt(++lifts),
+              },
+            ]
+          : [],
+      groundItems:
+        kind === "item"
+          ? [
+              {
+                ...{ id: "review", definitionId: look, reachable: true },
+                // On the plates, as the server says it.
+                ...{ localX: x, localY: y, elevationM: 0.1875 },
+              },
+            ]
+          : [],
+    });
+    world.update({ ...state });
+  }
   let walkSpeed = 0;
   const walkStart = state.localY;
   scene!.onBeforeRenderObservable.add(() => {
@@ -550,6 +630,68 @@ async function main() {
         });
         world.update({ ...state });
       }
+      if (step.work?.thing !== passed) {
+        passed = step.work?.thing;
+        const thing = readPassing(passed, BigInt(++works));
+        Object.assign(state, {
+          work: state.work && { ...state.work, thing },
+        });
+        world.update({ ...state });
+      }
+      if (step.load !== lifted) {
+        lifted = step.load;
+        const [, kind, look, arms] =
+          /^(crate|item):([^/]+)(?:[/](1))?$/.exec(lifted ?? "") ?? [];
+        Object.assign(state, {
+          load: kind && {
+            ...{ kind, look, arms: arms ? 1 : 2, pace: 1 },
+            key: `review-${++lifts}`,
+            paint: freightPaintKey(doc.theme),
+          },
+        });
+        world.update({ ...state });
+      }
+      const floorKey = JSON.stringify(step.floor);
+      if (floorKey !== onFloor) {
+        onFloor = floorKey;
+        layOnFloor(step.floor);
+      }
+      if (step.outside || state.eva) {
+        const { line, hull } = step.outside ?? {},
+          eva = step.motion?.eva as VoxelCrewEva | undefined;
+        // Each part of a take starts where the body is then.
+        const part = JSON.stringify(step.outside);
+        if (part !== outsidePart || !startedAt)
+          startedAt = { x: state.localX, y: state.localY };
+        outsidePart = part;
+        const at = (to: { ahead: number; right?: number }) => ({
+          x: startedAt!.x + (to.right ?? 0),
+          y: startedAt!.y + to.ahead,
+        });
+        const anchor = line && at(line);
+        Object.assign(state, {
+          selfCharacterId: "review",
+          eva: step.outside &&
+            eva && {
+              ...{ ...eva, localHeading: 0, elevation: 0.5375 },
+              hull: hull && at(hull),
+            },
+          evaTethers: anchor
+            ? [
+                {
+                  sourceCharacterId: "review",
+                  targetKind: "ship_anchor",
+                  targetId: construction.layout.id,
+                  mode: line.mode ?? "slack",
+                  maxLengthM: 14,
+                  anchor: { localX: anchor.x, localY: anchor.y },
+                },
+              ]
+            : [],
+        });
+        if (!step.outside) startedAt = undefined;
+        world.update({ ...state });
+      }
       if (step.medkit !== using) {
         using = step.medkit;
         if (using) uses++;
@@ -607,13 +749,16 @@ async function main() {
         // The cursor lies on the deck, so a raised weapon needs its own point.
         const stepped = stairs &&
           q.get("steps") !== "off" && { ground: stairs.ground };
+        // Outside, the game poses the body from what stands beside it; nothing overrides that.
+        const { eva: _, ...own } = step.motion ?? {};
+        const motion = step.outside ? own : step.motion;
         crew()?.setMotionOverride(
           pitch === undefined || !at
             ? stepped
-              ? { ...step.motion, ...stepped }
-              : step.motion
+              ? { ...motion, ...stepped }
+              : motion
             : {
-                ...step.motion,
+                ...motion,
                 aimPoint: at.add(
                   new Vector3(
                     Math.sin(aim) * 6,
@@ -691,6 +836,55 @@ async function main() {
         state.localY = walkStart;
         world.update({ ...state });
       }
+    },
+    scene: scene!,
+    crowd(count, { walks = false, behind = false, apartM = 1.1 } = {}) {
+      const uniforms = INVENTORY_DEFINITIONS.filter((d) =>
+          d.id.startsWith("wardrobe-uniform-"),
+        ),
+        boots = "wardrobe-basic-deck-boots",
+        packs = INVENTORY_DEFINITIONS.filter((d) => d.equipSlot === "back"),
+        hands = ["compact-carbine", "compact-pistol", undefined];
+      const people = Array.from({ length: count }, (_, i) => {
+        const look = appearanceFor(
+          [
+            uniforms[i % uniforms.length]!.id,
+            boots,
+            ...(i % 2 ? [packs[i % packs.length]!.id] : []),
+          ],
+          hands[i % hands.length],
+        );
+        const wide = Math.ceil(Math.sqrt(count)),
+          row = 1 + Math.floor(i / wide);
+        return {
+          ...{ id: `crowd-${i}`, name: `Person ${i + 1}`, connected: true },
+          localX: state.localX + ((i % wide) - (wide - 1) / 2) * apartM,
+          localY: state.localY + row * apartM * (behind ? -1 : 1),
+          elevation: 0.1875,
+          ...{ sprinting: false, seated: false, dead: false },
+          ...{ aimActive: false, aimAngle: 0, shotSequence: 0n },
+          appearance: look.crewAppearance!,
+          heldItem: look.heldItem ?? null,
+        };
+      });
+      let t = 0;
+      const say = () => {
+        t += 0.05;
+        Object.assign(state, {
+          crewmates: people.map((p, i) => ({
+            ...p,
+            localY: p.localY + (walks ? Math.sin(t * 1.2 + i) * 1.5 : 0),
+          })),
+        });
+        world.update({ ...state });
+      };
+      say();
+      // Every third picture, as often as the server says it.
+      let n = 0;
+      if (walks)
+        scene!.onAfterRenderObservable.add(() => {
+          if (++n % 3 === 0) say();
+        });
     },
     settled() {
       const n = (this.metrics() as { crewMeshes: number }).crewMeshes;

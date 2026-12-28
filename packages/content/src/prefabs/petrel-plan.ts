@@ -29,7 +29,7 @@ const bench = "cabin.workbench";
 
 export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.petrel-plan",
-  revision: 4,
+  revision: 5,
   name: "Petrel",
   description:
     "Survey cutter: hatch, lab and a round glass head where the crew works, eats and looks out.",
@@ -114,13 +114,13 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   armed: [armed("dish", "fixed", "MD", [6, -5], "fore", "sensor-dish.md")],
   fixtures: [
-    fixture("bench-1", bench, [6.65, -5.8], "port"),
+    fixture("bench-1", bench, [4.2, -4], "fore"),
     fixture("rack-1", locker, [4.25, -1.7], "starboard"),
     fixture("rack-2", locker, [5, -1.7], "starboard"),
     fixture("locker-1", locker, [4.2, 1.2], "port"),
     fixture("locker-2", locker, [4.95, 1.2], "port"),
     fixture("finds", "cabin.finds", [8.3, -5.75], "aft"),
-    fixture("suits", "cabin.locker.suit", [9.2, -5.2], "fore"),
+    fixture("suits", "cabin.locker.suit", [9.2, -4.9], "fore"),
     fixture("shower", "cabin.shower", [8.95, 4.95], "starboard"),
     fixture("toilet", "cabin.toilet", [8.25, 5.1], "starboard"),
     fixture("basin", "cabin.basin", [9.3, 1.5], "aft"),
@@ -132,6 +132,12 @@ export const PETREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("bench", "cabin.bench.1", [12.2, 4.5], "fore"),
     fixture("telescope", "cabin.telescope", [16.1, 3.6], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [14.5, -0.5], "fore"),
+    fixture("lab-table", "cabin.table.map", [6, -4.3], "port"),
+    fixture("lock-bench", "cabin.bench.1", [9.2, -1.7], "starboard"),
+    fixture("low-table", "cabin.low-table.1", [14.8, -4.5], "fore"),
+    fixture("cushion-a", "cabin.cushion", [14.25, -4.25], "fore"),
+    fixture("cushion-b", "cabin.cushion", [15.85, -4.25], "aft"),
+    fixture("planter", "cabin.planter", [13.3, -5.7], "port"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({

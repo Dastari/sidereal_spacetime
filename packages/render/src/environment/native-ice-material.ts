@@ -1,3 +1,4 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -5,7 +6,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { createIceMaterial } from "./ice-material";
-import { glslPluginHost } from "../glsl-plugin-host";
+import { useNativeShaders } from "../native-shaders";
 const clamp = (v: number) =>
   Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 /** Light-driven local wrap/scatter budget. No transmission claim or added light. */
@@ -42,7 +43,10 @@ class NativeColdPlugin extends MaterialPluginBase {
     material: PBRMaterial,
     private readonly snow: boolean,
   ) {
-    super(glslPluginHost(material), "NativeColdFinish", 190, {}, true, true);
+    super(material, "NativeColdFinish", 190, {}, true, true);
+  }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
   }
   override getClassName() {
     return "NativeColdFinish";
@@ -50,7 +54,7 @@ class NativeColdPlugin extends MaterialPluginBase {
   override getAttributes(attributes: string[]) {
     attributes.push("nativeOptics");
   }
-  override getUniforms() {
+  override getUniforms(language = ShaderLanguage.GLSL) {
     return {
       ubo: [
         { name: "nativeSunDirection", size: 3, type: "vec3" },
@@ -58,7 +62,9 @@ class NativeColdPlugin extends MaterialPluginBase {
         { name: "nativeSnow", size: 1, type: "float" },
       ],
       fragment:
-        "uniform vec3 nativeSunDirection; uniform float nativeSunIntensity; uniform float nativeSnow;",
+        language === ShaderLanguage.WGSL
+          ? ""
+          : "uniform vec3 nativeSunDirection; uniform float nativeSunIntensity; uniform float nativeSnow;",
     };
   }
   override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
@@ -74,31 +80,44 @@ class NativeColdPlugin extends MaterialPluginBase {
     );
     buffer.updateFloat("nativeSnow", this.snow ? 1 : 0);
   }
-  override getCustomCode(type: string): Record<string, string> | null {
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    const gpu = language === ShaderLanguage.WGSL;
     if (type === "vertex")
       return {
-        CUSTOM_VERTEX_DEFINITIONS:
-          "attribute vec2 nativeOptics; varying vec2 vNativeOptics;",
-        CUSTOM_VERTEX_MAIN_END: "vNativeOptics=clamp(nativeOptics,0.0,1.0);",
+        CUSTOM_VERTEX_DEFINITIONS: gpu
+          ? "attribute nativeOptics: vec2f;\nvarying vNativeOptics: vec2f;"
+          : "attribute vec2 nativeOptics; varying vec2 vNativeOptics;",
+        CUSTOM_VERTEX_MAIN_END: gpu
+          ? "vertexOutputs.vNativeOptics=clamp(vertexInputs.nativeOptics,vec2f(0.0),vec2f(1.0));"
+          : "vNativeOptics=clamp(nativeOptics,0.0,1.0);",
       };
+    const scalar = gpu ? "let" : "float",
+      vec = gpu ? "vec3f" : "vec3",
+      u = gpu ? "uniforms." : "",
+      v = gpu ? "fragmentInputs." : "";
     if (type === "fragment")
       return {
-        CUSTOM_FRAGMENT_DEFINITIONS: "varying vec2 vNativeOptics;",
+        CUSTOM_FRAGMENT_DEFINITIONS: gpu
+          ? "varying vNativeOptics: vec2f;"
+          : "varying vec2 vNativeOptics;",
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifndef UNLIT
- float ncNL=dot(normalW,normalize(nativeSunDirection));
- float ncNV=clamp(dot(normalW,viewDirectionW),0.0,1.0);
- float ncWrap=clamp((ncNL+0.4)/1.4,0.0,1.0);
- float ncShadow=numLights>0.0?clamp(aggShadow,0.0,1.0):0.0;
- float ncRim=pow(1.0-ncNV,3.0);
- float ncDepth=vNativeOptics.x;
- float ncThin=vNativeOptics.y;
- if(nativeSnow>0.5){
-  float ncSnow=min(0.48,0.18*nativeSunIntensity*ncWrap*ncShadow);
-  finalDiffuse+=surfaceAlbedo*vec3(0.87,0.94,1.0)*ncSnow;
+ ${scalar} ncNL=dot(normalW,normalize(${u}nativeSunDirection));
+ ${scalar} ncNV=clamp(dot(normalW,viewDirectionW),0.0,1.0);
+ ${scalar} ncWrap=clamp((ncNL+0.4)/1.4,0.0,1.0);
+ ${scalar} ncShadow=${gpu ? "select(0.0,clamp(aggShadow,0.0,1.0),numLights>0.0)" : "numLights>0.0?clamp(aggShadow,0.0,1.0):0.0"};
+ ${scalar} ncRim=pow(1.0-ncNV,3.0);
+ ${scalar} ncDepth=${v}vNativeOptics.x;
+ ${scalar} ncThin=${v}vNativeOptics.y;
+ if(${u}nativeSnow>0.5){
+  ${scalar} ncSnow=min(0.48,0.18*${u}nativeSunIntensity*ncWrap*ncShadow);
+  finalDiffuse+=surfaceAlbedo*${vec}(0.87,0.94,1.0)*ncSnow;
  }else{
-  float ncScatter=min(0.45,nativeSunIntensity*(1.0-ncDepth)*(0.10*ncWrap*ncShadow+0.16*ncRim*ncThin+0.08*max(0.0,-ncNL)*ncThin));
-  finalDiffuse+=vec3(0.018,0.45,1.0)*ncScatter;
+  ${scalar} ncScatter=min(0.45,${u}nativeSunIntensity*(1.0-ncDepth)*(0.10*ncWrap*ncShadow+0.16*ncRim*ncThin+0.08*max(0.0,-ncNL)*ncThin));
+  finalDiffuse+=${vec}(0.018,0.45,1.0)*ncScatter;
  }
 #endif
 `,
@@ -113,7 +132,7 @@ export function createNativeIceFinish(
   snow: boolean,
 ) {
   const material = snow
-    ? new PBRMaterial(name, scene, true)
+    ? new PBRMaterial(name, scene, !useNativeShaders(scene))
     : createIceMaterial(scene, name);
   material.roughness = snow ? 0.83 : 0.15;
   material.directIntensity = snow ? 1.6 : 1.45;

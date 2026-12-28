@@ -303,6 +303,16 @@ beforeEach(() => {
 });
 
 describe("the open port", () => {
+  /** A shot of "me" that ends at this place. */
+  const shotAt = ({ x, y }: { x: number; y: number }, targetId = "") => {
+    const { localX, localY } = f.db.character.id.find("me");
+    return [
+      {
+        ...{ targetId, point: [x, y] as [number, number] },
+        distanceM: Math.hypot(x - localX, y - localY),
+      },
+    ];
+  };
   const port = stationStructure(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
   const trader = npcPlaces(port).get("nelcynda.outpost-trader")!,
     workshop = npcPlaces(port).get("nelcynda.freight")!;
@@ -341,7 +351,7 @@ describe("the open port", () => {
   });
   it("needs an eyewitness to identify a shooter and a heavy in sight to stun them", () => {
     const eyes = vi.spyOn(witness, "witnesses").mockReturnValue([]),
-      hit = [{ targetId: "shop:" + trader.pieceId }],
+      hit = shotAt(trader, "shop:" + trader.pieceId),
       stun = vi.fn(),
       step = () => {
         f.skip(500);
@@ -374,16 +384,40 @@ describe("the open port", () => {
     }
     expect(barred(f.ctx.db, "me", STATION)).toBe(true);
   });
+  it("lets a heavy who is hit look round, blame only whom they see, and else ask who fired", () => {
+    const heavy = witness
+      .crewOn(port, trader.deck, 0)
+      .find((w) => w.id === "post:heavy-1")!;
+    const row = () => f.ctx.db.ruleState.iter()[0];
+    // Too far away to be seen, and not where the loader or the fuel hand look.
+    f.stand([trader.deck, 21, 24.4]);
+    houseShot(f.ctx, "me", shotAt(heavy));
+    expect(row()).toMatchObject({ state: "shout", speakerId: heavy.id });
+    expect(barred(f.ctx.db, "me", STATION)).toBe(false);
+    // Behind the back of both, five metres away.
+    f.stand([trader.deck, 16.5, 8.6]);
+    expect(witness.witnesses(f.ctx, "me", false)).toEqual([]);
+    f.skip(500);
+    houseShot(f.ctx, "me", shotAt({ x: heavy.x, y: heavy.y + 6 }));
+    expect(barred(f.ctx.db, "me", STATION)).toBe(false);
+    houseShot(f.ctx, "me", shotAt(heavy));
+    expect(row()).toMatchObject({ state: "barred", speakerId: heavy.id });
+  });
   it("keeps a witnessed lock dispute personal and bars only a witnessed shooter until departure", () => {
+    const mine = trader.desks[0]!;
     seenAtLock(f.ctx, "me");
     expect(f.ctx.db.ruleState.iter()).toMatchObject([{ state: "shout" }]);
-    houseShot(f.ctx, "me", [{ targetId: "wall" }]);
+    houseShot(
+      f.ctx,
+      "me",
+      shotAt({ x: 2 * mine[0] - trader.x, y: 2 * mine[1] - trader.y }, "wall"),
+    );
     expect(barred(f.ctx.db, "me", STATION)).toBe(false);
     const targetId = "shop:" + trader.pieceId;
     expect(
       port.decks.get(trader.deck)!.blockers.some((b) => b.id === targetId),
     ).toBe(true);
-    houseShot(f.ctx, "me", [{ targetId }]);
+    houseShot(f.ctx, "me", shotAt(trader, targetId));
     expect(barred(f.ctx.db, "me", STATION)).toBe(true);
     expect(() => f.buy(48)).toThrow("There is nothing here");
     f.run(400);

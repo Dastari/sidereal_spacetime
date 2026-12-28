@@ -128,6 +128,9 @@ export function refreshShadowCasterTransforms(
 
 type OwnedBank = { root: TransformNode; revision: number; disposed: boolean };
 const ownedBanks = new WeakMap<AbstractMesh, OwnedBank>();
+/** Goes up when the shape or the place of a part of its bank changes. 0: it has no bank. */
+export const shadowBankRevision = (mesh: AbstractMesh) =>
+  ownedBanks.get(mesh)?.revision ?? 0;
 const boundMethods = new Map<
   unknown,
   Record<"get" | "update" | "sub", unknown>

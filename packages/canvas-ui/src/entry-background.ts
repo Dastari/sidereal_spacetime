@@ -129,7 +129,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     if (ui.phone) return ui.phone.storySpace(ui, l, page === "details");
     const m = Math.max(l.margin, 10),
       w = ui.width - m * 2;
-    const top = ui.height < 600 ? l.brand.y + 44 : Math.max(78, l.brand.y + 66);
+    const top = ui.height < 600 ? l.brand.y + 56 : Math.max(78, l.brand.y + 66);
     const bottom = l.bar.y + l.bar.h - 8;
     l.bar = { x: m, y: bottom - 58, w, h: 58 };
     const area = { x: m, y: top, w, h: l.bar.y - top - 12 };
@@ -164,10 +164,15 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     const heading = review
       ? "Review character"
       : page === "stories" && small
-        ? "Choose a background"
+        ? "Choose your story"
         : story.name;
-    const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
-    header.h = ui.phone ? 48 : Math.min(64, header.h);
+    // In a single column the preview starts above the details panel.
+    // Reserve the same heading space on every page, including Review.
+    const header = {
+      ...l.bar,
+      y: l.brand.y,
+      h: ui.phone ? 48 : l.free.y - l.brand.y - 12,
+    };
     ui.panel(header, true);
     drawText(
       ui,
@@ -185,7 +190,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         { align: "right", size: 16, color: palette.blue },
       );
     else
-      ["01   NAME & LOOK", "02   BACKGROUND", "03   REVIEW"].forEach(
+      ["01   NAME & LOOK", "02   YOUR STORY", "03   REVIEW"].forEach(
         (label, i) =>
           drawText(
             ui,
@@ -253,9 +258,9 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
             },
             { disabled: busy, icon: "compass" },
           );
-        else
+        else if (story.id === "smuggler" || story.id === "raider")
           c.words(
-            "Pirate start needs an open port and a compatible starter ship. You can still choose any story.",
+            `The pirate port takes no new ships at the moment. This story starts ${offer.place === "keystone" ? "near " + nameText("Keystone") : "like every other"}.`,
             palette.muted,
             15,
           );
@@ -275,8 +280,13 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         }
         const r = c.row(48);
         const inline = r.w >= 400;
-        if (inline)
-          drawText(ui, value, r.x, r.y + 12, { size: 18, width: r.w - 160 });
+        if (inline) {
+          drawText(ui, label, r.x, r.y + 15, { size: 15, color: palette.blue });
+          drawText(ui, value, r.x + 88, r.y + 13, {
+            size: 18,
+            width: r.w - 248,
+          });
+        }
         drawButton(
           ui,
           "change-" + id,

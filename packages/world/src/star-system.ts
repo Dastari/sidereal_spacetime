@@ -126,12 +126,16 @@ function insertSystem(ctx: Context, system: StarSystem) {
   publishZones(ctx, doc, 1n);
 }
 
-function removeSystem({ db }: Context, id: string) {
-  const map = db.systemMapDefinition.id.find(id);
+function removeSystem(ctx: Context, id: string) {
+  const map = ctx.db.systemMapDefinition.id.find(id);
   if (map && map.revision > 1n)
     throw new SenderError(
       "This system has an edited live map and cannot be closed",
     );
+  takeSystemAway(ctx, id);
+}
+/** Everything of a system leaves the world. Refused while anybody or anything is there or on the way. */
+export function takeSystemAway({ db }: Context, id: string) {
   const activeGateState = [...(db.transitGateState?.iter() ?? [])].some(
     (row) =>
       row.phase !== "standby" &&
@@ -157,6 +161,11 @@ function removeSystem({ db }: Context, id: string) {
     [...db.stationPlanHost.by_system.filter(id)].length > 0 ||
     [...db.worldAdmission.by_system.filter(id)].length > 0 ||
     [...db.evaBody.iter()].some((row) => row.systemId === id) ||
+    // What lies there would be lost with it.
+    [...(db.salvageContainer?.iter() ?? [])].some(
+      (row) => row.systemId === id,
+    ) ||
+    [...(db.giantAsteroid?.iter() ?? [])].some((row) => row.systemId === id) ||
     activeGateState ||
     activeDrive ||
     [...db.transitGateStructure.iter()].some(

@@ -23,7 +23,8 @@ import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
-import type { StationKit } from "../station-kit/kit-file";
+import type { StampOptions, StationKit } from "../station-kit/kit-file";
+import { createAtRest } from "../station/at-rest";
 import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
@@ -92,13 +93,14 @@ function withoutTop(
   };
 }
 
-type Put = (
+export type Put = (
   id: string,
   x: number,
   y: number,
   z?: number,
   stretch?: readonly [number, number, number],
   turn?: number,
+  slot?: StampOptions["slot"],
 ) => void;
 /** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
 type Draw = (put: Put, sink?: StationSink) => void;
@@ -225,6 +227,9 @@ export function createBerthKit(
 ) {
   const materials = createStationMaterials(scene, plan, [], factionId);
   fadeableMaterial(materials.solid);
+  /** Every part that is there now, and the draw they share while nothing moves. */
+  const drawn = new Set<InstancedMesh>(),
+    rest = createAtRest("station-berths", parent);
   interface Source {
     meshes: Mesh[];
     uses: number;
@@ -238,7 +243,7 @@ export function createBerthKit(
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
       draw(
-        (id, x, y, z = 0, stretch, turn = 0) => {
+        (id, x, y, z = 0, stretch, turn = 0, slot) => {
           const piece = kit.piece(id);
           for (const layer of clear
             ? (["clear"] as const)
@@ -253,7 +258,7 @@ export function createBerthKit(
                 y,
                 z,
                 turn,
-                { lod, layer, stretch },
+                { lod, layer, stretch, slot },
               );
         },
         clear ? undefined : geometry,
@@ -303,6 +308,7 @@ export function createBerthKit(
         copy.isPickable = false;
         // As its source: solid parts open up over a spacewalker, glass does not.
         copy.metadata = { ...mesh.metadata };
+        drawn.add(copy);
         return copy;
       });
       return {
@@ -311,7 +317,10 @@ export function createBerthKit(
           for (const mesh of from.meshes) mesh.visibility = left;
         },
         dispose() {
-          for (const copy of copies) copy.dispose();
+          for (const copy of copies) {
+            drawn.delete(copy);
+            copy.dispose();
+          }
           node.dispose();
           if (--from.uses) return;
           sources.delete(id);
@@ -347,7 +356,11 @@ export function createBerthKit(
         },
       };
     },
+    /** After all parts were put in place. `outside`: seen as a whole, from space. True when
+     * draws were added or removed. */
+    settle: (outside: boolean) => rest.update(outside ? drawn : []),
     dispose() {
+      rest.dispose();
       for (const { meshes } of sources.values())
         for (const mesh of meshes) mesh.dispose();
       sources.clear();

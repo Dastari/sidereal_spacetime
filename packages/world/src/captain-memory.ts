@@ -1,4 +1,4 @@
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { MASTERS } from "@sidereal/content/npcs";
 import { CAPTAIN_RULES as rules } from "@sidereal/content/shop-economy";
@@ -14,13 +14,16 @@ import { npcPlaces } from "@sidereal/sim/npc-places";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const key = (npc: string, who: string) => JSON.stringify([npc, who]);
-export const memory = (ctx: Context, npc: string, who: string) =>
-  ctx.db.captainMemory.id.find(key(npc, who));
+export const memory = (
+  ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db">,
+  npc: string,
+  who: string,
+) => ctx.db.captainMemory.id.find(key(npc, who));
 export function remember(
   ctx: Context,
   npc: string,
   who: string,
-  event: "attacker" | "escort" | "rival" | "offer",
+  event: "attacker" | "escort" | "rival" | "offer" | "rescue",
 ) {
   const id = key(npc, who),
     table = ctx.db.captainMemory,
@@ -28,7 +31,10 @@ export function remember(
   if (old?.event === "attacker") return;
   const row = {
     id,
-    event: event === "offer" ? (old?.event ?? "") : event,
+    event:
+      event === "offer" || (old?.event === "rescue" && event === "escort")
+        ? (old?.event ?? "")
+        : event,
     volunteer: event !== "attacker" && (event === "offer" || !!old?.volunteer),
   };
   if (!old) table.insert(row);

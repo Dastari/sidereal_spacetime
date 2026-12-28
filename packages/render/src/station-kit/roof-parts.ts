@@ -53,6 +53,8 @@ export function roofParts(
   bay: boolean,
   clear: readonly RoofClear[] = [],
   taken: readonly RoofClear[] = [],
+  /** Where something lies on the plates of a hangar. */
+  plain: readonly RoofClear[] = [],
 ): { parts: KitRoofTile[]; stripes: RoofStripe[] } {
   const random = kitRandom(seed + 41),
     parts: KitRoofTile[] = [],
@@ -142,8 +144,11 @@ export function roofParts(
         const kept = next;
         for (const x of both) {
           next = kept;
+          const rect: RoofClear = [x, y, x + cw, y + cd];
+          if (plain.some((zone) => overlaps(zone, rect))) continue;
           module(x, y, BAY_M, cw, cd);
         }
+        next = kept + 1;
       }
     return { parts, stripes };
   }

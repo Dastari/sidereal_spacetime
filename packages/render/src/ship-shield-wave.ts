@@ -134,10 +134,17 @@ export function shieldLoops(model: ShieldHull, offset: number): Loop[] {
 
 export function shieldTint(strength: number) {
   const fraction = clamp(strength);
-  const red = Math.round(255 - 227 * fraction);
-  const green = Math.round(38 + 141 * fraction);
-  const blue = Math.round(42 + 213 * fraction);
-  return (red << 16) | (green << 8) | blue;
+  const mixed = [
+      255 - 227 * fraction,
+      38 + 141 * fraction,
+      42 + 213 * fraction,
+    ],
+    grey = (mixed[0]! + mixed[1]! + mixed[2]!) / 3,
+    // Half way between two colours it would be grey.
+    [red, green, blue] = mixed.map((c) =>
+      Math.round(Math.min(255, Math.max(0, grey + (c - grey) * 1.45))),
+    );
+  return (red! << 16) | (green! << 8) | blue!;
 }
 // Fill the same convex boundary as the ribbon, two fan triangles per quad.
 // A repeated last point closes an odd triangle without covering it twice.
@@ -362,12 +369,14 @@ export function createShieldWaves() {
         const echo = Math.max(0, 1 - Math.abs(phase + 1.65));
         const near = Math.max(0, 1 - path / (width * 2));
         const wake = phase < 0 ? Math.max(0, 1 + phase / 4.8) : front;
-        const intensity =
-          fade *
-          (front * front * 0.9 +
-            echo * echo * 0.36 +
-            wake * wake * 0.35 +
-            near * near * (1 - t) * 0.78);
+        const strong =
+            fade *
+            (front * front * 0.9 +
+              echo * echo * 0.36 +
+              wake * wake * 0.35 +
+              near * near * (1 - t) * 0.78),
+          // Several hits at once do not burn the colour out to white.
+          intensity = strong / (1 + 0.45 * strong);
         const span = (0.87 + 0.46 * front) * Math.min(2, scale);
         b.x = root.position.x + c * p.x - s * p.y;
         b.z = root.position.z - s * p.x - c * p.y;

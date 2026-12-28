@@ -57,7 +57,9 @@ it("says at every hatch without a ship that it leads into space", () => {
     [218, 122],
   ] as const) {
     expect(ask(inside(x, y))).toBe("Walk in first");
-    expect(ask({ ...inside(x, y), suited: false })).toBe("Put on a space suit");
+    expect(ask({ ...inside(x, y), suited: false })).toBe(
+      "Put on a space suit: see the suit locker",
+    );
   }
   expect(ask(inside(59, 26))).toBeUndefined();
   expect(ask(inside(59, 21, 1))).toBeUndefined();

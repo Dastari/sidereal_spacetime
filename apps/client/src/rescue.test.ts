@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { rescueLook, rescueState } from "./rescue";
+import { rescueLook, rescueState, strandedBy } from "./rescue";
 
 const rows = (list: object[] = []) => ({ iter: () => list }) as never;
 const state = (
@@ -27,6 +27,10 @@ it("offers the tow only where it can come", () => {
   expect(state({}, { tow: [{ shipId: "a", endsMicros: 5n }] })!.tow).toEqual({
     atMicros: 5n,
   });
+  // The air came back, and the called tow still comes.
+  expect(
+    state({ breathable: true }, { tow: [{ shipId: "a", endsMicros: 5n }] }),
+  ).toEqual({ suit: false, air: true, tow: { atMicros: 5n } });
 });
 
 it("says nothing about an open hold while the rest of the ship has air", () => {
@@ -70,4 +74,43 @@ it("covers clothes with the suit, but never the gun, the back or an own space su
     (s) => item(s.split(":")[1]!, `wardrobe-suit-${s.split(":")[0]}`),
   );
   expect(rescueLook([gun, ...own])).toEqual([gun, ...own]);
+});
+
+it("offers the tow to a ship that gets nowhere by itself, whatever stopped it", () => {
+  const mounts = [
+      { id: "helm", component: "console.navigation.sm" },
+      { id: "core", component: "reactor.md" },
+      { id: "main-p", component: "thrust-block.md" },
+      { id: "main-s", component: "thrust-block.md" },
+    ],
+    gone = (...ids: string[]) =>
+      strandedBy(
+        mounts,
+        ids.map((id) => ({ objectId: `mount:${id}`, hp: 0 })),
+        { remainingL: 3, capacityL: 9 },
+      );
+  expect(gone()).toBeUndefined();
+  expect(gone("main-p")).toBeUndefined();
+  expect(gone("main-p", "main-s")).toBe("Engines broken");
+  expect(gone("core")).toBe("Reactor broken");
+  expect(gone("helm", "core")).toBe("Helm broken");
+  expect(strandedBy(mounts, [], { remainingL: 0, capacityL: 9 })).toBe(
+    "No fuel",
+  );
+  const ship = (berth: object[] = [], own = true) =>
+    rescueState(
+      {
+        ownShipAtmosphere: rows([{ shipId: "a", breathable: true }]),
+        ownRescueSuit: rows(),
+        visibleShipTows: rows(),
+        ownStationBerth: rows(berth),
+      },
+      "a",
+      own,
+      [],
+      "No fuel",
+    );
+  expect(ship()).toMatchObject({ tow: "offer", stranded: "No fuel" });
+  expect(ship([{ shipId: "a", phase: "docked" }])).toBeUndefined();
+  expect(ship([], false)).toBeUndefined();
 });

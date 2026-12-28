@@ -326,6 +326,54 @@ def _(p):
                     p.cylinder("metal", (0, 0), 0.018, (0, 0.010), 8, 0, 1.5)
 
 
+@fitting("bunk.open.2", (2, 1, 1.9), "Open bunk bed for two: both beds made, a ladder and a rail in front, drawers below; its back is at +Y, the heads at -X", "habitat")
+def _(p):
+    with p.at(0, 0.035):
+        bunk(p, 0.985, 0.45)
+    p.solid((-1, -0.5, 1, 0.5, 1.8))
+
+
+def bunk(p, w, d):
+    # Four posts with feet and caps carry two trays.
+    for x in (-w, w):
+        for y in (-d, d):
+            a, b = sorted((x, x - 0.09 * (1 if x > 0 else -1)))
+            c, e = sorted((y, y - 0.09 * (1 if y > 0 else -1)))
+            p.cbox("metal", (a, b), (c, e), (0, 1.74), 0.02, 0.008, 1, 0.85)
+            p.cbox("accent", (a - 0.012, b + 0.012), (c - 0.012, e + 0.012), (1.72, 1.79), 0.024, 0.010)
+            p.cbox("dark", (a - 0.012, b + 0.012), (c - 0.012, e + 0.012), (0, 0.05), 0.024, 0.008)
+    for level, z in enumerate((0.30, 1.10)):
+        p.box("metal", (-w + 0.09, w - 0.09), (-d + 0.01, d - 0.01), (z, z + 0.13), 0.02, 1, 1.3)
+        for x0, x1 in ((-w + 0.01, -w + 0.09), (w - 0.09, w - 0.01)):
+            p.box("metal", (x0, x1), (-d + 0.09, d - 0.09), (z, z + 0.13), 0.012, 1, 1.3)
+        p.box("accent", (-w + 0.12, w - 0.12), (-d - 0.004, -d + 0.02), (z + 0.045, z + 0.085), 0, skip="b")
+        # The bed: mattress, a blanket in the paint of the bunk with its pale side folded back, and a pillow.
+        top = z + 0.13
+        with p.pin("paper"):
+            p.box("primary", (-0.88, 0.88), (-0.385, 0.385), (top - 0.02, top + 0.10), 0.035, 2, 0.95)
+        p.box("primary", (-0.33, 0.895), (-0.41, 0.41), (top + 0.03, top + 0.13), 0.035, 2)
+        cloth(p, "primary", (-0.44, -0.24), (-0.413, 0.413), (top + 0.035, top + 0.14), 0.035, 1.0, "paper")
+        cloth(p, "primary", (-0.81, -0.50), (-0.28, 0.28), (top + 0.08, top + 0.19), 0.045, 1.15, "paper")
+        # Head and foot board; the lamp to read by is at the head.
+        p.box("secondary", (-w + 0.02, -w + 0.06), (-d + 0.09, d - 0.09), (z + 0.13, z + 0.46), 0.014, 1, 1.3)
+        p.box("secondary", (w - 0.06, w - 0.02), (-d + 0.09, d - 0.09), (z + 0.13, z + 0.28), 0.014, 1, 1.3)
+        with p.pin("lamp"):
+            p.box("emit_a", (-w + 0.058, -w + 0.072), (-0.20, 0.20), (z + 0.385, z + 0.415), 0, skip="l")
+    # Two drawers below for what somebody carries.
+    p.box("dark", (-w + 0.12, w - 0.12), (-d + 0.05, d - 0.03), (0.03, 0.30), 0, skip="du")
+    for x in (-0.435, 0.435):
+        panel(p, "secondary", x - 0.41, 0.06, x + 0.41, 0.275, -d + 0.05, 0.03, 0.02, 0.010, 1.5)
+        handle(p, x - 0.12, x + 0.12, 0.17, -d + 0.03)
+    # Rail so that nobody falls out, and the ladder beside it.
+    p.tube("metal", fillet([(-w + 0.045, -d + 0.045, 1.52), (0.38, -d + 0.045, 1.52), (0.38, -d + 0.045, 1.20)], 0.08, steps=3), 0.022, 7, shade=1.2)
+    p.tube("metal", [(-0.32, -d + 0.045, 1.22), (-0.32, -d + 0.045, 1.52)], 0.016, 6, shade=1.2)
+    for x in (0.50, 0.80):
+        p.tube("metal", [(x, -d - 0.045, 0.0), (x, -d - 0.045, 1.48), (x, -d + 0.03, 1.55)], 0.022, 7, shade=1.3)
+    for i in range(5):
+        with p.pin("cargo:amber"):
+            p.box("primary", (0.50, 0.80), (-d - 0.07, -d - 0.02), (0.20 + i * 0.25, 0.235 + i * 0.25), 0.008)
+
+
 @fitting("toilet.steel", (0.6, 0.7, 1.05), "Steel toilet for cells: a hand basin with a tap on top, paper in a niche, one push button", "habitat")
 def _(p):
     from cabin import sink, top_with_hole
@@ -530,3 +578,62 @@ def _(p):
         p.cylinder("accent", (x, -0.06), 0.024, (0.70, 0.76), 6, 0)
     p.box("metal", (0.55, 0.97), (-0.10, 0.12), (0.62, 0.65), 0, shade=0.7)
     p.light(0, -0.4, 1.6, "cool", 4, 0.2)
+
+
+@fitting("suit.stand.1", (1, 1, 2.1), "A space suit ready to step into, hung in its frame by the pack: helmet with a gold visor, chest unit, hoses; it faces -Y", "habitat")
+def _(p):
+    # The frame: a heavy foot with a lit edge, two posts, a top bar with the hook, and the feed on its back.
+    p.cbox("dark", (-0.44, 0.44), (-0.36, 0.42), (0, 0.10), 0.10, 0.02, 1, 1.4, "d")
+    p.cbox("secondary", (-0.38, 0.38), (-0.30, 0.36), (0.10, 0.13), 0.09, 0.012, 1, 1.3, "d")
+    p.box("emit_a", (-0.28, 0.28), (-0.368, -0.355), (0.045, 0.075), 0)
+    for s in (-1, 1):
+        p.box("primary", (s * 0.40 - 0.035, s * 0.40 + 0.035), (0.24, 0.36), (0.12, 2.02), 0.015, 1)
+        p.box("accent", (s * 0.40 - 0.038, s * 0.40 + 0.038), (0.236, 0.364), (1.10, 1.18), 0)
+    p.box("primary", (-0.435, 0.435), (0.12, 0.36), (1.96, 2.06), 0.025, 2)
+    p.box("emit_b", (-0.24, 0.24), (0.14, 0.20), (1.945, 1.962), 0, skip="u")
+    p.box("metal", (-0.06, 0.06), (0.14, 0.28), (1.78, 1.97), 0, shade=GRAPHITE * 1.8)
+    with p.pin("cargo:white"):
+        # Legs with thick joints, boots just clear of the foot plate.
+        for s in (-1, 1):
+            x = s * 0.135
+            p.cbox("primary", (x - 0.105, x + 0.105), (-0.13, 0.10), (0.40, 0.86), 0.035, 0.03, 2)
+            p.box("primary", (x - 0.10, x + 0.10), (-0.20, 0.10), (0.16, 0.26), 0.035, 2, 1.1)
+            # Upper arms hang a little out, gloves below.
+            with p.at(s * 0.30, -0.01, 1.42, 0, 0, -s * 0.12):
+                p.cbox("primary", (-0.085, 0.085), (-0.10, 0.09), (-0.52, 0.06), 0.03, 0.03, 2)
+        # Body, wider at the shoulders.
+        p.prism("primary", [(-0.215, 0.84), (0.215, 0.84), (0.27, 1.30), (0.24, 1.47), (-0.24, 1.47), (-0.27, 1.30)], -0.155, 0.13, "y", 0.045, 2)
+    # Helmet: round shell, gold visor, collar.
+    with p.pin("cargo:white"):
+        p.box("primary", (-0.19, 0.19), (-0.18, 0.16), (1.50, 1.87), 0.085, 3, 1.05)
+    with p.pin("cargo:amber"):
+        p.box("primary", (-0.145, 0.145), (-0.205, -0.10), (1.56, 1.79), 0.05, 2, 1.15)
+        with p.fine():
+            p.box("primary", (-0.10, 0.02), (-0.212, -0.20), (1.70, 1.745), 0.012, 1, 1.9)
+    p.cbox("metal", (-0.17, 0.17), (-0.16, 0.14), (1.455, 1.515), 0.05, 0.014, 1, 1.1)
+    # Paint of the room: shoulders, knees, belt, cuffs and the soles.
+    for s in (-1, 1):
+        x = s * 0.135
+        p.box("primary", (s * 0.29 - 0.10, s * 0.29 + 0.10), (-0.125, 0.115), (1.34, 1.50), 0.04, 2)
+        p.box("primary", (x - 0.085, x + 0.085), (-0.165, -0.10), (0.56, 0.70), 0.025, 2)
+        p.cbox("dark", (x - 0.115, x + 0.115), (-0.14, 0.11), (0.26, 0.40), 0.035, 0.02, 1, 1.6)
+        p.box("dark", (x - 0.108, x + 0.108), (-0.21, 0.108), (0.132, 0.17), 0, shade=1.4)
+        with p.at(s * 0.30, -0.01, 1.42, 0, 0, -s * 0.12):
+            p.cbox("primary", (-0.094, 0.094), (-0.108, 0.098), (-0.50, -0.42), 0.03, 0.012, 1)
+            p.box("dark", (-0.07, 0.07), (-0.09, 0.08), (-0.66, -0.50), 0.03, 2, 1.6)
+    p.cbox("primary", (-0.235, 0.235), (-0.168, 0.14), (0.86, 0.95), 0.05, 0.014, 1)
+    # The unit on the chest: display, two knobs, and two hoses round to the pack.
+    p.box("dark", (-0.13, 0.13), (-0.225, -0.14), (1.08, 1.28), 0.02, 2, 1.5)
+    p.box("emit_a", (-0.095, 0.025), (-0.231, -0.222), (1.17, 1.245), 0)
+    with p.fine():
+        for x, paint in ((0.055, "cargo:red"), (0.10, "cargo:blue")):
+            with p.pin(paint):
+                p.box("primary", (x - 0.018, x + 0.018), (-0.245, -0.22), (1.20, 1.236), 0.006)
+        p.box("metal", (-0.095, 0.095), (-0.234, -0.222), (1.105, 1.135), 0.004, shade=1.2)
+    for s, paint in ((-1, "cargo:red"), (1, "cargo:blue")):
+        with p.pin(paint):
+            p.tube("primary", fillet([(s * 0.10, -0.20, 1.10), (s * 0.20, -0.20, 1.02), (s * 0.265, -0.02, 1.08), (s * 0.22, 0.16, 1.16)], 0.05, steps=2), 0.018, 6)
+    # The pack hangs on the hook and drinks from the feed on the post.
+    p.box("secondary", (-0.20, 0.20), (0.12, 0.29), (0.98, 1.62), 0.035, 2, 1.4)
+    p.box("metal", (-0.05, 0.05), (0.16, 0.26), (1.60, 1.80), 0, shade=1.0)
+    p.solid((-0.44, -0.36, 0.44, 0.42, 2.06))

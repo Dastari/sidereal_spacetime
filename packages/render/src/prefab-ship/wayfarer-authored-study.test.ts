@@ -370,6 +370,39 @@ it("partitions receiver placements without changing indexed attributes or materi
     split.dispose();
     expect(scene.meshes).toHaveLength(0);
     expect(scene.materials).toHaveLength(0);
+    // Regions with lamps of their own: the same surfaces, no paint in two of them.
+    const rooms = await loadAuthoredStudy(
+      scene,
+      pieces,
+      instances,
+      palette,
+      [0, 0],
+      async () => bytes,
+      {
+        batchRegions: new Map([["lounge-grate", "lounge"]]),
+        regionPaints: true,
+        reuseSources: true,
+      },
+    );
+    expect(snapshot(rooms)).toEqual(expected);
+    const paints = new Set(
+      rooms.meshes.map((mesh) => mesh.material as PBRMaterial),
+    );
+    expect(paints.size).toBe(rooms.meshes.length);
+    expect(scene.materials).toHaveLength(paints.size);
+    for (const paint of paints)
+      expect(
+        [...paints].filter(
+          (other) =>
+            other.name === paint.name &&
+            other.albedoColor.equals(paint.albedoColor) &&
+            other.roughness === paint.roughness &&
+            other.maxSimultaneousLights === paint.maxSimultaneousLights,
+        ),
+      ).toHaveLength(2);
+    rooms.dispose();
+    expect(scene.meshes).toHaveLength(0);
+    expect(scene.materials).toHaveLength(0);
     let imports = 0;
     await expect(
       loadAuthoredStudy(
@@ -1138,6 +1171,82 @@ it("batches inset lenses only on one illuminated straight hull edge at a time", 
     candidate.dispose();
   } finally {
     scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("groups sofa paints per light region without moving a pick range or dimming the lamp", async () => {
+  const { fleetAsset } = await import("./fleet-test-assets");
+  const { fixtureModel, fleetUrl } = await import("./fleet-components");
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  try {
+    const pin = fixtureModel("prop.props_lounge.sofa_l")!;
+    const bytes = new Uint8Array(
+      await fleetAsset(fleetUrl(pin.sha256)).arrayBuffer(),
+    );
+    const seats = ["left", "right", "other"];
+    const load = (mergeFurniture: boolean) =>
+      loadAuthoredStudy(
+        scene,
+        [{ ...pin, file: "", frame: "piece-local" }],
+        seats.map((object, i) => ({
+          object,
+          piece: pin.id,
+          role: "room-content",
+          matrix: identity.map((r, k) =>
+            r.map((v, j) => (k === 0 && j === 3 ? i * 5 : v)),
+          ),
+        })),
+        {},
+        [0, 0],
+        async () => bytes,
+        {
+          reuseSources: true,
+          mergeFurniture,
+          batchRegions: new Map(
+            seats.map((s) => [s, s === "other" ? "rest" : "lounge"]),
+          ),
+        },
+      );
+    const before = await load(false),
+      after = await load(true);
+    expect(before.meshes.length).toBe(30);
+    expect(after.meshes.length).toBe(16);
+    expect(after.report.placedTriangles).toBe(before.report.placedTriangles);
+    const witness = (study: typeof before) =>
+      study.meshes
+        .flatMap((mesh) => {
+          expect(mesh.isVerticesDataPresent("color")).toBe(false);
+          const pos = mesh.getVerticesData("position")!,
+            indices = mesh.getIndices()!;
+          const material = mesh.material as PBRMaterial;
+          return (
+            mesh.metadata.authoredStudy
+              .placementRanges as import("./wayfarer-authored-study").AuthoredRange[]
+          ).map((r) => {
+            const points = Array.from(
+              indices.slice(r.indexStart, r.indexStart + r.indexCount),
+              (i) => Array.from(pos.slice(i * 3, i * 3 + 3)),
+            );
+            return JSON.stringify([
+              mesh.metadata.authoredStudy.receiverRegion,
+              r.object,
+              r.material,
+              points,
+              material.albedoColor.asArray(),
+              material.roughness,
+              material.metallic,
+              material.emissiveColor.asArray(),
+            ]);
+          });
+        })
+        .sort();
+    expect(witness(after)).toEqual(witness(before));
+    before.dispose();
+    after.dispose();
+  } finally {
     engine.dispose();
   }
 });

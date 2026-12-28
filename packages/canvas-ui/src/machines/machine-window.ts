@@ -1,7 +1,9 @@
+import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
 import {
   batchSeconds,
   machineNumbers,
 } from "@sidereal/content/machine-numbers";
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { orderChoice } from "@sidereal/content/material-grades";
 /** The one window for every factory machine. Differences between a smelter, a
  * refinery and a fabricator come from the view, never from a separate layout. */
@@ -266,7 +268,28 @@ export function createMachineWindow(
     return size;
   }
 
+  // A sealed canister is carried in both hands. A bag can be empty
+  // and still refuse a single one. Storage offers equip and transfer.
+  function fuelStorage(v: MachineView, a: MachineActions) {
+    return v.aboard &&
+      (v.leftover ?? v.output).item.id === QUANTUM_CANISTER_ID &&
+      a.collect
+      ? a.openStorage
+      : undefined;
+  }
+
+  /** The state of the machine, and for a guest what they may do about it. */
   function strip(v: MachineView, a: MachineActions): StateStripProps {
+    const now = stateOf(v, a);
+    if (!v.guest || v.pending) return now;
+    // No advice that only somebody else can follow.
+    const others = !!v.stop?.action && !now.action;
+    return {
+      ...now,
+      text: [others ? undefined : now.text, v.guest].filter(Boolean).join(" "),
+    };
+  }
+  function stateOf(v: MachineView, a: MachineActions): StateStripProps {
     const look = MACHINE_STATES[v.state];
     const o = v.order;
     const batch = !o
@@ -290,15 +313,18 @@ export function createMachineWindow(
         pending: true,
       };
     if (v.stop) {
+      const storage = fuelStorage(v, a);
       const run = {
         load: a.load && firstCarried(v) && (() => a.load!(firstCarried(v)!)),
         unload: a.unload,
-        collect: a.collect,
+        collect: storage ?? a.collect,
       };
       const names = {
         load: ["Load", "package"],
         unload: ["Take out", "backpack"],
-        collect: ["Collect", "backpack"],
+        collect: storage
+          ? (["Open storage", "package"] as const)
+          : (["Collect", "backpack"] as const),
       } as const;
       const kind = v.stop.action;
       const press = kind && run[kind];
@@ -690,10 +716,34 @@ export function createMachineWindow(
     return { used: y - r.y, at: [slot.y + size / 2] };
   }
 
+  function gridButton(
+    r: Rect,
+    y: number,
+    h: number,
+    kept: MachineStock,
+    v: MachineView,
+    send: () => void,
+  ) {
+    const box = CARGO_CONTAINER_SPECS["ship-part-box"];
+    drawButton(
+      ui,
+      `${id}-take`,
+      "To cargo grid",
+      { x: r.x, y, w: Math.min(r.w, 158), h },
+      send,
+      {
+        icon: "crate",
+        disabled: !kept.count || !!v.pending,
+        description: `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
+      },
+    );
+  }
+
   function handOutput(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
     let y = r.y + drawPanelTitle(ui, r, "Output");
     const size = r.w < 200 ? 60 : 72;
     const kept: MachineStock = v.leftover ?? v.output;
+    const storage = fuelStorage(v, a);
     const slot = { x: r.x, y, w: size, h: size };
     drawTransferSlot(
       ui,
@@ -701,7 +751,7 @@ export function createMachineWindow(
       {
         id: `${id}-output`,
         label: kept.count
-          ? `Output slot, ${kept.count} ${kept.item.name}. Collect`
+          ? `Output slot, ${kept.count} ${kept.item.name}. ${storage ? "Open storage" : "Collect"}`
           : "Output slot, empty",
         stack: kept.count
           ? {
@@ -713,7 +763,9 @@ export function createMachineWindow(
         // Goods only ever leave this slot, so it has no `receive`.
         disabled: !!v.pending || !a.collect,
         draggable: kept.count > 0,
-        activate: kept.count ? a.collect : undefined,
+        activate: kept.count
+          ? storage || (kept.item.freight && a.toGrid) || a.collect
+          : undefined,
       },
       (b) => {
         drawItemArt(
@@ -733,22 +785,23 @@ export function createMachineWindow(
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
       const h = ui.phone ? 48 : controlHeight(ui, "md");
-      // Nobody carries a ship part or a torpedo: it waits at the station.
       const part = kept.item.freight;
-      drawButton(
-        ui,
-        `${id}-take`,
-        part ? "To freight" : "Collect",
-        { x: r.x, y, w: Math.min(r.w, 150), h },
-        a.collect,
-        {
-          icon: part ? "crate" : "backpack",
-          disabled: !kept.count || !!v.pending,
-          description: part
-            ? "It goes to the freight counter of the station where the ship is docked"
-            : undefined,
-        },
-      );
+      if (part && a.toGrid) gridButton(r, y, h, kept, v, a.toGrid);
+      else
+        drawButton(
+          ui,
+          `${id}-take`,
+          storage ? "Open storage" : part ? "To freight" : "Collect",
+          { x: r.x, y, w: Math.min(r.w, 150), h },
+          storage ?? a.collect,
+          {
+            icon: storage ? "package" : part ? "crate" : "backpack",
+            disabled: !kept.count || !!v.pending,
+            description: part
+              ? "It goes to the freight counter of the station where the ship is docked"
+              : undefined,
+          },
+        );
       y += h + 8;
       if (a.toExchange && !part) {
         drawButton(
@@ -766,8 +819,10 @@ export function createMachineWindow(
         );
         y += h + 8;
       }
-      if (v.keeps && mode !== "short")
-        for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
+      const hint = storage ? "Use both hands or a nearby crate." : v.keeps;
+      if (hint && (storage || mode !== "short"))
+        for (const line of clampLines(ui, hint, storage ? r.w - 12 : r.w, 4, 12)
+          .lines) {
           drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
           y += 16;
         }
@@ -940,7 +995,12 @@ export function createMachineWindow(
     }
     return { used: y - r.y, lines };
   }
-  function wiredOutput(r: Rect, v: MachineView, mode: Mode): Wired {
+  function wiredOutput(
+    r: Rect,
+    v: MachineView,
+    a: MachineActions,
+    mode: Mode,
+  ): Wired {
     let y = r.y + drawPanelTitle(ui, r, "Output");
     const lines: Wired["lines"] = [];
     const kept = v.leftover ?? v.output;
@@ -975,6 +1035,12 @@ export function createMachineWindow(
       v.buffer.output / v.buffer.capacity,
       full ? colors.warning : palette.blue,
     );
+    // Belts cannot carry ship parts, even when they supplied the ingredients.
+    if (kept.item.freight && a.toGrid) {
+      const h = ui.phone ? 48 : controlHeight(ui, "md");
+      gridButton(r, y + head.h + 8, h, kept, v, a.toGrid);
+      return { used: y - r.y + head.h + 8 + h, lines };
+    }
     const word = lineWord(kept.item);
     const kind = word === "pipe" ? ("pipe" as const) : ("belt" as const);
     const links = v.ports.flatMap((p) =>
@@ -1099,7 +1165,7 @@ export function createMachineWindow(
       : undefined;
     const output = byHand.out
       ? handOutput(b1, v, a, mode)
-      : wiredOutput(b1, v, mode);
+      : wiredOutput(b1, v, a, mode);
     let used = Math.max(input?.used ?? 0, output.used);
     // Beside the output a phone has no room for so many names and numbers.
     if (tall && many(v))

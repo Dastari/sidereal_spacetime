@@ -1,4 +1,5 @@
 import { sensorPicture } from "./sensor-contacts";
+import { radioSuffix } from "./flight-calls";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
   decodeExplorationChunk,
@@ -6,6 +7,7 @@ import {
   EXPLORATION_CHUNK_M,
   EXPLORATION_PAGE_CHUNKS,
 } from "@sidereal/sim/exploration";
+import { serverSeconds } from "./station-docking";
 
 /** Demand-loaded coverage. No entity or motion information lives in these two indices. */
 export function openExploration(
@@ -97,7 +99,24 @@ export function openExploration(
     },
     get scanner() {
       if (ready && !closed && sourceId) {
-        return sensorPicture(c, characterId, systemId, sourceId);
+        const row = sensorPicture(c, characterId, systemId, sourceId);
+        if (
+          !c.db.ownFlightCalls?.count() &&
+          !row.echoes.some((echo) => echo.pingedUntilMs !== undefined)
+        )
+          return row;
+        const now = serverSeconds([]);
+        return {
+          ...row,
+          echoes: row.echoes.map(({ pingedUntilMs, ...echo }) => ({
+            ...echo,
+            channel: echo.channel + radioSuffix(c.db, "echo:" + echo.contactId),
+            pingS:
+              pingedUntilMs === undefined
+                ? undefined
+                : Math.max(0, pingedUntilMs / 1000 - now),
+          })),
+        };
       }
     },
     get ready() {

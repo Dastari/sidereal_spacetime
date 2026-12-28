@@ -10,6 +10,7 @@ import { drawHudIcon, type HudIconKind } from "../../hud-icons";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
 import { canvasFont, type CanvasTypeface } from "../../typography";
+import { nameText } from "../display/text";
 
 export const colors = uiTheme.colors;
 export type PopupTone = "primary" | "success" | "warning" | "danger";
@@ -469,7 +470,7 @@ export function overline(
   c.letterSpacing = `${spacing}px`;
   // Cached widths do not include the spacing.
   ui.text(
-    text.toUpperCase(),
+    nameText(text),
     x,
     y,
     size,

@@ -16,6 +16,7 @@ type Echo = {
   hostile: boolean;
   atWar: boolean;
   seenMs?: number;
+  pingedUntilMs?: number;
   appearedMs: number;
 };
 const readers = new WeakMap<

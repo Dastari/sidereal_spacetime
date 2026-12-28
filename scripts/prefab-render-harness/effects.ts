@@ -9,9 +9,11 @@ import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { hullSurfaceAt, prefabEvaModel, worldToShip } from "@sidereal/sim/eva";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { mountOrigins } from "../../packages/render/src/ship-activation";
+import { stationGunOrigins } from "../../packages/render/src/station-gun-origins";
 import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 
@@ -35,6 +37,9 @@ interface Ship {
   /** How hard its engines burn, 0 to 1; `steer` for the steering jets. */
   main?: number;
   steer?: number;
+  /** How hard the jets in the bow push it backwards, and from when to when the overdrive helps them. */
+  back?: number;
+  boost?: [from: number, to: number];
   redline?: boolean;
   dark?: boolean;
   /** As in `ship-wounds`; from the start or from a moment of the shot on. */
@@ -43,6 +48,7 @@ interface Ship {
 type Act = { t: number } & (
   | {
       kind: "gun";
+      /** A ship, or `station:keystone` for a gun of the station. */
       from: string;
       mount: string;
       /** A place in the world, or a ship: then the shot ends at its hull, or at its shield. */
@@ -61,6 +67,8 @@ type Act = { t: number } & (
       radius?: number;
       /** Only a burst, for example at the end of a flight nobody saw. */
       count?: number;
+      /** Shot down by a gun at the end of its way. */
+      down?: boolean;
     }
   | { kind: "wounds"; ship: string; text: string }
   /** A machine of the own ship, seen from inside; `hp` 0 is broken, 100 whole. */
@@ -79,6 +87,9 @@ interface Shot {
   reduced?: boolean;
   /** The player stands here in the own ship (`?own=`), and `at` is a place in that ship. */
   inside?: XY;
+  /** Keystone lies here. The player has to be in sight of it. */
+  station?: XY;
+  player?: XY;
   /** Milliseconds between two pictures that are not kept. */
   step?: number;
   /** Anything else for the state of the scene. */
@@ -86,7 +97,7 @@ interface Shot {
 }
 
 const WALL = 1_800_000_000_000,
-  FAR = { x: 0, y: -4000 };
+  FAR = [0, -4000] as const;
 let clock = 1000;
 performance.now = () => clock;
 Date.now = () => WALL + clock;
@@ -121,7 +132,7 @@ async function main() {
     shipDescription: [],
   };
   const state: SceneState = {
-    ...{ heading: 0, x: FAR.x, y: FAR.y, localX: 0, localY: 0 },
+    ...{ heading: 0, x: FAR[0], y: FAR[1], localX: 0, localY: 0 },
     ...{ interior: false, seated: true, grid: false, inspect: false },
     ...{ mountShipId: "own", vx: 0, vy: 0, omega: 0 },
   };
@@ -178,9 +189,17 @@ async function main() {
         });
       return;
     }
-    const s = shipOf(act.from),
-      at = placeAt(s, clock - begun),
-      origin = layoutOf(s.prefab).origins.get(act.mount)!,
+    const [ofStation, stationY] = shot.station ?? [],
+      byStation = act.from.startsWith("station:"),
+      s = shipOf(act.from),
+      at = byStation
+        ? { x: ofStation!, y: stationY!, heading: 0 }
+        : placeAt(s, clock - begun),
+      origin = (
+        byStation
+          ? stationGunOrigins(KEYSTONE_PLAN)
+          : layoutOf(s.prefab).origins
+      ).get(act.mount)!,
       yaw = at.heading,
       wx = at.x + Math.cos(yaw) * origin.x + Math.sin(yaw) * origin.z,
       wz = -at.y - Math.sin(yaw) * origin.x + Math.cos(yaw) * origin.z,
@@ -238,12 +257,21 @@ async function main() {
         });
       else if (ms < act.t + act.lasts + 1500)
         impacts.push({
-          ...{ id, payload: act.payload, x, y, hit: true },
-          radiusM: act.radius ?? 6,
+          ...{ id, payload: act.down ? "intercept" : act.payload, x, y },
+          ...{ hit: true, radiusM: act.down ? 1.5 : (act.radius ?? 6) },
           impactMicros: micros(begun + act.t + act.lasts),
         });
     }
+    const [x, y] = shot.player ?? FAR;
     Object.assign(state, {
+      ...{ x, y },
+      stations: shot.station && [
+        {
+          ...{ id: "keystone", planId: KEYSTONE_PLAN.id },
+          ...{ planRevision: KEYSTONE_PLAN.revision, factionId: "federation" },
+          ...{ x: shot.station[0], y: shot.station[1], heading: 0 },
+        },
+      ],
       reducedMotion: !!shot.reduced,
       reducedFlash: !!shot.reduced,
       mountEvents: [...events.values()],
@@ -313,10 +341,22 @@ async function main() {
       (shot.ships ?? []).every((s) =>
         scene.transformNodes.some((n) => n.name.includes(s.id)),
       ),
+    stationGuns: () =>
+      [...stationGunOrigins(KEYSTONE_PLAN)].map(([id, { x, z, component }]) => [
+        ...[id, component, x, -z],
+      ]),
     mounts: (prefab: string) => [...layoutOf(prefab).origins.keys()],
   };
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
+      docks: () =>
+        shot.station && {
+          ...{ revision: "film", stationId: "keystone", plan: KEYSTONE_PLAN },
+          factionId: "federation",
+          pose: { x: shot.station[0], y: shot.station[1], heading: 0 },
+          traffic: { taken: new Set(), closed: new Set() },
+          ...{ ships: [], inside: false, gunsPowered: true },
+        },
       bodies: () =>
         (shot.rocks ?? []).map((r) => ({
           ...r,
@@ -328,7 +368,14 @@ async function main() {
         runningDark: () =>
           new Set((shot.ships ?? []).filter((s) => s.dark).map((s) => s.id)),
         redline: () =>
-          new Set((shot.ships ?? []).filter((s) => s.redline).map((s) => s.id)),
+          new Set(
+            (shot.ships ?? [])
+              .filter(
+                ({ redline, boost: [from, to] = [1, 0] }) =>
+                  redline || (clock >= begun + from && clock < begun + to),
+              )
+              .map((s) => s.id),
+          ),
         exhaust: () =>
           new Map(
             (shot.ships ?? []).map((s) => [
@@ -339,7 +386,9 @@ async function main() {
                   n.kind === "main"
                     ? (s.main ?? 0)
                     : n.kind === "rcs"
-                      ? (s.steer ?? 0)
+                      ? ((n.exhaustY > 0.75 ? s.back : undefined) ??
+                        s.steer ??
+                        0)
                       : 0,
                 ]),
               ),
@@ -378,7 +427,7 @@ async function main() {
     onFrameCamera: (camera) => {
       const [x, y] = shot.at ?? [0, 0];
       if (shot.inside) camera.target.set(x, 0, -y);
-      else camera.target.set(x - FAR.x, 0, FAR.y - y);
+      else camera.target.set(x - state.x, 0, state.y - y);
       camera.radius = (shot.half ?? 45) / Math.tan(camera.fov / 2);
       camera.beta = shot.beta ?? 0.015;
       camera.alpha = shot.alpha ?? Math.PI / 2;

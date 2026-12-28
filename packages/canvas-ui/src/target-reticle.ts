@@ -171,6 +171,8 @@ export function drawTargetReticle(
   ];
   const at = reticleLayout(width, height, frame, bars.length);
   const { x, y, w, h } = at.box;
+  // In its hangar or right over it: a frame around the whole picture points at nothing.
+  if (w >= width - 2 * EDGE && h >= height - 2 * EDGE) return;
   const leg = Math.max(7, Math.min(22, Math.min(w, h) * 0.26));
   c.save();
   c.lineJoin = "miter";
