@@ -1337,11 +1337,15 @@ export function createStationExteriors(
             !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
         if (showHangar(pose.id, own, built, hangar)) changed = true;
         const alone = !!hangar?.alone;
-        if (built.near.isEnabled(false) === (far || alone) || !known) {
-          built.near.setEnabled(!far && !alone);
-          built.far?.setEnabled(far && !alone);
-          changed = true;
-        }
+        // Each by itself: a hatch shuts over the viewer while either of them is drawn.
+        for (const [version, drawn] of [
+          [built.near, !far && !alone],
+          [built.far, far && !alone],
+        ] as const)
+          if (version && (version.isEnabled(false) !== drawn || !known)) {
+            version.setEnabled(drawn);
+            changed = true;
+          }
         if (built.rock?.show({ far, hidden: alone })) changed = true;
         if (alone) continue;
         if (own.failing?.update(nowMs, still)) changed = true;
