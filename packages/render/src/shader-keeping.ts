@@ -2,7 +2,10 @@ import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Effect } from "@babylonjs/core/Materials/effect";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { definesThatMatter } from "./shader-defines";
+import { prepareDrawsAhead } from "./webgpu-pipeline-prewarm";
 
 const later = new WeakMap<Scene, Set<() => readonly AbstractMesh[]>>();
 /** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
@@ -17,6 +20,43 @@ export function buildWhenQuiet(
 }
 export const quietMeshes = (scene: Scene) =>
   [...(later.get(scene) ?? [])].flatMap((meshes) => meshes());
+
+/** So often it looks for new ones. */
+const LOOK_MS = 1000;
+/** Call in each picture once the game is quiet. What came after the first look, such as the signs of a
+ * station that is built later, gets its shaders as well. */
+export function createQuietBuild(scene: Scene) {
+  const asked = new WeakSet<AbstractMesh>();
+  let next = 0;
+  return (nowMs: number) => {
+    if (nowMs < next) return;
+    next = nowMs + LOOK_MS;
+    const fresh = quietMeshes(scene).filter(
+      (mesh) => !asked.has(mesh) && !mesh.isDisposed(),
+    );
+    if (!fresh.length) return;
+    for (const mesh of fresh) asked.add(mesh);
+    void prepareDrawsAhead(scene, fresh, () => !scene.isDisposed);
+  };
+}
+
+/** A hidden triangle that needs the same shader as meshes that are not there yet. `sizes`: how many numbers
+ * their corners have of each kind. */
+export function shaderSample(
+  scene: Scene,
+  name: string,
+  material: Material,
+  sizes: Readonly<Record<string, number>>,
+) {
+  const mesh = new Mesh(name, scene);
+  for (const [kind, size] of Object.entries(sizes))
+    mesh.setVerticesData(kind, new Float32Array(3 * size), false, size);
+  mesh.setIndices([0, 1, 2]);
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.setEnabled(false);
+  return mesh;
+}
 
 /** Shaders nobody uses at the moment that stay built. */
 const UNUSED_KEPT = 64;

@@ -41,6 +41,28 @@ test("checks all intended shaders under a hidden root, excluding hidden source/f
   expect(renderRootReady(root)).toBe(true);
   expect(root.isEnabled()).toBe(false);
 });
+test("in the middle of the game shaders are built in several pictures, and it still comes to an end", () => {
+  const { root, visible } = fixture();
+  const built = new Set<string>();
+  const slow = (name: string) => {
+    const mesh = visible.clone(name, root)!;
+    vi.spyOn(mesh, "isReady").mockImplementation(() => {
+      if (!built.has(name)) {
+        const until = performance.now() + 6;
+        while (performance.now() < until);
+        built.add(name);
+      }
+      return true;
+    });
+  };
+  for (const name of ["paint", "lights", "glass"]) slow(name);
+  vi.spyOn(visible, "isReady").mockReturnValue(true);
+  for (const n of [1, 2, 3]) {
+    expect(renderRootReady(root, false, 4)).toBe(false);
+    expect(built.size).toBe(n);
+  }
+  expect(renderRootReady(root, false, 4)).toBe(true);
+});
 test("the suit warms under the exterior lights and keeps its cabin finish for the next draw", () => {
   const { scene, visible } = fixture();
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
@@ -57,7 +79,7 @@ test("the suit warms under the exterior lights and keeps its cabin finish for th
     expect(suit.checkReadyOnEveryCall).toBe(true);
     return false;
   });
-  cabin.prepareOutside(visible);
+  expect(cabin.prepareOutside(visible)).toBe(true);
   expect(check).toHaveBeenCalledWith(true);
   expect(suit.checkReadyOnEveryCall).toBe(false);
   expect(lights()).toEqual(["cabin-ceiling"]);

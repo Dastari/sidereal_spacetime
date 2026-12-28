@@ -1087,8 +1087,7 @@ export function createStationSigns(
       escape?.dispose();
       for (const { node } of wings.values()) node.dispose();
       lamp.dispose();
-      neonMaterials.tube.dispose();
-      neonMaterials.halo.dispose();
+      neonMaterials.dispose();
       glow.texture.dispose();
       paint.dispose();
       for (const material of Object.values(panels)) material.dispose();

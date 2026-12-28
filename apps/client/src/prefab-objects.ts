@@ -24,7 +24,7 @@ import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import {
   prefabOrigin,
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -60,7 +60,7 @@ export function prefabShipOf(
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: prefabComponentCatalogFor(binding.catalog),
       furnishings: readFurnishingOverrides(furnishingsJson),
     };

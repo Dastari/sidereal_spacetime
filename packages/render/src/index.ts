@@ -52,12 +52,7 @@ import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
-import {
-  buildShadersAhead,
-  framePassed,
-  renderRootMeshes,
-  renderRootReady,
-} from "./mesh-readiness";
+import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -131,7 +126,7 @@ import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
-import { keepShaders, quietMeshes } from "./shader-keeping";
+import { createQuietBuild, keepShaders } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
   readRenderBackend,
@@ -152,7 +147,6 @@ import {
   type WebGPUPipelinePrewarmBudget,
   type WebGPUPipelinePrewarmSnapshot,
   type WebGPUPipelinePrewarmTag,
-  enqueueWebGPUPipelinePrewarm,
 } from "./webgpu-pipeline-prewarm";
 export {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
@@ -922,6 +916,8 @@ export function createWorld(
 /** Build stations and prepare EVA in slices under the cover, so the
  * character and the bar on the loading screen keep moving. */
 const LOAD_SLICE_MS = 8;
+/** Milliseconds of one picture for the shaders of clothes that were just put on. */
+const SUIT_MS = 2;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
@@ -1060,7 +1056,22 @@ async function buildWorld(
   let lastPipelineTargetRevision = -1;
   let evaPrewarmDirty = true;
   let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
-  let suitMeshes: AbstractMesh[] | undefined;
+  /** What the player wears and what has no shaders for outside yet. */
+  let suitMeshes: AbstractMesh[] = [];
+  const suited = new WeakSet<AbstractMesh>();
+  /** True when each of them had its turn. */
+  const suitUp = (ms: number) => {
+    const until = performance.now() + ms,
+      waiting: AbstractMesh[] = [];
+    while (suitMeshes.length && performance.now() < until) {
+      const mesh = suitMeshes.pop()!;
+      if (deckLight.prepareOutside(mesh)) suited.add(mesh);
+      else waiting.push(mesh);
+    }
+    const all = !suitMeshes.length;
+    suitMeshes.push(...waiting);
+    return all;
+  };
   let arrivalFeedTick = 0;
   let parkedEvaRoot: TransformNode | undefined;
   configureShipGlass(scene, pageUrl?.searchParams);
@@ -1175,6 +1186,7 @@ async function buildWorld(
     return place.length ? [...own, ...place] : own;
   };
   /** Set with the first picture. */
+  const quietBuild = createQuietBuild(scene);
   let quietAt = Infinity,
     quietBuilt = false,
     jumpPrepared = false;
@@ -1205,17 +1217,16 @@ async function buildWorld(
       still: state.reducedMotion,
       off,
     });
-    if (!quietBuilt && performance.now() >= quietAt) {
-      quietBuilt = true;
-      screenEffects.prepare();
-      const small = quietMeshes(scene);
-      enqueueWebGPUPipelinePrewarm(scene, small, "scene");
-      void buildShadersAhead(
-        small,
-        () => framePassed(scene),
-        () => !scene.isDisposed,
-      );
+    const nowMs = performance.now();
+    if (nowMs >= quietAt) {
+      if (!quietBuilt) {
+        quietBuilt = true;
+        screenEffects.prepare();
+      }
+      quietBuild(nowMs);
     }
+    // Before the player walks out in other clothes than at the start.
+    if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
@@ -1738,6 +1749,7 @@ async function buildWorld(
     lighting.addActor(onScreens, false);
     lightRoomActors();
     setGlowOccludingActors(scene, meshes);
+    suitMeshes = crew.root.getChildMeshes().filter((mesh) => !suited.has(mesh));
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.
@@ -4464,11 +4476,7 @@ async function buildWorld(
     if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps.
-      suitMeshes ??= avatar.getChildMeshes();
-      const until = performance.now() + LOAD_SLICE_MS;
-      while (suitMeshes.length && performance.now() < until)
-        deckLight.prepareOutside(suitMeshes.pop()!);
-      if (!suitMeshes.length) prepareEva = false;
+      prepareEva = !suitUp(LOAD_SLICE_MS);
     } else if (
       firstFrame &&
       initialStateApplied &&

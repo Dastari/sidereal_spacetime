@@ -38,7 +38,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -280,7 +280,7 @@ export function modelsOfDocument(documentJson: string | undefined) {
       }
     ).prefab;
     if (binding && typeof binding === "object") {
-      const doc = readShipPrefab(binding.document);
+      const doc = sharedShipPrefab(binding.document, String(binding.catalog));
       const catalog = prefabComponentCatalogFor(String(binding.catalog));
       out = {
         sizeClass: doc.sizeClass,

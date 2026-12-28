@@ -24,13 +24,29 @@ export function renderRootMeshes(
   });
 }
 
+/** A mesh that takes longer than this many milliseconds has built a shader. */
+const BUILT_MS = 2;
 /** Checks real material/texture/instance variants and starts pending shaders.
- * Unlike forceCompilationAsync, it owns no SDK timer that outlives revocation. */
-export function renderRootReady(root: TransformNode, includeDisabled = false) {
+ * Unlike forceCompilationAsync, it owns no SDK timer that outlives revocation.
+ * `ms`: for something that comes in the middle of the game. When building took that long, the rest is left for
+ * the next picture. */
+export function renderRootReady(
+  root: TransformNode,
+  includeDisabled = false,
+  ms = Infinity,
+) {
   if (root.isDisposed() || root.getScene().isDisposed) return false;
-  let ready = true;
-  for (const mesh of renderRootMeshes(root, includeDisabled))
-    if (!mesh.isReady(true)) ready = false;
+  let ready = true,
+    built = 0;
+  for (const mesh of renderRootMeshes(root, includeDisabled)) {
+    const begun = performance.now(),
+      done = mesh.isReady(true),
+      took = performance.now() - begun;
+    if (!done) ready = false;
+    // What is ready costs a little each time, and always comes to an end.
+    if (took > BUILT_MS || !done) built += took;
+    if (built > ms) return false;
+  }
   return ready;
 }
 
