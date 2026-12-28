@@ -427,7 +427,8 @@ export const hasDockingControl = (
   plan: Pick<StationPlan, "id" | "dockingControl">,
 ): boolean =>
   plan.dockingControl ??
-  (plan.id === KEYSTONE_PLAN.id && !!KEYSTONE_PLAN.dockingControl);
+  ((plan.id === KEYSTONE_PLAN.id && !!KEYSTONE_PLAN.dockingControl) ||
+    (plan.id === TUMBE_PLAN.id && !!TUMBE_PLAN.dockingControl));
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";

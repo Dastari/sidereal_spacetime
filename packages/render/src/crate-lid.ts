@@ -146,6 +146,28 @@ export class Solid {
         this.triangle(q[0]!, q[2]!, q[3]!);
       }
   }
+  /** One flat side, seen from where its normal points. */
+  sheet(
+    points: readonly (readonly [number, number, number])[],
+    normal: readonly [number, number, number],
+    [r, g, b]: readonly number[],
+    shade: (y: number) => number = () => 1,
+  ) {
+    const [p, q, s] = points as unknown as [Corner, Corner, Corner],
+      u = [0, 1, 2].map((k) => q[k]! - p[k]!),
+      v = [0, 1, 2].map((k) => s[k]! - q[k]!),
+      way = [0, 1, 2].reduce((sum, k) => {
+        const [m, n] = [(k + 1) % 3, (k + 2) % 3] as const;
+        return sum + (u[m]! * v[n]! - u[n]! * v[m]!) * normal[k]!;
+      }, 0),
+      corners = points.map((at): Corner => {
+        const light = shade(at[1]);
+        return [...at, ...normal, r! * light, g! * light, b! * light, 1];
+      });
+    if (way < 0) corners.reverse();
+    for (let k = 2; k < corners.length; k++)
+      this.triangle(corners[0]!, corners[k - 1]!, corners[k]!);
+  }
   get empty() {
     return !this.corners.length;
   }

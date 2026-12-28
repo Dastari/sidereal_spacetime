@@ -5,7 +5,18 @@ import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { useNativeShaders } from "./native-shaders";
 
-export const ENTRY_BEAM_MS = 1750;
+import { ENTRY_BEAM_MS } from "@sidereal/sim/body";
+export { ENTRY_BEAM_MS };
+
+/** Optional envelope for a confined landing. All dimensions are in metres
+ * relative to the accepted pose. Length is the half-extent along local Z. */
+export interface BeamVolume {
+  base: number;
+  height: number;
+  radius: number;
+  length: number;
+  fixed: boolean;
+}
 /** Same flight in both directions. The beam is established before the
  * slight compression and accelerated take-off. Distances are metres. */
 export function entryPose(elapsed: number, arrival: boolean) {
@@ -107,7 +118,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
 /** A depth-tested volume in the subject's own coordinate frame. No mutation
  * survives the draw pass, so the camera, controls and simulation use the deck pose. */
-export function createEntryBeam(subject: TransformNode, arrival: boolean) {
+export function createEntryBeam(
+  subject: TransformNode,
+  arrival: boolean,
+  volume?: BeamVolume,
+) {
   const scene = subject.getScene();
   const column = CreateCylinder(
     "entry-transit",
@@ -115,6 +130,12 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
     scene,
   );
   column.parent = subject.parent;
+  if (volume)
+    column.scaling.set(
+      volume.radius / 0.58,
+      volume.height / 6,
+      volume.length / 0.58,
+    );
   column.isPickable = false;
   const native = useNativeShaders(scene);
   const material = new ShaderMaterial(
@@ -151,13 +172,14 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
       returning = true;
       start = undefined;
     },
-    draw(now: number, render: () => void) {
+    draw(now: number, render: () => void, startedAt?: number) {
       if (released || subject.isDisposed()) {
         dispose();
         render();
         return false;
       }
-      start ??= returning ? now + elapsed : now;
+      // A spectator may first see a landing halfway through it.
+      start ??= returning ? now + elapsed : (startedAt ?? now);
       elapsed = returning ? start - now : Math.min(ENTRY_BEAM_MS, now - start);
       if (
         (arrival && elapsed >= ENTRY_BEAM_MS) ||
@@ -169,16 +191,33 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
       }
       const pose = entryPose(elapsed, arrival);
       column.position.copyFrom(subject.position);
-      column.position.y += 3;
+      column.position.y += volume ? volume.base + volume.height / 2 : 3;
+      if (volume) column.rotation.y = subject.rotation.y;
       material.setFloat("phase", pose.phase);
       const y = subject.position.y;
       scale.copyFrom(subject.scaling);
-      subject.position.y += pose.lift;
-      subject.scaling.set(
-        scale.x * pose.width,
-        scale.y * pose.stretch,
-        scale.z * pose.width,
-      );
+      if (volume) {
+        if (!volume.fixed) {
+          // Fold into the top of the occupied space. As the feet descend
+          // the head remains below its normal height, even under a roof.
+          const pull = Math.min(0.9999, pose.lift / 3.8);
+          const stretch = Math.min(1 - pull, pose.stretch);
+          subject.position.y +=
+            volume.base * (1 - stretch) + volume.height * pull;
+          subject.scaling.set(
+            scale.x * pose.width,
+            scale.y * stretch,
+            scale.z * pose.width,
+          );
+        }
+      } else {
+        subject.position.y += pose.lift;
+        subject.scaling.set(
+          scale.x * pose.width,
+          scale.y * pose.stretch,
+          scale.z * pose.width,
+        );
+      }
       try {
         render();
       } finally {

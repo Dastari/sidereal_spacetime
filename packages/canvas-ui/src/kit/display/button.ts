@@ -7,6 +7,7 @@ import {
 } from "../../glass-focus";
 import type { GlassMediaSource } from "../../glass-media";
 import { drawGlassMedia } from "../../glass-media";
+import { shapeRoom } from "../../later-builds";
 import { contains, type Rect } from "../../layout";
 import { palette, type CanvasUI, type GridNavigation } from "../../toolkit";
 import { drawIcon, type KitIcon } from "./icon";
@@ -39,6 +40,7 @@ export interface KitButtonOptions extends Pick<
   | "part"
   | "build"
   | "shape"
+  | "over"
 > {
   readonly icon?: KitIcon;
   readonly trailingIcon?: KitIcon;
@@ -47,7 +49,8 @@ export interface KitButtonOptions extends Pick<
   /** Capitals with open spacing, for the main actions of a screen. */
   readonly uppercase?: boolean;
   /** `spread` puts the icon in its own column and centres the label beside it. */
-  readonly align?: "center" | "start" | "spread";
+  /** Centre a balanced label on the whole control while keeping its key at the edge. */
+  readonly align?: "center" | "start" | "spread" | "balanced";
   readonly size?: ControlSize;
   /** Label size, when a row of buttons must match. */
   readonly fontSize?: number;
@@ -118,6 +121,7 @@ export function drawButton(
     part: options.part,
     build: options.build,
     shape: options.shape,
+    over: options.over,
     description: options.description,
     confirmation: options.confirmation,
     grid: options.grid,
@@ -127,6 +131,8 @@ export function drawButton(
       description: options.a11y?.description ?? options.reason,
     },
     content: ({ style, offset }) => {
+      const whole = r.w;
+      r = shapeRoom(r, style.shape);
       const y = r.y + offset;
       const pad =
         ui.phone && r.w < 110 && !options.icon
@@ -148,7 +154,8 @@ export function drawButton(
                 : style.text,
           });
       };
-      let right = r.x + r.w - pad;
+      // A slanted end is air enough.
+      let right = r.x + r.w - (r.w < whole ? 4 : pad);
       if (options.hint && r.w > 90) {
         const s = Math.min(mark + 4, r.h - 8);
         right -= hintWidth(ui, options.hint, s);
@@ -207,6 +214,8 @@ export function drawButton(
       const width = Math.min(room, textWidth(ui, text, size, "label", spacing));
       let x =
         align === "start" ? left : left + (right - left - reserve - width) / 2;
+      if (align === "balanced" && !lead)
+        x = Math.max(left, Math.min(right - width, r.x + (r.w - width) / 2));
       if (lead) {
         drawLead(room < 14 ? left + (right - left - mark) / 2 : x, mark);
         if (room < 14) return;

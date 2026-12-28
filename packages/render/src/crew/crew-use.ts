@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
@@ -145,7 +146,7 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
     Quaternion.RotationQuaternionFromAxisToRef(right, up, back, turn);
     at.set(x, y, z);
     Matrix.ComposeToRef(one, turn, at, goals[key]);
-    return goals[key].multiplyToRef(root.computeWorldMatrix(true), goals[key]);
+    return goals[key].multiplyToRef(rigWorld(root), goals[key]);
   };
   return {
     get sitting() {

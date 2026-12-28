@@ -26,6 +26,7 @@ import { batchMachines } from "../conveyor/machine-batches";
 import { createMachine } from "../conveyor/machines";
 import type { StationVessel } from "../station/vessel";
 import type { StationInspectModel } from "../station/inspect-model";
+import { offerLine } from "./openings";
 import { drawOverhead } from "./overhead";
 import { createLinePlan, type LinePlan } from "./plan";
 
@@ -68,6 +69,9 @@ function createLine(
   let machines: Awaited<ReturnType<typeof createMachine>>[] = [];
   let together: ReturnType<typeof batchMachines> | undefined;
   let drawn: LiveLine["floor"] | undefined;
+  let hands: ReturnType<typeof offerLine> | undefined;
+  /** Goes up when a crate opens or shuts: other meshes are drawn then. */
+  let opened = 0;
   let gone = false;
   const overhead = drawOverhead(scene, root, layout, (mesh) =>
     onMesh(mesh, true),
@@ -107,6 +111,12 @@ function createLine(
       mesh.parent = root;
       onMesh(mesh, casts);
     });
+    hands = offerLine(root, layout, view, {
+      loaded: (meshes) => {
+        for (const mesh of meshes) onMesh(mesh, true);
+      },
+      changed: () => (opened += 1e4),
+    });
   })().catch((error) => console.error("Factory line cannot be drawn", error));
   return {
     layout,
@@ -141,6 +151,7 @@ function createLine(
       return (
         together!.update() +
         view!.stats().batches +
+        opened +
         (overhead?.update(cranes, now, dt) ?? 0)
       );
     },
@@ -176,6 +187,7 @@ function createLine(
         : undefined,
     dispose() {
       gone = true;
+      hands?.dispose();
       overhead?.dispose();
       view?.dispose();
       together?.dispose();

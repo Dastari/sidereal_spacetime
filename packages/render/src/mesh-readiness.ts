@@ -146,15 +146,18 @@ function isReady(mesh: AbstractMesh, copied: boolean | "thin") {
 }
 /** Builds the shaders of meshes that will be shown, one new shader in a picture for the whole scene. The
  * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most.
- * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet. */
+ * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet.
+ * `priority`: "next" only for what the very next view cannot do without: it does not wait after a change of
+ * view (view-calm.ts). As a function it is asked again before each mesh. */
 export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
   current: () => boolean,
   copied: boolean | "thin" = false,
   warmDraw = false,
-  priority: ShaderPriority = "next",
+  priority: ShaderPriority | (() => ShaderPriority) = "next",
 ) {
+  const rank = typeof priority === "function" ? priority : () => priority;
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
   const scene = waiting[0]?.getScene();
   if (!scene || scene.isDisposed) return;
@@ -164,7 +167,7 @@ export async function buildShadersAhead(
     await pause();
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
-      while (current() && !scene.isDisposed && budget.due(priority)) {
+      while (current() && !scene.isDisposed && budget.due(rank())) {
         const at = scene.getFrameId();
         await pause();
         // Under the loading cover the pause may end before the next picture.

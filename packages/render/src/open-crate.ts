@@ -127,13 +127,15 @@ const smooth = (n: number) => {
 /** Up while somebody holds it, and shut again after that. */
 export function swinging(
   frame: () => Matrix,
-  { way, hollow }: Pick<Opening, "way" | "hollow">,
+  { way, hollow, hands }: Pick<Opening, "way" | "hollow" | "hands">,
   leaves: readonly {
     mesh: { rotation: Vector3; position: Vector3 };
     axis: "x" | "y";
     opens: number;
     /** Metres aside along the front, instead of a turn. */
     slides?: number;
+    /** Metres out of the front, for a drawer. */
+    out?: number;
   }[],
 ) {
   let holders = 0,
@@ -143,6 +145,7 @@ export function swinging(
     frame,
     way,
     hollow,
+    hands,
     part: () => part,
     hold: () => void holders++,
     release: () => void holders--,
@@ -157,7 +160,8 @@ export function swinging(
       );
       // Quick off the latch, soft at the end; it drops shut.
       const k = smooth(part);
-      leaves.forEach(({ mesh, axis, opens, slides }, n) => {
+      leaves.forEach(({ mesh, axis, opens, slides, out }, n) => {
+        if (out) return void (mesh.position.z = shut[n]!.z + out * k);
         if (!slides) return void (mesh.rotation[axis] = opens * k);
         mesh.position.copyFrom(shut[n]!);
         mesh.position.z += OUT_M * smooth(part / 0.4);

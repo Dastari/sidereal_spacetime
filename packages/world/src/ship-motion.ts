@@ -98,6 +98,15 @@ function* exactRows<R extends object>(db: object, rows: Iterable<R>) {
   for (const row of rows) yield exact(db, row);
 }
 
+/**
+ * Only the system a ship is in. The wide row always has it right, and a view that asks this isn't run
+ * again at every step, as it would be with the ship's exact motion.
+ */
+export const shipSystemOf = (
+  db: { shipWorldMotion: { shipId: Finds<{ systemId: string }> } },
+  shipId: string,
+): string | undefined => db.shipWorldMotion.shipId.find(shipId)?.systemId;
+
 export function shipMotionOf<R extends object>(
   db: { shipWorldMotion?: { shipId?: Finds<R> } },
   shipId: string,

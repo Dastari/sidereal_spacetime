@@ -191,6 +191,9 @@ export const visibleSalvageContainerProjection = t.row(
     pulledBy: t.string(),
     pulledMount: t.string(),
     pullSeconds: t.f64(),
+    /** Only loose ore in the current pilot's reach. Never the contents of a crate. */
+    oreRock: t.string(),
+    looseKg: t.f64(),
   },
 );
 

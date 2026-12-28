@@ -214,6 +214,17 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = here;
   expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // Show the way can return to a previous contact, including a haul.
+  work[1]!.order = true;
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  expect(host.guide).toHaveBeenLastCalledWith("exchange");
+  spot = { ...here, deck: freight.deck, x: freight.x, y: freight.y };
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  spot = here;
+  expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
   // Goods for a shop are on the map, and no first errand.
   const people = work;
   work = [
@@ -260,8 +271,25 @@ it("has one idea for somebody new in space, and none with a quest or on a statio
     { npcId: person, name: "Patrol", ready: false },
   ];
   expect(next()[0]![0]).toBe(`work:${person}`);
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = undefined;
   work = [];
+  rows = [
+    row("haul:box", {
+      startedMicros: BigInt(Date.now() - 30000) * 1000n,
+      endsMicros: BigInt(Date.now() + 86400000) * 1000n,
+    }),
+  ];
+  expect(next().map(([id]) => id)).toEqual(["haul:box", "idea"]);
+  rows = [
+    row("haul:box", {
+      startedMicros: BigInt(Date.now() - 30000) * 1000n,
+      endsMicros: BigInt(Date.now() + 60000) * 1000n,
+    }),
+  ];
+  expect(next().map(([id]) => id)).toEqual(["haul:box"]);
   rows = [row("a")];
   expect(next().map(([id]) => id)).toEqual(["a"]);
   rows = [];

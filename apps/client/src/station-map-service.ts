@@ -1,6 +1,7 @@
 /** The map of a plan station (#490, #1808): what this character knows of it, in the hand, at a kiosk or a
  * computer, and from space. The way it lights on the floor is known only to this player's client; the
  * server is never told. */
+import { planOf } from "./station-plan";
 import type { StationSpot } from "./station-arena";
 import {
   createStationMap,
@@ -126,7 +127,7 @@ const rowOf = (db: MapDb | undefined, stationId: string | undefined) =>
 /** The character has been there, and the plan of that time is in the game. */
 export const remembersStation = (db: MapDb | undefined, stationId: string) => {
   const row = rowOf(db, stationId);
-  return !!row && !!hostedStation(row);
+  return !!row && !!planOf(row);
 };
 export const roomsSeen = (db: MapDb | undefined, stationId: string) =>
   new Set(rowOf(db, stationId)?.seen);
@@ -154,10 +155,10 @@ const places: StationMapPlaces = new Map();
  * room it would point through walls and away from the lit line. The distance is that of the whole way. */
 export function stationNextStep(spot: StationSpot, room: string) {
   const way = stationWayTo(spot, room);
-  const placed = hostedStation(spot.station);
-  if (!way || !placed) return;
+  const plan = planOf(spot.station);
+  if (!way || !plan) return;
   for (const [i, leg] of way.legs.entries()) {
-    const wing = placed.plan.wings.find(({ id }) => id === leg.wing),
+    const wing = plan.wings.find(({ id }) => id === leg.wing),
       end = leg.points.at(-1);
     if (!wing || !end) return;
     // The near door of an airlock, not the far one on the other side of it.
@@ -168,7 +169,7 @@ export function stationNextStep(spot: StationSpot, room: string) {
     // In the middle of a cabin: from the threshold its doors would not shut.
     const cabin =
         leg.link?.kind === "lift" &&
-        placed.plan.links.find(({ id }) => id === leg.link!.id)?.rect,
+        plan.links.find(({ id }) => id === leg.link!.id)?.rect,
       [x, y] = wingToStation(
         wing,
         cabin ? [(cabin[0] + cabin[2]) / 2, (cabin[1] + cabin[3]) / 2] : end,
@@ -212,7 +213,7 @@ export function openStationMap(host: {
   if (host.station !== undefined) {
     const id = host.station,
       row = rowOf(host.db(), id),
-      plan = row && hostedStation(row)?.plan;
+      plan = row && planOf(row);
     if (!plan) return undefined;
     return {
       display: createStationMap(

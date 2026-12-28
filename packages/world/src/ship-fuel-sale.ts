@@ -4,25 +4,104 @@
  */
 import {
   SenderError,
+  t,
+  type Infer,
   type InferSchema,
   type ReducerCtx,
+  type ViewCtx,
 } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
 import { fuelPrice, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
+import { shelfNow, tradedShelves } from "@sidereal/sim/station-economy";
 import type world from "./index";
-import { activeCharacterFor } from "./active-character";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { MIN_FUEL_L, tankWorks } from "./ship-propellant";
 import { archiveJson } from "./ship-operator";
 import { saveFuel, tanksOf } from "./ship-running";
 import { serviceStation } from "./ship-service-station";
-import { syncFuel } from "./shown-figures";
-import { moveStock, stockedShelves, tradingPlanOf } from "./station-economy";
+import { shownTanks, syncFuel } from "./shown-figures";
+import { berthClaimOf } from "./station-berths";
+import {
+  moveStock,
+  shelfRow,
+  stockedShelves,
+  tradingPlanOf,
+} from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { changeMoney } from "./wallet";
 
 function fail(message: string): never {
   throw new SenderError(message);
+}
+
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+/** The station at whose berth, or in whose hangar, this ship of the character lies. */
+function dockedAt(
+  { db }: Pick<ReadContext, "db">,
+  actor: { readonly id: string },
+  shipId: string,
+): string | undefined {
+  const claim = berthClaimOf(db, shipId),
+    access = db.gameShipAccess.shipId.find(shipId);
+  return claim?.phase === "docked" &&
+    access?.characterId === actor.id &&
+    access.lifecycle === "active"
+    ? claim.stationId
+    : undefined;
+}
+export const ownDockedShipProjection = t.row("OwnDockedShipProjection", {
+  shipId: t.string().primaryKey(),
+  stationId: t.string(),
+  /** Empty while the ship is down in its own hangar. */
+  berthId: t.string(),
+  /** Of the tanks that work. */
+  remainingL: t.f64(),
+  capacityL: t.f64(),
+  /** What the pump of the station still has. */
+  pumpL: t.f64(),
+});
+/** On foot on a station: the own ships that lie there, for its service desk (#2588). Nobody else
+ * learns of them. */
+export function ownDockedShips(
+  ctx: ReadContext,
+): Infer<typeof ownDockedShipProjection>[] {
+  const { db } = ctx,
+    // Not their own row: that changes with every step.
+    id = activeCharacterIdFor(db, ctx.sender),
+    visit = id && db.stationVisit.characterId.find(id),
+    host = visit && db.stationPlanHost.stationId.find(visit.stationId);
+  if (!host) return [];
+  const pump = tradedShelves(host.planId).find(
+      ({ offer }) => offer.definitionId === SHIP_FUEL_ID,
+    ),
+    pumpL = pump
+      ? shelfNow(
+          shelfRow(ctx, host.stationId, pump.shop.id, pump.offer),
+          pump,
+          // Only basics fill up with time, and fuel is none.
+          0n,
+          SHOP_TERMS,
+        ).quantity
+      : 0;
+  return [...db.gameShipAccess.by_owner.filter(ctx.sender)].flatMap(
+    ({ shipId }) => {
+      if (dockedAt(ctx, { id }, shipId) !== host.stationId) return [];
+      const tanks = shownTanks(db, shipId).filter(
+          ({ mountId }) =>
+            db.shipComponentDamage.id.find(`${shipId}|${mountId}`)?.hp !== 0,
+        ),
+        sum = (of: "remainingL" | "capacityL") =>
+          tanks.reduce((n, tank) => n + tank[of], 0);
+      return {
+        ...{ shipId, stationId: host.stationId, pumpL },
+        berthId: berthClaimOf(db, shipId)?.berthId ?? "",
+        remainingL: sum("remainingL"),
+        capacityL: sum("capacityL"),
+      };
+    },
+  );
 }
 
 export function buyShipFuel(
@@ -40,10 +119,11 @@ export function buyShipFuel(
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (
     !actor?.connected ||
-    actor.shipId !== shipId ||
-    !ctx.db.ship.id.find(shipId)?.owner.isEqual(actor.owner)
+    !ctx.db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
+    // Aboard, or on foot on the station where the ship lies at a berth.
+    (actor.shipId !== shipId && dockedAt(ctx, actor, shipId) !== actor.shipId)
   )
-    fail("Only the owner aboard can buy fuel for a ship");
+    fail("Only the owner can buy fuel, aboard or at the station of the ship");
   const kind = "ship-fuel",
     request = archiveJson({ kind, ...args }),
     receipt = checkStationReceipt(ctx, actor.id, operationId, request);

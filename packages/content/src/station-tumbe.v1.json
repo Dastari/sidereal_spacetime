@@ -4,6 +4,7 @@
   "revision": 3,
   "name": "Tumbe",
   "status": "proposed",
+  "dockingControl": true,
   "districts": [
     {
       "id": "freight",

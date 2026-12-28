@@ -17,6 +17,7 @@ import {
   type FacadeEnd,
   type FacadeStretch,
 } from "../station-kit/facade";
+import { finishSteps } from "../steps";
 import { stationRoomStyle } from "./layout";
 
 /** Small figures behind the glass of the stage sets; the real room, shown close
@@ -177,7 +178,7 @@ function segments(
 }
 
 /** Walls in one line with the same decks behind it. */
-function masses(all: readonly Segment[]): Mass[] {
+function* masses(all: readonly Segment[]): Generator<void, Mass[]> {
   const lines = new Map<string, Segment[]>();
   const heading = ({ from, to }: Segment): StationPoint => {
     const n = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -196,6 +197,7 @@ function masses(all: readonly Segment[]): Mass[] {
   }
   const out: Mass[] = [];
   for (const [key, line] of [...lines].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    yield;
     const dir = heading(line[0]!),
       along = (p: StationPoint) => p[0] * dir[0] + p[1] * dir[1],
       placed = line.map((segment) => ({
@@ -338,14 +340,21 @@ function spans(metres: readonly boolean[], length: number) {
 }
 
 /** Fronts of a station. Walls that are in none of them keep their own look. */
-export function stationFronts(
+export const stationFronts = (...args: Parameters<typeof stationFrontSteps>) =>
+  finishSteps(stationFrontSteps(...args));
+
+/** Let the exterior builder check its frame deadline between wall lines,
+ * then between fronts as it finds their supports, corners and fittings. */
+export function* stationFrontSteps(
   station: CompiledStation,
   sections: ReadonlyMap<StationWall, string>,
   /** Rooms whose open side has a frame of its own. */
   skip: ReadonlySet<string>,
   people = FACADE_PEOPLE,
-): StationFront[] {
-  const all = masses(segments(station, sections, skip)),
+): Generator<void, StationFront[]> {
+  const walls = segments(station, sections, skip);
+  yield;
+  const all = yield* masses(walls),
     end = ({ origin, dir, from, to }: Mass): StationPoint => [
       origin[0] + (to - from) * dir[0],
       origin[1] + (to - from) * dir[1],
@@ -356,12 +365,17 @@ export function stationFronts(
       list.some((s) => s?.behind === "mouth" || s?.behind === "gate"),
     glazed = (list: (FacadeStretch | undefined)[]) =>
       list.every((s) => s?.glass);
-  const keels = new Map(all.map((mass) => [mass, hanging(station, mass)]));
+  const keels = new Map<Mass, boolean[]>();
+  for (const mass of all) {
+    yield;
+    keels.set(mass, hanging(station, mass));
+  }
   const ends = new Map<Mass, [FacadeEnd, FacadeEnd]>(
       all.map((mass) => [mass, ["free", "free"]]),
     ),
     corners = new Map<Mass, StationFrontCorner>();
   for (const mass of all) {
+    yield;
     const p = end(mass),
       after = all.filter(
         (other) =>
@@ -431,7 +445,9 @@ export function stationFronts(
         other.base === mass.base &&
         same(end(other), mass.origin),
     );
-  return all.map((mass) => {
+  const fronts: StationFront[] = [];
+  for (const mass of all) {
+    yield;
     const length = mass.to - mass.from,
       [low, high] = mass.stretches,
       // A hall of two storeys: the space above it is the same room.
@@ -485,7 +501,7 @@ export function stationFronts(
           corner?.kind === "glass",
         ],
       });
-    return {
+    fronts.push({
       at: mass.origin,
       turn: Math.atan2(mass.dir[1], mass.dir[0]),
       elevationM: station.decks.get(mass.base)!.elevationM,
@@ -507,6 +523,7 @@ export function stationFronts(
       walls: mass.stretches.flatMap((row) =>
         row.flatMap(({ wall }) => (wall ? [wall] : [])),
       ),
-    };
-  });
+    });
+  }
+  return fronts;
 }

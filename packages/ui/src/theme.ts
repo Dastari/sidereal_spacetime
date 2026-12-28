@@ -49,7 +49,12 @@ export const uiTheme = {
    * everything else). A theme changes them; a single control may as well. */
   build: everyPart("outline" as ControlBuild),
   shape: everyPart("frame" as ControlShape),
-  panel: { form: "frame" as PanelForm },
+  panel: {
+    form: "frame" as PanelForm,
+    /** The title of a window on a plate of its own: its colour, its letters and the line
+     * under it. Empty: the title stands on the window. */
+    ...{ head: "", headInk: "", headLine: "" },
+  },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   type: {
@@ -87,7 +92,7 @@ export type CornerForm =
   "cut" | "round" | "scoop" | "step" | "patch" | "leaf" | "fold" | "slant";
 /** `tail`: one leaning end on the right, as the plate of a title. `pill`: half round
  * ends. */
-export type ControlShape = CornerForm | "frame" | "tail" | "pill";
+export type ControlShape = CornerForm | "frame" | "tail" | "pill" | "square";
 /** What a control is made of.
  * - `outline`: a dark box with a lit edge, the look of the game.
  * - `fill`: a solid block without an edge.
@@ -104,7 +109,15 @@ export type ControlPart =
 export type PanelForm = "frame" | "fill" | "ticks" | "line" | "open";
 /** How a measured value is filled. */
 export type BarForm =
-  "solid" | "blocks" | "slant" | "round" | "thin" | "ticks" | "hatch";
+  | "solid"
+  | "blocks"
+  | "slant"
+  | "round"
+  | "thin"
+  | "ticks"
+  | "hatch"
+  /** A track without an edge. */
+  | "plain";
 /** What marks the chosen one in a list, beside its colour. */
 export type MarkForm =
   "brackets" | "edge" | "arrow" | "line" | "gem" | "double";
@@ -206,6 +219,8 @@ export type ControlState = {
   /** In place of what the theme says for the part. */
   build?: ControlBuild;
   shape?: ControlShape;
+  /** What lies behind it where that is not a panel. */
+  over?: string;
 };
 
 /** Rest, hover, pressed and selected fills, the rim, and the label colour. */

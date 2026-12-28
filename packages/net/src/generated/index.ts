@@ -48,6 +48,7 @@ import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
+import ArriveFromRosterReducer from "./arrive_from_roster_reducer";
 import AssignInventoryHotbarReducer from "./assign_inventory_hotbar_reducer";
 import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
@@ -458,6 +459,7 @@ import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
 import OwnDialogueRow from "./own_dialogue_table";
 import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
+import OwnDockedShipsRow from "./own_docked_ships_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
@@ -1082,6 +1084,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnDockedBoardingRequestsRow),
+  ownDockedShips: __table({
+    name: 'own_docked_ships',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDockedShipsRow),
   ownEditReceipts: __table({
     name: 'own_edit_receipts',
     indexes: [
@@ -2591,6 +2600,7 @@ const reducersSchema = __reducers(
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
+  __reducerSchema("arrive_from_roster", ArriveFromRosterReducer),
   __reducerSchema("assign_inventory_hotbar", AssignInventoryHotbarReducer),
   __reducerSchema("attach_eva_tether", AttachEvaTetherReducer),
   __reducerSchema("bind_game_session", BindGameSessionReducer),
