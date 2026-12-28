@@ -56,6 +56,7 @@ export const GAME_VIEW_KEYS = [
   "ownStationRole",
   "visibleStationBerths",
   "visibleStationHatches",
+  "ownArrivalScenery",
   "visibleTransitGates",
   "visibleShipJumpDrives",
   "visibleShipTows",

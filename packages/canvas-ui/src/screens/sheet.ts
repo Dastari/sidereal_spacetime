@@ -121,6 +121,8 @@ export interface ScreenSheet {
     readonly facts?: readonly {
       readonly label: string;
       readonly value: string;
+      /** Of its label, where it says why something cannot be. */
+      readonly tone?: ScreenTone;
     }[];
     readonly amount?: ScreenAmount;
     readonly total?: { readonly label: string; readonly value: string };
@@ -532,12 +534,13 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
   lines.forEach((line, i) =>
     drawText(ui, line, left, r.y + top + i * (LARGE + 2), { size: LARGE }),
   );
-  facts.forEach(({ label, value }, i) => {
+  facts.forEach(({ label, value, tone }, i) => {
     const y = r.y + top + lines.length * (LARGE + 2) + air + i * (LETTER + 6);
     if (y + LETTER > steps - 1) return;
     const end = textWidth(ui, value, LETTER);
     drawText(ui, label, left, y, {
-      ...{ size: LETTER, color: palette.muted, width: room - end - 6 },
+      color: tone ? toneOn(tone, uiTheme.surface.panel) : palette.muted,
+      ...{ size: LETTER, width: room - end - 6 },
     });
     drawText(ui, value, left + room, y, { size: LETTER, align: "right" });
   });

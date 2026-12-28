@@ -38,6 +38,7 @@ import { materialCostLabel } from "./view";
 
 export type CounterShip = ShipsAtCounter["ships"][number];
 export interface BuilderShip extends CounterShip {
+  readonly fleet?: import("@sidereal/sim/drone-rules").DroneSpec[];
   /** The hull of a ship that is not there yet. */
   readonly startId?: string;
   /** The drones build it now. */
@@ -89,6 +90,7 @@ const madeUp = (
     deckId = `${shipId}:deck`;
   return {
     ...{ shipId, deckId, floorM: FLOOR_M, x, y, heading, materialSources },
+    ...(newShip?.home && { ...newShip.home, droneSource: "bay" as const }),
     documentJson: previewDocument(doc, shipBuildCatalogFor(catalog), {
       ...{ shipId, deckId },
     }),
@@ -103,6 +105,8 @@ export function newShipOn(
   startId: string,
 ): BuilderShip | undefined {
   const start = answer.newShip && shipStart(startId);
+  if (start && answer.newShip?.home && sizeOff(answer, start.sizeClass))
+    return undefined;
   return (
     start &&
     madeUp(answer, NEW + startId, start, {
@@ -236,7 +240,9 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
         ? {
             note: {
               title: "The drones build this ship",
-              detail: "It is moored at a free berth when it is done.",
+              detail: answer.newShip?.home
+                ? "When finished it docks at a free collar or waits alongside for boarding by EVA."
+                : "It is moored at a free berth when it is done.",
             },
           }
         : open.length
@@ -265,6 +271,7 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     sizes = [...new Set(SHIP_STARTS.map((id) => shipStart(id)!.sizeClass))];
   sizes.sort((a, b) => hullPlanRank(a) - hullPlanRank(b));
   for (const size of sizes) {
+    if (newShip.home && sizeOff(answer, size)) continue;
     const spec = hullPlanSpec(size),
       off = newShip.problem || sizeOff(answer, size);
     groups.push({
@@ -293,8 +300,9 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
             ],
             note: {
               title: "You put in everything else",
-              detail:
-                "First a bridge and an airlock. Then the drones can begin, and the ship stands at a free berth when they are done. Reactor, engine and the rest may follow there.",
+              detail: newShip.home
+                ? "Finish the flight checklist. Station drones draw from cargo grids here and on your docked ships."
+                : "First a bridge and an airlock. Then the drones can begin, and the ship stands at a free berth when they are done. Reactor, engine and the rest may follow there.",
             },
             accept: "Begin with this hull",
           };

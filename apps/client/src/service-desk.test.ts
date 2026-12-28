@@ -101,6 +101,10 @@ test("fuel and repair are ordered for the price shown, and the answer of the ser
   tables.ownShipBuildQueue = [];
   tables.ownRepairOffer = [{ ...offer, possible: 0, affordable: 0 }];
   expect(row().cells[1]).toBe("Parts missing");
+  tables.ownRepairOffer = [
+    { ...offer, possible: 0, affordable: 0, shortJson: '["nickel-ingot"]' },
+  ];
+  expect(row().cells[1]).toBe("No nickel ingot");
   tables.ownDockedShips = [{ ...SHIP, remainingL: 1_000 }];
   tables.ownRepairOffer = [];
   expect([row().cells[1], row().action]).toEqual(["Ready", undefined]);

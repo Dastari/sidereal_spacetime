@@ -214,6 +214,17 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = here;
   expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // Show the way can return to a previous contact, including a haul.
+  work[1]!.order = true;
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  expect(host.guide).toHaveBeenLastCalledWith("exchange");
+  spot = { ...here, deck: freight.deck, x: freight.x, y: freight.y };
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  spot = here;
+  expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
   // Goods for a shop are on the map, and no first errand.
   const people = work;
   work = [
@@ -233,6 +244,7 @@ it("leads somebody new without a quest to the nearest person with work, and on w
 });
 it("has one idea for somebody new in space, and none with a quest or on a station", () => {
   let level = 1,
+    idea: { text: string; leadsTo?: string } = { text: "You could cut ore." },
     spot: ReturnType<typeof host.spot> = undefined;
   rows = [];
   const quests = createQuests({
@@ -240,7 +252,7 @@ it("has one idea for somebody new in space, and none with a quest or on a statio
       spot: () => spot,
       who: () => "me",
       newcomer: () => level < 3,
-      idea: () => "You could cut ore.",
+      idea: () => idea,
     }),
     next = () => quests.followed().map((q) => [q.id, q.steps[0]!.text]);
   expect(next()).toEqual([["idea", "You could cut ore."]]);
@@ -248,11 +260,61 @@ it("has one idea for somebody new in space, and none with a quest or on a statio
   spot = host.spot();
   expect(next()).toEqual([]);
   spot = undefined;
+  // Whom it names has the marker, and after the landing the way goes to them, not to the nearest one.
+  const person = "keystone.orion-quartermaster";
+  idea = { text: "Ask for a patrol.", leadsTo: `person:${person}` };
+  next();
+  expect(quests.target()).toMatchObject({ person });
+  spot = host.spot();
+  work = [
+    { npcId: "keystone.freight", name: "Near", ready: false },
+    { npcId: person, name: "Patrol", ready: false },
+  ];
+  expect(next()[0]![0]).toBe(`work:${person}`);
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  spot = undefined;
+  work = [];
+  rows = [
+    row("haul:box", {
+      startedMicros: BigInt(Date.now() - 30000) * 1000n,
+      endsMicros: BigInt(Date.now() + 86400000) * 1000n,
+    }),
+  ];
+  expect(next().map(([id]) => id)).toEqual(["haul:box", "idea"]);
+  rows = [
+    row("haul:box", {
+      startedMicros: BigInt(Date.now() - 30000) * 1000n,
+      endsMicros: BigInt(Date.now() + 60000) * 1000n,
+    }),
+  ];
+  expect(next().map(([id]) => id)).toEqual(["haul:box"]);
   rows = [row("a")];
   expect(next().map(([id]) => id)).toEqual(["a"]);
   rows = [];
   level = 3;
   expect(next()).toEqual([]);
+});
+it("lets a quest go first only when its time is short", () => {
+  const micros = (s: number) =>
+      BigInt(Math.round((Date.now() / 1000 + s) * 1e6)),
+    crate = (left: number) =>
+      row("crate", {
+        startedMicros: micros(-600),
+        endsMicros: micros(left),
+        leadsTo: "station:tumbe",
+      });
+  const patrol = row("patrol", {
+      startedMicros: micros(-60),
+      leadsTo: "station:keystone",
+    }),
+    leads = () => createQuests({ ...host, who: () => "me" }).target() as object;
+  rows = [crate(23 * 3600), patrol];
+  expect(leads()).toMatchObject({ planId: "keystone" });
+  rows = [crate(600), patrol];
+  expect(leads()).toMatchObject({ planId: "tumbe" });
+  rows = [];
 });
 it("counts the time left of a quest that was taken before the page was loaded", () => {
   const micros = (secondsAgo: number) =>

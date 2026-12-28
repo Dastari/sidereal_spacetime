@@ -38,7 +38,7 @@ import {
 } from "@sidereal/sim/factory";
 import { recipeOf } from "@sidereal/sim/factory-floor";
 import type { SlotStack } from "../slot-grid";
-import { describeStop, inSentence } from "./status";
+import { describeStop, inSentence, lengthText } from "./status";
 
 export type MachineState =
   | "off"
@@ -138,7 +138,7 @@ export interface MachineStop {
   /** What the player can do about it. */
   readonly advice: string;
   readonly tone: "warning" | "danger" | "primary";
-  readonly action?: "load" | "unload" | "collect";
+  readonly action?: "load" | "unload" | "collect" | "refuel";
 }
 /** Something in the bag. `scrap` is what a recycler gets out of it: it goes in as that much of the
  * named goods, and is gone. */
@@ -149,6 +149,7 @@ export interface CarriedStack extends SlotStack {
   readonly exchange?: boolean;
 }
 export interface MachineView {
+  readonly fuelSource?: string;
   readonly id: string;
   readonly facility: Facility;
   readonly size: MachineSize;
@@ -210,6 +211,7 @@ export interface MachineView {
 }
 
 export interface MachineSnapshot {
+  readonly stationFuel?: import("@sidereal/sim/factory-floor").FloorState["fuel"];
   readonly id: string;
   readonly plant: Plant;
   readonly catalog: ReadonlyMap<string, Product>;
@@ -255,6 +257,7 @@ export interface MachineSnapshot {
 /** What the player may do. The window leaves out the control for a missing action,
  * and the server decides whether each one succeeds. */
 export interface MachineActions {
+  readonly refuel?: () => void;
   readonly choose?: (productId: string) => void;
   readonly load?: (stack: CarriedStack) => void;
   readonly unload?: () => void;
@@ -484,7 +487,19 @@ export function machineView(s: MachineSnapshot): MachineView {
             : status
               ? STATE_OF[status]
               : "idle";
+  const tank = s.stationFuel;
+  const duration =
+    tank && profile.fuelKw
+      ? lengthText(Math.floor(tank.remaining / (tank.perKj * profile.fuelKw)))
+      : "";
   const view: MachineView = {
+    fuelSource: !profile.fuelKw
+      ? undefined
+      : tank
+        ? `Station tank · ${(tank.remaining / 1e6).toFixed(2)} L · ${duration} at ${profile.fuelKw} kW`
+        : s.aboard === false
+          ? "Fuel supplied by the station"
+          : undefined,
     id: s.id,
     facility,
     size,
@@ -535,7 +550,14 @@ export function machineView(s: MachineSnapshot): MachineView {
         s.supplied?.coolingKj,
         s.taps?.coolant,
       ),
-      ...service("fuel", profile.fuelKw, s.supplied?.fuelKj, s.taps?.fuel),
+      ...service(
+        "fuel",
+        profile.fuelKw,
+        tank
+          ? Math.min(profile.fuelKw, Math.floor(tank.remaining / tank.perKj))
+          : s.supplied?.fuelKj,
+        s.taps?.fuel,
+      ),
     ],
     on: s.on,
     aboard: s.aboard,
@@ -555,6 +577,17 @@ export function machineView(s: MachineSnapshot): MachineView {
     keeps: s.keeps,
     guest: s.guest,
   };
+  if (state === "fuel" && tank)
+    return {
+      ...view,
+      stop: {
+        title: "Station tank empty",
+        advice:
+          "Bring a quantum fuel canister here and fill the tank to resume.",
+        tone: "warning",
+        action: "refuel",
+      },
+    };
   return { ...view, stop: describeStop(view) };
 }
 

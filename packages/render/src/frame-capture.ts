@@ -11,6 +11,7 @@ import {
   sanitizeSessionResourceSnapshot,
   type SessionResourceSnapshot,
 } from "./session-resources";
+import type { FrameErrors } from "./frame-guard";
 import { interfaceWork, type InterfaceWork } from "./interface-work";
 import {
   readVisibleWork,
@@ -143,6 +144,7 @@ export function captureSettings(d: RenderDiagnostics | undefined) {
 
 export interface FrameCaptureExtras {
   effectErrors?: () => EffectErrorSnapshot;
+  frameErrors?: () => FrameErrors | undefined;
   sessionResources?: () => SessionResourceSnapshot | undefined;
 }
 
@@ -289,6 +291,8 @@ export function createFrameCapture(
         start: before,
         end: captureSettings(endDiagnostics),
         ...(effectErrors ? { effectErrors } : {}),
+        // Without private words from the start (`frame-guard.ts`).
+        frameErrors: extras?.frameErrors?.(),
         ...(sessionResources ? { sessionResources } : {}),
       });
     } finally {

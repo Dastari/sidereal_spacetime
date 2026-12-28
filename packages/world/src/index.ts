@@ -158,6 +158,8 @@ import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migratio
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
+import * as roster from "./roster-arrival";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { crewWork } from "./crew-work-tables";
 import * as crewCarryRules from "./crew-carry";
 import { crewCarry, crewCarryStep } from "./crew-carry-tables";
@@ -233,6 +235,8 @@ import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
 import { endField } from "./supercruise";
+import { cruiseArrival } from "./arrival-cruise";
+import { endArrival } from "./arrival-flight";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -908,6 +912,13 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
+import {
+  shipArrival,
+  shipArrivalRocks,
+  arrivalProjection,
+} from "./arrival-tables";
+import { arrivalReady } from "./arrival-ready";
+import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1362,6 +1373,7 @@ const db = schema(
     chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
+    rosterArrival: roster.rosterArrival,
     stationSeen: crewPasses.stationSeen,
     crewLook: crewLooks.crewLook,
     crewDeed: crewLooks.crewDeed,
@@ -1521,6 +1533,8 @@ const db = schema(
     transitGateReceipt,
     shipTow,
     rescueSuit,
+    shipArrival,
+    shipArrivalRocks,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -1845,6 +1859,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const arriveFromRoster = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(roster.arriveFromRoster),
+);
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
   const clean = plainText(name);
@@ -1943,7 +1961,11 @@ export const setSupercruise = db.reducer(
       if (current) {
         // The field runs down and leaves the ship in ordinary cruise.
         const cruises = endField(ctx.db, shipId);
-        if (!cruises) ctx.db.shipTransit.shipId.delete(shipId);
+        if (!cruises) {
+          ctx.db.shipTransit.shipId.delete(shipId);
+          if (ctx.db.shipArrival.shipId.find(shipId)?.mode === "cruise")
+            endArrival(ctx, shipId);
+        }
         wakeShip(ctx.db, shipId);
         const prior = ctx.db.input.characterId.find(actor.id);
         if (prior)
@@ -3092,6 +3114,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           watch: (at) => driftWatch(ctx.db, at),
         },
         transit: {
+          arrival: (flight, update) => cruiseArrival(ctx, flight, update),
           read: (shipId) =>
             hasTransit ? ctx.db.shipTransit.shipId.find(shipId) : undefined,
           write: (row) => {
@@ -4939,6 +4962,7 @@ export const visibleActiveEffects = db.view(
       ctx,
       passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
+      stationPeopleSeenFromSpace(ctx),
     ),
   ),
 );
@@ -7536,6 +7560,18 @@ export const cancelShipTransit = db.reducer(
     gateId: t.string(),
   },
   operatorOrGameAction(transitGate.cancelShipTransit),
+);
+export const signalArrivalReady = db.reducer(
+  { startMicros: t.u64() },
+  (ctx, { startMicros }) => {
+    auth.requireGame(ctx);
+    arrivalReady(ctx, startMicros);
+  },
+);
+export const ownArrivalScenery = db.view(
+  { name: "own_arrival_scenery", public: true },
+  t.array(arrivalProjection),
+  auth.gameView(arrivalScenery),
 );
 export const visibleShipJumpDrives = db.view(
   { name: "visible_ship_jump_drives", public: true },

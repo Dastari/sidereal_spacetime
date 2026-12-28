@@ -1,3 +1,4 @@
+import { stationTank } from "./jump-drive-parts";
 import { fitFirstCrate } from "./first-cargo";
 import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
 /** Deploy one freight core. A yard can take an existing station back for scrap. */
@@ -11,7 +12,7 @@ import type { BuildQueueStep } from "@sidereal/sim/ship-build-queue";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
-import { OWN_STATION } from "@sidereal/content/own-station";
+import { CORE_UNFOLDING, OWN_STATION } from "@sidereal/content/own-station";
 import { STATION_CORE_PLAN } from "@sidereal/content/prefabs";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import {
@@ -238,7 +239,7 @@ export function placeStationCore(
     finish = now + BigInt(Math.round(seconds * 1e6));
   const step: BuildQueueStep = {
     kind: "install",
-    label: "Unfolding station core",
+    label: CORE_UNFOLDING,
     commands: [],
     units: 8,
     workSeconds: seconds,
@@ -336,6 +337,7 @@ export function installAnchoredStation(
     ...{ shipId, characterId: actor.id, ownerName: actor.name },
     ...{ soldBy: "", createdMicros: now },
   });
+  stationTank(ctx, shipId);
   issueMissingStorage(ctx, shipId, true);
   fitFirstCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
@@ -395,7 +397,14 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
   )
     return "A sealed crate that belongs to somebody else is still in it. Deliver it first";
   if (shipsDockedTo(db, shipId)) return "A ship is still docked to it";
-  if (db.shipBuildQueue?.shipId.find(shipId))
+  const owner = db.ownStation.shipId.find(shipId);
+  if (
+    db.shipBuildQueue?.shipId.find(shipId) ||
+    (owner &&
+      [...db.shipBuildQueue.by_character.filter(owner.characterId)].some(
+        (q) => q.stationId === shipId && q.newShipJson,
+      ))
+  )
     return "Drones are at work on it. Wait, or stop them first";
   if ([...db.factoryLine.by_instance.filter(shipId)].length)
     return LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1);

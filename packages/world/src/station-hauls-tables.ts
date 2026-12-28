@@ -56,5 +56,6 @@ export const visibleStationHaulProjection = t.row("VisibleStationHaul", {
   state: t.string(),
   /** Theirs: it stands on the cargo grid of a ship of theirs that is docked here. */
   aboard: t.bool(),
+  refusal: t.string(),
   endsMicros: t.u64(),
 });

@@ -613,7 +613,10 @@ export function createPrefabDoors(
           if (!pose) {
             pose = Matrix.Zero();
             d.poses.push(pose);
-            rememberDoorPose(meshFor(p.slot), spec.id, pose);
+            const mesh = meshFor(p.slot);
+            // This slot also draws in outside light as the cutaway closes.
+            if (spec.airlock) mesh.metadata.flightDoor = true;
+            rememberDoorPose(mesh, spec.id, pose);
           }
           let u = center + (pressure ? side * p.u : p.u);
           let width = p.w;

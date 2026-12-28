@@ -197,6 +197,17 @@ export function advanceFloor(
   const rivals = () => (rivalsAt = state.tick);
   /** The state one sample ago without its clocks, and the goods as they lay. */
   let before = "";
+  const { fuel } = state;
+  let previousFuel = fuel?.remaining ?? 0;
+  // Both fast paths replay real work. Bound the jump by the measured
+  // consumption and leave any fraction of a second in the tank.
+  const paidRepeats = (count: number, was: number) => {
+    if (!fuel || was <= fuel.remaining || count <= 0) return count;
+    const used = was - fuel.remaining;
+    const paid = Math.min(count, Math.floor(fuel.remaining / used));
+    fuel.remaining -= paid * used;
+    return paid;
+  };
   const doneOf = () =>
     Object.fromEntries(
       Object.entries(state.orders ?? {}).map(([id, { done }]) => [id, done]),
@@ -209,6 +220,7 @@ export function advanceFloor(
     stock: Record<string, number>;
     nextLoad: number;
     loads: (number | undefined)[];
+    fuel: number;
     batches: number;
     changed: number;
     done: Record<string, number>;
@@ -233,10 +245,13 @@ export function advanceFloor(
           end - state.tick,
           ...clocks.map((job) => (job.remainingMs / 1000 - 1) * PLANT_TICKS),
         );
-        const skip = Math.floor(free / sample) * sample;
+        const skip = clocks.length
+          ? paidRepeats(Math.floor(free / sample), previousFuel) * sample
+          : 0;
         if (clocks.length && skip > 0) {
           for (const job of clocks)
             job.remainingMs -= (skip / PLANT_TICKS) * 1000;
+          before = "";
           state.tick += skip;
           state.belts.beat += skip / beat;
           stand(skip / beat, -1);
@@ -246,6 +261,7 @@ export function advanceFloor(
         }
       }
       before = picture;
+      previousFuel = fuel?.remaining ?? 0;
       const key = signature();
       const turn = key + (state.belts.beat % turns);
       const same = seen.get(key);
@@ -259,9 +275,12 @@ export function advanceFloor(
           idle = true;
           break;
         }
-        const n = Math.min(
-          left,
-          repeats(floor, prior.stock, stock, length / beat, prior.done),
+        const n = paidRepeats(
+          Math.min(
+            left,
+            repeats(floor, prior.stock, stock, length / beat, prior.done),
+          ),
+          prior.fuel,
         );
         if (n > 0) {
           for (const id in state.bins) {
@@ -304,11 +323,13 @@ export function advanceFloor(
           stand((n * length) / beat, length / beat);
           if (!still) lastChange += n * length;
           last = JSON.stringify(stockOf(floor));
+          before = "";
           seen.clear();
           continue;
         }
       }
       const now: Seen = {
+        fuel: fuel?.remaining ?? 0,
         tick: state.tick,
         stock,
         nextLoad: state.nextLoad,

@@ -1,3 +1,6 @@
+import { stationTank } from "./jump-drive-parts";
+import { stationFuelPerKj } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import { stationStaff } from "./station-staff";
 import { RECOVERY } from "@sidereal/content/recycling";
 import { SKILL_RANKS } from "@sidereal/content/progression";
@@ -584,6 +587,16 @@ function openLine(ctx: Context, line: LineRow, run: RunRow) {
     run.stateJson,
     (id, goods) => (stock[id] = stockOf(crates.get(id)!, defs, goods)),
   );
+  // The saved reading lets the client run the same preview. Only the tank
+  // row is authoritative, including when another floor has drawn from it.
+  if (isOwnStation(ctx.db, line.instanceId)) {
+    const tank = stationTank(ctx, line.instanceId);
+    floor.state.fuel = {
+      remaining: Math.round(tank.fuelL * 1e6),
+      capacity: tank.tankCapacityL * 1e6,
+      perKj: stationFuelPerKj.read(economyFactors()),
+    };
+  } else delete floor.state.fuel;
   const inside = run.originsJson
     ? {
         goods: insideOf(floor),
@@ -729,6 +742,16 @@ export function settleLine(
   }
   const { defs, floor, stock, crates, inside, ready } = open;
   const { at, turns, coolTurns, finished, behind } = done;
+  if (floor.state.fuel) {
+    const tank = stationTank(ctx, line.instanceId),
+      fuelL = floor.state.fuel.remaining / 1e6;
+    if (fuelL !== tank.fuelL)
+      ctx.db.shipJumpDrive.shipId.update({
+        ...tank,
+        fuelL,
+        revision: tank.revision + 1n,
+      });
+  }
   // First what left the crates, then what came: only so is it known where that is from.
   const stored = [...crates].map(([id, crate]) => {
     const was = stock[id]!.stock,
@@ -1425,9 +1448,17 @@ export function visibleFactoryLines(ctx: ViewContext) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || !actor) continue;
     const use = mayUse(ctx, line, actor);
+    let stateJson = run.stateJson;
+    if (isOwnStation(ctx.db, line.instanceId)) {
+      const state = JSON.parse(stateJson) as Floor["state"];
+      const tank = use && ctx.db.shipJumpDrive.shipId.find(line.instanceId);
+      if (!tank) delete state.fuel;
+      else if (state.fuel) state.fuel.remaining = Math.round(tank.fuelL * 1e6);
+      stateJson = JSON.stringify(state);
+    }
     out.push({
       ...line,
-      stateJson: run.stateJson,
+      stateJson,
       // What lies in the crates is for whoever may open them (#1786).
       stockJson: use
         ? run.stockJson

@@ -5,6 +5,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { saveCharacter } from "./character-place";
 import {
+  arriveFromRoster,
   operatorPlaceFactoryLine,
   operatorPlaceStation,
   operatorSetCrewPasses,
@@ -260,6 +261,28 @@ test("the world step fills a missing row and leaving the station removes it imme
   expect(sight()).toBeFalsy();
 });
 
+test("the shop listing and its item details leave and return together (#1786)", () => {
+  const { harness, operatorAuth, characterId, view } = visitor();
+  const itemId = "used-rifle";
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.stationSecondHand.insert({
+      itemId,
+      stationId,
+      shopId: "weapons",
+      definitionId: "rifle",
+      soldMicros: 1n,
+    });
+    db.itemEffect.insert({ itemId, effectsJson: "[]", ruleRevision: 1 });
+  });
+  for (const room of ["guns", "general", "guns"]) {
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      expect(placeInStationRoom(ctx, characterId, stationId, room)).toBe(true);
+    });
+    for (const name of ["visibleSecondHand", "ownItemEffects"])
+      expect(show(name, view()).includes(itemId), name).toBe(room === "guns");
+  }
+});
+
 test("beams, remains and cameras are told only from rooms in sight (#1786)", () => {
   const { harness, operatorAuth, characterId, view, ...w } = visitor();
   const bob = w.connectDevPlayer("station-far");
@@ -315,9 +338,16 @@ test("beams, remains and cameras are told only from rooms in sight (#1786)", () 
   const lists = ["visibleTractorBeamLinks", "visibleSalvageContainers"];
   both(far.room);
   expect(lists.map((name) => told(name).length)).toEqual([0, 0]);
+  const tracking = (characterId: string) =>
+    expect(told("visibleWatchingCameras")).toMatchObject([
+      { cameraId: near.id, characterId },
+    ]);
+  tracking("");
   both("general");
   expect(lists.map((name) => told(name).length)).toEqual([1, 1]);
-  expect(told("visibleWatchingCameras")).toMatchObject([{ cameraId: near.id }]);
+  tracking(other);
+  both(far.room);
+  tracking("");
 });
 
 /** `raw` with every exact position that a view reads counted. */
@@ -911,4 +941,39 @@ test("a crowded arrival reads occupied points once and the next search sees the 
       Math.hypot(next.localX - back.localX, next.localY - back.localY),
     ).toBeGreaterThanOrEqual(0.8);
   });
+});
+
+test("a neighbour sees the same arrival through a room pass and loses it with sight", () => {
+  const w = visitor(),
+    { harness, operatorAuth, view } = w;
+  const other = w.connectDevPlayer("crew-arrival");
+  const { characterId } = w.enterPlayer(other, "Bob");
+  w.stepWorldTicks(2);
+  const place = (room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      expect(placeInStationRoom(ctx, characterId, stationId, room)).toBe(true),
+    );
+  place("general");
+  const pass = JSON.parse(show("ownCrewPass", view()))[0].pass;
+  const shared = () =>
+    (
+      roomEffects as unknown as (
+        ctx: object,
+        args: { pass: string },
+      ) => object[]
+    )({ db: harness.db }, { pass });
+  const personal = () => JSON.parse(show("visibleActiveEffects", view()));
+  expect(personal()).toEqual([]);
+  harness.withReducerTx(other.auth, (ctx) =>
+    arriveFromRoster(ctx, { characterId }),
+  );
+  expect(personal()).toMatchObject([
+    { targetId: characterId, effect: "arrival" },
+  ]);
+  expect(shared()).toMatchObject([
+    { targetId: characterId, effect: "arrival" },
+  ]);
+  place("factory");
+  expect(personal()).toEqual([]);
+  expect(shared()).toEqual([]);
 });

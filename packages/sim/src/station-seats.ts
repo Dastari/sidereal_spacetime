@@ -26,6 +26,7 @@ import {
   type CompiledStation,
 } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
+import { finishSteps } from "./steps";
 
 export interface StationSeat {
   /** `<room>/<piece>-<n>/<place>`: the n-th piece of its kind in the room. */
@@ -67,7 +68,14 @@ function facesCounter(
   y: number,
   facing: number,
 ) {
-  const blockers = station.decks.get(deck)?.blockers ?? [];
+  // Only what reaches into the square around the place.
+  const blockers = (station.decks.get(deck)?.blockers ?? []).filter(
+    ({ polygon }) =>
+      polygon.some(([px]) => px > x - 1) &&
+      polygon.some(([px]) => px < x + 1) &&
+      polygon.some(([, py]) => py > y - 1) &&
+      polygon.some(([, py]) => py < y + 1),
+  );
   for (let d = 0.5; d < 1; d += 0.1) {
     const at: [number, number] = [
       x - Math.sin(facing) * d,
@@ -99,11 +107,14 @@ const residentSeats = (plan: StationPlan) =>
     ),
   );
 
-function indexOf(station: CompiledStation): Index {
-  let index = indexes.get(station);
-  if (index) return index;
-  index = { byId: new Map(), cells: new Map() };
-  indexes.set(station, index);
+const indexOf = (station: CompiledStation): Index =>
+  indexes.get(station) ?? finishSteps(seatSteps(station));
+
+/** Works the list of seats out room by room, so that a picture can be drawn in between. */
+export function* seatSteps(station: CompiledStation): Generator<void, Index> {
+  const known = indexes.get(station);
+  if (known) return known;
+  const index: Index = { byId: new Map(), cells: new Map() };
   const residents = residentSeats(station.plan);
   const add = (
     { room, wing, pieceId }: PieceSpot,
@@ -168,11 +179,11 @@ function indexOf(station: CompiledStation): Index {
       seat.shares = made
         .filter((other) => seatsShareCushion(pose, at, other.pose, other.at))
         .map((other) => other.seat.id);
-      index!.byId.set(seat.id, seat);
+      index.byId.set(seat.id, seat);
       const key = cellOf(seat.deck, seat.x, seat.y);
-      const cell = index!.cells.get(key);
+      const cell = index.cells.get(key);
       if (cell) cell.push(seat);
-      else index!.cells.set(key, [seat]);
+      else index.cells.set(key, [seat]);
     }
   };
   for (const [roomId, rows] of Object.entries(station.furnish?.rooms ?? {})) {
@@ -187,6 +198,7 @@ function indexOf(station: CompiledStation): Index {
       count.set(piece, n);
       const pieceId = `${roomId}/${piece}-${n}`;
       add({ room, wing, pieceId }, spec, [px, py, pz], turnDeg);
+      yield;
     }
   }
   // The ring round a tree belongs to the plan, not to the furniture of a room.
@@ -203,6 +215,7 @@ function indexOf(station: CompiledStation): Index {
       true,
     );
   }
+  indexes.set(station, index);
   return index;
 }
 

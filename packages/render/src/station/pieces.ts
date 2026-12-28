@@ -793,6 +793,9 @@ export type StationPieceSet = typeof plain & {
   };
   /** A whole outside front with the corner at its end. Without it every wall is
    * drawn by itself with `hull` and `hullGlass`. */
+  frontSteps?: (
+    ...args: Parameters<NonNullable<StationPieceSet["front"]>>
+  ) => Generator<void, void>;
   front?: (
     sink: StationSink,
     spec: {

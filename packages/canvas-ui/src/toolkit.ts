@@ -656,24 +656,27 @@ export class CanvasUI {
   private loadingPhone = false;
   private touched =
     globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+  private usePhoneLayout(w: number, h: number) {
+    return (this.touched && phoneSize(w, h)) || (this.compact && w < 700);
+  }
   private selectLayout(w: number, h: number) {
     if (this.onGlass || (this.scopedInput && !this.allowPhone)) return;
-    if (!phoneSize(w, h)) {
+    if (!this.usePhoneLayout(w, h)) {
       this.phone = undefined;
       return;
     }
-    if (this.phone || this.loadingPhone || !this.touched) return;
+    if (this.phone || this.loadingPhone) return;
     this.loadingPhone = true;
     void import("./phone")
       .then((layout) => {
         this.loadingPhone = false;
         if (
           !this.disposed &&
-          phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
+          this.usePhoneLayout(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
           // Sizes and key marks as for a thumb, before the first touch too.
-          this.pointerType = "touch";
+          if (this.touched) this.pointerType = "touch";
           this.invalidate();
         }
       })
@@ -1555,6 +1558,7 @@ export class CanvasUI {
   shortcut: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
   private readonly allowPhone: boolean;
+  private readonly compact: boolean;
   /** Set on a screen in the world. */
   screen?: CanvasScreen;
   /** Other colours, corners and letters than those of the game. */
@@ -1569,6 +1573,8 @@ export class CanvasUI {
       label?: string;
       scopedInput?: boolean;
       allowPhone?: boolean;
+      /** Use the compact layout even with a mouse in a narrow viewport. */
+      compact?: boolean;
       /** On a screen in the world: keys come from here and the size is that of
        * the glass, in its own pixels. */
       glass?: Listens;
@@ -1578,6 +1584,7 @@ export class CanvasUI {
     this.onGlass = !!options.glass;
     this.scopedInput = !!options.scopedInput;
     this.allowPhone = !!options.allowPhone;
+    this.compact = !!options.compact;
     this.defaultLabel =
       options.label ??
       "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";

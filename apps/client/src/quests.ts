@@ -33,6 +33,7 @@ import type { DbConnection } from "@sidereal/net";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import type { Idea } from "./ideas";
 import type { Knowledge } from "./knowledge";
 import type { StationSpot } from "./station-arena";
 import { stationWayTo } from "./station-map-service";
@@ -59,7 +60,7 @@ export interface QuestHost {
   /** Somebody new, who is told where work is while they have none. */
   newcomer?(): boolean;
   /** What such a player could do in space, in one line. */
-  idea?(): string | undefined;
+  idea?(): Idea | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   /** What the character knows (#1783): leads are followed like quests, and stand in the same window. */
@@ -200,6 +201,8 @@ export interface QuestNotice {
   readonly failed?: boolean;
 }
 
+/** With less time than this a quest goes before the others. A crate that has a day does not. */
+const HURRY_S = 3600;
 /** Near enough to have talked, and far enough to have walked on. */
 const THERE_M = 3,
   GONE_M = 6;
@@ -345,6 +348,13 @@ export function createQuests(host: QuestHost) {
     };
   }
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
+  const hurries = ({ endsMicros }: Row) =>
+    !!endsMicros && Number(endsMicros) / 1e6 - clock() < HURRY_S;
+  const needsAttention = (row: Row) =>
+    goesOn(row) &&
+    (!row.questId.startsWith(HAUL_QUEST) ||
+      row.state === "ready" ||
+      hurries(row));
   const say = (title: string, detail: string, failed = false) =>
     (notice = {
       ...{ title, detail, until: performance.now() + NOTICE_MS },
@@ -398,7 +408,26 @@ export function createQuests(host: QuestHost) {
   /** Whoever has work for somebody new without any, as a lead of its own. The nearest one stays it until
    * the player has stood there and walked on. */
   let nextWork: string | undefined,
+    pickedWork = false,
     lookedAt = -Infinity;
+  /** Whom the idea in space named. They land for that person, so the way leads there first. */
+  let named: string | undefined;
+  /** What to do next in space, for somebody new without a quest. */
+  function idea() {
+    if (
+      !owner ||
+      !host.newcomer?.() ||
+      host.spot() ||
+      rows().some(needsAttention)
+    )
+      return undefined;
+    const now = host.idea?.();
+    if (now)
+      named = now.leadsTo?.startsWith("person:")
+        ? now.leadsTo.slice("person:".length)
+        : undefined;
+    return now;
+  }
   const walkedOn = new Set<string>();
   /** Who paid last. Their next job waits: the way goes on to somebody else, if there is one. */
   let paidBy: string | undefined;
@@ -406,11 +435,18 @@ export function createQuests(host: QuestHost) {
     const spot = host.spot(),
       station = spot && hostedStation(spot.station);
     // Before the server has sent the quests there is no telling that there are none.
-    if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
+    if (
+      !station ||
+      !owner ||
+      !host.newcomer?.() ||
+      rows().some(needsAttention)
+    ) {
+      if (rows().some(needsAttention)) named = undefined;
       return void (nextWork = undefined);
-    // Hauling ore is nothing for somebody's first day.
+    }
+    // A newcomer can ask for directions to a haul, but we never suggest one.
     const people = workRows().flatMap(({ npcId, ready, order }) =>
-        ready || order ? [] : [npcId],
+        ready || (order && !(pickedWork && nextWork === npcId)) ? [] : [npcId],
       ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
@@ -418,7 +454,11 @@ export function createQuests(host: QuestHost) {
           ? Math.hypot(at.x - spot.x, at.y - spot.y)
           : Infinity;
       };
-    if (nextWork && metres(nextWork) < THERE_M) walkedOn.add(nextWork);
+    if (named && nextWork !== named && people.includes(named)) nextWork = named;
+    if (nextWork && metres(nextWork) < THERE_M) {
+      walkedOn.add(nextWork);
+      if (nextWork === named) named = undefined;
+    }
     if (
       !nextWork ||
       !people.includes(nextWork) ||
@@ -426,6 +466,7 @@ export function createQuests(host: QuestHost) {
     ) {
       const now = performance.now();
       nextWork = undefined;
+      pickedWork = false;
       // Off the ways, as on a gangway, there is nobody to find: not a search in every frame.
       if (now - lookedAt < 500) return undefined;
       lookedAt = now;
@@ -466,10 +507,15 @@ export function createQuests(host: QuestHost) {
         (a, b) =>
           Number(b.questId === wishes.lead) -
             Number(a.questId === wishes.lead) ||
-          Number(!a.endsMicros) - Number(!b.endsMicros) ||
+          Number(!hurries(a)) - Number(!hurries(b)) ||
           Number((b.startedMicros ?? 0n) - (a.startedMicros ?? 0n)),
       );
-    return quest ?? toLead ?? workLead();
+    const now = quest || toLead ? undefined : idea();
+    return (
+      quest ??
+      toLead ??
+      (now?.leadsTo ? { questId: "idea", leadsTo: now.leadsTo } : workLead())
+    );
   };
   /** Where that is: a lead is an area, as the character learned it. */
   function targetFor(leadsTo: string): QuestTarget | undefined {
@@ -501,17 +547,14 @@ export function createQuests(host: QuestHost) {
       person = id && workViews().find((one) => one.id === `work:${id}`);
     if (!person) {
       // Before the server has sent the quests there is no telling that there are none.
-      const text =
-        owner && host.newcomer?.() && !host.spot() && !rows().some(goesOn)
-          ? host.idea?.()
-          : undefined;
-      return text
+      const now = idea();
+      return now
         ? [
             ...quests,
             {
               ...{ id: "idea", name: "", giver: "", place: "", level: 1 },
-              ...{ parts: [], steps: [{ text, done: false }], idea: true },
-              ...{ reward: { money: [], items: [] }, ready: false },
+              ...{ parts: [], steps: [{ text: now.text, done: false }] },
+              ...{ reward: { money: [], items: [] }, ready: false, idea: true },
               ...{ tracked: true, way: false },
             },
           ]
@@ -801,11 +844,14 @@ export function createQuests(host: QuestHost) {
             else host.chart?.(target!);
           },
           visit(id) {
-            const room = roomOf(
-              `person:${id.slice("work:".length)}`,
-              host.spot(),
-            );
+            const person = id.slice("work:".length),
+              room = roomOf(`person:${person}`, host.spot());
             if (!room) return;
+            // Keep the star and the tracker with the route chosen in the log.
+            named = undefined;
+            nextWork = person;
+            pickedWork = true;
+            walkedOn.delete(person);
             host.guide(room);
             close();
           },

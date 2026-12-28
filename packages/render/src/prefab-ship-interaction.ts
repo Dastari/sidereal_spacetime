@@ -44,7 +44,7 @@ import { createSight } from "./in-sight";
 import { createSeenOutline } from "./seen-outline";
 import {
   prefabOrigin,
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -92,7 +92,7 @@ export function prefabBindingOf(
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: prefabComponentCatalogFor(binding.catalog),
       furnishings: readFurnishingOverrides(furnishingsJson),
     };
@@ -831,7 +831,9 @@ export function createPrefabObjectPicker(
       pickRay,
       camera,
     );
-    shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+    shipRoot
+      .computeWorldMatrix(!shipRoot.isSynchronized())
+      .invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(pickRay.origin, inverse, localOrigin);
     Vector3.TransformNormalToRef(pickRay.direction, inverse, localDir);
     localDir.normalize();
@@ -864,24 +866,26 @@ export function createPrefabObjectPicker(
         if (match) return match.prefixedId;
       }
     }
-    pickRay.direction.normalize();
-    // Boxes are roomy: only the one that holds what is drawn there is meant.
-    const surface = sight(pickRay.origin, pickRay.direction);
-    if (!surface.mesh) return undefined;
-    const place = localOrigin.add(localDir.scale(surface.at));
+    // Misses need no walk over the drawn meshes. For a possible hit the
+    // first solid surface still decides, including walls and cutaways.
+    let place: Vector3 | undefined;
     let bestT = maxDistance;
     let bestIndex = -1;
     for (let i = 0; i < objects.length; i++) {
       const entry = objects[i];
       if (!inView(entry.object, deck)) continue;
-      if (deck && !shown(entry)) continue;
-      if (!holds(entry.box, place)) continue;
       const t = rayBox(localOrigin, localDir, entry.box);
-      // Doors are thin slabs; prefer any object whose box the ray actually enters first.
-      if (t !== undefined && t < bestT) {
-        bestT = t;
-        bestIndex = i;
+      if (t === undefined || !(t < bestT)) continue;
+      if (deck && !shown(entry)) continue;
+      if (!place) {
+        pickRay.direction.normalize();
+        const surface = sight(pickRay.origin, pickRay.direction);
+        if (!surface.mesh) return undefined;
+        place = localOrigin.add(localDir.scale(surface.at));
       }
+      if (!holds(entry.box, place)) continue;
+      bestT = t;
+      bestIndex = i;
     }
     return bestIndex >= 0 ? objects[bestIndex].prefixedId : undefined;
   }

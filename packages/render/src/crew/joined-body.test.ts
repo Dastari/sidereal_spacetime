@@ -225,6 +225,25 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
     expect(strays(parts, found)).toBe(0);
   }
 
+  // Outside: the thrusters of the suit go on by themselves, with the shader that they have, and the body stays
+  // joined.
+  const outside = {
+    eva: {
+      ...{ phase: "free" as const, forward: 0, strafe: 0, turn: 0 },
+      ...{ walking: false, cycling: false, localHeading: 0 },
+    },
+  };
+  for (let i = 0; i < 20; i++) await pictures(20, outside);
+  const ports = scene.getMeshByName("eva-reverse-ports")!;
+  expect(ports.isVisible && ports.isEnabled()).toBe(true);
+  expect(joined()).toBe(true);
+  expect(
+    meshes().filter(
+      ({ skeleton, material }) =>
+        skeleton?.name === "crew-joined" && material === ports.material,
+    ),
+  ).toEqual([]);
+
   // Dressed anew: the parts themselves show until all is calm, and nothing is left behind.
   const before = scene.meshes.length;
   await pictures(3, {

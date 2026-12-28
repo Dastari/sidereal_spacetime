@@ -15,7 +15,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -138,11 +138,28 @@ function buildPanelParts(
     return mesh;
   };
   const boxMesh = (name: string, p: Part) => {
-    const mesh = CreateBox(
-      name,
-      { width: p.s[0], height: p.s[2], depth: p.s[1] },
-      scene,
-    );
+    const mesh = new Mesh(name, scene);
+    const data = CreateBoxVertexData({
+      width: p.s[0],
+      height: p.s[2],
+      depth: p.s[1],
+    });
+    // Match the housing to the imported panel before uploading its indices.
+    // Reverse only the order of each triangle, keeping the outward normals.
+    if (
+      geom &&
+      mesh.sideOrientation !==
+        Constants.MATERIAL_CounterClockWiseSideOrientation
+    ) {
+      const indices = data.indices!;
+      for (let i = 0; i < indices.length; i += 3) {
+        const second = indices[i + 1]!;
+        indices[i + 1] = indices[i + 2]!;
+        indices[i + 2] = second;
+      }
+      mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+    }
+    data.applyToMesh(mesh);
     // Box in the panel frame: x along, y up (z of the part), z into the wall (-y of the part).
     mesh.bakeTransformIntoVertices(Matrix.Translation(p.c[0], p.c[2], -p.c[1]));
     return mesh;

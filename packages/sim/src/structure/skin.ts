@@ -101,9 +101,10 @@ const ROUND = (() => {
   return out;
 })();
 /** Every cell that has one of `kind` near it becomes of that kind. */
-function spread(solid: Uint8Array, { wide, high }: Grid, kind: 0 | 1) {
+function* spread(solid: Uint8Array, { wide, high }: Grid, kind: 0 | 1) {
   const out = solid.slice();
-  for (let j = 0; j < high; j++)
+  for (let j = 0; j < high; j++) {
+    if (j % 16 === 15) yield;
     for (let i = 0; i < wide; i++) {
       const at = j * wide + i;
       if (
@@ -118,6 +119,7 @@ function spread(solid: Uint8Array, { wide, high }: Grid, kind: 0 | 1) {
         if (i + x >= 0 && i + x < wide && j + y >= 0 && j + y < high)
           out[at + y * wide + x] = kind;
     }
+  }
   return out;
 }
 /** Every line round the solid cells, with the solid on its left. */
@@ -190,11 +192,11 @@ const area = (loop: P2[]) =>
     return sum + ax * by - bx * ay;
   }, 0) / 2;
 
-function skinOf(
+function* skinOf(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   hull: readonly EvaHullPart[],
-): EvaHullPart[] {
+): Generator<undefined, EvaHullPart[], undefined> {
   const [ox, oy] = prefabOrigin(doc),
     toCell = ([x, y]: P2): P2 => [
       ((y + ox) * TEXELS) / CELL,
@@ -216,13 +218,23 @@ function skinOf(
     ),
     grid: Grid = { x0: low[0]!, y0: low[1]!, wide: size[0]!, high: size[1]! },
     cells = new Uint16Array(grid.wide * grid.high);
-  for (const layer of outsideLayers(doc, catalog)) stamp(cells, grid, layer);
+  const layers = outsideLayers(doc, catalog);
+  yield;
+  for (const layer of layers) {
+    stamp(cells, grid, layer);
+    yield;
+  }
   let solid = Uint8Array.from(cells, (bits) => (bits ? 1 : 0));
+  yield;
   for (const loops of parts) fill(solid, grid, loops);
-  solid = spread(spread(solid, grid, 1), grid, 0);
+  solid = yield* spread(solid, grid, 1);
+  solid = yield* spread(solid, grid, 0);
   const roofM = Math.max(0, ...hull.map((part) => part.roofM));
+  yield;
+  const lines = around(solid, grid);
+  yield;
   // What is hollow inside is no place for a body, and a speck beside the hull is no wall.
-  return around(solid, grid)
+  return lines
     .filter((loop) => area(loop) > 8)
     .map((loop, i) => ({
       id: `skin-${i}`,
@@ -231,17 +243,52 @@ function skinOf(
     }));
 }
 
-const known = new WeakMap<ShipPrefabDocumentV1, EvaShipModel>();
+const known = new WeakMap<ShipPrefabDocumentV1, EvaShipModel>(),
+  begun = new WeakMap<
+    ShipPrefabDocumentV1,
+    Generator<undefined, EvaShipModel, undefined>
+  >();
 /** The ship for a body outside: its doors, and its hull with all that stands out from it. */
 export function evaBodyModel(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ): EvaShipModel {
-  let model = known.get(doc);
-  if (model) return model;
-  model = prefabEvaModel(doc, catalog);
+  return known.get(doc) ?? workOn(doc, catalog, () => false)!;
+}
+/** The same, worked out a little with each call, so that no picture waits for it. Undefined until it is there.
+ * `enough` says when it has been a while: the server has no clock for this. */
+export function evaBodyModelAhead(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  enough: () => boolean,
+): EvaShipModel | undefined {
+  return known.get(doc) ?? workOn(doc, catalog, enough);
+}
+function workOn(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  enough: () => boolean,
+) {
+  const work = begun.get(doc) ?? modelOf(doc, catalog);
+  begun.set(doc, work);
+  for (;;) {
+    const step = work.next();
+    if (step.done) {
+      begun.delete(doc);
+      known.set(doc, step.value);
+      return step.value;
+    }
+    if (enough()) return undefined;
+  }
+}
+function* modelOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): Generator<undefined, EvaShipModel, undefined> {
+  let model = prefabEvaModel(doc, catalog);
+  yield;
   if (shipWearsStructure(doc.id)) {
-    const hull = skinOf(doc, catalog, model.hull);
+    const hull = yield* skinOf(doc, catalog, model.hull);
     model = {
       ...model,
       hull,
@@ -253,7 +300,6 @@ export function evaBodyModel(
       ),
     };
   }
-  known.set(doc, model);
   return model;
 }
 

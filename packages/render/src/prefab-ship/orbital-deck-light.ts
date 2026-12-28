@@ -1,3 +1,9 @@
+import {
+  lampShadow,
+  inLampShadow,
+  type LampWall,
+  type LampShadow,
+} from "../lamp-walls";
 import { roomLightingIndex } from "./pressure-light";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
@@ -26,7 +32,7 @@ export type CabinLamp = {
   power: number;
   direction?: [number, number];
 };
-type Lamp = CabinLamp;
+type Lamp = CabinLamp & { shadow?: LampShadow };
 const floor = G.deck.floorTopTexels * TEXEL;
 const ours = new WeakSet<Mesh>();
 // The glass in the authored kit is blue across paint schemes.
@@ -155,6 +161,7 @@ export function bakeOrbitalDeckLighting(
   meshes: readonly Mesh[],
   theme: ShipThemeId,
   cabin?: {
+    walls: readonly LampWall[];
     plan: Pick<AuthoredTemplatePlan, "instances">;
     origin: readonly [number, number];
     controls: Playback;
@@ -364,8 +371,16 @@ export function bakeOrbitalDeckLighting(
   };
   for (const s of surfaces.values())
     nearby(s.x0 - 0.6, s.z0 - 0.6, s.x1 + 0.6, s.z1 + 0.6, undefined, s);
-  for (const l of lamps)
-    nearby(l.x - 1.75, l.z - 1.75, l.x + 1.75, l.z + 1.75, l);
+  for (const l of lamps) {
+    const shadow = cabin && lampShadow(cabin.walls, l.x, l.z, 1.75);
+    nearby(
+      l.x - 1.75,
+      l.z - 1.75,
+      l.x + 1.75,
+      l.z + 1.75,
+      shadow ? { ...l, shadow } : l,
+    );
+  }
   for (const { mesh, wall, deck, cabinSide } of targets) {
     const material = mesh.material;
     const dynamic = cabin && material instanceof PBRMaterial;
@@ -431,6 +446,7 @@ export function bakeOrbitalDeckLighting(
           const r2 =
             dx * dx + dz * dz + dy * dy * (deck && !monitor ? 0.19 : 1);
           const fade = Math.max(0, 1 - r2 / (monitor ? 1.44 : 3));
+          if (!fade || (l.shadow && inLampShadow(l.shadow, x, z))) continue;
           // Cornices throw down the bulkhead and across the nearest tile.
           const bounce = (l.power * fade * fade) / (1 + 0.9 * r2);
           if (monitor) screen = Math.max(screen, bounce);

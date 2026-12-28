@@ -329,6 +329,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleShipDockingLinks: "eva",
     visibleStationBerths: "eva",
     visibleStationHatches: "eva",
+    ownArrivalScenery: "eva",
     visibleTransitGates: "eva",
     visibleShipJumpDrives: "eva",
     visibleShipTows: "eva",
@@ -535,8 +536,9 @@ export function bindGameTableRevisions(options: {
   }
 
   for (const key of gameViewKeys(constructionReview)) {
-    // Diagnostics poll this view directly. Its clock must not invalidate the world.
-    if (key === "ownSimulationStats") continue;
+    // Polled directly. Neither diagnostic ticks nor off-screen staging pages
+    // may invalidate current-world stores, map, scanner or controls.
+    if (key === "ownSimulationStats" || key === "ownArrivalScenery") continue;
     const domain = GAME_TABLE_DOMAINS[key];
     if (key === "componentCatalogSnapshots") {
       attachTable(db[key], domain, {

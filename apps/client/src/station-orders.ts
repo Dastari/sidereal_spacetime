@@ -44,12 +44,29 @@ export function ordersOf(
     );
 }
 
+/** The gate to a station that is not in this star system. With more than one, nobody can say which. */
+function gateBehind(db: DbConnection["db"]) {
+  const stations = [...(db.visibleStations?.iter() ?? [])],
+    [visit] = db.ownStationVisit?.iter() ?? [],
+    here = stations.find((s) => s.stationId === visit?.stationId)?.systemId,
+    gates = [...(db.visibleTransitGates?.iter() ?? [])].filter(
+      (gate) => gate.systemId === here,
+    );
+  return (name: string) =>
+    here && !stations.some((s) => s.systemId === here && s.name === name)
+      ? gates.length === 1
+        ? gates[0]!.name
+        : undefined
+      : undefined;
+}
+
 /** The sealed crates of a freight counter, the player's own first. */
 export function haulsOf(
   { db }: Pick<DbConnection, "db">,
   now: number,
 ): ShopOrder[] {
   const rows = [...(db.visibleStationHauls?.iter() ?? [])],
+    gate = gateBehind(db),
     full =
       rows.filter((row) => row.state !== "open").length >= STATION_HAULS.most;
   return rows
@@ -66,6 +83,7 @@ export function haulsOf(
         have: there && row.aboard ? row.quantity : 0,
         haul: {
           to: row.toName,
+          ...{ gate: gate(row.toName) },
           deposit: Number(row.deposit),
           size: spec
             ? `${spec.footprintCellsX} × ${spec.footprintCellsY} m`
@@ -75,7 +93,10 @@ export function haulsOf(
         ...(mine && {
           leftS: Math.max(0, Number(row.endsMicros) / 1e6 - now / 1000),
         }),
-        refusal: !mine && full ? "You have two crates on the way" : undefined,
+        refusal:
+          !mine && full
+            ? "You have two crates on the way"
+            : row.refusal || undefined,
       };
     })
     .sort(

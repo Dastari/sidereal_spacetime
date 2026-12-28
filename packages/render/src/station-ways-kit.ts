@@ -55,7 +55,8 @@ import {
   type DoorLamp,
   type TowardsCamera,
 } from "./station-ways-pieces";
-import type { StationWaysPainters } from "./station-ways-view";
+import { stepUntil } from "./steps";
+import type { StationDeckLook, StationWaysPainters } from "./station-ways-view";
 
 /** What a lamp says. */
 export type StationSignal = "calm" | "go" | "stop" | "scan";
@@ -1106,95 +1107,184 @@ export function stationWaysKit(
       const move = stamps(node, "station ways");
       const stop = (shaft: { link: StationShaft["link"] }) =>
         rowOf(shaft.link.stops.find((s) => s.deck === deck)?.room);
+      /** What stands still, a little with each step. Hidden until all of it is there. */
+      function* solidSteps({
+        doors,
+        landings,
+        flights,
+        wells,
+        pits,
+        gates,
+        camera,
+      }: StationDeckLook) {
+        const airlocks = doors.filter(({ way }) => way.door.kind === "airlock"),
+          buttons = doors.filter(({ way }) => way.timing.mode === "button"),
+          made: Mesh[] = [];
+        let complete = false;
+        let glow: readonly StationGlow[] = [];
+        try {
+          for (const layer of LAYERS) {
+            // One mesh with the paint of each room: rows differ inside it.
+            const geometry = createStationGeometry(
+                0,
+                layer === "solid" ? { cullDownward: true } : {},
+              ),
+              painted = (row: number) => withRow(geometry, row);
+            for (const { way, low } of airlocks) {
+              const sink = painted(rowOf(way.door.a));
+              if (!low)
+                for (const from of [-1, 1] as const)
+                  pieces.portalHalf(sink, way, from, layer);
+              if (way.id === way.door.id)
+                pieces.airlock(sink, way, camera, layer);
+              yield;
+            }
+            if (layer === "solid")
+              for (const { way } of buttons)
+                pieces.buttonPosts(painted(rowOf(way.door.a)), way, layer);
+            for (const { shaft, cut } of landings) {
+              const sink = painted(stop(shaft));
+              pieces.landing(sink, shaft, deck, camera, layer, station, cut);
+              pieces.callButton(sink, shaft, deck, layer);
+              yield;
+            }
+            for (const stair of flights) {
+              pieces.flight(painted(stop(stair)), stair, layer, station);
+              yield;
+            }
+            for (const stair of wells) {
+              pieces.well(painted(stop(stair)), stair, layer, station);
+              yield;
+            }
+            for (const stair of pits.stairs)
+              pieces.stairPit(
+                painted(stop(stair)),
+                stair,
+                camera,
+                layer,
+                station,
+              );
+            if (layer === "solid")
+              for (const shaft of pits.shafts)
+                pieces.shaftPit(
+                  painted(stop(shaft)),
+                  shaft,
+                  deck,
+                  plan.deckPitchM,
+                  camera,
+                );
+            for (const { gate } of gates)
+              pieces.scanner(
+                painted(
+                  rowOf(plan.fixtures.find((f) => f.id === gate.id)?.room),
+                ),
+                gate,
+                layer,
+              );
+            yield* geometry.lightSteps(
+              geometry.lamps.map(({ at, watts, slot, row }) => ({
+                at,
+                watts,
+                color: materials.lampColor(slot, row),
+              })),
+              AMBIENT.still,
+              true,
+            );
+            if (layer === "solid") glow = geometry.glows;
+            for (const part of geometry.parts(
+              `station ways ${deck} ${layer}`,
+              scene,
+            )) {
+              const mesh = part();
+              mesh.setEnabled(false);
+              made.push(
+                finish(mesh, node, materials[layer], layer === "clear"),
+              );
+              yield;
+            }
+          }
+          complete = true;
+          return { made, glow };
+        } finally {
+          if (!complete) for (const mesh of made) mesh.dispose();
+        }
+      }
+      /** The next look of what stands still, and the work on one before it. What is there stays on show until
+       * its successor is complete; a camera that goes on turning cannot starve it. */
+      let wanted: StationDeckLook | undefined,
+        work: ReturnType<typeof solidSteps> | undefined,
+        /** Which doors, stairs and lifts are there, in work and asked for last. */
+        standing: ReadonlySet<string> = new Set(),
+        coming = standing,
+        asked = standing,
+        met = false;
+      const complete = () => [...asked].every((id) => standing.has(id));
+      const stepSolids = (until: number) => {
+        // Behind a hatch nobody misses what is still being built. Whoever comes in sees every
+        // door and stair at once; from then on only a new look of them takes its time.
+        if (!met && node.isEnabled()) {
+          met = true;
+          if (!complete()) until = Infinity;
+        }
+        if (until === Infinity && work && wanted) {
+          work.return({ made: [], glow: [] });
+          work = undefined;
+        }
+        if (!work && wanted) {
+          work = solidSteps(wanted);
+          coming = asked;
+          wanted = undefined;
+        }
+        const done = work && stepUntil(work, until);
+        if (!done) return false;
+        work = undefined;
+        for (const mesh of solids) mesh.dispose();
+        solids = done.value.made;
+        for (const mesh of solids) mesh.setEnabled(true);
+        glows.solid = done.value.glow;
+        standing = coming;
+        return true;
+      };
       return {
-        still({ doors, landings, flights, wells, pits, gates, camera, rooms }) {
-          const airlocks = doors.filter(
-              ({ way }) => way.door.kind === "airlock",
-            ),
-            buttons = doors.filter(({ way }) => way.timing.mode === "button");
-          const key = [
-            ...camera.map((v) => v.toFixed(3)),
-            ...airlocks.map(({ way, low }) => way.id + low),
-            ...buttons.map(({ way }) => way.id),
-            ...landings.map(({ shaft, cut }) => shaft.link.id + cut.join("")),
-            ...flights.map((s) => s.link.id),
-            "^",
-            ...wells.map((s) => s.link.id),
-            "v",
-            ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
-            ...gates.map(({ gate }) => gate.id),
-          ].join();
+        still(look) {
+          const {
+              doors,
+              landings,
+              flights,
+              wells,
+              pits,
+              gates,
+              camera,
+              rooms,
+            } = look,
+            key = [
+              ...camera.map((v) => v.toFixed(3)),
+              ...doors.flatMap(({ way, low }) =>
+                way.door.kind === "airlock" ? [way.id + low] : [],
+              ),
+              ...doors.flatMap(({ way }) =>
+                way.timing.mode === "button" ? [way.id] : [],
+              ),
+              ...landings.map(({ shaft, cut }) => shaft.link.id + cut.join("")),
+              ...flights.map((s) => s.link.id),
+              "^",
+              ...wells.map((s) => s.link.id),
+              "v",
+              ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
+              ...gates.map(({ gate }) => gate.id),
+            ].join();
           if (key !== solidKey) {
             solidKey = key;
-            for (const mesh of solids) mesh.dispose();
-            solids = LAYERS.flatMap((layer) => {
-              // One mesh with the paint of each room: rows differ inside it.
-              const geometry = createStationGeometry(
-                  0,
-                  layer === "solid" ? { cullDownward: true } : {},
-                ),
-                painted = (row: number) => withRow(geometry, row);
-              for (const { way, low } of airlocks) {
-                const sink = painted(rowOf(way.door.a));
-                if (!low)
-                  for (const from of [-1, 1] as const)
-                    pieces.portalHalf(sink, way, from, layer);
-                if (way.id === way.door.id)
-                  pieces.airlock(sink, way, camera, layer);
-              }
-              if (layer === "solid")
-                for (const { way } of buttons)
-                  pieces.buttonPosts(painted(rowOf(way.door.a)), way, layer);
-              for (const { shaft, cut } of landings) {
-                const sink = painted(stop(shaft));
-                pieces.landing(sink, shaft, deck, camera, layer, station, cut);
-                pieces.callButton(sink, shaft, deck, layer);
-              }
-              for (const stair of flights)
-                pieces.flight(painted(stop(stair)), stair, layer, station);
-              for (const stair of wells)
-                pieces.well(painted(stop(stair)), stair, layer, station);
-              for (const stair of pits.stairs)
-                pieces.stairPit(
-                  painted(stop(stair)),
-                  stair,
-                  camera,
-                  layer,
-                  station,
-                );
-              if (layer === "solid")
-                for (const shaft of pits.shafts)
-                  pieces.shaftPit(
-                    painted(stop(shaft)),
-                    shaft,
-                    deck,
-                    plan.deckPitchM,
-                    camera,
-                  );
-              for (const { gate } of gates)
-                pieces.scanner(
-                  painted(
-                    rowOf(plan.fixtures.find((f) => f.id === gate.id)?.room),
-                  ),
-                  gate,
-                  layer,
-                );
-              geometry.light(
-                geometry.lamps.map(({ at, watts, slot, row }) => ({
-                  at,
-                  watts,
-                  color: materials.lampColor(slot, row),
-                })),
-                AMBIENT.still,
-                true,
-              );
-              if (layer === "solid") glows.solid = geometry.glows;
-              return geometry
-                .buildParts(`station ways ${deck} ${layer}`, scene)
-                .map((mesh) =>
-                  finish(mesh, node, materials[layer], layer === "clear"),
-                );
-            });
+            wanted = look;
+            asked = new Set([
+              ...doors.map(({ way }) => way.id),
+              ...landings.map(({ shaft }) => shaft.link.id),
+              ...flights.map((s) => `^${s.link.id}`),
+              ...wells.map((s) => `v${s.link.id}`),
+              ...[...pits.stairs, ...pits.shafts].map((s) => `_${s.link.id}`),
+              ...gates.map(({ gate }) => gate.id),
+            ]);
+            if (!met && node.isEnabled()) stepSolids(0);
           }
           for (const mesh of signals) mesh.dispose();
           const lit = new Map<
@@ -1267,6 +1357,9 @@ export function stationWaysKit(
             return mesh ? [finish(mesh, node, lampOf(signal), true)] : [];
           });
         },
+        step: stepSolids,
+        settled: complete,
+        dispose: () => void work?.return({ made: [], glow: [] }),
         glow: (place) => [
           stationGlowCards(
             movedStationGlows(glows.solid, place),
