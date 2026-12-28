@@ -154,7 +154,41 @@ export function placeActionTip(
       };
     }
   }
-  return best?.placed;
+  // At the bottom edge even the highest placement can be inside the
+  // weapon bar. Try just above the obstructing panel, keeping the arrow
+  // on the object. Leave a clear placement alone.
+  const chosen = best?.placed;
+  if (!chosen) return;
+  let top = Infinity;
+  for (const panel of avoid)
+    if (panel.y <= cy && overlap(chosen.rect, panel))
+      top = Math.min(top, panel.y);
+  const y = Math.floor(top - GAP - size.h);
+  if (!Number.isFinite(y) || y < bounds.y + margin) return chosen;
+  for (const offset of [size.w / 2, 20, size.w - 20]) {
+    const rect = {
+      ...size,
+      x: Math.round(
+        clamp(
+          cx - offset,
+          bounds.x + margin,
+          bounds.x + bounds.w - margin - size.w,
+        ),
+      ),
+      y,
+    };
+    if (overlap(rect, a) || avoid.some((other) => overlap(rect, other)))
+      continue;
+    return {
+      rect,
+      side: "top",
+      arrow: {
+        x: clamp(cx, rect.x + 14, rect.x + rect.w - 14),
+        y: rect.y + rect.h,
+      },
+    };
+  }
+  return chosen;
 }
 
 const MORE_WIDTH = 62;
