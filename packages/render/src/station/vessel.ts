@@ -590,7 +590,12 @@ export function createStationVessel(
           reducedMotion: state.reducedMotion,
         }) || changed;
       if (live) {
-        const drawn = ways.draw(at, toCamera, view.rooms.visible);
+        const drawn = ways.draw(
+          at,
+          toCamera,
+          view.rooms.visible,
+          dt === Infinity ? (sliceMs ?? Infinity) : undefined,
+        );
         const of = [ways.glows(), batteries?.glows() ?? none];
         if (of.some((cards, i) => cards !== soft.of[i]))
           soft = { of, all: of.flat() };
