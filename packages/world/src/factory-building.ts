@@ -254,6 +254,7 @@ export function buildFactoryLine(
     }
     const line = db.factoryLine.id.find(lineId)!;
     if (standing && back.length && isOwnStation(db, shipId)) {
+      const cargoCount = db.shipCargoContainer.count();
       const settled = settleLine(ctx, lineId, (floor) => {
         for (const { id } of floor.state.layout.machines)
           if (back.includes(id))
@@ -263,6 +264,10 @@ export function buildFactoryLine(
             });
       });
       if (!settled) fail("This line cannot go on");
+      // New machines were checked against the old cargo. Do not let a new
+      // box and a new machine claim the same floor in one set of edits.
+      if (added.length && db.shipCargoContainer.count() !== cargoCount)
+        fail("Collect the boxed parts before adding equipment");
     }
     const { goods, origins } = relayLine(ctx, line, layout);
     const stores = [...db.factoryStore.by_line.filter(lineId)];

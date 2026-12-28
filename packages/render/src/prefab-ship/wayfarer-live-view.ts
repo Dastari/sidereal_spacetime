@@ -50,6 +50,7 @@ import { moldedLightRig } from "../molded-plastic";
 import { registerLocalPbrLight } from "../pbr-light-budget";
 import { prefabFrameMatrix, prefabToShipLocal } from "./frames";
 import { loadAuthoredStudy } from "./wayfarer-authored-study";
+import { mergeStillCasters } from "../still-casters";
 import {
   applyFurnishingMatrix,
   type FurnishingOverrides,
@@ -167,6 +168,7 @@ export async function createWayfarerLiveView(
   let flightCandidate:
     Awaited<ReturnType<typeof loadAuthoredStudy>> | undefined;
   const assetRigs: ReturnType<typeof createAuthoredAssetLighting>[] = [];
+  let stillCasters: ReturnType<typeof mergeStillCasters> | undefined;
   const allMeshes = () => [
     ...(candidate?.meshes ?? []),
     ...(flightCandidate?.meshes ?? []),
@@ -375,6 +377,7 @@ export async function createWayfarerLiveView(
         {
           parent: root,
           batchRegions: regions,
+          regionPaints: true,
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
@@ -503,6 +506,8 @@ export async function createWayfarerLiveView(
         shadow.bias = 0.0005;
         shadow.normalBias = 0.01;
         for (const mesh of allMeshes()) shadow.addShadowCaster(mesh);
+        if (candidate && deckBank)
+          stillCasters = mergeStillCasters(shadow, candidate.meshes, deckBank);
       }
     });
     if (!options.exteriorOnly) {
@@ -695,6 +700,7 @@ export async function createWayfarerLiveView(
       },
       dispose() {
         scene.onBeforeRenderObservable.remove(lightingObserver);
+        stillCasters?.dispose();
         const owned = new Set<AbstractMesh>(allMeshes());
         const fill = scene.getLightByName("construction-fill");
         if (fill)
@@ -714,6 +720,7 @@ export async function createWayfarerLiveView(
       },
     };
   } catch (error) {
+    stillCasters?.dispose();
     for (const rig of assetRigs) rig.dispose();
     for (const light of lights) light.dispose();
     candidate?.dispose();

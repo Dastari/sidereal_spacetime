@@ -49,6 +49,7 @@ export function keepsakeTalks(jobs: readonly Keepsake[], person: string) {
     .filter((q) => q.giver === person)
     .map((q) => ({
       quest: q.id,
+      level: q.level,
       ask: q.ask,
       offer: q.summary,
       accept: "I’ll do it.",

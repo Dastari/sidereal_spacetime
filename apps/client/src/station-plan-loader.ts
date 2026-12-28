@@ -11,6 +11,7 @@ import {
 } from "@sidereal/sim/station-blueprint";
 import {
   hasStationPlan,
+  forgetPublishedStationPlan,
   registerPublishedStationPlan,
 } from "@sidereal/sim/station-structure";
 
@@ -39,6 +40,20 @@ interface PendingLoad {
 const inFlight = new Map<string, PendingLoad>();
 const retryAfter = new Map<string, number>();
 let totalFetches = 0;
+const registered = new Set<string>();
+let reader: StationPlanFetcher | undefined, character: string | undefined;
+export function stationReader(
+  connection: StationPlanFetcher | undefined,
+  id: string | undefined,
+) {
+  if (reader === connection && character === id) return;
+  reader = connection;
+  character = id;
+  inFlight.clear();
+  retryAfter.clear();
+  for (const key of registered) forgetPublishedStationPlan(key);
+  registered.clear();
+}
 
 const planKey = (planId: string, planRevision: number) =>
   `${planId}@${planRevision}`;
@@ -90,22 +105,25 @@ export function ensurePublishedStationPlan(
   const promise = conn.procedures
     .publishedStationPlan({ planId, planRevision })
     .then((canonical) => {
+      if (inFlight.get(key)?.callbacks !== callbacks) return false;
       if (!canonical) {
         retryAfter.set(key, now() + RETRY_BACKOFF_MS);
         return false;
       }
       const plan = parseStationPlanBlueprint(canonical);
       registerPublishedStationPlan(plan, plan.baseRevision);
+      registered.add(key);
       retryAfter.delete(key);
       for (const notify of callbacks) notify();
       return true;
     })
     .catch(() => {
-      retryAfter.set(key, now() + RETRY_BACKOFF_MS);
+      if (inFlight.get(key)?.callbacks === callbacks)
+        retryAfter.set(key, now() + RETRY_BACKOFF_MS);
       return false;
     })
     .finally(() => {
-      inFlight.delete(key);
+      if (inFlight.get(key)?.callbacks === callbacks) inFlight.delete(key);
     });
 
   inFlight.set(key, { promise, callbacks });
