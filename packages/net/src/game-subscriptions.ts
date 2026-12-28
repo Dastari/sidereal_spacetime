@@ -135,6 +135,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipAutopilot",
   "ownRockAhead",
   "ownPirateNotices",
+  "ownFlightCalls",
   "ownPatrolNotices",
   "ownAfterburner",
   "ownShipPower",

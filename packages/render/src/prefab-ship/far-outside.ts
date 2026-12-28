@@ -53,8 +53,10 @@ const bufferOf = (mesh: Mesh, kind: string) =>
 const tintOf = (mesh: Mesh) =>
   (mesh.material as Partial<PBRMaterial> | null)?.albedoColor;
 
-/** The merged paint names the finish of each part. A part with values of its own keeps its own paint. */
+/** The merged paint names the finish of each part. A part with values of its own keeps its own paint, and so
+ * does one with a picture on it, like the shutters of a dark ship: of that only the white under it was merged. */
 const finishKnown = (paint: PBRMaterial) => {
+  if (paint.albedoTexture || paint.clipPlane) return false;
   const finish =
     SURFACE_FINISHES[
       paint.metadata?.[MOLDED_FINISH_KEY] as keyof typeof SURFACE_FINISHES

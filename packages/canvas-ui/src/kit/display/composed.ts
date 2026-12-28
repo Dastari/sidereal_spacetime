@@ -11,7 +11,7 @@ import {
 import { drawQuote, drawSurface } from "./card";
 import { drawIcon, type KitIcon } from "./icon";
 import { row } from "./layout";
-import { drawPortrait } from "./stage";
+import { drawCrewName, drawPortrait } from "./stage";
 import {
   alpha,
   chamfer,
@@ -42,7 +42,7 @@ export function drawCrewSlot(
   slot: CrewSlot,
   selected: boolean,
   action: () => void,
-  options: { readonly grid?: GridNavigation } = {},
+  options: { readonly grid?: GridNavigation; readonly play?: boolean } = {},
 ) {
   ui.button(id, slot.name, r, action, {
     variant: "secondary",
@@ -121,7 +121,15 @@ export function drawCrewSlot(
       };
       drawPortrait(ui, face, slot.portrait, slot);
       x += face.w + (low || narrow ? 9 : 16);
-      const end = r.x + r.w - (low || narrow ? 8 : 20);
+      const play = options.play && r.w > 255;
+      const end = r.x + r.w - (play ? 48 : low || narrow ? 8 : 20);
+      if (play)
+        drawIcon(
+          ui,
+          { x: r.x + r.w - 40, y: y + (r.h - 28) / 2, w: 28, h: 28 },
+          "play",
+          { color: palette.blue },
+        );
       const size = low ? 16 : narrow ? 18 : 21;
       const sub = low ? 13 : narrow ? 14 : 16;
       const top = y + (r.h - size - sub - 6) / 2;
@@ -132,12 +140,14 @@ export function drawCrewSlot(
             color: palette.muted,
           }) + 8
         : 0;
-      drawText(ui, slot.name, x, top, {
-        name: true,
+      drawCrewName(
+        ui,
+        slot.name,
+        { x, y: top - 6, w: end - x, h: size + 12 },
         size,
+        "left",
         color,
-        width: end - x,
-      });
+      );
       drawText(ui, slot.role.toUpperCase(), x, top + size + 6, {
         size: sub,
         color: slot.disabled ? colors.textMuted : palette.blue,

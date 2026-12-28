@@ -14,6 +14,15 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type { Infer } from "spacetimedb";
+import { ENCOUNTERS as rules } from "@sidereal/content/economy-private";
+import {
+  roomForTraffic,
+  nearAudience,
+  stationCircles,
+  fightingStyle,
+  shieldOrder,
+} from "./traffic-watch";
+import { shipIdentifies } from "./space-witness";
 import { shipName } from "@sidereal/content/display-names";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { WATCH_SHIPS } from "@sidereal/content/prefabs";
@@ -32,7 +41,8 @@ import {
   PATROL,
   type PatrolStage,
 } from "@sidereal/sim/ship-patrol";
-import { stationHullModel } from "@sidereal/sim/station-hull";
+
+import { visibleShipIds } from "./shared-world-views";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isShipDestroyed } from "./combat-damage";
@@ -71,7 +81,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { stationStructureFor } from "./station-plans";
+
 import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -150,7 +160,7 @@ export function patrolsAtTheHelm(ctx: Context) {
             ...([db, ship.systemId, ship, goal, CAPTAIN.seesM] as const),
             beside + ROCK_ROOM_M,
           ),
-          ...stationCircle(db, row.stationId),
+          ...stationCircles(db, ship.systemId),
         ],
         pirate = motionOf(db, row.pirateShipId);
       if (pirate && row.stage !== "home") {
@@ -160,11 +170,23 @@ export function patrolsAtTheHelm(ctx: Context) {
           helped =
             row.stage === "coming" ? motionOf(db, row.helpedShipId) : undefined,
           to = helped && apart(ship, helped) > CAPTAIN.seesM ? helped : pirate;
+        const style = fightingStyle("watch");
+        if (!warns) {
+          const order = shieldOrder(
+            ctx,
+            ship,
+            pirate,
+            envelope,
+            row.stageMicros,
+            style,
+          );
+          if (order) return order;
+        }
         return facePast(
           ship,
           to,
           warns ? to : aimOf(db, row, pirate),
-          warns ? CAPTAIN.warnM : CAPTAIN.fightM,
+          warns ? CAPTAIN.warnM : style.range,
           envelope,
           [
             ...solid(to, wide + CAPTAIN.warnM / 2),
@@ -182,20 +204,6 @@ export function patrolsAtTheHelm(ctx: Context) {
       return { turn, throttle, sprint };
     },
   };
-}
-const radii = new Map<string, number>();
-/** Its own station, which it flies round. */
-function stationCircle(db: Context["db"], stationId: string) {
-  const host = db.stationPlanHost.stationId.find(stationId);
-  if (!host) return [];
-  const key = `${host.planId}@${host.planRevision}`;
-  let radius = radii.get(key);
-  if (radius === undefined) {
-    const structure = stationStructureFor(db, host);
-    radius = structure ? stationHullModel(structure).radiusM + 60 : 0;
-    radii.set(key, radius);
-  }
-  return radius ? [{ x: host.x, y: host.y, radius }] : [];
 }
 /** The edge of the space round its station, on its own side. */
 function homeOf(db: Context["db"], row: Patrol, ship: Fix): Fix {
@@ -233,11 +241,26 @@ export function stepPatrols(ctx: Context, previous: bigint | undefined) {
     const at = db.patrolShip.shipId.find(row.shipId);
     // Who cannot steer cannot fire: the rule of every helm.
     if (at?.stage !== "attack" || at.stuckMicros) continue;
-    if (!holdsTrigger(Number(now - at.stageMicros) / 1e6)) continue;
+    const style = fightingStyle("watch");
+    if (
+      !at.aimAt ||
+      !holdsTrigger(
+        Number(now - at.stageMicros) / 1e6,
+        style.burst,
+        style.pause,
+      )
+    )
+      continue;
     const pirate = motionOf(db, at.pirateShipId),
       ship = motionOf(db, at.shipId);
     // It holds its fire while another hull is in the way.
-    if (pirate && ship && apart(ship, pirate) <= CAPTAIN.seesM)
+    if (
+      pirate &&
+      ship &&
+      apart(ship, pirate) <= CAPTAIN.seesM &&
+      shipIdentifies(ctx, ship.shipId, pirate.shipId) &&
+      !isShipDestroyed(ctx, pirate.shipId)
+    )
       fireAtPart(ctx, ship, pirate.shipId, aimOf(db, at, pirate));
   }
   if (!second || db.pirateShip.count() === 0n) return;
@@ -287,7 +310,7 @@ function answer(
   }
   const row = db.stationPatrol.stationId.find(stationId)!,
     left = stockOf(row, now);
-  if (left.stock < 1) return;
+  if (left.stock < 1 || !roomForTraffic(db, host.systemId, true)) return;
   if (shipPlacesIn(db, host.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     return;
   // On the side of its station, as near as nobody would see it appear.
@@ -297,13 +320,14 @@ function answer(
   let at: Fix | undefined;
   for (let i = 0; i < 24 && !at; i++) {
     const a = home + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12),
-      far = PATROL.outOfSightM + 300,
+      far = PATROL.outOfSightM + rules.dispatch,
       spot = {
         x: pirate.x + Math.cos(a) * far,
         y: pirate.y + Math.sin(a) * far,
       };
     if (
       all.every((p) => apart(p, spot) >= PATROL.outOfSightM) &&
+      nearAudience(ctx, players(host.systemId), spot) &&
       ships.every((s) => apart(s, spot) >= 150) &&
       apart(host, spot) >= PATROL.clearOfStationM &&
       !rockInCircle(db, host.systemId, spot, 60)
@@ -353,6 +377,7 @@ function think(
     now = nowOf(ctx),
     ship = motionOf(db, shipId);
   if (!ship) return void db.patrolShip.shipId.delete(shipId);
+  if (!nearAudience(ctx, players(ship.systemId), ship)) return goHome(ctx, row);
   const near =
       row.stage === "home" &&
       !players(ship.systemId).all.some(
@@ -444,11 +469,18 @@ function clearWreck(
 /** For everybody aboard the ship that it helps. */
 export function ownPatrolNotices(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  if (!actor?.shipId) return [];
-  return [...ctx.db.patrolShip.by_helped.filter(actor.shipId)].map(
-    ({ shipId, stage, stageMicros }) => ({
+  if (
+    !actor?.shipId ||
+    !ctx.db.patrolShip.count() ||
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.stationVisit.characterId.find(actor.id)
+  )
+    return [];
+  const here = visibleShipIds(ctx);
+  return [...ctx.db.patrolShip.by_helped.filter(actor.shipId)]
+    .filter((row) => here.includes(row.shipId))
+    .map(({ shipId, stage, stageMicros }) => ({
       ...{ shipId, stage, stageMicros },
       name: ctx.db.ship.id.find(shipId)?.name ?? "",
-    }),
-  );
+    }));
 }
