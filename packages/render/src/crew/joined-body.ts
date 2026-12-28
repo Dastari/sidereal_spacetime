@@ -15,12 +15,23 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import {
+  applySurfaceFinish,
+  MOLDED_FINISH_KEY,
+  type SurfaceFamily,
+} from "../molded-plastic";
+import {
+  ShipFinishes,
+  solidFinish,
+  solidKey,
+} from "../prefab-ship/ship-finishes";
 import { staysSolid } from "../see-player";
 
 /** What a mesh of a joined body is there for. All others are drawn in every pass. */
@@ -66,11 +77,23 @@ const bare = (material: Material) =>
     .getActiveTextures()
     .every((map) => map === material.reflectionTexture);
 
+/** The row of the common finish, for a part in one of the usual solid finishes. */
+function solidRow(material: Material) {
+  const family = material.metadata?.[MOLDED_FINISH_KEY] as
+    SurfaceFamily | undefined;
+  return family &&
+    material instanceof PBRMaterial &&
+    dark(material) &&
+    bare(material)
+    ? solidFinish(material, family)
+    : undefined;
+}
 /** All that decides how a solid part looks. Parts with the same one can share a draw. */
 function finishOf(material: Material): string {
   if (!(material instanceof PBRMaterial) || !dark(material))
     return "own:" + material.uniqueId;
   if (!bare(material)) return "own:" + material.uniqueId;
+  if (solidRow(material) !== undefined) return solidKey(material);
   const { clearCoat: coat } = material;
   return JSON.stringify([
     material.albedoColor.asArray(),
@@ -133,6 +156,30 @@ function shapeMaterial(scene: Scene, backFaceCulling: boolean) {
     material.disableLighting = true;
     material.backFaceCulling = backFaceCulling;
     both.set(backFaceCulling, material);
+  }
+  return material;
+}
+
+const solid = new WeakMap<Scene, Map<string, PBRMaterial>>();
+/** Skin, hair and all plain plastics as one material: the corners know their colour and finish. */
+function solidMaterial(like: PBRMaterial) {
+  const scene = like.getScene(),
+    key = finishOf(like);
+  let all = solid.get(scene);
+  if (!all) solid.set(scene, (all = new Map()));
+  let material = all.get(key);
+  if (!material) {
+    material = new PBRMaterial("crew-solid", scene);
+    material.metadata = { studySurfaceFamily: "plastic-light" };
+    material.backFaceCulling = like.backFaceCulling;
+    material.twoSidedLighting = like.twoSidedLighting;
+    material.sideOrientation = like.sideOrientation;
+    material.transparencyMode = like.transparencyMode;
+    material.alphaMode = like.alphaMode;
+    material.maxSimultaneousLights = like.maxSimultaneousLights;
+    new ShipFinishes(material);
+    applySurfaceFinish(material, "plastic-light");
+    all.set(key, material);
   }
   return material;
 }
@@ -311,7 +358,24 @@ const kindsOf = (mesh: Source["mesh"]) => {
         );
 };
 /** Corners without a colour are white, and those without an opacity solid. */
-function dataOf(mesh: Mesh, { kind, size }: { kind: string; size: number }) {
+function dataOf(
+  mesh: Source["mesh"],
+  { kind, size }: { kind: string; size: number },
+) {
+  const row = kind === COLOUR.kind ? solidRow(mesh.material) : undefined;
+  if (row !== undefined) {
+    const { r, g, b } = (mesh.material as PBRMaterial).albedoColor,
+      own = mesh.getVerticesData(kind),
+      each = own ? mesh.getVertexBuffer(kind)!.getSize() : 0,
+      out = new Float32Array(mesh.getTotalVertices() * size);
+    for (let i = 0; i < out.length / size; i++) {
+      out[i * size] = r * (own?.[i * each] ?? 1);
+      out[i * size + 1] = g * (own?.[i * each + 1] ?? 1);
+      out[i * size + 2] = b * (own?.[i * each + 2] ?? 1);
+      out[i * size + 3] = 1 - row / 16;
+    }
+    return out;
+  }
   const data = mesh.getVerticesData(kind),
     has = data ? mesh.getVertexBuffer(kind)!.getSize() : 0;
   if (has === size) return data!;
@@ -320,6 +384,23 @@ function dataOf(mesh: Mesh, { kind, size }: { kind: string; size: number }) {
     for (let k = 0; k < has; k++) all[i * size + k] = data![i * has + k]!;
   return all;
 }
+
+interface Paint {
+  colour: Color3;
+  finish: unknown;
+}
+function paintOf(material: Material): Paint | undefined {
+  return solidRow(material) === undefined
+    ? undefined
+    : {
+        colour: (material as PBRMaterial).albedoColor.clone(),
+        finish: material.metadata[MOLDED_FINISH_KEY],
+      };
+}
+const still = (material: PBRMaterial, { colour, finish }: Paint) =>
+  material.albedoColor.equals(colour) &&
+  material.metadata?.[MOLDED_FINISH_KEY] === finish &&
+  dark(material);
 
 /** One body is joined in a picture, and the next one some pictures later: a group that comes in stops nothing. */
 const APART = 4;
@@ -357,9 +438,13 @@ export function createJoinedBody(
           material: Material;
           geometry: Mesh["geometry"];
           triangles: number;
+          /** What the corners have taken over from the material. */
+          paint: Paint | undefined;
         }[];
         held: { node: TransformNode; parent: TransformNode["parent"] }[];
         drawn: Mesh[];
+        /** For what the picture draws the part that it is like. */
+        likes: Map<Mesh, Mesh>;
         skeleton: Skeleton;
         names: string;
         /** It is drawn in place of the parts. */
@@ -448,13 +533,15 @@ export function createJoinedBody(
       return mesh;
     };
     const looks = new Map<string, Source[]>(),
-      sides = new Map<boolean, Source[]>();
+      sides = new Map<boolean, Source[]>(),
+      likes = new Map<Mesh, Mesh>();
     for (const source of sources) {
       const { mesh } = source,
         key = JSON.stringify([
           finishOf(mesh.material),
           kindsOf(mesh),
-          [mesh.hasVertexAlpha, mesh.useVertexColors, mesh.renderingGroupId],
+          solidRow(mesh.material) === undefined && mesh.hasVertexAlpha,
+          [mesh.useVertexColors, mesh.renderingGroupId],
           [mesh.receiveShadows, mesh.layerMask, mesh.alphaIndex],
           mesh.sideOrientation,
         ]);
@@ -471,9 +558,13 @@ export function createJoinedBody(
         first,
         dark(first.material) ? "picture" : "lamp",
       );
-      mesh.material = first.material;
+      const common = solidRow(first.material) !== undefined;
+      likes.set(mesh, first);
+      mesh.material = common
+        ? solidMaterial(first.material as PBRMaterial)
+        : first.material;
       mesh.sideOrientation = first.sideOrientation;
-      mesh.hasVertexAlpha = first.hasVertexAlpha;
+      mesh.hasVertexAlpha = !common && first.hasVertexAlpha;
       mesh.useVertexColors = first.useVertexColors;
       mesh.receiveShadows = first.receiveShadows;
       mesh.layerMask = first.layerMask;
@@ -500,9 +591,11 @@ export function createJoinedBody(
         material: mesh.material,
         geometry: mesh.geometry,
         triangles: mesh.getTotalIndices(),
+        paint: paintOf(mesh.material),
       })),
       held: joints.held,
       drawn,
+      likes,
       skeleton: joints.skeleton,
       names: "",
       shown: false,
@@ -511,12 +604,10 @@ export function createJoinedBody(
   /** Until its shaders are there the parts go on, unless they lack something themselves. */
   function show() {
     if (!now) return;
-    const { drawn, sources } = now;
+    const { drawn, sources, likes } = now;
     const ready = (mesh: Mesh) => {
-      if (!inPicture(mesh)) return true;
-      const { mesh: like } = sources.find(
-        (part) => part.material === mesh.material,
-      )!;
+      const like = likes.get(mesh);
+      if (!like) return true;
       // The passes hear of it when it is drawn. Which shader it takes hangs on its lights.
       mesh.lightSources.splice(0, Infinity, ...like.lightSources);
       return mesh.isReady(true) || !like.isReady(true);
@@ -536,12 +627,13 @@ export function createJoinedBody(
   /** Whether each part is still what was joined. */
   const holds = ({ sources, held }: NonNullable<typeof now>) =>
     sources.every(
-      ({ mesh, material, geometry, triangles }) =>
+      ({ mesh, material, geometry, triangles, paint }) =>
         !mesh.isDisposed() &&
         mesh.material === material &&
         mesh.geometry === geometry &&
         mesh.getTotalIndices() === triangles &&
         mesh.visibility === 1 &&
+        (!paint || still(material as PBRMaterial, paint)) &&
         mesh.isEnabled(),
     ) && held.every(({ node, parent }) => node.parent === parent);
 
