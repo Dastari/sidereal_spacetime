@@ -299,7 +299,24 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     const pings = createSensorPings(scene);
     const failed = harness.failures.length,
       stages = stagesCompiled();
-    await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
+    // The harness has no render loop. Each poll is one preparation frame.
+    let frame = 0,
+      previous = stages;
+    const perFrame: number[] = [];
+    vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+    await expect
+      .poll(
+        () => {
+          frame++;
+          const done = pings.prepare();
+          perFrame.push(stagesCompiled() - previous);
+          previous = stagesCompiled();
+          return done;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(Math.max(...perFrame)).toBe(2); // vertex and fragment of one program
     expectClean(harness.failures.slice(failed), "sensor ping");
     // The front, the hologram, and what answers: alone and as copies.
     expect(stagesCompiled() - stages).toBe(10);

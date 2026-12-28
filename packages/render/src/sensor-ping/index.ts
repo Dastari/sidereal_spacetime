@@ -1,3 +1,4 @@
+import { shaderBudget } from "../shader-budget";
 import { useNativeShaders } from "../native-shaders";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
@@ -404,10 +405,15 @@ export function createSensorPings(scene: Scene) {
     fog.fade.fill(0);
     return true;
   }
+  // Synchronous WebGL can report ready on the very call that built the
+  // program. Yield before trying another variant or drawing the samples.
+  const budget = shaderBudget(scene);
+  const prepared = (material: ShaderMaterial, mesh: Mesh, copies = false) =>
+    !budget.built() && material.isReady(mesh, copies) && !budget.built();
   const ready = () =>
     !!made &&
-    made.frontLook.isReady(made.front) &&
-    (!made.hologram || made.hologram.isReady(made.sheet));
+    prepared(made.frontLook, made.front) &&
+    (!made.hologram || prepared(made.hologram, made.sheet));
   /** A thing of each sort that Babylon has a shader of its own for: alone, a copy, and many in one. */
   function samples(look: ShaderMaterial) {
     const [alone, model, many] = ["alone", "model", "many"].map((name) => {
@@ -430,9 +436,9 @@ export function createSensorPings(scene: Scene) {
     }
     return {
       ready: () =>
-        look.isReady(alone, false) &&
-        look.isReady(model, true) &&
-        look.isReady(many, true),
+        prepared(look, alone) &&
+        prepared(look, model, true) &&
+        prepared(look, many, true),
       show: () => {
         for (const mesh of shown) mesh.setEnabled(true);
         return shown;
