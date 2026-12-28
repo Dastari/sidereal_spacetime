@@ -34,7 +34,7 @@ export async function record(params: URLSearchParams, audit: boolean) {
     },
     {
       ...options,
-      blocksCameraInput: () => true,
+      blocksCameraInput: () => !audit,
       webgpuAsyncPipelines: params.get("next") === "1",
       onLoadError: (message) => {
         window.__error = message;
