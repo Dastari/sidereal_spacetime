@@ -409,7 +409,7 @@ async function run(players: Player[], waiting = 0) {
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
   });
-  await sleep(60000);
+  await sleep(180000);
   const end = performance.now();
   done = true;
   const shots = fight?.stop();
@@ -589,7 +589,7 @@ async function run(players: Player[], waiting = 0) {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
-    "Timed over one minute. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
+    "Timed over three minutes. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +

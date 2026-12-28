@@ -5,7 +5,7 @@ on:
       players:
         description: Player count (2 is for the scene battle, how soon a hit shows; station is 40 and 60, and 40 also repeats with 20 waiting)
         type: choice
-        options: [all, station, "2", "12", "20", "40", "50", "60", "100", "200"]
+        options: [all, renewal, station, "2", "12", "20", "40", "50", "60", "100", "200"]
         default: all
       scene:
         description: Scene (fights is 20 people shooting in one hall, and 12 ships between rocks)
@@ -42,7 +42,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        players: ${{ fromJSON(inputs.scene == 'fights' && '[0]' || inputs.players == 'all' && '[50,100,200]' || inputs.players == 'station' && '[40,60]' || format('[{0}]', inputs.players)) }}
+        players: ${{ fromJSON(inputs.scene == 'fights' && '[0]' || inputs.players == 'all' && '[50,100,200]' || inputs.players == 'renewal' && '[100,200]' || inputs.players == 'station' && '[40,60]' || format('[{0}]', inputs.players)) }}
         scene: ${{ fromJSON(inputs.scene == 'fights' && '["hall","battle"]' || inputs.scene == 'all' && '["atrium","space","mixed"]' || format('["{0}"]', inputs.scene)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
