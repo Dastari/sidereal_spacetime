@@ -31,6 +31,8 @@ import {
   GlowShape,
   type GlowQuad,
 } from "../station-docking/glow";
+import { dotsPerMetre } from "../screen-detail";
+import { addFarSteps, gateStep, showStep } from "./far-steps";
 import { createRingLight, repeatRing, ringBody } from "./ring";
 import {
   copyOf,
@@ -256,25 +258,44 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
           at: [glow.at[0], glow.at[1] + along, glow.at[2]],
         });
   }
-  const ring = ringed?.build("jump-gate-ring", scene);
-  still?.setEnabled(false);
-  ring?.setEnabled(false);
+  const ring = ringed?.build("jump-gate-ring", scene),
+    meshes = [still, ring].filter((mesh) => mesh !== undefined);
+  for (const mesh of meshes) mesh.setEnabled(false);
+  const reachOf = (mesh?: Mesh) => {
+      const { minimum, maximum } = mesh?.getBoundingInfo() ?? NOWHERE;
+      return Math.max(
+        Math.hypot(minimum.x, minimum.z),
+        Math.hypot(maximum.x, maximum.z),
+      );
+    },
+    along = Math.max(0, ...(rings ?? []).map(Math.abs));
+  let thinned: Promise<void> | undefined;
   return {
     glows,
+    /** How far its parts stand from its middle, metres. */
+    reach: Math.max(reachOf(still), reachOf(ring) + along),
+    /** Makes its versions for far away, once. */
+    thinOut: (pause: () => Promise<void>) =>
+      (thinned ??= (async () => {
+        for (const mesh of meshes) await addFarSteps(mesh, pause);
+      })()),
     /** The same triangles again, in the paints of the faction. */
     copy(
       root: TransformNode,
       { solid }: ReturnType<typeof createStationMaterials>,
     ) {
-      if (still) copyOf(still, root, solid);
-      if (rings && ring) repeatRing(copyOf(ring, root, solid), rings);
+      const copies = meshes.map((mesh) => copyOf(mesh, root, solid));
+      for (const copy of copies) showStep(copy, 0);
+      if (rings && ring) repeatRing(copies.at(-1)!, rings);
+      return copies;
     },
     dispose() {
-      still?.dispose();
-      ring?.dispose();
+      for (const mesh of meshes) mesh.dispose();
     },
   };
 }
+
+const NOWHERE = { minimum: Vector3.Zero(), maximum: Vector3.Zero() };
 
 /** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. Ships keep right: the
  * lamps on the right show the way in, those on the left the way out. Nobody goes in at the back. */
@@ -320,6 +341,8 @@ export function createJumpGates(
 ) {
   interface Entry {
     key: string;
+    /** Of its shape. */
+    shape: string;
     root: TransformNode;
     light: ReturnType<typeof createCurtain>;
     lights: ReturnType<typeof createGlowMesh>;
@@ -330,6 +353,10 @@ export function createJumpGates(
     /** It was in the picture. */
     seen?: boolean;
     pods?: ReturnType<typeof createPods>;
+    /** Its solid parts, how far they reach, and which step of them is shown (`far-steps.ts`). */
+    parts: readonly Mesh[];
+    reach: number;
+    step: number;
     dispose(): void;
   }
   interface Shape {
@@ -457,7 +484,8 @@ export function createJumpGates(
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
       glow = createStationGlow(scene, root, options.glow);
-    solids.copy(root, materials);
+    const { reach } = solids,
+      parts = solids.copy(root, materials);
     glow.set([
       stationGlowCards(
         [...solids.glows, ...(pods?.glows ?? [])],
@@ -466,6 +494,7 @@ export function createJumpGates(
     ]);
     return {
       key: keyOf(state),
+      shape: shapeKey(state, look),
       root,
       light,
       lights,
@@ -473,6 +502,9 @@ export function createJumpGates(
       glow,
       built: false,
       pods,
+      reach,
+      parts,
+      step: 0,
       dispose() {
         glow.dispose();
         lights.dispose();
@@ -483,16 +515,24 @@ export function createJumpGates(
     };
   }
   /** Small on the screen: the far version. */
-  function detail({ pods, root }: Entry): boolean {
-    const camera = scene.activeCamera;
-    if (!pods || !camera) return false;
+  function detail(entry: Entry): boolean {
+    const { pods, root, parts, reach } = entry,
+      camera = scene.activeCamera;
+    if (!camera) return false;
+    const away = Vector3.Distance(camera.globalPosition, root.position);
+    entry.step = gateStep(dotsPerMetre(scene, away - reach), entry.step);
+    let changed = false;
+    for (const part of parts) if (showStep(part, entry.step)) changed = true;
+    if (!pods) return changed;
     const px = projectedRadiusPx(
       PODS_M,
-      Vector3.Distance(camera.globalPosition, root.position),
+      away,
       camera.fov,
       scene.getEngine().getRenderHeight(),
     );
-    return pods.showFar(px < (pods.isFar() ? PODS_NEAR_PX : PODS_FAR_PX));
+    return (
+      pods.showFar(px < (pods.isFar() ? PODS_NEAR_PX : PODS_FAR_PX)) || changed
+    );
   }
   /** Lamps run towards the gate on the way in, and away from it on the way out. */
   function shine(
@@ -549,6 +589,7 @@ export function createJumpGates(
       made.built = true;
       if (entries.get(state.id) === made)
         enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
+      void shapes.get(made.shape)?.solids.thinOut(nextFrame);
     });
     return made;
   }
