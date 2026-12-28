@@ -58,8 +58,22 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
             "ParticleSystem",
             "GPUParticleSystem",
           ].includes(name)
-        )
-          record(name);
+        ) {
+          const options =
+            args[
+              name === "ShaderMaterial" ? 3 : name === "PostProcess" ? 2 : 0
+            ];
+          if (
+            !t.isObjectExpression(options) ||
+            !options.properties.some(
+              (prop) =>
+                t.isObjectProperty(prop) &&
+                nameOf(prop.key) === "shaderLanguage",
+            ) ||
+            !text.includes("ShaderLanguage.WGSL")
+          )
+            record(name);
+        }
         if (
           (["PBRMaterial", "StandardMaterial"].includes(name) && args[2]) ||
           (name === "Layer" && args[5])
@@ -147,13 +161,10 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
         "prefab-ship/orbital-lighting",
         "selection-silhouette",
         "sensor-ping/index",
-        "ship-activation-batch",
         "station-docking/glow",
         "station-factory/plan",
         "station/glow-cards",
         "station/surround",
-        "weapon-feel/batch",
-        "weapon-feel/batch",
         "world-screens/screen-material",
         "world-screens/screen-material",
       ],

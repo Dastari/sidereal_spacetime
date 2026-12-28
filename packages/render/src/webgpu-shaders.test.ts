@@ -83,6 +83,7 @@ import type { SurfaceGeometry } from "./environment/planet-terrain";
 import { applyNativeGeology } from "./environment/reviewed-native/native-geology";
 
 import { createCombatBatch } from "./ship-activation-batch";
+import { createFeelBatch } from "./weapon-feel/batch";
 import { createFeelPlayer } from "./weapon-feel/player";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -933,7 +934,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     }
   });
 
-  it("compiles cold finishes, lava, the animated instruments and stage fade without requesting translators", async () => {
+  it("compiles the native plugins and weapon batches without requesting translators", async () => {
     // Babylon caches by defines rather than language. Use a fresh engine for the experiment.
     const native = await createWebGPUShaderHarness();
     const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
@@ -956,6 +957,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         expect(host.shaderLanguage).toBe(ShaderLanguage.WGSL);
         await host.forceCompilationAsync(mesh);
       }
+      const beforeWeapons = native.modules.length;
+      const combat = createCombatBatch(scene);
+      const feel = createFeelBatch(scene, new TransformNode("ship", scene), {
+        soft: 1,
+        solid: 1,
+      });
+      for (const mesh of [combat.mesh, ...feel.meshes])
+        await mesh.material!.forceCompilationAsync(mesh);
+      expect(native.modules.length - beforeWeapons).toBe(6);
       expect(load).not.toHaveBeenCalled();
       expect(native.glslStages.count).toBe(0);
       const text = native.modules.join("\n");
