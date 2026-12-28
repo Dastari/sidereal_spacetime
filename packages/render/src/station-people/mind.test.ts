@@ -96,3 +96,19 @@ it("always finds something to do, on a chair too", () => {
           expect(mind.step(0.1, { people: [], busy: false }).job).toBeTruthy();
       }
 });
+
+it("two of the same trade do not all do the same three things", () => {
+  const jobsOf = (id: string, trade: "watch" | "visitor") => {
+    const mind = createMind({ id, manner: "dry", trade }),
+      jobs = new Set<string>();
+    for (let t = 0; t < 900; t += 0.1)
+      jobs.add(mind.step(0.1, { people: [], busy: false }).job);
+    return jobs;
+  };
+  for (const trade of ["watch", "visitor"] as const) {
+    const all = Array.from({ length: 8 }, (_, i) => jobsOf("p" + i, trade));
+    for (const jobs of all) expect(jobs.size).toBeGreaterThanOrEqual(6);
+    expect(new Set(all.map((jobs) => [...jobs].sort().join())).size).toBe(8);
+    expect(new Set(all.flatMap((jobs) => [...jobs])).size).toBeGreaterThan(10);
+  }
+});

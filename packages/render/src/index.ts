@@ -112,6 +112,7 @@ import {
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
 import { createCabinLife } from "./cabin-life";
+import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -2933,29 +2934,37 @@ async function buildWorld(
         )
       : undefined;
   let shipCargo = mountCargo();
-  const mountRacks = () =>
-    options.construction && prefabBinding
-      ? createShipRacks(
-          scene,
-          vesselRoot,
-          {
-            shipId: options.construction.instanceId,
-            deckId: options.construction.deckId,
-            floor: walkingElevation,
-            doc: prefabBinding.doc,
-            catalog: prefabBinding.catalog,
-          },
-          {
-            loaded: lighting.addActor,
-            changed() {
-              invalidateStaticMaterials(scene);
-              fastSnapshot?.invalidate();
-              flightActiveSet.invalidate();
-              antialiasing.resetHistory();
-            },
-          },
-        )
-      : undefined;
+  const mountRacks = () => {
+    if (!options.construction || !prefabBinding) return undefined;
+    const deck = {
+        shipId: options.construction.instanceId,
+        deckId: options.construction.deckId,
+        floor: walkingElevation,
+        doc: prefabBinding.doc,
+        catalog: prefabBinding.catalog,
+      },
+      hooks = {
+        loaded: lighting.addActor,
+        changed() {
+          invalidateStaticMaterials(scene);
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+      },
+      racks = createShipRacks(scene, vesselRoot, deck, hooks),
+      cupboards = createShipCupboards(scene, vesselRoot, deck, hooks);
+    return {
+      update(...now: Parameters<typeof racks.update>) {
+        racks.update(...now);
+        cupboards.update(now[2] && now[1] === deck.deckId);
+      },
+      dispose() {
+        racks.dispose();
+        cupboards.dispose();
+      },
+    };
+  };
   let shipRacks = mountRacks();
   const magazineStock = createMagazineStock();
   const mountCabinLife = () =>
@@ -3832,6 +3841,18 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    /** Where the body is drawn: at a hull it leans in, away from its place. */
+    const bodyPlace = () => {
+      const at = avatar.getAbsolutePosition(),
+        chest = eva?.upright && crew?.joints.get("chest");
+      if (!chest) return at;
+      // With hands at work the opening shows them and the trunk.
+      const { x, z } = chest.getAbsolutePosition(),
+        hands = workShown?.at;
+      return hands
+        ? new Vector3((x + hands.x) / 2, at.y, (z + hands.z) / 2)
+        : new Vector3(x, at.y, z);
+    };
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
@@ -3841,7 +3862,7 @@ async function buildWorld(
           roomsPresented: vesselPresented,
           away: !!focusedBodyId || !!freePose,
         })
-          ? avatar.getAbsolutePosition()
+          ? bodyPlace()
           : undefined,
         camera.globalPosition,
         dt,
@@ -3862,7 +3883,7 @@ async function buildWorld(
               pad?.openM,
             )
           : undefined,
-        !!eva,
+        !!eva && (eva.upright ? "upright" : "flat"),
         buildRoom && vesselPresented && state.interior && !eva
           ? buildArea(
               shipRoot,

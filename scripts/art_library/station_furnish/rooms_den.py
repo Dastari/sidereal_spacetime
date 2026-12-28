@@ -353,15 +353,16 @@ def plant():
     r.put("drum.cable", 0.9, 4.8, 14, AMBER)
     r.put("cart.tool", 6.6, 10.8, 120, RED)
     r.wall("w", 8.0, ["bench.work.3"], gap=0)
-    r.wall("e", 9.0, ["locker.row.2"], RED, gap=0)
+    # On a wall that is never cut away before the camera: one has to see what one opens.
+    r.wall("n", 6.2, ["locker.row.2"], RED, gap=0)
     r.put("den.engine", 4.5, 1.0, 0, RED)
     r.put("den.hose.floor.3", 8.7, 11.4, 0)
     r.put("den.hose.floor.3", 6.4, 7.0, 70)
-    hang(r, "n", (("den.tube.amber", 6.4), ("den.cables.3", 9.0), ("junk.soot", 10.9), ("den.cagelamp.red", 11.2), ("den.cagelamp.amber", 16.8)))
+    hang(r, "n", (("den.cables.3", 9.0), ("junk.soot", 10.9), ("den.cagelamp.red", 11.2), ("den.cagelamp.amber", 16.8)))
     hang(r, "w", (("den.tube.amber", 6.4), ("den.string.4", 9.5), ("den.cagelamp.red", 12.2)))
     hang(r, "e", (("den.tube.amber", 6.0), ("den.string.4", 10.0), ("den.cagelamp.cold", 12.7)))
     r.put("den.lamp.cold", 11.7, 12.9, 330)
-    r.put("den.mattress", 6.6, 12.4, 0)
+    r.put("den.mattress", 16.8, 9.4, 90)
     junk(r, ("junk.cables", 9.4, 10.2, 0), ("junk.oil", 11.0, 11.4, 0), ("junk.oil", 6.0, 5.0, 40), ("junk.cans", 3.0, 5.4, 0), ("junk.scrap.s", 16.6, 12.8, 0), ("scatter.a", 4.4, 9.4, 0), ("junk.leak", 12.6, 5.0, 0))
     r.person("crew.b", 9.6, 11.6, 180)
     return r
@@ -380,13 +381,14 @@ def lobby(red):
         r.put("crate.stack.a", 12.7, 2.2, 0, DARK)
         if not red:
             r.put("barrel.4", 1.1, 1.1, 0, RED)
-        r.wall("s", 6.0, ["locker.row.2"], RED, gap=0)
-        hang(r, "n", (("den.cables.3", 6.0), ("den.string.4", 10.4), (f"den.cagelamp.{glow}", 12.8)) if red else (("den.noise.4", 4.2), ("den.cagelamp.amber", 12.8), ("den.cagelamp.cold", 7.0)))
+        # Where the camera sees it: in the other lobby this wall is cut away.
+        r.wall("n" if red else "s", 4.5 if red else 6.0, ["locker.row.2"], RED, gap=0)
+        hang(r, "n", (("den.string.4", 10.4), (f"den.cagelamp.{glow}", 12.8)) if red else (("den.noise.4", 4.2), ("den.cagelamp.amber", 12.8), ("den.cagelamp.cold", 7.0)))
         hang(r, "e", ((f"den.tube.{glow}", 1.5),))
         hang(r, "w", ((f"den.cagelamp.{glow}", 1.0), ("den.cagelamp.cold", 10.9)))
         hang(r, "s", ((f"den.tube.{glow}", 9.4), ("den.notice.2", 4.0), ("den.cagelamp.cold", 5.6)))
-        r.put("den.lamp." + glow, 4.7, 10.9, 340)
-        junk(r, ("heap.wall.3", 10.4, 0.7, 180), ("junk.bags", 5.8, 11.2, 0), ("junk.tracks", 5.0, 6.2, 0), ("scatter.a", 5.0, 5.2, 0), ("scatter.b", 7.0, 4.0, 60), ("junk.cans", 4.6, 9.0, 0), ("junk.oil", 11.0, 4.0, 0), ("junk.leak", 3.2, 3.4, 0))
+        r.put("den.lamp." + glow, 4.2 if red else 4.7, 9.9 if red else 10.9, 340)
+        junk(r, ("heap.wall.3", 10.4, 0.7, 180), ("junk.bags", *((6.0, 1.0) if red else (5.8, 11.2)), 0), ("junk.tracks", 5.0, 6.2, 0), ("scatter.a", 5.0, 5.2, 0), ("scatter.b", 7.0, 4.0, 60), ("junk.cans", 4.6, 9.0, 0), ("junk.oil", 11.0, 4.0, 0), ("junk.leak", 3.2, 3.4, 0))
         return r
 
     return make

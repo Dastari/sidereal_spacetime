@@ -9,8 +9,11 @@ import { publishStationPlan } from "./developer-draft-station";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { pilotedShip } from "./pilot-test-support";
+import { berthAhead, berthBehind } from "./ship-dock-pilot";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { poseOf } from "./station-plan-host";
+import { stationToWorld } from "@sidereal/sim/station-docking";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -69,13 +72,14 @@ function near(
         ...{ sequence: ship.next(), operationId: id() },
       }),
     );
-  /** Another ship stands where this one flies to. */
-  const other = () => {
+  /** Another ship stands where this one flies to, or in front of its berth. */
+  const other = (front?: readonly [number, number]) => {
     const { shipId: otherId } = ship.enterPlayer(
         ship.connectDevPlayer(`${subject}-other`),
         "Other",
       ),
-      { goalX: x, goalY: y } = db.shipAutopilot.shipId.find(shipId)!;
+      order = db.shipAutopilot.shipId.find(shipId)!,
+      [x, y] = front ?? [order.goalX, order.goalY];
     ship.operator((ctx) => {
       const at = shipMotionOf<ShipMotionRow>(ctx.db, otherId)!,
         { cellX, cellY } = spatialCell({ x, y });
@@ -85,9 +89,15 @@ function near(
       });
     });
   };
+  /** Where every ship of this berth stands before it goes in. */
+  const front = () => {
+    const { host, run } = berthBehind({ db } as never, shipId)!;
+    return stationToWorld(poseOf(host), run.front);
+  };
+  const way = () => berthAhead({ db } as never, shipId)!;
   return {
     ...ship,
-    ...{ id, ask, dock, undock, other },
+    ...{ way, id, ask, dock, undock, other, front },
     claim: () => db.stationBerthClaim.shipId.find(shipId),
     order: () => db.shipAutopilot.shipId.find(shipId),
     /** Steps until this holds, and says after how many seconds. */
@@ -140,7 +150,7 @@ test("a loaded ship flies to its berth by itself, also with nobody in the seat",
   expect(ship.undock).toThrow();
   ship.until(() => !!ship.claim()?.collarOut, 40);
   ship.helm(true);
-  const at = ship.motion();
+  const front = ship.front();
   ship.undock();
   ship.helm(false);
   expect(ship.claim()).toMatchObject({ phase: "releasing" });
@@ -148,7 +158,8 @@ test("a loaded ship flies to its berth by itself, also with nobody in the seat",
   expect(ship.order()!.reason).toBe("Clear of the station");
   const end = ship.motion();
   expect(end).toMatchObject({ vx: 0, vy: 0, omega: 0 });
-  expect(Math.hypot(end.x - at.x, end.y - at.y)).toBeGreaterThan(60);
+  // Not where the next ship has to stand for this berth (#2479).
+  expect(Math.hypot(end.x - front[0], end.y - front[1])).toBeGreaterThan(50);
   expect(ship.claim()).toBeFalsy();
 }, 180_000);
 
@@ -171,13 +182,49 @@ test("it also flies to a landing pad, waits below until the pad is up, and flies
   expect(ship.claim()).toBeFalsy();
 }, 180_000);
 
+test("ships that stand where it lines up and where it is let go do not close the gate (#2479)", () => {
+  const ship = near("gate-taken", "P2"),
+    way = () => berthBehind({ db: ship.db } as never, ship.shipId)!,
+    world = (p: readonly [number, number]) =>
+      stationToWorld(
+        poseOf(ship.db.stationPlanHost.stationId.find(STATION)!),
+        p,
+      );
+  ship.ask();
+  ship.dock();
+  // Somebody stands exactly where it has to line up for the gate.
+  const [gateX, gateY] = [ship.order()!.legX!, ship.order()!.legY!],
+    run = ship.way().run,
+    line = world([
+      run.gate!.at[0] - run.gate!.dir[0] * run.gate!.beforeM,
+      run.gate!.at[1] - run.gate!.dir[1] * run.gate!.beforeM,
+    ]);
+  expect(Math.hypot(gateX - line[0], gateY - line[1])).toBeCloseTo(
+    run.gate!.beforeM,
+  );
+  ship.other(line);
+  ship.until(() => !!ship.claim()?.collarOut, 400);
+
+  // And the best place to be let go is taken.
+  const taken = world(way().run.away[0]!),
+    front = ship.front();
+  ship.undock();
+  ship.other(taken);
+  ship.until(() => !ship.order()!.active, 200);
+  expect(ship.order()!.reason).toBe("Clear of the station");
+  const { x, y } = ship.motion();
+  for (const p of [taken, front, line])
+    expect(Math.hypot(x - p[0], y - p[1])).toBeGreaterThan(24);
+}, 240_000);
+
 test("on the way out it waits for a ship before it, and a flight key takes over", () => {
   const ship = near("undock-blocked", "N2");
   ship.ask();
   ship.dock();
   ship.until(() => !!ship.claim()?.collarOut, 300);
+  const front = ship.front();
   ship.undock();
-  ship.other();
+  ship.other(front);
   ship.until(() => ship.order()!.stage === "Waiting", 30);
   const { x, y } = ship.motion();
   ship.stepWorldTicks(200);

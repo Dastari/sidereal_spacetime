@@ -374,6 +374,7 @@
       "name": "Cabin 2",
       "code": "2-M7",
       "access": "public",
+      "lockers": { "cabin-2/locker.row.2-1": { "grade": 1, "stock": "food" } },
       "storeys": 1,
       "factionId": "riftjack",
       "mood": {
@@ -429,6 +430,9 @@
       "name": "Plant room",
       "code": "2-W1",
       "access": "staff",
+      "area": "restricted",
+      "lockGrade": 2,
+      "lockers": { "plant/locker.row.2-1": { "grade": 3, "stock": "repair" } },
       "storeys": 1,
       "factionId": "riftjack",
       "mood": {
@@ -448,6 +452,9 @@
       "name": "Hangar lobby",
       "code": "2-F6",
       "access": "public",
+      "lockers": {
+        "hangar-lobby/locker.row.2-1": { "grade": 2, "stock": "ammo" }
+      },
       "storeys": 1,
       "factionId": "riftjack",
       "mood": {
@@ -552,6 +559,9 @@
       "name": "Hangar lobby",
       "code": "2-F7",
       "access": "public",
+      "lockers": {
+        "hangar-lobby-east/locker.row.2-1": { "grade": 1, "stock": "food" }
+      },
       "storeys": 1,
       "factionId": "riftjack",
       "mood": {

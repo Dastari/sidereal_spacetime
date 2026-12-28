@@ -12,7 +12,15 @@ import { layDown, loadGroundItem } from "../ground-items";
 import { loadHandover, type LoadBearer } from "../load-handover";
 import { loadFreight } from "../ship-cargo";
 import { createHands, type Hands, type Side } from "../station-people/hands";
-import { createReach } from "./crew-work";
+import { openings, type OpenedHere } from "../openings";
+import {
+  blendPose,
+  wayInto,
+  wayOnto,
+  type LoadPose,
+  type WayIn,
+} from "./crew-stow";
+import { createReach, type VoxelCrewWork } from "./crew-work";
 
 /** What somebody has in the arms, as the server says it. */
 export interface CrewLoadState {
@@ -73,9 +81,38 @@ const DOWN_S = 0.24,
   FALL_S = 0.26,
   /** So long it stays in the picture at most, until the deck has its model. */
   LATE_S = 2,
-  /** Into a storage: so long, and so far ahead of the chest, metres. */
-  STOW_S = 0.5,
-  STOW_M = 0.55;
+  /** Into a storage that nobody knows the place of: so long, and so far ahead of the chest, metres. */
+  AWAY_S = 0.5,
+  AWAY_M = 0.55;
+/** Into a crate, seconds from the start: over its edge, down, and the hands off it. Out of it the same
+ * way back, once the lid is up. */
+const STOW = { over: [0.14, 0.6], down: [0.66, 1.16], off: 1.2 } as const,
+  FETCH = { up: [0.34, 0.86], back: [0.86, 1.28], shut: 0.98 } as const;
+/** The same through an open front: in, and only then down to its floor. */
+const SHELVE = { down: [0.66, 1.5], off: 1.54 } as const,
+  UNSHELVE = { up: [0.4, 1.2], back: [1.2, 1.62], shut: 1.36 } as const,
+  /** The part of the way that is through the front. */
+  IN = 0.62;
+/** One goes down only while it is behind the front, seconds. */
+const INSIDE = { stow: 1, fetch: 0.74 } as const;
+/** The way from before the storage to its place there. */
+const passing = ({ over, inside, held }: WayIn, k: number, to: LoadPose) =>
+  !held
+    ? blendPose(over, inside, smooth(k), to)
+    : k < IN
+      ? blendPose(over, held, smooth(k / IN), to)
+      : blendPose(held, inside, smooth((k - IN) / (1 - IN)), to);
+/** So far the lid must be open before anything goes through. */
+const CLEAR_OF_LID = 0.8;
+/** A lid that was opened for a load which never came shuts again after this, seconds. */
+const IN_VAIN_S = 1.8;
+/** Whoever is further from where it began than this has walked away, metres. */
+const LEFT_M = 0.35;
+/** An edge below this over the floor is reached from one knee, metres. */
+const KNEEL_M = 0.62;
+const along = (t: number, [from, to]: readonly [number, number]) =>
+    Math.min(1, Math.max(0, (t - from) / (to - from))),
+  part = (t: number, over: readonly [number, number]) => smooth(along(t, over));
 /** Somebody comes into sight who has carried it for a while. */
 const OLD_M = 3;
 const smooth = (n: number) => {
@@ -141,7 +178,7 @@ async function loadModel(
   };
 }
 
-type Phase = "wait" | "take" | "hold" | "put" | "stow";
+type Phase = "wait" | "take" | "hold" | "put" | "away" | "stow" | "fetch";
 interface Carried {
   load: CrewLoadState;
   abort: AbortController;
@@ -161,6 +198,10 @@ interface Carried {
   gone: number;
   /** The deck may draw it from the next picture on. Until then it stays in this one. */
   over?: boolean;
+  /** The way into a storage or out of it, the lid, and where the body was when it began. */
+  way?: WayIn;
+  opened?: OpenedHere;
+  stood?: Vector3;
 }
 
 /**
@@ -195,6 +236,18 @@ export function createCrewLoad(
       root.computeWorldMatrix(true).invertToRef(inverse),
     ).y;
   const stands = chestY();
+  const here = (): LoadPose => ({
+      at: new Vector3(),
+      turn: new Quaternion(),
+      scale: 1,
+    }),
+    inHands = here(),
+    between = here();
+  /** The storage that the hands go to next, opened before the load is on its way. */
+  let ahead:
+    | { work: VoxelCrewWork; opened?: OpenedHere; s: number; used?: boolean }
+    | undefined;
+  let lean = 0;
   let visible = true,
     now: Carried | undefined,
     /** Between the turns of a quarter circle, the one that is nearest to how it lay. */
@@ -202,6 +255,7 @@ export function createCrewLoad(
 
   const clear = (c: Carried) => {
     c.abort.abort();
+    c.opened?.release();
     c.bearer?.release();
     c.drawn?.();
     c.model?.dispose();
@@ -266,9 +320,8 @@ export function createCrewLoad(
   };
 
   /** The grips on the box where it is now. */
-  function gripsOn(c: Carried): Hands {
-    const [w, d, h] = c.model!.size,
-      { how } = c.hold!;
+  function gripsOn(c: Carried, how = c.hold!.how): Hands {
+    const [w, d, h] = c.model!.size;
     // The side of the box that shows most to the right of the body, and half its size that way.
     const x = Vector3.Right().rotateByQuaternionToRef(turn, new Vector3()),
       z = Vector3.Forward(true).rotateByQuaternionToRef(turn, new Vector3()),
@@ -315,7 +368,10 @@ export function createCrewLoad(
             place(
               s * (half + 0.035),
               low ? Math.min(h * 0.6, 0.3) : h * 0.42,
-              Math.max(-0.05, deep - 0.16),
+              // Into a front it is pushed by its near end.
+              c.way?.held && c.phase !== "hold"
+                ? deep - 0.03
+                : Math.max(-0.05, deep - 0.16),
             ),
             inverse,
           ),
@@ -339,6 +395,123 @@ export function createCrewLoad(
     return how === "arm" ? { L: hold("L") } : { R: hold("R"), L: hold("L") };
   }
 
+  /** Opens what the hands are going to, at once: a lid takes its time. */
+  function lookAhead(dt: number, place: VoxelCrewWork | undefined) {
+    const kind = place?.kind;
+    if (kind !== "stow" && kind !== "fetch") place = undefined;
+    if (place && place.key !== ahead?.work.key) {
+      ahead?.opened?.release();
+      ahead = {
+        work: place,
+        opened: openings(scene).open(place.at, root.getAbsolutePosition()),
+        s: 0,
+      };
+    }
+    if (!ahead) return;
+    // It may still be on its way into the picture.
+    if (place && !ahead.opened && !ahead.used && ahead.s < 0.3)
+      ahead.opened = openings(scene).open(place.at, root.getAbsolutePosition());
+    ahead.s += dt;
+    if (!place || ahead.s > IN_VAIN_S) {
+      ahead.opened?.release();
+      ahead.opened = undefined;
+      if (!place) ahead = undefined;
+    }
+  }
+  const leftFrom = (stood: Vector3) =>
+    Vector3.Distance(stood, root.getAbsolutePosition()) > LEFT_M;
+  /** The load where the hands have it now, by its middle. */
+  function fromHands() {
+    held(now!);
+    Matrix.ComposeToRef(one, holdTurn, holdAt, local);
+    local.multiplyToRef(root.computeWorldMatrix(true), local);
+    local.decompose(scale, inHands.turn, inHands.at);
+    const up = Vector3.Up().scale(now!.model!.size[2] / 2);
+    inHands.at.addInPlace(up.rotateByQuaternionToRef(inHands.turn, up));
+    return inHands;
+  }
+  /** Into the storage that was named last, or out of it. */
+  function begin(c: Carried, phase: "stow" | "fetch") {
+    c.t = 0;
+    const goal =
+      ahead?.work.kind === phase && !ahead.used && ahead.s < 4
+        ? ahead
+        : undefined;
+    if (!goal) {
+      c.phase = phase === "stow" ? "away" : "hold";
+      return;
+    }
+    goal.used = true;
+    const body = root.getAbsolutePosition(),
+      { turn: as } = fromHands();
+    // The lid may have shut again while the word of the server was on its way.
+    c.opened?.release();
+    c.opened = goal.opened ?? openings(scene).open(goal.work.at, body);
+    goal.opened = undefined;
+    c.way = c.opened
+      ? wayInto(c.opened.opening, c.model!.size, body, as)
+      : wayOnto(goal.work.at, c.model!.size[2], body, as);
+    c.stood = body.clone();
+    c.phase = phase;
+  }
+  /** One step on the way in or out. True when it is over. */
+  function through(c: Carried, dt: number) {
+    const { over, held } = c.way!,
+      { down, off } = held ? SHELVE : STOW,
+      { up, back, shut } = held ? UNSHELVE : FETCH,
+      opening = c.opened?.opening,
+      left = leftFrom(c.stood!),
+      clear = !opening || opening.part() > CLEAR_OF_LID;
+    // Whoever walks away does not leave it hanging in the air.
+    if (left) c.t += dt * 2;
+    let of: LoadPose;
+    if (c.phase === "stow") {
+      if (!clear && c.t <= down[0] + dt) c.t = Math.min(c.t, down[0]);
+      of =
+        c.t < down[0]
+          ? blendPose(fromHands(), over, part(c.t, STOW.over), between)
+          : passing(c.way!, along(c.t, down), between);
+      if (c.t >= off) {
+        c.opened?.release();
+        // It lies in there until the lid is over it.
+        if (!opening || opening.part() < 0.02 || c.t > off + 1) return true;
+      }
+    } else {
+      if (!clear && c.t <= up[0] + dt) c.t = Math.min(c.t, up[0]);
+      of =
+        c.t < up[1]
+          ? passing(c.way!, 1 - along(c.t, up), between)
+          : blendPose(over, fromHands(), part(c.t, back), between);
+      if (c.t > shut) c.opened?.release();
+      if (c.t >= back[1]) {
+        c.phase = "hold";
+        c.way = c.stood = c.opened = undefined;
+      }
+    }
+    // Back to the middle of its underside, in the frame of the body.
+    const foot = Vector3.Down().scale((c.model!.size[2] / 2) * of.scale);
+    foot.rotateByQuaternionToRef(of.turn, foot);
+    Matrix.ComposeToRef(one, of.turn, of.at.add(foot), local);
+    toBody(local.clone(), at, turn);
+    return false;
+  }
+  const leaning = (c: Carried) => {
+    const shelf = !!c.way?.held,
+      busy =
+        c.phase === "stow"
+          ? c.t > (shelf ? SHELVE.down[0] - 0.1 : STOW.over[0]) &&
+            c.t < (shelf ? SHELVE : STOW).off
+          : c.phase === "fetch" &&
+            c.t < (shelf ? UNSHELVE.up[1] - 0.12 : FETCH.back[0]);
+    if (!busy || !c.way || leftFrom(c.stood!)) return 0;
+    const { x, z } = c.way.inside.at,
+      p = root.getAbsolutePosition();
+    return Math.min(
+      shelf ? 0.62 : 0.42,
+      Math.max(0.12, (Math.hypot(x - p.x, z - p.z) - 0.3) * 0.8),
+    );
+  };
+
   return {
     /** The hands are at it or on their way back. */
     get busy() {
@@ -347,6 +520,14 @@ export function createCrewLoad(
     /** Down on the knees for it: at the start of a lift, and at the end of putting it down. */
     get bends() {
       const c = now;
+      if (c?.way && (c.phase === "stow" || c.phase === "fetch"))
+        return (
+          c.way.edgeY - root.getAbsolutePosition().y < KNEEL_M &&
+          (c.phase === "stow"
+            ? c.t > (c.way.held ? INSIDE.stow : STOW.over[0]) &&
+              c.t < (c.way.held ? SHELVE : STOW).off
+            : c.t < (c.way.held ? INSIDE.fetch : FETCH.back[0]))
+        );
       if (!c?.from || c.falls) return false;
       const low = c.from.m[13]! - root.getAbsolutePosition().y < 0.4;
       return (
@@ -356,6 +537,10 @@ export function createCrewLoad(
           : c.phase === "put" && c.t > PUT_S * 0.2)
       );
     },
+    /** How far the trunk leans over a crate, radians. */
+    get lean() {
+      return lean;
+    },
     /** How it is held, once its size is known. */
     get how() {
       return now?.hold?.how;
@@ -363,8 +548,19 @@ export function createCrewLoad(
     step(
       dt: number,
       load: CrewLoadState | undefined,
-      state: { falls: boolean; still: boolean },
+      state: {
+        falls: boolean;
+        still: boolean;
+        /** The storage it goes into or comes out of. */
+        place?: VoxelCrewWork;
+        /** One hand has something else. */
+        oneHand?: boolean;
+      },
     ) {
+      lookAhead(dt, state.still ? undefined : state.place);
+      const leans = now?.way ? leaning(now) : 0;
+      lean += (leans - lean) * (1 - Math.exp((-Math.LN2 * dt) / 0.1));
+      if (lean < 0.002 && !leans) lean = 0;
       if (load && load.key !== now?.load.key) {
         if (now) clear(now);
         start(load);
@@ -381,13 +577,13 @@ export function createCrewLoad(
           // Goods that are nowhere on the deck went into the storage before the body.
           if (
             c.model &&
-            c.phase === "hold" &&
+            (c.phase === "hold" || c.phase === "fetch") &&
             c.load.kind === "item" &&
             !state.falls &&
             !state.still
           )
-            [c.phase, c.t] = ["stow", 0];
-          else if (c.phase !== "stow") {
+            begin(c, "stow");
+          else if (c.phase !== "stow" && c.phase !== "away") {
             // Nothing of it was drawn yet.
             clear(c);
             return hands.step(dt, {}, undefined);
@@ -416,10 +612,13 @@ export function createCrewLoad(
           c.from && !state.still && startAt.length() < OLD_M ? "take" : "hold";
         c.t = 0;
         c.drawn?.();
+        if (!c.from && !state.still && ahead?.work.kind === "fetch")
+          begin(c, "fetch");
       }
       held(c);
       let lead: Hands | undefined,
-        lets = false;
+        lets = false,
+        sized = 1;
       if (c.phase === "take") {
         toBody(c.from!, startAt, startTurn);
         const k = (c.t - DOWN_S) / UP_S;
@@ -456,17 +655,30 @@ export function createCrewLoad(
       } else {
         at.copyFrom(holdAt);
         turn.copyFrom(holdTurn);
-        if (c.phase === "stow") {
-          const k = c.t / STOW_S;
+        if (c.phase === "away") {
+          const k = c.t / AWAY_S;
           if (k >= 1 || state.still) {
             clear(c);
             return hands.step(dt, {}, undefined);
           }
-          at.z -= STOW_M * smooth(k);
+          at.z -= AWAY_M * smooth(k);
+        } else if (c.way) {
+          if (through(c, dt)) {
+            clear(c);
+            return hands.step(dt, {}, undefined);
+          }
+          lets = c.phase === "stow" && c.t >= (c.way?.held ? SHELVE : STOW).off;
+          if (!lets && !(c.stood && leftFrom(c.stood)))
+            lead = gripsOn(
+              c,
+              c.phase === "hold" || state.oneHand ? c.hold.how : "clasp",
+            );
+          lets ||= !lead;
+          sized = between.scale;
         }
       }
-      if (!c.falls && !lets) lead = gripsOn(c);
-      Matrix.ComposeToRef(one, turn, at, local);
+      if (!c.falls && !lets) lead ??= gripsOn(c);
+      Matrix.ComposeToRef(one.scale(sized), turn, at, local);
       local.multiplyToRef(root.getWorldMatrix(), local);
       const parent = c.node.parent as TransformNode | null;
       if (parent) {
@@ -489,6 +701,8 @@ export function createCrewLoad(
     },
     dispose() {
       if (now) clear(now);
+      ahead?.opened?.release();
+      ahead = undefined;
     },
   };
 }

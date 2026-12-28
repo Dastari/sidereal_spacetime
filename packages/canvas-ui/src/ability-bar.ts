@@ -114,21 +114,6 @@ export function drawAbilitySlot(
   });
 }
 
-export const SKILL_NOTE_H = 28;
-/** One line that says what the running skill does. Returns its box. */
-export function drawSkillNote(
-  ui: CanvasUI,
-  left: number,
-  bottom: number,
-  text: string,
-): Rect {
-  const w = Math.min(ui.width - left - 12, textWidth(ui, text, 15) + 26),
-    r = { x: left, y: bottom - SKILL_NOTE_H, w, h: SKILL_NOTE_H };
-  drawSurface(ui, r, { kind: "inset" });
-  drawText(ui, text, r.x + 13, r.y + 6, { size: 15, width: r.w - 24 });
-  return r;
-}
-
 const HELM = { size: 48, gap: 6 } as const;
 /** The room of a full row, for who lays out the screen. */
 export const HELM_ABILITIES = {
