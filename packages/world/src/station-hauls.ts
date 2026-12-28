@@ -48,7 +48,7 @@ import { payHaul } from "./progression";
 import { refreshWorkAt } from "./rules/work";
 import { insertShipStock } from "./ship-cargo-operator";
 import { ownShipsHere } from "./ship-cargo-sale";
-import { crateOnGrid } from "./ship-stores-fit";
+import { crateOnGrid, hasCrateSpace } from "./ship-stores-fit";
 import {
   deliveryId,
   moveStock,
@@ -585,6 +585,17 @@ export function visibleStationHauls(ctx: ReadContext) {
   if (!actor || !seen.shops.some(({ id }) => id === FREIGHT_SHOP_ID)) return [];
   const { stationId } = seen.place,
     ships = ownShipsHere(ctx, actor, stationId);
+  const checked = new Map<string, string>();
+  function refusal(size: ReturnType<typeof crateOf>["sizeClass"]) {
+    if (!ships.length) return "Dock your ship here first";
+    const prior = checked.get(size);
+    if (prior !== undefined) return prior;
+    const reason = ships.some((id) => hasCrateSpace(ctx, id, size))
+      ? ""
+      : "No room on your cargo grid";
+    checked.set(size, reason);
+    return reason;
+  }
   return [
     ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
     ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
@@ -604,6 +615,7 @@ export function visibleStationHauls(ctx: ReadContext) {
     credits: haul.credits,
     deposit: haul.deposit,
     sizeClass: crateOf(haul).sizeClass,
+    refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
     state:
       haul.state === "open"
         ? "open"

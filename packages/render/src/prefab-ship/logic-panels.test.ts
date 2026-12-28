@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import * as library from "./glb-library";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -12,6 +14,51 @@ import {
   createLogicPanels,
   panelMatrix,
 } from "./logic-panels";
+
+test("the housing behind a loaded button shares its winding and still faces out", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const doc = prefabById("fed.s.wren")!,
+    catalog = defaultPrefabComponentCatalog(),
+    root = new TransformNode("ship", scene),
+    primitive = library.extractGlbPrimitive(CreateBox("body", {}, scene))!,
+    load = vi.spyOn(library, "loadGlbGeometry").mockResolvedValue({
+      url: "button.glb",
+      primitives: [primitive],
+      triangles: primitive.triangles,
+      bounds: primitive.bounds,
+    });
+  try {
+    const panels = createLogicPanels(scene, root, doc, catalog);
+    await vi.waitFor(() => expect(panels.meshes()).toHaveLength(2));
+    const [body, housing] = panels.meshes();
+    expect(housing!.sideOrientation).toBe(body!.sideOrientation);
+    const standIn = createLogicPanels(scene, root, doc, catalog, doc.theme, {
+      url: null,
+    })
+      .meshes()
+      .at(-1)!;
+    expect(housing!.getVerticesData("position")).toEqual(
+      standIn.getVerticesData("position"),
+    );
+    expect(housing!.getVerticesData("normal")).toEqual(
+      standIn.getVerticesData("normal"),
+    );
+    const original = standIn.getIndices()!,
+      now = housing!.getIndices()!;
+    expect(now).toHaveLength(original.length);
+    for (let i = 0; i < original.length; i += 3)
+      expect([now[i], now[i + 1], now[i + 2]]).toEqual([
+        original[i],
+        original[i + 2],
+        original[i + 1],
+      ]);
+  } finally {
+    load.mockRestore();
+    engine.dispose();
+  }
+});
 
 test("fleet panels share exterior geometry but isolate state, transforms and removal", () => {
   const engine = new NullEngine();

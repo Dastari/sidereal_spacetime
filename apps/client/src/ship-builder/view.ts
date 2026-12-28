@@ -1,3 +1,4 @@
+import { plannedControls } from "./controls";
 import type {
   DesignerBox,
   DesignerPart,
@@ -542,6 +543,7 @@ export function numberGroups(
   now: PrefabStats,
   shield: { before: PlannedShield; now: PlannedShield },
   station = false,
+  controls?: ReturnType<typeof plannedControls>,
 ): PropertyGroup[] {
   const protects = (
     id: string,
@@ -638,6 +640,14 @@ export function numberGroups(
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
         level("heat", "Heat", now.heatGenerationW, now.heatUsableW),
+        ...(controls
+          ? [
+              {
+                ...plain("controls", "Controls", controls.text),
+                ...(controls.add && { tone: "warning" as const }),
+              },
+            ]
+          : []),
         ...(now.heatUsableW < now.heatDissipationW
           ? [
               {
@@ -809,7 +819,17 @@ export function orderView(
   const place = (p: VesselPiece, ship = design.ship) =>
       roomAt(ship, p) ?? "ON THE HULL",
     left = Object.keys(order.left).length ? order.left : undefined;
+  const controls = plannedControls(design.ship, design.catalog.revision);
   const changes: ChangeItem[] = [
+    ...(!design.ship.station && controls.advice
+      ? [
+          {
+            id: "controls",
+            group: `${controls.text} controls in use`,
+            label: controls.advice,
+          },
+        ]
+      : []),
     ...(design.profile.unbuilt
       ? [
           {

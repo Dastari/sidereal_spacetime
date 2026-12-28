@@ -1,4 +1,5 @@
 import { useNativeShaders } from "../native-shaders";
+import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 
 /**
@@ -181,16 +182,16 @@ export function createSensorPings(scene: Scene) {
     }
     front.alphaIndex = AREA_FOG_ORDER + 0.5;
     sheet.alphaIndex = AREA_FOG_ORDER + 0.4;
+    const native = useNativeShaders(scene);
+    const shaderLanguage = native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
     const material = (
       name: string,
-      source: { vertexSource: string; fragmentSource: string },
+      source: string | { vertexSource: string; fragmentSource: string },
       options: ConstructorParameters<typeof ShaderMaterial>[3],
     ) => {
       const out = new ShaderMaterial(name, scene, source, {
         ...options,
-        shaderLanguage: useNativeShaders(scene)
-          ? ShaderLanguage.WGSL
-          : ShaderLanguage.GLSL,
+        shaderLanguage,
       });
       out.backFaceCulling = false;
       return out;
@@ -201,24 +202,20 @@ export function createSensorPings(scene: Scene) {
       return out;
     };
     const frontLook = clear(
-      material(
-        "sensor-ping-front",
-        useNativeShaders(scene) ? frontShaderWGSL : frontShader,
-        {
-          attributes: ["position", "uv"],
-          uniforms: [
-            ...["world", "viewProjection", "pings", "holds", "hull"],
-            ...["hue", "how", "eye"],
-          ],
-          needAlphaBlending: true,
-        },
-      ),
+      material("sensor-ping-front", native ? frontShaderWGSL : frontShader, {
+        attributes: ["position", "uv"],
+        uniforms: [
+          ...["world", "viewProjection", "pings", "holds", "hull"],
+          ...["hue", "how", "eye"],
+        ],
+        needAlphaBlending: true,
+      }),
     );
     const hologram = able
       ? clear(
           material(
             "sensor-ping-hologram",
-            useNativeShaders(scene) ? hologramShaderWGSL : hologramShader,
+            native ? hologramShaderWGSL : hologramShader,
             {
               attributes: ["position"],
               uniforms: [
@@ -242,30 +239,57 @@ export function createSensorPings(scene: Scene) {
       : undefined;
     front.material = frontLook;
     sheet.material = hologram ?? null;
-    const looks = LOOKS.map((_, i) =>
-        material(
-          `sensor-ping-answer-${i}`,
-          useNativeShaders(scene) ? answerShaderWGSL : answerShader,
-          {
-            attributes: ["position", "normal"],
-            uniforms: ["world", "viewProjection", "look"],
-          },
-        ),
-      ),
-      target =
-        hologram &&
-        new RenderTargetTexture(
-          "sensor-ping-answers",
-          { width: 4, height: 4 },
-          scene,
-          {
-            generateMipMaps: false,
-            type: Constants.TEXTURETYPE_HALF_FLOAT,
-            format: Constants.TEXTUREFORMAT_RGBA,
-            samplingMode: Texture.NEAREST_SAMPLINGMODE,
-            generateDepthBuffer: true,
-          },
-        );
+    const answer = native ? answerShaderWGSL : answerShader;
+    const name = "siderealPingAnswer";
+    Effect.RegisterShader(
+      name,
+      answer.fragmentSource,
+      answer.vertexSource,
+      shaderLanguage,
+    );
+    // ShaderMaterial adds a colour attribute whenever the source mesh has it.
+    // The answer pass reads only position and normal. Share the three effects
+    // prepared below without touching the mesh or its ordinary material.
+    const resolveAnswer: ShaderMaterial["customShaderNameResolve"] = (
+      _name,
+      _uniforms,
+      _buffers,
+      _samplers,
+      defines,
+      attributes,
+    ) => {
+      if (Array.isArray(defines) && attributes) {
+        const flag = defines.indexOf("#define VERTEXCOLOR");
+        const color = attributes.indexOf("color");
+        if (flag >= 0 && color >= 0) {
+          defines.splice(flag, 1);
+          attributes.splice(color, 1);
+        }
+      }
+      return name;
+    };
+    const looks = LOOKS.map((_, i) => {
+      const out = material(`sensor-ping-answer-${i}`, name, {
+        attributes: ["position", "normal"],
+        uniforms: ["world", "viewProjection", "look"],
+      });
+      out.customShaderNameResolve = resolveAnswer;
+      return out;
+    });
+    const target =
+      hologram &&
+      new RenderTargetTexture(
+        "sensor-ping-answers",
+        { width: 4, height: 4 },
+        scene,
+        {
+          generateMipMaps: false,
+          type: Constants.TEXTURETYPE_HALF_FLOAT,
+          format: Constants.TEXTUREFORMAT_RGBA,
+          samplingMode: Texture.NEAREST_SAMPLINGMODE,
+          generateDepthBuffer: true,
+        },
+      );
     if (target) {
       target.clearColor = new Color4(0, 0, 0, 0);
       target.renderParticles = target.renderSprites = false;

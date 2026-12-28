@@ -1,5 +1,5 @@
 import { visiblePipelines } from "./visible-pipelines";
-import { createEntryBeam } from "./entry-beam";
+import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
 import {
   fightDetail,
@@ -39,6 +39,7 @@ import {
 } from "./space-projection";
 import { aimAtPart } from "./aimed-part";
 import { readShipWounds } from "@sidereal/sim/ship-wounds";
+import { createHangarZoom, roomFillsView } from "./hangar-zoom";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
@@ -88,6 +89,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
+import { guardFrames } from "./frame-guard";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 import { createFastSnapshot } from "./fast-snapshot";
 import {
@@ -644,6 +646,7 @@ export type SceneState = {
   combatActions?: readonly CombatActionState[];
   /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
   itemEffects?: readonly BodyEffect[];
+  arrivals?: readonly ArrivalCue[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
@@ -913,6 +916,9 @@ export interface WorldOptions {
   ) => void;
   /** The rooms round the player are built and on the picture. */
   onDeckShown?: (id: string) => void;
+  /** Every picture has failed for a while, or one has come to its end again. The game's own interface is part
+   * of the picture, so whatever is said about it needs a place of its own. */
+  onPictureStuck?: (stuck: boolean) => void;
   /** Pieces that were missing from the ship or station came after all. `setVessel` with
    * the same place builds it again; the one from before stays until then. */
   onVesselOutdated?: () => void;
@@ -2565,6 +2571,8 @@ async function buildWorld(
     createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  /** Puts the camera back that was drawn aside, once. */
+  let kickBack: (() => void) | undefined;
   const fieldJolt = createFieldJolt();
   // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
   const struckBody = (x: number, y: number, shooterId: string) => {
@@ -2864,6 +2872,11 @@ async function buildWorld(
   /** Set on the way in through a hatch, until the deck is on screen. */
   let evaTurnCarried = false;
   let flightZoom = initialFlightZoom;
+  const hangarZoom = createHangarZoom();
+  /** The hangar round the own ship under its shut hatch, and whether the ship was there from the start. */
+  let shutHangar:
+      { room: string; docks: StationDockingState; found: boolean } | undefined,
+    onPad = false;
   // Each view keeps its own wheel setting across transitions.
   let evaZoom = EVA_FLIGHT_ZOOM;
   const playerCamera = createPlayerCameraMotion();
@@ -2960,7 +2973,9 @@ async function buildWorld(
       return;
     }
     if (playerView === "flight") {
-      flightZoom = flightWheelZoom(flightZoom, deltaY, !!constructionFrame);
+      flightZoom = hangarZoom.wheel(flightZoom, (from) =>
+        flightWheelZoom(from, deltaY, !!constructionFrame),
+      );
       return;
     }
     zoom = Math.max(
@@ -3091,7 +3106,7 @@ async function buildWorld(
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
-  let arrival: ReturnType<typeof createEntryBeam> | undefined;
+  const arrivals = createRosterArrivals();
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -3655,7 +3670,23 @@ async function buildWorld(
         x: constructionFrame.centerX,
         y: constructionFrame.centerY,
       };
-    const deckView = playerView === "deck";
+    const deckView = playerView === "deck",
+      flightView = hangarZoom.frame(
+        flightZoom,
+        shutHangar &&
+          roomFillsView(
+            shutHangar.docks.plan,
+            shutHangar.room,
+            shutHangar.docks.pose,
+            {
+              x: displayed.x + deckCentre.x * c - deckCentre.y * s,
+              y: displayed.y + deckCentre.x * s + deckCentre.y * c,
+            },
+            aspect,
+          ),
+        dt,
+        state.reducedMotion || shutHangar?.found,
+      );
     const jumping = jumpNow();
     const framing = playerCamera.frame({
       view: playerView,
@@ -3680,7 +3711,7 @@ async function buildWorld(
       halfExtent: evaCamera
         ? evaZoom
         : Math.max(
-            deckView ? zoom : flightZoom,
+            deckView ? zoom : flightView,
             jumping && !state.reducedMotion && jumpDrawsBack(jumping)
               ? JUMP_VIEW[deckView ? "deck" : "flight"]
               : 0,
@@ -3773,7 +3804,15 @@ async function buildWorld(
         !options.onFrameCamera && (kicked || !!jolted || !!stretched),
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
-    if (drawnAside) camera.target.addInPlace(viewKick);
+    if (drawnAside) {
+      camera.target.addInPlace(viewKick);
+      kickBack = () => {
+        kickBack = undefined;
+        camera.target.subtractInPlace(viewKick);
+        camera.radius = usualRadius;
+        camera.getViewMatrix(true);
+      };
+    }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -3960,6 +3999,11 @@ async function buildWorld(
       roomShown,
     );
     const pad = landingPadSeen(docksNow);
+    shutHangar =
+      docksNow && pad?.hangar.alone
+        ? { room: pad.hangar.room, docks: docksNow, found: !onPad }
+        : undefined;
+    onPad = !!pad;
     padLiftM = pad?.liftM ?? 0;
     if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);
     if (stationVessel || pad) {
@@ -4613,10 +4657,40 @@ async function buildWorld(
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
     if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
-      if (arrival) {
+      if (arrivals.active) {
         fastSnapshot?.invalidate();
-        if (!arrival.draw(frameStarted, () => scene.render()))
-          arrival = undefined;
+        if (state.reducedFlash || state.reducedMotion) arrivals.clear();
+        arrivals.draw(
+          frameStarted,
+          (id) => {
+            if (!id)
+              return crew && !state.dead
+                ? {
+                    root: avatar,
+                    seated: state.seated,
+                    seatContact: state.seatContact,
+                    crouched: state.crouched,
+                  }
+                : undefined;
+            const mate =
+              state.crewmates?.find((person) => person.id === id) ??
+              state.stationPeople?.find((person) => person.id === id);
+            if (!mate || mate.dead) return;
+            const root =
+              "stationId" in mate && typeof mate.stationId === "string"
+                ? stationExteriors.person(mate.stationId, id)
+                : remoteCrew?.body(id)?.crew.root;
+            return root
+              ? {
+                  root,
+                  seatContact: mate.seatContact,
+                  seated: mate.seated,
+                  crouched: mate.crouched,
+                }
+              : undefined;
+          },
+          () => scene.render(),
+        );
       } else scene.render();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
@@ -4629,11 +4703,7 @@ async function buildWorld(
         options.onDeckShown?.(deck);
       }
     }
-    if (drawnAside) {
-      camera.target.subtractInPlace(viewKick);
-      camera.radius = usualRadius;
-      camera.getViewMatrix(true);
-    }
+    kickBack?.();
     if (sampleUntil && frameStarted > sampleUntil) {
       sampleUntil = 0;
       if (!diagnosticsOpen) diagnostics.read(false);
@@ -4702,12 +4772,27 @@ async function buildWorld(
       onWebGPUFailure("Missing post-process texture", true);
     },
   );
-  engine.runRenderLoop(() => {
-    worldPipelinePrewarm.setSuspended(
-      !firstFrame && !!options.isPresentationSuspended?.(),
-    );
-    gatedRenderFrame();
-  });
+  const frames = guardFrames(
+    scene,
+    () => {
+      worldPipelinePrewarm.setSuspended(
+        !firstFrame && !!options.isPresentationSuspended?.(),
+      );
+      gatedRenderFrame();
+    },
+    {
+      broken() {
+        kickBack?.();
+        // Recorded or remembered from a picture that has no end.
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+        antialiasing.resetHistory();
+      },
+      stuck: options.onPictureStuck,
+    },
+  );
+  diagnostics.frameErrors = frames.errors;
+  engine.runRenderLoop(frames.frame);
   resize();
   const withSettings = (snapshot: ReturnType<typeof diagnostics.read>) => {
     return snapshot
@@ -6148,8 +6233,7 @@ async function buildWorld(
         state.reducedFlash
       )
         return;
-      arrival?.dispose();
-      arrival = createEntryBeam(avatar, true);
+      arrivals.own();
       fastSnapshot?.invalidate();
     },
     /** Where the player looks, for what is meant when nothing is pointed at:
@@ -6357,6 +6441,11 @@ async function buildWorld(
         next.interior ? next.selfCharacterId : undefined,
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
+      arrivals.sync(
+        next.arrivals ?? [],
+        next.selfCharacterId,
+        performance.now(),
+      );
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
@@ -6493,7 +6582,7 @@ async function buildWorld(
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
-      arrival?.dispose();
+      arrivals.dispose();
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();

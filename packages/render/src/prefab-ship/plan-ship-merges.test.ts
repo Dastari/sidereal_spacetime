@@ -23,6 +23,7 @@ import {
   disposeDecals,
   writeDecalName,
 } from "./decals";
+import { createNameBoard, isNameMark } from "./name-boards";
 
 const engines: NullEngine[] = [];
 function makeScene() {
@@ -621,5 +622,34 @@ describe("buildDecals atlas mode", () => {
 
     disposeDecals(handles);
     expect(handles.every((h) => h.mesh.isDisposed())).toBe(true);
+
+    // A ship of another player: the names, which a name of its own replaces, and all the rest.
+    const outside = buildDecals(
+        scene,
+        parent,
+        dressed,
+        "federation",
+        true,
+        true,
+        "outside",
+      ),
+      names = outside.filter(({ mesh }) => isNameMark(mesh)),
+      kinds = (of: typeof outside) =>
+        of.map(({ slots }) => slots!.map(({ decal }) => decal.kind));
+    expect(outside).toHaveLength(2);
+    expect(kinds(names)).toEqual([["name", "name"]]);
+    expect(kinds(outside.filter((one) => !names.includes(one)))).toEqual([
+      ["number", "emblem"],
+    ]);
+    const board = createNameBoard(
+        parent,
+        names.map(({ mesh }) => mesh),
+        "OWN",
+      )!,
+      of = (mesh: Mesh, kind: string) => [...mesh.getVerticesData(kind)!];
+    for (const kind of [VertexBuffer.PositionKind, VertexBuffer.ColorKind])
+      expect(of(board.mesh, kind)).toEqual(of(names[0]!.mesh, kind));
+    board.dispose();
+    disposeDecals(outside);
   });
 });

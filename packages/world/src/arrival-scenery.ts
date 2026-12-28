@@ -4,6 +4,7 @@ import { gateParts } from "@sidereal/sim/jump-gate";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
+import { shipSystemOf } from "./ship-motion";
 import { stationKnownTo } from "./station-near";
 import { systemScape } from "./system-map";
 import { knownGates, lookOf, parseTransitStructureSpec } from "./transit-gate";
@@ -26,8 +27,7 @@ export function aboardArrival({ db, sender }: ReadContext) {
     actor.shipId !== row.shipId ||
     db.stationVisit.characterId.find(id) ||
     db.evaBody.characterId.find(id) ||
-    db.shipWorldMotion.shipId.find(row.shipId)?.systemId !==
-      admission.systemId ||
+    shipSystemOf(db, row.shipId) !== admission.systemId ||
     !db.worldSystem.id.find(row.systemId)
   )
     return;

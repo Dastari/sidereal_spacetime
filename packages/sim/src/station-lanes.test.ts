@@ -3,7 +3,12 @@ import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";
-import { fitBerth, shipBerths, shipDockProfile } from "./station-docking";
+import {
+  berthFrame,
+  fitBerth,
+  shipBerths,
+  shipDockProfile,
+} from "./station-docking";
 import {
   approachAdvice,
   berthLamps,
@@ -321,6 +326,26 @@ describe("approach helper", () => {
     }
     expect(flown).toBeLessThan(300);
     expect(says()).not.toMatch(/green|Line up/);
+  });
+  it("says when to turn, brake and stop turning over the pad", () => {
+    const pad = fitOf("P1"),
+      ship = { ...pad.pose, vx: 0, vy: 0, omega: 0 };
+    const advice = (motion: Partial<typeof ship>) =>
+      approachAdvice(plan, { phase: "assigned", berthId: "P1" }, pad, {
+        ...ship,
+        ...motion,
+      }).text;
+    const { out } = berthFrame(
+      plan,
+      shipBerths(plan).find((b) => b.id === "P1")!,
+    );
+    const linedUp = { x: ship.x + 55 * out[0], y: ship.y + 55 * out[1] };
+    expect(advice({ ...linedUp, heading: ship.heading + 1 })).toMatch(/^Turn /);
+    expect(advice({ ...linedUp, vx: 21 })).toMatch(/^Slow down/);
+    expect(advice({ heading: ship.heading + 1 })).toMatch(/^Turn /);
+    expect(advice({ vx: 6 })).toBe("Stop over the pad.");
+    expect(advice({ omega: 1 })).toBe("Stop turning.");
+    expect(advice({})).toMatch(/clamps/);
   });
   it("tells forward from back as the pilot sees it", () => {
     const forward = [-Math.sin(fit.pose.heading), Math.cos(fit.pose.heading)];
