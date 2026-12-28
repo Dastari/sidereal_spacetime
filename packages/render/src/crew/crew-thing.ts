@@ -240,7 +240,7 @@ export function createPassingThing(
       if (angle) {
         // It tips on the way up, and is upright again before the pocket.
         const tips = Math.min(
-          smooth((t - 0.28) / 0.24),
+          smooth((t - 0.16) / 0.24),
           smooth((holds + 0.2 - t) / 0.2),
         );
         beside
