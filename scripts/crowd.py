@@ -32,7 +32,7 @@ export const crowdArm = db.reducer(
         ctx.db.inventoryItemPin.itemId.delete(held.id);
         ctx.db.weaponEnergy.itemId.delete(held.id);
       } else
-        ctx.db.inventoryItem.insert({ id: ctx.newUuidV4().toString(), characterId: id, definitionId, containerId: "", equipmentSlot: "hand", x: 0, y: 0, rotated: false, quantity: 1 });
+        ctx.db.inventoryItem.insert({ id: ctx.newUuidV4().toString(), characterId: id, definitionId, containerId: "", equipmentSlot: "hand", x: 0, y: 0, rotated: false, quantity: 1, grade: 1 });
       const now = ctx.timestamp.microsSinceUnixEpoch;
       ctx.db.characterVitals.characterId.delete(id);
       ctx.db.characterVitals.insert({ characterId: id, health: 1e6, maxHealth: 1e6, state: "active", lastDamageMicros: 0n, downedUntilMicros: 0n, checkpointMicros: now, hitSequence: 0n, lastHitDamage: 0 });
