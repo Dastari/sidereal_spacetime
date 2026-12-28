@@ -30,6 +30,7 @@ import {
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
+import { CORE_UNFOLDING } from "@sidereal/content/own-station";
 import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -533,8 +534,11 @@ export function targetDetails(
           },
           stats: stats([
             ["Owner", own.mine ? "You" : own.ownerName],
-            ["Size", "Small, 33 × 24 m"],
-            ["Locks", "2, for one ship each"],
+            ["Docking", "Airlock collar"],
+            [
+              "Dock for me",
+              own.welcome ? `Within ${LOCK_CALL_M / 1000} km` : "Pass required",
+            ],
           ]),
           vitals: contactVitals(key, intel),
         });
@@ -895,12 +899,20 @@ export function targetView(
         ? { text: "You may enter", tone: "success" }
         : { text: "No pass", tone: "warning" };
     if (!own.welcome)
-      note = `It belongs to ${own.ownerName}, who has not let you in.`;
+      note = `It belongs to ${own.ownerName}. Ask them for a pass to dock.`;
     const m = Math.hypot(own.x - from.x, own.y - from.y),
       { flying } = input;
-    if (lock?.stationId === target.id)
+    if (lock?.stationId === target.id) {
       rows.push({ id: UNDOCK_LOCK, label: "Undock", allowed: true });
-    else if (
+      if (own.welcome)
+        note = "Leave the helm and walk through the docked airlock.";
+    } else if (
+      own.mine &&
+      db.ownShipBuildQueue?.shipId.find(target.id)?.currentLabel ===
+        CORE_UNFOLDING
+    ) {
+      note = "Wait for the core to unfold, then choose Dock for me.";
+    } else if (
       helm &&
       input.docksItself &&
       flying &&

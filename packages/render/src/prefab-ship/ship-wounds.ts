@@ -53,7 +53,11 @@ import {
   type BarOf,
   type Paint,
 } from "./torn-metal";
-import { boxCut, cutPiece, surfaceNear } from "./cut-piece";
+import { boxCut, cutPiece, surfaceMeshes } from "./cut-piece";
+import { locate } from "./hole-surface";
+import { roomInput } from "./room-plate";
+import { structureWork, type Job, advance } from "../structure/work";
+
 import {
   HOLE_CORNERS,
   holeEdge,
@@ -74,8 +78,6 @@ const HOLE_RADIUS_M = 0.4;
 const FLYING = 7,
   FLIGHT_MS = 2600;
 
-/** Where a hole of an open room bites into the roof: this far in from its place on the shoulder, metres. */
-const BITE_M = 0.5;
 /** A plate that lies on the roof. */
 const UPWARDS = Quaternion.RotationAxis(Vector3.Right(), -Math.PI / 2);
 /** Lies in the x-y plane and looks along +z, out of the hull. */
@@ -815,12 +817,7 @@ export function createShipWoundLayer(
     return mesh;
   }
   /** Looks at the surface in the middle and around it, in small steps. */
-  function* placeHole(
-    id: string,
-    x: number,
-    y: number,
-    torn?: Torn,
-  ): Generator<void, void> {
+  function* placeHole(id: string, x: number, y: number, torn?: Torn): Job {
     const n = hullOutward(hull, [x, y]),
       out = inShip(n, 0),
       roof = hullSurfaceAt(hull, [x, y]) ?? 2.4,
@@ -840,58 +837,45 @@ export function createShipWoundLayer(
         ? inShip([x, y], roof - 0.25).subtract(along.scale(4))
         : inShip([x - n[0] * 1.4, y - n[1] * 1.4], 1.1 + 0.4 * seed),
       reach = flight ? 7 : 2.6,
-      side = inShip([-n[1], n[0]], 0),
-      rise = Vector3.Cross(along, side).normalize();
+      side = inShip([-n[1], n[0]], 0);
     const radius = torn ? torn.half[1] * 0.7 : HOLE_RADIUS_M * 0.6,
       end = from.add(along.scale(reach)),
       middle = Vector3.Center(from, end),
       half = (axis: "x" | "y" | "z") =>
         Math.abs(end[axis] - from[axis]) / 2 + radius + 0.05,
-      surface = yield* surfaceNear(
-        ...([root, node] as const),
-        boxCut(
-          ...([middle, half("x"), half("z")] as const),
-          ...([middle.y - half("y"), middle.y + half("y")] as const),
-        ),
-      ),
-      spot =
-        surface(from, along) ??
-        (flight
-          ? { at: inShip([x, y], roof), normal: along.negate() }
-          : undefined);
-    if (!spot) return;
-    // Somewhere between the surface it lies on and the way it looks best.
-    if (flight)
-      spot.normal = spot.normal.scale(0.45).add(along.scale(-0.55)).normalize();
-    // It lies on the highest bump under it, or that would stand in the hole.
-    for (let look = 1; look < 7; look++) {
-      const a = (look / 6) * Math.PI * 2,
-        found = surface(
-          from
-            .add(side.scale(Math.cos(a) * radius))
-            .add(rise.scale(Math.sin(a) * radius)),
-          along,
-        );
-      if (!found) continue;
-      const up = Vector3.Dot(found.at.subtract(spot.at), spot.normal);
-      if (up > 0 && up < (torn ? 0.8 : 0.35))
-        spot.at.addInPlace(spot.normal.scale(up));
-    }
+      cut = boxCut(
+        middle,
+        half("x"),
+        half("z"),
+        middle.y - half("y"),
+        middle.y + half("y"),
+      );
+    const probe = {
+      meshes: yield* surfaceMeshes(root, node, cut),
+      planes: cut.planes,
+      from: from.asArray(),
+      along: along.asArray(),
+      side: side.asArray(),
+      out: out.asArray(),
+      radius,
+      flight,
+      torn: !!torn,
+      roof,
+      fallback: inShip([x, y], roof).asArray(),
+    };
+    const answer = yield* structureWork(scene, { kind: "surface", probe });
+    const found = answer ? answer.spot : yield* locate(probe);
+    if (!found) return;
+    const spot = {
+      at: Vector3.FromArray(found.at),
+      normal: Vector3.FromArray(found.normal),
+    };
+    const edge = found.edge && Vector3.FromArray(found.edge);
     const turn = new Quaternion();
     Quaternion.FromUnitVectorsToRef(Vector3.Forward(), spot.normal, turn);
     turn.multiplyInPlace(
       Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
     );
-    // The edge of the roof above it, for whoever looks straight down.
-    const edge =
-      flight && !torn
-        ? surface(
-            new Vector3(spot.at.x, roof + 1.5, spot.at.z).subtract(
-              out.scale(BITE_M),
-            ),
-            Vector3.Down(),
-          )?.at
-        : undefined;
     const lies = {
       at: spot.at.add(spot.normal.scale(0.02)),
       turn,
@@ -1035,7 +1019,7 @@ export function createShipWoundLayer(
     gap: ({ at }: Torn) => `gap:${at[0]},${at[1]}`,
   };
   /** A few steps in each picture, so that a salvo never holds it up. */
-  let queue: Iterator<void>[] = [];
+  const queue = new Map<string, Job>();
   function plan(news: ReadonlySet<string>, now: number, moved = false) {
     const keep = new Set([
       ...wounds.holes.map(idOf.hole),
@@ -1049,7 +1033,10 @@ export function createShipWoundLayer(
         placed.delete(id);
         changed = true;
       }
-    queue = [];
+    // An unrelated hit must not restart a slow surface search. A repair,
+    // different hull or view must never install an earlier answer.
+    for (const id of queue.keys()) if (moved || !keep.has(id)) queue.delete(id);
+
     for (const lost of wounds.lost) {
       const id = idOf.lost(lost);
       if (!placed.has(id)) placeStump(id, lost, news.has(id), now);
@@ -1060,40 +1047,52 @@ export function createShipWoundLayer(
     ]) {
       const known = moved && placed.has(id) && spots.get(`${shown}|${id}`);
       if (known) putHole(id, known);
-      else if (moved || !placed.has(id)) queue.push(placeHole(id, x, y, torn));
+      else if ((moved || !placed.has(id)) && !queue.has(id))
+        queue.set(id, placeHole(id, x, y, torn));
     }
   }
   /** The rooms that stand open to space, and those that are being made. */
-  let opened: AbstractMesh[] = [],
+  let opened = new Map<string, AbstractMesh[]>(),
     opening: AbstractMesh[] = [],
     openedFor = "",
-    openWork: Iterator<void> | undefined;
+    openWork: Job | undefined;
   const away = (meshes: readonly AbstractMesh[]) => {
     // The torn rims are copies: what they are made of stays.
     for (const mesh of meshes)
       mesh.dispose(false, !(mesh instanceof InstancedMesh));
   };
   function shutRooms() {
-    away([...opened, ...opening]);
-    opened = [];
+    for (const meshes of opened.values()) away(meshes);
+    away(opening);
+    opened.clear();
     opening = [];
     openedFor = "";
     openWork = undefined;
   }
   /** What the holes that lie there show; from far the ship has another hull, and nobody could see in. */
-  function* openUp(): Generator<void, void> {
+  function* openUp(): Job {
     // New holes came before the last ones were done.
     away(opening);
     opening = [];
+    const next = new Map<string, AbstractMesh[]>();
     const machines = shipMachines(doc, catalog);
     yield;
     const rooms = airRooms(doc, (deck) => deck === 0);
     yield;
     for (const { room, holes } of roomsOpenToSpace(rooms, wounds.holes)) {
+      // A plate joins neighbouring holes, so the smallest replaceable
+      // surface is one room. Reuse every other room and its torn rims.
+      const key = JSON.stringify([shown, room.id, !!wounds.dark, holes]);
+      const same = opened.get(key);
+      if (same) {
+        next.set(key, same);
+        continue;
+      }
+      const start = opening.length;
       const lie = holes.flatMap(([x, y]): PlacedHole[] => {
         const id = idOf.hole([x, y]),
           spot = spots.get(`${shown}|${id}`);
-        if (!spot) return [];
+        if (!spot || !placed.has(id)) return [];
         const radius = HOLE_RADIUS_M * placed.get(id)!.scaling.x,
           { bite } = spot;
         if (!bite) return [{ ...spot, radius }];
@@ -1111,19 +1110,25 @@ export function createShipWoundLayer(
       });
       yield;
       if (lie.length) {
+        const plate = yield* structureWork(scene, {
+          kind: "room",
+          room: roomInput(room, lie),
+        });
         const mesh = lookInto(
           ...([scene, node, doc, room, machines, lie] as const),
           !wounds.dark,
+          plate?.plate,
         );
         mesh.setEnabled(false);
         setMeshRole(mesh, options.exteriorOnly ? "remote" : "equipment");
         opening.push(mesh);
+        next.set(key, opening.slice(start));
       }
       yield;
     }
     for (const mesh of opening) mesh.setEnabled(true);
-    away(opened);
-    opened = opening;
+    for (const [key, meshes] of opened) if (!next.has(key)) away(meshes);
+    opened = next;
     opening = [];
     changed = true;
   }
@@ -1144,7 +1149,7 @@ export function createShipWoundLayer(
       openedFor = wants;
       openWork = openUp();
     }
-    if (openWork && workOn(scene, openWork)) openWork = undefined;
+    if (openWork && advance(scene, openWork)) openWork = undefined;
   }
   const show = () => node.setEnabled(enabled);
   const clear = () => {
@@ -1157,6 +1162,7 @@ export function createShipWoundLayer(
       mesh.dispose();
     }
     placed.clear();
+    queue.clear();
     pieces.clear();
   };
 
@@ -1188,6 +1194,8 @@ export function createShipWoundLayer(
           : view === "flight" && !ended && first
             ? tornPlaces()
             : gaps;
+        if (wounds.ended !== ended) queue.clear();
+        if (wounds.ended || !wounds.holes.length) shutRooms();
         // What was broken before the ship came into view does not break again.
         plan(
           new Set(
@@ -1235,8 +1243,11 @@ export function createShipWoundLayer(
         if (options.hide?.(wounds.lost)) changed = true;
         changed = true;
       }
-      if (enabled && queue.length) {
-        while (queue.length && workOn(scene, queue[0]!)) queue.shift();
+      if (enabled && queue.size) {
+        for (const [id, job] of queue) {
+          if (!advance(scene, job)) break;
+          queue.delete(id);
+        }
         changed = true;
       } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
@@ -1250,7 +1261,7 @@ export function createShipWoundLayer(
     setHull(next) {
       if (next === shown) return;
       shown = next;
-      if (!placed.size && !queue.length) return;
+      if (!placed.size && !queue.size) return;
       // The old place is seen until the new one is found.
       plan(new Set(), 0, true);
       changed = true;

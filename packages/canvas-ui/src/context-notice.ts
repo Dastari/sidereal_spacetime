@@ -3,7 +3,7 @@ import type { Message } from "./message-line";
 /** What the ship or the place around the player is doing, for the one line of messages. */
 export interface ContextNotice extends Pick<
   Message,
-  "tone" | "rank" | "seconds" | "folds" | "knownS"
+  "action" | "tone" | "rank" | "seconds" | "folds" | "knownS"
 > {
   readonly title: string;
   /** All of it, for the tooltip. */

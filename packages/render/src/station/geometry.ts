@@ -7,6 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { inLampShadow, type LampShadow } from "../lamp-walls";
 import { createCompactMesh } from "../compact-geometry";
 import { finishSteps } from "../steps";
 
@@ -97,6 +98,7 @@ export interface StationLamp {
   row: number;
 }
 export type StationLight = Omit<StationLamp, "slot" | "row"> & {
+  shadow?: LampShadow;
   /** Linear, the strongest part 1. */
   color: readonly [number, number, number];
 };
@@ -145,7 +147,7 @@ function dirtAt(x: number, y: number, z: number) {
   return Math.min(1, Math.max(0, sum * 1.6 - 0.35) + (y < 0.4 ? 0.12 : 0));
 }
 /** A lamp lights nothing beyond this distance, metres. */
-const LAMP_REACH_M = 8;
+export const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
 
 export interface StationGeometry extends StationSink {
@@ -640,7 +642,7 @@ export function createStationGeometry(
           key = `${(cx = cell(x))},${(cz = cell(z))}`;
           near = grid.get(key) ?? [];
         }
-        for (const { at, watts, color } of near) {
+        for (const { at, watts, color, shadow } of near) {
           const dx = at[0] - x,
             dy = at[1] - y,
             dz = at[2] - z,
@@ -652,7 +654,7 @@ export function createStationGeometry(
             Math.sqrt(square + 1e-6);
           // A lamp is a bar, not a point: faces along it still catch some.
           const lit = facing * 0.75 + 0.25;
-          if (lit <= 0) continue;
+          if (lit <= 0 || (shadow && inLampShadow(shadow, x, z))) continue;
           const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
           for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
         }

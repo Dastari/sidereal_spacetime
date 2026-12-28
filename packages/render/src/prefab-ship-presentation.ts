@@ -428,6 +428,7 @@ export async function loadPrefabShipPresentation(
     // Before the middle distance is put away: it gives back what it hides.
     if (far) cleanups.push(() => far.dispose());
     const flightScale = createFlightScale(far, detail);
+    let scale = Infinity;
     if (!local && !visualVariant) {
       let guns: ReturnType<typeof turningBatches> | undefined,
         outside: TransformNode | undefined;
@@ -444,7 +445,9 @@ export async function loadPrefabShipPresentation(
               () => !disposed && interior,
             );
         }
-        if (outside?.isEnabled()) guns?.update(true);
+        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
+        if (outside?.isEnabled())
+          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
       });
       cleanups.push(() => {
         scene.onBeforeRenderObservable.remove(turned);
@@ -758,7 +761,10 @@ export async function loadPrefabShipPresentation(
       },
       darkRooms: () => controls.darkRooms ?? 0,
       unlitRooms: () => controls.unlit ?? 0,
-      setFlightScale: flightScale.update,
+      setFlightScale(pixelsPerMetre) {
+        scale = pixelsPerMetre;
+        return flightScale.update(pixelsPerMetre);
+      },
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
         const enabled = !dormant;

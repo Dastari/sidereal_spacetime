@@ -164,6 +164,13 @@ test("a piece just placed is not called wrong until the mouse has moved on", () 
   expect(said()).toMatch(/^Another machine or crate stands there/);
 });
 
+test("an empty hold explains which crates supply building metal", () => {
+  expect(says("fed.l.albatross-plan", "crate")).toContain(
+    "your bag, a line crate or a crate fully on this hold’s cargo grid",
+  );
+  expect(says("fed.l.albatross-plan", "smelter")).toContain("In crates");
+});
+
 test("before a place is chosen it says whether room, power or cooling stops a machine", () => {
   expect(says("fed.l.albatross-plan", "smelter")).toMatch(/^Choose a place/);
   expect(says("fed.m.crest-plan", "smelter")).toMatch(

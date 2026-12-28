@@ -4383,7 +4383,9 @@ async function buildWorld(
       displayed,
       dt,
       {
-        matrix: shipRoot.computeWorldMatrix(true),
+        // Force only a change within this render ID (turn or jump). Forcing
+        // a stationary root invalidates every fitted part on every frame.
+        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
         floorY: avatar.position.y,
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),

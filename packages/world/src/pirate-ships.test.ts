@@ -30,6 +30,22 @@ import { shipPrefabBinding } from "./ship-logic";
 const BASE = PIRATE_BASES[0];
 type Visit = ReturnType<typeof visit>;
 
+const level = (v: Visit, to: number) =>
+  v.operator((ctx) => {
+    const { characterId } = v,
+      experience = BigInt(levelStart(to)),
+      old = ctx.db.characterProgress.characterId.find(characterId);
+    if (old)
+      ctx.db.characterProgress.characterId.update({ ...old, experience });
+    else
+      ctx.db.characterProgress.insert({
+        ...{ characterId, experience, treeRevision: 0n, lastOperationId: "" },
+        ...{ day: 0, dayBonus: 0, hourStartMicros: 0n, hourPaid: 0 },
+        ...{ gainSequence: 0n, gainDeed: "", gainSkill: "", gainAmount: 0 },
+        gainMicros: 0n,
+      });
+  });
+
 /** One player at the helm of a small ship, at the ice rocks in Acubens. */
 function visit(subject: string, { cargo = true, on = true, base = BASE } = {}) {
   const ship = pilotedShip(subject, FED_WREN_PLAN_PIN),
@@ -226,6 +242,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   near(v);
   v.until(() => v.pirate()!.stage === "warning", 40);
   const warned = v.pirate()!;
+  expect(v.news()?.attackMicros).toBe(warned.stageMicros + 20_000_000n);
   expect(v.news()).toMatchObject({ stage: "warning", name: "Snaffler" });
   v.stepWorldTicks(200);
   // Ten seconds of a warning write nothing about it.
@@ -475,24 +492,9 @@ test("a pirate spares beginners, and nobody else", () => {
     });
     return got;
   };
-  const level = (to: number) =>
-    v.operator((ctx) => {
-      const { characterId } = v,
-        experience = BigInt(levelStart(to)),
-        old = ctx.db.characterProgress.characterId.find(characterId);
-      if (old)
-        ctx.db.characterProgress.characterId.update({ ...old, experience });
-      else
-        ctx.db.characterProgress.insert({
-          ...{ characterId, experience, treeRevision: 0n, lastOperationId: "" },
-          ...{ day: 0, dayBonus: 0, hourStartMicros: 0n, hourPaid: 0 },
-          ...{ gainSequence: 0n, gainDeed: "", gainSkill: "", gainAmount: 0 },
-          gainMicros: 0n,
-        });
-    });
-  level(CAPTAIN.mildLevel);
+  level(v, CAPTAIN.mildLevel);
   const mild = strike(shipId, v.shipId);
-  level(CAPTAIN.fullLevel);
+  level(v, CAPTAIN.fullLevel);
   const full = strike(shipId, v.shipId);
   expect(full).toBeGreaterThan(0);
   expect(mild / full).toBeCloseTo(CAPTAIN.mildShare);
@@ -615,10 +617,15 @@ test("a warning is one offer to the current helm at the quoted price", () => {
 
 test("an attack cannot carry over to a new victim or keep flying without witnesses", () => {
   const v = visit("new-warning");
+  level(v, 3);
   v.until(() => !!v.pirate(), 160);
   near(v);
   v.until(() => v.pirate()!.stage === "warning", 40);
   const old = v.pirate()!;
+  expect(old.warningS).toBe(20);
+  level(v, 4);
+  v.stepWorldTicks(6);
+  expect(v.news()?.attackMicros).toBe(old.stageMicros + 20_000_000n);
   v.operator((ctx) =>
     ctx.db.pirateShip.shipId.update({
       ...old,
@@ -632,6 +639,7 @@ test("an attack cannot carry over to a new victim or keep flying without witness
     targetShipId: v.shipId,
   });
   expect(v.pirate()!.stageMicros).toBeGreaterThan(old.stageMicros);
+  expect(v.news()?.attackMicros).toBe(v.pirate()!.stageMicros + 12_000_000n);
   v.move({ x: BASE.x + 20000, y: BASE.y + 20000, vx: 0, vy: 0 });
   v.stepWorldTicks(6);
   expect(v.pirate()).toBeUndefined();
