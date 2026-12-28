@@ -2,7 +2,7 @@ import { CLEAR_AMBIENCE } from "@sidereal/content/ambience";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
-import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
@@ -185,5 +185,36 @@ it("is whole before the slices go, even where the banks tear its edge the most",
   for (const { from, to, slices } of [floor, veil]) {
     expect(from).toBeLessThan(to);
     expect(to + torn).toBeLessThanOrEqual(slices[0]);
+  }
+});
+
+it("links the distant fog and both viewing angles on separate frames even on synchronous GL", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const fog = createAreaFog(
+    scene,
+    new TransformNode("fog", scene),
+    RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
+  );
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const starts = new Map<string, number>();
+  const check = vi
+    .spyOn(ShaderMaterial.prototype, "isReady")
+    .mockImplementation(function (this: ShaderMaterial) {
+      if (!starts.has(this.name)) {
+        starts.set(this.name, frame);
+        engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+      }
+      return true;
+    });
+  try {
+    while (frame < 100 && !fog.ready()) frame++;
+    expect(frame).toBeLessThan(100);
+    expect(starts.size).toBe(3);
+    expect(new Set(starts.values()).size).toBe(3);
+  } finally {
+    check.mockRestore();
+    engine.dispose();
   }
 });
