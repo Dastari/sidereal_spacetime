@@ -27,7 +27,8 @@ export const WAYFARER_ACCESS_FURNISHING_SHIFTS: Readonly<
   Record<string, readonly [number, number]>
 > = {
   Galley_galley_floor_unit: [-0.5, 0],
-  Cargo_canister_red: [1.2, -0.55],
+  // Beside the yellow crate: whoever opens that looks into it.
+  Cargo_canister_red: [1, -0.65],
   Cargo_crate_small_white: [0.5, 1.2],
   Cargo_crate_yellow: [1.6, 0],
   Cargo_machine_small: [-2.5, -0.9],
