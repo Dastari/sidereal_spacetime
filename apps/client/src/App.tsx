@@ -888,7 +888,10 @@ export default function App({
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
   /** Play was pressed; the world opens once it has loaded. */
-  const [entering, setEntering] = useState<{ id: string; departing: boolean }>();
+  const [entering, setEntering] = useState<{
+    id: string;
+    departing: boolean;
+  }>();
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
   const [roster] = useState(createRosterReader);
@@ -9782,7 +9785,12 @@ export default function App({
   // Preparing the world and playing the departure run concurrently. Keep
   // input with the roster until both finish for the same server character.
   const selected = !!entering && entering.id === actor?.id;
-  const canEnter = selected && !entering.departing && ready && !loadingRef.current && !loadFailure;
+  const canEnter =
+    selected &&
+    !entering.departing &&
+    ready &&
+    !loadingRef.current &&
+    !loadFailure;
   useEffect(() => {
     if (!canEnter || enteredWorld) return;
     setEnteredWorld(true);
@@ -9877,9 +9885,10 @@ export default function App({
           setEntering({ id: actor.id, departing });
         }
       },
-      departed: () => setEntering((pending) =>
-        pending?.departing ? { ...pending, departing: false } : pending,
-      ),
+      departed: () =>
+        setEntering((pending) =>
+          pending?.departing ? { ...pending, departing: false } : pending,
+        ),
       arrive: () => view.current?.arriveFromRoster(),
       cancel: (reason) => {
         setEntering(undefined);

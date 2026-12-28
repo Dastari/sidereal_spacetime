@@ -300,6 +300,27 @@ describe("choosing a character", () => {
       }
     }
   });
+  it.each(SIZES)(
+    "retains the entire 40-letter name and level at %i by %i",
+    (w, h) => {
+      const name = "W".repeat(39) + "X";
+      const f = create(
+        w,
+        h,
+        chosen([
+          person("a", { name, level: 42, location: "Keystone" }),
+          ...crew("b", "c", "d"),
+        ]),
+      );
+      f.settle();
+      const label = f.text
+        .map((t) => t.value)
+        .join("")
+        .replaceAll(" ", "");
+      expect(label).toContain(name + "·LV42");
+      f.ui.dispose();
+    },
+  );
   it("shows only what the server sent for the selected character", () => {
     const f = create(1920, 1080, chosen([full, person("b")]));
     expect(f.shown("KEYSTONE STATION")).toBe(true);
