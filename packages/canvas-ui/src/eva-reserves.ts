@@ -81,14 +81,10 @@ export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
 }
 
 const { signalGreen, warning, signalRed } = uiTheme.colors;
-/** The player's own health, wherever it is shown: calm as hull and fuel are, gold from a half, red
- * from a quarter. */
-export const healthColor = (part?: number) =>
-  part === undefined || part > 0.5
-    ? signalGreen
-    : part > 0.25
-      ? warning
-      : signalRed;
+/** How much is left of a body, a hull or a shield, wherever it is shown: calm, gold from a half, red
+ * from a quarter. Gold always means: watch out. */
+export const healthColor = (part?: number, well: string = signalGreen) =>
+  part === undefined || part > 0.5 ? well : part > 0.25 ? warning : signalRed;
 
 export function evaMeters(
   reserves?: EvaReserves,

@@ -12,6 +12,7 @@ import type {
 } from "../station/pieces";
 import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
+import { finishSteps } from "../steps";
 import { cargoBay } from "./cargo-bay";
 import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import { litChannel, landingFloor, landingTaken } from "./hangar-floor";
@@ -50,6 +51,7 @@ export interface StationKitHints {
 }
 type Kinds =
   | "floor"
+  | "floorSteps"
   | "floorGrate"
   | "landing"
   | "wall"
@@ -326,117 +328,126 @@ export function stationKitPieces(
       });
   }
 
+  function* floorSteps(sink: StationSink, spec: StationFloorSpec) {
+    const {
+        w,
+        d,
+        bay,
+        seed,
+        style,
+        walls = [],
+        street,
+        hole: open,
+        landing,
+        hall: divided,
+      } = spec,
+      columns = Math.max(1, Math.round(w)),
+      rows = Math.max(1, Math.round(d)),
+      look = style ?? (bay ? "bay" : "public"),
+      from = seed ?? columns * 31 + rows,
+      shade = FLOOR_LIGHT[look],
+      kind =
+        Math.min(columns, rows) < 6
+          ? undefined
+          : look === "works" || look === "bay"
+            ? "works"
+            : look === "public"
+              ? street && Math.min(columns, rows) >= 8
+                ? "street"
+                : "shop"
+              : undefined,
+      border = kind && floorBorder(columns, rows, kind, walls, from),
+      pit = (x: number, y: number) =>
+        !!open &&
+        x + 0.99 > open[0] &&
+        x + 0.01 < open[2] &&
+        y + 0.99 > open[1] &&
+        y + 0.01 < open[3],
+      under = landing && landingTaken(landing),
+      hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
+    if (landing) landingFloor(kit, sink, landing, spec.far);
+    // Keep the kit and its lamp order intact across frame boundaries.
+    let stamped = 0;
+    for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
+      // The rim of a landing pad has marks of its own.
+      if (open) {
+        const [dx, dy] = QUARTERS[turn]!,
+          [mx, my] = [at + (dx * length) / 2, y + (dy * length) / 2];
+        if (
+          mx > open[0] - 0.6 &&
+          mx < open[2] + 0.6 &&
+          my > open[1] - 0.6 &&
+          my < open[3] + 0.6
+        )
+          continue;
+      }
+      // The light line lights the kerb and the foot of the wall beside it.
+      if (/^floor\.edge\.\d$/.test(id)) {
+        const line = sink.at(at, y, 0, (turn * Math.PI) / 2);
+        for (let x = 0.5; x < length; x++)
+          line.lamp?.([x, 0.73, 0.3], LINE_WATTS, "emit_a");
+      }
+      kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
+        stretch: [stretch, 1, 1],
+        shade,
+      });
+      if (++stamped % 8 === 0) yield;
+    }
+    for (const [i, { x, y, length, turn }] of (
+      hall?.channels ?? []
+    ).entries()) {
+      litChannel(
+        kit,
+        sink.at(x, y, 0, (turn * Math.PI) / 2),
+        length,
+        CHANNEL_WATTS,
+        i,
+      );
+      yield;
+    }
+    const tone = kitRandom(from + 23),
+      // Whole plates on a floor of no whole metres: they fill it and end with
+      // it, or they would lie on the floor beside it.
+      [sx, sy] = border ? [1, 1] : [w / columns, d / rows];
+    for (const tile of floorTiles(
+      columns,
+      rows,
+      look,
+      from,
+      (x, y) =>
+        pit(x, y) ||
+        !!under?.(x, y) ||
+        !!hall?.channel(x, y) ||
+        !!border?.taken(x, y),
+      kind === "street" ? 2 : kind === "shop" ? 1 : 0,
+      look === "works" ? border?.tread : undefined,
+      hall?.field,
+    )) {
+      kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
+        stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
+        // Here and there a dark field, so that a street is no plain sheet.
+        shade:
+          kind === "street" && tile.size === 4 && tone() < 0.14
+            ? shade * 0.72
+            : tile.id.startsWith("floor.works")
+              ? TREAD_LIGHT
+              : hall && tile.id.startsWith("floor.hangar")
+                ? tone() < 0.3
+                  ? FIELD_LIGHT * 0.86
+                  : FIELD_LIGHT
+                : hall
+                  ? look === "works"
+                    ? AISLE_LIGHT
+                    : shade
+                  : shade,
+      });
+      if (++stamped % 8 === 0) yield;
+    }
+  }
   return {
     landing: (sink, { landing, far }) => landingFloor(kit, sink, landing, far),
-    floor(sink, spec) {
-      const {
-          w,
-          d,
-          bay,
-          seed,
-          style,
-          walls = [],
-          street,
-          hole: open,
-          landing,
-          hall: divided,
-        } = spec,
-        columns = Math.max(1, Math.round(w)),
-        rows = Math.max(1, Math.round(d)),
-        look = style ?? (bay ? "bay" : "public"),
-        from = seed ?? columns * 31 + rows,
-        shade = FLOOR_LIGHT[look],
-        kind =
-          Math.min(columns, rows) < 6
-            ? undefined
-            : look === "works" || look === "bay"
-              ? "works"
-              : look === "public"
-                ? street && Math.min(columns, rows) >= 8
-                  ? "street"
-                  : "shop"
-                : undefined,
-        border = kind && floorBorder(columns, rows, kind, walls, from),
-        pit = (x: number, y: number) =>
-          !!open &&
-          x + 0.99 > open[0] &&
-          x + 0.01 < open[2] &&
-          y + 0.99 > open[1] &&
-          y + 0.01 < open[3],
-        under = landing && landingTaken(landing),
-        hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
-      if (landing) landingFloor(kit, sink, landing, spec.far);
-      for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
-        // The rim of a landing pad has marks of its own.
-        if (open) {
-          const [dx, dy] = QUARTERS[turn]!,
-            [mx, my] = [at + (dx * length) / 2, y + (dy * length) / 2];
-          if (
-            mx > open[0] - 0.6 &&
-            mx < open[2] + 0.6 &&
-            my > open[1] - 0.6 &&
-            my < open[3] + 0.6
-          )
-            continue;
-        }
-        // The light line lights the kerb and the foot of the wall beside it.
-        if (/^floor\.edge\.\d$/.test(id)) {
-          const line = sink.at(at, y, 0, (turn * Math.PI) / 2);
-          for (let x = 0.5; x < length; x++)
-            line.lamp?.([x, 0.73, 0.3], LINE_WATTS, "emit_a");
-        }
-        kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
-          stretch: [stretch, 1, 1],
-          shade,
-        });
-      }
-      for (const [i, { x, y, length, turn }] of (
-        hall?.channels ?? []
-      ).entries())
-        litChannel(
-          kit,
-          sink.at(x, y, 0, (turn * Math.PI) / 2),
-          length,
-          CHANNEL_WATTS,
-          i,
-        );
-      const tone = kitRandom(from + 23),
-        // Whole plates on a floor of no whole metres: they fill it and end with
-        // it, or they would lie on the floor beside it.
-        [sx, sy] = border ? [1, 1] : [w / columns, d / rows];
-      for (const tile of floorTiles(
-        columns,
-        rows,
-        look,
-        from,
-        (x, y) =>
-          pit(x, y) ||
-          !!under?.(x, y) ||
-          !!hall?.channel(x, y) ||
-          !!border?.taken(x, y),
-        kind === "street" ? 2 : kind === "shop" ? 1 : 0,
-        look === "works" ? border?.tread : undefined,
-        hall?.field,
-      ))
-        kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
-          stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
-          // Here and there a dark field, so that a street is no plain sheet.
-          shade:
-            kind === "street" && tile.size === 4 && tone() < 0.14
-              ? shade * 0.72
-              : tile.id.startsWith("floor.works")
-                ? TREAD_LIGHT
-                : hall && tile.id.startsWith("floor.hangar")
-                  ? tone() < 0.3
-                    ? FIELD_LIGHT * 0.86
-                    : FIELD_LIGHT
-                  : hall
-                    ? look === "works"
-                      ? AISLE_LIGHT
-                      : shade
-                    : shade,
-        });
-    },
+    floor: (sink, spec) => finishSteps(floorSteps(sink, spec)),
+    floorSteps,
     floorGrate(sink, { w, d }) {
       const along = w >= d ? sink : sink.at(w, 0, 0, Math.PI / 2);
       for (const { id, at, stretch } of plainRun(

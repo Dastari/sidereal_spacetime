@@ -7,6 +7,7 @@
 import keystone from "./station-keystone-furnish.v1.json";
 import tumbe from "./station-tumbe-furnish.v1.json";
 import nelcynda from "./station-nelcynda-furnish.v1.json";
+import homePad from "./station-home-pad-furnish.v1.json";
 
 /** Piece, x, y, z in metres of the wing, degrees about Z, fixed paint. */
 export type StationFurnishRow = [
@@ -109,6 +110,8 @@ export function stationDrawRows(
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
 export const TUMBE_FURNISH = tumbe as unknown as StationFurnish;
 export const NELCYNDA_FURNISH = nelcynda as unknown as StationFurnish;
+/** The landing pad that a player builds at the bow of their own station. */
+export const HOME_PAD_FURNISH = homePad as unknown as StationFurnish;
 
 /**
  * Pieces that nobody may climb over although their size allows it, each with its reason. For

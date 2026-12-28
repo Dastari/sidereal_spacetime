@@ -85,7 +85,7 @@ export function drawBar(
       h: 2 * BIG + KEY + 5,
     };
   // The shade stays in the room of the bar: whoever stands beside it is painted alone.
-  const dim = Math.min(w, (r.w / 2 - 18) / 0.68);
+  const dim = Math.min(w, (r.w / 2 - 24) / 0.7);
   drawShade(
     ui,
     { ...taken, x: r.x + (r.w - dim) / 2, w: dim },
@@ -265,7 +265,7 @@ export function drawBarTitle(
   let x = r.x + (r.w - w) / 2;
   ui.ctx.save();
   ui.ctx.globalAlpha *= strength;
-  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.6);
+  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.42);
   for (const { text, size, color, w } of parts) {
     drawText(ui, text, x, low - size, { size, color });
     x += w + 11;

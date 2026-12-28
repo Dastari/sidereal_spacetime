@@ -497,7 +497,7 @@ export function drawMessageRing(
     text = word ? textWidth(ui, word, 14) + 8 : 0,
     r = { x: right - 30 - text, y: bottom - h, w: 30 + text, h },
     y = r.y + h / 2;
-  drawShade(ui, r, 0.6);
+  drawShade(ui, r, 0.45);
   c.save();
   c.strokeStyle = alpha(color, lit ? 1 : 0.6);
   c.lineWidth = 1.5;

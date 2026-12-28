@@ -19,6 +19,7 @@ import {
   stationServicesOf,
 } from "@sidereal/content/station-services";
 import {
+  homeStationName,
   hostedStation,
   prepareStationPlan,
   rectsWithout,
@@ -115,7 +116,7 @@ export interface StationRoof {
 /** Everything that is open to the sky, in pieces that never overlap. */
 export function stationRoofs(station: CompiledStation): StationRoof[] {
   const rooms = [...station.rooms.values()].filter(
-    ({ id }) => !id.startsWith("joint:"),
+    ({ id, within }) => !within && !id.startsWith("joint:"),
   );
   return rooms.flatMap((room) => {
     const above = rooms.filter(
@@ -1081,7 +1082,7 @@ export function createStationExteriors(
     return own;
   }
   function entry(pose: StationPose, pieces: StationPieceSet) {
-    const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}`;
+    const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
     const same = !found && twin(pose.id, key);
