@@ -270,18 +270,20 @@ export function createFilterBar(ui: CanvasUI, id: string) {
                   ui.keyboard = true;
                   return true;
                 };
-                drawCheck(
-                  ui,
-                  { x: cell.x + 8, y: cell.y, w: 18, h: cell.h },
-                  chosen.has(value),
-                  { hovered: ui.hover === valueId },
-                );
-                boxText(
-                  ui,
-                  value,
-                  { x: cell.x + 34, y: cell.y, w: cell.w - 42, h: cell.h },
-                  15,
-                );
+                ui.onButton(() => {
+                  drawCheck(
+                    ui,
+                    { x: cell.x + 8, y: cell.y, w: 18, h: cell.h },
+                    chosen.has(value),
+                    { hovered: ui.hover === valueId },
+                  );
+                  boxText(
+                    ui,
+                    value,
+                    { x: cell.x + 34, y: cell.y, w: cell.w - 42, h: cell.h },
+                    15,
+                  );
+                });
               });
             },
             { h: options.length * row },
@@ -357,8 +359,10 @@ export function createFilterBar(ui: CanvasUI, id: string) {
             ),
           { variant: "secondary", description: "Add filter" },
         );
-        drawGlyph(ui, { x: x + 10, y, w: 14, h }, "filter", colors.primary);
-        boxText(ui, label, { x: x + 30, y, w: w - 34, h }, 15);
+        ui.onButton(() => {
+          drawGlyph(ui, { x: x + 10, y, w: 14, h }, "filter", colors.primary);
+          boxText(ui, label, { x: x + 30, y, w: w - 34, h }, 15);
+        });
         x += w + gap;
       }
       if (props.count && lineEnd - x > textWidth(ui, props.count, 14) + 8) {

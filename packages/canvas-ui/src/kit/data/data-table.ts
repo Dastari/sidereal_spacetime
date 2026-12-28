@@ -2090,11 +2090,13 @@ export function createDataTable<T>(
           variant: "secondary",
           description: "Columns and density",
         });
-        drawGlyph(
-          ui,
-          { x: box.x + 9, y: box.y + 9, w: box.w - 18, h: box.h - 18 },
-          "columns",
-          colors.primary,
+        ui.onButton(() =>
+          drawGlyph(
+            ui,
+            { x: box.x + 9, y: box.y + 9, w: box.w - 18, h: box.h - 18 },
+            "columns",
+            colors.primary,
+          ),
         );
       }
       y += used + 10;

@@ -31,6 +31,26 @@ vi.mock("./talk/quest-tracker", async (original) => {
   };
   return { ...log, drawQuestTracker };
 });
+vi.mock("./talk/next-step", async (original) => {
+  const step = await original<typeof import("./talk/next-step")>();
+  const drawNextStep: typeof step.drawNextStep = (ui, r, ...rest) => {
+    const h = step.drawNextStep(ui, r, ...rest);
+    jobLine.at = { ...r, h };
+    return h;
+  };
+  return { ...step, drawNextStep };
+});
+/** Where the missile alarm was painted. */
+const alarms = vi.hoisted(() => [] as Rect[]);
+vi.mock("./kit/display/hud", async (original) => {
+  const hud = await original<typeof import("./kit/display/hud")>();
+  const drawAlarm: typeof hud.drawAlarm = (...of) => {
+    const r = hud.drawAlarm(...of);
+    alarms.push(r);
+    return r;
+  };
+  return { ...hud, drawAlarm };
+});
 /** The whole window of the target, or its card. */
 let whole = true;
 afterEach(() => {
@@ -699,4 +719,95 @@ it("leaves the warheads of a tablet free of the way out of the seat", () => {
     exit = game.ui.hits.find((q) => q.id.startsWith("object-tip"))!.rect;
   for (const id of ["he", "emp", "cluster"])
     expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
+});
+
+it.each([
+  [1280, 720],
+  [1920, 1080],
+  [1024, 768],
+  [900, 540],
+])("a missile alarm stays off the middle of a window of %i x %i", (w, h) => {
+  alarms.length = 0;
+  const game = helm(
+    w,
+    h,
+    {
+      ...states.missiles!,
+      shipHud: { ...states.missiles!.shipHud!, incomingMissiles: 2 },
+    },
+    {},
+    false,
+  );
+  const at = alarms.at(-1)!;
+  // The own ship can fill the middle from the top row down to the bar.
+  const ship = { x: w * 0.42, y: 70, w: w * 0.16, h: h - 70 };
+  expect(overlaps(at, ship)).toBe(false);
+  expect(at.x + at.w).toBeLessThanOrEqual(w);
+  for (const { id, rect } of game.ui.hits)
+    expect(overlaps(rect, at), id).toBe(false);
+});
+
+it("keeps the landing message when the pilot closes the card and avoids a second Dock for me while it is visible", () => {
+  whole = false;
+  const station = states["target-station"]!;
+  const docking = berth("assigned").docking!;
+  const base = fixtureActions(
+    () => station,
+    () => {},
+    () => {},
+  ).target!;
+  let selected = true;
+  const notice = {
+    title: "Pad P1",
+    short: "Slow down",
+    lines: ["Slow down"],
+    action: { id: "land:P1", label: "Dock for me", run: vi.fn() },
+  };
+  const game = helm(
+    1280,
+    720,
+    { ...station, contextNotice: notice },
+    {
+      target: {
+        ...base,
+        hint: () =>
+          selected
+            ? undefined
+            : {
+                id: "space:station:tumbe",
+                name: notice.title,
+                text: notice.short,
+                lasting: true,
+              },
+        read: () => ({ ...base.read()!, docking: docking.read() }),
+      },
+    },
+    false,
+  );
+  expect(game.hit("dock-self")).toBeDefined();
+  expect(game.hit("land:P1")).toBeUndefined();
+  game.set({ contextNotice: { ...notice, short: "Another message" } });
+  game.settle();
+  expect(game.hit("land:P1")).toBeDefined();
+  selected = false;
+  game.set({ objectDetails: undefined, contextNotice: notice });
+  game.settle();
+  expect(game.hit("land:P1")).toBeDefined();
+  expect(game.hit("target-hint")).toBeUndefined();
+  game.set({ contextNotice: { ...notice, action: undefined } });
+  game.settle();
+  expect(game.hit("target-hint")).toBeDefined();
+});
+
+it("counts a key that the interface answers itself among those the player knows", () => {
+  const setItem = vi.fn();
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+  const { ui } = helm(1280, 720, states.helm!, {}, false);
+  expect(ui.shortcut("KeyN")).toBe(true);
+  // From a button it is no key.
+  expect(ui.shortcut("@navigation")).toBe(true);
+  expect(setItem).not.toHaveBeenCalled();
+  ui.shortcut("KeyN");
+  expect(setItem.mock.lastCall![1]).toBe("navigation");
+  vi.unstubAllGlobals();
 });

@@ -14,7 +14,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawInputHint } from "./kit/display/input-hint";
 import { drawText } from "./kit/display/text";
-import { showsYou, YOU_WIDTH, youRect } from "./you";
+import { SHIP_RING, showsYou, YOU_WIDTH, youRect } from "./you";
 
 const { colors } = uiTheme;
 
@@ -50,7 +50,9 @@ export function ringBarRect(
   const w = barWidth(
     7 + [0, 1, 2].filter((i) => abilityOnKey(abilities, "foot", i)).length,
   );
-  return { x: (width - w) / 2, y: height - 97, w, h: 87 };
+  // In a small window it begins right of what a suit has left, and is smaller before it runs over.
+  const x = Math.max((width - w) / 2, YOU_WIDTH + 134);
+  return { x, y: height - 97, w: Math.min(w, width - 16 - x), h: 87 };
 }
 /** The action bar is centred; when the centred bar would run into the
  * bottom-left player status it starts after it (narrowing to fit), and only
@@ -85,6 +87,11 @@ export function helmBarRect(
   const h = touch ? 72 : 62;
   return { x: (width - w) / 2, y: height - 10 - h, w, h };
 }
+/** The same as rings, with the line over them. It grows with the screen, clear of the ship beside it. */
+export function helmRingRect(width: number, height: number): Rect {
+  const w = Math.min(680, Math.max(HELM_BAR_WIDTH, width - 820));
+  return { x: (width - w) / 2, y: height - 127, w, h: 117 };
+}
 export const PLAYER_STATUS_HEIGHT = 232;
 /** Player status (name, vitals) sits bottom-left beside the action bar, sharing
  * its bottom edge; on narrow screens it stacks above the bar instead. */
@@ -98,12 +105,12 @@ export function playerStatusRect(
     if (!helm) return youRect(height);
     // The ship stands beside the player, or over them where the keys leave no room.
     const at = YOU_WIDTH + 10,
-      room = at + HELM_STATUS.w + 8 <= bar.x,
+      room = at + SHIP_RING.w + 8 <= bar.x,
       you = youRect(height);
     return {
-      x: room ? at : STATUS_EDGE,
-      y: (room ? bar.y + bar.h : you.y - 8) - HELM_STATUS.h,
-      ...HELM_STATUS,
+      x: room ? at : you.x,
+      y: room ? you.y : you.y - 8 - SHIP_RING.h,
+      ...SHIP_RING,
     };
   }
   const beside = bar.x - STATUS_EDGE - STATUS_GAP;

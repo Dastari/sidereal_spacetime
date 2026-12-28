@@ -7,6 +7,7 @@ import {
   type InputHint,
 } from "./kit/display/input-hint";
 import { drawShade } from "./kit/display/hud";
+import { drawTooltip } from "./kit/overlays/popover";
 import { alpha, drawText, textWidth } from "./kit/display/text";
 import { slotTone, type SlotFeedback } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
@@ -35,23 +36,29 @@ export interface BarPlace {
   readonly tint?: string;
   readonly feedback?: SlotFeedback;
   readonly disabled?: boolean;
+  /** A switch: smaller than what the hands hold. */
+  readonly small?: boolean;
+  /** Told beside it while the pointer is on it. */
+  readonly tip?: { readonly title: string; readonly text?: string };
   /** Begins another group. */
   readonly apart?: boolean;
   readonly action?: () => void;
 }
 const { colors, surface } = uiTheme,
   TURN = Math.PI * 2,
+  SWITCH = 19,
   SMALL = 26,
   BIG = 31,
   GAP = 13,
   APART = 20,
   KEY = 15;
-const widthOf = (places: readonly BarPlace[]) =>
-  places.reduce(
-    (sum, p, i) =>
-      sum + 2 * (p.on ? BIG : SMALL) + (i ? (p.apart ? APART + GAP : GAP) : 0),
-    0,
-  );
+const radiusOf = (p: BarPlace) => (p.small ? SWITCH : p.on ? BIG : SMALL),
+  before = (p: BarPlace) => (p.apart ? APART + GAP : GAP),
+  widthOf = (places: readonly BarPlace[]) =>
+    places.reduce(
+      (sum, p, i) => sum + 2 * radiusOf(p) + (i ? before(p) : 0),
+      0,
+    );
 
 /** Of so many places in two groups, one of them in the hands. */
 export const barWidth = (places: number) =>
@@ -77,7 +84,13 @@ export function drawBar(
       w,
       h: 2 * BIG + KEY + 5,
     };
-  drawShade(ui, taken, 0.62 * strength);
+  // The shade stays in the room of the bar: whoever stands beside it is painted alone.
+  const dim = Math.min(w, (r.w / 2 - 24) / 0.7);
+  drawShade(
+    ui,
+    { ...taken, x: r.x + (r.w - dim) / 2, w: dim },
+    0.62 * strength,
+  );
   let left = taken.x;
   const ring = (x: number, radius: number, from: number, to: number) => {
     c.beginPath();
@@ -85,9 +98,9 @@ export function drawBar(
     c.stroke();
   };
   places.forEach((place, i) => {
-    if (i) left += (place.apart ? APART + GAP : GAP) * scale;
+    if (i) left += before(place) * scale;
     const { id, on, empty, feedback, wait } = place,
-      radius = (on ? BIG : SMALL) * scale,
+      radius = radiusOf(place) * scale,
       x = left + radius,
       held = ui.hover === id || ui.focus === id,
       off = (!!place.disabled && !wait) || feedback === "disabled",
@@ -159,7 +172,7 @@ export function drawBar(
         ...{ w: side, h: side },
       });
     } else if (place.icon) {
-      const side = empty ? 16 : radius;
+      const side = empty ? 16 : radius * (place.small ? 1.15 : 1);
       drawIcon(
         ui,
         { x: x - side / 2, y: middle - side / 2, w: side, h: side },
@@ -201,6 +214,7 @@ export function drawBar(
       ...{ id, label: place.label, rect: box },
       ...{ disabled: place.disabled, action: place.action },
     });
+    if (place.tip) drawTooltip(ui, id, place.tip, { side: "top" });
   });
   return taken;
 }
@@ -211,9 +225,19 @@ export interface BarTitle {
   readonly name: string;
   readonly rest?: string;
   readonly low?: boolean;
+  /** The colour of `rest`, where it says more than that little is left. */
+  readonly tone?: string;
+  /** What must be known before that, such as a missile on its way. */
+  readonly news?: { readonly text: string; readonly color: string };
 }
 /** One line over the bar about what is in the hands, centred in `r`. */
-export function drawBarTitle(ui: CanvasUI, r: Rect, title: BarTitle) {
+export function drawBarTitle(
+  ui: CanvasUI,
+  r: Rect,
+  title: BarTitle,
+  strength = 1,
+) {
+  if (strength <= 0) return;
   const parts = [
     ...(title.count
       ? [
@@ -230,19 +254,23 @@ export function drawBarTitle(ui: CanvasUI, r: Rect, title: BarTitle) {
           {
             text: title.rest,
             size: 14,
-            color: title.low ? palette.gold : palette.muted,
+            color: title.tone ?? (title.low ? palette.gold : palette.muted),
           },
         ]
       : []),
+    ...(title.news ? [{ ...title.news, size: 16 }] : []),
   ].map((p) => ({ ...p, w: textWidth(ui, p.text, p.size) }));
   const w = parts.reduce((sum, p, i) => sum + p.w + (i ? 11 : 0), 0),
     low = r.y + r.h - 4;
   let x = r.x + (r.w - w) / 2;
-  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.6);
+  ui.ctx.save();
+  ui.ctx.globalAlpha *= strength;
+  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.42);
   for (const { text, size, color, w } of parts) {
     drawText(ui, text, x, low - size, { size, color });
     x += w + 11;
   }
+  ui.ctx.restore();
 }
 
 /** A bar where nothing happens steps back, and returns at once when something does. */

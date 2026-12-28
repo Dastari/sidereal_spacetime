@@ -2,7 +2,11 @@ import type { CanvasUI } from "./toolkit";
 import { overlaps, type Rect } from "./layout";
 import { palette } from "./toolkit";
 import { createChatLog, type ChatEntry } from "./kit/data/chat-log";
-import { nameText } from "./kit/display/text";
+import { drawText, nameText, textWidth } from "./kit/display/text";
+import { onPicture } from "./kit/display/hud";
+import { drawInputHint, hintWidth } from "./kit/display/input-hint";
+import { showsRings } from "./action-bar";
+import { thumbSign } from "./kit/phone/thumb";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { focusField } from "./kit/forms/field";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -221,15 +225,41 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         // Enter still opens it.
         if (taken(rect)) return;
       }
-      drawButton(
-        ui,
-        "open-chat",
-        (area || ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
-          (unread.size ? " • " + Math.min(99, unread.size) : ""),
-        rect,
-        start,
-        { fontSize: 15 },
-      );
+      const words =
+        "Chat" + (unread.size ? " • " + Math.min(99, unread.size) : "");
+      if (!area && showsRings(ui)) {
+        // A key and a word: the button would be the only box at the edge.
+        const id = "open-chat",
+          lit = ui.hover === id || (ui.keyboard && ui.focus === id),
+          key = hintWidth(ui, "Enter", 20) + 8,
+          at = { ...rect, x: rect.x + 6, h: 26, y: rect.y + 4 };
+        at.w = key + textWidth(ui, words, 15) + 8;
+        onPicture(
+          ui,
+          // Lower than the words: its dark ends before the rings, which are painted alone.
+          { ...at, y: at.y + 9, h: 6 },
+          () => {
+            drawInputHint(ui, at.x, at.y + 3, "Enter", { size: 20 });
+            drawText(ui, words, at.x + key, at.y + 4, {
+              size: 15,
+              color: lit || unread.size ? palette.text : palette.muted,
+            });
+          },
+          0.45,
+        );
+        ui.hits.push({ id, rect: at, label: words, action: start });
+      } else if (area)
+        thumbSign(ui, "open-chat", "chat", words, rect, start, unread.size);
+      else
+        drawButton(
+          ui,
+          "open-chat",
+          (ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
+            (unread.size ? " • " + Math.min(99, unread.size) : ""),
+          rect,
+          start,
+          { fontSize: 15 },
+        );
       if (!area) {
         let y = rect.y;
         for (const l of lines.slice(-3).reverse()) {

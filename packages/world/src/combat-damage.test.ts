@@ -548,6 +548,7 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
   const { ctx, db } = fixture();
   db.shieldSector = table("key", { by_ship: "shipId" });
   db.shieldImpact = table("key", { by_ship: "shipId" });
+  db.shieldImpactDue = table("key");
   db.shipWorldMotion.shipId.update({
     shipId: "wren",
     systemId: "sol",
@@ -582,14 +583,14 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
       cause,
     ),
   ).toBeUndefined();
-  expect(db.shieldImpact.count()).toBe(0n);
+  expect(db.shieldImpactDue.count()).toBe(0n);
   expect(applyEvaHullHit(ctx, shooter, surface, 100, cause)).toMatchObject({
     targetHp: 0,
     targetMaxHp: 0,
     targetState: "",
   });
   expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(15);
-  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+  expect(db.shieldImpactDue.key.find("wren|0")).toMatchObject({
     kind: "physical",
     absorbed: 85,
   });
@@ -618,7 +619,7 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
   );
   expect(laserHit).toBeUndefined();
   expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(70, 6);
-  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+  expect(db.shieldImpactDue.key.find("wren|0")).toMatchObject({
     kind: "laser",
     absorbed: 20,
   });
@@ -633,7 +634,7 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
   );
   expect(plasmaHit).toBeUndefined();
   expect(db.shieldSector.key.find("wren|0").chargeHp).toBeCloseTo(45, 6);
-  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+  expect(db.shieldImpactDue.key.find("wren|0")).toMatchObject({
     kind: "plasma",
     absorbed: 20,
   });
@@ -644,6 +645,7 @@ test("legendary and unique energy guns hit ship shields as laser or plasma with 
     const { db, ctx } = fixture();
     db.shieldSector = table("key", { by_ship: "shipId" });
     db.shieldImpact = table("key", { by_ship: "shipId" });
+    db.shieldImpactDue = table("key");
     db.shipWorldMotion.shipId.update({
       shipId: "wren",
       systemId: "sol",
@@ -676,7 +678,7 @@ test("legendary and unique energy guns hit ship shields as laser or plasma with 
     return {
       res,
       chargeHp: db.shieldSector.key.find("wren|0").chargeHp,
-      impact: db.shieldImpact.key.find("wren|0"),
+      impact: db.shieldImpactDue.key.find("wren|0"),
     };
   };
 

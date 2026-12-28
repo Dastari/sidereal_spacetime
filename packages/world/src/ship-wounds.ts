@@ -23,6 +23,11 @@ export const shipWound = table(
   { name: "ship_wound" },
   { shipId: t.string().primaryKey(), wounds: t.string() },
 );
+/** Ships that a shot opened since the last world step, which looks at each of them once. */
+export const shipWoundDue = table(
+  { name: "ship_wound_due" },
+  { shipId: t.string().primaryKey() },
+);
 export const visibleShipWoundsProjection = t.row("ShipWoundsSeen", {
   shipId: t.string().primaryKey(),
   wounds: t.string(),
@@ -64,6 +69,26 @@ export function noteShipWounds(
   if (!wounds) db.shipWound.shipId.delete(shipId);
   else if (old) db.shipWound.shipId.update({ shipId, wounds });
   else db.shipWound.insert({ shipId, wounds });
+}
+
+/** The same for a hit: a burst strikes one ship many times, and everybody near is told of each picture. */
+export function noteShipHit(ctx: Context, shipId: string) {
+  const { shipWoundDue } = ctx.db;
+  // Small databases of older tests have no such table.
+  if (!shipWoundDue) noteShipWounds(ctx, shipId);
+  else if (!shipWoundDue.shipId.find(shipId)) shipWoundDue.insert({ shipId });
+}
+/** World step, after every gun that fires in it. */
+export function stepShipWounds(ctx: Context) {
+  const { shipWound, shipWoundDue } = ctx.db;
+  for (const { shipId } of [...shipWoundDue.iter()]) {
+    shipWoundDue.shipId.delete(shipId);
+    // Its end was noted at once, and stays.
+    const { ended } = readShipWounds(
+      shipWound.shipId.find(shipId)?.wounds ?? "",
+    );
+    noteShipWounds(ctx, shipId, !!ended);
+  }
 }
 
 /** After each solve of the power: whoever sees the ship sees its lamps go out when nothing is left, and

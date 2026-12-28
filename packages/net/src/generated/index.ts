@@ -329,6 +329,7 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import StampHomePadReducer from "./stamp_home_pad_reducer";
 import StartCustomOrderReducer from "./start_custom_order_reducer";
 import StartDraftFlightReducer from "./start_draft_flight_reducer";
 import StartHandRepairReducer from "./start_hand_repair_reducer";
@@ -407,14 +408,24 @@ import AdminContentDefinitionsRow from "./admin_content_definitions_table";
 import AdminRuleHealthRow from "./admin_rule_health_table";
 import AdminRuleTracesRow from "./admin_rule_traces_table";
 import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
+import AreaMissilesRow from "./area_missiles_table";
+import AreaOrdnanceImpactsRow from "./area_ordnance_impacts_table";
+import AreaShieldImpactsRow from "./area_shield_impacts_table";
 import AreaShipExhaustRow from "./area_ship_exhaust_table";
 import AreaShipMotionRow from "./area_ship_motion_table";
+import AreaShipShotsRow from "./area_ship_shots_table";
+import AreaShipWoundsRow from "./area_ship_wounds_table";
 import ArenaBoardRow from "./arena_board_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
+import NearMissilesRow from "./near_missiles_table";
+import NearOrdnanceImpactsRow from "./near_ordnance_impacts_table";
+import NearShieldImpactsRow from "./near_shield_impacts_table";
 import NearShipExhaustRow from "./near_ship_exhaust_table";
 import NearShipMotionRow from "./near_ship_motion_table";
+import NearShipShotsRow from "./near_ship_shots_table";
+import NearShipWoundsRow from "./near_ship_wounds_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
 import NearbyGiantAsteroidsRow from "./nearby_giant_asteroids_table";
@@ -442,6 +453,7 @@ import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
 import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
+import OwnCombatActionRow from "./own_combat_action_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
 import OwnConstructionDecksRow from "./own_construction_decks_table";
@@ -537,6 +549,7 @@ import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
 import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
+import OwnShipOrdnanceRow from "./own_ship_ordnance_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
@@ -548,6 +561,7 @@ import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
+import OwnShipShotsRow from "./own_ship_shots_table";
 import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
@@ -726,6 +740,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdmittedSystemScapesRow),
+  areaMissiles: __table({
+    name: 'area_missiles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaMissilesRow),
+  areaOrdnanceImpacts: __table({
+    name: 'area_ordnance_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaOrdnanceImpactsRow),
+  areaShieldImpacts: __table({
+    name: 'area_shield_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShieldImpactsRow),
   areaShipExhaust: __table({
     name: 'area_ship_exhaust',
     indexes: [
@@ -740,6 +775,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AreaShipMotionRow),
+  areaShipShots: __table({
+    name: 'area_ship_shots',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipShotsRow),
+  areaShipWounds: __table({
+    name: 'area_ship_wounds',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipWoundsRow),
   arenaBoard: __table({
     name: 'arena_board',
     indexes: [
@@ -768,6 +817,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CurrentPassengerInteriorRow),
+  nearMissiles: __table({
+    name: 'near_missiles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearMissilesRow),
+  nearOrdnanceImpacts: __table({
+    name: 'near_ordnance_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearOrdnanceImpactsRow),
+  nearShieldImpacts: __table({
+    name: 'near_shield_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShieldImpactsRow),
   nearShipExhaust: __table({
     name: 'near_ship_exhaust',
     indexes: [
@@ -782,6 +852,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearShipMotionRow),
+  nearShipShots: __table({
+    name: 'near_ship_shots',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipShotsRow),
+  nearShipWounds: __table({
+    name: 'near_ship_wounds',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipWoundsRow),
   nearbyFieldAsteroids: __table({
     name: 'nearby_field_asteroids',
     indexes: [
@@ -971,6 +1055,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCombatRow),
+  ownCombatAction: __table({
+    name: 'own_combat_action',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCombatActionRow),
   ownCombatImpact: __table({
     name: 'own_combat_impact',
     indexes: [
@@ -1636,6 +1727,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipNetworksRow),
+  ownShipOrdnance: __table({
+    name: 'own_ship_ordnance',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipOrdnanceRow),
   ownShipPower: __table({
     name: 'own_ship_power',
     indexes: [
@@ -1713,6 +1811,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipShieldsRow),
+  ownShipShots: __table({
+    name: 'own_ship_shots',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipShotsRow),
   ownShipSwitches: __table({
     name: 'own_ship_switches',
     indexes: [
@@ -2880,6 +2985,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("stamp_home_pad", StampHomePadReducer),
   __reducerSchema("start_custom_order", StartCustomOrderReducer),
   __reducerSchema("start_draft_flight", StartDraftFlightReducer),
   __reducerSchema("start_hand_repair", StartHandRepairReducer),
@@ -2959,7 +3065,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
+  viewsWithArgs: ["area_missiles", "area_ordnance_impacts", "area_shield_impacts", "area_ship_exhaust", "area_ship_motion", "area_ship_shots", "area_ship_wounds", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

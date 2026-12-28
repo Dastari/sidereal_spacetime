@@ -8,6 +8,7 @@ import {
 } from "./eva-reserves";
 import { drawKeyPrompt, drawShade } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
+import { drawRingGauge } from "./kit/display/ring-gauge";
 import { alpha, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
@@ -18,19 +19,20 @@ const SIZE = 124,
   EDGE_X = 22,
   EDGE_Y = 14;
 export const YOU_WIDTH = EDGE_X + SIZE;
-/** A smaller screen has the plate with the readings, a touch screen a row of them. */
+/** The ship beside them: a ring as large, and its readings. */
+export const SHIP_RING = { w: SIZE + 10 + 112, h: SIZE } as const;
+/** A tiny window has the plate with the readings, a touch screen a row of them. */
 export const showsYou = (width: number, height: number) =>
+  width >= 800 && height >= 480;
+/** Room for them beside an open window too. In a smaller one the window needs all of it. */
+export const showsBeside = (width: number, height: number) =>
   width >= 1000 && height >= 560;
 export const youRect = (height: number): Rect => ({
   ...{ x: EDGE_X, y: height - EDGE_Y - SIZE },
   ...{ w: SIZE, h: SIZE },
 });
 
-const { colors, surface } = uiTheme,
-  TURN = Math.PI * 2,
-  /** The ring is open at the bottom, where its sign stands. */
-  OPEN = Math.PI * 0.64,
-  SWEEP = Math.PI * 1.72;
+const { colors } = uiTheme;
 
 /** What a suit has left: quiet while it is well. */
 const tone = (part: number, well: string) =>
@@ -43,59 +45,20 @@ function paintHealth(
   part: number | undefined,
   text: string,
 ) {
-  const c = ui.ctx,
-    x = r.x + r.w / 2,
-    y = r.y + r.h / 2,
-    radius = r.w / 2 - 12,
-    full = part !== undefined && part >= 0.99,
-    mark = healthColor(part),
-    danger = part !== undefined && part <= 0.25;
-  const arc = (end: number, stroke: string, width: number) => {
-    c.beginPath();
-    c.arc(x, y, radius, OPEN, OPEN + SWEEP * end);
-    c.strokeStyle = stroke;
-    c.lineWidth = width;
-    c.stroke();
-  };
+  const mark = healthColor(part);
   drawShade(ui, r, 0.7);
-  c.save();
-  const disc = c.createRadialGradient(x, y, 0, x, y, radius - 8);
-  disc.addColorStop(0, alpha(surface.panelTop, 0.85));
-  disc.addColorStop(1, alpha(surface.panelBottom, 0.9));
-  c.fillStyle = disc;
-  c.beginPath();
-  c.arc(x, y, radius - 8, 0, TURN);
-  c.fill();
-  c.strokeStyle = alpha(palette.blue, 0.32);
-  c.lineWidth = 1.5;
-  c.beginPath();
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * TURN,
-      [s, k] = [Math.sin(a), Math.cos(a)];
-    c.moveTo(x + k * (radius + 7), y + s * (radius + 7));
-    c.lineTo(x + k * (radius + 11), y + s * (radius + 11));
-  }
-  c.stroke();
-  // Full it is a thin line. The less there is, the more it shows.
-  if (!full) {
-    arc(1, danger ? alpha(mark, 0.35) : alpha(palette.text, 0.2), 5);
-    if (part) {
-      arc(part, alpha(mark, 0.25), 11);
-      arc(part, mark, 5);
-    }
-  } else arc(1, alpha(mark, 0.85), 3);
-  c.restore();
-  drawText(ui, text, x, y - 19, {
-    ...{ size: 34, align: "center", width: 2 * radius - 26 },
-    color: danger
-      ? // Letters are paler, so that they can be read.
-        colors.danger
-      : part !== undefined && part <= 0.5
-        ? mark
-        : palette.text,
+  const { x, y, radius } = drawRingGauge(ui, r, {
+    ...{ part, color: mark, sign: "heart" },
   });
-  drawIcon(ui, { x: x - 9, y: y + radius - 16, w: 18, h: 18 }, "heart", {
-    color: mark,
+  drawText(ui, text, x, y - 19, {
+    ...{ size: 34, align: "center", width: 2 * radius - 10 },
+    color:
+      part !== undefined && part <= 0.25
+        ? // Letters are paler, so that they can be read.
+          colors.danger
+        : part !== undefined && part <= 0.5
+          ? mark
+          : palette.text,
   });
 }
 

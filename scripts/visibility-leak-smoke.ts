@@ -33,6 +33,22 @@ const MOTION_COLUMNS = [
   "x",
   "y",
 ];
+const MISSILE_COLUMNS = [
+  ...["component", "id", "launchedMicros", "mountId", "payload", "sequence"],
+  ...["shipId", "systemId", "updatedMicros", "variant", "vx", "vy", "x", "y"],
+];
+const IMPACT_COLUMNS = [
+  ...["hit", "id", "impactMicros", "mountId", "payload", "radiusM"],
+  ...["sequence", "shipId", "systemId", "x", "y"],
+];
+const SHOT_COLUMNS = [
+  ...["activatedMicros", "barrelMask", "component", "distanceM", "hit", "key"],
+  ...["localHeading", "mountId", "sequence", "shipId"],
+];
+const SHIELD_HIT_COLUMNS = [
+  ...["absorbed", "activatedMicros", "key", "kind", "localX", "localY"],
+  ...["offsetM", "sector", "sequence", "shipId", "strength"],
+];
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
@@ -58,6 +74,12 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
   visibleShipSystemEffects: ["power", "shipId"],
   visibleShipWounds: ["shipId", "wounds"],
+  nearShipWounds: ["shipId", "wounds"],
+  nearMissiles: MISSILE_COLUMNS,
+  nearOrdnanceImpacts: IMPACT_COLUMNS,
+  nearShipShots: SHOT_COLUMNS,
+  nearShieldImpacts: SHIELD_HIT_COLUMNS,
+  ownShipOrdnance: ["id", "shipId"],
   visibleShipExhaust: EXHAUST_COLUMNS,
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
@@ -90,6 +112,11 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 export const PASS_VIEWS = [
   "areaShipMotion",
   "areaShipExhaust",
+  "areaMissiles",
+  "areaOrdnanceImpacts",
+  "areaShipShots",
+  "areaShieldImpacts",
+  "areaShipWounds",
   "roomCrew",
   "roomLooks",
   "roomActions",
@@ -781,7 +808,7 @@ export async function visibilityLeakSmoke(options: {
     }
     const station = "smoke-report-station";
     write(
-      `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1)`,
+      `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros, pad_reserve_spent) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1, false)`,
     );
     const report = (at: number) =>
       write(
@@ -948,6 +975,7 @@ export async function areaPassSmoke(options: {
   owner: DbConnection;
   observer: DbConnection;
   turn(on: boolean): void;
+  write(query: string): string;
   wait: (fn: () => boolean, label: string) => Promise<void>;
 }) {
   const { host, database, owner, observer, wait } = options;
@@ -971,6 +999,11 @@ export async function areaPassSmoke(options: {
           .subscribe([
             `SELECT * FROM area_ship_motion('${pass}')`,
             `SELECT * FROM area_ship_exhaust('${pass}')`,
+            `SELECT * FROM area_missiles('${pass}')`,
+            `SELECT * FROM area_ordnance_impacts('${pass}')`,
+            `SELECT * FROM area_ship_shots('${pass}')`,
+            `SELECT * FROM area_shield_impacts('${pass}')`,
+            `SELECT * FROM area_ship_wounds('${pass}')`,
           ]);
       })
       .build();
@@ -978,10 +1011,24 @@ export async function areaPassSmoke(options: {
       await wait(() => applied || !!failure, "a pass is answered");
       assert(!failure, `no pass makes a view fail: ${failure}`);
       const motion = [...c.db.areaShipMotion.iter()],
-        exhaust = [...c.db.areaShipExhaust.iter()];
+        exhaust = [...c.db.areaShipExhaust.iter()],
+        flying = [...c.db.areaMissiles.iter()],
+        bursts = [...c.db.areaOrdnanceImpacts.iter()],
+        shots = [...c.db.areaShipShots.iter()],
+        wounds = [...c.db.areaShipWounds.iter()];
+      for (const row of [...flying, ...bursts])
+        assert(
+          !row.shipId && !row.mountId && !row.sequence,
+          "a shared missile or burst names nobody",
+        );
       for (const [rows, columns] of [
         [motion, MOTION_COLUMNS],
         [exhaust, EXHAUST_COLUMNS],
+        [flying, MISSILE_COLUMNS],
+        [bursts, IMPACT_COLUMNS],
+        [shots, SHOT_COLUMNS],
+        [[...c.db.areaShieldImpacts.iter()], SHIELD_HIT_COLUMNS],
+        [wounds, ["shipId", "wounds"]],
       ] as const)
         for (const row of rows) {
           assert.deepEqual(Object.keys(row).sort(), columns);
@@ -990,7 +1037,10 @@ export async function areaPassSmoke(options: {
             assert(!text.includes(secret), `an area view leaks ${secret}`);
         }
       if (keep) retained = c;
-      return { motion, exhaust };
+      return {
+        ...{ motion, exhaust, shots, wounds },
+        fight: flying.length + bursts.length + shots.length + wounds.length,
+      };
     } finally {
       if (retained !== c) c.disconnect();
     }
@@ -1007,6 +1057,12 @@ export async function areaPassSmoke(options: {
   await wait(() => ready, "the observer asks for passes");
   assert.equal(observer.db.ownAreaPasses.count(), 0n, "passes are off");
   assert(observer.db.nearShipMotion.shipId.find(shipId), "the old way");
+  options.write(
+    `INSERT INTO ship_wound (ship_id, wounds) VALUES ('${shipId}', '|leak')`,
+  );
+  options.write(
+    `INSERT INTO ship_trace_told (key, ship_id, mount_id, sequence, activated_micros, local_heading, distance_m, hit) VALUES ('${shipId}/leak', '${shipId}', 'leak', 1, 1, 0.5, 5.5, true)`,
+  );
   options.turn(true);
   try {
     await wait(
@@ -1047,11 +1103,17 @@ export async function areaPassSmoke(options: {
       seen.motion.every((row) => cell(row) === theirs.area),
       "and nothing outside of it",
     );
+    assert.deepEqual(
+      [seen.wounds, seen.shots.map((row) => row.key)],
+      [[{ shipId, wounds: "|leak" }], [`${shipId}/leak`]],
+      "with its last shot and its wounds",
+    );
     for (const { pass, area } of [empty, passes.at(-1)!])
       assert(
         (await open(pass)).motion.every((row) => cell(row) === area),
         "every pass shows its own area only",
       );
+    assert.equal((await open(empty.pass)).fight, 0, "no fight elsewhere");
     const parts = theirs.pass.split("/"),
       signature = parts.at(-1)!;
     for (const forged of [
@@ -1061,14 +1123,20 @@ export async function areaPassSmoke(options: {
       [...empty.pass.split("/").slice(0, -1), signature].join("/"),
       [...parts.slice(0, -2), "1", signature].join("/"),
     ]) {
-      const { motion, exhaust } = await open(forged);
-      assert.equal(motion.length + exhaust.length, 0, `forged: ${forged}`);
+      const { motion, exhaust, fight } = await open(forged);
+      assert.equal(
+        motion.length + exhaust.length + fight,
+        0,
+        `forged: ${forged}`,
+      );
     }
     options.turn(false);
     await wait(
       () =>
         retained?.db.areaShipMotion.count() === 0n &&
         retained.db.areaShipExhaust.count() === 0n &&
+        retained.db.areaShipShots.count() === 0n &&
+        retained.db.areaShipWounds.count() === 0n &&
         observer.db.ownAreaPasses.count() === 0n &&
         !!observer.db.nearShipMotion.shipId.find(shipId),
       "without passes the server shows everything itself",
@@ -1082,6 +1150,8 @@ export async function areaPassSmoke(options: {
   } finally {
     retained?.disconnect();
     views.unsubscribe();
+    for (const table of ["ship_wound", "ship_trace_told"])
+      options.write(`DELETE FROM ${table} WHERE ship_id = '${shipId}'`);
   }
 }
 
@@ -1465,4 +1535,79 @@ export async function stationGunVisibility(
     () => !other.db.visibleStations.stationId.find(stationId),
     "revoking tester access hides the station again",
   );
+}
+
+/** An action on the way to the Wharf belongs to the deck it was taken on. */
+export async function crewActionSmoke(
+  walker: DbConnection,
+  watcher: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const { aimAndFire } = await import("./smoke-phase");
+  let applied = 0;
+  const own = walker
+    .subscriptionBuilder()
+    .onApplied(() => applied++)
+    .subscribe([tables.ownCombatAction]);
+  const other = watcher
+    .subscriptionBuilder()
+    .onApplied(() => applied++)
+    .subscribe([tables.ownCombatAction, tables.visibleCombatActions]);
+  const id = [...walker.db.ownCharacters.iter()][0]!.id;
+  await walker.reducers.claimStarterKit({});
+  const gun = () =>
+    [...walker.db.ownInventoryItems.iter()].find(
+      (i) => i.definitionId === "compact-pistol",
+    );
+  await wait(() => applied === 2 && !!gun(), "starter pistol aboard");
+  const itemId = gun()!.id;
+  await walker.reducers.equipInventoryItem({
+    itemId,
+    expectedRevision: [...walker.db.ownInventoryState.iter()][0]!.revision,
+    operationId: crypto.randomUUID(),
+  });
+  const combat = () => [...walker.db.ownCombat.iter()][0];
+  await wait(
+    () => combat()?.weaponItemId === itemId,
+    "starter pistol equipped",
+  );
+  await aimAndFire(walker, 0.25, {
+    itemId,
+    expectedRevision: combat()!.revision,
+    operationId: crypto.randomUUID(),
+  });
+  await walker.reducers.setCombatAim({ active: false, angle: 0 });
+  const shot = () => walker.db.ownCombatAction.characterId.find(id);
+  await wait(() => !!shot()?.shotSequence, "shot on the home deck");
+  assert.ok(
+    shot()!.deckId && shot()!.shotMicros && shot()!.pointsJson !== "[]",
+  );
+  assert.equal(watcher.db.ownCombatAction.count(), 0n);
+  assert.ok(!watcher.db.visibleCombatActions.characterId.find(id));
+  return async () => {
+    for (const list of [
+      watcher.db.visibleCombatActions,
+      watcher.db.roomActions,
+    ]) {
+      const action = () =>
+        [...list.iter()].find((row) => row.characterId === id);
+      await wait(() => !!action(), "crew action on the Wharf");
+      const row = action()!;
+      assert.ok(
+        !row.deckId &&
+          !row.shotSequence &&
+          !row.shotMicros &&
+          !row.originX &&
+          !row.originY &&
+          row.pointsJson === "[]" &&
+          !row.landX &&
+          !row.landY &&
+          !row.detonateMicros &&
+          !row.blastRadiusM,
+        "only current deck actions",
+      );
+    }
+    own.unsubscribe();
+    other.unsubscribe();
+  };
 }

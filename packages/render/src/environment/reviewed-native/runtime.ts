@@ -339,6 +339,7 @@ export async function createReviewedPlanetRuntime(
     );
     return {
       root,
+      iceTarget: ownedMaterials.transmission.target,
       update(projected: number) {
         if (disposed) return;
         previous = planetLOD(projected, previous);

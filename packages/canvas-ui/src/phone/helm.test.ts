@@ -6,7 +6,8 @@ import { kitFixture } from "../kit/test-fixture";
 import { createPlayerControls } from "../input/controls";
 import type { QuestView } from "../talk/quest-log";
 import { goalLine } from "./goal";
-import { overlaps } from "../layout";
+import { overlaps, type Rect } from "../layout";
+import { alarmRect, onPicture } from "../kit/display/hud";
 import {
   fixtureActions,
   states,
@@ -129,7 +130,12 @@ it.each(PHONES)(
   "covers neither the own ship nor the chat on a phone of %i x %i",
   (w, h) => {
     const f = kitFixture(w, h),
-      state = states["target-station"]!;
+      station = states["target-station"]!,
+      state = {
+        ...station,
+        shipHud: { ...station.shipHud!, incomingMissiles: 12 },
+      },
+      alarms: Rect[] = [];
     const p: Play = {
       ui: f.ui,
       controls: createPlayerControls(),
@@ -142,11 +148,38 @@ it.each(PHONES)(
       menu: vi.fn(),
       map: vi.fn(),
       say: () => false,
+      alarm: (...places) =>
+        places.forEach((at) =>
+          alarms.push(
+            alarmRect(
+              f.ui,
+              { icon: "missile", text: "12 missiles incoming" },
+              at,
+            ),
+          ),
+        ),
       goal: (area) => void goalLine(f.ui, area, LONG_GOAL, vi.fn()),
     };
-    f.ui.draw = () => helm(p);
+    // As in the game: nothing here has a panel.
+    f.ui.draw = () => {
+      alarms.length = 0;
+      onPicture(f.ui, undefined, () => helm(p));
+    };
     const clear = () => {
       f.paint();
+      // Wherever a target pushes the warning, it covers nothing.
+      expect(alarms.length).toBe(h === 568 ? 1 : 2);
+      for (const alarm of alarms) {
+        expect(alarm.x).toBeGreaterThanOrEqual(0);
+        expect(alarm.x + alarm.w).toBeLessThanOrEqual(f.ui.width);
+        for (const r of [ownPlace(f.ui), chatRect(f.ui, true)])
+          expect(overlaps(alarm, r)).toBe(false);
+      }
+      if (!f.ui.hits.some((hit) => hit.id.startsWith("order-")))
+        for (const alarm of alarms)
+          for (const { id, rect } of f.ui.hits)
+            if (id !== "phone-goal")
+              expect(overlaps(rect, alarm), id).toBe(false);
       for (const free of [ownPlace(f.ui), chatRect(f.ui, true)]) {
         for (const { id, rect } of f.ui.hits)
           expect(overlaps(rect, free), id).toBe(false);

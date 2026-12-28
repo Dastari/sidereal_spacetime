@@ -955,6 +955,40 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
+  it("binds the face to the visible head when a roster switch omits default fields", async () => {
+    const { scene, engine, crew } = await load();
+    vi.stubGlobal("fetch", async (url: string) => new Response(urlBytes(url)));
+    const outfit = createStudyCrewOutfit(scene, crew);
+    try {
+      const base = { hairStyle: "none", equippedComponents: {} } as const;
+      const female = { ...base, bodyType: "female", skin: "#9c6948" } as const;
+      for (const next of [female, base, female]) {
+        crew.customize(next);
+        outfit.apply(next);
+        await settle(outfit);
+        const visible = crew.root
+          .getChildMeshes()
+          .filter(
+            (mesh) =>
+              mesh.isEnabled() && mesh.material?.name.startsWith("crew.face"),
+          );
+        expect(visible).toHaveLength(1);
+        expect(visible[0]!.name).toContain(
+          next === base ? "head-male" : "head-female",
+        );
+        expect((visible[0]!.material as PBRMaterial).albedoTexture?.name).toBe(
+          "crew-face",
+        );
+        expect(crew.appearance).toEqual(next);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it("repaints the latest facial choices, reusing one atlas and retaining action reactions", async () => {
     const { scene, engine, crew } = await load();
     const fetchFace = vi.fn(async (url: string) => new Response(urlBytes(url)));

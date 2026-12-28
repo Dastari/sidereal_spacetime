@@ -2,9 +2,10 @@
 import contextlib
 import io
 import json
+from pathlib import Path
 import unittest
 
-from crowd_phases import instrument, report, summarize
+from crowd_phases import BOUNDARIES, instrument, readers, report, summarize
 
 
 class CrowdPhaseTests(unittest.TestCase):
@@ -40,6 +41,18 @@ class CrowdPhaseTests(unittest.TestCase):
         a, b = (json.loads(line.removeprefix("PHASES ")) for line in output.getvalue().splitlines())
         self.assertEqual(a["phases"]["walking"]["step"], b["phases"]["walking"]["step"])
         self.assertIsNone(b["phases"]["walking"]["pilot"])
+
+    def test_readers_of_rows(self):
+        told = readers(['crowd_paths {"walking;character;find;walkFor;walkFor":3,"walking;station;walkFor":1}'], 101)
+        self.assertEqual(told["tables"], {"walking character": 3, "walking station": 1})
+        self.assertEqual(told["functions"], {"walking walkFor": 4, "walking find": 3})
+
+    def test_the_step_still_makes_the_calls_it_is_cut_at(self):
+        """The profiler cuts the built step at these calls. A rename shows here, not on a runner."""
+        source = Path(__file__, "../../packages/world/src/index.ts").resolve().read_text()
+        step = source.split("function runWorldStep(", 1)[1].split("restoreCaller();", 1)[0]
+        calls = [cut for cut, _ in BOUNDARIES if cut.startswith("step")]
+        self.assertEqual([cut for cut in calls if step.count(cut) != 1], [])
 
     def test_drift_and_incomplete_samples_fail(self):
         with self.assertRaises(ValueError):

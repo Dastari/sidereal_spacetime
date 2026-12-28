@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { rockMaterial } from "./material";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -5,14 +7,84 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { formSeed } from "@sidereal/sim/rock-form";
-import { expect, test } from "vitest";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
+import { rockRim, rockShadow } from "../../ship-lamps/shadow-outlines";
+import { buffersOf, runRockJob } from "./job";
+import { expect, test, vi } from "vitest";
 import {
   createSpaceEnvironment,
   type SpaceBodyState,
 } from "../../environment/index";
 import { createAppearFades } from "../../appear-fade";
 import { createRockField } from "./field";
-import { madeFor, stepFor } from "./models";
+import { rockBuilderOf } from "./rock-builder";
+import { madeFor, stepFor, fieldRockKey } from "./models";
+
+test("rock detail stops at zero weight while coarse crystals still use both grain layers", () => {
+  const scene = new Scene(new NullEngine()),
+    plugin = rockMaterial(scene).pluginManager!.getPlugin("RockGrain")!;
+  for (const language of [ShaderLanguage.GLSL, ShaderLanguage.WGSL]) {
+    const code = plugin
+      .getCustomCode("fragment", language)!
+      .CUSTOM_FRAGMENT_BEFORE_LIGHTS!.replace(/\s+/g, "");
+    expect(code).toContain("if(rockNear>0.0||rockBig>0.0){rockE=rockGrain(");
+    expect(code).toContain("if(rockFine>0.0){rockB=rockGrain(");
+    expect(code).toContain("if(rockFine>0.0){rockF=rockShard(");
+    expect(code).toContain("if(rockOre>0.01&&rockSharp>0.0){rockC=rockShard(");
+  }
+  scene.dispose();
+});
+
+test("queues the ore pattern with the mesh, without sending live body data", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("field", scene);
+  const build = vi
+    .spyOn(rockBuilderOf(scene), "build")
+    .mockReturnValue(() => {});
+  try {
+    const make = createRockField(root);
+    const body = {
+      id: "r",
+      seed: 9,
+      radius: 12,
+      appearance: "iron",
+      unrelated: () => {},
+    };
+    const first = make(body);
+    first.detail(65);
+    make({ ...body, id: "twin" }).detail(65);
+    expect(build).toHaveBeenCalledTimes(1);
+    const job = structuredClone(build.mock.calls[0]![0]);
+    expect(job).toEqual({
+      kind: "whole",
+      body: { seed: 9, radius: 12, appearance: "iron" },
+      step: stepFor(madeFor(12), 65),
+    });
+    expect(rockShadow(first.node, 1)).toBeUndefined();
+    const built = runRockJob(job);
+    const cells = rockGrid(body.seed, body.radius).solid;
+    const result = structuredClone(built, { transfer: buffersOf(built) });
+    expect(built[0]!.solid!.byteLength).toBe(0);
+    expect(cells.byteLength).toBeGreaterThan(0);
+    expect(result[0]!.solid).toEqual(cells);
+    build.mock.calls[0]![2](result);
+    expect(rockShadow(first.node, 1)?.outline).toEqual(rockRim(cells));
+    const big = {
+      seed: 9,
+      radius: 60,
+      minerals: "ice,,iron",
+      skin: "A".repeat(24),
+    };
+    expect(fieldRockKey(big, 2)).not.toBe(
+      fieldRockKey({ ...big, skin: "B".repeat(24) }, 2),
+    );
+  } finally {
+    build.mockRestore();
+    scene.dispose();
+    engine.dispose();
+  }
+});
 
 test("rocks of a field share their pictures, and each has its own place and size", () => {
   const engine = new NullEngine(),
@@ -35,6 +107,10 @@ test("rocks of a field share their pictures, and each has its own place and size
       ({ node }) => node.getChildMeshes()[0] as InstancedMesh,
     );
   expect(a!.sourceMesh).toBe(b!.sourceMesh);
+  const shadow = rockShadow(near[0]!.node, 1)!;
+  const twin = rockShadow(near[1]!.node, 1)!;
+  expect(twin.outline).toBe(shadow.outline);
+  expect([shadow.scale, twin.scale]).toEqual([6, 6.3]);
   expect(ice!.sourceMesh).not.toBe(a!.sourceMesh);
   expect(large!.sourceMesh).not.toBe(a!.sourceMesh);
   expect(near.map(({ node }) => node.scaling.x)).toEqual([6, 6.3, 6, 12]);

@@ -41,7 +41,7 @@ import {
 } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shootRock } from "./rock-shots";
-import { applyShipStrike } from "./ship-strike";
+import { applyShipStrike, keepLastShot } from "./ship-strike";
 import {
   applyStationStrike,
   isStationContact,
@@ -51,9 +51,14 @@ import {
 import { isShipLockedInTransit } from "./transit-gate";
 import { isShipLost } from "./ship-lost";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { areaOf } from "./ship-area";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Impact = Omit<
+  NonNullable<ReturnType<Context["db"]["shipOrdnanceImpact"]["id"]["find"]>>,
+  "area"
+>;
 type Flight = NonNullable<
   ReturnType<Context["db"]["shipMissileFlight"]["id"]["find"]>
 >;
@@ -79,16 +84,18 @@ export function spawnMissiles(
   locked?: Contact,
 ) {
   const n = weapon.projectilesPerShot;
-  const flights = ctx.db.shipMissileFlight;
-  const size = Number(flights.count()) + n;
+  const flights = ctx.db.shipMissileFlight,
+    due = ctx.db.shipMissileDue;
+  const size = Number(flights.count() + due.count()) + n;
   if (
     size > MAX_ACTIVE ||
     size + Number(ctx.db.shipOrdnanceImpact.count()) > MAX_TOTAL
   )
     return "Missile capacity reached";
   let own = n;
-  for (const flight of flights.iter())
-    if (flight.shipId === source.shipId) own++;
+  for (const table of [flights, due])
+    for (const flight of table.iter())
+      if (flight.shipId === source.shipId) own++;
   if (own > missilesOfShip.read(economyFactors()))
     return "Too many missiles of this ship are in flight";
   const [x, y] = shipToWorld(source, mountOrigin(doc, arc));
@@ -115,8 +122,10 @@ export function spawnMissiles(
       : [0, 0];
   for (let i = 0; i < n; i++) {
     const lane = (i - (n - 1) / 2) * 0.16;
-    flights.insert({
-      id: ctx.newUuidV4().toString(),
+    const id = ctx.newUuidV4().toString();
+    ownOrdnance(ctx, id, source.shipId);
+    due.insert({
+      id,
       shipId: source.shipId,
       mountId: arc.mount,
       systemId: source.systemId,
@@ -140,6 +149,7 @@ export function spawnMissiles(
       aimX,
       aimY,
       aimM: aimM && aimM <= mountTraceRange(arc, variant) ? aimM : 0,
+      area: "",
     });
   }
 }
@@ -396,13 +406,33 @@ function detonate(
       ...{ rockId: contact.blockedBy, x: row.x, y: row.y, damage: power },
       kind: row.payload === "emp" ? "emp" : "explosive",
     });
-  const pilot = ctx.db.shipDefense.shipId.find(row.shipId);
-  if (pilot && damage > 0)
-    ctx.db.shipDefense.shipId.update({
-      ...pilot,
-      lastDamage: Math.round(damage),
-    });
+  if (damage > 0)
+    keepLastShot(ctx, row.shipId, { lastDamage: Math.round(damage) });
   return offset;
+}
+
+/** Whoever is aboard this ship may know that it is theirs. */
+export function ownOrdnance({ db }: Context, id: string, shipId: string) {
+  db.shipOrdnanceOwner?.insert({ id, shipId });
+}
+const forget = ({ db }: Context, id: string) =>
+  void db.shipOrdnanceOwner?.id.delete(id);
+/** What a gun shot down. It is gone for every other gun at once, and for the eye with the next step. */
+export function shootDown({ db }: Context, impact: Impact) {
+  db.shipOrdnanceDown.insert(impact);
+}
+/** The missiles of a system that can still be hit. */
+export function flightsIn({ db }: Pick<Context, "db">, systemId: string) {
+  const flights = [...db.shipMissileFlight.by_system.filter(systemId)];
+  return db.shipOrdnanceDown?.count()
+    ? flights.filter(({ id }) => !db.shipOrdnanceDown.id.find(id))
+    : flights;
+}
+function land(ctx: Context, impact: Impact) {
+  ctx.db.shipOrdnanceImpact.insert({
+    ...impact,
+    area: areaOf(ctx.db, impact.systemId, impact),
+  });
 }
 
 export function stepMissileFlights(ctx: Context) {
@@ -410,8 +440,24 @@ export function stepMissileFlights(ctx: Context) {
   const flights = ctx.db.shipMissileFlight,
     impacts = ctx.db.shipOrdnanceImpact;
   for (const row of [...impacts.iter()])
-    if (now - row.impactMicros >= TTL) impacts.id.delete(row.id);
+    if (now - row.impactMicros >= TTL) {
+      impacts.id.delete(row.id);
+      forget(ctx, row.id);
+    } else if (!row.area) {
+      // Passes may have been switched on since it burst.
+      const area = areaOf(ctx.db, row.systemId, row);
+      if (area) impacts.id.update({ ...row, area });
+    }
+  for (const down of [...(ctx.db.shipOrdnanceDown?.iter() ?? [])]) {
+    ctx.db.shipOrdnanceDown.id.delete(down.id);
+    flights.id.delete(down.id);
+    land(ctx, down);
+  }
   const systems = new Map<string, Field | undefined>();
+  for (const row of [...ctx.db.shipMissileDue.iter()]) {
+    ctx.db.shipMissileDue.id.delete(row.id);
+    flights.insert({ ...row, area: areaOf(ctx.db, row.systemId, row) });
+  }
   for (const row of [...flights.iter()]) {
     if (now <= row.updatedMicros) continue;
     if (
@@ -419,6 +465,7 @@ export function stepMissileFlights(ctx: Context) {
       now - row.updatedMicros > 5000000n
     ) {
       flights.id.delete(row.id);
+      forget(ctx, row.id);
       continue;
     }
     if (!systems.has(row.systemId))
@@ -426,6 +473,7 @@ export function stepMissileFlights(ctx: Context) {
     const field = systems.get(row.systemId);
     if (!field) {
       flights.id.delete(row.id);
+      forget(ctx, row.id);
       continue;
     }
     const dt = Math.min(0.05, Number(now - row.updatedMicros) / 1e6);
@@ -484,14 +532,17 @@ export function stepMissileFlights(ctx: Context) {
       targetShipId: target?.shipId ?? "",
     };
     if (!contact.hit && next.travelM + 1e-6 < row.rangeM) {
-      flights.id.update(next);
+      flights.id.update({
+        ...next,
+        area: areaOf(ctx.db, next.systemId, next),
+      });
       continue;
     }
     const offset = contact.hit
       ? detonate(ctx, next, met, contact, dt - elapsed)
       : 0;
     const { id, shipId, mountId, sequence, systemId, payload, radiusM } = next;
-    impacts.insert({
+    land(ctx, {
       id,
       shipId,
       mountId,
@@ -508,7 +559,33 @@ export function stepMissileFlights(ctx: Context) {
   }
 }
 
-export function visibleMissiles(ctx: Reader) {
+const NOBODY = { shipId: "", mountId: "", sequence: 0n };
+/** A missile as everybody within sight sees it: not whose it is, nor whom it is after. */
+export function shownMissile(row: Flight) {
+  const { id, systemId, payload, component, variant, x, y } = row,
+    { launchedMicros, updatedMicros } = row,
+    { speed, top } = motor(row.vx, row.vy, row.travelM);
+  return {
+    ...NOBODY,
+    ...{ id, systemId, payload, component, variant, x, y },
+    vx: (row.vx * speed) / top,
+    vy: (row.vy * speed) / top,
+    ...{ launchedMicros, updatedMicros },
+  };
+}
+/** Before release 79 the id of a drone hit named the ship and the gun. Such a row can still be there for a
+ * second after the update, and is told to nobody. */
+export const tellable = ({ id }: { id: string }) =>
+  !id.startsWith("drone-hit:");
+/** An impact in the same way. */
+export function shownImpact(row: Impact) {
+  const { id, systemId, x, y, payload, radiusM, hit, impactMicros } = row;
+  return {
+    ...NOBODY,
+    ...{ id, systemId, x, y, payload, radiusM, hit, impactMicros },
+  };
+}
+function missilesInSight(ctx: Reader) {
   const observer = spaceObserver(ctx);
   if (!observer) return [];
   const flights = [
@@ -517,71 +594,72 @@ export function visibleMissiles(ctx: Reader) {
   if (!flights.length) return [];
   // The point is read only when there is something to measure (shared-world-views.ts).
   const { point } = observer;
-  const known = new Set(visibleShipIds(ctx));
-  return flights.flatMap(
-    ({
-      id,
-      shipId,
-      mountId,
-      sequence,
-      systemId,
-      payload,
-      component,
-      variant,
-      x,
-      y,
-      vx,
-      vy,
-      launchedMicros,
-      updatedMicros,
-      travelM,
-    }) => {
-      if (
-        Math.hypot(x - point.x, y - point.y) > SPACE_DISCOVERY_RADIUS_METERS ||
-        !observer.sees({ x, y })
-      )
-        return [];
-      const { speed, top } = motor(vx, vy, travelM);
-      return [
-        {
-          id,
-          shipId: known.has(shipId) ? shipId : "",
-          mountId: known.has(shipId) ? mountId : "",
-          sequence,
-          systemId,
-          payload,
-          component,
-          variant,
-          x,
-          y,
-          vx: (vx * speed) / top,
-          vy: (vy * speed) / top,
-          launchedMicros,
-          updatedMicros,
-        },
-      ];
-    },
-  );
-}
-export function visibleOrdnanceImpacts(ctx: Reader) {
-  const observer = spaceObserver(ctx);
-  if (!observer) return [];
-  const recent = [
-    ...ctx.db.shipOrdnanceImpact.by_system.filter(observer.admitted.systemId),
-  ];
-  if (!recent.length) return [];
-  const { point } = observer;
-  const impacts = recent.filter(
+  return flights.filter(
     ({ x, y }) =>
       Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS &&
       observer.sees({ x, y }),
   );
-  if (!impacts.length) return [];
+}
+/** For pages opened before release 79, as `visibleOrdnanceImpacts`: with the shooter, where its ship is in
+ * sight. */
+export function visibleMissiles(ctx: Reader) {
+  const flights = missilesInSight(ctx);
+  if (!flights.length) return [];
   const known = new Set(visibleShipIds(ctx));
-  return impacts.map((r) =>
-    known.has(r.shipId) ? r : { ...r, shipId: "", mountId: "" },
+  return flights.map((row) => ({
+    ...shownMissile(row),
+    sequence: row.sequence,
+    ...(known.has(row.shipId)
+      ? { shipId: row.shipId, mountId: row.mountId }
+      : {}),
+  }));
+}
+export const nearbyMissiles = (ctx: Reader) =>
+  missilesInSight(ctx).map(shownMissile);
+/** Which missiles and impacts are those of the ship that the caller is aboard. */
+export function ownShipOrdnance(ctx: Reader) {
+  const { shipId, characterId } = ownWorldAdmission(ctx)[0] ?? {};
+  if (
+    !shipId ||
+    // On a station nobody is aboard, though the ship is still theirs.
+    ctx.db.stationVisit?.characterId.find(characterId!) ||
+    activeCharacterFor(ctx.db, ctx.sender)?.shipId !== shipId ||
+    !visibleShipIds(ctx).includes(shipId)
+  )
+    return [];
+  return [...ctx.db.shipOrdnanceOwner.by_ship.filter(shipId)].map(({ id }) => ({
+    id,
+    shipId,
+  }));
+}
+function impactsInSight(ctx: Reader) {
+  const observer = spaceObserver(ctx);
+  if (!observer) return [];
+  const recent = [
+    ...ctx.db.shipOrdnanceImpact.by_system.filter(observer.admitted.systemId),
+  ].filter(tellable);
+  if (!recent.length) return [];
+  const { point } = observer;
+  return recent.filter(
+    ({ x, y }) =>
+      Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS &&
+      observer.sees({ x, y }),
   );
 }
+export function visibleOrdnanceImpacts(ctx: Reader) {
+  const impacts = impactsInSight(ctx);
+  if (!impacts.length) return [];
+  const known = new Set(visibleShipIds(ctx));
+  return impacts.map((row) => ({
+    ...shownImpact(row),
+    sequence: row.sequence,
+    ...(known.has(row.shipId)
+      ? { shipId: row.shipId, mountId: row.mountId }
+      : {}),
+  }));
+}
+export const nearbyImpacts = (ctx: Reader) =>
+  impactsInSight(ctx).map(shownImpact);
 
 /**
  * Authoritative incoming-missile warning for people aboard (or piloting) the

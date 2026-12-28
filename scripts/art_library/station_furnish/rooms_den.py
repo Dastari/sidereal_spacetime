@@ -141,9 +141,10 @@ def quay():
     r.wall("s", 4.0, ["rack.pallet.3"], AMBER)
     r.put("crate.stack.a", 8.0, 1.35, 0, DARK)
     r.put("drum.cable", 3.1, 0.8, 10, RED)
-    hang(r, "n", (("den.cagelamp.cold", 1.7), ("den.cagelamp.cold", 7.4), ("den.tube.cold", 11.5), ("den.net.2", 16.4), ("den.tube.dead", 18.4), ("den.notice.2", 21.2), ("den.cagelamp.red", 23.0)))
+    # Three pools of light: the floodlight at the berth, the tube over the board, red in the corner of the pump.
+    hang(r, "n", (("den.tube.cold", 11.5), ("den.net.2", 16.4), ("den.tube.dead", 18.4), ("den.notice.2", 21.2), ("den.cagelamp.red", 23.0)))
     hang(r, "e", (("den.cagelamp.green", 6.0),))
-    hang(r, "w", (("den.cagelamp.cold", 1.5), ("den.bracket", 5.5), ("den.old.dock", 3.4)))
+    hang(r, "w", (("den.cagelamp.red", 1.5), ("den.bracket", 5.5), ("den.old.dock", 3.4)))
     r.put("den.hose.floor.3", 13.2, 4.6, 80)
     r.put("den.lamp.cold", 7.6, 6.0, 330)
     r.put("den.lamp.red", 23.3, 6.3, 330)
@@ -427,16 +428,29 @@ def own_hangar(n):
         r.put("den.engine", 48.0, 1.0, 180, RED)
         r.put("den.engine", 40.0, 41.0, 0, AMBER)
         r.put("crate.stack.b", 49.5, 40.0, 0, DARK)
-        for x in (44.0, 36.0, 28.0, 20.0, 12.0):
-            r.put("heap.wall.3" if x % 8 else "junk.scrap.l", x, 0.95, 180)
+        # Heaps lie where they fell: no two alike beside each other, and not at even distances.
+        for piece, x, y, turn in (("heap.wall.3", 44.6, 0.95, 180), ("junk.machine", 35.4, 1.1, 165), ("heap.wall.3", 27.6, 0.95, 180), ("junk.scrap.l", 20.4, 1.55, 20), ("junk.panels", 14.2, 0.7, 180)):
+            r.put(piece, x, y, turn)
         for x in (45.0, 33.0, 24.0, 15.0, 8.0):
-            r.put("junk.scrap.l" if x % 2 else "heap.wall.3", x, 41.0, 0)
+            r.put("junk.scrap.l" if x % 2 else "heap.parts", x, 41.0, 0)
         r.wall("n", 27.0, ["cabinet.power", "cabinet.power"], gap=0)
         r.put("tank.2", 24.0, 1.5, 0, RED)
         r.put("junk.tyres", 32.0, 1.0, 180)
         r.put("junk.panels", 40.5, 0.7, 180)
         r.put("junk.machine", 19.0, 41.2, 0)
         r.person("crew.a", 50.8, 14.0, 90)
+        # Nobody lights the hall: the ring round the plate does, tubes on the rock, and floodlights that somebody
+        # dragged up to work by.
+        glow, other = ("red", "amber") if n == 1 else ("amber", "red")
+        for side in "ns":
+            hang(r, side, [(f"den.tube.{glow}", x) for x in (6.4, 30.4 if side == "s" else 21.4, 47.0 if side == "s" else 44.4)])
+            hang(r, side, [("den.cagelamp.cold", 17.6 if side == "s" else 12.4), (f"den.cagelamp.{other}", 25.4 if side == "s" else 36.4)])
+            hang(r, side, [("den.string.4", 38.6 if side == "s" else 30.6)])
+        hang(r, "w", ((f"den.tube.{glow}", 6.4), ("den.cables.3", 11.6), ("den.cagelamp.cold", 16.4), (f"den.tube.{glow}", 26.4), ("den.cagelamp.cold", 33.6), ("den.cables.3", 38.2)))
+        hang(r, "e", ((f"den.cagelamp.{other}", 13.4), ("den.cagelamp.cold", 28.2), (f"den.tube.{glow}", 39.4)))
+        for x, y, turn in ((10.0, 1.4, 180), (39.0, 1.4, 180), (47.0, 39.6, 0), (17.0, 40.6, 0), (1.3, 21.0, 90)):
+            r.put("den.lamp.cold", x, y, turn)
+        junk(r, ("scatter.b", 50.6, 11.0, 0), ("junk.oil", 50.0, 23.0, 0), ("junk.oil", 30.0, 2.6, 40), ("junk.cables", 50.6, 31.4, 0), ("junk.scrap.s", 14.0, 2.6, 0), ("junk.cans", 2.2, 30.0, 0), ("heap.wall.3", 0.95, 9.0, 90), ("junk.tyres", 1.2, 36.0, 90), ("scatter.b", 26.0, 39.4, 0), ("junk.cans", 35.4, 39.6, 0))
         return r
 
     return make

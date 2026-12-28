@@ -74,6 +74,14 @@ function builtPaint(
     quiet = variant === "secondary" || variant === "ghost",
     own = quiet || variant === "primary" ? partPaint[part] : undefined,
     of = (paint: PartPaint) => (own ? { ...paint, ...own } : paint);
+  // Something is wrong with what this row names: a full red in every theme, never a mix
+  // with its ground.
+  if (part === "row" && variant === "danger" && build !== "typed")
+    return {
+      ...{ rest: "#7d1230", hover: "#9c1a3d", press: "#560c22" },
+      ...{ chosen: "#b8173c", ink: "#ffffff", chosenInk: "#ffffff" },
+      ...{ edge: "#ffffff", line: "" },
+    };
   switch (build) {
     case "plate": {
       const plate = quiet ? mix(c.text, c.border, 0.16) : rim;
@@ -115,6 +123,13 @@ const lifted = (ground: string, ink: string) =>
   contrast(ink, "#ffffff") > contrast(ink, "#000000")
     ? mix(ground, "#ffffff", 0.6)
     : mix(ground, "#000000", 0.2);
+/** The ground of a control that cannot be used, never that of the page itself. */
+const asleep = () => {
+  const { inset, panel } = uiTheme.surface;
+  return contrast(inset, panel) < 1.05
+    ? mix(panel, uiTheme.colors.text, 0.12)
+    : inset;
+};
 const builtStyle: NonNullable<typeof later.built> = (
   state,
   lined,
@@ -126,7 +141,7 @@ const builtStyle: NonNullable<typeof later.built> = (
     { interactive } = lined,
     used = interactive && (state.hovered || state.pressed),
     fill = state.disabled
-      ? paint.rest && uiTheme.surface.inset
+      ? paint.rest && asleep()
       : state.pressed && interactive
         ? paint.press
         : state.selected
@@ -150,7 +165,12 @@ const builtStyle: NonNullable<typeof later.built> = (
         ? // A sign alone is large.
           firstReadable([ink, uiTheme.surface.inset], ground, 3)
         : readable(ink, ground),
-    ...{ soft: readable(c.textSecondary, ground), glow: 0, inner: 0 },
+    // Quieter letters are those of the page where it can be read, else its own in part.
+    soft:
+      contrast(c.textSecondary, ground) >= 4.5
+        ? c.textSecondary
+        : readable(mix(readable(ink, ground), ground, 0.22), ground),
+    ...{ glow: 0, inner: 0 },
     ...{ rim: edge, border: edge, mark: edge },
     line: state.disabled ? "" : paint.line,
     ring: firstReadable([c.primary, paint.ink], ground, 3),

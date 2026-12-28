@@ -141,6 +141,43 @@ function open(
   };
 }
 
+it("keeps the 500 m grid out of Scan and Close at 960 by 540", () => {
+  const { boxes, find } = open(
+    {
+      chart: () => ({
+        detail: new Map(),
+        overview: new Map(),
+        ready: true,
+        focus: vi.fn(),
+        dispose: vi.fn(),
+        scanner: {
+          arcs: [
+            {
+              x: 100000,
+              y: 100000,
+              arcDeg: 120,
+              boresightRad: 0,
+              rangeM: 3000,
+            },
+          ],
+          gravity: [],
+          echoes: [],
+        },
+      }),
+    },
+    { x: 100000, y: 100000 },
+    [960, 540],
+  );
+  const scan = find("chart-scan").rect,
+    close = find("chart-exit").rect;
+  const top = boxes.filter((b) => b.y < 18 && b.text.endsWith(" km"));
+  expect(top.some((b) => b.text === "100 km")).toBe(true);
+  for (const label of top) {
+    expect(label.x).toBeGreaterThan(scan.x + scan.w);
+    expect(label.x + label.w).toBeLessThan(close.x);
+  }
+});
+
 it("polls the contacts without repainting until one of them is new or moved a pixel", () => {
   let now = 1000;
   const chartContacts = vi.fn<NonNullable<GameUIActions["chartContacts"]>>(

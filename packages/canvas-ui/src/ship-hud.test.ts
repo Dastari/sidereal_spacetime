@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   drawHudStatus,
   drawShipActions,
+  incomingAlarm,
   darkReading,
   shipActionRects,
   asksForGuns,
@@ -11,9 +12,11 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  helmRingRect,
   playerStatusRect,
   sidePanelRect,
 } from "./action-bar";
+import { drawShipRing } from "./ship-ring";
 import { youRect } from "./you";
 import { drawHelmStrip } from "./helm-strip";
 import * as meters from "./kit/charts/meters";
@@ -31,9 +34,17 @@ test("ship HUD follows view context while EVA retains character controls", () =>
   expect(shipHudContext(false, undefined, false)).toBe(false);
 });
 test("helm stays compact and keeps the full crew status separate", () => {
-  expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 111 });
+  const you = youRect(720),
+    ship = playerStatusRect(1280, 720, true),
+    bar = helmRingRect(1280, 720);
+  // The ship is a second ring, on one line with the player and clear of the keys.
+  expect([ship.y, ship.h]).toEqual([you.y, you.h]);
+  expect(ship.x).toBeGreaterThanOrEqual(you.x + you.w);
+  expect(ship.x + ship.w).toBeLessThanOrEqual(bar.x);
+  // Where the keys leave no room it stands over the player.
+  expect(playerStatusRect(1040, 720, true).y).toBeLessThan(you.y - you.h);
   // A small screen has the plate, a wide one the ring.
-  expect(playerStatusRect(960, 720, false)).toMatchObject({ w: 284, h: 232 });
+  expect(playerStatusRect(760, 720, false)).toMatchObject({ w: 284, h: 232 });
   expect(playerStatusRect(1280, 720, false)).toEqual(youRect(720));
 });
 const ship: ShipHudState = {
@@ -41,6 +52,37 @@ const ship: ShipHudState = {
   cruiseAvailable: true,
   cruiseActive: false,
 };
+test("the ship beside the player says only what matters, and every value under the pointer", () => {
+  const { ui } = kitFixture(1280, 720),
+    r = playerStatusRect(1280, 720, true),
+    text = vi.spyOn(ui, "text"),
+    said = (hp: number, more: Partial<ShipHudState> = {}, mode = "Helm") => {
+      text.mockClear();
+      drawShipRing(
+        ui,
+        r,
+        { name: "Bastion", mode, speed: 12.34, heading: 42, mass: 52_100 },
+        {
+          ...ship,
+          integrity: { hp, maxHp: 1000, damaged: hp < 1000 ? 1 : 0, count: 9 },
+          propellant: { remainingL: 50, capacityL: 100 },
+          ...more,
+        },
+      );
+      return text.mock.calls.map(([word]) => word);
+    };
+  const whole = said(1000);
+  expect(whole).toEqual(expect.arrayContaining(["12.3", "m/s", "50%"]));
+  // The full ring says it.
+  expect(whole).not.toContain("100%");
+  expect(said(840)).toContain("84%");
+  expect(said(1000, { flight: "Core offline" })).toContain("Core offline");
+  expect(said(1000, {}, "Coasting")).toContain("Coasting");
+  vi.spyOn(ui, "passiveHover").mockReturnValue(true);
+  expect(said(1000)).toEqual(
+    expect.arrayContaining(["100% · 52.1 t", "50.0 / 100 L"]),
+  );
+});
 function paint(
   state: ShipHudState,
   actions: Parameters<typeof drawShipActions>[3],
@@ -708,4 +750,47 @@ test("the helm offers one ping and explains a missing scanner or recharge", () =
   expect(show("Needs a powered scanner").label).toContain(
     "Needs a powered scanner",
   );
+});
+test("a wide helm shows only what can be used, as rings on the same keys", () => {
+  const selectGroup = vi.fn(),
+    ping = vi.fn(),
+    kit = kitFixture(1280, 720),
+    { ui } = kit,
+    rect = shipActionRects(1280, 720, false, true).weapons,
+    state: ShipHudState = {
+      ...ship,
+      ...{ fire, incomingMissiles: 2 },
+      ping: { reason: "", readyMicros: 0n } as ShipHudState["ping"],
+      lamps: { front: true } as ShipHudState["lamps"],
+    },
+    text = vi.spyOn(ui, "text");
+  ui.draw = () =>
+    drawShipActions(
+      ui,
+      rect,
+      state,
+      { selectGroup, ping, lamps: vi.fn(), aim: "Tracking" },
+      { strength: 1, skills: [] },
+    );
+  kit.paint();
+  // Four groups hold nothing, no gun can return fire, and nothing can run dark.
+  expect(ui.hits.map((h) => h.id)).toEqual([
+    ...["fire-group-1", "fire-group-2", "ship-ping", "ship-lamp-front"],
+  ]);
+  const said = text.mock.calls.map(([words]) => words);
+  expect(said).toEqual(expect.arrayContaining(["Group 1", "Tracking"]));
+  // It has a line of its own over the bar.
+  expect(said).not.toContain("2 missiles incoming");
+  expect(incomingAlarm(state)?.text).toBe("2 missiles incoming");
+  for (const { rect: at } of ui.hits) {
+    expect(at.x).toBeGreaterThan(rect.x);
+    expect(at.x + at.w).toBeLessThan(rect.x + rect.w);
+  }
+  kit.click("fire-group-2");
+  expect(selectGroup).toHaveBeenCalledExactlyOnceWith(2);
+  // What has to wait keeps its place and says why.
+  state.ping = { reason: "Too little charge" } as ShipHudState["ping"];
+  kit.paint();
+  expect(kit.find("ship-ping")).toMatchObject({ disabled: true });
+  expect(kit.find("ship-ping").label).toContain("Too little charge");
 });

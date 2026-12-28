@@ -8,13 +8,21 @@ import { playback } from "../orbital-motion";
 import { moldedLightRig } from "../molded-plastic";
 import { withTriangles } from "./borrowed-corners";
 
+export interface RemoteJoints<T> {
+  stationary: T[];
+  joints: { parts: T[]; source: Mesh | undefined }[];
+  shared: Mesh | undefined;
+  sharedOf(wanted: (joint: number) => boolean): Mesh | undefined;
+  updateShared(dt: number): void;
+}
+
 /** A published mount may have several independent pivots (e.g. yaw and
  * recoil) with multiple paint and lamp finishes each. Never include those
  * triangles in the static relief, even when a joint is stationary. */
-export function splitRemoteJoints<T extends { mesh: Mesh }>(
+export function* splitRemoteJoints<T extends { mesh: Mesh }>(
   parts: T[],
-  merge: (meshes: Mesh[]) => Mesh | undefined,
-) {
+  merge: (meshes: Mesh[]) => Generator<void, Mesh | undefined>,
+): Generator<void, RemoteJoints<T>> {
   const stationary: T[] = [];
   const groups = new Map<string, T[]>();
   for (const part of parts) {
@@ -29,16 +37,17 @@ export function splitRemoteJoints<T extends { mesh: Mesh }>(
     group.push(part);
     groups.set(key, group);
   }
-  const joints = Array.from(groups.values(), (parts) => ({
-    parts,
-    source: merge(parts.map((p) => p.mesh)),
-  }));
+  const joints: RemoteJoints<T>["joints"] = [];
+  for (const parts of groups.values()) {
+    const source = yield* merge(parts.map((p) => p.mesh));
+    joints.push({ parts, source });
+  }
   // Idle contacts share a single animated draw, including a single vertex
   // upload per family. A firing contact switches to the independent pivots.
   const rigid = joints.flatMap((j) => (j.source ? [j.source] : []));
   const shared =
     rigid.length > 1 && rigid.length === joints.length
-      ? merge(joints.flatMap((j) => j.parts.map((p) => p.mesh)))
+      ? yield* merge(joints.flatMap((j) => j.parts.map((p) => p.mesh)))
       : undefined;
   const advance = shared
     ? articulateParts(rigid, { ...playback(), mountHeadings: new Map() })
@@ -96,7 +105,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
     detail?: TransformNode;
   }[] = [];
   let idle: InstancedMesh | undefined;
-  let bank: ReturnType<typeof splitRemoteJoints<T>> | undefined;
+  let bank: RemoteJoints<T> | undefined;
   let missing = new Set<string>();
   /** What has turned on its own once. The rest has the pose of every idle ship and is drawn together. */
   const turned = new Set<string>();
@@ -138,11 +147,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       missing = new Set(ids.map((id) => "mount:" + id));
       previous = undefined;
     },
-    show(
-      split: ReturnType<typeof splitRemoteJoints<T>>,
-      parent: TransformNode,
-      close: boolean,
-    ) {
+    show(split: RemoteJoints<T>, parent: TransformNode, close: boolean) {
       const { joints, shared } = split;
       if (!joints.length) return;
       bank = split;

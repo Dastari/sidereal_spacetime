@@ -80,22 +80,38 @@ export function visibleCrewPresentation(ctx: Context) {
     .filter(({ body }) => body.id !== visible.actor.id)
     .map(({ body, location }) => ({
       deckId: location.deckId,
-      ...lookOf(ctx, body, defs),
+      ...lookOf(ctx, body, defs, location.deckId),
     }));
 }
 /** For the lists of a crew: somebody on a station has a finished row (crew-looks.ts). Whoever asks has
  * checked that the body may be seen. */
 export function lookOf(
-  ...[ctx, body, defs]: Parameters<typeof bodyPresentation>
+  ctx: Pick<Context, "db">,
+  body: { id: string; shipId: string },
+  defs: ReturnType<typeof itemDefinitions>,
+  deckId: string,
 ) {
   const row = ctx.db.crewLook?.characterId.find(body.id);
-  return row?.shipId === body.shipId ? row : bodyPresentation(ctx, body, defs);
+  const cached = row?.shipId === body.shipId;
+  const look = cached ? row : bodyPresentation(ctx, body, defs);
+  if (!look.shotSequence) return look;
+  // An impact has no deck of its own. Its matching action is refreshed with the look.
+  const action = cached
+    ? ctx.db.crewDeed.characterId.find(body.id)
+    : ctx.db.combatAction.characterId.find(body.id);
+  return action?.shipId === body.shipId &&
+    action.deckId === deckId &&
+    action.shotSequence === look.shotSequence
+    ? look
+    : { ...look, shotSequence: 0n, shotX: 0, shotY: 0, shotStruck: false };
 }
 /** How a body looks and stands now. Whoever asks has checked that it may be seen. */
 export function bodyPresentation(
   ctx: Pick<Context, "db">,
   body: { id: string; shipId: string },
   defs: ReturnType<typeof itemDefinitions>,
+  /** What they look like and wear, when somebody knows it. */
+  dressed?: { appearanceJson: string; equipmentJson: string },
 ) {
   const vitals = ctx.db.characterVitals.characterId.find(body.id),
     dead = vitals?.state === "dead" || vitals?.state === "downed";
@@ -108,18 +124,21 @@ export function bodyPresentation(
   const shot = ctx.db.combatImpact.characterId.find(body.id),
     // An impact recorded aboard another ship is not in this deck's frame.
     sameShip = !!shot && shot.shipId === body.shipId;
-  const worn = visibleEquipment(
-    ctx.db.inventoryItem.by_character.filter(body.id),
-    defs.find,
-    ctx.db,
-  );
+  const wears = () => {
+    const worn = visibleEquipment(
+      ctx.db.inventoryItem.by_character.filter(body.id),
+      defs.find,
+      ctx.db,
+    );
+    return JSON.stringify(
+      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
+    );
+  };
   return {
     characterId: body.id,
     shipId: body.shipId,
-    appearanceJson: visibleAppearance(ctx, body.id),
-    equipmentJson: JSON.stringify(
-      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
-    ),
+    appearanceJson: dressed?.appearanceJson ?? visibleAppearance(ctx, body.id),
+    equipmentJson: dressed?.equipmentJson ?? wears(),
     dead,
     seated,
     aimActive,

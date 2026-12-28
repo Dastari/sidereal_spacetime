@@ -5,6 +5,7 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import { workSize } from "./station-work";
 import { rockDistanceM } from "./station-rock";
 import { overheadBlockers } from "./gantry";
@@ -13,6 +14,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  STATION_NAME,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   NELCYNDA_PLAN,
@@ -36,6 +38,7 @@ import {
   KEYSTONE_FURNISH,
   TUMBE_FURNISH,
   NELCYNDA_FURNISH,
+  HOME_PAD_FURNISH,
   type StationFurnish,
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
@@ -886,7 +889,13 @@ export const hasStationPlan = (planId: string, revision: number): boolean =>
 
 /** An older revision that no longer ships loads as the one that does: a station that was saved with it
  * still stands, and people on it still have a floor. */
-export const pinnedStationPlan = (planId: string, revision: number) =>
+export const pinnedStationPlan = (
+  planId: string,
+  revision: number,
+): StationPlanDocument | undefined =>
+  (planId === HOME_PAD_PLAN.id && revision === HOME_PAD_PLAN.revision
+    ? { plan: HOME_PAD_PLAN, furnish: HOME_PAD_FURNISH }
+    : undefined) ??
   registeredPlans.get(`${planId}@${revision}`) ??
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision >= revision,
@@ -944,6 +953,38 @@ export function* prepareStationPlan(ref: StationPlanRef): Generator<void> {
     byPlan.set(plan, "broken");
   }
 }
+const homeNames = new Map<string, string>();
+/** What the owner calls a station that they built. Its signs and its roof say it from the next look on;
+ * walls, rooms and ways stay those that every station of the plan shares. */
+export function nameHomeStations(
+  rows: Iterable<{ stationId: string; planId: string; name: string }>,
+) {
+  for (const { stationId, planId, name: full } of rows) {
+    if (planId !== HOME_PAD_PLAN.id) continue;
+    // The list of stations tells the hangar from its core by this ending.
+    const name = full.replace(/ · Hangar$/, "");
+    if (homeNames.get(stationId) === name) continue;
+    homeNames.set(stationId, name);
+    for (const key of [...byStation.keys()])
+      if (key.startsWith(`${stationId}|`)) byStation.delete(key);
+  }
+}
+export const homeStationName = (stationId: string) => homeNames.get(stationId);
+function named(station: CompiledStation, stationId: string): CompiledStation {
+  const { plan } = station;
+  if (!plan.home) return station;
+  const name = homeNames.get(stationId) ?? plan.name;
+  return {
+    ...station,
+    plan: {
+      ...plan,
+      name,
+      fixtures: plan.fixtures.map((f) =>
+        f.text === STATION_NAME ? { ...f, text: name } : f,
+      ),
+    },
+  };
+}
 /** Enough for every station of a system; an old revision falls out. */
 const STATIONS_KEPT = 64;
 /**
@@ -972,6 +1013,7 @@ export function hostedStation(
       }
       byPlan.set(plan, station);
     }
+    if (station !== "broken") station = named(station, ref.stationId);
     if (byStation.size >= STATIONS_KEPT)
       byStation.delete(byStation.keys().next().value!);
     byStation.set(key, station);

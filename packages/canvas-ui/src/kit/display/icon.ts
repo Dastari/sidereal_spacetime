@@ -2,7 +2,7 @@ import { drawAppearanceIcon } from "../../appearance-icons";
 import { drawHudIcon, type HudIcon } from "../../hud-icons";
 import { fixedShape } from "../../ink";
 import type { Rect } from "../../layout";
-import { palette, type CanvasUI } from "../../toolkit";
+import { halo, palette, type CanvasUI } from "../../toolkit";
 import { commonIcons, type IconPath } from "./icon-paths";
 import { spaceIcons } from "./space-icons";
 
@@ -157,8 +157,13 @@ export function drawIcon(
   if (!path) {
     if (name.startsWith("equipment-"))
       drawAppearanceIcon(ui, r, name.slice("equipment-".length));
-    else if (hud.has(name))
+    else if (hud.has(name)) {
+      if (ui.bare)
+        drawHudIcon(ui, r, name as HudIcon, {
+          ...{ color: halo().color, wider: (halo().width * 24) / size },
+        });
       drawHudIcon(ui, r, name as HudIcon, { color, glow: options.glow });
+    }
     return;
   }
   if (typeof Path2D === "undefined") return;
@@ -176,6 +181,14 @@ export function drawIcon(
   c.lineWidth =
     Math.min(2.4, Math.max(1.6, 1 + 20 / size)) * (options.weight ?? 1);
   c.lineCap = c.lineJoin = "round";
+  if (ui.bare) {
+    const { lineWidth } = c;
+    c.strokeStyle = halo().color;
+    c.lineWidth += (halo().width * 24) / size;
+    c.stroke(stroke);
+    c.lineWidth = lineWidth;
+    c.strokeStyle = color;
+  }
   if (tint) {
     c.globalAlpha = options.tint ?? 0.24;
     c.fill(tint);

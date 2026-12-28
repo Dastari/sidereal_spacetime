@@ -6,6 +6,9 @@ import { QUALITY, limitedScale } from "./render-quality";
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  mergeFurniture,
+  prepareRooms,
+  MERGE_FURNITURE_BY_DEFAULT,
   fogMotionNow,
   smallScreenPixels,
   normalizeRenderQuality,
@@ -26,6 +29,20 @@ const memory = () => {
 };
 
 describe("render quality switches", () => {
+  it("lets the room comparison turn off idle work independently of furniture", () => {
+    expect(prepareRooms(new URLSearchParams("chunks=0"))).toBe(true);
+    expect(prepareRooms(new URLSearchParams("roomAhead=0"))).toBe(false);
+    expect(prepareRooms(new URLSearchParams("roomAhead=1"))).toBe(true);
+  });
+
+  it("keeps the authored deck comparison independent of the furniture default", () => {
+    const deck = (search: string) =>
+      mergeFurniture(new URLSearchParams("authored=1" + search));
+    expect(deck("")).toBe(MERGE_FURNITURE_BY_DEFAULT);
+    expect(deck("&chunks=0")).toBe(false);
+    expect(deck("&chunks=1")).toBe(true);
+  });
+
   it("defaults keep the plastic finish and glow on and SSAO off (owner frame-rate report)", () => {
     expect(RENDER_QUALITY_DEFAULTS).toMatchObject({
       plastic: true,

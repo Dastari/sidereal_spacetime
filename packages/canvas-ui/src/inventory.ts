@@ -633,7 +633,9 @@ function createIconScratch(
   try {
     if (typeof OffscreenCanvas === "function") {
       const surface = new OffscreenCanvas(width, height);
-      const ctx = surface.getContext("2d");
+      // Kept out of the memory of the graphics card: one picture from there makes the browser paint
+      // the whole interface the slow way.
+      const ctx = surface.getContext("2d", { willReadFrequently: true });
       if (ctx && typeof ctx.drawImage === "function") {
         return { surface, ctx };
       }
@@ -649,7 +651,9 @@ function createIconScratch(
       const surface = document.createElement("canvas");
       surface.width = width;
       surface.height = height;
-      const ctx = surface.getContext("2d");
+      // Kept out of the memory of the graphics card: one picture from there makes the browser paint
+      // the whole interface the slow way.
+      const ctx = surface.getContext("2d", { willReadFrequently: true });
       if (ctx && typeof ctx.drawImage === "function") {
         return { surface, ctx };
       }

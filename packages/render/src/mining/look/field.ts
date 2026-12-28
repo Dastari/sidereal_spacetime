@@ -4,9 +4,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { appearFades } from "../../appear-fade";
 import { renderRootReady } from "../../mesh-readiness";
+import { setRockRim } from "../../ship-lamps/shadow-outlines";
 import { rockLookOf, rockMesh } from "./material";
-import type { RockModel } from "./job";
-import { madeFor, rockModel, stepFor, type SeenRock } from "./models";
+import { madeFor, fieldRockKey, stepFor, type SeenRock } from "./models";
 import { rockBuilderOf } from "./rock-builder";
 
 /** Pictures that no rock shows any more are kept for the next one, up to so much. */
@@ -16,6 +16,7 @@ const KEPT_BYTES = 25e6;
 interface Kind {
   key: string;
   mesh?: Mesh;
+  solid?: Uint8Array;
   bytes: number;
   /** Rocks that show it, and those that wait for it. */
   shownBy: number;
@@ -51,10 +52,9 @@ export interface FieldRock {
 export function createRockField(root: TransformNode, useInstances = true) {
   const scene = root.getScene(),
     builder = rockBuilderOf(scene),
+    fades = appearFades(scene),
     kinds = new Map<string, Kind>();
   let count = 0;
-  const keyOf = ({ form, n, radius, ores, skin, step }: RockModel) =>
-    [form, n, radius, ores[0], skin.join(""), step.toFixed(3)].join();
   function drop(kind: Kind) {
     kind.stop?.();
     kind.mesh?.dispose();
@@ -89,6 +89,12 @@ export function createRockField(root: TransformNode, useInstances = true) {
   }
   function show(rock: Rock, kind: Kind) {
     rock.wanted = undefined;
+    // The worker can finish after this model has started to go away.
+    // Keep its current detail until then, or ask again if it comes back.
+    if (rock.shown && fades?.fades(rock.node)) {
+      rock.step = undefined;
+      return;
+    }
     const old = rock.shown,
       source = kind.mesh!,
       mesh = useInstances
@@ -101,22 +107,24 @@ export function createRockField(root: TransformNode, useInstances = true) {
     mesh.scaling.setAll(1 / madeFor(rock.body.radius));
     rock.shown = { kind, mesh };
     kind.shownBy++;
-    if (!old) return;
+    if (!old) {
+      // The rim is independent of detail. Each instance has its own radius.
+      setRockRim(rock.node, kind.solid!, rock.body.radius);
+      return;
+    }
     rock.before.add(old);
     const gone = () => {
-        if (!rock.before.delete(old)) return;
-        old.mesh.dispose();
-        release(old.kind);
-        tidy();
-      },
-      fades = appearFades(scene);
-    // From one step of detail to the next dot by dot, not within a change of the whole rock.
-    if (!fades || fades.still || fades.within(mesh)) gone();
+      if (!rock.before.delete(old)) return;
+      old.mesh.dispose();
+      release(old.kind);
+      tidy();
+    };
+    if (!fades || fades.still) gone();
     else fades.swap(old.mesh, mesh, gone);
   }
-  function order(kind: Kind, rock: RockModel) {
+  function order(kind: Kind, body: SeenRock, step: number) {
     kind.stop = builder.build(
-      { kind: "whole", rock },
+      { kind: "whole", body, step },
       // What is not to be seen yet goes first, then the largest in the picture.
       () => {
         let rank = Infinity;
@@ -126,7 +134,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
       },
       ([made]) => {
         kind.stop = undefined;
-        if (!made || root.isDisposed()) {
+        if (!made?.solid || root.isDisposed()) {
           for (const rock of kind.waiting) rock.wanted = undefined;
           drop(kind);
           return;
@@ -136,16 +144,29 @@ export function createRockField(root: TransformNode, useInstances = true) {
         // The owner of instances is on, though it is not drawn itself.
         mesh.isVisible = false;
         kind.mesh = mesh;
-        kind.bytes = made.corners.byteLength + made.indices.byteLength;
+        kind.solid = made.solid;
+        kind.bytes =
+          made.corners.byteLength +
+          made.indices.byteLength +
+          made.solid.byteLength;
         const waiting = [...kind.waiting];
         kind.waiting.clear();
         for (const rock of waiting) show(rock, kind);
+        if (!kind.shownBy) tidy();
       },
     );
   }
   return (body: SeenRock & { id: string }): FieldRock => {
+    // Only the public model inputs travel to the worker, never the scene node
+    // or other properties of a live body.
+    const { seed, radius, appearance, minerals, skin } = body;
     const node = new TransformNode("physical-asteroid-" + body.id, scene),
-      rock: Rock = { node, body: { ...body }, px: 0, before: new Set() },
+      rock: Rock = {
+        node,
+        body: { seed, radius, appearance, minerals, skin },
+        px: 0,
+        before: new Set(),
+      },
       made = madeFor(body.radius);
     node.parent = root;
     node.scaling.setAll(body.radius);
@@ -164,9 +185,13 @@ export function createRockField(root: TransformNode, useInstances = true) {
         rock.px = px;
         const step = stepFor(made, px, rock.step);
         if (step === rock.step) return;
+        if (
+          rock.shown &&
+          (fades?.fades(rock.node) || fades?.fades(rock.shown.mesh))
+        )
+          return;
         rock.step = step;
-        const model = rockModel(rock.body, step),
-          key = keyOf(model);
+        const key = fieldRockKey(rock.body, step);
         forget(rock);
         if (rock.shown?.kind.key === key) return;
         let kind = kinds.get(key);
@@ -185,7 +210,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
           );
         kind.waiting.add(rock);
         rock.wanted = kind;
-        if (fresh) order(kind, model);
+        if (fresh) order(kind, rock.body, step);
       },
     };
   };

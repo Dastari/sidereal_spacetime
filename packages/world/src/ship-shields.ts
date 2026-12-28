@@ -273,8 +273,9 @@ export function resolveShipStrike(
       rechargeAtMicros: now + bank.delayMicros,
     });
     if (absorbed > 0) {
-      const table = ctx.db.shieldImpact,
-        old = table.key.find(key);
+      const table = ctx.db.shieldImpactDue,
+        due = table.key.find(key),
+        old = due ?? ctx.db.shieldImpact.key.find(key);
       const length = Math.hypot(...outward);
       const row = {
         key,
@@ -289,7 +290,7 @@ export function resolveShipStrike(
         absorbed,
         offsetM,
       };
-      if (old) table.key.update(row);
+      if (due) table.key.update(row);
       else table.insert(row);
     }
   }
@@ -364,38 +365,25 @@ export function ownShipShields(ctx: ReadContext) {
     );
 }
 
-export function visibleShieldImpacts(ctx: ReadContext) {
+export function shipsWithShields(ctx: ReadContext) {
   const ids = new Set(visibleShipIds(ctx));
   const [access] = ownGameShipAccess(ctx);
   if (access && ctx.db.character.id.find(access.characterId)?.connected)
     ids.add(access.shipId);
-  return [...ids].flatMap((id) =>
-    [...ctx.db.shieldImpact.by_ship.filter(id)].map(
-      ({
-        key,
-        shipId,
-        sector,
-        sequence,
-        activatedMicros,
-        localX,
-        localY,
-        strength,
-        absorbed,
-        kind,
-        offsetM,
-      }) => ({
-        key,
-        shipId,
-        sector,
-        sequence,
-        activatedMicros,
-        localX,
-        localY,
-        strength,
-        absorbed,
-        kind,
-        offsetM,
-      }),
-    ),
-  );
+  return [...ids];
 }
+export const visibleShieldImpacts = (ctx: ReadContext) =>
+  shipsWithShields(ctx).flatMap((id) => shieldImpactsOf(ctx.db, id));
+/** The last contact on each shield of a ship. */
+export const shieldImpactsOf = (
+  db: Pick<ReadContext["db"], "shieldImpact">,
+  shipId: string,
+) =>
+  [...db.shieldImpact.by_ship.filter(shipId)].map((row) => {
+    const { key, sector, sequence, activatedMicros, localX, localY } = row,
+      { strength, absorbed, kind, offsetM } = row;
+    return {
+      ...{ key, shipId, sector, sequence, activatedMicros, localX, localY },
+      ...{ strength, absorbed, kind, offsetM },
+    };
+  });

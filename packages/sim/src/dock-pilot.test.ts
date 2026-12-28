@@ -4,6 +4,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import {
   KEYSTONE_PLAN as plan,
   NELCYNDA_PLAN,
+  TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
 import { contactOutline } from "./collision";
 import {
@@ -36,6 +37,8 @@ function fly(
   berthId: string,
   start?: readonly [x: number, y: number],
   port = plan,
+  /** It stands still and looks this way, instead of coming along. */
+  still?: number,
 ) {
   const solid = stationRigidBody(stationStructure(port.id, port.revision)!, {
       id: "station",
@@ -65,7 +68,12 @@ function fly(
     out = !start,
     middleAt = rotate([mass.centerX, mass.centerY], pose.heading);
   let at = start
-      ? { x: start[0], y: start[1], vx: 3, vy: -2, heading: 1, omega: 0 }
+      ? still === undefined
+        ? { x: start[0], y: start[1], vx: 3, vy: -2, heading: 1, omega: 0 }
+        : {
+            ...{ x: start[0], y: start[1], vx: 0, vy: 0 },
+            ...{ heading: still, omega: 0 },
+          }
       : {
           ...{ x: pose.x + middleAt[0], y: pose.y + middleAt[1] },
           ...{ vx: 0, vy: 0, heading: pose.heading, omega: 0 },
@@ -149,6 +157,38 @@ test.each([
   },
   60_000,
 );
+
+test("a ship that overshot over its landing pad slides back to the mark, off the walls", () => {
+  const ship = prefabById("fed.s.wren")!,
+    profile = shipDockProfile(prefabEvaModel(ship, catalog)!, ship.sizeClass),
+    fitted = fitBerth(TUMBE_PLAN, "P1", profile),
+    { out, along } = berthFrame(
+      TUMBE_PLAN,
+      shipBerths(TUMBE_PLAN).find(({ id }) => id === "P1")!,
+    );
+  if (!fitted.ok) throw Error("does not fit");
+  const { pose } = fitted.fit;
+  for (const [side, beyond, turned] of [
+    [11, 7, 0.25],
+    [-11, 12, -0.4],
+    [0, 14, 0],
+    [0, 4.5, 0],
+    [9, -9, 1.6],
+  ] as const) {
+    const way = fly(
+      ship.id,
+      "P1",
+      [
+        pose.x + along[0] * side - out[0] * beyond,
+        pose.y + along[1] * side - out[1] * beyond,
+      ],
+      TUMBE_PLAN,
+      pose.heading + turned,
+    );
+    expect(way.impacts, `${side} ${beyond}`).toBe(0);
+    expect(way.seconds, `${side} ${beyond}`).toBeLessThan(40);
+  }
+}, 60_000);
 
 test("a ship that is past the gate on its lane, or among the berths, does not go back to it", () => {
   const ship = prefabById("fed.s.wren")!,

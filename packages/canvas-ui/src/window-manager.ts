@@ -13,7 +13,11 @@ import { createDesktop, scrollWindow } from "./kit/overlays/window-desktop";
 import type { PlacementStore } from "./kit/overlays/window-geometry";
 import { contains, type Rect } from "./layout";
 import type { KitIcon } from "./kit/overlays/parts";
-import { type CanvasDialogOptions, type CanvasUI } from "./toolkit";
+import {
+  type CanvasDialogOptions,
+  type CanvasUI,
+  type WindowLooks,
+} from "./toolkit";
 import { WindowStack, type FloatingWindow } from "./windows";
 
 export interface ManagedContextMenuRequest extends ContextMenuOpenRequest {
@@ -49,6 +53,8 @@ export interface ManagedWindowRenderContext {
 export interface ManagedWindowSpec {
   readonly id: string;
   readonly title: string;
+  /** Whose colours it wears. Without one those of the player. */
+  readonly look?: keyof WindowLooks;
   readonly compactTitle?: string;
   readonly rect: Rect;
   /** On a wide screen a window opens beside the person, one for the whole game in the middle. */
@@ -423,36 +429,43 @@ export function createWindowManager(
       renderedRects.set(win.id, r);
       const focused = win.id === topId;
       const firstHit = ui.hits.length;
+      const look = spec.look ?? "own";
       if (phone) {
-        const viewport = phone.frame(ui, spec, () => close(win.id), bounds);
-        scrollWindow(
-          ui,
-          win,
-          viewport,
-          (content) =>
-            spec.draw(context(win, r, viewport, content, focused)) || 0,
-        );
+        ui.dress(look, () => {
+          const viewport = phone.frame(ui, spec, () => close(win.id), bounds);
+          scrollWindow(
+            ui,
+            win,
+            viewport,
+            (content) =>
+              spec.draw(context(win, r, viewport, content, focused)) || 0,
+          );
+        });
         own(win, firstHit);
         continue;
       }
       win.rect = r;
-      desktop.drawWindow(
-        win,
-        spec,
-        focused,
-        { compact, touch: touch || compact },
-        (viewport, content) =>
-          spec.draw(context(win, r, viewport, content, focused)) || 0,
+      ui.dress(look, () =>
+        desktop.drawWindow(
+          win,
+          spec,
+          focused,
+          { compact, touch: touch || compact },
+          (viewport, content) =>
+            spec.draw(context(win, r, viewport, content, focused)) || 0,
+        ),
       );
       own(win, firstHit);
     }
 
     desktop.drawFeedback();
-    menu.draw({
-      bounds: drawOptions.bounds ?? lastBounds,
-      revision: drawOptions.revision,
-      touch,
-    });
+    ui.dress(specMap.get(menuWindowId ?? "")?.look ?? "own", () =>
+      menu.draw({
+        bounds: drawOptions.bounds ?? lastBounds,
+        revision: drawOptions.revision,
+        touch,
+      }),
+    );
     return true;
   };
 

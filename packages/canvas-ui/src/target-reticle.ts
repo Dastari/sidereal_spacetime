@@ -1,3 +1,4 @@
+import { healthColor } from "./eva-reserves";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
@@ -26,6 +27,7 @@ export type TrackedMarker = BearingMarker & {
 export type FramedMarker = TrackedMarker & { frame: TargetFrame };
 
 const rank = {
+  sensor: -1,
   airlock: 0,
   salvage: 0,
   exit: 0,
@@ -72,7 +74,8 @@ export function resolveMarkers(
     edge: TrackedMarker[] = [];
   unique.forEach((marker, i) => {
     const frame = frames?.[i];
-    if (frame === "gone") return;
+    // The visible hull already tells the pilot where the contact is.
+    if (frame === "gone" || (frame && marker.kind === "sensor")) return;
     if (frame) framed.push({ ...marker, frame });
     else edge.push(marker);
   });
@@ -163,8 +166,7 @@ export function reticleLayout(
   };
 }
 
-export const hullTone = (percent: number) =>
-  percent > 50 ? palette.green : percent > 25 ? palette.gold : palette.red;
+export const hullTone = (percent: number) => healthColor(percent / 100);
 
 /** Corner brackets around a visible object. Bars appear only for values the
  * scanner has disclosed. */

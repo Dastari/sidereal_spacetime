@@ -4,7 +4,7 @@ import {
   cornerShare,
   outlinePath,
 } from "../../component-state";
-import { builds } from "../../later-builds";
+import { builds, framed, onControl, shapeRoom } from "../../later-builds";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
@@ -58,9 +58,15 @@ export function drawItemSurface(
   ui: CanvasUI,
   r: Rect,
   state: ItemState,
-  options: { card?: boolean; tone?: DataTone } = {},
+  options: {
+    card?: boolean;
+    tone?: DataTone;
+    /** What stands on it, painted in letters that are read there. */
+    content?: (r: Rect) => void;
+  } = {},
 ) {
-  const c = ui.ctx;
+  const c = ui.ctx,
+    { content } = options;
   const live = !state.disabled && !state.pending;
   if (uiTheme.build.row !== "outline" && builds.control) {
     const style = resolveControlStyle({
@@ -69,9 +75,20 @@ export function drawItemSurface(
       ...{ selected: state.selected, focused: state.focused },
       ...{ disabled: state.disabled, pending: state.pending },
     });
-    builds.control(c, r, style, {
-      ...{ selected: state.selected, ring: state.focused, plain: true },
+    // Rows that touch each other have a ground only while they are used.
+    const bare =
+        style.build === "fill" &&
+        !(options.card || state.selected || style.alarm) &&
+        !(live && (state.hovered || state.pressed)),
+      shown = bare ? { ...style, fill: "", line: "" } : style;
+    builds.control(c, r, shown, {
+      ...{ selected: state.selected, ring: state.focused, plain: !content },
     });
+    if (options.tone === "warning" || options.tone === "success") {
+      c.fillStyle = toneColor(options.tone);
+      c.fillRect(r.x, r.y + 6, 4, r.h - 12);
+    }
+    if (content) onControl(shown, () => content(shapeRoom(r, style.shape)));
     return;
   }
   const hovered = live && state.hovered,
@@ -113,6 +130,7 @@ export function drawItemSurface(
   }
   c.restore();
   if (state.focused) drawGlassFocusRing(ui, r, { inset: 1 });
+  content?.(r);
 }
 
 /** Divider under a flat row. */
@@ -390,7 +408,7 @@ export function drawIconTile(
   c.fill();
   c.strokeStyle = alpha(disabled ? colors.textMuted : color, 0.45);
   c.lineWidth = 1;
-  c.stroke();
+  if (framed()) c.stroke();
   c.restore();
   const pad = typeof icon === "string" ? r.w * 0.2 : 3;
   drawDataIcon(
@@ -424,11 +442,11 @@ export function drawBadge(
     r = { x, y, w, h };
   c.save();
   framePath(ui, r, 0.5, 4);
-  c.fillStyle = alpha(tone, 0.13);
+  c.fillStyle = alpha(tone, framed() ? 0.13 : 0.2);
   c.fill();
   c.strokeStyle = alpha(tone, 0.6);
   c.lineWidth = 1;
-  c.stroke();
+  if (framed()) c.stroke();
   c.restore();
   boxText(ui, badge.label, { ...r, x: x + 5, w: w - 10 }, 12, tone, "center");
   return w;
@@ -523,7 +541,7 @@ export function drawGlyphButton(
         ? colors.primary
         : alpha(colors.border, disabled ? 0.35 : 0.8);
     c.lineWidth = 1;
-    c.stroke();
+    if (framed()) c.stroke();
     c.restore();
   }
   const size = options.size ?? Math.min(14, r.w - 6, r.h - 6);

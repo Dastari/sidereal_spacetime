@@ -64,7 +64,8 @@ function setup(own: PageScreen, scaling: number) {
     engine.dispose();
   });
   pages.frame({
-    ...{ list: [own], camera, nowMs: 0, inView: () => true },
+    ...{ list: [own], screen: (at: PageScreen) => at, camera, nowMs: 0 },
+    inView: () => true,
   });
   scene.render();
   const seen = camera.getTransformationMatrix().clone(),

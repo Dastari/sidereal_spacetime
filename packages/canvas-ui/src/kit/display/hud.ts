@@ -1,6 +1,7 @@
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
-import type { Rect } from "../../layout";
+import { overlaps, type Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
+import { builds } from "../../later-builds";
 import { drawMeterBar } from "../charts/meters";
 import { drawIcon, type KitIcon } from "./icon";
 import { drawInputHint, hintWidth, type InputHint } from "./input-hint";
@@ -9,13 +10,25 @@ import { alpha, drawText, textWidth } from "./text";
 const { colors, surface, frame } = uiTheme;
 
 /** Dark without an edge under words that stand on the picture itself: they stay readable over a
- * bright floor or a planet, and nothing looks like a frame. */
-export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
+ * bright floor or a planet, and nothing looks like a frame. Beside the edge of the screen it is half
+ * of a round one, so it is darkest there and still ends round. */
+export function drawShade(
+  ui: CanvasUI,
+  r: Rect,
+  strength: number = uiTheme.open.strength,
+) {
   const c = ui.ctx,
-    rx = r.w * 0.68 + 26,
-    ry = r.h * 0.72 + 18;
+    /** Middle and radius along one side of the screen. */
+    along = (from: number, long: number, screen: number, more: number) =>
+      from < NEAR
+        ? [0, (from + long) * 1.42 + more]
+        : from + long > screen - NEAR
+          ? [screen, (screen - from) * 1.42 + more]
+          : [from + long / 2, long * 0.7 + more],
+    [x = 0, rx = 1] = along(r.x, r.w, ui.width, 24),
+    [y = 0, ry = 1] = along(r.y, r.h, ui.height, 18);
   c.save();
-  c.translate(r.x + r.w / 2, r.y + r.h / 2);
+  c.translate(x, y);
   c.scale(1, ry / rx);
   const fill = c.createRadialGradient(0, 0, 0, 0, 0, rx);
   for (const [at, part] of [
@@ -24,10 +37,31 @@ export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
     [0.78, 0.3],
     [1, 0],
   ] as const)
-    fill.addColorStop(at, alpha(surface.scrim, strength * part));
+    fill.addColorStop(at, alpha(uiTheme.open.ground, strength * part));
+  // Behind all that stands there: the ground of one readout never dims the words of another.
+  c.globalCompositeOperation = "destination-over";
   c.fillStyle = fill;
   c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
   c.restore();
+}
+/** So close, it belongs to the edge of the screen. */
+const NEAR = 34;
+
+/** Words and signs straight on the picture: a soft dark under `r`, and a thin dark line around each. */
+export function onPicture<T>(
+  ui: CanvasUI,
+  r: Rect | undefined,
+  paint: () => T,
+  strength?: number,
+): T {
+  if (r) drawShade(ui, r, strength);
+  const before = ui.bare;
+  ui.bare = true;
+  try {
+    return paint();
+  } finally {
+    ui.bare = before;
+  }
 }
 
 /** Window frame for instruments over the game. It is painted every frame, so
@@ -48,6 +82,16 @@ export function drawPlate(
   const accent = options.accent ?? palette.blue;
   const opacity = options.opacity ?? 0.9;
   const c = ui.ctx;
+  // A theme without frames has none around its instruments either.
+  if (uiTheme.panel.form !== "frame" && builds.panel)
+    return builds.panel(c, r, uiTheme.panel.form, {
+      ground: alpha(surface.panelTop, opacity),
+      line: accent,
+      path: () => {
+        c.beginPath();
+        c.rect(r.x, r.y, r.w, r.h);
+      },
+    });
   c.save();
   // Blunt corners: see `CanvasUI.panel`.
   c.miterLimit = 2;
@@ -81,6 +125,83 @@ export function drawPlate(
   c.lineWidth = frame.focusWidth;
   c.stroke();
   c.restore();
+}
+
+export interface Alarm {
+  readonly icon: KitIcon;
+  readonly text: string;
+}
+/** Where an alarm may stand: `x` is its middle, or its left or right end. */
+export interface AlarmPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly from?: "left" | "right";
+  /** The room for all of it: the words get a little smaller before they run over. */
+  readonly most?: number;
+}
+const ALARM = 17,
+  alarmSize = (ui: CanvasUI, { text }: Alarm, most = Infinity) =>
+    [22, 20, 18].find(
+      (at) => textWidth(ui, text, at) <= most - 2 * ALARM - 11,
+    ) ?? 16;
+export function alarmRect(ui: CanvasUI, alarm: Alarm, at: AlarmPlace): Rect {
+  const w =
+    2 * ALARM + 11 + textWidth(ui, alarm.text, alarmSize(ui, alarm, at.most));
+  return {
+    x: at.x - (at.from === "left" ? 0 : at.from === "right" ? w : w / 2),
+    ...{ y: at.y, w, h: 2 * ALARM },
+  };
+}
+/** The first place that nothing of `taken` covers, or `now` while that one is free, so that an alarm
+ * does not jump. With none free it is the first. */
+export function freeAlarmPlace(
+  ui: CanvasUI,
+  alarm: Alarm,
+  places: readonly AlarmPlace[],
+  taken: readonly Rect[],
+  now = 0,
+): number {
+  const free = (at?: AlarmPlace) => {
+    const r = at && alarmRect(ui, alarm, at);
+    return !!r && !taken.some((t) => overlaps(t, r));
+  };
+  return free(places[now]) ? now : Math.max(0, places.findIndex(free));
+}
+/** What must be seen at once: a red disc with a sign, and large words. `strong` is the brighter half
+ * of its slow beat. */
+export function drawAlarm(
+  ui: CanvasUI,
+  at: AlarmPlace,
+  alarm: Alarm,
+  strong = true,
+): Rect {
+  const c = ui.ctx,
+    radius = ALARM,
+    size = alarmSize(ui, alarm, at.most),
+    r = alarmRect(ui, alarm, at),
+    middle = { x: r.x + radius, y: r.y + radius };
+  onPicture(ui, r, () => {
+    c.save();
+    c.beginPath();
+    c.arc(middle.x, middle.y, radius + 5, 0, Math.PI * 2);
+    c.fillStyle = alpha(colors.signalRed, strong ? 0.4 : 0.15);
+    c.fill();
+    c.beginPath();
+    c.arc(middle.x, middle.y, radius, 0, Math.PI * 2);
+    c.fillStyle = colors.signalRed;
+    c.fill();
+    c.restore();
+    drawIcon(
+      ui,
+      { x: middle.x - 11, y: middle.y - 11, w: 22, h: 22 },
+      alarm.icon,
+      { color: palette.text },
+    );
+    drawText(ui, alarm.text, r.x + 2 * radius + 11, middle.y - size / 2 - 1, {
+      ...{ size, color: colors.signalRed },
+    });
+  });
+  return r;
 }
 
 /** One short value over the scene, centred on `x`, on a dark chip so that it

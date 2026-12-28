@@ -1,6 +1,12 @@
 /** What others are told of somebody's last shot, throw or reload, and how it is brought to them. */
-import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
+import {
+  t,
+  type Infer,
+  type InferSchema,
+  type ViewCtx,
+} from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 
 type Reads = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type Body = { id: string; shipId: string };
@@ -34,30 +40,46 @@ export const hurried = new Set<string>();
 /** Others on a station are to see it with the next step. */
 export const showSoon = (characterId: string) => void hurried.add(characterId);
 
+/** A reload or stun can outlast a change of deck. No part of the previous shot travels with it. */
+function onDeck(
+  row: Infer<typeof combatActionProjection>,
+  body: Body,
+  deckId = row.deckId,
+) {
+  const aboard = row.shipId === body.shipId;
+  const here = aboard && row.deckId === deckId;
+  // Name the public fields. Item UUIDs and what the reload cost stay private.
+  return {
+    characterId: body.id,
+    shipId: body.shipId,
+    deckId: here ? row.deckId : "",
+    definitionId:
+      here || (aboard && (row.reloadUntilMicros || row.spinStartMicros))
+        ? row.definitionId
+        : "",
+    mode: here ? row.mode : "",
+    shotSequence: here ? row.shotSequence : 0n,
+    shotMicros: here ? row.shotMicros : 0n,
+    originX: here ? row.originX : 0,
+    originY: here ? row.originY : 0,
+    pointsJson: here ? row.pointsJson : "[]",
+    landX: here ? row.landX : 0,
+    landY: here ? row.landY : 0,
+    detonateMicros: here ? row.detonateMicros : 0n,
+    detonated: here && row.detonated,
+    blastRadiusM: here ? row.blastRadiusM : 0,
+    reloadSequence: row.reloadSequence,
+    reloadUntilMicros: row.reloadUntilMicros,
+    stunnedUntilMicros: row.stunnedUntilMicros,
+    stunSequence: row.stunSequence,
+    spinStartMicros: aboard ? row.spinStartMicros : 0n,
+  };
+}
+
 /** Straight from the live row. */
 export function liveAction({ db }: Reads, body: Body) {
   const row = db.combatAction.characterId.find(body.id);
-  if (!row) return;
-  const here = row.shipId === body.shipId;
-  // Never the UUID of the item that reloads or spins: the view carries catalogue ids only.
-  const {
-    reloadItemId: _reloadItemId,
-    spinItemId: _spinItemId,
-    spinShotMicros: _spinShotMicros,
-    reloadStartMicros: _reloadStartMicros,
-    reloadFromEnergy: _reloadFromEnergy,
-    reloadPaid: _reloadPaid,
-    ...visibleRow
-  } = row;
-  return {
-    ...visibleRow,
-    shipId: body.shipId,
-    // Shots taken aboard another ship are not in this deck's frame.
-    shotSequence: here ? row.shotSequence : 0n,
-    pointsJson: here ? row.pointsJson : "[]",
-    detonateMicros: here ? row.detonateMicros : 0n,
-    spinStartMicros: here ? row.spinStartMicros : 0n,
-  };
+  if (row) return onDeck(row, body);
 }
 
 /**
@@ -69,17 +91,37 @@ export function liveAction({ db }: Reads, body: Body) {
 export function visibleCombatActions(
   ctx: Reads,
   visible:
-    { actor?: { id: string }; bodies: readonly { body: Body }[] } | undefined,
+    | {
+        actor?: { id: string };
+        bodies: readonly { body: Body; location: { deckId: string } }[];
+        /** On a station, where everybody has a finished row (crew-looks.ts). */
+        ashore?: boolean;
+      }
+    | undefined,
 ) {
   if (!visible) return [];
-  return visible.bodies.flatMap(({ body }) => {
-    // Somebody on a station has a finished row (crew-looks.ts), and the caller sees their own at once.
+  return visible.bodies.flatMap(({ body, location }) => {
+    // The caller has their own at once in `ownCombatAction`. Asked before anything of theirs is read:
+    // their look and their shots would wake this list otherwise.
+    if (visible.ashore && body.id === visible.actor?.id) return [];
     const told =
-      body.id !== visible.actor?.id &&
       ctx.db.crewLook?.characterId.find(body.id)?.shipId === body.shipId;
     const row = told
       ? ctx.db.crewDeed.characterId.find(body.id)
-      : liveAction(ctx, body);
-    return row ? [row] : [];
+      : ctx.db.combatAction.characterId.find(body.id);
+    if (!row) return [];
+    // A finished station row can still be from before a lift ride.
+    return told && row.shipId === body.shipId && row.deckId === location.deckId
+      ? [row]
+      : [onDeck(row, body, location.deckId)];
   });
+}
+
+/** The same row of the caller alone, with every shot of theirs. */
+export function ownCombatAction(
+  ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">,
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    row = actor?.connected && liveAction(ctx, actor);
+  return row ? [row] : [];
 }

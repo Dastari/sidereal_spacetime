@@ -76,3 +76,24 @@ test("same-ship rebuild with keepCurrent keeps the previous assembly visible unt
   // Clears right before installing in one atomic swap.
   expect(events).toEqual(["clear", "install:ship-r2-mesh"]);
 });
+
+test("room updates keep the current lease, and cannot take over another deck", async () => {
+  const clear = vi.fn();
+  const lifecycle = createVesselLifecycle({
+    initialKey: "one-room",
+    clear,
+    prepare: () => ({ cancel: vi.fn(), ready: Promise.resolve("deck") }),
+    install: vi.fn(),
+    discard: vi.fn(),
+  });
+  expect(lifecycle.revise("two-rooms")).toBe(true);
+  await lifecycle.replace("two-rooms", {});
+  expect(clear).not.toHaveBeenCalled();
+  const moving = lifecycle.replace("another-deck", {}, true);
+  expect(lifecycle.revise("three-rooms")).toBe(false);
+  await moving;
+  await lifecycle.replace("another-deck", {});
+  expect(clear).toHaveBeenCalledOnce();
+  lifecycle.dispose();
+  expect(lifecycle.revise("three-rooms")).toBe(false);
+});

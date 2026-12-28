@@ -558,7 +558,9 @@ export function createScreenLight(
       },
     ),
     glow = new Vector4(...(colour ?? [0.35, 0.6, 1]), 0.3);
-  material.alphaMode = Constants.ALPHA_ADD;
+  // Light on a white frame comes closer to white but never past it, so the frame keeps
+  // its colour and its edges.
+  material.alphaMode = Constants.ALPHA_SCREENMODE;
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   material.setVector4("glow", glow);

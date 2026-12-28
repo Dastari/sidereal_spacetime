@@ -26,6 +26,7 @@ import type {
 } from "@sidereal/content/ship-prefab";
 import {
   deriveInterior,
+  keepDerived,
   prefabOrigin,
   SINGLE_DOOR_JAMB_M,
 } from "@sidereal/content/ship-prefab";
@@ -135,6 +136,19 @@ export function prefabDoorSpecs(
     });
   }
   return out.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+}
+
+/** The hull outline, edge features and mounts determine the exterior leaves.
+ * The rooms on either side only supply interior names and fittings. Keep the
+ * temporary hull separate from the document used for boarding and EVA. */
+export function exteriorDoorSpecs(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const hull = { ...doc, rooms: [] };
+  return keepDerived(hull)(() =>
+    prefabDoorSpecs(hull, catalog).filter((spec) => spec.exterior),
+  );
 }
 
 export interface AirlockCycleState {
@@ -542,10 +556,11 @@ export function createPrefabDoors(
   excludedDoors: ReadonlySet<string> = new Set(),
   exteriorOnly = false,
 ) {
-  const doors: DoorState[] = prefabDoorSpecs(doc, catalog)
-    .filter(
-      (spec) => !excludedDoors.has(spec.id) && (!exteriorOnly || spec.exterior),
-    )
+  const specs = exteriorOnly
+    ? exteriorDoorSpecs(doc, catalog)
+    : prefabDoorSpecs(doc, catalog);
+  const doors: DoorState[] = specs
+    .filter((spec) => !excludedDoors.has(spec.id))
     .map((spec) => ({
       spec,
       poses: [],

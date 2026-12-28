@@ -31,7 +31,7 @@ test("Break Lock sheds locks and missiles, pushes to the side, and costs the eng
       ...{ component: "missile-pod.sm", variant: "standard" },
       ...{ x: at.x, y: at.y + 200, vx: 10, vy: 0 },
       ...{ launchedMicros: 1n, updatedMicros: 1n },
-      ...{ damage: 40, radiusM: 4, travelM: 0, rangeM: 2_000 },
+      ...{ damage: 40, radiusM: 4, travelM: 0, rangeM: 2_000, area: "" },
     });
   });
   const before = shipMotionOf<any>(p.db, p.shipId)!;

@@ -31,6 +31,7 @@ import {
   FIGHT_POSE,
   fightAboard,
   fightAshore,
+  hitDelays,
 } from "./crowd-fight";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -42,7 +43,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![12, 20, 40, 50, 60, 100, 200].includes(n) ||
+  ![2, 12, 20, 40, 50, 60, 100, 200].includes(n) ||
   !["atrium", "door", "mixed", "space", "hall", "battle"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -221,6 +222,21 @@ function reducerTimes(raw: string) {
   }
   return times;
 }
+/** Where the time of the database goes, by its own counters: rows written by table, and what each command sets off. */
+const LEDGER =
+  /^(spacetime_num_rows_inserted_total|spacetime_num_rows_deleted_total|spacetime_txn_elapsed_time_sec_sum|spacetime_num_bytes_sent_to_clients_total|spacetime_num_delta_queries_evaluated|spacetime_num_delta_queries_matched|view_calls_triggered_by_reducer)\{(.*)\}\s+(\S+)/gm;
+function ledger(raw: string) {
+  const sums: Record<string, number> = {};
+  for (const [, what, labels, value] of raw.matchAll(LEDGER)) {
+    const label = (name: string) =>
+      new RegExp(`\\b${name}="(\\w*)"`).exec(labels!)?.[1] ?? "";
+    const key = [what, label("table_name"), label("reducer"), label("txn_type")]
+      .filter(Boolean)
+      .join(":");
+    sums[key] = (sums[key] ?? 0) + Number(value);
+  }
+  return sums;
+}
 async function metrics() {
   const raw = await (await fetch(endpoint)).text();
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
@@ -240,6 +256,7 @@ async function metrics() {
     ),
     at: performance.now(),
     reducers: reducerTimes(raw),
+    ledger: ledger(raw),
     views,
     rows,
   };
@@ -269,7 +286,12 @@ function clock() {
         [...text.matchAll(/"last"\s*:\s*"?(\d+)/g)].map((m) => Number(m[1])),
       ),
     ].sort((a, b) => a - b);
-    return Math.max(0, ...times.slice(1).map((t, i) => (t - times[i]!) / 1000));
+    const gaps = times
+      .slice(1)
+      .map((t, i) => (t - times[i]!) / 1000)
+      .sort((a, b) => a - b);
+    const at = (part: number) => gaps[Math.floor(gaps.length * part)] ?? 0;
+    return { median: at(0.5), late: at(0.95), longest: gaps.at(-1) ?? 0 };
   };
 }
 async function run(players: Player[], waiting = 0) {
@@ -308,6 +330,7 @@ async function run(players: Player[], waiting = 0) {
       : battle
         ? fightAboard(players.map((p) => p.c))
         : undefined;
+  const hits = battle ? hitDelays(players.map((p) => p.c)) : undefined;
   if (fight) await sleep(3000);
   const stopClock = clock(),
     before = await metrics(),
@@ -391,7 +414,7 @@ async function run(players: Player[], waiting = 0) {
   done = true;
   const shots = fight?.stop();
   const after = await metrics(),
-    pause = stopClock(),
+    gaps = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes,
     allRx = everybody() - allBytes;
   const movement = await Promise.all(moving),
@@ -449,7 +472,7 @@ async function run(players: Player[], waiting = 0) {
     serverRssMiB: after.rssMiB,
     activeQueries: after.gauges.spacetime_active_queries ?? null,
     hz: step.count / seconds,
-    pause: pause || peak,
+    pause: gaps.longest || peak,
     stepMs: step.mean * 1000,
     p95UpperMs:
       step.p95Bucket.upper === null ? null : step.p95Bucket.upper * 1000,
@@ -487,6 +510,15 @@ async function run(players: Player[], waiting = 0) {
         views: views.reduce((sum, v) => sum + v.runs, 0),
         inputMs: perStep.inputReducerMs,
         viewMs: result.viewMsPerStep,
+        // What a pair of runs is judged by (crowd.py).
+        hz: result.hz,
+        medianGapMs: gaps.median,
+        lateGapMs: gaps.late,
+        pauseMs: result.pause,
+        inputP95Ms: result.inputP95Ms ?? 0,
+        stepMs: result.stepMs,
+        stepOwnMs: perStep.stepReducerMs,
+        serverCpuMs: perStep.serverCpuMs,
       }) + "\n",
     );
   }
@@ -515,7 +547,39 @@ async function run(players: Player[], waiting = 0) {
     })
     .filter((t) => t.runs)
     .sort((a, b) => b.ms - a.ms);
+  if (hits) console.info("HITS", n, JSON.stringify(hits()));
   console.info("REDUCERS", JSON.stringify(reducers.slice(0, 12)));
+  const written = (key: string) =>
+    (after.ledger[key] ?? 0) - (before.ledger[key] ?? 0);
+  const tables: Record<string, number> = {},
+    other: Record<string, number> = {};
+  for (const key of Object.keys(after.ledger)) {
+    const amount = written(key);
+    if (!amount) continue;
+    const table = /^spacetime_num_rows_\w+:(\w+)/.exec(key)?.[1];
+    if (table) tables[table] = (tables[table] ?? 0) + amount;
+    else other[key] = amount;
+  }
+  console.info(
+    "TABLES",
+    step.count,
+    JSON.stringify(
+      Object.entries(tables)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 40),
+    ),
+  );
+  console.info("LEDGER", JSON.stringify(other));
+  console.info(
+    "VIEWS",
+    JSON.stringify(
+      views.slice(0, 40).map((v) => ({
+        ...v,
+        ownMs: delta("view_call_time_usec:" + v.view) / 1000,
+        written: tables[v.view] ?? 0,
+      })),
+    ),
+  );
   if (shots) console.info("SHOTS", JSON.stringify(shots));
   const table = (row: (number | string | null)[]) =>
     "| " +
@@ -545,14 +609,21 @@ async function run(players: Player[], waiting = 0) {
         .map(([key, rows]) => table([key, rows / step.count]))
         .join(""),
   );
-  if (failed || !views.length || !active || !replies || (!pause && !peak))
+  if (
+    failed ||
+    !views.length ||
+    !active ||
+    !replies ||
+    (!gaps.longest && !peak)
+  )
     throw Error("Incomplete measurement");
   return result;
 }
 const players = await setup();
 await run(players);
 const line: Awaited<ReturnType<typeof socket>>[] = [];
-if (n === 40) {
+// A pair compares the minute above. The line of waiting people has its own run.
+if (n === 40 && !process.env.CROWD_BASE) {
   // Same process, accounts, subscriptions and server, only the line changes.
   for (let i = 0; i < 20; i++) {
     const waiter = await socket();

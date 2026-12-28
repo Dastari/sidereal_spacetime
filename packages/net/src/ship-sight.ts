@@ -9,11 +9,18 @@
  * stand in `connection.db` as `visibleShipMotion` and `visibleShipExhaust` and can do what those tables
  * could, so nobody else has to know. The parts cannot be read from `connection.db`.
  *
+ * A fight arrives in the same two ways (area-fights.ts of the server, #2544): missiles, impacts, shots,
+ * shield hits and wounds. What an area says of them is shown for ships that are in sight, and within the
+ * distance of sight. It names no shooter; `own_ship_ordnance` says which missiles are ours.
+ *
  * A view with an argument has no primary key: a ship that moves is deleted and inserted, and at the
  * border of a cell the two come from different subscriptions. The join makes one update of it.
  */
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type { DbConnection } from "./generated";
 import type {
+  MissileFlightStatus,
+  OrdnanceImpactStatus,
   SharedShipExhaust as ShipExhaustRow,
   SharedShipMotionProjection as ShipMotionRow,
 } from "./generated/types";
@@ -93,7 +100,7 @@ export class JoinedRows<R> {
     private readonly keyOf: (row: R) => string,
     /** Undefined: the one that came last. */
     private readonly newer: ((a: R, b: R) => boolean) | undefined,
-    private readonly described: (shipId: string) => boolean,
+    private readonly described: (id: string, row: R) => boolean,
     private readonly changed: (shipId: string, context: Context) => void,
     private readonly lost: (shipId: string, context: Context) => void,
   ) {}
@@ -143,10 +150,18 @@ export class JoinedRows<R> {
   /** The server said by itself that this player sees the ship; an area row needs its description. */
   best(id: string): R | undefined {
     let best = this.near.get(id);
-    if (this.described(id))
-      for (const row of this.area.get(id) ?? [])
-        if (!best || !this.newer || this.newer(row, best)) best = row;
+    for (const row of this.area.get(id) ?? [])
+      if (
+        (!best || !this.newer || this.newer(row, best)) &&
+        this.described(id, row)
+      )
+        best = row;
     return best;
+  }
+  /** The keys of all rows of the areas and all that are shown, for which `of` says yes. */
+  *keys(of: (row: R) => boolean) {
+    for (const [id, rows] of this.area) if (rows.some(of)) yield id;
+    for (const [id, row] of this.shown) if (of(row)) yield id;
   }
   show(id: string, row: R, context: Context) {
     const old = this.shown.get(id);
@@ -189,8 +204,18 @@ type Area = {
 const PARTS = [
   "nearShipMotion",
   "nearShipExhaust",
+  "nearMissiles",
+  "nearOrdnanceImpacts",
+  "nearShipShots",
+  "nearShieldImpacts",
+  "nearShipWounds",
   "areaShipMotion",
   "areaShipExhaust",
+  "areaMissiles",
+  "areaOrdnanceImpacts",
+  "areaShipShots",
+  "areaShieldImpacts",
+  "areaShipWounds",
 ] as const;
 const sights = new WeakMap<object, ShipSight>();
 export type ShipSight = ReturnType<typeof createShipSight>;
@@ -207,6 +232,48 @@ export function shipSight(connection: SightConnection): ShipSight {
   return sight;
 }
 
+/** Read only the current personal scanner rows. Never start a subscription
+ * or treat an area pass, a radio call or a retained border pose as a scan. */
+export function scannerBearings(
+  connection: DbConnection,
+  characterId: string,
+  systemId: string,
+  sourceId: string,
+) {
+  const sight = sights.get(connection);
+  if (!connection.isActive || !sight) return [];
+  const [actor] = connection.db.ownWorldAdmission.iter();
+  if (
+    actor?.characterId !== characterId ||
+    actor.shipId !== sourceId ||
+    actor.systemId !== systemId
+  )
+    return [];
+  const source = sight.currentMotion(sourceId);
+  if (source?.systemId !== systemId) return [];
+  const hits = [];
+  for (const row of connection.db.ownScannerContacts.iter()) {
+    if (row.sourceId !== sourceId || row.shipId === sourceId) continue;
+    const at = sight.currentMotion(row.shipId);
+    if (at?.systemId !== systemId) continue;
+    const distance = Math.hypot(at.x - source.x, at.y - source.y);
+    if (distance <= SPACE_DISCOVERY_RADIUS_METERS)
+      hits.push({
+        shipId: row.shipId,
+        x: at.x,
+        y: at.y,
+        hostile: row.hostile || row.atWar,
+        distance,
+      });
+  }
+  return hits
+    .sort(
+      (a, b) =>
+        Number(b.hostile) - Number(a.hostile) || a.distance - b.distance,
+    )
+    .slice(0, 4);
+}
+
 function createShipSight(connection: SightConnection) {
   const {
     nearShipMotion,
@@ -215,8 +282,10 @@ function createShipSight(connection: SightConnection) {
     areaShipExhaust,
     ownAreaPasses,
     ownWorldAdmission,
+    ownShipOrdnance,
     visibleShipDescriptions,
   } = connection.db;
+  const parts = connection.db;
   const isOwn = (shipId: string) => {
     for (const own of ownWorldAdmission.iter())
       if (own.shipId === shipId) return true;
@@ -277,6 +346,8 @@ function createShipSight(connection: SightConnection) {
     const now = [...unsettled];
     unsettled.clear();
     for (const [shipId, context] of now) settle(shipId, context);
+    // After the ships, which may be on hold now.
+    for (const fight of fights) fight.settle();
   }
   function settle(shipId: string, context: Context) {
     const row = motion.best(shipId),
@@ -318,7 +389,9 @@ function createShipSight(connection: SightConnection) {
     if (since === undefined) return;
     stats.heldLongestMs = Math.max(stats.heldLongestMs, Date.now() - since);
     holds.delete(shipId);
+    const context = contexts.get(shipId);
     contexts.delete(shipId);
+    if (context) for (const fight of fights) fight.look(shipId, context);
   }
   function endHolds() {
     holdTimer = undefined;
@@ -329,38 +402,160 @@ function createShipSight(connection: SightConnection) {
       holdTimer = setTimeout(endHolds, left > 0 ? left : 100);
     }
   }
-  const removers = [
+  // ---- Fights.
+  /** One list of a fight, out of both sides. */
+  function fight<R extends { shipId: string }>(
+    [near, area]: [Source<R>, Source<R>],
+    keyOf: (row: R) => string,
+    newer: ((a: R, b: R) => boolean) | undefined,
+    seen: (id: string, row: R) => boolean,
+    dress: (row: R) => R = (row) => row,
+  ) {
+    const waiting = new Map<string, Context>();
+    const lost = (id: string, context: Context) => {
+      waiting.set(id, context);
+      if (settling) return;
+      settling = true;
+      queueMicrotask(settleAll);
+    };
+    const changed = (id: string, context: Context) => {
+      const row = rows.best(id);
+      if (row) rows.show(id, dress(row), context);
+      else if (rows.shown.has(id)) lost(id, context);
+    };
+    const rows = new JoinedRows<R>(keyOf, newer, seen, changed, lost);
+    removers.push(...rows.listen(near, area));
+    fights.push({
+      settle() {
+        const now = [...waiting];
+        waiting.clear();
+        for (const [id, context] of now) {
+          const row = rows.best(id);
+          if (row) rows.show(id, dress(row), context);
+          // A ship on hold keeps its wounds and shields as well. Its release looks again.
+          else if (!holds.has(rows.shown.get(id)?.shipId ?? ""))
+            rows.hide(id, context);
+        }
+      },
+      look(shipId, context) {
+        for (const id of rows.keys((row) => !shipId || row.shipId === shipId))
+          lost(id, context);
+      },
+      again: lost,
+    });
+    return rows;
+  }
+  const fights: {
+    settle(): void;
+    /** Whether the rows of this ship, or all, are to be seen may have changed. */
+    look(shipId: string | undefined, context: Context): void;
+    again(id: string, context: Context): void;
+  }[] = [];
+  const removers: (() => void)[] = [];
+  const inSight = (_id: string, row: { x: number; y: number }) => {
+    for (const { shipId } of ownWorldAdmission.iter()) {
+      const at = motion.best(shipId);
+      if (at)
+        return (
+          Math.hypot(row.x - at.x, row.y - at.y) <=
+          SPACE_DISCOVERY_RADIUS_METERS
+        );
+    }
+    return false;
+  };
+  const ofShip = (_id: string, { shipId }: { shipId: string }) =>
+    described(shipId);
+  const withOwner = <R extends { id: string; shipId: string }>(row: R): R => {
+    const own = ownShipOrdnance.id.find(row.id);
+    return own ? { ...row, shipId: own.shipId } : row;
+  };
+  const missiles = fight<MissileFlightStatus>(
+      [parts.nearMissiles, parts.areaMissiles],
+      (row) => row.id,
+      (a, b) => a.updatedMicros > b.updatedMicros,
+      inSight,
+      withOwner,
+    ),
+    impacts = fight<OrdnanceImpactStatus>(
+      [parts.nearOrdnanceImpacts, parts.areaOrdnanceImpacts],
+      (row) => row.id,
+      undefined,
+      inSight,
+      withOwner,
+    ),
+    ordnanceLists = [...fights],
+    shots = fight(
+      [parts.nearShipShots, parts.areaShipShots],
+      (row) => row.key,
+      (a, b) => a.activatedMicros > b.activatedMicros,
+      ofShip,
+    ),
+    shields = fight(
+      [parts.nearShieldImpacts, parts.areaShieldImpacts],
+      (row) => row.key,
+      (a, b) => a.activatedMicros > b.activatedMicros,
+      ofShip,
+    ),
+    wounds = fight(
+      [parts.nearShipWounds, parts.areaShipWounds],
+      (row) => row.shipId,
+      undefined,
+      ofShip,
+    );
+  const lookAtShip = (shipId: string, context: unknown) => {
+      for (const list of fights) list.look(shipId, context as Context);
+    },
+    lookAtAll = (context: unknown) => {
+      for (const list of fights) list.look(undefined, context as Context);
+    },
+    lookAtOwner = (context: unknown, { id }: { id: string }) => {
+      for (const list of ordnanceLists) list.again(id, context as Context);
+    };
+  removers.push(
+    listen(ownShipOrdnance, lookAtOwner, lookAtOwner),
+    listen(ownWorldAdmission, lookAtAll, lookAtAll),
     ...motion.listen(nearShipMotion, areaShipMotion),
     ...exhaust.listen(nearShipExhaust, areaShipExhaust),
     listen(
       visibleShipDescriptions,
-      (context, { shipId }) => changed(shipId, context as Context),
-      (context, { shipId }) => settleLater(shipId, context as Context),
+      (context, { shipId }) => {
+        changed(shipId, context as Context);
+        lookAtShip(shipId, context);
+      },
+      (context, { shipId }) => {
+        settleLater(shipId, context as Context);
+        lookAtShip(shipId, context);
+      },
     ),
-  ];
+  );
 
   const properties = Object.getOwnPropertyDescriptors(connection.db) as Record<
     string,
     PropertyDescriptor
   >;
-  properties.visibleShipMotion = {
-    enumerable: true,
-    value: {
-      ...motion.table,
-      shipId: { find: (id: string) => motion.shown.get(id) ?? null },
-    },
-  };
-  properties.visibleShipExhaust = {
-    enumerable: true,
-    value: {
-      ...exhaust.table,
-      shipId: { find: (id: string) => exhaust.shown.get(id) ?? null },
-    },
-  };
+  const joined = {
+    visibleShipMotion: [motion, "shipId"],
+    visibleShipExhaust: [exhaust, "shipId"],
+    visibleMissiles: [missiles, "id"],
+    visibleOrdnanceImpacts: [impacts, "id"],
+    // One list: a shot with its barrel.
+    visibleShipMountTraces: [shots, "key"],
+    visibleShipBarrels: [shots, "key"],
+    visibleShieldImpacts: [shields, "key"],
+    visibleShipWounds: [wounds, "shipId"],
+  } as const;
+  for (const [name, [rows, key]] of Object.entries(joined))
+    properties[name] = {
+      enumerable: true,
+      value: {
+        ...rows.table,
+        [key]: { find: (id: string) => rows.shown.get(id) ?? null },
+      },
+    };
   for (const key of PARTS)
     properties[key] = {
       get() {
-        throw Error(`${key} is only a part: read visibleShipMotion/-Exhaust`);
+        throw Error(`${key} is only a part: read the joined visible* table`);
       },
     };
   (connection as { db: unknown }).db = Object.create(null, properties);
@@ -419,6 +614,11 @@ function createShipSight(connection: SightConnection) {
       .subscribe([
         `SELECT * FROM area_ship_motion('${text}')`,
         `SELECT * FROM area_ship_exhaust('${text}')`,
+        `SELECT * FROM area_missiles('${text}')`,
+        `SELECT * FROM area_ordnance_impacts('${text}')`,
+        `SELECT * FROM area_ship_shots('${text}')`,
+        `SELECT * FROM area_shield_impacts('${text}')`,
+        `SELECT * FROM area_ship_wounds('${text}')`,
       ]);
     const handle: RetainedSubscription = {
       isActive: () => raw.isActive(),
@@ -598,6 +798,7 @@ function createShipSight(connection: SightConnection) {
   }
   return {
     stats,
+    currentMotion: (id: string) => (disposed ? undefined : motion.best(id)),
     /** Once this socket is admitted. The motion part of `near_*` is asked for by world-subscriptions.ts,
      * the areas as the server gives passes for them. `kept` releases them all. */
     start(kept: ReturnType<typeof createConnectionResources>) {
@@ -614,6 +815,12 @@ function createShipSight(connection: SightConnection) {
         .onError(() => {})
         .subscribe([
           "SELECT * FROM near_ship_exhaust",
+          "SELECT * FROM near_missiles",
+          "SELECT * FROM near_ordnance_impacts",
+          "SELECT * FROM near_ship_shots",
+          "SELECT * FROM near_shield_impacts",
+          "SELECT * FROM near_ship_wounds",
+          "SELECT * FROM own_ship_ordnance",
           "SELECT * FROM own_area_passes",
         ]);
       kept.retain("ship-sight", near);

@@ -1,5 +1,6 @@
 import type { GiantPlan } from "@sidereal/sim/giant-asteroid";
 import { formGrid } from "@sidereal/sim/rock-pieces";
+import { rockModel, type SeenRock } from "./models";
 import { buildCave, GIANT_PARTS } from "./cave";
 import {
   buildWorks,
@@ -30,7 +31,7 @@ export interface RockModel {
   step: number;
 }
 export type RockJob =
-  | { kind: "whole"; rock: RockModel }
+  | { kind: "whole"; body: SeenRock; step: number }
   | {
       kind: "parts";
       rock: RockModel;
@@ -71,6 +72,8 @@ export const LOW_TOP_M = 5.5,
  * together, because WebGPU takes no more than eight buffers for one mesh.
  */
 export interface PackedRock {
+  /** Whole field rocks only. The lamp rim uses the same grid as the skin. */
+  solid?: Uint8Array;
   /** As `CORNER` says. */
   corners: Uint8Array;
   /** Two for each corner: how hot, and the second when it was. */
@@ -165,10 +168,7 @@ export function joinRocks(rocks: readonly PackedRock[]): PackedRock {
 
 const maskOf = (cells: ArrayLike<number>, value: number) =>
   Uint8Array.from(cells, (cell) => (cell === value ? 1 : 0));
-function volumeOf(
-  rock: RockModel,
-  told?: ArrayLike<number>,
-): Omit<RockVolume, "left"> {
+function volumeOf(rock: RockModel, told?: ArrayLike<number>) {
   const { form, n, radius, ores, skin, step } = rock,
     { solid } = formGrid(form, n),
     host = ores[0] ?? "none",
@@ -188,7 +188,7 @@ function volumeOf(
             },
           ],
     ),
-  };
+  } satisfies Omit<RockVolume, "left">;
 }
 /** An empty part is undefined. */
 export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
@@ -208,7 +208,14 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
         done(buildWorksDrift(job.works.rock, stones, middle)),
       ),
     ];
-  if (job.kind === "whole") return [done(rockBuilder(volumeOf(job.rock))())];
+  if (job.kind === "whole") {
+    const volume = volumeOf(rockModel(job.body, job.step)),
+      made = done(rockBuilder(volume)());
+    // The worker keeps the original for other rocks of the same form. Only
+    // transfer a copy, otherwise postMessage detaches the cached grid.
+    if (made) made.solid = volume.solid.slice();
+    return [made];
+  }
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")
     return Array.from({ length: Math.max(0, ...job.of) }, (_, i) =>

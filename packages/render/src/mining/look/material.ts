@@ -210,17 +210,29 @@ class RockGrain extends MaterialPluginBase {
         // From afar the grain is finer than a pixel and goes away.
         ${set(f, "rockNear", "1.0-smoothstep(0.14,0.42,rockPx)")}
         ${set(f, "rockFine", "1.0-smoothstep(0.05,0.16,rockPx)")}
-        // Noise lies in a grid; turned and bent, one does not see it.
-        ${set(v4, "rockE", "rockGrain(rockP.zxy*0.27+3.1)")}
-        ${set(v3, "rockV", `${v3}(dot(rockP,${v3}(0.72,0.61,0.33)),dot(rockP,${v3}(-0.64,0.41,0.65)),dot(rockP,${v3}(0.26,-0.68,0.69)))`)}
-        ${set(v4, "rockA", "rockGrain(rockV*2.3+1.7*rockE.xyz)")}
-        ${set(v4, "rockB", "rockGrain(rockV.zxy*7.9+rockA.xyz*0.8)")}
-        ${set(f, "rockGrit", "rockDot(floor(rockV*21.0+rockB.xyz))")}
-        // Half the width of a main seam, how wide the ore is here, and the ragged line of the cracks.
         ${set(f, "rockU", `max(${input}vRockSkin.w,0.05)`)}
+        ${set(f, "rockBig", "smoothstep(0.3,0.7,rockU)*(1.0-smoothstep(0.35,1.1,rockPx))")}
+        // Noise lies in a grid; turned and bent, one does not see it.
+        ${set(v3, "rockV", `${v3}(dot(rockP,${v3}(0.72,0.61,0.33)),dot(rockP,${v3}(-0.64,0.41,0.65)),dot(rockP,${v3}(0.26,-0.68,0.69)))`)}
+        // The coarse crystals use the first two grains even beyond rockNear.
+        // The last grain and grit affect only the finest relief.
+        ${set(v4, "rockE", `${v4}(0.0)`)}
+        ${set(v4, "rockA", `${v4}(0.0)`)}
+        ${set(v4, "rockB", `${v4}(0.0)`)}
+        ${set(f, "rockGrit", "0.0")}
+        if(rockNear>0.0||rockBig>0.0){
+          rockE=rockGrain(rockP.zxy*0.27+3.1);
+          rockA=rockGrain(rockV*2.3+1.7*rockE.xyz);
+        }
+        if(rockFine>0.0){
+          rockB=rockGrain(rockV.zxy*7.9+rockA.xyz*0.8);
+          rockGrit=rockDot(floor(rockV*21.0+rockB.xyz));
+        }
+        // Half the width of a main seam, how wide the ore is here, and the ragged line of the cracks.
         ${set(f, "rockWide", `${input}vRockVein.w`)}
         ${set(v4, "rockJ", "rockGrain(rockP/(rockU*3.2)+7.3)")}
-        ${set(v4, "rockK", "rockGrain(rockP/(rockU*13.0)+3.9)")}
+        ${set(v4, "rockK", `${v4}(0.0)`)}
+        if(rockWide>0.0){rockK=rockGrain(rockP/(rockU*13.0)+3.9);}
         ${set(f, "rockMain", `abs(${input}vRockHeat.z+(rockJ.w-0.5)*1.3*rockU)`)}
         ${set(f, "rockSide", `abs(${input}vRockHeat.w-(rockJ.w-0.5)*1.0*rockU)`)}
         ${set(f, "rockSwell", "rockU*max(rockWide,0.0)*(0.35+1.3*rockK.w)")}
@@ -233,17 +245,19 @@ class RockGrain extends MaterialPluginBase {
         ${set(f, "rockGap", `min(rockMain,rockSide+(1.0-${input}vRockSkin.z)*3.0*rockU)`)}
         ${set(f, "rockLine", `(1.0-rockOre)*step(0.001,abs(${input}vRockHeat.z)+abs(${input}vRockHeat.w))*max(0.8*(1.0-smoothstep(0.1*rockU,0.75*rockU,rockGap)),smoothstep(-0.7*rockU,-0.05*rockU,rockEdge)*smoothstep(0.03,0.14,rockWide))`)}
         // Large rocks have a coarser relief as well.
-        ${set(f, "rockBig", "smoothstep(0.3,0.7,rockU)*(1.0-smoothstep(0.35,1.1,rockPx))")}
-        ${set(v4, "rockG", "rockShard(rockV.zxy*0.21+0.9*(rockE.w-0.5)+0.25*(rockA.w-0.5)+2.5)")}
+        ${set(v4, "rockG", `${v4}(0.0)`)}
+        if(rockBig>0.0){rockG=rockShard(rockV.zxy*0.21+0.9*(rockE.w-0.5)+0.25*(rockA.w-0.5)+2.5);}
         ${set(f, "rockH", "0.5+0.26*(rockA.w-0.5)*rockNear+(0.45*(rockB.w-0.5)+0.3*(rockGrit-0.5))*rockFine+0.22*(rockG.x-0.5)*rockBig")}
         // Stone is chipped: small faces, each a little out of true, with a fine grain on them.
-        ${set(v4, "rockD", "rockShard(rockV*0.62+0.8*(rockA.w-0.5)+0.1*rockA.yzx)")}
-        ${set(v4, "rockF", "rockShard(rockV.yzx*2.1+0.7*(rockB.w-0.5)+5.5)")}
+        ${set(v4, "rockD", `${v4}(0.0)`)}
+        if(rockNear>0.0){rockD=rockShard(rockV*0.62+0.8*(rockA.w-0.5)+0.1*rockA.yzx);}
+        ${set(v4, "rockF", `${v4}(0.0)`)}
+        if(rockFine>0.0){rockF=rockShard(rockV.yzx*2.1+0.7*(rockB.w-0.5)+5.5);}
         ${set(v3, "rockS", "((rockD.xyz-0.5)*0.95*rockNear+(rockF.xyz-0.5)*0.75*rockFine+rockB.xyz*0.3*rockFine+(rockG.xyz-0.5)*0.75*rockBig)*(1.0-0.85*rockOre)")}
         ${set(v4, "rockC", `${v4}(0.5,0.5,0.5,0.3)`)}
-        if(rockOre>0.01){rockC=rockShard(${v3}(dot(rockP,${v3}(0.8,0.5,0.33)),dot(rockP,${v3}(-0.6,0.75,0.28))*0.5,dot(rockP,${v3}(0.11,-0.42,0.9)))/(rockU*0.8)+1.4*rockJ.xyz);}
-        // In a hairline, and from afar, one sees no single crystals.
         ${set(f, "rockSharp", "(1.0-smoothstep(0.3*rockU,1.1*rockU,rockPx))*smoothstep(0.12*rockU,0.6*rockU,rockSwell)")}
+        if(rockOre>0.01&&rockSharp>0.0){rockC=rockShard(${v3}(dot(rockP,${v3}(0.8,0.5,0.33)),dot(rockP,${v3}(-0.6,0.75,0.28))*0.5,dot(rockP,${v3}(0.11,-0.42,0.9)))/(rockU*0.8)+1.4*rockJ.xyz);}
+        // In a hairline, and from afar, one sees no single crystals.
         ${set(f, "rockId", "mix(0.5,rockC.x,rockSharp)")}
         // Light catches the edges of the crystals.
         ${set(f, "rockGlint", "(1.0-smoothstep(0.03,0.16,rockC.w))*rockSharp*rockOre")}

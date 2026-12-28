@@ -28,8 +28,18 @@ import { componentImage, page } from "./gallery-samples";
 import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
 import { drawBar, drawBarTitle, type BarPlace } from "../../bar";
-import { drawYou, type YouState } from "../../you";
-import { drawKeyPrompt, drawPlate, drawReadings, drawValueTag } from "./hud";
+import { drawYou, SHIP_RING, type YouState } from "../../you";
+import { drawShipRing } from "../../ship-ring";
+import { drawNextStep } from "../../talk/next-step";
+
+import {
+  drawKeyPrompt,
+  drawPlate,
+  drawReadings,
+  drawValueTag,
+  drawAlarm,
+  onPicture,
+} from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
 import { drawLoadBar, loadBarHeight } from "./load-bar";
@@ -1188,6 +1198,95 @@ const hud = page("hud", "HUD instruments", (ui) => {
               readings,
               { layout: "under", columns: 2 },
             );
+          },
+        },
+        {
+          label: "The own ship beside its pilot: whole, and in trouble",
+          height: 160,
+          wide: true,
+          draw: (r) => {
+            for (const [i, hurt] of [false, true].entries())
+              drawShipRing(
+                ui,
+                { x: r.x + i * 290, y: r.y + 30, ...SHIP_RING },
+                {
+                  name: "Bastion",
+                  mode: hurt ? "Coasting" : "Helm",
+                  speed: hurt ? 86.2 : 142.6,
+                  heading: 42,
+                },
+                {
+                  flight: "Core powered",
+                  ...{ cruiseAvailable: true, cruiseActive: false },
+                  integrity: {
+                    ...{ hp: hurt ? 210 : 1000, maxHp: 1000 },
+                    ...{ damaged: hurt ? 3 : 0, count: 20 },
+                  },
+                  shields: Array.from({ length: 8 }, (_, sector) => ({
+                    ...{ sector, capacityHp: 100 },
+                    chargeHp: hurt ? sector * 13 : 100,
+                    powered: !hurt || sector !== 5,
+                  })),
+                  grid: {
+                    ...{ generationW: 90_000, demandW: 58_000 },
+                    brownout: false,
+                  },
+                  propellant: { remainingL: hurt ? 9 : 71, capacityL: 100 },
+                },
+              );
+          },
+        },
+        {
+          label:
+            "The next step of the job, and keys that are new to the player",
+          height: 120,
+          draw: (r) =>
+            void drawNextStep(
+              ui,
+              { ...r, w: Math.min(r.w, 260) },
+              [
+                {
+                  ...{ id: "gallery-job", name: "Your first job", level: 1 },
+                  ...{ giver: "", place: "", parts: [] },
+                  steps: [{ text: "Request docking at KEYSTONE", done: false }],
+                  reward: { money: [], items: [] },
+                  ...{ ready: false, tracked: true, way: true },
+                  ...{ leads: true, lesson: true },
+                },
+              ],
+              1,
+              [[["comms"], "Call the station"]],
+            ),
+        },
+        {
+          label: "What must be seen at once",
+          height: 60,
+          draw: (r) =>
+            void drawAlarm(
+              ui,
+              { ...r, y: r.y + 10, from: "left" },
+              {
+                ...{ icon: "missile", text: "2 missiles incoming" },
+              },
+            ),
+        },
+        {
+          label: "Straight on the picture: a soft dark, and a line around each",
+          height: 60,
+          draw: (r) => {
+            const at = { ...r, y: r.y + 14, w: 190, h: 26 },
+              c = ui.ctx;
+            // A bright floor stands in for the game.
+            c.clearRect(r.x, r.y, 230, r.h);
+            onPicture(ui, at, () => {
+              drawIcon(ui, { ...at, w: 20, h: 20 }, "ship");
+              drawText(ui, "Leave the helm", at.x + 28, at.y + 2, { size: 16 });
+            });
+            c.save();
+            c.globalCompositeOperation = "destination-over";
+            c.fillStyle = uiTheme.colors.text;
+            c.fillRect(r.x, r.y, 230, r.h);
+            c.restore();
           },
         },
         {

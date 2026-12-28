@@ -2,7 +2,12 @@ import { crewSight } from "./crew-sight";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DbConnection } from "./generated";
 import { createConnectionResources } from "./connection-resources";
-import { HOLD_MS, RENEW_SPREAD_MS, shipSight } from "./ship-sight";
+import {
+  HOLD_MS,
+  RENEW_SPREAD_MS,
+  shipSight,
+  scannerBearings,
+} from "./ship-sight";
 
 type Row = Record<string, unknown>;
 type Table = ReturnType<typeof table>;
@@ -20,7 +25,7 @@ function table(key?: string) {
     listeners: () => inserts.size + updates.size + deletes.size,
     iter: () => [...rows.values()].map(({ row }) => row).values(),
     count: () => BigInt(rows.size),
-    shipId: { find: (id: string) => rows.get(id)?.row ?? null },
+    [key ?? "shipId"]: { find: (id: string) => rows.get(id)?.row ?? null },
     onInsert: (fn: never) => inserts.add(fn),
     onDelete: (fn: never) => deletes.add(fn),
     ...(key ? { onUpdate: (fn: never) => updates.add(fn) } : {}),
@@ -81,7 +86,19 @@ function world() {
     nearShipExhaust: table("shipId"),
     areaShipMotion: table(),
     areaShipExhaust: table(),
+    nearMissiles: table("id"),
+    nearOrdnanceImpacts: table("id"),
+    nearShipShots: table("key"),
+    nearShieldImpacts: table("key"),
+    nearShipWounds: table("shipId"),
+    areaMissiles: table(),
+    areaOrdnanceImpacts: table(),
+    areaShipShots: table(),
+    areaShieldImpacts: table(),
+    areaShipWounds: table(),
+    ownShipOrdnance: table("id"),
     ownAreaPasses: table("pass"),
+    ownScannerContacts: table("shipId"),
     ownWorldAdmission: table("characterId"),
     visibleShipDescriptions: table("shipId"),
     visibleShipMotion: table("shipId"),
@@ -176,7 +193,7 @@ function world() {
   };
 }
 const at = (shipId: string, tick: number, x = tick): Row => ({
-  ...{ shipId, x, serverTick: BigInt(tick) },
+  ...{ shipId, x, y: 0, serverTick: BigInt(tick) },
 });
 const jets = (shipId: string, level: number): Row => ({
   ...{ shipId, sources: ["mount-a"], levels: [level], redline: false },
@@ -312,6 +329,11 @@ test("new areas come first, then the old ones go; each pass is renewed at a mome
   expect(renewed.sql).toEqual([
     "SELECT * FROM area_ship_motion('s/1/0/2/ab')",
     "SELECT * FROM area_ship_exhaust('s/1/0/2/ab')",
+    "SELECT * FROM area_missiles('s/1/0/2/ab')",
+    "SELECT * FROM area_ordnance_impacts('s/1/0/2/ab')",
+    "SELECT * FROM area_ship_shots('s/1/0/2/ab')",
+    "SELECT * FROM area_shield_impacts('s/1/0/2/ab')",
+    "SELECT * FROM area_ship_wounds('s/1/0/2/ab')",
   ]);
   expect(one!.open).toBe(true);
   await renewed.answer();
@@ -445,7 +467,7 @@ test("the server is told when all areas have answered, and when one of them ende
 test("nobody can read a part by mistake", () => {
   const { db } = world();
   for (const part of ["nearShipMotion", "areaShipMotion"] as const)
-    expect(() => db[part]).toThrow(/visibleShipMotion/);
+    expect(() => db[part]).toThrow(/only a part/);
 });
 
 test("one crew update across handover, no late acknowledgement or retained body on room loss", async () => {
@@ -512,4 +534,119 @@ test("looks and effects of a shared room: never the own look, the own shield as 
   ]);
   expect(looks.characterId.find("a")).toMatchObject({ seated: true });
   w.resources.dispose();
+});
+
+test("a scanner bearing requires both a live personal hit and current motion within sight", async () => {
+  const w = world(),
+    c = w.connection as unknown as DbConnection;
+  const read = () => scannerBearings(c, "me", "s", "own");
+  const hit = { sourceId: "own", shipId: "b", hostile: true };
+  const pose = { ...at("b", 1, 400), systemId: "s", y: 0 };
+  await w.tx([
+    [
+      "ownWorldAdmission",
+      "+",
+      { characterId: "me", shipId: "own", systemId: "s" },
+    ],
+    ["nearShipMotion", "+", { ...at("own", 1, 0), systemId: "s", y: 0 }],
+    ["ownAreaPasses", "+", pass("s/0/0")],
+    known("b"),
+    ["areaShipMotion", "+", pose],
+  ]);
+  expect(read()).toEqual([]);
+  const queries = w.asked.length;
+  await w.tx([["ownScannerContacts", "+", hit]]);
+  expect(read()).toEqual([
+    { shipId: "b", x: 400, y: 0, distance: 400, hostile: true },
+  ]);
+  expect(scannerBearings(c, "other", "s", "own")).toEqual([]);
+  await w.tx([["ownScannerContacts", "-", hit]]);
+  expect(read()).toEqual([]);
+  await w.tx([
+    ["ownScannerContacts", "+", hit],
+    ["areaShipMotion", "-", pose],
+  ]);
+  expect(w.db.visibleShipMotion.shipId.find("b")).toBeTruthy();
+  expect(read()).toEqual([]);
+  await w.tx([["areaShipMotion", "+", { ...pose, x: 401 }]]);
+  expect(read()).toEqual([]);
+  expect(w.asked).toHaveLength(queries);
+});
+
+const missile = (id: string, x: number, step = 1): Row => ({
+  ...{ id, shipId: "", x, y: 0, updatedMicros: BigInt(step) },
+});
+const shot = (shipId: string, n: number): Row => ({
+  ...{ key: `${shipId}/gun`, shipId, sequence: BigInt(n), component: "laser" },
+  activatedMicros: BigInt(n),
+});
+const wound = (shipId: string): Row => ({ shipId, wounds: "hole" });
+
+test("a fight comes with the areas: only what is within sight, and of ships that are in sight", async () => {
+  const w = await withPass(),
+    ids = (rows: { iter(): Iterable<object> }) =>
+      [...rows.iter()].map((row) => {
+        const { id, key, shipId } = row as Record<string, string>;
+        return `${id ?? key ?? ""}:${shipId}`;
+      }),
+    { visibleMissiles, visibleOrdnanceImpacts, visibleShipWounds } = w.db;
+  // All lists of one cell answer together, before the page says that it is ready.
+  expect(w.areas()[0]!.sql).toHaveLength(7);
+  await w.tx([
+    ["ownWorldAdmission", "+", { characterId: "me", shipId: "own" }],
+    ["areaShipMotion", "+", at("own", 2, 0)],
+    ["ownShipOrdnance", "+", { id: "ours", shipId: "own" }],
+    ["areaMissiles", "+", missile("ours", 5)],
+    ["areaMissiles", "+", missile("theirs", 399)],
+    ["areaMissiles", "+", missile("far", 401)],
+    ["areaShipShots", "+", shot("b", 1)],
+    ["areaShipShots", "+", shot("stranger", 1)],
+    ["areaShipWounds", "+", wound("stranger")],
+  ]);
+  expect(ids(visibleMissiles)).toEqual(["ours:own", "theirs:"]);
+  expect(ids(w.db.visibleShipMountTraces)).toEqual(["b/gun:b"]);
+  expect(w.db.visibleShipBarrels.key.find("b/gun")).toEqual(shot("b", 1));
+  expect(ids(visibleShipWounds)).toEqual([]);
+  const { nearShipShots } = w.raw;
+  expect(nearShipShots!.count()).toBe(0n);
+  // It flies out of sight, and ours bursts. The mark of ours is there first, or comes after.
+  await w.tx([
+    ["areaMissiles", "-", missile("theirs", 399)],
+    ["areaMissiles", "+", missile("theirs", 402, 2)],
+    ["areaMissiles", "-", missile("ours", 5)],
+    ["areaOrdnanceImpacts", "+", missile("ours", 9)],
+    ["areaOrdnanceImpacts", "+", missile("drone", 9)],
+    known("stranger"),
+  ]);
+  expect(ids(visibleMissiles)).toEqual([]);
+  expect(ids(visibleOrdnanceImpacts)).toEqual(["ours:own", "drone:"]);
+  expect(ids(visibleShipWounds)).toEqual([":stranger"]);
+  await w.tx([["ownShipOrdnance", "+", { id: "drone", shipId: "own" }]]);
+  expect(ids(visibleOrdnanceImpacts)).toEqual(["ours:own", "drone:own"]);
+  await w.tx([
+    ["visibleShipDescriptions", "-", { shipId: "stranger" }],
+    ["visibleShipDescriptions", "-", { shipId: "b" }],
+  ]);
+  expect(ids(visibleShipWounds)).toEqual([]);
+  expect(ids(w.db.visibleShipMountTraces)).toEqual([]);
+});
+
+test("a ship that waits for its new cell keeps its wounds", async () => {
+  const w = await withPass(),
+    gone: string[] = [];
+  await w.tx([["areaShipWounds", "+", wound("b")]]);
+  w.db.visibleShipWounds.onDelete((_, { shipId }) => gone.push(shipId));
+  await w.tx([
+    ["ownAreaPasses", "+", pass("s/1/0")],
+    ["areaShipMotion", "-", at("b", 1)],
+    ["areaShipWounds", "-", wound("b")],
+  ]);
+  await vi.advanceTimersByTimeAsync(150);
+  await w.areas()[1]!.answer([
+    ["areaShipMotion", "+", at("b", 9)],
+    ["areaShipWounds", "+", wound("b")],
+  ]);
+  expect([gone, w.db.visibleShipWounds.count()]).toEqual([[], 1n]);
+  await w.tx([["areaShipWounds", "-", wound("b")]]);
+  expect(gone).toEqual(["b"]);
 });

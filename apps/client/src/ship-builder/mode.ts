@@ -58,12 +58,19 @@ import {
   type FlightView,
 } from "./trial";
 import type { DraftControls } from "@sidereal/sim/draft-flight";
-import { credits, orderView } from "./view";
+import { plannedControls, SMALL_CORE } from "./controls";
+import { controlWarning, credits, orderView } from "./view";
 export { shipToBuild } from "./ships";
 
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
   ships(): Promise<string>;
+  stampPad?(args: {
+    shipId: string;
+    expectedRevision: bigint;
+    quote: string;
+    operationId: string;
+  }): Promise<unknown>;
   choose(args: { stationId: string; shipId: string }): Promise<unknown>;
   bring(args: {
     shipId: string;
@@ -615,6 +622,44 @@ export function openShipBuilder(
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
+  let failedCore: { doc: ShipPrefabDocumentV1; reason: string } | undefined;
+  const lacksControls = () =>
+    !design.ship.station &&
+    plannedControls(design.ship, design.catalog.revision).add > 0;
+  const ownBuildPart = (itemId: string) => {
+    const s = ship.materialSources?.[itemId];
+    return s
+      ? s.station + s.crates + s.inventory
+      : answer.newShip?.home
+        ? 0
+        : host.own(itemId);
+  };
+  function warning() {
+    if (!lacksControls() || activeQueue()) return;
+    const doc = design.ship;
+    const add = () => {
+      if (pending || activeQueue() || design.ship !== doc) return;
+      const reason = design.addComputer();
+      failedCore = reason ? { doc, reason } : undefined;
+      if (!reason) {
+        order = orderView(design, prices.quote, ship.contents);
+        if (review.isOpen()) {
+          wrong = buildProblem(design.ship);
+          if (!isQueueMode()) reviewLock.open(order.total);
+        }
+      }
+      bench.refresh();
+    };
+    const offer = answer.newShip?.home ? undefined : prices.part(SMALL_CORE);
+    const own = ownBuildPart("part." + SMALL_CORE);
+    return controlWarning(
+      design,
+      isQueueMode() ? { price: 0, left: 0, ...offer, own } : offer,
+      pending ? undefined : add,
+      isQueueMode(),
+      failedCore?.doc === doc ? failedCore.reason : undefined,
+    );
+  }
   let trial: TrialHelm | undefined;
   let copyJson = "";
   async function tryDraft() {
@@ -701,14 +746,7 @@ export function openShipBuilder(
                         s.shipId !== ship.shipId &&
                         s.materialSources?.[itemId]?.crates,
                     )?.name,
-              ownPart: (itemId) => {
-                const s = ship.materialSources?.[itemId];
-                return s
-                  ? s.station + s.crates + s.inventory
-                  : answer.newShip?.home
-                    ? 0
-                    : host.own(itemId);
-              },
+              ownPart: ownBuildPart,
             }
           : undefined,
       border: vesselPlan,
@@ -730,7 +768,7 @@ export function openShipBuilder(
             ...{ tone: "warning" as const, title: "No new ship now" },
             detail: answer.newShip.problem,
           };
-        return designNotice();
+        return warning() ?? designNotice();
       },
       checklist: () =>
         design.ship.station || activeQueue() || ship.building
@@ -759,7 +797,9 @@ export function openShipBuilder(
             prices: confirm.lines,
             totalLabel: "Build time",
             total: confirm.totalTimeText,
-            label: "Check and start",
+            label: lacksControls()
+              ? "Check · parts without control"
+              : "Check and start",
             review: mayReview()
               ? () => {
                   design.drop();
@@ -774,7 +814,9 @@ export function openShipBuilder(
         order = orderView(design, prices.quote, ship.contents);
         return {
           ...{ prices: order.prices, total: credits(order.total) },
-          label: "Check and pay",
+          label: lacksControls()
+            ? "Check · parts without control"
+            : "Check and pay",
           review: design.changed
             ? () => {
                 design.drop();
@@ -838,6 +880,36 @@ export function openShipBuilder(
     if (pending) return;
     const next = shipById(answer, id);
     const calls = host.calls();
+    if (id === "home-pad") {
+      const core = answer.ships.find((s) => s.pad);
+      if (!calls?.stampPad || !core?.pad || core.pad.problem) return;
+      pending = true;
+      try {
+        await calls.stampPad({
+          shipId: core.shipId,
+          expectedRevision: BigInt(core.revision),
+          quote: JSON.stringify(core.pad),
+          operationId: host.newOperation(),
+        });
+        bench.toasts.push({
+          tone: "success",
+          title: "Landing pad built",
+          detail:
+            "Walk to the forward starboard corner of Build Control to reach the hangar lift.",
+        });
+      } catch (error) {
+        bench.toasts.push({
+          tone: "danger",
+          title: "Could not build the pad",
+          detail: reason(error),
+        });
+      } finally {
+        pending = false;
+        await readAgain();
+        bench.ui.invalidate();
+      }
+      return;
+    }
     if (!next || !calls) return;
     pending = true;
     try {
@@ -901,6 +973,12 @@ export function openShipBuilder(
       const confirm = confirmView();
       review.draw({
         ...confirm.reviewPatch,
+        warning: warning(),
+        ...(lacksControls() && {
+          acceptLabel: confirm.missingReason
+            ? "Queue · parts without control"
+            : "Start · parts without control",
+        }),
         bring: confirm.bring
           ? () => void bringParts(confirm.bring!)
           : undefined,
@@ -931,7 +1009,10 @@ export function openShipBuilder(
       },
       lost: order.lost,
       changed: lock.changed,
-      acceptLabel: lock.acceptLabel,
+      warning: warning(),
+      acceptLabel:
+        lock.acceptLabel ??
+        (lacksControls() ? "Pay · parts without control" : undefined),
       blocked: !host.calls()
         ? "The connection is down"
         : (wrong ??

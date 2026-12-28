@@ -31,7 +31,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, type Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
 import {
@@ -674,11 +674,48 @@ function unitPlume(
 
 /** Longest reach of a shell beside its flame, in widths of it, and beyond its end. */
 const ROOM = { wide: 2.4, long: 1.2, spare: 1.25 };
+/** The flames of one shape on one ship. Told anew in each picture. */
+interface Flames {
+  begin(): void;
+  /** From the nozzle along the plan direction of the jet. */
+  add(jet: ExhaustJet, wide: number, long: number): void;
+  end(): void;
+  leave?(): void;
+}
+/** The place of a flame of one metre on its ship. */
+function writeFlame(
+  to: Float32Array,
+  at: number,
+  j: ExhaustJet,
+  wide: number,
+  long: number,
+) {
+  const size = Math.hypot(j.exhaustX, j.exhaustY) || 1,
+    dx = j.exhaustX / size,
+    dz = -j.exhaustY / size;
+  let i = at * 16;
+  to[i++] = dz * wide;
+  to[i++] = 0;
+  to[i++] = -dx * wide;
+  to[i++] = 0;
+  to[i++] = 0;
+  to[i++] = wide;
+  to[i++] = 0;
+  to[i++] = 0;
+  to[i++] = dx * long;
+  to[i++] = 0;
+  to[i++] = dz * long;
+  to[i++] = 0;
+  to[i++] = j.nozzleX;
+  to[i++] = j.height;
+  to[i++] = -j.nozzleY;
+  to[i] = 1;
+}
 /**
  * All flames of one shape on a ship, in one drawing. They only add light, so it does not matter which of
  * them comes first. A flame each was half of all drawings in a fight of eight ships.
  */
-function flameBank(mesh: Mesh) {
+function flameBank(mesh: Mesh): Flames {
   const lo = new Vector3(Infinity, Infinity, Infinity),
     hi = new Vector3(-Infinity, -Infinity, -Infinity);
   let matrices = new Float32Array(0),
@@ -693,6 +730,13 @@ function flameBank(mesh: Mesh) {
     wider.set(matrices);
     matrices = wider;
     mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+    // All white: so it has the shader of the flames of other ships, which bring their colours.
+    mesh.thinInstanceSetBuffer(
+      "color",
+      new Float32Array(wider.length / 4).fill(1),
+      4,
+      true,
+    );
   };
   // One from the start: without any, the shader for a single mesh would be built ahead.
   grow();
@@ -713,13 +757,12 @@ function flameBank(mesh: Mesh) {
     return true;
   }
   return {
-    mesh,
     begin() {
       count = 0;
     },
-    /** From the nozzle along the plan direction (dx, dz). */
-    add(j: ExhaustJet, wide: number, long: number) {
+    add(j, wide, long) {
       if (count * 16 >= matrices.length) grow();
+      writeFlame(matrices, count++, j, wide, long);
       const size = Math.hypot(j.exhaustX, j.exhaustY) || 1,
         dx = j.exhaustX / size,
         dz = -j.exhaustY / size,
@@ -727,23 +770,6 @@ function flameBank(mesh: Mesh) {
         y = j.height,
         z = -j.nozzleY,
         far = long * ROOM.long;
-      let i = count++ * 16;
-      matrices[i++] = dz * wide;
-      matrices[i++] = 0;
-      matrices[i++] = -dx * wide;
-      matrices[i++] = 0;
-      matrices[i++] = 0;
-      matrices[i++] = wide;
-      matrices[i++] = 0;
-      matrices[i++] = 0;
-      matrices[i++] = dx * long;
-      matrices[i++] = 0;
-      matrices[i++] = dz * long;
-      matrices[i++] = 0;
-      matrices[i++] = x;
-      matrices[i++] = y;
-      matrices[i++] = z;
-      matrices[i] = 1;
       const near = room(x, y, z, wide * ROOM.wide);
       if (room(x + dx * far, y, z + dz * far, wide * ROOM.wide) || near)
         mesh.buildBoundingInfo(lo, hi, mesh.getWorldMatrix());
@@ -756,6 +782,187 @@ function flameBank(mesh: Mesh) {
     },
   };
 }
+
+/** What stands in this sphere, in the space of the picture. */
+export interface FlameSphere {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+interface FleetShip {
+  /** Its flames hang here. */
+  node: TransformNode;
+  colour: Color3;
+  /** How dense they are, 0 to 1. */
+  density: () => number;
+  flames: Float32Array;
+  count: number;
+  /** In this picture. */
+  lit?: boolean;
+  /** Before the others: a picture of its own shows it alone. */
+  ahead?: boolean;
+}
+/** The bounds jump in steps, or the list of what is in the picture would change all the time. */
+const FLEET_STEP_M = 16;
+/** It and its parents may have moved since they were asked last: before the picture begins Babylon still gives
+ * the old place. What has not moved is not told to move, or all that hangs below it would be placed again. */
+const placed = (node: TransformNode): Matrix => {
+  if (node.parent) placed(node.parent as TransformNode);
+  return node.computeWorldMatrix(!node.isSynchronized());
+};
+/** All flames of one shape, of all ships but the own one, in one drawing. */
+function fleetBank(mesh: Mesh) {
+  const ships = new Set<FleetShip>(),
+    lo = new Vector3(),
+    hi = new Vector3(),
+    snap = (n: number, way: "floor" | "ceil") =>
+      Math[way](n / FLEET_STEP_M) * FLEET_STEP_M;
+  let places = new Float32Array(0),
+    colours = new Float32Array(0),
+    count = 0,
+    ahead = 0;
+  mesh.doNotSyncBoundingInfo = true;
+  function grow(needed: number) {
+    places = new Float32Array(needed * 2 * 16);
+    colours = new Float32Array(needed * 2 * 4).fill(1);
+    mesh.thinInstanceSetBuffer("matrix", places, 16, false);
+    mesh.thinInstanceSetBuffer("color", colours, 4, false);
+  }
+  // As for one ship: with a copy from the start the shader is built for copies.
+  grow(2);
+  mesh.thinInstanceCount = 1;
+  function write({ node, colour, density, flames, count: many }: FleetShip) {
+    // The last number of the place says how much of a ship is in view, and goes along (appear-fade.ts).
+    const { m } = node.getWorldMatrix(),
+      dense = density();
+    for (let i = 0; i < many; i++, count++) {
+      for (let row = 0; row < 16; row += 4)
+        for (let k = 0; k < 4; k++) {
+          let sum = 0;
+          for (let n = 0; n < 4; n++)
+            sum += flames[i * 16 + row + n]! * m[n * 4 + k]!;
+          places[count * 16 + row + k] = sum;
+        }
+      // A material keeps its light to 1 as well.
+      colours[count * 4] = Math.min(1, colour.r);
+      colours[count * 4 + 1] = Math.min(1, colour.g);
+      colours[count * 4 + 2] = Math.min(1, colour.b);
+      colours[count * 4 + 3] = dense;
+    }
+  }
+  function bounds() {
+    lo.setAll(Infinity);
+    hi.setAll(-Infinity);
+    for (let i = 0; i < count * 16; i += 16) {
+      const at = (k: number) => places[i + k]!,
+        room =
+          Math.hypot(at(4), at(5), at(6)) * ROOM.wide +
+          Math.hypot(at(8), at(9), at(10)) * ROOM.long;
+      lo.minimizeInPlaceFromFloats(at(12) - room, at(13) - room, at(14) - room);
+      hi.maximizeInPlaceFromFloats(at(12) + room, at(13) + room, at(14) + room);
+    }
+    for (const axis of ["x", "y", "z"] as const) {
+      lo[axis] = snap(lo[axis], "floor");
+      hi[axis] = snap(hi[axis], "ceil");
+    }
+    const { minimum, maximum } = mesh.getBoundingInfo();
+    if (!minimum.equals(lo) || !maximum.equals(hi))
+      mesh.buildBoundingInfo(lo, hi, mesh.getWorldMatrix());
+  }
+  return {
+    mesh,
+    join(ship: FleetShip): Flames {
+      ships.add(ship);
+      return {
+        begin() {
+          ship.count = 0;
+        },
+        add(j, wide, long) {
+          if (ship.count * 16 >= ship.flames.length) {
+            const wider = new Float32Array(Math.max(4, ship.count * 2) * 16);
+            wider.set(ship.flames);
+            ship.flames = wider;
+          }
+          writeFlame(ship.flames, ship.count++, j, wide, long);
+        },
+        end() {},
+        leave: () => void ships.delete(ship),
+      };
+    },
+    /** Just before the picture, when every ship is where it will be drawn. */
+    gather(first?: FlameSphere) {
+      let needed = 0;
+      for (const ship of ships) {
+        ship.lit = ship.count > 0 && ship.node.isEnabled();
+        if (!ship.lit) continue;
+        needed += ship.count;
+        const { m } = placed(ship.node);
+        ship.ahead =
+          !!first &&
+          Math.hypot(m[12]! - first.x, m[13]! - first.y, m[14]! - first.z) <=
+            first.radius;
+      }
+      if (needed * 16 > places.length) grow(needed);
+      count = 0;
+      for (const ship of ships) if (ship.lit && ship.ahead) write(ship);
+      ahead = count;
+      for (const ship of ships) if (ship.lit && !ship.ahead) write(ship);
+      if (mesh.isEnabled(false) !== count > 0) mesh.setEnabled(count > 0);
+      if (!count) return;
+      mesh.thinInstanceCount = count;
+      mesh.thinInstanceBufferUpdated("matrix");
+      mesh.thinInstanceBufferUpdated("color");
+      bounds();
+    },
+    /** Only what was put first, while a picture of it alone is drawn. */
+    alone(on: boolean) {
+      if (count) mesh.thinInstanceCount = on ? ahead : count;
+    },
+  };
+}
+/** Name of the meshes that hold the flames of all other ships. */
+export const FLEET_FLAMES = "fleet-flames";
+const fleets = new WeakMap<Scene, ReturnType<typeof createFleet>>();
+/** The flames of all ships but the own one: a drawing for each shape of flame instead of two for each ship. */
+function createFleet(scene: Scene) {
+  const hot = jetMaterial(scene, "fleet-exhaust", Color3.White()),
+    cold = jetMaterial(scene, "fleet-puff", Color3.White()),
+    flow = new IonFlow(hot, true),
+    gas = new IonFlow(cold, false),
+    banks = new Map<string, ReturnType<typeof fleetBank>>();
+  buildWhenQuiet(scene, () => [...banks.values()].map(({ mesh }) => mesh));
+  let first: FlameSphere | undefined;
+  scene.onBeforeRenderObservable.add(() => {
+    for (const bank of banks.values()) bank.gather(first);
+  });
+  return {
+    flow,
+    gas,
+    bank(key: string, isCold: boolean, shape: () => VertexData) {
+      let bank = banks.get(key);
+      if (!bank) {
+        bank = fleetBank(
+          unitPlume(
+            scene,
+            `${FLEET_FLAMES}:${key}`,
+            isCold ? cold : hot,
+            shape(),
+          ),
+        );
+        banks.set(key, bank);
+      }
+      return bank;
+    },
+    watch: (sphere?: FlameSphere) => void (first = sphere),
+    alone(on: boolean) {
+      for (const bank of banks.values()) bank.alone(on);
+    },
+  };
+}
+/** For a picture of one ship alone: `watch` says before the frame which one, and between `alone(true)` and
+ * `alone(false)` only its flames are drawn. */
+export const fleetFlames = (scene: Scene) => fleets.get(scene);
 
 function jetMaterial(scene: Scene, name: string, colour: Color3) {
   const m = new StandardMaterial(name, scene);
@@ -798,7 +1005,8 @@ export interface ShipExhaust {
     /** How far the ship has gone dark, 0 to 1 (running-dark.ts). */
     dark?: number,
   ): void;
-  /** One for each shape of flame, there from the start (emissive; add to a glow layer). */
+  /** One for each shape of flame, there from the start (emissive; add to a glow layer). Those of a fleet
+   * belong to all of its ships. */
   meshes(): readonly AbstractMesh[];
   /** Count of currently lit jets without allocating a diagnostic array. */
   litCount(): number;
@@ -815,56 +1023,82 @@ export function createShipExhaust(
     mounts?: ShipPrefabDocumentV1["mounts"];
     /** The light of the engines, when it is not blue. */
     plume?: Color3;
+    /** One of many ships: its flames are drawn together with those of the others. */
+    fleet?: boolean;
   } = {},
 ): ShipExhaust {
   const root = new TransformNode("ship-exhaust", scene);
   root.parent = shipFrame;
-  const hot = jetMaterial(
-    scene,
-    `ship-exhaust-${theme}`,
-    ionColour(new Color3(), 0, options.plume),
-  );
-  // Steering jets are nearly white, with a breath of the light of the engines.
-  const cold = jetMaterial(
-    scene,
-    "ship-rcs-puff",
-    options.plume
+  const hotLight = ionColour(new Color3(), 0, options.plume),
+    // Steering jets are nearly white, with a breath of the light of the engines.
+    coldLight = options.plume
       ? Color3.Lerp(Color3.White(), options.plume, 0.45)
       : new Color3(0.85, 0.95, 1),
-  );
-  const flow = new IonFlow(hot, true),
-    // The same soft edge for the cold gas.
-    gas = new IonFlow(cold, false);
-  const shells = (layers: readonly PlumeShell[]) =>
-    plumeShells(qualityOf(scene).exhaust ? layers : layers.slice(-1));
-  const templates = {
-    hot: unitPlume(scene, "ship-exhaust:hot", hot, shells(ION_SHELLS)),
-    cold: unitPlume(scene, "ship-exhaust:cold", cold, shells(GAS_SHELLS)),
-  };
-  const profiles = driveProfiles(options.mounts ?? []);
-  const upgraded = new Map<string, Mesh>();
-  for (const profile of profiles.values()) {
-    if (upgraded.has(profile.key)) continue;
-    upgraded.set(
-      profile.key,
-      unitPlume(
-        scene,
-        "ship-exhaust:" + profile.key,
-        profile.cold ? cold : hot,
-        shells(driveShells(profile.stage)),
-      ),
-    );
+    full = qualityOf(scene).exhaust,
+    shells = (layers: readonly PlumeShell[]) =>
+      plumeShells(full ? layers : layers.slice(-1));
+  /** How dense the flames of the engines are. */
+  let density = 1;
+  let fleet: ReturnType<typeof createFleet> | undefined;
+  if (options.fleet) {
+    fleet = fleets.get(scene);
+    if (!fleet) fleets.set(scene, (fleet = createFleet(scene)));
   }
-  const sources = [templates.hot, templates.cold, ...upgraded.values()];
-  for (const source of sources) source.parent = root;
-  const forget = buildWhenQuiet(scene, () => sources);
+  const own = fleet
+      ? undefined
+      : {
+          hot: jetMaterial(scene, `ship-exhaust-${theme}`, hotLight),
+          cold: jetMaterial(scene, "ship-rcs-puff", coldLight),
+        },
+    flow = fleet?.flow ?? new IonFlow(own!.hot, true),
+    // The same soft edge for the cold gas.
+    gas = fleet?.gas ?? new IonFlow(own!.cold, false),
+    sources: Mesh[] = [];
+  /** The flames of one shape on this ship. */
+  function flamesOf(
+    key: string,
+    isCold: boolean,
+    layers: readonly PlumeShell[],
+  ) {
+    if (fleet) {
+      const bank = fleet.bank(key + (full ? "" : ":plain"), isCold, () =>
+        shells(layers),
+      );
+      sources.push(bank.mesh);
+      return bank.join({
+        node: root,
+        colour: isCold ? coldLight : hotLight,
+        density: isCold ? () => 1 : () => density,
+        ...{ flames: new Float32Array(0), count: 0 },
+      });
+    }
+    const mesh = unitPlume(
+      scene,
+      "ship-exhaust:" + key,
+      isCold ? own!.cold : own!.hot,
+      shells(layers),
+    );
+    mesh.parent = root;
+    sources.push(mesh);
+    return flameBank(mesh);
+  }
+  const plain = {
+      hot: flamesOf("hot", false, ION_SHELLS),
+      cold: flamesOf("cold", true, GAS_SHELLS),
+    },
+    profiles = driveProfiles(options.mounts ?? []),
+    upgraded = new Map<string, Flames>();
+  for (const { key, cold, stage } of profiles.values())
+    if (!upgraded.has(key))
+      upgraded.set(key, flamesOf(key, cold, driveShells(stage)));
+  const forget = own && buildWhenQuiet(scene, () => sources);
   let disposed = false;
-  const banks = new Map(sources.map((mesh) => [mesh, flameBank(mesh)]));
+  const banks = [plain.hot, plain.cold, ...upgraded.values()];
   const entries = new Map<
     string,
     {
       kind: ExhaustKind;
-      bank: ReturnType<typeof flameBank>;
+      bank: Flames;
       profile?: DriveProfile;
       throttle: number;
       /** What burns in the picture: it follows the throttle like a real flame. */
@@ -881,13 +1115,14 @@ export function createShipExhaust(
     activeLitCount = 0;
   const ownerDisposed = root.onDisposeObservable.addOnce(() => dispose());
   function dispose() {
-    forget();
+    forget?.();
     if (disposed) return;
     disposed = true;
     root.onDisposeObservable.remove(ownerDisposed);
+    for (const bank of banks) bank.leave?.();
     root.dispose();
-    hot.dispose();
-    cold.dispose();
+    own?.hot.dispose();
+    own?.cold.dispose();
     entries.clear();
     activeLitCount = 0;
   }
@@ -895,7 +1130,7 @@ export function createShipExhaust(
   let lastMs: number | undefined,
     heat = 0,
     ember = 0;
-  const puff = cold.emissiveColor.clone();
+  const puff = coldLight.clone();
   const fx = shipFx(scene),
     stern = qualityOf(scene).exhaust;
   const shine = fogShine(scene),
@@ -943,7 +1178,7 @@ export function createShipExhaust(
         (0.35 + 0.65 * force) * (1 - ember),
       );
     }
-    const c = hot.emissiveColor,
+    const c = hotLight,
       top = Math.max(0.001, c.r, c.g, c.b);
     shine.add(
       ...([middle.x, middle.y, middle.z] as const),
@@ -963,15 +1198,16 @@ export function createShipExhaust(
       if (next !== heat || dark !== ember) {
         heat = next;
         ember = dark;
-        emberColour(ionColour(hot.emissiveColor, heat, options.plume), dark);
-        flow.density = toDark(1, EMBER_DENSITY, dark);
-        puff.scaleToRef(toDark(1, EMBER_LAMP, dark), cold.emissiveColor);
+        emberColour(ionColour(hotLight, heat, options.plume), dark);
+        density = toDark(1, EMBER_DENSITY, dark);
+        if (own) flow.density = density;
+        puff.scaleToRef(toDark(1, EMBER_LAMP, dark), coldLight);
       }
       gas.travel = flow.travel = (nowMs * 0.000332) % 1;
       gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       if (!dark) jets = boostedBow(jets, heat, redline);
       const stamp = ++updateStamp;
-      for (const bank of banks.values()) bank.begin();
+      for (const bank of banks) bank.begin();
       const previousSize = entries.size;
       let matchedExisting = 0;
       for (let idx = 0; idx < jets.length; idx++) {
@@ -990,14 +1226,13 @@ export function createShipExhaust(
         let e = entries.get(j.id);
         if (!e) {
           const profile = profiles.get(j.id.split("#", 1)[0]!);
-          const template = profile
-            ? upgraded.get(profile.key)!
-            : j.kind === "rcs"
-              ? templates.cold
-              : templates.hot;
           e = {
             kind: j.kind,
-            bank: banks.get(template)!,
+            bank: profile
+              ? upgraded.get(profile.key)!
+              : j.kind === "rcs"
+                ? plain.cold
+                : plain.hot,
             profile,
             throttle: 0,
             // Who comes into view with burning engines does not light them again.
@@ -1041,7 +1276,7 @@ export function createShipExhaust(
         const baseLen = j.radius * shapeLength * out * (1 + 0.32 * e.kick);
         // Its light lies on the stern and on whatever is near.
         if (stern) {
-          const c = (j.kind === "rcs" ? cold : hot).emissiveColor,
+          const c = j.kind === "rcs" ? coldLight : hotLight,
             size = j.kind === "rcs" ? w * 7 : w * 3.1 + baseLen * 0.22;
           if (size > 0.5)
             fx.lamp(
@@ -1057,7 +1292,7 @@ export function createShipExhaust(
           1 + (e.profile?.ripple ?? 0.08) * Math.sin(nowMs * 0.037 + e.phase);
         e.bank.add(j, w, baseLen * flicker);
       }
-      for (const bank of banks.values()) bank.end();
+      for (const bank of banks) bank.end();
       if (shine.on && activeLitCount) shineIntoFog(jets);
       if (matchedExisting < previousSize) {
         for (const [id, e] of entries) {

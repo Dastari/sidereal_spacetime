@@ -42,6 +42,7 @@ import {
   shipAmmoTypeOf,
 } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { keepLastShot } from "./ship-strike";
 import { readShipArmament, loadRig, pilot } from "./ship-mount-activation";
 import { looseRounds } from "./ship-manifest";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -402,12 +403,8 @@ export function rearmShip(
     const { ops } = gridRoomFor(ctx, shipId, Object.fromEntries(left));
     putGoods(ctx, auth.actor, shipId, ops);
   }
-  const state = db.shipDefense.shipId.find(shipId);
-  if (state)
-    db.shipDefense.shipId.update({
-      ...state,
-      shotsLeft: plan(ctx, rig, "guns").left,
-    });
+  if (db.shipLastShot.shipId.find(shipId))
+    keepLastShot(ctx, shipId, { shotsLeft: plan(ctx, rig, "guns").left });
 }
 
 /** Shared by operator-only range maintenance. Callers authorize and record. */
@@ -477,8 +474,8 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   }
   const guns = plan(ctx, rig, "guns").left;
   const missiles = plan(ctx, rig, "missiles").left;
-  const defense = db.shipDefense.shipId.find(shipId);
-  if (defense) db.shipDefense.shipId.update({ ...defense, shotsLeft: guns });
+  if (db.shipLastShot.shipId.find(shipId))
+    keepLastShot(ctx, shipId, { shotsLeft: guns });
   const now = ctx.timestamp.microsSinceUnixEpoch;
   // Only the normal power solve can bring the emitters online.
   const capacityHp = capacity / SHIELD_SECTORS;

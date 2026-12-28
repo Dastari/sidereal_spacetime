@@ -1,5 +1,5 @@
 import { markerColors, objectiveStar } from "../edge-markers";
-import { drawPlate } from "../kit/display/hud";
+import { drawShade } from "../kit/display/hud";
 import { clampLines, drawText, nameText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import {
@@ -33,6 +33,7 @@ export function goalLine(
     side = [
       step?.of ? `${step.have ?? 0}${low ? "/" : " / "}${step.of}` : "",
       left === undefined ? "" : timeLeft(left),
+      q.leads ? (q.routeLength ?? "") : "",
     ]
       .filter(Boolean)
       .slice(0, low ? 1 : 2),
@@ -55,10 +56,7 @@ export function goalLine(
     top = (i: number, of: number) =>
       box.y + (box.h - of * pitch) / 2 + 1 + i * pitch,
     id = "phone-goal";
-  drawPlate(ui, box, {
-    accent: q.failed ? palette.red : q.ready ? palette.green : palette.gold,
-    passive: true,
-  });
+  drawShade(ui, box, 0.55);
   const c = ui.ctx;
   c.save();
   c.translate(box.x + (low ? 14 : 19), box.y + box.h / 2);

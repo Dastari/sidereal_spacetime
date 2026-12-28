@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { hullFill } from "./hull-fill";
 import { createRoomCovers } from "./room-covers";
 import { createRoomMap, deckRooms } from "./deck-rooms";
@@ -57,6 +58,22 @@ export function createInteriorScope(
   const graph = deckRooms(input.documentJson, input.deckId);
   if (!graph) return undefined;
   const map = createRoomMap(graph.rooms);
+  // Visibility can arrive several pictures before the room's furniture and
+  // paint. The anonymous shell keeps its rectangle but has no room identity.
+  const pending = new Set<string>();
+  const deck = graph.order;
+  function staged(prefab?: ShipPrefabDocumentV1) {
+    pending.clear();
+    if (!prefab) return;
+    const at = prefabToShipMetres(prefab);
+    for (const room of prefab.rooms) {
+      if (room.deck !== deck || !room.id.startsWith("unseen-")) continue;
+      const [x, y, right, bottom] = room.rect;
+      const id = map.roomAt(...at([(x + right) / 2, (y + bottom) / 2]));
+      if (id) pending.add(id);
+    }
+  }
+  staged(input.prefab);
   const doors = graph.portals.filter((portal) => portal.kind === "door");
   const cull = createVesselCull(scene, input.root, map, input.glowMasks);
   const covers = createRoomCovers(
@@ -155,9 +172,9 @@ export function createInteriorScope(
       const visible = current ? next.scope.visibleRooms : undefined;
       if (visible?.length) listed = visible;
       const wasFading = rooms.fading.size;
-      const changed = rooms.step({ ...next, visible });
+      const changed = rooms.step({ ...next, visible, pending });
       const redrawn = cull.draw(rooms.drawn);
-      covers.update(rooms.drawn, rooms.fading, rooms.revision);
+      covers.update(rooms.drawn, rooms.fading, rooms.revision, rooms.underfoot);
       if (fittings !== rooms.revision) {
         fittings = rooms.revision;
         input.setFittings((x, y) => drawnAt(x, y, FITTING_REACH_M));
@@ -189,6 +206,12 @@ export function createInteriorScope(
     },
     /** Whether something at this place (ship-local metres) is drawn. */
     shows: (x: number, y: number, reach = 0) => drawnAt(x, y, reach),
+    /** A visitor learned another room on this same deck. */
+    extend(prefab?: ShipPrefabDocumentV1) {
+      staged(prefab);
+      fittings = -1;
+      cull.extend();
+    },
     /** The ship's own batches were edited: sort them again. */
     refresh() {
       if (active) cull.restore();

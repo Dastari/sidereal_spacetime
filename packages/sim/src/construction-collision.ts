@@ -102,13 +102,21 @@ function boxesOf<T>(entries: readonly T[], corners: (entry: T) => Point[]) {
   if (known?.length !== entries.length * 4) {
     known = new Float64Array(entries.length * 4);
     for (let i = 0; i < entries.length; i++) {
-      const points = corners(entries[i]),
-        xs = points.map((p) => p[0]),
-        ys = points.map((p) => p[1]);
-      known[i * 4] = Math.min(...xs);
-      known[i * 4 + 1] = Math.max(...xs);
-      known[i * 4 + 2] = Math.min(...ys);
-      known[i * 4 + 3] = Math.max(...ys);
+      // Every step of every walker has a list of its own on a station with doors: no arrays here.
+      let x0 = Infinity,
+        x1 = -Infinity,
+        y0 = Infinity,
+        y1 = -Infinity;
+      for (const [x, y] of corners(entries[i])) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+      known[i * 4] = x0;
+      known[i * 4 + 1] = x1;
+      known[i * 4 + 2] = y0;
+      known[i * 4 + 3] = y1;
     }
     boxes.set(entries, known);
   }

@@ -1,4 +1,4 @@
-import { barrelOf, noteShot } from "./ship-shots-told";
+import { noteShot, shotOf } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
 import { shipPart } from "./ship-parts-kept";
@@ -66,7 +66,14 @@ import {
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
 import { shootRock } from "./rock-shots";
-import { applyShipStrike, readState, save, type State } from "./ship-strike";
+import {
+  applyShipStrike,
+  keepLastShot,
+  lastShotOf,
+  readState,
+  save,
+  type State,
+} from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
   applyStationStrike,
@@ -75,7 +82,14 @@ import {
   stationContacts,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
-import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
+import {
+  flightsIn,
+  ownOrdnance,
+  shootDown,
+  spawnMissiles,
+  visibleMissiles,
+  type Payload,
+} from "./missile-flight";
 import {
   exposedPart,
   canTraverseMount,
@@ -671,11 +685,11 @@ export function stepRailCharges(ctx: Context) {
 }
 
 export const visibleShipTubes = (ctx: ReadContext) =>
-  visibleIds(ctx).flatMap((id) => [
+  shipsShotFrom(ctx).flatMap((id) => [
     ...ctx.db.shipLoadedTubes.by_ship.filter(id),
   ]);
 export function visibleShipRailCharges(ctx: ReadContext) {
-  return visibleIds(ctx).flatMap((id) =>
+  return shipsShotFrom(ctx).flatMap((id) =>
     [...ctx.db.shipRailCharge.by_ship.filter(id)].flatMap((row) => {
       if (!row.active) return [];
       const { key, shipId, mountId, component, sequence } = row;
@@ -696,11 +710,12 @@ export function visibleShipRailCharges(ctx: ReadContext) {
   );
 }
 
+type LastShot = Pick<State, "shotsLeft" | "lastDamage">;
 /** Undefined: the shot went off. Otherwise why it did not. */
 export function resolve(
   ctx: Context,
   rig: WeaponRig,
-  state: Pick<State, "shotsLeft" | "lastDamage">,
+  last: LastShot,
   arc: PrefabMountArc,
   getField: () => Field,
   heading: number,
@@ -838,9 +853,9 @@ export function resolve(
           field.source.heading + heading,
           trace.distanceM,
           flak ? weapon.areaRadiusM : 0,
-          [
-            ...ctx.db.shipMissileFlight.by_system.filter(field.source.systemId),
-          ].filter((m) => m.shipId !== shipId),
+          flightsIn(ctx, field.source.systemId).filter(
+            (m) => m.shipId !== shipId,
+          ),
           (m) => {
             const bearing = scanBearing(field.source, rig.doc, arc, m);
             if (bearing === undefined) return false;
@@ -918,8 +933,7 @@ export function resolve(
     // Destroy the motor without detonating its warhead or applying splash.
     for (const m of intercept.hits) {
       const { id, shipId, mountId, sequence, systemId, x, y } = m;
-      ctx.db.shipMissileFlight.id.delete(id);
-      ctx.db.shipOrdnanceImpact.insert({
+      shootDown(ctx, {
         id,
         shipId,
         mountId,
@@ -935,8 +949,10 @@ export function resolve(
     }
   } else if (droneHit) {
     ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
-    ctx.db.shipOrdnanceImpact.insert({
-      id: `drone-hit:${key}:${sequence}`,
+    const id = ctx.newUuidV4().toString();
+    ownOrdnance(ctx, id, shipId);
+    shootDown(ctx, {
+      id,
       shipId,
       mountId,
       sequence,
@@ -1049,8 +1065,8 @@ export function resolve(
   };
   if (cycle) cycles.key.update(nextCycle);
   else cycles.insert(nextCycle);
-  state.shotsLeft = ammo.shotsLeft;
-  state.lastDamage = Math.round(damage);
+  last.shotsLeft = ammo.shotsLeft;
+  last.lastDamage = Math.round(damage);
   const event = { key, shipId, mountId, sequence, activatedMicros: now };
   const row = {
     ...event,
@@ -1157,7 +1173,7 @@ function manualFire(
   if (!rig) throw new SenderError("Mount unavailable");
   const arc = rig.arcs.find((a) => a.mount === mountId);
   if (!arc) throw new SenderError("Unknown gun mount");
-  const state = readState(ctx, shipId);
+  const shot = { ...lastShotOf(ctx.db, shipId) };
   let solution: ReturnType<typeof missileSolution>;
   if (missile) {
     const lock = ctx.db.shipMissileLock.shipId.find(shipId);
@@ -1189,7 +1205,7 @@ function manualFire(
   const error = resolve(
     ctx,
     rig,
-    state,
+    shot,
     arc,
     () => solution?.field ?? contactsFor(ctx, rig, actor.id),
     solution?.bearing ?? localHeading,
@@ -1200,8 +1216,13 @@ function manualFire(
     solution ? solution.range : aimM,
   );
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
-  disarm(state);
-  save(ctx, state);
+  keepLastShot(ctx, shipId, shot);
+  // Whoever fires by hand takes over from the guns. The row stays as it is while nothing is armed.
+  const state = readState(ctx, shipId);
+  if (state.dueMicros !== NEVER || state.status !== "Manual") {
+    disarm(state);
+    save(ctx, state);
+  }
 }
 
 /** Everything an automatic gun must look past. Undefined when something near has
@@ -1314,7 +1335,7 @@ function shipUnderUmbrella(
     ? to.shipId
     : undefined;
 }
-function track(ctx: Context, state: State, now: bigint) {
+function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
   const { db } = ctx,
     { pilotId, shipId } = state;
   const actor = db.character.id.find(pilotId);
@@ -1354,9 +1375,7 @@ function track(ctx: Context, state: State, now: bigint) {
     if (field) {
       const { source } = field;
       const friend = shipUnderUmbrella(db, shipId, field);
-      const incoming = [
-        ...db.shipMissileFlight.by_system.filter(source.systemId),
-      ]
+      const incoming = flightsIn(ctx, source.systemId)
         .filter(
           (m) =>
             m.shipId !== shipId &&
@@ -1382,7 +1401,7 @@ function track(ctx: Context, state: State, now: bigint) {
         const obstacle = traceMount(ctx, source, rig.doc, flak, bearing, field);
         const [x, y] = shipToWorld(source, mountOrigin(rig.doc, flak));
         if (Math.hypot(m.x - x, m.y - y) >= obstacle.distanceM) continue;
-        const result = resolve(ctx, rig, state, flak, () => field, bearing, "");
+        const result = resolve(ctx, rig, shot, flak, () => field, bearing, "");
         if (!result) return "Intercepting";
         break;
       }
@@ -1412,7 +1431,7 @@ function track(ctx: Context, state: State, now: bigint) {
   const result = resolve(
     ctx,
     rig,
-    state,
+    shot,
     arc,
     () => field,
     bearing,
@@ -1521,11 +1540,11 @@ export function stepPlatformDefense(
           ? 1
           : 0),
   );
-  const state = readState(ctx, shipId);
+  const shot = { ...lastShotOf(ctx.db, shipId) };
   for (const [i, gun] of guns.entries()) {
     const arc = { ...gun, rangeM: mountTraceRange(gun) },
       last = db.shipMountActivation.key.find(mountSlotKey(shipId, gun.mount)),
-      shot = Number(last?.sequence ?? 0n) + i;
+      round = Number(last?.sequence ?? 0n) + i;
     for (const { target } of targets) {
       if (scanBearing(source, rig.doc, arc, target) === undefined) continue;
       const bearing = scanBearing(
@@ -1537,7 +1556,7 @@ export function stepPlatformDefense(
           target,
           field.contacts.find((c) => c.shipId === target.shipId)?.hull
             .radiusM ?? 0,
-          shot,
+          round,
         ),
       );
       if (bearing === undefined) continue;
@@ -1549,7 +1568,7 @@ export function stepPlatformDefense(
       const error = resolve(
         ctx,
         rig,
-        state,
+        shot,
         gun,
         () => field,
         bearing,
@@ -1644,7 +1663,7 @@ export function fireAtPart(
     );
     return field;
   };
-  const state = readState(ctx, shipId);
+  const shot = { ...lastShotOf(ctx.db, shipId) };
   for (const gun of guns) {
     const bearing = scanBearing(
       source,
@@ -1653,13 +1672,19 @@ export function fireAtPart(
       at,
     );
     if (bearing !== undefined)
-      resolve(ctx, rig, state, gun, look, bearing, "", target);
+      resolve(ctx, rig, shot, gun, look, bearing, "", target);
   }
 }
 
 // One indexed queue for opted-in helms. An idle fleet does no contact work.
-export function stepShipDefense(ctx: Context) {
+export function stepShipDefense(ctx: Context, previous?: bigint) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  // An attack that is over says so itself. Views have no clock of their own, and to compare the time
+  // each scanner list ran at every step of a fight.
+  if (periodStarts(previous, now, 1_000_000n))
+    for (const row of [...ctx.db.shipDefense.iter()])
+      if (row.untilMicros && row.untilMicros <= now)
+        ctx.db.shipDefense.shipId.update({ ...row, untilMicros: 0n });
   const due: State[] = [];
   for (const row of ctx.db.shipDefense.by_due.filter(
     new Range(null, { tag: "included", value: now }),
@@ -1670,7 +1695,9 @@ export function stepShipDefense(ctx: Context) {
   for (const row of due) {
     const state = readState(ctx, row.shipId);
     state.dueMicros = now + PERIOD;
-    state.status = track(ctx, state, now);
+    const shot = { ...lastShotOf(ctx.db, row.shipId) };
+    state.status = track(ctx, state, shot, now);
+    keepLastShot(ctx, row.shipId, shot);
     state.updatedMicros = now;
     save(ctx, state);
   }
@@ -1683,19 +1710,22 @@ export function ownShipDefense(ctx: ReadContext) {
       ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id
     )
       continue;
-    const row = ctx.db.shipDefense.shipId.find(actor.shipId);
-    if (row)
-      out.push({
-        shipId: actor.shipId,
-        enabled: row.pilotId === actor.id,
-        status: row.status,
-        lastDamage: row.lastDamage,
-        shotsLeft: row.shotsLeft,
-      });
+    const row = ctx.db.shipDefense.shipId.find(actor.shipId),
+      shot = ctx.db.shipLastShot.shipId.find(actor.shipId);
+    if (!row && !shot) continue;
+    const { lastDamage, shotsLeft } = lastShotOf(ctx.db, actor.shipId);
+    out.push({
+      shipId: actor.shipId,
+      enabled: row?.pilotId === actor.id,
+      status: row?.status ?? "Manual",
+      lastDamage,
+      shotsLeft,
+    });
   }
   return out;
 }
-function visibleIds(ctx: ReadContext) {
+/** The ships whose shots the caller sees: those in sight, and the one they fly. */
+export function shipsShotFrom(ctx: ReadContext) {
   const ids = new Set(visibleShipIds(ctx));
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender))
     if (
@@ -1705,17 +1735,19 @@ function visibleIds(ctx: ReadContext) {
       ids.add(actor.shipId);
   return [...ids];
 }
-/** The ship that the caller is aboard: its shots are told from the live rows. */
-const aboardOf = (ctx: ReadContext) =>
-  activeCharacterFor(ctx.db, ctx.sender)?.shipId;
-export function visibleShipMountTraces(ctx: ReadContext) {
-  const own = aboardOf(ctx);
-  return visibleIds(ctx).flatMap((id) => [
-    ...(id === own
-      ? ctx.db.shipMountTrace
-      : ctx.db.shipTraceTold
-    ).by_ship.filter(id),
+export const visibleShipMountTraces = (ctx: ReadContext) =>
+  shipsShotFrom(ctx).flatMap((id) => [
+    ...ctx.db.shipTraceTold.by_ship.filter(id),
   ]);
+/** The shots of the ship that the caller is aboard, from the live rows: one's own shot is there at once,
+ * and wakes only this short list. Everybody else hears of it with the world step (ship-shots-told.ts). */
+export function ownShipShots(ctx: ReadContext) {
+  const { db } = ctx,
+    shipId = activeCharacterFor(db, ctx.sender)?.shipId;
+  if (!shipId || !shipsShotFrom(ctx).includes(shipId)) return [];
+  return [...db.shipMountTrace.by_ship.filter(shipId)].map((trace) =>
+    shotOf(trace, db.shipWeaponCycle.key.find(trace.key)),
+  );
 }
 
 // A lock names a perceived ship, never a client-authored position or angle.
@@ -2097,16 +2129,10 @@ export function ownShipWeapons(ctx: ReadContext) {
   });
 }
 
-export function visibleShipBarrels(ctx: ReadContext) {
-  const own = aboardOf(ctx);
-  return visibleIds(ctx).flatMap((id) =>
-    id === own
-      ? [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap((row) =>
-          row.sequence > 0n ? [barrelOf(row)] : [],
-        )
-      : [...ctx.db.shipBarrelTold.by_ship.filter(id)],
-  );
-}
+export const visibleShipBarrels = (ctx: ReadContext) =>
+  shipsShotFrom(ctx).flatMap((id) => [
+    ...ctx.db.shipBarrelTold.by_ship.filter(id),
+  ]);
 
 export function setShipFireMode(
   ctx: Context,
@@ -2187,7 +2213,7 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
   const defense = ctx.db.shipDefense.shipId.find(shipId);
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
-    const attacked = defense?.attacker === id && defense.untilMicros > now();
+    const attacked = defense?.attacker === id && defense.untilMicros > 0n;
     return {
       shipId: id,
       ...scannerDisposition(ctx, characterId, id, attacked),

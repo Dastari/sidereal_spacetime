@@ -43,6 +43,7 @@ function rig(charged = true) {
   const db = {
     shieldSector: table("key"),
     shieldImpact: table("key"),
+    shieldImpactDue: table("key"),
     shipDisruption: table("key"),
     shipOperatorOperation: table("operationId"),
     character: {
@@ -127,7 +128,7 @@ describe("shield test range", () => {
     expect(by["missile-pod.md:emp"].drainedHp).toBe(160);
     expect(by["missile-pod.md:cluster"].drainedHp).toBeCloseTo(46.08);
     expect(bank()).toEqual(before);
-    expect(db.shieldImpact.rows.size).toBe(1);
+    expect(db.shieldImpactDue.rows.size).toBe(1);
     expect(pulse({ weapons }).pulses).toEqual(summary.pulses);
   });
   it("reaches each sector alone", () =>

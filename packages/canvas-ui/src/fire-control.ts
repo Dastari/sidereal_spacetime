@@ -1,7 +1,7 @@
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import { drawButton } from "./kit/display/button";
-import { drawPlate, drawValueTag } from "./kit/display/hud";
+import { drawPlate, drawValueTag, onPicture } from "./kit/display/hud";
 import {
   drawStripCell,
   drawStripRule,
@@ -435,8 +435,21 @@ export function drawPayload(
   s: NonNullable<FireControl["missile"]>,
   actions: FireActions,
   frame?: FireOverlay,
-) {
+  /** Straight on the picture, without a panel. */
+  open = false,
+): void {
+  if (open)
+    return onPicture(ui, r, () => drawRow(ui, r, s, actions, frame), 0.5);
   drawPlate(ui, r);
+  drawRow(ui, r, s, actions, frame);
+}
+function drawRow(
+  ui: CanvasUI,
+  r: Rect,
+  s: NonNullable<FireControl["missile"]>,
+  actions: FireActions,
+  frame?: FireOverlay,
+) {
   const target = s.target ?? nearestContact(frame, ui.width, ui.height),
     refusal = s.target
       ? undefined
@@ -459,11 +472,13 @@ export function drawPayload(
     const cells: StripCell[] = [
         ...payloads.map(([id, text, , note]) => ({
           ...{ id: "missile-" + id, label: text, text, note },
+          quiet: ui.bare,
           state: s.variant === id ? ("on" as const) : ("off" as const),
           action: () => actions.payload?.(id),
         })),
         ...warheads.map(([id, text, note]) => ({
           ...{ id: "warhead-" + id, label: text, text, note },
+          quiet: ui.bare,
           state:
             (s.warhead ?? "he") === id ? ("on" as const) : ("off" as const),
           action: () => actions.warhead?.(id),

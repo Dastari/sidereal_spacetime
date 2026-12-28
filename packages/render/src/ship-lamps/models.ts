@@ -8,10 +8,8 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
-import { componentPaint } from "@sidereal/content/ship-component-paint";
 import { shipHeadModel } from "@sidereal/content/ship-cameras";
 import { LAMP_COLOUR } from "@sidereal/content/ship-lamps";
-import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { canAppear, shareOf } from "../appear-fade";
 import { createCompactMesh } from "../compact-geometry";
 import { setGlowStrength } from "../glow-strength";
@@ -28,6 +26,7 @@ import { painted, still } from "../station-shops/bake";
 import { sendThinInstances } from "../thin-instance-send";
 import { dotsPerMetre } from "../screen-detail";
 import { lampDetail, lampPart, type LampPart } from "./detail";
+import { CHANNELS, LampPaint, lampPaint, PAINT_SLOTS } from "./paint";
 import { planFrame, type ShownHead } from "./ships";
 
 const JOINTS = ["roof", "side", "head", "glass"] as const;
@@ -39,21 +38,26 @@ const MATRIX = 16;
 const turned = (
   angle: number,
   [x, y, z]: readonly [number, number, number],
+  size: number,
 ): Mat4 => {
-  const c = Math.cos(angle),
-    s = Math.sin(angle);
+  const c = size * Math.cos(angle),
+    s = size * Math.sin(angle);
   return multiply(
     GLTF_TO_ZUP,
-    basisMatrix([s, -c, 0], [c, s, 0], [0, 0, 1], [x, y, z]),
+    basisMatrix([s, -c, 0], [c, s, 0], [0, 0, size], [x, y, z]),
   );
 };
 
-/** One model in the paint of a faction, in up to four pieces. */
-async function readLook(
-  scene: Scene,
-  componentId: string,
-  theme: ShipThemeId,
-): Promise<Look> {
+// These two pairs have the same shape. Use the larger source so the
+// simplifier's absolute error can only shrink. Mount offsets stay in metres.
+function shapeOf(id: string) {
+  if (id === "front-light.sm") return "front-light.md";
+  if (id === "spot-light.sm") return "spot-light.md";
+  return id;
+}
+
+/** One shared model in up to four pieces. */
+async function readLook(scene: Scene, componentId: string): Promise<Look> {
   const asset = await LoadAssetContainerAsync(
       shipHeadModel(componentId),
       scene,
@@ -63,10 +67,12 @@ async function readLook(
     if (!(mesh instanceof Mesh) || !mesh.getTotalVertices()) continue;
     const material = mesh.material as PBRMaterial,
       [slot = "", joint = "head"] = material.name.split("~"),
-      paint = componentPaint(theme, `module.${componentId}`, slot);
-    if (paint) material.albedoColor = Color3.FromArray(paint);
+      paint = PAINT_SLOTS.indexOf(slot);
     const { part } = painted(mesh, still(mesh), mesh.computeWorldMatrix(true)),
       to = slot === "emit_w" ? "glass" : (joint as Joint);
+    if (paint >= 0)
+      for (let i = 3; i < part.colors!.length; i += 4)
+        part.colors![i] = paint + 2;
     pieces.set(to, [...(pieces.get(to) ?? []), part]);
   }
   asset.dispose();
@@ -95,6 +101,7 @@ export function createShipLampModels(
       bright = material("bright"),
       out = material("out");
     applySurfaceFinish(body, "rubber");
+    new LampPaint(body);
     bright.albedoColor = Color3.Black();
     bright.emissiveColor = Color3.FromArray([...LAMP_COLOUR]);
     setGlowStrength(bright, 3.2);
@@ -110,6 +117,7 @@ export function createShipLampModels(
     {
       mesh: Mesh;
       matrices: Float32Array;
+      paint?: Float32Array[];
       shown: number;
       count: number;
       bind: boolean;
@@ -125,12 +133,11 @@ export function createShipLampModels(
   });
   let disposed = false;
 
-  function look(componentId: string, theme: ShipThemeId) {
-    const key = `${componentId}/${theme}`,
-      known = looks.get(key);
+  function look(key: string) {
+    const known = looks.get(key);
     if (known) return typeof known === "string" ? undefined : known;
     looks.set(key, "coming");
-    readLook(scene, componentId, theme).then(
+    readLook(scene, key).then(
       (made) => !disposed && looks.set(key, made),
       (error) => {
         looks.set(key, "missing");
@@ -145,20 +152,29 @@ export function createShipLampModels(
     ShownHead["place"],
     { frame: Mat4; foot: Matrix; head: Matrix; angle: number }
   >();
-  function localPose(place: ShownHead["place"], frame: Mat4, angle: number) {
+  function localPose(
+    place: ShownHead["place"],
+    frame: Mat4,
+    angle: number,
+    size: number,
+  ) {
     let pose = local.get(place);
     if (!pose || pose.frame !== frame) {
       const footAngle = place.out === undefined ? 0 : place.out + Math.PI;
       pose = {
         frame,
-        foot: Matrix.FromArray(multiply(turned(footAngle, place.foot), frame)),
-        head: Matrix.FromArray(multiply(turned(angle, place.head), frame)),
+        foot: Matrix.FromArray(
+          multiply(turned(footAngle, place.foot, size), frame),
+        ),
+        head: Matrix.FromArray(
+          multiply(turned(angle, place.head, size), frame),
+        ),
         angle,
       };
       local.set(place, pose);
     } else if (pose.angle !== angle) {
       Matrix.FromArrayToRef(
-        multiply(turned(angle, place.head), frame),
+        multiply(turned(angle, place.head, size), frame),
         0,
         pose.head,
       );
@@ -175,6 +191,7 @@ export function createShipLampModels(
     at: Matrix,
     world: Matrix,
     view: Matrix | undefined,
+    paint?: Float32Array[],
   ) {
     if (!part) return;
     const key = `${modelKey}/${finish}`;
@@ -199,6 +216,7 @@ export function createShipLampModels(
         (group = {
           mesh,
           matrices: new Float32Array(0),
+          paint: paint?.map(() => new Float32Array(0)),
           shown: 0,
           count: 0,
           bind: false,
@@ -213,8 +231,16 @@ export function createShipLampModels(
       const larger = new Float32Array(Math.max(4 * MATRIX, offset * 2));
       larger.set(group.matrices);
       group.matrices = larger;
+      group.paint = group.paint?.map((row) => {
+        const next = new Float32Array((larger.length / MATRIX) * 4);
+        if (offset) next.set(row);
+        return next;
+      });
       group.bind = true;
     }
+    if (group.paint && paint)
+      for (let i = 0; i < CHANNELS.length; i++)
+        group.paint[i]!.set(paint[i]!, (group.count - 1) * 4);
     at.multiplyToRef(world, result).copyToArray(group.matrices, offset);
     // Keep one draw for the whole group, at the detail of its closest member.
     if (view) {
@@ -240,20 +266,25 @@ export function createShipLampModels(
       }
       const view = scene.activeCamera?.getViewMatrix();
       for (const { id, ship, place, lit, angle } of lamps) {
-        const theme = ship.doc.theme,
-          model = look(place.componentId, theme);
+        const key = shapeOf(place.componentId),
+          model = look(key);
         if (!model) continue;
         const world = ship.root.getWorldMatrix(),
-          key = `${place.componentId}/${theme}`,
-          { foot, head } = localPose(place, planFrame(ship.doc), angle),
+          paint = lampPaint(place.componentId, ship.doc.theme),
+          { foot, head } = localPose(
+            place,
+            planFrame(ship.doc),
+            angle,
+            key === place.componentId ? 1 : 2 / 3,
+          ),
           base = place.out === undefined ? "roof" : "side",
           glass = !lit
             ? "out"
             : hasHalo(id) || shareOf(ship.root) < 1
               ? "bright"
               : "glowing";
-        add(key, base, model[base], foot, world, view);
-        add(key, "head", model.head, head, world, view);
+        add(key, base, model[base], foot, world, view, paint);
+        add(key, "head", model.head, head, world, view, paint);
         add(key, glass, model.glass, head, world, view);
       }
       let changed = false;
@@ -279,10 +310,16 @@ export function createShipLampModels(
         group.detail = level;
         if (group.bind) {
           mesh.thinInstanceSetBuffer("matrix", matrices, MATRIX, false);
+          group.paint?.forEach((row, i) =>
+            mesh.thinInstanceSetBuffer(CHANNELS[i]!, row, 4, false),
+          );
           group.bind = false;
         }
         mesh.thinInstanceCount = count;
         sendThinInstances(mesh, "matrix", matrices, MATRIX, count);
+        group.paint?.forEach((row, i) =>
+          sendThinInstances(mesh, CHANNELS[i]!, row, 4, count),
+        );
       }
       return changed;
     },

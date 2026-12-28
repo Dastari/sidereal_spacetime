@@ -8,9 +8,14 @@ import {
   weaponsCold,
   type DarkState,
 } from "@sidereal/sim/running-dark";
-import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
+import {
+  drawEvaLockerHint,
+  evaMeters,
+  healthColor,
+  type EvaReserves,
+} from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
-import { helmBarRect } from "./action-bar";
+import { helmBarRect, helmRingRect } from "./action-bar";
 import {
   helmAction,
   helmStripRect,
@@ -20,8 +25,10 @@ import {
 import {
   drawStripCells,
   drawStripRule,
+  stripCellLabel,
   type StripCell,
 } from "./kit/display/strip";
+import { drawBar, drawBarTitle, REST, type BarPlace } from "./bar";
 import { drawVital } from "./kit/display/composed";
 import {
   drawKeyPrompt,
@@ -114,7 +121,7 @@ export const asksForGuns = (
     ? !hotbar.some((h) => h.slot === key.slot! - 1 && h.itemId)
     : !!key.group || (!!key.raise && !weaponUp);
 
-type HudStatus = {
+export type HudStatus = {
   name: string;
   mode: string;
   speed?: number;
@@ -143,19 +150,14 @@ function ratio(value?: number, maximum?: number) {
   return Math.max(0, Math.min(1, value / maximum));
 }
 
-function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
+export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
   const { integrity, shields, grid, propellant } = ship;
   const hull = ratio(integrity?.hp, integrity?.maxHp);
   const tons =
     mass !== undefined && Number.isFinite(mass)
       ? (mass / 1000).toFixed(1) + " t"
       : undefined;
-  const hullTone =
-    hull !== undefined && hull < 0.3
-      ? colors.signalRed
-      : integrity?.damaged
-        ? palette.gold
-        : colors.signalGreen;
+  const hullTone = healthColor(hull);
   if (!shields?.length && !grid && !propellant)
     return [
       {
@@ -221,12 +223,7 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
           : (fraction < 1 && face ? face + " · " : "") +
             Math.round(100 * fraction) +
             "%",
-      color:
-        fraction !== undefined && fraction < 0.3
-          ? palette.red
-          : fraction !== undefined && fraction < 0.6
-            ? palette.gold
-            : colors.shield,
+      color: healthColor(fraction, colors.shield),
     });
   }
   if (grid?.battery?.source === "battery") {
@@ -295,11 +292,11 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
   return rows;
 }
 
-const facing = (heading?: number) =>
+export const facing = (heading?: number) =>
   heading !== undefined && Number.isFinite(heading)
     ? (Math.round(compassDegrees(heading)) % 360) + "°"
     : "—";
-const velocity = (speed?: number) =>
+export const velocity = (speed?: number) =>
   speed !== undefined && Number.isFinite(speed) ? shipSpeed(speed, 1) : "—";
 
 /** Vessel movement in one line: caption and value at either end. */
@@ -609,10 +606,17 @@ export function selectShipWeapon(
 
 /** The name, the ways to fly and the pages stand clear of the Menu button.
  * The weapons stay on the screen centreline independent of the status HUD. */
-export function shipActionRects(width: number, height: number, touch = false) {
+export function shipActionRects(
+  width: number,
+  height: number,
+  touch = false,
+  rings = false,
+) {
   return {
     navigation: helmStripRect(width, touch),
-    weapons: helmBarRect(width, height, touch),
+    weapons: rings
+      ? helmRingRect(width, height)
+      : helmBarRect(width, height, touch),
   };
 }
 
@@ -689,11 +693,24 @@ export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
   };
 }
 
+export const incomingAlarm = ({ incomingMissiles: n = 0 }: ShipHudState) =>
+  n > 0
+    ? {
+        icon: "missile" as const,
+        text: n === 1 ? "Missile incoming" : `${n} missiles incoming`,
+      }
+    : undefined;
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
+  /** On a wide screen without touch: only what can be used, as rings. */
+  rings?: {
+    readonly strength: number;
+    readonly skills: readonly BarPlace[];
+  },
 ) {
   const { weapons, defense, fire, dark, rearm } = state;
   const reading = darkReading(dark);
@@ -714,6 +731,7 @@ export function drawShipActions(
         ? "Reloading"
         : "Empty"
       : undefined;
+  const says = aim && (out ?? ((aim === "In arc" && actions.reading) || aim));
   let bankLabel = "Weapons";
   if (fire?.number === 0) bankLabel = bankName;
   else if (bank?.count && reading?.cold)
@@ -723,11 +741,7 @@ export function drawShipActions(
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
       const rounds = out ? "" : roundsLeft(rearm, r.w);
-      const says = (aim === "In arc" && actions.reading) || aim;
-      bankLabel =
-        r.w < 350
-          ? (out ?? says)
-          : bankName + count + " · " + (out ?? says) + rounds;
+      bankLabel = r.w < 350 ? says! : bankName + count + " · " + says + rounds;
     } else {
       const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
@@ -749,40 +763,16 @@ export function drawShipActions(
                 (bank?.count && (bank.blocked || reading?.cold))
               ? palette.gold
               : palette.blue;
-  drawPlate(ui, r);
-  // Incoming missiles take priority over routine defense/dark readings in the warning slot.
-  const incomingCount = state.incomingMissiles ?? 0;
-  const incoming =
-    incomingCount > 0
-      ? {
-          text:
-            incomingCount === 1
-              ? "Missile incoming"
-              : `${incomingCount} missiles incoming`,
-          color: palette.red,
-        }
-      : undefined;
+  // Incoming missiles take priority over routine defense/dark readings in the warning slot. With
+  // the rings they have a line of their own, `incomingAlarm`.
+  const alarm = rings ? undefined : incomingAlarm(state),
+    incoming = alarm && { text: alarm.text, color: palette.red };
   // Running dark cuts the return fire too, so its reading comes first.
   const right =
     incoming ??
     (defense?.enabled && !reading?.urgent
       ? { text: defense.status, color: palette.blue }
       : reading);
-  const titleSize = r.w < 350 ? 13 : 14,
-    titleY = r.y + 5;
-  const status = right
-    ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
-        size: titleSize,
-        align: "right",
-        color: right.color,
-        width: r.w * 0.45,
-      })
-    : 0;
-  drawText(ui, bankLabel, r.x + 11, titleY, {
-    size: titleSize,
-    color: aimColor,
-    width: r.w - status - 32,
-  });
   const weapon = (group: ShipWeaponGroup): StripCell => {
     const info = weapons?.[group],
       guns = group === "guns",
@@ -853,8 +843,75 @@ export function drawShipActions(
       },
       ...(state.ping ? [pingCell(state.ping, actions.ping)] : []),
       ...lampCells(state.lamps, actions.lamps),
-    ],
-    pad = r.w < 380 ? 4 : 8,
+    ];
+  if (rings) {
+    const place = (cell: StripCell, small: boolean): BarPlace => ({
+      ...{ id: cell.id, hint: cell.hint ?? "", icon: cell.icon },
+      ...{ label: stripCellLabel(ui, cell), on: cell.state === "on", small },
+      ...{ disabled: !cell.action, apart: false },
+      tip: { title: cell.label, text: cell.note },
+      action: cell.action && (() => helmAction(ui, cell.action!)),
+    });
+    const own = groups.filter((g) => g.state !== "blocked" && g.icon);
+    const parts = [
+      own.map((cell) => place(cell, false)),
+      [...rings.skills],
+      switches
+        .filter(({ id }) =>
+          // What this ship cannot do at all is not there. What must wait is, and says why.
+          id === "ship-defense" ? defense : id !== "ship-dark" || dark,
+        )
+        .map((cell) => place(cell, true)),
+    ];
+    const places = parts.flatMap((part, i) =>
+      part.map((p, n) => ({
+        ...p,
+        apart: !n && parts.slice(0, i).some((before) => before.length),
+      })),
+    );
+    // While nothing happens only the rings stand there.
+    if (own.length || right)
+      drawBarTitle(
+        ui,
+        { ...r, h: 30 },
+        {
+          count:
+            aim && !out && rearm
+              ? rearm.unlimited
+                ? "∞"
+                : rearm.left.toLocaleString()
+              : undefined,
+          name: own.length ? bankName : "",
+          rest: !own.length
+            ? undefined
+            : reading?.cold
+              ? "Cold"
+              : (says ?? (bank?.blocked || undefined)),
+          tone: aimColor,
+          news: right,
+        },
+        (rings.strength - REST.strength) / (1 - REST.strength),
+      );
+    drawBar(ui, r, places, rings.strength);
+    return;
+  }
+  drawPlate(ui, r);
+  const titleSize = r.w < 350 ? 13 : 14,
+    titleY = r.y + 5;
+  const status = right
+    ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
+        size: titleSize,
+        align: "right",
+        color: right.color,
+        width: r.w * 0.45,
+      })
+    : 0;
+  drawText(ui, bankLabel, r.x + 11, titleY, {
+    size: titleSize,
+    color: aimColor,
+    width: r.w - status - 32,
+  });
+  const pad = r.w < 380 ? 4 : 8,
     each =
       (r.w - 2 * pad - 7 - (groups.length + switches.length - 2) * 2) /
       (groups.length + switches.length),

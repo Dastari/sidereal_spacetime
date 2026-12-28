@@ -162,6 +162,9 @@ export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
   halo.alpha = 0.999;
   frontOnly(halo, scene);
   halo.disableDepthWrite = true;
+  // The flicker is in the colours of the corners.
+  for (const made of [tube, halo])
+    made.metadata = { ...made.metadata, rests: true };
   // The first sign may hang a long way from where the player came in.
   const samples = [
     shaderSample(scene, "station-neon-sample", tube, {

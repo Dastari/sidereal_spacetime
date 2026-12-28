@@ -1,5 +1,6 @@
 import { drawGlassFocusRing } from "../../glass-focus";
 import { fitMediaRect } from "../../glass-media";
+import { onDark } from "../../later-builds";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
 import { palette } from "../../toolkit";
@@ -85,6 +86,15 @@ export interface MapScene {
     readonly label?: string;
   };
 }
+const recolour = (scene: MapScene, to: (color: string) => string): MapScene => {
+  const all = <T extends { readonly color?: string }>(them?: readonly T[]) =>
+    them?.map((it) => (it.color ? { ...it, color: to(it.color) } : it));
+  const { areas, lines, marks } = scene;
+  return {
+    ...scene,
+    ...{ areas: all(areas), lines: all(lines), marks: all(marks) },
+  };
+};
 /** The view of this frame, for a caller that paints more than the scene. */
 export interface MapFrame {
   readonly rect: Rect;
@@ -904,145 +914,142 @@ export function createMapView(
       ui.invalidate();
     },
     draw(r: Rect, scene: MapScene, p: MapViewProps = {}) {
-      ui.phone?.pinch(ui, id, zoom);
-      props = p;
-      box = r;
-      turned = !!p.turned;
-      bounds = scene.bounds;
-      if (tracking && p.follow) {
-        const [x, y] = p.follow;
-        if (glide) glide.to = { ...glide.to, x, y };
-        else camera = { ...camera, x, y };
-      }
-      if (glide) {
-        const t = (performance.now() - glide.at) / glide.ms;
-        camera = easeCamera(glide.from, glide.to, t);
-        if (t >= 1) glide = undefined;
-        else ui.wake(60);
-      } else if (fitted) camera = whole();
-      const view = { ...camera };
-      const frame: MapFrame = {
+      return onDark((to) => paint(r, to ? recolour(scene, to) : scene, p));
+    },
+  };
+  function paint(r: Rect, scene: MapScene, p: MapViewProps) {
+    ui.phone?.pinch(ui, id, zoom);
+    props = p;
+    box = r;
+    turned = !!p.turned;
+    bounds = scene.bounds;
+    if (tracking && p.follow) {
+      const [x, y] = p.follow;
+      if (glide) glide.to = { ...glide.to, x, y };
+      else camera = { ...camera, x, y };
+    }
+    if (glide) {
+      const t = (performance.now() - glide.at) / glide.ms;
+      camera = easeCamera(glide.from, glide.to, t);
+      if (t >= 1) glide = undefined;
+      else ui.wake(60);
+    } else if (fitted) camera = whole();
+    const view = { ...camera };
+    const frame: MapFrame = {
+      rect: r,
+      camera: view,
+      pixel: ([x, y]) => {
+        const at = mapPixel(view, r, { x, y }, turned);
+        return [at.x, at.y];
+      },
+      place: (x, y) => {
+        const at = mapPlace(view, r, { x, y }, turned);
+        return [at.x, at.y];
+      },
+      taken: [],
+      words: new Map(),
+    };
+    const north = { x: r.x + 8, y: r.y + 8, w: 38, h: 38 };
+    if (p.north) frame.taken.push(north);
+    const c = ui.ctx;
+    ui.scrollRegion(r, () => {
+      c.save();
+      c.fillStyle = MAP_PAPER;
+      c.fillRect(r.x, r.y, r.w, r.h);
+      pushControl(ui, {
+        id: `${id}-plot`,
+        label: options.label,
         rect: r,
-        camera: view,
-        pixel: ([x, y]) => {
-          const at = mapPixel(view, r, { x, y }, turned);
-          return [at.x, at.y];
+        skipTab: options.skipTab,
+        drag: pan,
+        // A pan must never also press what is under the pointer.
+        drop: () => {},
+        key,
+        wheel,
+        cursor: "grab",
+        action: (e) => e && p.onPlace?.(frame.place(e.x, e.y), e.x, e.y),
+        actionsOnActivate: !!p.onMenu,
+        context: (e) => {
+          // The keyboard names the plot's corner; the middle is what it shows.
+          const [x, y] =
+            e.x < r.x + r.w ? [e.x, e.y] : [r.x + r.w / 2, r.y + r.h / 2];
+          p.onMenu?.(frame.place(x, y), x, y);
         },
-        place: (x, y) => {
-          const at = mapPlace(view, r, { x, y }, turned);
-          return [at.x, at.y];
-        },
-        taken: [],
-        words: new Map(),
-      };
-      const north = { x: r.x + 8, y: r.y + 8, w: 38, h: 38 };
-      if (p.north) frame.taken.push(north);
-      const c = ui.ctx;
-      ui.scrollRegion(r, () => {
-        c.save();
-        c.fillStyle = MAP_PAPER;
-        c.fillRect(r.x, r.y, r.w, r.h);
+      });
+      if (scene.grid) drawGrid(frame, scene.grid);
+      p.under?.(frame);
+      const areas = scene.areas ?? [],
+        lines = scene.lines ?? [];
+      const chosen = areas.find((a) => a.id === p.selected);
+      for (const area of areas)
+        if (area !== chosen) drawArea(frame, area, false);
+      if (chosen) drawArea(frame, chosen, true);
+      // A way in pieces gets all its dark edge first, so no joint shows.
+      for (const look of ["under", "door", "line", "edge", "way"])
+        for (const line of lines)
+          if ((line.look ?? "line") === (look === "edge" ? "way" : look))
+            drawLine(frame, line, look === "edge");
+      standing = scene.spread
+        ? []
+        : (scene.marks ?? []).map((mark) => {
+            const { cx, cy, w, h } = markBox(frame, mark);
+            return { x: cx - w / 2, y: cy - h / 2, w, h };
+          });
+      if (p.north) standing.push(north);
+      for (const area of areas) drawName(frame, area, area === chosen);
+      const marks = placeMarks(frame, scene).filter((m) => m.inside);
+      marks.sort(
+        (a, b) =>
+          Number(a.mark.id === p.selected) - Number(b.mark.id === p.selected),
+      );
+      for (const placed of marks) {
+        const { mark, spot } = placed,
+          on = mark.id === p.selected,
+          key_ = markId(mark.id);
+        drawMark(placed, on);
+        if (!mark.press) continue;
         pushControl(ui, {
-          id: `${id}-plot`,
-          label: options.label,
-          rect: r,
-          skipTab: options.skipTab,
+          id: key_,
+          label: mark.label,
+          rect: spot,
+          a11y: { role: "button", label: mark.label, selected: on },
+          action: () => p.onSelect?.(mark.id),
           drag: pan,
-          // A pan must never also press what is under the pointer.
           drop: () => {},
           key,
           wheel,
-          cursor: "grab",
-          action: (e) => e && p.onPlace?.(frame.place(e.x, e.y), e.x, e.y),
-          actionsOnActivate: !!p.onMenu,
-          context: (e) => {
-            // The keyboard names the plot's corner; the middle is what it shows.
-            const [x, y] =
-              e.x < r.x + r.w ? [e.x, e.y] : [r.x + r.w / 2, r.y + r.h / 2];
-            p.onMenu?.(frame.place(x, y), x, y);
-          },
         });
-        if (scene.grid) drawGrid(frame, scene.grid);
-        p.under?.(frame);
-        const areas = scene.areas ?? [],
-          lines = scene.lines ?? [];
-        const chosen = areas.find((a) => a.id === p.selected);
-        for (const area of areas)
-          if (area !== chosen) drawArea(frame, area, false);
-        if (chosen) drawArea(frame, chosen, true);
-        // A way in pieces gets all its dark edge first, so no joint shows.
-        for (const look of ["under", "door", "line", "edge", "way"])
-          for (const line of lines)
-            if ((line.look ?? "line") === (look === "edge" ? "way" : look))
-              drawLine(frame, line, look === "edge");
-        standing = scene.spread
-          ? []
-          : (scene.marks ?? []).map((mark) => {
-              const { cx, cy, w, h } = markBox(frame, mark);
-              return { x: cx - w / 2, y: cy - h / 2, w, h };
-            });
-        if (p.north) standing.push(north);
-        for (const area of areas) drawName(frame, area, area === chosen);
-        const marks = placeMarks(frame, scene).filter((m) => m.inside);
-        marks.sort(
-          (a, b) =>
-            Number(a.mark.id === p.selected) - Number(b.mark.id === p.selected),
-        );
-        for (const placed of marks) {
-          const { mark, spot } = placed,
-            on = mark.id === p.selected,
-            key_ = markId(mark.id);
-          drawMark(placed, on);
-          if (!mark.press) continue;
-          pushControl(ui, {
-            id: key_,
-            label: mark.label,
-            rect: spot,
-            a11y: { role: "button", label: mark.label, selected: on },
-            action: () => p.onSelect?.(mark.id),
-            drag: pan,
-            drop: () => {},
-            key,
-            wheel,
-          });
-          if (ui.focus === key_ && ui.keyboard)
-            drawGlassFocusRing(ui, spot, { inset: -3 });
-        }
-        if (scene.here) drawHere(frame, scene.here);
-        p.over?.(frame);
-        if (p.north) drawNorth(ui, north, turned);
-        c.restore();
-      });
-      if (p.tools !== false) {
-        const s = ui.phone ? 48 : targetSize(ui, 34),
-          gap = ui.phone ? 8 : 4,
-          x = r.x + r.w - s - 10,
-          y = r.y + r.h - 10 - (p.tools?.bottom ?? 0);
-        const tools: [string, KitIcon, string, () => void, boolean][] = [
-          ["in", "zoom-in", "Zoom in", () => zoom(0.5), view.scale <= closest],
-          [
-            "out",
-            "zoom-out",
-            "Zoom out",
-            () => zoom(2),
-            view.scale >= furthest,
-          ],
-          ["fit", "fullscreen", "Show all", fit, false],
-        ];
-        tools.forEach(([name, icon, label, run, off], i) =>
-          drawIconButton(
-            ui,
-            `${id}-${name}`,
-            icon,
-            label,
-            { x, y: y - (tools.length - i) * (s + gap) + gap, w: s, h: s },
-            run,
-            { variant: "secondary", disabled: off },
-          ),
-        );
+        if (ui.focus === key_ && ui.keyboard)
+          drawGlassFocusRing(ui, spot, { inset: -3 });
       }
-      return frame;
-    },
-  };
+      if (scene.here) drawHere(frame, scene.here);
+      p.over?.(frame);
+      if (p.north) drawNorth(ui, north, turned);
+      c.restore();
+    });
+    if (p.tools !== false) {
+      const s = ui.phone ? 48 : targetSize(ui, 34),
+        gap = ui.phone ? 8 : 4,
+        x = r.x + r.w - s - 10,
+        y = r.y + r.h - 10 - (p.tools?.bottom ?? 0);
+      const tools: [string, KitIcon, string, () => void, boolean][] = [
+        ["in", "zoom-in", "Zoom in", () => zoom(0.5), view.scale <= closest],
+        ["out", "zoom-out", "Zoom out", () => zoom(2), view.scale >= furthest],
+        ["fit", "fullscreen", "Show all", fit, false],
+      ];
+      tools.forEach(([name, icon, label, run, off], i) =>
+        drawIconButton(
+          ui,
+          `${id}-${name}`,
+          icon,
+          label,
+          { x, y: y - (tools.length - i) * (s + gap) + gap, w: s, h: s },
+          run,
+          { variant: "secondary", disabled: off },
+        ),
+      );
+    }
+    return frame;
+  }
 }
 export type MapView = ReturnType<typeof createMapView>;

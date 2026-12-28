@@ -77,6 +77,7 @@ import {
   trustShipParts,
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
+import { rememberingTables } from "./step-tables";
 import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -362,6 +363,8 @@ import {
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
 import {
   shipWound,
+  shipWoundDue,
+  stepShipWounds,
   visibleShipWounds as shipWoundsSeen,
   visibleShipWoundsProjection,
 } from "./ship-wounds";
@@ -450,8 +453,10 @@ import {
   shipMountTrace,
   mountTraceProjection,
   shipReserve,
+  ownShotProjection,
   shipDefense,
   shipDefenseProjection,
+  shipLastShot,
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
@@ -473,17 +478,23 @@ import {
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
 import {
+  shipMissileDue,
   shipMissileFlight,
+  shipOrdnanceDown,
   shipOrdnanceImpact,
+  shipOrdnanceOwner,
+  ownOrdnanceProjection,
   missileFlightProjection,
   ordnanceImpactProjection,
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as areaFights from "./area-fights";
 import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
+  shieldImpactDue,
   shipDisruption,
   ownShipShieldsProjection,
   visibleShieldImpactsProjection,
@@ -732,6 +743,7 @@ import * as yard from "./station-yard";
 import * as yardSale from "./yard-sale";
 import { stepOwnStationDefence } from "./own-station-defence";
 import * as ownedStations from "./own-station";
+import { stampHomePad as installHomePad, crossHomePad } from "./home-pad";
 import * as ownStationTrade from "./own-station-trade";
 import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
@@ -1266,12 +1278,16 @@ const db = schema(
     shipMountSlot,
     shipMountReceipt,
     shipMissileFlight,
+    shipMissileDue,
+    shipOrdnanceDown,
     shipOrdnanceImpact,
+    shipOrdnanceOwner,
     shieldSector,
     shipRadiation,
     characterRadiation,
     shipLightning,
     shieldImpact,
+    shieldImpactDue,
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
@@ -1290,6 +1306,7 @@ const db = schema(
     defensePlatformBerth,
     factionStance,
     shipDefense,
+    shipLastShot,
     shipServiceRoute,
     shipServiceFeedthrough,
     shipServiceGraphState,
@@ -1541,6 +1558,7 @@ const db = schema(
     medkitWait,
     ...abilityTables,
     shipWound,
+    shipWoundDue,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -1606,8 +1624,8 @@ const db = schema(
 /** The one reducer that settles the walk itself. */
 let walkCommand: unknown;
 const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
-// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
-// works with the prices of today (developer-economy.ts).
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), asks
+// for the same row only once (step-tables.ts), and works with the prices of today (developer-economy.ts).
 for (const kind of [
   "reducer",
   "init",
@@ -1626,9 +1644,11 @@ for (const kind of [
             return;
           const watched = watchedContext(ctx);
           try {
-            if (kind !== "init" && run !== walkCommand)
-              settleWalk(watched as WorldContext);
-            return run(watched, sent);
+            return rememberingTables(watched, () => {
+              if (kind !== "init" && run !== walkCommand)
+                settleWalk(watched as WorldContext);
+              return run(watched, sent);
+            });
           } catch (error) {
             throw kind === "reducer" && !isOwnStep(ctx as WorldContext)
               ? refusalOf(error)
@@ -2753,7 +2773,11 @@ function walkSteps(
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
     const command = walkFloor.turnWalk(ctx.db, actor.shipId, sent);
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
-    if (eva.tryStepOut(ctx, actor, command)) return;
+    if (
+      crossHomePad(ctx, actor, command) ||
+      eva.tryStepOut(ctx, actor, command)
+    )
+      return;
     // From a station through a collar, or up to a ship in a bay, onto its deck.
     if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
     if (
@@ -2886,7 +2910,11 @@ function driftWatch(
     if (isJumpDriveActivePhase(drive.phase)) ids.add(drive.shipId);
   // A berth takes a ship over from where its row says it is.
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
-  return { ids, points, everything: db.shipMissileFlight.count() > 0n };
+  return {
+    ids,
+    points,
+    everything: db.shipMissileFlight.count() + db.shipMissileDue.count() > 0n,
+  };
 }
 /** Disconnected characters whose `input.walkOwedMicros` is already confirmed 0n (#361). */
 const DISCONNECTED_WALK_CLEARED = new Set<string>();
@@ -3360,7 +3388,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
-    shipMountActivations.stepShipDefense(ctx);
+    shipMountActivations.stepShipDefense(ctx, previous?.last);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
@@ -3374,6 +3402,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
     shotsTold.stepShotsTold(ctx);
+    stepShipWounds(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -3967,6 +3996,11 @@ export const visibleCombatActions = db.view(
     ),
   ),
 );
+export const ownCombatAction = db.view(
+  { name: "own_combat_action", public: true },
+  t.array(combatTold.combatActionProjection),
+  auth.gameView(combatTold.ownCombatAction),
+);
 
 /** Additive (#471): the player's own level, trained skills and bought tree nodes. */
 export const ownProgress = db.view(
@@ -4371,6 +4405,11 @@ export const visibleShipMountTraces = db.view(
     ...shipMountActivations.visibleShipMountTraces(ctx),
     ...stationDefence.visibleStationTraces(ctx),
   ]),
+);
+export const ownShipShots = db.view(
+  { name: "own_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(shipMountActivations.ownShipShots),
 );
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
@@ -5341,6 +5380,68 @@ export const areaShipExhaust = db.anonymousView(
   { pass: t.string() },
   t.array(sharedViews.visibleShipExhaustProjection),
   areaPasses.areaShipExhaust,
+);
+/** A fight as everybody near it sees it (area-fights.ts). `visible_*` of the same lists stay for pages opened
+ * before release 79. */
+export const nearMissiles = db.view(
+  { name: "near_missiles", public: true },
+  t.array(missileFlightProjection),
+  auth.gameView(areaFights.nearMissiles),
+);
+export const areaMissiles = db.anonymousView(
+  { name: "area_missiles", public: true },
+  { pass: t.string() },
+  t.array(missileFlightProjection),
+  areaFights.areaMissiles,
+);
+export const nearOrdnanceImpacts = db.view(
+  { name: "near_ordnance_impacts", public: true },
+  t.array(ordnanceImpactProjection),
+  auth.gameView(areaFights.nearOrdnanceImpacts),
+);
+export const areaOrdnanceImpacts = db.anonymousView(
+  { name: "area_ordnance_impacts", public: true },
+  { pass: t.string() },
+  t.array(ordnanceImpactProjection),
+  areaFights.areaOrdnanceImpacts,
+);
+export const nearShipShots = db.view(
+  { name: "near_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(areaFights.nearShipShots),
+);
+export const areaShipShots = db.anonymousView(
+  { name: "area_ship_shots", public: true },
+  { pass: t.string() },
+  t.array(ownShotProjection),
+  areaFights.areaShipShots,
+);
+export const nearShieldImpacts = db.view(
+  { name: "near_shield_impacts", public: true },
+  t.array(visibleShieldImpactsProjection),
+  auth.gameView(areaFights.nearShieldImpacts),
+);
+export const areaShieldImpacts = db.anonymousView(
+  { name: "area_shield_impacts", public: true },
+  { pass: t.string() },
+  t.array(visibleShieldImpactsProjection),
+  areaFights.areaShieldImpacts,
+);
+export const nearShipWounds = db.view(
+  { name: "near_ship_wounds", public: true },
+  t.array(visibleShipWoundsProjection),
+  auth.gameView(areaFights.nearShipWounds),
+);
+export const areaShipWounds = db.anonymousView(
+  { name: "area_ship_wounds", public: true },
+  { pass: t.string() },
+  t.array(visibleShipWoundsProjection),
+  areaFights.areaShipWounds,
+);
+export const ownShipOrdnance = db.view(
+  { name: "own_ship_ordnance", public: true },
+  t.array(ownOrdnanceProjection),
+  auth.gameView(missiles.ownShipOrdnance),
 );
 export const visibleShipDescriptions = db.view(
   { name: "visible_ship_descriptions", public: true },
@@ -7283,6 +7384,15 @@ export const placeStationCore = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(ownStationTrade.placeStationCore)),
+);
+export const stampHomePad = db.reducer(
+  {
+    shipId: t.string(),
+    expectedRevision: t.u64(),
+    quote: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(installHomePad)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },

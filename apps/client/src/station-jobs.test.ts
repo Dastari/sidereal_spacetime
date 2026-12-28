@@ -22,6 +22,9 @@ it("shows only affordable work while the cause lasts, keeping the accepted price
   } as unknown as DbConnection["db"];
   const offers = (at = now) => jobsOf({ db }, "outpost-trader", at);
   expect(offers()).toEqual([]);
+  expect(jobsOf({ db }, "orion-quartermaster", now)[0]?.text).toContain(
+    "After a raid",
+  );
   purse.credits = 600n;
   expect(offers().map((j) => j.kind)).toEqual(["patrol"]);
   purse.credits = 900n;

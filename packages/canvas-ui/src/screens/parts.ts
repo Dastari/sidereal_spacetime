@@ -734,8 +734,20 @@ export const amountLeast = (ui: CanvasUI, p: ScreenAmount) =>
 export function drawAmount(ui: CanvasUI, r: Rect, p: ScreenAmount) {
   const tens = p.most > 10 && r.w >= 250,
     steps = tens ? [-10, -1, 1, 10] : [-1, 1],
-    number = numberWidth(ui, p),
-    w = Math.min(48, (r.w - number) / steps.length - 4),
+    tall = r.h >= 56,
+    // The number grows only while the keys keep their width.
+    size = tall
+      ? Math.max(
+          30,
+          Math.min(
+            48,
+            r.h * 0.62,
+            (30 * (r.w - steps.length * 60)) / numberWidth(ui, p),
+          ),
+        )
+      : 30,
+    number = numberWidth(ui, p) * (size / 30),
+    w = Math.min(tall ? 84 : 48, (r.w - number) / steps.length - 4),
     half = steps.length / 2;
   steps.forEach((by, i) => {
     const next = Math.max(1, Math.min(p.most, p.value + by)),
@@ -750,7 +762,13 @@ export function drawAmount(ui: CanvasUI, r: Rect, p: ScreenAmount) {
       { x, y: r.y, w, h: r.h },
       () => p.change(next),
       {
-        ...{ part: "action", fontSize: LARGE },
+        ...{
+          part: "action",
+          fontSize:
+            tall && Math.abs(by) === 1
+              ? Math.max(LARGE, Math.min(size, (w - 26) / 0.65))
+              : LARGE,
+        },
         disabled: p.pending || next === p.value,
         description: `${by < 0 ? "Less" : "More"} by ${Math.abs(by)}`,
       },
@@ -758,8 +776,8 @@ export function drawAmount(ui: CanvasUI, r: Rect, p: ScreenAmount) {
   });
   const edge = half * (w + 4),
     room = r.w - edge * 2;
-  drawText(ui, String(p.value), r.x + r.w / 2, r.y + (r.h - 30) / 2, {
-    ...{ size: 30, color: palette.text, align: "center", width: room },
+  drawText(ui, String(p.value), r.x + r.w / 2, r.y + (r.h - size) / 2, {
+    ...{ size, color: palette.text, align: "center", width: room },
   });
 }
 

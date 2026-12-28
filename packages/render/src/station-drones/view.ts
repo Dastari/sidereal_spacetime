@@ -1,7 +1,8 @@
 /**
  * The arena's combat drones on screen (#490). Every part of a drone type is one
  * mesh drawn once for all drones of that type, so twenty drones cost no more
- * draw calls than one of each. Server rows decide; this only shows them.
+ * draw calls than one of each. A guard or two seen from far are drawn whole
+ * instead: that is fewer still. Server rows decide; this only shows them.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -29,7 +30,9 @@ import {
   type SignalBar,
 } from "../signal-lights";
 import { sendThinInstances } from "../thin-instance-send";
+import { PATTERN_ATTRIBUTE } from "../surface-pattern";
 import { droneItemId } from "./actions";
+import { joinDrone, type JoinedDrone } from "./joined";
 import { droneBar, droneTheme, markDronePart, signalOf } from "./faction-paint";
 import {
   loadDroneModel,
@@ -47,6 +50,8 @@ import {
 
 /** Wrecks lie among the next wave for a moment. */
 const CAPACITY = MAX_DRONES * 2;
+/** So many of a type and paint are drawn whole when the far models do. */
+const WHOLE = 2;
 export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
   scout: "#2fd6c3",
   trooper: "#4aa8ff",
@@ -101,6 +106,11 @@ interface Shape {
   near: Batch;
   far?: Batch;
 }
+/** One drone without its fans, which turn all the time. */
+interface Whole {
+  body?: { batch: Batch; join: JoinedDrone };
+  light?: { batch: Batch; join: JoinedDrone };
+}
 interface Kit {
   model: DroneModel;
   /** Its strip of colours, one for each paint slot. */
@@ -109,6 +119,12 @@ interface Kit {
   lights: (Shape | undefined)[];
   /** World matrix of each part of the drone being placed. */
   at: Matrix[];
+  /** The same against the drone itself, for one that is drawn whole. */
+  own: Matrix[];
+  /** Drones drawn whole in this picture, and their meshes, made when needed. */
+  wholes: number;
+  whole(n: number): Whole;
+  made: Whole[];
   dispose(): void;
 }
 /** One part of a drone where it is drawn now. */
@@ -264,14 +280,45 @@ export function createStationDrones(
         return near && { near, far: one(part.far?.[kind], "1") };
       });
     const bodies = make("body"),
-      lamps = make("light");
+      lamps = make("light"),
+      made: Whole[] = [];
+    const joined = (kind: "body" | "light", n: number) => {
+      const pieces = (kind === "body" ? bodies : lamps).flatMap(
+        (shape, part) =>
+          shape && !model.parts[part]!.tags.includes("spin")
+            ? [{ part, mesh: (shape.far ?? shape.near).mesh }]
+            : [],
+      );
+      if (!pieces.length) return undefined;
+      const join = joinDrone(scene, "whole", pieces, {
+        [PATTERN_ATTRIBUTE]: 3,
+      });
+      return {
+        join,
+        batch: batch(
+          `station-drone:${type}${faction}:whole.${kind}:${n}`,
+          join.mesh,
+          kind === "body" ? material : glow!,
+          kind,
+        ),
+      };
+    };
     return {
       model,
       albedo,
       bodies,
       lights: lamps,
       at: model.parts.map(() => new Matrix()),
+      own: model.parts.map(() => new Matrix()),
+      wholes: 0,
+      made,
+      whole: (n) =>
+        (made[n] ??= { body: joined("body", n), light: joined("light", n) }),
       dispose() {
+        for (const { body, light } of made) {
+          body?.batch.mesh.dispose();
+          light?.batch.mesh.dispose();
+        }
         for (const b of shared.values()) b.mesh.dispose();
         material.dispose(false, true);
       },
@@ -322,7 +369,9 @@ export function createStationDrones(
       );
     Matrix.IdentityToRef(turn);
   }
-  function place(p: DronePose) {
+  /** Where each part of a whole drone is, without those that came off. */
+  const there: (Matrix | undefined)[] = [];
+  function place(p: DronePose, whole: boolean) {
     const kit = kitOf(p.type, p.paint),
       { parts, muzzle } = kit.model,
       seen = watchedOf(p, kit);
@@ -335,6 +384,7 @@ export function createStationDrones(
     root.setTranslationFromFloats(p.x, floorM + p.z, -p.y);
     const shine = (p.wreck ? 0.45 : p.hurt ? 0.8 : 1) + 2.2 * p.flash,
       light = lights[p.light];
+    there.length = 0;
     parts.forEach((part, i) => {
       const at = kit.at[i]!,
         [x, y, z] = part.pivot,
@@ -350,12 +400,18 @@ export function createStationDrones(
         z + Math.cos(p.swing) * back,
       );
       turn.multiplyToRef(i ? kit.at[part.parent]! : root, at);
-      const gone =
+      if (whole) {
+        if (i) turn.multiplyToRef(kit.own[part.parent]!, kit.own[i]!);
+        else kit.own[i]!.copyFrom(turn);
+      }
+      const lost =
         (tags.includes("shed") && (p.hurt || p.wreck)) ||
         (tags.includes("wreck") && p.wreck) ||
         (tags.includes("guard") && !p.guarded);
-      if (gone) return;
+      if (lost) return;
       seen?.at[i]!.copyFrom(at);
+      there[i] = kit.own[i];
+      if (whole && !tags.includes("spin")) return;
       const body = kit.bodies[i],
         lamp = kit.lights[i];
       if (body) put(level(body), at, shine, shine, shine);
@@ -368,6 +424,23 @@ export function createStationDrones(
           light[2] * p.glow,
         );
     });
+    if (whole) {
+      const { body, light: lamp } = kit.whole(kit.wholes++);
+      if (body) {
+        body.join.move(there);
+        put(body.batch, root, shine, shine, shine);
+      }
+      if (lamp) {
+        lamp.join.move(there);
+        put(
+          lamp.batch,
+          root,
+          light[0] * p.glow,
+          light[1] * p.glow,
+          light[2] * p.glow,
+        );
+      }
+    }
     const signal = signalOf(p.signal),
       bar = signal && droneBar(p.type);
     if (bar)
@@ -464,6 +537,10 @@ export function createStationDrones(
         if (shape) yield shape.near;
         if (shape?.far) yield shape.far;
       }
+      for (const { body, light } of kit.made) {
+        if (body) yield body.batch;
+        if (light) yield light.batch;
+      }
     }
     if (line) yield line;
     if (pool) yield pool;
@@ -494,7 +571,14 @@ export function createStationDrones(
         else watched.delete(id);
       const poses = (shown = motion.step(rows, now, dt));
       bars = [];
-      for (const p of poses) place(p);
+      const many = new Map<Kit, number>();
+      for (const kit of kits.values()) kit.wholes = 0;
+      for (const p of poses) {
+        const kit = kitOf(p.type, p.paint);
+        many.set(kit, (many.get(kit) ?? 0) + 1);
+      }
+      for (const p of poses)
+        place(p, far && many.get(kitOf(p.type, p.paint))! <= WHOLE);
       if (bars.length && !lamps) {
         lamps = createSignalBars(scene, WATCH_LAMPS);
         lamps.mesh.parent = parent;
