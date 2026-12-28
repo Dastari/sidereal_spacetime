@@ -61,45 +61,61 @@ export function drawScreenFrame(
   const tabs = page.tabs ?? [],
     // The sign of the page stays; tabs and money go before its name.
     held = r.w - LEAVE - 40,
-    tight = tabs.map(({ label }) => Math.ceil(textWidth(ui, label, 18)) + 24),
-    air = tight.reduce((n, w) => n + w + 11, 0) <= held ? 8 : 0,
-    tabW = tight.map((w) => w + air),
+    wide = tabs.map(({ label }) => Math.ceil(textWidth(ui, label, 18)) + 24),
+    sum = (of: readonly number[]) => of.reduce((n, w) => n + w + 3, 0),
+    // No other way leads to what a tab shows: on the narrowest glass even the sign goes
+    // for them.
+    bare = sum(wide) > held,
+    room = r.w - LEAVE - tabs.length * 3,
+    air = sum(wide.map((w) => w + 8)) <= held ? 8 : 0,
+    tabW = wide.map((w) =>
+      bare ? (w * room) / (sum(wide) - tabs.length * 3) : w + air,
+    ),
     purse = page.purse ? textWidth(ui, page.purse, 18) + 20 : 0,
-    tabsW = tabW.reduce((n, w) => n + w + 3, 0),
-    shownTabs = tabsW <= held ? tabsW : 0,
+    shownTabs = sum(tabW),
     shownPurse = purse && shownTabs + purse <= held ? purse : 0,
     leave = LEAVE + shownTabs + shownPurse;
   // What lies behind the end of the strip.
   const over = drawStrip(
     ui,
-    look,
+    bare ? { ...look, emblem: undefined } : look,
     { ...r, h: STRIP },
     {
-      ...{ title: page.title, short: page.short, icon: page.icon },
+      ...{ title: page.title, short: page.short },
+      icon: bare ? undefined : page.icon,
       ...{ size: 20, edge: EDGE, leave, cursor: true },
     },
   );
   let x = r.w - leave;
   if (shownTabs) {
-    // The strip opens, and the tabs stand in it as blocks of their own.
-    ui.ctx.fillStyle = uiTheme.surface.panel;
-    ui.ctx.fillRect(x, 0, shownTabs, STRIP);
+    // The strip opens, and the tabs stand in it as blocks of their own. Outlined ones stand
+    // on it, clear of its line.
+    const lined = uiTheme.build.tab === "outline";
+    if (!lined) {
+      ui.ctx.fillStyle = uiTheme.surface.panel;
+      ui.ctx.fillRect(x, 0, shownTabs, STRIP);
+    }
     tabs.forEach((tab, i) => {
       drawButton(
         ui,
         "tab-" + tab.id,
         tab.label,
-        { x: x + 3, y: 0, w: tabW[i]!, h: STRIP },
+        {
+          ...{ x: x + 3, w: tabW[i]! },
+          ...(lined ? { y: 3, h: STRIP - 7 } : { y: 0, h: STRIP }),
+        },
         tab.run,
         {
-          ...{ part: "tab", fontSize: 18, selected: tab.chosen },
+          ...{ part: "tab", fontSize: bare ? 16 : 18, selected: tab.chosen },
           a11y: { role: "tab", selected: tab.chosen },
         },
       );
       x += tabW[i]! + 3;
     });
-    ui.ctx.fillStyle = uiTheme.surface.panel;
-    ui.ctx.fillRect(x, 0, 3, STRIP);
+    if (!lined) {
+      ui.ctx.fillStyle = uiTheme.surface.panel;
+      ui.ctx.fillRect(x, 0, 3, STRIP);
+    }
   }
   // Clear of the marks of a strip that lie behind its words.
   if (shownPurse && look.band.mark === "facets") {
