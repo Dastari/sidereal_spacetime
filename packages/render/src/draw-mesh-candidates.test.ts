@@ -148,6 +148,12 @@ test("receiver and material-use registries retain live exceptions without prepar
   hidden.setEnabled(true);
   expect(owner.receivers()).toEqual([visible, hidden]);
   expect(owner.materialUses()).toEqual([visible, hidden, live]);
+  // An original drawn in a batch still compares its lights, but no camera uses its paint.
+  hidden.layerMask = 0;
+  expect(owner.receivers()).toEqual([visible, hidden]);
+  expect(owner.materialUses()).toEqual([visible, live]);
+  expect(owner.materialUseScan()!.meshes).toEqual([visible, live]);
+  expect(owner.materialUseScan(false)!.meshes).toEqual([visible]);
   hidden.dispose();
   const late = CreateBox("late", {}, scene);
   late.metadata = { role: "equipment" };

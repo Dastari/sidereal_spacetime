@@ -41,6 +41,7 @@ import {
   shelfMovedFrom,
   showroomOffers,
   stationShop,
+  stationTrades,
 } from "./station-shops";
 import {
   counterDesks,
@@ -553,4 +554,16 @@ describe("ship parts in the shops (#917)", () => {
     expect(shipPartSize("part.ion-drive.sm")!.tiles).toBe("2 × 1 tiles");
     expect(shipPartSize("rifle")).toBeUndefined();
   });
+});
+
+it("says what a pilot finds on a station", () => {
+  expect(stationTrades("nelcynda")).toEqual([
+    "ship fuel",
+    "ship rounds",
+    "repair stock",
+    "medicine",
+  ]);
+  expect(stationTrades("keystone")).toContain("ship parts");
+  expect(stationTrades("keystone")).toContain("buys ore");
+  expect(stationTrades("elsewhere")).toEqual([]);
 });

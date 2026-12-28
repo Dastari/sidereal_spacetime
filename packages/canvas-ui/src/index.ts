@@ -307,7 +307,7 @@ import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawPlate } from "./kit/display/hud";
+import { drawPlate, drawShade } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
@@ -352,6 +352,8 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  ringBarRect,
+  showsRings,
   sidePanelRect,
   helmBarRect,
   playerStatusRect,
@@ -380,6 +382,7 @@ import {
 import { createDiagnosticsUI } from "./diagnostics";
 import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
 import { setWorkArea } from "./work-area";
+import { createRest, drawBarTitle } from "./bar";
 import { drawYou, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
@@ -1863,6 +1866,8 @@ export function createGameUI(
   let words: readonly Rect[] = [];
   /** The tooltip beside an object. It moves with the world, so not one of them. */
   let tipBox: Rect | undefined;
+  /** The words over the picture, of the object and of the own seat. */
+  let tipRects: readonly Rect[] = [];
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -1893,6 +1898,8 @@ export function createGameUI(
     const missile = state.shipHud?.fire?.missile;
     return [
       reticleRevision(framed, ui.width, ui.height),
+      framed.length &&
+        tipRects.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)).join(),
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
@@ -1952,7 +1959,8 @@ export function createGameUI(
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
           !!objectDetails?.folded() && !!aimedPart()?.part,
         );
-      for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
+      for (const marker of framed)
+        drawTargetReticle(ui, marker, marker.frame, tipRects);
       for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
       if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
       if (showHatches())
@@ -2138,7 +2146,8 @@ export function createGameUI(
       },
     },
   );
-  const docking = createDockingPanel();
+  const docking = createDockingPanel(),
+    barRest = createRest();
   const noticedState = () =>
     state.hasActor && state.connected && !menu
       ? actions.noticed?.()
@@ -3348,6 +3357,7 @@ export function createGameUI(
         quiet: true,
       });
     }
+    let held: { part: number; low: boolean } | undefined;
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
     const showCombat =
@@ -3364,7 +3374,15 @@ export function createGameUI(
     const status = thumbs?.status ?? playerStatusRect(w, h, shipContext);
     const { interaction, weapon, airlock } =
       thumbs ?? contextHudRects(w, h, showCombat, shipContext);
-    const bar = helm?.weapons ?? actionBarRect(w, h);
+    /** On foot on a wide screen: rings, and what is in the hands in a line over them. */
+    const rings = !helm && !thumbs && showsRings(ui);
+    const bar =
+      helm?.weapons ??
+      (rings ? ringBarRect(w, h, abilities()) : actionBarRect(w, h));
+    if (rings)
+      Object.assign(weapon, {
+        ...{ x: (w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
+      });
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
       : [];
@@ -3706,6 +3724,7 @@ export function createGameUI(
           before = docked;
         let tipAt: Rect | undefined;
         tipBox = docked = undefined;
+        tipRects = [];
         let vault = interaction;
         if (tip) {
           const narrow = interaction.w < 100,
@@ -3776,6 +3795,7 @@ export function createGameUI(
           tipBox = at;
           tipAt = at;
           docked = seat;
+          tipRects = [at, seat].filter((r): r is Rect => !!r);
           if (
             at &&
             at.y < vault.y + vault.h + 6 &&
@@ -3874,43 +3894,63 @@ export function createGameUI(
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
+        open: rings,
         name: medkitName(state.inventory),
       });
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const waiting = reading.empty || reading.reloading;
-      if (reading.reloading) ui.wake(80);
-      drawPlate(ui, r, { passive: true });
-      drawText(
-        ui,
-        (state.combat.weaponName
+      const waiting = reading.empty || reading.reloading,
+        name = state.combat.weaponName
           ? nameText(state.combat.weaponName)
-          : "Equip a weapon") + (reading.suffix ? " · " + reading.suffix : ""),
-        r.x + 13,
-        r.y + 8,
-        { size: 16, width: r.w - 26 },
-      );
-      drawText(
-        ui,
-        state.combat.capacity
-          ? reading.text
-          : (state.combat.note ?? "Nothing to fire"),
-        r.x + 13,
-        r.y + 30,
-        {
-          size: 14,
-          color: waiting ? palette.gold : palette.muted,
-          width: r.w - 26,
-        },
-      );
-      if (state.combat.capacity)
-        drawMeterBar(
+          : "Equip a weapon";
+      if (reading.reloading) ui.wake(80);
+      if (rings) {
+        const loaded = !!state.combat.capacity;
+        drawBarTitle(ui, r, {
+          name,
+          count: loaded ? reading.count : undefined,
+          rest: loaded
+            ? reading.status
+            : (state.combat.note ?? "Nothing to fire"),
+          low: loaded && (waiting || reading.ratio <= 0.25),
+        });
+        held = loaded
+          ? {
+              part: reading.ratio,
+              low: waiting || reading.ratio <= 0.25,
+            }
+          : undefined;
+      } else {
+        drawPlate(ui, r, { passive: true });
+        drawText(
           ui,
-          { x: r.x + 13, y: r.y + 52, w: r.w - 26, h: 5 },
-          Math.max(0, Math.min(1, reading.ratio)),
-          waiting ? palette.gold : palette.blue,
+          name + (reading.suffix ? " · " + reading.suffix : ""),
+          r.x + 13,
+          r.y + 8,
+          { size: 16, width: r.w - 26 },
         );
+        drawText(
+          ui,
+          state.combat.capacity
+            ? reading.text
+            : (state.combat.note ?? "Nothing to fire"),
+          r.x + 13,
+          r.y + 30,
+          {
+            size: 14,
+            color: waiting ? palette.gold : palette.muted,
+            width: r.w - 26,
+          },
+        );
+        if (state.combat.capacity)
+          drawMeterBar(
+            ui,
+            { x: r.x + 13, y: r.y + 52, w: r.w - 26, h: 5 },
+            Math.max(0, Math.min(1, reading.ratio)),
+            waiting ? palette.gold : palette.blue,
+          );
+      }
     }
     // New players learn here how the weapon in the hand comes up.
     let weaponHint: Rect | undefined;
@@ -3942,7 +3982,8 @@ export function createGameUI(
         w: width,
         h: 34,
       };
-      drawPlate(ui, weaponHint, { passive: true });
+      if (rings) drawShade(ui, weaponHint, 0.6);
+      else drawPlate(ui, weaponHint, { passive: true });
       drawInputHint(ui, weaponHint.x + 12, weaponHint.y + 7, "V", { size: 20 });
       drawText(ui, text, weaponHint.x + 20 + key, weaponHint.y + 10, {
         size: 14,
@@ -4657,15 +4698,35 @@ export function createGameUI(
         state.inventory &&
         state.vitals?.state !== "dead" &&
         !talk
-      )
+      ) {
+        const { hotbar, items } = state.inventory,
+          now = performance.now(),
+          { strength, next } = barRest(
+            now,
+            [
+              ...hotbar.map((h) => h.itemId),
+              ...items.map((i) => i.equipmentSlot && i.id + i.quantity),
+              ...(abilities() ?? []).map((a) => a.id + (a.readyAt > now)),
+              (state.inventory.medkit?.wait?.readyAt ?? 0) > now,
+              state.vitals?.hitSequence,
+            ].join(),
+            // With a weapon up, or under the pointer, it stays.
+            showCombat ||
+              !!weaponHint ||
+              /^(tool|quick-slot|ability-foot)-/.test(ui.hover + ui.focus),
+            state.reducedMotion,
+          );
+        if (rings && next) ui.wake(next);
         inventory.hotbar(
           state.inventory,
-          actionBarRect(w, h),
+          bar,
           false,
           state.pending,
           inventoryStatus(),
           { list: abilities(), use: actions.useAbility },
+          { held, strength: rings ? strength : 1 },
         );
+      }
     }
     keepClear(questPanel, helm ? undefined : bar);
     if (!menu || columnSays()) speak();

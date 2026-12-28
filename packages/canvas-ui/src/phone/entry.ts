@@ -17,7 +17,8 @@ import { rect } from "./play";
 export function entryBoxes(a: Rect) {
   const tall = a.h > a.w,
     b = a.y + a.h;
-  const bar = rect(a.x, b - 26, a.w, 26);
+  // Leave the version and safe bottom inset beyond the thumb target.
+  const bar = rect(a.x, b - 78, a.w, 52);
   const w = tall ? a.w : Math.min(248, a.w * 0.31);
   const list = rect(
     a.x,
@@ -240,12 +241,25 @@ export function rosterPage(
   },
 ) {
   const a = room(ui),
-    { list } = entryBoxes(a),
+    { list, bar } = entryBoxes(a),
     right = a.x + a.w;
   const nav = local(ui, "roster", () => ({
     scroll: scrollState(),
   }));
   const ready = readyToPlay(state, p.id, p.waiting);
+  const empty = !state.characters.length && state.limit > 0;
+  drawButton(
+    ui,
+    "roster-action",
+    empty ? "New character" : "Enter",
+    bar,
+    empty ? p.create : p.play,
+    {
+      variant: "primary",
+      uppercase: true,
+      disabled: empty ? !!state.busy || p.waiting : !ready,
+    },
+  );
   drawIconButton(
     ui,
     "sign-out",
@@ -258,19 +272,31 @@ export function rosterPage(
   const message = state.error || p.quality;
   if (message) list.h -= 28;
 
+  // Keep the first three names, levels and places clear of the footer.
+  const stride = Math.max(
+    54,
+    Math.min(
+      76,
+      Math.floor(list.h / Math.min(3, Math.max(1, state.characters.length))),
+    ),
+  );
   scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
     const hasRoom = state.characters.length < state.limit;
     state.characters.forEach((actor, i) => {
-      const at = rect(r.x, r.y + i * 76, r.w, 66);
+      const at = rect(
+        r.x,
+        r.y + i * stride,
+        r.w,
+        stride - (stride < 70 ? 6 : 10),
+      );
       drawCrewSlot(
         ui,
         "slot-" + actor.id,
         at,
         {
           number: i + 1,
-          name:
-            actor.name +
-            (actor.level === undefined ? "" : " · LV " + actor.level),
+          name: actor.name,
+          level: actor.level === undefined ? undefined : "LV " + actor.level,
           role: actor.location?.toUpperCase() ?? "",
           portrait: p.portrait(actor.id),
           disabled: state.busy === "enter" || state.busy === "create",
@@ -280,7 +306,7 @@ export function rosterPage(
         { grid: p.slots, play: actor.id === p.id && ready },
       );
     });
-    const end = state.characters.length * 76;
+    const end = state.characters.length * stride;
     if (hasRoom)
       drawHologram(
         ui,
@@ -308,7 +334,7 @@ export function editorSpace(ui: CanvasUI, l: EntryLayout) {
   l.brand = { x: a.x, y: a.y + 8, size: 24, w: 150 };
   if (l.shape === "tall") {
     l.bar = rect(0, b - 136, ui.width, 136);
-    const stageH = Math.max(154, Math.round(a.h * 0.34));
+    const stageH = Math.max(154, Math.min(a.h - 414, Math.round(a.h * 0.42)));
     l.free = rect(a.x, a.y + 52, a.w, stageH);
     l.region = rect(0, 0, ui.width, l.free.y + stageH + 10);
     const top = l.free.y + stageH + 8;

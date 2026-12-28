@@ -149,12 +149,14 @@ describe("the roster", () => {
           { characterId: "a", equipmentJson: "{}" },
           {
             characterId: "b",
+            level: 7,
             equipmentJson:
               '{"chest":"crew-marine-chest","hand":"compact-pistol"}',
           },
         ),
       }),
     );
+    expect(b.level).toBe(7);
     expect(b.appearance).toMatchObject({
       equippedComponents: { chest: "marine-chest" },
       weapon: "pistol",

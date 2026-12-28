@@ -158,6 +158,8 @@ import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migratio
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
+import * as roster from "./roster-arrival";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { crewWork } from "./crew-work-tables";
 import * as crewCarryRules from "./crew-carry";
 import { crewCarry, crewCarryStep } from "./crew-carry-tables";
@@ -694,7 +696,11 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
-import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
+import {
+  buyShipFuel as buyShipFuelAction,
+  ownDockedShipProjection,
+  ownDockedShips as ownDockedShipsView,
+} from "./ship-fuel-sale";
 import {
   fillCanisterFromShip as fillCanisterFromShipAction,
   refuelShipFromCanister as refuelShipFromCanisterAction,
@@ -1367,6 +1373,7 @@ const db = schema(
     chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
+    rosterArrival: roster.rosterArrival,
     stationSeen: crewPasses.stationSeen,
     crewLook: crewLooks.crewLook,
     crewDeed: crewLooks.crewDeed,
@@ -1852,6 +1859,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const arriveFromRoster = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(roster.arriveFromRoster),
+);
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
   const clean = plainText(name);
@@ -4516,6 +4527,11 @@ export const buyShipFuel = db.reducer(
   },
   auth.gameAction(alive(buyShipFuelAction)),
 );
+export const ownDockedShips = db.view(
+  { name: "own_docked_ships", public: true },
+  t.array(ownDockedShipProjection),
+  auth.gameView(ownDockedShipsView),
+);
 export const setShipAmmoTest = db.reducer(
   {
     shipId: t.string(),
@@ -4946,6 +4962,7 @@ export const visibleActiveEffects = db.view(
       ctx,
       passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
+      stationPeopleSeenFromSpace(ctx),
     ),
   ),
 );

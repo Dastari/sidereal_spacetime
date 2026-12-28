@@ -273,10 +273,17 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
           ),
       };
     for (const [kind, prepare] of Object.entries(kinds)) {
-      const mesh = CreateBox(kind, {}, scene);
-      mesh.material = new StandardMaterial(kind, scene);
-      answersPing(mesh, "ship", { shipId: kind });
-      prepare(mesh);
+      for (const colored of [false, true]) {
+        const mesh = CreateBox(kind, {}, scene);
+        mesh.material = new StandardMaterial(kind, scene);
+        if (colored)
+          mesh.setVerticesData(
+            "color",
+            new Float32Array(mesh.getTotalVertices() * 4).fill(1),
+          );
+        answersPing(mesh, "ship", { shipId: kind });
+        prepare(mesh);
+      }
     }
     const pings = createSensorPings(scene);
     const failed = harness.failures.length,
@@ -284,7 +291,33 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
     expectClean(harness.failures.slice(failed), "sensor ping");
     // The front, the hologram, and what answers: alone and as copies.
-    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(8);
+    expect(stagesCompiled() - stages).toBe(10);
+    const ready = stagesCompiled();
+    expect(
+      pings.update({
+        pings: [
+          {
+            id: "p",
+            shipId: "own",
+            x: 0,
+            y: 0,
+            startMs: 0,
+            rangeM: 900,
+            speedMs: 400,
+            holdSeconds: 3.75,
+          },
+        ],
+        nowMs: 1000,
+        x: 0,
+        y: 0,
+        heading: 0,
+        own: { shipId: "own", length: 8, width: 4 },
+      }),
+    ).toBe(true);
+    scene.customRenderTargets
+      .find((t) => t.name === "sensor-ping-answers")!
+      .render();
+    expect(stagesCompiled()).toBe(ready);
     pings.dispose();
     scene.dispose();
   }, 30_000);

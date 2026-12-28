@@ -1035,7 +1035,7 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
     );
   if (slotsUsed > slots && cores.length)
     issue(
-      "error",
+      "warning",
       "control-slots-exceeded",
       [],
       `${slotsUsed} control slots used, ${slots} available`,

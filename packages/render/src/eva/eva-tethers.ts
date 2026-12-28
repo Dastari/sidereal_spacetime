@@ -6,9 +6,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { isEvaTetherMode, type EvaTetherMode } from "@sidereal/sim/eva-tether";
+import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import type { SpaceHold } from "./eva-hands";
 
+type Point = { x: number; y: number };
 /** Active projected links only. Ship anchors share the viewer's EVA body frame. */
 export interface EvaTetherSceneState {
   sourceCharacterId: string;
@@ -65,7 +67,7 @@ const palette = {
 /** A flanged hardpoint joins the planar anchor to the visible armour,
  * including recessed bevels and the open sill of an exterior door. */
 function hullSocket(scene: Scene, material: StandardMaterial) {
-  const mesh = setMeshRole(new Mesh("eva-anchor", scene), "effect");
+  const mesh = canAppear(setMeshRole(new Mesh("eva-anchor", scene), "effect"));
   mesh.isPickable = false;
   mesh.material = material;
   const positions: number[] = [],
@@ -120,7 +122,7 @@ function createCable(
   material: StandardMaterial,
   mode: EvaTetherMode,
 ) {
-  const mesh = setMeshRole(new Mesh("eva-tether", scene), "effect");
+  const mesh = canAppear(setMeshRole(new Mesh("eva-tether", scene), "effect"));
   mesh.material = material;
   mesh.isPickable = false;
   const positions = new Float32Array(rings * sides * 3);
@@ -133,6 +135,8 @@ function createCable(
     positions,
     mode,
     seen: 0,
+    /** The link that it was drawn for last. */
+    link: undefined as EvaTetherSceneState | undefined,
     span: new Vector3(),
     end: new Vector3(),
     /** A tractor beam and no line. */
@@ -164,6 +168,12 @@ export function createEvaTethers(
   mount: (id: string, out: Vector3) => boolean,
   /** Where the line runs through the hands of a body, and how firmly: 0 to 1. */
   grip?: (id: string, out: Vector3) => number,
+  /** Somebody who comes into view or goes out of it: their line does the same (#1841). */
+  person?: {
+    comes(id: string): boolean;
+    /** Where the belt is of one who leaves, for as long as something of them shows. */
+    goes(id: string, out: Vector3): boolean;
+  },
 ) {
   /** From the belt to the hands, by the body that has hold of its line. */
   const LOOP = "|loop";
@@ -238,6 +248,96 @@ export function createEvaTethers(
     mesh.updateVerticesData(VertexBuffer.PositionKind, positions, true);
     return cable;
   };
+  function place(link: EvaTetherSceneState, leaves = false, origin?: Point) {
+    const { sourceCharacterId: id, mode, anchor, maxLengthM } = link;
+    if (
+      !isEvaTetherMode(mode) ||
+      !Number.isFinite(maxLengthM) ||
+      maxLengthM <= 0
+    )
+      return;
+    if (link.fromWorld && link.toWorld && origin) {
+      start.set(link.fromWorld.x - origin.x, 2.4, origin.y - link.fromWorld.y);
+      end.set(link.toWorld.x - origin.x, 2.4, origin.y - link.toWorld.y);
+    } else {
+      if (!(leaves ? person!.goes(id, start) : mount(id, start))) return;
+      if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
+        if (!mount(link.targetId, end)) return;
+      } else if (anchor) {
+        // The authority is planar. Seat the fitting at harness height above the datum.
+        Vector3.TransformCoordinatesFromFloatsToRef(
+          anchor.localX,
+          1.3,
+          -anchor.localY,
+          shipRoot.computeWorldMatrix(),
+          end,
+        );
+      } else return;
+    }
+
+    const beam =
+      link.targetKind !== "ship_anchor" && link.targetKind !== "eva_body";
+    // The hands take the line up before the chest: it runs on from there, and a loop hangs
+    // between them and the belt. A beam comes out of the open hand.
+    const firm = link.fromWorld ? 0 : (grip?.(id, held) ?? 0);
+    if (firm > 0.05) {
+      Vector3.LerpToRef(start, held, firm, held);
+      const far = end.clone();
+      end.copyFrom(held);
+      if (!beam) draw(id + LOOP, mode, () => 0.12 * firm);
+      start.copyFrom(held);
+      end.copyFrom(far);
+    }
+    const cable = draw(
+      id,
+      mode,
+      // Slack bows sideways in zero gravity. This is only a visual cue, never a physics step.
+      (length) =>
+        mode === "slack"
+          ? Math.min(
+              0.65,
+              length * 0.12,
+              Math.max(0, maxLengthM - length) * 0.4,
+            )
+          : 0,
+      link.width,
+    );
+    if (!cable) return;
+    cable.end.copyFrom(end);
+    cable.beam = beam;
+    if (link.targetKind === "ship_anchor") {
+      cable.socket ??= hullSocket(
+        scene,
+        cable.mesh.material as StandardMaterial,
+      );
+      cable.socket.position.copyFrom(end);
+    } else if (cable.socket) {
+      cable.socket.dispose();
+      cable.socket = undefined;
+    }
+  }
+  type Cable = ReturnType<typeof createCable>;
+  const drop = (id: string, { mesh, socket }: Cable) => {
+    socket?.dispose();
+    mesh.dispose();
+    cables.delete(id);
+  };
+  /** The line comes or goes with its body, with all that belongs to it. One that somebody fires or lets go
+   * of is there or gone at once. */
+  function fade(id: string, leaves: boolean) {
+    const fades = appearFades(scene);
+    for (const key of [id, id + LOOP]) {
+      const cable = cables.get(key);
+      if (!fades || !cable) continue;
+      for (const mesh of [cable.mesh, cable.socket])
+        if (!mesh) continue;
+        else if (!leaves) {
+          mesh.setEnabled(true);
+          fades.arrive(mesh);
+        } else if (!fades.leaving(mesh))
+          fades.leave(mesh, () => mesh.setEnabled(false));
+    }
+  }
   return {
     /** The line of this body as it was drawn last: where it ends, and whether it is drawn in. */
     line(id: string): SpaceHold | undefined {
@@ -250,93 +350,26 @@ export function createEvaTethers(
         }
       );
     },
-    update(
-      links?: readonly EvaTetherSceneState[],
-      worldOrigin?: { x: number; y: number },
-    ) {
+    update(links?: readonly EvaTetherSceneState[], worldOrigin?: Point) {
       if (!links?.length && !cables.size) return;
       frame++;
       for (const link of links ?? []) {
-        const { sourceCharacterId: id, mode, anchor, maxLengthM } = link;
-        if (
-          !isEvaTetherMode(mode) ||
-          !Number.isFinite(maxLengthM) ||
-          maxLengthM <= 0
-        )
-          continue;
-        if (link.fromWorld && link.toWorld && worldOrigin) {
-          start.set(
-            link.fromWorld.x - worldOrigin.x,
-            2.4,
-            worldOrigin.y - link.fromWorld.y,
-          );
-          end.set(
-            link.toWorld.x - worldOrigin.x,
-            2.4,
-            worldOrigin.y - link.toWorld.y,
-          );
-        } else {
-          if (!mount(id, start)) continue;
-          if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
-            if (!mount(link.targetId, end)) continue;
-          } else if (anchor) {
-            // The authority is planar. Seat the fitting at harness height above the datum.
-            Vector3.TransformCoordinatesFromFloatsToRef(
-              anchor.localX,
-              1.3,
-              -anchor.localY,
-              shipRoot.computeWorldMatrix(),
-              end,
-            );
-          } else continue;
-        }
-
-        const beam =
-          link.targetKind !== "ship_anchor" && link.targetKind !== "eva_body";
-        // The hands take the line up before the chest: it runs on from there, and a loop hangs
-        // between them and the belt. A beam comes out of the open hand.
-        const firm = link.fromWorld ? 0 : (grip?.(id, held) ?? 0);
-        if (firm > 0.05) {
-          Vector3.LerpToRef(start, held, firm, held);
-          const far = end.clone();
-          end.copyFrom(held);
-          if (!beam) draw(id + LOOP, mode, () => 0.12 * firm);
-          start.copyFrom(held);
-          end.copyFrom(far);
-        }
-        const cable = draw(
-          id,
-          mode,
-          // Slack bows sideways in zero gravity. This is only a visual cue, never a physics step.
-          (length) =>
-            mode === "slack"
-              ? Math.min(
-                  0.65,
-                  length * 0.12,
-                  Math.max(0, maxLengthM - length) * 0.4,
-                )
-              : 0,
-          link.width,
-        );
-        if (!cable) continue;
-        cable.end.copyFrom(end);
-        cable.beam = beam;
-        if (link.targetKind === "ship_anchor") {
-          cable.socket ??= hullSocket(
-            scene,
-            cable.mesh.material as StandardMaterial,
-          );
-          cable.socket.position.copyFrom(end);
-        } else if (cable.socket) {
-          cable.socket.dispose();
-          cable.socket = undefined;
-        }
+        const { sourceCharacterId: id } = link,
+          old = cables.get(id),
+          leaving = old && appearFades(scene)?.leaving(old.mesh);
+        place(link, false, worldOrigin);
+        const cable = cables.get(id);
+        if (cable?.seen !== frame) continue;
+        cable.link = link;
+        if (leaving || (!old && person?.comes(id))) fade(id, false);
       }
+      for (const [id, { seen, link }] of [...cables])
+        if (seen !== frame && link && person?.goes(id, start)) {
+          place(link, true, worldOrigin);
+          fade(id, true);
+        }
       for (const [id, cable] of cables) {
-        if (cable.seen === frame) continue;
-        cable.socket?.dispose();
-        cable.mesh.dispose();
-        cables.delete(id);
+        if (cable.seen !== frame) drop(id, cable);
       }
     },
     get count() {

@@ -234,6 +234,30 @@ test("the live Wren r4 (pinned catalogue) is backfilled by the stale sweep", () 
   expect(db.shipSystemsState.shipId.find("wren-r4").compileRevision).toBe(1n);
 });
 
+test("the stale sweep retires old controls errors even with the same plan and power hash", () => {
+  const { db, tick, addShip } = fixture();
+  addShip("before", WREN_R4, "ship-components-v1@2");
+  tick();
+  const table = db.shipSystemsState.shipId,
+    row = table.find("before");
+  table.update({
+    ...row,
+    controlSlotsUsed: row.controlSlots + 1,
+    errors: row.errors + 1,
+    reportJson: JSON.stringify({
+      ...JSON.parse(row.reportJson),
+      issues: [{ severity: "error", code: "control-slots-exceeded" }],
+    }),
+  });
+  tick(2_000_000n);
+  tick(2_000_000n);
+  expect(table.find("before")).toMatchObject({
+    compileRevision: 2n,
+    errors: row.errors,
+    inputHash: row.inputHash,
+  });
+});
+
 test("damage recompiles: a destroyed reactor removes its generation", () => {
   const { db, ctx, tick, addShip } = fixture();
   const wren = prefabById("fed.s.wren")!;

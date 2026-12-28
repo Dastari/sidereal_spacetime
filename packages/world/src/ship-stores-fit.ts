@@ -17,6 +17,7 @@ import {
   SenderError,
   type InferSchema,
   type ReducerCtx,
+  type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
 import type { CargoContainerSizeClass } from "@sidereal/content/cargo-containers";
@@ -486,8 +487,34 @@ export function crateOnGrid(
     ctx.db.shipCargoContainer.count() >= mostCrates()
   )
     return undefined;
+  for (const { stack, corner } of crateCorners(
+    ctx,
+    shipId,
+    deck.id,
+    binding.doc,
+    pieces,
+    onCrates,
+  )) {
+    const rows = tryStack(ctx, instance, deck.id, stack, corner);
+    if (typeof rows === "string") continue;
+    commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
+    markShipFlightDirty(ctx, shipId);
+    return rows[0]!.id;
+  }
+  return undefined;
+}
+
+type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
+function* crateCorners(
+  ctx: Read,
+  shipId: string,
+  deckId: string,
+  doc: ShipPrefabDocumentV1,
+  pieces: readonly Piece[],
+  onCrates: boolean,
+) {
   for (const piece of pieces)
-    for (const { rect } of prefabCargoGrids(binding.doc, 0))
+    for (const { rect } of prefabCargoGrids(doc, 0))
       for (const quarterTurns of [0, 1]) {
         const { width, height } = cargoFootprintForRotation(
           cargoContainerSpec(piece.sizeClass)!,
@@ -501,17 +528,56 @@ export function crateOnGrid(
         for (const y of steps(rect[1]!, rect[3]! - height))
           for (const x of steps(rect[0]!, rect[2]! - width)) {
             if (
-              placeKeptForBeam(ctx.db, shipId, deck.id, { x, y, width, height })
+              placeKeptForBeam(ctx.db, shipId, deckId, { x, y, width, height })
             )
               continue;
-            const rows = tryStack(ctx, instance, deck.id, stack, [x, y]);
-            if (typeof rows === "string") continue;
-            commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
-            markShipFlightDirty(ctx, shipId);
-            return rows[0]!.id;
+            yield { stack, corner: [x, y] as const };
           }
       }
-  return undefined;
+}
+
+/** Counter preview. Check the local grid, supports and ceiling once per offered
+ * size. The reducer also tests crew access and collision before it commits. */
+export function hasCrateSpace(
+  ctx: Read,
+  shipId: string,
+  sizeClass: CargoContainerSizeClass,
+) {
+  const binding = shipPrefabBinding(ctx.db, shipId),
+    deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
+      (d) => d.sourceDeckId === PREFAB_DECK_ID,
+    );
+  if (!binding || !deck) return false;
+  const existing = [...ctx.db.shipCargoContainer.by_ship.filter(shipId)];
+  if (existing.length >= MAX_CONTAINERS_PER_SHIP) return false;
+  const bounds = deckCargoGridBounds(ctx, shipId, deck.id),
+    clear = deckClearHeightM(ctx, deck.id);
+  for (const {
+    stack,
+    corner: [x, y],
+  } of crateCorners(
+    ctx,
+    shipId,
+    deck.id,
+    binding.doc,
+    [{ sizeClass, label: "" }],
+    true,
+  )) {
+    if (
+      validateCargoGridPlacement({
+        deckId: deck.id,
+        sizeClass,
+        x,
+        y,
+        quarterTurns: stack.quarterTurns,
+        bounds,
+        existing,
+        deckClearHeightM: clear,
+      }).ok
+    )
+      return true;
+  }
+  return false;
 }
 
 /** A fresh operator operation may expand dry grids in place. Never shrink
