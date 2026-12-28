@@ -460,7 +460,7 @@ export function visibleStationTraces(ctx: ViewContext) {
   const sees = stationsInSight(ctx);
   return visibleStations(ctx).flatMap((host) => {
     const shots = [
-      ...ctx.db.shipMountTrace.by_ship.filter(PREFIX + host.stationId),
+      ...ctx.db.shipTraceTold.by_ship.filter(PREFIX + host.stationId),
     ];
     return shots.length && sees(host) ? shots : [];
   });
@@ -469,19 +469,9 @@ export function visibleStationBarrels(ctx: ViewContext) {
   const sees = stationsInSight(ctx);
   return visibleStations(ctx).flatMap((host) => {
     const barrels = [
-      ...ctx.db.shipWeaponCycle.by_ship.filter(PREFIX + host.stationId),
+      ...ctx.db.shipBarrelTold.by_ship.filter(PREFIX + host.stationId),
     ];
-    if (!barrels.length || !sees(host)) return [];
-    return barrels.map(
-      ({ key, shipId, mountId, sequence, component, barrelMask }) => ({
-        key,
-        shipId,
-        mountId,
-        sequence,
-        component,
-        barrelMask,
-      }),
-    );
+    return barrels.length && sees(host) ? barrels : [];
   });
 }
 
