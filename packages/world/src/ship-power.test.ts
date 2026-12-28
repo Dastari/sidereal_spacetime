@@ -2179,9 +2179,11 @@ test("only the firing RCS heats up, its own tank drains and a settled grid stops
   const f = fixture(prefabById("fed.l.bastion")!);
   installPrefabPower(f.ctx, "ship");
   f.compile();
+  const meters = () => ownShipInstruments(f.ctx);
+  expect(meters().some((r) => r.heatPct !== undefined)).toBe(false);
   f.tick();
   settle(f);
-  const meters = () => ownShipInstruments(f.ctx);
+  expect(meters().some((r) => r.heatPct === 0)).toBe(true);
   f.db.constructionFlightFitting.insert({
     id: "jet",
     shipId: "ship",

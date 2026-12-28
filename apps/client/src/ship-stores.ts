@@ -272,13 +272,17 @@ export function powerNews() {
     if (!lights) return undefined;
     if (lights === "out") {
       if (dead === shipId) return undefined;
+      airNotice = undefined;
       dead = shipId;
       return NO_POWER_NOTICE;
     }
     const over = dead !== undefined || !((stores?.battery?.flowW ?? 0) < 0);
     dead = undefined;
     const low = warn(shipId, stores?.battery);
-    if (low) return batteryNotice(low);
+    if (low) {
+      airNotice = undefined;
+      return batteryNotice(low);
+    }
     const warning = [...(stores?.instruments?.values() ?? [])].find(
       (r) => r.airWarning,
     )?.airWarning;
@@ -290,14 +294,21 @@ export function powerNews() {
         title: warning,
         short: "Look at Ship systems",
         ...({ icon: "oxygen", tone: "warning" } as const),
-        lines: [
-          "Check oxygen, water and filters in Ship systems.",
-          "Dock for supplies. Use a patch kit for filters.",
-        ],
+        lines:
+          warning === "Air motor hot"
+            ? [
+                "Life support is running at reduced capacity.",
+                "Land or dock to let the motor cool.",
+              ]
+            : [
+                "Check oxygen, water and filters in Ship systems.",
+                "Dock for supplies. Use a patch kit for filters.",
+              ],
       };
     }
+    const cleared = airNotice !== undefined;
     airNotice = undefined;
-    return over ? null : undefined;
+    return over || cleared ? null : undefined;
   };
 }
 
@@ -305,8 +316,6 @@ export function powerNews() {
 export function powerCard(
   mountId: string,
   stores: ShipStores | undefined,
-  ratedKw: number,
-  generationW: number,
   switchedOn: boolean | undefined,
 ): {
   stats: { label: string; value: string; meter?: number }[];
@@ -340,9 +349,7 @@ export function powerCard(
   }
   const running = stores?.reactors.get(mountId);
   if (running === undefined) return { stats: [] };
-  // The reactors of a net share its load by their size.
-  const count = [...stores!.reactors.values()].filter(Boolean).length,
-    kw = running ? Math.min(ratedKw, generationW / 1000 / count) : 0;
+  // The grid measures total generation. Only the running state belongs to this reactor.
   return {
     stats: [
       {
@@ -352,11 +359,6 @@ export function powerCard(
           : switchedOn === false
             ? "Switched off"
             : "Stopped",
-      },
-      {
-        label: "Output now",
-        value: `${Math.round(kw)} / ${ratedKw} kW`,
-        meter: ratedKw > 0 ? kw / ratedKw : 0,
       },
     ],
     ...(!running &&

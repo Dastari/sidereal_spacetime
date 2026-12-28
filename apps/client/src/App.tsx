@@ -2890,7 +2890,6 @@ export default function App({
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
                 stores: shipStores,
-                generationW: shipPower?.generationW,
                 repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
@@ -2903,7 +2902,6 @@ export default function App({
                   shipId: ship.id,
                   switches: [...c.db.ownShipSwitches.iter()],
                   stores: shipStores,
-                  generationW: shipPower?.generationW,
                   damage: [...c.db.ownShipComponentDamage.iter()].filter(
                     (d) => d.shipId === ship.id,
                   ),

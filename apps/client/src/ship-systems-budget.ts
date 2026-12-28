@@ -112,7 +112,7 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
   const lines = [
     {
       label: "Power",
-      value: `${kw(b.generationKw)} generated · cruise ${signedKw(b.cruiseBalanceKw)}${b.cruiseBrownout ? " (too little power)" : ""} · combat ${signedKw(b.combatBalanceKw)}${b.combatBrownout ? " (too little power)" : ""}`,
+      value: `${kw(b.generationKw)} rated · cruise ${signedKw(b.cruiseBalanceKw)}${b.cruiseBrownout ? " (too little power)" : ""} · combat ${signedKw(b.combatBalanceKw)}${b.combatBrownout ? " (too little power)" : ""}`,
     },
     {
       label: "Heat",
@@ -124,15 +124,17 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
     },
     {
       label: "Fuel",
-      value: `${Math.round(b.fuelCapacityL)} L · cruise ${b.cruiseFuelEnduranceS === undefined ? "no burn" : duration(b.cruiseFuelEnduranceS)}`,
+      value: `${Math.round(b.fuelCapacityL)} L capacity · cruise on full tanks ${b.cruiseFuelEnduranceS === undefined ? "no burn" : duration(b.cruiseFuelEnduranceS)}`,
     },
     {
       label: "Data",
       value: `${Math.round(b.dataDemandKbps)} of ${Math.round(b.dataSupplyKbps)} kbit/s · ${b.controlSlotsUsed} of ${b.controlSlots} controls in use`,
     },
     {
+      // The design report counts standalone tanks. Without one the
+      // maker can still have an internal reserve in the live readings.
       label: "Life support",
-      value: `${b.lifeSupportCrew} crew${b.oxygenReserveHours ? ` · ${b.oxygenReserveHours} h O₂ reserve` : ""}`,
+      value: `${b.lifeSupportCrew} crew rated${b.oxygenReserveHours ? ` · ${b.oxygenReserveHours} h O₂ on full tanks, minimum crew` : ""}`,
     },
     {
       label: "Mass",
@@ -149,10 +151,10 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
 
 /** Headline: catalogue rule status (budgets only; nothing is gated on it yet). */
 export function budgetStatus(b: ShipBudget) {
-  if (b.status === "ok") return "Everything gets what it needs";
+  if (b.status === "ok") return "Within design limits";
   const parts = [
     b.errors ? `${b.errors} error${b.errors === 1 ? "" : "s"}` : "",
     b.warnings ? `${b.warnings} warning${b.warnings === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
-  return `Something gets too little: ${parts.join(", ")}`;
+  return `Design limits exceeded: ${parts.join(", ")}`;
 }
