@@ -142,7 +142,12 @@ function clearHeight(
     : undefined;
 }
 /** How far a marker steps aside where its column has no free height, the nearest first. */
-const ASIDE = [0, 36, -36, 72, -72, 108, -108];
+const ASIDE = Array.from({ length: 21 }, (_, i) =>
+    i ? 36 * Math.ceil(i / 2) * (i % 2 ? 1 : -1) : 0,
+  ),
+  /** Around the own ship. A mark rather goes so much farther than there. */
+  MIDDLE = 84,
+  OFF_MIDDLE = 200;
 /** Intersect the projected bearing with the viewport and stagger coincident
  * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
@@ -201,14 +206,21 @@ export function edgeLayout<T extends BearingMarker>(
     x = Math.max(half + 4, Math.min(w - half - 4, x));
     y = Math.max(24, Math.min(h - below, y));
     const taken = [...avoid, ...placed.map(markerBounds)];
+    // The nearest free place, whether that is up, down or to the side.
+    let best = Infinity;
+    const from = { x, y };
     for (const step of ASIDE) {
-      const at = x + step;
+      if (Math.abs(step) >= best) break;
+      const at = from.x + step;
       if (at < half + 4 || at > w - half - 4) continue;
-      const free = clearHeight(at, y, h, taken, below, half);
+      const free = clearHeight(at, from.y, h, taken, below, half);
       if (free === undefined) continue;
+      const middle = Math.hypot(at - w / 2, free - h / 2) < MIDDLE,
+        far = Math.hypot(step, free - from.y) + (middle ? OFF_MIDDLE : 0);
+      if (far >= best) continue;
+      best = far;
       x = at;
       y = free;
-      break;
     }
     placed.push({ ...p, x, y });
   }

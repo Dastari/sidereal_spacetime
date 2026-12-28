@@ -273,7 +273,7 @@ export function drawBarTitle(
   let x = r.x + (r.w - w) / 2;
   ui.ctx.save();
   ui.ctx.globalAlpha *= strength;
-  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.42);
+  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.62);
   for (const { text, size, color, w } of parts) {
     drawText(ui, text, x, low - size, { size, color });
     x += w + 11;

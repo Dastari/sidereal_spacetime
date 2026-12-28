@@ -33,7 +33,7 @@ export const youRect = (height: number, lift = 0): Rect => ({
   ...{ w: SIZE, h: SIZE },
 });
 
-const { colors } = uiTheme;
+const { colors, surface } = uiTheme;
 
 /** What a suit has left: quiet while it is well. */
 const tone = (part: number, well: string) =>
@@ -106,7 +106,7 @@ export function drawYou(
     top = r.y + (r.h - rows.length * ROW) / 2;
   let all = r;
   if (rows.length) {
-    drawShade(ui, { x, y: top, w, h: rows.length * ROW }, 0.62);
+    drawShade(ui, { x, y: top, w, h: rows.length * ROW }, 0.74);
     all = { ...r, w: x + w - r.x };
   }
   paintHealth(
@@ -129,7 +129,10 @@ export function drawYou(
     if (part === undefined) continue;
     const c = ui.ctx,
       at = x + 76;
-    c.fillStyle = alpha(palette.text, 0.2);
+    // Its own dark edge: a white floor would swallow the line.
+    c.fillStyle = alpha(surface.scrim, 0.7);
+    c.fillRect(at - 1, y + 10, x + w - at + 2, 5);
+    c.fillStyle = alpha(palette.text, 0.24);
     c.fillRect(at, y + 11, x + w - at, 3);
     c.fillStyle = low ? color : palette.blue;
     c.fillRect(at, y + 11, (x + w - at) * part, 3);

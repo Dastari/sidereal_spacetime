@@ -5172,6 +5172,8 @@ export function createGameUI(
           (r) => !!r,
         ),
       );
+      const at = chat?.place();
+      if (at) instruments.push(at);
     }
     if (
       ui.keyboard &&
