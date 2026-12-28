@@ -338,6 +338,13 @@ export function createReviewedSystemBodies(
           ]),
         );
         enqueueWebGPUPipelinePrewarm(scene, atmosphere.mesh, "planet-arrival");
+        if (planet.iceTarget)
+          enqueueWebGPUPipelinePrewarm(
+            scene,
+            atmosphere.mesh,
+            "planet-arrival",
+            planet.iceTarget,
+          );
       }
       if (disposed || signal.aborted || entry.pending !== pending) {
         created.dispose();
