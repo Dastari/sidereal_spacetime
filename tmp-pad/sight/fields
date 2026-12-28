@@ -1,0 +1,41 @@
+import { MAPPED_FIELDS as surveyMaps } from "@sidereal/content/mapped-fields";
+import { newSystemMap as surveySky } from "@sidereal/content/system-map";
+import { publishZones as surveyZones } from "./zones";
+import { fieldRocksInCell as surveyCell } from "@sidereal/sim/asteroid-fields";
+const surveyFields=surveyMaps.filter(m=>["home","grey-fog","dark-field"].includes(m.key));
+const surveyAt=<T extends {x:number;y:number}>(f:T)=>({...f,x:f.x+599880,y:f.y+554185});
+function surveyDoc(systemId:string){
+ const doc=surveySky(systemId);
+ doc.fields=surveyFields.flatMap(m=>m.fields.map(surveyAt));
+ doc.zones=surveyFields.flatMap(m=>(m.zones??[]).map(surveyAt));
+ doc.radius=1000000;
+ return doc;
+}
+function course(which:string){
+ const field=surveyDoc("").fields.find(f=>f.id.endsWith("-"+which)||f.id.startsWith("grey-"+which))!;
+ const ice=which==="ice",deep=which==="deep";
+ const target={x:field.x-(ice?3200:0),y:field.y+(ice?3350:0)};
+ const distance=deep?1550:ice?1100:850;
+ const near=[];
+ for(let cx=Math.floor((target.x-720)/400);cx<=Math.floor((target.x+720)/400);cx++)
+ for(let cy=Math.floor((target.y-distance-150)/400);cy<=Math.floor((target.y+650)/400);cy++)
+ near.push(...surveyCell(field,undefined,cx,cy));
+ let best= -Infinity, x=target.x;
+ for(let offset=-300;offset<=300;offset+=4){
+  const at=target.x+offset;
+  let score=-Math.abs(offset)*.001;
+  for(const r of near){
+   const d=Math.abs(at-r.x);
+   if(d<r.radius+42)score-=100;
+   if(d<330)score+=1+(330-d)/330;
+  }
+  if(score>best){best=score;x=at}
+ }
+ return {x,y:target.y-distance};
+}
+export const crowdCourse=db.reducer({id:t.string(),field:t.string()},(ctx,{id,field})=>{
+ crowdOperator(ctx);
+ const actor=ctx.db.character.id.find(id)!,m=shipMotionOf(ctx.db,actor.shipId)!;
+ const {x,y}=course(field),{cellX,cellY}=crowdCell({x,y});
+ parkCrowd(ctx.db,{...m,x,y,vx:0,vy:30,heading:0,omega:0,cellX:BigInt(cellX),cellY:BigInt(cellY)});
+});
