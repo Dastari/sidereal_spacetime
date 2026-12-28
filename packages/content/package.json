@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./crew-looks.json": "./src/crew-looks.json",
     "./furniture-names": "./src/furniture-names.ts",
     "./stars": "./src/stars.ts",
     "./star-systems": "./src/star-systems.ts",
