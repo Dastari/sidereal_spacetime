@@ -122,7 +122,7 @@ describe("plain black around the rooms in view", () => {
     const visible = (rooms: string[]) =>
       sets.get(rooms.join()) ??
       sets.set(rooms.join(), new Set(rooms)).get(rooms.join())!;
-    return { scene, surround, look };
+    return { scene, surround, look, camera };
   };
 
   it("costs nothing away from stations", () => {
@@ -155,9 +155,25 @@ describe("plain black around the rooms in view", () => {
     expect(surround.mesh!.isEnabled()).toBe(false);
   });
   it("draws space while a window, mouth or open lock is in view", () => {
-    const { surround, look } = setup();
+    const { surround, look, camera } = setup(),
+      glass = [...station.decks.values()]
+        .flatMap(({ walls, elevationM }) =>
+          walls.map((wall) => ({ ...wall, elevationM })),
+        )
+        .find(({ glass, rooms }) => glass && rooms.includes("wharf"))!;
+    // The windows of the wharf are far out of the picture: a second later nothing outside is drawn.
     look(["wharf"], Infinity);
+    expect(surround.complete).toBe(true);
+    camera.setTarget(new Vector3(glass.a[0], glass.elevationM, -glass.a[1]));
+    camera.getViewMatrix(true);
+    look(["wharf"], 0.016);
     expect(surround.complete).toBe(false);
+    camera.setTarget(Vector3.Zero());
+    camera.getViewMatrix(true);
+    look(["wharf"], 0.5);
+    expect(surround.complete).toBe(false);
+    look(["wharf"], 0.6);
+    expect(surround.complete).toBe(true);
     look(["street"], 0.016);
     expect(surround.complete).toBe(true);
     look(["street"], 0.1, ["EVA-S"]);

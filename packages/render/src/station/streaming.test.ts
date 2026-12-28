@@ -425,7 +425,9 @@ it("shows a room to a camera without showing it to the player", () => {
       people: [],
     },
     lowWalls = () =>
-      scene.meshes.filter(({ name }) => name.startsWith(`station:${room}:low`));
+      (view.rooms.node(room)?.getChildMeshes() ?? []).filter(({ name }) =>
+        name.startsWith(`station:${room}:low`),
+      );
   view.update({ ...inside, dt: Infinity });
   const drawn = () =>
     scene.meshes
