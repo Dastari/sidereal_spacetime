@@ -8,7 +8,7 @@ import {
   type PlaceState,
 } from "@sidereal/content/station-panels";
 import type { DbConnection } from "@sidereal/net";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 import type { StationSpot } from "./station-arena";
 
 /** The row of `own_station_state`. */
@@ -72,9 +72,9 @@ export function roomStatesHere(
   db: Pick<DbConnection["db"], "ownStationState">,
   spot: StationSpot | undefined,
 ) {
-  const station = spot && hostedStation(spot.station);
-  if (!station) return undefined;
+  const plan = spot && planOf(spot.station);
+  if (!plan) return undefined;
   for (const row of db.ownStationState.iter())
     if (row.stationId === spot.station.stationId)
-      return stationRoomStates(row, station.plan);
+      return stationRoomStates(row, plan);
 }
