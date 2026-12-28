@@ -1,3 +1,4 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { readFileSync } from "node:fs";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -19,6 +20,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hidesShip } from "../see-player";
 import { nearStation, wholeShip } from "../see-ship";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { createStationSurround } from "../station/surround";
 import { stationCratePose } from "./cargo";
 import { hullPlates, type HullPlate } from "./hull-floor";
 import {
@@ -727,7 +729,7 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
     }
   }
   const seen = (hatch: number) => {
-    const { hangar, inside } = landingPadSeen(at(hatch))!;
+    const { hangar, inside } = landingPadSeen(at(hatch), origin)!;
     return [!!inside, hangar.alone];
   };
   // The black round the hangar is there before the station behind it goes.
@@ -737,4 +739,48 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
     [true, true],
   ]);
   view.dispose();
+});
+
+it("places the surround in the lifted station before its exterior exists", () => {
+  const pad = landingPadSeen(
+    state({
+      pose: { x: origin.x + 50, y: origin.y + 10, heading: Math.PI / 2 },
+      pads: [
+        {
+          berthId: "P1",
+          motion: { down: 1, hatch: 0, struts: 1 },
+          below: true,
+        },
+      ],
+      landed: [
+        {
+          shipId: "own",
+          berthId: "P1",
+          dropM: 12.625,
+          struts: 1,
+          stairs: 1,
+          entryId: "",
+          aboard: true,
+        },
+      ],
+    }),
+    origin,
+  )!;
+  const ship = new TransformNode("ship", scene),
+    camera = new ArcRotateCamera("eye", 0, 1, 10, Vector3.Zero(), scene),
+    surround = createStationSurround(scene);
+  camera.setPosition(new Vector3(60, 32, -14));
+  camera.computeWorldMatrix();
+  surround.update(pad.inside, ship, camera, Infinity);
+  const {
+    _vectors3: { eye },
+  } = surround.mesh!.material as unknown as {
+    _vectors3: { eye: Vector3 };
+  };
+  // Relative to the station (50, 12.625, -10), then undo its quarter turn.
+  expect(eye.asArray()).toEqual([
+    expect.closeTo(4),
+    expect.closeTo(19.375),
+    expect.closeTo(10),
+  ]);
 });

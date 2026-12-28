@@ -4045,7 +4045,7 @@ async function buildWorld(
         : undefined,
       roomShown,
     );
-    const pad = landingPadSeen(docksNow);
+    const pad = landingPadSeen(docksNow, displayed);
     shutHangar =
       docksNow && pad?.hangar.alone
         ? { room: pad.hangar.room, docks: docksNow, found: !onPad }
@@ -4067,10 +4067,7 @@ async function buildWorld(
     if (
       surround.update(
         insideStation,
-        (!stationVessel &&
-          pad?.inside &&
-          stationExteriors.root(docksNow!.stationId)) ||
-          vesselRoot,
+        vesselRoot,
         camera,
         firstFrame || lastPicture.active ? Infinity : dt,
         state.reducedMotion,
@@ -4363,7 +4360,12 @@ async function buildWorld(
     }
     if (
       stationExteriors.update(
-        state.stations ?? [],
+        // Under a closed hatch the hangar is the room we are loading.
+        firstFrame && pad?.inside
+          ? (state.stations ?? []).filter(
+              ({ id }) => id === docksNow?.stationId,
+            )
+          : (state.stations ?? []),
         displayed,
         (vesselPresented || lastPicture.active) &&
           !(state.overview && !state.interior)
@@ -4372,7 +4374,7 @@ async function buildWorld(
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
-        !firstFrame &&
+        (!firstFrame || !!pad?.inside) &&
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
