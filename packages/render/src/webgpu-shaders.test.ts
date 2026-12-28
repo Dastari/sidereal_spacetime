@@ -1057,11 +1057,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         expect(load).not.toHaveBeenCalled();
         expect(native.glslStages.count).toBe(0);
         const text = native.modules.join("\n");
+        // Babylon 9.40 uses the shared uniforms block. Newer WGSL processors
+        // move material plugin fields into the declared Material buffer.
+        expect(text).toMatch(
+          /\b(?:uniforms|_uniformsMaterial)\.nativeLavaPulse\b/,
+        );
         for (const marker of [
           "iceScatter",
           "ncSnow",
           "ncScatter",
-          "uniforms.nativeLavaPulse",
           "screenInk",
           "mesh.visibility < 0.996",
         ])
