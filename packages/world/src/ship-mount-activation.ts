@@ -1,4 +1,4 @@
-import { noteShot } from "./ship-shots-told";
+import { noteShot, shotOf } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
 import { shipPart } from "./ship-parts-kept";
@@ -82,7 +82,14 @@ import {
   stationContacts,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
-import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
+import {
+  flightsIn,
+  ownOrdnance,
+  shootDown,
+  spawnMissiles,
+  visibleMissiles,
+  type Payload,
+} from "./missile-flight";
 import {
   exposedPart,
   canTraverseMount,
@@ -678,11 +685,11 @@ export function stepRailCharges(ctx: Context) {
 }
 
 export const visibleShipTubes = (ctx: ReadContext) =>
-  visibleIds(ctx).flatMap((id) => [
+  shipsShotFrom(ctx).flatMap((id) => [
     ...ctx.db.shipLoadedTubes.by_ship.filter(id),
   ]);
 export function visibleShipRailCharges(ctx: ReadContext) {
-  return visibleIds(ctx).flatMap((id) =>
+  return shipsShotFrom(ctx).flatMap((id) =>
     [...ctx.db.shipRailCharge.by_ship.filter(id)].flatMap((row) => {
       if (!row.active) return [];
       const { key, shipId, mountId, component, sequence } = row;
@@ -846,9 +853,9 @@ export function resolve(
           field.source.heading + heading,
           trace.distanceM,
           flak ? weapon.areaRadiusM : 0,
-          [
-            ...ctx.db.shipMissileFlight.by_system.filter(field.source.systemId),
-          ].filter((m) => m.shipId !== shipId),
+          flightsIn(ctx, field.source.systemId).filter(
+            (m) => m.shipId !== shipId,
+          ),
           (m) => {
             const bearing = scanBearing(field.source, rig.doc, arc, m);
             if (bearing === undefined) return false;
@@ -926,8 +933,7 @@ export function resolve(
     // Destroy the motor without detonating its warhead or applying splash.
     for (const m of intercept.hits) {
       const { id, shipId, mountId, sequence, systemId, x, y } = m;
-      ctx.db.shipMissileFlight.id.delete(id);
-      ctx.db.shipOrdnanceImpact.insert({
+      shootDown(ctx, {
         id,
         shipId,
         mountId,
@@ -943,8 +949,10 @@ export function resolve(
     }
   } else if (droneHit) {
     ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
-    ctx.db.shipOrdnanceImpact.insert({
-      id: `drone-hit:${key}:${sequence}`,
+    const id = ctx.newUuidV4().toString();
+    ownOrdnance(ctx, id, shipId);
+    shootDown(ctx, {
+      id,
       shipId,
       mountId,
       sequence,
@@ -1367,9 +1375,7 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
     if (field) {
       const { source } = field;
       const friend = shipUnderUmbrella(db, shipId, field);
-      const incoming = [
-        ...db.shipMissileFlight.by_system.filter(source.systemId),
-      ]
+      const incoming = flightsIn(ctx, source.systemId)
         .filter(
           (m) =>
             m.shipId !== shipId &&
@@ -1718,7 +1724,8 @@ export function ownShipDefense(ctx: ReadContext) {
   }
   return out;
 }
-function visibleIds(ctx: ReadContext) {
+/** The ships whose shots the caller sees: those in sight, and the one they fly. */
+export function shipsShotFrom(ctx: ReadContext) {
   const ids = new Set(visibleShipIds(ctx));
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender))
     if (
@@ -1729,22 +1736,18 @@ function visibleIds(ctx: ReadContext) {
   return [...ids];
 }
 export const visibleShipMountTraces = (ctx: ReadContext) =>
-  visibleIds(ctx).flatMap((id) => [...ctx.db.shipTraceTold.by_ship.filter(id)]);
+  shipsShotFrom(ctx).flatMap((id) => [
+    ...ctx.db.shipTraceTold.by_ship.filter(id),
+  ]);
 /** The shots of the ship that the caller is aboard, from the live rows: one's own shot is there at once,
  * and wakes only this short list. Everybody else hears of it with the world step (ship-shots-told.ts). */
 export function ownShipShots(ctx: ReadContext) {
   const { db } = ctx,
     shipId = activeCharacterFor(db, ctx.sender)?.shipId;
-  if (!shipId || !visibleIds(ctx).includes(shipId)) return [];
-  return [...db.shipMountTrace.by_ship.filter(shipId)].map((trace) => {
-    const cycle = db.shipWeaponCycle.key.find(trace.key),
-      same = cycle?.sequence === trace.sequence;
-    return {
-      ...trace,
-      component: same ? cycle!.component : "",
-      barrelMask: same ? cycle!.barrelMask : 0,
-    };
-  });
+  if (!shipId || !shipsShotFrom(ctx).includes(shipId)) return [];
+  return [...db.shipMountTrace.by_ship.filter(shipId)].map((trace) =>
+    shotOf(trace, db.shipWeaponCycle.key.find(trace.key)),
+  );
 }
 
 // A lock names a perceived ship, never a client-authored position or angle.
@@ -2127,7 +2130,7 @@ export function ownShipWeapons(ctx: ReadContext) {
 }
 
 export const visibleShipBarrels = (ctx: ReadContext) =>
-  visibleIds(ctx).flatMap((id) => [
+  shipsShotFrom(ctx).flatMap((id) => [
     ...ctx.db.shipBarrelTold.by_ship.filter(id),
   ]);
 

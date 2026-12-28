@@ -199,6 +199,16 @@ export const AppearanceReceipt = __t.object("AppearanceReceipt", {
 });
 export type AppearanceReceipt = __Infer<typeof AppearanceReceipt>;
 
+export const AreaMissiles = __t.object("AreaMissiles", {
+  pass: __t.string(),
+});
+export type AreaMissiles = __Infer<typeof AreaMissiles>;
+
+export const AreaOrdnanceImpacts = __t.object("AreaOrdnanceImpacts", {
+  pass: __t.string(),
+});
+export type AreaOrdnanceImpacts = __Infer<typeof AreaOrdnanceImpacts>;
+
 export const AreaPassSwitch = __t.object("AreaPassSwitch", {
   id: __t.u8(),
   on: __t.bool(),
@@ -218,6 +228,11 @@ export const AreaReady = __t.object("AreaReady", {
 });
 export type AreaReady = __Infer<typeof AreaReady>;
 
+export const AreaShieldImpacts = __t.object("AreaShieldImpacts", {
+  pass: __t.string(),
+});
+export type AreaShieldImpacts = __Infer<typeof AreaShieldImpacts>;
+
 export const AreaShipExhaust = __t.object("AreaShipExhaust", {
   pass: __t.string(),
 });
@@ -227,6 +242,16 @@ export const AreaShipMotion = __t.object("AreaShipMotion", {
   pass: __t.string(),
 });
 export type AreaShipMotion = __Infer<typeof AreaShipMotion>;
+
+export const AreaShipShots = __t.object("AreaShipShots", {
+  pass: __t.string(),
+});
+export type AreaShipShots = __Infer<typeof AreaShipShots>;
+
+export const AreaShipWounds = __t.object("AreaShipWounds", {
+  pass: __t.string(),
+});
+export type AreaShipWounds = __Infer<typeof AreaShipWounds>;
 
 export const AreaWarning = __t.object("AreaWarning", {
   characterId: __t.string(),
@@ -3384,11 +3409,26 @@ export const NativeAirlockStatus = __t.object("NativeAirlockStatus", {
 });
 export type NativeAirlockStatus = __Infer<typeof NativeAirlockStatus>;
 
+export const NearMissiles = __t.object("NearMissiles", {});
+export type NearMissiles = __Infer<typeof NearMissiles>;
+
+export const NearOrdnanceImpacts = __t.object("NearOrdnanceImpacts", {});
+export type NearOrdnanceImpacts = __Infer<typeof NearOrdnanceImpacts>;
+
+export const NearShieldImpacts = __t.object("NearShieldImpacts", {});
+export type NearShieldImpacts = __Infer<typeof NearShieldImpacts>;
+
 export const NearShipExhaust = __t.object("NearShipExhaust", {});
 export type NearShipExhaust = __Infer<typeof NearShipExhaust>;
 
 export const NearShipMotion = __t.object("NearShipMotion", {});
 export type NearShipMotion = __Infer<typeof NearShipMotion>;
+
+export const NearShipShots = __t.object("NearShipShots", {});
+export type NearShipShots = __Infer<typeof NearShipShots>;
+
+export const NearShipWounds = __t.object("NearShipWounds", {});
+export type NearShipWounds = __Infer<typeof NearShipWounds>;
 
 export const NearbyFieldAsteroid = __t.object("NearbyFieldAsteroid", {
   id: __t.string(),
@@ -3512,6 +3552,12 @@ export const OrdnanceImpactStatus = __t.object("OrdnanceImpactStatus", {
   impactMicros: __t.u64(),
 });
 export type OrdnanceImpactStatus = __Infer<typeof OrdnanceImpactStatus>;
+
+export const OrdnanceOfShip = __t.object("OrdnanceOfShip", {
+  id: __t.string(),
+  shipId: __t.string(),
+});
+export type OrdnanceOfShip = __Infer<typeof OrdnanceOfShip>;
 
 export const OwnAbilities = __t.object("OwnAbilities", {});
 export type OwnAbilities = __Infer<typeof OwnAbilities>;
@@ -4274,6 +4320,9 @@ export type OwnShipMountSlots = __Infer<typeof OwnShipMountSlots>;
 
 export const OwnShipNetworks = __t.object("OwnShipNetworks", {});
 export type OwnShipNetworks = __Infer<typeof OwnShipNetworks>;
+
+export const OwnShipOrdnance = __t.object("OwnShipOrdnance", {});
+export type OwnShipOrdnance = __Infer<typeof OwnShipOrdnance>;
 
 export const OwnShipPower = __t.object("OwnShipPower", {});
 export type OwnShipPower = __Infer<typeof OwnShipPower>;
@@ -6233,6 +6282,7 @@ export const ShipMissileDue = __t.object("ShipMissileDue", {
   aimM: __t.f64(),
   aimX: __t.f64(),
   aimY: __t.f64(),
+  area: __t.string(),
 });
 export type ShipMissileDue = __Infer<typeof ShipMissileDue>;
 
@@ -6259,6 +6309,7 @@ export const ShipMissileFlight = __t.object("ShipMissileFlight", {
   aimM: __t.f64(),
   aimX: __t.f64(),
   aimY: __t.f64(),
+  area: __t.string(),
 });
 export type ShipMissileFlight = __Infer<typeof ShipMissileFlight>;
 
@@ -6421,7 +6472,7 @@ export const ShipOperatorOperation = __t.object("ShipOperatorOperation", {
 });
 export type ShipOperatorOperation = __Infer<typeof ShipOperatorOperation>;
 
-export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
+export const ShipOrdnanceDown = __t.object("ShipOrdnanceDown", {
   id: __t.string(),
   shipId: __t.string(),
   mountId: __t.string(),
@@ -6434,7 +6485,29 @@ export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
   hit: __t.bool(),
   impactMicros: __t.u64(),
 });
+export type ShipOrdnanceDown = __Infer<typeof ShipOrdnanceDown>;
+
+export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  radiusM: __t.f64(),
+  hit: __t.bool(),
+  impactMicros: __t.u64(),
+  area: __t.string(),
+});
 export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
+
+export const ShipOrdnanceOwner = __t.object("ShipOrdnanceOwner", {
+  id: __t.string(),
+  shipId: __t.string(),
+});
+export type ShipOrdnanceOwner = __Infer<typeof ShipOrdnanceOwner>;
 
 export const ShipPieceShed = __t.object("ShipPieceShed", {
   key: __t.string(),
@@ -7198,6 +7271,11 @@ export const ShipWound = __t.object("ShipWound", {
   wounds: __t.string(),
 });
 export type ShipWound = __Infer<typeof ShipWound>;
+
+export const ShipWoundDue = __t.object("ShipWoundDue", {
+  shipId: __t.string(),
+});
+export type ShipWoundDue = __Infer<typeof ShipWoundDue>;
 
 export const ShipWoundsSeen = __t.object("ShipWoundsSeen", {
   shipId: __t.string(),
