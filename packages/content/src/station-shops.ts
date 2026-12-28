@@ -879,96 +879,144 @@ function rightSize({ parts }: ShopRule, definitionId: string) {
   const part = parts && shipPart(definitionId);
   return !part || needsShowroom(part.id) === (parts === "showroom");
 }
-/** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
-export function buildShopOffers(
-  shop: StationShop,
-  definitions: readonly InventoryDefinition[] = INVENTORY_DEFINITIONS,
-  levelOf: ItemLevelSource = itemLevelOf,
-): ShopOffer[] {
-  const seen = new Set<string>();
-  // An older item with the same art as a newer one is the same gun under two ids.
+interface CatalogueItem {
+  definition: InventoryDefinition;
+  goods: ShopGoods | undefined;
+  order: number;
+}
+interface Catalogue {
+  named: Map<string, CatalogueItem[]>;
+  kinds: Map<ShopGoods, CatalogueItem[]>;
+}
+let standard: Catalogue | undefined;
+/** Classification is independent of price, faction and stock. An explicit list
+ * can include models that are not sold by kind. Preserve catalogue order in both. */
+function* catalogue(
+  definitions: readonly InventoryDefinition[],
+): Generator<void, Catalogue> {
+  if (definitions === INVENTORY_DEFINITIONS && standard) return standard;
+  const named = new Map<string, CatalogueItem[]>(),
+    kinds = new Map<ShopGoods, CatalogueItem[]>();
   const newer = new Set(
     definitions.filter((d) => !d.legacy && d.crewItemId).map((d) => d.id),
   );
-  return shop.sells.flatMap((rule) => {
+  const add = <K>(
+    map: Map<K, CatalogueItem[]>,
+    key: K,
+    item: CatalogueItem,
+  ) => {
+    const list = map.get(key);
+    if (list) list.push(item);
+    else map.set(key, [item]);
+  };
+  for (const [order, d] of definitions.entries()) {
+    if (order % 64 === 0) yield;
+    const goods = shopGoods(d),
+      item = { definition: d, goods, order };
+    add(named, d.id, item);
+    // An exact part id also asks for its better technology.
+    const base = shipPart(d.id) && plainPartId(d.id);
+    if (base && base !== d.id && !isMadeOnly(d.id)) add(named, base, item);
+    if (!goods || !isShopModel(d)) continue;
+    if (
+      d.legacy &&
+      d.crewItemId &&
+      d.crewItemId !== d.id &&
+      newer.has(d.crewItemId)
+    )
+      continue;
+    add(kinds, goods, item);
+  }
+  const result = { named, kinds };
+  if (definitions === INVENTORY_DEFINITIONS) standard ??= result;
+  return result;
+}
+function* offerSteps(
+  shop: StationShop,
+  definitions: readonly InventoryDefinition[],
+  levelOf: ItemLevelSource,
+): Generator<void, ShopOffer[]> {
+  const seen = new Set<string>(),
+    out: ShopOffer[] = [];
+  const { named, kinds } = yield* catalogue(definitions);
+  for (const rule of shop.sells) {
+    yield;
     const wanted = rule.ids
-      ? rule.ids.flatMap((id) =>
-          // A ship part named here stands beside its better technology.
-          definitions.filter(
-            (d) =>
-              d.id === id ||
-              (!!shipPart(d.id) &&
-                plainPartId(d.id) === id &&
-                !isMadeOnly(d.id)),
-          ),
-        )
-      : definitions.filter((d) => {
-          const goods = shopGoods(d);
-          return (
-            goods &&
-            rule.goods?.includes(goods) &&
-            isShopModel(d) &&
-            !(
-              d.legacy &&
-              d.crewItemId &&
-              d.crewItemId !== d.id &&
-              newer.has(d.crewItemId)
-            )
-          );
-        });
-    return wanted.flatMap((d): ShopOffer[] => {
-      const goods = shopGoods(d);
+      ? rule.ids.flatMap((id) => named.get(id) ?? [])
+      : [...new Set(rule.goods)]
+          .flatMap((kind) => kinds.get(kind) ?? [])
+          .sort((a, b) => a.order - b.order);
+    for (const [i, { definition: d, goods }] of wanted.entries()) {
+      if (i && i % 16 === 0) yield;
       const level = levelOf(d.id);
       if (
         !goods ||
         !rightSize(rule, d.id) ||
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
-        return [];
+        continue;
       const price = writtenPrice(d, levelOf) * shop.markup;
       // Goods that cannot have a quality are sold as common, and nothing else.
-      return (rule.qualities ?? SHOP_QUALITIES)
-        .filter((q) => {
-          const ware = wareKey({ definitionId: d.id, quality: q });
-          if (
-            seen.has(ware) ||
-            (q !== "common" && !rollModel(d.id) && !isDroneItemId(d.id))
-          )
-            return false;
-          seen.add(ware);
-          return true;
-        })
-        .map((quality) => {
-          const full = Math.ceil(
-            ((rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) *
-              factorOf(d.id, "stock")) /
-              (quality === "common" ? 1 : 2) /
-              // Of a ship part of technology 2 there are only a few.
-              (shipPart(d.id) && technologyOf(d.id) > 1 ? 4 : 1) -
-              1e-6,
-          );
-          return {
-            definitionId: d.id,
-            quality,
-            section: rule.section,
-            goods,
-            // Chits are another money: what somebody changes in credits does not touch them.
-            price: shop.faction
-              ? (rule.price ?? chitPrice(price * QUALITY_PRICE[quality]))
-              : priceNow(
-                  d.id,
-                  goods,
-                  rule.price ?? round(price * QUALITY_PRICE[quality]),
-                ),
-            ...swingOf(d.id),
-            ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
-            full,
-            ...(level === undefined ? {} : { level }),
-            ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
-          };
-        });
-    });
-  });
+      out.push(
+        ...(rule.qualities ?? SHOP_QUALITIES)
+          .filter((q) => {
+            const ware = wareKey({ definitionId: d.id, quality: q });
+            if (
+              seen.has(ware) ||
+              (q !== "common" && !rollModel(d.id) && !isDroneItemId(d.id))
+            )
+              return false;
+            seen.add(ware);
+            return true;
+          })
+          .map((quality) => {
+            const full = Math.ceil(
+              ((rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) *
+                factorOf(d.id, "stock")) /
+                (quality === "common" ? 1 : 2) /
+                // Of a ship part of technology 2 there are only a few.
+                (shipPart(d.id) && technologyOf(d.id) > 1 ? 4 : 1) -
+                1e-6,
+            );
+            return {
+              definitionId: d.id,
+              quality,
+              section: rule.section,
+              goods,
+              // Chits are another money: what somebody changes in credits does not touch them.
+              price: shop.faction
+                ? (rule.price ?? chitPrice(price * QUALITY_PRICE[quality]))
+                : priceNow(
+                    d.id,
+                    goods,
+                    rule.price ?? round(price * QUALITY_PRICE[quality]),
+                  ),
+              ...swingOf(d.id),
+              ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
+              full,
+              ...(level === undefined ? {} : { level }),
+              ...(d.massKg > SHOP_CARRY_MAX_KG
+                ? { freight: true as const }
+                : {}),
+            };
+          }),
+      );
+    }
+  }
+  return out;
+}
+
+/** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
+export function buildShopOffers(
+  shop: StationShop,
+  definitions: readonly InventoryDefinition[] = INVENTORY_DEFINITIONS,
+  levelOf: ItemLevelSource = itemLevelOf,
+): ShopOffer[] {
+  const work = offerSteps(shop, definitions, levelOf);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
 }
 /** For one off a full shelf when the drones of the station mend a ship with it. A broken ship pays the
  * ordinary price also where the counter asks more because the goods come from far away (#1441). */
@@ -988,6 +1036,24 @@ const swingOf = (definitionId: string) => {
   return swing === 1 ? {} : { swing };
 };
 const builtNow = perEconomy(() => new Map<string, readonly ShopOffer[]>());
+/** Only publish a complete shop. A synchronous reader can finish first.
+ * A change of economy between frames must never mix two sets of prices. */
+export function* prepareShopOffers(shop: StationShop): Generator<void> {
+  const key = `${shop.planId}/${shop.id}`;
+  for (;;) {
+    const built = builtNow();
+    const work = offerSteps(shop, INVENTORY_DEFINITIONS, itemLevelOf);
+    while (built === builtNow()) {
+      if (built.has(key)) return;
+      const step = work.next();
+      if (step.done) {
+        built.set(key, step.value);
+        return;
+      }
+      yield;
+    }
+  }
+}
 export function shopOffers(shop: StationShop): readonly ShopOffer[] {
   const built = builtNow(),
     key = `${shop.planId}/${shop.id}`;
@@ -1023,11 +1089,14 @@ export function wantedOffers(shop: StationShop): readonly ShopOffer[] {
   return offers;
 }
 /** One offer for each model, in its plainest quality: what stands on the shelves. */
-export const shopModels = (shop: StationShop) =>
-  shopOffers(shop).filter(
-    (o, i, all) =>
-      all.findIndex((first) => first.definitionId === o.definitionId) === i,
-  );
+export function shopModels(shop: StationShop) {
+  const seen = new Set<string>();
+  return shopOffers(shop).filter(({ definitionId }) => {
+    if (seen.has(definitionId)) return false;
+    seen.add(definitionId);
+    return true;
+  });
+}
 /** The parts of a small shop's own kind that only the showroom has. Its screen
  * lists them and says where to go. */
 export function showroomOffers(shop: StationShop) {

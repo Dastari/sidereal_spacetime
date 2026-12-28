@@ -12,7 +12,10 @@ import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
-import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import {
+  prepareShopOffers,
+  STATION_SHOPS,
+} from "@sidereal/content/station-shops";
 import {
   STATION_NAME,
   KEYSTONE_PLAN,
@@ -760,6 +763,7 @@ function* compileSteps(
   for (const shop of STATION_SHOPS) {
     yield;
     if (shop.planId !== plan.id || !("room" in shop.place)) continue;
+    yield* prepareShopOffers(shop);
     const layout = shopLayout({ plan, furnish }, shop);
     for (const piece of layout?.pieces ?? []) {
       if (piece.placed) continue;

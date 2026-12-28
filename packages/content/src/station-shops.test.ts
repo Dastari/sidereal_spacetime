@@ -1,3 +1,4 @@
+import { withEconomyFactors } from "./economy-factors";
 import { plainPartId } from "./technology";
 import { describe, expect, it } from "vitest";
 import { STATION_TRADE } from "./station-trade";
@@ -30,6 +31,7 @@ import { jobsAt, STATION_JOBS } from "./station-jobs";
 import { KEYSTONE_PLAN, STATION_PLANS } from "./station-plan";
 import {
   buildShopOffers,
+  prepareShopOffers,
   QUARTERMASTER_STEPS,
   shopCurrency,
   SHOP_BUY_LIMIT,
@@ -56,6 +58,41 @@ const planOf = (shop: { planId: string }) =>
 const weapons = stationShop("weapons")!;
 
 describe("station shops", () => {
+  it("keeps every shelf in order when the station prepares shops in steps", () => {
+    withEconomyFactors({}, () => {
+      for (const shop of STATION_SHOPS) {
+        const work = prepareShopOffers(shop);
+        let turns = 0;
+        while (!work.next().done) turns++;
+        expect(turns).toBeGreaterThanOrEqual(shop.sells.length);
+        expect(shopOffers(shop), shop.id).toEqual(buildShopOffers(shop));
+      }
+    });
+  });
+  it("discards partial prices on an economy change and lets an immediate reader win", () => {
+    const shop = stationShop("armour")!;
+    const item = buildShopOffers(shop)[0]!.definitionId;
+    const work = prepareShopOffers(shop);
+    const before = {};
+    withEconomyFactors(before, () => {
+      expect(work.next().done).toBe(false);
+      expect(work.next().done).toBe(false);
+    });
+    withEconomyFactors({ [item]: { price: 2.5, stock: 3 } }, () => {
+      while (!work.next().done) {
+        /* finish the new economy */
+      }
+      expect(shopOffers(shop)).toEqual(buildShopOffers(shop));
+    });
+    withEconomyFactors(before, () => {
+      const other = prepareShopOffers(shop);
+      expect(other.next().done).toBe(false);
+      const direct = shopOffers(shop);
+      expect(other.next().done).toBe(true);
+      expect(shopOffers(shop)).toBe(direct);
+      expect(direct).toEqual(buildShopOffers(shop));
+    });
+  });
   it("covers every shop room and kiosk of the plan once", () => {
     const kiosks = KEYSTONE_PLAN.fixtures.filter(
       (f) => f.kind === "kiosk-shop",
