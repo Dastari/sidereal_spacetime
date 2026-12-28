@@ -29,9 +29,9 @@ const turnOf = (n: number) => (n & 1 ? 1 : n & 2 ? 2 : 9);
 const thinTo = (kept: number) =>
   kept >= 0.5 ? 2 * (1 - kept) : Math.min(2, 1 + 4 * (0.5 - kept));
 /** Puffs stand apart by this part of their radius at most, or the trail falls apart into dabs. On weak machines
- * and far from what the player looks at, in a fight over its budget, they may stand a little wider. */
-const APART = 1.15,
-  WIDER = 0.4;
+ * and far from what the player looks at, in a fight over its budget, they may stand a little wider. Much more than this reads as single dabs. */
+const APART = 1.05,
+  WIDER = 0.2;
 // A bounded ring shared by all missiles. Positions stay in double precision
 // until submission so a moving camera cannot pull old smoke along with it.
 export function createSmoke() {
@@ -136,7 +136,7 @@ export function createSmoke() {
         // A fine thread behind the engine. Then it swells, winds and falls apart into clouds.
         const dx = p.alongX,
           dz = -p.alongY,
-          reach = Math.max(r, REACH * spacing * Math.min(1.5, 1 / kept)),
+          reach = Math.max(r, REACH * spacing),
           drift = 1.5 * t * p.off + 0.3 * t * Math.sin(p.angle),
           x = x0 - dz * drift,
           z = z0 + dx * drift,

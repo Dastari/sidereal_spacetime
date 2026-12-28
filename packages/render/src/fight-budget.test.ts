@@ -118,7 +118,7 @@ it("thins a trail as it ages and under load, as dense as before and without a ju
     full = look();
   load = 1;
   const half = look();
-  expect(half.cost).toBeLessThan(0.9 * full.cost);
+  expect(half.cost).toBeLessThan(0.95 * full.cost);
   expect(half.light / full.light).toBeGreaterThan(0.8);
   expect(half.light / full.light).toBeLessThan(1.2);
   // Clouds still lie on each other (they would touch at 2), or the trail would fall apart into dabs.
@@ -130,7 +130,7 @@ it("thins a trail as it ages and under load, as dense as before and without a ju
   strong.sort((a, b) => at(a) - at(b));
   for (let i = 1; i < strong.length; i++)
     expect(at(strong[i]!) - at(strong[i - 1]!)).toBeLessThan(
-      1.5 * Math.sqrt(strong[i]!.metres2 / 4),
+      1.3 * Math.sqrt(strong[i]!.metres2 / 4),
     );
   // Every puff comes and goes little by little.
   let before = full;
@@ -148,5 +148,5 @@ it("thins a trail as it ages and under load, as dense as before and without a ju
   }
   load = 0;
   pieces = 0.4;
-  expect(look().cost).toBeLessThan(0.9 * full.cost);
+  expect(look().cost).toBeLessThan(0.95 * full.cost);
 });
