@@ -12,11 +12,7 @@ vi.mock("spacetimedb/server", async () => {
 import { explorationProjection } from "./exploration-tables";
 import { appearanceProjection } from "./appearance";
 import { identityLinkProjection } from "./auth";
-import {
-  combatActionProjection,
-  combatProjection,
-  impactProjection,
-} from "./combat";
+import { combatProjection, impactProjection } from "./combat";
 import {
   grantProjection,
   draftProjection,
@@ -47,6 +43,7 @@ import {
   shipInventoryGrantProjection,
 } from "./scoped-inventory-tables";
 import { interactionProjection } from "./interactions";
+import { combatActionProjection } from "./combat-told";
 import { crewPresentationProjection } from "./crew-presentation";
 import { rosterEquipmentProjection } from "./roster-equipment";
 import { shipCargoContainerProjection } from "./cargo-containers-tables";

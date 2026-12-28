@@ -19,7 +19,8 @@ export interface Surroundings {
     readonly x: number;
     readonly y: number;
   }[];
-  readonly fields: readonly Pick<ChartedField, "name" | "at">[];
+  readonly fields: readonly Pick<ChartedField, "id" | "name" | "at">[];
+  readonly zoneIds: readonly string[];
   /** The ship can cut rock. */
   readonly laser: boolean;
   /** Only aboard an own ship with a helm. */
@@ -66,6 +67,13 @@ export function ideaInSpace(at: Surroundings): string | undefined {
   // What they have never done goes first, then the rocks, then the same work again.
   if (job)
     return `For a patrol, ask ${nameText(job.keeper)} on ${nameText(job.station)}.`;
+  // The chart's centre can be hundreds of metres away while the ship is already among the rocks.
+  if (at.laser && at.fields.some(({ id }) => at.zoneIds.includes(id))) {
+    if (at.flight?.seated) return "Point at a rock to see what you can mine.";
+    if (at.flight)
+      return `Take the helm (${at.flight.key}) to mine the rocks here.`;
+    return undefined;
+  }
   if (field)
     return `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`;
   const [home] = stations;
