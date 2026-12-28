@@ -2,7 +2,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { shaderBudget } from "./shader-budget";
+import { shaderBudget, type ShaderPriority } from "./shader-budget";
 import type { Pause } from "./steps";
 
 /** The draw cohort beneath a hidden staging root. Respect disabled child groups
@@ -98,6 +98,7 @@ export async function buildShadersAhead(
   pause: Pause,
   current: () => boolean,
   copied = false,
+  priority: ShaderPriority = "next",
 ) {
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
   const scene = waiting[0]?.getScene();
@@ -107,7 +108,7 @@ export async function buildShadersAhead(
     await pause();
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
-      while (current() && !scene.isDisposed && budget.due()) {
+      while (current() && !scene.isDisposed && budget.due(priority)) {
         const at = scene.getFrameId();
         await pause();
         // Under the loading cover the pause may end before the next picture.

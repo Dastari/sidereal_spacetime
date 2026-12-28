@@ -80,7 +80,7 @@ export function paintAhead(scene: Scene) {
       const begun = performance.now();
       for (let i = 0; i < MOST_AT_ONCE; i++) {
         // One new shader in a picture for everything that prepares some.
-        if (budget.due()) return;
+        if ((!now && !waiting.length) || budget.due("combat")) return;
         const started = performance.now();
         look();
         budget.charge(started);

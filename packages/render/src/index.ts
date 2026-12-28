@@ -126,7 +126,8 @@ import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
-import { shaderFrameBusy } from "./shader-budget";
+import { shaderBudget, shaderFrameBusy } from "./shader-budget";
+import { createViewCalm } from "./view-calm";
 import { createQuietBuild, keepShaders } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
@@ -1063,6 +1064,8 @@ async function buildWorld(
   let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
   /** What the player wears and what has no shaders for outside yet. */
   let suitMeshes: AbstractMesh[] = [];
+  /** Another number whenever something is put on or taken off. */
+  let clothes = 0;
   const suited = new WeakSet<AbstractMesh>();
   /** True when each of them had its turn. */
   const suitUp = (ms: number) => {
@@ -1195,7 +1198,8 @@ async function buildWorld(
     return place.length ? [...own, ...place] : own;
   };
   /** Set with the first picture. */
-  const quietBuild = createQuietBuild(scene);
+  const quietBuild = createQuietBuild(scene),
+    viewCalm = createViewCalm(scene);
   let quietAt = Infinity,
     quietBuilt = false,
     jumpPrepared = false;
@@ -1227,8 +1231,29 @@ async function buildWorld(
       off,
     });
     const nowMs = performance.now();
+    viewCalm(
+      nowMs,
+      [
+        firstFrame,
+        vesselRoot,
+        stationVessel?.station.rooms.visible,
+        state.shipLogic?.outerOpen,
+        !!state.eva,
+        !!state.seated,
+        state.interior,
+        clothes,
+        gatesNow?.jump?.phase,
+        state.transitSpeed === undefined,
+      ],
+      !!(
+        state.mountEvents?.length ||
+        state.missiles?.length ||
+        state.ordnanceImpacts?.length ||
+        state.shieldImpacts?.length
+      ),
+    );
     if (nowMs >= quietAt) {
-      if (!quietBuilt) {
+      if (!quietBuilt && !shaderBudget(scene).due("background")) {
         quietBuilt = true;
         screenEffects.prepare();
       }
@@ -1241,7 +1266,8 @@ async function buildWorld(
   };
   /** True while one is drawn. */
   const showSensorPings = () => {
-    if (performance.now() >= quietAt) sensorPings.prepare(!!state.seated);
+    if (performance.now() >= quietAt && !shaderBudget(scene).due("background"))
+      sensorPings.prepare(!!state.seated);
     const hulls = () => fogHulls(displayed),
       own = state.sensorPings?.length
         ? hulls().find(({ id }) => id === "own")
@@ -1758,7 +1784,9 @@ async function buildWorld(
     lighting.addActor(onScreens, false);
     lightRoomActors();
     setGlowOccludingActors(scene, meshes);
-    suitMeshes = crew.root.getChildMeshes().filter((mesh) => !suited.has(mesh));
+    const worn = crew.root.getChildMeshes();
+    clothes = worn.reduce((sum, mesh) => sum + mesh.uniqueId, 0);
+    suitMeshes = worn.filter((mesh) => !suited.has(mesh));
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.

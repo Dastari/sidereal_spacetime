@@ -2,6 +2,8 @@ import type { Scene } from "@babylonjs/core/scene";
 
 /** Milliseconds of one picture for everything that builds shaders ahead. */
 const SHARE_MS = 2;
+const rank = { background: 0, combat: 1, next: 2 };
+export type ShaderPriority = keyof typeof rank;
 type ShaderBudget = ReturnType<typeof createBudget>;
 const budgets = new WeakMap<Scene, ShaderBudget>();
 
@@ -9,7 +11,13 @@ function createBudget(scene: Scene) {
   const engine = scene.getEngine();
   let compiled = -1,
     frame = -1,
-    spent = 0;
+    spent = 0,
+    first = 0,
+    waiting = 0,
+    held = false,
+    fighting = false;
+  const rankOf = (priority: ShaderPriority) =>
+    fighting && priority === "combat" ? rank.next + 1 : rank[priority];
   const observer = engine.onBeforeShaderCompilationObservable.add(() => {
     compiled = scene.getFrameId();
   });
@@ -20,13 +28,30 @@ function createBudget(scene: Scene) {
     /** A new shader was built in this picture, by whoever. */
     built: () => compiled === scene.getFrameId(),
     /** Nothing more in this picture. */
-    due() {
+    due(priority: ShaderPriority = "next") {
+      const mine = rankOf(priority);
+      if (held && mine < rank.next) return true;
       const now = scene.getFrameId();
       if (frame !== now) {
+        // A late caller blocked by this picture's work gets first use of
+        // the next one. A revoked request expires after just one picture.
+        first = now === frame + 1 ? waiting : 0;
+        waiting = 0;
         frame = now;
         spent = 0;
       }
-      return compiled === now || spent >= SHARE_MS;
+      if (compiled === now || spent >= SHARE_MS || mine < first) {
+        waiting = Math.max(waiting, mine);
+        return true;
+      }
+      first = 0;
+      return false;
+    },
+    /** `on`: the view just changed, and only what shows next is built. In a fight its own shaders
+     * go before all others (view-calm.ts). */
+    hold(on: boolean, inFight: boolean) {
+      held = on;
+      fighting = inFight;
     },
     /** Counts work, not the wait between two callers. */
     charge(started: number) {
