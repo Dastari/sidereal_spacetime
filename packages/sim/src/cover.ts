@@ -152,7 +152,12 @@ export function findVault(
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
-    for (const [x, y] of o.vertices) {
+    // The walking prompt scans the whole deck. Read coordinates directly
+    // so distant obstacles cost no per-corner iterator or temporary pair.
+    for (let i = 0; i < o.vertices.length; i++) {
+      const point = o.vertices[i]!,
+        x = point[0],
+        y = point[1];
       x0 = Math.min(x0, x);
       y0 = Math.min(y0, y);
       x1 = Math.max(x1, x);

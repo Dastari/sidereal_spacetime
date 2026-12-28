@@ -28,6 +28,8 @@ export interface BuildTool {
   readonly short?: string;
   /** Its price, or what it does. */
   readonly text: string;
+  /** Abbreviation for the narrow buttons only. Keep the full bill in the selection and tooltip. */
+  readonly compactPrice?: string;
   readonly icon: KitIcon;
 }
 interface OrderChoice {
@@ -519,6 +521,7 @@ export function drawBuildLine(
           {
             ...level,
             picture: undefined,
+            compactPrice: undefined,
             detail: undefined,
             hint: undefined,
             icon: "layers" as const,
@@ -535,6 +538,7 @@ export function drawBuildLine(
         name,
         short,
         text,
+        compactPrice,
         icon,
         selected,
         press,
@@ -606,7 +610,7 @@ export function drawBuildLine(
             least: 11,
             width: r.x + r.w - textX - 8,
           });
-          drawText(ui, text, textX, middle + 3, {
+          drawText(ui, compactPrice ?? text, textX, middle + 3, {
             size: compact ? 11 : 13,
             color: palette.muted,
             width: r.x + r.w - textX - 8,

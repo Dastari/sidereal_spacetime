@@ -20,6 +20,7 @@ import {
   HELD_SHIP,
   berthFrame,
   dockingOffset,
+  inPadBay,
   shipBerths,
   type BerthFit,
   type BerthFrame,
@@ -37,6 +38,8 @@ export const DOCK_PILOT = {
   outMs: 15,
   /** How the clamps get the ship (m/s). */
   catchMs: 1.8,
+  /** Back to the mark for a ship that came down beside it, in the bay of its pad (m/s). */
+  bayMs: 2,
   /** Share of the thrust it plans with. The rest is for correcting. */
   effort: 0.45,
   /** Clear space beyond the ship on the way around (m). */
@@ -79,6 +82,8 @@ export interface DockRun {
   fit: BerthFit;
   frame: BerthFrame;
   radiusM: number;
+  /** This point is in the bay of its landing pad. */
+  inBay?: (at: StationPoint) => boolean;
   around: StationRect;
   /** The turning point in front of the berth, and its distance from where the ship will stand. */
   front: StationPoint;
@@ -192,6 +197,7 @@ export function dockRun(
       : [frame.out[0], frame.out[1]];
   return {
     ...{ fit, frame, radiusM, around, frontM, gate, front },
+    inBay: (at) => inPadBay(plan, berth, at),
     away: besideTheWays(
       plan,
       leaves
@@ -463,6 +469,27 @@ export function dockCommand(
         { heading, stops: !through },
       ),
       passed,
+    };
+  }
+  if (
+    (Math.abs(sideM) > D.laneM || outM < 1 - CAPTURE[fit.kind].inM) &&
+    run.inBay?.(at)
+  ) {
+    // Over its pad, but past the mark or beside it: there are walls around it, so it slides back as it
+    // stands. It turns on the mark, where there is room.
+    const far = length(at, [fit.pose.x, fit.pose.y]),
+      d: StationPoint = [
+        (fit.pose.x - at[0]) / far,
+        (fit.pose.y - at[1]) / far,
+      ],
+      slide = Math.min(D.bayMs, far * 0.35, braking(d, far));
+    return {
+      stage: "in",
+      vx: d[0] * slide,
+      vy: d[1] * slide,
+      heading: ship.heading,
+      to: [fit.pose.x, fit.pose.y],
+      toGoM: far,
     };
   }
   if (

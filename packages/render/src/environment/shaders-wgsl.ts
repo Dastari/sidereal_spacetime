@@ -86,15 +86,30 @@ fn skyPlate(p: vec3f, core: vec3f) -> vec3f {
   return vec3f(clamp(uv, vec2f(.001), vec2f(.999)), seam * poles);
 }
 fn skyPictures(p: vec3f) -> vec3f {
-  let rpgPlate = skyPlate(p, normalize(vec3f(.74, -.58, .355)));
-  let downPlate = skyPlate(p, normalize(vec3f(-.20, -.96, -.18)));
-  let rpg = vec4f(textureSample(nebula, nebulaSampler, rpgPlate.xy).rgb, rpgPlate.z);
-  let downward = vec4f(textureSample(nebula, nebulaSampler, downPlate.xy).rgb, downPlate.z);
-  let image = mix(rpg.rgb * rpg.a, downward.rgb * downward.a, smoothstep(.78, .97, -p.y));
-  let rpg2 = vec4f(textureSample(nebula2, nebula2Sampler, rpgPlate.xy).rgb, rpgPlate.z);
-  let downward2 = vec4f(textureSample(nebula2, nebula2Sampler, downPlate.xy).rgb, downPlate.z);
-  let image2 = mix(rpg2.rgb * rpg2.a, downward2.rgb * downward2.a, smoothstep(.78, .97, -p.y));
-  return (image * uniforms.tint + image2 * uniforms.tint2) * .65;
+  let first = any(uniforms.tint != vec3f(0.));
+  let second = any(uniforms.tint2 != vec3f(0.));
+  if (!first && !second) { return vec3f(0.); }
+  let blend = smoothstep(.78, .97, -p.y);
+  var rpg = vec3f(0.);
+  var rpg2 = vec3f(0.);
+  var downward = vec3f(0.);
+  var downward2 = vec3f(0.);
+  // The plates use nearest sampling without mip filtering. Explicit LOD permits a per-ray branch.
+  if (blend < 1.) {
+    let plate = skyPlate(p, normalize(vec3f(.74, -.58, .355)));
+    if (plate.z > 0.) {
+      if (first) { rpg = textureSampleLevel(nebula, nebulaSampler, plate.xy, 0.).rgb * plate.z; }
+      if (second) { rpg2 = textureSampleLevel(nebula2, nebula2Sampler, plate.xy, 0.).rgb * plate.z; }
+    }
+  }
+  if (blend > 0.) {
+    let plate = skyPlate(p, normalize(vec3f(-.20, -.96, -.18)));
+    if (plate.z > 0.) {
+      if (first) { downward = textureSampleLevel(nebula, nebulaSampler, plate.xy, 0.).rgb * plate.z; }
+      if (second) { downward2 = textureSampleLevel(nebula2, nebula2Sampler, plate.xy, 0.).rgb * plate.z; }
+    }
+  }
+  return (mix(rpg, downward, blend) * uniforms.tint + mix(rpg2, downward2, blend) * uniforms.tint2) * .65;
 }
 `;
 
@@ -140,7 +155,8 @@ ${skyPlates}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let p = normalize(fragmentInputs.vLocal);
-  let gas = textureSample(skyCube, skyCubeSampler, p).rgb;
+  var gas = vec3f(0.);
+  if (uniforms.gasStrength != 0.) { gas = textureSample(skyCube, skyCubeSampler, p).rgb; }
   var color: vec3f = vec3f(.005, .008, .028) + gas * uniforms.gasStrength + skyPictures(p);
   fragmentOutputs.color = vec4f(color, 1.);
 }

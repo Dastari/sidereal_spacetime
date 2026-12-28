@@ -347,6 +347,50 @@ describe("approach helper", () => {
     expect(advice({ omega: 1 })).toBe("Stop turning.");
     expect(advice({})).toMatch(/clamps/);
   });
+  it("leads a ship that overshot over the pad back to the mark, by its own words", () => {
+    const pad = fitOf("P1"),
+      { pose } = pad,
+      { out, along } = berthFrame(
+        plan,
+        shipBerths(plan).find((b) => b.id === "P1")!,
+      );
+    // Beside the mark and past it, whatever way it looks.
+    for (const side of [-13, 13])
+      for (const beyond of [-8, 0, 8])
+        for (const turned of [0, 0.25, 1.6, 3]) {
+          const ship = {
+              x: pose.x + along[0] * side - out[0] * beyond,
+              y: pose.y + along[1] * side - out[1] * beyond,
+              ...{ vx: 0, vy: 0, omega: 0, heading: pose.heading + turned },
+            },
+            told: string[] = [];
+          let text = "";
+          for (let n = 0; n < 60 && !/clamps/.test(text); n++) {
+            text = approachAdvice(
+              plan,
+              { phase: "assigned", berthId: "P1" },
+              pad,
+              ship,
+            ).text;
+            told.push(text);
+            const [, way, by] = /^Turn (left|right) (\d+)/.exec(text) ?? [],
+              ahead = /^(Forward|Straight)/.test(text)
+                ? 1
+                : /back/i.test(text)
+                  ? -1
+                  : 0;
+            if (way)
+              ship.heading +=
+                ((way === "left" ? 1 : -1) * Number(by) * Math.PI) / 180;
+            ship.x -= Math.sin(ship.heading) * ahead;
+            ship.y += Math.cos(ship.heading) * ahead;
+          }
+          expect(told.join(" "), `${side} ${beyond} ${turned}`).not.toMatch(
+            /Gate|green|Line up/,
+          );
+          expect(text, told.join(" ")).toMatch(/clamps/);
+        }
+  });
   it("tells forward from back as the pilot sees it", () => {
     const forward = [-Math.sin(fit.pose.heading), Math.cos(fit.pose.heading)];
     expect(step(at(fit.pose.x - forward[0]! * 12, 160))).toBe("forward");

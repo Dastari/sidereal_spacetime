@@ -59,7 +59,11 @@ import {
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
-import { FED_WREN_PIN } from "./prefab-ship-pins";
+import {
+  FED_WREN_PIN,
+  FED_WAYFARER_PIN,
+  FED_WAYFARER_PLAN_PIN,
+} from "./prefab-ship-pins";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 /** Both characters own an active trusted prefab ship (passengers are not qualified for it). */
 const PREFAB_SHA = "b".repeat(64);
@@ -140,6 +144,7 @@ function fixture() {
     characterVitals: "characterId",
     combatAim: "characterId",
     combatImpact: "characterId",
+    combatAction: "characterId",
   }))
     db[name] = table(key);
   for (const [id, owner, x] of [
@@ -525,6 +530,14 @@ test("crew presentation pose: aim, seat, death and the latest shot on this ship"
     targetMaxHp: 0,
     createdMicros: 1n,
   });
+  // The deck of a shot is known from the action that fired it: without it nothing is told.
+  expect(visibleCrewPresentation(f.ctx)[0].shotSequence).toBe(0n);
+  f.db.combatAction.insert({
+    characterId: "passenger",
+    shipId: "captain-ship",
+    deckId: "captain-deck",
+    shotSequence: 4n,
+  });
   let [row] = visibleCrewPresentation(f.ctx);
   expect(row).toMatchObject({
     aimActive: true,
@@ -648,6 +661,15 @@ test("registered prefab pins qualify passenger admission; synthetic hashes stay 
     });
   expect(qualified(FED_WREN_PIN.blueprintSha256)).toBe(true);
   expect(qualified(PREFAB_SHA)).toBe(false);
+  expect(qualified(FED_WAYFARER_PIN.blueprintSha256)).toBe(false);
+  expect(qualified(FED_WAYFARER_PLAN_PIN.blueprintSha256)).toBe(true);
+  expect(
+    shipFeatureQualified("docking", {
+      id: "ship",
+      revision: 1n,
+      blueprintSha256: FED_WAYFARER_PIN.blueprintSha256,
+    }),
+  ).toBe(true);
 
   const f = fixture();
   for (const shipId of ["captain-ship", "passenger-ship"]) {

@@ -1,3 +1,4 @@
+import { lookOf } from "./crew-presentation";
 import { ownCombatAction, visibleCombatActions } from "./combat-told";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
@@ -527,10 +528,11 @@ test("tools and other non-weapons never fire", () => {
 test("visible combat actions carry catalogue ids and rays, never item UUIDs or damage", () => {
   const { db, shoot } = fixture("smg");
   shoot();
+  const location = { deckId: "deck" };
   const rows = visibleCombatActions({ db, sender: mateId } as any, {
     bodies: [
-      { body: db.character.id.find("shooter") },
-      { body: db.character.id.find("mate") },
+      { location, body: db.character.id.find("shooter") },
+      { location, body: db.character.id.find("mate") },
     ],
   });
   expect(rows).toHaveLength(1);
@@ -547,15 +549,72 @@ test("visible combat actions carry catalogue ids and rays, never item UUIDs or d
     ownCombatAction({ db, sender: db.character.id.find(id).owner } as any);
   expect(own("shooter")).toEqual(rows);
   expect(own("mate")).toEqual([]);
+});
+
+test("a throw and its impact stay on their deck, including in the shared room lists", () => {
+  const { db, shoot } = fixture("grenade");
+  shoot();
+  const body = db.character.id.find("shooter");
+  const location = { deckId: "deck" };
+  const [action] = visibleCombatActions({ db } as any, {
+    bodies: [{ body, location }],
+  });
+  expect(action).toMatchObject({ mode: "thrown", blastRadiusM: 3.5 });
+  expect(action!.landY).toBeGreaterThan(0);
+  expect(action!.detonateMicros).toBeGreaterThan(0n);
+  const other = { deckId: "upstairs" };
+  const blank = {
+    deckId: "",
+    definitionId: "",
+    mode: "",
+    shotSequence: 0n,
+    shotMicros: 0n,
+    originX: 0,
+    originY: 0,
+    pointsJson: "[]",
+    landX: 0,
+    landY: 0,
+    detonateMicros: 0n,
+    detonated: false,
+    blastRadiusM: 0,
+  };
+  expect(
+    visibleCombatActions({ db } as any, {
+      bodies: [{ body, location: other }],
+    })[0],
+  ).toMatchObject(blank);
+  const look = {
+    shipId: body.shipId,
+    shotSequence: action!.shotSequence,
+    shotX: 2,
+    shotY: 3,
+    shotStruck: true,
+  };
+  const cached = {
+    db: {
+      crewLook: { characterId: { find: () => look } },
+      crewDeed: { characterId: { find: () => action } },
+    },
+  } as any;
+  expect(
+    visibleCombatActions(cached, { bodies: [{ body, location: other }] })[0],
+  ).toMatchObject(blank);
+  expect(lookOf(cached, body, {} as any, "deck")).toEqual(look);
+  expect(lookOf(cached, body, {} as any, "upstairs")).toMatchObject({
+    shotSequence: 0n,
+    shotX: 0,
+    shotY: 0,
+    shotStruck: false,
+  });
   // an action recorded aboard another ship is not in this deck's frame
   db.character.id.update({
     ...db.character.id.find("shooter"),
     shipId: "elsewhere",
   });
   const moved = visibleCombatActions({ db } as any, {
-    bodies: [{ body: db.character.id.find("shooter") }],
+    bodies: [{ location, body: db.character.id.find("shooter") }],
   });
-  expect(moved[0]).toMatchObject({ shotSequence: 0n, pointsJson: "[]" });
+  expect(moved[0]).toMatchObject(blank);
 });
 
 test("a grenade cannot be thrown in EVA (no deck to land on); nothing is spent", () => {
@@ -1390,7 +1449,12 @@ describe("a heavy gun spins up (#466)", () => {
     const f = fixture("heavy-gun");
     f.shoot();
     const [row] = visibleCombatActions(f.ctx, {
-      bodies: [{ body: { id: "shooter", shipId: "ship" } }],
+      bodies: [
+        {
+          location: { deckId: "deck" },
+          body: { id: "shooter", shipId: "ship" },
+        },
+      ],
     });
     expect(row.spinStartMicros).toBe(10_000_000n);
     expect(

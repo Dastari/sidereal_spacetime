@@ -202,16 +202,23 @@ export function createVesselCull(
       : undefined;
   }
 
+  // Some meshes touch no rooms. Remember those too so revealing another
+  // room never sorts their triangles a second time.
+  let sorted = new WeakSet<Mesh>();
   function collect() {
     root.computeWorldMatrix(true).invertToRef(inverse);
-    entries = [];
+    entries = (entries ?? []).filter(({ mesh }) => !mesh.isDisposed());
     bySource.clear();
+    for (const entry of entries) bySource.set(entry.mesh.uniqueId, entry);
+
     for (const mesh of root.getChildMeshes()) {
       if (
         !(mesh instanceof Mesh) ||
+        sorted.has(mesh) ||
         !mesh.geometry ||
         !mesh.getTotalVertices() ||
         mesh.metadata?.glowOccluder ||
+        mesh.metadata?.roomCover ||
         // Door leaves and wall panels skip their own hidden instances; single-room
         // thin-instanced groups (`roomCullWhole`) still hide as a whole by room.
         (mesh.hasThinInstances && !mesh.metadata?.roomCullWhole) ||
@@ -219,13 +226,16 @@ export function createVesselCull(
         !inDrawnBank(mesh)
       )
         continue;
+      sorted.add(mesh);
       const entry = sort(mesh);
       if (!entry) continue;
       entries.push(entry);
       bySource.set(mesh.uniqueId, entry);
     }
-    lights = [];
+    lights = lights.filter(({ light }) => !light.isDisposed());
+    const known = new Set(lights.map(({ light }) => light));
     for (const light of scene.lights) {
+      if (known.has(light)) continue;
       let node = light.parent;
       while (node && node !== root) node = node.parent;
       if (!node) continue;
@@ -380,6 +390,7 @@ export function createVesselCull(
         row.light.setEnabled(true);
     }
     entries = undefined;
+    sorted = new WeakSet();
     masks = undefined;
     lights = [];
     bySource.clear();
@@ -391,6 +402,10 @@ export function createVesselCull(
       if (entry.packed?.live) entry.state = "restored";
   });
   return {
+    /** The layout stayed put. Keep the current index buffers and lamp state. */
+    extend() {
+      if (entries) collect();
+    },
     /** Draw only these rooms. Cheap when nothing changed; call every frame. */
     draw(rooms: ReadonlySet<string>) {
       drawn = rooms;

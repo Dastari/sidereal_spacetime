@@ -190,7 +190,11 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
-import type { QualityControls, Preset } from "@sidereal/render/render-quality";
+import {
+  stationIdleInput,
+  type QualityControls,
+  type Preset,
+} from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
@@ -307,7 +311,10 @@ import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawPlate, drawShade } from "./kit/display/hud";
+import { drawPlate, drawShade, onPicture } from "./kit/display/hud";
+import { createKnownKeys } from "./input/known-keys";
+import { drawShipRing } from "./ship-ring";
+import { drawNextStep } from "./talk/next-step";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
@@ -461,6 +468,7 @@ export {
 export type MenuService = { id: string; label: string };
 /** Where the followed quest leads on this deck, and how far that is in metres. */
 export interface QuestGuide {
+  waypoint?: boolean;
   x: number;
   y: number;
   distance: number;
@@ -959,6 +967,18 @@ export function createGameUI(
   globalThis.visualViewport?.addEventListener("resize", viewportChanged);
   globalThis.visualViewport?.addEventListener("scroll", viewportChanged);
   const controls = initialActions.controls ?? createPlayerControls();
+  const knownKeys = createKnownKeys(
+    (() => {
+      try {
+        return globalThis.localStorage;
+      } catch {
+        return undefined;
+      }
+    })(),
+  );
+  controls.pressed = (id) => {
+    if (knownKeys.use(id)) change();
+  };
   ui.reducedMotion = () => state.reducedMotion;
   const liveInventoryActions = askBeforeBinding(
     ui,
@@ -1503,8 +1523,29 @@ export function createGameUI(
     ui.blocked();
   const windowOpen = () =>
     !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
+  const stopIdleInput =
+    scene &&
+    stationIdleInput(
+      scene,
+      () =>
+        !ui.phone &&
+        !windowOpen() &&
+        !diagnostics.isOpen() &&
+        !comms.isOpen() &&
+        !objectDetails?.isOpen() &&
+        !talking() &&
+        !currentActions.scene?.(),
+    );
   controls.situation = () =>
     state.eva ? "eva" : state.seated ? "helm" : "foot";
+  // A key the interface answers itself never reaches the controls, and counts as well.
+  const answer = ui.shortcut;
+  ui.shortcut = (code) => {
+    const ids = controls.bindings.forKey(code, controls.situation()),
+      used = answer(code);
+    if (used) ids.forEach(controls.pressed);
+    return used;
+  };
   controls.toInterface = ({ id }) => {
     if (id === "menu") {
       ui.escape();
@@ -1845,7 +1886,7 @@ export function createGameUI(
     if (!at) return;
     const x = at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label },
+        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
@@ -1853,13 +1894,14 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label });
+      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
       x,
       y,
       shown:
         x > 24 &&
         x < ui.width - 24 &&
+        (!at.waypoint || (mark.x >= 4 && mark.x + mark.w <= ui.width - 4)) &&
         y > 40 &&
         y < ui.height - 60 &&
         // Not under a panel: there it goes to the edge like every other mark.
@@ -1869,6 +1911,7 @@ export function createGameUI(
         dx: x - ui.width / 2,
         dy: y - ui.height / 2,
         distance: at.distance,
+        waypoint: at.waypoint,
         label: at.label,
       },
     };
@@ -1927,7 +1970,9 @@ export function createGameUI(
       [...edge, ...(guide ? [guide] : [])]
         .map((p) => Math.round(p.x) + "," + Math.round(p.y))
         .join("|"),
-      guide && guide.marker.label + rangeLabel(guide.marker.distance),
+      guide &&
+        guide.marker.label +
+          (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
         [
@@ -2573,11 +2618,19 @@ export function createGameUI(
       beacon: beaconWords(),
       openLocker,
     });
+  /** What the first job says about keys, of those that are still new to the player. */
+  const newKeys = (at: Parameters<typeof lessonKeys>[0]) =>
+    lessonKeys(at)
+      .filter(([ids]) => !knownKeys.learned(ids))
+      // The next ones follow once these are used.
+      .slice(0, 3);
   /** Beside a window the job they follow stands alone, without its keys. */
   const drawJob = (): Rect | undefined => {
     const jobs = (currentActions.quests?.() ?? []).filter((q) => q.tracked),
       at = { x: ui.width - 276, y: 66, w: 260, h: 0 },
-      h = jobs.length ? drawQuestTracker(ui, at, jobs, 1) : 0;
+      h = jobs.length
+        ? (showsRings(ui) ? drawNextStep : drawQuestTracker)(ui, at, jobs, 1)
+        : 0;
     return h ? { ...at, h: h - 8 } : undefined;
   };
   /** On a wide screen the column has all that the game says, also beside a window. */
@@ -2628,7 +2681,32 @@ export function createGameUI(
         atHelm() &&
         state.interior;
     if (!gunsNow) gunsNote = undefined;
-    const near = targetHint();
+    const near =
+      targetShown() || !(ui.phone || dockingState()) ? targetHint() : undefined;
+    // Keep the landing cue until the station itself shows the same instruction.
+    // The short card can lose its advice or make way for Comms (#2778).
+    const cue = state.contextNotice;
+    const onStation =
+      cue?.short && state.seated && !state.interior && !ui.phone
+        ? targetView()?.docking
+        : undefined;
+    const repeated =
+      cue?.short &&
+      onStation?.phase === "assigned" &&
+      onStation.approach?.text === cue.short &&
+      !onStation.error &&
+      (wholeTarget() ||
+        (objectDetails?.cardNote()?.includes(cue.short) &&
+          ui.hits.some((hit) => hit.id === "target-more")));
+    // A closed card also offers Select with the same landing words. Keep
+    // one action there, preferring docking control when it is available.
+    const samePad =
+      !gunsNow &&
+      !ui.phone &&
+      cue?.short &&
+      near?.id.startsWith("space:station:") &&
+      near.name === cue.title &&
+      near.text === cue.short;
     return gameMessages({
       // The window in the middle says what else is wrong.
       connection:
@@ -2650,7 +2728,9 @@ export function createGameUI(
             lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
             ...{ seconds: GUNS_NOTE_S, icon: "guns" },
           }
-        : state.contextNotice,
+        : repeated || (samePad && !cue?.action)
+          ? undefined
+          : cue,
       security: securitySays(),
       attack: attack && {
         ...attack,
@@ -2672,10 +2752,9 @@ export function createGameUI(
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.
-      near:
-        targetShown() || !(ui.phone || dockingState())
-          ? near && { ...near, lasting: near.lasting || !targetShown() }
-          : undefined,
+      near: !(samePad && cue?.action)
+        ? near && { ...near, lasting: near.lasting || !targetShown() }
+        : undefined,
       select: selectTarget,
       quality: lastQualityHint,
       useQuality:
@@ -3177,6 +3256,8 @@ export function createGameUI(
       !!state.shipHud,
     );
     const progress = progressState() && progressSummary(progressState()!);
+    /** On a wide screen nothing that stands at the edge has a panel. */
+    const open = !touching() && showsRings(ui);
     const menuWidth = narrow ? 44 : 104;
     const levelLabel =
       progress &&
@@ -3250,6 +3331,8 @@ export function createGameUI(
               change();
             },
           },
+          undefined,
+          open,
         ),
       );
     } else if (!menu || (!narrow && h >= 500)) {
@@ -3260,26 +3343,38 @@ export function createGameUI(
         (state.zones?.length ? state.zones.join(" / ") : "");
       const x = vessel.x + 44,
         room = vessel.w - 54;
-      drawPlate(ui, vessel);
-      drawIcon(
-        ui,
-        { x: vessel.x + 11, y: vessel.y + 10, w: 24, h: 24 },
-        "ship",
-        { color: palette.blue },
-      );
-      drawText(
-        ui,
-        state.shipName || "Sidereal",
-        x,
-        vessel.y + (zone ? 5 : 12),
-        { name: true, size: zone ? 18 : 20, width: room },
-      );
-      if (zone)
-        drawText(ui, zone, x, vessel.y + 26, {
-          size: 13,
-          color: palette.muted,
-          width: room,
-        });
+      const place = () => {
+        drawIcon(
+          ui,
+          { x: vessel.x + 11, y: vessel.y + 10, w: 24, h: 24 },
+          "ship",
+          { color: palette.blue },
+        );
+        drawText(
+          ui,
+          state.shipName || "Sidereal",
+          x,
+          vessel.y + (zone ? 5 : 12),
+          { name: true, size: zone ? 18 : 20, width: room },
+        );
+        if (zone)
+          drawText(ui, zone, x, vessel.y + 26, {
+            size: 13,
+            color: palette.muted,
+            width: room,
+          });
+      };
+      if (open) {
+        // Dark only as far as the words go.
+        const words = Math.max(
+          textWidth(ui, nameText(state.shipName || "Sidereal"), 20),
+          zone ? textWidth(ui, zone, 13) : 0,
+        );
+        onPicture(ui, { ...vessel, w: 44 + Math.min(room, words) }, place);
+      } else {
+        drawPlate(ui, vessel);
+        place();
+      }
     }
     const { vessel } = topHud;
     const menuButton = topHud.buttons.at(-1)!;
@@ -3337,19 +3432,26 @@ export function createGameUI(
             0,
             [rect.w - 6],
           );
-      drawPlate(ui, row);
-      if (progress) {
-        cell(firstButton, {
-          ...{ id: "skills", label: skillsNote!, text: levelLabel },
-          ...{ icon: levelIcon, quiet: !progress.free },
-          action: skills.show,
+      const cells = () => {
+        if (progress) {
+          cell(firstButton, {
+            ...{ id: "skills", label: skillsNote!, text: levelLabel },
+            ...{ icon: levelIcon, quiet: !progress.free },
+            action: skills.show,
+          });
+          if (!open)
+            drawStripRule(ui, menuButton.x - 2, row.y + row.h / 2 - 9, 18);
+        }
+        cell(menuButton, {
+          ...{ id: "menu", label: "Menu", text: "Menu", icon: "menu" },
+          ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
         });
-        drawStripRule(ui, menuButton.x - 2, row.y + row.h / 2 - 9, 18);
+      };
+      if (open) onPicture(ui, row, cells, 0.5);
+      else {
+        drawPlate(ui, row);
+        cells();
       }
-      cell(menuButton, {
-        ...{ id: "menu", label: "Menu", text: "Menu", icon: "menu" },
-        ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
-      });
     } else {
       if (progress) {
         // On a phone in flight there is room only for a star under Menu.
@@ -3565,8 +3667,7 @@ export function createGameUI(
               inventory!.openContainer(locker, state.inventory);
           }
         : undefined;
-      const drawPlateOf = () =>
-        (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, {
+      const shipState = () => ({
           name: state.actorName,
           mode: state.eva
             ? "EVA"
@@ -3587,14 +3688,21 @@ export function createGameUI(
           eva: state.eva,
           openLocker,
           beacon: beaconWords(),
-        });
+        }),
+        drawPlateOf = () =>
+          (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, shipState());
       ui.piece(READINGS, () => {
         const you = ringed && drawRing(openLocker);
         readings =
           you && !(shipContext && showStatus)
             ? you
             : you
-              ? around([you, drawPlateOf()])
+              ? around([
+                  you,
+                  open && state.shipHud
+                    ? drawShipRing(ui, r, shipState(), state.shipHud)
+                    : drawPlateOf(),
+                ])
               : drawPlateOf();
         // It grew or moved after all, so its surroundings change as well.
         if (hudReadings && !visualStateEqual(hudReadings, readings))
@@ -3697,7 +3805,7 @@ export function createGameUI(
             w: questX + questW - x,
             h: 0,
           },
-          used = drawQuestTracker(
+          used = (open ? drawNextStep : drawQuestTracker)(
             ui,
             rect,
             quests,
@@ -3705,7 +3813,7 @@ export function createGameUI(
             // A finger has no keys.
             ui.pointerType === "touch"
               ? []
-              : lessonKeys({
+              : newKeys({
                   helm: state.seated,
                   deck: state.interior,
                   outside: !!state.eva,
@@ -3777,7 +3885,7 @@ export function createGameUI(
             seat =
               leaving &&
               drawActionTip(ui, "leave-tip", {
-                ...leaving,
+                ...{ ...leaving, open },
                 dock: dockFor(leaving),
               });
           const chatWindow = chat?.window();
@@ -3809,6 +3917,7 @@ export function createGameUI(
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
             // Something nearby that is out of the picture keeps its key, down here.
             dock: tip.brief ? dockFor({ ...tip, rows }) : undefined,
+            open,
             // With a weapon up, a click is a shot.
             passive: !!state.combat?.enabled && state.interior && !state.seated,
             choose,
@@ -4003,7 +4112,7 @@ export function createGameUI(
         w: width,
         h: 34,
       };
-      if (rings) drawShade(ui, weaponHint, 0.6);
+      if (rings) drawShade(ui, weaponHint, 0.45);
       else drawPlate(ui, weaponHint, { passive: true });
       drawInputHint(ui, weaponHint.x + 12, weaponHint.y + 7, "V", { size: 20 });
       drawText(ui, text, weaponHint.x + 20 + key, weaponHint.y + 10, {
@@ -5256,6 +5365,7 @@ export function createGameUI(
       objectDetails?.dispose();
       networkInfo.close();
       clearTimeout(graphicsTimer);
+      stopIdleInput?.();
       diagnostics.dispose();
       ui.dispose();
     },

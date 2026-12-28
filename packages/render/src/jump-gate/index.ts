@@ -374,6 +374,8 @@ export function createJumpGates(
   }
   interface Shape {
     solids: ReturnType<typeof finishSolids>;
+    /** One fully prepared ring through the gap between preview and live rows. */
+    spare?: Entry;
     wild: KeptShapes;
     steps?: ReturnType<typeof makeWildShapes>;
     usedAt: number;
@@ -381,7 +383,8 @@ export function createJumpGates(
   /** Generators hold the light of their lamps, which has the colours of the faction. */
   const shapeKey = (s: JumpGateState, look: GateLook) =>
     look.pods ? `${s.look}|${s.factionId}` : s.look;
-  function dropShape({ solids, wild }: Shape) {
+  function dropShape({ solids, wild, spare }: Shape) {
+    spare?.dispose();
     solids.dispose();
     for (const { mesh } of wild.values()) mesh.dispose();
   }
@@ -401,6 +404,23 @@ export function createJumpGates(
   function leave(id: string, entry: Entry) {
     const state = states.get(id);
     entries.delete(id);
+    // During the tunnel the old rows and the preview can disappear before
+    // an ordinary row reaches the camera. Retain only a hidden, finished ring.
+    // Visible departures still go through their normal stipple fade.
+    const shape = shapes.get(entry.shape);
+    if (
+      shape &&
+      gateLook(entry.shape)?.rings &&
+      entry.built &&
+      !entry.root.isEnabled(false)
+    ) {
+      shape.spare?.dispose();
+      shape.spare = entry;
+      fades?.drop(entry.root);
+      entry.root.name = entry.root.id = "jump-gate-standby";
+      entry.seen = false;
+      return;
+    }
     if (!state || !fades || fades.still || !entry.root.isEnabled(false))
       return entry.dispose();
     const own = { entry, state };
@@ -617,6 +637,19 @@ export function createJumpGates(
     kit: StationKit,
     seconds: number,
   ) {
+    const shape = shapes.get(shapeKey(state, look));
+    if (shape?.spare?.key === keyOf(state)) {
+      const made = shape.spare;
+      shape.spare = undefined;
+      shape.usedAt = seconds;
+      made.root.name = made.root.id = `jump-gate:${state.id}`;
+      made.step = 0;
+      for (const part of made.parts) showStep(part, 0);
+      // The root stays disabled until update has the live row. draw() supplies
+      // its new transform, direction, power, lamp colours and current time.
+      entries.set(state.id, made);
+      return made;
+    }
     const made = build(state, look, kit, seconds);
     entries.set(state.id, made);
     made.root.setEnabled(false);

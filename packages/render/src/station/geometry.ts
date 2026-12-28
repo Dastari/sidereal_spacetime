@@ -229,6 +229,8 @@ export interface StationWallCullPlane {
   maxZ: number;
 }
 export interface StationGeometryOptions {
+  /** Opaque interior floors can hide their recessed backing with the deck surface. */
+  floorBackingLast?: boolean;
   /** Fixed lenses, in renderer axes relative to the deck. For opaque camera-only geometry. */
   lenses?: readonly Point3[];
   /** Skip flat downward-facing triangles (ny < -0.99) on single-sided interior solid geometry. */
@@ -292,10 +294,42 @@ export function createStationGeometry(
         Math.fround(colors[atColor + 2]!),
       );
     }
+    // The solid sheet under a grate still shows through its holes. Keep every
+    // triangle and let the depth test reject the covered parts of the sheet.
+    // Keep recessed edges with their backing. Moving a sheet past the sides
+    // of its grooves can change the colour of samples along the shared edge.
+    if (options.floorBackingLast) {
+      // Reuse the remap buffer for the recessed triangles as we read it.
+      const Indices = corners.length < 65_536 ? Uint16Array : Uint32Array;
+      const ordered = new Indices(index.length);
+      let next = 0,
+        behind = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        if (i && i % 3072 === 0) yield;
+        const a = index[i]!,
+          b = index[i + 1]!,
+          c = index[i + 2]!;
+        if (
+          Math.min(points[a * 3 + 1]!, points[b * 3 + 1]!, points[c * 3 + 1]!) <
+          0
+        ) {
+          index[behind++] = a;
+          index[behind++] = b;
+          index[behind++] = c;
+        } else {
+          ordered[next++] = a;
+          ordered[next++] = b;
+          ordered[next++] = c;
+        }
+      }
+      ordered.set(index.subarray(0, behind), next);
+      data.indices = ordered;
+    } else {
+      data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
+    }
     data.positions = points;
     data.normals = directions;
     data.uvs2 = paint;
-    data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
     return { data, packedLight };
   }
   function meshOf(
@@ -315,10 +349,14 @@ export function createStationGeometry(
   function* partsOf(turn: number, partM: number) {
     const c = Math.cos(turn),
       s = Math.sin(turn),
-      middles: [number, number][] = [];
-    const least = [Infinity, Infinity],
-      most = [-Infinity, -Infinity];
-    for (let i = 0; i < indices.length; i += 3) {
+      // Two doubles per triangle keep boundary decisions exact without
+      // allocating a coordinate pair and iterators for each face.
+      middles = new Float64Array((indices.length / 3) * 2);
+    let minU = Infinity,
+      minV = Infinity,
+      maxU = -Infinity,
+      maxV = -Infinity;
+    for (let i = 0, at = 0; i < indices.length; i += 3, at += 2) {
       if (i && i % 3072 === 0) yield;
       let x = 0,
         y = 0;
@@ -326,36 +364,35 @@ export function createStationGeometry(
         x += positions[indices[k]! * 3]! / 3;
         y -= positions[indices[k]! * 3 + 2]! / 3;
       }
-      const at: [number, number] = [x * c + y * s, y * c - x * s];
-      middles.push(at);
+      const u = x * c + y * s,
+        v = y * c - x * s;
+      middles[at] = u;
+      middles[at + 1] = v;
       if (i >= body) continue;
-      for (const k of [0, 1] as const) {
-        least[k] = Math.min(least[k]!, at[k]);
-        most[k] = Math.max(most[k]!, at[k]);
-      }
+      minU = Math.min(minU, u);
+      maxU = Math.max(maxU, u);
+      minV = Math.min(minV, v);
+      maxV = Math.max(maxV, v);
     }
-    const steps = [0, 1].map((k) =>
-        Math.max(1, Math.round((most[k]! - least[k]!) / partM)),
-      ),
+    const width = Math.max(1, Math.round((maxU - minU) / partM)),
+      height = Math.max(1, Math.round((maxV - minV) / partM)),
       parts = new Map<number, number[]>();
-    for (const [i, at] of middles.entries()) {
-      if (i && i % 1024 === 0) yield;
-      const [u, v] = [0, 1].map((k) =>
-          Math.max(
-            0,
-            Math.min(
-              steps[k]! - 1,
-              Math.floor(
-                ((at[k]! - least[k]!) / (most[k]! - least[k]! || 1)) *
-                  steps[k]!,
-              ),
-            ),
-          ),
+    const cell = (value: number, min: number, max: number, steps: number) =>
+      Math.max(
+        0,
+        Math.min(
+          steps - 1,
+          Math.floor(((value - min) / (max - min || 1)) * steps),
         ),
-        key = v! * steps[0]! + u!;
+      );
+    for (let i = 0, at = 0; i < indices.length; i += 3, at += 2) {
+      if (i && i % 3072 === 0) yield;
+      const u = cell(middles[at]!, minU, maxU, width),
+        v = cell(middles[at + 1]!, minV, maxV, height),
+        key = v * width + u;
       let part = parts.get(key);
       if (!part) parts.set(key, (part = []));
-      part.push(indices[i * 3]!, indices[i * 3 + 1]!, indices[i * 3 + 2]!);
+      part.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
     }
     return [...parts].sort(([a], [b]) => a - b).map(([, part]) => part);
   }
@@ -435,7 +472,8 @@ export function createStationGeometry(
           if (z0 > w.maxZ || z1 > w.maxZ || z2 > w.maxZ) continue;
           if (snx * w.nx + sny * w.ny <= 0.95) continue;
           let flush = true;
-          for (const v of [v0, v1, v2]) {
+          for (let k = 0; k < 3; k++) {
+            const v = k === 0 ? v0 : k === 1 ? v1 : v2;
             const dx = positions[v * 3]! - w.ax,
               dy = -positions[v * 3 + 2]! - w.ay;
             const along = dx * w.tx + dy * w.ty;
@@ -477,8 +515,27 @@ export function createStationGeometry(
     // Keep one vertex base across pauses, including for shared corners.
     function* meshSteps(part: Parameters<StationSink["mesh"]>[0]) {
       const first = positions.length / 3;
-      for (let i = 0; i < part.positions.length / 3; i++) {
-        if (i && i % 256 === 0) yield;
+      const count = part.positions.length / 3;
+      for (let start = 0; start < count; start += 256) {
+        if (start) yield;
+        appendVertices(part, start, Math.min(count, start + 256));
+      }
+      for (let start = 0; start < part.indices.length; start += 1536) {
+        yield;
+        appendTriangles(
+          part.indices,
+          first,
+          start,
+          Math.min(part.indices.length, start + 1536),
+        );
+      }
+    }
+    function appendVertices(
+      part: Parameters<StationSink["mesh"]>[0],
+      start: number,
+      end: number,
+    ) {
+      for (let i = start; i < end; i++) {
         const at = vertex(
           part.slot,
           part.positions[i * 3]!,
@@ -494,11 +551,17 @@ export function createStationGeometry(
           for (let k = 0; k < 3; k++)
             colors[at * 4 + k] = part.tints[i * 3 + k]!;
       }
-      for (let i = 0; i < part.indices.length; i += 3) {
-        if (i % 1536 === 0) yield;
-        const a = first + part.indices[i]!,
-          b = first + part.indices[i + 2]!,
-          cIdx = first + part.indices[i + 1]!;
+    }
+    function appendTriangles(
+      source: ArrayLike<number>,
+      first: number,
+      start: number,
+      end: number,
+    ) {
+      for (let i = start; i < end; i += 3) {
+        const a = first + source[i]!,
+          b = first + source[i + 2]!,
+          cIdx = first + source[i + 1]!;
         if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
       }
     }
@@ -610,9 +673,13 @@ export function createStationGeometry(
           );
       },
       mesh(part, steps) {
-        const work = meshSteps(part);
-        if (steps) steps.push(work);
-        else finishSteps(work);
+        if (steps) steps.push(meshSteps(part));
+        else {
+          // Synchronous stamps need neither a generator nor its yield records.
+          const first = positions.length / 3;
+          appendVertices(part, 0, part.positions.length / 3);
+          appendTriangles(part.indices, first, 0, part.indices.length);
+        }
       },
       lamp([x, y, z], watts, slot, row = palette) {
         lamps.push({

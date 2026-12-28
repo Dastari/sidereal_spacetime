@@ -12,6 +12,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MachineState, type MachineSignals } from "./machine-state";
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
+import { lightHiddenByRoom } from "./authored-asset-lighting";
 import { markPulsing, setGlowStrength } from "./glow-strength";
 import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { EMPTY_CHARGE, LOW_CHARGE } from "./prefab-ship/store-lights";
@@ -519,7 +520,7 @@ export function machineryMotion(
             (2.4 + 2.8 * output + 2.1 * jacket(1)) *
             (damage ? fault : 1);
       light.intensity = nextIntensity;
-      const shouldEnable = nextIntensity > 0;
+      const shouldEnable = nextIntensity > 0 && !lightHiddenByRoom(light);
       if (light.isEnabled(false) !== shouldEnable)
         light.setEnabled(shouldEnable);
       if (damage) light.diffuse.set(1, 0.11, 0.02);
