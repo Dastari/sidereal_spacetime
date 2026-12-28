@@ -1,3 +1,4 @@
+import { thrustByMount } from "./remote-exhaust";
 import { expect, it } from "vitest";
 import { shipFuelGauges } from "./ship-fuel-gauges";
 import { partReading, shipReadings, visibleInstruments } from "./part-readings";
@@ -125,4 +126,35 @@ it("lists only visible devices matched to a private instrument on this ship", ()
   expect(read({ ...device, shipId: "other" })).toEqual([]);
   expect(read({ ...device, definition: device.definition + "0" })).toEqual([]);
   expect(read()).toEqual([]);
+});
+
+it("pairs heat only with the strongest firing nozzle of the same mount", () => {
+  const shipId = "ship",
+    mountId = "mount:bow",
+    id = "jet";
+  const part = prefabComponentDefinition("rcs.sm", "ship-components-v1@4")!;
+  const thrust = thrustByMount({
+    shipId,
+    sources: ["mount-bow#fore", "mount-bow#aft", "mount-other"],
+    levels: [4, 2, 8],
+    redline: false,
+  });
+  const read = (heatPct?: number) =>
+    visibleInstruments(
+      shipId,
+      [{ id, mountId, shipId, heatPct }],
+      () => ({
+        mountId,
+        shipId,
+        definition: `ship-components-v1@4/${part.id}@${part.revision}`,
+      }),
+      thrust,
+    );
+  expect(read(6)?.[0]?.figures).toMatchObject([
+    { label: "Engine heat", meter: 0.06 },
+    { label: "Thrust", value: "50%", meter: 0.5 },
+  ]);
+  expect(read()).toEqual([]);
+  thrust.clear();
+  expect(read(6)?.[0]?.figures).toHaveLength(1);
 });

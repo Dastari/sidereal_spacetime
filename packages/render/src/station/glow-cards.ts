@@ -16,6 +16,13 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import {
+  bindShipOpening,
+  hidesShip,
+  SHIP_OPENING_GLSL,
+  SHIP_OPENING_WGSL,
+  SHIP_OPENING_UNIFORMS,
+} from "../see-player";
 import { setMeshRole } from "../mesh-roles";
 import type { Point3, StationGlow, StationSlot } from "./geometry";
 
@@ -29,6 +36,7 @@ attribute float line;
 uniform vec4 alarm;
 uniform mat4 worldView;
 uniform mat4 projection;
+varying vec3 place;
 varying vec2 vAt;
 varying vec3 vLamp;
 varying vec3 vTint;
@@ -43,6 +51,7 @@ void main(){
   // Nearer to the eye on the same line of sight, so relief does not cut it.
   view.xyz*=max(0.0,1.0-lift/length(view.xyz));
   gl_Position=projection*view;
+  place=position;
   vAt=uv;
   vLamp=vec3(lamp.xy,abs(lamp.z));
   // 1: a light line of a room without alarm; 2: with it; 3: what it throws round itself then.
@@ -52,6 +61,8 @@ void main(){
 const fragmentSource = `
 precision highp float;
 uniform float power;
+${SHIP_OPENING_GLSL}
+varying vec3 place;
 varying vec2 vAt;
 varying vec3 vLamp;
 varying vec3 vTint;
@@ -61,7 +72,7 @@ void main(){
   float light=0.4*soft*soft*soft+0.14*soft*soft;
   // The lamp itself turns whiter.
   float core=0.2*smoothstep(0.8,1.0,soft)*max(vTint.r,max(vTint.g,vTint.b));
-  gl_FragColor=vec4((vTint*light+vec3(core))*power,0.0);
+  gl_FragColor=vec4((vTint*light+vec3(core))*power*(1.0-openedForShip(place)),0.0);
 }`;
 
 const STRIDE = 12;
@@ -314,10 +325,20 @@ export function createStationGlow(
               ? ShaderLanguage.WGSL
               : ShaderLanguage.GLSL,
             attributes: ["position", "uv", "lamp", "color", "line"],
-            uniforms: ["worldView", "projection", "alarm", "power"],
+            uniforms: [
+              "worldView",
+              "projection",
+              "alarm",
+              "power",
+              ...SHIP_OPENING_UNIFORMS,
+            ],
             needAlphaBlending: true,
           },
         );
+        // A strip on a roof must fade with that roof or it floats across
+        // the ship. Lamps inside the room keep their light.
+        if (hidesShip(parent)) bindShipOpening(material);
+        else material.setVector4("shipAt", Vector4.Zero());
         material.setVector4("alarm", alarm);
         material.setFloat("power", power);
         material.disableDepthWrite = true;
@@ -377,6 +398,7 @@ attribute line: f32;
 uniform alarm: vec4f;
 uniform worldView: mat4x4f;
 uniform projection: mat4x4f;
+varying place: vec3f;
 varying vAt: vec2f;
 varying vLamp: vec3f;
 varying vTint: vec3f;
@@ -390,6 +412,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   }
   view = vec4f(view.xyz*(max(0.0, 1.0 - lift / length(view.xyz))), view.w);
   vertexOutputs.position = uniforms.projection * view;
+  vertexOutputs.place = vertexInputs.position;
   vertexOutputs.vAt = vertexInputs.uv;
   vertexOutputs.vLamp = vec3f(vertexInputs.lamp.xy, abs(vertexInputs.lamp.z));
   let red = uniforms.alarm.rgb * max(vertexInputs.color.r, max(vertexInputs.color.g, vertexInputs.color.b));
@@ -397,6 +420,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
 }`,
   fragmentSource: /* wgsl */ `
 uniform power: f32;
+${SHIP_OPENING_WGSL}
+varying place: vec3f;
 varying vAt: vec2f;
 varying vLamp: vec3f;
 varying vTint: vec3f;
@@ -406,6 +431,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let soft = max(0.0, 1.0 - away);
   let light = 0.4 * soft * soft * soft + 0.14 * soft * soft;
   let core = 0.2 * smoothstep(0.8, 1.0, soft) * max(fragmentInputs.vTint.r, max(fragmentInputs.vTint.g, fragmentInputs.vTint.b));
-  fragmentOutputs.color = vec4f((fragmentInputs.vTint * light + vec3f(core)) * uniforms.power, 0.0);
+  fragmentOutputs.color = vec4f((fragmentInputs.vTint * light + vec3f(core)) * uniforms.power * (1.0 - openedForShip(fragmentInputs.place)), 0.0);
 }`,
 };

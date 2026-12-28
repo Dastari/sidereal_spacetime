@@ -25,6 +25,7 @@ import {
   noteShipBelow,
   shipsBelow,
   allShipMotions,
+  changedShipCells,
   insertShipMotion,
   shipMotionOf,
   shipMotionsAt,
@@ -264,6 +265,7 @@ export function syncShipPlacesWithMotions(
   db: StepDb,
   connected: readonly { id: string }[],
   moved: boolean,
+  sweep = true,
 ): { changed: boolean; motionsById?: ReadonlyMap<string, ShipMotionRow> } {
   const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
   if (!shipPlace || !shipCell || !systemPlace || !spaceContacts)
@@ -286,24 +288,36 @@ export function syncShipPlacesWithMotions(
     if (host) visitors.set(id, { ...host, id, host });
   }
   const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
-  const ships = db.shipWorldMotion.count();
+  const ships = db.shipWorldMotion.count(),
+    complete = shipPlace.count() === ships && shipCell.count() === ships,
+    crossed = !sweep && complete ? changedShipCells(db) : undefined;
   if (
     !moved &&
-    shipPlace.count() === ships &&
-    shipCell.count() === ships &&
+    !crossed?.size &&
+    complete &&
     old.size === lookouts.size + visitors.size &&
     [...lookouts, ...visitors.keys()].every((id) => old.has(id))
   )
     return { changed: false };
 
   const rows = [...allShipMotions(db)],
-    byId = new Map(rows.map((row) => [row.shipId, row])),
-    places = new Map<string, Place>([...shipPlace.iter()].map(keyed)),
-    cells = new Map<string, Cell>([...shipCell.iter()].map(keyed));
-  for (const row of rows)
-    syncShipPlace(db, row, places.get(row.shipId), cells.get(row.shipId));
-  for (const id of new Set([...places.keys(), ...cells.keys()]))
-    if (!byId.has(id)) dropShipPlace(db, id);
+    byId = new Map(rows.map((row) => [row.shipId, row]));
+  // A flight inside a cell cannot change either index. Still check the full
+  // fleet once a second for SQL changes, and immediately after a count mismatch.
+  if (crossed) {
+    for (const id of crossed) {
+      const row = byId.get(id);
+      if (row) syncShipPlace(db, row);
+      else dropShipPlace(db, id);
+    }
+  } else {
+    const places = new Map<string, Place>([...shipPlace.iter()].map(keyed)),
+      cells = new Map<string, Cell>([...shipCell.iter()].map(keyed));
+    for (const row of rows)
+      syncShipPlace(db, row, places.get(row.shipId), cells.get(row.shipId));
+    for (const id of new Set([...places.keys(), ...cells.keys()]))
+      if (!byId.has(id)) dropShipPlace(db, id);
+  }
 
   syncVicinity(db, lookouts, byId);
 

@@ -826,3 +826,56 @@ it("counts a key that the interface answers itself among those the player knows"
   expect(setItem.mock.lastCall![1]).toBe("navigation");
   vi.unstubAllGlobals();
 });
+
+it.each([[960, 540] as const, [1280, 720] as const])(
+  "keeps the whole loose ore and mining cards above the helm actions at %i x %i (#2838)",
+  (w, h) => {
+    const bar = shipActionRects(w, h, false, true).weapons;
+    for (const [ore, x, y] of [
+      [true, w / 2, h - 10],
+      [false, w / 2, h - 10],
+      [false, 197, 434],
+      [true, 771, 532],
+    ] as const) {
+      const rows = ore
+        ? [
+            {
+              id: "collect",
+              key: "E",
+              label: "Bring loose ore aboard",
+              allowed: true,
+            },
+            {
+              id: "drone-collect",
+              label: "Send salvage drone",
+              allowed: false,
+              why: "Too far away",
+            },
+          ]
+        : [
+            {
+              id: "mine-start",
+              label: "Mine Water ice",
+              allowed: false,
+              why: "Too far away",
+            },
+          ];
+      const tip = {
+        brief: false,
+        name: ore ? "Water ice" : "Asteroid",
+        note: ore ? "110 kg loose, 70 kg in the rock" : "Water ice (70 kg)",
+        rows,
+        anchor: { x: x - 10, y: y - 10, w: 20, h: 20 },
+      };
+      const game = helm(w, h, "helm", { objectTip: () => tip }, false);
+      const hit = game.hit("object-tip-" + rows[0]!.id)!;
+      const card = game.ui.panels.find(
+        (r) => r.x === hit.x - 4 && r.w === hit.w + 8,
+      );
+      expect(card).toBeDefined();
+      expect(overlaps(card!, bar)).toBe(false);
+      expect(overlaps(card!, you.youRect(h))).toBe(false);
+      expect(overlaps(card!, game.hit("open-chat")!)).toBe(false);
+    }
+  },
+);

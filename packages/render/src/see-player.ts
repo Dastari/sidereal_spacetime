@@ -240,6 +240,18 @@ float openedForShip(vec3 at){
   float away=length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0);
   return shipAt.w*(1.0-smoothstep(${SHIP_ROUND_M.toFixed(2)},${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)},away));
 }`;
+export const SHIP_OPENING_WGSL = /* wgsl */ `
+uniform shipEye: vec3f;
+uniform shipAt: vec4f;
+uniform shipBox: vec4f;
+fn openedForShip(at: vec3f) -> f32 {
+  let up = at.y - uniforms.shipAt.y;
+  if (uniforms.shipAt.w <= 0.0 || at.y >= uniforms.shipEye.y || up < ${SHIP_FLOOR_M[1].toFixed(2)}) { return 0.0; }
+  let d = at.xz + (at.xz - uniforms.shipEye.xz) / (uniforms.shipEye.y - at.y) * (up - min(up, ${SHIP_LEVELS_M[1].toFixed(2)})) - uniforms.shipAt.xz;
+  let q = abs(vec2f(dot(d, uniforms.shipBox.xy), d.y * uniforms.shipBox.x - d.x * uniforms.shipBox.y)) - uniforms.shipBox.zw;
+  let away = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
+  return uniforms.shipAt.w * (1.0 - smoothstep(${SHIP_ROUND_M.toFixed(2)}, ${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)}, away));
+}`;
 export function bindShipOpening(material: ShaderMaterial) {
   const scene = material.getScene(),
     inverse = new Matrix(),

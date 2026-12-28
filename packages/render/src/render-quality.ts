@@ -64,6 +64,10 @@ export const RENDER_QUALITY_STORAGE_KEY = "sidereal.renderQuality.v1";
 export const steadyCrewDetails = (query: URLSearchParams) =>
   query.get("steadyCrew") !== "0";
 
+/** Compare equal crew bounds in the picture and the sun projection. */
+export const shareCrewBounds = (query: URLSearchParams) =>
+  query.get("crewBounds") !== "0";
+
 type Store = Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;
 
 function clampScale(value: unknown) {

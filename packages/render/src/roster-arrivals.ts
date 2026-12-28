@@ -5,6 +5,7 @@ import type { SeatContact } from "./crew/seat-presentation";
 
 export interface ArrivalBody {
   root: TransformNode;
+  marker?: { isVisible: boolean };
   seatContact?: SeatContact;
   seated?: boolean;
   crouched?: boolean;
@@ -136,7 +137,20 @@ export function createRosterArrivals() {
         flight.beam ??= createEntryBeam(body.root, true, volume);
         if (!id) ownDeckY = body.root.position.y;
         try {
-          if (!flight.beam.draw(now, next, flight.startedAt)) drop(id);
+          const deck = body.root.position.y;
+          const draw = () => {
+            // A landing starts with the body folded into the ceiling. Keep
+            // the floor marker with the feet, including on a slow first draw.
+            if (!body.marker?.isVisible || body.root.position.y <= deck)
+              return next();
+            body.marker.isVisible = false;
+            try {
+              next();
+            } finally {
+              body.marker.isVisible = true;
+            }
+          };
+          if (!flight.beam.draw(now, draw, flight.startedAt)) drop(id);
         } finally {
           if (!id) ownDeckY = undefined;
         }

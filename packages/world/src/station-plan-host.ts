@@ -48,7 +48,11 @@ import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { commitAboard, ownedDeckAccess } from "./eva";
+import {
+  commitAboard,
+  ownedDeckAccess,
+  type BoardingAuthorityResult,
+} from "./eva";
 import { freeDeckSpot } from "./character-death";
 import {
   archiveJson,
@@ -57,6 +61,7 @@ import {
 } from "./ship-operator";
 import { WALK_STEP_MICROS } from "@sidereal/sim/walking-catch-up";
 import { saveCharacter } from "./character-place";
+import { settlePassengerAshore } from "./construction-passenger-authority";
 import type { StepOver } from "./crew-stance";
 import { layoutOf } from "./factory-floor-space";
 import {
@@ -544,6 +549,7 @@ export function placeOnStation(
     localY: spot.y,
     sprinting: false,
   });
+  if (!old) settlePassengerAshore(ctx, characterId);
   clearControls(ctx, characterId);
   placedHere(
     ctx,
@@ -631,25 +637,28 @@ export function leaveStation(ctx: Context) {
 /**
  * From the station to a ship's deck. Without `to` they return to the ship and
  * place they came from; docking gives the ship at the collar and the hatch.
- * Only their own ship. False changes nothing.
+ * Only their own ship unless a walk through an open hatch has already
+ * checked a live passenger grant and the visitor's own route home.
  */
 export function returnToShip(
   ctx: Context,
   characterId: string,
-  to?: { shipId: string; x: number; y: number },
+  to?: {
+    shipId: string;
+    x: number;
+    y: number;
+    boarding?: Extract<BoardingAuthorityResult, { ok: true }>;
+  },
 ): boolean {
   const { db } = ctx,
     actor = db.character.id.find(characterId),
     visit = db.stationVisit.characterId.find(characterId);
   if (!actor || !visit) return false;
   const shipId = to?.shipId ?? visit.returnShipId;
-  followShip(ctx, characterId, shipId);
-  // While visiting, the admission still names the ship they came from.
-  const access = ownedDeckAccess(
-    ctx,
-    { ...actor, shipId: visit.returnShipId },
-    shipId,
-  );
+  if (!to?.boarding) followShip(ctx, characterId, shipId);
+  const access =
+    to?.boarding?.access ??
+    ownedDeckAccess(ctx, { ...actor, shipId: visit.returnShipId }, shipId);
   if (!access) return false;
   const place = {
     characterId,
@@ -682,6 +691,8 @@ export function returnToShip(
     access.deck.id,
     [spot.x, spot.y],
     access,
+    to?.boarding?.homeAccess,
+    visit,
   );
   clearControls(ctx, characterId);
   giveRescueSuit(ctx, characterId);

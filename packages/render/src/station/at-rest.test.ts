@@ -53,7 +53,7 @@ function corners(meshes: readonly AbstractMesh[]) {
     .sort();
 }
 
-function stand() {
+function stand(asInstance = false) {
   const steel = new StandardMaterial("steel", scene),
     glass = new StandardMaterial("glass", scene);
   glass.alpha = 0.4;
@@ -81,7 +81,7 @@ function stand() {
       return copy;
     }),
   ).flat();
-  const rest = createAtRest("docks", owner);
+  const rest = createAtRest("docks", owner, asInstance);
   let now = 0;
   /** Pictures for so many seconds. */
   const run = async (seconds: number) => {
@@ -161,4 +161,28 @@ it("gives every part back at once when one moves, goes or fades", async () => {
   expect(drawn(parts)).toHaveLength(15);
   expect(scene.meshes.some((m) => m.name.endsWith(":joined"))).toBe(false);
   expect(scene.meshes.filter((m) => m instanceof Mesh)).toHaveLength(5);
+});
+
+it("keeps the instanced gun program with one visible copy until the parts move", async () => {
+  const { parts, rest, run } = stand(true);
+  const before = corners(parts);
+  expect(await run(6)).toBe(1);
+  const [source] = joined() as Mesh[];
+  expect(source!.isVisible).toBe(false);
+  expect(source!.instances).toHaveLength(1);
+  const copy = source!.instances[0]!;
+  expect(copy.isEnabled()).toBe(true);
+  expect(copy.isVisible).toBe(true);
+  expect(copy.isPickable).toBe(false);
+  expect(copy.layerMask).toBe(source!.layerMask);
+  expect(opensForPlayer(copy)).toBe(true);
+  expect(corners([copy, ...drawn(parts)])).toEqual(before);
+  parts[0]!.position.x++;
+  await run(0.1);
+  expect(copy.isDisposed()).toBe(true);
+  expect(source!.isDisposed()).toBe(true);
+  expect(drawn(parts)).toHaveLength(parts.length);
+  await run(6);
+  rest.dispose();
+  expect(scene.meshes.some((m) => m.name.includes(":joined"))).toBe(false);
 });

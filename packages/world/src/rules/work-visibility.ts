@@ -7,14 +7,40 @@ import {
   type Quest,
 } from "@sidereal/scripting/rules";
 import type world from "../index";
-import { stationKnownTo } from "../station-near";
+import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
+import { activeCharacterIdFor } from "../active-character";
+import { stationKnownTo, type StationPlace } from "../station-near";
 
 type Db = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
+
+/** A passenger can walk out of another pilot's docked ship. As in
+ * visibleStations, that host is in plain sight for this visit only.
+ * Never grant tester status, access to a home pad or a second destination. */
+function knownHost(db: Db["db"], owner: Identity, host: StationPlace) {
+  if (stationKnownTo(db, host, owner)) return true;
+  if (
+    host.stage !== "testers" ||
+    host.planId === HOME_PAD_PLAN.id ||
+    !db.stationVisit
+  )
+    return false;
+  const id = activeCharacterIdFor(db, owner);
+  if (!id) return false;
+  const visit = db.stationVisit.characterId.find(id);
+  if (visit?.stationId !== host.stationId || !visit.owner.isEqual(owner))
+    return false;
+  const actor = db.character.id.find(id);
+  return (
+    !!actor?.connected &&
+    actor.shipId === host.stationId &&
+    actor.owner.isEqual(owner)
+  );
+}
 
 /** A shipment and a patrol concern particular hosts, not just a station design. */
 export function knowsStation({ db }: Db, owner: Identity, stationId: string) {
   const host = db.stationPlanHost.stationId.find(stationId);
-  return !!host && stationKnownTo(db, host, owner);
+  return !!host && knownHost(db, owner, host);
 }
 
 /** Story links refer to plans. Share this lookup only within one player's read. */
@@ -24,7 +50,7 @@ export function workVisibility({ db }: Db, owner: Identity) {
     if (!plans) {
       plans = new Set<string>();
       for (const host of db.stationPlanHost.iter())
-        if (stationKnownTo(db, host, owner)) plans.add(host.planId);
+        if (knownHost(db, owner, host)) plans.add(host.planId);
     }
     return plans.has(id.split(".")[0]!);
   }

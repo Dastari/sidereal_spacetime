@@ -523,7 +523,49 @@ export function returnShipPassenger(
   preparePassengerReturn(ctx, v)();
   receipt(ctx, op, v.visitId, v.revision + 1n);
 }
+/**
+ * Stepping ashore ends the passenger visit, just as an EVA exit does. Keep
+ * the station's system until the shuttle actually goes to the visitor's
+ * ship. Old saves can still have both visits, even after a pass expired.
+ */
+export function settlePassengerAshore(ctx: Context, characterId: string) {
+  const { db } = ctx,
+    v = db.constructionPassengerVisit?.characterId.find(characterId);
+  if (!v) return false;
+  const station = db.stationVisit?.characterId.find(characterId),
+    admission = db.worldAdmission.characterId.find(characterId),
+    actor = db.character.id.find(characterId);
+  if (
+    !station ||
+    !admission ||
+    !actor ||
+    actor.shipId !== station.stationId ||
+    station.returnShipId !== v.shipId ||
+    admission.shipId !== v.shipId ||
+    !v.owner.isEqual(actor.owner) ||
+    !station.owner.isEqual(actor.owner) ||
+    !admission.owner.isEqual(actor.owner) ||
+    !v.sourceShipId
+  )
+    return false;
+  db.stationVisit.characterId.update({
+    ...station,
+    returnShipId: v.sourceShipId,
+    returnX: v.sourceX,
+    returnY: v.sourceY,
+    revision: station.revision + 1n,
+  });
+  db.worldAdmission.characterId.update({
+    ...admission,
+    shipId: v.sourceShipId,
+    revision: admission.revision + 1n,
+  });
+  db.constructionPassengerVisit.characterId.delete(characterId);
+  return true;
+}
+
 function recover(ctx: Context, v: Visit) {
+  if (settlePassengerAshore(ctx, v.characterId)) return;
   let commit: () => void;
   try {
     commit = preparePassengerReturn(ctx, v);

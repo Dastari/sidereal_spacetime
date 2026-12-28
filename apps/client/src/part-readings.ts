@@ -31,7 +31,7 @@ export interface Instrument {
   filling?: boolean;
   overloaded?: boolean;
   level?: number;
-  figures: (ShipReading & { meter?: number })[];
+  figures: ShipReading[];
 }
 
 /** One interpretation for the card, systems pages and machinery. Rates on
@@ -178,6 +178,7 @@ export function visibleInstruments(
     id: string,
   ) =>
     { shipId: string; mountId: string; definition: string } | null | undefined,
+  thrust?: ReadonlyMap<string, number>,
 ): ShipSystemsState["instruments"] {
   const counts = new Map<string, number>();
   return [...samples]
@@ -200,6 +201,13 @@ export function visibleInstruments(
         return [];
       const reading = partReading(row, part);
       if (!reading) return [];
+      const burn = thrust?.get(row.mountId);
+      if (row.heatPct !== undefined && burn !== undefined)
+        reading.figures.push({
+          label: "Thrust",
+          value: Math.round(burn * 100) + "%",
+          meter: burn,
+        });
       const kind =
         row.heatPct !== undefined
           ? part.id.startsWith("rcs.")

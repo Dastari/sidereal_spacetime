@@ -253,9 +253,31 @@ beforeEach(() => {
 });
 
 describe("the authored quests", () => {
+  test("a guest sees local work and can talk only while visiting this host", () => {
+    w.db.stationPlanHost.stationId.find(STATION).stage = "testers";
+    w.db.stationPlanHost.insert({
+      stationId: "tumbe",
+      planId: "tumbe",
+      stage: "testers",
+    });
+    start(GENERAL);
+    expect(talk()).toBeDefined();
+    stepStationWork(w.as(1));
+    const shown = () => ownStationWork(w.as(1)).map((one) => one.name);
+    expect(shown()).toContain("Short weight");
+    expect(questOfferOf(w.as(1), "quest:ice-for-the-pumps@0")).toBeUndefined();
+    expect(w.db.stationTester.iter()).toHaveLength(0);
+    w.db.stationVisit.characterId.delete("c1");
+    w.db.character.id.find("c1").shipId = "ship";
+    expect(shown()).toEqual([]);
+    expect(talk()).toBeUndefined();
+    expect(questOfferOf(w.as(1), "quest:short-weight@0")).toBeUndefined();
+  });
   test("every authored offer respects the ordinary account's station knowledge", () => {
     const host = w.db.stationPlanHost.stationId.find(STATION);
     host.stage = "testers";
+    w.db.stationVisit.characterId.delete("c1");
+    w.db.character.id.find("c1").shipId = "ship";
     for (const planId of ["tumbe", "nelcynda"])
       w.db.stationPlanHost.insert({
         stationId: planId,
@@ -274,6 +296,8 @@ describe("the authored quests", () => {
   test("a marker cannot mask a later hidden destination, person or text link", () => {
     const host = w.db.stationPlanHost.stationId.find(STATION);
     host.stage = "testers";
+    w.db.stationVisit.characterId.find("c1").stationId = "tumbe";
+    w.db.character.id.find("c1").shipId = "tumbe";
     w.db.stationPlanHost.insert({
       stationId: "tumbe",
       planId: "tumbe",
@@ -863,6 +887,9 @@ test("an unfinished message can continue at a known fallback without paying twic
   const host = w.db.stationPlanHost.stationId.find(STATION);
   Object.assign(host, { planId: "nelcynda", planRevision: 1, stage: "public" });
   beginFirstQuests(w.as(1), "c1", true);
+  // The pilot is in transit, away from both counters.
+  w.db.stationVisit.characterId.delete("c1");
+  w.db.character.id.find("c1").shipId = "ship";
   Object.assign(host, {
     planId: "keystone",
     planRevision: 3,

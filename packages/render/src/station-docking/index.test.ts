@@ -13,6 +13,7 @@ import {
   type StationPlan,
 } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
+import { landingPadSize } from "@sidereal/content/landing-pads";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
@@ -738,6 +739,19 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
     [true, false],
     [true, true],
   ]);
+  // Even the largest ship must leave the stone and the lift lobby beyond
+  // the plate intact while the hatch is crossing the ship in either direction.
+  const berth = NELCYNDA_PLAN.berths.find(({ id }) => id === "P1")!,
+    { shipM, padM } = landingPadSize(berth.maxClass)!;
+  for (const hatch of [0.7, 0.5, 0.26]) {
+    const { openM } = landingPadSeen(
+      { ...at(hatch), plan: NELCYNDA_PLAN },
+      origin,
+    )!;
+    expect(openM).toBeGreaterThanOrEqual(0);
+    for (const i of [0, 1] as const)
+      expect(shipM[i] + 2 * openM).toBeLessThanOrEqual(padM[i]);
+  }
   view.dispose();
 });
 

@@ -26,6 +26,7 @@ export const MOST_HELD_MS = 30_000,
 export function createViewCalm(scene: Scene) {
   const budget = shaderBudget(scene);
   let last: readonly unknown[] | undefined,
+    moving = false,
     since = 0,
     until = -Infinity,
     restUntil = -Infinity;
@@ -34,12 +35,23 @@ export function createViewCalm(scene: Scene) {
     view: readonly unknown[],
     fighting: boolean,
     preparing = false,
+    berthPhase?: string,
   ) => {
     const changed = !!last && view.some((value, i) => value !== last![i]);
     last = view;
+    // The pad can carry the ship up or down without changing camera.
+    // Include the first stationary picture so a long last frame still
+    // leaves the full pause. A reservation alone can last minutes.
+    const wasMoving = moving;
+    moving =
+      berthPhase === "clamping" ||
+      berthPhase === "sinking" ||
+      berthPhase === "releasing" ||
+      berthPhase === "rising" ||
+      berthPhase === "departing";
     // On a slow draw a room can take longer to arrive than HOLD_MS.
     // Renew only until the same maximum as walking through several doors.
-    if ((changed || preparing) && nowMs >= restUntil) {
+    if ((changed || preparing || moving || wasMoving) && nowMs >= restUntil) {
       if (nowMs >= until) since = nowMs;
       until = Math.min(nowMs + HOLD_MS, since + MOST_HELD_MS);
       if (until === since + MOST_HELD_MS) restUntil = until + REST_MS;

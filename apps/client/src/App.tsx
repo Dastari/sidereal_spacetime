@@ -1,6 +1,7 @@
 import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
+import { usePolledState } from "./polled-state";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -177,7 +178,10 @@ import {
 } from "./ship-trouble";
 import { actorShipLocalPos } from "./ship-repair-fit";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
-import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
+import {
+  FurnishingPlacement,
+  createPlacementReader,
+} from "./FurnishingPlacement";
 import {
   furnishingRequest,
   type FurnishingRequest,
@@ -755,7 +759,7 @@ export default function App({
   const [localStanceActive, setLocalStanceActive] = useState(false);
   /** Asked for and not answered yet. */
   const [crouchWish, setCrouchWish] = useState<boolean>();
-  const [vaultHere, setVaultHere] = useState(false);
+  const [vaultHere, setVaultHere] = usePolledState<boolean>(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [weaponGroup, setWeaponGroup] = useState(1);
   const [bindingChange, invalidateBindings] = useState(0);
@@ -831,7 +835,7 @@ export default function App({
   );
   /** Screens whose page is there without going close: the one in the window about it,
    * or else a large one near the player. */
-  const [screenHere, setScreenHere] = useState(""),
+  const [screenHere, setScreenHere] = usePolledState<string>(""),
     /** The screens on this deck, and in which of the two ways the one above is used. */
     screenPlaces = useRef<readonly PageScreenPlace[]>([]),
     screenStand = useRef<ScreenStand>("window"),
@@ -2869,10 +2873,11 @@ export default function App({
           crew: worksHere,
         })
       : undefined;
+  const [readPlacement] = useState(createPlacementReader);
   const placementBinding = useMemo(
     () =>
-      ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
-    [ownsCurrentShip, prefabShip],
+      ownsCurrentShip && prefabShip ? readPlacement(prefabShip) : undefined,
+    [ownsCurrentShip, prefabShip, readPlacement],
   );
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
@@ -8561,7 +8566,7 @@ export default function App({
                   actor?.localY ?? 0,
                 )
               : prefabSeatPresentation(
-                  prefabShip,
+                  placementBinding ?? prefabShip,
                   actor?.localX ?? 0,
                   actor?.localY ?? 0,
                 )
@@ -8634,7 +8639,11 @@ export default function App({
                       mate.localX,
                       mate.localY,
                     )
-                  : prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
+                  : prefabSeatPresentation(
+                      placementBinding ?? prefabShip,
+                      mate.localX,
+                      mate.localY,
+                    )
                 : undefined;
               return {
                 ...crewWithMedkit(mate, medkitUsers),
@@ -8929,6 +8938,7 @@ export default function App({
     sceneKey,
     acceptedInterior,
     awaitingInterior,
+    placementBinding,
     prefabShip,
     constructionInstance?.id,
     constructionInstance?.furnishingsJson,

@@ -48,9 +48,7 @@ export interface FurnishingPlacementView {
 }
 // Prepare collision and doorway geometry once per accepted layout. Never parse
 // the ship document or compile its walk mesh in a pointer event.
-export function preparePlacement(
-  ship: NonNullable<ReturnType<typeof prefabShipOf>>,
-) {
+function preparePlacement(ship: NonNullable<ReturnType<typeof prefabShipOf>>) {
   const { doc, catalog, furnishings } = ship;
   return {
     ...ship,
@@ -58,6 +56,25 @@ export function preparePlacement(
     planCrate: crateDragPlanner(doc, catalog, furnishings),
     frame: prefabWalkFrame(doc, catalog, furnishings),
     zones: crateApproaches(doc, catalog),
+  };
+}
+// A spacewalk temporarily removes access to the deck. Keep one layout per
+// client, used only after the owner has an accepted ship again. The document
+// and catalogue are shared immutable objects. Overrides are parsed afresh.
+export function createPlacementReader() {
+  let last: ReturnType<typeof preparePlacement> | undefined;
+  let poses: string | undefined;
+  return (ship: NonNullable<ReturnType<typeof prefabShipOf>>) => {
+    const key = JSON.stringify(ship.furnishings);
+    if (
+      last?.doc === ship.doc &&
+      last.catalog === ship.catalog &&
+      poses === key
+    )
+      return last;
+    last = preparePlacement(ship);
+    poses = key;
+    return last;
   };
 }
 interface Props {

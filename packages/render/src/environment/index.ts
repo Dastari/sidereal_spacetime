@@ -1135,6 +1135,7 @@ export function createSpaceEnvironment(
             body.radius,
             there && there.density > here.density ? there : here,
           ),
+          options.dt,
         );
       };
       for (const body of options.sight ?? options.bodies) {

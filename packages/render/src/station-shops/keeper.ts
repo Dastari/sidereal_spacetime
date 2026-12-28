@@ -17,6 +17,7 @@ import {
 } from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
+import { prepareShopPaints } from "./prepare";
 import { type LivingBody, livingBody } from "../station-people/body";
 import { wearClothes } from "../station-people/worn-clothes";
 import { pointsOf, replacePoints } from "../compact-geometry";
@@ -39,7 +40,8 @@ const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 
 export function createShopKeepers(scene: Scene, finishes: Finishes) {
-  let disposed = false;
+  let disposed = false,
+    preparing = false;
 
   /** Clothes load and the pose settles while the scene draws; the half-dressed
    * body itself is never drawn. */
@@ -116,6 +118,23 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       shared: true,
       mannequin,
     });
+    // Clothing takes several pictures. Use that time and the first moving
+    // person's actual skeleton, without waiting to switch poses.
+    if (
+      !mannequin &&
+      !preparing &&
+      crew.skeleton &&
+      !disposed &&
+      !scene.isDisposed
+    ) {
+      preparing = true;
+      void prepareShopPaints(
+        scene,
+        finishes,
+        () => !disposed && !stage.isDisposed(),
+        crew.skeleton,
+      );
+    }
     const outfit = createVoxelCrewOutfit(scene, crew);
     const leave = () => {
       // A scene that went away took the body and its clothes with it.

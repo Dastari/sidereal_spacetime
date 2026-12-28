@@ -120,6 +120,7 @@ export const WIPED_SHIP_TABLES = [
   "shipFuelShown",
   "shipFuelMeter",
   "shipPowerMeter",
+  "shipPingCharge",
   "shipInstruments",
   "shipTanksShown",
   "shipJetsShown",

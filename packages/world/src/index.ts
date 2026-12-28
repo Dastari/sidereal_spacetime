@@ -104,6 +104,7 @@ import {
   shipBurnerShown,
   shipFuelMeter,
   shipPowerMeter,
+  shipPingCharge,
   shipInstruments,
   shipFuelShown,
   shipEnginesShown,
@@ -1409,6 +1410,7 @@ const db = schema(
     shipFuelShown,
     shipFuelMeter,
     shipPowerMeter,
+    shipPingCharge,
     shipInstruments,
     shipTanksShown,
     shipJetsShown,
@@ -3556,6 +3558,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       syncOutlooks(ctx.db, connected) ||
         physics.changedMotions > 0 ||
         secondChanged,
+      secondChanged,
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);

@@ -1322,6 +1322,7 @@ async function buildWorld(
         state.shieldImpacts?.length
       ),
       receivingRooms,
+      docksNow?.viewer?.phase,
     );
     if (nowMs >= quietAt) {
       if (!quietBuilt && !shaderBudget(scene).due("background")) {
@@ -4739,6 +4740,9 @@ async function buildWorld(
         !state.inspect &&
         !focusedBodyId &&
         blend < 0.001,
+      state.stations?.some(({ id }) => stationExteriors.root(id)?.isEnabled())
+        ? displayed
+        : undefined,
     );
     const renderStarted =
       options.onFrameDiagnostics || diagnostics.capturing
@@ -4773,6 +4777,7 @@ async function buildWorld(
               return crew && !state.dead
                 ? {
                     root: avatar,
+                    marker,
                     seated: state.seated,
                     seatContact: state.seatContact,
                     crouched: state.crouched,

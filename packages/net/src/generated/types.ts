@@ -6519,6 +6519,13 @@ export const ShipPieceShed = __t.object("ShipPieceShed", {
 });
 export type ShipPieceShed = __Infer<typeof ShipPieceShed>;
 
+export const ShipPingCharge = __t.object("ShipPingCharge", {
+  id: __t.u32(),
+  costJ: __t.f64(),
+  low: __t.bool(),
+});
+export type ShipPingCharge = __Infer<typeof ShipPingCharge>;
+
 export const ShipPlace = __t.object("ShipPlace", {
   shipId: __t.string(),
   systemId: __t.string(),
