@@ -38,7 +38,7 @@ type TransformHooks = {
 
 function supported(
   node: Node,
-  allowLiveFallback = false,
+  mode: "rigid" | "live" | "hiddenSkin" = "rigid",
 ): node is TransformNode {
   const methods = stock.get(node.constructor);
   if (!methods || !(node instanceof TransformNode)) return false;
@@ -55,7 +55,7 @@ function supported(
     hooks._updateCache !== methods.cache ||
     hooks._markSyncedWithParent !== methods.synced ||
     hooks._updateNonUniformScalingState !== methods.scaling ||
-    (!allowLiveFallback && node.isWorldMatrixFrozen) ||
+    (mode !== "live" && node.isWorldMatrixFrozen) ||
     node.billboardMode !== 0 ||
     node.infiniteDistance ||
     node.onAfterWorldMatrixUpdateObservable.hasObservers()
@@ -64,8 +64,8 @@ function supported(
   if (node instanceof Mesh || node instanceof InstancedMesh) {
     if (
       node._masterMesh ||
-      (!allowLiveFallback &&
-        (node.skeleton ||
+      (mode !== "live" &&
+        ((mode === "rigid" && node.skeleton) ||
           node.morphTargetManager ||
           node.bakedVertexAnimationManager)) ||
       (node instanceof Mesh && node.hasThinInstances) ||
@@ -85,7 +85,7 @@ function supported(
 
 /** One synchronous preparation phase. Force the first supported ancestry
  * refresh, even in the same render ID. Custom callbacks clear the memo. */
-export function createOwnedTransformRefresh() {
+export function createOwnedTransformRefresh(hidden = false) {
   const visited = new Set<Node>();
   const chain: TransformNode[] = [];
   return (mesh: Node) => {
@@ -97,7 +97,7 @@ export function createOwnedTransformRefresh() {
       node && !visited.has(node);
       node = node.parent
     ) {
-      if (!supported(node)) {
+      if (!supported(node, hidden && node === mesh ? "hiddenSkin" : "rigid")) {
         safe = false;
         break;
       }
@@ -385,7 +385,7 @@ export function createShadowCasterTransformCache() {
       for (const bank of banks) {
         let written = false;
         for (let node: Node | null = bank.root; node; node = node.parent) {
-          if (!supported(node, true)) {
+          if (!supported(node, "live")) {
             history = new WeakMap();
             refreshShadowCasterTransforms(casters);
             return recordDirty(casters, banks, true);
@@ -441,7 +441,7 @@ export function createShadowCasterTransformCache() {
       for (const node of nodesAbove(casters)) {
         const bounds = boundMethods.get(node.constructor);
         if (
-          !supported(node, true) ||
+          !supported(node, "live") ||
           (bounds &&
             ((node as AbstractMesh).getBoundingInfo !== bounds.get ||
               (node as AbstractMesh)._updateBoundingInfo !== bounds.update ||
@@ -525,7 +525,11 @@ export function createShadowCasterTransformCache() {
     /** Before the shadow is fitted again: it still covers the hidden casters,
      * so showing them later cannot change its precision. */
     refreshHidden() {
-      if (hidden.length) refreshShadowCasterTransforms(hidden);
+      if (!hidden.length) return;
+      // Hidden skinned parts still contribute their bounds to the light fit.
+      // Recompute each leaf, sharing only stock ancestors within this pass.
+      const refresh = createOwnedTransformRefresh(true);
+      for (const mesh of hidden) refresh(mesh);
       hidden.length = 0;
     },
     dispose() {

@@ -38,7 +38,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -280,7 +280,7 @@ export function modelsOfDocument(documentJson: string | undefined) {
       }
     ).prefab;
     if (binding && typeof binding === "object") {
-      const doc = readShipPrefab(binding.document);
+      const doc = sharedShipPrefab(binding.document, String(binding.catalog));
       const catalog = prefabComponentCatalogFor(String(binding.catalog));
       out = {
         sizeClass: doc.sizeClass,
@@ -961,7 +961,15 @@ function plateBefore({ doc, catalog }: HullPlan, at: P2) {
   platesAsked ??= import("@sidereal/sim/structure/skin")
     .then((m) => (plates = m))
     .catch(() => (platesAsked = undefined));
-  return plates?.hullAtHands(doc, catalog, at);
+  // The outside of the hull is worked out over some pictures: until then the hands are free (#1904).
+  const since = performance.now();
+  return plates?.evaBodyModelAhead(
+    doc,
+    catalog,
+    () => performance.now() - since >= 2,
+  )
+    ? plates.hullAtHands(doc, catalog, at)
+    : undefined;
 }
 /** How far from the middle of a body its hands reach a hull, metres. */
 const HULL_REACH_M = EVA.bodyRadiusM + 0.5;

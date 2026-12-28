@@ -1,3 +1,4 @@
+import { canistersInReach, runFillQuantumTank } from "./quantum-tank";
 import { SKILL_RANKS } from "@sidereal/content/progression";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
@@ -477,7 +478,17 @@ export function openMachineService(
           change,
         }),
       );
+    const canister =
+      floor.state.fuel &&
+      row.mayOrder &&
+      canistersInReach(connection.db).canisterId;
     const actions: Omit<MachineActions, "showLine"> = {
+      refuel: canister
+        ? () =>
+            send("Filling the station tank", () =>
+              runFillQuantumTank(connection, canister),
+            )
+        : undefined,
       choose: (product) => {
         change(
           product.includes("workshop/accept/")
@@ -641,6 +652,7 @@ export function openMachineService(
               aboard: !readStationDeckId(row.deckId),
               cratesShut: !row.mayUse,
               elapsedMs: ((tick % 20) + state.ahead) * 50,
+              stationFuel: floor.state.fuel,
               taps: {
                 power: powered,
                 coolant: cooled !== false,

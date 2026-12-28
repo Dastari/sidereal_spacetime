@@ -297,6 +297,15 @@ export const radioRange = defineSetting({
   min: 1,
   max: 100000,
 });
+export const stationFuelPerKj = defineSetting({
+  id: "factory:station-fuel",
+  group: "Factory",
+  name: "Station fuel per kW per second",
+  unit: "µL",
+  base: 250,
+  min: 1,
+  max: 10000,
+});
 export const tradeDeclineSeconds = defineSetting({
   id: "chat:trade-decline",
   group: "Chat",

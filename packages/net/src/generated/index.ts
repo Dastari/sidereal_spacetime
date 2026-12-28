@@ -322,6 +322,7 @@ import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SignOutGameReducer from "./sign_out_game_reducer";
+import SignalArrivalReadyReducer from "./signal_arrival_ready_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -424,6 +425,7 @@ import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAreaPassesRow from "./own_area_passes_table";
 import OwnArenaPrizesRow from "./own_arena_prizes_table";
+import OwnArrivalSceneryRow from "./own_arrival_scenery_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
@@ -855,6 +857,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnArenaPrizesRow),
+  ownArrivalScenery: __table({
+    name: 'own_arrival_scenery',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnArrivalSceneryRow),
   ownAuthoredFlightActuators: __table({
     name: 'own_authored_flight_actuators',
     indexes: [
@@ -2855,6 +2864,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("sign_out_game", SignOutGameReducer),
+  __reducerSchema("signal_arrival_ready", SignalArrivalReadyReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),

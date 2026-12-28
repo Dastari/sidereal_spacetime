@@ -82,6 +82,7 @@ const MAX_RETAINED = 3;
 const AHEAD_KEPT_MS = 5000;
 /** Where the ship will be. `bodies`: those of that place, when it lies in another star system. */
 export interface ArrivalAhead {
+  committed?: boolean;
   x: number;
   y: number;
   bodies?: readonly SpaceBodyState[];
@@ -430,6 +431,9 @@ export function createReviewedSystemBodies(
         }
         if (
           !(body.kind === "star" || planetsEnabled) ||
+          // Once the jump wall covers the departure it no longer needs any
+          // of the three slots. A visible departure always wins over a preview.
+          (arrival?.committed && unseen(body)) ||
           // Do not fill the shared compilation queue for unresolved subpixel
           // bodies. Observe uses the camera projection, so its target warms
           // normally even when the player's ship is millions of metres away.
@@ -591,10 +595,19 @@ export function createReviewedSystemBodies(
           entry.glowActive = false;
         }
       }
-      // Spare slots load the largest body at the end of a guided run or of a jump. Visible
+      // Spare slots load the largest bodies at the end of a guided run or of a jump. Visible
       // bodies keep priority, and a preloaded one stays disabled until it is
       // admitted by the ordinary range check above.
-      if (arrival && planetsEnabled && admittedCount < MAX_RETAINED) {
+      // Only a committed destination may occupy more than one spare slot.
+      const aheadSlots = arrival?.committed ? MAX_RETAINED - admittedCount : 1;
+      for (
+        let slot = 0;
+        arrival &&
+        planetsEnabled &&
+        admittedCount < MAX_RETAINED &&
+        slot < aheadSlots;
+        slot++
+      ) {
         let next: SpaceBodyState | undefined,
           size = 0.25;
         for (const body of arrival.bodies ?? bodies) {
@@ -615,7 +628,9 @@ export function createReviewedSystemBodies(
             size = projected;
           }
         }
-        if (next) {
+        if (!next) break;
+        selectedIds.add(next.id);
+        {
           let entry = entries.get(next.id);
           if (!entry && entries.size >= MAX_RETAINED) {
             let oldest: Entry | undefined;
@@ -626,10 +641,10 @@ export function createReviewedSystemBodies(
                 (!oldest || candidate.seen < oldest.seen)
               )
                 oldest = candidate;
-            if (oldest) {
-              release(oldest);
-              entries.delete(oldest.body.id);
-            }
+            // A visible fade owns its slot until it finishes.
+            if (!oldest) break;
+            release(oldest);
+            entries.delete(oldest.body.id);
           }
           if (!entry) {
             entry = {
@@ -654,7 +669,9 @@ export function createReviewedSystemBodies(
           )
             void start(entry, signature);
           // Request the detail level needed on arrival. The root is disabled.
-          (entry.pending ?? entry.active)?.runtime?.update(size, time, camera);
+          const runtime = (entry.pending ?? entry.active)?.runtime;
+          runtime?.update(size, time, camera);
+          if (!runtime?.ready() && !entry.error) break;
         }
       }
       for (let i = 0; i < MAX_RETAINED; i++) topSlots[i].body = undefined;
@@ -665,6 +682,18 @@ export function createReviewedSystemBodies(
       }
     },
     /** The body for the other end of a jump is built. */
+    get preparingArrival() {
+      for (const [id, entry] of entries) {
+        if (
+          selectedIds.has(id) &&
+          entry.ahead &&
+          !entry.error &&
+          !(entry.pending ?? entry.active)?.runtime?.ready()
+        )
+          return true;
+      }
+      return false;
+    },
     get aheadReady() {
       for (const { ahead, pending, active } of entries.values())
         if (ahead && (pending ?? active)?.runtime?.ready()) return true;

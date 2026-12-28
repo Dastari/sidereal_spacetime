@@ -421,7 +421,7 @@ export function priceOf(
     ? [has("In crates", (id) => crates[id] ?? 0), has("Carried", carried)]
         .filter(Boolean)
         .join(". ")
-    : "No metal here. Place a crate in this hold, then load metal into it at the Freight exchange.";
+    : "Use metal from your bag, a line crate or a crate fully on this hold’s cargo grid.";
   const text = [
     goodsText(due) && "Costs " + goodsText(due),
     goodsText(gain) && "Gives back " + goodsText(gain),

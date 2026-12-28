@@ -3,6 +3,8 @@ import type { DbConnection } from "@sidereal/net";
 import {
   audioDecodeWork,
   jumpWork,
+  observeJumpDraws,
+  type JumpDraws,
   rockWork,
 } from "@sidereal/render/interface-work";
 import { activeCharacter } from "./character-roster";
@@ -47,6 +49,7 @@ const counts = () => ({
   textureLoadElapsedMs: 0,
   rockWorkerMs: 0,
   rockUploadMs: 0,
+  pipelines: {} as JumpDraws,
   shaders: 0,
   shaderMs: 0,
   audioDecodeElapsedMs: 0,
@@ -66,6 +69,7 @@ export function jumpProfile(scene: Scene, db: DbConnection["db"]) {
     start: number | undefined,
     arrived: number | undefined;
   const samples: object[] = [];
+  const stopDraws = observeJumpDraws(engine, () => work.pipelines);
   let scope: Parameters<NonNullable<ReturnType<typeof jumpWork.get>>>[0] =
       "other",
     at = 0;
@@ -146,6 +150,7 @@ export function jumpProfile(scene: Scene, db: DbConnection["db"]) {
       );
     },
     dispose() {
+      stopDraws?.();
       jumpWork.delete(scene);
       rockWork.delete(scene);
       engine.onBeforeTextureInitObservable.remove(loading);

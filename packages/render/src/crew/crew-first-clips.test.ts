@@ -68,12 +68,15 @@ const step = (
 beforeEach(() => {
   engine = new NullEngine();
   engine.getDeltaTime = () => 1000 / 60;
+  // Work that is spread over pictures by the clock is done at once, for both bodies in the same picture.
+  vi.spyOn(performance, "now").mockReturnValue(0);
   scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.useConstantAnimationDeltaTime = true;
   scene.activeCamera = new FreeCamera("c", new Vector3(0, 1, -4), scene);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   scene.dispose();
   engine.dispose();
 });

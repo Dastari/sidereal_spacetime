@@ -13,7 +13,7 @@ import {
   type LaneSignal,
 } from "@sidereal/sim/station-lanes";
 import { opensForShip } from "../see-player";
-import type { BerthDetail, BerthKit, BerthPart } from "./berth-kit";
+import type { BerthDetail, BerthKit, BerthPart, Put } from "./berth-kit";
 import { GlowShape, type GlowQuad } from "./glow";
 
 /** Lamps, arrows and rings of a lane lie below the keel of a ship that flies or waits over them;
@@ -126,15 +126,15 @@ export function lampMatrices(plan: StationPlan) {
   return out;
 }
 
+export const laneLamp = (put: Put) => put("dock.lane.lamp", 0, 0);
+
 export function createLaneGates(
   kit: BerthKit,
   parent: TransformNode,
   plan: StationPlan,
 ) {
   const gates: Partial<Record<BerthDetail, BerthPart>> = {},
-    lamps = kit.row(parent, "lane-lamps", "far", (put) =>
-      put("dock.lane.lamp", 0, 0),
-    );
+    lamps = kit.row(parent, "lane-lamps", "far", laneLamp);
   lamps.set(lampMatrices(plan));
   let shown: BerthDetail | undefined;
   return {

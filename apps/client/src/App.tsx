@@ -359,6 +359,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
 ];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
+import { arrivalReader } from "./arrival-scenery";
 import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import { isOwnersStorage } from "@sidereal/sim/fitted-storage";
@@ -685,6 +686,7 @@ export default function App({
   onSignOut?: () => void;
 }) {
   const [frames] = useState(createFrameReport);
+  const readArrival = useMemo(arrivalReader, []);
   const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
     new URLSearchParams(location.search).has("sharedWorldReview"),
@@ -4691,6 +4693,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          withinMs: 4,
           machinePages,
           captains: [...c.db.visibleCaptains.iter()],
           spot,
@@ -6589,6 +6592,15 @@ export default function App({
                     worldSound.dockMoment(scene);
                     return scene;
                   },
+                  arrivalReady: (startMicros) => {
+                    void connection.current?.reducers
+                      .signalArrivalReady({ startMicros })
+                      .catch(() => {});
+                  },
+                  arrival: () =>
+                    readArrival(
+                      !onBench.current ? connection.current?.db : undefined,
+                    ),
                   gates: () => {
                     const gates =
                       connection.current && !onBench.current

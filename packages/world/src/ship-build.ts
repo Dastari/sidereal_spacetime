@@ -1393,7 +1393,11 @@ export function shipsAtCounter(
     ships,
     shelves,
     coming,
-    newShip: place ? newShipAtCounter(ctx, actor, place) : undefined,
+    newShip: home
+      ? newShipAtCounter(ctx, actor, { stationId: actor.shipId })
+      : place
+        ? newShipAtCounter(ctx, actor, place)
+        : undefined,
   };
   return JSON.stringify(answer);
 }

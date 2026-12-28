@@ -42,3 +42,5 @@ export const rockWork = new WeakMap<
   Scene,
   (workerMs: number, uploadMs: number) => void
 >();
+
+export { observeJumpDraws, type JumpDraws } from "./jump-pipelines";

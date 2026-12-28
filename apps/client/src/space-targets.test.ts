@@ -330,6 +330,28 @@ it("takes a ship to the lock of a player's station and away again, if its owner 
   expect(stranger.note).toMatch(/belongs to Owner/);
   expect(ids(stranger)).toEqual(["fly"]);
   expect(ids(rows({ welcome: true }))).toEqual(["dock-lock", "fly"]);
+  const opening = rows(
+    { mine: true, welcome: true },
+    {
+      ownShipBuildQueue: table("shipId", [
+        { shipId: "home", currentLabel: "Unfolding station core" },
+      ]),
+    },
+  );
+  expect(opening.note).toContain("unfold");
+  expect(ids(opening)).not.toContain("dock-lock");
+  expect(
+    ids(
+      rows(
+        { mine: true, welcome: true },
+        {
+          ownShipBuildQueue: table("shipId", [
+            { shipId: "home", currentLabel: "Add a room" },
+          ]),
+        },
+      ),
+    ),
+  ).toContain("dock-lock");
   // While it docks by itself there is one thing to do: stop it.
   expect(
     ids(
@@ -349,6 +371,7 @@ it("takes a ship to the lock of a player's station and away again, if its owner 
       ]),
     },
   );
+  expect(docked.note).toContain("walk through");
   expect(docked.rows).toMatchObject([
     { id: "undock-lock" },
     { id: "station-guests" },
@@ -448,4 +471,31 @@ it("asks for a laser only at a rock that holds something", () => {
       )!.note;
   expect(note("r60")).toMatch(/no mining laser/);
   expect(note("r40")).toBeUndefined();
+});
+
+it("describes collar access without assuming an old station size or number of locks", () => {
+  for (const welcome of [false, true]) {
+    const c = world({
+      visibleOwnStations: table("shipId", [
+        {
+          shipId: "home",
+          name: "Depot",
+          ownerName: "Owner",
+          systemId: "s",
+          x: 400,
+          y: 0,
+          mine: false,
+          welcome,
+        },
+      ]),
+    });
+    expect(targetDetails(c, "space:ship:home", from, places)?.stats).toEqual([
+      { label: "Owner", value: "Owner" },
+      { label: "Docking", value: "Airlock collar" },
+      {
+        label: "Dock for me",
+        value: welcome ? "Within 3 km" : "Pass required",
+      },
+    ]);
+  }
 });

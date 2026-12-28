@@ -5,7 +5,7 @@ import {
   type ContactOutline,
   type Hit,
 } from "./collision-outline";
-export { contactOutline } from "./collision-outline";
+export { contactOutline, convexPieces } from "./collision-outline";
 /** Planar rigid outline/capsule/circle contacts. All positions and impulse math stay f64.
  * Multiple capsules (ships) and circles (movable asteroids). No render mesh
  * participates in authority. Conservative advancement handles fast translation
