@@ -6,7 +6,7 @@ import {
 } from "@sidereal/ui/theme";
 import { contrast } from "@sidereal/ui/theme-builds";
 import { expect, test } from "vitest";
-import { pageLook } from "./page-themes";
+import { pageLook, windowSkin } from "./page-themes";
 import { SCREEN_LOOKS } from "./themes";
 import type { ScreenTheme } from "@sidereal/content/world-screens";
 
@@ -60,4 +60,16 @@ test("every theme can be read in every state, also in an alarm", () => {
     }
   }
   expect(wrong).toEqual([]);
+});
+
+test("a large window can wear every theme, and the game's own look has no plate", () => {
+  expect(uiTheme.panel).toMatchObject({ form: "frame", head: "" });
+  expect(windowSkin("plain")).toBeUndefined();
+  for (const theme of Object.keys(SCREEN_LOOKS) as ScreenTheme[])
+    withSkin(windowSkin(theme), () => {
+      const { panel, surface, colors } = uiTheme;
+      if (theme === "plain") return;
+      expect(contrast(panel.headInk, panel.head), theme).toBeGreaterThan(3);
+      expect(contrast(colors.text, surface.raised), theme).toBeGreaterThan(7);
+    });
 });

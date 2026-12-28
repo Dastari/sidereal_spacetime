@@ -49,7 +49,12 @@ export const uiTheme = {
    * everything else). A theme changes them; a single control may as well. */
   build: everyPart("outline" as ControlBuild),
   shape: everyPart("frame" as ControlShape),
-  panel: { form: "frame" as PanelForm },
+  panel: {
+    form: "frame" as PanelForm,
+    /** The title of a window on a plate of its own: its colour, its letters and the line
+     * under it. Empty: the title stands on the window. */
+    ...{ head: "", headInk: "", headLine: "" },
+  },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   type: {
