@@ -23,7 +23,7 @@ import {
   type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { padRect } from "@sidereal/sim/station-pad";
-import { wallPrintsOf } from "@sidereal/sim/station-wall-signs";
+import { wallPrintsOf, wallPrintSteps } from "@sidereal/sim/station-wall-signs";
 import {
   createStationFurniture,
   type StationFurniture,
@@ -433,6 +433,7 @@ export function* stationRoomSteps(
   node.parent = parent;
   node.position.y = layout.elevationM;
   yield node;
+  yield* pausing(node, wallPrintSteps(plan, station.furnish));
   let triangles = 0;
   const lights: StationLight[] = [],
     lampsOf = (geometry: StationGeometry) => {

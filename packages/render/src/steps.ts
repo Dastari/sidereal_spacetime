@@ -16,12 +16,7 @@ export function steps(pause?: Pause) {
 
 // ---- The same with generators: each step ends at a `yield`.
 
-/** All of it at once. */
-export function finishSteps<T>(work: Generator<unknown, T>): T {
-  let step = work.next();
-  while (!step.done) step = work.next();
-  return step.value;
-}
+export { finishSteps } from "@sidereal/sim/steps";
 /** Goes on until it is done or the time is up, at least one step. Undefined:
  * not done yet. */
 export function stepUntil<T>(work: Generator<unknown, T>, until: number) {
