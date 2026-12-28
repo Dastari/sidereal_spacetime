@@ -620,9 +620,13 @@ export function openShipBuilder(
   const lacksControls = () =>
     !design.ship.station &&
     plannedControls(design.ship, design.catalog.revision).add > 0;
-  const ownBuildPart = (itemId:string) => {
+  const ownBuildPart = (itemId: string) => {
     const s = ship.materialSources?.[itemId];
-    return s ? s.station + s.crates + s.inventory : answer.newShip?.home ? 0 : host.own(itemId);
+    return s
+      ? s.station + s.crates + s.inventory
+      : answer.newShip?.home
+        ? 0
+        : host.own(itemId);
   };
   function warning() {
     if (!lacksControls() || activeQueue()) return;
@@ -644,7 +648,7 @@ export function openShipBuilder(
     const own = ownBuildPart("part." + SMALL_CORE);
     return controlWarning(
       design,
-      isQueueMode() ? { price:0,left:0,...offer,own } : offer,
+      isQueueMode() ? { price: 0, left: 0, ...offer, own } : offer,
       pending ? undefined : add,
       isQueueMode(),
       failedCore?.doc === doc ? failedCore.reason : undefined,
@@ -935,7 +939,9 @@ export function openShipBuilder(
         ...confirm.reviewPatch,
         warning: warning(),
         ...(lacksControls() && {
-          acceptLabel: confirm.missingReason ? "Queue · parts without control" : "Start · parts without control",
+          acceptLabel: confirm.missingReason
+            ? "Queue · parts without control"
+            : "Start · parts without control",
         }),
         bring: confirm.bring
           ? () => void bringParts(confirm.bring!)

@@ -49,7 +49,8 @@ export function jobsOf({ db }: Rows, shopId: string, now: number): ShopJob[] {
         : escort
           ? `Meet the ship at the marker in ${Math.max(0, minutes - 2)} min. Cover the last ${ROUTE_SAFETY.guardM} m.`
           : !job.delivery && !accepted && routes.length && ROUTE_SAFETY.enabled
-            ? job.text + " After a raid, look here for route patrols and escorts."
+            ? job.text +
+              " After a raid, look here for route patrols and escorts."
             : job.text;
     return [
       {

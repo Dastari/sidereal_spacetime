@@ -384,7 +384,8 @@ export function createShopWindow(
               : "Check the mount in the ship builder first. Buying a gun does not fit it."
             : undefined;
         if (fitting)
-          for(const hint of ui.wrap(fitting,page.w-4,14,"label")) line(hint,palette.gold);
+          for (const hint of ui.wrap(fitting, page.w - 4, 14, "label"))
+            line(hint, palette.gold);
         if (good.origin) line(nameText(good.origin), palette.gold);
         if (good.news) line(good.news, palette.green);
         if (good.bulk)

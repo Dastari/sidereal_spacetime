@@ -721,7 +721,10 @@ export function controlWarning(
   if (design.ship.station || !controls.add) return;
   const count = (doc: typeof design.ship) =>
     doc.mounts.filter((m) => m.component === SMALL_CORE).length;
-  const needed = count(design.ship) - (design.profile.unbuilt ? 0 : count(design.original)) + 1;
+  const needed =
+    count(design.ship) -
+    (design.profile.unbuilt ? 0 : count(design.original)) +
+    1;
   const price =
     needed <= (offer?.own ?? 0)
       ? "Use your core."

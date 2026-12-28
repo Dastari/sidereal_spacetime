@@ -923,12 +923,15 @@ describe("Ship Hall hull plans tab (#987)", () => {
   });
 });
 
-it.each([["repair-drone","Needs a powered drone bay"],["part.flak-cannon.md","Buying a gun does not fit it."]])("shows what fitting %s needs before the player buys it", (id, hint)=>{
- const f = open("ship-hall",[1280,1000]);
- const good=f.view().goods[0]!;
- f.state.goods=[{...good,definition:inventoryDefinition(id)}];
- const drawn:string[]=[];
- f.ui.ctx.fillText=((text:string)=>void drawn.push(text)) as never;
- f.paint();
- expect(drawn.join(" ")).toContain(hint);
+it.each([
+  ["repair-drone", "Needs a powered drone bay"],
+  ["part.flak-cannon.md", "Buying a gun does not fit it."],
+])("shows what fitting %s needs before the player buys it", (id, hint) => {
+  const f = open("ship-hall", [1280, 1000]);
+  const good = f.view().goods[0]!;
+  f.state.goods = [{ ...good, definition: inventoryDefinition(id) }];
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  expect(drawn.join(" ")).toContain(hint);
 });

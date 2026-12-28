@@ -40,12 +40,19 @@ export function coreInstructions(): ServiceRow[] {
   const products = sharedCatalog();
   const recipe = products.get("item:station-core")?.recipe;
   return [
-    {kind:"text", text:"Build a station core in a heavy fabricator. Save these materials for one core."},
-    ...Object.entries(recipe?.inputs ?? {}).map(([id,n])=>({
-      kind:"text" as const,
-      text:`${products.get(id)?.name ?? id} × ${n.toLocaleString("en-AU")}`,
+    {
+      kind: "text",
+      text: "Build a station core in a heavy fabricator. Save these materials for one core.",
+    },
+    ...Object.entries(recipe?.inputs ?? {}).map(([id, n]) => ({
+      kind: "text" as const,
+      text: `${products.get(id)?.name ?? id} × ${n.toLocaleString("en-AU")}`,
     })),
-    {kind:"text",text:"Collect the finished core from Output. Load it into a crate on the cargo grid. At the helm, open Menu and choose Place station core.",tone:"muted"},
+    {
+      kind: "text",
+      text: "Collect the finished core from Output. Load it into a crate on the cargo grid. At the helm, open Menu and choose Place station core.",
+      tone: "muted",
+    },
   ];
 }
 
