@@ -516,6 +516,20 @@ def _(p):
     p.solid()
 
 
+@fitting("board.own.3", (3, 0.2, 2.12), "Empty board under a lamp for the owner's own sign", "habitat")
+def _(p):
+    p.prism("primary", octagon(-1.5, 1.02, 1.5, 2.02, 0.10), -0.02, 0.05, "y", 0.016)
+    with p.pin("cargo:dark"):
+        p.plate("primary", -1.40, 1.12, 1.40, 1.92, -0.024, 0.02, shade=0.9)
+    for x in (-1.32, 1.32):  # the clamps that will hold a sign
+        for z in (1.20, 1.84):
+            p.box("metal", (x - 0.04, x + 0.04), (-0.04, -0.02), (z - 0.03, z + 0.03), 0.006)
+    p.box("secondary", (-1.2, 1.2), (-0.10, 0.03), (2.06, 2.12), 0.012, 1, 1.4)
+    lamp(p, (-1.1, 1.1), (-0.09, -0.04), (2.045, 2.06))
+    p.light(0, -0.4, 1.7, "warm", 4, 0.25)
+    p.solid()
+
+
 @fitting("mug.wall.1", (1.2, 0.1, 2.1), "Wall with height lines for photographs of who is brought in", "habitat")
 def _(p):
     with p.pin("paper"):

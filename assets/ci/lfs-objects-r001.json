@@ -38689,6 +38689,17 @@
           "bytes": 3536852
         }
       ]
+    },
+    {
+      "path": "assets/ci/home-pad-r001-lfs.tar.xz",
+      "bytes": 105648,
+      "sha256": "2811ab4b9aa3d85eb7c214e86016d98228d7418a61305bf8781990feab2d9b9c",
+      "objects": [
+        {
+          "sha256": "561e23e22f7ec59319ab2c39dd375f9dc8cebd1aeffc2aea6441ee66639948df",
+          "bytes": 1030920
+        }
+      ]
     }
   ]
 }

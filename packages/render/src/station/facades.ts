@@ -119,7 +119,7 @@ function segments(
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
       const id = (wall.rooms[0] ?? wall.rooms[1])!,
         room = station.rooms.get(id)!;
-      if (wall.kind === "curtain" && skip.has(id)) continue;
+      if (room.within || (wall.kind === "curtain" && skip.has(id))) continue;
       const outside = wall.rooms[0] === undefined,
         [from, to] = outside ? [wall.b, wall.a] : [wall.a, wall.b];
       const low = openBelow(wall, id),
@@ -479,6 +479,7 @@ export function stationFronts(
           length,
         ),
         people,
+        plain: station.plan.home,
         glassCorners: [
           !!previous && corners.get(previous)!.kind === "glass",
           corner?.kind === "glass",

@@ -235,7 +235,9 @@ function* printSteps(
     const own = {
       kind: "room",
       code: shortCode(room),
-      name: room.name,
+      // The hangar of a home says whose it is.
+      name:
+        plan.home && room.id.startsWith("own-hangar") ? plan.name : room.name,
       medical: isMedicalLetter(
         plan.districts.find(({ id }) => id === room.district)!.letter,
       ),
@@ -327,7 +329,7 @@ function* printSteps(
       const [from, to] = [-1, 1].map(
         (side) => mine.at[axis] + side * (mine.width / 2),
       ) as [number, number];
-      if (room.access === "public")
+      if (room.access === "public" && !plan.home)
         open
           .filter(([a, b]) => b <= from || a >= to)
           .some((s) =>
@@ -380,9 +382,25 @@ export interface RoofPrint {
   width: number;
   depth: number;
   text: string;
+  /** Without the badge of the station: a home has none. */
+  bare?: boolean;
 }
 /** Letters on a roof keep this far from its edge. */
 const ROOF_EDGE_M = 2;
+/** Half the depth that a line on the roof of a home may take, its edges included. */
+const HOME_LINE_M = 6;
+/** Owners give long names too: smaller letters are better than none. */
+const HOME_CAP_M = 0.5;
+/** A long name on two lines, broken at the space nearest to its middle. */
+function nameLines(name: string): string[] {
+  const middle = name.length / 2,
+    [at] = [...name.matchAll(/ /g)]
+      .map(({ index }) => index)
+      .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+  return name.length > 12 && at !== undefined
+    ? [name.slice(0, at), name.slice(at + 1)]
+    : [name];
+}
 /** Letter height that reads from normal flight distance. */
 export const ROOF_CAP_M = { least: 3, most: 15 } as const;
 
@@ -472,11 +490,12 @@ export function stationRoofPrints(
     room: StationRoom,
     free: readonly StationRect[],
     extra: number,
+    least: number = ROOF_CAP_M.least,
   ) => {
     const best = free
       .map((f) => fit(text, f, extra))
       .sort((a, b) => b.cap - a.cap)[0];
-    if (!best || best.cap < ROOF_CAP_M.least) return false;
+    if (!best || best.cap < least) return false;
     out.push({
       id,
       kind,
@@ -485,6 +504,7 @@ export function stationRoofPrints(
       storeys: room.storeys,
       room: room.id,
       text,
+      ...(plan.home && { bare: true }),
       ...best,
     });
     return true;
@@ -493,6 +513,36 @@ export function stationRoofPrints(
   for (const berth of plan.berths) {
     if (berth.kind !== "pad") continue;
     const roof = roofs.find((r) => r.room.id === berth.room)!;
+    if (plan.home) {
+      // A home is read by its name; the number of its only pad stands small beside the mouth. Every
+      // line has two whole rows of roof plates, counted from the middle of the roof.
+      const [x0, y0, x1, y1] = roof.room.rect,
+        middle = (y0 + y1) / 2,
+        row = (at: number, to: number): StationRect[] => [
+          [x0, middle + at - HOME_LINE_M, to, middle + at + HOME_LINE_M],
+        ],
+        lines = nameLines(plan.name.toUpperCase());
+      lines.forEach((line, i) =>
+        add(
+          "name",
+          i ? `roof/name-${i}` : "roof/name",
+          line,
+          roof.room,
+          row(lines.length === 1 ? 8 : 12 - 8 * i, x1),
+          0,
+          HOME_CAP_M,
+        ),
+      );
+      add(
+        "berth",
+        `roof/${berth.id}`,
+        berth.id,
+        roof.room,
+        row(-11.4, x0 + 14),
+        0,
+      );
+      return out;
+    }
     if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
       numbered.add(berth.room);
   }

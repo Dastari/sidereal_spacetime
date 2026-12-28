@@ -112,6 +112,8 @@ export interface StationRoom {
   /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
    * in the files of the game, so this keeps a room out of what the game says, not out of its files. */
   secret?: boolean;
+  /** Stands inside the hull that the station is built onto: it has no walls or roof of its own outside. */
+  within?: true;
   storeys: number;
   /** Glass in the outer walls. Every other outer wall is plate. */
   outer?: StationOuterEdge[];
@@ -318,6 +320,8 @@ export interface StationRock {
   heaps?: StationRockSpot[];
   lamps?: StationRockLamp[];
 }
+/** In the text of a sign: the name of this one station, not of its plan. */
+export const STATION_NAME = "{station}";
 export interface StationPlan {
   /** Finish of the plant and lifting gear. Omitted on the original stations. */
   plantTechnology?: Technology;
@@ -327,6 +331,9 @@ export interface StationPlan {
   /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
   baseRevision?: number;
   name: string;
+  /** A player built it: plain walls outside, and the name that its owner gave it on the roof and
+   * wherever a sign says `STATION_NAME`. */
+  home?: true;
   /** The look of its screens and signs. A room or a device may differ. */
   screenTheme?: ScreenTheme;
   /** The look of its camera pictures, when it is not the one of its faction. */

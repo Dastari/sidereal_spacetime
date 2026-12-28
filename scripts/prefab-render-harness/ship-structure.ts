@@ -463,6 +463,17 @@ void (async () => {
         });
     };
   doors(open * 0.7, params.has("open"));
+  // `bow`: a station core with its landing pad; `bow=open`: somebody stands at that door.
+  const bow = params.get("bow");
+  if (bow !== null)
+    for (const ship of all) {
+      ship.setBowDoor?.(true);
+      ship.updateDoors({
+        dt: 1,
+        nowMs: 0,
+        actors: bow === "open" ? [{ x: 2, y: 6.2 }] : [],
+      });
+    }
   // `gear=0.6`: struts and stairs that far out; `gear=1` stands. `pad`: a plain floor of
   // metre tiles under it. `__kit.gear(out, load, stairs)` moves them.
   const landing = params.has("gear")
