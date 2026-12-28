@@ -94,6 +94,7 @@ import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
 import { tintCabinBounce } from "./orbital-bounce";
+import { deckLampWalls } from "../lamp-walls";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { instanceRepeatedJoints } from "./instanced-joints";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
@@ -487,6 +488,12 @@ export async function buildAuthoredTemplateView(
       previous?.banks.some((b) => b.room !== undefined));
   const loose = split && new Set<(typeof rows)[number]>(objectRows);
   const cells = doc.rooms.filter((r) => r.deck === level);
+  const walls = options.exteriorOnly
+    ? undefined
+    : deckLampWalls(
+        plan.interiors.find((d) => d.deck === level),
+        origin,
+      );
 
   const banks: Bank[] = [],
     /** Still owned by `previous`, until this view takes its place. */
@@ -1120,7 +1127,14 @@ export async function buildAuthoredTemplateView(
           }
           instanceRepeatedJoints(loaded.meshes, parent, jointScope);
         }
-        const motion = equipment && machineryMotion(loaded.meshes, controls);
+        const motion =
+          equipment &&
+          machineryMotion(
+            loaded.meshes,
+            controls,
+            undefined,
+            tag === "deck" ? walls : undefined,
+          );
         const guns = equipment && gunLamps(loaded.meshes, controls);
         const stores = equipment && storeLights(loaded.meshes, controls);
         const observer =
@@ -1176,6 +1190,7 @@ export async function buildAuthoredTemplateView(
           plan,
           origin,
           rooms: cells,
+          walls: walls ?? [],
           controls: review?.playback ?? options.playback ?? playback(),
           lamps: bank.structure?.cabinLamps,
         },

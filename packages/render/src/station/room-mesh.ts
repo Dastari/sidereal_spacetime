@@ -34,12 +34,14 @@ import { overheadRows } from "../gantry-rows";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
+  LAMP_REACH_M,
   createStationGeometry,
   type StationGeometry,
   type StationGeometryOptions,
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { lampShadow, type LampWall } from "../lamp-walls";
 import { stationFloorShade, type StationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
 import {
@@ -423,10 +425,21 @@ export function* stationRoomSteps(
   node.parent = parent;
   node.position.y = layout.elevationM;
   let triangles = 0;
+  const walls: LampWall[] = [];
+  for (const side of layout.sides)
+    for (const { wall } of side.walls) {
+      if (wall.glass || (wall.kind !== "wall" && wall.kind !== "hull"))
+        continue;
+      walls.push([wall.a[0], -wall.a[1], wall.b[0], -wall.b[1]]);
+    }
   const lights: StationLight[] = [],
+    addLight = (light: StationLight) => {
+      light.shadow = lampShadow(walls, light.at[0], light.at[2], LAMP_REACH_M);
+      lights.push(light);
+    },
     lampsOf = (geometry: StationGeometry) => {
       for (const { at, watts, slot, row } of geometry.lamps)
-        lights.push({ at, watts, color: materials.lampColor(slot, row) });
+        addLight({ at, watts, color: materials.lampColor(slot, row) });
     };
   const finish = (
     geometry: ReturnType<typeof createStationGeometry>,
@@ -584,7 +597,7 @@ export function* stationRoomSteps(
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           const [u, v] = [(i + 0.5) / nx, (j + 0.5) / ny];
-          lights.push({
+          addLight({
             at: [
               a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v,
               CEILING_M,

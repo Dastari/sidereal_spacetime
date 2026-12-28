@@ -12,6 +12,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
+  deriveInterior,
   prefabOrigin,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -44,7 +45,9 @@ import {
   type PrefabDoorSpec,
 } from "../prefab-ship/doors";
 import { ShipSkin, shipSkinOptions } from "./skin";
-import { cabinWeight, type ShipHood } from "./ship";
+import type { ShipHood } from "./ship";
+import { cabinSources, cabinWeight } from "./ship-buffers";
+import { deckLampWalls } from "../lamp-walls";
 import { tileOf } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
 
@@ -192,7 +195,13 @@ export function createStructureDoors(
           view === "deck" ? STRUCTURE_CUT : undefined,
         ),
       ),
-      near = (room: string) => lamps.filter(({ zone }) => zone === room);
+      sources = cabinSources(
+        options.exteriorOnly
+          ? []
+          : deckLampWalls(deriveInterior(doc, 0, catalog), [ox, oy]),
+        [ox, oy],
+        lamps,
+      );
     for (const layer of layers) {
       const id = layer.run!.slice("door:".length),
         list = byDoor.get(id);
@@ -247,7 +256,7 @@ export function createStructureDoors(
           colour,
           room: layer.zone,
           light: cabinWeight(
-            near(layer.zone),
+            sources.get(layer.zone) ?? [],
             [
               oy - frame.y - u * s - across * c,
               (v0 + v1) / 2,
