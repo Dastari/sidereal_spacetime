@@ -158,6 +158,7 @@ import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migratio
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
+import * as roster from "./roster-arrival";
 import { crewWork } from "./crew-work-tables";
 import * as crewCarryRules from "./crew-carry";
 import { crewCarry, crewCarryStep } from "./crew-carry-tables";
@@ -1358,6 +1359,7 @@ const db = schema(
     chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
+    rosterArrival: roster.rosterArrival,
     stationSeen: crewPasses.stationSeen,
     crewLook: crewLooks.crewLook,
     crewDeed: crewLooks.crewDeed,
@@ -1841,6 +1843,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const arriveFromRoster = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(roster.arriveFromRoster),
+);
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
   const clean = plainText(name);

@@ -5,6 +5,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { saveCharacter } from "./character-place";
 import {
+  arriveFromRoster,
   operatorPlaceFactoryLine,
   operatorPlaceStation,
   operatorSetCrewPasses,
@@ -911,4 +912,39 @@ test("a crowded arrival reads occupied points once and the next search sees the 
       Math.hypot(next.localX - back.localX, next.localY - back.localY),
     ).toBeGreaterThanOrEqual(0.8);
   });
+});
+
+test("a neighbour sees the same arrival through a room pass and loses it with sight", () => {
+  const w = visitor(),
+    { harness, operatorAuth, view } = w;
+  const other = w.connectDevPlayer("crew-arrival");
+  const { characterId } = w.enterPlayer(other, "Bob");
+  w.stepWorldTicks(2);
+  const place = (room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      expect(placeInStationRoom(ctx, characterId, stationId, room)).toBe(true),
+    );
+  place("general");
+  const pass = JSON.parse(show("ownCrewPass", view()))[0].pass;
+  const shared = () =>
+    (
+      roomEffects as unknown as (
+        ctx: object,
+        args: { pass: string },
+      ) => object[]
+    )({ db: harness.db }, { pass });
+  const personal = () => JSON.parse(show("visibleActiveEffects", view()));
+  expect(personal()).toEqual([]);
+  harness.withReducerTx(other.auth, (ctx) =>
+    arriveFromRoster(ctx, { characterId }),
+  );
+  expect(personal()).toMatchObject([
+    { targetId: characterId, effect: "arrival" },
+  ]);
+  expect(shared()).toMatchObject([
+    { targetId: characterId, effect: "arrival" },
+  ]);
+  place("factory");
+  expect(personal()).toEqual([]);
+  expect(shared()).toEqual([]);
 });

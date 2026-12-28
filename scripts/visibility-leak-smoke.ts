@@ -192,6 +192,7 @@ const PRIVATE_TABLES = [
   "area_pass_switch",
   "crew_pass_switch",
   "crew_ready",
+  "roster_arrival",
   "crew_pass_group",
   "crew_spot",
   "crew_spot_room",

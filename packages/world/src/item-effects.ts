@@ -27,13 +27,16 @@ export const effectsOfItem = (db: Db["db"], itemId: string): ItemEffect[] => {
   const row = db.itemEffect?.itemId.find(itemId);
   return row ? readEffects(row.effectsJson) : [];
 };
-export const activeOn = (db: Db["db"], targetId: string, effect: ItemEffect) =>
-  db.activeEffect?.id.find(`${targetId}|${effect}`) ?? undefined;
+export const activeOn = (
+  db: Db["db"],
+  targetId: string,
+  effect: ItemEffect | "arrival",
+) => db.activeEffect?.id.find(`${targetId}|${effect}`) ?? undefined;
 
 /** Start an effect, unless it is at work or has to pause. */
 export function startEffect(
   ctx: Db,
-  effect: ItemEffect,
+  effect: ItemEffect | "arrival",
   target: { id: string; drone: boolean },
   source: { id: string; weaponId: string },
   for_: {
