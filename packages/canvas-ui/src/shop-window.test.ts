@@ -934,6 +934,7 @@ it.each([
   f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
   f.paint();
   expect(drawn.join(" ")).toContain(hint);
+  if (id === "repair-drone") expect(drawn.join(" ")).not.toContain("+0 more");
 });
 
 it("shows delivery-specific gun advice without blocking a stock purchase", () => {
