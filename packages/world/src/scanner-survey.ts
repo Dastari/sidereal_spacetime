@@ -6,7 +6,7 @@ import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
 import { shipsBelow, shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { areaRulesReader } from "./zones";
-import { STEP_MICROS } from "./world-clock";
+import { stepStarts } from "./world-clock";
 import type { readShipArmament } from "./ship-mount-activation";
 import type { currentShipPower } from "./ship-power";
 import type { signalsFor } from "./scanner-signals";
@@ -91,21 +91,14 @@ export function flightSurvey(
   };
 }
 
-const SURVEY_STEPS = Number(1_000_000n / STEP_MICROS);
 const COHORTS = 4;
-const PERIOD = SURVEY_STEPS / COHORTS;
-export const surveyStep = (step: number) => step % PERIOD === 0;
+const PERIOD = 1_000_000n / BigInt(COHORTS);
+export const surveyStep = (now: bigint) => stepStarts(now, PERIOD);
 /** Split each second into four groups of receivers sharing one cell index.
  * Keep each receiver in the same group when the map opens, adding a
- * reading on intervening seconds. Slow steps never skip a group. */
-export function dueForSurvey(
-  shipId: string,
-  completedSteps: number,
-  seconds = 1,
-) {
+ * reading on intervening seconds. A late step covers every group due. */
+export function dueForSurvey(shipId: string, now: bigint, seconds = 1) {
   const group = parseInt(shipId.slice(-4), 16) || 0;
-  return (
-    (group % (COHORTS * seconds)) * PERIOD ===
-    completedSteps % (SURVEY_STEPS * seconds)
-  );
+  const offset = BigInt(group % (COHORTS * seconds)) * PERIOD;
+  return stepStarts(now, BigInt(seconds) * 1_000_000n, offset);
 }
