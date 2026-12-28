@@ -23,6 +23,7 @@ import {
   type StationKitRow,
 } from "../station-kit/paints";
 import { readsPackedLight } from "../packed-light";
+import { StationLamps } from "./lamp-sampling";
 import { stationIsWorks } from "./layout";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
@@ -286,6 +287,13 @@ export function createStationMaterials(
   }
   for (const [paint, row] of Object.entries(STATION_FIXED_PAINT_ROW))
     wear(paint as StationKitRow, row);
+  // Paint opacity is unused. Mark potential lamp reads once per lighting state.
+  // Sag and screen damage can only dim a lit texel.
+  function markLamps(paints: Uint8Array, lamps: Uint8Array) {
+    for (let i = 0; i < BLOCK; i += 4)
+      paints[i + 3] = lamps[i] || lamps[i + 1] || lamps[i + 2] ? 255 : 0;
+  }
+  markLamps(albedo, emissive);
   for (let block = 1; block < STATION_TABLE_BLOCKS; block++)
     for (const data of [albedo, emissive, finish])
       data.copyWithin(block * BLOCK, 0, BLOCK);
@@ -308,6 +316,7 @@ export function createStationMaterials(
     lamps = table(emissive, "station-lamps"),
     surface = table(finish, "station-finish");
   const solid = readsPackedLight(new PBRMaterial("station-solid", scene));
+  new StationLamps(solid);
   solid.albedoTexture = colors;
   solid.emissiveTexture = lamps;
   solid.emissiveColor = Color3.White();
@@ -378,6 +387,7 @@ export function createStationMaterials(
         }
       });
     }
+    markLamps(block.albedo, block.emissive);
     return block;
   }
   const lit = new Map<string, StationLighting>();
@@ -450,6 +460,9 @@ export function createStationMaterials(
       share = tone?.in ?? 0,
       red = share * (tone?.level ?? 0);
     for (let texel = 0; texel < BLOCK; texel += 4) {
+      // The pulse can light every paint, even if the first beat is dark.
+      // Subsequent beats upload only the lamps.
+      albedo[at + texel + 3] = share > 0 ? 255 : own.albedo[texel + 3]!;
       const column = (texel / 4) % COLUMNS,
         line = ALARM_COLUMNS.find(([slot]) => slot === column)?.[1],
         lamp = GLOWING.has(STATION_SLOTS[column]!);
@@ -519,6 +532,9 @@ export function createStationMaterials(
       for (const at of blocksOf(section)) {
         albedo.set(block.albedo, at * BLOCK);
         emissive.set(block.emissive, at * BLOCK);
+        // A power change during an alarm can precede a lamp-only pulse.
+        if (alarmed.has(section) && turned > 0)
+          for (let i = 3; i < BLOCK; i += 4) albedo[at * BLOCK + i] = 255;
       }
       send();
     },
