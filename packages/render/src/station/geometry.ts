@@ -229,6 +229,8 @@ export interface StationWallCullPlane {
   maxZ: number;
 }
 export interface StationGeometryOptions {
+  /** Opaque interior floors can hide their recessed backing with the deck surface. */
+  floorBackingLast?: boolean;
   /** Fixed lenses, in renderer axes relative to the deck. For opaque camera-only geometry. */
   lenses?: readonly Point3[];
   /** Skip flat downward-facing triangles (ny < -0.99) on single-sided interior solid geometry. */
@@ -291,6 +293,26 @@ export function createStationGeometry(
         Math.fround(colors[atColor + 1]!),
         Math.fround(colors[atColor + 2]!),
       );
+    }
+    // The solid sheet under a grate still shows through its holes. Keep every
+    // triangle and let the depth test reject the covered parts of the sheet.
+    // Keep any edges that reach the backing with it. The 2 cm cut is below
+    // the surface grooves and above the broad sheet at -3 cm.
+    if (options.floorBackingLast) {
+      const backing: number[] = [];
+      let next = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        if (i && i % 3072 === 0) yield;
+        const a = index[i]!, b = index[i + 1]!, c = index[i + 2]!;
+        if (Math.min(points[a * 3 + 1]!, points[b * 3 + 1]!, points[c * 3 + 1]!) < -0.02) {
+          backing.push(a, b, c);
+        } else {
+          index[next++] = a;
+          index[next++] = b;
+          index[next++] = c;
+        }
+      }
+      index.set(backing, next);
     }
     data.positions = points;
     data.normals = directions;

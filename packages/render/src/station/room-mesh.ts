@@ -559,7 +559,10 @@ export function* stationRoomSteps(
     far: boolean,
     collectLights: boolean,
   ): Generator<void, { base: StationGeometry; curtains?: StationGeometry }> {
-    const base = createStationGeometry(row, interiorSolidOpts);
+    const base = createStationGeometry(row, {
+      ...interiorSolidOpts,
+      floorBackingLast: !fromSpace,
+    });
     const curtains = collectLights ? createStationGeometry(row) : undefined;
     for (const floor of layout.room.drawnFloors) {
       yield;

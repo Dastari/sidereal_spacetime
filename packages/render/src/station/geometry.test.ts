@@ -33,3 +33,28 @@ it("packs the light of a large part before creating a mesh, with byte-identical 
     engine.dispose();
   }
 });
+
+it("draws the walking surface before the backing without removing the sheet visible through gaps", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const build = (floorBackingLast: boolean) => {
+      const floor = createStationGeometry(0, { floorBackingLast });
+      floor.plate("metal", [[0,0],[2,0],[2,1],[0,1]], -0.03);
+      floor.plate("primary", [[0,0],[1,0],[1,1],[0,1]], 0);
+      floor.plate("trim", [[0,0],[1,0],[1,1],[0,1]], 0.002);
+      return floor.buildParts("floor", scene);
+    };
+    const before = build(false), after = build(true);
+    expect(before).toHaveLength(1);
+    expect(after).toHaveLength(1);
+    const first = before[0]!, last = after[0]!;
+    const original = Array.from(first.getIndices()!);
+    expect(original).toHaveLength(18);
+    expect(last.getVerticesData("position")).toEqual(first.getVerticesData("position"));
+    expect(last.getVerticesData("uv2")).toEqual(first.getVerticesData("uv2"));
+    expect(Array.from(last.getIndices()!)).toEqual([...original.slice(6), ...original.slice(0,6)]);
+  } finally {
+    engine.dispose();
+  }
+});
