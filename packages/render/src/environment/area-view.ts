@@ -8,6 +8,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { shaderBudget } from "../shader-budget";
 import { spaceVista, type MovingSky } from "@sidereal/content/environment";
 import {
   createAmbienceGlide,
@@ -170,6 +171,11 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     from = new Vector3(),
     axes = createViewAxes(),
     stone = rockPlace(scene);
+  const budget = shaderBudget(scene);
+  const density = new WeakMap<
+    SpaceRegion,
+    ReturnType<typeof prepareFogDensity>
+  >();
   const picture = () => (noise ??= createAreaNoise(scene));
   const theSky = () => (sky ??= createAreaSky(scene, root, picture()));
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
@@ -371,9 +377,39 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     );
   }
   return {
-    prepareArrival(next: SpaceRegion, motion: FogMotion) {
-      if (!warmed && hasAmbience(next)) prepare(motion);
-      return warmed || !hasAmbience(next);
+    prepareArrival(
+      next: SpaceRegion,
+      motion: FogMotion,
+      destination: { x: number; y: number },
+    ) {
+      if (!hasAmbience(next)) return true;
+      if (budget.due()) return false;
+      const started = performance.now();
+      try {
+        // A clear system may have warmed the static sky, but still have no
+        // moving fog. Never activate, advance or show that flow from a preview.
+        if (motion !== "off") {
+          let at = density.get(next);
+          if (!at) density.set(next, (at = prepareFogDensity(next)));
+          if (at({ x: destination.x, y: destination.y, height: 0 }) > 0.002) {
+            if (!noise) {
+              picture();
+              return false;
+            }
+            if (!stream) {
+              theStream();
+              return false;
+            }
+            if (!stream.ready() || budget.built()) return false;
+            const flow = theFlow(motion);
+            if (flow && !flow.failed && !flow.ready()) return false;
+          }
+        }
+        if (!warmed) prepare(motion);
+        return warmed;
+      } finally {
+        budget.charge(started);
+      }
     },
     bindLens(
       material: import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial,

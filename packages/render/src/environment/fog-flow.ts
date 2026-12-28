@@ -7,6 +7,7 @@
  * spreads, whirls keep turning, and all of it closes again in the time the field asks for. What is drawn
  * reads the shift to bend its pattern and the thickness to open and heap it (`area-fog.ts`, `fog-stream.ts`).
  */
+import { shaderBudget } from "../shader-budget";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
   EffectRenderer,
@@ -207,39 +208,81 @@ export function createFogFlow(
     // An integer multiple of the grid keeps fine threads fixed as the grid scrolls.
     sheet = picture("sheet", motion === "full" ? 768 : 512);
   let failed = false;
+  const budget = shaderBudget(scene);
   const wrap = (
     name: string,
     fragmentShader: string,
     uniforms: string[],
     samplers: string[],
-  ) =>
-    new EffectWrapper({
-      engine,
-      name,
-      fragmentShader,
-      uniforms,
-      samplers,
-      onError: (_effect, errors) => {
-        failed = true;
-        console.warn(`The fog stands still: ${name}`, errors);
+    apply: (effect: EffectWrapper["effect"]) => void,
+  ) => {
+    let pass: EffectWrapper | undefined;
+    return {
+      ready() {
+        if (pass) return pass.isReady();
+        if (budget.due()) return false;
+        // A wrapper also installs context restore and disposal hooks. Create
+        // it with its program so a cancelled arrival can always release it.
+        const started = performance.now();
+        const wrapper = new EffectWrapper({
+          engine,
+          name,
+          fragmentShader,
+          uniforms,
+          samplers,
+          onError: (_effect, errors) => {
+            failed = true;
+            console.warn(`The fog stands still: ${name}`, errors);
+          },
+        });
+        wrapper.onApplyObservable.add(() => apply(wrapper.effect));
+        pass = wrapper;
+        budget.charge(started);
+        return false;
       },
-    });
+      render(target: ReturnType<typeof picture>) {
+        if (pass) renderer.render(pass, target);
+      },
+      dispose() {
+        pass?.dispose();
+      },
+    };
+  };
   const renderer = new EffectRenderer(engine),
     speeds = wrap(
       ...(["fogFlowSpeed", flowSpeedFragment] as const),
       ["field", "moved", "sources", "ways", "gusts"],
       ["speedWas", "bodyWas", "areaNoise"],
+      (effect) => {
+        share(effect);
+        effect.setVector4("ways", ways);
+        effect.setVector4("gusts", gusts);
+        effect.setTexture("areaNoise", noise);
+        effect.setTexture("speedWas", speed[0]);
+        effect.setTexture("bodyWas", body[0]);
+      },
     ),
     bodies = wrap(
       ...(["fogFlowBody", flowBodyFragment] as const),
       ["field", "moved", "sources", "heals"],
       ["speedNow", "bodyWas"],
+      (effect) => {
+        share(effect);
+        effect.setVector4("heals", heals);
+        effect.setTexture("speedNow", speed[1]);
+        effect.setTexture("bodyWas", body[0]);
+      },
     ),
     blend = wrap(
       "fogFlowBlend",
       flowBlendFragment,
       ["blendAt"],
       ["bodyWas", "bodyNow"],
+      (effect) => {
+        effect.setVector4("blendAt", blendAt);
+        effect.setTexture("bodyWas", body[1]);
+        effect.setTexture("bodyNow", body[0]);
+      },
     );
   const packed = new Float32Array(FOG_SOURCES * 12),
     blendAt = new Vector4(),
@@ -260,29 +303,9 @@ export function createFogFlow(
     effect.setVector4("moved", moved);
     effect.setFloatArray4("sources", packed);
   };
-  speeds.onApplyObservable.add(() => {
-    const { effect } = speeds;
-    share(effect);
-    effect.setVector4("ways", ways);
-    effect.setVector4("gusts", gusts);
-    effect.setTexture("areaNoise", noise);
-    effect.setTexture("speedWas", speed[0]);
-    effect.setTexture("bodyWas", body[0]);
-  });
-  bodies.onApplyObservable.add(() => {
-    const { effect } = bodies;
-    share(effect);
-    effect.setVector4("heals", heals);
-    effect.setTexture("speedNow", speed[1]);
-    effect.setTexture("bodyWas", body[0]);
-  });
-  blend.onApplyObservable.add(() => {
-    blend.effect.setVector4("blendAt", blendAt);
-    blend.effect.setTexture("bodyWas", body[1]);
-    blend.effect.setTexture("bodyNow", body[0]);
-  });
+  // The first cloud used to start all three programs together.
   const ready = () =>
-    !failed && speeds.isReady() && bodies.isReady() && blend.isReady();
+    !failed && speeds.ready() && bodies.ready() && blend.ready();
   function step(now: FogFlowNow) {
     const next = flowPlace(now.x, now.y, points);
     moved.x = (next.cx - cx) / points;
@@ -332,8 +355,8 @@ export function createFogFlow(
       leftAfter(FLOW_STEP_S, heal * 0.8),
       0,
     );
-    renderer.render(speeds, speed[1]);
-    renderer.render(bodies, body[1]);
+    speeds.render(speed[1]);
+    bodies.render(body[1]);
     speed = [speed[1], speed[0]];
     body = [body[1], body[0]];
   }
@@ -359,7 +382,7 @@ export function createFogFlow(
         field.w ? owed / FLOW_STEP_S : 1,
         1 / points,
       );
-      renderer.render(blend, blended);
+      blend.render(blended);
       return true;
     },
     /** Out of the fog: the next one begins at rest. */

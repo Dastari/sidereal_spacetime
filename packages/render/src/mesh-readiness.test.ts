@@ -216,3 +216,23 @@ test("a waiting exit gets the next turn before combat and background work", () =
   frame++;
   expect(budget.due("background")).toBe(false);
 });
+
+test("an idle drive asks for the thin vapour variant without leaving any copies drawn", async () => {
+  const { visible } = fixture();
+  const observed: boolean[] = [];
+  const check = vi.spyOn(visible, "isReady").mockImplementation(() => {
+    observed.push(visible.hasThinInstances);
+    return true;
+  });
+  expect(visible.hasThinInstances).toBe(false);
+  await buildShadersAhead(
+    [visible],
+    async () => {},
+    () => true,
+    "thin",
+  );
+  expect(check).toHaveBeenCalledExactlyOnceWith(true, true);
+  expect(observed).toEqual([true]);
+  expect(visible.hasThinInstances).toBe(false);
+  expect(visible.isEnabled()).toBe(false);
+});

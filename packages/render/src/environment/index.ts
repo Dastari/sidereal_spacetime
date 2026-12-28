@@ -814,7 +814,8 @@ export function createSpaceEnvironment(
         if (performance.now() >= until) return false;
       }
       if (!next) return true;
-      const skyReady = !next.region || area.prepareArrival(next.region, motion);
+      const skyReady =
+        !next.region || area.prepareArrival(next.region, motion, next);
       const scale =
         scene.getEngine().getRenderHeight() /
         (2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));

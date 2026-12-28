@@ -130,10 +130,20 @@ function warm(scene: Scene, mesh: AbstractMesh) {
   }
 }
 
-const isReady = (mesh: AbstractMesh, copied: boolean) =>
-  copied && mesh instanceof Mesh
-    ? mesh.isReady(true, true)
-    : mesh.isReady(true);
+function isReady(mesh: AbstractMesh, copied: boolean | "thin") {
+  if (!copied || !(mesh instanceof Mesh)) return mesh.isReady(true);
+  if (copied !== "thin" || mesh.hasThinInstances)
+    return mesh.isReady(true, true);
+  // An idle drive has zero vapour instances. Babylon keys THIN_INSTANCES
+  // on the count as well as the instance buffers. Restore it before drawing.
+  const previous = mesh.forcedInstanceCount;
+  try {
+    mesh.forcedInstanceCount = 1;
+    return mesh.isReady(true, true);
+  } finally {
+    mesh.forcedInstanceCount = previous;
+  }
+}
 /** Builds the shaders of meshes that will be shown, one new shader in a picture for the whole scene. The
  * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most.
  * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet. */
@@ -141,7 +151,7 @@ export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
   current: () => boolean,
-  copied = false,
+  copied: boolean | "thin" = false,
   warmDraw = false,
   priority: ShaderPriority = "next",
 ) {
