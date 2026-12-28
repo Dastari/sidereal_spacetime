@@ -55,6 +55,20 @@ describe("freight window", () => {
     f.click("freight-store");
     expect(f.actions.store).toHaveBeenCalledExactlyOnceWith(crate);
   });
+  it("keeps confirmation and cancel in view below a long manifest", () => {
+    const f = open(
+      { crates: [{ ...crate, goods: Array(24).fill(crate.goods[0]) }] },
+      [960, 540],
+    );
+    f.click("freight-unload");
+    f.paint();
+    for (const id of ["freight-store", "freight-back"]) {
+      const { rect } = f.find(id);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(540);
+    }
+    f.click("freight-store");
+    expect(f.actions.store).toHaveBeenCalledOnce();
+  });
   it("offers only eligible crates even when nothing is waiting", () => {
     const f = open({
       goods: [],
