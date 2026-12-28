@@ -742,6 +742,17 @@ describe("Slice 1 Part 2: dedicated unequip + hotbar consumables", () => {
       shotSequence: 1n,
       lastShotAngle: 0,
     });
+    // Moved to another place, it changes places with what lies there.
+    const lay = (slot: number, itemId: string) =>
+      assignHotbar(f.ctx, {
+        ...{ slot, itemId, expectedRevision: s.rev(ownerId) },
+        operationId: `lay-${slot}-${itemId}`,
+      });
+    lay(2, sidearmMag.id);
+    lay(2, pistol.id);
+    expect(onBar().slice(0, 3)).toEqual([sidearmMag.id, "", pistol.id]);
+    lay(0, pistol.id);
+    lay(2, "");
     // Power cell refuses ballistic pistol even when activated from hotbar
     assignHotbar(f.ctx, {
       slot: 2,
