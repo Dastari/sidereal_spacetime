@@ -21,7 +21,7 @@ export function stationWornPieces(
     from[Math.floor(random() * from.length)]!;
   return {
     ready: () => kit.has("worn.rib") && kit.has("worn.floor.grate.1"),
-    wall(sink, { length, low, rock, seed, far }) {
+    wall(sink, { length, low, rock, ribs, seed, far }) {
       const random = kitRandom(seed),
         name = rock ? "worn.rock" : "worn.plate",
         lod = far ? 1 : 0,
@@ -44,17 +44,12 @@ export function stationWornPieces(
         at += n;
       }
       if (!rock || length < 2) return;
-      const ribs = Math.max(1, Math.ceil(length / RIB_M));
-      for (let i = 0; i < ribs; i++)
-        kit.stamp(
-          sink,
-          low ? "worn.rib.low" : "worn.rib",
-          ((i + 0.5) * length) / ribs,
-          0,
-          0,
-          Math.PI,
-          { lod },
-        );
+      const even = Math.max(1, Math.ceil(length / RIB_M));
+      for (const at of ribs ??
+        Array.from({ length: even }, (_, i) => ((i + 0.5) * length) / even))
+        kit.stamp(sink, low ? "worn.rib.low" : "worn.rib", at, 0, 0, Math.PI, {
+          lod,
+        });
     },
     floor(sink, { w, d, grate, seed, far }) {
       const random = kitRandom(seed),

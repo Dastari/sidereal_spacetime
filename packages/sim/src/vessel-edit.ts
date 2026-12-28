@@ -4367,6 +4367,29 @@ function doorApproachForSide(
     : [x - depth, y + inset, x, y + 1 - inset];
 }
 
+/** What stands where the door to the next room would open, by name, so that somebody can move it. */
+function doorwayText(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  blockers: ReadonlySet<string>,
+) {
+  const pieces = vesselPieces(doc, catalog),
+    names = [
+      ...new Set(
+        [...blockers].flatMap((id) => {
+          if (id.startsWith("cargo:")) return ["The cargo grid"];
+          const piece = pieces.find((p) => p.id === id);
+          return piece ? [piece.name] : [];
+        }),
+      ),
+    ];
+  return names.length === 1
+    ? `${names[0]} in the neighbouring room blocks the doorway`
+    : names.length === 2
+      ? `${names[0]} and ${names[1]} in the neighbouring room block the doorway`
+      : "The things along this wall of the neighbouring room block the doorway";
+}
+
 function roomAnalysisOf(
   doc: ShipPrefabDocumentV1,
   catalog: Catalog,
@@ -4640,6 +4663,7 @@ function checkRoomPlacement(
 
   // Scan the perimeter for valid 1 m shared walls with adjacent rooms for an automatic door.
   let touchedAnyNonAirlock = false;
+  const blockers = new Set<string>();
   let blockedBySelfOnly = false;
   let touchedAirlockOnly = false;
   interface DoorCandidate {
@@ -4673,13 +4697,13 @@ function checkRoomPlacement(
     if (!ignoreRoomId && a.edgeKeys.has(unitEdgeKey(sa, sb))) return;
     const outApproach = doorApproachForSide(sa, sb, outsideCell);
     const neighborBlockers = a.blockedCells.get(outKey);
-    if (
-      neighborBlockers?.some(
-        (b) =>
-          b.roomId !== ignoreRoomId && planRectsOverlap(b.rect, outApproach),
-      )
-    )
+    const inTheWay = neighborBlockers?.find(
+      (b) => b.roomId !== ignoreRoomId && planRectsOverlap(b.rect, outApproach),
+    );
+    if (inTheWay) {
+      blockers.add(inTheWay.id);
       return;
+    }
     const inApproach = doorApproachForSide(sa, sb, insideCell);
     if (ownObstacles.some((obs) => planRectsOverlap(obs, inApproach))) {
       blockedBySelfOnly = true;
@@ -4733,7 +4757,7 @@ function checkRoomPlacement(
           : touchedAnyNonAirlock
             ? {
                 code: "room.door-blocked",
-                text: "Something in the neighbouring room blocks the doorway",
+                text: doorwayText(doc, catalog, blockers),
               }
             : touchedAirlockOnly
               ? {

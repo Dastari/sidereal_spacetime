@@ -30,6 +30,7 @@ import {
 } from "./ship-build";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { payFromCrates } from "./building-metal";
+import { addToCrate } from "./factory-lines";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -166,6 +167,16 @@ function stow(definitionId: string, containerId: string) {
     expectedDestinationRevision: scope.revision,
     expectedCharacterRevision: revision(owner),
   });
+}
+/** All units of a product, by what the pins of its stacks say. */
+function madeOf(definitionId: string) {
+  const sum: Bill = {};
+  for (const item of db().inventoryItem.iter()) {
+    if (item.definitionId !== definitionId) continue;
+    const { source } = db().inventoryItemPin.itemId.find(item.id)!;
+    sum[source] = (sum[source] ?? 0) + (item.quantity ?? 1);
+  }
+  return sum;
 }
 /** A cargo crate of the player on the cargo grid (#1241), at a place in metres of the ship. */
 function deckCrate(at: [number, number]) {
@@ -1148,13 +1159,94 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
   pass(20_000_000n);
   const crate = deckCrate([9, -2]);
   build([{ do: "take", x: 1, y: 5 }]);
-  const allIngots = [...db().inventoryItem.iter()].filter(
-    (i) => i.definitionId === "iron-ingot",
-  );
-  expect(allIngots.length).toBeGreaterThan(0);
-  for (const item of allIngots)
-    expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe("crafted");
+  // The metal that the machine had cost comes back as what it was.
+  expect(madeOf("iron-ingot")).toEqual({
+    crafted: 8,
+    created: BUILD_PRICES.smelter!["iron-ingot"],
+  });
   expect(holds(crate)).toBeGreaterThanOrEqual(0);
+});
+
+test("bought metal in a machine is not the work of the player when the line also makes that metal (#2463)", () => {
+  strip(owner);
+  const cost = addBills([BUILD_PRICES.smelter!, BUILD_PRICES.press!]);
+  const crate = deckCrate([9, -2]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const [id, n] of Object.entries(cost))
+      addToCrate(ctx as any, crate, id, n);
+  });
+  build([SMELTER]);
+  const { id: lineId, x, y } = lineRow()!;
+  put(owner, x + 3.4, y + 5.5);
+  build([{ do: "press", x: 1.5, y: 2, turns: 1 }]);
+  give(owner, { "iron-ore": 10, "iron-ingot": 7 });
+  for (const [machineId, productId, part, units, at] of [
+    ["p1", "iron-ingot", "iron-ore", 10, 5.5],
+    ["p2", "alloy-sheet", "iron-ingot", 7, 2],
+  ] as const) {
+    put(owner, x + 3.4, y + at);
+    as(owner, "orderFactoryMachine", {
+      ...{ lineId, machineId, productId, batches: 1 },
+    });
+    as(owner, "loadFactoryMachine", {
+      ...{ lineId, machineId, productId: part, units },
+      ...operation(owner),
+    });
+  }
+  pass(20_000_000n);
+  expect(state().plants).toMatchObject({
+    p1: { output: { "iron-ingot": 8 } },
+    p2: { input: { "iron-ingot": 7 } },
+  });
+  build([
+    { do: "take", x: 1, y: 5 },
+    { do: "take", x: 1, y: 2 },
+  ]);
+  expect(lineRow()).toBeUndefined();
+  expect(madeOf("iron-ingot")).toEqual({
+    crafted: 8,
+    created: cost["iron-ingot"]! + 7,
+  });
+});
+
+test("in a backpack made goods lie apart from bought ones, and bought ones never become made (#2478)", () => {
+  strip(owner);
+  const move = (goods: Bill, source?: string) => {
+    const once = operation(owner);
+    world.harness.withReducerTx(owner.session.auth, (ctx) =>
+      transaction(ctx as any, once, "test", goods, (a) =>
+        changePack(ctx as any, a, goods, "test", source),
+      ),
+    );
+  };
+  move({ "iron-ingot": 5 }, "shop");
+  move({ "iron-ingot": 1 }, "crafted");
+  move({ "iron-ingot": 2 }, "shop");
+  move({ "iron-ingot": 3 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 7, crafted: 4 });
+  // What is bought is spent first.
+  move({ "iron-ingot": -6 });
+  expect(madeOf("iron-ingot")).toEqual({ shop: 1, crafted: 4 });
+
+  // No cell is free now: units have to share a stack, and the work of the player is the last.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const box of [
+      ...ctx.db.inventoryContainer.by_character.filter(owner.id),
+    ])
+      if (box.kind === "grid")
+        ctx.db.inventoryContainer.id.update({
+          ...{ ...box, height: 1 },
+          width: box.parentItemId ? 2 : 1,
+        });
+  });
+  move({ "copper-cathode": 1 });
+  move({ "iron-ingot": 1 }, "found");
+  move({ "iron-ingot": 1 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 2, crafted: 5 });
+  move({ "iron-ingot": -2 });
+  move({ "alloy-sheet": 1 });
+  move({ "iron-ingot": 1 }, "shop");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 6 });
 });
 
 test("every one of the six ship materials can be made from raw goods to the end on placed machines with carried items", () => {

@@ -38,7 +38,7 @@ import {
   segKey,
   unitSegments,
 } from "./commands";
-import { mirrorMount, snapHalf } from "./symmetry";
+import { mirrorMount, snapHalf } from "@sidereal/content/prefab-symmetry";
 
 type Doc = ShipPrefabDocumentV1;
 

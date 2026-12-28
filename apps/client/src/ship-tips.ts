@@ -7,6 +7,7 @@
  */
 import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
+import { liftGoodsOffers } from "./crew-carry";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -23,6 +24,7 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
+import type { HullButton } from "@sidereal/sim/structure/from-ship";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -428,12 +430,13 @@ export function shipTips(input: ShipTipsInput): {
     logic?.panels.find(({ deviceId }) => deviceId === button!.deviceId);
   if (button && panel) {
     const insideAirlock =
-      !!button.airlock &&
-      !!logic?.chambers.some(
-        (c) =>
-          c.controllerId === button.airlock!.controllerId &&
-          inChamber(c, [at.x, at.y]),
-      );
+        !!button.airlock &&
+        !!logic?.chambers.some(
+          (c) =>
+            c.controllerId === button.airlock!.controllerId &&
+            inChamber(c, [at.x, at.y]),
+        ),
+      { door } = button;
     const id = `panel:${button.deviceId}`;
     const offers = [buttonOffer(button)];
     if (input.owner) {
@@ -442,8 +445,14 @@ export function shipTips(input: ShipTipsInput): {
         .sort((a, b) => away(...a.center) - away(...b.center))[0];
       if (nearest) offers.push(manageLock(nearest.deviceId));
     }
-    add(id, "Wall button", panelBox(panel.surface), offers);
-    if (insideAirlock) {
+    add(
+      id,
+      door ? "Airlock door" : "Wall button",
+      panelBox(door ?? panel.surface),
+      offers,
+    );
+    // Behind a shut inner door it is that door one wants to open, not a crate beside it.
+    if (insideAirlock || door) {
       const entry = found.get(id);
       if (entry)
         found.set(id, {
@@ -704,6 +713,10 @@ export const groundTips = (
       name: row.quantity > 1 ? `${name} ×${row.quantity}` : name,
       box: boxAt(row.localX, row.localY, 0.2, 0, 0.25),
       offers: [
+        ...liftGoodsOffers(
+          row,
+          Math.hypot(row.localX - at.x, row.localY - at.y),
+        ),
         {
           id: "pickup",
           verb: "pick-up",
@@ -788,7 +801,7 @@ export function spaceTips(input: {
   ship: ShipPose;
   button?: NonNullable<EvaAction>;
   /** The ship with the button, and its panels. */
-  hull?: { pose: ShipPose; logic: ShipLogicModel; buttonHeight?: number };
+  hull?: { pose: ShipPose; logic: ShipLogicModel; button?: HullButton };
   hatch?: {
     id: string;
     stationId: string;
@@ -805,16 +818,25 @@ export function spaceTips(input: {
   const panel =
     button &&
     hull?.logic.panels.find(({ deviceId }) => deviceId === button.deviceId);
-  if (button && panel)
+  if (button && panel) {
+    const { height, out: off = 0 } = hull!.button ?? {},
+      { surface, normal } = panel;
     out.push({
       id: `panel:${button.deviceId}`,
       name: "Hull button",
       box: panelBox(
-        worldToShip(ship, shipToWorld(hull!.pose, panel.surface)),
-        hull!.buttonHeight,
+        worldToShip(
+          ship,
+          shipToWorld(hull!.pose, [
+            surface[0] + normal[0] * off,
+            surface[1] + normal[1] * off,
+          ]),
+        ),
+        height,
       ),
       offers: [buttonOffer(button, true)],
     });
+  }
   if (hatch)
     out.push({
       id: `hatch:${hatch.id}`,

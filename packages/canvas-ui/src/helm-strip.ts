@@ -11,12 +11,13 @@ import {
   drawStripLine,
   drawStripProgress,
   drawStripRule,
+  stripLineWidth,
   stripTone,
   stripWidths,
   type StripCell,
   type StripLine,
 } from "./kit/display/strip";
-import { drawText, nameText } from "./kit/display/text";
+import { drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { ShipHudState } from "./ship-hud";
 import { TROUBLE_ENDED_MS, type ShipTroubleState } from "./ship-trouble";
@@ -275,10 +276,20 @@ export function drawHelmStrip(
     { color: palette.blue },
   );
   const right = r.x + r.w - 12 - (list ? 18 : 0),
-    used = drawText(ui, name, inner, r.y + row / 2 - (tight ? 8 : 9.5), {
-      ...{ name: true, size: tight ? 15 : 17 },
-      width: line ? (r.w - 50) * 0.42 : right - inner,
-    });
+    size = tight ? 15 : 17,
+    // A fault with long words gets the whole row: everybody knows their own ship.
+    alone =
+      (line?.tone === "warn" || line?.tone === "danger") &&
+      stripLineWidth(ui, line) + 14 >
+        right -
+          inner -
+          Math.min((r.w - 50) * 0.42, textWidth(ui, nameText(name), size)),
+    used = alone
+      ? -12
+      : drawText(ui, name, inner, r.y + row / 2 - (tight ? 8 : 9.5), {
+          ...{ name: true, size },
+          width: line ? (r.w - 50) * 0.42 : right - inner,
+        });
   if (line)
     drawStripLine(
       ui,

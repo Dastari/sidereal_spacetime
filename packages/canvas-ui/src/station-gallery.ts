@@ -1,3 +1,8 @@
+import {
+  createRepairWindow,
+  type RepairDeskView,
+  type StationRepair,
+} from "./station-repair";
 /** Gallery samples of the station screens. Nothing is sent. */
 import { drawSlotPlan } from "./slot-plan";
 import type { Rect } from "./layout";
@@ -17,7 +22,6 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawActionRows } from "./kit/overlays/action-tip";
 import { drawCommsRows, type CommsContact } from "./comms-window";
 import {
-  drawTargetHint,
   drawTargetKind,
   drawTargetNote,
   drawTargetReadings,
@@ -27,7 +31,6 @@ import {
 import { drawNoticeMeter } from "./notice-meter";
 import {
   drawQuestOffer,
-  drawQuestNotice,
   drawQuestTracker,
   type QuestView,
   drawTalkChoice,
@@ -38,6 +41,7 @@ import {
 } from "./talk";
 import { drawHangarPanel, hangarPanelHeight } from "./hangar-panel";
 import { createResearchDesk } from "./research-desk";
+import { goalLine } from "./phone/goal";
 import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
 import {
@@ -61,7 +65,7 @@ const REWARD = {
 const quest = {
   level: 1,
   giver: "Ahmed Marrero",
-  place: "Orion Crest supplies",
+  place: "Orion Crest stores",
   parts: [],
   reward: REWARD,
   tracked: true,
@@ -489,6 +493,14 @@ const lift: KitPage = {
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
         },
         {
+          label: "The next step on a phone",
+          height: 112,
+          draw: (r) =>
+            QUESTS.forEach((q, i) =>
+              goalLine(ui, { ...r, y: r.y + i * 56, h: 52 }, q, () => {}),
+            ),
+        },
+        {
           label: "Without a quest: what one could do in space",
           height: 80,
           draw: (r) =>
@@ -505,20 +517,6 @@ const lift: KitPage = {
                 ],
               },
             ]),
-        },
-        {
-          label: "A step of a quest is done",
-          height: 100,
-          draw: (r) =>
-            drawQuestNotice(
-              ui,
-              { ...r, w: Math.min(360, r.w) },
-              {
-                title: "Step done",
-                detail: "Next: bring two medkits to the quartermaster",
-                until: Infinity,
-              },
-            ),
         },
         {
           label: "A quest offer",
@@ -947,17 +945,6 @@ const target: KitPage = {
               });
             },
           })),
-          {
-            label: "Near a place that is not selected",
-            height: 44,
-            draw: (r: Rect) =>
-              void drawTargetHint(
-                ui,
-                r,
-                { id: "", text: "Select the gate to jump" },
-                () => {},
-              ),
-          },
         ],
         308,
       ),
@@ -1004,7 +991,48 @@ const comms: KitPage = {
         308,
       ),
 };
+const MEND: StationRepair = {
+  ...{ stationId: "keystone", stationName: "Keystone", seconds: 250 },
+  ...{ repairs: 9, possible: 9, possibleCredits: 1840 },
+  ...{ affordable: 9, credits: 1840, short: [] },
+  goods: [{ name: "alloy sheet", quantity: 86 }],
+};
+const bench: KitPage = {
+  id: "bench-repair",
+  title: "Repair at the workbench",
+  create(ui) {
+    const view = (more: Partial<RepairDeskView>) =>
+      createRepairWindow(
+        () => ({
+          ...{ ship: "Wren", connected: true, pending: false },
+          ...more,
+        }),
+        { pay: () => {}, close: () => {} },
+      ).paint;
+    const [damaged, busy, whole] = [
+      view({ offer: MEND }),
+      view({ working: true }),
+      view({}),
+    ];
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "A damaged ship",
+            height: 190,
+            draw: (r) => void damaged(ui, r),
+          },
+          { label: "Paid", height: 60, draw: (r) => void busy(ui, r) },
+          { label: "A whole ship", height: 60, draw: (r) => void whole(ui, r) },
+        ],
+        420,
+      );
+  },
+};
 export const pages: readonly KitPage[] = [
+  bench,
   drones,
   arenaPrizes,
   research,

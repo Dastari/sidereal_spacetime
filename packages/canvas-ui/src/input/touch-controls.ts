@@ -229,6 +229,8 @@ export function touchHudRects(
   return {
     area,
     status,
+    /** Where the thumbs begin. */
+    crown,
     /** A phone held across: hardly any room between the top buttons and the stick. */
     low: stick.y - stick.r - top < 130 && right - left >= 200,
     /** Free from the top buttons down to the instruments. */

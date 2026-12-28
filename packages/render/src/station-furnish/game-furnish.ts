@@ -83,6 +83,32 @@ export function stationFurnishFiles(
   rooms.set(roomId, files);
   return files;
 }
+const whole = new WeakMap<CompiledStation, readonly string[]>();
+/** The files with everything that a station has in its rooms and round it: what can be seen of it from
+ * space. Each station asks for its own only (#2435). */
+export function stationFurnishFilesOf(
+  station: CompiledStation,
+): readonly string[] {
+  let files = whole.get(station);
+  if (!files) {
+    const { furnish } = station,
+      rooms = [...station.rooms.keys()];
+    files = [
+      ...new Set([
+        ...rooms.flatMap((id) => stationFurnishFiles(station, id)),
+        ...[
+          ...(furnish?.outside ?? []).map(([piece]) => piece),
+          // From afar the screens have their painted pictures.
+          ...rooms.flatMap((id) =>
+            (furnish?.rooms[id] ?? []).map(([piece]) => `picture.${piece}`),
+          ),
+        ].flatMap((piece) => FILE_OF.get(piece) ?? []),
+      ]),
+    ];
+    whole.set(station, files);
+  }
+  return files;
+}
 /** The files for everything in view from a place, with the doors shut. */
 export function stationFurnishFilesAt(
   ref: StationPlanRef,
@@ -197,6 +223,12 @@ export const stationFurnishByRoom = {
   ready: (station: CompiledStation, roomId: string) =>
     loader.ready(stationFurnishFiles(station, roomId)),
 };
+/** For the outside of stations. One can be drawn once `ready` says so. */
+export const stationFurnishOutside = {
+  pieces,
+  ready: (station: CompiledStation) =>
+    loader.ready(stationFurnishFilesOf(station)),
+};
 /** Everything, for a view that shows any room. */
 export async function stationFurnishPieces(): Promise<
   Partial<StationPieceSet>
@@ -204,6 +236,9 @@ export async function stationFurnishPieces(): Promise<
   await loader.load(STATION_FURNISH_URLS);
   return pieces;
 }
+/** Asks for every file that is still missing: 3.6 MB for all of them together (2026-12-28). */
+export const stationFurnishAhead = () =>
+  void loader.ready(STATION_FURNISH_URLS);
 export async function stationFurnishKit() {
   await loader.load(STATION_FURNISH_URLS);
   return loader.kit;

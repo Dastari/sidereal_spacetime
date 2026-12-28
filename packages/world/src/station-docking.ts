@@ -20,7 +20,7 @@ import {
 import {
   STATION_DOCKING,
   assignBerth,
-  BERTH_REFUSAL_TEXT,
+  berthRefusal,
   berthFrame,
   berthHoldsShip,
   berthOffers,
@@ -40,8 +40,8 @@ import {
   type ShipDockProfile,
   type StationMotion,
   type StationPose,
+  worldToStation,
 } from "@sidereal/sim/station-docking";
-import { landsOnPads } from "@sidereal/content/landing-pads";
 import {
   PAD,
   PAD_SECONDS,
@@ -55,10 +55,12 @@ import {
 } from "@sidereal/sim/station-berth-floor";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
+import { hatchFront } from "@sidereal/sim/station-airlock";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { inDoorwayLane, type evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { freeDeckSpot } from "./character-death";
+import { floorPastCrates } from "./crate-ways";
 import { isDead } from "./combat-damage";
 import { constructionPilotCanControl } from "./construction-pilot";
 import { constructionPilotRepository } from "./construction-pilot-authority";
@@ -308,14 +310,28 @@ function chooseBerth(
   claim: BerthClaim,
   ship: ShipDockProfile,
   radiusM: number,
+  /** Where the ship is, for the nearest. */
+  from?: { x: number; y: number },
 ): BerthFit | undefined {
+  const at = from && worldToStation(poseOf(host), [from.x, from.y]),
+    // In front of the berth: one behind a wall is not near.
+    farM = (berthId: string) => {
+      const berth = plan.berths.find(({ id }) => id === berthId);
+      if (!at || !berth) return 0;
+      const f = berthFrame(plan, berth);
+      return Math.hypot(
+        ...([0, 1] as const).map(
+          (i) => f.at[i] + f.out[i] * STATION_DOCKING.clearedM - at[i],
+        ),
+      );
+    };
   let offers = berthOffers(
     plan,
     ship,
     berthTraffic(ctx.db, host.stationId, claim.shipId),
   );
   for (;;) {
-    const berthId = assignBerth(offers, claim.wantedBerthId);
+    const berthId = assignBerth(offers, claim.wantedBerthId, farM);
     if (!berthId) return;
     const fit = fitOf(plan, { berthId }, ship);
     if (fit && !obstructed(ctx, host, fit, claim.shipId, radiusM)) return fit;
@@ -411,7 +427,7 @@ export function bringBelow(
   if (claim.kind === "pad") fail("This ship is in its own hangar already");
   if (!hangarFor(plan, shipDockingProfile(binding)))
     fail("No landing pad here takes this ship");
-  if (someoneBetween(ctx, plan, claim, binding)) fail("Someone is in its door");
+  if (!clearWay(ctx, plan, claim, binding)) fail("Someone is in its door");
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, args.shipId))
     fail("A crate is in the beams");
   zeroShipPilotInputs(ctx, args.shipId, "Brought below");
@@ -455,27 +471,8 @@ export function requestStationBerth(
   if (old && old.phase !== "hold" && old.phase !== "assigned")
     fail("Your ship is still at its berth");
   const ship = shipDockingProfile(binding);
-  const wanted = shipBerths(plan).find(({ id }) => id === args.berthId);
-  if (wanted?.kind === "cargo") {
-    if (!ship.cargoDoors?.length) fail(BERTH_REFUSAL_TEXT["no-cargo-door"]);
-  } else if (!ship.airlocks.length)
-    fail("This ship has no airlock that can open to a station");
-  if (wanted?.kind === "pad" && !landsOnPads(ship.shipClass))
-    fail(BERTH_REFUSAL_TEXT["collars-only"]);
-  const open = berthOffers(plan, ship, {
-    taken: new Set(),
-    closed: new Set(),
-  }).filter(
-    ({ berthId, kind, state }) =>
-      state !== "unfit" &&
-      (args.berthId ? berthId === args.berthId : kind !== "cargo"),
-  );
-  if (!open.length)
-    fail(
-      args.berthId
-        ? "That berth does not fit your ship"
-        : "No berth here fits your ship",
-    );
+  const refusal = berthRefusal(plan, ship, args.berthId);
+  if (refusal) fail(refusal);
   arrivalCheck(ctx, actor.id, host, motion);
   let claim = freshClaim(ctx, shipId, actor.id, host.stationId, args.berthId);
   // Asking again keeps the place in the queue.
@@ -485,6 +482,7 @@ export function requestStationBerth(
     ...([ctx, host, plan, claim] as const),
     shipDockingProfile(binding),
     binding.eva.radiusM,
+    motion,
   );
   if (fit) claim = reserve(ctx, claim, fit);
   else {
@@ -542,7 +540,7 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     host &&
     plan &&
     claim.kind !== "cargo" &&
-    someoneBetween(ctx, plan, claim, binding)
+    !clearWay(ctx, plan, claim, binding)
   )
     fail(
       claim.kind === "pad"
@@ -594,43 +592,63 @@ function stillBelow(ctx: Context, claim: BerthClaim): string {
       : `${names.join(" and ")} ${more === 0 ? "are" : "is"}`
   } still in your hangar`;
 }
-function someoneBetween(
+/** Nobody is between the ship and the station. Who is dead or offline there does not hold the ship: they
+ * lie inside of the hatch from now on, or outside the lock of the hangar. */
+function clearWay(
   ctx: Context,
   plan: StationPlan,
   claim: BerthClaim,
   binding: ShipPrefabBinding,
 ) {
+  const between = peopleBetween(ctx, plan, claim, binding);
+  if (between.some(({ connected, id }) => connected && !isDead(ctx, id)))
+    return false;
+  const berth = plan.berths.find(({ id }) => id === claim.berthId)!,
+    [x, y] = hatchFront(plan, berth);
+  for (const { id } of between)
+    if (claim.kind === "pad") clearHangar(ctx, plan, claim, id);
+    else
+      placeOnStation(ctx, id, claim.stationId, {
+        deck: stationDockDeck(plan),
+        x,
+        y,
+      });
+  return !peopleBetween(ctx, plan, claim, binding).length;
+}
+/** The same for a ship whose own door shuts at its berth. */
+export function clearBerthWay(ctx: Context, binding: ShipPrefabBinding) {
+  const claim = berthClaimOf(ctx.db, binding.shipId),
+    host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
+    plan = host && planOf(ctx.db, host);
+  return !!plan && clearWay(ctx, plan, claim, binding);
+}
+function peopleBetween(
+  ctx: Context,
+  plan: StationPlan,
+  claim: BerthClaim,
+  binding: ShipPrefabBinding,
+): Actor[] {
   const berth = shipBerths(plan).find(({ id }) => id === claim.berthId);
   const entry = binding.eva.entries.find(({ id }) => id === claim.entryId);
-  if (!berth || !entry) return false;
-  const f = berthFrame(plan, berth),
-    dock = stationDockDeck(plan);
-  const door = shipToStation(
-    { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-    entry.hatch,
-  );
+  if (!berth || !entry) return [];
+  const pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading };
   if (claim.kind === "pad") {
-    const stairs = padStairs(
-      { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-      entry,
-      padStand(binding.eva),
-    );
-    for (const { visit, x, y } of stationPeople(
-      ctx,
-      claim.stationId,
-      claim.shipId,
-    ))
-      if (visit.hangarId && stairs.heightM([x, y]) > 0) return true;
-    return false;
+    const stairs = padStairs(pose, entry, padStand(binding.eva));
+    return [...stationPeople(ctx, claim.stationId, claim.shipId)]
+      .filter(({ visit, x, y }) => visit.hangarId && stairs.heightM([x, y]) > 0)
+      .map(({ body }) => body);
   }
-  for (const { deck, x, y } of stationPeople(ctx, claim.stationId))
-    if (
-      deck === dock &&
-      (Math.hypot(x - door[0], y - door[1]) < 1.6 ||
-        inCollar(f, { ...claim, kind: berth.kind }, [x, y], 0.5))
+  const f = berthFrame(plan, berth),
+    dock = stationDockDeck(plan),
+    door = shipToStation(pose, entry.hatch);
+  return [...stationPeople(ctx, claim.stationId)]
+    .filter(
+      ({ deck, x, y }) =>
+        deck === dock &&
+        (Math.hypot(x - door[0], y - door[1]) < 1.6 ||
+          inCollar(f, { ...claim, kind: berth.kind }, [x, y], 0.5)),
     )
-      return true;
-  return false;
+    .map(({ body }) => body);
 }
 
 /** Traffic control closes or opens a berth. A ship that is already there may stay and leave. */
@@ -738,6 +756,7 @@ export function stepStationBerths(ctx: Context) {
       ...([ctx, host, planOf(ctx.db, host)!, claim] as const),
       shipDockingProfile(binding),
       binding.eva.radiusM,
+      shipMotionOf(ctx.db, claim.shipId),
     );
     if (fit) save(ctx, claim, reserve(ctx, claim, fit));
   }
@@ -1102,8 +1121,13 @@ export function tryBoardFromStation(
     },
     [x, y],
   );
-  if (!spot || spot.x !== x || spot.y !== y) return false;
-  return returnToShip(ctx, actor.id, { shipId, x, y });
+  if (spot?.x === x && spot.y === y)
+    return returnToShip(ctx, actor.id, { shipId, x, y });
+  // Only a crate stands there: nobody is shut out of a ship by it.
+  const past = floorPastCrates(ctx, access.instance, access.deck.id, [x, y]);
+  return (
+    !!past && returnToShip(ctx, actor.id, { shipId, x: past[0], y: past[1] })
+  );
 }
 
 // ------------------------------------------------------------------ views

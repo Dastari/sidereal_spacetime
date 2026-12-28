@@ -201,8 +201,21 @@ test("exposes active-set telemetry and backs off futile full-scene scans during 
       beforeInvalidate.skippedCooldown,
     );
 
+    // Sustained weapon fire explicitly invalidates the list every frame.
+    // Repeated changes must not turn the cooldown into a scan every time.
+    const first = owner.metrics().attempts;
+    for (let i = 0; i < 10; i++) {
+      owner.invalidate();
+      owner.invalidate();
+      frame();
+    }
+    expect(owner.metrics().attempts).toBe(first);
+    expect(owner.snapshot().frozen).toBe(false);
+
     // Once motion stops, the scene transitions back to quiet and freezes conservatively.
-    for (let i = 0; i < 4; i++) frame();
+    frame();
+    expect(owner.metrics().attempts).toBe(first + 1);
+    for (let i = 0; i < 3; i++) frame();
     expect(owner.snapshot().frozen).toBe(true);
     expect(owner.metrics().freezes).toBe(2);
   } finally {

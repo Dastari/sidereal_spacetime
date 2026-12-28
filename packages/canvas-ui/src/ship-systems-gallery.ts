@@ -1,8 +1,4 @@
-import {
-  drawAbilitySlot,
-  drawHelmAbilities,
-  drawSkillNote,
-} from "./ability-bar";
+import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {
@@ -70,7 +66,7 @@ function makeSampleState(
           {
             id: "hull:bridge-port",
             group: "Hull" as const,
-            name: "Hull at the bridge, port side",
+            name: "Hull, bridge, port side",
             status: "1.8 m",
             details: [],
             links: [],
@@ -97,7 +93,7 @@ function makeSampleState(
           {
             id: "hull:engine-starboard",
             group: "Hull" as const,
-            name: "Hull at the engine room, starboard side",
+            name: "Hull, engine room, starboard side",
             status: "6.4 m",
             details: [],
             links: [],
@@ -405,17 +401,6 @@ const skills: KitPage = {
                   state(id, slot),
                   use,
                 ),
-              ),
-          },
-          {
-            label: "Above them while a skill runs: what it does now",
-            height: 34,
-            draw: (r) =>
-              drawSkillNote(
-                ui,
-                r.x,
-                r.y + 30,
-                "People within 4 m can take your map now",
               ),
           },
         ],

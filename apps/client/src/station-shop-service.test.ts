@@ -960,6 +960,14 @@ it("counts Chits at a quartermaster and hands on its job", async () => {
   expect(windows.read()).toMatchObject({ currency: "credits", balance: 900 });
   expect(windows.read().faction).toBeUndefined();
 });
+it("shows the jobs at the board on the wall as well, and nowhere else", () => {
+  const jobs = (x: number, y: number) => {
+    world("orion-quartermaster", {}, { deck: 3, x, y });
+    return windows.read().jobs.length;
+  };
+  expect(jobs(164.1, 74.7)).toBe(1);
+  expect(jobs(164.1, 71)).toBe(0);
+});
 it("names the escort on acceptance, payment and cancellation", async () => {
   world("orion-quartermaster");
   for (const action of ["take", "claim", "drop"]) {

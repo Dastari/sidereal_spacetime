@@ -29,6 +29,7 @@ import { cargoRoof } from "./roof-cargo";
 import { isHorn } from "./jaws";
 import { RIM, browOf, rimOf } from "./rim";
 import { glazingOf } from "./cockpit";
+import { skylights, underGlass } from "./skylight";
 
 /** Heights over the roof, texels. */
 const PLATE = 5,
@@ -129,7 +130,9 @@ export function roof(
         tiles.push(`${x},${y}`);
   // The dark ground: it shows in the gaps between the plates.
   for (const { x, y, w, d } of fillTiles(
-    tiles,
+    tiles.filter(
+      (k) => !underGlass(seats, k.split(",").map(Number) as [number, number]),
+    ),
     [
       [8, 8],
       [8, 4],
@@ -208,6 +211,7 @@ export function roof(
     field,
   });
   seatFrames(pen, seats, top);
+  skylights(out, input, volume, seats);
   if (tall && input.checks) checks(out, outline, seats, top, input.checks);
   const n = outline.length,
     numbers = sideNumbers(
@@ -232,15 +236,17 @@ export function roof(
   outline.forEach((a, i) => {
     if (covered[i]) return;
     if (volume.nose?.brows.includes(i)) {
-      const b = outline[(i + 1) % n]!;
+      const b = outline[(i + 1) % n]!,
+        curve = curveAt(outline, i);
       browOf(new Pen(out, "outside", frameOf(a, b)), {
         length: lengthOf(a, b) * TEXELS,
-        own: 0.1 * (numbers[i]!.nr % 3),
+        // The short sides of a curve make one edge, without a step between them.
+        own: curve ? 0 : 0.1 * (numbers[i]!.nr % 3),
         ends: mitreOf(outline, i).map((by, k) =>
           volume.nose!.steps.includes((i + (k ? 1 : n - 1)) % n) ? 0 : by,
         ) as Range,
         top,
-        curve: curveAt(outline, i),
+        curve,
         clamps: shape.full && shape.mended,
       });
       return;
@@ -947,7 +953,14 @@ function lay(
       // Both halves of a ship are the same, seen from its deck.
       v: Range = y + d / 2 < middle ? [low, low + 7] : [far - 7, far],
       u: Range = [(x + w) * 16 - 19, (x + w) * 16 - 5];
-    if (far - low > 20 && Math.max(...shapes[0]!.map((p) => p[0])) > u[1] + 3) {
+    if (
+      far - low > 20 &&
+      // Beside a slanting bow a plate is narrower at one end: no part of the locker
+      // hangs over its edge.
+      [u[0] - 1, u[1] + 3].every((x) =>
+        [v[0] - 1, v[1] + 1].every((y) => holds(shapes[0]!, x, y)),
+      )
+    ) {
       locker = true;
       pen.box(
         "roof.bar",

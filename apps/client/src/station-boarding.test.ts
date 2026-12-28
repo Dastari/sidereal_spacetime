@@ -82,10 +82,11 @@ it("asks for the station's files with the berth, and for its rooms with the clam
   expect(boardingAhead(world({ phase: "hold" }))).toBeUndefined();
   expect(boardingAhead(world({ phase: "departing" }))).toBeUndefined();
   const way = boardingAhead(world({ phase: "assigned" }))!;
-  expect([way.files, way.ahead]).toEqual([true, undefined]);
+  expect(way.files).toMatchObject({ planId: "keystone" });
+  expect(way.ahead).toBeUndefined();
   for (const phase of ["clamping", "docked", "releasing"]) {
     const { files, ahead } = boardingAhead(world({ phase }))!;
-    expect(files).toBe(true);
+    expect(files).toMatchObject({ planId: "keystone" });
     expect(ahead).toEqual({
       input: {
         station: {
@@ -137,7 +138,10 @@ it("makes their ship ready for somebody who loads the page ashore", () => {
 it("does not take another ship for the one at the berth", () => {
   const ashore = world({ phase: "docked", ashore: doorstep });
   for (const left of [undefined, { ...ship, instanceId: "heron" }])
-    expect(boardingAhead(ashore, left)).toEqual({ key: "files", files: true });
+    expect(boardingAhead(ashore, left)).toMatchObject({
+      key: "files",
+      files: { planId: "keystone" },
+    });
   // Its hatch is where the marker leads, for as long as the clamps hold it.
   const [x, y] = doorstep;
   expect(ownShipDoor(ashore)).toEqual({ deck: 2, x, y });
@@ -148,7 +152,7 @@ it("does not take another ship for the one at the berth", () => {
 it("makes the room behind the nearest hatch ready for somebody who floats there (#772)", () => {
   const south = berthDoorstep(stationStructure("keystone", 3)!, "EVA-S")!;
   const near = boardingAhead(world({ floats: [59, 5] }))!;
-  expect(near.files).toBe(true);
+  expect(near.files).toMatchObject({ planId: "keystone", planRevision: 3 });
   expect(near.ahead).toMatchObject({
     input: { station: { id: "keystone" } },
     at: { deck: 2, x: south[0], y: south[1], heading: 0.6 },

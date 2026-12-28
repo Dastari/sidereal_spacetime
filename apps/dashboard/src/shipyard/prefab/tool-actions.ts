@@ -50,7 +50,7 @@ import {
   type PlacementCheck,
 } from "./snapping";
 import { fixtureLayout } from "./scu-layout";
-import { sameEdge } from "./symmetry";
+import { sameEdge } from "@sidereal/content/prefab-symmetry";
 
 type Doc = ShipPrefabDocumentV1;
 

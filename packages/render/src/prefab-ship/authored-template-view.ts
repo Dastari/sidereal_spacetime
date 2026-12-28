@@ -1277,7 +1277,7 @@ export async function buildAuthoredTemplateView(
           const piece = mesh.metadata.authoredStudy.placementRanges[0]?.piece;
           // Unbatched cells keep the original GLB pigment as well.
           if (piece && solarCellColour(piece, material.name)) continue;
-          if (piece && repaintPlasmaLamp(piece, material)) continue;
+          if (piece && repaintPlasmaLamp(piece, material, theme)) continue;
           if (!review && piece && shieldEmitterSurface(piece, material.name)) {
             if (material.name.startsWith("blue")) {
               material.albedoColor.copyFromFloats(

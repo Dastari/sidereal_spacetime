@@ -11,6 +11,9 @@ it("follows both sets of pad lights in either direction without protecting the s
       const [x, y] = stationToWorld(host, point);
       expect(inPassage(plan, host, { x, y })).toBe(true);
     }
+    const [out] = route.inbound;
+    const [wx, wy] = stationToWorld(host, [out![0] + 40, out![1] + 40]);
+    expect(inPassage(plan, host, { x: wx, y: wy })).toBe(true);
   }
   expect(inPassage(plan, host, { ...host, y: host.y + 600 })).toBe(false);
 });

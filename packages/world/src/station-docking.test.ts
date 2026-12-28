@@ -772,6 +772,60 @@ describe("station berths", () => {
     expect(f.claim(who)).toBeUndefined();
   });
 
+  it("holds neither a visitor nor a ship in the collar (#2488)", () => {
+    const berth = berthFrame(
+        plan,
+        shipBerths(plan).find(({ id }) => id === "N2")!,
+      ),
+      outOf = ({ localX, localY }: any) =>
+        (localX - berth.at[0]) * berth.out[0] +
+        (localY - berth.at[1]) * berth.out[1];
+    const visit = (who: any, out: number, connected: boolean) => {
+      const guest = f.install(2, { x: 900, y: 900, heading: 0 }),
+        { shiftM } = f.claim(who);
+      f.db.constructionPilotSeat.characterId.delete(guest.id);
+      f.db.stationVisit.insert({
+        characterId: guest.id,
+        owner: guest.owner,
+        stationId: STATION,
+        visitId: "v",
+        deck: plan.rooms.find(
+          ({ id }) => id === plan.berths.find((b) => b.id === "N2")!.room,
+        )!.deck,
+        z: 0,
+        linkId: "",
+        hangarId: "",
+        returnShipId: guest.shipId,
+        returnX: 0,
+        returnY: 0,
+        revision: 1n,
+      });
+      Object.assign(f.db.character.id.find(guest.id), {
+        connected,
+        shipId: STATION,
+        localX: berth.at[0] + berth.out[0] * out + berth.along[0] * shiftM,
+        localY: berth.at[1] + berth.out[1] * out + berth.along[1] * shiftM,
+      });
+      return () => f.db.character.id.find(guest.id);
+    };
+    // Logged out on the way: they lie inside of the hatch, and the ship leaves.
+    let who = dock(f, 1, "N2");
+    const away = visit(who, f.claim(who).collarM - 1, false);
+    f.leave(who);
+    expect(outOf(away())).toBeLessThan(-1);
+    f.run(12);
+    expect(f.claim(who).phase).toBe("departing");
+
+    // The ship is sold and its collar gone: the next step is on the floor of the station.
+    f = fixture();
+    who = dock(f, 1, "N2");
+    const left = visit(who, f.claim(who).collarM - 1, true);
+    f.db.stationBerthClaim.shipId.delete(who.shipId);
+    f.db.shipWorldMotion.shipId.delete(who.shipId);
+    f.walk(left(), -berth.out[0], -berth.out[1], 10);
+    expect(outOf(left())).toBeLessThan(-1.5);
+  });
+
   it("keeps a new ship without an engine at its berth, and says what is missing", () => {
     const who = dock(f, 1, "N2", NO_ENGINE);
     expect(f.claim(who).phase).toBe("docked");
@@ -891,7 +945,7 @@ describe("station berths", () => {
     f.db.stationPlanHost.rows[0].stage = "testers";
     expect(() => f.ask(who)).toThrow("No such station");
     f.db.stationTester.insert({ owner: who.owner });
-    expect(() => f.ask(who, "nope")).toThrow("That berth does not fit");
+    expect(() => f.ask(who, "nope")).toThrow("No such berth");
     const far = f.install(2, { x: 9000, y: 0, heading: 0 });
     f.db.stationTester.insert({ owner: far.owner });
     expect(() => f.ask(far)).toThrow("Fly closer");
@@ -1369,6 +1423,32 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     expect(other.body()).toBeDefined();
   });
 
+  it("is not held by who left the game in its door or its chamber (#2489)", () => {
+    const v = visitor("N1"),
+      other = visitor("N1", v.f, 2);
+    v.wear();
+    v.stand(2);
+    other.stand(2, 1);
+    other.actor().connected = false;
+    v.f.run(0.1);
+    // They have no suit, and nobody waits for them.
+    v.use();
+    expect(other.place().out).toBeLessThan(-0.9);
+    v.f.run(7);
+    expect(v.body()).toBeDefined();
+    // Nor does the inner door stay open for somebody in it.
+    v.f.run(20);
+    other.actor().connected = true;
+    other.wear();
+    other.stand(0);
+    v.f.run(5);
+    expect(v.phase()).toBe("open");
+    other.actor().connected = false;
+    v.f.run(5);
+    expect(v.phase()).toBeUndefined();
+    expect(other.place().out).toBeLessThan(-0.9);
+  });
+
   it("takes a page from before along that asks from in front of the hatch", () => {
     const v = visitor();
     v.wear();
@@ -1554,7 +1634,7 @@ describe("a hatch without a ship is an airlock (#772)", () => {
       leave = () => leaveStation(v.f.context(v.who.owner)),
       board = plan.fixtures.find(({ kind }) => kind === "berth-board")!;
     v.stand(-1);
-    expect(leave).toThrow("berth boards");
+    expect(leave).toThrow("departures boards");
     Object.assign(v.actor(), { localX: board.at[0], localY: board.at[1] - 2 });
     leave();
     expect(v.ashore()).toBe(false);

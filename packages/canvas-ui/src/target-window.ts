@@ -11,6 +11,7 @@ import { drawButton } from "./kit/display/button";
 import {
   clampLines,
   drawText,
+  nameText,
   textWidth,
   type KitTone,
 } from "./kit/display/text";
@@ -51,10 +52,16 @@ export interface TargetActions {
   /** One line while a place is near and not selected. A click selects it. */
   hint?(): TargetHint | undefined;
   docking: DockingPanelActions;
+  /** Whether this player reads the whole window in flight and not only the card. */
+  whole?: { read(): boolean; save(whole: boolean): void };
 }
 export interface TargetHint {
   readonly id: string;
+  readonly name: string;
+  /** What can be done there, or how the flight to the berth goes. */
   readonly text: string;
+  /** For as long as it is true, not only when the place comes near. */
+  readonly lasting?: boolean;
 }
 
 /** Changes when more than the numbers must be painted. */
@@ -151,23 +158,4 @@ export function drawTargetNote(
   // The docking controls show their own.
   if (!view?.docking) words(view?.error, palette.red);
   return y - r.y;
-}
-
-/** Near a place that is not selected: one line, and a click selects it. */
-export function drawTargetHint(
-  ui: CanvasUI,
-  at: { x: number; y: number; w: number },
-  hint: TargetHint,
-  select: () => void,
-): Rect {
-  const h = ui.pointerType === "touch" ? 44 : 34,
-    w = Math.min(at.w, textWidth(ui, hint.text, 15) + 52),
-    r = { x: at.x, y: at.y, w, h };
-  // The guns do not aim through it.
-  ui.panels.push(r);
-  drawButton(ui, "target-hint", hint.text, r, select, {
-    fontSize: 15,
-    icon: "scan",
-  });
-  return r;
 }

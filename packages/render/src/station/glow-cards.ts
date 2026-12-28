@@ -49,6 +49,7 @@ void main(){
 }`;
 const fragmentSource = `
 precision highp float;
+uniform float power;
 varying vec2 vAt;
 varying vec3 vLamp;
 varying vec3 vTint;
@@ -58,7 +59,7 @@ void main(){
   float light=0.4*soft*soft*soft+0.14*soft*soft;
   // The lamp itself turns whiter.
   float core=0.2*smoothstep(0.8,1.0,soft)*max(vTint.r,max(vTint.g,vTint.b));
-  gl_FragColor=vec4(vTint*light+vec3(core),0.0);
+  gl_FragColor=vec4((vTint*light+vec3(core))*power,0.0);
 }`;
 
 const STRIDE = 12;
@@ -269,7 +270,8 @@ export function createStationGlow(
     material: ShaderMaterial | undefined,
     buffer: Buffer | undefined,
     cards = 0,
-    on = true;
+    on = true,
+    power = 1;
   const alarm = new Vector4(0, 0, 0, 0);
   const clear = () => {
     mesh?.dispose();
@@ -305,11 +307,12 @@ export function createStationGlow(
           { vertexSource, fragmentSource },
           {
             attributes: ["position", "uv", "lamp", "color", "line"],
-            uniforms: ["worldView", "projection", "alarm"],
+            uniforms: ["worldView", "projection", "alarm", "power"],
             needAlphaBlending: true,
           },
         );
         material.setVector4("alarm", alarm);
+        material.setFloat("power", power);
         material.disableDepthWrite = true;
         // Only adds light; the picture's own alpha stays.
         material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
@@ -331,6 +334,11 @@ export function createStationGlow(
     alarm(color: readonly number[], share: number) {
       alarm.set(color[0]!, color[1]!, color[2]!, share);
       material?.setVector4("alarm", alarm);
+    },
+    /** What the lamps give now, 0 to 1. */
+    power(share: number) {
+      power = share;
+      material?.setFloat("power", share);
     },
     /** Follows the player's choice. True when that changed the picture. */
     sync() {

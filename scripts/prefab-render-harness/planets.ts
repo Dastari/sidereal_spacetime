@@ -26,6 +26,8 @@ import {
 import { createGlowOccluders } from "../../packages/render/src/glow-occluders";
 
 const params = new URLSearchParams(location.search),
+  /** `?plain`: no shadows, no glow, and nothing prepared for them. */
+  plain = params.has("plain"),
   canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 let engine: AbstractEngine;
 if (params.get("api") === "webgpu") {
@@ -98,10 +100,10 @@ let body: ReviewedPlanetRuntime | undefined,
 const LEVEL_PIXELS = [400, 100, 20];
 const visible = () =>
   body!.root.getChildMeshes().filter((mesh) => mesh.isEnabled());
-async function draw(level: 0 | 1 | 2, frames = 1) {
+async function draw(level: 0 | 1 | 2, frames = 1, light = level) {
   for (let i = 0; i < frames; i++) {
     body!.update(LEVEL_PIXELS[level]);
-    shadows.update([{ node: body!.root, radius: 1, lod: level }]);
+    if (!plain) shadows.update([{ node: body!.root, radius: 1, lod: light }]);
     glow.isEnabled = hasGlow;
     const next = hasGlow
       ? visible().filter(
@@ -137,12 +139,14 @@ const review = {
       descriptor,
       recipe,
       worker,
-      prepareMaterial: (mesh, nextFrame, opaqueRefraction) =>
-        shadows.prepare(mesh, nextFrame, { opaqueRefraction }),
+      prepareMaterial: plain
+        ? async (mesh) => mesh.material!.forceCompilationAsync(mesh)
+        : (mesh, nextFrame, opaqueRefraction) =>
+            shadows.prepare(mesh, nextFrame, { opaqueRefraction }),
     });
     body = await Promise.race([built, broken]);
     // The software WebGPU of a test machine does not survive the blur.
-    hasGlow = descriptor.glow && params.get("api") !== "webgpu";
+    hasGlow = descriptor.glow && !plain && params.get("api") !== "webgpu";
     const air = createNativePlanetAtmosphere(
       scene,
       id,
@@ -152,18 +156,19 @@ const review = {
     );
     air.mesh.parent = body.root;
   },
-  /** One look: the body turned by `turn` degrees, the camera at `radius`. Returns what it costs. */
-  async look(level: 0 | 1 | 2, turn: number, radius: number) {
+  /** One look: the body turned by `turn` degrees, the camera at `radius`. Returns what it costs.
+   * `light`: the level whose shadows it gets, only 0 has some. */
+  async look(level: 0 | 1 | 2, turn: number, radius: number, light = level) {
     body!.root.rotation.y = (turn * Math.PI) / 180;
     camera.radius = radius;
     for (let i = 0; i < 4000; i++) {
-      await draw(level);
-      const { active, error, fixedDetail } = body!.stats();
+      await draw(level, 1, light);
+      const { active, error } = body!.stats();
       if (error) throw Error(error);
-      if (active === (fixedDetail ? 0 : level)) break;
+      if (active === level) break;
     }
     await scene.whenReadyAsync();
-    await draw(level, 4);
+    await draw(level, 4, light);
     const meshes = visible(),
       buffers = new Set<{ capacity: number }>();
     let triangles = 0;

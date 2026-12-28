@@ -147,6 +147,39 @@ const hitBy = (v: Visit, shipId: string) =>
     else ctx.db.shipDefense.insert(next);
   });
 
+test("a raider loses thrust and turning force, then breaks contact when its last dish goes", () => {
+  const v = visit("damaged-raider", { cargo: false });
+  v.until(() => !!v.pirate(), 160);
+  const { shipId } = v.pirate()!;
+  const envelope = () =>
+    JSON.parse(
+      v.db.constructionFlightCompiled.shipId.find(shipId)!.envelopeJson,
+    );
+  v.stepWorldTicks(20);
+  const intact = envelope();
+  v.breakPart("block");
+  v.stepWorldTicks(20);
+  const hurt = envelope();
+  expect(hurt.forward).toBeGreaterThan(0);
+  expect(hurt.forward).toBeLessThan(intact.forward);
+  expect(hurt.angularPositive + hurt.angularNegative).toBeLessThan(
+    intact.angularPositive + intact.angularNegative,
+  );
+
+  // It can still return fire on the remaining engines.
+  near(v, 250);
+  hitBy(v, shipId);
+  const shots = () =>
+    [...v.db.shipWeaponCycle.by_ship.filter(shipId)].map((row) => row.sequence);
+  v.until(() => shots().length > 0, 100);
+  expect(v.pirate()!.stage).toBe("attack");
+  const before = shots();
+  v.breakPart("sensor");
+  v.until(() => v.pirate()!.stage === "leaving", 20);
+  v.stepWorldTicks(40);
+  expect(shots()).toEqual(before);
+}, 120_000);
+
 test("pirates are off until an operator turns them on", () => {
   // At home only near a station that sends help, and never for beginners.
   for (const base of PIRATE_BASES)

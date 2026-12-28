@@ -24,6 +24,7 @@ export function studyCrewPalette(
     dark: appearance.accent ?? authored?.dark ?? look.accent,
     emit: appearance.light ?? authored?.emit ?? look.light,
     emit_b: appearance.light ?? authored?.emit_b ?? look.light,
+    ...(authored?.emit_c && { emit_c: authored.emit_c }),
     glass: appearance.visor ?? authored?.glass ?? look.visor,
     visor: appearance.visor ?? authored?.visor ?? look.visor,
   };

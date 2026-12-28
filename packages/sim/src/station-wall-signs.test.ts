@@ -10,7 +10,8 @@ import {
 } from "@sidereal/content/station-wayfinding";
 import { STATION_PIECES } from "@sidereal/content/station-furnish-pieces";
 import { stationStructure } from "./station-structure";
-import { wallPrintsOf } from "./station-wall-signs";
+import { printCovered, printCovers, printEyes } from "./station-print-cover";
+import { printRows, wallPrintsOf } from "./station-wall-signs";
 
 it("prints nothing behind a large wall screen", () => {
   const { plan, furnish } = stationStructure("keystone", 3)!;
@@ -26,6 +27,24 @@ it("prints nothing behind a large wall screen", () => {
       .map(() => p.id);
   });
   expect(behind).toEqual([]);
+});
+
+it("prints nothing behind a gantry", () => {
+  const { plan, furnish } = stationStructure("keystone", 3)!;
+  const behind = wallPrintsOf(plan, furnish).filter((p) =>
+    plan.gantries!.some(
+      (g) =>
+        g.room === p.room &&
+        g.floors.some(
+          ([x0, y0, x1, y1]) =>
+            p.at[0] > x0 - 1 &&
+            p.at[0] < x1 + 1 &&
+            p.at[1] > y0 - 1 &&
+            p.at[1] < y1 + 1,
+        ),
+    ),
+  );
+  expect(behind.map((p) => p.id)).toEqual([]);
 });
 
 it("no furniture covers what is printed on a wall", () => {
@@ -64,6 +83,41 @@ it("no furniture covers what is printed on a wall", () => {
           );
         })
         .map(([piece]) => `${id} ${p.id} ${piece}`);
+    });
+  });
+  expect(covered).toEqual([]);
+});
+
+it("nothing in a room stands before what one reads on its walls", () => {
+  const covered = [KEYSTONE_PLAN, TUMBE_PLAN].flatMap(({ id, revision }) => {
+    const { plan, furnish } = stationStructure(id, revision)!,
+      signs = stationSigns(plan);
+    return plan.rooms.flatMap((room) => {
+      const covers = [
+        ...printCovers(plan, signs, room),
+        // The true size of each piece, not the short list the game reads.
+        ...(furnish!.rooms[room.id] ?? []).map(([piece, x, y, z, turn]) => {
+          const [ax, ay, az, bx, by, bz] = STATION_PIECES.get(piece)!.bounds,
+            a = (turn * Math.PI) / 180,
+            [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
+          return [
+            x + mx * Math.cos(a) - my * Math.sin(a),
+            y + mx * Math.sin(a) + my * Math.cos(a),
+            a,
+            (bx - ax) / 2,
+            (by - ay) / 2,
+            z + az,
+            z + bz,
+          ] as const;
+        }),
+      ];
+      return wallPrintsOf(plan, furnish)
+        .filter((p) => p.room === room.id)
+        .map((p) => ({
+          id: `${id} ${p.id}`,
+          part: printCovered(p, printRows(p), covers, printEyes(plan, room)),
+        }))
+        .filter(({ part }) => part > 0.12);
     });
   });
   expect(covered).toEqual([]);

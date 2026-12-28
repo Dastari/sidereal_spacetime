@@ -422,16 +422,16 @@ const planPin = (
 export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   planPin(
     "fed.s.petrel-plan",
-    "77706441eb14a6c785315aada1ebd27177b6d5bfca38bad098be9ff97f357c77",
+    "dc3cc7558c89dca08aaa18d225bb5ee71aaddd7f550bb53cbb4779d49a73199c",
     "46751bee8e9f9ad730ef00bcec01e34df230fbdde594f351afafed0c1cbb3bca",
-    "Petrel (Orion Crest survey cutter, size S, plan r4)",
+    "Petrel (Orion Crest survey cutter, size S, plan r5)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "rj.s.jackal-plan",
-    "5a7f18ea9cb7f33d76a023a1484484e376168fb4e75e2b6fd52ea51f720aa179",
+    "38bcecc09a957a78969f81907d0e816bffe08c7f200ac6498999b6e051c72e6e",
     "d12982a18e8312d1f882e5a7a682d9822783f57885bea76e9f94379a623f6656",
-    "Snaffler (Riftjack cutter, size S, plan r3)",
+    "Snaffler (Riftjack cutter, size S, plan r4)",
     "hold/shipyard.equipment.wall-locker",
   ),
   planPin(
@@ -443,9 +443,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.crest-plan",
-    "b2bc28b2d97527971d0accc5e4fb570cd06379162bbaa33a7dca0b70ff74a3ed",
+    "798b2cf44aa541f45ac5efe0c823d3195c475514a5ec3c7171cc7fd81cefcbf3",
     "8f9922d677c9a4ae4cc3d66c65b566dd9c9b5834d8b617be0e9e207a796c3cbf",
-    "Sand Key (Orion Crest corvette, size M, plan r4)",
+    "Sand Key (Orion Crest corvette, size M, plan r5)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -457,9 +457,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.heron-plan",
-    "6be622b83982b23d831370d8c8b0ed9246dccb87476821d250b3dcb1e320f9f1",
+    "4e90d79556c3dcbe08e3a28efdc80dd69f45e4d7dcec77857c1f31f623347442",
     "61e725420da2790539cff5535e943e15cf9a3170977ce400a359104a56dd5c22",
-    "Heron (Orion Crest medical tender, size M, plan r4)",
+    "Heron (Orion Crest medical tender, size M, plan r5)",
     "bay/cabin.locker.suit",
   ),
   planPin(
@@ -471,23 +471,23 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "2eab38f5d5482a45488084d0e4d1436ed3571648117c3cc10fea8f568bced8a1",
+    "bfb7e38d8cc52a30cf432154966a825d2462bc2bb35ed0fdf57c82d264b98d28",
     "b59897dacaca9a8bcfa50352a8e8f2f6bcf848b6892034ffffead5a9c4db7767",
-    "Rinsey (Frontier Guilds mining hauler, size M, plan r5)",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r6)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "cry.m.shard-plan",
-    "27d8495be3bc85a9b450b14c409fc0f6c819539d1eab7985b51a7843d152954f",
+    "ced80df3f036b05a466549a4a361cd9fa2141479903bb296c33fa5ee8911ea61",
     "7d40b3daeff1a8dbd5b5d433efeca286f20d0393a93dbcbe805c2e76f53f0d2e",
-    "Dulcian (Vitreous Choir envoy, size M, plan r4)",
+    "Dulcian (Vitreous Choir envoy, size M, plan r5)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "fed.l.kestrel-plan",
-    "0ffc4702be0a51c0f46b04361a0a40df30f38cf32a334c657eedb79c62b355b5",
+    "12fbf64dc6a1465c31f69a7c5ef9ddb3dddfae16224eb5340fd764c3a66f649d",
     "72355c0e2cd7a610158944a776a7305232ca35a349f5e5f533eba1d919279517",
-    "Lapwing (Orion Crest patrol frigate, size L, plan r3)",
+    "Lapwing (Orion Crest patrol frigate, size L, plan r4)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -513,9 +513,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "au.l.cathedral-plan",
-    "341bea2f5f146e8738cabc9eae022b967e18670232eb96078c6a664a643a5d7f",
+    "dbf6217c91386ae77fd9864bb7432bb9fdc8d06668b539d0d19a743563ba9add",
     "0f396830e2f2dd7c398871ae793893985864248dfda5302751af3483e571a5c9",
-    "Cathedral (Aurelian capital envoy, size L, plan r3)",
+    "Cathedral (Aurelian capital envoy, size L, plan r4)",
     "suit/cabin.locker.suit",
   ),
   // The shuttles of the other factions (#1036).
@@ -1051,6 +1051,57 @@ export const SHIP_PLAN_UNSHIELDED_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The plans whose workrooms, sickbays and locks were half empty (#2466). */
+export const SHIP_PLAN_BARE_ROOM_PINS: readonly PinnedPrefabShip[] = [
+  planBefore(
+    "fed.m.crest-plan",
+    "b2bc28b2d97527971d0accc5e4fb570cd06379162bbaa33a7dca0b70ff74a3ed",
+    "8f9922d677c9a4ae4cc3d66c65b566dd9c9b5834d8b617be0e9e207a796c3cbf",
+    "Sand Key (Orion Crest corvette, size M, plan r4)",
+  ),
+  planBefore(
+    "fed.l.kestrel-plan",
+    "0ffc4702be0a51c0f46b04361a0a40df30f38cf32a334c657eedb79c62b355b5",
+    "72355c0e2cd7a610158944a776a7305232ca35a349f5e5f533eba1d919279517",
+    "Lapwing (Orion Crest patrol frigate, size L, plan r3)",
+  ),
+  planBefore(
+    "ind.m.mule-plan",
+    "2eab38f5d5482a45488084d0e4d1436ed3571648117c3cc10fea8f568bced8a1",
+    "b59897dacaca9a8bcfa50352a8e8f2f6bcf848b6892034ffffead5a9c4db7767",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r5)",
+  ),
+  planBefore(
+    "fed.m.heron-plan",
+    "6be622b83982b23d831370d8c8b0ed9246dccb87476821d250b3dcb1e320f9f1",
+    "61e725420da2790539cff5535e943e15cf9a3170977ce400a359104a56dd5c22",
+    "Heron (Orion Crest medical tender, size M, plan r4)",
+  ),
+  planBefore(
+    "cry.m.shard-plan",
+    "27d8495be3bc85a9b450b14c409fc0f6c819539d1eab7985b51a7843d152954f",
+    "7d40b3daeff1a8dbd5b5d433efeca286f20d0393a93dbcbe805c2e76f53f0d2e",
+    "Dulcian (Vitreous Choir envoy, size M, plan r4)",
+  ),
+  planBefore(
+    "au.l.cathedral-plan",
+    "341bea2f5f146e8738cabc9eae022b967e18670232eb96078c6a664a643a5d7f",
+    "0f396830e2f2dd7c398871ae793893985864248dfda5302751af3483e571a5c9",
+    "Cathedral (Aurelian capital envoy, size L, plan r3)",
+  ),
+  planBefore(
+    "fed.s.petrel-plan",
+    "77706441eb14a6c785315aada1ebd27177b6d5bfca38bad098be9ff97f357c77",
+    "46751bee8e9f9ad730ef00bcec01e34df230fbdde594f351afafed0c1cbb3bca",
+    "Petrel (Orion Crest survey cutter, size S, plan r4)",
+  ),
+  planBefore(
+    "rj.s.jackal-plan",
+    "5a7f18ea9cb7f33d76a023a1484484e376168fb4e75e2b6fd52ea51f720aa179",
+    "d12982a18e8312d1f882e5a7a682d9822783f57885bea76e9f94379a623f6656",
+    "Snaffler (Riftjack cutter, size S, plan r3)",
+  ),
+];
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -1133,5 +1184,6 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   ...SHIP_PLAN_CLOSED_SEAT_PINS,
   ...SHIP_PLAN_UNLIT_PINS,
   ...SHIP_PLAN_UNSHIELDED_PINS,
+  ...SHIP_PLAN_BARE_ROOM_PINS,
   ALBATROSS_R4_PIN,
 ];

@@ -16,6 +16,8 @@ export interface CamerasNow {
   readonly cameras: readonly ScreenCamera[];
   readonly chosen?: string;
   readonly state: ScreenFeedState;
+  /** The player has chosen pictures that stand still, in the graphics settings. */
+  readonly still?: boolean;
 }
 export interface WirableCamera extends ScreenCamera {
   readonly wired: boolean;
@@ -67,7 +69,10 @@ export function createCamerasSource(
         keys: wireKey().map((key) => ({ ...key, variant: "primary" })),
       };
     const { cameras } = now,
-      { word, tone } = STATES[now.state],
+      { word, tone } =
+        now.still && now.state === "live"
+          ? { word: "Still picture", tone: "quiet" as const }
+          : STATES[now.state],
       step = (by: number) => () =>
         actions.choose(
           cameras[

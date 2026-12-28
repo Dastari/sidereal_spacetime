@@ -46,11 +46,11 @@ test("the estimate follows the owner's damage rows", () => {
     "Mass",
     "Damage",
   ]);
-  expect(budgetLines(budget)[0].value).toContain("(brownout)");
+  expect(budgetLines(budget)[0].value).toContain("(too little power)");
   expect(budgetStatus(budget)).toMatch(
-    /^Outside catalogue budget: \d+ errors?/,
+    /^Something gets too little: \d+ errors?/,
   );
   expect(budgetStatus({ ...budget, status: "ok" })).toBe(
-    "All systems within budget",
+    "Everything gets what it needs",
   );
 });

@@ -9,7 +9,7 @@ import {
 } from "@sidereal/content/currencies";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
-import { drawSectionHeading, drawText } from "./kit/display/text";
+import { clampLines, drawSectionHeading, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoneyIcon } from "./money";
 import { iconPainter } from "./shop-parts";
@@ -107,10 +107,22 @@ export function createWalletWindow(
       }
       y += CARD + 16;
       if (view.chits.length) {
-        y += drawSectionHeading(ui, { x, y, w, h: 0 }, "Chits", {
-          caption:
-            "Thanks from one faction. Only its quartermaster takes them.",
-        });
+        y += drawSectionHeading(ui, { x, y, w, h: 0 }, "Chits") + 4;
+        const { lines } = clampLines(
+          ui,
+          "Thanks from one faction. Only its quartermaster takes them.",
+          w,
+          3,
+          14,
+        );
+        for (const line of lines) {
+          drawText(ui, line, x, y, {
+            size: 14,
+            face: "body",
+            color: palette.muted,
+          });
+          y += 19;
+        }
         y += 6;
         for (const { faction, balance, earned, atWar } of view.chits) {
           const currency = chitsOf(faction);

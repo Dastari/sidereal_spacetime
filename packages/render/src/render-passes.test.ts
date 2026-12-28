@@ -80,6 +80,7 @@ test("the engine keeps its own methods after a capture, and visible work is coun
     const a = CreateBox("private-name", {}, scene),
       b = CreateBox("b", {}, scene);
     a.material = b.material = new StandardMaterial("private-material", scene);
+    a.metadata = { role: "hull" };
     a.freezeWorldMatrix();
     scene.render();
     watchRenderPasses(scene).stop();
@@ -90,6 +91,8 @@ test("the engine keeps its own methods after a capture, and visible work is coun
       meshes: 2,
       subMeshes: 2,
       materials: { StandardMaterial: 1 },
+      unfrozenMaterials: 1,
+      unfrozenByRole: { hull: 1 },
       meshesNotFrozen: 1,
       allMeshes: 2,
     });

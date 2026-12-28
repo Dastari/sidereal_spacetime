@@ -19,6 +19,9 @@ export function netOf(
   box: readonly [number, number, number, number, number, number],
   step: number,
   part?: readonly [number, number, number, number],
+  /** So many steps a corner may move to the edge it belongs to. Where faces meet at every angle, a
+   * long way folds the skin over. */
+  reach = 0.85,
 ): Net {
   const [x0, y0, z0, x1, y1, z1] = box,
     B = 4,
@@ -179,7 +182,7 @@ export function netOf(
               y += (1.6 * py) / count;
               z += (1.6 * pz) / count;
             }
-            const most = 0.85 * step,
+            const most = reach * step,
               far = Math.hypot(x - mx, y - my, z - mz);
             if (far > most) {
               x = mx + ((x - mx) * most) / far;

@@ -276,6 +276,8 @@ export function createStationInspector(
   /** Babylon's own test takes the centre in the space of the mesh. */
   const near = (mesh: Mesh) => {
     if (!mesh.isEnabled()) return false;
+    // No camera draws it, so nobody else keeps its place up to date.
+    mesh.computeWorldMatrix();
     const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere,
       to = centerWorld.subtract(ray.origin),
       along = Math.max(0, Vector3.Dot(to, ray.direction));

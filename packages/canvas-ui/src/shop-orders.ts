@@ -5,7 +5,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawText } from "./kit/display/text";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import { timeLeft } from "./talk/quest-log";
@@ -59,7 +59,8 @@ const NONE = {
   },
 };
 function haulLine({ haul, state }: ShopOrder, ready: boolean) {
-  const { to, size, back, away } = haul!;
+  const { size, back, away } = haul!,
+    to = nameText(haul!.to);
   if (state !== "mine")
     return `A sealed crate of ${size} goes on the cargo grid of your docked ship. The deposit comes back with the pay.`;
   if (ready) return "The crate stands on your cargo grid.";
@@ -121,12 +122,33 @@ export function drawShopOrders(
               : `Bring it in a container on the cargo grid of your docked ship, within ${p.hours} hours.`,
       textX = r.x + 16 + ICON + 14,
       textW = r.x + r.w - 16 - textX,
-      lines = clampLines(ui, line, textW, 3, 15).lines,
+      title = clampLines(
+        ui,
+        haul
+          ? `${order.quantity} kg of ${name} to ${nameText(haul.to)}`
+          : `Bring ${order.quantity} kg of ${name}`,
+        textW,
+        2,
+        18,
+        "label",
+      ).lines,
+      payY = 40 + (title.length - 1) * 22,
+      // A narrow card gives the pay, the deposit and the time a line each, and
+      // the words the whole width under the picture.
+      extra = (haul ? 1 : 0) + (mine && order.leftS !== undefined ? 1 : 0),
+      under = narrow && order.state !== "taken",
+      lineX = under ? r.x + 16 : textX,
+      lineW = under ? r.w - 32 : textW,
+      lines = clampLines(ui, line, lineW, 6, 15).lines,
+      lineY = under ? Math.max(ICON + 26, payY + 28 + extra * 22) : payY + 26,
       buttonsY = Math.max(
         ICON + 28,
-        70 + lines.length * 19 + (mine && !haul ? 30 : 0),
+        lineY + lines.length * 19 + 8 + (mine && !haul ? 30 : 0),
       ),
-      cardH = buttonsY + (order.state === "taken" ? 0 : h + 14),
+      stacked = narrow && mine,
+      cardH =
+        buttonsY +
+        (order.state === "taken" ? 0 : h + 14 + (stacked ? h + 8 : 0)),
       card = { x: r.x, y, w: r.w, h: cardH };
     drawSurface(ui, card, { kind: "raised", active: mine });
     drawInventoryIcon(ui, order.definition, {
@@ -135,55 +157,41 @@ export function drawShopOrders(
       w: ICON,
       h: ICON,
     });
-    drawText(
-      ui,
-      haul
-        ? `${order.quantity} kg of ${name} to ${haul.to}`
-        : `Bring ${order.quantity} kg of ${name}`,
-      textX,
-      card.y + 14,
-      {
+    title.forEach((text, n) =>
+      drawText(ui, text, textX, card.y + 14 + n * 22, {
         size: 18,
         width: textW,
         color: order.state === "taken" ? palette.muted : palette.text,
-      },
+      }),
     );
-    const pays = drawText(ui, "Pays", textX, card.y + 40, {
-      size: 15,
-      color: palette.muted,
-    });
-    let money = drawMoney(
-      ui,
-      CREDITS,
-      order.credits,
-      textX + pays + 12,
-      card.y + 39,
-      { size: 16 },
-    );
-    if (haul) {
-      const x = textX + pays + money + 32,
-        said = drawText(ui, "Deposit", x, card.y + 40, {
-          size: 15,
-          color: palette.muted,
-        });
-      money +=
-        20 +
+    let spot = { x: textX, y: card.y + payY };
+    const next = (used: number) => {
+      spot = narrow
+        ? { x: textX, y: spot.y + 22 }
+        : { x: spot.x + used + 20, y: spot.y };
+    };
+    const sum = (label: string, amount: number) => {
+      const said = drawText(ui, label, spot.x, spot.y, {
+        size: 15,
+        color: palette.muted,
+      });
+      next(
         said +
-        12 +
-        drawMoney(ui, CREDITS, haul.deposit, x + said + 12, card.y + 39, {
-          size: 16,
-        });
-    }
-    if (mine && order.leftS !== undefined)
-      drawText(
-        ui,
-        timeLeft(order.leftS),
-        textX + pays + money + 32,
-        card.y + 40,
-        { size: 15, color: palette.gold },
+          12 +
+          drawMoney(ui, CREDITS, amount, spot.x + said + 12, spot.y - 1, {
+            size: 16,
+          }),
       );
+    };
+    sum("Pays", order.credits);
+    if (haul) sum("Deposit", haul.deposit);
+    if (mine && order.leftS !== undefined)
+      drawText(ui, timeLeft(order.leftS), spot.x, spot.y, {
+        size: 15,
+        color: palette.gold,
+      });
     lines.forEach((text, n) =>
-      drawText(ui, text, textX, card.y + 66 + n * 19, {
+      drawText(ui, text, lineX, card.y + lineY + n * 19, {
         size: 15,
         face: "body",
         color: ready
@@ -191,22 +199,22 @@ export function drawShopOrders(
           : mine && order.elsewhere
             ? palette.gold
             : palette.muted,
-        width: textW,
+        width: lineW,
       }),
     );
     if (mine && !haul) {
-      const barW = Math.min(260, textW - 120),
-        barY = card.y + 74 + lines.length * 19;
+      const barW = Math.min(260, lineW - 120),
+        barY = card.y + lineY + 8 + lines.length * 19;
       drawMeterBar(
         ui,
-        { x: textX, y: barY, w: barW, h: 8 },
+        { x: lineX, y: barY, w: barW, h: 8 },
         order.have / order.quantity,
         ready ? palette.green : palette.blue,
       );
       drawText(
         ui,
         `${order.have} of ${order.quantity} kg`,
-        textX + barW + 12,
+        lineX + barW + 12,
         barY - 4,
         { size: 14, color: palette.text },
       );
@@ -220,12 +228,17 @@ export function drawShopOrders(
       h,
     };
     const whole = narrow ? card.w - 32 : Math.min(470, textW),
-      w = mine ? (whole - 10) / 2 : Math.min(260, whole),
+      w =
+        stacked || (narrow && !mine)
+          ? whole
+          : mine
+            ? (whole - 10) / 2
+            : Math.min(260, whole),
       block =
         p.block ??
         order.refusal ??
         (haul?.away
-          ? `On the way to ${haul.to}`
+          ? `On the way to ${nameText(haul.to)}`
           : mine && !ready
             ? "Not on the cargo grid yet"
             : undefined);
@@ -252,7 +265,7 @@ export function drawShopOrders(
             ? "Yes, lose the deposit"
             : "Yes, give it up"
           : "Give it up",
-      { ...at, x: at.x + w + 10, w },
+      stacked ? { ...at, y: at.y + h + 8, w } : { ...at, x: at.x + w + 10, w },
       () => (sure ? p.actions.drop(order.id) : p.ask(order.id)),
       {
         variant: sure ? "danger" : "secondary",

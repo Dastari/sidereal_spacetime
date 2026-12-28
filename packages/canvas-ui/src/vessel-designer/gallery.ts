@@ -15,6 +15,11 @@ import { createDesignerReview } from "./review";
 import { createDesignerShelf } from "./shelf";
 
 const nothing = () => {};
+const MIDDLE = [
+  [-1, 2],
+  [7, 2],
+] as const;
+const TWIN = { rect: [4, 1, 6, 2], z: [0, 1.2] } as const;
 const SQUARES = Array.from({ length: 24 }, (_, i) => {
   const [x, y] = [i % 6, Math.floor(i / 6)];
   return [x, y, x + 1, y + 1] as const;
@@ -101,7 +106,8 @@ const builder: KitPage = {
     };
     let picked = "bunk";
     let reviewMode: "ready" | "blocked" | "changed" = "ready",
-      fits = true;
+      fits = true,
+      both = true;
     const button = (r: Parameters<typeof drawButton>[3]) =>
       [
         { label: "Check before paying", run: () => (reviewMode = "ready") },
@@ -148,6 +154,7 @@ const builder: KitPage = {
                   ...{ rect: [-1, -1, 7, 5], label: "PLAN S: 8 × 6 m" },
                   ...{ crossed: !fits, solid: [], solidM: 0 },
                 },
+                ...(both ? { middle: MIDDLE } : {}),
                 floors: SQUARES,
                 selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
                 from: { rect: [1, 0, 3, 1], z: [0, 1] },
@@ -169,6 +176,7 @@ const builder: KitPage = {
                       z: [0, 1.2],
                       front: { rect: [4, 1.4, 6, 2], toward: [0, 1] },
                     },
+                    ...(both ? [TWIN] : []),
                   ],
                   label: "CREW BUNK SM fits here",
                   ...(fits ? {} : { why: "Crew bunk SM blocks a door" }),
@@ -179,6 +187,13 @@ const builder: KitPage = {
                 ...{ turnLeft: nothing, turnRight: nothing },
                 roof: { on: false, toggle: nothing },
                 floor: nothing,
+                sides: {
+                  on: both,
+                  toggle: () => {
+                    both = !both;
+                    ui.invalidate();
+                  },
+                },
               });
               drawDesignerPiece(ui, r, {
                 name: "Crew bunk SM",
@@ -373,7 +388,7 @@ const builder: KitPage = {
                 items: ["Bridge", "Airlock", "Reactor", "Engine", "Air"].map(
                   (label, i) => ({ id: label, label, done: !i }),
                 ),
-                next: "Next: rooms: an airlock at a straight side of the hull.",
+                next: "Next: put an airlock at a straight side of the hull.",
               }),
           },
           {

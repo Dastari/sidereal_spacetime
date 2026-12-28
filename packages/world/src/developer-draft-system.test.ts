@@ -14,6 +14,7 @@ import {
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import { gateLook } from "@sidereal/content/jump-gates";
+import { newStarSystem } from "@sidereal/sim/system-draft";
 import * as worldModule from "./index";
 import { admittedSystemScapes } from "./system-map";
 import {
@@ -458,6 +459,75 @@ describe("going live", () => {
       (c: any) => c.name === "Newcomer1063",
     );
     expect(row?.shipId).toBeTruthy();
+  });
+
+  test("a new star system goes live whole, and undo takes it away while nobody is there (#876)", () => {
+    const id = randomUUID(),
+      home = read(open()).document,
+      made = newStarSystem(randomUUID(), randomUUID(), [home]),
+      system = () => db().worldSystem.id.find(made.id);
+    change(id, {
+      ...{ do: "open", kind: "system", name: "New", document: made },
+    });
+    expect(plan(goLive(id)).blocked).toContain("a name");
+    edit(id, { do: "set", to: { name: home.name } });
+    expect(plan(goLive(id)).blocked).toContain("already");
+    edit(
+      id,
+      { do: "set", to: { name: "Lodestar" } },
+      {
+        ...{ do: "put", list: "fields" },
+        item: {
+          ...newAsteroidField("rocks", made.center.x + 9000, made.center.y),
+          height: made.center.height,
+        },
+      },
+      {
+        ...{ do: "put", list: "gates" },
+        item: {
+          ...newMapGate("far", made.center.x, made.center.y + 50_000),
+          name: "Far gate",
+        },
+      },
+    );
+    const before = [...db().worldSystem.iter()].length,
+      first = plan(goLive(id));
+    expect(first.blocked).toBeUndefined();
+    expect(first.lines[0]).toBe("Lodestar is a new star system");
+    expect(first.warnings.join()).toContain("No jump gate leads there");
+    // Looking at it first changes nothing.
+    expect(system()).toBeFalsy();
+    const done = act(goLive(id));
+    // Its star is as dangerous as every other.
+    expect(system().seedRevision).toBe(2n);
+    expect(db().systemBody.id.find(made.primaryStarId)).toMatchObject({
+      ...{ systemId: made.id, kind: "star" },
+    });
+    expect(db().transitGateStructure.gateId.find("far")).toBeTruthy();
+
+    // With somebody there it stays.
+    const [ship] = [...db().shipWorldMotion.iter()],
+      undo = { do: "undo", operationId: done };
+    db().shipWorldMotion.shipId.update({ ...ship, systemId: made.id });
+    expect(plan(undo).blocked).toContain("still use this system");
+    db().shipWorldMotion.shipId.update(ship);
+    expect(plan(undo).lines[0]).toBe("Lodestar is taken out of the world");
+    const back = { do: "undo", operationId: act(undo) };
+    expect(system()).toBeFalsy();
+    expect([...db().worldSystem.iter()]).toHaveLength(before);
+    expect(db().systemBody.id.find(made.primaryStarId)).toBeFalsy();
+    expect(db().transitGateStructure.gateId.find("far")).toBeFalsy();
+    expect(db().systemMapDefinition.id.find(made.id)).toBeFalsy();
+    expect(
+      [...db().systemZone.iter()].some((z: any) => z.systemId === made.id),
+    ).toBe(false);
+    // Taking that back brings all of it again, and so does the draft.
+    expect(plan(back).blocked).toBeUndefined();
+    expect(plan(back).warnings).toEqual([]);
+    act({ do: "undo", operationId: act(back) });
+    expect(system()).toBeFalsy();
+    act(goLive(id));
+    expect(system()).toBeTruthy();
   });
 
   test("developer.inspect alone cannot read private draft tables", () => {

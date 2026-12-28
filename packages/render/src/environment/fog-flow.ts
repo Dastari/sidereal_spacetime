@@ -143,8 +143,13 @@ uniform sampler2D bodyWas;
 uniform sampler2D bodyNow;
 uniform vec4 blendAt;
 void main(){
- vec4 a=texture2DLodEXT(bodyWas,vUV+blendAt.xy,0.);
- vec4 b=texture2DLodEXT(bodyNow,vUV,0.);
+ // Each point with those round it: where the shift changes at once from one point to the next, a bank would have
+ // steps as large as the points of this picture.
+ vec2 q=vec2(.75,-.75)*blendAt.w,at=vUV+blendAt.xy;
+ vec4 a=(texture2DLodEXT(bodyWas,at+q.xx,0.)+texture2DLodEXT(bodyWas,at+q.xy,0.)
+  +texture2DLodEXT(bodyWas,at+q.yx,0.)+texture2DLodEXT(bodyWas,at+q.yy,0.))*.25;
+ vec4 b=(texture2DLodEXT(bodyNow,vUV+q.xx,0.)+texture2DLodEXT(bodyNow,vUV+q.xy,0.)
+  +texture2DLodEXT(bodyNow,vUV+q.yx,0.)+texture2DLodEXT(bodyNow,vUV+q.yy,0.))*.25;
  // A zero border lets every depth sample clamp, even as the grid moves.
  vec2 edge=min(vUV,1.-vUV);
  gl_FragColor=mix(a,b,blendAt.z)*step(blendAt.w,min(edge.x,edge.y));

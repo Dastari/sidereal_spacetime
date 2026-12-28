@@ -428,13 +428,27 @@ test("long jobs read in hours and slow rates per day", () => {
 });
 
 test("a sealed fuel canister opens storage instead of trying the bag", () => {
-  const f = kitFixture(1100,780),window=createMachineWindow(f.ui,"m");
+  const f = kitFixture(1100, 780),
+    window = createMachineWindow(f.ui, "m");
   const view = machineView({
-    id:"m",aboard:true,catalog:manufacturingCatalog(),
-    plant:{facility:"chemical_refinery",size:"sm",target:"quantum-canister",input:{},output:{"quantum-canister":2}},
+    id: "m",
+    aboard: true,
+    catalog: manufacturingCatalog(),
+    plant: {
+      facility: "chemical_refinery",
+      size: "sm",
+      target: "quantum-canister",
+      input: {},
+      output: { "quantum-canister": 2 },
+    },
   });
-  const collect = vi.fn(), openStorage = vi.fn();
-  f.ui.draw=()=>window.draw({x:20,y:20,w:900,h:640},view,{collect,openStorage});
+  const collect = vi.fn(),
+    openStorage = vi.fn();
+  f.ui.draw = () =>
+    window.draw({ x: 20, y: 20, w: 900, h: 640 }, view, {
+      collect,
+      openStorage,
+    });
   f.paint();
   f.click("m-take");
   expect(openStorage).toHaveBeenCalledOnce();

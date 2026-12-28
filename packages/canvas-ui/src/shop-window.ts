@@ -468,7 +468,12 @@ export function createShopWindow(
       y += pickerH;
     }
     if (delivers) {
-      const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
+      const where = destination?.label ?? "Checking delivery…",
+        // Not a place yet, or the reason why there is none.
+        label =
+          destination?.retry || where.endsWith("…")
+            ? where
+            : "DELIVER TO: " + where;
       if (destination?.explanation) {
         drawText(ui, destination.explanation, r.x + 3, y, {
           size: 14,
@@ -1336,7 +1341,10 @@ export function createShopWindow(
               (opened || (!view.talk && !view.service && !view.allowance)) &&
               view.balance !== undefined
                 ? view.name + " · " + priceText(view, view.balance)
-                : view.name,
+                : // Its name stands on the sign below.
+                  ui.phone
+                  ? view.name
+                  : "Shop",
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,
