@@ -42,6 +42,8 @@ import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 export type CanvasServiceView = {
   allowWalking?: boolean;
+  /** A glass in the world, seen from close by. Its keys reach far to the sides. */
+  glass?: boolean;
   close?: () => boolean;
   draw: (ui: CanvasUI) => void;
   scroll: (delta: number, x?: number, y?: number) => boolean;

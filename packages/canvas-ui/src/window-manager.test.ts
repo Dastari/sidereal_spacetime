@@ -474,8 +474,8 @@ describe("createWindowManager", () => {
       });
     };
     const plain = uiTheme.colors.text;
-    manager.open("ship");
-    manager.open("bag");
+    for (const { id, rect } of [spec("ship", "place"), spec("bag")])
+      manager.open(id, rect);
     f.paint();
     expect(new Set(seen)).toEqual(
       new Set(

@@ -15,11 +15,12 @@ it.each([188, 276, 386])(
       detail: "12 slots",
       run: vi.fn(),
     };
-    const ctx = { save() {}, restore() {}, textAlign: "left" };
+    const ctx = { save() {}, restore() {}, textAlign: "left" },
+      onButton = (paint: () => void) => paint();
     const measureWidth = (_: string, value: string) => value.length * 7;
     text.mockImplementation(() => aligned.push(ctx.textAlign === "right"));
     drawServiceChoice(
-      { ctx, button, text, measureWidth } as unknown as CanvasUI,
+      { ctx, button, onButton, text, measureWidth } as unknown as CanvasUI,
       r,
       choice,
     );
@@ -57,6 +58,7 @@ function thumbnailFixture() {
   const drawImage = vi.fn();
   const ui = {
     button: vi.fn(),
+    onButton: (paint: () => void) => paint(),
     text: vi.fn(),
     measureWidth: (_: string, value: string) => value.length * 7,
     invalidate: vi.fn(),
