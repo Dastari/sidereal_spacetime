@@ -13,6 +13,8 @@ export interface FacePicture {
 export function paintedFace(
   plate: VertexData,
   { size, rgba }: FacePicture,
+  /** So much lighter than its picture: a finish with some metal in it gives back less light than skin. */
+  lighter = 1,
 ): VertexData {
   const { positions: from, normals, uvs } = plate;
   if (!from || !normals || !uvs) throw Error("A face without its places");
@@ -68,7 +70,9 @@ export function paintedFace(
           Math.min(size - 1, Math.floor((vs[y]! + vs[y + 1]!) / 2)),
         );
         // As a texture is read: from what a screen shows to light.
-        const light = [0, 1, 2].map((k) => (rgba[dot + k]! / 255) ** 2.2);
+        const light = [0, 1, 2].map((k) =>
+          Math.min(1, lighter * (rgba[dot + k]! / 255) ** 2.2),
+        );
         for (const [u, v] of [
           [us[x]!, vs[y]!],
           [us[x + 1]!, vs[y]!],

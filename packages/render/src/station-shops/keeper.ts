@@ -29,6 +29,8 @@ type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
 const FAR_TRIANGLES = 2400;
 /** The crew body looks to -Z, a customer stands at +Z. */
 const FACING = Matrix.RotationY(Math.PI);
+/** The finish of the goods is partly metal. Measured beside a face with a skin of its own (#766). */
+const FACE_LIGHTER = 1.22;
 const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 
@@ -65,7 +67,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       const data = still(mesh);
       return painted(
         mesh,
-        picture ? paintedFace(data, picture) : data,
+        picture ? paintedFace(data, picture, FACE_LIGHTER) : data,
         mesh.computeWorldMatrix(true).multiply(FACING),
       ).part;
     });
