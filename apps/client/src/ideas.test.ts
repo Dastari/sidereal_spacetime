@@ -39,11 +39,11 @@ it("gives the next mining step inside a charted field instead of sending the pil
     ...at,
     stations: [],
     zoneIds: ["system", "near"],
-    flight: { seated: true, key: "M" },
+    flight: () => ({ seated: true, key: "M" }),
   };
   expect(ideaInSpace(here)?.text).toMatch(/Point at a rock/);
   expect(
-    ideaInSpace({ ...here, flight: { seated: false, key: "F" } })?.text,
+    ideaInSpace({ ...here, flight: () => ({ seated: false, key: "F" }) })?.text,
   ).toMatch(/helm .*F/);
   expect(ideaInSpace({ ...here, laser: false })?.text).toMatch(/map .*M/);
   expect(ideaInSpace({ ...here, zoneIds: ["system"] })?.text).toMatch(
@@ -52,16 +52,19 @@ it("gives the next mining step inside a charted field instead of sending the pil
 });
 
 it("uses the current controls for a first flight when there is no nearby work", () => {
+  let seated = false;
   const alone = {
     ...at,
     stations: [],
     laser: false,
-    flight: { seated: false, key: "F" },
+    flight: () => ({ seated, key: seated ? "N" : "F" }),
   };
-  expect(ideaInSpace(alone)?.text).toMatch(/helm .*F/);
-  expect(
-    ideaInSpace({ ...alone, flight: { seated: true, key: "M" } })?.text,
-  ).toMatch(/map .*M/);
+  const hint = ideaInSpace(alone);
+  expect(hint?.text).toMatch(/helm .*F/);
+  seated = true;
+  expect(hint?.text).toBe("Choose a route on the map (N).");
+  seated = false;
+  expect(hint?.text).toMatch(/helm .*F/);
   expect(ideaInSpace({ ...alone, stations: at.stations })?.text).toMatch(
     /patrol/,
   );

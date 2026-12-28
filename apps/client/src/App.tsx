@@ -3823,9 +3823,12 @@ export default function App({
           laser: shipMiningLasers.length > 0,
           flight:
             ownsCurrentShip && helmHere && !couch && !transit && !cruise.active
-              ? {
-                  seated,
-                  key: playerControls.word(seated ? "map" : "interact"),
+              ? () => {
+                  const atHelm = live.current.uiState.seated;
+                  return {
+                    seated: atHelm,
+                    key: playerControls.word(atHelm ? "map" : "interact"),
+                  };
                 }
               : undefined,
           jobs: [...c.db.ownJobs.iter()],

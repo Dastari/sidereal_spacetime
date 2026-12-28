@@ -220,6 +220,7 @@ export function drawChartGrid(
   v: MapCamera,
   survey?: Survey,
   wells: ReturnType<typeof chartWells> = [],
+  topLabels = { left: 210, right: 120 },
 ) {
   const c = ui.ctx,
     step = spacing(v.scale * 105);
@@ -288,8 +289,8 @@ export function drawChartGrid(
       );
       if (
         k % 4 === 0 &&
-        p > (horizontal ? 100 : 210) &&
-        p < span - 120 &&
+        p > (horizontal ? 100 : topLabels.left) &&
+        p < span - (horizontal ? 120 : topLabels.right) &&
         v.scale <= 100
       )
         write(
@@ -2127,7 +2128,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               r,
               scale,
             );
-            step = drawChartGrid(ui, r, { ...frame.camera }, survey, wells);
+            // Reserve the wider of Scan and Station map, even while the survey loads.
+            // A top label starts 6 px after its line and can use 78 px before Close.
+            step = drawChartGrid(ui, r, { ...frame.camera }, survey, wells, {
+              left: ui.phone ? 216 + 126 : 130 + 148,
+              right: 6 + 78 + 8 + buttonSize() + 12,
+            });
             const paths = orbits(chart.destinations, chart.project, r, scale);
             drawOrbits(c, paths, wells);
             c.lineWidth = 1;
