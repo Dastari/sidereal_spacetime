@@ -1,5 +1,5 @@
 /** The versions of a planet for the distance (#766), made in the worker from the authored one. A version may differ
- * from it by half a point where it is largest in the picture. Farthest away, materials with the same finish are one:
+ * from it by half a point or less where it is largest in the picture (`planet-lod.ts`). Farthest away, materials with the same finish are one:
  * their colours go into the corners, and the few clear splinters of ice, which nobody sees any more, are left out:
  * they need a second picture of the whole scene. */
 import type { MeshoptSimplifier } from "meshoptimizer/simplifier";

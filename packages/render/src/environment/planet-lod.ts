@@ -12,6 +12,9 @@ export function planetLOD(
   if (previous <= 1 && pixelRadius > 36) return 1;
   return pixelRadius > PLANET_LOD_PX.middle ? 1 : 2;
 }
-/** Half a point where the version is largest in the picture, for a planet with a radius of one. */
+/**
+ * How far a version may be off, for a planet with a radius of one: half a point where the middle one is largest in the
+ * picture, a quarter for the far one, whose light plates and splinters are only a few points wide.
+ */
 export const planetLODError = (lod: 1 | 2) =>
-  0.5 / (lod === 1 ? PLANET_LOD_PX.near : PLANET_LOD_PX.middle);
+  lod === 1 ? 0.5 / PLANET_LOD_PX.near : 0.25 / PLANET_LOD_PX.middle;
