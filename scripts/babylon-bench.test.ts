@@ -14,7 +14,8 @@ it("pairs identical views and changes only requested switches before startup", (
       next = runs[i + 1]!;
     expect(old.get("quality")).toBe("low");
     expect(old.get("aa")).toBe("fxaa");
-    expect(switches.every((key) => old.get(key) === "0")).toBe(true);
+    for (const key of switches)
+      expect(old.get(key)).toBe(key === "wgsl" ? null : "0");
     expect(Object.fromEntries(next)).toEqual({
       ...Object.fromEntries(old),
       graph: "1",
@@ -24,6 +25,14 @@ it("pairs identical views and changes only requested switches before startup", (
     });
   }
   expect(() => plan(new URLSearchParams("backend=unknown"))).toThrow();
+});
+
+it("compares native WGSL with translation only on request", () => {
+  const languages = (query: string) =>
+    plan(new URLSearchParams(query)).map((arm) => arm.get("wgsl"));
+  expect(languages("backend=webgpu")).toEqual([null, null]);
+  expect(languages("backend=webgpu&wgsl=1")).toEqual(["0", "1"]);
+  expect(languages("backend=webgpu&wgsl=0")).toEqual(["0", "0"]);
 });
 
 it("keeps the crowd distinct, the station 3 km away and the walk repeatable", () => {
