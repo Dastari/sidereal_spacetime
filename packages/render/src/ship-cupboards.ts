@@ -1,6 +1,6 @@
 /**
  * The furniture of a ship that holds goods opens while somebody is at it: lockers, cold stores and
- * safes, drawers of benches, old crates, the caps of its tanks. Presentation only.
+ * safes, drawers of benches, old crates, the hatches of its tanks. Presentation only.
  */
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -21,8 +21,8 @@ import {
 } from "./open-piece";
 import { storagesOf } from "./ship-racks";
 
-/** Tanks of one storage come in several widths and heights: the cap is found by itself. */
-const TANK: Piece = { opens: "cap", w: 1, top: 1.5, front: 0.5, back: -0.5 };
+/** Tanks of one storage come in several widths and heights: the hatch finds its place by itself. */
+const TANK: Piece = { opens: "hatch", w: 1, top: 1.5, front: 0.5, back: -0.5 };
 /** By design. The numbers come from the drawings (`station_furnish/cabin.py`, the authored props). */
 export const CUPBOARDS: Readonly<Record<string, Piece>> = {
   "shipyard.equipment.wall-locker": {
@@ -77,6 +77,29 @@ export const CUPBOARDS: Readonly<Record<string, Piece>> = {
     ...{ w: 0.46, top: 0.17, front: 0.16, back: -0.16 },
     ...{ opens: "lid", loose: true },
   },
+  // The older ones of the first Wayfarer, by their own names.
+  Quarters_A_locker_lit: {
+    ...{ w: 0.8, top: 1.7, front: 0.27, back: -0.27, loose: true },
+    ...{ opens: "doors", behind: "case", from: 0.06, to: 1.64 },
+    doors: [{ hinge: -0.385 }, { hinge: 0.385 }],
+    shelves: [0.62, 1.14],
+    bay: [0.62, 1.1],
+  },
+  Hydroponics_hydro_locker: {
+    ...{ w: 0.7, top: 1.2, front: 0.27, back: -0.27, loose: true },
+    ...{ opens: "doors", behind: "case", from: 0.1, to: 1.15 },
+    doors: [{ hinge: 0.31 }],
+    shelves: [0.6],
+    bay: [0.6, 1.1],
+  },
+  Hall_wall_locker_door: {
+    // Hangs flat on its wall: the hands are asked for well before it.
+    ...{ w: 1, top: 1.7, front: 0.3, back: -0.3, loose: true },
+    ...{ opens: "doors", behind: "case", from: 0.08, to: 1.6 },
+    doors: [{ hinge: -0.46 }],
+    shelves: [0.46, 0.84, 1.2],
+    bay: [0.84, 1.18],
+  },
   "fuel-tank.canister": TANK,
   "quantum-tank.canister": TANK,
 };
@@ -101,7 +124,7 @@ export function createShipCupboards(
     ...{ drawnAs, parent: vessel },
     piece: w
       ? { ...CUPBOARDS[design]!, w, front: d / 2, back: -d / 2 }
-      : CUPBOARDS[design]!,
+      : (CUPBOARDS[drawnAs] ?? CUPBOARDS[design]!),
     place: matrix.multiply(Matrix.Translation(0, deck.floor, 0)),
   }));
   let shown = false;

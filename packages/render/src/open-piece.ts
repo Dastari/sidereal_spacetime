@@ -1,6 +1,6 @@
 /**
  * One way for everything that holds goods to open while somebody is at it: doors swing, a drawer comes
- * out, a lid goes up, the cap of a tank tips back. What moves is cut out of the drawn piece itself, so
+ * out, a lid goes up, a hatch of a tank swings aside. What moves is cut out of the drawn piece itself, so
  * it keeps its colours, wear and lamps in every size, theme and level. Presentation only.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -33,7 +33,7 @@ export type Piece = {
   top: number;
   front: number;
   back: number;
-  /** It stands on something else, and its drawing begins at its own foot. */
+  /** It stands as it was put down: on something else, turned a little, of its own size. */
   loose?: true;
 } & (
   | {
@@ -58,7 +58,7 @@ export type Piece = {
   /** The top of its largest block, with all that is on it. */
   | { opens: "lid" }
   /** The highest small thing on it, and of several the nearest. */
-  | { opens: "cap" }
+  | { opens: "hatch" }
 );
 
 /** A door swings so far, radians. */
@@ -72,10 +72,19 @@ const NEAR_M = 0.4;
 const LINING = 0.022,
   CASE = 0.02;
 /** A drawer comes out so far: the body stands right behind it. */
+/** A lid without a seam of its own: its share of the height, and the most it is thick. */
+const LID = 0.18,
+  LID_M = 0.09,
+  /** So far its hinge is before the back of the case, metres. */
+  HINGE_M = 0.05,
+  /** The rim round the mouth of a box, as a share of it, and at least. */
+  RIM = 0.15,
+  RIM_M = 0.045;
 const DRAWER_M = 0.23,
-  /** The cap of a tank and the neck below it. */
-  CAP_M = 0.3,
-  NECK_M = 0.09;
+  /** The hatch in the side of a tank: half its width, its height, and its middle over the foot. */
+  HATCH_M = 0.13,
+  HATCH_HIGH_M = 0.3,
+  HATCH_AT_M = 0.86;
 /** Warm light under the top, linear. */
 const LAMP = [1, 0.86, 0.62],
   BLACK = [0.012, 0.014, 0.018];
@@ -280,6 +289,10 @@ function splitAt(
   });
   return { under, over };
 }
+const fan = (polygon: readonly number[], to: number[]) => {
+  for (let k = 2; k < polygon.length; k++)
+    to.push(polygon[0]!, polygon[k - 1]!, polygon[k]!);
+};
 /** One triangle: what is in the region, and what is around it. */
 export function cutOut(
   block: Block,
@@ -288,11 +301,7 @@ export function cutOut(
   [u, v]: readonly [number, number],
 ) {
   let inside = triangle;
-  const around: number[] = [],
-    fan = (polygon: readonly number[], to: number[]) => {
-      for (let k = 2; k < polygon.length; k++)
-        to.push(polygon[0]!, polygon[k - 1]!, polygon[k]!);
-    };
+  const around: number[] = [];
   for (const [axis, at, keep] of [
     [u, u0, "over"],
     [u, u1, "under"],
@@ -328,6 +337,119 @@ const boxOf = (block: Block, triangles: readonly number[]) => {
     hi: [number, number, number];
   };
 };
+
+/** How far a block is turned, so that its sides lie along the axes. */
+function turnOf(points: readonly (readonly [number, number])[]) {
+  const area = (turn: number) => {
+    const c = Math.cos(turn),
+      s = Math.sin(turn);
+    let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, z] of points) {
+      const u = x * c - z * s,
+        v = x * s + z * c;
+      [u0, u1] = [Math.min(u0, u), Math.max(u1, u)];
+      [v0, v1] = [Math.min(v0, v), Math.max(v1, v)];
+    }
+    return (u1 - u0) * (v1 - v0);
+  };
+  let best = 0;
+  for (let step = 0.05; step > 0.0005; step /= 5)
+    for (
+      let turn = step === 0.05 ? -0.75 : best - step * 5, end = best + step * 5;
+      turn <= (step === 0.05 ? 0.75 : end);
+      turn += step
+    )
+      if (area(turn) < area(best) - 1e-7) best = turn;
+  return Math.abs(best) < 0.004 ? 0 : best;
+}
+
+/** Where the drum nearest to a body gets its hatch: towards the body, and not behind a post. */
+function hatchPlace(
+  blocks: readonly Block[],
+  parts: readonly (Sized & { triangles: readonly number[] })[][],
+  who: Vector3,
+) {
+  const all = parts.flatMap((list, b) =>
+      list.map((part) => ({ ...part, block: blocks[b]! })),
+    ),
+    drums = all.filter(({ lo, hi }) => {
+      const [w, d] = [hi[0]! - lo[0]!, hi[2]! - lo[2]!];
+      return (
+        Math.min(w, d) > 0.3 &&
+        Math.abs(w - d) < 0.1 * w &&
+        hi[1]! - lo[1]! > 0.4
+      );
+    }),
+    middle = ({ lo, hi }: Sized) => [
+      (lo[0]! + hi[0]!) / 2,
+      (lo[2]! + hi[2]!) / 2,
+    ],
+    away = (part: Sized) => {
+      const [x, z] = middle(part) as [number, number];
+      // Of two that lie in each other the outer one.
+      return Math.hypot(who.x - x, who.z - z) - (part.hi[0]! - part.lo[0]!) / 2;
+    };
+  if (!drums.length) return undefined;
+  const drum = drums.reduce((a, b) => (away(b) < away(a) - 0.001 ? b : a)),
+    [x, z] = middle(drum) as [number, number],
+    r = (drum.hi[0]! - drum.lo[0]!) / 2,
+    half = Math.min(HATCH_M, r * 0.5),
+    tall = Math.min(HATCH_HIGH_M, (drum.hi[1]! - drum.lo[1]!) * 0.45),
+    at = Math.max(
+      drum.lo[1]! + tall,
+      Math.min(drum.hi[1]! - tall * 0.9, HATCH_AT_M),
+    ),
+    [low, high] = [at - tall / 2, at + tall / 2],
+    towards = Math.atan2(who.x - x, who.z - z);
+  for (const aside of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8]) {
+    const turn = towards + aside,
+      [s, c] = [Math.sin(turn), Math.cos(turn)];
+    let front = 0;
+    const blocked = all.some((part) => {
+      let [u0, u1, v0, v1, w1] = [
+        Infinity,
+        -Infinity,
+        Infinity,
+        -Infinity,
+        -Infinity,
+      ];
+      const { positions, indices } = part.block;
+      for (const t of part.triangles)
+        for (let n = 0; n < 3; n++) {
+          const p = indices[t + n]! * 3,
+            [dx, dz] = [positions[p]! - x, positions[p + 2]! - z],
+            u = dx * c - dz * s;
+          [u0, u1] = [Math.min(u0, u), Math.max(u1, u)];
+          v0 = Math.min(v0, positions[p + 1]!);
+          v1 = Math.max(v1, positions[p + 1]!);
+          w1 = Math.max(w1, dx * s + dz * c);
+        }
+      if (part === drum) front = w1;
+      return (
+        part !== drum &&
+        w1 > r * 0.9 &&
+        u0 < half + 0.03 &&
+        u1 > -half - 0.03 &&
+        v0 < high + 0.03 &&
+        v1 > low - 0.03
+      );
+    });
+    if (!blocked)
+      return {
+        // It swings away from the other tanks.
+        hinge: x * c - z * s > 0.05 ? half : -half,
+        x,
+        z,
+        turn,
+        half,
+        low,
+        high,
+        front,
+        bow: r - Math.sqrt(r * r - half * half),
+      };
+  }
+  return undefined;
+}
 
 export interface PieceToOpen {
   piece: Piece;
@@ -377,10 +499,9 @@ export function openPiece(
       foot = Math.min(foot, positions[i + 1]!);
       high = Math.max(high, positions[i + 1]!);
     }
-  if (it.loose) again(Matrix.Translation(0, foot, 0));
   // Drawn smaller where its place is narrow.
   let size = 1;
-  if (it.opens === "doors" || (it.opens === "drawer" && it.region)) {
+  if (!it.loose && (it.opens === "doors" || it.opens === "drawer")) {
     size = (2 * wide) / it.w;
     if (!(size > 0.5 && size < 1.3)) return undefined;
     if (Math.abs(size - 1) > 0.03) again(Matrix.Scaling(size, size, size));
@@ -396,51 +517,98 @@ export function openPiece(
       })),
     );
 
-  // The side it opens to.
-  let cap: { x: number; z: number; low: number; top: number } | undefined;
-  if (it.opens === "lid") {
-    // The far edge stays down.
-    if (body().z < 0) turned(2);
-  } else if (it.opens === "drawer" && !it.region) {
-    // Its front is the side with the handle.
-    let sense = 0;
-    const list = parts().flat(),
-      { lo: a, hi: b } = list.reduce(larger);
-    for (const { lo, hi } of list)
-      if (hi[1] < b[1])
-        sense += lo[2] > b[2] - IN_FRONT ? 1 : hi[2] < a[2] + IN_FRONT ? -1 : 0;
-    if (sense < 0) turned(2);
-  } else if (it.opens === "cap") {
-    // The highest thing that is no wider than a hand's grip, and of several the nearest.
-    const near = hands();
-    let least = Infinity;
-    for (const list of parts())
-      for (const { lo, hi } of list) {
-        if (hi[1] < high - 0.012 || hi[0] - lo[0] > CAP_M) continue;
-        if (hi[2] - lo[2] > CAP_M) continue;
-        const x = (lo[0] + hi[0]) / 2,
-          z = (lo[2] + hi[2]) / 2,
-          away = Math.hypot(near.x - x, near.z - z);
-        if (away < least)
-          [least, cap] = [away, { x, z, low: lo[1], top: hi[1] }];
+  /** The largest part of a thing is its case. */
+  const caseOf = () => parts().flat().reduce(larger);
+  const casePoints = () => {
+    const { block, triangles } = blocks
+      .flatMap((block) =>
+        partsOf(block.raw, block.indices).map(({ triangles }) => ({
+          ...{ block, triangles },
+          ...boxOf(block, triangles),
+        })),
+      )
+      .reduce(larger);
+    return triangles.flatMap((t) =>
+      [0, 1, 2].map((n): [number, number] => {
+        const at = block.indices[t + n]! * 3;
+        return [block.positions[at]!, block.positions[at + 2]!];
+      }),
+    );
+  };
+  if (it.loose) {
+    again(
+      Matrix.RotationY(turnOf(casePoints())).multiply(
+        Matrix.Translation(0, foot, 0),
+      ),
+    );
+    const { lo, hi } = caseOf();
+    again(Matrix.Translation((lo[0] + hi[0]) / 2, 0, (lo[2] + hi[2]) / 2));
+    // A lid goes up before the body, and the rest has its front where most is mounted on it.
+    if (it.opens === "lid") {
+      const { x, z } = body(),
+        aside = Math.abs(x) / (hi[0] - lo[0]) > Math.abs(z) / (hi[2] - lo[2]);
+      turned(aside ? (x > 0 ? 1 : 3) : z < 0 ? 2 : 0);
+    } else {
+      const mounted = [0, 0, 0, 0],
+        [w, d] = [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2];
+      for (const part of parts().flat()) {
+        if (part.hi[1] > hi[1]) continue;
+        [
+          part.lo[2] - d,
+          part.lo[0] - w,
+          -d - part.hi[2],
+          -w - part.hi[0],
+        ].forEach((off, side) => {
+          if (off > -IN_FRONT) mounted[side]!++;
+        });
       }
-    if (!cap) return undefined;
-    again(Matrix.Translation(cap.x, 0, cap.z));
-    const b = body();
-    turned(Math.abs(b.x) > Math.abs(b.z) ? (b.x > 0 ? 1 : 3) : b.z > 0 ? 0 : 2);
-    cap = { ...cap, x: 0, z: 0 };
+      turned(mounted.indexOf(Math.max(...mounted)));
+    }
+    const own = caseOf();
+    const w2 = own.hi[0] - own.lo[0],
+      top = own.hi[1];
+    it = {
+      ...it,
+      ...{ w: w2, top, front: own.hi[2], back: own.lo[2] },
+      // Its doors as wide and high as the case.
+      ...(it.opens === "doors" && {
+        doors: it.doors.map(({ hinge }) => ({ hinge: (hinge * w2) / it.w })),
+        ...{ from: (it.from * top) / it.top, to: (it.to * top) / it.top },
+        shelves: it.shelves.map((y) => (y * top) / it.top),
+        bay: it.bay.map((y) => (y * top) / it.top) as [number, number],
+      }),
+    };
+  }
+
+  /** How much further back a round wall is at the edges of its hatch. */
+  let bow = 0;
+  if (it.opens === "hatch") {
+    const place = hatchPlace(blocks, parts(), body());
+    if (!place) return undefined;
+    again(
+      Matrix.RotationY(place.turn).multiply(
+        Matrix.Translation(place.x, 0, place.z),
+      ),
+    );
+    const { half: h, low, high: top, front } = place;
+    bow = place.bow;
+    it = {
+      ...{ w: 2 * h, top, front, back: front - 0.24, opens: "doors" },
+      ...{ behind: "face", from: low, to: top, shelves: [], bay: [low, top] },
+      doors: [{ hinge: place.hinge, region: [-h, low, h, top] }],
+    };
   }
 
   // What moves: whole parts before the plane that opens, or a piece of the plane itself.
   const listed = parts(),
-    flat = it.opens === "lid" ? 1 : 2,
+    flat = 2,
     /** Without measures of its own the largest part is the block that opens. */
     block =
-      it.opens === "lid" || (it.opens === "drawer" && !it.region)
+      it.opens === "drawer" && !it.region
         ? listed.flat().reduce(larger)
         : undefined,
     plane = block ? block.hi[flat] : it.front,
-    axes = (it.opens === "lid" ? [0, 2] : [0, 1]) as [number, number],
+    axes = [0, 1] as const,
     whole: Region = [-9, -9, 9, 9];
   let doors = it.opens === "doors" ? it.doors : [];
   if (it.opens === "doors" && it.one) {
@@ -467,34 +635,81 @@ export function openPiece(
     moves: Cut[][] = regions.map(() => []),
     mouth = { lo: [Infinity, Infinity], hi: [-Infinity, -Infinity] };
   let cased = false;
+  /** The height at which a lid lies on its box: under the slab that covers it, or a little below its top. */
+  let seam = Infinity,
+    rim = 0;
+  if (it.opens === "lid") {
+    const { w, top, front, back } = it;
+    seam = top - Math.min(LID_M, top * LID);
+    for (const { lo, hi } of listed.flat())
+      if (
+        hi[1] >= top - 0.002 &&
+        lo[1] > top * 0.55 &&
+        hi[0] - lo[0] > w * 0.8 &&
+        hi[2] - lo[2] > (front - back) * 0.8
+      )
+        seam = Math.min(seam, lo[1]);
+    rim = Math.max(RIM_M, Math.min(w, front - back) * RIM);
+  }
   blocks.forEach((drawn, b) => {
     const stays: Cut = { block: drawn, indices: [] },
       goes = regions.map((): Cut => ({ block: drawn, indices: [] }));
     for (const part of listed[b]!) {
       const { triangles, lo, hi } = part;
-      const isCap =
-        cap &&
-        lo[1] >= cap.low - NECK_M &&
-        Math.max(-lo[0], hi[0], -lo[2], hi[2]) <= CAP_M / 2 + 0.02;
+      if (seam < Infinity) {
+        // All of it is cut through there.
+        for (const t of triangles) {
+          const { under, over } = splitAt(
+            drawn,
+            [0, 1, 2].map((n) => drawn.indices[t + n]!),
+            1,
+            seam,
+          );
+          // Nothing else covers its mouth.
+          const flatHere =
+            Math.max(...under.map((n) => drawn.positions[n * 3 + 1]!)) -
+              Math.min(...under.map((n) => drawn.positions[n * 3 + 1]!)) <
+            0.004;
+          if (flatHere && drawn.positions[under[0]! * 3 + 1]! > seam * 0.5) {
+            const left: number[] = [];
+            fan(under, left);
+            for (let k = 0; k < left.length; k += 3)
+              stays.indices.push(
+                ...cutOut(
+                  drawn,
+                  left.slice(k, k + 3),
+                  [
+                    rim - it.w / 2,
+                    it.back + rim,
+                    it.w / 2 - rim,
+                    it.front - rim,
+                  ],
+                  [0, 2],
+                ).around,
+              );
+          } else fan(under, stays.indices);
+          fan(over, goes[0]!.indices);
+        }
+        continue;
+      }
       const mid = (lo[0] + hi[0]) / 2,
-        to = regions.findIndex(([u0, v0, u1, v1]) =>
-          it.opens === "cap"
-            ? isCap
-            : lo[flat] >= plane - IN_FRONT &&
-              (cutsPlane || it.opens === "drawer"
-                ? lo[0] >= u0 - EDGE && hi[0] <= u1 + EDGE
-                : mid >= u0 && mid <= u1) &&
-              lo[axes[1]] >= v0 - 0.01 &&
-              hi[axes[1]] <= v1 + 0.02,
+        to = regions.findIndex(
+          ([u0, v0, u1, v1]) =>
+            lo[flat] >= plane - IN_FRONT &&
+            (cutsPlane || it.opens === "drawer"
+              ? lo[0] >= u0 - EDGE && hi[0] <= u1 + EDGE
+              : mid >= u0 && mid <= u1) &&
+            lo[axes[1]] >= v0 - 0.01 &&
+            hi[axes[1]] <= v1 + 0.02,
         );
       // Behind it is a block: its face opens, or goes.
       const isCase = block
         ? part === block
         : behind !== "none" &&
-          hi[2] - lo[2] > 0.05 &&
           Math.abs(hi[2] - plane) < 0.03 &&
           (cutsPlane
-            ? regions.some(
+            ? hi[2] - lo[2] > 0.05 &&
+              regions.some(
                 ([u0, v0, u1, v1]) =>
                   lo[0] < u0 + 0.03 &&
                   hi[0] > u1 - 0.03 &&
@@ -513,7 +728,9 @@ export function openPiece(
         }
         if (
           left.some(
-            (c) => Math.abs(drawn.positions[c * 3 + flat]! - hi[flat]) > 0.002,
+            (c) =>
+              Math.abs(drawn.positions[c * 3 + flat]! - hi[flat]) >
+              (bow ? plane * 0.7 : 0.002),
           )
         ) {
           stays.indices.push(...left);
@@ -607,8 +824,10 @@ export function openPiece(
       right = cut ? Math.max(...cut.map(([, , u1]) => u1)) - 0.004 : -left,
       a = left + LINING,
       b = right - LINING,
-      back = it.back + CASE,
-      z = it.front - 0.006,
+      z = it.front - 0.006 - bow,
+      back = Math.min(it.back + CASE, z - 0.022),
+      shallow = z - back < 0.25,
+      lip = shallow ? 0.004 : 0.07,
       y0 = it.from - 0.012,
       y1 = it.to + 0.005,
       // Darker to the foot, for the lamp is at the top.
@@ -635,20 +854,24 @@ export function openPiece(
       lined([a, y0, back, b, y1, back + LINING]);
       inside.box([left, y0 - 0.02, back, right, y0, z], RIB, shade);
       inside.box([left, y1, back, right, y1 + 0.02, z], RIB, shade);
-      for (const at of [back + 0.12, z - 0.1]) {
+      for (const at of shallow ? [] : [back + 0.12, z - 0.1]) {
         inside.box([a, y0, at - 0.012, a + 0.008, y1, at + 0.012], RIB, shade);
         inside.box([b - 0.008, y0, at - 0.012, b, y1, at + 0.012], RIB, shade);
       }
       for (const at of it.shelves) {
-        inside.box([a, at - 0.018, back, b, at, z - 0.07], RIB, shade);
+        inside.box([a, at - 0.018, back, b, at, z - lip], RIB, shade);
         inside.box(
-          [a, at - 0.024, z - 0.07, b, at + 0.006, z - 0.058],
+          [a, at - 0.024, z - lip, b, at + 0.006, z - lip + 0.012],
           [0.26, 0.3, 0.38],
           shade,
         );
       }
       const lamp = (b - a) * 0.15;
-      lit.box([a + lamp, y1 - 0.012, z - 0.05, b - lamp, y1, z - 0.025], LAMP);
+      if (!shallow)
+        lit.box(
+          [a + lamp, y1 - 0.012, z - 0.05, b - lamp, y1, z - 0.025],
+          LAMP,
+        );
     }
     doors.forEach(({ hinge, region }, n) => {
       const far = region
@@ -667,9 +890,12 @@ export function openPiece(
           door = new Solid(),
           low = it.from + 0.025,
           high = it.to - 0.025;
-        door.box([c, low, -0.013, d, high, -0.004], RIB, () => 1.5);
+        door.box([c, low, -0.013 - bow, d, high, -0.004 - bow], RIB, () => 1.5);
         for (const y of [low + 0.04, high - 0.08])
-          door.box([c + 0.03, y, -0.021, d - 0.03, y + 0.04, -0.013], DARK);
+          door.box(
+            [c + 0.03, y, -0.021 - bow, d - 0.03, y + 0.04, -0.013 - bow],
+            DARK,
+          );
         built(door, node);
       }
       leaves.push({
@@ -685,6 +911,20 @@ export function openPiece(
         ),
       });
     });
+    if (bow && regions[0]) {
+      // A frame round the hole in a round wall.
+      const [u0, v0, u1, v1] = regions[0],
+        t = 0.022,
+        lo = it.front - bow - 0.02,
+        hi = it.front + 0.01;
+      for (const [x0, h0, x1, h1] of [
+        [u0 - t, v0 - t, u1 + t, v0],
+        [u0 - t, v1, u1 + t, v1 + t],
+        [u0 - t, v0, u0, v1],
+        [u1, v0, u1 + t, v1],
+      ] as const)
+        inside.box([x0, h0, lo, x1, h1, hi], [0.42, 0.45, 0.5]);
+    }
     hollow = {
       min: [a + 0.02, it.bay[0], back + LINING],
       max: [b - 0.02, it.bay[1], it.front],
@@ -734,78 +974,137 @@ export function openPiece(
       min: [x0 + 0.03, y0 + 0.02, z + 0.02],
       max: [x1 - 0.03, y1, z + DRAWER_M - 0.02],
     };
-  } else if (it.opens === "lid") {
-    const [x0, z0] = mouth.lo as [number, number],
-      [x1, z1] = mouth.hi as [number, number],
-      y0 = 0.03 + plane * 0.08,
-      y1 = plane - 0.004,
-      deep = (y: number) => 0.35 + 0.9 * ((y - y0) / (y1 - y0)),
-      steps = 4,
-      wall = ([a, , c, d, , f]: Box) => {
-        for (let i = 0; i < steps; i++)
-          inside.box(
-            [
-              a,
-              y0 + ((y1 - y0) * i) / steps,
-              c,
-              d,
-              y0 + ((y1 - y0) * (i + 1)) / steps,
-              f,
-            ],
-            DARK,
-            deep,
-          );
+  } else {
+    // The box keeps a rim round its mouth; the lid has a flat inside with a seal.
+    const { w, top, front, back } = it,
+      half = w / 2,
+      long = front - back,
+      [x0, z0, x1, z1] = [rim - half, back + rim, half - rim, front - rim],
+      /** Over the feet at its corners. */
+      y0 = 0.03 + top * 0.17,
+      /** As much as is missing at the corners of the case. */
+      corner = Math.max(
+        0,
+        half +
+          long / 2 -
+          Math.max(...casePoints().map(([x, z]) => Math.abs(x) + Math.abs(z))),
+      ),
+      edge = 0.004,
+      outline = (
+        y: number,
+        z: number,
+        less: number,
+      ): [number, number, number][] => {
+        const [a, b, c, d] = [
+          less - half,
+          back + less,
+          half - less,
+          front - less,
+        ];
+        return [
+          [a + corner, y, b - z],
+          [c - corner, y, b - z],
+          [c, y, b + corner - z],
+          [c, y, d - corner - z],
+          [c - corner, y, d - z],
+          [a + corner, y, d - z],
+          [a, y, d - corner - z],
+          [a, y, b + corner - z],
+        ];
       },
+      deep = (y: number) => 0.35 + 0.9 * ((y - y0) / (seam - y0)),
+      steps = 4,
+      ways: [number, number, number, number][] = [
+        [x0, z0, x1, z0],
+        [x1, z0, x1, z1],
+        [x1, z1, x0, z1],
+        [x0, z1, x0, z0],
+      ];
+    // Seen from inside only: nothing of it shows outside the case.
+    for (const [a, b, c, d] of ways)
+      for (let i = 0; i < steps; i++) {
+        const lo = y0 + ((seam - y0) * i) / steps,
+          hi = y0 + ((seam - y0) * (i + 1)) / steps;
+        inside.sheet(
+          [
+            [a, lo, b],
+            [c, lo, d],
+            [c, hi, d],
+            [a, hi, b],
+          ],
+          [Math.sign(b - d), 0, Math.sign(c - a)],
+          DARK,
+          deep,
+        );
+      }
+    inside.sheet(
+      [
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y0, z1],
+        [x0, y0, z1],
+      ],
+      [0, 1, 0],
+      RIB,
+      () => 0.7,
+    );
+    // The rim, from the case to the mouth, and a lighter seal on it.
+    const ring = outline(seam + 0.001, 0, edge),
+      mouthAt: [number, number, number][] = [
+        [x0, seam + 0.001, z0],
+        [x1, seam + 0.001, z0],
+        [x1, seam + 0.001, z0],
+        [x1, seam + 0.001, z1],
+        [x1, seam + 0.001, z1],
+        [x0, seam + 0.001, z1],
+        [x0, seam + 0.001, z1],
+        [x0, seam + 0.001, z0],
+      ];
+    ring.forEach((p, i) => {
+      const n = (i + 1) % 8;
+      inside.sheet(
+        [p, ring[n]!, mouthAt[n]!, mouthAt[i]!],
+        [0, 1, 0],
+        RIB,
+        () => 1.5,
+      );
+    });
+    const seal = [0.2, 0.235, 0.3],
       t = 0.012;
-    wall([x0 - t, 0, z0 - t, x1 + t, 0, z0]);
-    wall([x0 - t, 0, z1, x1 + t, 0, z1 + t]);
-    wall([x0 - t, 0, z0, x0, 0, z1]);
-    wall([x1, 0, z0, x1 + t, 0, z1]);
-    inside.box([x0 - t, y0 - t, z0 - t, x1 + t, y0, z1 + t], RIB, () => 0.7);
-    // A lighter seal around the edge.
-    const rim = [0.2, 0.235, 0.3];
-    for (const box of [
-      [x0, y1 - 0.022, z0, x1, y1 - 0.008, z0 + 0.008],
-      [x0, y1 - 0.022, z1 - 0.008, x1, y1 - 0.008, z1],
-      [x0, y1 - 0.022, z0, x0 + 0.008, y1 - 0.008, z1],
-      [x1 - 0.008, y1 - 0.022, z0, x1, y1 - 0.008, z1],
-    ] satisfies Box[])
-      inside.box(box, rim);
-    const node = leafAt(0, [0, plane, z0]),
-      under = new Solid(),
-      long = z1 - z0;
-    under.box([x0, -0.016, 0.002, x1, -0.002, long], DARK, () => 1.6);
+    for (const [a, b, c, d] of [
+      [x0 - t, z0 - t, x1 + t, z0],
+      [x0 - t, z1, x1 + t, z1 + t],
+      [x0 - t, z0, x0, z1],
+      [x1, z0, x1 + t, z1],
+    ] as const)
+      inside.box([a, seam, b, c, seam + 0.007, d], seal);
+    // Far enough in that it does not swing through what stands behind.
+    const node = leafAt(0, [0, seam, back + HINGE_M]),
+      under = new Solid();
+    under.sheet(
+      outline(0.002, back + HINGE_M, edge),
+      [0, -1, 0],
+      DARK,
+      () => 1.6,
+    );
     under.box(
-      [x0 + 0.03, -0.024, 0.03, x1 - 0.03, -0.016, long - 0.03],
+      [
+        x0 + 0.01,
+        -0.01,
+        rim - HINGE_M + 0.01,
+        x1 - 0.01,
+        0.002,
+        long - rim - HINGE_M - 0.01,
+      ],
       RIB,
       () => 1.4,
     );
     built(under, node);
-    leaves.push({ mesh: node, axis: "x", opens: -1.75 });
+    leaves.push({ mesh: node, axis: "x", opens: -1.45 });
     hollow = {
       min: [x0 + 0.02, y0 + 0.01, z0 + 0.02],
-      max: [x1 - 0.02, y1, z1 - 0.02],
+      max: [x1 - 0.02, seam, z1 - 0.02],
     };
-  } else {
-    // The neck of the tank: a bright ring around a dark hole.
-    const { low } = cap!,
-      r = 0.052,
-      ring = [0.42, 0.45, 0.5];
-    inside.box([-r, low - 0.03, -r, r, low + 0.004, r], BLACK);
-    for (const box of [
-      [-r - 0.014, low - 0.03, -r - 0.014, r + 0.014, low + 0.012, -r],
-      [-r - 0.014, low - 0.03, r, r + 0.014, low + 0.012, r + 0.014],
-      [-r - 0.014, low - 0.03, -r, -r, low + 0.012, r],
-      [r, low - 0.03, -r, r + 0.014, low + 0.012, r],
-    ] satisfies Box[])
-      inside.box(box, ring);
-    leaves.push({
-      mesh: leafAt(0, [0, low + 0.006, -r - 0.012]),
-      axis: "x",
-      opens: -1.9,
-    });
-    // What goes in keeps its size: a can is held over the neck and poured, not pushed through it.
-    hollow = { min: [-0.16, low - 0.4, -0.16], max: [0.16, low + 0.012, 0.16] };
   }
   built(inside, root);
   built(lit, root, true);

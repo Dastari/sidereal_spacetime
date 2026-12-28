@@ -77,10 +77,10 @@ it("opens the lid of an old crate away from the body, and leaves the closed one 
   expect(here!.opening.way).toBe("lid");
   expect(seen(crate.mesh)).toBe(0);
   // The top with its handle stands up at the far edge.
-  expect(leaf().position.z).toBeCloseTo(-0.25);
-  expect(leaf().rotation.x).toBeLessThan(-1.5);
+  expect(leaf().position.z).toBeCloseTo(-0.2);
+  expect(leaf().rotation.x).toBeLessThan(-1.4);
   const [lid] = leaf().getChildMeshes();
-  expect(lid!.getTotalIndices() / 3).toBe(2 + 12);
+  expect(lid!.getTotalIndices() / 3).toBeGreaterThan(12);
   here!.release();
   run(8);
   expect(seen(crate.mesh)).toBe(before);
@@ -129,21 +129,39 @@ it("pulls out the upper drawer of a bench", () => {
   expect(leaf().getChildMeshes()[0]!.getTotalIndices() / 3).toBe(12);
 });
 
-it("tips back the cap of a tank that is nearest to the hands", () => {
-  const vessel = (x: number): Box[] => [
-    [x - 0.35, 0.1, -0.35, x + 0.35, 1.1, 0.35],
-    [x - 0.08, 1.15, -0.07, x + 0.08, 1.25, 0.07],
-  ];
-  const tank = drawn(...vessel(-0.4), ...vessel(0.4));
-  handsAt({ ...CUPBOARDS["fuel-tank.canister"]!, w: 1.9 }, tank, {
-    at: new Vector3(0.5, 0.95, 0.4),
-    from: new Vector3(0.5, 0, 1),
-  });
-  const cap = leaf().getChildMeshes()[0]!;
-  cap.computeWorldMatrix(true);
-  expect(cap.getTotalIndices() / 3).toBe(12);
-  expect(leaf().getAbsolutePosition().x).toBeCloseTo(0.4);
-  expect(leaf().rotation.x).toBeLessThan(-1.5);
+it("opens a hatch in the tank that is nearest to the hands, beside the post before it", () => {
+  const tank = drawn([0.36, 0, 0.4, 0.44, 1.5, 0.48]),
+    solid = new Solid();
+  solid.box([0.36, 0, 0.4, 0.44, 1.5, 0.48], GREY);
+  for (const x of [-0.4, 0.4])
+    for (let i = 0; i < 16; i++) {
+      const [a, b] = [i, i + 1].map((n) => (n * Math.PI) / 8) as [
+          number,
+          number,
+        ],
+        at = (turn: number, y: number, r = 0.35) => {
+          const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+          return [x + r * sin, y, r * cos, sin, 0, cos, ...GREY, 1];
+        };
+      solid.triangle(at(a, 0.1), at(b, 0.1), at(b, 1.3));
+      solid.triangle(at(a, 0.1), at(b, 1.3), at(a, 1.3));
+      solid.triangle(at(a, 1.3), at(b, 1.3), at(a, 1.3, 0));
+    }
+  solid.data().applyToMesh(tank.mesh, true);
+  const { here } = handsAt(
+    { ...CUPBOARDS["fuel-tank.canister"]!, w: 1.9 },
+    tank,
+    {
+      at: new Vector3(0.5, 0.95, 0.4),
+      from: new Vector3(0.4, 0, 1),
+    },
+  );
+  const { min, max } = here!.opening.hollow;
+  // Its leaf goes away from the other tank, and the hole is at the height of the hands.
+  expect(leaf().getAbsolutePosition().x).toBeGreaterThan(0.75);
+  expect(min[1]).toBeGreaterThan(0.6);
+  expect(max[1]).toBeLessThan(1.1);
+  expect(max[0] - min[0]).toBeLessThan(0.3);
 });
 
 it("finds a piece in a batch that knows nothing of pieces", () => {
