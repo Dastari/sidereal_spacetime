@@ -138,6 +138,7 @@ test("a heavy output names its destination before collection", () => {
   toGrid = send;
   f.paint();
   expect(label()).toContain("this station’s cargo grid");
+  expect(label()).toContain("2 × 2 m of clear floor");
   f.click("m-take");
   view = stateSample("working").view;
   f.paint();
@@ -425,6 +426,34 @@ test("long jobs read in hours and slow rates per day", () => {
   expect(rateText(9, 8)).toBe("67.5 / min");
   expect(rateText(1, 180)).toBe("20 / h");
   expect(rateText(1, 18_071)).toBe("4.8 / day");
+});
+
+test("a sealed fuel canister opens storage instead of trying the bag", () => {
+  const f = kitFixture(1100, 780),
+    window = createMachineWindow(f.ui, "m");
+  const view = machineView({
+    id: "m",
+    aboard: true,
+    catalog: manufacturingCatalog(),
+    plant: {
+      facility: "chemical_refinery",
+      size: "sm",
+      target: "quantum-canister",
+      input: {},
+      output: { "quantum-canister": 2 },
+    },
+  });
+  const collect = vi.fn(),
+    openStorage = vi.fn();
+  f.ui.draw = () =>
+    window.draw({ x: 20, y: 20, w: 900, h: 640 }, view, {
+      collect,
+      openStorage,
+    });
+  f.paint();
+  f.click("m-take");
+  expect(openStorage).toHaveBeenCalledOnce();
+  expect(collect).not.toHaveBeenCalled();
 });
 
 test("a tank with two goods does not count the second as the first", () => {

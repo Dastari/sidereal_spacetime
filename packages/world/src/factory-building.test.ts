@@ -28,6 +28,12 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
+import {
+  availableMaterials,
+  reserveAvailableMaterials,
+} from "./ship-build-queue";
+import { fitPartBoxes } from "./boxed-part";
+import { readOrigins, takeLot } from "./goods-origin";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { payFromCrates } from "./building-metal";
 import { addToCrate } from "./factory-lines";
@@ -1548,9 +1554,18 @@ test("every one of the six ship materials can be made from raw goods to the end 
   expectCrafted("hull-paint", 9);
 });
 
-function finishedEngine() {
+function finishedEngine(ENGINE = "component:thrust-block.lg") {
   strip(owner);
-  const ENGINE = "component:thrust-block.lg";
+  if (ENGINE.endsWith(".xl"))
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.ownStation.insert({
+        shipId,
+        characterId: owner.id,
+        ownerName: "Builder",
+        soldBy: "",
+        createdMicros: 0n,
+      });
+    });
   const { inputs, seconds } = manufacturingCatalog().get(ENGINE)!.recipe!;
   const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
@@ -1756,14 +1771,172 @@ test.each(["collect", "dismantle"])(
     );
     if (action === "collect") {
       expect(collect).toThrow("Nothing lies");
-      expect(() =>
-        as(owner, "orderFactoryMachine", {
-          ...at,
-          productId: "component:thrust-block.xl",
-          batches: 1,
-        }),
-      ).toThrow(/16 × 12 cells and 3800 kg/);
     } else expect(lineRow()).toBeUndefined();
+  },
+);
+
+test.each(["collect", "dismantle"])(
+  "oversized station output survives %s, relocation, reservation and cancellation as one boxed part",
+  (action) => {
+    const definitionId = "part.thrust-block.xl";
+    const { at } = finishedEngine("component:thrust-block.xl");
+    as(owner, "openFactoryMachine", at);
+    const source = at.lineId + "/box/" + at.machineId;
+    const [item] = [...db().inventoryItem.by_container.filter(source)];
+    const pin = db().inventoryItemPin.itemId.find(item!.id);
+    const once = operation(owner),
+      { layoutJson: seenJson, deckId } = lineRow()!;
+    const send = () =>
+      action === "collect"
+        ? as(owner, "unloadFactoryMachine", { ...at, slot: "grid", ...once })
+        : build([{ do: "take", x: 1, y: 5 }], owner, { ...once, seenJson });
+    // The crane has the whole floor reserved. Retry the identical operation
+    // after it clears, with the original output and inventory revision.
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.shipHoldCrane.insert({
+        shipId,
+        containerId: "lift",
+        deckId,
+        x: -100,
+        y: -100,
+        width: 200,
+        height: 200,
+        baseZM: 0,
+        startMicros: 0n,
+        pausedMicros: 0n,
+      });
+    });
+    expect(send).toThrow(/No room on the cargo grid.*2 × 2 m.*3800 kg/);
+    expect(db().inventoryItem.id.find(item!.id)).toEqual(item);
+    expect(db().inventoryItemPin.itemId.find(item!.id)).toEqual(pin);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.shipHoldCrane.shipId.delete(shipId);
+    });
+    send();
+    send();
+    const boxes = () =>
+      [...db().shipCargoContainer.by_ship.filter(shipId)].filter(
+        (c) => c.sizeClass === "ship-part-box",
+      );
+    expect(boxes()).toHaveLength(1);
+    const [box] = boxes();
+    const containerId = box!.id;
+    expect(db().inventoryContainer.id.find(containerId)).toMatchObject({
+      maxMassKg: 3800,
+      shipId,
+    });
+    expect(db().inventoryItem.id.find(item!.id)).toMatchObject({
+      containerId,
+      definitionId,
+    });
+    expect(db().inventoryItemPin.itemId.find(item!.id)).toEqual(pin);
+    const move = {
+      containerId,
+      deckId: box!.deckId,
+      x: box!.x,
+      y: box!.y,
+      quarterTurns: (box!.quarterTurns + 1) % 4,
+      expectedRevision: box!.revision,
+      operationId: op(),
+    };
+    expect(() =>
+      as(owner, "moveCargoContainer", { ...move, x: 1e6 }),
+    ).toThrow();
+    as(owner, "moveCargoContainer", move);
+    as(owner, "moveCargoContainer", move);
+    expect(boxes()[0]?.quarterTurns).toBe(move.quarterTurns);
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(owner.id)!;
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId),
+      ).toBe(1);
+      const { reserved, origins } = reserveAvailableMaterials(
+        ctx,
+        actor,
+        shipId,
+        "",
+        { [definitionId]: 1 },
+        true,
+        true,
+      );
+      const saved = readOrigins(JSON.stringify(origins), reserved);
+      expect(saved.boxes).toEqual([
+        {
+          containerId,
+          itemId: item!.id,
+          definitionId,
+          source: pin!.source,
+          massKg: 3800,
+          itemRevision: pin!.itemRevision.toString(),
+        },
+      ]);
+      ctx.db.shipBuildQueue.insert({
+        shipId,
+        characterId: owner.id,
+        stationId: "",
+        operationId: op(),
+        droneTier: "small",
+        droneCount: 1,
+        targetDocumentJson: "{}",
+        stepsJson: "[]",
+        currentStep: 0,
+        stepStartedMicros: 1n,
+        stepFinishesMicros: 100n,
+        workSecondsUsed: 0,
+        reservedJson: JSON.stringify(reserved),
+        spentJson: "{}",
+        craftedJson: JSON.stringify(saved),
+        status: "active",
+        statusReason: "",
+        materialsRevision: 1,
+        createdMicros: 1n,
+        revision: 1n,
+        heldJson: "",
+        newShipJson: "",
+        boughtJson: "",
+      });
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId) ?? 0,
+      ).toBe(0);
+    });
+    expect(() =>
+      as(owner, "moveCargoContainer", {
+        ...move,
+        operationId: op(),
+        expectedRevision: boxes()[0]!.revision,
+      }),
+    ).toThrow("reserved for a station build");
+    const stop = { shipId, operationId: op() };
+    as(owner, "cancelShipBuildQueue", stop);
+    as(owner, "cancelShipBuildQueue", stop);
+    expect(madeOf(definitionId)).toEqual({ crafted: 1 });
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(owner.id)!;
+      expect(ctx.db.inventoryItem.id.find(item!.id)?.containerId).toBe(
+        containerId,
+      );
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId),
+      ).toBe(1);
+      const second = reserveAvailableMaterials(
+        ctx,
+        actor,
+        shipId,
+        "",
+        { [definitionId]: 1 },
+        true,
+        true,
+      );
+      const taken = takeLot(second.reserved, second.origins, {
+        [definitionId]: 1,
+      });
+      fitPartBoxes(ctx, shipId, taken, {
+        actorId: owner.id,
+        causationId: op(),
+      });
+      expect(ctx.db.inventoryItem.id.find(item!.id)).toBeFalsy();
+      expect(ctx.db.shipCargoContainer.id.find(containerId)).toBeFalsy();
+    });
   },
 );
 

@@ -103,7 +103,7 @@ export function createPowerSource(
             label: `used of ${Math.round(p.madeKw)}`,
           }
         : { art: "bolt", value: s.ready ? "No power" : "Wait", tone },
-      text: s.error || s.issues[0],
+      text: s.error || s.powerIssue,
       keys: options.window
         ? [
             {

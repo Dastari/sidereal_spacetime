@@ -659,6 +659,7 @@ export function openCargoService(
           };
           const hold = placements.get(root.id);
           const spec = hold && cargoContainerSpec(hold.sizeClass);
+          if (hold?.sizeClass === "ship-part-box") continue;
           const name = hold?.label || root.name || "Ship storage";
           if (!hold || !spec || spec.mountKind !== "floor") {
             button("open-" + root.id, actionText("Open", name), open);
@@ -682,7 +683,10 @@ export function openCargoService(
         );
       }
       if (!ship) text("Ask the ship owner to place new containers.", "warning");
-      if (!reachable.length || here.some((c) => !visible.has(c.id)))
+      if (
+        !reachable.length ||
+        here.some((c) => c.sizeClass !== "ship-part-box" && !visible.has(c.id))
+      )
         text(accessHelp, "warning");
       if (holds.length) text("Choose a container to move or turn it.");
       for (const hold of holds) {
@@ -703,14 +707,16 @@ export function openCargoService(
           [
             nameText(hold.label) + (hold.baseZM ? `  ↑ ${hold.baseZM} m` : ""),
             roomOf(hold),
-            visible.has(hold.id)
-              ? "In reach"
-              : hold.deckId === visit.deckId
-                ? // The owner may use every container aboard.
-                  ship
-                  ? "Out of reach"
-                  : "No access"
-                : deckName,
+            hold.sizeClass === "ship-part-box"
+              ? hold.maxMassKg + " kg"
+              : visible.has(hold.id)
+                ? "In reach"
+                : hold.deckId === visit.deckId
+                  ? // The owner may use every container aboard.
+                    ship
+                    ? "Out of reach"
+                    : "No access"
+                  : deckName,
           ]
             .filter(Boolean)
             .join("  ·  "),
@@ -831,13 +837,15 @@ export function openCargoService(
         "normal",
       );
       text(
-        spec.gridWidth +
-          " × " +
-          spec.gridHeight +
-          " slots  ·  " +
-          spec.maxMassKg +
-          " kg  ·  " +
-          target.name,
+        held?.sizeClass === "ship-part-box"
+          ? held.maxMassKg + " kg  ·  " + target.name
+          : spec.gridWidth +
+              " × " +
+              spec.gridHeight +
+              " slots  ·  " +
+              spec.maxMassKg +
+              " kg  ·  " +
+              target.name,
       );
       if (result.ok && result.baseZM)
         text(`Stacked ${result.baseZM} m above the floor`, "normal");
@@ -938,9 +946,13 @@ export function openCargoService(
       });
       if (!placementIssue)
         text(
-          onGrid
-            ? "On the cargo grid: drones, beams and shops use what is in it."
-            : "Beside the cargo grid: only people use what is in it.",
+          spec.freightKind === "boxed-part"
+            ? onGrid
+              ? "On the cargo grid. Fit this part with Build on this station."
+              : "Move this part onto a cargo grid to fit it."
+            : onGrid
+              ? "On the cargo grid: drones, beams and shops use what is in it."
+              : "Beside the cargo grid: only people use what is in it.",
         );
       const unchanged =
         held &&
