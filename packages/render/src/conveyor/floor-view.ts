@@ -214,6 +214,10 @@ export function createFloorView(
   let ghosts: Ghost[] = [];
   const pointer = new Map<string, number>();
   const gateOpen = new Map<string, number>();
+  /** Held open by hands: so many at each. */
+  const gateHeld = new Map<string, number>();
+  /** Large crates that somebody else draws now, because they stand open. */
+  const leftOut = new Set<string>();
   let lastSeconds = 0;
   let lastLoads: {
     slot: number;
@@ -543,7 +547,13 @@ export function createFloorView(
         ],
         1,
       ];
-      place("store", ["body", "metal", "lamp"], at, tint, false);
+      place(
+        "store",
+        leftOut.has(s.id) ? ["lamp"] : ["body", "metal", "lamp"],
+        at,
+        tint,
+        false,
+      );
       const held = Object.values(bin.stock).reduce((a, b) => a + b, 0);
       gauge(
         "store",
@@ -676,7 +686,7 @@ export function createFloorView(
   /** Port gates lift just before a load arrives and drop behind it. */
   function moveGates(t: number, elapsed: number) {
     const { state, net } = floor;
-    const wanted = new Set<string>();
+    const wanted = new Set(gateHeld.keys());
     for (const g of ghosts)
       if (g.port?.ownerKind === "machine" && g.age + t < 1.5)
         wanted.add(g.port.owner + " " + g.port.name);
@@ -728,6 +738,31 @@ export function createFloorView(
           0,
         ),
       };
+    },
+    /** A gate by its machine and port. */
+    gatePart: (name: string) => gateOpen.get(name) ?? 0,
+    holdGate(name: string, by: 1 | -1) {
+      const holders = (gateHeld.get(name) ?? 0) + by;
+      if (holders > 0) gateHeld.set(name, holders);
+      else gateHeld.delete(name);
+    },
+    storeMatrix,
+    /** What a large crate is drawn from: all but its lamps, which stay. */
+    storeSources: (world: Matrix) =>
+      (["body", "metal"] as const).flatMap((kind) => {
+        const mesh = batches.get("store:" + kind)?.mesh;
+        return mesh
+          ? [
+              {
+                ...{ mesh, world },
+                ranges: [{ indexStart: 0, indexCount: mesh.getTotalIndices() }],
+              },
+            ]
+          : [];
+      }),
+    leaveOut(id: string, on: boolean) {
+      if (on) leftOut.add(id);
+      else leftOut.delete(id);
     },
     /** The nearest large crate of this floor (#1732). */
     pickStore(ray: Ray, rootWorld: Matrix, maxAt: number) {

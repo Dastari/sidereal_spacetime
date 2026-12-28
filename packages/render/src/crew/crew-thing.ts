@@ -14,11 +14,11 @@ export interface PassingThing {
   /** Its definition. */
   what: string;
   /** Into the hands, or out of them. */
-  way: "take" | "give";
+  way: "take" | "give" | "use";
   /** Another one for each time. */
   key: string;
 }
-/** A row says `+` or `-` before the definition. */
+/** A row says `+` or `-` before the definition, or `=` for what is used up on the spot. */
 export const readPassing = (
   thing: string | undefined,
   passedMicros: bigint | undefined,
@@ -26,7 +26,7 @@ export const readPassing = (
   thing
     ? {
         what: thing.slice(1),
-        way: thing[0] === "+" ? "take" : "give",
+        way: thing[0] === "+" ? "take" : thing[0] === "=" ? "use" : "give",
         key: String(passedMicros),
       }
     : undefined;
@@ -34,13 +34,20 @@ export const readPassing = (
 /** Seconds from the start: the hand is at the place, has the thing or lets go of it, is back at the
  * pocket, and free again. Down to the floor and up again takes longer. */
 export const PASS = { there: 0.36, holds: 0.42, back: 0.9, over: 1 } as const,
-  PASS_LOW = { there: 0.52, holds: 0.62, back: 1.18, over: 1.3 } as const;
+  PASS_LOW = { there: 0.52, holds: 0.62, back: 1.18, over: 1.3 } as const,
+  /** Out of the pocket, for a moment at the mouth or the suit, and the empty rest goes back. */
+  PASS_USE = { there: 0.5, holds: 1.05, back: 1.45, over: 1.6 } as const;
+const timesOf = ({ low, thing }: { low: boolean; thing: PassingThing }) =>
+  thing.way === "use" ? PASS_USE : low ? PASS_LOW : PASS;
 /** Below this height over the floor one goes down for it, metres. */
 export const LOW_M = 0.42;
 /** The pocket at the hip, in the frame of the body, for the right hand. */
 const POCKET = [0.25, 0.68, -0.13] as const;
 /** From the grip to the middle of what lies in the palm, metres. */
 const IN_PALM = 0.05;
+/** A bottle at the mouth lies in the air, its foot a little higher; at the valve of the suit it slants. */
+const DRINKS = 1.85,
+  FILLS = 1.05;
 /** So small it is when it is quite in the pocket. */
 const IN_POCKET = 0.3;
 const smooth = (n: number) => {
@@ -65,6 +72,11 @@ export function createPassingThing(
         node: TransformNode;
         /** Half its thickness, once it is there. */
         half?: number;
+        /** Half its breadth, and whether it stands taller than that: a bottle, a flask. */
+        wide?: number;
+        tall?: boolean;
+        /** Used at the mouth, not at the suit. */
+        mouth: boolean;
         /** The floor draws it until the hand has it. */
         from?: { drawn: () => void };
         bearer?: LoadBearer;
@@ -86,6 +98,7 @@ export function createPassingThing(
     side: Side,
     place: Vector3,
     low: boolean,
+    mouth: boolean,
   ) {
     stop();
     const d = itemDefinitionOf({ definitionId: thing.what });
@@ -95,7 +108,7 @@ export function createPassingThing(
     node.rotationQuaternion = new Quaternion();
     node.setEnabled(false);
     const mine = (now = {
-      ...{ thing, side, low, node, t: 0, abort: new AbortController() },
+      ...{ thing, side, low, mouth, node, t: 0, abort: new AbortController() },
       from:
         thing.way === "take"
           ? handover.take("item", thing.what, place)
@@ -121,6 +134,8 @@ export function createPassingThing(
         // By its middle.
         model.position.subtractInPlace(min.add(max).scale(0.5));
         mine.half = (max.y - min.y) / 2;
+        mine.wide = Math.max(max.x - min.x, max.z - min.z) / 2;
+        mine.tall = mine.half > mine.wide;
         mine.dispose = dispose;
         for (const mesh of model.getChildMeshes()) {
           mesh.isPickable = false;
@@ -132,7 +147,12 @@ export function createPassingThing(
   }
   const at = new Vector3(),
     scale = new Vector3(),
-    turn = new Quaternion();
+    turn = new Quaternion(),
+    tipped = new Quaternion(),
+    beside = new Vector3();
+  /** How far its top is turned to the body, radians. */
+  const tip = ({ thing, tall, mouth }: NonNullable<typeof now>) =>
+    thing.way !== "use" || !tall ? 0 : mouth ? DRINKS : FILLS;
   return {
     /** What was passed before this body came into sight is over. */
     forget(key: string | undefined) {
@@ -143,11 +163,24 @@ export function createPassingThing(
         now && {
           side: now.side,
           low: now.low,
-          times: now.low ? PASS_LOW : PASS,
+          times: timesOf(now),
           t: now.t,
           way: now.thing.way,
         }
       );
+    },
+    /** For a thing that is used: from where its top goes to the grip that holds its middle. */
+    get hold() {
+      if (!now) return Vector3.ZeroReadOnly;
+      const { half = 0.1, wide = 0.05, side } = now,
+        a = tip(now);
+      return a
+        ? new Vector3(
+            (side === "R" ? 1 : -1) * (IN_PALM + wide),
+            -Math.cos(a) * half,
+            -Math.sin(a) * half,
+          )
+        : new Vector3(0, -IN_PALM - half * 0.5, -wide);
     },
     stop,
     /** Before the hands move. `place`: where it comes from or goes to, `heightM` over the floor. */
@@ -157,26 +190,40 @@ export function createPassingThing(
       side: Side,
       place: Vector3 | undefined,
       heightM: number,
+      mouth = false,
     ) {
       if (now) {
         now.t += dt;
-        const { over } = now.low ? PASS_LOW : PASS;
+        const { over } = timesOf(now);
         if (now.t >= over || !place) stop();
       }
       if (thing && thing.key !== last) {
         last = thing.key;
-        if (place) start(thing, side, place, heightM < LOW_M);
+        if (place)
+          start(
+            thing,
+            side,
+            place,
+            thing.way !== "use" && heightM < LOW_M,
+            mouth,
+          );
       }
     },
     /** After the hands have moved: it lies in the palm. */
     follow() {
       if (!now) return;
       const { t, thing, half, node, side, low } = now,
-        { holds, back } = low ? PASS_LOW : PASS,
+        { holds, back } = timesOf(now),
         takes = thing.way === "take",
+        uses = thing.way === "use",
         // Back at the pocket it goes in; out of it, it comes at the start.
-        out = takes ? smooth((back - t) / 0.16) : smooth((t - 0.1) / 0.16),
-        held = takes ? t >= holds && t < back : t > 0.1 && t < holds;
+        out = Math.min(
+          uses || !takes ? smooth((t - 0.1) / 0.16) : 1,
+          uses || takes ? smooth((back - t) / 0.16) : 1,
+        ),
+        held = takes
+          ? t >= holds && t < back
+          : t > 0.1 && t < (uses ? back : holds);
       const visible = held && half !== undefined;
       if (takes && t >= holds) now.from?.drawn();
       if (!takes && t >= holds) now.bearer?.release();
@@ -189,6 +236,21 @@ export function createPassingThing(
       node.position.y +=
         (low && Math.abs(t - holds) < 0.2 ? -1 : 1) * (IN_PALM + half * 0.5);
       node.rotationQuaternion!.copyFrom(turn);
+      const angle = tip(now);
+      if (angle) {
+        // It tips on the way up, and is upright again before the pocket.
+        const tips = Math.min(
+          smooth((t - 0.16) / 0.24),
+          smooth((holds + 0.2 - t) / 0.2),
+        );
+        beside
+          .set((side === "R" ? -1 : 1) * (IN_PALM + now.wide!), 0, 0)
+          .applyRotationQuaternionInPlace(turn)
+          .addInPlace(at);
+        Vector3.LerpToRef(node.position, beside, tips, node.position);
+        Quaternion.RotationAxisToRef(Vector3.Right(), angle * tips, tipped);
+        turn.multiplyToRef(tipped, node.rotationQuaternion!);
+      }
       node.scaling.setAll(IN_POCKET + (1 - IN_POCKET) * out);
     },
   };
@@ -206,7 +268,9 @@ export function passingHand(
   if (t >= times.back) return undefined;
   // Out of the pocket first, and there at the same moment as for a take.
   const there =
-    way === "take" ? t < times.holds : t > 0.18 && t < times.holds + 0.06;
+    way === "take"
+      ? t < times.holds
+      : t > 0.18 && t < times.holds + (way === "use" ? 0 : 0.06);
   if (way === "give" && t >= times.holds + 0.06) return undefined;
   return {
     there,

@@ -6,8 +6,10 @@ import {
   createBerthsSource,
   createCamerasSource,
   createMapSource,
+  createServiceSource,
   createVitalsSource,
   type ScreenSource,
+  type ServiceNow,
   type WirableCamera,
 } from "@sidereal/canvas-ui/screens";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
@@ -25,6 +27,8 @@ export function createPanelPages(host: {
   places(): readonly PageScreenPlace[];
   vitals?: Parameters<typeof createVitalsSource>[0];
   berths(): readonly BerthNow[] | undefined;
+  /** The own ships at this station, and what is done for them here. */
+  service?(): ServiceNow;
   /** What a camera panel offers. Undefined: the server tells this player nothing. */
   cameras(screenId: string): CamerasNow | undefined;
   /** Camera pictures stand still at the graphics quality of this player. */
@@ -71,13 +75,16 @@ export function createPanelPages(host: {
       return createVitalsSource(host.vitals ?? (() => undefined));
     if (page === "berths") {
       const berths = plan.berths.filter(({ kind }) => kind !== "eva");
-      return createBerthsSource(() => {
+      const all = createBerthsSource(() => {
         const now = host.berths();
         return berths.map(({ id: name }) => ({
           ...{ id: name, name },
           now: now?.find(({ berthId }) => berthId === name),
         }));
       });
+      return host.service
+        ? createServiceSource(all, host.service, () => host.change())
+        : all;
     }
     const place = host.places().find((it) => it.id === id),
       room = place && station.rooms.get(place.room),

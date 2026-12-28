@@ -221,6 +221,8 @@ it("two at a time and no third, and only with the money and a ship for it", () =
     }),
   );
   // Its own big crate fills the grid of a Wren: only something low stands on top.
+  expect(offer("iron-ingot", 200).refusal).toMatch(/No room/);
+  expect(offer("iron-ingot", 70).refusal).toBe("");
   expect(() => take("iron-ingot", 200)).toThrow(/No free place/);
   take("iron-ingot", 70);
   take("glass", 40);

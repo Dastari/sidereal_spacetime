@@ -388,10 +388,15 @@ export function drawCallout(
   const { w, title, lines, button, head, h } = layoutCallout(ui, r.w, options);
   const box = { ...r, h };
   const c = ui.ctx;
-  drawSurface(ui, box, { tone });
+  const framed = uiTheme.panel.form === "frame";
+  if (framed) drawSurface(ui, box, { tone });
   c.save();
-  chamfer(ui, box, h >= 60 ? 10 : 6);
-  c.fillStyle = alpha(color, 0.09);
+  if (framed) chamfer(ui, box, h >= 60 ? 10 : 6);
+  else {
+    c.beginPath();
+    c.rect(box.x, box.y, box.w, box.h);
+  }
+  c.fillStyle = alpha(color, framed ? 0.09 : 0.14);
   c.fill();
   c.fillStyle = color;
   c.fillRect(r.x + 1, r.y + 12, 3, h - 24);

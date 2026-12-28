@@ -7,6 +7,7 @@ import {
   GANTRY_CABIN_M,
   type Gantry,
   type GantryStair,
+  type GantryStairKind,
 } from "@sidereal/content/gantry";
 import type {
   StationPlan,
@@ -312,6 +313,38 @@ export function onGantry(
     (model.gantry.floors.some((r) => inside(x, y, r)) ||
       model.cabins.some(({ rect }) => inside(x, y, rect)))
   );
+}
+/** What is left of the speed on the floor plan. A caged ladder rises 3 m over 1 m: at a run one is up in two seconds. */
+export const GANTRY_PACE: Record<GantryStairKind, number> = {
+  stair: 0.7,
+  steep: 0.5,
+  ladder: 0.1,
+};
+/** Metres in which a body slows down at the first step and speeds up at the last. */
+const PACE_EASE_M: Record<GantryStairKind, number> = {
+  stair: 0.5,
+  steep: 0.3,
+  ladder: 0.1,
+};
+/** The pace at a point for somebody on this gantry; 1 on its floors. */
+export function gantryPace({ gantry }: GantryModel, x: number, y: number) {
+  let pace = 1;
+  for (const stair of gantry.stairs) {
+    if (!inside(x, y, stair.rect)) continue;
+    const { rect, up, kind } = stair,
+      run = up === "n" || up === "s" ? rect[3] - rect[1] : rect[2] - rect[0],
+      s = climbed(stair, x, y) * run,
+      eased = Math.min(1, Math.min(s, run - s) / PACE_EASE_M[kind]);
+    pace = Math.min(pace, 1 - (1 - GANTRY_PACE[kind]) * eased);
+  }
+  return pace;
+}
+/** The ladder of this gantry that a point is on, and how far up, 0 to 1. */
+export function gantryLadder({ gantry }: GantryModel, x: number, y: number) {
+  const stair = gantry.stairs.find(
+    ({ kind, rect }) => kind === "ladder" && inside(x, y, rect),
+  );
+  return stair && { stair, climbed: climbed(stair, x, y) };
 }
 /** Top of the step under a point in line with a stair, for feet, metres over the floor of the room. The steps are
  * those of the models (scripts/art_library/station_furnish/gantry.py). A ladder has none. */
