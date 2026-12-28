@@ -650,11 +650,15 @@ interface Entry extends ExteriorMotion {
   wounds?: ShipWoundLayer;
   /** It was seen without any, so the first ones are news. */
   whole?: boolean;
+  /** Since when it is shown whole and near by. */
+  wholeAt?: number;
   /** Its engines, lamps and windows go out when it is lost or has no power. */
   light?: ReturnType<typeof dyingLight>;
   lit?: boolean;
 }
 
+/** A ship has been in the picture for so long before the shaders of its wounds are built. */
+const SETTLED_MS = 1000;
 const NO_JETS: ReadonlyMap<string, number> = new Map();
 /** The last row of a ship may still say that it pushes. No light, no flame, and none where no engine is. */
 function livingJets(
@@ -839,7 +843,7 @@ export function createRemoteShipExteriors(
     entry.lostMounts = undefined;
     entry.wounds?.dispose();
     entry.wounds = undefined;
-    entry.whole = entry.light = entry.lit = undefined;
+    entry.whole = entry.light = entry.lit = entry.wholeAt = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1418,6 +1422,7 @@ export function createRemoteShipExteriors(
       }
       const coversOf = options.covers?.();
       const woundsOf = options.wounds?.();
+      let readied = false;
       const reservedWarm = warm && entries.get(warm)?.prototype ? 1 : 0;
       const tiers = assignShipTiers(
         sized.filter(({ id }) => id !== warm),
@@ -1630,7 +1635,15 @@ export function createRemoteShipExteriors(
           if (entry.covers.set(kinds)) options.onCoversChanged?.();
         }
         const wounds = woundsOf?.get(id) ?? "";
-        if (design && (entry.wounds || (tier < 2 && wounds))) {
+        entry.wholeAt =
+          woundsOf && near && full && !wounds
+            ? (entry.wholeAt ?? nowMs)
+            : undefined;
+        // What it needs when it is hit is made ready while it is whole, one ship in a picture.
+        const ready: boolean =
+          !readied && !entry.wounds && nowMs - entry.wholeAt! > SETTLED_MS;
+        readied ||= ready;
+        if (design && (entry.wounds || (tier < 2 && wounds) || ready)) {
           entry.wounds ??= createShipWoundLayer(
             scene,
             entry.root,

@@ -10,7 +10,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { refreshMoldedFinishes } from "../molded-plastic";
+import { moldedLightRig, refreshMoldedFinishes } from "../molded-plastic";
 import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
 import { compactExterior, formationBank } from "./compact-exterior";
@@ -445,6 +445,53 @@ it("keeps a hull in the picture while the one without a lost part is made", () =
     ship.lostMounts([]);
     ship.releaseFull();
     expect(made.every((copy) => copy.isDisposed())).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+it("builds the shaders of the single parts before a gun is lost and lights the cut part like the whole one", async () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const parts = Array.from({ length: 8 }, (_, i) => {
+      const mesh = CreateBox("hull" + i, {}, scene);
+      mesh.material = new PBRMaterial("paint" + i, scene);
+      return { mesh };
+    });
+    const { mesh } = parts[1]!;
+    mesh.setIndices([...mesh.getIndices()!, ...mesh.getIndices()!]);
+    mesh.metadata = {
+      authoredStudy: {
+        placementRanges: [
+          { object: "mount:gun", indexStart: 0, indexCount: 36 },
+          { object: "hull", indexStart: 36, indexCount: 36 },
+        ],
+      },
+    };
+    const rig = moldedLightRig(scene);
+    rig.include(parts.map((part) => part.mesh));
+    const lights = mesh.lightSources.length;
+    const asked = parts.map((part) => vi.spyOn(part.mesh, "isReady"));
+    const placed: Mesh[] = [];
+    const bank = formationBank(
+      new TransformNode("bank", scene),
+      () => parts,
+      (mesh) => ({ mesh }),
+      (group) => placed.push(...group.map((part) => part.mesh)),
+    );
+    const ship = bank.instance(new TransformNode("ship", scene), "w");
+    // From far the parts are one hull.
+    ship.prepareFull(180);
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      scene.onAfterRenderObservable.notifyObservers(scene);
+    }
+    for (const spy of asked) expect(spy).toHaveBeenCalledWith(true, true);
+    ship.lostMounts(["gun"]);
+    ship.prepareFull(180);
+    const cut = placed.find(({ name }) => name === "hull1:damaged")!;
+    expect(cut.lightSources).toHaveLength(lights);
+    expect(lights).toBeGreaterThan(1);
   } finally {
     engine.dispose();
   }
