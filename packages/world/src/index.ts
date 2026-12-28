@@ -55,6 +55,7 @@ import * as captainTables from "./captain-tables";
 import { visibleCaptains as visitingCaptains } from "./captain-places";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
+import * as radio from "./flight-calls";
 import * as pirates from "./pirate-ships";
 import * as patrols from "./patrol-ships";
 import {
@@ -2075,6 +2076,24 @@ export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
   auth.gameView(pirates.ownPirateNotices),
+);
+export const ownFlightCalls = db.view(
+  { name: "own_flight_calls", public: true },
+  t.array(radio.flightCall),
+  auth.gameView(radio.ownFlightCalls),
+);
+export const answerFlightCall = db.reducer(
+  {
+    shipId: t.string(),
+    kind: t.string(),
+    since: t.i64(),
+    credits: t.u64(),
+    sequence: t.u64(),
+  },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    radio.answerFlightCall(ctx, args);
+  },
 );
 export const ownPatrolNotices = db.view(
   { name: "own_patrol_notices", public: true },
