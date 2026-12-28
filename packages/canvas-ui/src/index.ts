@@ -2020,6 +2020,12 @@ export function createGameUI(
     state.reducedMotion ||
     Math.floor(performance.now() / 600) % 2 === 0;
 
+  const showAlarm = (x: number, y: number, most?: number) => {
+    const alarm = state.shipHud && incomingAlarm(state.shipHud);
+    if (alarm)
+      ui.piece(ALARM, () => drawAlarm(ui, x, y, alarm, alarmBeat(), most));
+  };
+
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
@@ -3115,36 +3121,44 @@ export function createGameUI(
       hudReadings = undefined;
       touch.draw();
       let said: readonly Rect[] = [];
-      (state.seated ? ui.phone.helm : ui.phone.foot)({
-        ui,
-        state,
-        controls,
-        actions: currentActions,
-        menu: setMenu,
-        map: () => {
-          if (!currentActions.stationMap?.toggle()) tactical.show(state);
-        },
-        tip: tipNow(),
-        say: ({ x, y, w, h }, extra) => {
-          said = drawMessages(
-            { x, y, w, h: ui.pointerType === "touch" ? 44 : 34 },
-            y + 50,
-            gain,
-            state.stationNotice,
-            warned(),
-            { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
-          ).rects;
-          return said.length > 0;
-        },
-        goal: (area) => {
-          const goal = ui.phone!.goalOf(currentActions.quests?.()),
-            open = actions.openService;
-          if (goal)
-            ui.phone!.goalLine(ui, area, goal, open && (() => open("quests")));
-        },
-        quick: (i) =>
-          state.inventory && inventory?.quickItem(i, state.inventory),
-      });
+      const page = state.seated ? ui.phone.helm : ui.phone.foot,
+        play: Parameters<typeof page>[0] = {
+          ui,
+          state,
+          controls,
+          actions: currentActions,
+          menu: setMenu,
+          map: () => {
+            if (!currentActions.stationMap?.toggle()) tactical.show(state);
+          },
+          tip: tipNow(),
+          say: ({ x, y, w, h }, extra) => {
+            said = drawMessages(
+              { x, y, w, h: ui.pointerType === "touch" ? 44 : 34 },
+              y + 50,
+              gain,
+              state.stationNotice,
+              warned(),
+              { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
+            ).rects;
+            return said.length > 0;
+          },
+          goal: (area) => {
+            const goal = ui.phone!.goalOf(currentActions.quests?.()),
+              open = actions.openService;
+            if (goal)
+              ui.phone!.goalLine(
+                ui,
+                area,
+                goal,
+                open && (() => open("quests")),
+              );
+          },
+          quick: (i) =>
+            state.inventory && inventory?.quickItem(i, state.inventory),
+          alarm: showAlarm,
+        };
+      onPicture(ui, undefined, () => page(play));
       instruments = [
         ...ui.hits.map((h) => h.rect),
         ...ui.phone.zones(ui, controls, state.seated),
@@ -3466,7 +3480,7 @@ export function createGameUI(
       (rings ? ringBarRect(w, h, abilities()) : actionBarRect(w, h));
     if (rings)
       Object.assign(weapon, {
-        ...{ x: (w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
+        ...{ x: bar.x + (bar.w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
       });
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
@@ -3581,8 +3595,10 @@ export function createGameUI(
     } else if (helm && state.shipHud?.fire?.missile && !thumbs && !listOnly) {
       // The bar grows with the screen, these words need no more.
       const spare = Math.max(0, bar.w - 460) / 2,
-        right = bar.x + bar.w - spare;
-      const beside = Math.max(bar.x + spare, status.x + status.w + 12);
+        beside = Math.max(bar.x + spare, status.x + status.w + 12),
+        end = bar.x + bar.w - spare,
+        // In a small window it may be longer than the bar, so that it stays one row.
+        right = inRings ? Math.max(end, Math.min(w - 16, beside + 400)) : end;
       const stack = right - beside < 204;
       const x = stack ? bar.x : beside;
       const height = payloadHeight(right - x, true);
@@ -4820,19 +4836,14 @@ export function createGameUI(
         );
         const over = (payload ?? helm.weapons).y - 6;
         // Clear of the dark under the line below it, so its beat paints nothing else.
-        const alarm = inRings && incomingAlarm(ship);
-        if (alarm)
-          ui.piece(ALARM, () =>
-            drawAlarm(
-              ...([
-                ui,
-                helm.weapons.x + helm.weapons.w / 2,
-                over - 62,
-                alarm,
-              ] as const),
-              alarmBeat(),
-            ),
-          );
+        if (inRings && h >= 620)
+          showAlarm(helm.weapons.x + helm.weapons.w / 2, over - 62);
+        else if (inRings) {
+          // Over the bar it would touch the own ship. In a low window it stands between the corners.
+          const from = topHud.vessel.x + topHud.vessel.w + 8,
+            to = Math.min(...topHud.buttons.map((b) => b.x)) - 8;
+          showAlarm((from + to) / 2, topHud.vessel.y, to - from);
+        }
         const row =
           !inRings &&
           drawHelmAbilities(

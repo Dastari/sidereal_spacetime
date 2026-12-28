@@ -6,6 +6,7 @@ import { drawText, nameText, textWidth } from "./kit/display/text";
 import { onPicture } from "./kit/display/hud";
 import { drawInputHint, hintWidth } from "./kit/display/input-hint";
 import { showsRings } from "./action-bar";
+import { thumbSign } from "./kit/phone/thumb";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { focusField } from "./kit/forms/field";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -247,11 +248,13 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
           0.45,
         );
         ui.hits.push({ id, rect: at, label: words, action: start });
-      } else
+      } else if (area)
+        thumbSign(ui, "open-chat", "chat", words, rect, start, unread.size);
+      else
         drawButton(
           ui,
           "open-chat",
-          (area || ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
+          (ui.pointerType === "touch" ? "Chat" : "Chat   Enter") +
             (unread.size ? " • " + Math.min(99, unread.size) : ""),
           rect,
           start,

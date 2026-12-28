@@ -124,10 +124,15 @@ export function drawAlarm(
   y: number,
   alarm: { readonly icon: KitIcon; readonly text: string },
   strong = true,
+  /** The room for all of it: the words get a little smaller before they run over. */
+  most = Infinity,
 ): Rect {
   const c = ui.ctx,
     radius = 17,
-    words = textWidth(ui, alarm.text, 22),
+    beside = most - 2 * radius - 11,
+    size =
+      [22, 20, 18].find((at) => textWidth(ui, alarm.text, at) <= beside) ?? 16,
+    words = textWidth(ui, alarm.text, size),
     w = 2 * radius + 11 + words,
     r = { x: x - w / 2, y, w, h: 2 * radius },
     middle = { x: r.x + radius, y: y + radius };
@@ -148,8 +153,8 @@ export function drawAlarm(
       alarm.icon,
       { color: palette.text },
     );
-    drawText(ui, alarm.text, r.x + 2 * radius + 11, y + 5, {
-      ...{ size: 22, color: colors.signalRed },
+    drawText(ui, alarm.text, r.x + 2 * radius + 11, middle.y - size / 2 - 1, {
+      ...{ size, color: colors.signalRed },
     });
   });
   return r;

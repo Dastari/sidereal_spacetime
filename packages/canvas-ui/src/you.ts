@@ -23,7 +23,7 @@ export const YOU_WIDTH = EDGE_X + SIZE;
 export const SHIP_RING = { w: SIZE + 10 + 112, h: SIZE } as const;
 /** A smaller screen has the plate with the readings, a touch screen a row of them. */
 export const showsYou = (width: number, height: number) =>
-  width >= 1000 && height >= 560;
+  width >= 800 && height >= 480;
 export const youRect = (height: number): Rect => ({
   ...{ x: EDGE_X, y: height - EDGE_Y - SIZE },
   ...{ w: SIZE, h: SIZE },

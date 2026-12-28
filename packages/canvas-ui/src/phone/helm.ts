@@ -1,13 +1,14 @@
-import { pingReading } from "../ship-hud";
+import { incomingAlarm, pingReading } from "../ship-hud";
+import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
 import { shipSpeed } from "../helm-strip";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
-import { drawText, nameText } from "../kit/display/text";
-import { drawPlate } from "../kit/display/hud";
+import { drawText, nameText, textWidth } from "../kit/display/text";
+import { drawAlarm, drawPlate, drawShade } from "../kit/display/hud";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
-import { thumbButton } from "../kit/phone/thumb";
+import { thumbButton, thumbWords } from "../kit/phone/thumb";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import { GOAL_LEAST } from "./goal";
@@ -28,7 +29,6 @@ import {
   STRIP_ROOM,
   stripOnTop,
   trigger,
-  wholeSize,
   type Play,
 } from "./play";
 type Command = [string, string, () => void, boolean?];
@@ -109,11 +109,20 @@ export function helm(p: Play) {
   const shields = remaining / shMax,
     hp = hull ? hull.hp / hull.maxHp : NaN,
     gas = fuel ? fuel.remainingL / fuel.capacityL : NaN;
-  const a = instruments(p, [
-    ["shield", percent(shields), shields || 0, palette.blue],
-    ["hull", percent(hp), hp || 0, palette.green],
-    ["fuel", percent(gas), gas || 0, palette.gold],
-  ]);
+  const a = instruments(
+    p,
+    {
+      ...{ sign: "hull", part: Number.isFinite(hp) ? hp : undefined },
+      text: Number.isFinite(hp) ? String(Math.round(hp * 100)) : "–",
+      faces: shieldFaces(ship.shields),
+    },
+    [
+      ...(shMax
+        ? [{ icon: "shield", text: percent(shields), part: shields } as const]
+        : []),
+      { icon: "fuel", text: percent(gas), part: gas },
+    ],
+  );
   const { leftHanded, touchSize } = controls.bindings.settings,
     { fire, reflect, corner } = pads(a, leftHanded, touchSize),
     b = a.y + a.h,
@@ -134,20 +143,20 @@ export function helm(p: Play) {
   const held = berth?.phase === "docked";
   const speed = speedRect(a, onTop);
   if (speed.w >= 118) {
-    drawPlate(ui, speed, { passive: true });
-    drawText(
-      ui,
-      (s.heading === undefined ? "" : Math.round(s.heading) + "°    ") +
-        shipSpeed(s.speed ?? 0),
-      speed.x + speed.w / 2,
-      speed.y + 12,
-      {
-        size: 16,
-        align: "center",
-        width: speed.w - 8,
-        color: ship.cruiseActive ? palette.green : palette.text,
-      },
-    );
+    // The speed is what one looks for, the course beside it is quiet.
+    const words = shipSpeed(s.speed ?? 0),
+      course = s.heading === undefined ? "" : Math.round(s.heading) + "°",
+      side = course ? textWidth(ui, course, 16) + 12 : 0,
+      x = speed.x + (speed.w - textWidth(ui, words, 20) - side) / 2;
+    drawShade(ui, { ...speed, x, w: speed.w - 2 * (x - speed.x) }, 0.5);
+    if (course)
+      drawText(ui, course, x, speed.y + 13, {
+        ...{ size: 16, color: palette.muted },
+      });
+    drawText(ui, words, x + side, speed.y + 10, {
+      size: 20,
+      color: ship.cruiseActive ? palette.green : palette.text,
+    });
   }
   const leave =
     tip?.leave ??
@@ -182,29 +191,37 @@ export function helm(p: Play) {
     : ship.weapons?.selected === "guns"
       ? "Guns"
       : "Missiles";
-  const status = ship.incomingMissiles
-    ? "Incoming ×" + ship.incomingMissiles
-    : ship.grid?.brownout
+  const status = ship.grid?.brownout
       ? "Too little power"
-      : (s.autopilot ?? bank?.active.blocked);
+      : (s.autopilot ?? bank?.active.blocked),
+    alarm = !!incomingAlarm(ship) && !!p.alarm,
+    news = tall
+      ? onTop
+        ? rect(a.x, a.y + 124, a.w - 80, own.y - a.y - 124)
+        : rect(a.x, a.y + 118, a.w, Math.min(112, own.y - a.y - 118))
+      : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58);
+  // Before all that the game says. The rest stands under it.
+  if (alarm) {
+    // On the shortest upright phones the row over it has the speed and the seat.
+    if (onTop) news.y += 54;
+    p.alarm!(ui.width / 2, news.y);
+    news.y += 42;
+    news.h = own.y - news.y;
+  }
   warnings(
     ui,
     s,
     p.say,
-    tall
-      ? onTop
-        ? rect(a.x, a.y + 124, a.w - 80, own.y - a.y - 124)
-        : rect(a.x, a.y + 118, a.w, Math.min(112, own.y - a.y - 118))
-      : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58),
+    news,
     {
-      text: status,
+      ...{ text: status, alarm },
       // Between the chat and the seat.
       ...(onTop ? { at: rect(a.x + 102, a.y + 142, a.w - 182, 20) } : {}),
     },
     onTop
       ? () => {
           // Under the chat.
-          const y = a.y + 178,
+          const y = a.y + (alarm ? 220 : 178),
             h = own.y - 4 - y;
           if (h >= GOAL_LEAST) p.goal?.(rect(a.x, y, a.w, h));
         }
@@ -391,6 +408,7 @@ export function helm(p: Play) {
           : offer
             ? `${nameText(offer.name)} · ${offer.text.replace(/\.$/, "")}`
             : nameText(subject) + (chip ? " · " + chip : "");
+  const short = Math.min(width, textWidth(ui, title, 16) + 74);
   if (onTarget)
     drawPhoneTarget(
       ui,
@@ -408,11 +426,14 @@ export function helm(p: Play) {
       },
     );
   else
-    drawButton(
+    thumbWords(
       ui,
       "phone-strip",
       title,
-      rect(x, y, width, stripH),
+      // While it only waits it is no wider than its words.
+      nav.open
+        ? rect(x, y, width, stripH)
+        : rect(ui.width / 2 - short / 2, y + 3, short, 44),
       () =>
         offer ? m.target?.select(offer.id) : open(nav.open ? "" : "target"),
       {
@@ -421,7 +442,7 @@ export function helm(p: Play) {
           : !nav.open === tall
             ? "chevron-down"
             : "chevron-up",
-        fontSize: wholeSize(ui, title, width - 60, 17),
+        lit: !!offer,
       },
     );
   if (!nav.open) return;
@@ -452,6 +473,8 @@ export function helm(p: Play) {
     const h = Math.min(y - 8 - top, need(columns));
     body = reflect(rect(right - wide, y - 8 - h, wide, h));
   }
+  // A list to choose from is a page: it has its ground, and its words need no dark line.
+  ui.bare = false;
   drawPlate(ui, body, { opacity: 0.98 });
   scrollView(
     ui,
