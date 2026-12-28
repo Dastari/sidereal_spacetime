@@ -70,7 +70,8 @@ export function dressed(
 
 /** What the 3D stage shows, with unsaved edits over the worn equipment. */
 export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
-  cast.map(({ id, look, character }) => {
+  cast.flatMap(({ id, look, character }) => {
+    if (character?.unseen) return [];
     const appearance =
       character?.look === look
         ? character.appearance
@@ -83,7 +84,7 @@ export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
                 }))
               : STARTER_EQUIPMENT,
           );
-    return { id, preset: look.outfit ?? "engineer", appearance };
+    return [{ id, preset: look.outfit ?? "engineer", appearance }];
   });
 
 /** Equipped catalogue ids by character, from the server's roster view. An older
@@ -127,9 +128,8 @@ export function createRosterReader() {
         a.id < b.id ? -1 : 1,
       );
       return rows.map((row) => {
-        const look = parseLook(
-          looks.find((entry) => entry.characterId === row.id)?.appearanceJson,
-        );
+        const saved = looks.find((entry) => entry.characterId === row.id),
+          look = parseLook(saved?.appearanceJson);
         const station = stations.find(
           ({ stationId }) => stationId === row.shipId,
         );
@@ -144,6 +144,8 @@ export function createRosterReader() {
           shipName,
           onStation: !!station,
           look,
+          // A new character is here before their look. Until then nobody is shown, not somebody else.
+          ...(!saved && { unseen: true }),
           appearance: dressed(
             look,
             equipped.get(row.id) ?? lastWorn.get(row.id) ?? [],

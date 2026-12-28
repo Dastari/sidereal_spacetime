@@ -310,7 +310,9 @@ export function createFreightWindow(
                   " · " +
                   view.balance.toLocaleString("en-US") +
                   " cr"
-                : view.name,
+                : ui.phone
+                  ? view.name
+                  : "Freight",
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,

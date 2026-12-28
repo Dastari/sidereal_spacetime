@@ -11,6 +11,8 @@ interface Passing {
   readonly title: string;
   readonly detail: string;
   readonly until: number;
+  /** It ended badly: no tick, and not in green. */
+  readonly failed?: boolean;
 }
 export interface MessageSources {
   readonly connection?: string;
@@ -63,18 +65,30 @@ export function gameMessages(s: MessageSources): Message[] {
     });
   if (s.rescue) {
     const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
+    const stranded = s.rescue.tow === "offer" ? s.rescue.stranded : undefined;
     out.push({
-      ...(s.rescue.air
-        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
-        : ({
-            id: "rescue",
-            icon: "oxygen",
-            rank: 2,
-            folds: true,
-            tone: "warning",
-          } as const)),
-      title: s.rescue.air ? text.title : "No air aboard",
-      text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
+      ...(stranded
+        ? ({
+            ...{ id: "stranded:" + stranded, icon: "warning", rank: 2 },
+            ...{ folds: true, tone: "warning" },
+          } as const)
+        : s.rescue.air
+          ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+          : ({
+              id: "rescue",
+              icon: "oxygen",
+              rank: 2,
+              folds: true,
+              tone: "warning",
+            } as const)),
+      title: stranded ?? (s.rescue.air ? text.title : "No air aboard"),
+      text:
+        text.tow ??
+        (stranded
+          ? "The ship cannot fly"
+          : s.rescue.suit
+            ? "Your suit holds"
+            : undefined),
       action:
         s.rescue.tow === "offer" && s.callTow
           ? {
@@ -122,6 +136,7 @@ export function gameMessages(s: MessageSources): Message[] {
     said &&
     out.push({
       ...{ id: `${kind}:${said.until}`, icon, tone },
+      ...(said.failed && { icon: "close", tone: "danger" }),
       ...{ title: said.title, text: said.detail || undefined },
       ...{ event: true, seconds: NEWS_S },
     });

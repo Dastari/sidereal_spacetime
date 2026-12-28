@@ -129,7 +129,7 @@ export function stationAirlockAction(input: {
               ? "The air comes back"
               : "The air goes out"
           : !suited
-            ? "Put on a space suit"
+            ? "Put on a space suit: see the suit locker"
             : place !== "chamber"
               ? "Walk in first"
               : undefined,

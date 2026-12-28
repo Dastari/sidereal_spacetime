@@ -29,6 +29,7 @@ import { cargoRoof } from "./roof-cargo";
 import { isHorn } from "./jaws";
 import { RIM, browOf, rimOf } from "./rim";
 import { glazingOf } from "./cockpit";
+import { skylights, underGlass } from "./skylight";
 
 /** Heights over the roof, texels. */
 const PLATE = 5,
@@ -129,7 +130,9 @@ export function roof(
         tiles.push(`${x},${y}`);
   // The dark ground: it shows in the gaps between the plates.
   for (const { x, y, w, d } of fillTiles(
-    tiles,
+    tiles.filter(
+      (k) => !underGlass(seats, k.split(",").map(Number) as [number, number]),
+    ),
     [
       [8, 8],
       [8, 4],
@@ -208,6 +211,7 @@ export function roof(
     field,
   });
   seatFrames(pen, seats, top);
+  skylights(out, input, volume, seats);
   if (tall && input.checks) checks(out, outline, seats, top, input.checks);
   const n = outline.length,
     numbers = sideNumbers(

@@ -434,9 +434,10 @@ export function putSystemMap(
   if (!system)
     db.worldSystem.insert({
       id: doc.id,
-      seedRevision: 0n,
+      // From revision 2 on a star is a danger to ships, as in every other system.
+      seedRevision: 2n,
       seedSha256: "map-authored",
-      migrationRevision: 0n,
+      migrationRevision: 2n,
       lastSimulationTick: 0n,
     });
   for (const { id } of bodies)

@@ -66,6 +66,8 @@ export interface StructureMount {
   door?: boolean;
   /** Side only: it pushes the ship. */
   engine?: true;
+  /** Roof only: a window. One sees the room below. */
+  glazed?: true;
 }
 export interface StructureInput {
   tallHold?: boolean;

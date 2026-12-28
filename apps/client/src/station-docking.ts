@@ -8,6 +8,7 @@ import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
   StationCargoRow,
@@ -206,6 +207,7 @@ function hangarsBelow(
     );
   if (!visit)
     return claim &&
+      !floats(db, actor.id) &&
       pads.has(claim.berthId) &&
       inOwnHangar("pad", claim.phase) &&
       actor.shipId === shipId
@@ -225,6 +227,11 @@ const hangarRows = (db: Db, stationId: string) =>
   [...db.ownHangars.iter()].filter(
     (row) => row.stationId === stationId && inOwnHangar("pad", row.phase),
   );
+/** Outside in a suit. They still count as aboard the ship they came from, wherever that one stands. */
+const floats = (db: Db, characterId: string) =>
+  [...(db.ownEvaBody?.iter() ?? [])].some(
+    (body) => body.characterId === characterId,
+  );
 /** The kind of the berth that a claim names. */
 function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
   const host = db.visibleStations.stationId.find(claim.stationId);
@@ -241,7 +248,7 @@ export function inHangar(db: Db, shipId: string) {
 /** The station that the player is inside of: on a walk there, or aboard in their own hangar. */
 export const insideStation = (db: Db, shipId: string) =>
   [...db.ownStationVisit.iter()][0]?.stationId ??
-  (inHangar(db, shipId)
+  (inHangar(db, shipId) && ![...(db.ownEvaBody?.iter() ?? [])].length
     ? db.ownStationBerth.shipId.find(shipId)?.stationId
     : undefined);
 /** The lock under this pad opens to the player. */
@@ -316,7 +323,8 @@ function landings(
         below.find((hangar) => hangar.shipId === row.shipId) ??
         (row.shipId === shipId ? claim : undefined),
       motion = padMotion(row.state, seconds, own?.moveSeconds),
-      aboard = !!own && !visit && actor.shipId === row.shipId,
+      aboard =
+        !!own && !visit && actor.shipId === row.shipId && !floats(db, actor.id),
       model = (row.shipId && modelOf(db, row.shipId)) || undefined,
       stand = padStand(model);
     pads.push({
@@ -599,6 +607,27 @@ function freeBerths(
   return offers;
 }
 
+/** Somebody walks a station while their ship is not at a berth there: they came in through an airlock, or
+ * the ship was moved. */
+export function shipIsAway(db: Db): boolean {
+  const actor = activeCharacter(db);
+  return (
+    !!actor &&
+    [...db.ownStationVisit.iter()].some(
+      (row) =>
+        row.characterId === actor.id &&
+        row.stationId === actor.shipId &&
+        !!row.returnShipId,
+    ) &&
+    !atStationBerth(db)
+  );
+}
+export const SHIP_AWAY_NOTICE = {
+  title: "Your ship is not at a berth here",
+  short: "A shuttle goes there from every departures board",
+  lines: ["A shuttle takes you to it. It leaves from every departures board."],
+  ...{ icon: "ship", folds: true },
+} satisfies ContextNotice;
 /** The ship is held where people walk across, so no other way over is offered. */
 export function atStationBerth(db: Db): boolean {
   const near = around(db),

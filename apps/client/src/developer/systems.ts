@@ -47,8 +47,10 @@ import {
 import type { DeveloperChange } from "@sidereal/sim/developer-change";
 import {
   editSystemMap,
+  newStarSystem,
   systemCommands,
   systemDifference,
+  UNNAMED_SYSTEM,
   type SystemCommand,
   type SystemList,
 } from "@sidereal/sim/system-draft";
@@ -543,6 +545,43 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       `${name}, draft ${n + 1}`.slice(-40),
     );
   };
+  /** A star with nothing round it, in a free place between the systems that are there. */
+  const newSystem = async () => {
+    try {
+      await readList();
+      const others = await Promise.all(
+          (list?.designs ?? []).map(({ id }) =>
+            readOne(liveDraftId("system", id)),
+          ),
+        ),
+        n = (list?.drafts ?? []).filter((d) =>
+          d.name.startsWith(UNNAMED_SYSTEM),
+        ).length;
+      if (closed) return;
+      await newDraft(
+        {
+          document: newStarSystem(
+            crypto.randomUUID(),
+            crypto.randomUUID(),
+            others.flatMap((o) =>
+              o
+                ? [
+                    {
+                      center: systemCenter(o.document),
+                      radius: o.document.radius,
+                    },
+                  ]
+                : [],
+            ),
+          ),
+        },
+        n ? `${UNNAMED_SYSTEM} ${n + 1}` : UNNAMED_SYSTEM,
+      );
+      select("system");
+    } catch (error) {
+      say("There is no new star system", error);
+    }
+  };
   const readFile = async () => {
     let text: string | undefined;
     try {
@@ -620,6 +659,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         run: () => void show(liveDraftId("system", d.id)),
       })),
       {
+        ...{ id: "new-system", label: "New star system", group: "New" },
+        ...{ detail: "One star. Nobody sees it before it goes live", icon },
+        run: () => void newSystem(),
+      },
+      {
         ...{ id: "file", label: "Read a map from a file", group: "Files" },
         icon: iconPainter("upload"),
         run: () => void readFile(),
@@ -652,7 +696,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     if (!now || !host.live || closed) return;
     host.live(
       { do: "map", draftId: now.id, revision: Number(now.revision) },
-      `Change ${now.document.name} for everybody?`,
+      live
+        ? `Change ${now.document.name} for everybody?`
+        : `Put ${now.document.name} into the world?`,
       "Go live",
     );
   };
@@ -1535,7 +1581,17 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     },
     /** Something changed in the world, or the connection is another one. */
     refresh() {
-      if (open && !waiting) void show(open.id);
+      if (!open || waiting) return;
+      const { id, document } = open;
+      // Systems come into the world and leave it, also this one.
+      void readList()
+        .catch(() => {})
+        .then(() => {
+          if (closed || open?.id !== id) return;
+          const gone =
+            isLive() && !list?.designs.some((d) => d.id === document.id);
+          void (gone ? start() : show(id));
+        });
     },
     close() {
       settle();
@@ -1680,7 +1736,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           },
         },
         tools: tools(),
-        title: nameText(now?.name ?? d?.name ?? "Star systems"),
+        title: nameText(
+          // Once a new system has a name, that says more than the name of its draft.
+          (now?.name.startsWith(UNNAMED_SYSTEM) ? d?.name : now?.name) ??
+            d?.name ??
+            "Star systems",
+        ),
         detail: !open
           ? ""
           : !now
@@ -1695,7 +1756,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? {
                 ...{ label: "Go live…", run: () => void goLive() },
                 blocked: !live
-                  ? "This star system is not in the world yet"
+                  ? now.document.name === UNNAMED_SYSTEM
+                    ? "Give the star system a name first"
+                    : undefined
                   : n
                     ? undefined
                     : "",

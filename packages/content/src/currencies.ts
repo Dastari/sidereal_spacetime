@@ -59,6 +59,13 @@ const LIST: readonly CurrencyInfo[] = [
 const byId = new Map<string, CurrencyInfo>(LIST.map((c) => [c.id, c]));
 export const CURRENCIES = LIST;
 export const currencyInfo = (id: string) => byId.get(id);
+/** What such money is, for somebody who meets it for the first time (#2528). Credits need no word. */
+export function moneyNote(id: string) {
+  const { faction, unit } = byId.get(id) ?? {};
+  return faction
+    ? `${unit} are the thanks of ${CHIT_FACTIONS[faction].name} for its jobs. Only its quartermaster takes them, for better gear.`
+    : undefined;
+}
 /** "1,080 cr", "85 Chits", "1 Chit". */
 export function moneyText(id: string, amount: number) {
   const unit = byId.get(id)?.unit ?? "cr";

@@ -10,6 +10,7 @@ import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { thumbButton } from "../kit/phone/thumb";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
+import { GOAL_LEAST } from "./goal";
 import {
   dockingChip,
   dockingWords,
@@ -202,10 +203,10 @@ export function helm(p: Play) {
     },
     onTop
       ? () => {
-          // Under the chat. The smallest phones have no room for it.
+          // Under the chat.
           const y = a.y + 178,
             h = own.y - 4 - y;
-          if (h >= 52) p.goal?.(rect(a.x, y, a.w - 80, h));
+          if (h >= GOAL_LEAST) p.goal?.(rect(a.x, y, a.w, h));
         }
       : p.goal,
   );
