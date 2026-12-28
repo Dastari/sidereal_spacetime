@@ -32,7 +32,7 @@ import {
 } from "./crew/voxel-crew-outfit";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { CharacterPreviewAppearance } from "./character-preview";
-import { stageRelease } from "./entry-release";
+import { releaseStage } from "./entry-release";
 import { afterStudioPrefilter } from "./studio-prefilter";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import {
@@ -110,14 +110,12 @@ function build({
     // Matrix precision is process-wide, even though this screen has its own engine.
     useHighPrecisionMatrix: true,
   });
-  const cleanup = stageRelease(engine._gl);
   let movingInWorld: (() => boolean) | undefined;
   engine.onContextLostObservable.add(() => {
     lost = true;
     invalidate();
   });
   engine.onContextRestoredObservable.add(() => {
-    cleanup.restored();
     lost = false;
     invalidate();
   });
@@ -487,7 +485,8 @@ function build({
     if (!disposed || released || pending || environmentPending) return;
     released = true;
     afterStudioPrefilter(scene, () =>
-      cleanup.release(
+      releaseStage(
+        engine._gl,
         () => withSceneCoordinateContext(scene, () => scene.dispose()),
         () => withSceneCoordinateContext(undefined, () => engine.dispose()),
         movingInWorld,

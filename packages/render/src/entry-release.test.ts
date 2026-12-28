@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { stageRelease } from "./entry-release";
+import { releaseStage } from "./entry-release";
 
 it("keeps the context lookup out of handover and yields between cleanup steps while walking", () => {
   vi.useFakeTimers();
@@ -10,10 +10,9 @@ it("keeps the context lookup out of handover and yields between cleanup steps wh
     const gl = {
       getExtension: vi.fn(() => ({ loseContext: () => log.push("lost") })),
     };
-    const stage = stageRelease(gl as unknown as WebGLRenderingContext);
-    expect(gl.getExtension).toHaveBeenCalledWith("WEBGL_lose_context");
     let moving = true;
-    stage.release(
+    releaseStage(
+      gl as unknown as WebGLRenderingContext,
       () => log.push("scene"),
       () => log.push("engine"),
       () => moving,
@@ -29,8 +28,8 @@ it("keeps the context lookup out of handover and yields between cleanup steps wh
     expect(log).toEqual(["scene"]);
     moving = false;
     vi.runAllTimers();
-    expect(log).toEqual(["scene", "engine", "lost"]);
-    expect(gl.getExtension).toHaveBeenCalledTimes(1);
+    expect(log).toEqual(["scene", "engine"]);
+    expect(gl.getExtension).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -40,10 +39,13 @@ it("keeps the context lookup out of handover and yields between cleanup steps wh
 it("immediately releases a cancelled screen even without the optional context extension", () => {
   const scene = vi.fn(),
     engine = vi.fn();
-  const stage = stageRelease({
-    getExtension: () => null,
-  } as unknown as WebGLRenderingContext);
-  stage.release(scene, engine);
+  releaseStage(
+    {
+      getExtension: () => null,
+    } as unknown as WebGLRenderingContext,
+    scene,
+    engine,
+  );
   expect(scene).toHaveBeenCalledOnce();
   expect(engine).toHaveBeenCalledOnce();
 });
