@@ -175,6 +175,7 @@ export function deliveryList(ui: CanvasUI) {
 }
 
 export interface ShopView extends ShopFront {
+  droneAdvice?(): string;
   delivery?(
     definitionId: string,
     quantity: number,
