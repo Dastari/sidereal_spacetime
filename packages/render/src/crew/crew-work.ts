@@ -492,14 +492,17 @@ export function createCrewWork(
       inverse,
       to,
     );
-    to.addInPlaceFromFloats(0, mouth ? 0.03 : 0.08, mouth ? -0.2 : -0.24);
+    to.addInPlaceFromFloats(0, mouth ? 0.07 : 0.08, -0.2);
+    atMouth = mouth;
+    to.addInPlace(passes.hold);
   };
   /** From the shoulders, over the floor. */
   const awayFrom = (at: Vector3) => {
     const from = node("upper_arm.R")?.computeWorldMatrix(true).getTranslation();
     return from ? Math.hypot(at.x - from.x, at.z - from.z) : 0;
   };
-  let reaches = 0;
+  let reaches = 0,
+    atMouth = false;
   /** What the hands still do by themselves, one after the other. */
   let mine: VoxelCrewWork[] = [];
   return {
@@ -605,7 +608,11 @@ export function createCrewWork(
             Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
               (work.kind === "touch" ? 0 : 0.06),
           );
-          if (afloat || ownOf(work) || /^(stow|fetch|use|build)$/.test(work.kind))
+          if (
+            afloat ||
+            ownOf(work) ||
+            /^(stow|fetch|use|build)$/.test(work.kind)
+          )
             leans = 0;
         }
       }
@@ -620,6 +627,7 @@ export function createCrewWork(
         one ?? "R",
         place3,
         Math.max(0, to.y),
+        atMouth,
       );
       const pass = passes.passing,
         goes = pass && passingHand(pass, to);
@@ -630,7 +638,7 @@ export function createCrewWork(
           fingers: !goes.there
             ? [-s * 0.3, -0.75, -0.6]
             : pass.way === "use"
-              ? [-s * 0.75, 0.55, 0.1]
+              ? [-s * 0.35, 0.9, -0.2]
               : pass.low
                 ? [0, -0.8, -0.6]
                 : [0, -0.15, -1],
@@ -638,7 +646,7 @@ export function createCrewWork(
             !goes.there || pass.low
               ? [-s, -0.4, 0.2]
               : pass.way === "use"
-                ? [-s * 0.2, 0.3, 0.9]
+                ? [-s, -0.2, 0.15]
                 : [-s * 0.4, 0.9, 0],
         };
         if (goes.there && pass.way !== "use")

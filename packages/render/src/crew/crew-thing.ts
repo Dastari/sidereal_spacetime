@@ -45,6 +45,9 @@ export const LOW_M = 0.42;
 const POCKET = [0.25, 0.68, -0.13] as const;
 /** From the grip to the middle of what lies in the palm, metres. */
 const IN_PALM = 0.05;
+/** A bottle at the mouth lies in the air, its foot a little higher; at the valve of the suit it slants. */
+const DRINKS = 1.85,
+  FILLS = 1.05;
 /** So small it is when it is quite in the pocket. */
 const IN_POCKET = 0.3;
 const smooth = (n: number) => {
@@ -69,6 +72,11 @@ export function createPassingThing(
         node: TransformNode;
         /** Half its thickness, once it is there. */
         half?: number;
+        /** Half its breadth, and whether it stands taller than that: a bottle, a flask. */
+        wide?: number;
+        tall?: boolean;
+        /** Used at the mouth, not at the suit. */
+        mouth: boolean;
         /** The floor draws it until the hand has it. */
         from?: { drawn: () => void };
         bearer?: LoadBearer;
@@ -90,6 +98,7 @@ export function createPassingThing(
     side: Side,
     place: Vector3,
     low: boolean,
+    mouth: boolean,
   ) {
     stop();
     const d = itemDefinitionOf({ definitionId: thing.what });
@@ -99,7 +108,7 @@ export function createPassingThing(
     node.rotationQuaternion = new Quaternion();
     node.setEnabled(false);
     const mine = (now = {
-      ...{ thing, side, low, node, t: 0, abort: new AbortController() },
+      ...{ thing, side, low, mouth, node, t: 0, abort: new AbortController() },
       from:
         thing.way === "take"
           ? handover.take("item", thing.what, place)
@@ -125,6 +134,8 @@ export function createPassingThing(
         // By its middle.
         model.position.subtractInPlace(min.add(max).scale(0.5));
         mine.half = (max.y - min.y) / 2;
+        mine.wide = Math.max(max.x - min.x, max.z - min.z) / 2;
+        mine.tall = mine.half > mine.wide;
         mine.dispose = dispose;
         for (const mesh of model.getChildMeshes()) {
           mesh.isPickable = false;
@@ -136,7 +147,12 @@ export function createPassingThing(
   }
   const at = new Vector3(),
     scale = new Vector3(),
-    turn = new Quaternion();
+    turn = new Quaternion(),
+    tipped = new Quaternion(),
+    beside = new Vector3();
+  /** How far its top is turned to the body, radians. */
+  const tip = ({ thing, tall, mouth }: NonNullable<typeof now>) =>
+    thing.way !== "use" || !tall ? 0 : mouth ? DRINKS : FILLS;
   return {
     /** What was passed before this body came into sight is over. */
     forget(key: string | undefined) {
@@ -153,6 +169,19 @@ export function createPassingThing(
         }
       );
     },
+    /** For a thing that is used: from where its top goes to the grip that holds its middle. */
+    get hold() {
+      if (!now) return Vector3.ZeroReadOnly;
+      const { half = 0.1, wide = 0.05, side } = now,
+        a = tip(now);
+      return a
+        ? new Vector3(
+            (side === "R" ? 1 : -1) * (IN_PALM + wide),
+            -Math.cos(a) * half,
+            -Math.sin(a) * half,
+          )
+        : new Vector3(0, -IN_PALM - half * 0.5, -wide);
+    },
     stop,
     /** Before the hands move. `place`: where it comes from or goes to, `heightM` over the floor. */
     step(
@@ -161,6 +190,7 @@ export function createPassingThing(
       side: Side,
       place: Vector3 | undefined,
       heightM: number,
+      mouth = false,
     ) {
       if (now) {
         now.t += dt;
@@ -170,7 +200,13 @@ export function createPassingThing(
       if (thing && thing.key !== last) {
         last = thing.key;
         if (place)
-          start(thing, side, place, thing.way !== "use" && heightM < LOW_M);
+          start(
+            thing,
+            side,
+            place,
+            thing.way !== "use" && heightM < LOW_M,
+            mouth,
+          );
       }
     },
     /** After the hands have moved: it lies in the palm. */
@@ -200,6 +236,21 @@ export function createPassingThing(
       node.position.y +=
         (low && Math.abs(t - holds) < 0.2 ? -1 : 1) * (IN_PALM + half * 0.5);
       node.rotationQuaternion!.copyFrom(turn);
+      const angle = tip(now);
+      if (angle) {
+        // It tips on the way up, and is upright again before the pocket.
+        const tips = Math.min(
+          smooth((t - 0.28) / 0.24),
+          smooth((holds + 0.2 - t) / 0.2),
+        );
+        beside
+          .set((side === "R" ? -1 : 1) * (IN_PALM + now.wide!), 0, 0)
+          .applyRotationQuaternionInPlace(turn)
+          .addInPlace(at);
+        Vector3.LerpToRef(node.position, beside, tips, node.position);
+        Quaternion.RotationAxisToRef(Vector3.Right(), angle * tips, tipped);
+        turn.multiplyToRef(tipped, node.rotationQuaternion!);
+      }
       node.scaling.setAll(IN_POCKET + (1 - IN_POCKET) * out);
     },
   };
