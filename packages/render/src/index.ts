@@ -245,6 +245,7 @@ import type { EquipmentAsset } from "./equipment";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
+import { exteriorClothing } from "./crew/crew-colour";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
@@ -1192,6 +1193,7 @@ async function buildWorld(
   ];
   environment.setJumpLamps(outside);
   const deckLight = cabinLighting(scene, outside);
+  const gradeClothes = exteriorClothing(scene);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
   const prepareArrival = arrivalWork();
@@ -1858,6 +1860,7 @@ async function buildWorld(
     if (crewOutfit) {
       // Molded-plastic finish (inside toneCrewEmissive) plus the shared cool fill and rim.
       toneCrewEmissive([...meshes, ...onScreens]);
+      gradeClothes(meshes);
       moldedLightRig(scene).include([...meshes, ...onScreens]);
     }
     refreshLocalGlow();

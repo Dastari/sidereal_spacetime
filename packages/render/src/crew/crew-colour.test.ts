@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { exteriorClothing } from "./crew-colour";
 import { cabinLighting } from "../cabin-lighting";
 
 describe("crew under the ceiling light", () => {
@@ -69,4 +70,54 @@ describe("crew under the ceiling light", () => {
       engine.dispose();
     }
   });
+});
+
+it("keeps sun and shade on an EVA uniform and returns to it from a cabin", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const apply = exteriorClothing(scene);
+    const cabin = cabinLighting(scene, []);
+    const gear = [
+      "crew.flightline",
+      "crew.skin",
+      "crew.hair",
+      "crew.visor",
+      "crew.emit",
+    ].map((name) => {
+      const material = new PBRMaterial(name, scene);
+      const mesh = CreateBox(name, {}, scene);
+      mesh.material = material;
+      return { mesh, material };
+    });
+    const all = gear.map(({ mesh }) => mesh);
+    const { material: suit } = gear[0]!;
+    const dye = suit.albedoColor.clone(),
+      direct = suit.directIntensity,
+      reflection = suit.environmentIntensity;
+    apply(all);
+    const sun = suit.imageProcessingConfiguration;
+    expect(sun).not.toBe(scene.imageProcessingConfiguration);
+    expect(sun.colorCurves!.globalSaturation).toBeGreaterThan(0);
+    expect(suit.albedoColor).toEqual(dye);
+    expect(suit.directIntensity).toBe(direct);
+    expect(suit.environmentIntensity).toBe(reflection);
+    expect(suit.emissiveColor.toHexString()).toBe("#000000");
+    expect(suit.fogEnabled).toBe(true);
+    for (const { material } of gear.slice(1))
+      expect(material.imageProcessingConfiguration).toBe(
+        scene.imageProcessingConfiguration,
+      );
+    cabin.actors(all);
+    cabin.update(true);
+    const deck = suit.imageProcessingConfiguration;
+    expect(deck).not.toBe(sun);
+    apply(all);
+    expect(suit.imageProcessingConfiguration).toBe(deck);
+    cabin.update(false);
+    expect(suit.imageProcessingConfiguration).toBe(sun);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });

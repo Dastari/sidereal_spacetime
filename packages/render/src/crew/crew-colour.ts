@@ -1,6 +1,8 @@
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
-import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Scene } from "@babylonjs/core/scene";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 
 /** The roster's neutral tone curve keeps white fabric shaded and preserves
  * dye hue. Use the same response for cloth lit by the ceiling aboard. */
@@ -50,5 +52,26 @@ export function cabinClothing() {
         material.imageProcessingConfiguration = grade;
       };
     },
+  };
+}
+
+/** Only packed, opaque fabric drawn by the world uses this grade. Interior
+ * lighting takes over on deck and saves this one for the return to space. */
+export function exteriorClothing(scene: Scene) {
+  const grade = new ImageProcessingConfiguration();
+  gradeCrew(grade);
+  // Keep the sun's highlights apart from the shaded side. Retain the local
+  // amount of light, including shadows, with no ambient or emissive term.
+  grade.exposure = 1.35;
+  return (meshes: readonly AbstractMesh[]) => {
+    for (const { material } of meshes) {
+      if (
+        material?.name === "crew.flightline" &&
+        material instanceof PBRMaterial &&
+        material.imageProcessingConfiguration ===
+          scene.imageProcessingConfiguration
+      )
+        material.imageProcessingConfiguration = grade;
+    }
   };
 }
