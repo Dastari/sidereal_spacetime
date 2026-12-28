@@ -15,6 +15,7 @@ import {
 import { gridStorageOf } from "./grid-storage";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { ownStationWork, refreshStationWork } from "./rules/work";
 import { abandonQuest, ownQuests } from "./rules/quests";
 import { shipMotionOf } from "./ship-motion";
 import { setUpShelves, shopPurse, stockedShelves } from "./station-economy";
@@ -147,6 +148,55 @@ beforeEach(() => {
   later(MINUTE);
 });
 
+it("freight visibility follows both endpoints, including a cached board and a guessed offer id", () => {
+  const second = world.connectDevPlayer("other-hauler");
+  const granted = world.enterPlayer(second, "Mate").characterId;
+  const owner = db().character.id.find(granted).owner;
+  const { id } = offer("iron-ingot", 70);
+  const host = db().stationPlanHost.stationId.find("tumbe");
+  const change = (stage: string) =>
+    db().stationPlanHost.stationId.update({ ...host, stage });
+  const cache = new Map();
+  const people = (visitor = me) =>
+    run((ctx) => haulPeople(ctx, visitor, "keystone", cache));
+  const work = () => run((ctx) => ownStationWork(ctx)).map((o) => o.name);
+  const before = credits();
+  try {
+    expect(people()).toHaveLength(1);
+    run((ctx) => refreshStationWork(ctx, me));
+    expect(work().join(" ")).toContain(host.name);
+    change("testers");
+    db().stationTester.insert({ owner, addedMicros: 0n, visitor: false });
+    cache.clear();
+    expect(people(granted)).toHaveLength(1);
+    expect(people()).toEqual([]);
+    expect(work().join(" ")).not.toContain(host.name);
+    expect(board()).toEqual([]);
+    expect(() => run((ctx) => takeStationHaul(ctx, request(id)))).toThrow(
+      "not waiting",
+    );
+    expect(credits()).toBe(before);
+    expect(taken()).toEqual([]);
+    cache.clear();
+    expect(people()).toEqual([]);
+    expect(people(granted)).toHaveLength(1);
+    change("public");
+    expect(people()).toHaveLength(1);
+    take("iron-ingot", 70);
+    const log = () =>
+      run((ctx) => ownQuests(ctx)).filter((q) => q.questId.startsWith("haul:"));
+    expect(log()).toHaveLength(1);
+    change("off");
+    expect(log()).toEqual([]);
+    expect(people()).toEqual([]);
+    change("public");
+    expect(log()).toHaveLength(1);
+  } finally {
+    db().stationTester.owner.delete(owner);
+    change("public");
+  }
+});
+
 it("a crate goes off one shelf, flies sealed, and lands on the other: deposit and pay come back", () => {
   const { id, credits: pay, deposit } = offer("iron-ingot", 70),
     [iron, purseThere] = [shelf("keystone", "iron-ingot"), purse("tumbe")],
@@ -166,7 +216,7 @@ it("a crate goes off one shelf, flies sealed, and lands on the other: deposit an
   // It is there, and nobody can use it.
   expect(
     run((ctx) => ownShipCargoContainers(ctx)).find((c) => c.id === crate),
-  ).toMatchObject({ sealed: true, label: "Sealed crate for Tumbe" });
+  ).toMatchObject({ sealed: true, label: "Sealed freight crate" });
   expect(db().shipCargoContainer.id.find(crate).shipId).toBe(shipId);
   run((ctx) => {
     expect(gridStorageOf(ctx.db, shipId).map((g) => g.crate.id)).not.toContain(

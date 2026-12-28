@@ -4,6 +4,7 @@ import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { ShopVisitor } from "@sidereal/sim/station-shops";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { knowsStation } from "./rules/work-visibility";
 import { stationPlace, type StationReadContext } from "./station-visit";
 
 /** Set only on a private test database: whoever is not on a station then has
@@ -19,7 +20,7 @@ export interface ShopPlace {
   spot?: StationPoint;
 }
 export function shopPlace(
-  ctx: StationReadContext & {
+  ctx: Parameters<typeof knowsStation>[0] & {
     env?: { readonly [SHOP_TEST_PLAN_ENV_KEY]?: string | null };
   },
   actor: Parameters<typeof stationPlace>[1],
@@ -30,6 +31,8 @@ export function shopPlace(
 ): ShopPlace | undefined {
   const here = stationPlace(ctx, actor);
   if (here) {
+    const owner = ctx.db.character.id.find(actor.id)?.owner;
+    if (!owner || !knowsStation(ctx, owner, here.stationId)) return undefined;
     const { plan } = here.station;
     const room = here.station.rooms.get(roomOf(ctx, here) ?? "");
     const wing = plan.wings.find((w) => w.id === room?.wing);

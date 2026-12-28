@@ -187,6 +187,11 @@ function fixture() {
       if (full.has(row.id))
         db.stationShopStock.id.update({ ...row, quantity: full.get(row.id) });
   };
+  db.stationPlanHost.insert({
+    stationId: "test:keystone",
+    planId: "keystone",
+    stage: "public",
+  });
   fill("test:keystone");
   const refill = () => fill("test:keystone");
   const shelf = (shopId: string, definitionId: string, quality = "common") =>
@@ -263,6 +268,7 @@ function moor() {
   f.ctx.env = {};
   f.db.stationPlanHost.insert({
     stationId: "s1",
+    stage: "public",
     planId: "keystone",
     planRevision: 3,
   });
