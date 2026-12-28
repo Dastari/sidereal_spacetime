@@ -52,6 +52,7 @@ const overlays: readonly [DebugFeature, string][] = [
 const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
   ["fullGlowBlur", "Full ship glow blur"],
+  ["earlySky", "Draw sky first"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [

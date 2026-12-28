@@ -4,6 +4,7 @@ export const switches = [
   "wgsl",
   "clusters",
   "graph",
+  "earlySky",
   "chunks",
   "roomAhead",
   "gaitTracks",
