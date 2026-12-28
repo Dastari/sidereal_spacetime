@@ -898,7 +898,7 @@ export function openPiece(
           high = it.to - 0.025;
         door.box([c, low, -0.013 - bow, d, high, -0.004 - bow], RIB, () => 1.5);
         if (bow) {
-          // As thick as the round wall leaves room for.
+          // As thick as the round wall leaves room for: its flat sides lie a little further in.
           const r = (it.w * it.w) / 8 / bow + bow / 2;
           for (let k = 0; k < 8; k++) {
             const [x0, x1] = [
@@ -906,7 +906,7 @@ export function openPiece(
                 c + ((d - c) * (k + 1)) / 8,
               ],
               x = Math.max(Math.abs(x0 + hinge), Math.abs(x1 + hinge)),
-              out = Math.sqrt(Math.max(0, r * r - x * x)) - r - 0.006;
+              out = Math.sqrt(Math.max(0, r * r - x * x)) - r - 0.018;
             if (out > -bow)
               door.box([x0, low, -0.005 - bow, x1, high, out], RIB, () => 1.5);
           }
