@@ -59,7 +59,11 @@ import {
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
-import { FED_WREN_PIN } from "./prefab-ship-pins";
+import {
+  FED_WREN_PIN,
+  FED_WAYFARER_PIN,
+  FED_WAYFARER_PLAN_PIN,
+} from "./prefab-ship-pins";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 /** Both characters own an active trusted prefab ship (passengers are not qualified for it). */
 const PREFAB_SHA = "b".repeat(64);
@@ -648,6 +652,15 @@ test("registered prefab pins qualify passenger admission; synthetic hashes stay 
     });
   expect(qualified(FED_WREN_PIN.blueprintSha256)).toBe(true);
   expect(qualified(PREFAB_SHA)).toBe(false);
+  expect(qualified(FED_WAYFARER_PIN.blueprintSha256)).toBe(false);
+  expect(qualified(FED_WAYFARER_PLAN_PIN.blueprintSha256)).toBe(true);
+  expect(
+    shipFeatureQualified("docking", {
+      id: "ship",
+      revision: 1n,
+      blueprintSha256: FED_WAYFARER_PIN.blueprintSha256,
+    }),
+  ).toBe(true);
 
   const f = fixture();
   for (const shipId of ["captain-ship", "passenger-ship"]) {
