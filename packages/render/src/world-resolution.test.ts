@@ -1,3 +1,4 @@
+import { createDebugFeatures } from "./debug-features";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -120,5 +121,36 @@ it("scales in one last pass, after every other effect, and only where the sizes 
   });
   own.set(1, 1);
   await frame(false);
+  smoothing.dispose();
+});
+
+it("lets plain FXAA read the world directly but keeps late effects before it and scaling last", async () => {
+  const engine = page(),
+    own = createWorldResolution(engine);
+  own.set(0.67, 1);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("eye", Vector3.Zero(), scene),
+    debug = createDebugFeatures(scene, []),
+    smoothing = createAntialiasing(scene, camera, { initialMode: "fxaa" }),
+    passes = () => camera._postProcesses.filter(Boolean).map((p) => p!.name),
+    frame = () => scene.onBeforeRenderObservable.notifyObservers(scene),
+    full = ["sidereal-aa-scene", "sidereal-aa-fxaa", "sidereal-aa-scale"];
+  await vi.waitFor(() => {
+    frame();
+    expect(passes()).toEqual(full);
+  });
+  debug.toggle("directFxaa");
+  frame();
+  expect(passes()).toEqual(full.slice(1));
+  const late = new PassPostProcess("display", 1, camera);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(passes()).toEqual([full[0], "display", ...full.slice(1)]);
+  camera.detachPostProcess(late);
+  frame();
+  expect(passes()).toEqual(full.slice(1));
+  debug.reset();
+  frame();
+  expect(passes()).toEqual(full);
+  debug.dispose();
   smoothing.dispose();
 });

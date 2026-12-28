@@ -15,6 +15,7 @@ import {
   ANTIALIASING_DEFAULTS,
   ANTIALIASING_STORAGE_KEY,
   antialiasingPassOrder,
+  directFxaaScenes,
   normalizeAntialiasing,
   resolveAntialiasing,
   type AntialiasingPlan,
@@ -529,7 +530,21 @@ export function createAntialiasing(
       first = nothing;
       last = bundle.directOnly!;
     }
-    if (isOrderSatisfied(passes, first, last)) return;
+    // The first camera pass owns depth. Plain FXAA can take the scene
+    // directly. Keep the capture if an effect needs to run before FXAA.
+    if (
+      bundle.plan.mode === "fxaa" &&
+      directFxaaScenes.has(scene) &&
+      !scene.prePassRenderer?.enabled &&
+      !passes.some((pass) => pass && !isOwnedPass(pass, bundle))
+    )
+      first = nothing;
+    // A removed first pass would otherwise look like a foreign middle pass.
+    if (
+      (first === bundle.first || !passes.includes(bundle.first[0]!)) &&
+      isOrderSatisfied(passes, first, last)
+    )
+      return;
     const current: PostProcess[] = [];
     for (let i = 0; i < passes.length; i++) {
       const pass = passes[i];
