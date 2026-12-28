@@ -35,6 +35,8 @@ export type Piece = {
   back: number;
   /** It stands as it was put down: on something else, turned a little, of its own size. */
   loose?: true;
+  /** Always drawn at its one size; `w` is then no more than what opens. */
+  exact?: true;
 } & (
   | {
       opens: "doors";
@@ -501,7 +503,10 @@ export function openPiece(
     }
   // Drawn smaller where its place is narrow.
   let size = 1;
-  if (!it.loose && (it.opens === "doors" || it.opens === "drawer")) {
+  if (
+    !(it.loose || it.exact) &&
+    (it.opens === "doors" || it.opens === "drawer")
+  ) {
     size = (2 * wide) / it.w;
     if (!(size > 0.5 && size < 1.3)) return undefined;
     if (Math.abs(size - 1) > 0.03) again(Matrix.Scaling(size, size, size));

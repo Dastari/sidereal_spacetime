@@ -18,6 +18,7 @@ import { openings, type Opening } from "../openings";
 
 /** Its ends and its sides, between the posts (`store` of the conveyor kit). */
 const END: Piece = {
+    exact: true,
     ...{ w: 1.24, top: 1.47, front: 0.92, back: 0.36 },
     ...{ opens: "doors", behind: "face", from: 0.545, to: 0.968 },
     doors: [
@@ -28,6 +29,7 @@ const END: Piece = {
     bay: [0.55, 0.95],
   },
   SIDE: Piece = {
+    exact: true,
     ...{ w: 1.84, top: 1.47, front: 0.62, back: 0.08 },
     ...{ opens: "doors", behind: "face", from: 0.56, to: 0.968 },
     // Straight out: the posts stand beside it.
