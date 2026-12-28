@@ -71,11 +71,11 @@ function aboardBastion(
     wait: (ms: number) => world.advanceMicros(BigInt(ms) * 1000n),
     /** Advance `ms`, then run one production world step. */
     step: (ms: number) => world.stepWorldTicks(1, BigInt(ms) * 1000n),
-    /** Hold a direction with the client's 100 ms heartbeat for `ms`. */
-    hold(move: Move, ms: number, stepMs: number) {
+    /** Repeat at the client's acknowledged cadence or while waiting for a reply. */
+    hold(move: Move, ms: number, stepMs: number, heartbeatMs = 100) {
       let nextStep = stepMs;
       for (let t = 0; t < ms; t += 50) {
-        if (t % 100 === 0) send(move);
+        if (t % heartbeatMs === 0) send(move);
         world.advanceMicros(50_000n);
         if (t + 50 === nextStep) {
           world.stepWorldTicks(1, 0n);
@@ -163,7 +163,7 @@ describe("production world module: walking while the world step is late (#435)",
     expect(compiled()).toBeGreaterThan(before);
   });
 
-  test("5 Hz keeps the 20 Hz speed with a held key and 100 ms heartbeats", () => {
+  test("5 Hz keeps the 20 Hz speed at both held-key heartbeat intervals", () => {
     const f = aboardBastion();
     const start = f.at();
     for (const move of [{ dx: 1 }, { dx: -1, sprint: true }]) {
@@ -171,14 +171,20 @@ describe("production world module: walking while the world step is late (#435)",
       f.hold(move, 400, 50);
       const normal = f.at();
       f.send({});
-      f.place(...start);
-      f.step(50);
-      f.hold(move, 400, 200);
       expect(Math.abs(normal[0] - start[0])).toBeGreaterThan(1.9);
-      expect(f.at()[0]).toBeCloseTo(normal[0], 6);
-      expect(f.at()[1]).toBeCloseTo(normal[1], 6);
-      f.send({});
-      f.step(50);
+      for (const [tick, beat] of [
+        [200, 100],
+        [50, 150],
+        [200, 150],
+      ] as const) {
+        f.place(...start);
+        f.step(50);
+        f.hold(move, 400, tick, beat);
+        expect(f.at()[0]).toBeCloseTo(normal[0], 6);
+        expect(f.at()[1]).toBeCloseTo(normal[1], 6);
+        f.send({});
+        f.step(50);
+      }
     }
     // Ship power is only fresh for 100 ms; later heartbeats must keep deck gravity.
     f.place(...start);
