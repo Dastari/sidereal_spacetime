@@ -1,3 +1,4 @@
+import { getWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
@@ -36,6 +37,11 @@ export function createPlanetIceCopy(
   target.lodGenerationScale = 1;
   target.lodGenerationOffset = -4;
   target.samples = 4;
+  const queue = getWebGPUPipelinePrewarm(scene);
+  if (queue?.supported)
+    for (const mesh of scene.meshes)
+      if (backdrops.has(mesh) && mesh.isEnabled() && mesh.isVisible)
+        queue.enqueue(mesh, "planet-arrival", target);
   target.renderSprites = target.renderParticles = false;
   target.disableImageProcessing = true;
   target.clearColor = scene.clearColor.clone();
