@@ -8,6 +8,7 @@ export const switches = [
   "roomAhead",
   "gaitTracks",
   "structureWorker",
+  "steadyCrew",
   "next",
 ] as const;
 export const scenes = ["A", "B", "C", "D"] as const;

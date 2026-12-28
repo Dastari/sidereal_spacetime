@@ -1,12 +1,6 @@
-/** Small-row bounded simplex. Wrench feasibility has strict priority over cost:
- * no finite penalty is allowed to buy force error. Variables are throttles;
- * the three artificial axes are removed from the feasible set before cost work. */
-export function minimumNewtonAllocation(
-  columns: readonly number[][],
-  target: number[],
-  costs: number[],
-  passBudget = 80,
-) {
+/** One workspace per prepared actuator layout. Only the physical columns are constant.
+ * No array from a solve escapes into its result. */
+export function prepareSimplex(columns: readonly number[][]) {
   const n = columns.length;
   const totalCols = n + 3;
   const vx = new Float64Array(totalCols);
@@ -18,28 +12,61 @@ export function minimumNewtonAllocation(
     vy[i] = col[1];
     vz[i] = col[2];
   }
+  return {
+    n,
+    totalCols,
+    vx,
+    vy,
+    vz,
+    values: new Float64Array(totalCols),
+    upper: new Float64Array(totalCols),
+    objective: new Float64Array(totalCols),
+    // Scratch 3x6 augmented matrix for the 3x3 Gauss-Jordan inverse.
+    aug: new Float64Array(18),
+    inv: new Float64Array(9),
+    change: new Float64Array(3),
+  };
+}
+
+/** Small-row bounded simplex. Wrench feasibility has strict priority over cost:
+ * no finite penalty is allowed to buy force error. Variables are throttles;
+ * the three artificial axes are removed from the feasible set before cost work. */
+export function minimumNewtonAllocation(
+  workspace: ReturnType<typeof prepareSimplex>,
+  target: number[],
+  costs: number[],
+  passBudget = 80,
+) {
+  const {
+    n,
+    totalCols,
+    vx,
+    vy,
+    vz,
+    values,
+    upper,
+    objective,
+    aug,
+    inv,
+    change,
+  } = workspace;
+  // Start from zero each time, including after an infeasible request or exhausted budget.
+  values.fill(0);
+  objective.fill(0);
   vx[n] = target[0] < 0 ? -1 : 1;
   vy[n + 1] = target[1] < 0 ? -1 : 1;
   vz[n + 2] = target[2] < 0 ? -1 : 1;
 
-  const values = new Float64Array(totalCols);
   values[n] = Math.abs(target[0]);
   values[n + 1] = Math.abs(target[1]);
   values[n + 2] = Math.abs(target[2]);
 
-  const upper = new Float64Array(totalCols);
   upper.fill(1, 0, n);
   upper[n] = Infinity;
   upper[n + 1] = Infinity;
   upper[n + 2] = Infinity;
 
   const basis = [n, n + 1, n + 2];
-  // Scratch 3x6 augmented matrix (row-major) for exact 3x3 Gauss-Jordan inverse.
-  const aug = new Float64Array(18);
-  const inv = new Float64Array(9);
-  const change = new Float64Array(3);
-  const objective = new Float64Array(totalCols);
-
   let pivots = 0,
     converged = true;
   const maximumPivots = passBudget * Math.max(1, n);
@@ -263,6 +290,24 @@ export function minimumNewtonAllocation(
   };
 }
 
+/** At most one entry per actuator can be on the optimal face. Every pass overwrites
+ * its active prefix, even when the previous request had a larger face. */
+export function prepareBalance(n: number) {
+  return {
+    c0: new Float64Array(n),
+    c1: new Float64Array(n),
+    c2: new Float64Array(n),
+    c3: new Float64Array(n),
+    curZ: new Float64Array(n),
+    curV: new Float64Array(n),
+    curG: new Float64Array(4),
+    nextZ: new Float64Array(n),
+    nextV: new Float64Array(n),
+    nextG: new Float64Array(4),
+    mat: new Float64Array(20),
+  };
+}
+
 /** Dual Newton solution of min 1/2 ||throttle||² on the fixed optimum face.
  * All four equalities (three wrench axes AND actual newtons) are constraints,
  * never objective penalties. An unfinished solve retains the feasible input. */
@@ -272,12 +317,10 @@ export function balanceMinimumEffort(
   input: number[],
   passBudget: number,
   optimalFace: number[],
+  workspace: ReturnType<typeof prepareBalance>,
 ) {
   const m = optimalFace.length;
-  const c0 = new Float64Array(m);
-  const c1 = new Float64Array(m);
-  const c2 = new Float64Array(m);
-  const c3 = new Float64Array(m);
+  const { c0, c1, c2, c3, mat } = workspace;
   let t0 = 0,
     t1 = 0,
     t2 = 0,
@@ -319,13 +362,7 @@ export function balanceMinimumEffort(
     d1 = 0,
     d2 = 0,
     d3 = 0;
-  let curZ = new Float64Array(m);
-  let curV = new Float64Array(m);
-  let curG = new Float64Array(4);
-  let nextZ = new Float64Array(m);
-  let nextV = new Float64Array(m);
-  let nextG = new Float64Array(4);
-  const mat = new Float64Array(20);
+  let { curZ, curV, curG, nextZ, nextV, nextG } = workspace;
 
   const evaluateInto = (
     p0: number,

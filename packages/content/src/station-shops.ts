@@ -888,13 +888,16 @@ interface Catalogue {
   named: Map<string, CatalogueItem[]>;
   kinds: Map<ShopGoods, CatalogueItem[]>;
 }
-let standard: Catalogue | undefined;
+/** What may be sold at all depends on settings (better technology), so the list lives as long as they do. */
+const standardNow = perEconomy((): { list?: Catalogue } => ({}));
 /** Classification is independent of price, faction and stock. An explicit list
  * can include models that are not sold by kind. Preserve catalogue order in both. */
 function* catalogue(
   definitions: readonly InventoryDefinition[],
 ): Generator<void, Catalogue> {
-  if (definitions === INVENTORY_DEFINITIONS && standard) return standard;
+  const standard =
+    definitions === INVENTORY_DEFINITIONS ? standardNow() : undefined;
+  if (standard?.list) return standard.list;
   const named = new Map<string, CatalogueItem[]>(),
     kinds = new Map<ShopGoods, CatalogueItem[]>();
   const newer = new Set(
@@ -928,7 +931,7 @@ function* catalogue(
     add(kinds, goods, item);
   }
   const result = { named, kinds };
-  if (definitions === INVENTORY_DEFINITIONS) standard ??= result;
+  if (standard) standard.list ??= result;
   return result;
 }
 function* offerSteps(
