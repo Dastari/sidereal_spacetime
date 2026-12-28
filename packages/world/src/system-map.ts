@@ -11,6 +11,7 @@ import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
 import { planMapGates, type MapGateHooks } from "./system-gates";
 import { settledHeight } from "@sidereal/sim/rock-bands";
+import { chartFor, chartLabels } from "./chart-visibility";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -248,16 +249,26 @@ function activeAdmissions(ctx: ReadContext) {
 }
 /** The map of a system is large and nearly always the same as the last time. */
 let lastScape = { json: "", backgroundId: "", regionsJson: "" };
-function scapeOf(json: string) {
+let chartCache = new Map<string, string>();
+function scapeOf(ctx: ReadContext, json: string) {
   if (lastScape.json !== json) {
     const doc = JSON.parse(json) as SystemMapDocument;
+    chartCache = new Map();
     lastScape = {
       ...{ json, backgroundId: doc.backgroundId },
       regionsJson: JSON.stringify(spaceRegion(doc)),
     };
   }
   const { backgroundId, regionsJson } = lastScape;
-  return { backgroundId, regionsJson };
+  // A cached chart may be shared only by accounts with the same omissions.
+  const labels = chartLabels(ctx, regionsJson);
+  if (!labels) return { backgroundId, regionsJson };
+  let chart = chartCache.get(labels.key);
+  if (!chart) {
+    chart = JSON.stringify(chartFor(JSON.parse(regionsJson), labels));
+    chartCache.set(labels.key, chart);
+  }
+  return { backgroundId, regionsJson: chart };
 }
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
@@ -279,7 +290,7 @@ export function admittedSystemScapes(ctx: ReadContext) {
 export function systemScape(ctx: ReadContext, id: string) {
   const row = ctx.db.systemMapDefinition.id.find(id);
   if (!row) return id === starterScape.id ? starterScape : undefined;
-  return { id, ...scapeOf(row.documentJson) };
+  return { id, ...scapeOf(ctx, row.documentJson) };
 }
 
 /** The rocks of all fields of this map, in place of those that were there. */
