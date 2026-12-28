@@ -14,11 +14,11 @@ export interface PassingThing {
   /** Its definition. */
   what: string;
   /** Into the hands, or out of them. */
-  way: "take" | "give";
+  way: "take" | "give" | "use";
   /** Another one for each time. */
   key: string;
 }
-/** A row says `+` or `-` before the definition. */
+/** A row says `+` or `-` before the definition, or `=` for what is used up on the spot. */
 export const readPassing = (
   thing: string | undefined,
   passedMicros: bigint | undefined,
@@ -26,7 +26,7 @@ export const readPassing = (
   thing
     ? {
         what: thing.slice(1),
-        way: thing[0] === "+" ? "take" : "give",
+        way: thing[0] === "+" ? "take" : thing[0] === "=" ? "use" : "give",
         key: String(passedMicros),
       }
     : undefined;
@@ -34,7 +34,11 @@ export const readPassing = (
 /** Seconds from the start: the hand is at the place, has the thing or lets go of it, is back at the
  * pocket, and free again. Down to the floor and up again takes longer. */
 export const PASS = { there: 0.36, holds: 0.42, back: 0.9, over: 1 } as const,
-  PASS_LOW = { there: 0.52, holds: 0.62, back: 1.18, over: 1.3 } as const;
+  PASS_LOW = { there: 0.52, holds: 0.62, back: 1.18, over: 1.3 } as const,
+  /** Out of the pocket, for a moment at the mouth or the suit, and the empty rest goes back. */
+  PASS_USE = { there: 0.5, holds: 1.05, back: 1.45, over: 1.6 } as const;
+const timesOf = ({ low, thing }: { low: boolean; thing: PassingThing }) =>
+  thing.way === "use" ? PASS_USE : low ? PASS_LOW : PASS;
 /** Below this height over the floor one goes down for it, metres. */
 export const LOW_M = 0.42;
 /** The pocket at the hip, in the frame of the body, for the right hand. */
@@ -143,7 +147,7 @@ export function createPassingThing(
         now && {
           side: now.side,
           low: now.low,
-          times: now.low ? PASS_LOW : PASS,
+          times: timesOf(now),
           t: now.t,
           way: now.thing.way,
         }
@@ -160,23 +164,30 @@ export function createPassingThing(
     ) {
       if (now) {
         now.t += dt;
-        const { over } = now.low ? PASS_LOW : PASS;
+        const { over } = timesOf(now);
         if (now.t >= over || !place) stop();
       }
       if (thing && thing.key !== last) {
         last = thing.key;
-        if (place) start(thing, side, place, heightM < LOW_M);
+        if (place)
+          start(thing, side, place, thing.way !== "use" && heightM < LOW_M);
       }
     },
     /** After the hands have moved: it lies in the palm. */
     follow() {
       if (!now) return;
       const { t, thing, half, node, side, low } = now,
-        { holds, back } = low ? PASS_LOW : PASS,
+        { holds, back } = timesOf(now),
         takes = thing.way === "take",
+        uses = thing.way === "use",
         // Back at the pocket it goes in; out of it, it comes at the start.
-        out = takes ? smooth((back - t) / 0.16) : smooth((t - 0.1) / 0.16),
-        held = takes ? t >= holds && t < back : t > 0.1 && t < holds;
+        out = Math.min(
+          uses || !takes ? smooth((t - 0.1) / 0.16) : 1,
+          uses || takes ? smooth((back - t) / 0.16) : 1,
+        ),
+        held = takes
+          ? t >= holds && t < back
+          : t > 0.1 && t < (uses ? back : holds);
       const visible = held && half !== undefined;
       if (takes && t >= holds) now.from?.drawn();
       if (!takes && t >= holds) now.bearer?.release();
@@ -206,7 +217,9 @@ export function passingHand(
   if (t >= times.back) return undefined;
   // Out of the pocket first, and there at the same moment as for a take.
   const there =
-    way === "take" ? t < times.holds : t > 0.18 && t < times.holds + 0.06;
+    way === "take"
+      ? t < times.holds
+      : t > 0.18 && t < times.holds + (way === "use" ? 0 : 0.06);
   if (way === "give" && t >= times.holds + 0.06) return undefined;
   return {
     there,

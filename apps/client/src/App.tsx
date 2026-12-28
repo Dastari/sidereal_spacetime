@@ -379,7 +379,13 @@ import {
   ownLoad,
 } from "./crew-carry";
 import { createStepUp } from "./step-up";
-import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
+import {
+  addBenchWork,
+  createCrewWork,
+  isShortWork,
+  lockWorkOf,
+  worksOf,
+} from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2657,6 +2663,7 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
   const loads = loadsOf(
       c?.db.visibleCrewCarry.iter() ?? [],
       c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,

@@ -43,6 +43,25 @@ export function worksOf(rows: Iterable<CrewWorkRow>) {
   return out;
 }
 
+/** Hands over the bench of the field, for as long as its cue: the body has it before its knee. */
+export function addBenchWork(
+  works: Map<string, CrewWorkState>,
+  cues: Iterable<{
+    characterId: string;
+    ability: string;
+    startedMicros?: bigint;
+  }>,
+) {
+  for (const { characterId, ability, startedMicros } of cues)
+    if (ability === "field-bench")
+      works.set(characterId, {
+        ...{ kind: "build", key: `bench-${startedMicros ?? 0n}` },
+        ...{ x: 0, y: 0, heightM: BENCH_TOP_M },
+      });
+}
+/** Top of the bench over the floor, metres (`skill-gear-r001/bench.glb`). */
+const BENCH_TOP_M = 0.4;
+
 /** Before a counter with somebody behind it one talks, before a map, a sign or goods one reads, and at
  * everything else that opens a window one types. */
 const workOfPanel = (panel: string): CrewWorkKind =>
@@ -195,7 +214,8 @@ export function createCrewWork(
       const moved = Math.hypot(body.x - from.x, body.y - from.y) > LEFT_M;
       if (moved) place = undefined;
       before ??= said?.thing?.key ?? "";
-      const load = /^(stow|fetch|take|give)$/.test(said?.kind ?? "")
+      if (said?.kind === "build") return said;
+      const load = /^(stow|fetch|take|give|use)$/.test(said?.kind ?? "")
         ? said
         : undefined;
       if (load && load.key !== begun && !lock) {
