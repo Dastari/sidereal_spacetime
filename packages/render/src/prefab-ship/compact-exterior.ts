@@ -3,7 +3,12 @@ import {
   framePassed,
   renderRootReady,
 } from "../mesh-readiness";
-import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
+import {
+  appearFades,
+  canAppear,
+  sharedByModels,
+  takeTurns,
+} from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
 import type { ExhaustJet } from "./exhaust";
@@ -27,13 +32,14 @@ import {
 import { finishRow, hasShipFinishes, ShipFinishes } from "./ship-finishes";
 import { finishAlpha } from "./ship-palette";
 import type { ShipHood } from "../structure/ship";
-import type { ShipSkin } from "../structure/skin";
+import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Scene } from "@babylonjs/core/scene";
 import { Constants } from "@babylonjs/core/Engines/constants";
 
 interface PartRange {
@@ -439,7 +445,7 @@ function withPoints(
  * white of its armour turns grey as soon as the simple version is drawn. */
 export function reliefMesh(
   root: TransformNode,
-  data: BakedHull,
+  data: Omit<BakedHull, "lo" | "scale" | "far">,
   like?: PBRMaterial,
   engines?: EnginePoints,
 ) {
@@ -513,6 +519,44 @@ export function reliefMesh(
   }
   mesh.material = finish;
   return mesh;
+}
+
+/** One triangle in the paint of `reliefMesh`, drawn as a copy like all of them: the first ship that is far
+ * away would stop the picture for this shader in the moment in which it comes into view (#1904). */
+export function reliefSample(scene: Scene) {
+  const root = new TransformNode("ship-relief-sample", scene),
+    like = new PBRMaterial("ship-relief-sample", scene);
+  new ShipSkin(like);
+  const mesh = reliefMesh(
+    root,
+    {
+      ...{ positions: new Float32Array(9), normals: new Float32Array(9) },
+      ...{ uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]) },
+      ...{ pixels: new Uint8Array(4), width: 1, height: 1 },
+    },
+    like,
+    {
+      colour: Color3.White(),
+      jets: [
+        {
+          ...{ id: "sample", radius: 1, height: 0 },
+          ...{ nozzleX: 0, nozzleY: 0, exhaustX: 0, exhaustY: -1 },
+        },
+      ],
+    },
+  );
+  like.dispose(false, false);
+  canAppear(root).setEnabled(false);
+  mesh.receiveShadows = true;
+  mesh.createInstance("ship-relief-sample").parent = root;
+  moldedLightRig(scene).include([mesh]);
+  return {
+    mesh,
+    dispose() {
+      mesh.dispose(false, true);
+      root.dispose();
+    },
+  };
 }
 
 /** What stands on the hull but is no part of its merged paint: guns, dishes, hoods and glass. */
@@ -697,6 +741,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       () => framePassed(scene),
       () => !root.isDisposed(),
       true,
+      false,
+      "combat",
     );
   };
   const partition = (all: T[]) => {
