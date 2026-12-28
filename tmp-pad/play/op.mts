@@ -1,0 +1,13 @@
+import { KEYSTONE_PLAN } from "__REPO__/packages/content/src/station-plan";
+import { STARTER_CATALOG, STARTER_PREFAB_ID } from "__REPO__/scripts/native-starter-smoke";
+import { operatorCall, operatorSql } from "__REPO__/scripts/smoke-operator";
+import { placeKeystone } from "__REPO__/scripts/station-smoke";
+const url = process.env.PLAY_URL!, db = process.env.PLAY_DB!;
+if (!url || url.includes(":3100") || !db.endsWith("-smoke")) throw Error("private only");
+const [what, ...a] = process.argv.slice(2);
+const call = (r: string, ...v: (string | number | boolean)[]) => operatorCall(url, db, r, ...v.map((x) => JSON.stringify(x)));
+if (what === "starter") operatorCall(url, db, "operator_set_starter_prefab", JSON.stringify("s" + Date.now()), JSON.stringify(a[0] ?? STARTER_PREFAB_ID), JSON.stringify(STARTER_CATALOG.revision), "false");
+else if (what === "sql") console.log(operatorSql(url, db, a[0]!));
+else if (what === "call") console.log(operatorCall(url, db, a[0]!, JSON.stringify("p" + Date.now()), ...a.slice(1)));
+else if (what === "keystone") placeKeystone((r: string, ...v: string[]) => operatorCall(url, db, r, ...v), { x: Number(a[0]), y: Number(a[1]) }, a[2]!, [a[3]!]);
+void call;

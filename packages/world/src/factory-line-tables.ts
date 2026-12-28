@@ -98,6 +98,49 @@ export const factoryOrder = table(
     grade: t.u8().default(1),
   },
 );
+/** No cargo is reserved. Only the single run in the machine owns material. */
+const batchColumns = {
+  lineId: t.string(),
+  machineId: t.string(),
+  productId: t.string(),
+  total: t.u32(),
+  done: t.u32(),
+  running: t.bool(),
+  reason: t.string(),
+  seconds: t.f64(),
+};
+export const factoryBatch = table(
+  {
+    name: "factory_batch",
+    public: false,
+    indexes: [
+      { accessor: "by_line", algorithm: "btree", columns: ["lineId"] },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+      { accessor: "by_instance", algorithm: "btree", columns: ["instanceId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    instanceId: t.string(),
+    ...batchColumns,
+    /** One finished run waiting for delivery, only on a public bench. */
+    pendingGoods: t.string(),
+    pendingCount: t.u32(),
+    turn: t.u32(),
+    queuedMicros: t.u64(),
+    /** A timed turn is not a visit for experience or plan work. */
+    seenMicros:t.u64(),
+  },
+);
+export const batchProjection = t.row("WorkshopOrder", {
+  id: t.string().primaryKey(),
+  ...batchColumns,
+});
 /** What was paid for each piece that a player built (#699), to give it back when
  * they take the piece away. A line that an operator placed has none. */
 export const factoryBuild = table(

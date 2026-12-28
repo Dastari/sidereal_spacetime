@@ -1,3 +1,4 @@
+import { gridChanged } from "./factory-batch-events";
 /**
  * Ships at station berths (issue #490): traffic control gives a berth or a place in the queue, the
  * clamps take a ship over for the last metres, hold it, and let it go again. The rules are pure, in
@@ -223,6 +224,8 @@ export function reserve(
 function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   const row = { ...claim, ...change, revision: claim.revision + 1n };
   saveBerthClaim(ctx.db, row);
+  if (row.phase === "docked" && claim.phase !== row.phase)
+    gridChanged(ctx, row.stationId);
   wakeShip(ctx.db, claim.shipId);
   return row;
 }
@@ -403,6 +406,7 @@ export function moorShip(
     motion,
     still({ x: claim.toX, y: claim.toY, heading: claim.toHeading }),
   );
+  gridChanged(ctx, claim.stationId);
   if (claim.kind === "pad") cameDown(ctx, planOf(ctx.db, host)!, claim);
   wakeShip(ctx.db, shipId);
   return claim.berthId;

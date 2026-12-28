@@ -579,3 +579,32 @@ test("a paused station smelter offers a pour, with a source and a runtime for a 
     "supplied by the station",
   );
 });
+
+test("grid actions use one press for the chosen number or all stock and leave room for Start", () => {
+  const f = kitFixture(960, 540),
+    bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
+  const window = createMachineWindow(f.ui, "m");
+  const start = vi.fn();
+  f.ui.draw = () =>
+    window.draw(
+      { x: 22, y: 106, w: 888, h: 406 },
+      bench.view({ order: { active: false, done: 0, batches: 12 } }),
+      {
+        ...bench.actions,
+        setEndless: vi.fn(),
+        grid: { batches: 12, limit: 500, start },
+      },
+    );
+  f.paint();
+  f.click("m-from-grid");
+  expect(start).toHaveBeenCalledWith(false);
+  f.click("m-grid-all");
+  expect(start).toHaveBeenCalledWith(true);
+  expect(start).toHaveBeenCalledTimes(2);
+  const targets = ["m-from-grid", "m-grid-all", "m-endless", "m-start"].map(
+    (id) => f.ui.hits.find((h) => h.id === id)!.rect,
+  );
+  for (const [i, r] of targets.entries())
+    for (const other of targets.slice(0, i))
+      expect(other.x + other.w <= r.x || other.y + other.h <= r.y).toBe(true);
+});

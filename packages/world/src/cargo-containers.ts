@@ -1,3 +1,4 @@
+import { gridChanged } from "./factory-batch-events";
 /**
  * Server-authoritative multi-size cargo containers & cross-container transfers (#186).
  *
@@ -713,6 +714,7 @@ export function placeCargoContainer(
     });
   }
   ctx.db.ship.id.update({ ...ship, revision: nextShipRevision });
+  gridChanged(ctx,args.shipId);
   maybeMarkShipFlightDirty(ctx, args.shipId);
   writeCargoReceipt(
     ctx,
@@ -823,6 +825,7 @@ export function shiftCargoContainers(
         existingOnDeck: onDeck,
       }),
     );
+    gridChanged(ctx,row.shipId);
     maybeMarkShipFlightDirty(ctx, row.shipId);
   }
 }
@@ -944,6 +947,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
       },
       projected,
     );
+    gridChanged(ctx,existing.shipId);
     maybeMarkShipFlightDirty(ctx, existing.shipId);
   }
   writeCargoReceipt(
@@ -1212,6 +1216,7 @@ export function bumpContainerRevision(
         ...scope,
         revision: nextRev,
       });
+    gridChanged(ctx, access.cargoRow.shipId);
     return nextRev;
   }
   if (access.kind === "ship") {

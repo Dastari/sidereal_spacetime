@@ -16,7 +16,8 @@ import { transaction } from "./inventory";
 import { changePack } from "./pack-goods";
 import { wakeAt } from "./factory-timer";
 import { placeOnStation } from "./station-plan-host";
-import { keepFreight } from "./station-freight";
+import { gridChanged } from "./factory-batch-events";
+import { keepFreight, packWorkshopOutput } from "./station-freight";
 
 const STATION = "keystone-test";
 const LINE = STATION + "/keystone-iron";
@@ -415,19 +416,13 @@ describe("the hand machines of the hall", () => {
       slot: "out",
     });
 
-  test("a public order takes only its owner's docked grid stock and returns it to a crate", () => {
-    operator("operatorPlaceFactoryLine", {
-      instanceId: STATION,
-      designId: "keystone-benches",
-    });
-    world.configureStarterPrefab(FED_WREN_PLAN_PIN);
-    const ada = visitor("Ada", false, 91.5, 49.9);
+  function dock(ada: Person) {
     const { characterId } = ada,
       shipId = db().stationVisit.characterId.find(characterId)!.returnShipId;
     db().stationBerthClaim.insert({
       shipId,
       stationId: STATION,
-      berthKey: `${STATION}/a`,
+      berthKey: `${STATION}/${shipId}`,
       berthId: "a",
       wantedBerthId: "",
       entryId: "",
@@ -460,6 +455,158 @@ describe("the hand machines of the hall", () => {
         (n, i) => n + (i.definitionId === id ? (i.quantity ?? 1) : 0),
         0,
       );
+
+    const fill = (n: number) =>
+      world.harness.withReducerTx(ada.session.auth, (ctx) => {
+        expect(
+          packWorkshopOutput(
+            ctx as any,
+            ctx.db.character.id.find(characterId)!,
+            STATION,
+            "iron-ore",
+            n,
+            op(),
+          ),
+        ).toBe(n);
+      });
+    const queue = (batches: number) =>
+      as(ada.session, "queueFactoryBatch", {
+        ...MACHINE,
+        batches,
+        productId: "iron-ingot",
+      });
+    const own = () =>
+      worldModule.ownFactoryBatches(
+        world.harness.viewContext(ada.session.auth),
+      );
+    const cancel = () => as(ada.session, "cancelFactoryBatch", MACHINE);
+    return { characterId, shipId, box, inBox, fill, queue, own, cancel };
+  }
+  function workshop() {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+    return dock(visitor("Ada", false, 91.5, 49.9));
+  }
+  test("a grid order wakes for material, takes one run only, and cancels without spending the rest", () => {
+    const a = workshop();
+    a.queue(4);
+    const seen=world.harness.clock.now().microsSinceUnixEpoch;
+    expect(a.own()[0]?.reason).toMatch(/Need 10 more iron ore/i);
+    pass(1000000n);
+    const saved = db().factoryRun.lineId.find(BENCHES);
+    pass(HOUR);
+    expect(db().factoryRun.lineId.find(BENCHES)).toEqual(saved);
+    a.fill(40);
+    pass(1000000n);
+    expect(a.inBox("iron-ore")).toBe(30);
+    expect(a.own()[0]).toMatchObject({ running: true, total: 4, done: 0 });
+    pass(60_000_000n);
+    expect(a.inBox("iron-ingot")).toBe(8);
+    expect(a.inBox("iron-ore")).toBe(20);
+    expect(db().factoryOrder.id.find(BENCHES+"#smelter")?.seenMicros).toBe(seen);
+    a.cancel();
+    expect(a.own()).toEqual([]);
+    pass(HOUR);
+    expect(a.inBox("iron-ore")).toBe(20);
+  }, 60000);
+  test("make all counts whole runs and never delivers through a departed berth", () => {
+    const a = workshop();
+    a.fill(24);
+    a.queue(0);
+    expect(a.own()[0]?.total).toBe(2);
+    const docked = db().stationBerthClaim.shipId.find(a.shipId)!;
+    db().stationBerthClaim.shipId.update({ ...docked, phase: "releasing" });
+    pass(60_000_000n);
+    expect(a.own()[0]?.reason).toMatch(/access/);
+    expect(a.inBox("iron-ingot")).toBe(0);
+    db().stationBerthClaim.shipId.update(docked);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      gridChanged(ctx as any, STATION),
+    );
+    pass(1_000_000n);
+    expect(a.inBox("iron-ingot")).toBe(8);
+    pass(60_000_000n);
+    expect(a.inBox("iron-ingot")).toBe(16);
+    expect(a.inBox("iron-ore")).toBe(4);
+    expect(a.own()).toEqual([]);
+  }, 60000);
+  test("a public grid order blocked on output yields the bench and keeps the owner's finished goods", () => {
+    const a = workshop(),
+      b = dock(visitor("Bo", false, 91.5, 49.9));
+    a.fill(10);
+    b.fill(10);
+    a.queue(1);
+    b.queue(1);
+    const crate = db().inventoryContainer.id.find(a.box)!;
+    db().inventoryContainer.id.update({ ...crate, maxMassKg: 0 });
+    pass(60_000_000n);
+    expect(a.own()[0]?.reason).toMatch(/Make room/);
+    expect(b.own()[0]?.running).toBe(true);
+    expect(a.inBox("iron-ingot")).toBe(0);
+    a.cancel();
+    const waiting = [...db().stationFreight.by_character.filter(a.characterId)];
+    expect(waiting).toMatchObject([
+      { definitionId: "iron-ingot", quantity: 8 },
+    ]);
+    pass(60_000_000n);
+    expect(b.inBox("iron-ingot")).toBe(8);
+    expect(b.own()).toEqual([]);
+  }, 60000);
+  test("a grid order waits for power without touching stock or accepting duplicate orders", () => {
+    const a = workshop();
+    const fault = (present: boolean) =>
+      operator("operatorSetStationFault", {
+        stationId: STATION,
+        kind: "off",
+        targetId: stationBreakerId("works"),
+        present,
+      });
+    fault(true);
+    a.fill(20);
+    expect(() => a.queue(10000)).toThrow(/at most/);
+    a.queue(2);
+    expect(() => a.queue(2)).toThrow(/already/);
+    pass(HOUR);
+    expect(a.own()[0]?.reason).toBe("No power");
+    expect(a.inBox("iron-ore")).toBe(20);
+    fault(false);
+    pass(1_000_000n);
+    expect(a.inBox("iron-ore")).toBe(10);
+    pass(60_000_000n);
+    expect(a.inBox("iron-ingot")).toBe(8);
+  }, 60000);
+  test("two grid orders take turns without disclosing the other customer's goods", () => {
+    const a = workshop();
+    const bo = visitor("Bo", false, 91.5, 49.9),
+      b = dock(bo);
+    a.fill(30);
+    b.fill(20);
+    a.queue(3);
+    expect(b.own()).toEqual([]);
+    expect(() => b.cancel()).toThrow(/no grid order/);
+    expect(() => order(bo)).toThrow(/grid order is running/);
+    pass(1_000_000n);
+    b.queue(2);
+    expect(b.own()[0]?.reason).toMatch(/turn/);
+    pass(60_000_000n);
+    expect(a.inBox("iron-ingot")).toBe(8);
+    expect(b.inBox("iron-ore")).toBe(10);
+    pass(60_000_000n);
+    expect(b.inBox("iron-ingot")).toBe(8);
+    expect(a.inBox("iron-ore")).toBe(10);
+  }, 60000);
+  test("a public order takes only its owner's docked grid stock and returns it to a crate", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const { characterId } = ada;
+    const { shipId, inBox } = dock(ada);
     const send = () =>
       as(ada.session, "unloadFactoryMachine", {
         ...once(ada),
