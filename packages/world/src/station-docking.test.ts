@@ -945,7 +945,7 @@ describe("station berths", () => {
     f.db.stationPlanHost.rows[0].stage = "testers";
     expect(() => f.ask(who)).toThrow("No such station");
     f.db.stationTester.insert({ owner: who.owner });
-    expect(() => f.ask(who, "nope")).toThrow("That berth does not fit");
+    expect(() => f.ask(who, "nope")).toThrow("No such berth");
     const far = f.install(2, { x: 9000, y: 0, heading: 0 });
     f.db.stationTester.insert({ owner: far.owner });
     expect(() => f.ask(far)).toThrow("Fly closer");
