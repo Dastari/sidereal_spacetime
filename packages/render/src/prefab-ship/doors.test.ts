@@ -333,7 +333,10 @@ describe("door leaves", () => {
         Number(outer),
       );
     }
+    const outside = doors.meshes().filter((m) => m.metadata.flightDoor);
     doors.setView("flight");
+    expect(outside.length).toBeGreaterThan(0);
+    expect(doors.meshes().filter((m) => m.isEnabled())).toEqual(outside);
     expect(count()).toBe(6); // airlock: 2 leaves x (body, window, kick rail)
     doors.dispose();
     scene.dispose();
