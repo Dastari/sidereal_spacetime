@@ -789,12 +789,14 @@ test.each([true, false])(
     start(trader);
     choose("Do you have work for me?");
     expect(talk().offer.name).toBe("Two green lights");
+    expect(talk().offer.steps[0]).toContain("for the message");
     choose("Not now.");
     choose("Can I take the station tour?");
     expect(talk().offer.name).toBe("Find it in the dark");
     start(trader);
     choose("Do you have work for me?");
     choose("I will take the message.");
+    expect(w.db.characterQuest.id.find("port-message|c1").waits).toBe("talk");
     stepQuestVisits(w.as(1));
     expect(promised()).not.toContain("Two green lights");
     for (const npc of [trader, "nelcynda.freight", trader, trader]) start(npc);

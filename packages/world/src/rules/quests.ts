@@ -230,7 +230,20 @@ export function startQuest(
   const { rule } = one;
   if (isJobQuest(rule))
     return takeJobFor(ctx, actor, rule.job, stationId, newWork(ctx));
-  openQuest(ctx, characterId, questId, one.ref, rule);
+  // A restart happens at the counter. Do not send someone who just landed
+  // back to the helm while waiting for the next visit check.
+  let step = 0;
+  if (isIntroduction(questId) && !passenger(ctx, characterId)) {
+    const steps = countedSteps(rule);
+    while (
+      step + 1 < steps.length &&
+      piloting(steps[step]) &&
+      !steps[step]?.do?.length &&
+      questStep(rule, { step, have: 0 }, { kind: "until" }, facts)
+    )
+      step++;
+  }
+  openQuest(ctx, characterId, questId, one.ref, rule, step);
 }
 function openQuest(
   ctx: Context,
@@ -238,6 +251,7 @@ function openQuest(
   questId: string,
   ref: string,
   rule: StepQuest,
+  step = 0,
 ) {
   const id = keyOf(questId, characterId),
     old = ctx.db.characterQuest.id.find(id),
@@ -247,9 +261,9 @@ function openQuest(
       characterId,
       ref,
       open: true,
-      step: 0,
+      step,
       have: 0,
-      waits: waitsFor(rule, 0),
+      waits: waitsFor(rule, step),
       startedMs: nowMs(ctx),
       finished: old?.finished ?? 0,
       finishedMs: old?.finishedMs ?? 0,
@@ -936,7 +950,12 @@ export function questOfferOf(ctx: Db, ref: string) {
     steps: isJobQuest(quest)
       ? [job!.text]
       : [
-          ...quest.steps.filter((s) => !s.hidden).map((s) => s.text),
+          ...quest.steps
+            .filter(
+              (s) =>
+                !s.hidden && !(isIntroduction(card.questId) && piloting(s)),
+            )
+            .map((s) => s.text),
           ...(broughtStep(quest) ? [] : [REPORT]),
         ],
     repeatMinutes: isJobQuest(quest)
