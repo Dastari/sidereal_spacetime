@@ -6,6 +6,7 @@ import {
 import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
+import { withTriangles } from "./borrowed-corners";
 import type { ExhaustJet } from "./exhaust";
 import { createNameBoard, isNameMark, type NameBoard } from "./name-boards";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -41,8 +42,10 @@ interface PartRange {
   indexStart: number;
   indexCount: number;
 }
+/** Which triangles of a merged mesh belong to which part of the ship. */
+const mergedRanges = new WeakMap<Mesh, readonly PartRange[]>();
 const rangesOf = (mesh: Mesh): readonly PartRange[] =>
-  mesh.metadata?.authoredStudy?.placementRanges ?? [];
+  mergedRanges.get(mesh) ?? mesh.metadata?.authoredStudy?.placementRanges ?? [];
 /** The triangles that stay when these mounts are gone: the same list when nothing goes, none when all does. */
 function trianglesLeft(
   all: ArrayLike<number>,
@@ -55,7 +58,9 @@ function trianglesLeft(
       missing.has(object.slice(object.indexOf(":") + 1)),
   );
   if (!cut.length || !all.length) return all;
-  if (cut.length === ranges.length) return;
+  // A merged hull also has plates that belong to no part.
+  if (cut.reduce((n, { indexCount }) => n + indexCount, 0) >= all.length)
+    return;
   const indices = Uint32Array.from(all);
   for (const { indexStart, indexCount } of cut)
     indices.fill(indices[indexStart]!, indexStart, indexStart + indexCount);
@@ -645,9 +650,11 @@ export function remainingExterior<T extends { mesh: Mesh }>(
       indices = trianglesLeft(all, rangesOf(part.mesh), missing);
     if (!indices) return [];
     if (indices === all) return [part];
-    const mesh = part.mesh.clone(part.mesh.name + ":damaged", null, true);
-    mesh.makeGeometryUnique();
-    mesh.setIndices(indices as Uint32Array);
+    const mesh = withTriangles(
+      part.mesh,
+      part.mesh.name + ":damaged",
+      indices as Uint32Array,
+    );
     // The same light as before, and so the shader that is there already.
     moldedLightRig(mesh.getScene()).include([mesh]);
     parent.onDisposeObservable.addOnce(() => mesh.dispose());
@@ -675,6 +682,8 @@ export function formationBank<T extends { mesh: Mesh }>(
   /** Above this size, pixels, the merged ship is drawn; twice, for coming and going. */
   let simple: readonly [below: number, until: number] = [152, 176];
   let lamps: Mesh | undefined;
+  /** The lamps of ships that lost some of them, which wear the same colours. */
+  let lampCopies: Set<Mesh> | undefined;
   let painted = false;
   /** The small shapes of one ship that lost parts. `drop` ends them, also before they are there. */
   let without:
@@ -686,8 +695,8 @@ export function formationBank<T extends { mesh: Mesh }>(
   let cancel: (() => void) | undefined;
   let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
   let hoods: T[] = [];
-  /** With the first lost gun a ship shows its single parts instead of the merged hull. Their shaders are built
-   * while it comes nearer, one in a picture, and not in the moment of the hit. */
+  /** Near by a ship shows its single parts instead of the merged hull. Their shaders are built while it comes
+   * nearer, one in a picture. */
   let ahead = false;
   const partsAhead = (all: readonly T[]) => {
     if (ahead) return;
@@ -797,10 +806,27 @@ export function formationBank<T extends { mesh: Mesh }>(
       layered,
     );
     sources.push(result.mesh);
+    mergedRanges.set(result.mesh, result.ranges);
     const remaining = parts.filter((p) => !result.replaced.has(p.mesh));
     const lights = formationLights(remaining.map((p) => p.mesh));
     lamps = lights?.mesh;
-    if (lamps) sources.push(lamps);
+    if (lights) {
+      sources.push(lights.mesh);
+      lampCopies = lights.copies;
+      // One after the other, in the order in which they were merged.
+      let first = 0;
+      mergedRanges.set(
+        lights.mesh,
+        [...lights.replaced].flatMap((mesh) => {
+          const at = first;
+          first += mesh.getTotalIndices();
+          return rangesOf(mesh).map((range) => ({
+            ...range,
+            indexStart: at + range.indexStart,
+          }));
+        }),
+      );
+    }
     formation = [
       part(result.mesh),
       ...(lamps ? [part(lamps)] : []),
@@ -999,10 +1025,15 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (!all || full.isDisposed()) return;
           const bank = partition(all);
           const parts = bank.stationary;
-          const next = !missing.size && px < (compact ? 230 : 195);
+          const next = px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
           raiseHood(full);
-          const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
+          // The simple shape is that of the whole ship. One that lost a part has its own, further away.
+          const simplify =
+            next &&
+            !missing.size &&
+            !!relief &&
+            px < simple[simplified ? 1 : 0];
           const now = next ? distant : close;
           if (
             before.length &&
@@ -1022,7 +1053,18 @@ export function formationBank<T extends { mesh: Mesh }>(
             distant.parent = full;
             const merged = compactParts(parts, all);
             partsAhead(all);
-            if (cancel) {
+            if (missing.size) {
+              const left = remainingExterior(merged, missing, distant);
+              for (const { mesh } of left) {
+                if (mesh === lamps || mesh.material !== lamps?.material)
+                  continue;
+                lampCopies?.add(mesh);
+                mesh.onDisposeObservable.addOnce(() =>
+                  lampCopies?.delete(mesh),
+                );
+              }
+              place(left, distant);
+            } else if (cancel) {
               // Keep transparent surfaces, lamps and effects identical at both sizes.
               place(merged.slice(1), distant);
               detail = new TransformNode(full.name + ":paint", scene);

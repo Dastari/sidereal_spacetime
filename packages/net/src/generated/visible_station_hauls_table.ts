@@ -21,5 +21,6 @@ export default __t.row({
   sizeClass: __t.string().name("size_class"),
   state: __t.string(),
   aboard: __t.bool(),
+  refusal: __t.string(),
   endsMicros: __t.u64().name("ends_micros"),
 });

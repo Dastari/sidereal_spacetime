@@ -82,6 +82,7 @@ import {
 import { meshesByRole, type MeshRoleCounts } from "./mesh-roles";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { FrameErrors } from "./frame-guard";
 
 export interface RenderDiagnosticsOptions {
   effectErrors?: EffectErrorTrackerOptions;
@@ -110,6 +111,8 @@ export type RenderDiagnostics = {
   antialiasing?: import("./antialiasing-settings").AntialiasingSnapshot;
   renderQuality?: import("./render-quality").RenderQuality;
   effectErrors?: EffectErrorSnapshot;
+  /** Pictures that were not finished, since the page was loaded. */
+  frameErrors?: FrameErrors;
   sessionResources?: SessionResourceSnapshot;
   fps: number;
   frameMs: number;
@@ -193,6 +196,7 @@ export function createRenderDiagnostics(
     },
     {
       effectErrors: () => effectErrors.snapshot(),
+      frameErrors: () => tools.frameErrors?.(),
       sessionResources: () => activeSessionTracker()?.snapshot(),
     },
   );
@@ -285,11 +289,14 @@ export function createRenderDiagnostics(
         renderHeight: engine.getRenderHeight(),
         hardwareScale: engine.getHardwareScalingLevel(),
         effectErrors: effectErrors.snapshot(),
+        frameErrors: tools.frameErrors?.(),
         ...(session ? { sessionResources: session } : {}),
       };
     }
   }
-  return {
+  const tools = {
+    /** The game's own loop knows them. */
+    frameErrors: undefined as (() => FrameErrors | undefined) | undefined,
     latest: () => snapshot,
     effectErrors: () => effectErrors.snapshot(),
     sessionResources: () => activeSessionTracker()?.snapshot(),
@@ -359,4 +366,5 @@ export function createRenderDiagnostics(
       disableSessionTracking();
     },
   };
+  return tools;
 }

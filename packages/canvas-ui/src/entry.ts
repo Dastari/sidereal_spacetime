@@ -181,6 +181,7 @@ export function createCanvasEntryUI(
   stage: () => EntryStage | undefined,
 ) {
   const ui = new CanvasUI(canvas, undefined, {
+    compact: true,
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
@@ -391,9 +392,14 @@ export function createCanvasEntryUI(
       const target = state.characters[Number(code.slice(5)) - 1];
       if (!target) return false;
       select(target.id);
-    } else if (code === "Enter" && (!ui.focus || ui.focus.startsWith("slot-")))
-      enter();
-    else return false;
+    } else if (
+      code === "Enter" &&
+      (!ui.focus || ui.focus.startsWith("slot-"))
+    ) {
+      if (!state.characters.length && state.limit > 0 && !state.busy)
+        startCreate();
+      else enter();
+    } else return false;
     return true;
   };
   ui.modal = true;
@@ -632,6 +638,22 @@ export function createCanvasEntryUI(
     if (mode === "select") {
       let empty = 0;
       const busy = !!state.busy || !!wanted;
+      const plateFor = (spot: Pick<typeof layout.centre, "x" | "z">) => {
+        const body = layout.characterRect(spot);
+        const r = layout.plateRect(spot);
+        const width = Math.min(
+          Math.max(152, body.w * 1.32),
+          ui.width / (order.length + 0.1),
+          300,
+        );
+        const height = Math.max(35, Math.min(60, body.h * 0.15));
+        return {
+          x: r.x + (r.w - width) / 2,
+          y: r.y + r.h * 0.5,
+          w: width,
+          h: height,
+        };
+      };
       for (const spot of order) {
         if (spot.shown < 0.5 || (ui.phone && spot.focus < 0.5)) continue;
         const body = layout.characterRect(spot),
@@ -652,8 +674,7 @@ export function createCanvasEntryUI(
         if (!person) continue;
         const active = target === id;
         if (ui.phone) {
-          // The phone list already names the character. Tap the standing
-          // figure or its selected row to enter without a second toolbar.
+          // The figure and selected row remain shortcuts to the bottom action.
           if (active)
             drawHologram(
               ui,
@@ -665,26 +686,19 @@ export function createCanvasEntryUI(
             );
           continue;
         }
-        const r = layout.plateRect(spot);
-        const width = Math.min(
-          Math.max(100, body.w * 1.32),
-          ui.width / (order.length + 0.1),
-          300,
-        );
-        const height = Math.max(35, Math.min(60, body.h * 0.15));
-        const plate = {
-          x: r.x + (r.w - width) / 2,
-          y: r.y + r.h * 0.5,
-          w: width,
-          h: height,
-        };
+        const plate = plateFor(spot);
+        // The outgoing character passes behind the incoming one. Fade its
+        // caption during the crossing so it cannot cover the front figure.
+        const visibility = active
+          ? 1
+          : Math.max(0, 1 - 4 * Math.min(spot.focus, 1 - spot.focus));
         drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
             (person.level === undefined ? "" : "  ·  LV " + person.level),
           detail: person.location?.toUpperCase(),
           emphasis: spot.focus,
-          opacity: spot.body * spot.shown,
+          opacity: spot.body * spot.shown * visibility,
         });
         const label = active ? "Play as " : "Select ";
         const hit =
@@ -692,7 +706,7 @@ export function createCanvasEntryUI(
           (view?.status === "error" ||
             view?.characterStatus(target) === "error")
             ? plate
-            : { ...body, h: plate.y + height - body.y };
+            : { ...body, h: plate.y + plate.h - body.y };
         drawHologram(
           ui,
           active ? "enter-world" : "stage-" + target,
@@ -700,6 +714,41 @@ export function createCanvasEntryUI(
           label + person.name,
           active ? enter : () => select(target),
           { disabled: busy && active },
+        );
+      }
+      // The arc of a swap dips below the resting plate. Reveal the action
+      // when the selected character reaches the central projector.
+      const emptyRoster = !roster.length && state.limit > 0;
+      const swapping = centre && centre.focus < 1;
+      if (!ui.phone && !swapping && (emptyRoster || id)) {
+        const plate = plateFor(layout.centre);
+        const width = emptyRoster ? Math.max(240, plate.w) : plate.w;
+        const y = plate.y + plate.h + (ui.height < 540 ? 6 : 12);
+        const buttonH = Math.min(
+          50,
+          Math.max(34, ui.height - y - (state.error ? 44 : 8)),
+        );
+        drawButton(
+          ui,
+          "roster-action",
+          emptyRoster ? "New character" : "Enter",
+          { x: plate.x + (plate.w - width) / 2, y, w: width, h: buttonH },
+          emptyRoster ? startCreate : enter,
+          {
+            variant: "primary",
+            uppercase: true,
+            align: "balanced",
+            hint:
+              width < 144
+                ? undefined
+                : ui.inputModality === "gamepad"
+                  ? { pad: "a" }
+                  : { key: "↵" },
+            disabled: busy,
+            description: emptyRoster
+              ? "Create a new character"
+              : "Play as " + roster.find((row) => row.id === id)?.name,
+          },
         );
       }
     }
@@ -1209,14 +1258,16 @@ export function createCanvasEntryUI(
       : single
         ? one
         : { ...crew, w: count === 4 ? 1450 : 1110, h: 645 };
+    // The four touch controls have their own band below the projector.
+    const pictureH = l.free.h - (ui.phone && solo && !choosing ? 54 : 0);
     const scale = Math.max(
       0.01,
-      Math.min(l.free.w / subject.w, l.free.h / subject.h),
+      Math.min(l.free.w / subject.w, pictureH / subject.h),
     );
     const plate = {
       scale,
       x: subject.x + subject.w / 2 - (l.free.x + l.free.w / 2) / scale,
-      y: subject.y + subject.h / 2 - (l.free.y + l.free.h / 2) / scale,
+      y: subject.y + subject.h / 2 - (l.free.y + pictureH / 2) / scale,
     };
     if (!single)
       plate.x =
@@ -1231,7 +1282,13 @@ export function createCanvasEntryUI(
     layout.aim(
       { w: ui.width, h: ui.height },
       plate,
-      solo && choosing ? (draft?.showStage() ? "snap" : "hide") : "glide",
+      solo && choosing
+        ? draft?.showStage()
+          ? "snap"
+          : "hide"
+        : ui.phone && !solo
+          ? "snap"
+          : "glide",
     );
   }
 
@@ -1284,7 +1341,10 @@ export function createCanvasEntryUI(
         x: l.margin,
         y: top,
         w: ui.width - 2 * l.margin,
-        h: Math.max(1, ui.height - top - 40),
+        h: Math.max(
+          1,
+          ui.height - top - (state.error ? 100 : ui.height < 560 ? 74 : 40),
+        ),
       };
     }
     const id = centreId(state);
@@ -1310,7 +1370,8 @@ export function createCanvasEntryUI(
       (state.kind !== "character" || mode === "select") &&
       !(state.kind === "sign-in" && !state.development && !state.error)
     ) {
-      drawBrand(l, "");
+      if (state.kind !== "character" || state.busy !== "enter")
+        drawBrand(l, "");
       if (state.kind === "sign-in" || state.kind === "waiting")
         return ui.phone.accountPage(ui, state, actions);
       drawStage(l, state, id);

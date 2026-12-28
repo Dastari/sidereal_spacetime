@@ -5,6 +5,8 @@ import { jointVertices } from "./helm-detail-batches";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { articulateParts } from "../orbital-parts";
 import { playback } from "../orbital-motion";
+import { moldedLightRig } from "../molded-plastic";
+import { withTriangles } from "./borrowed-corners";
 
 /** A published mount may have several independent pivots (e.g. yaw and
  * recoil) with multiple paint and lamp finishes each. Never include those
@@ -42,6 +44,26 @@ export function splitRemoteJoints<T extends { mesh: Mesh }>(
     ? articulateParts(rigid, { ...playback(), mountHeadings: new Map() })
     : undefined;
   const write = shared ? jointVertices(shared, rigid, true) : undefined;
+  /** Where the triangles of each joint begin and end in the shared mesh. */
+  let end = 0;
+  const spans = joints.map(({ parts }) => {
+    const start = end;
+    for (const { mesh } of parts) end += mesh.getTotalIndices();
+    return [start, end] as const;
+  });
+  /** The shared mesh with these joints alone. It moves with it. */
+  function sharedOf(wanted: (joint: number) => boolean) {
+    if (!shared) return;
+    const all = shared.getIndices()!,
+      indices = Uint32Array.from(
+        spans.flatMap(([from, to], i) =>
+          wanted(i) ? Array.from(all.slice(from, to)) : [],
+        ),
+      ),
+      mesh = withTriangles(shared, shared.name + ":rest", indices);
+    moldedLightRig(mesh.getScene()).include([mesh]);
+    return mesh;
+  }
   let frame = -1;
   function updateShared(dt: number) {
     if (!shared || !advance || !write) return;
@@ -51,7 +73,7 @@ export function splitRemoteJoints<T extends { mesh: Mesh }>(
     advance(dt);
     write();
   }
-  return { stationary, joints, shared, updateShared };
+  return { stationary, joints, shared, sharedOf, updateShared };
 }
 
 /** Each contact owns its own animation clock and bearings. The rigid mesh
@@ -76,6 +98,14 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
   let idle: InstancedMesh | undefined;
   let bank: ReturnType<typeof splitRemoteJoints<T>> | undefined;
   let missing = new Set<string>();
+  /** What has turned on its own once. The rest has the pose of every idle ship and is drawn together. */
+  const turned = new Set<string>();
+  let rest: Mesh | undefined;
+  const dropRest = () => {
+    rest?.dispose();
+    rest = undefined;
+  };
+  full.onDisposeObservable.addOnce(dropRest);
   let individual = false;
   let previous: boolean | undefined;
   let dead = false,
@@ -99,7 +129,10 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
   return {
     /** On a wreck nothing turns any more: each part stays as it stands. */
     stop(on: boolean) {
+      if (on === dead) return;
       dead = on;
+      // On a wreck each one leans its own way.
+      previous = undefined;
     },
     lost(ids: readonly string[]) {
       missing = new Set(ids.map((id) => "mount:" + id));
@@ -161,8 +194,26 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       if (!node.isEnabled(false)) node.setEnabled(true);
       if (previous === close) return;
       previous = close;
+      dropRest();
+      const rests = ({ mount }: (typeof carriers)[number]) =>
+        !turned.has(mount) && !missing.has(mount);
+      // With joints that could not be merged there is no shared mesh, and the lists have the same order.
+      const together =
+        !close && !dead && !!shared && carriers.filter(rests).length > 1;
+      if (together) {
+        rest = split.sharedOf((i) => rests(carriers[i]!))!;
+        const copy = rest.createInstance("remote-ship-" + id + "--resting");
+        copy.metadata = {
+          role: "remote",
+          remoteShipId: id,
+          remoteJoints: true,
+        };
+        copy.parent = node;
+        copy.isVisible = true;
+        copy.isPickable = false;
+      }
       for (const carrier of carriers) {
-        const gone = missing.has(carrier.mount);
+        const gone = missing.has(carrier.mount) || (together && rests(carrier));
         carrier.mesh.setEnabled(!gone);
         if (gone) continue;
         if (close && !carrier.detail) {
@@ -184,8 +235,14 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       accepted: ReadonlyMap<string, number>,
       kicks?: ReadonlyMap<string, number>,
     ) {
+      const known = turned.size;
       for (const [id, angle] of accepted)
-        if (Number.isFinite(angle)) headings.set(id, angle);
+        if (Number.isFinite(angle)) {
+          headings.set(id, angle);
+          turned.add(id);
+        }
+      for (const id of active) turned.add(id);
+      if (turned.size !== known) previous = undefined;
       individual = active.size > 0 || headings.size > 0;
       controls.activeMounts = active;
       controls.mountKicks = kicks;
@@ -201,6 +258,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       previous = undefined;
     },
     dispose() {
+      dropRest();
       idle?.dispose();
       idle = undefined;
       bank = undefined;

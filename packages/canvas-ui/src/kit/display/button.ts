@@ -47,7 +47,8 @@ export interface KitButtonOptions extends Pick<
   /** Capitals with open spacing, for the main actions of a screen. */
   readonly uppercase?: boolean;
   /** `spread` puts the icon in its own column and centres the label beside it. */
-  readonly align?: "center" | "start" | "spread";
+  /** Centre a balanced label on the whole control while keeping its key at the edge. */
+  readonly align?: "center" | "start" | "spread" | "balanced";
   readonly size?: ControlSize;
   /** Label size, when a row of buttons must match. */
   readonly fontSize?: number;
@@ -207,6 +208,8 @@ export function drawButton(
       const width = Math.min(room, textWidth(ui, text, size, "label", spacing));
       let x =
         align === "start" ? left : left + (right - left - reserve - width) / 2;
+      if (align === "balanced" && !lead)
+        x = Math.max(left, Math.min(right - width, r.x + (r.w - width) / 2));
       if (lead) {
         drawLead(room < 14 ? left + (right - left - mark) / 2 : x, mark);
         if (room < 14) return;

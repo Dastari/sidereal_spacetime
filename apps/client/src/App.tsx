@@ -311,6 +311,7 @@ import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createErrorNote } from "./error-note";
+import { mountStuckNotice } from "./stuck-notice";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -3720,7 +3721,19 @@ export default function App({
   const beacon = standings.find(
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
-  const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const berthWay =
+    c && ready && ship
+      ? berthLead(
+          c.db,
+          seated && helmIdentity
+            ? {
+                follows:
+                  !!cruiseRelation && !!envelope && canDockItself(envelope),
+                dock: () => orderAutopilot("berth"),
+              }
+            : undefined,
+        )
+      : undefined;
   const inSpace = {
     stations: stationRows,
     systemId: sharedAdmission?.systemId,
@@ -4029,6 +4042,7 @@ export default function App({
             },
           })
         : undefined) ??
+      berthWay?.landing ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
         c ? dockingPanel(c.db, seated) : undefined,
@@ -6510,6 +6524,7 @@ export default function App({
       ReturnType<typeof createGameUI>,
       Awaited<ReturnType<(typeof import("@sidereal/render"))["createWorld"]>>
     >();
+    let stuckNotice: { dispose(): void } | undefined;
     const abort = new AbortController();
     const element = canvas.current!;
     renderModulePreloader
@@ -6531,6 +6546,11 @@ export default function App({
             signKit: stationSignKit,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
+            },
+            onPictureStuck: (stuck) => {
+              stuckNotice?.dispose();
+              stuckNotice =
+                stuck && !lifecycle.disposed ? mountStuckNotice() : undefined;
             },
             onDeckShown: (id) => {
               if (!lifecycle.disposed) setShownDeck(id);
@@ -7951,6 +7971,7 @@ export default function App({
       const ownedGui = lifecycle.gui;
       const ownedView = lifecycle.world;
       abort.abort();
+      stuckNotice?.dispose();
       lifecycle.dispose();
       if (gui.current === ownedGui) gui.current = null;
       if (view.current === ownedView) view.current = null;
@@ -8627,6 +8648,22 @@ export default function App({
         })),
       ],
       itemEffects,
+      arrivals:
+        enteredWorld && c && ready && actor?.connected
+          ? [...c.db.visibleActiveEffects.iter()]
+              .filter(
+                (row) => row.effect === "arrival" && row.targetId !== actor.id,
+              )
+              .map((row) => ({
+                id: row.id,
+                targetId: row.targetId,
+                ageMs: Math.max(
+                  0,
+                  serverSeconds([row.startedMicros]) * 1000 -
+                    Number(row.startedMicros) / 1000,
+                ),
+              }))
+          : undefined,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
@@ -8854,6 +8891,7 @@ export default function App({
     loadedSceneKey,
     pending,
     wornLook,
+    stationWayLit,
     selectedObject,
     furnishingEdit,
     placementState,
@@ -9859,10 +9897,15 @@ export default function App({
     !loadingRef.current &&
     !loadFailure;
   useEffect(() => {
-    if (!canEnter || enteredWorld) return;
+    if (!canEnter || enteredWorld || !entering) return;
     setEnteredWorld(true);
+    // Announce only a completed Play. Browsing the roster also switches
+    // characters. The visual cue never holds up input or world loading.
+    void c?.reducers
+      .arriveFromRoster({ characterId: entering.id })
+      .catch(() => undefined);
     requestAnimationFrame(() => canvas.current?.focus());
-  }, [canEnter, enteredWorld]);
+  }, [canEnter, enteredWorld, c, entering]);
   // For the bar of the loading screen.
   useEffect(() => {
     if (enteredWorld) return;
