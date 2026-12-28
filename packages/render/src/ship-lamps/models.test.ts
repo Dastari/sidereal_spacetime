@@ -51,15 +51,21 @@ it("sends only changed lamp groups and keeps identical mounts on different ships
     const group = (part: string) =>
       scene.meshes.find((m) => m.name.endsWith("/" + part)) as Mesh;
     const sent = () =>
-      send.mock.contexts.map((m) => (m as Mesh).name.split("/").at(-1)).sort();
+      send.mock.contexts
+        .filter((_, i) => send.mock.calls[i]![0] === "matrix")
+        .map((m) => (m as Mesh).name.split("/").at(-1))
+        .sort();
     send.mockClear();
     expect(models.update([head, other])).toBe(false);
-    expect(sent()).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
     const [first, second] = group("head").thinInstanceGetWorldMatrices();
     expect(first!.equals(second!)).toBe(false);
     engine.onContextRestoredObservable.notifyObservers(engine);
     expect(models.update([head, other])).toBe(false);
     expect(sent()).toEqual(["glowing", "head", "roof"]);
+    expect(send.mock.calls.filter(([kind]) => kind === "lampRed")).toHaveLength(
+      2,
+    );
     send.mockClear();
     const aimed = { ...head, angle: 0.25 };
     expect(models.update([aimed, other])).toBe(false);
