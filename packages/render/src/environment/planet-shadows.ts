@@ -140,7 +140,10 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
     prepare(
       mesh: Mesh,
       nextFrame: () => Promise<void>,
-      options: { signal?: AbortSignal; opaqueRefraction?: boolean } = {},
+      options: {
+        signal?: AbortSignal;
+        opaqueRefraction?: RenderTargetTexture;
+      } = {},
     ) {
       const { signal, opaqueRefraction } = options;
       const epoch = lightEpoch;
