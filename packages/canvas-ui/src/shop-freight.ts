@@ -1,5 +1,8 @@
-import { gradeMark } from "@sidereal/content/material-stock";
-import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { gradeMark, stockId } from "@sidereal/content/material-stock";
+import {
+  inventoryDefinition,
+  type InventoryDefinition,
+} from "@sidereal/content/inventory";
 import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { drawInventoryIcon } from "./inventory";
 import { createScrollArea } from "./kit/data/scroll-area";
@@ -25,7 +28,19 @@ import {
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 
-/** Heavy goods that were paid for and wait to be loaded. */
+export interface FreightCrate {
+  stationId: string;
+  shipId: string;
+  ship: string;
+  crateId: string;
+  label: string;
+  revision: string;
+  kg: number;
+  blocked: string;
+  goods: readonly { key: string; quantity: number }[];
+}
+
+/** Purchases and goods left at the counter by this character. */
 export interface FreightView extends ShopFront {
   readonly goods: readonly {
     readonly id: string;
@@ -39,9 +54,11 @@ export interface FreightView extends ShopFront {
   /** Name of the player's ship at a berth of this station. */
   readonly ship?: string;
   readonly delivery?: ShopDelivery;
+  readonly crates?: readonly FreightCrate[];
 }
 export interface FreightActions {
   load(id: string): void;
+  store?(crate: FreightCrate): void;
 
   readonly hauls: ShopOrderActions;
   close(): void;
@@ -65,6 +82,7 @@ export function createFreightWindow(
   const start = read();
   let mode: "haul" | "waiting" =
       start.goods.length && !start.hauls.some(orderReady) ? "waiting" : "haul",
+    storing: FreightCrate | "choose" | undefined,
     /** The crate that is about to be given up. */
     dropping = "";
 
@@ -74,14 +92,18 @@ export function createFreightWindow(
     if (!ui.phone)
       drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
     const ship = view.ship && nameText(view.ship);
-    const pick =
-      view.delivery?.retry ??
-      (view.delivery?.choose
-        ? () => destinations.open(view.delivery!)
-        : undefined);
+    const pick = storing
+      ? undefined
+      : (view.delivery?.retry ??
+        (view.delivery?.choose
+          ? () => destinations.open(view.delivery!)
+          : undefined));
     const status = view.notice ?? {
       text:
         view.closed ??
+        (storing
+          ? "Store materials here and load them again later."
+          : undefined) ??
         view.delivery?.explanation ??
         (view.delivery?.blocked && !view.delivery.choices
           ? view.delivery.label
@@ -99,6 +121,7 @@ export function createFreightWindow(
         mode,
         (id) => {
           mode = id as typeof mode;
+          storing = undefined;
           dropping = "";
           list.scrollTo({ y: 0 });
         },
@@ -172,6 +195,7 @@ export function createFreightWindow(
           value: mode,
           change(id) {
             mode = id as typeof mode;
+            storing = undefined;
             dropping = "";
             ui.invalidate();
           },
@@ -204,6 +228,120 @@ export function createFreightWindow(
       }));
       return;
     }
+    const crates = view.crates;
+    const h = ui.phone ? 48 : controlHeight(ui, "md");
+    if (actions.store && crates?.length) {
+      const change = (next: typeof storing) => {
+        storing = next;
+        list.scrollTo({ y: 0 });
+        ui.invalidate();
+      };
+      const disabled = !view.connected || !!view.closed || view.pending;
+      if (storing) {
+        const selected = storing === "choose" ? undefined : storing;
+        list.draw(area, (page) => {
+          let y = page.y;
+          const back = () =>
+            change(selected && crates.length > 1 ? "choose" : undefined);
+          drawButton(
+            ui,
+            "freight-back",
+            "Back",
+            { x: page.x, y, w: 84, h },
+            back,
+            { disabled: view.pending },
+          );
+          drawText(
+            ui,
+            selected ? nameText(selected.ship) : "Choose a crate",
+            page.x + 96,
+            y + (h - 18) / 2,
+            { width: page.w - 100, size: 16, color: palette.text },
+          );
+          y += h + 10;
+          if (!selected) {
+            for (const crate of crates) {
+              const x = page.x + 10,
+                w = page.w - 20;
+              drawSurface(
+                ui,
+                { x: page.x, y, w: page.w, h: h + 70 },
+                { kind: "raised" },
+              );
+              drawText(ui, nameText(crate.ship), x, y + 8, {
+                size: 16,
+                width: w,
+                color: palette.text,
+              });
+              drawText(ui, crate.label, x, y + 31, {
+                size: 14,
+                width: w,
+                color: palette.muted,
+              });
+              drawButton(
+                ui,
+                "freight-review-" + crate.crateId,
+                crate.blocked || "Review · " + mass(crate.kg),
+                { x, y: y + 58, w, h },
+                () => change(crate),
+                { disabled: disabled || !!crate.blocked },
+              );
+              y += h + 78;
+            }
+          } else {
+            drawText(ui, selected.label, page.x, y, {
+              size: 15,
+              width: page.w,
+              color: palette.muted,
+            });
+            y += 28;
+            for (const lot of selected.goods) {
+              const id = stockId(lot.key);
+              const line =
+                lot.quantity +
+                " × " +
+                (inventoryDefinition(id)?.name ?? id) +
+                gradeMark(lot.key);
+              for (const text of ui.wrap(line, page.w, 16, "body")) {
+                drawText(ui, text, page.x, y, {
+                  size: 16,
+                  width: page.w,
+                  color: palette.text,
+                });
+                y += 21;
+              }
+              y += 6;
+            }
+            drawButton(
+              ui,
+              "freight-store",
+              "Store all · " + mass(selected.kg),
+              { x: page.x, y, w: page.w, h },
+              () => {
+                change(undefined);
+                actions.store!(selected);
+              },
+              { variant: "primary", disabled },
+            );
+            y += h;
+          }
+          return { h: y - page.y };
+        });
+        return;
+      }
+      drawButton(
+        ui,
+        "freight-unload",
+        "Store from ship",
+        { ...area, h },
+        () =>
+          change(
+            crates.length === 1 && !crates[0]!.blocked ? crates[0] : "choose",
+          ),
+        { icon: "crate", disabled },
+      );
+      area = { ...area, y: area.y + h + 8, h: area.h - h - 8 };
+    }
     if (!view.goods.length) {
       drawEmptyState(ui, "freight-empty", area, {
         icon: "crate",
@@ -221,7 +359,6 @@ export function createFreightWindow(
           : view.ship
             ? undefined
             : "No ship docked"));
-    const h = ui.phone ? 48 : controlHeight(ui, "md");
     list.draw(area, (page) => {
       view.goods.forEach((good, i) => {
         const { id, definition: d, quantity, grade, noRoom } = good;

@@ -15,7 +15,7 @@ function open(
   vi.stubGlobal("Image", class {});
   const { view } = sampleFreight(f.ui, "Morning Star");
   const hauls = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() };
-  const actions = { load: vi.fn(), hauls, close: vi.fn() };
+  const actions = { store: vi.fn(), load: vi.fn(), hauls, close: vi.fn() };
   const window = createFreightWindow(() => ({ ...view(), ...patch }), actions);
   f.ui.draw = () => window.draw(f.ui);
   f.paint();
@@ -23,6 +23,53 @@ function open(
 }
 
 describe("freight window", () => {
+  const crate = {
+    shipId: "mule",
+    stationId: "k",
+    ship: "Mule",
+    crateId: "hold",
+    label: "1 · Large crate",
+    revision: "56",
+    kg: 3,
+    blocked: "",
+    goods: [{ key: "iron-ore#G2", quantity: 3 }],
+  };
+  it.each([
+    [320, 568],
+    [960, 540],
+  ])("reviews a full ship before storing at %d × %d", (w, h) => {
+    const f = open(
+      { crates: [crate], delivery: { label: "Mule", blocked: true } },
+      [w, h],
+    );
+    f.click("freight-unload");
+    const said: string[] = [];
+    f.ui.ctx.fillText = ((s: string) => void said.push(s)) as never;
+    f.paint();
+    expect(said).toContain("3 × Iron ore · G2");
+    f.click("freight-back");
+    f.paint();
+    expect(f.actions.store).not.toHaveBeenCalled();
+    f.click("freight-unload");
+    f.paint();
+    f.click("freight-store");
+    expect(f.actions.store).toHaveBeenCalledExactlyOnceWith(crate);
+  });
+  it("offers only eligible crates even when nothing is waiting", () => {
+    const f = open({
+      goods: [],
+      crates: [{ ...crate, crateId: "other", blocked: "Sealed" }, crate],
+    });
+    f.click("freight-mode-waiting");
+    f.paint();
+    f.click("freight-unload");
+    f.paint();
+    expect(f.find("freight-review-other").disabled).toBe(true);
+    f.click("freight-review-hold");
+    f.paint();
+    f.click("freight-store");
+    expect(f.actions.store).toHaveBeenCalledExactlyOnceWith(crate);
+  });
   it("loads the goods whose button is pressed", () => {
     const f = open();
     f.click("freight-load-waiting-1");

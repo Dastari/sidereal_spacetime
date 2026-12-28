@@ -76,6 +76,8 @@ export const stationFreightOrigin = table(
     source: t.string(),
     /** Units of the row that were crafted (#2287). 0 in a row from before that: all of them. */
     crafted: t.u32().default(0),
+    /** Mined or recovered units. The remaining units are shop stock. */
+    salvaged: t.u32().default(0),
   },
 );
 export const ownStationFreightProjection = t.row("OwnFreightGoods", {

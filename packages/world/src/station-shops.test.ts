@@ -32,6 +32,7 @@ import {
   shopDelivery,
   claimTestAllowance,
   loadStationFreight,
+  storeStationFreight,
   ownResaleOffers,
   sellShopItem,
   setStationShopOpen,
@@ -146,6 +147,8 @@ function fixture() {
     stationDeliveryChoice: table("id"),
     gameShipAccess: table("shipId"),
     stationFreight: table("id", mine),
+    stationFreightOrigin: table("freightId"),
+    stationCargoRelease: table("containerId"),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
     inventoryContainerSlotPolicy: table("containerId"),
@@ -743,6 +746,193 @@ describe("station shops", () => {
         operationId,
       });
 
+    describe("store a crate at Freight", () => {
+      const args = {
+        stationId: "test:keystone",
+        shipId: "wren",
+        crateId: "crate-wren",
+        expectedRevision: 1n,
+        operationId: "empty-wren",
+      };
+      const store = () => storeStationFreight(f.ctx, args);
+      const quote = () =>
+        JSON.parse(
+          shopDelivery(f.ctx, {
+            shopId: "freight",
+            definitionId: "",
+            quantity: 1,
+          }),
+        ).ships[0]?.crates[0];
+      function add(
+        id: string,
+        source: string,
+        quantity: number,
+        x: number,
+        grade = 2,
+        definitionId = "iron-ore",
+      ) {
+        f.db.inventoryItem.insert({
+          id,
+          characterId: "",
+          containerId: args.crateId,
+          definitionId,
+          equipmentSlot: "",
+          x,
+          y: 0,
+          rotated: false,
+          quantity,
+          grade,
+        });
+        f.db.inventoryItemMembership.insert({
+          itemId: id,
+          containerId: args.crateId,
+          rootContainerId: args.crateId,
+          rootCharacterId: "",
+          revision: 1n,
+        });
+        f.db.inventoryItemPin.insert({
+          itemId: id,
+          definitionId,
+          itemRevision: 1n,
+          weaponRevision: 0n,
+          source,
+          pinnedMicros: 0n,
+        });
+      }
+      beforeEach(() => {
+        dock();
+        add("mine", "salvage", 5, 0);
+      });
+      it("quotes and moves only the chosen crate, with exact grades and origins, even on retry", () => {
+        add("bought", "shop", 3, 1);
+        add("made", "crafted", 4, 2);
+        add("plain", "crafted", 2, 3, 1, "wire");
+        const money = f.credits();
+        expect(quote()).toMatchObject({
+          crateId: args.crateId,
+          revision: "1",
+          kg: 14,
+          goods: expect.arrayContaining([
+            { key: "iron-ore#G2", quantity: 12, crafted: 4, salvaged: 5 },
+            { key: "wire", quantity: 2, crafted: 2, salvaged: 0 },
+          ]),
+        });
+        store();
+        store();
+        expect(
+          f.db.inventoryItem.by_container.filter(args.crateId),
+        ).toHaveLength(0);
+        expect(f.db.inventoryItemMembership.itemId.find("mine")).toBeFalsy();
+        expect(f.db.shipCargoContainer.id.find(args.crateId).revision).toBe(2n);
+        expect(ownStationFreight(f.ctx)).toHaveLength(2);
+        for (const row of ownStationFreight(f.ctx))
+          loadStationFreight(f.ctx, {
+            freightId: row.id,
+            shipId: "wren",
+            operationId: row.definitionId,
+          });
+        expect(ownStationFreight(f.ctx)).toEqual([]);
+        expect(f.db.stationFreightOrigin.iter()).toHaveLength(0);
+        expect(
+          f
+            .items("iron-ore")
+            .map((i: any) => [
+              f.db.inventoryItemPin.itemId.find(i.id).source,
+              i.grade,
+              i.quantity,
+            ]),
+        ).toEqual(
+          expect.arrayContaining([
+            ["crafted", 2, 4],
+            ["salvage", 2, 5],
+            ["shop", 2, 3],
+          ]),
+        );
+        expect(f.credits()).toBe(money);
+      });
+      it("keeps a second character on the account and a departing ship out", () => {
+        const access = f.db.gameShipAccess.shipId.find("wren");
+        f.db.gameShipAccess.shipId.update({
+          ...access,
+          characterId: "someone-else",
+        });
+        expect(quote()).toBeUndefined();
+        expect(store).toThrow(/Dock/);
+        f.db.gameShipAccess.shipId.update(access);
+        expect(quote()).toBeTruthy();
+        f.db.stationBerthClaim.shipId.delete("wren");
+        expect(store).toThrow(/Dock/);
+        expect(f.items("iron-ore")).toHaveLength(1);
+        expect(ownStationFreight(f.ctx)).toEqual([]);
+      });
+      it("rejects changed, bound and mixed crates without a partial move", () => {
+        expect(() =>
+          storeStationFreight(f.ctx, { ...args, expectedRevision: 0n }),
+        ).toThrow(/changed/);
+        f.db.itemBinding.insert({ itemId: "mine", characterId: "me" });
+        expect(quote().blocked).toBeTruthy();
+        expect(store).toThrow(/Only loose/);
+        f.db.itemBinding.itemId.delete("mine");
+        add("other", "shop", 1, 1, 1, ENGINE);
+        expect(store).toThrow(/Only loose/);
+        expect(f.items("iron-ore")).toHaveLength(1);
+        expect(ownStationFreight(f.ctx)).toEqual([]);
+      });
+      it("keeps uncollected origins when a full grid admits just one lot", () => {
+        add("made", "crafted", 2, 1, 1, "logic-board");
+        add("shop", "shop", 2, 2, 1, "logic-board");
+        store();
+        const box = f.db.inventoryContainer.id.find(args.crateId);
+        f.db.inventoryContainer.id.update({
+          ...box,
+          width: 1,
+          height: 1,
+          maxMassKg: 2,
+        });
+        const row = ownStationFreight(f.ctx).find(
+          (g) => g.definitionId === "logic-board",
+        )!;
+        const collect = (operationId: string) =>
+          loadStationFreight(f.ctx, {
+            freightId: row.id,
+            shipId: "wren",
+            operationId,
+          });
+        collect("one");
+        expect(
+          f
+            .items("logic-board")
+            .map((i: any) => f.db.inventoryItemPin.itemId.find(i.id).source),
+        ).toEqual(["crafted"]);
+        expect(
+          ownStationFreight(f.ctx).find((g) => g.id === row.id)?.quantity,
+        ).toBe(2);
+        expect(() => collect("full")).toThrow(/room/);
+        f.db.inventoryContainer.id.update(box);
+        collect("two");
+        expect(
+          f
+            .items("logic-board")
+            .map((i: any) => f.db.inventoryItemPin.itemId.find(i.id).source),
+        ).toEqual(["crafted", "shop"]);
+      });
+      it("checks the last lot against the limit before moving the first", () => {
+        add("made", "crafted", 2, 1, 1, "wire");
+        const id = JSON.stringify(["me", args.stationId, "wire", "common"]);
+        f.db.stationFreight.insert({
+          id,
+          characterId: "me",
+          stationId: args.stationId,
+          definitionId: "wire",
+          quantity: 999,
+          grade: 1,
+          quality: "common",
+        });
+        expect(store).toThrow(/Collect/);
+        expect(f.items("iron-ore")).toHaveLength(1);
+        expect(ownStationFreight(f.ctx)).toMatchObject([{ quantity: 999 }]);
+      });
+    });
     it("remembers a docked ship here and refuses to redirect or split an order after a change", () => {
       dock(440, "a");
       dock(1200, "b");

@@ -347,6 +347,7 @@ import StopMiningRockReducer from "./stop_mining_rock_reducer";
 import StopReadingReducer from "./stop_reading_reducer";
 import StopShipAutopilotReducer from "./stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
+import StoreStationFreightReducer from "./store_station_freight_reducer";
 import StripShipPartReducer from "./strip_ship_part_reducer";
 import SwitchScreenCameraReducer from "./switch_screen_camera_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
@@ -2915,6 +2916,7 @@ const reducersSchema = __reducers(
   __reducerSchema("stop_reading", StopReadingReducer),
   __reducerSchema("stop_ship_autopilot", StopShipAutopilotReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
+  __reducerSchema("store_station_freight", StoreStationFreightReducer),
   __reducerSchema("strip_ship_part", StripShipPartReducer),
   __reducerSchema("switch_screen_camera", SwitchScreenCameraReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),

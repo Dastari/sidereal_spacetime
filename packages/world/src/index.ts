@@ -7030,6 +7030,16 @@ export const ownStationFreight = db.view(
   t.array(ownStationFreightProjection),
   auth.gameView(ownStationFreightRows),
 );
+export const storeStationFreight = db.reducer(
+  {
+    stationId: t.string(),
+    shipId: t.string(),
+    crateId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationShops.storeStationFreight)),
+);
 export const loadStationFreight = db.reducer(
   { freightId: t.string(), shipId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationShops.loadStationFreight)),

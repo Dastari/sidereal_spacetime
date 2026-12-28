@@ -1,3 +1,5 @@
+import { crateDeposit } from "./clear-grid-crate";
+import { spendItemUnit } from "./medkit-use";
 import { workshopGrids } from "./workshop-grid";
 import { stockId, stockGrade } from "@sidereal/content/material-stock";
 /**
@@ -61,7 +63,7 @@ export const dockedShips = (ctx: Pick<ReadContext, "db">, stationId: string) =>
     .map((claim) => claim.shipId)
     .sort();
 
-/** How many units of a row at the Freight exchange were crafted (#1081, #2287). The others were bought. */
+/** How many units of a row at the Freight exchange were crafted (#1081, #2287). Other units may be mined or bought. */
 export function craftedFreight(
   db: Pick<ReadContext["db"], "stationFreightOrigin">,
   { id, quantity }: Pick<Freight, "id" | "quantity">,
@@ -71,25 +73,35 @@ export function craftedFreight(
     ? Math.min(origin.crafted || quantity, quantity)
     : 0;
 }
-function noteCraftedFreight(
+const salvagedFreight = (db: ReadContext["db"], id: string) =>
+  db.stationFreightOrigin?.freightId.find(id)?.salvaged ?? 0;
+function noteFreightOrigins(
   { db }: Pick<Context, "db">,
   freightId: string,
   crafted: number,
+  salvaged: number,
 ) {
   if (!db.stationFreightOrigin) return;
-  const row = { freightId, source: CRAFTED_ITEM_SOURCE, crafted },
+  const row = {
+      freightId,
+      source: crafted ? CRAFTED_ITEM_SOURCE : "salvage",
+      crafted,
+      salvaged,
+    },
     old = db.stationFreightOrigin.freightId.find(freightId);
-  if (!crafted) {
+  if (!crafted && !salvaged) {
     if (old) db.stationFreightOrigin.freightId.delete(freightId);
   } else if (old) db.stationFreightOrigin.freightId.update(row);
   else db.stationFreightOrigin.insert(row);
 }
-/** What was made and what was bought go aboard in stacks of their own. */
+/** Load crafted, salvaged and bought units with their own pins. */
 const freightLots = (db: ReadContext["db"], row: Freight) => {
-  const crafted = craftedFreight(db, row);
+  const crafted = craftedFreight(db, row),
+    salvaged = salvagedFreight(db, row.id);
   return [
     { source: CRAFTED_ITEM_SOURCE, quantity: crafted },
-    { source: SHOP_ITEM_SOURCE, quantity: row.quantity - crafted },
+    { source: "salvage", quantity: salvaged },
+    { source: SHOP_ITEM_SOURCE, quantity: row.quantity - crafted - salvaged },
   ].filter((lot) => lot.quantity > 0);
 };
 
@@ -125,11 +137,20 @@ function loadShip(
       const access =
         workshop?.find((a) => a.container.id === c.id) ??
         resolveContainerAccess(ctx, actor, c.id, now);
-      return {
-        access,
-        state: buildContainerState(ctx, defs, access),
-        used: false,
-      };
+      const state = buildContainerState(ctx, defs, access);
+      // At the exchange even ordinary materials go back under their own
+      // pin. Joining a partial stack with a different origin loses that fact.
+      const items =
+        workshop || maxStack === 1
+          ? state.items
+          : state.items.map((item) =>
+              item.definitionId === definitionId &&
+              ctx.db.inventoryItemPin.itemId.find(item.id)?.source !==
+                itemSource
+                ? { ...item, mark: "different freight origin" }
+                : item,
+            );
+      return { access, state: { ...state, items }, used: false };
     });
   let left = quantity;
   while (left > 0) {
@@ -217,7 +238,11 @@ function loadShip(
           rootCharacterId: "",
         });
         recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
-          reason: workshop ? "workshop" : "bought",
+          reason: workshop
+            ? "workshop"
+            : itemSource === SHOP_ITEM_SOURCE
+              ? "bought"
+              : "freight-load",
           quantity: units,
           grade,
         });
@@ -252,7 +277,11 @@ function loadShip(
           cause,
           {
             quantity: total,
-            ...(workshop ? { made: units } : { bought: units }),
+            ...(workshop
+              ? { made: units }
+              : itemSource === SHOP_ITEM_SOURCE
+                ? { bought: units }
+                : { loaded: units }),
           },
         );
       }
@@ -350,6 +379,10 @@ export function deliveryOptions(
     ].filter((row) => row.stationId === stationId);
     const options = ships.map((ship) => ({
       ...ship,
+      crates: gridStorageOf(ctx.db, ship.id).flatMap((entry, i) => {
+        const deposit = crateDeposit(ctx, entry, defs, i);
+        return deposit ? [deposit.quote] : [];
+      }),
       loadable: waiting
         .filter((row) =>
           freightLots(ctx.db, row).some(
@@ -467,6 +500,7 @@ export function keepFreight(
   /** Units of these that were crafted. They stay so, and the others do not become it (#1081, #2287). */
   crafted = 0,
   grade = 1,
+  salvaged = 0,
 ) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
@@ -508,7 +542,12 @@ export function keepFreight(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   }
-  noteCraftedFreight(ctx, id, made + Math.min(crafted, left));
+  noteFreightOrigins(
+    ctx,
+    id,
+    made + Math.min(crafted, left),
+    salvagedFreight(ctx.db, id) + salvaged,
+  );
 }
 /** Use up goods that wait there, as the caller has counted them in `freightRow`. Returns how many of
  * them were crafted. */
@@ -518,11 +557,21 @@ export function takeFreight(
   quantity: number,
   /** Bought units go first, unless the caller wants others. */
   crafted?: number,
+  salvaged?: number,
 ): number {
   if (quantity > row.quantity) fail("There are not that many waiting");
   const made = craftedFreight(ctx.db, row),
     taken = crafted ?? Math.max(0, quantity - (row.quantity - made));
-  if (taken > made) fail("There are not that many waiting");
+  const found = salvagedFreight(ctx.db, row.id),
+    bought = row.quantity - made - found,
+    recovered = salvaged ?? Math.max(0, quantity - taken - bought);
+  if (
+    taken > made ||
+    recovered > found ||
+    taken + recovered > quantity ||
+    quantity - taken - recovered > bought
+  )
+    fail("There are not that many waiting");
   if (quantity === row.quantity) ctx.db.stationFreight.id.delete(row.id);
   else
     ctx.db.stationFreight.id.update({
@@ -530,7 +579,7 @@ export function takeFreight(
       quantity: row.quantity - quantity,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-  noteCraftedFreight(ctx, row.id, made - taken);
+  noteFreightOrigins(ctx, row.id, made - taken, found - recovered);
   return taken;
 }
 export const freightRow = (
@@ -549,6 +598,76 @@ export const freightRow = (
       ...(stockGrade(definitionId) === 1 ? [] : [stockGrade(definitionId)]),
     ]),
   );
+
+/** Exchange the entire selected crate's contents for waiting quantities. Check
+ * every lot and both Freight limits before touching any item. */
+export function storeFreight(
+  ctx: Context,
+  actor: Character,
+  args: {
+    stationId: string;
+    shipId: string;
+    crateId: string;
+    expectedRevision: bigint;
+  },
+  causationId: string,
+) {
+  const { db } = ctx,
+    { stationId, shipId, crateId, expectedRevision } = args;
+  if (!stationShips(ctx, actor, stationId).ships.some((s) => s.id === shipId))
+    fail("Dock your ship at this station first");
+  const entry = gridStorageOf(db, shipId).find((g) => g.crate.id === crateId);
+  if (!entry) fail("Check the crate on your cargo grid");
+  const access = resolveContainerAccess(
+    ctx,
+    actor,
+    crateId,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  const deposit = crateDeposit(ctx, entry, itemDefinitions(ctx), 0);
+  if (!deposit || access.revision !== expectedRevision)
+    fail("The crate changed. Check its contents again.");
+  if (deposit.quote.blocked) fail(deposit.quote.blocked);
+  let count = [...db.stationFreight.by_character.filter(actor.id)].length;
+  for (const lot of deposit.quote.goods) {
+    const row = freightRow(ctx, actor.id, stationId, lot.key, "common");
+    if (
+      (row?.quantity ?? 0) + lot.quantity > FREIGHT_QUANTITY_MAX ||
+      (!row && ++count > FREIGHT_ROWS_MAX)
+    )
+      fail("Collect what waits at the Freight exchange first");
+  }
+  for (const lot of deposit.quote.goods)
+    keepFreight(
+      ctx,
+      actor,
+      stationId,
+      stockId(lot.key),
+      "common",
+      lot.quantity,
+      FREIGHT_QUANTITY_MAX,
+      lot.crafted,
+      stockGrade(lot.key),
+      lot.salvaged,
+    );
+  for (const item of deposit.items) {
+    db.inventoryItemMembership.itemId.delete(item.id);
+    spendItemUnit(
+      ctx,
+      item,
+      { actorId: actor.id, causationId },
+      "freight-store",
+      item.quantity,
+    );
+  }
+  markShipFlightDirty(ctx, shipId);
+  return bumpContainerRevision(
+    ctx,
+    access,
+    ctx.timestamp.microsSinceUnixEpoch,
+    new Set(),
+  );
+}
 
 /** Load waiting goods into a docked ship: as many as find room, at least one.
  * The caller has checked that the actor stands at the Freight exchange. */
@@ -573,7 +692,8 @@ export function loadFreight(
   )
     fail("Dock your ship at this station first");
   let loaded = 0,
-    crafted = 0;
+    crafted = 0,
+    salvaged = 0;
   for (const { source, quantity } of freightLots(ctx.db, row)) {
     const units = loadShip(
       ctx,
@@ -588,10 +708,11 @@ export function loadFreight(
     );
     loaded += units;
     if (source === CRAFTED_ITEM_SOURCE) crafted += units;
+    if (source === "salvage") salvaged += units;
   }
   if (!loaded)
     fail("No container on the cargo grid of that ship has room for this");
-  takeFreight(ctx, row, loaded, crafted);
+  takeFreight(ctx, row, loaded, crafted, salvaged);
   return { row, loaded };
 }
 

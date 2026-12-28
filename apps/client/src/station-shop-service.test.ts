@@ -118,6 +118,7 @@ function world(
       buyYardShip,
       sellShipToYard,
       claimTestAllowance,
+      storeStationFreight: vi.fn(async (_: unknown) => {}),
       loadStationFreight,
       takeStationJob,
       claimStationJob,
@@ -626,6 +627,48 @@ it("points back to the Ship Hall counter when the server refuses to open the bui
   windows.read().service.run();
   await settled();
   expect(windows.read().notice.text).toBe("No power");
+});
+it("stores only the quoted crate by id and revision, independently of the loading destination", async () => {
+  const { connection } = world("freight");
+  vi.spyOn(connection.procedures, "shopDelivery").mockImplementation(async () =>
+    JSON.stringify({
+      stationId: "s1",
+      selectedShipId: "wren",
+      chosenShipId: "wren",
+      ships: [
+        { id: "wren", name: "Wren" },
+        {
+          id: "mule",
+          name: "Mule",
+          full: true,
+          crates: [
+            {
+              crateId: "cargo",
+              revision: "9007199254740993",
+              goods: [{ key: "wire", quantity: 4 }],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  windows.read();
+  await settled();
+  const [crate] = windows.read().crates;
+  windows.actions.store(crate);
+  await settled();
+  expect(
+    connection.reducers.storeStationFreight,
+  ).toHaveBeenCalledExactlyOnceWith({
+    stationId: "s1",
+    shipId: "mule",
+    crateId: "cargo",
+    expectedRevision: 9007199254740993n,
+    operationId: expect.any(String),
+  });
+  windows.read();
+  await settled();
+  expect(connection.procedures.shopDelivery).toHaveBeenCalledTimes(2);
 });
 it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
   const w = world("ship-hall", {

@@ -4,6 +4,7 @@ import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   createFreightWindow,
   type FreightView,
+  type FreightCrate,
 } from "@sidereal/canvas-ui/shop-freight";
 import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { itemDetails } from "@sidereal/canvas-ui/item-details";
@@ -434,7 +435,13 @@ function deliveryAt(
     stationId: string;
     selectedShipId: string;
     chosenShipId: string;
-    ships: { id: string; name: string; full: boolean; loadable?: string[] }[];
+    ships: {
+      id: string;
+      name: string;
+      full: boolean;
+      loadable?: string[];
+      crates?: Omit<FreightCrate, "stationId" | "shipId" | "ship">[];
+    }[];
   };
   let current: { key: string; quote?: Quote; error?: string } | undefined;
   const clear = () => {
@@ -484,6 +491,14 @@ function deliveryAt(
         shipId: selectedShipId,
         chosenShipId,
         loadable: chosen?.loadable,
+        crates: ships.flatMap((s) =>
+          (s.crates ?? []).map((crate) => ({
+            ...crate,
+            stationId,
+            shipId: s.id,
+            ship: s.name,
+          })),
+        ),
         explanation: chosen?.full
           ? "No room aboard " + nameText(chosen.name)
           : undefined,
@@ -565,9 +580,26 @@ function openFreight(
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
       ship: shipId && shipName(shipId),
       delivery: destination,
+      crates: destination.crates,
     };
   };
   const display = createFreightWindow(read, {
+    store({ stationId, shipId, crateId, revision }) {
+      void orders.send(
+        "Stored at this Freight exchange.",
+        () =>
+          connection.reducers
+            .storeStationFreight({
+              stationId,
+              shipId,
+              crateId,
+              expectedRevision: BigInt(revision),
+              operationId: createOperationId(),
+            })
+            .finally(destinations.clear),
+        "loader-seat",
+      );
+    },
     load(freightId) {
       const { row } = frontOf(connection, shop);
       const { shipId, loadable } = destinations.read();

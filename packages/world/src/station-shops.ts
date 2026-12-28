@@ -80,6 +80,7 @@ import { connectedActor } from "./cargo-containers";
 import {
   deliverFreight,
   loadFreight,
+  storeFreight,
   deliveryOptions,
   stationShips,
 } from "./station-freight";
@@ -720,6 +721,45 @@ export function sellShopItem(
       creditsDelta: credits,
       resultingRevision: paid.revision,
     });
+  });
+}
+
+/** Store one quoted crate at the counter. A retry after a successful move is harmless. */
+export function storeStationFreight(
+  ctx: Context,
+  args: {
+    stationId: string;
+    shipId: string;
+    crateId: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  const actor = connectedActor(ctx);
+  const operationId = `freight-store:${args.operationId}`;
+  const request = JSON.stringify([
+    args.stationId,
+    args.shipId,
+    args.crateId,
+    String(args.expectedRevision),
+  ]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  if (place.stationId !== args.stationId)
+    fail("Return to the same Freight exchange");
+  const resultingRevision = storeFreight(ctx, actor, args, receipt.id);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: place.stationId,
+    operationId,
+    kind: "freight-store",
+    request,
+    targetId: args.crateId,
+    creditsDelta: 0n,
+    resultingRevision,
   });
 }
 

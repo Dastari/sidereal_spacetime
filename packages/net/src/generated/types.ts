@@ -7828,6 +7828,7 @@ export const StationFreightOrigin = __t.object("StationFreightOrigin", {
   freightId: __t.string(),
   source: __t.string(),
   crafted: __t.u32(),
+  salvaged: __t.u32(),
 });
 export type StationFreightOrigin = __Infer<typeof StationFreightOrigin>;
 
