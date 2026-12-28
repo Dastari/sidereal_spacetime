@@ -6,6 +6,7 @@ import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
   mergeFurniture,
   prepareRooms,
+  skipCoveredGaitTracks,
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
@@ -476,6 +477,21 @@ export function createDiagnosticsUI(
         { x: at.x, y: at.y, w: at.w, h: 36 },
         () => {
           url.searchParams.set("chunks", merged ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
+      const gait = skipCoveredGaitTracks(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-gait-tracks",
+        gait
+          ? "Reload with all animation tracks"
+          : "Reload skipping duplicate gait tracks",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("gaitTracks", gait ? "0" : "1");
           location.assign(url);
         },
         { icon: "refresh" },
