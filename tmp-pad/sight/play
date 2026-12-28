@@ -1,0 +1,164 @@
+/** One measured minute after admission. Aggregate results only. */
+import { crewSight } from "../packages/net/src/crew-sight";
+import { shipSight } from "../packages/net/src/ship-sight";
+import { spawn } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { availableParallelism, cpus } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
+import { DbConnection, tables } from "../packages/net/src/generated";
+import { gameViewKeys } from "../packages/net/src/game-subscriptions";
+import { bindSharedWorld } from "../packages/net/src/bind-shared-world";
+import { createConnectionResources } from "../packages/net/src/connection-resources";
+import { byteCounters } from "./capacity-metrics";
+import { meteredWebSocket } from "./capacity-transport";
+import {
+  metricsEndpoint,
+  parseServerMetrics,
+  histogramDeltas,
+} from "./capacity-server-metrics";
+import {
+  STARTER_CATALOG,
+  STARTER_PREFAB_ID,
+  STARTER_PILOT_POSE,
+  acquireNativePilot,
+  nextSequence,
+} from "./native-starter-smoke";
+
+import { operatorCall } from "./smoke-operator";
+
+const host = process.env.SIDEREAL_SMOKE_URL!,
+  database = process.env.SIDEREAL_SMOKE_DATABASE!,
+  endpoint = metricsEndpoint(host),
+  n = Number(process.argv[2]),
+  scene = process.argv[3],
+  shared = process.env.SHARED === "true";
+if (
+  !host.startsWith("http://127.0.0.1:") || host.endsWith(":3100") ||
+  database !== "crowd-smoke" ||
+  ![2,40, 60, 50, 100, 200].includes(n) ||
+  !["atrium", "mixed", "space"].includes(scene!)
+)
+  throw Error("Invalid runner or scene");
+const operator = (name: string, ...args: string[]) =>
+  operatorCall(host, database, name, ...args);
+let failed = false;
+function fail() {
+  failed = true;
+}
+async function wait(check: () => boolean, what: string) {
+  const end = Date.now() + 180000;
+  while (!check()) {
+    if (failed || Date.now() > end) throw Error("Failed waiting for " + what);
+    await sleep(25);
+  }
+}
+const first = <T>(rows: Iterable<T>) => [...rows][0]!;
+let login="";
+async function socket() {
+  let ready = false;
+  const bytes = byteCounters(),
+    resources = createConnectionResources();
+  const c = DbConnection.builder()
+    .withUri(host)
+    .withDatabaseName(database)
+    .withWSFn(meteredWebSocket(bytes))
+    .onConnect((_c,_id,token) => {
+      if(!login)login=token;
+      ready = true;
+    })
+    .onConnectError(fail)
+    .onDisconnect(fail)
+    .build();
+  await wait(() => ready, "connect");
+  const subscribe = async (name: string, keys: (keyof typeof tables)[]) => {
+    let applied = false;
+    const handle = c
+      .subscriptionBuilder()
+      .onApplied(() => {
+        applied = resources.applied(handle);
+      })
+      .onError(fail)
+      .subscribe(keys.map((k) => tables[k]));
+    resources.retain(name, handle);
+    await wait(() => applied, name);
+  };
+  return { c, resources, bytes, subscribe };
+}
+async function connect(index: number) {
+  const { c, resources, bytes, subscribe } = await socket();
+  await c.reducers.enterLab({ name: "Load " + index });
+  await c.reducers.claimInputControl({});
+  const actor = () => first(c.db.ownCharacters.iter());
+  // Finish all placements before the crowd subscribes, so setup does not
+  // measure quadratic bursts of new arrivals or leave old scopes behind.
+  await subscribe("setup", [
+    "ownCharacters",
+    "ownWorldAdmission",
+    "ownStationVisit",
+    "ownAuthoredFlights",
+    "ownShipPower",
+    "ownAuthoredFlightPhysics",
+  ]);
+  return {
+    c,
+    actor,
+    bytes,
+    resources,
+    subscribe,
+    async play(pilot: boolean) {
+      if (pilot) await acquireNativePilot(c);
+      else await c.reducers.setWalkFloor({ floorId: actor().shipId });
+      const world = bindSharedWorld({
+        connection: c,
+        resources,
+        onError: fail,
+      });
+      await subscribe("game", gameViewKeys());
+      resources.remove("setup");
+      await wait(
+        () =>
+          world.readiness.getSnapshot() &&
+          (pilot || !shared || crewSight(c)?.ready === true) &&
+          (pilot
+            ? shipSight(c).stats.ready &&
+              !!c.db.visibleShipMotion.shipId.find(actor().shipId)
+            : c.db.currentInteriorCrew.count() >= BigInt(walkers)),
+        "scene coverage",
+      );
+    },
+  };
+}
+type Player = Awaited<ReturnType<typeof connect>>;
+const walkers = scene === "space" ? 0 : scene === "mixed" ? n / 2 : n;
+  operator(
+    "operator_set_starter_prefab",
+    '"crowd-starter"',
+    JSON.stringify(STARTER_PREFAB_ID),
+    JSON.stringify(STARTER_CATALOG.revision),
+    "false",
+  );
+const a=await connect(1),id=a.actor().id;
+operator("crowd_prepare",JSON.stringify([id]),...STARTER_PILOT_POSE.approach.map(String));
+operator("operator_set_area_passes", '"crowd-areas"', "true");
+await a.play(true);
+const place=(field:string)=>operator("crowd_course",JSON.stringify(id),JSON.stringify(field));
+place("deep");
+const {writeFileSync,existsSync,unlinkSync}=await import("node:fs");
+const file="apps/client/sight-run.html";
+writeFileSync(file,`<script>localStorage.setItem("sidereal.lab.token",${JSON.stringify(login)});location.replace("/?quality=medium&renderScale=0.75&fogDots=1&fogMotion=off&fogSamples=7&fogDetail=0&fade=1")</script>`);
+try{
+ a.c.disconnect();
+ console.log("READY",process.env.SIDE);
+ const child=spawn("node",["tmp-pad/sight/fly.cjs"],{stdio:"inherit"});
+ let stopped=false;
+ child.on("exit",code=>{process.exitCode=code??1;stopped=true;});
+ while(!stopped&&!existsSync(".sight/stop")){
+  for(const name of ["deep","ice","fog"])if(existsSync(".sight/"+name)){
+    unlinkSync(".sight/"+name);
+    place(name);console.log("placed",name);
+    writeFileSync(".sight/placed",name);
+  }
+  await sleep(180);
+ }
+}finally{unlinkSync(file);}
+process.exit(process.exitCode??0);
