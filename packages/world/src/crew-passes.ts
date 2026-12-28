@@ -18,6 +18,7 @@ import { visibleCombatActions } from "./combat";
 import { bodyPresentation } from "./crew-presentation";
 import { crewGroup, groupOf } from "./crew-readers";
 import { crewSeenFrom, idsSeenFrom } from "./crew-spots";
+import { guardsIn } from "./drones";
 import { itemDefinitions } from "./item-definitions";
 import { visibleActiveEffects } from "./item-effects";
 import { lastingSecret } from "./lasting-secret";
@@ -143,7 +144,7 @@ function room(ctx: Shared, stationId: string, roomId: string, group: number) {
     JSON.stringify([stationId, roomId, group]),
     found.serial,
   );
-  return pass ? { pass, members: found.members, roomId, stationId } : undefined;
+  return pass ? { ...found, pass, stationId } : undefined;
 }
 
 function ownRoom(ctx: View) {
@@ -191,15 +192,15 @@ function opened(ctx: Shared, pass: unknown) {
   const found = room(ctx, area[0], area[1], area[2]);
   return found?.pass === pass ? found : undefined;
 }
-/** Everybody who is seen from the room. Whoever may read a room sees all of them (`seesPerson`). */
+/** Everybody who is seen from the rooms of the pass. Whoever may read it sees all of them (`seesPerson`). */
 export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
   const found = opened(ctx, pass);
-  return found ? [...crewSeenFrom(ctx.db, found.stationId, found.roomId)] : [];
+  return found ? crewSeenFrom(ctx.db, found.stationId, found.rooms) : [];
 }
 function bodiesOf(ctx: Shared, pass: string) {
   const found = opened(ctx, pass);
   return found
-    ? [...idsSeenFrom(ctx.db, found.stationId, found.roomId)].map((id) => ({
+    ? idsSeenFrom(ctx.db, found.stationId, found.rooms).map((id) => ({
         body: { id, shipId: found.stationId },
       }))
     : [];
@@ -223,7 +224,13 @@ export const roomActions = (ctx: Shared, { pass }: { pass: string }) =>
 export const roomEffects = (ctx: Shared, { pass }: { pass: string }) =>
   visibleActiveEffects(ctx, { bodies: bodiesOf(ctx, pass) }, []);
 
-/** Said before the pass by pages that also read looks, actions and effects through it. */
+/** The guards of the station in those rooms, as `visible_drones` tells them to people without a warning. */
+export function roomDrones(ctx: Shared, { pass }: { pass: string }) {
+  const found = opened(ctx, pass);
+  return found ? guardsIn(ctx, found.stationId, found.rooms) : [];
+}
+
+/** Said before the pass by pages that also read looks, actions, effects and drones through it. */
 const ALL = "all ";
 /** Pages that do not understand the pass, or have not received their rows
  * yet, keep the complete crew. A readiness claim can only subtract rows. */
@@ -241,11 +248,11 @@ export function sayCrewReady(ctx: Context, { pass }: { pass: string }) {
   if (table.connectionId.find(connectionId)) table.connectionId.update(row);
   else table.insert(row);
 }
-/** The room whose people come to the caller through its shared lists, if there is one. */
+/** The rooms whose people come to the caller through the shared lists, if there are any. */
 export function sharedCrew(ctx: View, looks = false) {
   // Nearly always nobody has said a word, or all have; so this is asked before the room itself.
   const said = new Set<string | undefined>();
-  for (const session of ctx.db.authSession.by_owner.filter(ctx.sender))
+  for (const session of ctx.db.authSession?.by_owner.filter(ctx.sender) ?? [])
     if (session.game)
       said.add(ctx.db.crewReady.connectionId.find(session.connectionId)?.pass);
   if (!said.size || said.has(undefined)) return;
@@ -254,5 +261,5 @@ export function sharedCrew(ctx: View, looks = false) {
   const all = ALL + found.pass;
   for (const pass of said)
     if (pass !== all && (looks || pass !== found.pass)) return;
-  return found.roomId;
+  return found.rooms;
 }

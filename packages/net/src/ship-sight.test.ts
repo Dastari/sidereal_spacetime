@@ -75,6 +75,8 @@ function world() {
     roomActions: table(),
     visibleActiveEffects: table("id"),
     roomEffects: table(),
+    visibleDrones: table(),
+    roomDrones: table(),
     nearShipMotion: table("shipId"),
     nearShipExhaust: table("shipId"),
     areaShipMotion: table(),
@@ -493,7 +495,7 @@ test("looks and effects of a shared room: never the own look, the own shield as 
   crewSight(c)!.start(w.resources);
   await w.tx([["ownCharacters", "+", { id: "me" }]]);
   await w.asked.at(-1)!.answer([["ownCrewPass", "+", { pass: "p" }]]);
-  expect(w.asked.at(-1)!.sql).toHaveLength(4);
+  expect(w.asked.at(-1)!.sql).toHaveLength(5);
   const shield = { id: "me|shield|1", targetId: "me", shieldLeft: 7 };
   await w.tx([["visibleActiveEffects", "+", shield]]);
   await w.asked.at(-1)!.answer([

@@ -69,6 +69,7 @@ import {
 import { activeCharacterFor } from "./active-character";
 import { winArenaPrize } from "./arena-prizes";
 import { bodyInStance } from "./crew-stance";
+import { sharedCrew } from "./crew-passes";
 import { damageCharacter, isDead } from "./combat-damage";
 import {
   stationPeople,
@@ -92,6 +93,8 @@ import { questDeed } from "./rules/quests";
 import {
   attackedWatch,
   isWatch,
+  watchAlarm,
+  watchBeats,
   watchFloor,
   watchFloors,
   watchSees,
@@ -1043,38 +1046,60 @@ export function arenasInSight(ctx: ReadContext) {
   const v = viewer(ctx);
   return [...(v?.sees ? [v.arenaId] : []), ...(watchSees(ctx)?.floors ?? [])];
 }
+function told(
+  d: DroneRow,
+  deck: number,
+  extra: { paint: string; signal: string; notice: string },
+) {
+  const type = d.droneType as DroneType;
+  return {
+    id: d.id,
+    droneType: d.droneType,
+    level: d.level,
+    x: d.x,
+    y: d.y,
+    deck,
+    yaw: d.yaw,
+    aim: d.aim,
+    ducked: d.ducked,
+    intent: d.intent,
+    intentUntil: d.intentUntil,
+    health: d.health,
+    maxHealth: droneMaxHealth(type, d.level),
+    guard: d.guard,
+    maxGuard: droneMaxGuard(type, d.level),
+    shotSequence: d.shotSequence,
+    raysJson: d.raysJson,
+    hitSequence: d.hitSequence,
+    ...extra,
+  };
+}
+/** The drones of the Watch in these rooms, as everybody is told of them whom it has not warned. */
+export function guardsIn(
+  ctx: Pick<ReadContext, "db">,
+  stationId: string,
+  rooms: ReadonlySet<string>,
+) {
+  const station = stationStructureOf(ctx, stationId);
+  if (!station) return [];
+  return watchBeats(station, stationId).flatMap(({ arenaId, beat }) =>
+    beat.rooms
+      .filter((room) => rooms.has(room))
+      .flatMap((room) =>
+        [...ctx.db.stationDrone.by_room.filter([arenaId, room])].map((d) =>
+          told(d, beat.deck, {
+            paint: "security",
+            signal: watchSignal(d.intent, watchAlarm(ctx, stationId)),
+            notice: "",
+          }),
+        ),
+      ),
+  );
+}
 /** Drones, only for who can see into the arena from where they stand. */
 export function visibleDrones(ctx: ReadContext) {
   const v = viewer(ctx),
     watch = watchSees(ctx);
-  const told = (
-    d: DroneRow,
-    deck: number,
-    extra: { paint: string; signal: string; notice: string },
-  ) => {
-    const type = d.droneType as DroneType;
-    return {
-      id: d.id,
-      droneType: d.droneType,
-      level: d.level,
-      x: d.x,
-      y: d.y,
-      deck,
-      yaw: d.yaw,
-      aim: d.aim,
-      ducked: d.ducked,
-      intent: d.intent,
-      intentUntil: d.intentUntil,
-      health: d.health,
-      maxHealth: droneMaxHealth(type, d.level),
-      guard: d.guard,
-      maxGuard: droneMaxGuard(type, d.level),
-      shotSequence: d.shotSequence,
-      raysJson: d.raysJson,
-      hitSequence: d.hitSequence,
-      ...extra,
-    };
-  };
   const open = v?.sees && ctx.db.droneArena.arenaId.find(v.arenaId),
     out = open
       ? [...ctx.db.stationDrone.by_arena.filter(open.arenaId)].map((d) =>
@@ -1091,11 +1116,16 @@ export function visibleDrones(ctx: ReadContext) {
     place = actor && stationPlace(ctx, actor),
     sight = place && stationSight(ctx, place);
   if (!sight) return out;
+  // A warning is for one person, so nobody who has one takes the shared list.
+  const shared = watch!.notice ? undefined : sharedCrew(ctx, true);
   for (const arenaId of watch!.floors) {
     const beat = watchFloor(place.station, arenaId)?.beat;
     if (!beat) continue;
     const { deck } = beat;
-    for (const room of ["", ...beat.rooms.filter(sight.seesRoom)])
+    const seen = beat.rooms.filter(
+      (room) => !shared?.has(room) && sight.seesRoom(room),
+    );
+    for (const room of ["", ...seen])
       for (const d of ctx.db.stationDrone.by_room.filter([arenaId, room]))
         if (sight.seesThing({ deck, x: d.x, y: d.y }))
           out.push(

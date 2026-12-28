@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { saveCharacter } from "./character-place";
 import {
   operatorPlaceFactoryLine,
@@ -11,6 +13,7 @@ import {
   setIntent,
   roomActions,
   roomCrew,
+  roomDrones,
   roomEffects,
   roomLooks,
 } from "./index";
@@ -677,7 +680,10 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
     before.filter((pass) => pass === before[0]).length - 1,
   );
   // Ready for the shared list, somebody is told apart only of who is not in it.
-  const reader = stay[0]!,
+  const mateOf = (p: (typeof people)[number]) =>
+      stay.find((q) => q !== p && passOf(q) === passOf(p)),
+    reader = stay.find(mateOf)!,
+    other = stay.find((p) => p !== reader)!,
     pass = passOf(reader);
   harness.withReducerTx(reader.auth, (ctx) => sayCrewReady(ctx, { pass }));
   expect(show("currentInteriorCrew", harness.viewContext(reader.auth))).toBe(
@@ -704,7 +710,7 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
       ...{ amount: 7, readyMicros: 0n, stepMicros: 0n },
     });
     ctx.db.activeEffect.insert({
-      ...{ id: "fire", targetId: stay[1]!.id, arenaId: "", effect: "burning" },
+      ...{ id: "fire", targetId: other.id, arenaId: "", effect: "burning" },
       ...{ sourceId: "", weaponId: "", startedMicros: 1n, untilMicros: 2n },
       ...{ amount: 0, readyMicros: 0n, stepMicros: 0n },
     });
@@ -728,6 +734,45 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   expect(show("visibleCrewPresentation", watcher())).toBe("[]");
   expect(show("currentInteriorCrew", watcher())).toBe("[]");
   for (const [, view] of lists) expect(shared(view, before[0])).toEqual([]);
+  // A room that all readers of the pass see comes through it as well, with its guards.
+  put(people[0]!.id, "arrivals");
+  w.stepWorldTicks(60);
+  expect(seenBy(reader)).toContain(people[0]!.id);
+  expect(show("currentInteriorCrew", watcher())).toBe("[]");
+  expect(show("visibleDrones", watcher())).toBe("[]");
+  harness.withReducerTx(reader.auth, (ctx) => sayCrewReady(ctx, { pass: "" }));
+  const guards = JSON.parse(show("visibleDrones", watcher()));
+  expect(guards.length).toBeGreaterThan(0);
+  expect(sorted(shared(roomDrones))).toEqual(sorted(guards));
+  harness.withReducerTx(reader.auth, (ctx) =>
+    sayCrewReady(ctx, { pass: "all " + pass }),
+  );
+  // One of them steps to where that room is out of sight: the list of all is without it at once, the
+  // others are told of it apart, and nobody has to ask for a new pass.
+  const mate = mateOf(reader)!,
+    station = stationStructure("keystone", KEYSTONE_PLAN.revision)!,
+    stand = (id: string, x: number, y: number) =>
+      harness.withReducerTx(operatorAuth, (ctx) =>
+        saveCharacter(ctx, {
+          ...ctx.db.character.id.find(id)!,
+          ...{ localX: x, localY: y },
+        }),
+      ),
+    blind = Array.from(
+      { length: 1440 },
+      (_, i) => [116.5 + (i % 36), 60.5 + Math.floor(i / 36)] as const,
+    ).find(
+      ([x, y]) =>
+        !visibleStationRooms(station, 2, x, y, new Set(), 3).has("arrivals"),
+    )!;
+  stand(mate.id, ...blind);
+  expect(passOf(reader)).toBe(pass);
+  expect(seenBy(reader)).not.toContain(people[0]!.id);
+  expect(show("currentInteriorCrew", watcher())).toContain(people[0]!.id);
+  expect(
+    show("currentInteriorCrew", harness.viewContext(mate.auth)),
+  ).not.toContain(people[0]!.id);
+  put(people[0]!.id, "factory");
   // Whoever comes joins a group and makes no pass void.
   const kept = stay.map(passOf);
   put(people[0]!.id, "atrium");
@@ -744,7 +789,7 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
     sayCrewReady(ctx, { pass: "all " + latest }),
   );
   // A turn between two steps of the world moves the walker at once, and the lists with the next step.
-  const walker = stay[1]!,
+  const walker = other,
     list = () => JSON.stringify(roomRows(reader)),
     send = (dx: number, sequence: bigint) =>
       harness.withReducerTx(walker.auth, (ctx) =>

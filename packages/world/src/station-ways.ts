@@ -4,7 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
-import { syncCrewReader } from "./crew-readers";
+import { narrowPass, syncCrewReader } from "./crew-readers";
 import { forgetCrewSpot, syncCrewSpot } from "./crew-spots";
 import { sightStamp, stationSeenAt, type Whereabouts } from "./station-seen";
 export { stationSeenAt };
@@ -306,6 +306,8 @@ export function syncStationSight(
       syncCrewReader(ctx, characterId, prev.stationId, prev.sharedRoom);
     if (sharedRoom) syncCrewReader(ctx, characterId, stationId, sharedRoom);
   }
+  if (sharedRoom && old?.roomsJson !== next.roomsJson)
+    narrowPass(ctx, characterId, stationId, sharedRoom, rooms);
 }
 
 /** `stationPersonRooms` for a view that shows other people: it reads their exact position only

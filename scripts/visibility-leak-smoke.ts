@@ -1134,7 +1134,13 @@ export async function crewPassSmoke(
   );
   // The pass of the one who will leave, in the hands of the one who stays.
   const { pass } = passes(walker)[0]!;
-  const lists = ["room_crew", "room_looks", "room_actions", "room_effects"],
+  const lists = [
+      "room_crew",
+      "room_looks",
+      "room_actions",
+      "room_effects",
+      "room_drones",
+    ],
     query = (key: string) =>
       lists.map(
         (list) => `SELECT * FROM ${list}('${key.replaceAll("'", "''")}')`,
@@ -1143,7 +1149,8 @@ export async function crewPassSmoke(
       db.roomCrew.count() +
       db.roomLooks.count() +
       db.roomActions.count() +
-      db.roomEffects.count();
+      db.roomEffects.count() +
+      db.roomDrones.count();
   const stale = await ask(watcher, query(pass));
   assert.equal(watcher.db.roomCrew.count(), 2n);
   assert.equal(watcher.db.roomLooks.count(), 2n);
