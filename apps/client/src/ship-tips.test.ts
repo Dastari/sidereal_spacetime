@@ -251,7 +251,7 @@ it("E on a distant rock never makes the pilot leave the helm (#2819)", () => {
     expect(tip.commands.get("leave-helm")).toEqual({ kind: "helm" });
     expect(tip.commands.has("mine-start")).toBe(false);
   }
-  expect(read(100, "rock").rows[0]).toMatchObject({
+  expect(read(99, "rock").rows[0]).toMatchObject({
     id: "mine-start",
     key: "E",
   });
