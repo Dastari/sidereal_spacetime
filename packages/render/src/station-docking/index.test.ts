@@ -18,6 +18,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { shaderBudget } from "../shader-budget";
 import { hidesShip } from "../see-player";
 import { nearStation, wholeShip } from "../see-ship";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
@@ -102,6 +103,39 @@ const state = (
   ...change,
 });
 const origin = { x: 900, y: 400 };
+
+it("stages hidden gun mounts after a quiet picture and drops a departed station", async () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  const now = state(),
+    budget = shaderBudget(scene);
+  const stage = () => view.update(now, origin, 0, false, "all", 0, true, true);
+  const next = async () => {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await new Promise<void>((resolve) => setTimeout(resolve));
+  };
+  const guns = () => scene.getTransformNodeByName("station-guns");
+  stage();
+  await next();
+  expect(guns()).toBeNull();
+  view.update(undefined, origin, 1);
+  await next();
+  expect(guns()).toBeNull();
+  stage();
+  budget.hold(true, false);
+  await next();
+  await next();
+  expect(guns()).toBeNull();
+  budget.hold(false, false);
+  await next();
+  expect(guns()?.isEnabled()).toBe(false);
+  expect(view.ready(now)).toBe(false);
+  expect(drawn()).toEqual([]);
+  const mount = guns();
+  view.update(now, origin, 2);
+  expect(guns()).toBe(mount);
+  expect(guns()?.isEnabled()).toBe(true);
+  view.dispose();
+});
 
 it("keeps the docking gear hidden while an arriving station is assembled", async () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
