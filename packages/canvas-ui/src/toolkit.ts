@@ -1347,13 +1347,12 @@ export class CanvasUI {
     if (!widget) return area ? this.invalidatePart(area) : this.invalidate();
     widget.due = Math.min(widget.due ?? Infinity, widget.paintedAt + every);
   }
-  /** Paints the parts that are due. False when the whole picture must be painted. */
+  /** Paints the parts that are due. Tells which one needs the whole picture painted. */
   private paintPieces(now: number) {
     for (const widget of this.widgets.values()) {
       if (widget.due === undefined || now < widget.due) continue;
-      if (!this.paintPiece(widget, now)) return false;
+      if (!this.paintPiece(widget, now)) return widget.id;
     }
-    return true;
   }
   /** What stands beside things of the world goes with them in the same picture. */
   private follow(now: number) {
@@ -2777,7 +2776,7 @@ export class CanvasUI {
     const now = performance.now(),
       pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
       moved = followed && pieces ? this.follow(now) : !followed,
-      broken = !moved || (!!pieces && !this.paintPieces(now));
+      broken = !moved || (!!pieces && this.paintPieces(now));
     if (!broken) this.lastFollowRevision = follow;
     else this.dirty = true;
     if (
@@ -2793,7 +2792,7 @@ export class CanvasUI {
     if (projectionChanged) this.because("words over the picture");
     if (followed && this.lastFollowRevision !== follow)
       this.because("labels in the world");
-    else if (broken) this.because("a part that touches another");
+    else if (broken) this.because(`${broken}, beside something else`);
     if (resized) this.because("size");
     if (fluid) this.because("held by the pointer");
     if (!this.why?.size) this.because("control or window");

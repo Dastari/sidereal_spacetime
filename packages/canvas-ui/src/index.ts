@@ -4636,6 +4636,7 @@ export function createGameUI(
             ),
             textureUploads: metrics.textureUploads,
             markPaints: metrics.markPaints,
+            pieces: metrics.pieces,
             uploadedBytes: metrics.uploadedBytes,
             paintMs: metrics.paintMs,
             causes: metrics.causes,
