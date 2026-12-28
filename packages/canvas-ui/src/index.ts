@@ -324,6 +324,7 @@ import {
 import { createKnownKeys } from "./input/known-keys";
 import { drawShipRing } from "./ship-ring";
 import { drawNextStep } from "./talk/next-step";
+import { talkMarker } from "./talk/quest-marker";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
@@ -1876,18 +1877,27 @@ export function createGameUI(
     ui.phone?.moveCoveredObjectives(ui, framed, edge, avoid);
     const placed = edgeLayout(ui.width, ui.height, edge, avoid);
     ui.phone?.clearMarkers(ui, placed, avoid);
+    const spoken = tipBox ? [...words, tipBox] : words;
+    const beside =
+      guide?.shown && guide.person
+        ? talkMarker(
+            guide.person,
+            [...avoid, ...spoken, ...(guide.player ? [guide.player] : [])],
+            ui.width,
+            ui.height,
+          )
+        : undefined;
     return {
       framed,
       edge: placed,
-      guide: guide?.shown
-        ? {
-            ...guide,
-            y: aboveWords(
-              { ...guide.marker, ...guide },
-              tipBox ? [...words, tipBox] : words,
-            ),
-          }
-        : undefined,
+      guide: guide?.person
+        ? beside && { ...guide, ...beside }
+        : guide?.shown
+          ? {
+              ...guide,
+              y: aboveWords({ ...guide.marker, ...guide }, spoken),
+            }
+          : undefined,
     };
   };
   /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
@@ -1907,6 +1917,9 @@ export function createGameUI(
       y = over > 40 ? over : at.y / ui.scale,
       mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
+      player: at.bodies?.[0] && onUi(at.bodies[0]),
+      person:
+        at.label === "Talk" && at.bodies?.[1] ? onUi(at.bodies[1]) : undefined,
       x,
       y,
       shown:
