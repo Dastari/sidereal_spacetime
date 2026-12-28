@@ -2,7 +2,7 @@ import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 
-/** The opaque paint and lamp tables share nearest UVs. Paint alpha says whether
+/** The station paint and lamp tables share nearest UVs. Paint alpha says whether
  * the lamp can contribute. The conditional read needs no derivatives or mips. */
 export class StationLamps extends MaterialPluginBase {
   constructor(material: PBRMaterial) {
