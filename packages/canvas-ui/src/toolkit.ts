@@ -3148,6 +3148,9 @@ export class CanvasUI {
     const { surface, glow } = uiTheme;
     const alpha = strong ? surface.windowOpacity : this.opacity;
     c.save();
+    // Its corners are blunt. With the browser's limit of 10 its edge would count as far out as the
+    // longest spike a sharp corner could have, and touch its neighbours.
+    c.miterLimit = 2;
     const frame = panelFrameGeometry(r.w, r.h);
     this.polylines(r, [frame.outline]);
     c.closePath();
