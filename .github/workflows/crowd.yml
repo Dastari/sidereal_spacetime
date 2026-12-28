@@ -52,7 +52,7 @@ jobs:
           lfs: false
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: python scripts/crowd.py "$PLAYERS" "$SCENE"
+      - run: python scripts/station-bench80.py "$PLAYERS" "$SCENE"
         env:
           PLAYERS: ${{ matrix.players || (matrix.scene == 'hall' && 20 || 12) }}
           SCENE: ${{ matrix.scene }}
