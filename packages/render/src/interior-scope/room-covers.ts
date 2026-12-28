@@ -31,7 +31,12 @@ export function coverGeometry(
   shown: (room: number) => boolean,
   doors: readonly Pick<VisibilityPortal, "a" | "b">[],
   fill: readonly HullFill[] = [],
+  underfoot?: string,
 ) {
+  // A fast guest can reach a room before its contents do. Keep the shell
+  // covered at deck level there so the guest and the doorway stay visible.
+  const heightOf = (i: number) =>
+    map.ids[i] === underfoot ? 0 : COVER_HEIGHT_M;
   const positions: number[] = [],
     colours: number[] = [],
     indices: number[] = [];
@@ -75,11 +80,11 @@ export function coverGeometry(
     );
   };
   for (const { room, polygon } of fill)
-    if (covered(room)) face(polygon, COVER_HEIGHT_M, COVER);
+    if (covered(room)) face(polygon, heightOf(room), COVER);
   map.rooms.forEach((room, index) => {
     if (!covered(index)) return;
     for (const polygon of room.polygons) {
-      face(polygon, COVER_HEIGHT_M, COVER);
+      face(polygon, heightOf(index), COVER);
       for (let i = 0; i < polygon.length; i++) {
         let [ax, ay] = polygon[i],
           [bx, by] = polygon[(i + 1) % polygon.length];
@@ -117,7 +122,7 @@ export function coverGeometry(
               ay + uy * to,
               LINE_FROM_M,
               LINE_TO_M,
-              COVER_HEIGHT_M + 0.004,
+              heightOf(index) + 0.004,
               LINE,
             );
             start = -1;
@@ -150,7 +155,7 @@ export function coverGeometry(
         to[1],
         LINE_FROM_M,
         DOOR_TO_M,
-        COVER_HEIGHT_M + 0.008,
+        heightOf(left) + 0.008,
         DOOR,
       );
     else if (covered(right) && shown(left))
@@ -161,7 +166,7 @@ export function coverGeometry(
         from[1],
         LINE_FROM_M,
         DOOR_TO_M,
-        COVER_HEIGHT_M + 0.008,
+        heightOf(right) + 0.008,
         DOOR,
       );
   }
@@ -198,6 +203,7 @@ export function createRoomCovers(
     name: string,
     covered: (room: number) => boolean,
     drawn: ReadonlySet<string>,
+    underfoot?: string,
   ) => {
     const { positions, colours, indices } = coverGeometry(
       map,
@@ -205,6 +211,7 @@ export function createRoomCovers(
       (room) => !covered(room) && drawn.has(map.ids[room]),
       doors,
       fill,
+      underfoot,
     );
     if (!indices.length) return;
     const mesh = new Mesh(name, scene);
@@ -218,6 +225,7 @@ export function createRoomCovers(
     mesh.isPickable = false;
     mesh.receiveShadows = false;
     setMeshRole(mesh, "effect");
+    mesh.metadata.roomCover = true;
     return mesh;
   };
   const clear = () => {
@@ -235,11 +243,17 @@ export function createRoomCovers(
       drawn: ReadonlySet<string>,
       fading: ReadonlyMap<string, number>,
       nextRevision: number,
+      underfoot?: string,
     ) {
       if (revision !== nextRevision) {
         clear();
         revision = nextRevision;
-        base = build("room-cover", (room) => !drawn.has(map.ids[room]), drawn);
+        base = build(
+          "room-cover",
+          (room) => !drawn.has(map.ids[room]),
+          drawn,
+          underfoot,
+        );
         if (base) {
           base.material = material;
           onCover?.(base);

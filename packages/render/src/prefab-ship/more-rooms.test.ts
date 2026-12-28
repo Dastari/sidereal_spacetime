@@ -8,6 +8,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
@@ -29,6 +30,8 @@ import {
   splitVisitorDocument,
 } from "@sidereal/sim/visitor-document";
 import { cabinLighting } from "../cabin-lighting";
+import { createInteriorScope } from "../interior-scope";
+import { prefabBindingOf } from "../prefab-ship-interaction";
 import { moldedLightRig } from "../molded-plastic";
 import { createPbrLightBudget, protectPbrLight } from "../pbr-light-budget";
 import { loadPrefabShipPresentation } from "../prefab-ship-presentation";
@@ -197,6 +200,125 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
   view.dispose();
   expect(before.isDisposed()).toBe(true);
 }, 120_000);
+
+it("stages the airlock and its threshold paint without rebuilding either neighbour", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipBatches(scene);
+  const { shellJson, rooms } = splitVisitorDocument(
+    JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.s.wren-plan")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+  )!;
+  const doc = (...ids: string[]) =>
+    mergeVisitorDocument(
+      shellJson,
+      rooms
+        .filter((room) => ids.includes(room.roomId))
+        .map((room) => room.pieces),
+    );
+  const first = ["room-hall", "room-eng", "room-bridge", "room-cabin"];
+  const root = new TransformNode("ship", scene);
+  const place = { instanceId: "ship", deckId: PREFAB_DECK_ID };
+  const current = doc(...first);
+  const revealed = doc(...first, "room-lock");
+  const scope = createInteriorScope(scene, {
+    ...place,
+    root,
+    documentJson: current,
+    prefab: prefabBindingOf(current)!.doc,
+    glowMasks: () => [],
+    setFittings() {},
+  })!;
+  const frame = (visibleRooms: string[], x = 0, y = 1) =>
+    scope.frame({
+      scope: { ...place, visibleRooms },
+      interior: true,
+      x,
+      y,
+      dt: 0.05,
+    });
+  const view = (await loadPrefabShipPresentation(
+    scene,
+    root,
+    current,
+    undefined,
+    "{}",
+    undefined,
+    true,
+  ))!;
+  const banks = () =>
+    root
+      .getChildTransformNodes()
+      .filter((node) => node.name.startsWith("authored-template:"));
+  const old = new Set(banks());
+  const equipment = root
+    .getChildMeshes()
+    .filter((mesh) => mesh.name.includes(":batch:"));
+  const fresh = () => banks().filter((node) => !old.has(node));
+  frame(first);
+  const visible = [...first, "room-lock"];
+  frame(visible);
+  const next = (await view.prepareRooms!(revealed, "{}", async () => {}))!;
+  expect(fresh().every((node) => !node.isEnabled())).toBe(true);
+  expect(scope.diagnostics().drawn.sort()).toEqual([...first].sort());
+  expect(scope.shows(2.7, 1.55)).toBe(false);
+  // Movement can outrun the build. Only the cover under the visitor
+  // drops to deck level, leaving the empty shell out of the draw list.
+  frame(visible, 2.7, 1.55);
+  expect(scope.shows(2.7, 1.55)).toBe(false);
+  const cover = scene.getMeshByName("room-cover")!;
+  expect(cover.getBoundingInfo().boundingBox.minimum.y).toBe(0);
+  expect(cover.getBoundingInfo().boundingBox.maximum.y).toBeGreaterThan(1);
+  frame(visible);
+  next.show();
+  scope.extend(prefabBindingOf(revealed)!.doc);
+  frame(visible);
+  expect(scope.shows(2.7, 1.55)).toBe(true);
+  expect(Object.keys(scope.diagnostics().fading)).toEqual(["room-lock"]);
+  scope.dispose();
+  expect(
+    fresh()
+      .map((node) => node.name.split(":").at(-1))
+      .sort(),
+  ).toEqual(["floor-marks", "lock"]);
+  expect(equipment.length).toBeGreaterThan(0);
+  expect(equipment.every((mesh) => !mesh.isDisposed())).toBe(true);
+  view.dispose();
+  expect(equipment.every((mesh) => mesh.isDisposed())).toBe(true);
+}, 120_000);
+
+it("keeps the compiled cabin finish on an existing wall while another room arrives", () => {
+  const scene = makeScene();
+  const cabin = cabinLighting(scene, []);
+  const paint = new PBRMaterial("shared", scene);
+  const outside = new Mesh("hull", scene);
+  outside.material = paint;
+  const wall = () => {
+    const mesh = new Mesh("inside", scene);
+    mesh.metadata = { role: "wall" };
+    mesh.material = paint;
+    return mesh;
+  };
+  const first = wall();
+  cabin.structure([first]);
+  cabin.update(true);
+  const indoor = first.material;
+  expect(indoor).not.toBe(paint);
+  const second = wall();
+  cabin.structure([first, second], true);
+  cabin.update(true);
+  expect(first.material).toBe(indoor);
+  expect(second.material).toBe(indoor);
+  expect(outside.material).toBe(paint);
+  first.dispose();
+  second.dispose();
+  cabin.structure([], true);
+  expect(scene.materials).not.toContain(indoor);
+});
 
 it("the shaders of new rooms, and no others, are built before the rooms are shown", async () => {
   serveAssets();

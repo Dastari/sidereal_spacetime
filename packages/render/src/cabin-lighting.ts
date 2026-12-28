@@ -268,8 +268,21 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     }
   }
   return {
-    structure(meshes: AbstractMesh[]) {
-      release();
+    structure(meshes: AbstractMesh[], sameDeck = false) {
+      if (sameDeck) {
+        // A room changed. Keep copies on the retained receivers and release
+        // those whose last receiver belonged to a replaced placeholder.
+        for (const mesh of originals.keys())
+          if (mesh.isDisposed()) originals.delete(mesh);
+        const used = new Set(originals.values());
+        const spare = new Map<PBRMaterial, PBRMaterial>();
+        for (const [source, copy] of copies)
+          if (!used.has(source)) {
+            copies.delete(source);
+            spare.set(source, copy);
+          }
+        disposeCopies(new Map(), spare);
+      } else release();
       deck = meshes.filter(cabinReceiver);
       doors = meshes.filter((m) => outerDoor(m) && !cabinReceiver(m));
       deckSet = new Set(deck);
