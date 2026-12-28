@@ -50,6 +50,15 @@ it("comes into view and goes out of it dot by dot, but not in a jump", async () 
   fades.settle();
   pass(1100);
   gates.update(here, at, 1);
+  // Even without a preview the first draw cannot finish the whole ring.
+  await Promise.resolve();
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => ++now);
+  try {
+    gates.update(here, at, 1);
+    expect(root()).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
   // Its shaders are made first, a step in each picture.
   for (let i = 0; i < 900 && !root()?.isEnabled(); i++) {
     await Promise.resolve();

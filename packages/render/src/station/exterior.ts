@@ -1345,7 +1345,7 @@ export function createStationExteriors(
         if (!kept.has(id)) compiling.delete(id);
       for (const id of arriving) if (!kept.has(id)) arriving.delete(id);
       const until =
-        travelling || arriving.size
+        travelling || arriving.size || options.fadeInMs
           ? performance.now() + BUILD_SLICE_MS
           : Infinity;
       for (const [id, old] of entries)
@@ -1359,7 +1359,9 @@ export function createStationExteriors(
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
         retire(left.shift()!.own);
       if (retiring.length) release(Math.min(until, performance.now() + 1));
-      if (travelling)
+      // An ordinary visibility row can arrive after the jump clock clears,
+      // or just before charge. A live exterior still has to share the frame.
+      if (travelling || options.fadeInMs)
         for (const pose of stations)
           if (!entries.get(pose.id)?.built && !UNDRAWN_PLANS.has(pose.planId))
             arriving.add(pose.id);

@@ -731,14 +731,18 @@ export function createJumpGates(
         changed = true;
       }
       if (!kit || disposed) return changed;
+      // Live gates can come into range without any advance notice. Share the
+      // same allowance between them, even after the preview has expired.
+      const until = performance.now() + 2;
       for (const state of near) {
         const look = gateLook(state.look);
         if (!look) continue;
         let entry = entries.get(state.id);
         if (entry?.key !== keyOf(state)) {
           if (
-            packing.has(shapeKey(state, look)) &&
-            !packAhead(state, look, kit, seconds, performance.now() + 2)
+            (fades || packing.has(shapeKey(state, look))) &&
+            (performance.now() >= until ||
+              !packAhead(state, look, kit, seconds, until))
           )
             continue;
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;

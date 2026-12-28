@@ -1009,6 +1009,8 @@ export function createSpaceEnvironment(
         // Of the picture before this one: at the end of a jump all is in place behind the walls.
         hidden: jumpCovers,
         quiet: !!options.quiet,
+        vx: options.vx,
+        vy: options.vy,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
         sun: primaryLight && {
