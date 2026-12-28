@@ -1503,7 +1503,8 @@ export function createStationExteriors(
             version.setEnabled(drawn);
             changed = true;
           }
-        if (built.rock?.show({ far, hidden: alone })) changed = true;
+        if (built.rock?.show({ far, hidden: alone, cut: !!hangar }))
+          changed = true;
         if (alone) continue;
         if (own.failing?.update(nowMs, still)) changed = true;
         if (!far) built.drift?.frame(performance.now() / 1000);
