@@ -531,9 +531,14 @@ export function createAreaFog(
       mesh.subMeshes[0]!.indexCount = slices * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
       // Without the dots a thing is before a slice or behind it. In the middle of its fog a slice would leave out
-      // half of a step before some of them, and they would show better than with the dots: so it stands where its
-      // fog begins, and nothing is ever clearer with a lower quality.
-      material.setFloat("nearer", side && !fogDots ? 0.5 : 0);
+      // half of a step before some of them, and they would show better than with the dots. So it stands that much
+      // before the middle that no more is left out than with the finest slices.
+      material.setFloat(
+        "nearer",
+        side && !fogDots
+          ? 0.5 - ((1 - Number(DOTS)) / 2) * (slices / SLICES)
+          : 0,
+      );
       material.setVector3("eye", eye);
       // Four banks and lanes to a turn of the picture. It goes on from where it is: when the size of the
       // banks changes, they grow round the ship and do not run past it. North is -z in the scene.

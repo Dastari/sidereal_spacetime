@@ -557,6 +557,13 @@ export function createRemoteCrew(
     },
   };
   all.add(self);
+  const belt = (id: string, out: Vector3) => {
+    const entry = entries.get(id);
+    if (!entry?.state.eva) return false;
+    return entry.marker
+      ? evaTetherMount(entry.marker, out, 0.8)
+      : evaTetherMount(entry.crew?.socketNodes["socket.belt"], out);
+  };
   const fireTracer = (entry: Entry) => {
     const shot = entry.state.shot;
     const crew = entry.crew;
@@ -879,13 +886,18 @@ export function createRemoteCrew(
     /** Where the line runs through its hands. */
     lineGrip: (id: string, out: Vector3) =>
       entries.get(id)?.crew?.lineGrip(out) ?? 0,
-    tetherMount(id: string, out: Vector3) {
-      const entry = entries.get(id);
-      if (!entry?.state.eva || entry.leaving) return false;
-      return entry.marker
-        ? evaTetherMount(entry.marker, out, 0.8)
-        : evaTetherMount(entry.crew?.socketNodes["socket.belt"], out);
+    /** For the line of somebody in a suit who comes into view or goes out of it. */
+    linePerson: {
+      comes(id: string) {
+        const entry = entries.get(id),
+          node = entry && !entry.leaving && nodeOf(entry);
+        return !!node && !!fades?.fades(node);
+      },
+      goes: (id: string, out: Vector3) =>
+        !!entries.get(id)?.leaving && belt(id, out),
     },
+    tetherMount: (id: string, out: Vector3) =>
+      !entries.get(id)?.leaving && belt(id, out),
     tracerMeshes(): AbstractMesh[] {
       return tracers.map((t) => t.mesh);
     },
