@@ -773,20 +773,24 @@ export async function loadAuthoredStudy(
           const pooled = options.reuseSources
             ? original.clone(original.name)
             : original;
-          if (options.reuseSources) {
-            prepareShipGlass(pooled);
-            for (const texture of pooled.getActiveTextures())
-              clonedTextures.add(texture);
-          }
-          materials.set(key, pooled);
-          applySurfaceFinish(pooled, family);
-          pooled.emissiveIntensity = gameStrength;
-          if (ownedEmission)
-            pooled.metadata = {
-              ...pooled.metadata,
-              authoredAssetEmission: ownedEmission,
-            };
-          setPbrLightBudget(pooled, GAME_PBR_LIGHT_LIMIT);
+          // These paints have no consumers yet. Batch their setters on the
+          // material alone. Releasing a scene-wide block dirties every ship.
+          pooled.atomicMaterialsUpdate(() => {
+            if (options.reuseSources) {
+              prepareShipGlass(pooled);
+              for (const texture of pooled.getActiveTextures())
+                clonedTextures.add(texture);
+            }
+            materials.set(key, pooled);
+            applySurfaceFinish(pooled, family);
+            pooled.emissiveIntensity = gameStrength;
+            if (ownedEmission)
+              pooled.metadata = {
+                ...pooled.metadata,
+                authoredAssetEmission: ownedEmission,
+              };
+            setPbrLightBudget(pooled, GAME_PBR_LIGHT_LIMIT);
+          });
           return pooled;
         };
         const fresh = !materials.has(key),
