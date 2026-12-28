@@ -145,7 +145,6 @@ import {
   type DockingPanelState,
 } from "./docking-panel";
 import {
-  drawTargetHint,
   readingsRevision,
   targetRevision,
   type TargetActions,
@@ -244,6 +243,7 @@ import {
   type CanvasUIPaintMetrics,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
+import { FLY_TO_TASK, taskToFlyTo } from "./task-course";
 import {
   createTalkWindow,
   drawQuestTracker,
@@ -351,8 +351,6 @@ import {
   abilityOnKey,
   drawHelmAbilities,
   hasHelmAbilities,
-  drawSkillNote,
-  SKILL_NOTE_H,
 } from "./ability-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
@@ -1241,7 +1239,7 @@ export function createGameUI(
     }
     // The autopilot flies to what is selected. Without that, to the waypoint.
     if (on("autopilot") && !state.tactical?.active) {
-      const way = targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+      const way = flyRow();
       if (way) {
         currentActions.target!.choose(way.id);
         return true;
@@ -1286,6 +1284,11 @@ export function createGameUI(
         state.tactical.waypoint
       ) {
         tactical.togglePilot();
+        return true;
+      }
+      const toTask = on("autopilot") && flyToTask();
+      if (toTask) {
+        toTask();
         return true;
       }
     }
@@ -2150,6 +2153,14 @@ export function createGameUI(
     !inventory?.isOpen()
       ? currentActions.target?.read()
       : undefined;
+  /** What the key of the autopilot does with the selected thing. */
+  const flyRow = () =>
+    targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+  /** The same key without a selection: the way to the followed job. */
+  const flyToTask = () => {
+    const at = atHelm() && actions.courseTo ? taskToFlyTo(state) : undefined;
+    return at && (() => actions.courseTo?.(at));
+  };
   const targetHint = (): TargetHint | undefined =>
     state.hasActor &&
     state.connected &&
@@ -2520,8 +2531,12 @@ export function createGameUI(
       },
       quest: currentActions.questNotice?.(),
       gain,
-      // With nothing selected it stands where the card of the target would.
-      near: targetShown() ? near : undefined,
+      skill: state.skillNote,
+      // A phone has its own button for it, and beside the berth panel it says nothing new.
+      near:
+        targetShown() || !(ui.phone || dockingState())
+          ? near && { ...near, lasting: near.lasting || !targetShown() }
+          : undefined,
       select: selectTarget,
       quality: lastQualityHint,
       useQuality:
@@ -2923,7 +2938,7 @@ export function createGameUI(
             state.tactical.waypoint &&
             actions.autopilot
               ? tactical.togglePilot
-              : undefined,
+              : flyToTask(),
           autopilotWhy: !atHelm()
             ? undefined
             : !state.tactical?.waypoint
@@ -3372,6 +3387,9 @@ export function createGameUI(
               : lessonKeys({
                   helm: state.seated,
                   deck: state.interior,
+                  outside: !!state.eva,
+                  fly:
+                    flyRow()?.label ?? (flyToTask() ? FLY_TO_TASK : undefined),
                   call: canCall() && !phase,
                   docked: phase === "docked",
                   held: !!phase && berthHoldsShip(phase),
@@ -3531,36 +3549,6 @@ export function createGameUI(
           },
         );
       }
-      let noteAt: Rect | undefined;
-      // At the helm it stands above the row of skills, once that is drawn.
-      const besideSkills =
-        !!helm &&
-        !!state.shipHud &&
-        !inventory?.isOpen() &&
-        hasHelmAbilities(abilities());
-      if (state.skillNote && !talk && !menu && !besideSkills) {
-        // Above the action bar, and above whatever stands there already.
-        let bottom = bar.y - 6;
-        const left = Math.max(12, bar.x),
-          width = Math.min(w - left - 12, 420);
-        for (const r of [
-          status,
-          offered,
-          vaulting && vault,
-          tipAt,
-          // The weapon, or the medkit in its place.
-          showCombat && weapon,
-        ])
-          if (
-            r &&
-            r.x < left + width &&
-            r.x + r.w > left &&
-            r.y < bottom &&
-            r.y + r.h > bottom - SKILL_NOTE_H
-          )
-            bottom = Math.min(bottom, r.y - 6);
-        noteAt = drawSkillNote(ui, left, bottom, state.skillNote);
-      }
       // The tooltip beside the object and the bars come first: a remark gives
       // way to them and stays clear of other people's faces.
       const faceRects = (actions.faces?.() ?? []).map(({ x, y, h }) =>
@@ -3575,7 +3563,6 @@ export function createGameUI(
             ...(tipAt ? [tipAt] : []),
             ...(vaulting ? [vault] : []),
             ...(offered ? [offered] : []),
-            ...(noteAt ? [noteAt] : []),
             ...(details ? [details] : []),
             ...faceRects,
             ...placedBubbles,
@@ -3822,24 +3809,6 @@ export function createGameUI(
         actions.docking,
         change,
       );
-    // With something else selected the line at the top says it.
-    const hint =
-      berthPanel || comms.isOpen() || targetShown() ? undefined : targetHint();
-    const left = low?.x ?? 12;
-    if (hint && leftTop + 44 < status.y) {
-      const window = state.objectDetails && objectDetails?.bounds(),
-        x =
-          !low && window && window.x < 200 && window.y < leftTop + 44
-            ? window.x + window.w + 10
-            : left;
-      if (w - x > 120)
-        berthPanel = drawTargetHint(
-          ui,
-          { x, y: leftTop, w: w - x - 12 },
-          hint,
-          () => selectTarget(hint.id),
-        );
-    }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
     const navX = low?.x ?? (w >= status.x + status.w + 292 ? w - 280 : 18);
@@ -4374,14 +4343,6 @@ export function createGameUI(
           atHelm() ? actions.useAbility : undefined,
         );
         if (row) instruments.push(row);
-        // Also for a pilot without such keys, who joined somebody else.
-        if (state.skillNote)
-          drawSkillNote(
-            ui,
-            row?.x ?? helm.weapons.x,
-            (row?.y ?? over + 6) - 6,
-            state.skillNote,
-          );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);

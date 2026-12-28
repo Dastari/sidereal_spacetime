@@ -109,6 +109,11 @@ it("shows the keys of the moment under the first job, and under nothing else", (
     lessonKeys({ helm: true, deck: false, ...more }).map(([, what]) => what);
   expect(does({ call: true })).toContain("Call the station");
   expect(does({})).not.toContain("Call the station");
+  // Far away the autopilot is the first thing to know.
+  expect(does({ fly: "Fly there", call: true }).slice(0, 2)).toEqual([
+    "Fly there",
+    "Call the station",
+  ]);
   // At the berth nothing is left to fly.
   expect(does({ docked: true, held: true })).toEqual(["Leave the helm"]);
   // Docking control lets go at any flight key, so they are not named while it flies.

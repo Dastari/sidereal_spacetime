@@ -97,6 +97,38 @@ function standing(
   }
 }
 
+/** A corner sofa stands on two strips of floor: nothing darkens the free corner between them. */
+const CORNER_SOFA = "prop.props_lounge.sofa_l",
+  CORNER_SEAT_M = 1;
+export function cornerFeet(s: Surface, points: readonly number[]): Surface[] {
+  const { x0, x1, z0, z1 } = s,
+    [mx, mz] = [x0 + CORNER_SEAT_M, z0 + CORNER_SEAT_M],
+    [nx, nz] = [x1 - CORNER_SEAT_M, z1 - CORNER_SEAT_M];
+  if (nx - x0 < 0.2 || nz - z0 < 0.2) return [s];
+  for (const [low, near] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ]) {
+    let taken = false;
+    for (let i = 0; i < points.length && !taken; i += 2)
+      taken =
+        (low ? points[i]! < nx - 0.1 : points[i]! > mx + 0.1) &&
+        (near ? points[i + 1]! < nz - 0.1 : points[i + 1]! > mz + 0.1);
+    if (!taken)
+      return [
+        { ...s, ...(low ? { x0: nx } : { x1: mx }) },
+        {
+          ...s,
+          ...(near ? { z0: nz } : { z1: mz }),
+          ...(low ? { x1: nx } : { x0: mx }),
+        },
+      ];
+  }
+  return [s];
+}
+
 export function bindCabinLens(
   mesh: Mesh,
   material: PBRMaterial,
@@ -136,6 +168,8 @@ export function bakeOrbitalDeckLighting(
     : undefined;
   const slots = SHIP_THEMES[theme].slots;
   const surfaces = new Map<string, Surface>();
+  /** Floor points of the corner sofas, by object. */
+  const corners = new Map<string, number[]>();
   const lamps: Lamp[] = [...(cabin?.lamps ?? [])];
   // Identify the inside of every fitted hull plate in the same coordinate
   // system as its clipped vertices. The outside shares both lamp materials.
@@ -280,6 +314,12 @@ export function bakeOrbitalDeckLighting(
                 : 0.65,
         });
       }
+      if (r.piece === CORNER_SOFA) {
+        const points = corners.get(r.object) ?? [];
+        corners.set(r.object, points);
+        for (let j = r.indexStart; j < r.indexStart + r.indexCount; j++)
+          points.push(pos[idx[j] * 3], pos[idx[j] * 3 + 2]);
+      }
       if (y0 > floor + 0.19) continue;
       const old = surfaces.get(r.object);
       if (old) {
@@ -294,6 +334,14 @@ export function bakeOrbitalDeckLighting(
       bindCabinLens(mesh, mesh.material, cabin.controls, theme);
       register(mesh, cabinSide);
     }
+  }
+  for (const [object, points] of corners) {
+    const s = surfaces.get(object);
+    if (!s) continue;
+    surfaces.delete(object);
+    cornerFeet(s, points).forEach((part, i) =>
+      surfaces.set(`${object}:${i}`, part),
+    );
   }
   const bins = new Map<number, { lights: Lamp[]; solids: Surface[] }>();
   const key = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);

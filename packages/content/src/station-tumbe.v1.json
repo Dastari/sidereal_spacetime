@@ -102,7 +102,7 @@
       "rect": [0, 4, 10, 16],
       "kind": "room",
       "district": "market",
-      "name": "Trader",
+      "name": "Fuel and stores",
       "code": "2-M2",
       "access": "public",
       "storeys": 1

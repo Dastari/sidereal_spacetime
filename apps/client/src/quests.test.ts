@@ -292,6 +292,15 @@ it("says a step that is done one time, with what comes next, and never what it f
     title: "Quest done",
     detail: "Quest gone",
   });
+  expect(quests.notice()?.failed).toBeFalsy();
+  // One that went wrong never wears the sign of a success (#2528).
+  rows = [first!, { ...gone!, state: "active" }, given!];
+  quests.read();
+  rows = [first!, { ...gone!, state: "failed" }, given!];
+  quests.read();
+  expect(quests.notice()).toMatchObject({
+    ...{ title: "Quest failed", detail: "Quest gone", failed: true },
+  });
   quests.open(() => {});
   log.abandon("given");
   const last = quests.notice();

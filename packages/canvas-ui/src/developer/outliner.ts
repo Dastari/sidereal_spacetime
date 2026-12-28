@@ -77,7 +77,7 @@ export function createDeveloperOutliner(
     draw(r: Rect, p: DeveloperOutlinerProps) {
       const body = drawDeveloperPanel(ui, id, r, {
         title: p.title ?? "World",
-        detail: `${p.total} things`,
+        detail: `${p.total} ${p.total === 1 ? "thing" : "things"}`,
         icon: p.icon ?? "layers",
       });
       const used = drawSearchBox(ui, id + "-filter", body, {

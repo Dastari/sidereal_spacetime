@@ -360,6 +360,14 @@ export function attachScreens(
       place.keep?.(rooms);
       return feeds.frame(wanted, performance.now(), held) || changed;
     },
+    /** The large part of a glass has the picture of this camera on it now. */
+    pictured(id: string, camera: string | undefined): boolean {
+      const own = shown.get(id);
+      return !!own?.slots.some(
+        ({ displayed, state }, i) =>
+          own.screen.slots[i]!.main && state === "live" && displayed === camera,
+      );
+    },
     stats: feeds.stats,
     dispose() {
       for (const own of [...shown.values()]) remove(own);

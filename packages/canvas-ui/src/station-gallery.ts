@@ -1,3 +1,8 @@
+import {
+  createRepairWindow,
+  type RepairDeskView,
+  type StationRepair,
+} from "./station-repair";
 /** Gallery samples of the station screens. Nothing is sent. */
 import { drawSlotPlan } from "./slot-plan";
 import type { Rect } from "./layout";
@@ -17,7 +22,6 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawActionRows } from "./kit/overlays/action-tip";
 import { drawCommsRows, type CommsContact } from "./comms-window";
 import {
-  drawTargetHint,
   drawTargetKind,
   drawTargetNote,
   drawTargetReadings,
@@ -61,7 +65,7 @@ const REWARD = {
 const quest = {
   level: 1,
   giver: "Ahmed Marrero",
-  place: "Orion Crest supplies",
+  place: "Orion Crest stores",
   parts: [],
   reward: REWARD,
   tracked: true,
@@ -941,17 +945,6 @@ const target: KitPage = {
               });
             },
           })),
-          {
-            label: "Near a place that is not selected",
-            height: 44,
-            draw: (r: Rect) =>
-              void drawTargetHint(
-                ui,
-                r,
-                { id: "", name: "Bise", text: "Close enough to jump" },
-                () => {},
-              ),
-          },
         ],
         308,
       ),
@@ -998,7 +991,48 @@ const comms: KitPage = {
         308,
       ),
 };
+const MEND: StationRepair = {
+  ...{ stationId: "keystone", stationName: "Keystone", seconds: 250 },
+  ...{ repairs: 9, possible: 9, possibleCredits: 1840 },
+  ...{ affordable: 9, credits: 1840, short: [] },
+  goods: [{ name: "alloy sheet", quantity: 86 }],
+};
+const bench: KitPage = {
+  id: "bench-repair",
+  title: "Repair at the workbench",
+  create(ui) {
+    const view = (more: Partial<RepairDeskView>) =>
+      createRepairWindow(
+        () => ({
+          ...{ ship: "Wren", connected: true, pending: false },
+          ...more,
+        }),
+        { pay: () => {}, close: () => {} },
+      ).paint;
+    const [damaged, busy, whole] = [
+      view({ offer: MEND }),
+      view({ working: true }),
+      view({}),
+    ];
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "A damaged ship",
+            height: 190,
+            draw: (r) => void damaged(ui, r),
+          },
+          { label: "Paid", height: 60, draw: (r) => void busy(ui, r) },
+          { label: "A whole ship", height: 60, draw: (r) => void whole(ui, r) },
+        ],
+        420,
+      );
+  },
+};
 export const pages: readonly KitPage[] = [
+  bench,
   drones,
   arenaPrizes,
   research,

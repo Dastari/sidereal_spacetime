@@ -837,6 +837,7 @@ export function createMountEffects(scene: Scene) {
     shieldNear(event.activatedMicros, endX, endZ);
   function landMissile(event: OrdnanceImpactEvent, dx: number, dz: number) {
     const { x, y } = event,
+      down = event.payload === "intercept",
       field = shieldNear(event.impactMicros, x, -y),
       shield = field && shieldTint(field.strength);
     hits.add(
@@ -844,8 +845,14 @@ export function createMountEffects(scene: Scene) {
         kind:
           event.payload === "emp" || event.payload === "cluster"
             ? event.payload
-            : "blast",
-        ...{ x, z: -y, y: 3.6, dx, dz, size: Math.max(2, event.radiusM) },
+            : down
+              ? "downed"
+              : "blast",
+        ...{ x, z: -y, y: 3.6 },
+        // Its pieces fly on, those of a burst fly back.
+        ...(down
+          ? { dx: -dx, dz: -dz, size: 1 }
+          : { dx, dz, size: Math.max(2, event.radiusM) }),
         shield,
         struck: field
           ? undefined

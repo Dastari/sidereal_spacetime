@@ -11,6 +11,8 @@ interface Passing {
   readonly title: string;
   readonly detail: string;
   readonly until: number;
+  /** It ended badly: no tick, and not in green. */
+  readonly failed?: boolean;
 }
 export interface MessageSources {
   readonly connection?: string;
@@ -33,9 +35,11 @@ export interface MessageSources {
     readonly read?: () => void;
     readonly map?: Message["action"];
   };
+  /** What a skill that runs does now, or what somebody else's does for the player. */
+  readonly skill?: string;
   readonly quest?: Passing;
   readonly gain?: Passing;
-  /** A place that is near while something else is selected. */
+  /** A place that is near and not selected. */
   readonly near?: TargetHint;
   readonly select?: (id: string) => void;
   /** A lower quality that would run better here. */
@@ -61,18 +65,30 @@ export function gameMessages(s: MessageSources): Message[] {
     });
   if (s.rescue) {
     const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
+    const stranded = s.rescue.tow === "offer" ? s.rescue.stranded : undefined;
     out.push({
-      ...(s.rescue.air
-        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
-        : ({
-            id: "rescue",
-            icon: "oxygen",
-            rank: 2,
-            folds: true,
-            tone: "warning",
-          } as const)),
-      title: s.rescue.air ? text.title : "No air aboard",
-      text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
+      ...(stranded
+        ? ({
+            ...{ id: "stranded:" + stranded, icon: "warning", rank: 2 },
+            ...{ folds: true, tone: "warning" },
+          } as const)
+        : s.rescue.air
+          ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+          : ({
+              id: "rescue",
+              icon: "oxygen",
+              rank: 2,
+              folds: true,
+              tone: "warning",
+            } as const)),
+      title: stranded ?? (s.rescue.air ? text.title : "No air aboard"),
+      text:
+        text.tow ??
+        (stranded
+          ? "The ship cannot fly"
+          : s.rescue.suit
+            ? "Your suit holds"
+            : undefined),
       action:
         s.rescue.tow === "offer" && s.callTow
           ? {
@@ -96,6 +112,12 @@ export function gameMessages(s: MessageSources): Message[] {
       ...{ title, text: short ?? advice, advice, ...more },
     });
   }
+  if (s.skill)
+    out.push({
+      // The same skill with other figures is no other message.
+      id: "skill:" + s.skill.replace(/[\d.,]+/g, "#"),
+      ...{ icon: "star", text: s.skill, folds: true },
+    });
   if (s.attack) {
     const { id, name, startedMs, read, map } = s.attack;
     out.push({
@@ -114,6 +136,7 @@ export function gameMessages(s: MessageSources): Message[] {
     said &&
     out.push({
       ...{ id: `${kind}:${said.until}`, icon, tone },
+      ...(said.failed && { icon: "close", tone: "danger" }),
       ...{ title: said.title, text: said.detail || undefined },
       ...{ event: true, seconds: NEWS_S },
     });

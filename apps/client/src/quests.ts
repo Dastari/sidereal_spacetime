@@ -197,6 +197,7 @@ export interface QuestNotice {
   readonly title: string;
   readonly detail: string;
   readonly until: number;
+  readonly failed?: boolean;
 }
 
 /** Near enough to have talked, and far enough to have walked on. */
@@ -344,8 +345,11 @@ export function createQuests(host: QuestHost) {
     };
   }
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
-  const say = (title: string, detail: string) =>
-    (notice = { title, detail, until: performance.now() + NOTICE_MS });
+  const say = (title: string, detail: string, failed = false) =>
+    (notice = {
+      ...{ title, detail, until: performance.now() + NOTICE_MS },
+      ...(failed && { failed }),
+    });
   /** A step that is done, a quest that begins and one that ends by itself are said one time, and what
    * was paid for one that was handed in. */
   function tell(now: readonly Row[]) {
@@ -371,7 +375,8 @@ export function createQuests(host: QuestHost) {
       if (told.has(id) || givenUp.delete(id)) continue;
       // Without a row it is not over: the server does not show it for now.
       const over = now.find((row) => row.questId === id);
-      if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
+      if (over && going(over)) say("Quest failed", was.name, true);
+      else if (over) say("Quest done", was.name);
       else if (was.ready) {
         paidBy = was.giver;
         if (was.paid) say(was.paid.title, was.paid.detail);

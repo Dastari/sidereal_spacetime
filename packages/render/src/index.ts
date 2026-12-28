@@ -323,6 +323,7 @@ import {
   loadPrefabShipPresentation,
   type PrefabShipViewHandle,
 } from "./prefab-ship-presentation";
+import { restOutlines } from "./object-outline";
 import {
   createImpactFlash,
   createPrefabBeamClip,
@@ -1077,11 +1078,7 @@ async function buildWorld(
   const slowmo = Number(pageUrl?.searchParams.get("slowmo"));
   const presentationScale = slowmo > 0.02 && slowmo < 1 ? slowmo : 1;
   scene.animationTimeScale = presentationScale;
-  const transmissionLifecycle = maintainSceneTransmission(
-    scene,
-    () => debugFeatures.snapshot(),
-    () => [...lighting.globalLights, ...moldedLightRig(scene).globalLights],
-  );
+  const transmissionLifecycle = maintainSceneTransmission(scene);
   // Object selection performs one explicit click ray; camera/HUD use DOM input.
   scene.skipPointerMovePicking = true;
   scene.skipPointerDownPicking = true;
@@ -2914,7 +2911,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
     () => drawMeshCandidates.materialUses(),
-    () => drawMeshCandidates.materialUseScan(),
+    (hidden) => drawMeshCandidates.materialUseScan(hidden),
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
@@ -3636,6 +3633,7 @@ async function buildWorld(
     const clearM = freePose
       ? 0
       : (pageScreens()?.aim(camera, dt, state.reducedMotion) ?? 0);
+    restOutlines(scene, clearM > 0);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
@@ -5391,6 +5389,8 @@ async function buildWorld(
         gpu: stats?.gpuFrameMs,
       };
     },
+    /** Pictures a second of the cameras on screens. 0: they stand still. */
+    cameraRate: () => renderQuality.cameras,
     getGraphicsSettings() {
       return graphics.snapshot();
     },
@@ -5598,6 +5598,12 @@ async function buildWorld(
     },
     /** Pages on screens are around the player now. */
     hasPageScreens: () => !!pageScreens()?.stats().screens,
+    /** A camera page in use has the picture of this camera behind it. */
+    cameraPictured: (id: string, camera: string | undefined) =>
+      (stationVessel ? stationVessel.screens : shipScreens).pictured(
+        id,
+        camera,
+      ),
     /** So many pixels of the page in the browser is a glass high. */
     pageScreenHigh: (id: string) =>
       (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
