@@ -429,6 +429,13 @@ export async function arenaSmoke(
 
     put(p.actor().id, 110, 47.5);
     await wait(() => !!boardOf(p)?.usable, "console in reach");
+    await wait(
+      () =>
+        !box(rack) &&
+        !p.c.db.ownReachableCargoItems.id.find(hung.id) &&
+        p.c.db.visibleRackSlots.count() === 0n,
+      "outside the armoury the rack, its contents and slot changes are gone",
+    );
     await p.c.reducers.spawnDrones({ ...order, count: 2, behaviour: "hunt" });
     put(p.actor().id, 150, 24);
     await wait(() => p.c.db.visibleDrones.count() === 2n, "drones in view");
@@ -584,14 +591,19 @@ async function alone() {
         (query) => operatorSql(host, database, query),
       ),
     );
-    if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
+    if (process.argv[3] !== "again")
+      await stationSmoke(client, wait, operator, (sql) =>
+        operatorSql(host, database, sql),
+      );
     console.log(
       await factorySmoke(client, wait, operator, (query) =>
         operatorSql(host, database, query),
       ),
     );
   } else if (process.argv[2] === "short") {
-    await stationSmoke(client, wait, operator);
+    await stationSmoke(client, wait, operator, (sql) =>
+      operatorSql(host, database, sql),
+    );
     console.log(await arenaSmoke(client, wait, operator, put));
     console.log(await goods());
     const { watchSmoke } = await import("./watch-smoke");

@@ -35,6 +35,14 @@ import type { FogMotion } from "./quality-presets";
 export const RENDER_QUALITY_DEFAULTS = QUALITY.high;
 export const RENDER_SCALE_RANGE = [0.5, 1.5] as const;
 
+/** Furniture geometry is chosen when a deck loads. Both F3 and the builder
+ * must agree when there is no override. Bench runs always set an explicit arm. */
+export const MERGE_FURNITURE_BY_DEFAULT = false;
+export function mergeFurniture(query: URLSearchParams) {
+  const value = query.get("chunks");
+  return value === null ? MERGE_FURNITURE_BY_DEFAULT : value === "1";
+}
+
 export const RENDER_QUALITY_STORAGE_KEY = "sidereal.renderQuality.v1";
 
 type Store = Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;

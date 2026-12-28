@@ -168,6 +168,7 @@ function fixture() {
       beginPath: noop,
       measureText: (text: string) => ({ width: text.length * 7 }),
       createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
     },
     {
       get: (o, k) => Reflect.get(o, k) ?? noop,
@@ -299,8 +300,8 @@ test("the bar under the open bag shows a learned skill on its key, not a lock", 
   );
   // Only shown: skills are not used while the bag is open.
   expect(hit("ability-foot-0")).toMatchObject({ disabled: true });
-  expect(ui.hits.some((h) => h.id === "tool-5")).toBe(false);
-  expect(hit("tool-6").disabled).toBe(true);
+  // A place without a skill cannot take an item, so the bar does not show it.
+  expect(ui.hits.some((h) => /^tool-[5-7]$/.test(h.id))).toBe(false);
 });
 
 test("click picks up without a mutation; context menu equips through authority", () => {

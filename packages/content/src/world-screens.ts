@@ -9,7 +9,7 @@ import { UNIQUE_FACTIONS, type UniqueFaction } from "./faction-uniques";
 
 /** Looks of the interface on a screen: one for each faction, and plain ones. */
 export type ScreenTheme =
-  UniqueFaction | "plain" | "amber" | "medical" | "market";
+  UniqueFaction | "plain" | "amber" | "medical" | "market" | "works" | "trade";
 
 /** The look of a screen or a sign: that of its room where the room has one, that
  * of whoever runs it, or that of the station. A single device may still differ. */

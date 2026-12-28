@@ -23,7 +23,10 @@ import {
   type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { padRect } from "@sidereal/sim/station-pad";
-import { wallPrintsOf, wallPrintSteps } from "@sidereal/sim/station-wall-signs";
+import {
+  type WallPrint,
+  wallPrintSteps,
+} from "@sidereal/sim/station-wall-signs";
 import {
   createStationFurniture,
   type StationFurniture,
@@ -300,6 +303,7 @@ export function stationSideOfWall(
 function flatOnWall(
   { plan, furnish }: CompiledStation,
   room: { id: string; wing: string },
+  prints: readonly WallPrint[],
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
@@ -318,9 +322,7 @@ function flatOnWall(
       : [];
   };
   return [
-    ...wallPrintsOf(plan, furnish)
-      .filter((print) => print.room === room.id)
-      .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
+    ...prints.flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
     ...stationDrawRows(furnish, room.id).flatMap(([piece, x, y]) => {
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
       return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
@@ -435,7 +437,10 @@ export function* stationRoomSteps(
   node.parent = parent;
   node.position.y = layout.elevationM;
   yield node;
-  yield* pausing(node, wallPrintSteps(plan, station.furnish));
+  const prints = yield* pausing(
+    node,
+    wallPrintSteps(plan, station.furnish, roomId),
+  );
   let triangles = 0;
   const walls: LampWall[] = [];
   for (const side of layout.sides)
@@ -582,14 +587,17 @@ export function* stationRoomSteps(
           w: Math.hypot(b[0] - a[0], b[1] - a[1]),
           d: Math.hypot(d[0] - a[0], d[1] - a[1]),
         };
-      if (worn)
+      if (worn) {
+        const { landing } = padOfFloor(plan, roomId, a, b, d);
+        if (landing) pieces.landing?.(sink, { landing, far });
         pieces.worn!.floor(sink, {
           ...size,
           grate: room.mood!.floor === "grate",
+          landing,
           seed: look(a).seed,
           far,
         });
-      else
+      } else
         pieces.floor(sink, {
           ...size,
           bay: room.kind === "bay",
@@ -848,7 +856,7 @@ export function* stationRoomSteps(
           height,
           low,
           outer: wall.kind === "hull",
-          plain: flatOnWall(station, room, side, from, length),
+          plain: flatOnWall(station, room, prints, side, from, length),
           behind: behindFurniture(station, room, side, from, length),
           far,
           ...look(from),

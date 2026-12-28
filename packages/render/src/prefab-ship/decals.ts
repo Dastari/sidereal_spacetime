@@ -178,18 +178,26 @@ function buildAtlasedDecals(
   theme: ShipThemeId,
   authored: boolean,
   layered: boolean,
+  outside: boolean,
 ): DecalHandle[] {
   const byView = new Map<
-    DecalPlacement["view"],
+    string,
     { decal: DecalPlacement; text: string | null; th: number }[]
   >();
   for (const d of dressed.decals) {
     const text = decalText(d, dressed, theme);
     if (text === undefined) continue;
     const th = decalHeight(d);
-    const list = byView.get(d.view) ?? [];
+    // Of a ship seen from outside: all its marks, and those that a name of its own replaces.
+    const sheet =
+        !outside || d.view === "deck"
+          ? d.view
+          : d.kind === "name"
+            ? "name"
+            : "marks",
+      list = byView.get(sheet) ?? [];
     list.push({ decal: d, text, th });
-    byView.set(d.view, list);
+    byView.set(sheet, list);
   }
   const out: DecalHandle[] = [];
   for (const [view, items] of byView) {
@@ -284,6 +292,8 @@ function buildAtlasedDecals(
     mesh.parent = parent;
     mesh.isPickable = false;
     setMeshRole(mesh, "hull");
+    if (outside && view === "name")
+      mesh.metadata = { ...mesh.metadata, nameMark: true };
     const handle: DecalHandle = {
       mesh,
       decal: slots[0].decal,
@@ -300,7 +310,8 @@ function buildAtlasedDecals(
 }
 
 /** Build decal quads (parented to the prefab-frame node). When `atlas` is true,
- * decals sharing a view tag pack into one DynamicTexture, material and mesh. */
+ * decals sharing a view tag pack into one DynamicTexture, material and mesh. For a
+ * ship that is only seen from "outside" all names share one and all others another. */
 export function buildDecals(
   scene: Scene,
   parent: TransformNode,
@@ -308,10 +319,18 @@ export function buildDecals(
   theme: ShipThemeId,
   authored: boolean,
   layered = false,
-  atlas = false,
+  atlas: boolean | "outside" = false,
 ): DecalHandle[] {
   if (atlas)
-    return buildAtlasedDecals(scene, parent, dressed, theme, authored, layered);
+    return buildAtlasedDecals(
+      scene,
+      parent,
+      dressed,
+      theme,
+      authored,
+      layered,
+      atlas === "outside",
+    );
   const out: DecalHandle[] = [];
   dressed.decals.forEach((d, i) => {
     const text = decalText(d, dressed, theme);

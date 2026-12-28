@@ -236,3 +236,28 @@ test("an idle drive asks for the thin vapour variant without leaving any copies 
   expect(visible.hasThinInstances).toBe(false);
   expect(visible.isEnabled()).toBe(false);
 });
+
+test("what is only for later waits after a change of view, and goes on at once when the airlock needs it", async () => {
+  const { scene, root, visible } = fixture(),
+    { built, meshes, next } = newShaders(root, visible, ["hull", "crane"]);
+  let rank: "background" | "next" = "background",
+    pictures = 0;
+  shaderBudget(scene).hold(true, false);
+  await buildShadersAhead(
+    meshes,
+    async () => {
+      next();
+      if (++pictures === 40) {
+        expect(built.size).toBe(0);
+        rank = "next";
+      }
+    },
+    () => true,
+    false,
+    false,
+    () => rank,
+  );
+  expect(built.size).toBe(2);
+  // One in a picture, also then.
+  expect(pictures).toBe(41);
+});

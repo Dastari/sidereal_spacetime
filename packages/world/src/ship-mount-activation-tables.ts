@@ -34,6 +34,12 @@ export const shipMountTrace = table(
   traceFields,
 );
 export const mountTraceProjection = t.row("ShipMountTraceStatus", traceFields);
+/** A shot of the own ship with the barrel it came from. */
+export const ownShotProjection = t.row("OwnShipShot", {
+  ...traceFields,
+  component: t.string(),
+  barrelMask: t.u8(),
+});
 export const shipDefense = table(
   {
     name: "ship_defense",
@@ -51,6 +57,16 @@ export const shipDefense = table(
     updatedMicros: t.u64(),
     heading: t.f64(),
     status: t.string(),
+    lastDamage: t.u32(),
+    shotsLeft: t.i32(),
+  },
+);
+/** What the last shot of a ship did. Not in `ship_defense`: every list that asks who attacks this ship
+ * reads that one, and ran again with each shot. */
+export const shipLastShot = table(
+  { name: "ship_last_shot" },
+  {
+    shipId: t.string().primaryKey(),
     lastDamage: t.u32(),
     shotsLeft: t.i32(),
   },

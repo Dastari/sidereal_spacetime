@@ -11,7 +11,7 @@ import {
 } from "@sidereal/sim/station-airlock";
 import { rotate, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { berthFrame, stationToWorld } from "@sidereal/sim/station-docking";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 
 interface StationRow {
   stationId: string;
@@ -83,18 +83,16 @@ export function stationAirlockAction(input: {
   if (body) {
     const at = hatchOutside(input.stations, body);
     if (!at) return;
-    const { row, hatch } = at,
-      station = hostedStation(row),
+    const { row, hatch, plan } = at,
       use = hatches.use(row.stationId, hatch.id),
       phase = hatches.phase(row.stationId, hatch.id);
-    if (!station) return;
     // A ship that is there has its own way in, by its door button.
     if (use === "ship") return;
     return {
       stationId: row.stationId,
       hatchId: hatch.id,
       label: actionText("Go into", row.name),
-      at: stationToWorld(row, berthFrame(station.plan, hatch).at),
+      at: stationToWorld(row, berthFrame(plan, hatch).at),
       refusal:
         use !== "free"
           ? USED[use]
@@ -105,7 +103,7 @@ export function stationAirlockAction(input: {
               : undefined,
     };
   }
-  const plan = here && hostedStation(here.station)?.plan,
+  const plan = here && planOf(here.station),
     found = plan && hatchFromInside(plan, here);
   if (!found) return;
   const { station } = here,
@@ -138,9 +136,9 @@ export function stationAirlockAction(input: {
 
 function hatchOutside(stations: Iterable<StationRow>, body: Outside) {
   for (const row of stations) {
-    const plan = row.systemId === body.systemId && hostedStation(row)?.plan,
+    const plan = row.systemId === body.systemId && planOf(row),
       hatch = plan && hatchFromOutside(plan, row, body);
-    if (hatch) return { row, hatch };
+    if (hatch) return { row, hatch, plan };
   }
   return;
 }
@@ -157,7 +155,7 @@ export function airlockCycleNow(input: {
     const found = hatchOutside(input.stations, body);
     at = found && { stationId: found.row.stationId, hatch: found.hatch };
   } else if (here) {
-    const plan = hostedStation(here.station)?.plan,
+    const plan = planOf(here.station),
       found = plan && hatchFromInside(plan, here);
     at =
       found?.place === "chamber"
@@ -193,7 +191,7 @@ function airlocksFrom(
   hatches: HatchesNow,
 ) {
   return [...stations].flatMap((row) => {
-    const plan = row.systemId === body.systemId && hostedStation(row)?.plan;
+    const plan = row.systemId === body.systemId && planOf(row);
     if (!plan) return [];
     const free = stationHatches(plan).filter(
       ({ id }) => hatches.use(row.stationId, id) === "free",

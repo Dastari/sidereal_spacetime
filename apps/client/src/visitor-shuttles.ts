@@ -25,10 +25,7 @@ import {
   type ShuttleVisit,
   type ShuttleWay,
 } from "@sidereal/sim/station-shuttles";
-import {
-  hostedStation,
-  type CompiledStation,
-} from "@sidereal/sim/station-structure";
+import type { StationPlan } from "@sidereal/content/station-plan";
 import { around } from "./station-near";
 
 type Db = DbConnection["db"];
@@ -46,7 +43,7 @@ const SOME_RADIUS_M = 20;
 
 export interface ShuttleNow {
   stationId: string;
-  station: CompiledStation;
+  plan: StationPlan;
   visit: ShuttleVisit;
   clock: ShuttleClock;
   way: ShuttleWay;
@@ -56,11 +53,11 @@ export interface ShuttleNow {
 /** Where it is at a moment of the shared clock, and how the gate holds it. Its engines rest while it
  * waits. */
 export function shuttlePoseAt(
-  { station, visit, clock, way, leftMs }: ShuttleNow,
+  { plan, visit, clock, way, leftMs }: ShuttleNow,
   sharedMs: number,
 ) {
   const { ownMs, rate } = shuttleTime(clock, sharedMs),
-    pose = shuttlePose(station.plan, visit, ownMs, leftMs, way);
+    pose = shuttlePose(plan, visit, ownMs, leftMs, way);
   return pose && { ...pose, thrust: pose.thrust * rate };
 }
 export const shuttlePhaseAt = (
@@ -100,7 +97,7 @@ function shipsAround(
 
 /** One look of a shuttle at what is before it. */
 function flies(one: ShuttleNow, others: InTheWay[], sharedMs: number) {
-  const { station, visit, way } = one,
+  const { plan, visit, way } = one,
     { arrivesMs, staySeconds } = visit,
     { ownMs } = shuttleTime(one.clock, sharedMs),
     t = (ownMs - arrivesMs) / 1000,
@@ -111,9 +108,9 @@ function flies(one: ShuttleNow, others: InTheWay[], sharedMs: number) {
   const inside = t >= 0 && t <= staySeconds;
   if (inside && t < staySeconds - 3) return wait(false);
   if (inside)
-    way.outM = shuttleBestWay(station.plan, visit, staySeconds + 0.01, others);
+    way.outM = shuttleBestWay(plan, visit, staySeconds + 0.01, others);
   const clear = shuttleClearFor(
-      station.plan,
+      plan,
       visit,
       inside ? staySeconds + 0.01 : t,
       others,
@@ -126,12 +123,12 @@ function flies(one: ShuttleNow, others: InTheWay[], sharedMs: number) {
 }
 /** It turns back, or goes from the gate, at once. */
 function leaves(one: ShuttleNow, others: InTheWay[], sharedMs: number) {
-  const { visit, station } = one,
+  const { visit, plan } = one,
     { ownMs } = shuttleTime(one.clock, sharedMs);
   if (ownMs < visit.arrivesMs + visit.staySeconds * 1000) {
     one.leftMs = ownMs;
     one.way.outM = shuttleBestWay(
-      station.plan,
+      plan,
       visit,
       visit.staySeconds + 0.01,
       others,
@@ -146,18 +143,18 @@ export function shuttlesNow(db: Db, sharedMs: number): readonly ShuttleNow[] {
     watches.set(db, (watch = { atMs: 0, now: [], stayAway: new Set() }));
   if (Math.abs(sharedMs - watch.atMs) < LOOK_MS) return watch.now;
   watch.atMs = sharedMs;
-  const near = around(db),
-    station = near && near.rangeM < NEAR_M && hostedStation(near.host);
-  if (!station) {
+  const near = around(db);
+  if (!near || near.rangeM >= NEAR_M) {
     watch.now = [];
     return watch.now;
   }
-  const { stationId } = near.host,
+  const { plan } = near,
+    { stationId } = near.host,
     { stayAway } = watch,
     taken = new Set<string>();
   for (const row of db.visibleStationBerths.iter())
     if (row.stationId === stationId) taken.add(row.berthId);
-  const visits = shuttleVisits(station, sharedMs, sharedMs + LOOK_MS),
+  const visits = shuttleVisits(near, sharedMs, sharedMs + LOOK_MS),
     others = shipsAround(db, near.host),
     // One that had to wait is there longer than its visit.
     next = watch.now.filter(
@@ -167,21 +164,18 @@ export function shuttlesNow(db: Db, sharedMs: number): readonly ShuttleNow[] {
           shuttleTime(one.clock, sharedMs).ownMs < one.visit.arrivesMs),
     );
   for (const one of next)
-    if (
-      one.leftMs === undefined &&
-      shuttleGivesWay(station.plan, one.visit, taken)
-    )
+    if (one.leftMs === undefined && shuttleGivesWay(plan, one.visit, taken))
       leaves(one, others, sharedMs);
     else flies(one, others, sharedMs);
   for (const visit of visits) {
     if (watch.now.some((one) => one.visit.id === visit.id)) continue;
-    if (next.length || shuttleGivesWay(station.plan, visit, taken))
+    if (next.length || shuttleGivesWay(plan, visit, taken))
       stayAway.add(visit.id);
-    else if (!stayAway.has(visit.id) && shuttleFit(station.plan, visit)) {
+    else if (!stayAway.has(visit.id) && shuttleFit(plan, visit)) {
       const t = (sharedMs - visit.arrivesMs) / 1000,
-        aside = shuttleBestWay(station.plan, visit, t, others),
+        aside = shuttleBestWay(plan, visit, t, others),
         one = {
-          ...{ stationId, station, visit, clock: shuttleStarts(sharedMs) },
+          ...{ stationId, plan, visit, clock: shuttleStarts(sharedMs) },
           way: { inM: aside, outM: aside },
         };
       flies(one, others, sharedMs);

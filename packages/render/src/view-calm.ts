@@ -3,6 +3,13 @@ import { shaderBudget } from "./shader-budget";
 
 /** After a change of view, milliseconds without preparations for later. */
 export const HOLD_MS = 5000;
+// Even an asynchronous PBR compilation can block inside the WebGL driver
+// when Babylon checks link status. Leave the current LOD in place through
+// firing and the gaps between volleys. This never delays combat shaders.
+const afterVolley = new WeakMap<Scene, number>();
+export const deferPlanetLink = (scene: Scene, nowMs = performance.now()) =>
+  nowMs < (afterVolley.get(scene) ?? -Infinity);
+
 /** Somebody who goes through one door after another still gets some of them: after so long without a rest
  * there is one of this length. */
 export const MOST_HELD_MS = 30_000,
@@ -11,7 +18,8 @@ export const MOST_HELD_MS = 30_000,
 /**
  * A door, other clothes, going outside or in, the end of a jump, a seat: the picture has enough to do then.
  * What is only prepared for later, such as the shaders of a torn hull, waits until the player has looked
- * at the new view for some seconds. In a fight it does not wait, and goes first.
+ * at the new view for some seconds. In a fight what the fight needs does not wait, and goes first; all else
+ * that is only for later waits for a break.
  *
  * Call in each picture. `view`: any values that are others when the view is another one.
  */
@@ -36,6 +44,8 @@ export function createViewCalm(scene: Scene) {
       until = Math.min(nowMs + HOLD_MS, since + MOST_HELD_MS);
       if (until === since + MOST_HELD_MS) restUntil = until + REST_MS;
     }
-    budget.hold(nowMs < until, fighting);
+    if (fighting && !scene.getEngine().isWebGPU)
+      afterVolley.set(scene, nowMs + HOLD_MS);
+    budget.hold(fighting || nowMs < until, fighting);
   };
 }

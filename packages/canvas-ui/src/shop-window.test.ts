@@ -7,7 +7,7 @@ import {
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import type { ShipFacts } from "@sidereal/sim/ship-facts";
 import * as phone from "./phone/index";
-import { kitFixture } from "./kit/test-fixture";
+import { kitFixture, touchScreen } from "./kit/test-fixture";
 import { SAMPLE_OWN_STATION, sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
 import { affordable, buyBlock, type ShopView } from "./shop-parts";
@@ -173,6 +173,7 @@ function metalOrder(size: [number, number]) {
 }
 
 it("keeps touch presets above the delivery refusal on a sideways phone (#2141)", () => {
+  touchScreen();
   const f = metalOrder([844, 390]);
   f.ui.phone = phone;
   f.ui.phonePage = true;

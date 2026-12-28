@@ -12,7 +12,12 @@ import "@babylonjs/core/ShadersWGSL/pbr.vertex";
 import "@babylonjs/core/ShadersWGSL/pbr.fragment";
 import "@babylonjs/core/ShadersWGSL/default.vertex";
 import "@babylonjs/core/ShadersWGSL/default.fragment";
-import { definesThatMatter, NEVER_READ, ONLY_WITH } from "./shader-defines";
+import {
+  createDefineCache,
+  definesThatMatter,
+  NEVER_READ,
+  ONLY_WITH,
+} from "./shader-defines";
 import { keepShaders } from "./shader-keeping";
 
 const text = (list: string[]) => list.map((d) => `#define ${d}\n`).join("");
@@ -141,4 +146,22 @@ test("two meshes that differ in nothing the shader reads share one", () => {
   expect(lit).not.toBe(small);
   expect(build(text(["NORMAL", "UV1"]))).toBe(lit);
   engine.dispose();
+});
+
+test("repeated raw defines are sorted once, including empty results, until evicted", () => {
+  const calls: string[] = [];
+  const normalize = createDefineCache((key) => {
+    calls.push(key);
+    return definesThatMatter(key);
+  }, 2);
+  const blank = text(["MAXLIGHTCOUNT 8"]),
+    a = text(["UV1", "PBR"]),
+    b = text(["UV1", "PBR", "NORMAL"]);
+  expect(normalize(blank)).toBe("");
+  expect(normalize(blank)).toBe("");
+  expect(normalize(a)).toBe(text(["PBR", "UV1"]));
+  expect(normalize(a)).toBe(text(["PBR", "UV1"]));
+  expect(normalize(b)).toBe(text(["NORMAL", "PBR", "UV1"]));
+  expect(normalize(blank)).toBe("");
+  expect(calls).toEqual([blank, a, b, blank]);
 });

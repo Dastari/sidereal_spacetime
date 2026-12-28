@@ -503,3 +503,25 @@ test("a tank with two goods does not count the second as the first", () => {
   expect(words).toContain("14 stored");
   expect(words).toContain("Also 6 Liquid hydrogen");
 });
+
+test("a paused station smelter offers a pour, with a source and a runtime for a full tank", () => {
+  const f = kitFixture(1100, 800),
+    { bench, view } = stateSample("station-tank");
+  const window = createMachineWindow(f.ui, "m");
+  const refuel = vi.fn();
+  f.ui.draw = () =>
+    window.draw({ x: 10, y: 10, w: 860, h: 680 }, view, { refuel });
+  f.paint();
+  expect(view.stop?.title).toBe("Station tank empty");
+  expect(view.services.find((s) => s.kind === "fuel")?.gotKw).toBe(0);
+  f.click("m-refuel");
+  expect(refuel).toHaveBeenCalledOnce();
+  expect(
+    bench.view({
+      stationFuel: { remaining: 140e6, perKj: 250, capacity: 140e6 },
+    }).fuelSource,
+  ).toMatch(/140.*6 h 29 min/);
+  expect(bench.view({ aboard: false }).fuelSource).toContain(
+    "supplied by the station",
+  );
+});

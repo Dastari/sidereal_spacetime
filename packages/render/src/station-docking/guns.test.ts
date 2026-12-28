@@ -1,4 +1,5 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -59,6 +60,10 @@ it("puts a gun and its ring on every mount, and takes all of it away", async () 
   expect(guns.update(0.1, false)).toBe(false);
   // Seven arms with three weapons of three parts, ring, body and barrels.
   expect(looks()).toEqual({ idle: 63 });
+  // Their shader is that of the mesh they copy: it has to know the dots of the fade.
+  for (const mesh of scene.meshes)
+    if (mesh instanceof InstancedMesh)
+      expect(mesh.sourceMesh.metadata.appears).toBe(true);
   guns.dispose();
   expect(scene.meshes).toHaveLength(0);
   expect(scene.materials).toHaveLength(0);

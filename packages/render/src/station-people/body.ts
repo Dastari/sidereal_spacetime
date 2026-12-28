@@ -149,15 +149,18 @@ export function livingBody(
           (on?.x ?? 0) - sin * p.ahead + cos * p.right,
         aheadOf = (p: { ahead: number; right: number }) =>
           (on?.y ?? 0) + cos * p.ahead + sin * p.right;
-      root.position.set(-rightOf(act), 0, aheadOf(act));
-      root.rotation.y = HOME + (on?.facing ?? 0) + act.yaw;
+      const x = -rightOf(act),
+        z = aheadOf(act),
+        yaw = HOME + (on?.facing ?? 0) + act.yaw;
+      if (!root.position.equalsToFloats(x, 0, z)) root.position.set(x, 0, z);
+      if (root.rotation.y !== yaw) root.rotation.y = yaw;
       motion.moving = !!on?.walks;
       if (act.look) {
         Vector3.TransformCoordinatesFromFloatsToRef(
           -rightOf(act.look),
           act.look.up ?? EYES,
           aheadOf(act.look),
-          stage.computeWorldMatrix(true),
+          stage.computeWorldMatrix(!stage.isSynchronized()),
           look,
         );
         motion.lookPoint = look;

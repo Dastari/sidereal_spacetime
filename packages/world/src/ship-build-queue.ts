@@ -500,6 +500,13 @@ function sourceContainers(
     out.push({ id, isShip });
   };
   // 1. Containers on the cargo grid
+  // A new hull has no cargo grid. At home the source is the station,
+  // including its owner's docked ships, never the inventory of a visitor.
+  if (stationId && isOwnStation(db, stationId)) {
+    if (db.ownStation.shipId.find(stationId)?.characterId !== actorId)
+      return [];
+    shipId = stationId;
+  }
   for (const { container } of gridStorageOf(db, shipId))
     push(container.id, true);
   if (isOwnStation(db, shipId)) {
@@ -556,7 +563,7 @@ export function availableMaterialSources(
   };
   for (const [id, n] of Object.entries(keptWithShip(ctx, shipId)))
     add(id, "station", n);
-  if (stationId) {
+  if (stationId && !isOwnStation(ctx.db, stationId)) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
       if (
         row.stationId === stationId &&
@@ -612,7 +619,7 @@ export function availableMaterials(
   };
   for (const [id, n] of Object.entries(keptWithShip(ctx, shipId))) add(id, n);
   // Station storage counts while docked.
-  if (stationId) {
+  if (stationId && !isOwnStation(ctx.db, stationId)) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
       if (
         row.stationId === stationId &&
@@ -772,7 +779,7 @@ export function reserveAvailableMaterials(
     let left = needed - took;
     if (needed <= 0) continue;
     // 1. Station storage while docked
-    if (stationId) {
+    if (stationId && !isOwnStation(ctx.db, stationId)) {
       const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
       if (f && f.quantity > 0) {
         const take = Math.min(left, f.quantity);
@@ -1418,6 +1425,10 @@ export function returnMaterials(
   bill: Readonly<Bill>,
   origins: Readonly<Origins>,
 ) {
+  if (stationId && isOwnStation(ctx.db, stationId)) {
+    shipId = stationId;
+    stationId = "";
+  }
   if (stationId) {
     for (const [definitionId, quantity] of Object.entries(bill)) {
       if (quantity > 0)
@@ -2387,8 +2398,8 @@ export function waitForMaterial(
       // A finished machine is a few loads, so this step is done sooner (#1469).
       const { tier, itemLevel, count, fleet } = buildDronesForShip(
         ctx,
-        shipId,
-        !!liveStationId,
+        isOwnStation(ctx.db, liveStationId) ? liveStationId : shipId,
+        !!liveStationId && !isOwnStation(ctx.db, liveStationId),
       );
       steps[i] = timeStep(
         { ...s, materialBill: bill },
@@ -2458,7 +2469,7 @@ export function waitForMaterial(
       liveStationId,
       shortfall,
       true,
-      isOwnStation(ctx.db, shipId),
+      isOwnStation(ctx.db, shipId) || isOwnStation(ctx.db, liveStationId),
     );
     addBill(reserved, topUp.reserved);
     addOrigins(origins, topUp.origins);
@@ -2886,6 +2897,14 @@ export function cancelShipBuildQueue(
     fail("The anchored core is unfolding");
   // No ship stands there yet: what is built of it is taken to pieces again.
   const { all: reserved, origins } = goodsOfQueue(queue);
+  if (queue.newShipJson && isOwnStation(db, queue.stationId)) {
+    // Completed hull sections stay spent. Only unused stock is put back.
+    const used = takeLot(reserved, origins, JSON.parse(queue.spentJson));
+    fitPartBoxes(ctx, queue.stationId, used, {
+      actorId: actor.id,
+      causationId: operationId,
+    });
+  }
   const back = returnBought(ctx, actor, queue, reserved, origins);
   if (Object.keys(reserved).length) {
     giveBack(ctx, actor, shipId, queue.stationId, reserved, origins, {});

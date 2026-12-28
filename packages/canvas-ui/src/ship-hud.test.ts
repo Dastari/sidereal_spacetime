@@ -14,6 +14,7 @@ import {
   playerStatusRect,
   sidePanelRect,
 } from "./action-bar";
+import { youRect } from "./you";
 import { drawHelmStrip } from "./helm-strip";
 import * as meters from "./kit/charts/meters";
 import { kitFixture } from "./kit/test-fixture";
@@ -31,7 +32,9 @@ test("ship HUD follows view context while EVA retains character controls", () =>
 });
 test("helm stays compact and keeps the full crew status separate", () => {
   expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 111 });
-  expect(playerStatusRect(1280, 720, false)).toMatchObject({ w: 320, h: 232 });
+  // A small screen has the plate, a wide one the ring.
+  expect(playerStatusRect(960, 720, false)).toMatchObject({ w: 284, h: 232 });
+  expect(playerStatusRect(1280, 720, false)).toEqual(youRect(720));
 });
 const ship: ShipHudState = {
   flight: "Core powered",
@@ -670,7 +673,7 @@ test("stands the panel of a lift beside the quick slots, or over them", () => {
       panel: sidePanelRect(width, { interaction, bar }, 60, size),
     };
   };
-  const small = at(1280, 720),
+  const small = at(1100, 720),
     wide = at(1920, 1080);
   expect(small.panel.x).toBeLessThan(small.bar.x + small.bar.w);
   expect(small.panel.y + small.panel.h).toBeLessThan(small.bar.y);
@@ -705,4 +708,46 @@ test("the helm offers one ping and explains a missing scanner or recharge", () =
   expect(show("Needs a powered scanner").label).toContain(
     "Needs a powered scanner",
   );
+});
+test("a wide helm shows only what can be used, as rings on the same keys", () => {
+  const selectGroup = vi.fn(),
+    ping = vi.fn(),
+    kit = kitFixture(1280, 720),
+    { ui } = kit,
+    rect = shipActionRects(1280, 720, false, true).weapons,
+    state: ShipHudState = {
+      ...ship,
+      ...{ fire, incomingMissiles: 2 },
+      ping: { reason: "", readyMicros: 0n } as ShipHudState["ping"],
+      lamps: { front: true } as ShipHudState["lamps"],
+    },
+    text = vi.spyOn(ui, "text");
+  ui.draw = () =>
+    drawShipActions(
+      ui,
+      rect,
+      state,
+      { selectGroup, ping, lamps: vi.fn(), aim: "Tracking" },
+      { strength: 1, skills: [] },
+    );
+  kit.paint();
+  // Four groups hold nothing, no gun can return fire, and nothing can run dark.
+  expect(ui.hits.map((h) => h.id)).toEqual([
+    ...["fire-group-1", "fire-group-2", "ship-ping", "ship-lamp-front"],
+  ]);
+  const said = text.mock.calls.map(([words]) => words);
+  expect(said).toEqual(
+    expect.arrayContaining(["Group 1", "Tracking", "2 missiles incoming"]),
+  );
+  for (const { rect: at } of ui.hits) {
+    expect(at.x).toBeGreaterThan(rect.x);
+    expect(at.x + at.w).toBeLessThan(rect.x + rect.w);
+  }
+  kit.click("fire-group-2");
+  expect(selectGroup).toHaveBeenCalledExactlyOnceWith(2);
+  // What has to wait keeps its place and says why.
+  state.ping = { reason: "Too little charge" } as ShipHudState["ping"];
+  kit.paint();
+  expect(kit.find("ship-ping")).toMatchObject({ disabled: true });
+  expect(kit.find("ship-ping").label).toContain("Too little charge");
 });

@@ -4,7 +4,7 @@ import io
 import json
 import unittest
 
-from crowd_phases import instrument, report, summarize
+from crowd_phases import instrument, readers, report, summarize
 
 
 class CrowdPhaseTests(unittest.TestCase):
@@ -40,6 +40,11 @@ class CrowdPhaseTests(unittest.TestCase):
         a, b = (json.loads(line.removeprefix("PHASES ")) for line in output.getvalue().splitlines())
         self.assertEqual(a["phases"]["walking"]["step"], b["phases"]["walking"]["step"])
         self.assertIsNone(b["phases"]["walking"]["pilot"])
+
+    def test_readers_of_rows(self):
+        told = readers(['crowd_paths {"walking;character;find;walkFor;walkFor":3,"walking;station;walkFor":1}'], 101)
+        self.assertEqual(told["tables"], {"walking character": 3, "walking station": 1})
+        self.assertEqual(told["functions"], {"walking walkFor": 4, "walking find": 3})
 
     def test_drift_and_incomplete_samples_fail(self):
         with self.assertRaises(ValueError):

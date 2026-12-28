@@ -40,7 +40,8 @@ export function lastDisconnected(ctx: Context, logout = false): boolean {
     if (logout && admitted) movePlaces(ctx);
     else if (admitted || waiting) holdPlace(ctx, ctx.sender);
     ctx.db.areaReady?.connectionId.delete(ctx.connectionId.toHexString());
-    ctx.db.crewReady?.connectionId.delete(ctx.connectionId.toHexString());
+    ctx.db.crewReady?.connectionId.delete(id);
+    ctx.db.rosterArrival?.connectionId.delete(id);
     syncGameReadAccess(ctx.db, ctx.sender);
   }
   return !canConsume(ctx, ctx.sender);

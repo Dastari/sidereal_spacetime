@@ -827,7 +827,7 @@ export function callStationDelivery(
 }
 
 // A display is in reach on its own too, so its shop and shelf are sent then.
-export function shopsInView(ctx: ReadContext) {
+export function shopsInView(ctx: Pick<ReadContext, "db" | "sender">) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const place = actor?.connected
     ? shopPlace(ctx, actor, stationRoomInView)
@@ -924,7 +924,8 @@ export function visibleStationDeliveries(ctx: ReadContext) {
       lastRaid,
       previousRaid,
       funded,
-      captainNews: bulletin,
+      captainNews: bulletin.text,
+      captainDueMicros: bulletin.due,
       brings: JSON.stringify(cargoKinds(seen.place.plan.id, goods)),
       id,
       stationId,

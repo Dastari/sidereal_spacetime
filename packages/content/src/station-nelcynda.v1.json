@@ -489,7 +489,8 @@
       "code": "B-P1",
       "access": "staff",
       "storeys": 3,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "red", "wall": "rock" }
     },
     {
       "id": "hangar-way",
@@ -534,7 +535,8 @@
       "code": "0-V1",
       "access": "staff",
       "storeys": 1,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "red", "wall": "rock" }
     },
     {
       "id": "v-P1-1",
@@ -547,7 +549,8 @@
       "code": "1-V1",
       "access": "staff",
       "storeys": 1,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "red", "wall": "rock" }
     },
     {
       "id": "hangar-lobby-east",
@@ -596,7 +599,8 @@
       "code": "B-P2",
       "access": "staff",
       "storeys": 3,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "amber", "wall": "rock" }
     },
     {
       "id": "hangar-way-east",
@@ -641,7 +645,8 @@
       "code": "0-V1",
       "access": "staff",
       "storeys": 1,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "amber", "wall": "rock" }
     },
     {
       "id": "v-P2-1",
@@ -654,7 +659,8 @@
       "code": "1-V1",
       "access": "staff",
       "storeys": 1,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "mood": { "ambient": 0.14, "lamp": "amber", "wall": "rock" }
     },
     {
       "id": "v-hall",
@@ -1410,6 +1416,14 @@
       [-6, -72, 9, 14]
     ],
     "lamps": [
+      [-54.6, -42.5, 9.5, "red", 11],
+      [-47.4, -39.0, 11, "red", 11],
+      [-38.5, -34.4, 15.5, "red", 11],
+      [-28.9, -28.9, 17, "red", 11],
+      [-62.7, 11.6, 14, "red", 10],
+      [-54.9, 16.1, 10, "red", 10],
+      [75.2, -36.2, -11, "red", 15],
+      [67.0, -30.6, -2, "red", 13],
       [27, -48, -7, "warm", 20],
       [6, -56, -4, "red", 13],
       [22, -15, 8, "warm", 16],

@@ -68,22 +68,42 @@ export function createNameBoard(
     normals: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  marks.forEach((mark, i) => {
+  // One mesh may show several names (`buildDecals`), each of four corners.
+  const places = marks.flatMap((mark) =>
+    Array.from({ length: mark.getTotalVertices() / 4 }, (_, k) => ({
+      mark,
+      first: 4 * k,
+    })),
+  );
+  places.forEach(({ mark, first }, i) => {
     const world = mark.computeWorldMatrix(true),
       at = mark.getVerticesData(VertexBuffer.PositionKind)!,
       facing = mark.getVerticesData(VertexBuffer.NormalKind)!,
-      ink = (mark.material as PBRMaterial).albedoColor,
+      paint = mark.getVerticesData(VertexBuffer.ColorKind),
+      [r, g, b] = (mark.material as PBRMaterial).albedoColor
+        .asArray()
+        .map((c, k) => c * (paint?.[first * 4 + k] ?? 1)) as [
+        number,
+        number,
+        number,
+      ],
       corners = [0, 1, 2, 3].map((k) =>
-        Vector3.TransformCoordinates(Vector3.FromArray(at, k * 3), world),
+        Vector3.TransformCoordinates(
+          Vector3.FromArray(at, (first + k) * 3),
+          world,
+        ),
       );
     for (let k = 0; k < 4; k++) {
       positions.push(...corners[k].asArray());
       normals.push(
-        ...Vector3.TransformNormal(Vector3.FromArray(facing, k * 3), world)
+        ...Vector3.TransformNormal(
+          Vector3.FromArray(facing, (first + k) * 3),
+          world,
+        )
           .normalize()
           .asArray(),
       );
-      colors.push(ink.r, ink.g, ink.b, 1);
+      colors.push(r, g, b, 1);
     }
     aspects.push(
       Vector3.Distance(corners[0], corners[1]) /
@@ -109,7 +129,7 @@ export function createNameBoard(
   material.allowShaderHotSwapping = false;
   const mesh = new Mesh(id, scene);
   Object.assign(data, { positions, normals, colors, indices });
-  data.uvs = new Array(marks.length * 8).fill(0);
+  data.uvs = new Array(places.length * 8).fill(0);
   data.applyToMesh(mesh, true);
   mesh.hasVertexAlpha = false;
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;

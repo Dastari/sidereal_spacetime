@@ -75,7 +75,7 @@ export const SHIP_STATE_TABLES = [
   "shipWeaponCycle",
 ] as const satisfies readonly (keyof Db)[];
 /** The same, but of a moment, and some name a connection: gone without a copy. */
-const MOMENTARY = [
+export const MOMENTARY = [
   "engineVent",
   "placedGear",
   "airCache",
@@ -87,8 +87,10 @@ const MOMENTARY = [
   "pushedPart",
   "shieldFocus",
   "shieldImpact",
+  "shieldImpactDue",
   "shipAfterburner",
   "shipDefense",
+  "shipLastShot",
   "shipLoadedTubes",
   "shipMissileLock",
   "shipMountTrace",

@@ -1,6 +1,5 @@
 /** The second-hand corner of a shop (#1438). */
-import { table, t, type InferSchema, type ViewCtx } from "spacetimedb/server";
-import type world from "./index";
+import { table, t } from "spacetimedb/server";
 
 /** One piece that a player sold and that has no shelf. It keeps its id, and with it the rows of its
  * bonuses, its effects, its pin and its maker, until somebody buys it. */
@@ -29,12 +28,3 @@ export const visibleSecondHandProjection = t.row("VisibleSecondHandRow", {
   credits: t.u64(),
   soldMicros: t.i64(),
 });
-
-/** Every piece of the station: the views of rolls, effects and pins read this far down. */
-export const secondHandIds = (
-  { db }: Pick<ViewCtx<InferSchema<typeof world>>, "db">,
-  stationId: string,
-) =>
-  [...(db.stationSecondHand?.by_station.filter(stationId) ?? [])].map(
-    ({ itemId }) => itemId,
-  );

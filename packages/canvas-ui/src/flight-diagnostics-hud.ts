@@ -14,6 +14,8 @@ export function flightHudPixels(s: GameUIState) {
     x: undefined,
     y: undefined,
     eva: s.eva,
+    // As it is written: healing brings a row four times a second.
+    vitals: s.vitals && { ...s.vitals, health: Math.ceil(s.vitals.health) },
     // Only the marks at the edge read these, every frame.
     floating: undefined,
     airlocks: undefined,
@@ -97,8 +99,8 @@ export function windowPixels(s: GameUIState) {
   };
 }
 
-/** Speed, heading, fuel, power, hull, shields and what a suit has left change with nearly every
- * row in flight, and stand in one plate. What the ship does now stands in the strip of the helm:
+/** Speed, heading, fuel, power, hull, shields, your health and what a suit has left change with
+ * nearly every row in flight, and stand in one plate. (A hit changes more than the health.) What the ship does now stands in the strip of the helm:
  * its speed in transit, the way that is left, the heat of its burner. Tells which of the two is to
  * be painted again, alone. Undefined when anything else changed or something runs on a clock. */
 export function changedReadings(prev: GameUIState, next: GameUIState) {
@@ -125,6 +127,7 @@ export function changedReadings(prev: GameUIState, next: GameUIState) {
 type Pixels = ReturnType<typeof flightHudPixels>;
 const withoutPlate = (s: Pixels): Pixels => ({
   ...{ ...s, speed: undefined, heading: undefined },
+  vitals: s.vitals && { ...s.vitals, health: 0 },
   shipHud: s.shipHud && {
     ...{ ...s.shipHud, grid: undefined, propellant: undefined },
     ...{ shields: undefined, integrity: undefined },

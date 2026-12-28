@@ -9,6 +9,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { inLampShadow, type LampShadow } from "../lamp-walls";
 import { createCompactMesh } from "../compact-geometry";
+import { packLightAt } from "../packed-light";
 import { finishSteps } from "../steps";
 
 /** The nine paint slots of the station kit, in palette order, then the
@@ -269,7 +270,7 @@ export function createStationGeometry(
     const points = new Float32Array(corners.length * 3),
       directions = new Float32Array(corners.length * 3),
       paint = new Float32Array(corners.length * 2),
-      light = new Float32Array(corners.length * 4);
+      packedLight = new Uint8Array(corners.length * 4);
     for (let own = 0; own < corners.length; own++) {
       const corner = corners[own]!;
       if (own && own % 1024 === 0) yield;
@@ -280,17 +281,30 @@ export function createStationGeometry(
       // The second UV set picks the paint slot and district.
       paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
       paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
-      for (let k = 0; k < 4; k++) light[own * 4 + k] = colors[corner * 4 + k]!;
+      // Preserve the old float32 rounding while spreading the conversion
+      // across the same checkpoints as the corner copy.
+      const atColor = corner * 4;
+      packLightAt(
+        packedLight,
+        own * 4,
+        Math.fround(colors[atColor]!),
+        Math.fround(colors[atColor + 1]!),
+        Math.fround(colors[atColor + 2]!),
+      );
     }
     data.positions = points;
     data.normals = directions;
     data.uvs2 = paint;
-    data.colors = light;
     data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
-    return data;
+    return { data, packedLight };
   }
-  function meshOf(name: string, scene: Scene, data: VertexData, held: boolean) {
-    const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
+  function meshOf(
+    name: string,
+    scene: Scene,
+    { data, packedLight }: { data: VertexData; packedLight: Uint8Array },
+    held: boolean,
+  ) {
+    const mesh = createCompactMesh(name, scene, data, { packedLight, held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
     // reaches far into views that show none of it.
