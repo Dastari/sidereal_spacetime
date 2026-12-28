@@ -416,6 +416,22 @@ it("the west lift sign keeps WAY OUT at full size and prints the stop chosen aro
   expect(height(ink)).toBeGreaterThanOrEqual(height(print(false)) - EPS);
 });
 
+it("sets the name over the way out of an own hangar on one line (#2479)", () => {
+  const plan = KEYSTONE_PLAN,
+    door = stationDoorSigns(plan).find((d) => d.from === "own-hangar-P1")!,
+    words = (hall: boolean) => {
+      const out = new SignQuads(atlas, stationSignKit("federation"));
+      out.ink = [];
+      doorSign(out, door, 0, false, {
+        ...{ neon: 0, icon: "", state: "open", hall, cutHeight: 1 },
+        room: plan.rooms.find((r) => r.id === door.from)!.rect,
+      });
+      return out.ink.filter((i) => i.kind === "text").map((i) => i.what);
+    };
+  expect(words(true)).toContain(door.name);
+  expect(words(false)).not.toContain(door.name);
+});
+
 it("uses the full width over the Cargo bay for the way, metres and exit", () => {
   const plan = KEYSTONE_PLAN,
     door = stationDoorSigns(plan).find(

@@ -20,7 +20,7 @@ import {
 import {
   STATION_DOCKING,
   assignBerth,
-  BERTH_REFUSAL_TEXT,
+  berthRefusal,
   berthFrame,
   berthHoldsShip,
   berthOffers,
@@ -40,8 +40,8 @@ import {
   type ShipDockProfile,
   type StationMotion,
   type StationPose,
+  worldToStation,
 } from "@sidereal/sim/station-docking";
-import { landsOnPads } from "@sidereal/content/landing-pads";
 import {
   PAD,
   PAD_SECONDS,
@@ -310,14 +310,28 @@ function chooseBerth(
   claim: BerthClaim,
   ship: ShipDockProfile,
   radiusM: number,
+  /** Where the ship is, for the nearest. */
+  from?: { x: number; y: number },
 ): BerthFit | undefined {
+  const at = from && worldToStation(poseOf(host), [from.x, from.y]),
+    // In front of the berth: one behind a wall is not near.
+    farM = (berthId: string) => {
+      const berth = plan.berths.find(({ id }) => id === berthId);
+      if (!at || !berth) return 0;
+      const f = berthFrame(plan, berth);
+      return Math.hypot(
+        ...([0, 1] as const).map(
+          (i) => f.at[i] + f.out[i] * STATION_DOCKING.clearedM - at[i],
+        ),
+      );
+    };
   let offers = berthOffers(
     plan,
     ship,
     berthTraffic(ctx.db, host.stationId, claim.shipId),
   );
   for (;;) {
-    const berthId = assignBerth(offers, claim.wantedBerthId);
+    const berthId = assignBerth(offers, claim.wantedBerthId, farM);
     if (!berthId) return;
     const fit = fitOf(plan, { berthId }, ship);
     if (fit && !obstructed(ctx, host, fit, claim.shipId, radiusM)) return fit;
@@ -457,27 +471,8 @@ export function requestStationBerth(
   if (old && old.phase !== "hold" && old.phase !== "assigned")
     fail("Your ship is still at its berth");
   const ship = shipDockingProfile(binding);
-  const wanted = shipBerths(plan).find(({ id }) => id === args.berthId);
-  if (wanted?.kind === "cargo") {
-    if (!ship.cargoDoors?.length) fail(BERTH_REFUSAL_TEXT["no-cargo-door"]);
-  } else if (!ship.airlocks.length)
-    fail("This ship has no airlock that can open to a station");
-  if (wanted?.kind === "pad" && !landsOnPads(ship.shipClass))
-    fail(BERTH_REFUSAL_TEXT["collars-only"]);
-  const open = berthOffers(plan, ship, {
-    taken: new Set(),
-    closed: new Set(),
-  }).filter(
-    ({ berthId, kind, state }) =>
-      state !== "unfit" &&
-      (args.berthId ? berthId === args.berthId : kind !== "cargo"),
-  );
-  if (!open.length)
-    fail(
-      args.berthId
-        ? "That berth does not fit your ship"
-        : "No berth here fits your ship",
-    );
+  const refusal = berthRefusal(plan, ship, args.berthId);
+  if (refusal) fail(refusal);
   arrivalCheck(ctx, actor.id, host, motion);
   let claim = freshClaim(ctx, shipId, actor.id, host.stationId, args.berthId);
   // Asking again keeps the place in the queue.
@@ -487,6 +482,7 @@ export function requestStationBerth(
     ...([ctx, host, plan, claim] as const),
     shipDockingProfile(binding),
     binding.eva.radiusM,
+    motion,
   );
   if (fit) claim = reserve(ctx, claim, fit);
   else {
@@ -760,6 +756,7 @@ export function stepStationBerths(ctx: Context) {
       ...([ctx, host, planOf(ctx.db, host)!, claim] as const),
       shipDockingProfile(binding),
       binding.eva.radiusM,
+      shipMotionOf(ctx.db, claim.shipId),
     );
     if (fit) save(ctx, claim, reserve(ctx, claim, fit));
   }

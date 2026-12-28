@@ -91,10 +91,13 @@ function wayAt(
   if (host && run)
     return { host, plan: plan!, run, control: hasDockingControl(plan!) };
 }
-/** The berth that holds this ship, the gate it leaves by, and the place where it is let go. */
+/** The berth that holds this ship or that it is just leaving, the gate it leaves by, and the place where
+ * it is let go. */
 export function berthBehind(ctx: Context, shipId: string) {
   const claim = berthClaimOf(ctx.db, shipId),
-    way = claim?.phase === "docked" && wayAt(ctx, shipId, claim);
+    way =
+      /^(docked|releasing|rising|departing)$/.test(claim?.phase ?? "") &&
+      wayAt(ctx, shipId, claim!);
   if (!claim || !way) return;
   const { gate, away } = way.run,
     [x, y] = stationToWorld(poseOf(way.host), away[0]!);

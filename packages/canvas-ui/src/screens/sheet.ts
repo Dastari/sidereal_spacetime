@@ -121,6 +121,12 @@ export const drawArt = (
 
 /** One page of a sheet, ready to be drawn. */
 type Leaf = () => void;
+interface Drawing {
+  readonly typed?: number;
+  readonly shown?: (count: number, of: number) => void;
+  /** The height for a map that leaves so much width beside it for the keys. */
+  readonly deep?: { readonly h: number; readonly keys: number };
+}
 
 /** Draws a page into the room that the frame leaves. `page` counts from 0; the
  * number of pages comes back. */
@@ -164,6 +170,15 @@ export function drawSheet(
   const above = (rows: number) =>
     rows ? { ...r, h: r.h - rows * KEY_H - (rows - 1) * GAP - 10 } : r;
   let keyRows = rowsFor(false),
+    // Beside its keys a map is as high as the glass: a flat one has little height.
+    leaves =
+      sheet.pictureShape && !upright && !low && keyRows === 1
+        ? leavesOf(ui, above(1), sheet, upright, {
+            ...at,
+            deep: { h: r.h, keys: total },
+          })
+        : [];
+  if (leaves.length !== 1)
     leaves = leavesOf(ui, above(keyRows), sheet, upright, at);
   if (leaves.length > 1 && keyRows !== rowsFor(true)) {
     keyRows = rowsFor(true);
@@ -200,13 +215,12 @@ function leavesOf(
   r: Rect,
   sheet: ScreenSheet,
   upright: boolean,
-  at: {
-    typed?: number;
-    shown?: (count: number, of: number) => void;
-  } = {},
+  { deep, ...at }: Drawing = {},
 ): Leaf[] {
   const { picture, figure, text, tiles, extra } = sheet,
-    fit = (part: ScreenSheet) => leavesFor(ui, r, part, upright, at, true),
+    fit = (part: ScreenSheet) =>
+      (deep && leavesFor(ui, r, part, upright, { ...at, deep }, true)) ??
+      leavesFor(ui, r, part, upright, at, true),
     more = tiles?.length ? [] : (extra ?? []);
   // Two of them at least, or none.
   for (let n = more.length; n > 1; n--) {
@@ -237,13 +251,7 @@ function leavesFor(
   r: Rect,
   sheet: ScreenSheet,
   upright: boolean,
-  {
-    typed = Infinity,
-    shown,
-  }: {
-    typed?: number;
-    shown?: (count: number, of: number) => void;
-  },
+  { typed = Infinity, shown, deep }: Drawing,
   /** Undefined comes back when it is not all together on a page. */
   together = false,
 ): Leaf[] | undefined {
@@ -321,10 +329,11 @@ function leavesFor(
         ? r.w * 0.32
         : Math.min(
             r.w * (r.w < 400 ? 0.46 : 0.54),
-            r.h * (shape ? Math.max(0.8, shape) : 1.7),
+            (deep?.h ?? r.h) * (shape ? Math.max(0.8, shape) : 1.7),
           );
-    part = { ...r, w };
+    part = { ...r, w, h: deep?.h ?? r.h };
     body = { ...r, x: r.x + w + 14, w: r.w - w - 14 };
+    if (deep && body.w < deep.keys) return undefined;
   }
   const head = headline(body, 2),
     { rest } = head,
