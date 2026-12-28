@@ -10,6 +10,9 @@ on:
       tests:
         description: Test files or parts of their names, with spaces between; empty runs all
         default: ""
+      babylon:
+        description: Optional Babylon.js version, tag or full upstream SHA for the named tests
+        default: ""
       smoke:
         description: Play the built world on a throw-away server instead; all, or groups with commas
         default: ""
@@ -35,10 +38,15 @@ jobs:
       - uses: ./.github/actions/setup
       - env:
           TESTS: ${{ inputs.tests }}
+          BABYLON: ${{ inputs.babylon }}
           MEASURED_WRITE: "1"
         run: |
           read -ra files <<< "$TESTS"
-          npx vitest run --no-file-parallelism "${files[@]}"
+          runner=()
+          if [[ -n "$BABYLON" ]]; then
+            runner=(node scripts/babylon-compare.mjs "$BABYLON")
+          fi
+          "${runner[@]}" npx vitest run --no-file-parallelism "${files[@]}"
           git status --short scripts/test-measured.json | grep -q . && cat scripts/test-measured.json || true
   # The smoke test of a release: builds the world once and plays it in groups beside each other,
   # each on a database of its own. The live world cannot be reached from here.
