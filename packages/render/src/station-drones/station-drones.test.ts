@@ -413,6 +413,33 @@ describe("view", () => {
       expect(off.length / whole.corners.length).toBeLessThan(0.05);
     }
   });
+  test("a drone drawn whole is sent again only when a part of it moved", () => {
+    const { scene, view } = stage();
+    let sent = 0;
+    const fly = (frames: number, change: (i: number) => Partial<DroneRow>) => {
+      const before = sent;
+      for (let i = 0; i < frames; i++)
+        view.update(
+          [row({ x: 10, y: 20, yaw: 0.4, aim: 0.4, ...change(i) })],
+          (now += 16),
+          0.016,
+          { far: true },
+        );
+      return sent - before;
+    };
+    let now = 0;
+    fly(1, () => ({}));
+    const body = shown(scene).find((m) => m.name.includes("whole.body"))!,
+      update = body.updateVerticesData.bind(body);
+    body.updateVerticesData = (...args) => {
+      sent++;
+      return update(...args);
+    };
+    fly(90, () => ({}));
+    // It hovers and its fans turn, but no part moves against another.
+    expect(fly(60, () => ({}))).toBe(0);
+    expect(fly(30, (i) => ({ x: 10 + i * 0.1 }))).toBeGreaterThan(0);
+  });
   test("shell, plates and lights follow the state", () => {
     const { scene, view } = stage();
     const has = (name: string) =>

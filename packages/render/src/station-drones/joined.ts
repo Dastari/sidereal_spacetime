@@ -9,6 +9,10 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
+/** Metres, and the same for a turn: a part that moved less than this since it was
+ * last sent stays as it is. From afar that is a small part of a pixel. */
+const STILL = 0.0005;
+
 export interface DronePiece {
   /** Which part of the model it is. */
   part: number;
@@ -73,14 +77,12 @@ export function joinDrone(
         const m = places[part]?.m;
         let same = true;
         for (let i = 0; i < 16; i++) {
-          const v = Math.fround(m ? m[i]! : 0);
-          if (shown[i] !== v) {
-            shown[i] = v;
-            same = false;
-          }
+          // Nothing is shown at first, and a part that came off is all zero.
+          if (!(Math.abs(shown[i]! - (m ? m[i]! : 0)) < STILL)) same = false;
         }
         if (same) continue;
         moved = true;
+        for (let i = 0; i < 16; i++) shown[i] = m ? m[i]! : 0;
         for (let i = 0; i < place.length; i += 3) {
           const x = place[i]!,
             y = place[i + 1]!,
