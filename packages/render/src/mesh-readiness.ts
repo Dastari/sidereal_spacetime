@@ -85,7 +85,7 @@ function createBudget(scene: Scene) {
   const engine = scene.getEngine();
   let compiled = -1,
     frame = -1,
-    until = 0,
+    spent = 0,
     drawn = -1;
   let target: RenderTargetWrapper | undefined;
   const observer = engine.onBeforeShaderCompilationObservable.add(() => {
@@ -99,12 +99,17 @@ function createBudget(scene: Scene) {
     const now = scene.getFrameId();
     if (frame !== now) {
       frame = now;
-      until = performance.now() + 2;
+      spent = 0;
     }
-    return compiled === now || performance.now() >= until;
+    return compiled === now || spent >= 2;
   };
   return {
     due,
+    // Count work, not the wait between two callers (e.g. a planet upload
+    // early in the picture, followed by a hidden station after render).
+    charge(started: number) {
+      spent += performance.now() - started;
+    },
     draw(mesh: AbstractMesh) {
       // A tiny WebGL draw pays first-use driver cost. WebGPU uses its existing
       // pipeline prewarmer. Ordinary instances need a visible batch, so leave
@@ -141,12 +146,18 @@ export function shaderFrameBusy(scene: Scene) {
   return budgets.get(scene)?.due() ?? false;
 }
 
+const isReady = (mesh: AbstractMesh, copied: boolean) =>
+  copied && mesh instanceof Mesh
+    ? mesh.isReady(true, true)
+    : mesh.isReady(true);
+
 /** Drain one cohort, yielding on either CPU time or a shader miss. Always
  * recheck the lease on resumption, including after descriptor revocation. */
 export async function buildShadersAhead(
   meshes: readonly AbstractMesh[],
   pause: Pause,
   current: () => boolean,
+  copied = false,
   warmDraw = false,
 ) {
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
@@ -167,8 +178,10 @@ export async function buildShadersAhead(
       }
       if (!current() || scene.isDisposed) return;
       if (mesh.isDisposed()) continue;
-      if (!mesh.isReady(true)) left.push(mesh);
+      const started = performance.now();
+      if (!isReady(mesh, copied)) left.push(mesh);
       else if (warmDraw && !sampled) sampled = budget.draw(mesh) === true;
+      budget.charge(started);
     }
     waiting = left;
   }

@@ -121,3 +121,20 @@ test("independent staging roots share one compilation allowance per frame and ca
   await done;
   expect(frames).toEqual([0, 1, 2]);
 });
+
+test("a long render between two warmers does not spend their shader budget", async () => {
+  const { visible } = fixture();
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const ready = vi.spyOn(visible, "isReady").mockReturnValue(true);
+  const next = vi.fn(async () => {});
+  try {
+    await buildShadersAhead([visible], next, () => true);
+    now = 50;
+    await buildShadersAhead([visible], next, () => true, true);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(ready).toHaveBeenLastCalledWith(true, true);
+  } finally {
+    clock.mockRestore();
+  }
+});

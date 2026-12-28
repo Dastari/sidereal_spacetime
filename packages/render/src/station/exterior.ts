@@ -1202,6 +1202,7 @@ export function createStationExteriors(
             own.root.getChildMeshes(),
             () => framePassed(scene),
             () => entries.get(key) === own,
+            false,
             true,
           ).then(() => {
             if (entries.get(key) !== own) return;
