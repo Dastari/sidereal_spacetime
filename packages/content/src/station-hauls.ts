@@ -46,7 +46,7 @@ export const STATION_HAULS = tunedRow(
       return crates();
     },
     /** Offered while the shelf it comes from is at least this full … */
-    giverShare: 0.75,
+    giverShare: 0.65,
     /** … and the other one, with what is on the way, stays at or below this. The rest is for traders. */
     takerShare: 0.5,
     /** The fee is this share of what a kilogram is worth more over there: less than trading earns, as

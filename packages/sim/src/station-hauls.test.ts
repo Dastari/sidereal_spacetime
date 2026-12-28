@@ -28,7 +28,7 @@ it("a crate waits only while one station has plenty and the other has room", () 
     ["iron-ingot", 70],
     ["glass", 40],
   ]);
-  expect(offers(0.7, 0.25)).toEqual([]);
+  expect(offers(STATION_HAULS.giverShare - 0.01, 0.25)).toEqual([]);
   expect(offers(1, 0.5)).toEqual([]);
   expect(offers(1, 0.25, () => 1_000_000)).toEqual([]);
   expect(offers(1, 0.25, none, 0)).toEqual([]);
@@ -61,4 +61,34 @@ it("breaking the seal never earns: the goods are cheaper at the counter, and bri
       ).toBeLessThanOrEqual(500);
     },
   );
+});
+
+it("offers just the unmet remainder, once at least one hour of use is missing", () => {
+  const from = place("keystone", 1),
+    to = place("tumbe", 0);
+  const full = to.shelves.find((s) => s.offer.definitionId === "iron-ingot")!
+    .offer.full;
+  const loads = (room: number, purse = 1000) =>
+    haulOffers(
+      [from, { ...to, purse }],
+      () => full * STATION_HAULS.takerShare - room,
+    ).filter((o) => o.definitionId === "iron-ingot");
+  expect(loads(29)).toEqual([]);
+  expect(loads(30.5)).toMatchObject([{ quantity: 30 }]);
+  expect(loads(69)).toMatchObject([{ quantity: 69 }]);
+  expect(loads(79)).toMatchObject([{ quantity: 70 }]);
+  expect(loads(50, 0)).toEqual([]);
+});
+
+it("still leaves half the shelf behind after dispatch at the lower threshold", () => {
+  const from = place("tumbe", 0.65);
+  const offers = haulOffers([from, place("keystone", 0.25)], none);
+  expect(
+    offers.filter((o) => o.definitionId === "water-ice").map((o) => o.quantity),
+  ).toEqual([120]);
+  expect(
+    offers
+      .filter((o) => o.definitionId === "polymer-resin")
+      .map((o) => o.quantity),
+  ).toEqual([70]);
 });

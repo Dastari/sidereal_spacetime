@@ -36,6 +36,7 @@ export interface FreightView extends ShopFront {
   }[];
   /** Sealed crates for other stations, and those of the player on the way (#1438). */
   readonly hauls: readonly ShopOrder[];
+  readonly outlook?: { title: string; detail: string };
   /** Name of the player's ship at a berth of this station. */
   readonly ship?: string;
   readonly delivery?: ShopDelivery;
@@ -187,6 +188,7 @@ export function createFreightWindow(
           pending: view.pending,
           hours: STATION_HAULS.hours,
           hauls: true,
+          outlook: view.outlook,
           asking: dropping,
           ask(id) {
             dropping = id;

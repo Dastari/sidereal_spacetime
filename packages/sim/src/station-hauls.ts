@@ -115,13 +115,24 @@ export function haulOffers(
               giver.quantity < giver.offer.full * RULES.giverShare
             )
               return [];
-            const room =
+            // Keep at least the same share at the origin as the destination
+            // can receive, even if the last standard load would cut into it.
+            const room = Math.min(
+              giver.quantity - Math.ceil(giver.offer.full * RULES.takerShare),
               taker.offer.full * RULES.takerShare -
-              taker.quantity -
-              underWay(to.stationId, definitionId);
-            return sizes.flatMap((quantity) => {
+                taker.quantity -
+                underWay(to.stationId, definitionId),
+            );
+            // Wait for an hour of unmet use before packing a part load.
+            const remainder = Math.floor(room);
+            const loads =
+              remainder < Math.min(...sizes) &&
+              remainder >= Math.max(1, Math.round(lack.usesADay / 24))
+                ? [remainder]
+                : sizes;
+            return loads.flatMap((quantity) => {
               const money = haulMoney(giver.offer.price, lack.pays, quantity);
-              return quantity <= Math.min(room, giver.quantity) &&
+              return quantity <= room &&
                 money.credits > 0 &&
                 money.credits <= to.purse
                 ? [

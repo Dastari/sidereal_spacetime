@@ -57,7 +57,7 @@ const NONE = {
   hauls: {
     title: "No crate waits for now",
     detail:
-      "When this station has plenty of what another one lacks, sealed crates wait here for somebody who takes them there.",
+      "The counter checks every minute. Stations use supplies on the hour. A new crate needs spare stock here and a buyer with funds elsewhere.",
   },
 };
 function haulLine({ haul, state }: ShopOrder, ready: boolean) {
@@ -91,6 +91,7 @@ export function drawShopOrders(
     readonly hours: number;
     /** This counter gives out crates instead of asking for goods. */
     readonly hauls?: boolean;
+    readonly outlook?: { title: string; detail: string };
     /** The order whose "give up" was pressed once. */
     readonly asking: string;
     ask(id: string): void;
@@ -104,7 +105,7 @@ export function drawShopOrders(
       { ...r, h: 200 },
       {
         icon: "cargo",
-        ...NONE[p.hauls ? "hauls" : "orders"],
+        ...(p.outlook ?? NONE[p.hauls ? "hauls" : "orders"]),
       },
     );
     return 200;

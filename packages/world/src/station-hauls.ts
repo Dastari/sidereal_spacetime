@@ -143,7 +143,17 @@ function goodsMove(
 
 const offersNow = (ctx: Context) => {
   const now = nowOf(ctx),
-    taken = underWay(ctx);
+    // Captains buy before departure. Only a ship still en route counts.
+    taken = [
+      ...underWay(ctx),
+      ...[...(ctx.db.merchantCaptain?.iter() ?? [])]
+        .filter((c) => c.stage === "flight" && c.quantity > 0)
+        .map((c) => ({
+          toStation: c.stationId,
+          definitionId: c.item,
+          quantity: c.quantity,
+        })),
+    ];
   return haulOffers(
     [...tradingStations(ctx)].flatMap(({ stationId, planId }) =>
       stationShop(FREIGHT_SHOP_ID, planId) &&
@@ -596,17 +606,23 @@ export function visibleStationHauls(ctx: ReadContext) {
     checked.set(size, reason);
     return reason;
   }
-  return [
+  const known = (id: string) => {
+    const port = ctx.db.stationPlanHost.stationId.find(id);
+    return !!port && stationKnownTo(ctx.db, port, ctx.sender);
+  };
+  const open = [...ctx.db.stationHaul.by_state.filter("open")];
+  const rows = [
     ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
-    ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
-      ({ fromStation, toStation }) => {
-        const to =
-          fromStation === stationId &&
-          ctx.db.stationPlanHost.stationId.find(toStation);
-        return !!to && stationKnownTo(ctx.db, to, ctx.sender);
-      },
-    ),
-  ].map((haul) => ({
+    ...open.filter((h) => h.fromStation === stationId && known(h.toStation)),
+  ];
+  // A lead only. Taking it still requires presence at the other counter.
+  if (!rows.length) {
+    const lead = open
+      .filter((h) => h.toStation === stationId && known(h.fromStation))
+      .sort((a, b) => Number(a.deposit - b.deposit))[0];
+    if (lead) rows.push(lead);
+  }
+  return rows.map((haul) => ({
     id: haul.id,
     fromName: placeName(ctx, haul.fromStation),
     toName: placeName(ctx, haul.toStation),
@@ -615,10 +631,15 @@ export function visibleStationHauls(ctx: ReadContext) {
     credits: haul.credits,
     deposit: haul.deposit,
     sizeClass: crateOf(haul).sizeClass,
-    refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
+    refusal:
+      haul.state === "open" && haul.fromStation === stationId
+        ? refusal(crateOf(haul).sizeClass)
+        : "",
     state:
       haul.state === "open"
-        ? "open"
+        ? haul.fromStation === stationId
+          ? "open"
+          : "return"
         : haul.toStation === stationId
           ? "here"
           : "away",

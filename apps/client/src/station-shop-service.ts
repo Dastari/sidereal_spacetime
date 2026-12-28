@@ -110,7 +110,7 @@ import { pictureOfExterior } from "./ship-picture";
 import { tradeOf } from "./shop-trade";
 import { atJobBoard } from "@sidereal/content/station-job-boards";
 import { jobsOf } from "./station-jobs";
-import { haulsOf, ordersOf } from "./station-orders";
+import { haulsOf, haulOutlook, ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -542,6 +542,8 @@ function openFreight(
     const { row, ...front } = frontOf(connection, shop, host);
     const destination = destinations.read();
     const shipId = destination.chosenShipId;
+    const now = (host.now ?? Date.now)(),
+      hauls = haulsOf(connection, now);
     return {
       ...front,
       ...orders.state(),
@@ -562,7 +564,10 @@ function openFreight(
             : [];
         },
       ),
-      hauls: haulsOf(connection, (host.now ?? Date.now)()),
+      hauls,
+      outlook: hauls.length
+        ? undefined
+        : haulOutlook(connection, shop.planId, now),
       ship: shipId && shipName(shipId),
       delivery: destination,
     };

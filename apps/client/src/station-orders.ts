@@ -3,6 +3,9 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
+import { routeOf, planShelves } from "@sidereal/sim/station-economy";
+import { lackAt } from "@sidereal/content/station-trade";
+import { inTime } from "./shop-trade";
 import type { DbConnection } from "@sidereal/net";
 
 const PLACE = { mine: 0, open: 1, taken: 2 } as const;
@@ -65,7 +68,9 @@ export function haulsOf(
   { db }: Pick<DbConnection, "db">,
   now: number,
 ): ShopOrder[] {
-  const rows = [...(db.visibleStationHauls?.iter() ?? [])],
+  const rows = [...(db.visibleStationHauls?.iter() ?? [])].filter(
+      (r) => r.state !== "return",
+    ),
     gate = gateBehind(db),
     full =
       rows.filter((row) => row.state !== "open").length >= STATION_HAULS.most;
@@ -106,4 +111,49 @@ export function haulsOf(
         (a.definition.name < b.definition.name ? -1 : 1) ||
         b.quantity - a.quantity,
     );
+}
+
+/** No local work. Prefer a real pickup over a timetable. The next supply
+ * visit is a chance to restock, never a promise about the cargo or pay. */
+export function haulOutlook(
+  { db }: Pick<DbConnection, "db">,
+  planId: string,
+  now: number,
+) {
+  const lead = [...(db.visibleStationHauls?.iter() ?? [])].find(
+    (r) => r.state === "return",
+  );
+  if (lead) {
+    const name = inventoryDefinition(lead.definitionId).name.toLowerCase();
+    return {
+      title: `Return load at ${lead.fromName}`,
+      detail: `Pick up ${lead.quantity} kg of ${name} there and bring it here for ${lead.credits} cr. Deposit ${lead.deposit} cr. Someone else may take it first.`,
+    };
+  }
+  const exports = planShelves(planId).filter(
+    ({ offer }) =>
+      STATION_HAULS.crates[offer.definitionId] &&
+      !lackAt(planId, offer.definitionId),
+  );
+  const next = [...(db.visibleStationDeliveries?.iter() ?? [])]
+    .filter(
+      (d) =>
+        d.arrivesMicros > BigInt(Math.floor(now)) * 1000n &&
+        exports.some(({ shop, offer }) => routeOf(shop, offer) === d.route),
+    )
+    .sort((a, b) => Number(a.arrivesMicros - b.arrivesMicros))[0];
+  if (!next) return;
+  const goods = [
+    ...new Set(
+      exports
+        .filter(({ shop, offer }) => routeOf(shop, offer) === next.route)
+        .map(({ offer }) =>
+          inventoryDefinition(offer.definitionId).name.toLowerCase(),
+        ),
+    ),
+  ];
+  return {
+    title: `Supply ship due ${inTime(Number(next.arrivesMicros) / 1000 - now)}`,
+    detail: `Check back for ${goods.join(" or ")} after it docks. A crate needs spare stock here and a buyer with funds at the other end.`,
+  };
 }

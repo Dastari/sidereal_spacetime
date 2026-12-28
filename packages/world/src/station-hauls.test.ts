@@ -316,3 +316,68 @@ it("pays the dangerous metal route premium from the destination purse", () => {
   expect(paid).toBe(BigInt(Math.floor(Number(normal) * 1.25)));
   expect(purse("tumbe")).toBe(before - paid);
 });
+
+it("an empty board points to a real crate on the way back, which cannot be claimed here", () => {
+  arrive("tumbe");
+  const [lead] = board();
+  expect(lead).toMatchObject({
+    state: "return",
+    toName: "Tumbe",
+    aboard: false,
+  });
+  expect(() => run((ctx) => takeStationHaul(ctx, request(lead!.id)))).toThrow(
+    /right station/,
+  );
+  arrive("keystone");
+  expect(board()).toContainEqual({ ...lead, state: "open" });
+});
+
+it("a captain buying metal closes a stale offer, leaving only the funded balance", () => {
+  const prior = offer("iron-ingot", 70);
+  const stationId = "tumbe",
+    item = "iron-ingot",
+    id = "captain:inbound";
+  const shelfBefore = shelf(stationId, item);
+  operator((ctx) => {
+    const full = stockedShelves(ctx, stationId, stationId).find(
+      (s) => s.offer.definitionId === item,
+    )!.offer.full;
+    ctx.db.merchantCaptain.insert({
+      id,
+      home: "keystone",
+      stationId,
+      from: "keystone",
+      stage: "flight",
+      since: 0n,
+      due: 1n,
+      credits: 250n,
+      small: false,
+      item,
+      quantity: full / 2 - shelfBefore - 45,
+      damage: "",
+      escort: "",
+      fee: 12n,
+      alongside: 0n,
+      covered: false,
+      called: false,
+    });
+  });
+  try {
+    expect(() => run((ctx) => takeStationHaul(ctx, request(prior.id)))).toThrow(
+      /not waiting/,
+    );
+    later(MINUTE);
+    const { credits: pay } = offer(item, 45);
+    const before = purse(stationId),
+      origin = shelf("keystone", item);
+    const haul = take(item, 45);
+    expect(shelf("keystone", item)).toBe(origin - 45);
+    expect(purse(stationId)).toBe(before - pay);
+    arrive(stationId);
+    run((ctx) => deliverStationHaul(ctx, request(haul.id)));
+    expect(shelf(stationId, item)).toBe(shelfBefore + 45);
+    expect(credits()).toBe(5000n + pay);
+  } finally {
+    operator((ctx) => ctx.db.merchantCaptain.id.delete(id));
+  }
+});
