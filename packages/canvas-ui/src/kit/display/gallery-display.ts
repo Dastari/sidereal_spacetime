@@ -27,7 +27,7 @@ import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
 import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
-import { drawYou } from "../../you";
+import { drawYou, type YouState } from "../../you";
 import { drawKeyPrompt, drawPlate, drawReadings, drawValueTag } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
@@ -1041,6 +1041,13 @@ const status = page("status", "Status bar and alerts", (ui) => {
 });
 
 const hud = page("hud", "HUD instruments", (ui) => {
+  // It stands in a corner of the screen, here where the example is.
+  const ring = (r: Rect, x: number, state: YouState) => {
+    ui.ctx.save();
+    ui.ctx.translate(r.x - 16 + x, 0);
+    drawYou(ui, r.y + r.h, state);
+    ui.ctx.restore();
+  };
   let selected = "map";
   const readings = [
     {
@@ -1168,26 +1175,27 @@ const hud = page("hud", "HUD instruments", (ui) => {
           },
         },
         {
-          label: "Your health: full, half, nearly gone, outside in a suit",
+          label: "Your health: full, and half gone",
           height: 172,
           draw: (r) => {
-            const reserves = {
-                oxygenLitres: { current: 62, max: 90 },
-                batteryKJ: { current: 90, max: 300 },
-                propellantKg: { current: 1.1, max: 6 },
-              },
-              c = ui.ctx;
-            for (const [i, health] of [100, 48, 18, 86].entries()) {
-              if (i * 150 + 130 > r.w) break;
-              c.save();
-              c.translate(r.x - 16 + i * 150, 0);
-              drawYou(ui, r.y + r.h, {
-                health: { health, maxHealth: 100 },
-                ...(i === 3 && { suit: { reserves } }),
-              });
-              c.restore();
-            }
+            for (const [i, health] of [100, 48].entries())
+              ring(r, i * 150, { health: { health, maxHealth: 100 } });
           },
+        },
+        {
+          label: "Nearly gone, outside in a suit",
+          height: 172,
+          draw: (r) =>
+            ring(r, 0, {
+              health: { health: 18, maxHealth: 100 },
+              suit: {
+                reserves: {
+                  oxygenLitres: { current: 62, max: 90 },
+                  batteryKJ: { current: 90, max: 300 },
+                  propellantKg: { current: 1.1, max: 6 },
+                },
+              },
+            }),
         },
         {
           label: "Key prompt",
