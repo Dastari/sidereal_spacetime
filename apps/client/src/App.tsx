@@ -3484,7 +3484,7 @@ export default function App({
         ...(ready && c && hasWallet(c)
           ? [{ id: "wallet", label: "Wallet" }]
           : []),
-        ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
+        ...(acceptedInterior && c && c.db.ownShipAtmosphere.count() > 0n
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
         ...(actor?.shipId
@@ -4416,7 +4416,7 @@ export default function App({
                   actor,
                   ready ? displayedOutputs : [],
                   inventory.containers,
-                  c && constructionScene.active
+                  selectedObject && c && constructionScene.active
                     ? [...c.db.ownAuthoredFlightFittings.iter()]
                     : [],
                 ),
