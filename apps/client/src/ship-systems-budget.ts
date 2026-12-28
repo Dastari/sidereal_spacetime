@@ -131,8 +131,10 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
       value: `${Math.round(b.dataDemandKbps)} of ${Math.round(b.dataSupplyKbps)} kbit/s · ${b.controlSlotsUsed} of ${b.controlSlots} controls in use`,
     },
     {
+      // The design report counts standalone tanks. Without one the
+      // maker can still have an internal reserve in the live readings.
       label: "Life support",
-      value: `${b.lifeSupportCrew} crew rated${b.oxygenReserveHours !== undefined ? ` · ${b.oxygenReserveHours} h O₂ full at minimum crew` : ""}`,
+      value: `${b.lifeSupportCrew} crew rated${b.oxygenReserveHours ? ` · ${b.oxygenReserveHours} h O₂ on full tanks, minimum crew` : ""}`,
     },
     {
       label: "Mass",

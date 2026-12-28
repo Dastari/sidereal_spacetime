@@ -93,8 +93,6 @@ export interface PrefabLiveState {
   repairBays?: readonly BayStatus[];
   /** What its batteries hold and which reactors run. */
   stores?: ShipStores;
-  /** Watts of the whole ship. */
-  generationW?: number;
   switches?: readonly {
     shipId: string;
     mountId: string;
@@ -404,13 +402,7 @@ export function prefabObjectDetails(
   );
   const flow =
     owner && object.kind === "component"
-      ? powerCard(
-          object.id,
-          live.stores,
-          def.power.generationKw,
-          live.generationW ?? 0,
-          control ? control.enabled : undefined,
-        )
+      ? powerCard(object.id, live.stores, control ? control.enabled : undefined)
       : undefined;
   const stats: { label: string; value: string; meter?: number }[] = [
     ...(engine ? [{ label: "Model", value: model }] : []),

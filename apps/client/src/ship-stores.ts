@@ -316,8 +316,6 @@ export function powerNews() {
 export function powerCard(
   mountId: string,
   stores: ShipStores | undefined,
-  ratedKw: number,
-  generationW: number,
   switchedOn: boolean | undefined,
 ): {
   stats: { label: string; value: string; meter?: number }[];
@@ -351,9 +349,7 @@ export function powerCard(
   }
   const running = stores?.reactors.get(mountId);
   if (running === undefined) return { stats: [] };
-  // The reactors of a net share its load by their size.
-  const count = [...stores!.reactors.values()].filter(Boolean).length,
-    kw = running ? Math.min(ratedKw, generationW / 1000 / count) : 0;
+  // The grid measures total generation. Only the running state belongs to this reactor.
   return {
     stats: [
       {
@@ -363,11 +359,6 @@ export function powerCard(
           : switchedOn === false
             ? "Switched off"
             : "Stopped",
-      },
-      {
-        label: "Output now",
-        value: `${Math.round(kw)} / ${ratedKw} kW`,
-        meter: ratedKw > 0 ? kw / ratedKw : 0,
       },
     ],
     ...(!running &&

@@ -272,6 +272,7 @@ export function openShipSystemsService(
       documentJson = instance?.documentJson;
       source = systemsDesignSource(documentJson);
     }
+    const crew = isCrewHere(connection.db);
     const network = [...connection.db.ownShipNetworks.iter()].find(
       (r) => r.shipId === actor?.shipId,
     );
@@ -336,7 +337,7 @@ export function openShipSystemsService(
       name: nameHere(),
       status: budget
         ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
-        : !owned && !isCrewHere(connection.db)
+        : !owned && !crew
           ? "Only the owner and crew can read ship systems"
           : "No compatible power installation",
       error,
@@ -372,13 +373,14 @@ export function openShipSystemsService(
           enabled: owned,
         };
       }),
-      fuel: actor?.shipId
-        ? buildShipFuelState(connection.db, {
-            shipId: actor.shipId,
-            owned,
-            crew: isCrewHere(connection.db),
-          })
-        : undefined,
+      fuel:
+        actor?.shipId && (owned || crew)
+          ? buildShipFuelState(connection.db, {
+              shipId: actor.shipId,
+              owned,
+              crew,
+            })
+          : undefined,
       repair: actor?.shipId
         ? stationRepairOffer(connection.db, actor.shipId)
         : undefined,

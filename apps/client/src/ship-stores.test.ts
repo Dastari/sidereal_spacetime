@@ -3,6 +3,7 @@ import {
   batteryReading,
   batteryWarnings,
   NO_POWER_NOTICE,
+  powerCard,
   powerNews,
   shipStoreReader,
   restingParts,
@@ -75,6 +76,13 @@ test("a ship without any power says so once, and a notice goes when the power is
   expect(at(0, 0, "out")).toBeUndefined();
   expect(at(0, 9, "low", true)).toBeNull();
   expect(news("s", undefined, undefined)).toBeUndefined();
+});
+
+test("a running reactor reports its state without guessing its share of grid generation", () => {
+  const stores = read(rows(0.8, 10, true), "s");
+  expect(powerCard("mount:reactor", stores, true).stats).toEqual([
+    { label: "Reactor", value: "Running" },
+  ]);
 });
 
 test("a hot air motor gets cooling advice and clears while the battery still drains", () => {

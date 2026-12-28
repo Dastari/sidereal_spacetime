@@ -178,7 +178,7 @@ export function shipReadings(
     lines.push({ label: "Engine feed", value: feed / 1000 + " L/s" });
   if (oxygen !== undefined)
     lines.push({
-      label: "Oxygen in tanks",
+      label: "Oxygen stored",
       value: oxygen.toFixed(2) + " crew-h",
     });
   if (air !== undefined)

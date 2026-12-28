@@ -52,3 +52,11 @@ test("the estimate follows the owner's damage rows", () => {
     "Within design limits",
   );
 });
+
+test("an internal oxygen reserve has no standalone tank endurance estimate", () => {
+  const ship = compilePrefabShipSystems(prefabById("fed.l.bastion")!, catalog);
+  const lines = budgetLines(budgetOfReport(ship.report));
+  expect(lines.find((r) => r.label === "Life support")?.value).toBe(
+    "24 crew rated",
+  );
+});
