@@ -44,7 +44,7 @@ test("helm stays compact and keeps the full crew status separate", () => {
   // Where the keys leave no room it stands over the player.
   expect(playerStatusRect(1040, 720, true).y).toBeLessThan(you.y - you.h);
   // A small screen has the plate, a wide one the ring.
-  expect(playerStatusRect(960, 720, false)).toMatchObject({ w: 284, h: 232 });
+  expect(playerStatusRect(760, 720, false)).toMatchObject({ w: 284, h: 232 });
   expect(playerStatusRect(1280, 720, false)).toEqual(youRect(720));
 });
 const ship: ShipHudState = {

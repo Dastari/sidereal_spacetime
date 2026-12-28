@@ -1,5 +1,5 @@
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
-import type { Rect } from "../../layout";
+import { overlaps, type Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { drawMeterBar } from "../charts/meters";
 import { drawIcon, type KitIcon } from "./icon";
@@ -116,26 +116,59 @@ export function drawPlate(
   c.restore();
 }
 
-/** What must be seen at once, centred on `x`: a red disc with a sign, and large words. `strong` is
- * the brighter half of its slow beat. */
+export interface Alarm {
+  readonly icon: KitIcon;
+  readonly text: string;
+}
+/** Where an alarm may stand: `x` is its middle, or its left or right end. */
+export interface AlarmPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly from?: "left" | "right";
+  /** The room for all of it: the words get a little smaller before they run over. */
+  readonly most?: number;
+}
+const ALARM = 17,
+  alarmSize = (ui: CanvasUI, { text }: Alarm, most = Infinity) =>
+    [22, 20, 18].find(
+      (at) => textWidth(ui, text, at) <= most - 2 * ALARM - 11,
+    ) ?? 16;
+export function alarmRect(ui: CanvasUI, alarm: Alarm, at: AlarmPlace): Rect {
+  const w =
+    2 * ALARM + 11 + textWidth(ui, alarm.text, alarmSize(ui, alarm, at.most));
+  return {
+    x: at.x - (at.from === "left" ? 0 : at.from === "right" ? w : w / 2),
+    ...{ y: at.y, w, h: 2 * ALARM },
+  };
+}
+/** The first place that nothing of `taken` covers, or `now` while that one is free, so that an alarm
+ * does not jump. With none free it is the first. */
+export function freeAlarmPlace(
+  ui: CanvasUI,
+  alarm: Alarm,
+  places: readonly AlarmPlace[],
+  taken: readonly Rect[],
+  now = 0,
+): number {
+  const free = (at?: AlarmPlace) => {
+    const r = at && alarmRect(ui, alarm, at);
+    return !!r && !taken.some((t) => overlaps(t, r));
+  };
+  return free(places[now]) ? now : Math.max(0, places.findIndex(free));
+}
+/** What must be seen at once: a red disc with a sign, and large words. `strong` is the brighter half
+ * of its slow beat. */
 export function drawAlarm(
   ui: CanvasUI,
-  x: number,
-  y: number,
-  alarm: { readonly icon: KitIcon; readonly text: string },
+  at: AlarmPlace,
+  alarm: Alarm,
   strong = true,
-  /** The room for all of it: the words get a little smaller before they run over. */
-  most = Infinity,
 ): Rect {
   const c = ui.ctx,
-    radius = 17,
-    beside = most - 2 * radius - 11,
-    size =
-      [22, 20, 18].find((at) => textWidth(ui, alarm.text, at) <= beside) ?? 16,
-    words = textWidth(ui, alarm.text, size),
-    w = 2 * radius + 11 + words,
-    r = { x: x - w / 2, y, w, h: 2 * radius },
-    middle = { x: r.x + radius, y: y + radius };
+    radius = ALARM,
+    size = alarmSize(ui, alarm, at.most),
+    r = alarmRect(ui, alarm, at),
+    middle = { x: r.x + radius, y: r.y + radius };
   onPicture(ui, r, () => {
     c.save();
     c.beginPath();

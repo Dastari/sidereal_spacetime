@@ -11,8 +11,9 @@ import {
   type TrackedMarker,
 } from "../target-reticle";
 import { placeReadout } from "../fire-control";
+import { uiTheme } from "@sidereal/ui/theme";
 import type { TouchLayout } from "../input/touch-controls";
-import { drawShade } from "../kit/display/hud";
+import { drawShade, type AlarmPlace } from "../kit/display/hud";
 import { drawRingGauge, type RingGaugeState } from "../kit/display/ring-gauge";
 import { healthColor } from "../eva-reserves";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
@@ -32,8 +33,8 @@ export type Play = {
   quick?: (i: number) => InventoryItem | undefined;
   /** Draws the message of the moment there. Nothing to say: false. */
   say: (area: Rect, extra?: readonly Message[]) => boolean;
-  /** Draws what must be seen at once, centred on `x`. */
-  alarm?: (x: number, y: number) => void;
+  /** Draws what must be seen at once at the first of these places that no target has. */
+  alarm?: (...places: AlarmPlace[]) => void;
   /** Draws what the followed quest asks for next there, while there is nothing to say. */
   goal?: (area: Rect) => void;
 };
@@ -130,12 +131,15 @@ export interface Reading {
   readonly icon: KitIcon;
   readonly text: string;
   readonly part?: number;
+  /** What is used up piece by piece: a pale bar in pieces, so it is never taken for the air. */
+  readonly pieces?: boolean;
 }
 /** The own person or ship: the ring of the wide screen, small. */
 export interface Own extends Pick<RingGaugeState, "part" | "sign" | "faces"> {
   readonly text: string;
 }
-const RING = 58;
+const RING = 58,
+  PIECES = 6;
 export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   const { ui, state } = p,
     a = room(ui),
@@ -146,7 +150,8 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     /** Quiet while it is well, as on the wide screen. */
     tone = (part = 1) =>
       part <= 0.25 ? palette.red : part <= 0.5 ? palette.gold : palette.muted;
-  drawShade(ui, rect(a.x, a.y, width, 50), 0.6);
+  // Strong enough for a white room.
+  drawShade(ui, rect(a.x, a.y - 6, width, 54), 0.86);
   const color = healthColor(own.part),
     gauge = drawRingGauge(
       ui,
@@ -164,7 +169,7 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     readings.some(({ text }) => textWidth(ui, text, size) > step - 30)
   )
     size--;
-  readings.forEach(({ icon, text, part }, i) => {
+  readings.forEach(({ icon, text, part, pieces }, i) => {
     const at = x + i * step,
       mark = tone(part);
     drawIcon(ui, rect(at, a.y + 9, 18), icon, { color: mark });
@@ -175,10 +180,17 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     if (part === undefined || !Number.isFinite(part)) return;
     const c = ui.ctx,
       long = step - 14;
-    c.fillStyle = alpha(palette.text, 0.22);
-    c.fillRect(at, a.y + 35, long, 3);
-    c.fillStyle = mark === palette.muted ? palette.blue : mark;
-    c.fillRect(at, a.y + 35, long * Math.max(0, Math.min(1, part)), 3);
+    c.fillStyle = alpha(uiTheme.surface.scrim, 0.7);
+    c.fillRect(at - 1, a.y + 33, long + 2, 6);
+    c.fillStyle = alpha(palette.text, 0.24);
+    c.fillRect(at, a.y + 34, long, 4);
+    c.fillStyle =
+      mark !== palette.muted ? mark : pieces ? palette.text : palette.blue;
+    c.fillRect(at, a.y + 34, long * Math.max(0, Math.min(1, part)), 4);
+    if (!pieces) return;
+    c.fillStyle = uiTheme.surface.scrim;
+    for (let cut = 1; cut < PIECES; cut++)
+      c.fillRect(at + (long * cut) / PIECES - 1, a.y + 34, 2, 4);
   });
   if (state.tactical)
     thumbSign(ui, "map", "star-map", "Map", rect(right - 106, a.y, 48), p.map);

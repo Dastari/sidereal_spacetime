@@ -120,7 +120,7 @@ export function helm(p: Play) {
       ...(shMax
         ? [{ icon: "shield", text: percent(shields), part: shields } as const]
         : []),
-      { icon: "fuel", text: percent(gas), part: gas },
+      { icon: "fuel", text: percent(gas), part: gas, pieces: true },
     ],
   );
   const { leftHanded, touchSize } = controls.bindings.settings,
@@ -202,9 +202,21 @@ export function helm(p: Play) {
       : rect(a.x + 102, a.y + 58, a.w - 112, own.y - a.y - 58);
   // Before all that the game says. The rest stands under it.
   if (alarm) {
-    // On the shortest upright phones the row over it has the speed and the seat.
-    if (onTop) news.y += 54;
-    p.alarm!(ui.width / 2, news.y);
+    if (tall) {
+      // On the shortest upright phones the row over it has the speed and the seat.
+      if (onTop) news.y = Math.min(news.y + 54, own.y - 34);
+      // The other place: between the own ship and the strip or the thumbs.
+      const under = b - (onTop ? 236 : 310);
+      p.alarm!(
+        { x: ui.width / 2, y: news.y },
+        ...(under > own.y + own.h ? [{ x: ui.width / 2, y: under }] : []),
+      );
+    } else
+      p.alarm!(
+        // Beside the chat, clear of the middle.
+        { ...{ x: a.x + 62, y: a.y + 60 }, from: "left" },
+        { ...{ x: right, y: a.y + 62 }, from: "right" },
+      );
     news.y += 42;
     news.h = own.y - news.y;
   }

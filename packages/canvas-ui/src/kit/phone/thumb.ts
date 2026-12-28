@@ -67,7 +67,7 @@ function drawThumb(
 ) {
   const c = ui.ctx,
     inside = r.h >= 76,
-    d = Math.min(r.w, inside || !label ? r.h : r.h - 12),
+    d = Math.min(r.w, inside || !label ? r.h : r.h - 15),
     x = r.x + r.w / 2,
     disc = { x: x - d / 2, y: r.y, w: d, h: d },
     middle = r.y + d / 2 - (inside && label ? 8 : 0),
@@ -99,10 +99,10 @@ function drawThumb(
     const half = Math.min(r.w, textWidth(ui, label, 14)) / 2 + 5;
     c.fillStyle = alpha(surface.scrim, 0.5);
     c.beginPath();
-    c.ellipse(x, r.y + r.h - 7, half, 9, 0, 0, TURN);
+    c.ellipse(x, r.y + r.h - 5, half, 9, 0, 0, TURN);
     c.fill();
   }
-  drawText(ui, label, x, inside ? r.y + d - 28 : r.y + r.h - 16, {
+  drawText(ui, label, x, inside ? r.y + d - 28 : r.y + r.h - 14, {
     ...{ size: inside ? 16 : 14, least: 11, align: "center" },
     width: inside ? r.w - 12 : r.w + 4,
     color: palette.text,

@@ -63,7 +63,7 @@ export function foot(p: Play) {
       armed
         ? {
             ...{ icon: "rifle", text: gun.energy + "/" + gun.capacity },
-            part: gun.energy / gun.capacity,
+            ...{ part: gun.energy / gun.capacity, pieces: true },
           }
         : { icon: "hand", text: "Free" },
     ],

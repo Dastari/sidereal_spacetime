@@ -307,7 +307,15 @@ import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawAlarm, drawPlate, drawShade, onPicture } from "./kit/display/hud";
+import {
+  drawAlarm,
+  drawPlate,
+  drawShade,
+  freeAlarmPlace,
+  onPicture,
+  type Alarm,
+  type AlarmPlace,
+} from "./kit/display/hud";
 import { createKnownKeys } from "./input/known-keys";
 import { drawShipRing } from "./ship-ring";
 import { drawNextStep } from "./talk/next-step";
@@ -2020,10 +2028,32 @@ export function createGameUI(
     state.reducedMotion ||
     Math.floor(performance.now() / 600) % 2 === 0;
 
-  const showAlarm = (x: number, y: number, most?: number) => {
-    const alarm = state.shipHud && incomingAlarm(state.shipHud);
-    if (alarm)
-      ui.piece(ALARM, () => drawAlarm(ui, x, y, alarm, alarmBeat(), most));
+  /** Where it may stand, the best place first, and which it has now. */
+  let alarmPlaces: readonly AlarmPlace[] = [],
+    alarmAt = 0;
+  /** Never over what the guns are on: its frame, its bars and its distance. It stays where it is while
+   * that is free, so that it does not jump. */
+  const alarmPlace = (alarm: Alarm) =>
+    freeAlarmPlace(
+      ...([ui, alarm, alarmPlaces] as const),
+      (tracked?.framed ?? []).map(({ frame }) => {
+        const { box } = reticleLayout(ui.width, ui.height, frame, 2);
+        return { x: box.x - 24, y: box.y - 26, w: box.w + 48, h: box.h + 52 };
+      }),
+      alarmAt,
+    );
+  const incoming = () => state.shipHud && incomingAlarm(state.shipHud);
+  const showAlarm = (...places: AlarmPlace[]) => {
+    const alarm = incoming();
+    alarmPlaces = places;
+    if (!alarm) {
+      alarmAt = 0;
+      return;
+    }
+    ui.piece(ALARM, () => {
+      const at = alarmPlaces[(alarmAt = alarmPlace(alarm))];
+      if (at) drawAlarm(ui, at, alarm, alarmBeat());
+    });
   };
 
   ui.frameRevision = () => {
@@ -2072,7 +2102,8 @@ export function createGameUI(
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
     if (level !== lastLevel) ui.repaint(WATCHED, 50);
-    if (alarmBeat() !== lastBeat && state.shipHud?.incomingMissiles)
+    const alarm = incoming();
+    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
       ui.repaint(ALARM, 50);
     lastBeat = alarmBeat();
     lastLevel = level;
@@ -4836,13 +4867,16 @@ export function createGameUI(
         );
         const over = (payload ?? helm.weapons).y - 6;
         // Clear of the dark under the line below it, so its beat paints nothing else.
-        if (inRings && h >= 620)
-          showAlarm(helm.weapons.x + helm.weapons.w / 2, over - 62);
-        else if (inRings) {
-          // Over the bar it would touch the own ship. In a low window it stands between the corners.
+        if (inRings) {
           const from = topHud.vessel.x + topHud.vessel.w + 8,
-            to = Math.min(...topHud.buttons.map((b) => b.x)) - 8;
-          showAlarm((from + to) / 2, topHud.vessel.y, to - from);
+            to = Math.min(...topHud.buttons.map((b) => b.x)) - 8,
+            bar = helm.weapons.x + helm.weapons.w / 2,
+            top = { x: (from + to) / 2, y: topHud.vessel.y, most: to - from };
+          showAlarm(
+            // Over the bar of a low window it would touch the own ship.
+            ...(h >= 620 ? [{ x: bar, y: over - 62 }, top] : [top]),
+            { x: w - 16, y: underButtons + 10, from: "right" },
+          );
         }
         const row =
           !inRings &&

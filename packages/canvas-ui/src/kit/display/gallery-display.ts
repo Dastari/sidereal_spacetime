@@ -1262,9 +1262,13 @@ const hud = page("hud", "HUD instruments", (ui) => {
           label: "What must be seen at once",
           height: 60,
           draw: (r) =>
-            void drawAlarm(ui, r.x + 130, r.y + 10, {
-              ...{ icon: "missile", text: "2 missiles incoming" },
-            }),
+            void drawAlarm(
+              ui,
+              { ...r, y: r.y + 10, from: "left" },
+              {
+                ...{ icon: "missile", text: "2 missiles incoming" },
+              },
+            ),
         },
         {
           label: "Straight on the picture: a soft dark, and a line around each",
