@@ -14,6 +14,7 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
+import { sharedCatalog } from "@sidereal/content/manufacturing";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import type { DbConnection } from "@sidereal/net";
 
@@ -33,6 +34,20 @@ function peopleNear(db: Db) {
 }
 const reason = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).replace(/^.*?Error: /, "");
+
+/** The same recipe that the heavy fabricator reads, including developer settings. */
+export function coreInstructions(): ServiceRow[] {
+  const products = sharedCatalog();
+  const recipe = products.get("item:station-core")?.recipe;
+  return [
+    {kind:"text", text:"Build a station core in a heavy fabricator. Save these materials for one core."},
+    ...Object.entries(recipe?.inputs ?? {}).map(([id,n])=>({
+      kind:"text" as const,
+      text:`${products.get(id)?.name ?? id} × ${n.toLocaleString("en-AU")}`,
+    })),
+    {kind:"text",text:"Collect the finished core from Output. Load it into a crate on the cargo grid. At the helm, open Menu and choose Place station core.",tone:"muted"},
+  ];
+}
 
 export function openOwnStationService(
   connection: DbConnection,
@@ -163,15 +178,7 @@ export function openOwnStationService(
   }
   function rows(): ServiceRow[] {
     const own = ownStationHere(db);
-    if (!own)
-      return [
-        {
-          ...{ kind: "empty", icon: "home" },
-          title: "You have no station",
-          detail:
-            "Make a station core in a heavy fabricator and load it on your cargo grid. Place it from the helm.",
-        },
-      ];
+    if (!own) return coreInstructions();
     const aboard = [...db.ownCharacters.iter()].some(
       (c) => c.shipId === own.shipId,
     );
@@ -311,7 +318,7 @@ export function openOwnStationService(
   const display = createServiceWindow(() => {
     const own = ownStationHere(db);
     return {
-      title: own ? nameText(own.name) : "Your station",
+      title: own ? nameText(own.name) : "How to build a station",
       ...{ icon: "home", rows: rows(), pending },
     };
   }, close);

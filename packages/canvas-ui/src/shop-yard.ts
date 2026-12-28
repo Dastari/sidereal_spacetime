@@ -349,7 +349,8 @@ export function drawShopYard(
   else if (balance < cheapest)
     note("shop-yard-earn", {
       title: `You have ${credits(balance)}. The cheapest ship ${ships.some((s) => s.stock) ? "that is ready" : "here"} costs ${credits(cheapest)}.`,
-      detail: `You need no level to buy a ship, only its price. ${(p.earn ?? []).join(" ")}`,
+      detail: `For size M or larger, earn a hull plan. Ready ships need no level. ${(p.earn ?? []).join(" ")}`,
+      ...(p.plans && {action: { label:"See the hull plans", run:p.plans }}),
     });
   const station = (first: boolean) => {
     if (p.station?.first === first) y += p.station.draw({ ...r, y }) + 10;

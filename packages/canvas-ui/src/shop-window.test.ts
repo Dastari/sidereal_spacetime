@@ -381,6 +381,7 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
   const first = read();
   expect(first).toMatch(/cheapest ship that is ready costs 40,000 credits/);
   expect(first).toMatch(/A patrol pays 600/);
+  expect(f.has("shop-yard-earn-action")).toBe(true);
   expect(first).toMatch(/35,000 credits short/);
   expect(first).toMatch(
     /empty WREN for 20,000 credits. .* costs you 20,000 credits/,
@@ -919,4 +920,14 @@ describe("Ship Hall hull plans tab (#987)", () => {
     const emptyText = said(f);
     expect(emptyText).toMatch(/Only crafted ship material counts/);
   });
+});
+
+it.each([["repair-drone","Needs a powered drone bay"],["part.flak-cannon.md","Buying a gun does not fit it."]])("shows what fitting %s needs before the player buys it", (id, hint)=>{
+ const f = open("ship-hall",[1280,1000]);
+ const good=f.view().goods[0]!;
+ f.state.goods=[{...good,definition:inventoryDefinition(id)}];
+ const drawn:string[]=[];
+ f.ui.ctx.fillText=((text:string)=>void drawn.push(text)) as never;
+ f.paint();
+ expect(drawn.join(" ")).toContain(hint);
 });

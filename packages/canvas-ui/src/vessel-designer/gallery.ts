@@ -105,6 +105,7 @@ const builder: KitPage = {
       ...{ number: "7", emblem: "leaf" as EmblemId },
     };
     let picked = "bunk";
+    let shortOfControls = true;
     let reviewMode: "ready" | "blocked" | "changed" = "ready",
       fits = true,
       both = true;
@@ -408,6 +409,21 @@ const builder: KitPage = {
       );
       chooser.draw({ groups: SHIPS, accept: nothing, closed: nothing });
       review.draw({
+        warning: shortOfControls
+          ? {
+              tone: "warning",
+              title: "9 of 8 controls in use",
+              detail:
+                "Some parts will stay without control. One core costs 800 cr.",
+              action: {
+                label: "Add a Computer core SM",
+                run: () => {
+                  shortOfControls = false;
+                  ui.invalidate();
+                },
+              },
+            }
+          : undefined,
         changes: [
           {
             id: "in",

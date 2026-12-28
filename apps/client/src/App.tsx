@@ -3471,7 +3471,9 @@ export default function App({
               seated &&
               [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
             ? [{ id: "own-station", label: "Place station core" }]
-            : []),
+            : ready && c && seated
+              ? [{ id: "own-station", label: "How to build a station" }]
+              : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];

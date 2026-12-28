@@ -1,4 +1,4 @@
-import { plannedControls } from "./controls";
+import { plannedControls, SMALL_CORE } from "./controls";
 import type {
   DesignerBox,
   DesignerPart,
@@ -709,6 +709,38 @@ const number = (n: number, digits = 0) =>
 const roundsText = (id: string, n: number) =>
   `${inventoryDefinition(id).name.replace(/ crate$/, "")} × ${number(n)}`;
 
+/** Quote just the next core, after allowing for cores already in this order. */
+export function controlWarning(
+  design: ShipDesign,
+  offer: PartOffer | undefined,
+  add: (() => void) | undefined,
+  queue: boolean,
+  failure?: string,
+) {
+  const controls = plannedControls(design.ship, design.catalog.revision);
+  if (design.ship.station || !controls.add) return;
+  const count = (doc: typeof design.ship) =>
+    doc.mounts.filter((m) => m.component === SMALL_CORE).length;
+  const needed = count(design.ship) - (design.profile.unbuilt ? 0 : count(design.original)) + 1;
+  const price =
+    needed <= (offer?.own ?? 0)
+      ? "Use your core."
+      : offer && offer.left + (offer.own ?? 0) >= needed
+        ? queue
+          ? `Buy separately for ${credits(offer.price)}${offer.shop ? " at " + offer.shop : ""}.`
+          : `One core costs ${credits(offer.price)}.`
+        : "Bring a core. None for sale here.";
+  return {
+    tone: "warning" as const,
+    title: `${controls.text} controls in use`,
+    detail: `Some parts will stay without control. ${failure ?? (controls.add > 1 ? controls.advice + ". " : "") + price}`,
+    action:
+      add && !failure
+        ? { label: "Add a Computer core SM", run: add }
+        : undefined,
+  };
+}
+
 export function orderView(
   design: ShipDesign,
   price: (order: ShipOrder) => ShipQuote,
@@ -819,17 +851,7 @@ export function orderView(
   const place = (p: VesselPiece, ship = design.ship) =>
       roomAt(ship, p) ?? "ON THE HULL",
     left = Object.keys(order.left).length ? order.left : undefined;
-  const controls = plannedControls(design.ship, design.catalog.revision);
   const changes: ChangeItem[] = [
-    ...(!design.ship.station && controls.advice
-      ? [
-          {
-            id: "controls",
-            group: `${controls.text} controls in use`,
-            label: controls.advice,
-          },
-        ]
-      : []),
     ...(design.profile.unbuilt
       ? [
           {
