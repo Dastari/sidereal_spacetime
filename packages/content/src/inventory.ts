@@ -526,13 +526,15 @@ export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ).map((d) => d.id),
   ammunition: [...AMMO_ITEM_IDS, "power-cell"],
 };
+/** By id, because goods on show, tooltips and the server ask for them all the time. */
+const definitionById = new Map<string, InventoryDefinition>();
+for (const definition of INVENTORY_DEFINITIONS)
+  if (!definitionById.has(definition.id))
+    definitionById.set(definition.id, definition);
 /** Whether goods exist as an item that a person or a crate can hold. */
-export const isInventoryItem = (id: string) =>
-  INVENTORY_DEFINITIONS.some((definition) => definition.id === id);
+export const isInventoryItem = (id: string) => definitionById.has(id);
 export function inventoryDefinition(id: string): InventoryDefinition {
-  const found = INVENTORY_DEFINITIONS.find(
-    (definition) => definition.id === id,
-  );
+  const found = definitionById.get(id);
   if (!found) throw new Error("Unknown item definition");
   return found;
 }
