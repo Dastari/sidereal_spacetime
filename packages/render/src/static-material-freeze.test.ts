@@ -364,3 +364,60 @@ test("shared materialUseScan avoids duplicate mesh walks and falls back when dis
   scene.dispose();
   engine.dispose();
 });
+
+test("the paint of an original drawn in a batch is left alone until the original itself is drawn", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const near = new PointLight("near", Vector3.Zero(), scene);
+  const own = new StandardMaterial("own", scene),
+    shared = new StandardMaterial("shared", scene);
+  const [original, twin, drawn] = ["original", "twin", "drawn"].map((name) => {
+    const mesh = CreateBox(name, {}, scene);
+    mesh.metadata = { role: "equipment" };
+    mesh.material = name === "original" ? own : shared;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+    return mesh;
+  });
+  // Babylon asks for the lights anew when a layer changes; answer as after one normal picture.
+  const layer = (mask: number) => {
+    original.layerMask = twin.layerMask = mask;
+    for (const mesh of [original, twin, drawn]) {
+      mesh.lightSources.splice(0, 9, ...(mesh === twin ? [near] : []));
+      (mesh.subMeshes[0].materialDefines as MaterialDefines).markAsProcessed();
+    }
+  };
+  const mask = original.layerMask;
+  layer(0);
+  const candidates = createDrawMeshCandidates(scene);
+  const owner = createStaticMaterialFreeze(
+    scene,
+    () => true,
+    () => candidates.materialUses(),
+    (hidden) => candidates.materialUseScan(hidden),
+  );
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  // Other lights at an original that is not drawn do not keep the shared paint busy.
+  tick();
+  expect([own.isFrozen, shared.isFrozen]).toEqual([false, true]);
+  // The batch gives way to its originals: the own paint rests again, two different sets of lights cannot.
+  layer(mask);
+  tick();
+  expect([own.isFrozen, shared.isFrozen]).toEqual([true, false]);
+  layer(0);
+  tick();
+  expect([own.isFrozen, shared.isFrozen]).toEqual([false, true]);
+  // One that something changes while it is not drawn still keeps the paint live.
+  twin.metadata.mutableMaterial = true;
+  for (let i = 0; i < 8; i++) tick();
+  expect(shared.isFrozen).toBe(false);
+  owner.dispose();
+  candidates.dispose();
+  for (const mesh of [original, twin, drawn]) mesh.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});

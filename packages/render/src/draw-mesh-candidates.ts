@@ -41,6 +41,9 @@ export function createDrawMeshCandidates(
     mesh.isVisible &&
     mesh.visibility > 0 &&
     !mesh.isDisposed();
+  /** No camera draws a mesh without a layer. It is an original whose batch stands in for it, or a shape for
+   * the glow or a shadow, and those passes bring their own materials. */
+  const drawn = (mesh: AbstractMesh) => mesh.layerMask !== 0 && drawable(mesh);
   let disposed = false,
     turn = 0;
   /** The mesh at each place in the list when it was last looked at closely. */
@@ -66,7 +69,7 @@ export function createDrawMeshCandidates(
       const mesh = upstream.data[i];
       // Zero masks belong to offscreen passes or originals drawn in a
       // batch. Explicit glow and shadow lists still visit their own meshes.
-      if (drawable(mesh) && mesh.layerMask !== 0) {
+      if (drawn(mesh)) {
         // An instance reads the place and the shader of its owner, which is hidden as a rule.
         if (mesh.isAnInstance) prepare((mesh as InstancedMesh).sourceMesh);
         if (mesh.hasInstances || owners.has(mesh)) prepare(mesh);
@@ -115,7 +118,7 @@ export function createDrawMeshCandidates(
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
-        if (drawable(mesh) || !isStaticMaterialUse(mesh))
+        if (drawn(mesh) || !isStaticMaterialUse(mesh))
           materialUses[len++] = mesh;
       }
       materialUses.length = len;
@@ -128,7 +131,7 @@ export function createDrawMeshCandidates(
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
-        const vis = drawable(mesh);
+        const vis = drawn(mesh);
         if (!vis && !hidden) continue;
         const elig = isStaticMaterialUse(mesh);
         if (vis || !elig) {
