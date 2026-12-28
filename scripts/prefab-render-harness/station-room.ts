@@ -7,6 +7,7 @@
  * With `aim: false` the camera stays where the game puts it, over the player.
  */
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   characterEquipmentFromInventory,
@@ -59,6 +60,8 @@ interface Look {
   charge?: number;
   /** Machines that are switched off. */
   resting?: string[];
+  /** Name what has the most triangles, and in how many meshes. */
+  parts?: boolean;
   /** Give the picture back as well. */
   save?: boolean;
 }
@@ -309,9 +312,32 @@ async function main() {
       png = next.save ? canvas.toDataURL("image/png") : undefined,
       active = scene!.getActiveMeshes();
     let triangles = 0;
-    for (let i = 0; i < active.length; i++)
-      triangles += active.data[i]!.getTotalIndices() / 3;
+    const materials = new Set<unknown>(),
+      parts = new Map<string, [number, number]>();
+    for (let i = 0; i < active.length; i++) {
+      const mesh = active.data[i]!,
+        copies = (mesh as Partial<Mesh>).thinInstanceCount || 1,
+        // A far version lies behind the near one in the same buffers.
+        own =
+          ((mesh.subMeshes ?? []).reduce((n, m) => n + m.indexCount, 0) / 3) *
+          copies,
+        name = `${mesh.name.replace(/[0-9a-f-]{12,}|\d+/g, "#")}|${mesh.material?.name ?? ""}`;
+      triangles += own;
+      materials.add(mesh.material);
+      const [all, meshes] = parts.get(name) ?? [0, 0];
+      parts.set(name, [all + own, meshes + 1]);
+    }
     return {
+      materials: materials.size,
+      meshes: active.length,
+      // What costs most, for `parts: true`.
+      ...(next.parts && {
+        // Name, triangles, meshes.
+        parts: [...parts]
+          .map(([name, [all, meshes]]) => [name, all, meshes] as const)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 80),
+      }),
       png,
       ms: [settledMs - from, drawnMs - settledMs, real() - drawnMs].map(
         Math.round,

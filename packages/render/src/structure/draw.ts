@@ -217,7 +217,7 @@ export interface StructureHole {
   /** Cells that are gone. */
   gone: ReadonlySet<string>;
 }
-function trianglesOf(
+export function trianglesOf(
   layer: StructureLayer,
   hit?: Pick<StructureHole, "boxes">,
   far = false,
@@ -374,7 +374,7 @@ const AXES = [
   [0, 0, -1],
 ] as const;
 /** What is left in a hole: open faces of its cells, in strips of one shade. */
-function drawCells(
+export function drawCells(
   layers: readonly StructureLayer[],
   { boxes, gone }: StructureHole,
   sinkOf: (layer: StructureLayer) => LayerSink | undefined,

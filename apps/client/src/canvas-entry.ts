@@ -1,3 +1,6 @@
+import { signInToGame } from "./auth-popup";
+import { readReducedFlash } from "./reduced-flash";
+import { version } from "../../../package.json";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
 import { mountConnectionLost } from "@sidereal/canvas-ui/connection-lost";
@@ -87,7 +90,17 @@ export function startCanvasClient(parent: HTMLElement) {
     clearTimeout(stageTimer);
     stageTimer = undefined;
   };
+  // While the beam plays the presentation can change many times. Keep a
+  // single timer tied to the confirmed character and cancel on a new choice.
+  let transit: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
+  const cancelTransit = () => {
+    if (!transit) return;
+    clearTimeout(transit.timer);
+    transit = undefined;
+    stage?.cancelDeparture();
+  };
   const disposeStage = () => {
+    cancelTransit();
     clearStageTimer();
     stageGeneration++;
     stage?.dispose();
@@ -188,6 +201,20 @@ export function startCanvasClient(parent: HTMLElement) {
     if (disposed) return;
     const before: EntryState["kind"] = state.kind,
       wasStopped = stopped();
+    if (transit) {
+      const next = presentation?.state;
+      if (next?.kind === "world") presentation?.arrive?.();
+      else if (
+        !next ||
+        next.kind === "waiting" ||
+        next.kind === "sign-in" ||
+        (next.kind === "loading" &&
+          (next.error || next.reconnecting || next.destination)) ||
+        (next.kind === "character" &&
+          (next.activeId !== transit.id || next.busy || before === "loading"))
+      )
+        cancelTransit();
+    }
     show();
     showOutage();
     stage?.setBusy(state.kind === "loading");
@@ -239,6 +266,8 @@ export function startCanvasClient(parent: HTMLElement) {
       const wasHidden = entry.hidden;
       const crossing = state.kind === "loading" && state.destination;
       state = presentation.state;
+      if (transit && state.kind === "character")
+        state = { ...state, busy: "enter" };
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       // Its own style keeps `hidden` from taking it away: without this the last picture of the
@@ -365,8 +394,17 @@ export function startCanvasClient(parent: HTMLElement) {
     }
     update();
   };
+  let sameTab = false;
+  const retryInTab = () => {
+    if (disposed) return;
+    signInPending = false;
+    sameTab = true;
+    error = "Sign-in did not finish. Sign in again to continue in this tab.";
+    update();
+    entry.focus();
+  };
   const signIn = async () => {
-    if (signInPending || !ready) return;
+    if (disposed || signInPending || !ready || state.kind !== "sign-in") return;
     signInPending = true;
     error = "";
     update();
@@ -375,15 +413,16 @@ export function startCanvasClient(parent: HTMLElement) {
         location.assign(authOrigin + location.search);
         return;
       }
-      await authManager().signinRedirect({
-        state: { returnQuery: location.search },
-      });
+      const result = await signInToGame(
+        authManager(),
+        lifetime.signal,
+        sameTab,
+      );
+      // UserLoaded runs before signinPopup resolves. Even a completed callback
+      // may have returned an expired or otherwise unusable session.
+      if (result !== "redirected" && !user) retryInTab();
     } catch {
-      if (!disposed) {
-        signInPending = false;
-        error = "Unable to reach sign-in. Check your connection and try again.";
-        update();
-      }
+      retryInTab();
     }
   };
   const signOut = async () => {
@@ -414,6 +453,7 @@ export function startCanvasClient(parent: HTMLElement) {
     entry,
     () => state,
     {
+      version,
       account: () => presentation?.account(),
       readService: () =>
         state.kind === "loading" && review ? review : presentation?.service(),
@@ -434,11 +474,39 @@ export function startCanvasClient(parent: HTMLElement) {
       progress: progress.read,
       // Read the state again: a press can arrive after the screen changed.
       enter: () => {
-        if (state.kind === "character" && state.activeId && !state.busy)
-          presentation?.enter();
+        if (
+          state.kind !== "character" ||
+          !state.activeId ||
+          state.busy ||
+          transit
+        )
+          return;
+        const id = state.activeId;
+        const delay = readReducedFlash() ? 0 : (stage?.depart(id) ?? 0);
+        if (!delay) return presentation?.enter();
+        transit = {
+          id,
+          timer: setTimeout(() => {
+            if (disposed || transit?.id !== id) return;
+            if (
+              presentation?.state.kind === "character" &&
+              presentation.state.activeId === id &&
+              !presentation.state.busy
+            )
+              presentation.enter();
+            else {
+              cancelTransit();
+              update();
+            }
+          }, delay),
+        };
+        update();
       },
       cancel: () => {
-        if (state.kind === "loading") presentation?.cancel();
+        if (state.kind === "loading") {
+          cancelTransit();
+          presentation?.cancel();
+        }
       },
       select: async (id) =>
         state.kind === "character" &&
@@ -472,6 +540,7 @@ export function startCanvasClient(parent: HTMLElement) {
   const loaded = (next: User) => {
     if (disposed) return;
     user = usableGameSession(next) ? next : null;
+    if (user) sameTab = false;
     error = user ? "" : "Your session expired. Sign in to continue.";
     signInPending = false;
     start();

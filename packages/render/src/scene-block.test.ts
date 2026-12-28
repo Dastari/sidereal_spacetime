@@ -3,7 +3,7 @@ import type { DataBuffer } from "@babylonjs/core/Buffers/dataBuffer";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, it } from "vitest";
-import { shareWithScene } from "./scene-block";
+import { sceneBlockCode, shareWithScene } from "./scene-block";
 
 /** A graphics card with blocks of numbers that notes what comes in. */
 class Card extends NullEngine {
@@ -71,4 +71,20 @@ it("sends of the scene's block only what changed, and the card always has all of
     scene.getSceneUniformBuffer().getData().length * 4,
   );
   card.dispose();
+});
+
+it("appends fields after viewport and conditional multiview data in both scene blocks", () => {
+  const engine = new Card();
+  const scene = new Scene(engine);
+  shareWithScene(scene, { fields: [["lamp"]], step: () => 0, write() {} });
+  const inject = (gpu: boolean, source: string) => {
+    const [key, code] = Object.entries(sceneBlockCode(scene, gpu))[0]!;
+    return source.replace(new RegExp(key.slice(1)), code);
+  };
+  const gl = "uniform Scene {mat4 inverseProjection;vec4 viewportInfo;";
+  const wg =
+    "struct Scene {taaJitter : vec2<f32>,\n#ifdef MULTIVIEW\npreviousViewProjectionR : mat4x4<f32>,\n#endif\n";
+  expect(inject(false, gl + "};")).toBe(gl + "\nvec4 lamp;\n};");
+  expect(inject(true, wg + "};")).toBe(wg + "\nlamp : vec4<f32>,};");
+  engine.dispose();
 });

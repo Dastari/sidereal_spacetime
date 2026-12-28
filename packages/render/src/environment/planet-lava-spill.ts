@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import type { PackedPlanetGeometry } from "./planet-build";
 import { setMeshRole } from "../mesh-roles";
 import { Scene } from "@babylonjs/core/scene";
@@ -28,11 +30,16 @@ export function createLavaSpill(
   const material = new ShaderMaterial(
     name + "-lava-spill-material",
     scene,
+    useNativeShaders(scene)
+      ? nativeSource
+      : {
+          vertexSource: `precision highp float;attribute vec3 position;attribute vec4 color;uniform mat4 worldViewProjection;varying vec3 radiance;void main(){radiance=color.rgb;gl_Position=worldViewProjection*vec4(position,1.);}`,
+          fragmentSource: `precision highp float;varying vec3 radiance;uniform float time;void main(){float pulse=.88+.12*sin(time*.65);vec3 mapped=vec3(1.)-exp(-radiance*pulse);gl_FragColor=vec4(pow(mapped,vec3(1./2.2)),1.);}`,
+        },
     {
-      vertexSource: `precision highp float;attribute vec3 position;attribute vec4 color;uniform mat4 worldViewProjection;varying vec3 radiance;void main(){radiance=color.rgb;gl_Position=worldViewProjection*vec4(position,1.);}`,
-      fragmentSource: `precision highp float;varying vec3 radiance;uniform float time;void main(){float pulse=.88+.12*sin(time*.65);vec3 mapped=vec3(1.)-exp(-radiance*pulse);gl_FragColor=vec4(pow(mapped,vec3(1./2.2)),1.);}`,
-    },
-    {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "color"],
       uniforms: ["worldViewProjection", "time"],
       needAlphaBlending: true,
@@ -50,3 +57,25 @@ export function createLavaSpill(
   };
   return { mesh, material };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute color: vec4f;
+uniform worldViewProjection: mat4x4f;
+varying radiance: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.radiance = vertexInputs.color.rgb;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying radiance: vec3f;
+uniform time: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let pulse = .88 + .12 * sin(uniforms.time * .65);
+  let mapped = vec3f(1.) - exp(-fragmentInputs.radiance * pulse);
+  fragmentOutputs.color = vec4f(pow(mapped, vec3f(1. / 2.2)), 1.);
+}`,
+};

@@ -1,3 +1,4 @@
+import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -647,6 +648,7 @@ export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
   enter: () => void;
+  arrive?: () => void;
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
@@ -2888,7 +2890,6 @@ export default function App({
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
                 stores: shipStores,
-                generationW: shipPower?.generationW,
                 repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
@@ -2901,7 +2902,6 @@ export default function App({
                   shipId: ship.id,
                   switches: [...c.db.ownShipSwitches.iter()],
                   stores: shipStores,
-                  generationW: shipPower?.generationW,
                   damage: [...c.db.ownShipComponentDamage.iter()].filter(
                     (d) => d.shipId === ship.id,
                   ),
@@ -4166,12 +4166,15 @@ export default function App({
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
               : undefined,
-          grid: shipPower && {
-            generationW: shipPower.generationW,
-            demandW: shipPower.demandW,
-            brownout: shipPower.brownout,
-            battery: batteryReading(allStores, shipPower),
-          },
+          grid:
+            shipPower && shipPower.demandW >= 0
+              ? {
+                  generationW: shipPower.generationW,
+                  demandW: shipPower.demandW,
+                  brownout: shipPower.brownout,
+                  battery: batteryReading(allStores, shipPower),
+                }
+              : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -8674,8 +8677,8 @@ export default function App({
               destroyed: !!driveHit && driveHit.hp <= 0,
               dark:
                 !!shipPower &&
-                shipPower.generationW <= 0 &&
-                shipPower.energyJ <= 0,
+                shipPower.generationW === 0 &&
+                shipPower.energyJ === 0,
             }
           : undefined,
       station: !!stationHere,
@@ -9818,16 +9821,17 @@ export default function App({
               starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
-                location:
-                  ownVitals?.state === "dead"
-                    ? "Dead"
-                    : evaBody
-                      ? "Outside the ship"
-                      : awaitingShip
-                        ? "Waiting for a ship"
-                        : stationVisit
-                          ? "On the station"
-                          : "On board",
+                location: evaBody
+                  ? evaBody.systemId === HOME_SYSTEM
+                    ? "Bosona"
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
+                  : stationVisit
+                    ? stationHere?.name
+                    : awaitingShip
+                      ? "Deep space"
+                      : undefined,
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,
@@ -9866,6 +9870,7 @@ export default function App({
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },
+      arrive: () => view.current?.arriveFromRoster(),
       cancel: () => setEntering(false),
       select: selectEntryCharacter,
       create: (name, look, choice) =>

@@ -33,13 +33,15 @@ export function sceneBlockCode(
         ? `${name} : ${count ? `array<vec4<f32>, ${count}>` : "vec4<f32>"},`
         : `vec4 ${name}${count ? `[${count}]` : ""};`,
     );
+  // Keep Babylon's entire prefix. New releases may append viewport or
+  // multiview fields before our values, just as they do in the CPU buffer.
   return gpu
     ? {
-        "!taaJitter\\s*:\\s*vec2<f32>\\s*,\\s*\\}": `taaJitter : vec2<f32>,\n${lines.join("\n")}}`,
+        "!(struct Scene\\s*\\{[^}]*)\\}": `$1\n${lines.join("\n")}}`,
       }
     : {
-        // The end stands on a line of its own: WebGL2 loses a `;` that is left alone there.
-        "!mat4 inverseProjection;\\s*\\}\\s*;": `mat4 inverseProjection;\n${lines.join("\n")}\n};`,
+        // WebGL2 loses a semicolon that is left alone on its own line.
+        "!(uniform Scene\\s*\\{[^}]*)\\}\\s*;": `$1\n${lines.join("\n")}\n};`,
       };
 }
 

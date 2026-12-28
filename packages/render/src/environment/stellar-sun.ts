@@ -1,3 +1,7 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
+import { quadVertexWGSL, nearestWGSL } from "./stellar-parts";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -337,6 +341,9 @@ export function createSun(
       scene,
       { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: more.attributes,
         uniforms: [...uniforms, ...(more.uniforms ?? [])],
         needAlphaBlending: !!more.adds,
@@ -354,19 +361,34 @@ export function createSun(
     }
     return made;
   };
-  const surface = material("surface-material", surfaceVertex, surfaceFragment, {
-      attributes: ["position", "normal", "uv"],
-      uniforms: ["plates", "spots"],
-    }),
-    fire = material("corona-material", quadVertex, coronaFragment, {
-      attributes: ["position"],
-      uniforms: ["radius"],
-      adds: true,
-    }),
-    arcs = material("arc-material", arcVertex, arcFragment, {
-      attributes: ["position", "normal", "uv", "uv2"],
-      adds: true,
-    });
+  const surface = material(
+      "surface-material",
+      useNativeShaders(scene) ? surfaceVertexWGSL : surfaceVertex,
+      useNativeShaders(scene) ? surfaceFragmentWGSL : surfaceFragment,
+      {
+        attributes: ["position", "normal", "uv"],
+        uniforms: ["plates", "spots"],
+      },
+    ),
+    fire = material(
+      "corona-material",
+      useNativeShaders(scene) ? quadVertexWGSL : quadVertex,
+      useNativeShaders(scene) ? coronaFragmentWGSL : coronaFragment,
+      {
+        attributes: ["position"],
+        uniforms: ["radius"],
+        adds: true,
+      },
+    ),
+    arcs = material(
+      "arc-material",
+      useNativeShaders(scene) ? arcVertexWGSL : arcVertex,
+      useNativeShaders(scene) ? arcFragmentWGSL : arcFragment,
+      {
+        attributes: ["position", "normal", "uv", "uv2"],
+        adds: true,
+      },
+    );
   surface.backFaceCulling = false;
   const ball = (id: string, n: number) => {
     const mesh = new Mesh(`${name}:${id}`, scene);
@@ -423,3 +445,239 @@ export function createSun(
     },
   };
 }
+
+const surfaceVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute uv: vec2f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform plates: f32;
+varying vP: vec3f;
+varying vRel: vec3f;
+varying vPlate: vec4f;
+uniform eye: vec3f;
+uniform time: f32;
+uniform wild: f32;
+uniform face: vec3f;
+uniform kind: vec3f;
+uniform more: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+uniform spots: array<vec4f, ${SPOTS}>;
+fn cool(p: vec3f) -> f32 {
+  var c: f32 = 0.;
+  for (var i: i32 = 0; i < ${SPOTS}; i++) {
+    let r = uniforms.spots[i].w;
+    if (r <= 0.) { continue; }
+    let d = length(p - uniforms.spots[i].xyz) / r;
+    c = max(c, (1. - smoothstep(.42, .6, d)) * .5 + (1. - smoothstep(.8, 1.12, d)) * .5);
+  }
+  return c;
+}
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let h = vertexInputs.uv.y;
+  let swell = .5 + .5 * sin(uniforms.time * (.35 + h * .75) + h * 41.);
+  let wave = noise3(vertexInputs.normal * 6. * uniforms.kind.x + uniforms.face + vec3f(uniforms.time * .07, h, -uniforms.time * .05));
+  let heat = clamp(wave * .85 + swell * .42 - .18, 0., 1.);
+  let dark = cool(normalize(vertexInputs.normal + (h - .5) * .02));
+  let lift = uniforms.plates * (1. - uniforms.more.y) * (.004 + .03 * heat * (1. - dark) - .012 * dark) * step(vertexInputs.uv.x, .9) - .006 * uniforms.plates * (1. - uniforms.more.y) * step(.9, vertexInputs.uv.x);
+  vertexOutputs.vP = vertexInputs.position;
+  vertexOutputs.vPlate = vec4f(vertexInputs.uv.x, heat, dark, h);
+  let at = uniforms.world * vec4f(normalize(vertexInputs.position) * (1. + lift), 1.);
+  vertexOutputs.vRel = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * (normalize(vertexInputs.position) * (1. + lift)) / length(uniforms.world[0].xyz);
+  vertexOutputs.position = uniforms.viewProjection * at;
+}
+`;
+
+const surfaceFragmentWGSL = /* wgsl */ `
+varying vP: vec3f;
+varying vRel: vec3f;
+varying vPlate: vec4f;
+uniform plates: f32;
+uniform eye: vec3f;
+uniform time: f32;
+uniform wild: f32;
+uniform face: vec3f;
+uniform kind: vec3f;
+uniform more: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+uniform spots: array<vec4f, ${SPOTS}>;
+fn cool(p: vec3f) -> f32 {
+  var c: f32 = 0.;
+  for (var i: i32 = 0; i < ${SPOTS}; i++) {
+    let r = uniforms.spots[i].w;
+    if (r <= 0.) { continue; }
+    let d = length(p - uniforms.spots[i].xyz) / r;
+    c = max(c, (1. - smoothstep(.42, .6, d)) * .5 + (1. - smoothstep(.8, 1.12, d)) * .5);
+  }
+  return c;
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = normalize(fragmentInputs.vP);
+  let f = p * 2.3 + uniforms.face;
+  let w = vec3f(noise3(f + uniforms.time * .021), noise3(f + 7.3 - uniforms.time * .017), noise3(f + 13.9 + uniforms.time * .013)) - .5;
+  let q = (p + w * .34) * uniforms.kind.x + uniforms.face;
+  let px = length(fwidth(p));
+  let broad = noise3(q * 6. + vec3f(uniforms.time * .05, 0., -uniforms.time * .04));
+  let cell = noise3(q * 21. + vec3f(0., uniforms.time * .13, uniforms.time * .09));
+  let grain = mix(.5, noise3(q * 62. - vec3f(uniforms.time * .2, 0., uniforms.time * .23)), 1. - smoothstep(.006, .016, px * uniforms.kind.x));
+  var heat: f32 = broad * .62 + cell * .38;
+  let cells = uniforms.plates * (1. - uniforms.more.y) * smoothstep(.44, .68, broad);
+  heat = mix(heat, fragmentInputs.vPlate.y * .5 + broad * .5, cells * .6) + (grain - .5) * .24;
+  var vein: f32 = 1. - abs(noise3(q * 4.7 + w * 2. + vec3f(-uniforms.time * .03)) * 2. - 1.);
+  vein = pow(clamp(vein, 0., 1.), 9.);
+  let vein2 = 1. - abs(noise3(q * 11.3 + 4.1 + uniforms.time * .04) * 2. - 1.);
+  vein += pow(clamp(vein2, 0., 1.), 12.) * .5 * smoothstep(.4, .7, broad);
+  let dark = mix(cool(normalize(p + (cell - .5) * .075 + (grain - .5) * .03 + w * .05)), fragmentInputs.vPlate.z, uniforms.plates * (1. - uniforms.more.y) * .2);
+  let hot = clamp((heat - .5) * 2.1 + .5, 0., 1.);
+  var c: vec3f = mix(uniforms.deep, uniforms.body, smoothstep(.02, .52, hot));
+  c = mix(c, uniforms.core, smoothstep(.72, 1.1, hot) * (.7 - .4 * uniforms.more.y));
+  c += uniforms.core * vein * (1. - dark) * .55;
+  let seam = smoothstep(.8, 1., fragmentInputs.vPlate.x) * cells;
+  c = mix(c, mix(uniforms.deep, uniforms.core * 1.05, smoothstep(.38, .72, hot + vein * .4)), seam * .5 * (1. - dark));
+  let ring = smoothstep(.02, .3, dark) * (1. - smoothstep(.3, .62, dark));
+  c = mix(c, uniforms.deep * (.62 + .75 * grain), smoothstep(.12, .55, dark));
+  c = mix(c, uniforms.deep * (.22 + .2 * cell), smoothstep(.55, 1., dark));
+  c += uniforms.core * ring * .3 * (.4 + cell);
+  let mu = clamp(dot(normalize(uniforms.eye - fragmentInputs.vRel), normalize(fragmentInputs.vRel)), 0., 1.);
+  c *= mix(mix(uniforms.corona, vec3f(1.), .2) * .8, vec3f(1.), smoothstep(0., .62, mu));
+  c += mix(uniforms.corona, uniforms.core, .45) * pow(1. - mu, 3.5) * 1.05;
+  c = mix(c, uniforms.corona * .72, uniforms.more.y * smoothstep(.62, .04, mu) * .94);
+  fragmentOutputs.color = vec4f(c, 1.);
+}
+`;
+
+const coronaFragmentWGSL = /* wgsl */ `
+varying vRel: vec3f;
+uniform eye: vec3f;
+uniform time: f32;
+uniform wild: f32;
+uniform face: vec3f;
+uniform kind: vec3f;
+uniform more: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+${nearestWGSL}
+fn stream(dir: vec3f, b: f32, k: f32, v: f32, along: f32) -> f32 {
+  let t = uniforms.time * v;
+  let a = fract(t);
+  let c = fract(t + .5);
+  let wide = k * (1. + (b - 1.) * along);
+  let one = noise3(dir * wide * (1.3 - a * .42) + uniforms.face + floor(t) * 3.7);
+  let two = noise3(dir * wide * (1.3 - c * .42) + uniforms.face + floor(t + .5) * 3.7 + 9.);
+  return mix(one, two, abs(a * 2. - 1.));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let n = nearest(uniforms.eye, fragmentInputs.vRel);
+  let b = n.w;
+  var h: f32 = b - 1.;
+  if (b > ${CORONA_REACH.toFixed(1)} || h < -.05) { discard; }
+  let dir = n.xyz;
+  h = max(h, 0.);
+  let slow = noise3(dir * 3.1 + uniforms.face + uniforms.time * .025);
+  let fine = noise3(dir * 8.5 + uniforms.face - uniforms.time * .04);
+  var high: f32 = (.14 + (.1 + .42 * slow) * (.45 + .55 * uniforms.wild)) * uniforms.kind.y;
+  var e: f32 = h / high;
+  let burst = smoothstep(.6, .8, noise3(dir * 2.2 + uniforms.face * 1.7 + uniforms.time * .03));
+  high += burst * max(0., uniforms.more.x - 1.) * .34;
+  e = h / high;
+  let broad = stream(dir, b, 7., .22, .5);
+  let lick = stream(dir, b, 17., .42, .45);
+  let lash = stream(dir, b, 56., .8, .3);
+  let fire = broad * .4 + lick * .34 + lash * .26;
+  let flame = smoothstep(-.12, .3, fire + .18 - .52 * e) * (1. - smoothstep(.9, 1.75, e));
+  let glow = (.45 + 1.05 * smoothstep(.25, .75, fire)) * (1. - .36 * min(e, 1.4));
+  let hot = clamp(1. - e * 1.25 + (lick - .5) * .9, 0., 1.) * (1. - .45 * uniforms.more.y);
+  var c: vec3f = mix(uniforms.corona * uniforms.corona * vec3f(.95, .8, .8), uniforms.corona, smoothstep(0., .45, hot));
+  c = mix(c, uniforms.core, smoothstep(.62, 1.05, hot) * .85) * flame * glow * 1.1;
+  let ray = slow * .55 + fine * .45;
+  c += uniforms.corona * (exp(-h * (4.6 - 3. * ray)) * ray * ray * .55 * uniforms.kind.z + exp(-h * (3.6 - 2. * uniforms.more.y)) * (.34 + .2 * uniforms.more.y)) * (1. - flame * .6);
+  c += uniforms.core * exp(-h * 30.) * .7 * (1. - .8 * uniforms.more.y);
+  let shell = (b - 1.5 - .22 * (slow - .5) - .1 * (fine - .5)) * 8.;
+  c += uniforms.corona * exp(-shell * shell) * uniforms.more.y * (.1 + .2 * fine);
+  fragmentOutputs.color = vec4f(c * (1. - smoothstep(1.7, ${CORONA_REACH.toFixed(1)}, b)), 1.);
+}
+`;
+
+const arcVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute uv: vec2f;
+attribute uv2: vec2f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+varying vArc: vec4f;
+varying vLife: f32;
+uniform eye: vec3f;
+uniform time: f32;
+uniform wild: f32;
+uniform face: vec3f;
+uniform kind: vec3f;
+uniform more: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let turn = uniforms.time / (17. + vertexInputs.uv2.y * 9.) + vertexInputs.uv2.y;
+  let life = fract(turn);
+  let grow = smoothstep(0., .3, life);
+  vertexOutputs.vLife = smoothstep(0., .12, life) * (1. - smoothstep(.62, 1., life)) * (.45 + .55 * uniforms.wild);
+  let foot = normalize(vertexInputs.position);
+  let h = length(vertexInputs.position) - 1.;
+  var p: vec3f = foot * (1. + h * (.25 + .75 * grow));
+  let sway = vec3f(noise3(vertexInputs.position * 2.4 + uniforms.time * .2), noise3(vertexInputs.position * 2.4 + 8. + uniforms.time * .17), noise3(vertexInputs.position * 2.4 + 17. - uniforms.time * .18)) - .5;
+  p += sway * .11 * h / (h + .12);
+  var rel: vec3f = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * p / length(uniforms.world[0].xyz);
+  let along = normalize(mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.normal);
+  let side = cross(along, normalize(uniforms.eye - rel));
+  let wide = (.007 + .011 * vertexInputs.uv2.x) * (1. + h * 2.2);
+  rel += side / max(length(side), .05) * vertexInputs.uv.y * wide;
+  vertexOutputs.vArc = vec4f(vertexInputs.uv, vertexInputs.uv2);
+  vertexOutputs.position = uniforms.viewProjection * vec4f(uniforms.world[3].xyz + rel * length(uniforms.world[0].xyz), 1.);
+}
+`;
+
+const arcFragmentWGSL = /* wgsl */ `
+varying vArc: vec4f;
+varying vLife: f32;
+uniform eye: vec3f;
+uniform time: f32;
+uniform wild: f32;
+uniform face: vec3f;
+uniform kind: vec3f;
+uniform more: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let s = fragmentInputs.vArc.x;
+  let x = fragmentInputs.vArc.y;
+  let threadValue = 1. - x * x;
+  let up = min(s, 1. - s);
+  let run = noise3(vec3f(up * 26. - uniforms.time * 1.1, fragmentInputs.vArc.z * 31., x * 1.4 + fragmentInputs.vArc.w * 9.));
+  let knots = smoothstep(.25, .8, run);
+  let heat = exp(-up * 7.) * .7 + knots * .75;
+  let c = mix(uniforms.corona, uniforms.core, clamp(heat * threadValue * .8, 0., 1.));
+  fragmentOutputs.color = vec4f(c * threadValue * threadValue * (.22 + heat) * fragmentInputs.vLife, 1.);
+}
+`;

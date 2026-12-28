@@ -88,6 +88,7 @@ function fixture() {
     constructionInstance: table("id"),
     constructionPassengerVisit: table("characterId"),
     gameShipAccess: table("shipId"),
+    shipInventoryGrant: table("id", { by_grantee: "granteeOwner" }),
     shipComponentDamage: table("id", { by_ship: "shipId" }),
     shipSystemsState: table("shipId"),
     shipPowerState: table("shipId"),
@@ -345,6 +346,16 @@ test("views: owner reads summary and report; crew aboard reads summary; outsider
   // A visitor whose passenger admission is not accepted sees nothing.
   expect(ownShipNetworks(as(GUEST))).toEqual([]);
   access.crew.add("guest-c");
+  // Admission alone lets a passenger walk aboard, not read the ship's instruments.
+  expect(ownShipNetworks(as(GUEST))).toEqual([]);
+  const grant = db.shipInventoryGrant.insert({
+    id: "grant",
+    shipId: "wren-view",
+    granteeOwner: GUEST,
+    granteeId: "guest-c",
+    capability: "inventory.transfer",
+    revoked: false,
+  });
   const crew = ownShipNetworks(as(GUEST));
   expect(crew.map((r) => [r.shipId, r.access])).toEqual([
     ["wren-view", "crew"],
@@ -352,6 +363,9 @@ test("views: owner reads summary and report; crew aboard reads summary; outsider
   expect(crew[0].generationKw).toBe(owner[0].generationKw);
   // Crew never get the owner's report.
   expect(ownShipSystemsReport(as(GUEST))).toEqual([]);
+  db.shipInventoryGrant.id.update({ ...grant, revoked: true });
+  expect(ownShipNetworks(as(GUEST))).toEqual([]);
+  db.shipInventoryGrant.id.update(grant);
   // A visit to another ship grants nothing here.
   db.character.id.update({ id: "guest-c", owner: GUEST, shipId: "jackal" });
   expect(ownShipNetworks(as(GUEST))).toEqual([]);

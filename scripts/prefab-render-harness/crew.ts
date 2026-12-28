@@ -112,6 +112,13 @@ declare global {
       motion(override: Record<string, unknown> | undefined): void;
       walk(speed: number, sprint?: boolean): void;
       settled(): boolean;
+      /** So many other people on the same deck, dressed and armed one unlike the other, in rows
+       * before the camera or behind it. */
+      crowd(
+        count: number,
+        how?: { walks?: boolean; behind?: boolean; apartM?: number },
+      ): void;
+      scene: Scene;
       footTrace(seconds: number): Promise<unknown>;
       visual(): unknown;
       /** Stands at another place of the deck. */
@@ -357,7 +364,8 @@ async function main() {
       if (m.metadata?.role === "review-stage") return true;
       if (/^eva-(tether|anchor)/.test(m.name)) return true;
       for (let node: Node | null = m; node; node = node.parent)
-        if (/^(crew-load|ship-cargo|ground-item)/.test(node.name)) return true;
+        if (/^(crew-load|ship-cargo|ground-item|remote-crew-)/.test(node.name))
+          return true;
       return false;
     };
     document.getElementById("labels")!.style.display = "none";
@@ -828,6 +836,55 @@ async function main() {
         state.localY = walkStart;
         world.update({ ...state });
       }
+    },
+    scene: scene!,
+    crowd(count, { walks = false, behind = false, apartM = 1.1 } = {}) {
+      const uniforms = INVENTORY_DEFINITIONS.filter((d) =>
+          d.id.startsWith("wardrobe-uniform-"),
+        ),
+        boots = "wardrobe-basic-deck-boots",
+        packs = INVENTORY_DEFINITIONS.filter((d) => d.equipSlot === "back"),
+        hands = ["compact-carbine", "compact-pistol", undefined];
+      const people = Array.from({ length: count }, (_, i) => {
+        const look = appearanceFor(
+          [
+            uniforms[i % uniforms.length]!.id,
+            boots,
+            ...(i % 2 ? [packs[i % packs.length]!.id] : []),
+          ],
+          hands[i % hands.length],
+        );
+        const wide = Math.ceil(Math.sqrt(count)),
+          row = 1 + Math.floor(i / wide);
+        return {
+          ...{ id: `crowd-${i}`, name: `Person ${i + 1}`, connected: true },
+          localX: state.localX + ((i % wide) - (wide - 1) / 2) * apartM,
+          localY: state.localY + row * apartM * (behind ? -1 : 1),
+          elevation: 0.1875,
+          ...{ sprinting: false, seated: false, dead: false },
+          ...{ aimActive: false, aimAngle: 0, shotSequence: 0n },
+          appearance: look.crewAppearance!,
+          heldItem: look.heldItem ?? null,
+        };
+      });
+      let t = 0;
+      const say = () => {
+        t += 0.05;
+        Object.assign(state, {
+          crewmates: people.map((p, i) => ({
+            ...p,
+            localY: p.localY + (walks ? Math.sin(t * 1.2 + i) * 1.5 : 0),
+          })),
+        });
+        world.update({ ...state });
+      };
+      say();
+      // Every third picture, as often as the server says it.
+      let n = 0;
+      if (walks)
+        scene!.onAfterRenderObservable.add(() => {
+          if (++n % 3 === 0) say();
+        });
     },
     settled() {
       const n = (this.metrics() as { crewMeshes: number }).crewMeshes;
