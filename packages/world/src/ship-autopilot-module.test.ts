@@ -144,22 +144,26 @@ function flyToRing(
 }
 
 test.each([
-  [235, -204, 198, 0],
-  [350, -3, 181, 180],
+  [235, 204, 198, 0, 1],
+  [350, -3, 181, 180, -1],
 ])(
   "the Mule lines up from %i m without manual thrust",
-  (range, offset, bow, direction) => {
+  (range, offset, bow, direction, along) => {
     const ship = pilotedShip(
         "approach-" + range,
         SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!,
         range,
       ),
       gate = { x: 30_000, y: -30_000, heading: (direction * Math.PI) / 180 },
-      side = GATE_LANE_M + offset,
-      at = gateToWorld(gate, [side, -Math.sqrt(range ** 2 - side ** 2)]);
+      // The target card measures to the waiting point. The world marker
+      // distinguishes the near (outbound) and far (return) sides of it.
+      at = gateToWorld(gate, [
+        GATE_LANE_M + offset,
+        -gateLook("ring")!.waitM + along * Math.sqrt(range ** 2 - offset ** 2),
+      ]);
     ship.move({
       ...at,
-      heading: (bow * Math.PI) / 180,
+      heading: (-bow * Math.PI) / 180,
       vx: 0,
       vy: 0,
       omega: 0,
