@@ -224,3 +224,31 @@ test("exposes active-set telemetry and backs off futile full-scene scans during 
     engine.dispose();
   }
 });
+
+test("passing a station drops the frozen list and waits for a steady origin before scanning again", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const camera = new FreeCamera("ship", new Vector3(0, 0, -10), scene);
+  camera.setTarget(Vector3.Zero());
+  const owner = createFlightActiveSet(scene);
+  const origin = { x: 1, y: 1 };
+  const step = (point?: typeof origin) => {
+    owner.prepare(true, point);
+    scene.render();
+  };
+  for (let i = 0; i < 6; i++) step(origin);
+  expect(owner.snapshot().frozen).toBe(true);
+  const { attempts } = owner.metrics();
+  origin.x++;
+  step(origin);
+  expect(owner.snapshot().frozen).toBe(false);
+  origin.y++;
+  step(origin);
+  expect(owner.metrics().attempts).toBe(attempts);
+  step(origin);
+  expect(owner.metrics().attempts).toBe(attempts + 1);
+  step();
+  expect(owner.metrics().attempts).toBe(attempts + 2);
+  owner.dispose();
+  engine.dispose();
+});
