@@ -161,6 +161,15 @@ it("opens a hatch in the tank that is nearest to the hands, beside the post befo
   expect(leaf().getAbsolutePosition().x).toBeGreaterThan(0.75);
   expect(min[1]).toBeGreaterThan(0.6);
   expect(max[1]).toBeLessThan(1.1);
+  // And that is where the hands go, not to the middle between the tanks.
+  const hands = Vector3.TransformCoordinates(
+    Vector3.FromArray(here!.opening.hands!),
+    here!.opening.frame(),
+  );
+  expect(hands.x).toBeGreaterThan(0.4);
+  expect(hands.x).toBeLessThan(0.75);
+  expect(hands.z).toBeGreaterThan(0.2);
+  expect(hands.y).toBeCloseTo((min[1] + max[1]) / 2, 1);
   expect(max[0] - min[0]).toBeLessThan(0.3);
 });
 

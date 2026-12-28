@@ -582,6 +582,7 @@ export function openPiece(
 
   /** How much further back a round wall is at the edges of its hatch. */
   let bow = 0;
+  const hatch = it.opens === "hatch";
   if (it.opens === "hatch") {
     const place = hatchPlace(blocks, parts(), body());
     if (!place) return undefined;
@@ -891,6 +892,20 @@ export function openPiece(
           low = it.from + 0.025,
           high = it.to - 0.025;
         door.box([c, low, -0.013 - bow, d, high, -0.004 - bow], RIB, () => 1.5);
+        if (bow) {
+          // As thick as the round wall leaves room for.
+          const r = (it.w * it.w) / 8 / bow + bow / 2;
+          for (let k = 0; k < 8; k++) {
+            const [x0, x1] = [
+                c + ((d - c) * k) / 8,
+                c + ((d - c) * (k + 1)) / 8,
+              ],
+              x = Math.max(Math.abs(x0 + hinge), Math.abs(x1 + hinge)),
+              out = Math.sqrt(Math.max(0, r * r - x * x)) - r - 0.006;
+            if (out > -bow)
+              door.box([x0, low, -0.005 - bow, x1, high, out], RIB, () => 1.5);
+          }
+        }
         for (const y of [low + 0.04, high - 0.08])
           door.box(
             [c + 0.03, y, -0.021 - bow, d - 0.03, y + 0.04, -0.013 - bow],
@@ -1111,7 +1126,13 @@ export function openPiece(
   for (const source of sources) hide(source, root, true);
   const swing = swinging(
     () => root.computeWorldMatrix(true),
-    { way: it.opens === "doors" ? "front" : "lid", hollow },
+    {
+      way: it.opens === "doors" ? "front" : "lid",
+      hollow,
+      ...(hatch && {
+        hands: [0, (hollow.min[1] + hollow.max[1]) / 2, hollow.max[2]] as const,
+      }),
+    },
     leaves,
   );
   hooks.loaded?.(meshes);

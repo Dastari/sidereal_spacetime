@@ -127,7 +127,7 @@ const smooth = (n: number) => {
 /** Up while somebody holds it, and shut again after that. */
 export function swinging(
   frame: () => Matrix,
-  { way, hollow }: Pick<Opening, "way" | "hollow">,
+  { way, hollow, hands }: Pick<Opening, "way" | "hollow" | "hands">,
   leaves: readonly {
     mesh: { rotation: Vector3; position: Vector3 };
     axis: "x" | "y";
@@ -145,6 +145,7 @@ export function swinging(
     frame,
     way,
     hollow,
+    hands,
     part: () => part,
     hold: () => void holders++,
     release: () => void holders--,
